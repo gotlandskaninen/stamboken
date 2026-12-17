@@ -5,7 +5,10 @@ import { codeLoginEnabled } from "@/lib/code-login-enabled";
 import { LinkGate, type Missing } from "./LinkGate";
 import {
   addLitter,
+  askForHelp,
   changeLitter,
+  deletePendingLitter,
+  sendKit,
   dryRun,
   dryRunCompletion,
   findPurchaseRabbit,
@@ -30,6 +33,7 @@ import styles from "../stamboken/(dashboard)/arsrapport/arsrapport.module.css";
 export const dynamic = "force-dynamic";
 
 const actions = {
+  askForHelp,
   saveDraft,
   dryRun,
   dryRunCompletion,
@@ -38,6 +42,8 @@ const actions = {
   withdrawReport,
   addLitter,
   changeLitter,
+  deletePendingLitter,
+  sendKit,
   getFathers,
   getMothers,
   reportMissingParent,

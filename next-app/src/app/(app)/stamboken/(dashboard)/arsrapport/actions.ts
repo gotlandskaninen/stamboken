@@ -8,7 +8,9 @@ import { reportYears, type QueueList, type RoundRow } from "../inkorg/lib";
 import {
   SUBMIT_TIMEOUT_MS,
   fathersPath,
+  purchaseSearchPath,
   todayStockholm,
+  type AddedLitter,
   type Completion,
   type DraftData,
   type Father,
@@ -16,6 +18,10 @@ import {
   type LitterBody,
   type Matrikel,
   type MissingParentBody,
+  type Mother,
+  type ParentSex,
+  type KitCertificate,
+  type PendingLitter,
   type PurchaseBody,
   type PurchaseRabbit,
   type PurchaseSearchResult,
@@ -357,7 +363,7 @@ export async function undoSale(
   );
 }
 
-// "Kullar under Y": a litter is registered at once; the answer is the year's litters again.
+// "Kullar under Y": the answer identifies the registered or pending litter.
 export async function addLitter(
   herd: string,
   year: number,
@@ -365,11 +371,40 @@ export async function addLitter(
   env: Mode,
   post?: number,
 ) {
-  return call<{ id: number; litters: Litter[] }>(
+  return call<AddedLitter>(env, path(herd, year, "/kull", post), "POST", body);
+}
+
+export async function sendKit(
+  herd: string,
+  year: number,
+  id: number,
+  body: KitCertificate,
+  env: Mode,
+) {
+  return call<{ id: number; vantande_kullar: PendingLitter[] }>(
     env,
-    path(herd, year, "/kull", post),
+    Number.isSafeInteger(id) && id > 0
+      ? path(herd, year, `/kull/vantande/${id}/unge`)
+      : null,
     "POST",
     body,
+    { isolateDemo: true },
+  );
+}
+
+export async function deletePendingLitter(
+  herd: string,
+  year: number,
+  id: number,
+  env: Mode,
+) {
+  return call<{ vantande_kullar: PendingLitter[] }>(
+    env,
+    Number.isSafeInteger(id) && id > 0
+      ? path(herd, year, `/kull/vantande/${id}`)
+      : null,
+    "DELETE",
+    undefined,
   );
 }
 
@@ -397,7 +432,7 @@ export async function getMothers(
   env: Mode,
   post?: number,
 ) {
-  return call<{ honor: Father[] }>(
+  return call<{ honor: Mother[] }>(
     env,
     path(herd, year, "/honor", post),
     "GET",
@@ -435,6 +470,16 @@ export async function reportMissingParent(
   );
 }
 
+// "Få hjälp" (#473): the member's question to the genebank's queue.
+export async function askForHelp(
+  herd: string,
+  year: number,
+  body: { text: string },
+  env: Mode,
+) {
+  return call<{ id: number }>(env, path(herd, year, "/hjalp"), "POST", body);
+}
+
 // A purchase notice for the genebank manager (4a Task 5).
 export async function reportPurchase(
   herd: string,
@@ -450,11 +495,11 @@ export async function searchPurchaseRabbits(
   year: number,
   text: string,
   env: Mode,
+  sex?: ParentSex,
 ) {
-  const tail = `/kop/sok?q=${encodeURIComponent(text)}`;
   return call<PurchaseSearchResult>(
     env,
-    path(herd, year, tail),
+    path(herd, year, purchaseSearchPath(text, sex)),
     "GET",
     undefined,
   );

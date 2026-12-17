@@ -41,6 +41,7 @@ from utils.database import (
     InboxDocument,
     InboxItem,
     Individual,
+    IndividualCommand,
     User,
     coerce_date,
     current_holder_row,
@@ -74,10 +75,13 @@ from utils.individual_number_v2 import (
 from utils.legacy_compat import NOT_PROMOTED
 from utils.matrikel import resolve_own_membership
 from utils.registration import may_register, register_rabbit
+from utils.registration_post import posts_of
+from utils.registration_undo import correct_registration, undo_registration
 
 from .common import json_login_required, problem
 from .individual_v2_create import registration_args, registration_response
 from .individuals import _validate_sale
+from .registration_undo_v2 import registration_undo_v2_bp
 from .uploads import MAX_FILE_SIZE, MAX_PIXELS, _too_many_pixels, _validate_magic_bytes, _webp_pixels
 
 logger = logging.getLogger(__name__)
@@ -439,7 +443,7 @@ def queue():
     if scope not in ("mina", "alla"):
         return problem(400, "Bad Request", "scope är mina eller alla.")
     # a report photo held (inbox.PURPOSE) is no work until it is sent, a notice's, or a rabbit's (bind_report_photo)
-    query = InboxItem.select().where(inbox.not_held())
+    query = InboxItem.select().where(inbox.not_held(), InboxItem.state != inbox.WAITING_FOR_LITTER)
     if scope == "mina":  # a narrower view only: anyone in the queue may still open any item
         query = query.where(InboxItem.genebank.in_(mine) | InboxItem.genebank.is_null(True))
     open_item = InboxItem.state.in_(inbox.OPEN_STATES)
@@ -704,7 +708,9 @@ def update_document(item_id, document_id):
     def action(item):
         document = inbox.document_of(item, document_id)
         inbox.update_document(item, document, current_user, body)
-        return jsonify({"item": inbox.items_json([item])[0], "document": inbox.documents_json([document], user=current_user)[0]})
+        return jsonify(
+            {"item": inbox.items_json([item])[0], "document": inbox.documents_json([document], user=current_user)[0]}
+        )
 
     return _locked(item_id, action)
 
@@ -717,7 +723,9 @@ def reinterpret(item_id, document_id):
     def action(item):
         document = inbox.document_of(item, document_id)
         inbox.reinterpret(item, document, current_user)
-        return jsonify({"item": inbox.items_json([item])[0], "document": inbox.documents_json([document], user=current_user)[0]})
+        return jsonify(
+            {"item": inbox.items_json([item])[0], "document": inbox.documents_json([document], user=current_user)[0]}
+        )
 
     return _locked(item_id, action)
 
@@ -760,8 +768,18 @@ def find_paper(item_id, document_id):
 def check_report_photo(item_id, document_id):
     def action(item):
         document = inbox.document_of(item, document_id)
-        inbox.check_report_photo(item, document, current_user, _body().get("outcome"))
-        return jsonify({"item": inbox.items_json([item])[0], "document": inbox.documents_json([document], True, current_user)[0]})
+        body = _body()
+        inbox.check_report_photo(
+            item,
+            document,
+            current_user,
+            body.get("outcome"),
+            body.get("seen_correction"),
+            body.get("seen_individual_id"),
+        )
+        return jsonify(
+            {"item": inbox.items_json([item])[0], "document": inbox.documents_json([document], True, current_user)[0]}
+        )
 
     return _locked(item_id, action)
 
@@ -984,17 +1002,19 @@ def _as_on_paper(body, individual):
         raise inbox.InboxError(400, f"Kullen har {litter.litter_size6w} levande efter 6 veckor i Stamboken.")
 
 
-def _register_new(body, user, grant):
+def _register_new(body, user, grant, item):
     """A new rabbit from the certificate, as POST /v2/individual registers it, with a paper certificate."""
     if missing := _missing_from_paper(body):
         raise inbox.InboxError(400, missing)
     form = {key: body[key] for key in REGISTRATION_FIELDS if key in body}
     form["certificate_type"] = "paper"
     try:
+        inbox.check_kit_litter(item, form)
         registered = register_rabbit(
             current_user,
             lambda herd: may_register(current_user, herd) or grant.allows(user, herd),
             source={"kind": "inkorg", "item": grant.item_id},
+            grant=grant,
             **registration_args(form),
         )
     except RosterActionError as exc:
@@ -1115,7 +1135,11 @@ def _assign_certificate(body, user, grant, document):
 
 def _with_item(body_and_individual, item, document):
     body, _ = body_and_individual
-    return {**body, "item": inbox.items_json([item])[0], "document": inbox.documents_json([document], user=current_user)[0]}
+    return {
+        **body,
+        "item": inbox.items_json([item])[0],
+        "document": inbox.documents_json([document], user=current_user)[0],
+    }
 
 
 def _save(item_id, document_id, body, user):
@@ -1124,27 +1148,32 @@ def _save(item_id, document_id, body, user):
     refusal (_Refused, InboxError).
     """
     action = body.get("action")
-    item = inbox.lock_item(item_id)
+    item = inbox.lock_kit_for_registration(item_id) if action == "ny_kanin" else inbox.lock_item(item_id)
     document = inbox.document_of(item, document_id)
     inbox.require_saving(item, document, user)
     if document.doc_type != "intyg" or document.individual_id is not None:
         raise inbox.InboxError(409, "Bara ett intyg som inte är sparat än kan sparas.")
     grant = inbox.InboxGrant(item, user, document)
-    if (marked := inbox_reconcile.digital_format(document)) is not None:
-        raise inbox.InboxError(409, marked)
-    certificate = body.get("paper_certificate")
-    if (holder := digital_holder(certificate)) is not None:
-        # A printed digital certificate is never a paper one: AssignPaperCertificate would replace it (IR-20).
-        raise inbox.InboxError(409, inbox_reconcile.digital_photo(inbox_reconcile.View(user), certificate, holder))
+    _require_paper(document, body, user)
     if action == "ny_kanin":
         inbox.require_same_rabbit(document)  # a rabbit sold through the document is not a new one
-        result = _register_new(body, user, grant)
+        result = _register_new(body, user, grant, item)
     elif action == "pappersintyg":
         result = _assign_certificate(body, user, grant, document)
     else:
         raise inbox.InboxError(400, 'action är "ny_kanin" eller "pappersintyg".')
     inbox.saved(item, document, user, result[1], action, body.get("paper_number"))
     return result, item, document, grant
+
+
+def _require_paper(document, body, user):
+    certificate = body.get("paper_certificate")
+    holder = digital_holder(certificate)
+    if (holder is None or not holder.voided) and (marked := inbox_reconcile.digital_format(document)) is not None:
+        raise inbox.InboxError(409, marked)
+    if holder is not None:
+        # A printed digital certificate is never a paper one: AssignPaperCertificate would replace it (IR-20).
+        raise inbox.InboxError(409, inbox_reconcile.digital_photo(inbox_reconcile.View(user), certificate, holder))
 
 
 # [Next.js] Save what a certificate shows: a new rabbit, or the paper certificate on one that exists.
@@ -1167,6 +1196,118 @@ def save_document(item_id, document_id):
 
 class _Trial(Exception):
     """Raised inside the trial's transaction, so that everything it wrote is rolled back."""
+
+
+DOCUMENT_ROUTE = "/inkorg/<int:item_id>/dokument/<int:document_id>"
+
+
+@registration_undo_v2_bp.post(DOCUMENT_ROUTE + "/angra")
+@inbox_bp.post(DOCUMENT_ROUTE + "/angra")
+@json_login_required
+@_queue_worker
+def undo_document_registration(item_id, document_id):
+    body, user = _body(), User.get_by_id(current_user.id)
+    if not isinstance(body.get("number"), str):
+        return problem(400, "Ogiltig begäran", "Ange kaninens nummer.", field="number")
+    try:
+        with DB_PROXY.atomic():
+            grant = inbox.DocumentRegistrationGrant(
+                item_id, document_id, body.get("individual_id"), user, require_original=True
+            )
+            rabbit = grant.document.individual
+            result = undo_registration(
+                user, rabbit.id, shown_number=body["number"], reason=body.get("reason"), grant=grant, item=grant.item
+            )
+            item, document = grant.item, grant.document
+            operation = IndividualCommand.get(individual=rabbit, command="UndoRegistration")
+            grant.trace(operation.operation_id)
+            copy = document.public_path
+            document.individual = document.done_at = document.public_path = None
+            document.verified_at = document.verified_by = None
+            document.saved_number = document.saved_certificate = None
+            document.save()
+            answer = _with_item((result, rabbit), item, document)
+    except (inbox.InboxError, RosterActionError) as exc:
+        return _placed(problem(exc.status, exc.title, exc.detail, **getattr(exc, "extra", {})))
+    if copy:
+        inbox_purge.remove_originals([copy], folder="inkorg/kopia")
+    _invalidate(rabbit)
+    return jsonify(answer)
+
+
+def _correct_document(item_id, document_id, *, trial=False):
+    body, user = _body(), User.get_by_id(current_user.id)
+    try:
+        with DB_PROXY.atomic():
+            if trial:
+                DB_PROXY.execute_sql("SET LOCAL lock_timeout = '2s'")
+            grant = inbox.DocumentRegistrationGrant(item_id, document_id, body.get("individual_id"), user)
+            values = body.get("values")
+            if not isinstance(values, dict) or values.get("certificate_type", "paper") != "paper":
+                raise inbox.InboxError(400, "Ange uppgifterna på pappersintyget.")
+            if missing := _missing_from_paper(values):
+                raise inbox.InboxError(400, missing)
+            _require_paper(grant.document, values, user)  # the inbox explains a revoked number before registration
+
+            def check_paper(row):
+                _require_paper(grant.document, values, user)
+                _as_on_paper(values, row)
+
+            registered = correct_registration(
+                user,
+                grant.document.individual_id,
+                {**values, "certificate_type": "paper"},
+                shown=body.get("shown"),
+                reason=body.get("reason"),
+                grant=grant,
+                item=grant.item,
+                check=check_paper,
+            )
+            item = grant.item
+            rabbit = registered.individual
+            correction = posts_of(rabbit.id)[-1]
+            grant.trace(correction.operation_id)
+            # Only this document was read again alongside its paper. A separate photo keeps its own reading.
+            InboxDocument.update(
+                saved_number=correction.after["paper_number"], saved_certificate=rabbit.certificate
+            ).where(InboxDocument.id == document_id).execute()
+            inbox.close_if_done(item, user)
+            if trial:
+                raise _Trial([f"Registreringen rättas till {rabbit.number} med pappersintyg {rabbit.certificate}."])
+            document = inbox.document_of(item, document_id)  # the command may have cleared its check
+            answer = _with_item((registration_response(registered, rabbit.certificate, None), rabbit), item, document)
+    except _Trial as done:
+        return jsonify({"plan": done.args[0], "refused": False})
+    except (inbox.InboxError, RosterActionError) as exc:
+        refused = problem(exc.status, exc.title, exc.detail, **getattr(exc, "extra", {}))
+        return jsonify(_refusal(refused[0].get_json(), "ny_kanin")) if trial else _placed(refused)
+    except OperationalError as exc:
+        if not trial or not _lock_timeout(exc):
+            raise
+        return jsonify({"plan": [], "refused": False, "busy": True})
+    _invalidate(rabbit)
+    return jsonify(answer)
+
+
+@registration_undo_v2_bp.post(DOCUMENT_ROUTE + "/ratta")
+@inbox_bp.post(DOCUMENT_ROUTE + "/ratta")
+@json_login_required
+@_queue_worker
+def correct_document_registration(item_id, document_id):
+    return _correct_document(item_id, document_id)
+
+
+@registration_undo_v2_bp.post(DOCUMENT_ROUTE + "/provratta")
+@inbox_bp.post(DOCUMENT_ROUTE + "/provratta")
+@json_login_required
+@_queue_worker
+@limiter.limit("600 per minute", key_func=lambda: str(current_user.id))
+def try_correct_document_registration(item_id, document_id):
+    return _correct_document(item_id, document_id, trial=True)
+
+
+def _lock_timeout(exc):
+    return any(isinstance(e, LockNotAvailable) for e in (exc, exc.__cause__, exc.__context__))
 
 
 # What Spara leaves the document waiting for (docs/inkorg.md, "Spara det intyget visar").
@@ -1198,7 +1339,7 @@ def try_save(item_id, document_id):
         return jsonify(_refusal({"title": exc.title, "detail": exc.detail}, body.get("action")))
     except OperationalError as exc:
         # Only the lock timeout (someone else writes in the herd right now) is busy; any other error is the 500 it is.
-        if not any(isinstance(e, LockNotAvailable) for e in (exc, exc.__cause__, exc.__context__)):
+        if not _lock_timeout(exc):
             raise
         return jsonify({"plan": [], "refused": False, "busy": True})
 
@@ -1423,9 +1564,13 @@ def confirm_mask(item_id, document_id):
                 body.get("straighten"),
                 body.get("cert_format", ...),
                 body.get("seen_cert_format", ...),
+                body.get("seen_correction"),
+                body.get("seen_individual_id"),
             )
         ]
-        return jsonify({"item": inbox.items_json([item])[0], "document": inbox.documents_json([document], user=current_user)[0]})
+        return jsonify(
+            {"item": inbox.items_json([item])[0], "document": inbox.documents_json([document], user=current_user)[0]}
+        )
 
     answer = _locked(item_id, action)
     # The copy it replaced, once the new one is committed. The commit decides the answer: a file left behind is
@@ -1451,7 +1596,10 @@ def erase_original(item_id, document_id):
             paths = inbox_purge.erase_document(item, inbox.document_of(item, document_id), current_user)
             item = InboxItem.get_by_id(item_id)
             document = inbox.document_of(item, document_id)
-            answer = {"item": inbox.items_json([item])[0], "document": inbox.documents_json([document], user=current_user)[0]}
+            answer = {
+                "item": inbox.items_json([item])[0],
+                "document": inbox.documents_json([document], user=current_user)[0],
+            }
     except inbox.InboxError as exc:
         return problem(exc.status, exc.title, exc.detail)
     inbox_purge.remove_originals(paths)

@@ -1,5 +1,6 @@
 import React from "react";
 import { describe, it, expect, afterEach, vi } from "vitest";
+import "@testing-library/jest-dom/vitest";
 import {
   act,
   render,
@@ -9,6 +10,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import sv from "../../../messages/sv.json";
+import i18next from "i18next";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import { BreedingList } from "@/components/herd/BreedingList";
 import { SnackbarProvider } from "@/components/SnackbarProvider";
@@ -56,29 +58,21 @@ vi.mock(
 );
 
 const theme = createTheme();
+const swedish = i18next.createInstance();
+swedish.init({ lng: "sv", resources: { sv: { translation: sv } } });
 
 // Mock the i18n module
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, opts?: Record<string, unknown>) => {
-      // The renumber dialog's own texts are read from sv.json, with interpolation and plural
       if (
-        /^(addRabbit\.conflict\.flow\.|numberConflict\.|common\.close|common\.retry)/.test(
+        key.startsWith("breeding.registrationClosed.") ||
+        key === "addRabbit.errorMaxReached" ||
+        /^(addRabbit\.conflict\.flow\.|numberConflict\.|common\.(close|retry|cancel)|breeding\.(deleteLitter|cannotDelete))/.test(
           key,
         )
-      ) {
-        const find = (k: string) =>
-          k
-            .split(".")
-            .reduce<any>((o, part) => o?.[part], sv as Record<string, unknown>);
-        const text: string =
-          (opts?.count !== undefined &&
-            find(`${key}_${opts.count === 1 ? "one" : "other"}`)) ||
-          find(key);
-        return text.replace(/\{\{(\w+)\}\}/g, (_, name) =>
-          String(opts?.[name]),
-        );
-      }
+      )
+        return swedish.t(key, opts);
       const translations: Record<string, string> = {
         "breeding.noBreedings":
           "Inga kullar eller parningar registrerade ännu.",
@@ -307,7 +301,30 @@ describe("BreedingList", () => {
 // certificate's number may skip ahead (step-4b review), and an unnumbered litter born before a numbered one, an open
 // mating counted from its date + 30 days (#397).
 describe("BreedingList's register button", () => {
-  it("asks the server about this litter", async () => {
+  it.each([
+    [
+      "litter_size",
+      "Alla platser i kullen är använda. Föddes det fler ungar? Tryck Redigera och rätta antalet födda.",
+    ],
+    ["no_litter_number", sv.breeding.registrationClosed.no_litter_number],
+    ["ceiling", sv.addRabbit.errorMaxReached],
+  ])("disables registration and explains %s on the card", (reason, message) => {
+    renderWithTheme(
+      <BreedingList
+        breedings={[{ ...mockBreedings[1], registration_closed: reason }]}
+        isLoading={false}
+        canEdit
+        herdId="G1274"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Detaljer" }));
+    const button = screen.getByRole("button", { name: "addRabbit.title" });
+    expect(button).toBeDisabled();
+    expect(screen.getByText(message, { selector: "p.sb-meta" })).toBeVisible();
+    expect(button).toHaveAccessibleDescription(message);
+  });
+
+  it("asks the server about this litter when registration_closed is absent", async () => {
     renderWithTheme(
       <BreedingList
         breedings={[{ ...mockBreedings[1], birth_date: "2025-05-06" }]}
@@ -348,10 +365,16 @@ describe("BreedingList's register button", () => {
       unlisted: [],
     }),
   );
-  const clickRegister = () => {
+  const clickRegister = (litterNumber: number | null = 1) => {
     renderWithTheme(
       <BreedingList
-        breedings={[{ ...mockBreedings[1], birth_date: "2025-05-06" }]}
+        breedings={[
+          {
+            ...mockBreedings[1],
+            birth_date: "2025-05-06",
+            litter_number: litterNumber,
+          },
+        ]}
         isLoading={false}
         canEdit
         herdId="G1274"
@@ -408,13 +431,25 @@ describe("BreedingList's register button", () => {
     cleanup();
     vi.mocked(getLitterRoster).mockResolvedValue({
       success: true,
-      data: [numbered(1), kit(2, "died")],
+      data: [numbered(1), kit(2, "died"), kit(3, "undecided")],
       unlisted: [],
     } as never);
     clickRegister();
     expect(
       (await screen.findByTestId("register-rabbit-dialog")).dataset.another,
     ).toBe("no");
+  });
+
+  it("offers Registrera en till for another open kit in an unnumbered litter", async () => {
+    vi.mocked(getLitterRoster).mockResolvedValue({
+      success: true,
+      data: [kit(1, "undecided"), kit(2, "undecided")],
+      unlisted: [],
+    } as never);
+    clickRegister(null);
+    expect(
+      (await screen.findByTestId("register-rabbit-dialog")).dataset.another,
+    ).toBe("yes");
   });
 
   it("shows the error and opens no dialog when the roster cannot be read", async () => {
@@ -669,6 +704,129 @@ describe("BreedingList opened from a to-do", () => {
 });
 
 // A deleted litter leaves a gap (#490): the renumber dialog opens at once, or a year's button opens it.
+describe("deleting a litter", () => {
+  const litter = {
+    ...mockBreedings[0],
+    birth_date: "2026-08-20",
+    breed_date: "2026-07-20",
+    father_name: null,
+    bunnies_decided: 2,
+    bunnies_undecided: 3,
+  };
+  function show(changes = {}) {
+    const onDelete = vi.fn(async () => true);
+    renderWithTheme(
+      <BreedingList
+        breedings={[{ ...litter, ...changes }]}
+        isLoading={false}
+        onDelete={onDelete}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Detaljer" }));
+    return onDelete;
+  }
+  const start = () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: "breeding.deleteTooltip" }),
+    );
+  const confirm = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort kullen" }));
+
+  it.each(["keep", "delete"])(
+    "confirms the roster and sends mating=%s",
+    (mating) => {
+      const onDelete = show();
+      start();
+      expect(
+        screen.getByRole("dialog", { name: "Ta bort kullen?" }),
+      ).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Ta bort kullen efter Emma × G1158-1624, född 20 augusti 2026? 5 ungar i kullistan tas också bort. Det går inte att ångra.",
+        ),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole("radiogroup", {
+          name: "Kullen kom från parningen 20 juli 2026.",
+        }),
+      ).toBeTruthy();
+      expect(
+        (
+          screen.getByRole("radio", {
+            name: "Behåll parningen, den väntar då på kull",
+          }) as HTMLInputElement
+        ).checked,
+      ).toBe(true);
+      if (mating === "delete")
+        fireEvent.click(
+          screen.getByRole("radio", { name: "Ta bort parningen också" }),
+        );
+      expect(onDelete).not.toHaveBeenCalled();
+      confirm();
+      expect(onDelete).toHaveBeenCalledWith(litter.id, {
+        roster: 5,
+        mating,
+        born: litter.birth_date,
+      });
+    },
+  );
+
+  it("can cancel an empty litter and confirms zero rows without a mating choice", () => {
+    const onDelete = show({
+      breed_date: null,
+      bunnies_decided: 0,
+      bunnies_undecided: 0,
+    });
+    start();
+    expect(
+      screen.getByText(
+        "Ta bort kullen efter Emma × G1158-1624, född 20 augusti 2026? Det går inte att ångra.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(onDelete).not.toHaveBeenCalled();
+    start();
+    confirm();
+    expect(onDelete).toHaveBeenCalledWith(litter.id, {
+      roster: 0,
+      born: litter.birth_date,
+    });
+  });
+
+  it("deletes an open mating directly", () => {
+    const onDelete = show({ birth_date: null });
+    start();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onDelete).toHaveBeenCalledWith(litter.id, { onlyOpen: true });
+  });
+
+  it.each([
+    [
+      1,
+      "Kullen har 1 registrerad kanin. Ångra registreringen på kaninens sida först.",
+    ],
+    [
+      2,
+      "Kullen har 2 registrerade kaniner. Ångra registreringarna på kaninernas sidor först.",
+    ],
+  ] as const)("explains how to undo %i registrations", (count, message) => {
+    show({
+      individuals: Array.from({ length: count }, (_, i) => ({
+        number: `G1-261${i + 1}`,
+      })),
+    });
+    expect(
+      screen.getByText(
+        `${message} Har det gått mer än sju dagar, kontakta genbanksansvarig.`,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "breeding.deleteTooltip" }),
+    ).toBeNull();
+  });
+});
+
 describe("BreedingList renumber from delete and year (#490)", () => {
   const gap = (extra = {}) => ({
     success: true as const,
@@ -718,6 +876,7 @@ describe("BreedingList renumber from delete and year (#490)", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "breeding.deleteTooltip" }),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort kullen" }));
   };
 
   it("asks about the year after a numbered litter is deleted", async () => {

@@ -13,7 +13,7 @@ import logging
 import os
 from datetime import timedelta
 
-from peewee import SQL, Case
+from peewee import SQL, Case, fn
 
 import utils.inbox as inbox
 import utils.inbox_gmail as inbox_gmail
@@ -28,6 +28,8 @@ from utils.database import (
     InboxOperation,
     MailMessage,
     MemberChangeRequest,
+    PendingLitter,
+    YearlyReportRound,
 )
 from utils.herd_tracking import sold_on
 from utils.mail import address_hash, forget_recipient
@@ -128,19 +130,43 @@ def remove_originals(paths, folder="inkorg/original"):
     return removed
 
 
-def _delete_rows(where):
+def _purgeable():
+    """
+    The items no waiting litter of a report needs: its mother's purchase and its kits' certificates stay until it is
+    finished, but never longer than the originals' months after the round's last day.
+    """
+    pending_id = InboxItem.ref_data[inbox.WAITING_KIT]["pending_id"]
+    since = (inbox.now() - inbox.months(settings.inbox.original_months)).date()
+    linked = (
+        PendingLitter.select(PendingLitter.id)
+        .join(YearlyReportRound)
+        .where(
+            (PendingLitter.mother_item == InboxItem.id) | (PendingLitter.id.cast("text") == pending_id),
+            YearlyReportRound.end_date >= since,
+        )
+    )
+    return InboxItem.select(InboxItem.id).where(~fn.EXISTS(linked))
+
+
+def _delete_rows(where, *, erasure=False):
     """
     In the caller's transaction: deletes the items matching `where`, with their documents, events and notices, and
     the mail queue forgets their sender. An item that put something on a rabbit (inbox.saved_items) stays, and loses its
     originals and its text instead. Returns the paths for remove_originals.
     """
     ids = _lock(InboxItem.select(InboxItem.id).where(where))
+    if not erasure:
+        ids = [item_id for (item_id,) in _purgeable().where(InboxItem.id.in_(ids)).tuples()]
     kept = [item_id for (item_id,) in inbox.saved_items().where(InboxDocument.item.in_(ids)).distinct().tuples()]
     gone = [item_id for item_id in ids if item_id not in kept]
     documents = InboxDocument.select(InboxDocument.original_path).where(
         InboxDocument.item.in_(gone) & InboxDocument.original_path.is_null(False)
     )
     paths = [path for (path,) in documents.tuples()]
+    for pending in (
+        PendingLitter.select().where(PendingLitter.mother_item.in_(gone)).order_by(PendingLitter.id).for_update()
+    ):
+        inbox.remove_pending_litter(pending)
     InboxItem.delete().where(InboxItem.id.in_(gone)).execute()
     for item_id in gone:
         forget_recipient("inbox_sender", item_id)
@@ -151,9 +177,26 @@ def _delete_rows(where):
 
 
 def _delete_items(where):
-    """_delete_rows in a transaction of its own, the files after the commit; returns how many items went."""
+    """
+    _delete_rows in a transaction of its own, the files after the commit; returns how many items went. An item with a
+    typed-in form whose photo is left (arsrapport.submit sets purge_after on its pages) stays, as one that put
+    something on a rabbit, and loses its other originals and its text: the form's pages keep theirs until the board
+    decides (#306, #568).
+    """
+    form = (
+        (InboxDocument.doc_type == "arsblankett")
+        & InboxDocument.purge_after.is_null(False)
+        & InboxDocument.original_path.is_null(False)
+    )
+    forms = InboxDocument.select(InboxDocument.item).where(form)
     with DB_PROXY.atomic():
-        gone, paths = _delete_rows(where)
+        _lock(InboxItem.select(InboxItem.id).where(where))
+        held = InboxItem.select(InboxItem.id).where(where & InboxItem.id.in_(forms))
+        held = [item_id for (item_id,) in held.tuples()]
+        gone, paths = _delete_rows(where & InboxItem.id.not_in(forms))
+        if held:
+            paths += _null_originals(InboxDocument.item.in_(held) & ~form)
+            _clear_text(held)
     remove_originals(paths)
     return len(gone)
 
@@ -165,8 +208,11 @@ def _older_than(items, when):
 
 def purge_originals(now):
     """Originals of certificates and proofs some months after their item's retention start, and its text with them."""
-    old = _older_than(InboxItem.select(), now - inbox.months(settings.inbox.original_months))
+    eligible = InboxItem.select().where(InboxItem.id.in_(_purgeable()))
+    old = _older_than(eligible, now - inbox.months(settings.inbox.original_months))
     with DB_PROXY.atomic():
+        ids = _lock(InboxItem.select(InboxItem.id).where(InboxItem.id.in_(old)))
+        old = _purgeable().where(InboxItem.id.in_(ids))
         paths = _null_originals(InboxDocument.item.in_(old) & InboxDocument.doc_type.in_(ORIGINAL_TYPES))
         has_documents = InboxItem.id.in_(InboxDocument.select(InboxDocument.item))
         _clear_text(
@@ -177,11 +223,15 @@ def purge_originals(now):
 
 def purge_due(now):
     """
-    A document's original once its own purge_after has passed, whatever its type and before the months: the
-    yearly report sets it on a form that shows a bank account and a signature, when the form is typed in.
+    A document's original once its own purge_after has passed, before the months. The yearly report sets it on every
+    page of a form when the form is typed in, but a form keeps its photo until the board decides how long (#306, #568).
     """
     with DB_PROXY.atomic():
-        paths = _null_originals(InboxDocument.purge_after < now)
+        paths = _null_originals(
+            (InboxDocument.purge_after < now)
+            & (InboxDocument.doc_type != "arsblankett")
+            & InboxDocument.item.in_(_purgeable())
+        )
     return remove_originals(paths)
 
 
@@ -237,7 +287,11 @@ def purge_sold_proofs(now):  # pylint: disable=unused-argument  # every rule tak
     if not named:
         return 0
     with DB_PROXY.atomic():
-        paths = _null_originals((InboxDocument.doc_type == "bevis") & InboxDocument.herd_tracking_id.in_(named))
+        paths = _null_originals(
+            (InboxDocument.doc_type == "bevis")
+            & InboxDocument.herd_tracking_id.in_(named)
+            & InboxDocument.item.in_(_purgeable())
+        )
     return remove_originals(paths)
 
 
@@ -456,7 +510,7 @@ def _erase_sent(sent, replies, user_id):
         & (MailMessage.status == "queued")
         & MailMessage.claim_token.is_null(True)
     ).execute()
-    gone, more = _delete_rows(InboxItem.id.in_(ids))
+    gone, more = _delete_rows(InboxItem.id.in_(ids), erasure=True)
     kept = [item_id for item_id in ids if item_id not in gone]
     InboxItem.update(sender_address=None).where(InboxItem.id.in_(kept)).execute()
     for item_id in kept:
@@ -527,6 +581,9 @@ def erase_buyer_from_inbox(herd_tracking_id, whole_items=False):
         traced = InboxOperation.select(InboxOperation.document).where(InboxOperation.operation_id == sale.operation_id)
         forms = InboxDocument.select(InboxDocument.item).where(InboxDocument.id.in_(traced))
         shown |= InboxDocument.item.in_(forms) & (InboxDocument.doc_type == "arsblankett")
+    else:
+        # Automatic cleanup of a sale's documents must leave the report's originals available.
+        shown &= InboxDocument.item.in_(_purgeable())
     paths = _null_originals(shown)
     _clear_text(InboxDocument.select(InboxDocument.item).where(shown))
     return paths

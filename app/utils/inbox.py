@@ -21,9 +21,11 @@ from PIL import Image, ImageDraw, ImageFilter, ImageStat
 import utils.inbox_interpreter as interpreter
 import utils.inbox_transcription as transcription
 import utils.settings as settings
+from utils.buyer_mail import sv_date
 from utils.database import (
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
+    Breeding,
     Herd,
     HerdTracking,
     InboxDocument,
@@ -31,10 +33,12 @@ from utils.database import (
     InboxItem,
     InboxOperation,
     Individual,
+    IndividualCommand,
     MailMessage,
     Member,
     Notice,
     NoticeSetting,
+    PendingLitter,
     SaleProposal,
     SaleRequest,
     User,
@@ -46,11 +50,12 @@ from utils.database import (
 from utils.herd_tracking import HerdTrackingError
 from utils.inbox_paper import MAX_STRAIGHTEN, turned
 from utils.inbox_proposal import HERD_NUMBER, SALE_READING, build_proposal, sale_part
-from utils.individual_commands import lock_individual_for_edit
-from utils.individual_number_v2 import NUMBER_PATTERN, parse_number
+from utils.individual_commands import litter_birth_herd, lock_individual_for_edit
+from utils.individual_number_v2 import NUMBER_PATTERN, lock_litter, parse_number
 from utils.individual_policy import Role
 from utils.log_masking import mask_tokens
 from utils.mail import MAIL_NO_LONGER_RELEVANT, enqueue_mail, forget_recipient, is_address, mail_kind
+from utils.registration_post import posts_of
 
 OPEN_STATES = ("ny", "tagen", "vantar_uppfodare", "vantar_foralder", "hos_genbanksansvarig", "ofullstandig")
 CLOSED_STATES = ("klar", "dubblett", "skrap")
@@ -73,6 +78,7 @@ MESSAGE_DONE_FROM = HELD_STATES
 # What "Mina inskick" shows the uploader instead of the queue's state.
 PLAIN_STATES = {
     "ny": "mottaget",
+    "vantar_kull": "mottaget",
     "tagen": "under_arbete",
     "vantar_foralder": "under_arbete",
     "hos_genbanksansvarig": "under_arbete",
@@ -131,7 +137,11 @@ HANDLED = "Ditt inskick är behandlat"
 WHOLE_COPY_FORMATS = ("intyg_b",)
 OPENED_EVERY = timedelta(hours=1)
 PURPOSE = "syfte"  # ref_data's key on a report photo held for a purchase: "kop" (a notice's) or "inskick" (S7, to send)
+PENDING_LITTER = "vantande_kull"
+WAITING_KIT = "vantande_unge"
+WAITING_FOR_LITTER = "vantar_kull"
 MISSING_PARENT = "foralder"  # ref_data's key on a report's missing-parent text item (#551): number, year, reason
+HELP = "hjalp"  # ref_data's key on a report's "Få hjälp" question (#473): year, page
 PURPOSES = ("kop", "inskick")
 HELD_RABBIT = "kanin"  # PURPOSE of a photo for "Lägg till kanin", held until Spara registers the rabbit (not sent)
 # An item left "ofullstandig" is deleted this long after its retention_start (utils/inbox_purge.py),
@@ -257,6 +267,39 @@ def remove_files(relatives):
 
 def log_event(item, user, kind, **detail):
     return InboxEvent.create(item=item, user=user, kind=kind, detail=detail or None)
+
+
+def registration_items(individual_id):
+    """Items whose history or paper copies follow this rabbit, also after its number changes."""
+    posts = posts_of(individual_id)
+    source = posts[0].after["source"] if posts else {}
+    documents = InboxDocument.select(InboxDocument.item).where(
+        InboxDocument.individual == individual_id, InboxDocument.doc_type == "intyg"
+    )
+    items = InboxItem.select(InboxItem.id).where(
+        ((InboxItem.ref_type == "individual") & (InboxItem.ref_id == individual_id))
+        | InboxItem.id.in_(documents)
+        | (InboxItem.id == source.get("item"))
+    )
+    return {row.id for row in items}
+
+
+def note_registration_undone(individual_id, user, kind):
+    """Called under the registration's item locks. A photo keeps its state and its link to the rabbit's id."""
+    for item_id in sorted(registration_items(individual_id)):
+        log_event(item_id, user, kind, individual=individual_id)
+
+
+def registered_from_document(item, document, user, posts):
+    """The first registration and its BIRTH trace identify the handler, item and original document."""
+    if not posts or posts[0].actor_id != user.id or posts[0].after["source"] != {"kind": "inkorg", "item": item.id}:
+        return False
+    birth = HerdTracking.select(HerdTracking.operation_id).where(HerdTracking.id == posts[0].after["birth_row"])
+    return (
+        InboxOperation.select()
+        .where(InboxOperation.document == document, InboxOperation.operation_id.in_(birth))
+        .exists()
+    )
 
 
 def notify(user, kind, item, *, individual=None, mailed=False):
@@ -557,6 +600,8 @@ def paper_entry_filter(user_id):
 def take(item, user, *, over, expected=None, paper_entry=False):
     """ "Jag tar den", or with `over` "Ta över": the item becomes the user's, in "tagen"."""
     require_worker_of(item, user)
+    if item.state == WAITING_FOR_LITTER:
+        raise InboxError(409, "Ärendet väntar på att modern överförs. Registrera först henne och köpet.")
     not_a_sex_request(item)
     if (
         paper_entry
@@ -588,6 +633,8 @@ def assign(item, by, to):
     """A manager or admin gives the item to `to`; an item waiting for something keeps waiting."""
     if not manages(by, item.genebank_id):
         raise InboxError(403, "Bara genbanksansvarig och admin kan tilldela poster.")
+    if item.state == WAITING_FOR_LITTER:
+        raise InboxError(409, "Ärendet väntar på att modern överförs. Registrera först henne och köpet.")
     not_a_sex_request(item)
     if item.state in CLOSED_STATES:
         raise InboxError(409, "Posten är stängd.")
@@ -930,7 +977,10 @@ def retention_start(item):
     """
     events = item.events.select(fn.MAX(InboxEvent.at))
     answered = events.where(InboxEvent.kind == "svar").scalar()
-    marked = events.where((InboxEvent.kind == "lage") & InboxEvent.detail.contains({"to": "ofullstandig"})).scalar()
+    reset = InboxEvent.detail.contains({"to": "ofullstandig"})
+    if WAITING_KIT in (item.ref_data or {}):
+        reset |= InboxEvent.detail.contains({"from": WAITING_FOR_LITTER, "to": "ny"})
+    marked = events.where((InboxEvent.kind == "lage") & reset).scalar()
     return max(when for when in (item.received_at, answered, marked) if when)
 
 
@@ -938,14 +988,16 @@ def sender_recipient(item):
     """
     Who a mail to the item's sender goes to, (recipient kind, id): its uploader, or else the address a mailed item
     came from, but only when Gmail authenticated it: a forged From must never make us mail its victim. An upload with
-    no account (a link's, S7) or a report's missing-parent item (#551, MISSING_PARENT) goes to its `member`, whom the
-    link names; a mail's `member` is matched from its From, so never that. None without any.
+    no account (a link's, S7) or a report's text item (#551 MISSING_PARENT, #473 HELP, #542 PENDING_LITTER) goes to its
+    `member`, whom the link names; a mail's `member` is matched from its From, so never that. None without any.
     """
     if item.sender_user_id is not None:
         return ("user", item.sender_user_id)
     if item.sender_address and item.sender_authenticated:
         return ("inbox_sender", item.id)
-    if item.member_id is not None and (item.kind == "upload" or MISSING_PARENT in (item.ref_data or {})):
+    if item.member_id is not None and (
+        item.kind == "upload" or {MISSING_PARENT, HELP, PENDING_LITTER} & (item.ref_data or {}).keys()
+    ):
         return ("member", item.member_id)
     return None
 
@@ -1044,7 +1096,7 @@ def update_document(item, document, user, changes):
     if document.public_path and COPY_FIELDS & set(changes):
         raise InboxError(409, "Kopian är gjord. Vridning och maskning ändras med …/maskning, och typen inte alls.")
     if changes.get("doc_type", document.doc_type) != document.doc_type and (
-        document.individual_id or document.herd_tracking_id
+        document.individual_id or document.herd_tracking_id or document.purge_after  # a typed-in form's page (#306)
     ):
         raise InboxError(409, "Något är redan sparat från dokumentet, så typen kan inte ändras.")
     if "doc_type" in changes and changes["doc_type"] not in DOC_TYPES:
@@ -1165,6 +1217,40 @@ def _whole(document_or_format):
     return fmt in WHOLE_COPY_FORMATS
 
 
+def _paper_corrections(item_ids):
+    """Last correction of fields on the paper, per item and rabbit (an item may have several certificates)."""
+    events = (
+        InboxEvent.select(InboxEvent.id, InboxEvent.item, InboxEvent.detail)
+        .where(InboxEvent.item.in_(item_ids), InboxEvent.kind == "kanin_rattad")
+        .order_by(InboxEvent.id)
+    )
+    return {
+        (event.item_id, event.detail["individual"]): event.id
+        for event in events
+        if (event.detail or {}).get("individual")
+    }
+
+
+def _require_current_comparison(item, document, seen_correction, seen_individual_id):
+    if seen_individual_id is None:
+        # Older tabs omitted the id. Their comparison is safe only while the original binding still holds.
+        undos = IndividualCommand.select(IndividualCommand.operation_id).where(
+            IndividualCommand.command == "UndoRegistration"
+        )
+        changed = (
+            InboxOperation.select()
+            .where(InboxOperation.document == document, InboxOperation.operation_id.in_(undos))
+            .exists()
+        )
+    else:
+        changed = type(seen_individual_id) is not int or seen_individual_id != document.individual_id
+    if changed:
+        raise InboxError(409, "Dokumentet gäller en annan kanin. Ladda om sidan och kontrollera uppgifterna igen.")
+    current = _paper_corrections([item.id]).get((item.id, document.individual_id))
+    if current != seen_correction:
+        raise InboxError(409, "Kaninen har rättats. Ladda om sidan och kontrollera uppgifterna mot fotot igen.")
+
+
 def confirm_mask(
     item,
     document,
@@ -1177,6 +1263,8 @@ def confirm_mask(
     straighten=None,
     cert_format=...,
     seen_cert_format=...,
+    seen_correction=None,
+    seen_individual_id=None,
 ):
     """
     POST …/maskning: the rotation and the straighten (None: the document's), and the rectangles covering the seller
@@ -1233,6 +1321,8 @@ def confirm_mask(
         )
     if matches_registry is not None and not isinstance(matches_registry, bool):
         raise InboxError(400, "matches_registry är true eller false.")
+    if matches_registry:
+        _require_current_comparison(item, document, seen_correction, seen_individual_id)
     if matches_registry and (document.saved_certificate is None or document.saved_number is None):
         raise InboxError(
             409, "Fotot sparades innan Stamboken sparade intygets nummer, så det kan inte markeras kontrollerat."
@@ -1401,7 +1491,9 @@ def documents_json(documents, report=False, user=None):
         query = InboxDocument.select(InboxDocument.id, InboxDocument.item, InboxDocument.sha256)
         for other in query.where(InboxDocument.sha256.in_(shas)).order_by(InboxDocument.id):
             same.setdefault(other.sha256, []).append({"item_id": other.item_id, "document_id": other.id})
-    checked = report_checks({d.item_id for d in documents}) if report and documents else {}
+    item_ids = {d.item_id for d in documents}
+    corrections = _paper_corrections(item_ids) if individual_ids else {}
+    checked = report_checks(item_ids) if report and documents else {}
     dismissed = dismissed_documents({d.item_id for d in documents}) if report and documents else set()
     return [
         {
@@ -1437,6 +1529,11 @@ def documents_json(documents, report=False, user=None):
             "has_original": d.original_path is not None,
             "has_copy": d.public_path is not None,
             "verified_at": _iso(d.verified_at),
+            **(
+                {"seen_correction": corrections[(d.item_id, d.individual_id)]}
+                if (d.item_id, d.individual_id) in corrections
+                else {}
+            ),
             "done_at": _iso(d.done_at),
             **({"checked": checked.get(d.id)} if report else {}),
         }
@@ -1497,7 +1594,7 @@ def report_checks(item_ids):
     return {doc: outcome for doc, (_, outcome) in checks.items()}
 
 
-def check_report_photo(item, document, user, outcome):
+def check_report_photo(item, document, user, outcome, seen_correction=None, seen_individual_id=None):
     """
     A report photo compared with its rabbit by the item's handler (4b): the outcome goes in the item's history and
     the document waits for its masking (confirm_mask), which makes the copy and closes it, or for its dismissal (a
@@ -1514,6 +1611,9 @@ def check_report_photo(item, document, user, outcome):
         raise InboxError(409, "Fotot är inte kopplat till någon registrerad kanin. Det kan inte kontrolleras.")
     if document.done_at is not None:
         raise InboxError(409, "Dokumentet är redan klart.")
+    if document.individual.voided:
+        raise InboxError(409, "Registreringen är ångrad. Fotot kan inte kontrolleras mot kaninen.")
+    _require_current_comparison(item, document, seen_correction, seen_individual_id)
     log_event(item, user, "kontrollerad", document=document.id, outcome=outcome)
 
 
@@ -1563,6 +1663,29 @@ def _report_year(item):
     )
 
 
+def _document_registration(item, document, user):
+    """What the assigned handler can correct on this document, including a closed item they can reopen."""
+    if (
+        item.ref_type is not None
+        or item.assigned_to_id != user.id
+        or item.state not in ("tagen", *CLOSED_STATES)
+        or document.doc_type != "intyg"
+        or not document.individual_id
+    ):
+        return {}
+    from utils.registration_undo import _form_values, _window_open, undo_block  # it imports this module
+
+    rabbit = document.individual
+    if rabbit.origin_herd.genebank_id not in user.accessible_genebanks:
+        return {}
+    posts = posts_of(rabbit.id)
+    if not registered_from_document(item, document, user, posts) or undo_block(rabbit, posts):
+        return {}
+    if not _window_open(posts) and not manages(user, rabbit.origin_herd.genebank_id):
+        return {}
+    return {"registration": {"individual_id": rabbit.id, "values": _form_values(rabbit, posts[-1])}}
+
+
 def item_detail(item, user):
     """
     GET …/<id>: the list form plus the message, the documents, the history, a sale proposal's year, a kontroll
@@ -1600,6 +1723,8 @@ def item_detail(item, user):
             # The suggestion may come from the register, which only those who work the genebank see (_proposal_shown).
             {
                 **shown,
+                "individual_id": document.individual_id,
+                **(_document_registration(item, document, user) if handles else {}),
                 "breeder_herd": _suggested(item, document, user) if handles else None,
                 "sale_ended": sale_ended.get(document.id),
             }
@@ -2130,6 +2255,52 @@ class InboxGrant:
             self.trace(row["operation_id"])
 
 
+class DocumentRegistrationGrant(InboxGrant):
+    """The original document may reopen its own item once the registration command holds its item locks."""
+
+    def __init__(self, item_id, document_id, individual_id, user, *, require_original=False):
+        self.require_original = require_original
+        if type(individual_id) is not int:
+            raise InboxError(400, "Ange kaninens id.")
+        item = InboxItem.get_or_none(InboxItem.id == item_id)
+        if item is None:
+            raise InboxError(404, "Posten finns inte.")
+        document = self._document(item, document_id, individual_id, user)
+        super().__init__(item, user, document)
+        self.item, self.document = item, document
+
+    @staticmethod
+    def _document(item, document_id, individual_id, user):
+        require_worker_of(item, user)
+        if item.assigned_to_id != user.id:
+            raise InboxError(403, "Du har inte längre posten.")
+        document = document_of(item, document_id)
+        if item.ref_type is not None or document.doc_type != "intyg" or document.individual_id != individual_id:
+            raise InboxError(409, "Dokumentet gäller inte den här registreringen. Ladda om sidan.")
+        if not registered_from_document(item, document, user, posts_of(individual_id)):
+            raise InboxError(403, "Du får bara ångra eller rätta en kanin som du själv registrerade från dokumentet.")
+        return document
+
+    def roles(self, user, individual):
+        # The command first locks its set of items, in order, then asks this grant for its roles.
+        item = lock_item(self.item_id)
+        self.document = self._document(item, self.document_id, individual.id, user)
+        if self.require_original and not (
+            self.document.original_path and os.path.isfile(private_path(self.document.original_path))
+        ):
+            raise InboxError(409, "Originalet saknas. Registreringen kan inte ångras från dokumentet.")
+        if item.state in CLOSED_STATES:
+            previous = item.state
+            _set_state(item, "tagen")
+            item.duplicate_of = None
+            item.save()
+            log_event(item, user, "lage", **{"from": previous, "to": "tagen"})
+        elif item.state != "tagen":
+            raise InboxError(409, "Posten väntar. Gör den till tagen igen för att spara.")
+        self.item = item
+        return super().roles(user, individual)
+
+
 def require_saving(item, document, user, *, report_photo_ok=False):
     """
     Writes on rabbits through the item: its handler, in "tagen", and never an item that points elsewhere. A report
@@ -2516,6 +2687,167 @@ def parent_registered(number):
         _wake(item, {number})
 
 
+def kit_items(herd, **fields):
+    return InboxItem.select().where(
+        InboxItem.herd == herd, InboxItem.kind == "upload", InboxItem.ref_data.contains({WAITING_KIT: fields})
+    )
+
+
+def kit_ready(pending):
+    mother = pending.mother
+    return (
+        mother is not None
+        and not mother.voided
+        and mother.sex == "female"
+        and litter_birth_herd(mother, pending.birth_date) == pending.herd
+    )
+
+
+def _wake_kit(item):
+    _set_state(item, "ny")
+    item.save()
+    log_event(item, None, "lage", **{"from": WAITING_FOR_LITTER, "to": "ny"})
+    _notify_workers(item, None)
+
+
+def wake_kits(pending=None):
+    """Release certificates after a transfer. The hourly sweep retries locked items."""
+    items = InboxItem.select().where(InboxItem.state == WAITING_FOR_LITTER)
+    if pending is not None:
+        if not kit_ready(pending):
+            return 0
+        items = items.where(InboxItem.ref_data.contains({WAITING_KIT: {"pending_id": pending.id}}))
+    woken = 0
+    with DB_PROXY.atomic():
+        for item in items.order_by(InboxItem.id).for_update("FOR UPDATE SKIP LOCKED"):
+            if pending is None:
+                kit = item.ref_data[WAITING_KIT]
+                row = PendingLitter.get_or_none(PendingLitter.id == kit.get("pending_id"))
+                if not kit.get("breeding_id") and (row is None or not kit_ready(row)):
+                    continue
+            _wake_kit(item)
+            woken += 1
+    return woken
+
+
+def _move_kit_items(pending, *, breeding=None, replacement=None):
+    ready = replacement is None or kit_ready(replacement)
+    for item in kit_items(pending.herd, pending_id=pending.id).order_by(InboxItem.id).for_update():
+        kit = item.ref_data[WAITING_KIT]
+        if breeding is not None:
+            kit["breeding_id"] = breeding.id
+        elif replacement is not None:
+            kit["pending_id"] = replacement.id
+        else:
+            del kit["pending_id"]
+        if ready and item.state == WAITING_FOR_LITTER:
+            _wake_kit(item)
+        else:
+            item.save(only=[InboxItem.ref_data])
+
+
+def finish_pending_litter(pending, breeding):
+    _move_kit_items(pending, breeding=breeding)
+    pending.delete_instance()
+
+
+def _pending_mother(pending):
+    if pending.mother_id is not None:
+        return pending.mother
+    document = (
+        pending.mother_item.documents.where(InboxDocument.individual.is_null(False)).order_by(InboxDocument.id).first()
+    )
+    return document.individual if document else None
+
+
+def remove_pending_litter(pending):
+    mother = _pending_mother(pending)
+    replacement = None
+    if mother is not None:
+        bound = InboxDocument.select(InboxDocument.item).where(InboxDocument.individual == mother)
+        replacement = (
+            PendingLitter.select()
+            .where(
+                PendingLitter.id != pending.id,
+                PendingLitter.herd == pending.herd_id,
+                PendingLitter.round == pending.round_id,
+                PendingLitter.birth_date == pending.birth_date,
+                (PendingLitter.mother == mother) | PendingLitter.mother_item.in_(bound),
+            )
+            .order_by(PendingLitter.mother.is_null(), PendingLitter.id)
+            .for_update()
+            .first()
+        )
+    pending.delete_instance()
+    if replacement is not None and replacement.mother_id is None:
+        # The document trigger skipped this duplicate while the other report still occupied the unique key.
+        replacement.mother, replacement.mother_item = mother, None
+        replacement.save(only=[PendingLitter.mother, PendingLitter.mother_item])
+    _move_kit_items(pending, replacement=replacement)
+
+
+def lock_kit_for_registration(item_id):
+    # The report finishes under the pending-row lock, then writes the outcome on every certificate.
+    pending_id = InboxItem.select(InboxItem.ref_data[WAITING_KIT]["pending_id"]).where(InboxItem.id == item_id).scalar()
+    if pending_id is not None:
+        PendingLitter.select(PendingLitter.id).where(PendingLitter.id == pending_id).for_update().first()
+    item = lock_item(item_id)
+    current = (item.ref_data or {}).get(WAITING_KIT, {}).get("pending_id")
+    if current is not None and str(current) != str(pending_id):
+        raise InboxError(409, "Intyget har flyttats till en annan väntande kull. Försök igen.")
+    return item
+
+
+def check_kit_litter(item, form):
+    """Check the form against the pending row or the locked, finished litter; register against that same litter."""
+    kit = (item.ref_data or {}).get(WAITING_KIT)
+    if not kit:
+        return
+    pending = PendingLitter.get_or_none(PendingLitter.id == kit.get("pending_id"))
+    if pending is not None:
+        litter = pending
+        mother = _pending_mother(pending)
+        mother_number = mother.number if mother else pending.mother_item.ref_data["number"]
+    elif kit.get("breeding_id") is not None:
+        try:
+            litter = lock_litter(kit["breeding_id"])
+        except Breeding.DoesNotExist:
+            return
+        mother = litter.mother
+        mother_number = mother.number if mother else None
+    else:
+        return
+
+    expected = {
+        "mother": mother_number,
+        "father": litter.father.number if litter.father else None,
+        "birth_date": str(litter.birth_date),
+    }
+    selected = form.get("breeding_id")
+    matches = all(form.get(key) == value for key, value in expected.items() if selected is None or key in form)
+    if selected is not None:
+        known = (
+            Breeding.get_or_none(
+                breeding_herd_id=item.herd_id, mother=mother, father=litter.father, birth_date=litter.birth_date
+            )
+            if pending
+            else litter
+        )
+        matches = matches and known is not None and str(known.id) == str(selected)
+    if not matches:
+        raise InboxError(
+            409,
+            f"Intyget hör till kullen efter {mother_number} född {sv_date(litter.birth_date)} "
+            f"i årsrapporten för {kit['year']}. Kontrollera uppgifterna, eller rätta kullen först.",
+        )
+    if pending:
+        # Resolving by parents also settles the pending row when the form named an existing litter by id.
+        form.pop("breeding_id", None)
+        form.update(expected)
+    else:
+        form["breeding_id"] = litter.id
+
+
 def wake_waiting():
     """
     The hourly sweep: wakes the open items still waiting for a rabbit that is in Stamboken (one parent_registered
@@ -2537,7 +2869,7 @@ def wake_waiting():
             item = InboxItem.select().where(InboxItem.id == item_id).for_update().first()
             if item is not None and item.state in OPEN_STATES and _wake(item, registered):
                 woken += 1
-    return woken
+    return woken + wake_kits()
 
 
 @mail_kind("inlasning.klar", priority=1, category="T")

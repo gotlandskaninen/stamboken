@@ -12,6 +12,7 @@ import {
   updateBreeding as updateBreedingAction,
   confirmLitterCount,
   deleteBreeding as deleteBreedingAction,
+  type DeleteBreedingOptions,
 } from "./actions";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { useSnackbar } from "@/components/SnackbarProvider";
@@ -84,6 +85,14 @@ export default function MinBesattningContent({
 
   const { addNotification } = useNotifications();
   const { showSnackbar } = useSnackbar();
+  React.useEffect(() => {
+    const url = new URL(window.location.href);
+    const number = url.searchParams.get("angrad");
+    if (!number) return;
+    url.searchParams.delete("angrad");
+    window.history.replaceState(null, "", url);
+    showSnackbar(t("individual.registration.undone", { number }), "success");
+  }, [searchParams, showSnackbar, t]);
 
   // Translate common backend error messages to current language
   const translateBackendError = (msg: string): string => {
@@ -310,18 +319,35 @@ export default function MinBesattningContent({
     }
   };
 
-  const handleDeleteBreeding = async (breedingId: number): Promise<boolean> => {
+  const handleDeleteBreeding = async (
+    breedingId: number,
+    options?: DeleteBreedingOptions,
+  ): Promise<boolean> => {
     setDeletingBreedingId(breedingId);
     try {
-      const result = await deleteBreedingAction(breedingId, env);
+      const result = await deleteBreedingAction(
+        breedingId,
+        env,
+        options?.onlyOpen ?? false,
+        options,
+      );
       if (result.success) {
-        showSnackbar(t("breeding.breedingDeleted"), "success");
+        showSnackbar(
+          t(
+            options?.mating === "keep"
+              ? "breeding.matingKept"
+              : "breeding.breedingDeleted",
+          ),
+          "success",
+        );
         return true;
       } else {
         showBreedingError(
           result.error || t("breeding.couldNotDelete"),
           t("breeding.couldNotDelete"),
         );
+        if (result.title === "roster_changed" || result.title === "has_birth")
+          router.refresh();
       }
     } catch {
       showBreedingError(t("breeding.errorGeneric"), t("breeding.errorGeneric"));

@@ -6,6 +6,7 @@ See ADR-0007 for conventions, ADR-0008 for Server-First architecture.
 """
 
 import logging
+from datetime import date
 
 import utils.data_access as da
 from flask import Blueprint, jsonify, request, session
@@ -77,7 +78,7 @@ def update_breeding_v2(breeding_id):
 
     form["id"] = breeding_id
     try:
-        result = da.update_breeding(form, user_uuid)
+        result = da.update_breeding(form, user_uuid, check_birth_herd=True)
     except Exception:
         logging.exception("Unexpected error updating breeding %s", breeding_id)
         return problem(500, "Internal Server Error", "An unexpected error occurred during the update.")
@@ -131,12 +132,22 @@ def confirm_litter_count(breeding_id):
 @breeding_bp.route("/v2/breeding/<int:breeding_id>", methods=["DELETE"])
 @json_login_required
 def delete_breeding_v2(breeding_id):
-    """Delete an empty breeding event. Returns 204 on success."""
+    """Remove a litter or mating. Returns 204 on success."""
     user_uuid = session.get("user_id")
 
     existing = da.get_breeding_event(breeding_id, user_uuid)
     if not existing:
         return problem(404, "Not Found", f"Breeding {breeding_id} not found")
+
+    roster = request.args.get("roster", type=int)
+    if "roster" in request.args and (roster is None or roster < 0):
+        return problem(400, "Bad Request", "roster must be a non-negative integer")
+    mating = request.args.get("mating")
+    if mating is not None and mating not in ("keep", "delete"):
+        return problem(400, "Bad Request", "mating must be keep or delete")
+    born = request.args.get("born", type=date.fromisoformat)
+    if "born" in request.args and (born is None or born.isoformat() != request.args["born"]):
+        return problem(400, "Bad Request", "born must be a date in YYYY-MM-DD format")
 
     # Capture genebank IDs before deletion
     from utils.cache_invalidation import get_genebank_ids_for_breeding
@@ -147,15 +158,21 @@ def delete_breeding_v2(breeding_id):
     except Exception:
         logging.warning("Could not resolve genebank for breeding %s", breeding_id)
 
-    # v2 shows its delete button whenever the litter has no promoted individuals and never confirms, so an
-    # unpromoted roster blocks the delete (keep_roster, under the litter's lock); legacy's UI cannot see roster rows,
-    # and its route cascades them.
+    # Without a confirmed roster count an unpromoted roster blocks the delete (has_bunnies); legacy cascades it.
     result = da.delete_breeding(
-        breeding_id, user_uuid, only_open=request.args.get("only_open") == "1", keep_roster=True
+        breeding_id,
+        user_uuid,
+        only_open=request.args.get("only_open") == "1",
+        keep_roster=True,
+        roster=roster,
+        mating=mating,
+        born=born,
     )
 
     if result.get("status") == "error":
         msg = result.get("message", "Unknown error")
+        if "title" in result:
+            return problem(409, result["title"], msg)
         if msg == da.BIRTH_KEPT:
             return problem(409, "has_birth", msg)
         if msg == da.HAS_ROSTER:
@@ -203,6 +220,9 @@ def register_birth_v2(breeding_id):
         msg = result.get("message", "Unknown error")
         if msg == da.CHOSEN_NUMBER_TAKEN:
             return problem(409, "litter_numbers_changed", msg)
+        if "problem_status" in result:
+            extra = {"code": result["code"]} if "code" in result else {}
+            return problem(result["problem_status"], result.get("title", "Forbidden"), msg, **extra)
         if msg == "Forbidden":
             return problem(403, "Forbidden", msg)
         if "already registered" in msg.lower():

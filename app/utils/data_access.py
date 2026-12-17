@@ -83,6 +83,7 @@ from utils.individual_number_v2 import (  # isort:skip
     MAX_LITTER_NUMBER,
     birth_litter_number,
     chosen_number_fits,
+    registration_closed,
     suggest_litter_number,
     validate_first_certificate,
 )
@@ -99,6 +100,7 @@ from utils.individual_commands import IndividualRefused, execute, purge_command_
 from utils.individual_commands import known_color, known_litter, known_origin_herd, known_parent  # isort:skip
 from utils.individual_commands import certified, lock_mother_litters, origin_move_herd_years  # isort:skip
 from utils.individual_commands import count_floor_refusal  # isort:skip
+from utils.individual_commands import litter_birth_herd, mother_outside_herd_at_birth, unknown_birth_herd  # isort:skip
 from utils.individual_legacy import translate  # isort:skip
 from utils import settings  # isort:skip
 from extensions import session_redis  # isort:skip
@@ -250,6 +252,7 @@ def validate_breeding_dates(
     litter_size=None,
     include_parent_roles=True,
     *,
+    breeding_herd_id=None,
     new_litter=False,
 ):
     """Validate date constraints for breeding/birth records.
@@ -333,21 +336,31 @@ def validate_breeding_dates(
             query = query.where(Breeding.id != exclude_breeding_id)
         mother_breedings = list(query)
 
+    def birth_in_herd(litter):
+        born = _to_date(litter.birth_date)
+        if breeding_herd_id is not None and litter.breeding_herd_id_id != breeding_herd_id:
+            other = litter.breeding_herd_id
+            # a herd of another genebank stays unnamed: a report link reaches these texts
+            same_bank = other.genebank_id == Herd.get_by_id(breeding_herd_id).genebank_id
+            return f"{born} i {other.herd if same_bank else 'en annan besättning'}"
+        return str(born)
+
     # Overlapping birth check
     too_close = None
     if birth_date_d and mother:
-        too_close = next(
+        close_litter = next(
             (
-                _to_date(b.birth_date)
+                b
                 for b in mother_breedings
                 if b.birth_date and abs((birth_date_d - _to_date(b.birth_date)).days) < MIN_DAYS_BETWEEN_LITTERS
             ),
             None,
         )
-        if too_close:
+        if close_litter:
+            too_close = _to_date(close_litter.birth_date)
             errors.append(
-                f"Honan har en kull som föddes {too_close}. Kullar av samma hona måste födas med minst "
-                f"{MIN_DAYS_BETWEEN_LITTERS} dagars mellanrum."
+                f"Honan har en kull som föddes {birth_in_herd(close_litter)}. "
+                f"Kullar av samma hona måste födas med minst {MIN_DAYS_BETWEEN_LITTERS} dagars mellanrum."
             )
 
     # Gestation window. Too short from a mating on the birth day of the litter too close is left out: that litter
@@ -370,7 +383,7 @@ def validate_breeding_dates(
             # none, or one more than 38 days before its birth); the one too close is told by the 26-day rule above.
             if kindled and birth_date_d and kindled < birth_date_d and kindled != too_close:
                 errors.append(
-                    f"Honan har en kull som föddes {kindled}, efter parningen {breed_date_d}. "
+                    f"Honan har en kull som föddes {birth_in_herd(b)}, efter parningen {breed_date_d}. "
                     f"Parningsdatumet kan tidigast vara {kindled}."
                 )
                 break
@@ -400,7 +413,7 @@ def validate_breeding_dates(
                 and (kindled is None or kindled > birth_date_d)
             ):
                 errors.append(
-                    f"Kullen som föddes {kindled} har parningen {existing_breed}, före den här kullens födsel "
+                    f"Kullen som föddes {birth_in_herd(b)} har parningen {existing_breed}, före den här kullens födsel "
                     f"{birth_date_d}. Ändra den kullens parningsdatum till {birth_date_d} eller senare först."
                     if kindled
                     else f"Honan har en parning {existing_breed:%Y-%m-%d} inom dräktighetstiden"
@@ -3171,6 +3184,7 @@ def get_breeding_events_with_ind(herd_id, user_uuid):
                 b = breedings.as_dict()
                 b["individuals"] = individuals_dict
                 b["bunnies_decided"], b["bunnies_undecided"] = roster_counts.get(breedings.id, (0, 0))
+                b["registration_closed"] = registration_closed(herd_id, breedings)
                 breedings_dict.append(b)
 
             return breedings_dict
@@ -3313,12 +3327,79 @@ BIRTH_KEPT = "Kullen har en registrerad födsel och tas inte bort."
 HAS_ROSTER = "Kullen har ungar i kullistan. Ta bort dem i kullistan först."
 
 
-def delete_breeding(id, user_uuid, only_open=False, keep_roster=False):
+def delete_empty_litter(breeding, user_id, *, only_open=False, keep_roster=False, roster=None, mating=None, born=None):
+    """
+    The part of delete_breeding that runs under the Breeding row lock, without its permission check: `breeding` is
+    the row as locked, and the caller has decided who may delete it (undoing a registration, #429, has).
+    Answers like delete_breeding.
+    """
+    roster_changed = {
+        "status": "error",
+        "title": "roster_changed",
+        "message": "Kullen har ändrats sedan du fick frågan. Sidan laddas om, titta igen och försök på nytt.",
+    }
+    if born is not None and breeding.birth_date != born:
+        return roster_changed
+
+    rows = Bunny.select().where(Bunny.breeding == breeding)
+    in_litter = Individual.breeding == breeding
+    confirmed = roster is not None or mating is not None
+    if confirmed:
+        in_litter |= Individual.id.in_(rows.select(Bunny.individual).where(Bunny.individual.is_null(False)))
+        rows = rows.where(Bunny.individual.is_null())
+    individuals = Individual.select().where(in_litter).count()
+    if individuals and confirmed:
+        detail = (
+            "1 registrerad kanin. Ångra registreringen på kaninens sida först."
+            if individuals == 1
+            else f"{individuals} registrerade kaniner. Ångra registreringarna på kaninernas sidor först."
+        )
+        return {
+            "status": "error",
+            "title": "has_individuals",
+            "message": f"Kullen har {detail} Har det gått mer än sju dagar, kontakta genbanksansvarig.",
+        }
+
+    if roster is not None and rows.count() != roster:
+        return roster_changed
+    if roster is None and keep_roster and rows.exists():
+        return {"status": "error", "message": HAS_ROSTER}
+    if only_open and (breeding.birth_date or breeding.birth_notes):
+        return {"status": "error", "message": BIRTH_KEPT}
+    # Callers without confirmation parameters keep their original error and check order.
+    if individuals:
+        return {
+            "status": "error",
+            "message": f"Parningstillfället innehåller {individuals} individer \
+                kan ej ta bort! prova att uppdatera sidan.",
+        }
+
+    # Unpromoted roster rows go with the litter: legacy cannot see them, v2 confirmed their count (roster).
+    bunny_count = Bunny.delete().where(Bunny.breeding == breeding).execute()
+    if bunny_count:
+        logger.info(f"User:{user_id} deleted {bunny_count} bunny roster rows with breeding {breeding.id}")
+    if mating == "keep" and breeding.breed_date:
+        Breeding.update(
+            birth_date=None,
+            birth_notes=None,
+            litter_size=None,
+            litter_size6w=None,
+            litter_number=None,
+            litter_size6w_preliminary=False,
+            updated_at=datetime.now(),
+        ).where(Breeding.id == breeding.id).execute()
+    else:
+        Breeding.delete().where(Breeding.id == breeding.id).execute()
+        logger.info(f"User:{user_id} deleted empty breeding: {breeding.id}")
+    return {"status": "success"}
+
+
+def delete_breeding(id, user_uuid, only_open=False, keep_roster=False, *, roster=None, mating=None, born=None):
     """
     Delete an empty breeding with `id` (if the
     given `user` has sufficient permissions). `only_open`: only a mating without a birth, decided under the row lock
     (+ Ny kull's undo of the mating it created, whose birth a lost answer may have saved after all, #352).
-    `keep_roster` (v2): refuse a litter with roster rows (HAS_ROSTER), decided under the row lock; legacy cascades them.
+    `keep_roster` (v2) protects rows unless their count was confirmed. `mating="keep"` reopens a dated mating.
 
     The response will be on the format:
     JSON:  {
@@ -3341,8 +3422,10 @@ def delete_breeding(id, user_uuid, only_open=False, keep_roster=False):
             "message": f"Kan inte hitta parningen med id {id} i databasen",
         }
 
-    # Auth anchored to the breeding's herd — null-safe (breeding_herd_id is always set).
-    if not (user.can_edit(breeding.breeding_herd_id.herd)):
+    def may_delete(herd):
+        return user.is_admin or herd.genebank_id in (user.is_manager or []) or user.owns_herd_of(herd)
+
+    if not may_delete(breeding.breeding_herd_id):
         return {"status": "error", "message": "Du har inte rätt behörighet"}
 
     try:
@@ -3356,32 +3439,11 @@ def delete_breeding(id, user_uuid, only_open=False, keep_roster=False):
             # under us.
             breeding = Breeding.select().where(Breeding.id == id).for_update().get()
             # Authorize again under the lock: the litter may have moved to another herd since the check above.
-            if not user.can_edit(breeding.breeding_herd_id.herd):
+            if not may_delete(breeding.breeding_herd_id):
                 return {"status": "error", "message": "Du har inte rätt behörighet"}
-            if keep_roster and Bunny.select().where(Bunny.breeding == breeding).exists():
-                return {"status": "error", "message": HAS_ROSTER}
-            if only_open and (breeding.birth_date or breeding.birth_notes):
-                return {"status": "error", "message": BIRTH_KEPT}
-
-            # check if the breeding has any registered individuals
-            individuals = Individual.select(Individual.number).where(Individual.breeding_id == breeding.id).count()
-            if individuals > 0:
-                return {
-                    "status": "error",
-                    "message": f"Parningstillfället innehåller {individuals} individer \
-                kan ej ta bort! prova att uppdatera sidan.",
-                }
-
-            # Unpromoted Bunny roster rows go with the litter. Legacy shows its
-            # delete button exactly when the litter has no individuals and
-            # cannot see roster rows, so refusing here would break the flow;
-            # the individuals check above already returned for promoted kits.
-            bunny_count = Bunny.delete().where(Bunny.breeding == breeding).execute()
-            if bunny_count:
-                logger.info(f"User:{user.id} deleted {bunny_count} bunny roster rows with breeding {id}")
-            Breeding.delete().where(Breeding.id == id).execute()
-            logger.info(f"User:{user.id} deleted empty breeding: {breeding.id}")
-            return {"status": "success"}
+            return delete_empty_litter(
+                breeding, user.id, only_open=only_open, keep_roster=keep_roster, roster=roster, mating=mating, born=born
+            )
     except DoesNotExist:
         return {
             "status": "error",
@@ -3390,6 +3452,30 @@ def delete_breeding(id, user_uuid, only_open=False, keep_roster=False):
 
 
 CHOSEN_NUMBER_TAKEN = "Årets kullnummer har ändrats sedan du valde. Kontrollera svaret och försök igen."
+
+
+def birth_registration_herd(mating, birth_date):
+    """Where the open mating can get its birth: its herd, or the herd that bought the pregnant doe from it."""
+    if mating.mother_id is None:  # an old mating without a mother has no holder to check
+        return mating.breeding_herd_id
+    buyer = litter_birth_herd(mating.mother, birth_date)
+    if buyer is None or buyer == mating.breeding_herd_id:
+        return buyer
+    # Older transfers lack from_herd. Their seller is the holder just before the transfer, also within a day.
+    history = HerdTracking.select(
+        HerdTracking.kind, HerdTracking.herd, HerdTracking.from_herd, HerdTracking.herd_tracking_date
+    ).where(HerdTracking.individual == mating.mother_id, HerdTracking.herd_tracking_date <= birth_date, ht_not_voided())
+    previous = mating.mother.origin_herd_id
+    for row in reversed(list(history.order_by(*ht_order_desc()))):
+        if (
+            row.kind == "TRANSFER"
+            and row.herd_id == buyer.id
+            and (row.from_herd_id or previous) == mating.breeding_herd_id_id
+            and (mating.breed_date is None or row.herd_tracking_date >= mating.breed_date)
+        ):
+            return buyer
+        previous = row.herd_id
+    return None
 
 
 def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
@@ -3439,18 +3525,19 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
     except ValueError as error:
         errors += [str(error)]
 
-    # Ownership check: the mother must be in one of the user's herds now or have
+    # Legacy: the mother must be in one of the user's herds now or have
     # been there at birth_date (Story 2.7, relaxed for the bought-pregnant case).
     # Re-run under the parent locks below. Only a manager of THIS litter's genebank skips it.
     manages_here = breeding.breeding_herd_id.genebank_id in (user.is_manager or [])
-    owner_checked = not user.is_admin and not manages_here and user.is_owner and birth_date
+    owner_checked = not new_litter and not user.is_admin and not manages_here and user.is_owner and birth_date
 
     def _mother_in_user_herd(mother):
         return any(mother_belongs_to_herd(mother, Herd.get(Herd.herd == h).id, birth_date) for h in user.is_owner)
 
-    # The buyer of a pregnant doe registers the birth in the seller's herd, but does not choose a number there (#513)
-    if litter_number is not None and not (
-        user.is_admin or manages_here or user.owns_herd_of(breeding.breeding_herd_id)
+    if (
+        not new_litter
+        and litter_number is not None
+        and not (user.is_admin or manages_here or user.owns_herd_of(breeding.breeding_herd_id))
     ):
         return {"status": "error", "message": "Forbidden"}
 
@@ -3482,6 +3569,7 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
             birth_date=birth_date,
             mother=breeding.mother,
             father=breeding.father,
+            breeding_herd_id=breeding.breeding_herd_id_id,
             exclude_breeding_id=breeding.id,
             litter_size=litter_size,
             new_litter=new_litter,
@@ -3502,13 +3590,22 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
     # lock (lock_herd_year), so two concurrent register_birth for the same herd/year are
     # serialised and can't compute the same number → collide on idx_breeding_herd_year_litter (→ 500).
     birth_date_only = birth_date.date() if isinstance(birth_date, datetime) else birth_date
-    herd_identifier = breeding.breeding_herd_id.herd
+    mating_herd = breeding.breeding_herd_id
+    birth_herd = birth_registration_herd(breeding, birth_date_only) if new_litter else mating_herd
+
+    def wrong_herd(mating, expected):
+        if litter_birth_herd(mating.mother, birth_date_only) is None:
+            return {"status": "error", "message": unknown_birth_herd(birth_date_only)}
+        return {"status": "error", "message": mother_outside_herd_at_birth(expected.herd, birth_date_only)}
+
+    if birth_herd is None:
+        return wrong_herd(breeding, mating_herd)
 
     def _max_litter_number() -> int:
         existing_numbers = [
             b.litter_number
             for b in Breeding.select(Breeding.litter_number).where(
-                (Breeding.breeding_herd_id == breeding.breeding_herd_id)
+                (Breeding.breeding_herd_id == birth_herd)
                 & (Breeding.id != breeding.id)
                 & (Breeding.litter_number.is_null(False))
                 & (
@@ -3525,7 +3622,9 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
             lock_mother_litters(breeding.mother_id)
         # Serialise the herd/year litter-number space before reading it, in the global lock order.
         # This litter is in the same ascending lock call even when its breed date falls in another year.
-        lock_herd_year(breeding.breeding_herd_id, birth_date_only.year, also=breeding.id)
+        old_year = litter_year(breeding)
+        old_space = (mating_herd, old_year) if birth_herd != mating_herd and old_year is not None else None
+        lock_herd_year(birth_herd, birth_date_only.year, also=breeding.id, other=old_space)
         # Then both parents in ONE ascending call, re-read, and the ownership check again:
         # a seller's undo-sale locks the doe and checks for a dependent birth.
         locked = Breeding.get_by_id(breeding.id)
@@ -3536,6 +3635,23 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
         if any(getattr(locked, field) != getattr(breeding, field) for field in decided_on):
             return {"status": "error", "message": "Kullen ändrades samtidigt. Försök igen."}
         lock_individuals([p for p in (locked.mother_id, locked.father_id) if p is not None])
+        if new_litter:
+            target = birth_registration_herd(locked, birth_date_only)
+            if target != birth_herd:
+                refused_herd = mating_herd if target is None else birth_herd
+                return wrong_herd(locked, refused_herd)
+            if not (is_manager_of(user, birth_herd.genebank_id) or user.owns_herd_of(birth_herd)):
+                message = (
+                    mother_outside_herd_at_birth(mating_herd.herd, birth_date_only)
+                    if birth_herd != mating_herd
+                    else "Forbidden"
+                )
+                return {"status": "error", "message": message, "problem_status": 403}
+            if birth_herd != mating_herd:
+                if text := genebank_refusal(birth_herd, locked.mother, locked.father):
+                    return genebank_mixed(text)
+                locked.breeding_herd_id = birth_herd
+                locked.litter_number = None  # a number in the seller's herd does not reserve one in the buyer's
         if owner_checked and not _mother_in_user_herd(
             Individual.get_by_id(locked.mother_id) if locked.mother_id else None
         ):
@@ -3546,6 +3662,7 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
             birth_date=birth_date,
             mother=locked.mother,
             father=locked.father,
+            breeding_herd_id=locked.breeding_herd_id_id,
             exclude_breeding_id=locked.id,
             litter_size=litter_size,
             new_litter=new_litter,
@@ -3568,7 +3685,7 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
                     "status": "error",
                     "message": "Inget kullnummer under 32768 passar kullen. Numrera om kullarna.",
                 }
-            suggestion = suggest_litter_number(herd_identifier, birth_date_only, exclude_breeding_id=breeding.id)
+            suggestion = suggest_litter_number(birth_herd.herd, birth_date_only, exclude_breeding_id=breeding.id)
             litter_conflicts = suggestion["conflicts"] or [{"reason": "litter_order"}]
 
         breeding = locked
@@ -3580,6 +3697,8 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
             Breeding.litter_number,
             Breeding.updated_at,
         ]
+        if birth_herd != mating_herd:
+            birth_columns.append(Breeding.breeding_herd_id)
         breeding.birth_date = birth_date
         breeding.litter_size = litter_size
         breeding.litter_size6w = form.get("litter_size6w", None)
@@ -3621,7 +3740,7 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
 
 
 @number_assets.finishing
-def update_breeding(form, user_uuid):
+def update_breeding(form, user_uuid, *, check_birth_herd=False):
     """
     Updates a breeding event with the information in `form` (if the
     given `user` has sufficient permissions).
@@ -3835,6 +3954,17 @@ def update_breeding(form, user_uuid):
                     parent = getattr(stored, role)
                     if role in changes and parent is not None and parent.voided:
                         errors += [f"Unknown {role}"]
+            check_holder = locked_birth is None or (
+                ("mother" in changes or ("birth_date" in changes and stored.mother_id is not None))
+                and not is_manager_of(user, stored_genebank)
+            )  # an old litter without a mother has no holder to check
+            if not errors and check_birth_herd and stored.birth_date is not None and check_holder:
+                target = new_herd if herd_changed else locked_herd
+                held = litter_birth_herd(stored.mother, stored.birth_date)
+                if held is None:
+                    return {"status": "error", "message": unknown_birth_herd(stored.birth_date)}
+                if held != target:
+                    return {"status": "error", "message": mother_outside_herd_at_birth(target.herd, stored.birth_date)}
             # Validate the resulting row, but only when the form actually changed one of the
             # validated fields (see the comment above `changes`).
             if not errors and validation_input_changed:
@@ -3847,6 +3977,7 @@ def update_breeding(form, user_uuid):
                     birth_date=stored.birth_date,
                     mother=stored.mother,
                     father=stored.father,
+                    breeding_herd_id=stored.breeding_herd_id_id,
                     exclude_breeding_id=stored.id,
                     litter_size=stored.litter_size,
                     include_parent_roles=False,

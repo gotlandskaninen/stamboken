@@ -56,6 +56,9 @@ test("the handbook is not horizontally scrollable at 375 px", async ({
 });
 
 test.describe("a genbankshjälpare", () => {
+  // The request fixture inherits the project's admin session; sign it out.
+  test.use({ storageState: { cookies: [], origins: [] } });
+
   test("reads the handbook and its pictures", async ({
     page,
     context,
@@ -71,7 +74,7 @@ test.describe("a genbankshjälpare", () => {
     const res = await page.goto("/stamboken/handbok");
     expect(res?.status()).toBe(200);
     expect((await page.request.get(PICTURE)).status()).toBe(200);
-    // The request fixture has no login of its own.
+    // A request without the helper's cookie is turned away.
     expect((await request.get(PICTURE)).status()).toBe(404);
   });
 });

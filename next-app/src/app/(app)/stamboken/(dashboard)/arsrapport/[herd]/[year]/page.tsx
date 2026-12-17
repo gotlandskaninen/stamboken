@@ -4,7 +4,10 @@ import { ApiError, fetchApi } from "@/lib/api";
 import { MODE_COOKIE, parseMode } from "@/lib/mode";
 import {
   addLitter,
+  askForHelp,
   changeLitter,
+  deletePendingLitter,
+  sendKit,
   dryRun,
   dryRunCompletion,
   findPurchaseRabbit,
@@ -92,6 +95,7 @@ export default async function ReportPage({
       env={env}
       view={view}
       actions={{
+        askForHelp,
         saveDraft,
         dryRun,
         dryRunCompletion,
@@ -107,6 +111,8 @@ export default async function ReportPage({
         getGenebankHerds,
         addLitter,
         changeLitter,
+        deletePendingLitter,
+        sendKit,
         getFathers,
         getMothers,
         sellNow,

@@ -33,6 +33,8 @@ import {
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/AddRabbit";
 import { prepare } from "@/app/(app)/stamboken/(dashboard)/inskick/ny/prepare";
 import { initialCertForm } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
+import { individualItem } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
+import type { IndividualSearch } from "@/components/herd/IndividualAutocomplete";
 import {
   findRabbit,
   getFormSetup,
@@ -48,6 +50,10 @@ const find = vi.mocked(findRabbit);
 const setup = vi.mocked(getFormSetup);
 const suggest = vi.mocked(suggestNumber);
 const prepared = vi.mocked(prepare);
+const search = vi.fn<IndividualSearch>(async () => []);
+vi.mock("@/redux/api/apiSlice", () => ({
+  useFetchIndividualsQuery: () => ({ isFetching: false }),
+}));
 
 beforeEach(() => {
   localStorage.clear();
@@ -112,6 +118,7 @@ function open(
       year={2025}
       env={env}
       initialNumber={initialNumber}
+      search={search}
       onClose={onClose}
     />,
   );
@@ -530,6 +537,45 @@ describe("the draft in the browser", () => {
 });
 
 describe("the lookups", () => {
+  it.each([
+    [/^Mor\b/, "Kanel", "G9001-2411", "female"],
+    [/^Far\b/, "Peppar", "G9001-2412", "male"],
+  ] as const)(
+    "%s searches the report by sex and accepts a typed number",
+    async (label, name, number, sex) => {
+      search.mockResolvedValueOnce([
+        individualItem({
+          herd: "",
+          status: "",
+          birth_date: null,
+          number,
+          name,
+          sex,
+        }),
+      ]);
+      await opened();
+      const field = screen.getByRole("combobox", { name: label });
+      fireEvent.change(field, { target: { value: "G9001" } });
+      const option = await screen.findByRole("option", {
+        name: (accessible: string) => accessible.includes(name),
+      });
+      expect(search).toHaveBeenCalledWith("G9001", sex);
+      fireEvent.click(option);
+      expect(field).toHaveValue(number);
+      fireEvent.change(field, { target: { value: "G9001-2499" } });
+      fireEvent.blur(field);
+      expect(field).toHaveValue("G9001-2499");
+      await waitFor(() =>
+        expect(find).toHaveBeenCalledWith(
+          "G9001",
+          2025,
+          "G9001-2499",
+          undefined,
+        ),
+      );
+    },
+  );
+
   it("says Finns inte i Stamboken only when the rabbit does not exist", async () => {
     find.mockImplementation(async () => undefined); // a 401 or 403: nothing to say
     open();
@@ -712,6 +758,30 @@ describe("the lookups", () => {
     fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Kull" }));
     fireEvent.click(screen.getByRole("option", { name: /^Född 2025-05-10/ }));
   };
+
+  it.each([
+    ["litter_size", "kullen är full"],
+    ["ceiling", "kullen är full"],
+    ["no_litter_number", "saknar kullnummer"],
+  ])(
+    "disables a litter closed by %s and names the reason",
+    async (reason, label) => {
+      withLitter({ registration_closed: reason });
+      open();
+      type(/^Mor/, "G9001-2411");
+      type(/^Far(?!-)/, "G9001-2412");
+      type(/^Födelsedatum/, "2025-05-10");
+      fireEvent.mouseDown(
+        await screen.findByRole("combobox", { name: "Kull" }),
+      );
+      expect(
+        screen.getByRole("option", {
+          name: `Född 2025-05-10, far G9001-2412, 5 födda (${label})`,
+          selected: false,
+        }),
+      ).toHaveAttribute("aria-disabled", "true");
+    },
+  );
 
   it("Kull follows Mor and comes before everything it fills in (#536)", async () => {
     withLitter({});

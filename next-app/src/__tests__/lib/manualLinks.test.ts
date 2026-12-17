@@ -11,6 +11,7 @@ const read = (file: string) =>
   readFileSync(path.join(process.cwd(), file), "utf8");
 const MANUAL = read("public/stamboken/manual/USER_MANUAL.md");
 const HANDBOK = read("content/handbok/HANDBOK.md");
+const GUIDE = read("content/matrikel-guide/GUIDE.md");
 const MANUAL_URL = "https://gotlandskaninen.se/stamboken-online/manual#";
 
 function anchors(markdown: string): Set<string> {
@@ -44,6 +45,17 @@ describe("manual and handbook links", () => {
     ].map((m) => m[1]);
     expect(links.length).toBeGreaterThan(0);
     expect(links.filter((a) => !have.has(decodeURIComponent(a)))).toEqual([]);
+  });
+
+  it("every link from the matrikel guide into the manual lands on a manual heading", () => {
+    const have = anchors(MANUAL);
+    const links = [
+      ...GUIDE.matchAll(
+        /\]\(https:\/\/gotlandskaninen\.se\/stamboken-online\/manual#([^)\s]+)\)/g,
+      ),
+    ].map((m) => m[1]);
+    expect(links.filter((a) => !have.has(decodeURIComponent(a)))).toEqual([]);
+    expect(GUIDE).not.toContain("/stamboken/handbok");
   });
 
   it("the manual does not link into the handbook", () => {

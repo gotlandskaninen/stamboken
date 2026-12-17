@@ -22,7 +22,7 @@ from moto import mock_aws
 from utils.arsrapport import ReportGrant
 from utils.herd_tracking import record_herd_tracking
 from utils.individual_commands import IndividualRefused, SameLitter, confirm_litter_size, register_litter
-from utils.individual_number_v2 import NO_LITTER_NUMBER, number_from_certificate
+from utils.individual_number_v2 import number_from_certificate
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
@@ -69,6 +69,99 @@ class LitterTest(ArsrapportTest):
 
 
 class TestRegisterLitter(LitterTest):
+    def test_birth_and_patch_refuse_the_wrong_herd_for_every_role(self):
+        mother = self.adult(self.g2, "G2-2413", "female")
+        mating = db.Breeding.create(
+            breeding_herd_id=self.g1, mother=mother, father=self.buck, breed_date=BORN - timedelta(days=31)
+        )
+        ht_row(
+            "TRANSFER", individual=mother, from_herd=self.g2, herd=self.g1, herd_tracking_date=BORN + timedelta(days=1)
+        )
+        url = f"/api/v2/breeding/{mating.id}"
+        for user in (self.admin, self.manager, self.owner):
+            self.login(user.email)
+            for call, path, body in (
+                (self.client.patch, url, {"birth_date": str(BORN)}),
+                (self.client.post, url + "/birth", {"date": str(BORN), "litter_size": 4}),
+            ):
+                with self.subTest(user=user.email, path=path):
+                    response = call(path, json=body)
+                    self.assertEqual(
+                        response.get_json().get("detail"),
+                        "Modern stod inte i G1 på födelsedagen "
+                        "10 maj 2025. Registrera först köpet av modern, med rätt datum.",
+                        response.get_json(),
+                    )
+                    self.assertIsNone(db.Breeding.get_by_id(mating.id).birth_date)
+        # The legacy owner can still register the birth after acquiring the doe.
+        legacy = da.register_birth({"id": mating.id, "date": str(BORN), "litter_size": 4}, self.owner.uuid)
+        self.assertEqual(legacy["status"], "success", legacy)
+
+    def test_only_the_buyer_can_register_the_birth_after_a_sale(self):
+        mating = db.Breeding.create(
+            breeding_herd_id=self.g1, mother=self.doe, father=self.buck, breed_date=BORN - timedelta(days=31)
+        )
+        # Older transfers have no from_herd. A later life sign is the holder row on the birth date.
+        ht_row("TRANSFER", individual=self.doe, herd=self.g2, herd_tracking_date=BORN - timedelta(days=2))
+        ht_row("ATTESTATION", individual=self.doe, herd=self.g2, herd_tracking_date=BORN)
+        url = f"/api/v2/breeding/{mating.id}/birth"
+        body = {"date": str(BORN), "litter_size": 4}
+        self.login(self.owner.email)
+        response = self.client.post(url, json=body)
+        self.assertEqual(response.status_code, 403, response.get_json())
+        self.assertEqual(
+            response.get_json()["detail"],
+            "Modern stod inte i G1 på födelsedagen 10 maj 2025. Registrera först köpet av modern, med rätt datum.",
+        )
+        stored = db.Breeding.get_by_id(mating.id)
+        self.assertEqual((stored.breeding_herd_id_id, stored.birth_date), (self.g1.id, None))
+        self.login(self.other_owner.email)
+        response = self.client.post(url, json=body)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(db.Breeding.get_by_id(mating.id).breeding_herd_id_id, self.g2.id)
+
+    def test_admin_can_move_an_existing_litter_but_another_herds_owner_cannot(self):
+        litter = self.add()
+        url = f"/api/v2/breeding/{litter.id}"
+        self.login(self.other_owner.email)
+        self.assertEqual(self.client.patch(url, json={"breeding_herd": self.g2.herd}).status_code, 403)
+        self.login(self.admin.email)
+        replacement = self.adult(self.g1, "G1-2413", "female")
+        response = self.client.patch(url, json={"breeding_herd": self.g2.herd, "mother": replacement.number})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        stored = db.Breeding.get_by_id(litter.id)
+        self.assertEqual((stored.breeding_herd_id_id, stored.mother_id), (self.g2.id, replacement.id))
+
+    def test_owner_cannot_patch_date_or_mother_outside_birth_herd(self):
+        litter = self.add()
+        other = self.adult(self.g2, "G2-2413", "female")
+        tomorrow = BORN + timedelta(days=1)
+        ht_row("TRANSFER", individual=self.doe, from_herd=self.g1, herd=self.g2, herd_tracking_date=tomorrow)
+        url = f"/api/v2/breeding/{litter.id}"
+        self.login(self.owner.email)
+        for changes in ({"mother": other.number}, {"birth_date": str(tomorrow)}):
+            response = self.client.patch(url, json=changes)
+            self.assertEqual(response.status_code, 400, response.get_json())
+            self.assertIn("Modern stod inte i G1", response.get_json()["detail"])
+        self.login(self.manager.email)
+        self.assertEqual(self.client.patch(url, json={"birth_date": str(tomorrow)}).status_code, 200)
+
+    def test_patch_checks_the_resulting_mother_and_herd_on_first_birth(self):
+        mating = db.Breeding.create(
+            breeding_herd_id=self.g1, mother=self.doe, father=self.buck, breed_date=BORN - timedelta(days=31)
+        )
+        mother = self.adult(self.g2, "G2-2413", "female")
+        self.login(self.manager.email)
+        url = f"/api/v2/breeding/{mating.id}"
+        changes = {"mother": mother.number, "birth_date": str(BORN)}
+        self.assertEqual(self.client.patch(url, json=changes).status_code, 400)
+        response = self.client.patch(url, json=changes | {"breeding_herd": self.g2.herd})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        litter = db.Breeding.get_by_id(mating.id)
+        self.assertEqual(
+            (litter.mother_id, litter.breeding_herd_id_id, litter.birth_date), (mother.id, self.g2.id, BORN)
+        )
+
     def test_dead_mother_is_refused_only_before_birth(self):
         self.doe.death_date = date(2025, 5, 9)
         self.doe.save()
@@ -216,7 +309,10 @@ class TestRegisterLitter(LitterTest):
         stranger = self.adult(self.g2, "G2-2413", "female")
         with self.assertRaises(IndividualRefused) as raised:
             self.add(mother=stranger)  # the owner of G1 names her own herd and another herd's doe
-        self.assertEqual(raised.exception.envelope["message"], "Modern fanns inte i besättningen vid födelsedatumet.")
+        self.assertEqual(
+            raised.exception.envelope["message"],
+            "Modern stod inte i G1 på födelsedagen 10 maj 2025. Registrera först köpet av modern, med rätt datum.",
+        )
         with self.assertRaises(IndividualRefused) as forbidden:
             self.add(mother=stranger, herd="G2")  # the doe's herd is not the owner's
         self.assertEqual(forbidden.exception.envelope["message"], "Forbidden")
@@ -380,7 +476,7 @@ class TestRegisterLitter(LitterTest):
         def register():
             client = APP.test_client(use_cookies=True)
             client.post("/api/login", json={"username": "owner2", "password": "pass"})
-            return client.post(URL, json=self.shortcut_body(BORN + timedelta(days=2)))
+            return client.post(URL, json=self.shortcut_body(BORN + timedelta(days=2)) | {"paper_number": "G2-2511"})
 
         response, blocked, first = self.overlap(register)
         self.assertTrue(blocked, "B was not waiting for the lock while A held it")
@@ -723,8 +819,28 @@ class TestLaterCertificate(LitterTest):
         response = self.register()
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertEqual(response.get_json()["individual"]["number"], "G1-2551")
+        self.assertIs(response.get_json()["litter_full"], False)
         self.assertEqual(response.get_json()["breeding"], {"id": self.litter.id, "litter_number": 5, "created": False})
         self.assertEqual(self.state()[0], 5)
+
+    def test_registration_fills_the_last_slot(self):
+        self.litter.litter_size = self.litter.litter_size6w = 1
+        self.litter.save()
+        response = self.register(litter_size6w=1)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertIs(response.get_json()["litter_full"], True)
+
+    def test_receipt_is_full_when_a_moved_rabbit_keeps_its_number(self):
+        litter = self.numbered(1)
+        litter.litter_size = litter.litter_size6w = 9
+        litter.save()
+        for pos in range(1, 9):
+            db.Individual.create(
+                number=f"G1-251{pos}", origin_herd=self.g1, breeding=self.litter if pos == 1 else litter
+            )
+        response = self.register("G1-2519", breeding_id=litter.id)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertIs(response.get_json()["litter_full"], True)
 
     def test_a_taken_paper_number_offers_the_lowest_that_fits(self):
         """#490: kull 5 is born before ours, so the paper's 5 is taken; Stamboken's is 6, against the paper."""
@@ -860,9 +976,10 @@ class TestLaterCertificate(LitterTest):
         db.Individual.create(origin_herd=self.g1, breeding=self.litter, number="G1-2599")
         self.numbered(1)
         response = self.register()
-        self.assertEqual((response.status_code, response.get_json()["detail"]), (400, NO_LITTER_NUMBER))
+        expected = (400, "Kullen saknar kullnummer. Kontakta genbanksansvarig.")
+        self.assertEqual((response.status_code, response.get_json()["detail"]), expected)
         suggestion = self.client.get(f"{URL}/suggest-number", query_string={"breeding_id": self.litter.id})
-        self.assertEqual((suggestion.status_code, suggestion.get_json()["detail"]), (400, NO_LITTER_NUMBER))
+        self.assertEqual((suggestion.status_code, suggestion.get_json()["detail"]), expected)
         check = self.client.post(f"{URL}/number-check", json={"breeding_id": self.litter.id, "paper_number": "G1-2551"})
         self.assertEqual((check.get_json()["status"], check.get_json()["stamboken_number"]), ("uncomputable", None))
         self.assertEqual(self.state(), (None, 5, True, 1))
@@ -955,7 +1072,10 @@ class TestPromotionNumbersTheLitter(LitterTest):
         """Opus L1: the roster's promotion keeps the old 400 for a litter without a number that has a rabbit."""
         db.Individual.create(origin_herd=self.g1, breeding=self.litter, number="G1-2699")
         response = self.promote(self.bunnies[0], "G1-2661", litter_size6w=3)
-        self.assertEqual((response.status_code, response.get_json()["detail"]), (400, NO_LITTER_NUMBER))
+        self.assertEqual(
+            (response.status_code, response.get_json()["detail"]),
+            (400, "Kullen saknar kullnummer. Kontakta genbanksansvarig."),
+        )
         self.assertEqual(self.state(), (None, 5, True))
 
     def test_the_register_buttons_check_tolerates_the_paper_gap(self):

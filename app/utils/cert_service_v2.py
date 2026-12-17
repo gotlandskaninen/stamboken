@@ -14,7 +14,7 @@ from datetime import date
 
 import utils.data_access as da
 import utils.database as db
-from utils.cert_acess import get_certificate_data
+from utils.cert_acess import current_row, get_certificate_data
 from utils.certificate_lifecycle import Event, check
 from utils.certificates_v2 import (
     CertificateGeneratorV2,
@@ -183,6 +183,16 @@ def write_durably(path, data):
     sync_directories(os.path.dirname(path))
 
 
+CORRECTOR_NAME_MISSING = (
+    "Ditt konto saknar namn, och den som rättar ett intyg står med namn på det. "
+    "Mejla stamboken@gotlandskaninen.se så lägger vi in det, och försök sedan igen."
+)
+ONLY_V2_CORRECTED = "Bara ett digitalt intyg i den nya utformningen kan rättas här. Kontakta administratören."
+ATTESTER_GONE = (
+    "Uppfödarens namn finns inte längre i Stamboken, så intyget kan inte rättas här. Kontakta administratören."
+)
+
+
 class AttesterGone(Exception):
     """A correction keeps the attester's name, and her account has none (erased): nothing is signed (#375)."""
 
@@ -267,6 +277,23 @@ def generate_and_store(individual, user, ind_data, user_id, replaces_v1=False, b
         check(before, Event.ISSUE_PDF, individual.cert_state())
 
     return cert_row, signed_pdf
+
+
+def store_correction(individual, user, user_id) -> db.DigitalCertificateV2:
+    """Replace the current PDF under the caller's lock, keeping its attester and recording who corrected it."""
+    replaced = current_row(individual)
+    data = da.get_individual(individual.number, user_id)
+    if data is None:
+        raise db.Individual.DoesNotExist()
+    cert_row, _ = generate_and_store(individual, user, data, user_id, correction=True)
+    db.AuditLog.create(
+        table_name=db.DigitalCertificateV2._meta.table_name,
+        record_id=str(cert_row.id),
+        operation="INSERT",
+        new_data={"action": "rattat", "individual": individual.id, "replaces": replaced.id},
+        changed_by=user.username or user.email,
+    )
+    return cert_row
 
 
 def normalize_color(form, individual):

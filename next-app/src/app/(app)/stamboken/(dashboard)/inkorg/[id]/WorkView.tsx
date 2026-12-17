@@ -15,6 +15,7 @@ import {
   removeCopy,
   takeItem,
   updateDocument,
+  undoDocument,
   waitForParent,
   type ActionResult,
 } from "../actions";
@@ -60,6 +61,7 @@ import {
   type Rect,
 } from "../lib";
 import { fmtDate } from "../../arsrapport/lib";
+import { getReceiptRegistration } from "../../min-besattning/actions";
 import { AccountRef } from "../AccountRef";
 import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
@@ -70,6 +72,12 @@ import {
   SaleRequestFromItem,
 } from "./SaleRequestFromItem";
 import { ChooseHerd } from "./ChooseHerd";
+import { UndoRegistrationDialog } from "@/components/individual/UndoRegistrationDialog";
+import type { CorrectionValues } from "@/components/individual/RegistrationBox";
+import {
+  openRegistrationCorrection,
+  type RegistrationCorrection,
+} from "@/components/herd/RegisterRabbitDialog";
 import { CertificateForm } from "./CertificateForm";
 import {
   ItemMails,
@@ -146,8 +154,13 @@ function eventText(e: InboxEvent): string {
 
 // A purchase notice (4a Task 5) in the main column: the rabbit, both herds and the date, and the way to register
 // the sale, filled in on the rabbit's page (?salj=1&till&datum), or to approve the seller's pending one.
-function PurchaseCard({ item }: { item: InboxDetail }) {
-  const data = item.ref_data!;
+function PurchaseCard({
+  item,
+  data,
+}: {
+  item: InboxDetail;
+  data: Extract<InboxDetail["ref_data"], { from_herd: string }>;
+}) {
   const pendingSale = !!(item.report_year && item.genebank_id);
   const sale = new URLSearchParams({
     salj: "1",
@@ -210,7 +223,11 @@ export function WorkView({
   noRole?: boolean;
   /** The years of the form entry link; none leaves it out. */
   reportYears?: number[];
-  item: InboxDetail;
+  item: Omit<InboxDetail, "documents"> & {
+    documents: (InboxDocument & {
+      registration?: { individual_id: number; values: CorrectionValues };
+    })[];
+  };
   user: QueueUser;
   colors: string[];
   /** An item without a genebank: each genebank's colours by its letter (CertificateForm). */
@@ -248,6 +265,64 @@ export function WorkView({
   const [asking, setAsking] = useState<ItemAction | null>(null);
   const [answer, setAnswer] = useState("");
 
+  const registration =
+    !noRole &&
+    item.assigned_to?.id === user.id &&
+    (doc?.status === "klar" || doc?.status === "sparad") &&
+    doc.doc_type === "intyg"
+      ? doc.registration
+      : undefined;
+  const [correction, setCorrection] = useState<{
+    docId: number;
+    form: RegistrationCorrection;
+  } | null>(null);
+  const [undoing, setUndoing] = useState<
+    NonNullable<typeof registration> & { docId: number; needsReason: boolean }
+  >();
+  // a late status must not ask about a rabbit the document has left
+  const undoCurrent =
+    undoing?.docId === doc?.id &&
+    undoing?.individual_id === registration?.individual_id;
+  const openUndo = () => {
+    if (!registration || !doc) return;
+    start(async () => {
+      setError(null);
+      try {
+        const status = await getReceiptRegistration(
+          registration.individual_id,
+          mode,
+        );
+        setUndoing({
+          ...registration,
+          docId: doc.id,
+          needsReason: status.needs_reason,
+        });
+      } catch {
+        setError(t("individual.registration.loadFailed"));
+      }
+    });
+  };
+  const openCorrection = () => {
+    if (!registration || !doc) return;
+    const { individual_id, values } = registration;
+    start(async () => {
+      setError(null);
+      try {
+        const status = await getReceiptRegistration(individual_id, mode);
+        setCorrection({
+          docId: doc.id,
+          form: await openRegistrationCorrection(
+            individual_id,
+            values,
+            status.needs_reason,
+            mode,
+          ),
+        });
+      } catch {
+        setError(t("individual.registration.loadFailed"));
+      }
+    });
+  };
   // The photo and masking state of the selected document, reset when it or its step changes.
   // "Gör om maskningen": the editor on a finished document that has a copy.
   const [redo, setRedo] = useState(false);
@@ -266,7 +341,9 @@ export function WorkView({
   const [noPersonalData, setNoPersonalData] = useState(false);
   const [removing, setRemoving] = useState(false);
   // "Stämmer med registret": the handler's own tick, every time; the reading only proposes it.
-  const [matches, setMatches] = useState(false);
+  const [matchedCorrection, setMatchedCorrection] = useState<number | null>();
+  const shownCorrection = doc?.seen_correction ?? null;
+  const matches = matchedCorrection === shownCorrection;
   // Nothing saved from it yet: its type can change and it can be dismissed.
   const fresh = doc?.status === "ny" || doc?.status === "vantar_foralder";
   // A purchase notice's photo is looked at and dismissed only: never read, so no type, format or Tolka igen.
@@ -275,10 +352,16 @@ export function WorkView({
   const sexChange = item.ref_type === "kon" ? item.sex_change : null;
   const escalatedSale =
     item.ref_type === "forsaljningsbegaran" ? item.sale_request : null;
-  const purchaseUpload = item.kind === "upload" ? item.ref_data : null;
+  const purchaseData =
+    item.ref_data && "from_herd" in item.ref_data ? item.ref_data : null;
+  const purchaseUpload = item.kind === "upload" ? purchaseData : null;
+  const kit =
+    item.ref_data && "vantande_unge" in item.ref_data
+      ? item.ref_data.vantande_unge
+      : null;
   // Also reset when the handler changes: a turn made before the item was taken
   // was never saved, and the masking must start from the stored rotation.
-  const step = `${doc?.id}:${doc?.status}:${item.assigned_to?.id ?? ""}`;
+  const step = `${doc?.id}:${doc?.individual_id}:${doc?.status}:${item.assigned_to?.id ?? ""}`;
   const [shownStep, setShownStep] = useState(step);
   const [rotation, setRotation] = useState(doc?.rotation ?? 0);
   const [rects, setRects] = useState<Rect[]>(() =>
@@ -340,6 +423,8 @@ export function WorkView({
   });
   if (step !== shownStep) {
     setShownStep(step);
+    setCorrection(null);
+    setUndoing(undefined);
     setRotation(doc?.rotation ?? 0);
     setRects(doc ? initialRects(doc) : []);
     setCopyFrame(doc ? initialFrame(doc) : null);
@@ -347,7 +432,7 @@ export function WorkView({
     setCrop(null);
     setRedo(false);
     setNoPersonalData(false);
-    setMatches(false);
+    setMatchedCorrection(undefined);
     setFormatChoice(undefined);
     setRemoving(false);
   }
@@ -536,7 +621,7 @@ export function WorkView({
           här genbanken.
         </p>
       )}
-      {error && (
+      {error && !undoing && (
         <p role="alert" className={styles.error}>
           {error}
         </p>
@@ -760,7 +845,9 @@ export function WorkView({
           aria-label="Fotot"
           hidden={!doc && !(purchase && item.ref_data)}
         >
-          {purchase && item.ref_data && <PurchaseCard item={item} />}
+          {purchase && purchaseData && (
+            <PurchaseCard item={item} data={purchaseData} />
+          )}
           {doc && (
             <>
               <PhotoViewer
@@ -1045,6 +1132,14 @@ export function WorkView({
             </p>
           )}
           {escalatedSale && <EscalatedSaleCard sale={escalatedSale} />}
+          {kit && (
+            <p className={styles.note}>
+              {kit.number} · Årsrapport {kit.year} ·{" "}
+              {kit.answer === "kvar" ? "Finns kvar" : "Såld"}
+              {kit.buyer_herd && ` · Köparens besättning: ${kit.buyer_herd}`}
+              {kit.sold_on && ` · Såld den ${fmtDate(kit.sold_on)}`}
+            </p>
+          )}
           {purchaseUpload && (
             // a bought rabbit Stamboken lacks (S7): register it in its birth herd, then transfer it to the buyer
             <p className={styles.note}>
@@ -1088,6 +1183,72 @@ export function WorkView({
               </div>
             )}
 
+          {registration && !correction && (
+            <div className={styles.row}>
+              <button
+                type="button"
+                className="sb-btn sb-btn-secondary"
+                disabled={pending}
+                onClick={openUndo}
+              >
+                {t("individual.registration.undo")}
+              </button>
+              <button
+                type="button"
+                className="sb-btn sb-btn-secondary"
+                disabled={pending}
+                onClick={openCorrection}
+              >
+                {t("individual.registration.correct")}
+              </button>
+            </div>
+          )}
+          {undoing && doc && undoCurrent && (
+            <UndoRegistrationDialog
+              open
+              number={undoing.values.number}
+              status={{
+                values: undoing.values,
+                can_undo: true,
+                can_correct: true,
+                until: null,
+                blocked: null,
+                needs_reason: undoing.needsReason,
+              }}
+              busy={pending}
+              error={error}
+              onClose={() => {
+                setUndoing(undefined);
+                setError(null);
+              }}
+              onConfirm={(reason) =>
+                start(async () => {
+                  const result = await undoDocument(
+                    item.id,
+                    {
+                      id: doc.id,
+                      individual_id: undoing.individual_id,
+                      number: undoing.values.number,
+                      reason,
+                    },
+                    mode,
+                  );
+                  if (result.ok) {
+                    setUndoing(undefined);
+                    setError(null);
+                    setNotice(
+                      t("individual.registration.undone", {
+                        number: undoing.values.number,
+                      }),
+                    );
+                    setSelectedId(doc.id);
+                  } else {
+                    setError(result.problem.detail);
+                  }
+                })
+              }
+            />
+          )}
           {/* a purchase notice's photo is looked at; the purchase is registered on the rabbit's page */}
           {!doc || purchase ? null : toCompare ? (
             <ReportPhotoCheck
@@ -1098,7 +1259,15 @@ export function WorkView({
               angleUnsaved={unsavedAngle}
               onCheck={(outcome) =>
                 run(
-                  () => checkReportPhoto(item.id, doc.id, outcome, mode),
+                  () =>
+                    checkReportPhoto(
+                      item.id,
+                      doc.id,
+                      outcome,
+                      mode,
+                      doc.seen_correction,
+                      item.ref_id,
+                    ),
                   () => {
                     setRecheck(null);
                     // the card's format can still change, so the notice names no step
@@ -1128,6 +1297,22 @@ export function WorkView({
                   () => setNotice("Fotot tolkas igen."),
                 )
               }
+            />
+          ) : registration && correction?.docId === doc.id ? (
+            <CertificateForm
+              key={doc.id}
+              itemId={item.id}
+              doc={doc}
+              colors={colors}
+              colorsByLetter={colorsByLetter}
+              canSave
+              correct={correction.form}
+              optionalReason={manages(user, item.genebank_id)}
+              onSkip={() => setCorrection(null)}
+              onSaved={(d) => {
+                setCorrection(null);
+                advance(d);
+              }}
             />
           ) : (doc.status === "klar" || doc.status === "avfardad") &&
             !masking ? (
@@ -1168,7 +1353,7 @@ export function WorkView({
                       setRects(initialRects(doc));
                       setCopyFrame(initialFrame(doc));
                       setSelectedRect(null);
-                      setMatches(false);
+                      setMatchedCorrection(undefined);
                       setNoPersonalData(false);
                       setFormatChoice(undefined);
                       setRemoving(false);
@@ -1334,7 +1519,11 @@ export function WorkView({
                           <input
                             type="checkbox"
                             checked={matches}
-                            onChange={(e) => setMatches(e.target.checked)}
+                            onChange={(e) =>
+                              setMatchedCorrection(
+                                e.target.checked ? shownCorrection : undefined,
+                              )
+                            }
                           />
                           Jag har jämfört intyget med registret och de stämmer
                         </label>
@@ -1453,6 +1642,8 @@ export function WorkView({
                                   matches,
                                   {
                                     stored: doc.cert_format,
+                                    seenCorrection: doc.seen_correction,
+                                    seenIndividualId: doc.individual_id,
                                     chosen: formatChoice,
                                   },
                                 ),

@@ -34,6 +34,7 @@ import {
   refusalText,
   reportLinkPath,
   incompleteText,
+  individualItem,
   editClears,
   stockholmDay,
   toBody,
@@ -50,6 +51,8 @@ import {
   type FormState,
   type Litter,
   type Membership,
+  type ParentSex,
+  type PendingLitter,
   type PaperField,
   type PaperFields,
   type RabbitView,
@@ -62,13 +65,19 @@ import {
 import { NumberRow } from "./NumberRow";
 import { MemberDetails, type RemainingDetails } from "./MemberDetails";
 import { PaperChanges } from "./PaperChanges";
+import { KitDialog } from "./KitDialog";
 import { PurchaseDialog } from "./PurchaseDialog";
 import { RabbitRow, deathYears } from "./RabbitRow";
 import { Receipt } from "./Receipt";
 import { ReportStatus, type StatusKind } from "./ReportStatus";
 import { SoldDialog } from "./SoldDialog";
 import { useLeaveWarning } from "./useLeaveWarning";
-import { ConfirmCountDialog, LitterDialog } from "./LitterDialog";
+import { ConfirmDialog } from "../admin/_components/ConfirmDialog";
+import {
+  ConfirmCountDialog,
+  LitterDialog,
+  type LitterDraft,
+} from "./LitterDialog";
 import {
   ADD_FROM_CERTIFICATE,
   AddRabbitDialog,
@@ -76,10 +85,12 @@ import {
 } from "./AddRabbit";
 import { uploadPhoto } from "./rabbitActions";
 import { LinkApiBase } from "../../../rapport/apiBase";
-import { reportError } from "./reportError";
+import { ReportHelp, reportError } from "./reportError";
+import { HelpDialog } from "./HelpDialog";
 import type { HerdTrackingRow } from "@/lib/herdTracking";
 import { VoidHerdTrackingDialog } from "@/components/individual/VoidHerdTrackingDialog";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
+import { LitterStatus } from "./LitterStatus";
 import styles from "./arsrapport.module.css";
 
 export type ReportActions = Pick<
@@ -99,9 +110,12 @@ export type ReportActions = Pick<
       typeof Actions,
       | "addLitter"
       | "changeLitter"
+      | "deletePendingLitter"
+      | "sendKit"
       | "getFathers"
       | "getMothers"
       | "reportMissingParent"
+      | "askForHelp" // "Få hjälp" (#473), not on paper
       | "dryRunCompletion" // the focused page for the rabbits a paper form left out
       | "submitCompletion"
       | "sellNow"
@@ -350,18 +364,7 @@ const refusalField: Record<string, string> = {
   epost_kan_inte_anvandas: "paper-email",
 };
 
-export function ReportForm({
-  view,
-  actions,
-  contactSlot,
-  link,
-  loginTip,
-  stickyTop = 56,
-  post,
-  env,
-  paper,
-  accountOffer,
-}: {
+type ReportFormProps = {
   view: ReportView;
   actions: ReportActions;
   contactSlot?: React.ReactNode;
@@ -377,29 +380,58 @@ export function ReportForm({
   env: Mode;
   // The link's receipt offers an account through code login, where that is on (5.1).
   accountOffer?: boolean;
-}) {
+};
+
+// "Få hjälp" (#473): the member's question to the genebank's manager, from the link and from the logged-in page
+// alike; not from paper nor for the genebank's own editors. On the link page the errors point to it too.
+export function ReportForm(props: ReportFormProps) {
+  const { view, actions, link, paper, env } = props;
+  const [asking, setAsking] = React.useState(false);
+  const openHelp = React.useCallback(() => setAsking(true), []);
+  const ask = actions.askForHelp;
+  const canAsk =
+    !!ask && !paper && view.access !== "manager" && view.access !== "admin";
+  return (
+    <ReportHelp.Provider value={link && canAsk ? openHelp : null}>
+      <ReportFormBody {...props} onHelp={canAsk ? openHelp : undefined} />
+      {canAsk && (
+        <HelpDialog
+          open={asking}
+          link={!!link}
+          send={(text) => ask(view.herd.herd, view.year, { text }, env)}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </ReportHelp.Provider>
+  );
+}
+
+function ReportFormBody({
+  view,
+  actions,
+  contactSlot,
+  link,
+  loginTip,
+  stickyTop = 56,
+  post,
+  env,
+  paper,
+  accountOffer,
+  onHelp,
+}: ReportFormProps & { onHelp?: () => void }) {
   const router = useRouter();
   const { herd, year, round } = view;
   const searchPurchaseRabbits = React.useCallback(
-    async (text: string) => {
+    async (text: string, sex?: ParentSex) => {
       const res = await actions.searchPurchaseRabbits(
         herd.herd,
         year,
         text,
         env,
+        sex,
       );
       if (!res.ok) throw new Error(res.problem.detail);
-      return res.data.items.map((item) => ({
-        ...item,
-        color: null,
-        has_photo: false,
-        litter_size: null,
-        litter_size6w: null,
-        mother_number: null,
-        mother_name: null,
-        father_number: null,
-        father_name: null,
-      }));
+      return res.data.items.map(individualItem);
     },
     [actions, herd.herd, year, env],
   );
@@ -536,7 +568,31 @@ export function ReportForm({
   } | null>(null);
   const litters = saved?.base === view.litters ? saved.list : view.litters;
   const setLitters = (list: Litter[]) => setSaved({ base: view.litters, list });
-  const [litterOpen, setLitterOpen] = React.useState(false);
+  const [savedPending, setSavedPending] = React.useState<{
+    base: PendingLitter[];
+    list: PendingLitter[];
+  } | null>(null);
+  const pendingLitters =
+    savedPending && savedPending.base === view.vantande_kullar
+      ? savedPending.list
+      : view.vantande_kullar;
+  const visiblePending = !isPaper && !missing ? pendingLitters : [];
+  const litterRows = [...litters, ...visiblePending].sort((a, b) =>
+    a.birth_date.localeCompare(b.birth_date),
+  );
+  const setPendingLitters = (list: PendingLitter[]) =>
+    setSavedPending({ base: view.vantande_kullar, list });
+  const [kitLitter, setKitLitter] = React.useState<number | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<PendingLitter | null>(
+    null,
+  );
+  const [litterDraft, setLitterDraft] = React.useState<LitterDraft>();
+  const [deletingPending, setDeletingPending] = React.useState(false);
+  const [deletePendingError, setDeletePendingError] =
+    React.useState<React.ReactNode>(null);
+  const [litterOpen, setLitterOpen] = React.useState<boolean | PendingLitter>(
+    false,
+  );
   const [rabbitNumber, setRabbitNumber] = React.useState<string | null>(null);
   const [rabbitSaved, setRabbitSaved] = React.useState(false);
   const [confirming, setConfirming] = React.useState<Litter | null>(null);
@@ -669,6 +725,22 @@ export function ReportForm({
     );
     routerRef.current.refresh();
   }, [key]);
+  const removePendingLitter = async (id: number) => {
+    if (!actions.deletePendingLitter || deletingPending) return;
+    setDeletingPending(true);
+    setDeletePendingError(null);
+    const result = await safe(
+      track(key, actions.deletePendingLitter(herd.herd, year, id, env)),
+    );
+    setDeletingPending(false);
+    setDeleteTarget(null);
+    if (result.ok) {
+      setPendingLitters(result.data.vantande_kullar);
+      refreshView();
+    } else {
+      setDeletePendingError(reportError("Kullen", "tas bort", result.problem));
+    }
+  };
   // The writes still on their way go first: the new view must hold them.
   const reload = React.useCallback(() => {
     stopped.current = true;
@@ -777,7 +849,11 @@ export function ReportForm({
         const mine = versionRef.current;
         const sentAt = submissions.current;
         const slow = setTimeout(() => setSaveState("saving"), 1000);
-        const sent = toDraft(stateRef.current, waitingRef.current);
+        const sent = toDraft(
+          stateRef.current,
+          waitingRef.current,
+          viewRef.current.rabbits,
+        );
         const res = await safe(
           track(
             key,
@@ -813,7 +889,11 @@ export function ReportForm({
           // a newer edit waits: its copy now builds on the version just saved
           else
             writeLocal(store, herd.herd, year, {
-              data: toDraft(stateRef.current, waitingRef.current),
+              data: toDraft(
+                stateRef.current,
+                waitingRef.current,
+                viewRef.current.rabbits,
+              ),
               updated_at: res.data.updated_at,
               revision: viewRef.current.report?.revision ?? null,
               writer,
@@ -870,7 +950,11 @@ export function ReportForm({
       copy.writer === writer
     )
       writeLocal(store, herd.herd, year, {
-        data: toDraft(stateRef.current, waitingRef.current),
+        data: toDraft(
+          stateRef.current,
+          waitingRef.current,
+          viewRef.current.rabbits,
+        ),
         updated_at: updatedAt.current,
         revision: viewRef.current.report?.revision ?? null,
         writer,
@@ -1705,6 +1789,15 @@ export function ReportForm({
       </p>
     </header>
   );
+  const helpButton = onHelp && (
+    <button
+      type="button"
+      className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
+      onClick={onHelp}
+    >
+      Få hjälp
+    </button>
+  );
   const root = {
     "--report-sticky-top": `${stickyTop}px`,
   } as React.CSSProperties;
@@ -1798,6 +1891,7 @@ export function ReportForm({
           onWithdraw={withdraw}
           focusOnMount={!!receipt}
         />
+        {helpButton && <div className={styles.actions}>{helpButton}</div>}
       </div>
     );
   }
@@ -2136,6 +2230,7 @@ export function ReportForm({
           saknas.
         </p>
         <p className={styles.lead}>Du kan svara för en kanin i taget.</p>
+        {helpButton && <p className={styles.lead}>{helpButton}</p>}
         {answerSaved && (
           <p role="status">
             Svaret är sparat. Datumet då årsrapporten kom in är oförändrat.
@@ -2291,15 +2386,26 @@ export function ReportForm({
           Rapporterar du åt någon annan? Fortsätt då här utan att logga in.
         </p>
       )}
-      {link && (
-        <p className={styles.lead}>
-          <a
-            href={reportLinkPath(
-              `${linkApi}/v2/arsrapport/besattning/${herd.herd}/${year}/registerutdrag.pdf`,
-            )}
-          >
-            Registerutdraget (PDF)
-          </a>
+      {(link || helpButton) && (
+        <p
+          className={styles.lead}
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "8px 16px",
+          }}
+        >
+          {link && (
+            <a
+              href={reportLinkPath(
+                `${linkApi}/v2/arsrapport/besattning/${herd.herd}/${year}/registerutdrag.pdf`,
+              )}
+            >
+              Registerutdraget (PDF)
+            </a>
+          )}
+          {helpButton}
         </p>
       )}
       {editor && !isPaper && (
@@ -2656,8 +2762,7 @@ export function ReportForm({
                 <ul className={styles.cardList}>
                   {view.kopbegaranden.map((r) => (
                     <li key={r.id}>
-                      {r.number}
-                      {r.name ? ` ${r.name}` : ""}
+                      <RabbitLabel number={r.number} name={r.name} />
                       {isOutsideGenebankHerd(r.seller)
                         ? " (såld utanför genbanken)"
                         : ` från ${r.seller}`}{" "}
@@ -2682,15 +2787,12 @@ export function ReportForm({
             )}
 
             <MbCard title={`Kullar under ${year}`}>
-              {litters.length === 0 ? (
-                <p>
-                  Inga kullar under {year} i Stamboken. Minst en kull krävs för
-                  stödet.
-                </p>
+              {litterRows.length === 0 ? (
+                <p>Inga kullar under {year} i Stamboken.</p>
               ) : (
                 <>
                   <p className={styles.litterSummary}>
-                    {litterSummary(litters)}
+                    {litterSummary(litters, visiblePending)}
                   </p>
                   <table className={styles.litterTable} role="table">
                     <thead role="rowgroup">
@@ -2716,76 +2818,42 @@ export function ReportForm({
                       </tr>
                     </thead>
                     <tbody role="rowgroup">
-                      {litters.map((l) => (
-                        <tr key={l.id} role="row">
-                          <td role="cell" data-label="Kull">
-                            <span className={styles.srOnly}>Kull: </span>
-                            {l.litter_number != null ? (
-                              l.litter_number
-                            ) : (
-                              <>
-                                –{" "}
-                                <span className={styles.litterNote}>
-                                  Får nummer när ett intyg skrivs
-                                </span>
-                              </>
-                            )}
-                          </td>
-                          <td role="cell" data-label="Född">
-                            <span className={styles.srOnly}>Född: </span>
-                            {fmtDate(l.birth_date)}
-                          </td>
-                          <td role="cell" data-label="Mor">
-                            <span className={styles.srOnly}>Mor: </span>
-                            {l.mother ?? "–"}
-                            {l.mother_name && (
-                              <span className={styles.parentName}>
-                                {l.mother_name}
-                              </span>
-                            )}
-                          </td>
-                          <td role="cell" data-label="Far">
-                            <span className={styles.srOnly}>Far: </span>
-                            {l.father ?? "–"}
-                            {l.father_name && (
-                              <span className={styles.parentName}>
-                                {l.father_name}
-                              </span>
-                            )}
-                          </td>
-                          <td role="cell" data-label="Födda">
-                            <span className={styles.srOnly}>Födda: </span>
-                            {l.litter_size ?? "–"}
-                          </td>
-                          <td role="cell" data-label="Levande vid 6 veckor">
-                            <span className={styles.srOnly}>
-                              Levande vid 6 veckor:{" "}
-                            </span>
-                            {l.litter_size6w ?? "–"}
-                            {l.preliminary && (
-                              <span className={styles.litterNote}>
-                                {" "}
-                                (preliminärt)
-                              </span>
-                            )}
-                            {l.preliminary && canLitter && (
-                              <>
-                                {" "}
-                                <button
-                                  type="button"
-                                  className="sb-btn sb-btn-secondary sb-btn-sm"
-                                  onClick={() => setConfirming(l)}
-                                >
-                                  Bekräfta antalet
-                                </button>
-                              </>
-                            )}
-                          </td>
-                        </tr>
+                      {litterRows.map((litter) => (
+                        <LitterRow
+                          key={`${"state" in litter ? "pending" : "registered"}-${litter.id}`}
+                          litter={litter}
+                          action={
+                            <LitterAction
+                              litter={litter}
+                              open={round.open}
+                              canLitter={canLitter}
+                              onConfirm={setConfirming}
+                              onFinish={setLitterOpen}
+                              onRemove={
+                                actions.deletePendingLitter && setDeleteTarget
+                              }
+                              onKit={
+                                actions.sendKit && ((l) => setKitLitter(l.id))
+                              }
+                            />
+                          }
+                        />
                       ))}
                     </tbody>
                   </table>
                 </>
+              )}
+              {deletePendingError && (
+                <p role="alert" className={styles.errorText}>
+                  {deletePendingError}
+                </p>
+              )}
+              {!litters.length && (
+                <p>
+                  Minst en kull krävs för stödet.
+                  {visiblePending.length > 0 &&
+                    " En kull räknas för stödet först när den är registrerad."}
+                </p>
               )}
               {canLitter && (
                 <button
@@ -2805,7 +2873,7 @@ export function ReportForm({
                 <ul className={styles.cardList}>
                   {view.sales.map((s) => (
                     <li key={s.individual_id}>
-                      {s.number} till{" "}
+                      <RabbitLabel number={s.number} name={s.name} /> till{" "}
                       {s.to_herd === "GX1" || s.to_herd === "MX1"
                         ? "utanför genbanken"
                         : s.to_herd}
@@ -3107,14 +3175,34 @@ export function ReportForm({
         </div>
       )}
 
+      {deleteTarget && (
+        <ConfirmDialog
+          open
+          title="Ta bort kullen?"
+          body={`Vill du ta bort kullen född ${fmtDate(deleteTarget.birth_date)} efter ${deleteTarget.mother.name || deleteTarget.mother.number}?`}
+          confirmLabel="Ta bort"
+          confirmColor="error"
+          busy={deletingPending}
+          onConfirm={() => void removePendingLitter(deleteTarget.id)}
+          onClose={() => setDeleteTarget(null)}
+        />
+      )}
       {canLitter && (
         <>
           <LitterDialog
-            open={litterOpen && !syncing}
+            open={
+              !!litterOpen &&
+              !syncing &&
+              !buying &&
+              rabbitNumber === null &&
+              soldFor === null
+            }
+            draft={litterDraft}
+            pending={typeof litterOpen === "object" ? litterOpen : undefined}
             onAddMissing={
               showMissingRabbit
-                ? () => {
-                    setLitterOpen(false);
+                ? (draft) => {
+                    setLitterDraft(draft);
                     setBuying(true);
                   }
                 : undefined
@@ -3149,11 +3237,16 @@ export function ReportForm({
                 actions.changeLitter!(herd.herd, year, id, body, env, post),
               )
             }
-            onSaved={(l) => {
+            onSaved={(l, pending) => {
+              setLitterDraft(undefined);
               setLitters(l);
+              if (pending) setPendingLitters(pending);
               refreshView(); // a parent from the optional part joins the list (#541)
             }}
-            onClose={() => setLitterOpen(false)}
+            onClose={() => {
+              setLitterOpen(false);
+              setLitterDraft(undefined);
+            }}
           />
           <ConfirmCountDialog
             litter={syncing ? null : confirming}
@@ -3171,6 +3264,7 @@ export function ReportForm({
 
       {rabbitNumber !== null && (
         <AddRabbitDialog
+          search={searchPurchaseRabbits}
           herd={herd.herd}
           year={year}
           env={link ? undefined : env}
@@ -3202,6 +3296,29 @@ export function ReportForm({
       )}
 
       {saleDialogs}
+      {kitLitter !== null && actions.sendKit && !syncing && (
+        <KitDialog
+          herd={herd.herd}
+          year={year}
+          upload={(data, purpose) =>
+            uploadPhoto(herd.herd, year, data, link ? undefined : env, purpose)
+          }
+          send={(body) =>
+            safe(
+              track(
+                key,
+                actions.sendKit!(herd.herd, year, kitLitter, body, env),
+              ),
+            )
+          }
+          onSent={(list) => {
+            setPendingLitters(list);
+            setKitLitter(null);
+            refreshView();
+          }}
+          onClose={() => setKitLitter(null)}
+        />
+      )}
       <PurchaseDialog
         open={buying}
         canNotify={canNotify}
@@ -3241,12 +3358,175 @@ export function ReportForm({
   );
 }
 
+function RabbitLabel({
+  number,
+  name,
+}: {
+  number: string;
+  name?: string | null;
+}) {
+  return (
+    <>
+      <span className={styles.num}>{number}</span>
+      {name && (
+        <>
+          {" "}
+          <span className={styles.name}>{name}</span>
+        </>
+      )}
+    </>
+  );
+}
+
+function LitterCell({
+  label,
+  children,
+  className,
+  action,
+}: {
+  label: string;
+  children: React.ReactNode;
+  className?: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <td role="cell" data-label={label} className={className}>
+      <span className={styles.srOnly}>{label}: </span>
+      <span>{children}</span>
+      {action && <> {action}</>}
+    </td>
+  );
+}
+
+function LitterAction({
+  litter,
+  open,
+  canLitter,
+  onConfirm,
+  onFinish,
+  onRemove,
+  onKit,
+}: {
+  litter: Litter | PendingLitter;
+  open: boolean;
+  canLitter: boolean;
+  onConfirm: (litter: Litter) => void;
+  onFinish: (litter: PendingLitter) => void;
+  onRemove?: (litter: PendingLitter) => void;
+  onKit?: (litter: PendingLitter) => void;
+}) {
+  const button = (label: string, onClick: () => void, ariaLabel?: string) => (
+    <button
+      type="button"
+      className="sb-btn sb-btn-secondary sb-btn-sm"
+      aria-label={ariaLabel}
+      onClick={onClick}
+    >
+      {label}
+    </button>
+  );
+  if (!("state" in litter)) {
+    return litter.preliminary && canLitter
+      ? button("Bekräfta antalet", () => onConfirm(litter))
+      : null;
+  }
+  if (!open) return null;
+  const born = `kullen född ${fmtDate(litter.birth_date)}`;
+  return (
+    <>
+      {litter.state === "klar" &&
+        canLitter &&
+        button("Slutför kullen", () => onFinish(litter), `Slutför ${born}`)}
+      {litter.state !== "klar" &&
+        onRemove &&
+        button("Ta bort", () => onRemove(litter), `Ta bort ${born}`)}
+      {onKit &&
+        button(
+          "Lämna en unges intyg",
+          () => onKit(litter),
+          `Lämna en unges intyg, ${born}`,
+        )}
+    </>
+  );
+}
+
+function LitterRow({
+  litter,
+  action,
+}: {
+  litter: Litter | PendingLitter;
+  action?: React.ReactNode;
+}) {
+  const pending = "state" in litter;
+  const mother = pending
+    ? litter.mother
+    : { number: litter.mother, name: litter.mother_name };
+  const father = pending
+    ? litter.father
+    : { number: litter.father, name: litter.father_name };
+  const preliminary = pending
+    ? litter.litter_size6w == null
+    : litter.preliminary;
+  return (
+    <tr role="row">
+      <LitterCell
+        label="Kull"
+        className={pending ? styles.pendingStatus : undefined}
+      >
+        <LitterStatus litter={litter} />
+      </LitterCell>
+      <LitterCell label="Född">{fmtDate(litter.birth_date)}</LitterCell>
+      <LitterCell label="Mor">
+        {mother.number ?? "–"}
+        {mother.name && (
+          <span className={styles.parentName}>{mother.name}</span>
+        )}
+      </LitterCell>
+      <LitterCell label="Far">
+        {father.number ?? "–"}
+        {father.name && (
+          <span className={styles.parentName}>{father.name}</span>
+        )}
+      </LitterCell>
+      <LitterCell label="Födda">{litter.litter_size ?? "–"}</LitterCell>
+      <LitterCell
+        label="Levande vid 6 veckor"
+        action={action}
+        className={pending ? styles.pendingCount : undefined}
+      >
+        {litter.litter_size6w ?? (pending ? litter.litter_size : "–")}
+        {preliminary && (
+          <span className={styles.litterNote}> (preliminärt)</span>
+        )}
+      </LitterCell>
+    </tr>
+  );
+}
+
 // "3 kullar, 12 födda, 10 levande vid 6 veckor"; preliminary while any 6-week count is a guess.
-function litterSummary(list: Litter[]): string {
+function litterSummary(list: Litter[], pending: PendingLitter[]): string {
   const sum = (f: (l: Litter) => number | null) =>
     list.reduce((n, l) => n + (f(l) ?? 0), 0);
   const born = sum((l) => l.litter_size);
   const alive = sum((l) => l.litter_size6w);
   const prelim = list.some((l) => l.preliminary) ? " (preliminärt)" : "";
-  return `${list.length} ${list.length === 1 ? "kull" : "kullar"}, ${born} ${born === 1 ? "född" : "födda"}, ${alive} levande vid 6 veckor${prelim}`;
+  const count = (state: PendingLitter["state"]) =>
+    pending.filter((litter) => litter.state === state).length;
+  const waiting = count("vantar");
+  const ready = count("klar");
+  const lapsed = count("inaktuell");
+  const registered = list.length
+    ? `${list.length} ${list.length === 1 ? "kull" : "kullar"}, ${born} ${born === 1 ? "född" : "födda"}, ${alive} levande vid 6 veckor${prelim}`
+    : "Ingen kull är registrerad än";
+  if (!pending.length) return registered;
+  return [
+    `${registered}.`,
+    waiting &&
+      `${waiting} ${wordForm(waiting, "kull", "kullar")} väntar på köpet.`,
+    ready && `${ready} ${wordForm(ready, "kull", "kullar")} kan slutföras.`,
+    lapsed &&
+      `${lapsed} ${wordForm(lapsed, "kull", "kullar")} saknar ett registrerat köp.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }

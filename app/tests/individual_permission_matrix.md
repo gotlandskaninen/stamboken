@@ -249,3 +249,33 @@ Fält: `undo`
 | owner + actor | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | caretaker + actor | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | actor + handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+
+## UndoRegistration
+
+Fält: `registration`
+
+| Roll | ocertifierad | certifierad | ocertifierad, såld | certifierad, såld | ocertifierad, GX1/MX1 | certifierad, GX1/MX1 | ocertifierad, såld, GX1/MX1 | certifierad, såld, GX1/MX1 |
+|---|---|---|---|---|---|---|---|---|
+| admin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| manager_current | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| manager_origin | – | – | – | – | – | – | – | – |
+| owner | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| caretaker | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| actor | – | – | – | – | – | – | – | – |
+| handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| rapport | – | – | – | – | – | – | – | – |
+
+## CorrectRegistration
+
+Fält: `registration`
+
+| Roll | ocertifierad | certifierad | ocertifierad, såld | certifierad, såld | ocertifierad, GX1/MX1 | certifierad, GX1/MX1 | ocertifierad, såld, GX1/MX1 | certifierad, såld, GX1/MX1 |
+|---|---|---|---|---|---|---|---|---|
+| admin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| manager_current | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| manager_origin | – | – | – | – | – | – | – | – |
+| owner | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| caretaker | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| actor | – | – | – | – | – | – | – | – |
+| handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| rapport | – | – | – | – | – | – | – | – |

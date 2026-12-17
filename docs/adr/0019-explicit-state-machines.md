@@ -123,3 +123,4 @@ Genomgången av övriga maskiner finns i föreningens interna dokumentation.
 | 2026-11-14 | Jonas | Tomt intygsnummer, vad som prövas i drift, sökningens gräns |
 | 2026-11-15 | Jonas | Datamigration för redan ersatta intyg; tömt nummer sparas som NULL |
 | 2026-11-15 | Jonas | Migrationen drar bara in intyg som ett pappersintyg har ersatt |
+| 2026-12-15 | Jonas | Intygets tabell får `REVOKE` (DIGITAL till DIGITAL_NUMBER) när en registrering ångras (#429) |

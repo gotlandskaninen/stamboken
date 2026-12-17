@@ -1,4 +1,5 @@
 import "@/i18n";
+import { clickInAct } from "../breeding/clickInAct";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -20,6 +21,7 @@ const actions = vi.hoisted(() => ({
   removeCopy: vi.fn(),
   takeItem: vi.fn(),
   undoAssignment: vi.fn(),
+  undoDocument: vi.fn(),
   updateDocument: vi.fn(),
   waitForParent: vi.fn(),
 }));
@@ -122,7 +124,15 @@ vi.mock(
   }),
 );
 
+vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
+  getReceiptRegistration: vi.fn(async () => ({ needs_reason: false })),
+  getCorrectionLitters: vi.fn(async () => [
+    { id: 4, birth_date: "2026-03-01" },
+  ]),
+}));
+
 import { WorkView } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/WorkView";
+import { getReceiptRegistration } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import type { MaskLayer } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/PhotoViewer";
 import { UPPER_TWO_THIRDS } from "@/app/(app)/stamboken/(dashboard)/inkorg/image";
 import { QueueUndoProvider } from "@/app/(app)/stamboken/(dashboard)/inkorg/QueueUndo";
@@ -312,7 +322,17 @@ describe("WorkView: mail", () => {
 describe("WorkView: masking", () => {
   it("copies a new certificate whole, and masks one whose format is old or not set (Jonas 2026-12-08)", async () => {
     const { unmount } = render(
-      view(item({ documents: [doc({ cert_format: "intyg_b" })] })),
+      view(
+        item({
+          documents: [
+            doc({
+              cert_format: "intyg_b",
+              seen_correction: 21,
+              individual_id: 52,
+            }),
+          ],
+        }),
+      ),
     );
     expect(screen.getByText("Kopian på kaninen")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Lägg till ram" })).toBeNull();
@@ -333,7 +353,12 @@ describe("WorkView: masking", () => {
       "prod",
       false,
       false,
-      { stored: "intyg_b", chosen: undefined },
+      {
+        stored: "intyg_b",
+        chosen: undefined,
+        seenCorrection: 21,
+        seenIndividualId: 52,
+      },
     );
     unmount();
     for (const cert_format of ["handskrivet", "datorskrivet", null]) {
@@ -762,6 +787,30 @@ describe("WorkView: masking", () => {
       false,
       expect.objectContaining({ chosen: undefined }),
     );
+  });
+
+  it("requires another comparison if the document refreshes after a correction", () => {
+    const saved = doc({ status: "sparad", seen_correction: 21 });
+    const { rerender } = render(view(item({ documents: [saved] })));
+    const box = screen.getByLabelText(
+      "Jag har jämfört intyget med registret och de stämmer",
+    );
+    fireEvent.click(box);
+    expect(box).toBeChecked();
+    rerender(view(item({ documents: [{ ...saved, seen_correction: 22 }] })));
+    expect(box).not.toBeChecked();
+  });
+
+  it("clears the comparison when the same document refreshes with another rabbit at the same number", () => {
+    const saved = doc({ individual_id: 51 });
+    const { rerender } = render(view(item({ documents: [saved] })));
+    const box = screen.getByLabelText(
+      "Jag har jämfört intyget med registret och de stämmer",
+    );
+    fireEvent.click(box);
+    expect(box).toBeChecked();
+    rerender(view(item({ documents: [{ ...saved, individual_id: 52 }] })));
+    expect(box).not.toBeChecked();
   });
 
   it("records the registry check only when the handler ticks it; the reading only proposes it", () => {
@@ -1477,7 +1526,11 @@ describe("ReportPhotoCheck's buttons", () => {
     const checkReportPhoto = vi.mocked(actions.checkReportPhoto);
     checkReportPhoto.mockResolvedValue({ ok: true, data: {} });
     const checked = photoItem();
-    checked.documents[0] = { ...checked.documents[0], checked: "stammer" };
+    checked.documents[0] = {
+      ...checked.documents[0],
+      checked: "stammer",
+      seen_correction: 73,
+    };
     render(view(checked));
     expect(screen.getByText(/Kontrollerat: Stämmer/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Kontrollera igen" }));
@@ -1486,7 +1539,14 @@ describe("ReportPhotoCheck's buttons", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Rättat" }));
     await waitFor(() =>
-      expect(checkReportPhoto).toHaveBeenCalledWith(12, 31, "rattat", "prod"),
+      expect(checkReportPhoto).toHaveBeenCalledWith(
+        12,
+        31,
+        "rattat",
+        "prod",
+        73,
+        51,
+      ),
     );
     expect(
       await screen.findByText("Dölj säljare och köpare"),
@@ -1505,11 +1565,25 @@ describe("ReportPhotoCheck's buttons", () => {
     };
     await press("Stämmer");
     await waitFor(() =>
-      expect(checkReportPhoto).toHaveBeenCalledWith(12, 31, "stammer", "prod"),
+      expect(checkReportPhoto).toHaveBeenCalledWith(
+        12,
+        31,
+        "stammer",
+        "prod",
+        undefined,
+        51,
+      ),
     );
     await press("Rättat");
     await waitFor(() =>
-      expect(checkReportPhoto).toHaveBeenCalledWith(12, 31, "rattat", "prod"),
+      expect(checkReportPhoto).toHaveBeenCalledWith(
+        12,
+        31,
+        "rattat",
+        "prod",
+        undefined,
+        51,
+      ),
     );
     await press("Tolka igen");
     await waitFor(() =>
@@ -1762,6 +1836,30 @@ describe("WorkView: a sex-change request (#368)", () => {
   });
 });
 
+it("shows a sold kit and its buyer in the certificate case", () => {
+  const kit = item({
+    kind: "upload",
+    herd: "G9001",
+    documents: [doc({ doc_type: "intyg" })],
+    ref_data: {
+      vantande_unge: {
+        number: "G9001-2511",
+        year: 2025,
+        answer: "sald",
+        buyer_herd: "G9002",
+        sold_on: "2025-10-12",
+      },
+    },
+  });
+  render(view(kit, boss, false, [2025]));
+  expect(
+    screen.getByText(
+      /G9001-2511 · Årsrapport 2025 · Såld · Köparens besättning: G9002 · Såld den 12 oktober 2025/,
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText(/Köpt av G9001/)).toBeNull();
+});
+
 describe("WorkView: a bought rabbit's sent photos (S7)", () => {
   it("shows the purchase beside an ordinary upload, which the queue works on", () => {
     const sent = item({
@@ -1952,4 +2050,182 @@ describe("WorkView: a purchase notice (4a Task 5)", () => {
       "/stamboken/arsrapport/status/2025?genebank_id=1",
     );
   });
+});
+
+describe("the registration on a finished certificate", () => {
+  const registration = {
+    individual_id: 7,
+    values: {
+      number: "G9001-2512",
+      position: 2,
+      breeding_id: 4,
+      bunny_id: 4,
+      litter_size: 2,
+      litter_size6w: 2,
+      name: null,
+      sex: "male",
+      color: "svart",
+      color_note: null,
+      eye_color: null,
+      claw_color: null,
+      belly_color: null,
+      hair_notes: null,
+      rex: false,
+      certificate_type: "paper" as const,
+      paper_number: "G9001-2512",
+      paper_certificate: "SYN-123",
+    },
+  };
+  const finished = { ...doc({ status: "klar" }), registration };
+  it("offers both actions to the assigned handler, including on a closed item", async () => {
+    const { rerender } = render(
+      view(item({ state: "klar", documents: [finished] })),
+    );
+    expect(screen.getByRole("button", { name: "Rätta" })).toBeEnabled();
+    await clickInAct("Ångra");
+    expect(screen.getByRole("dialog")).toHaveTextContent("G9001-2512");
+    expect(actions.undoDocument).not.toHaveBeenCalled();
+    actions.undoDocument.mockResolvedValue(ok(doc({ status: "ny" })));
+    await clickInAct("Ångra");
+    rerender(view(item({ documents: [doc({ status: "ny" })] })));
+    expect(
+      screen.getByText("Registreringen av G9001-2512 är ångrad."),
+    ).toBeVisible();
+    expect(actions.undoDocument).toHaveBeenCalledWith(
+      12,
+      expect.objectContaining({
+        id: 31,
+        individual_id: 7,
+        number: "G9001-2512",
+      }),
+      "prod",
+    );
+  });
+  it("asks the manager for the reason as soon as the undo opens", async () => {
+    vi.mocked(getReceiptRegistration).mockResolvedValueOnce({
+      can_undo: true,
+      can_correct: true,
+      needs_reason: true,
+      blocked: null,
+      until: null,
+      values: registration.values,
+    });
+    render(
+      view(
+        item({ assigned_to: { ...me, id: boss.id }, documents: [finished] }),
+        boss,
+      ),
+    );
+    await clickInAct("Ångra");
+    expect(getReceiptRegistration).toHaveBeenCalledWith(7, "prod");
+    expect(
+      within(screen.getByRole("dialog")).getByLabelText(/^Anledning/),
+    ).toBeVisible();
+    expect(actions.undoDocument).not.toHaveBeenCalled();
+  });
+  it("does not ask about a rabbit the document left while the status loaded", async () => {
+    let answer = (_: Awaited<ReturnType<typeof getReceiptRegistration>>) => {};
+    vi.mocked(getReceiptRegistration).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const { rerender } = render(view(item({ documents: [finished] })));
+    await clickInAct("Ångra");
+    const other = {
+      ...finished,
+      registration: {
+        individual_id: 8,
+        values: { ...registration.values, number: "G9001-2513" },
+      },
+    };
+    rerender(view(item({ documents: [other] })));
+    await act(async () =>
+      answer({
+        can_undo: true,
+        can_correct: true,
+        needs_reason: false,
+        blocked: null,
+        until: null,
+        values: registration.values,
+      }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await clickInAct("Ångra");
+    expect(screen.getByRole("dialog")).toHaveTextContent("G9001-2513");
+  });
+  it("says so when the registration cannot be read for an undo", async () => {
+    vi.mocked(getReceiptRegistration).mockRejectedValueOnce(new Error("503"));
+    render(view(item({ documents: [finished] })));
+    await clickInAct("Ångra");
+    expect(
+      screen.getByText("Registreringen kunde inte hämtas. Försök igen."),
+    ).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  it("passes the registration's reason requirement to the manager's correction form", async () => {
+    vi.mocked(getReceiptRegistration).mockResolvedValueOnce({
+      can_undo: true,
+      can_correct: true,
+      needs_reason: true,
+      blocked: null,
+      until: null,
+      values: registration.values,
+    });
+    render(
+      view(
+        item({ assigned_to: { ...me, id: boss.id }, documents: [finished] }),
+        boss,
+      ),
+    );
+    await clickInAct("Rätta");
+    expect(getReceiptRegistration).toHaveBeenCalledWith(7, "prod");
+    expect(certificateForm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        correct: expect.objectContaining({ needsReason: true }),
+      }),
+      undefined,
+    );
+  });
+  it.each(["klar", "sparad"] as const)(
+    "opens both registration actions beside the photo of a %s document",
+    async (status) => {
+      const saved = { ...finished, status };
+      render(
+        view(
+          item({
+            state: status === "klar" ? "klar" : "tagen",
+            documents: [saved],
+          }),
+        ),
+      );
+      expect(screen.getByRole("button", { name: "Ångra" })).toBeEnabled();
+      await clickInAct("Rätta");
+      expect(certificateForm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          itemId: 12,
+          doc: saved,
+          correct: expect.objectContaining({
+            individualId: 7,
+            values: registration.values,
+            needsReason: false,
+          }),
+        }),
+        undefined,
+      );
+      expect(screen.getByTestId("rotation")).toBeVisible();
+    },
+  );
+  it.each([
+    item({ assigned_to: other, documents: [finished] }),
+    item({ documents: [doc({ status: "klar" })] }),
+    item({ documents: [{ ...finished, status: "avfardad" }] }),
+  ])(
+    "hides both actions without a correctable finished registration held by this handler",
+    (i) => {
+      render(view(i));
+      for (const name of ["Ångra", "Rätta"])
+        expect(screen.queryByRole("button", { name })).toBeNull();
+    },
+  );
 });

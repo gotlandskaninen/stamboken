@@ -107,6 +107,7 @@ def upload_photo(individual_number):
         individual = Individual.get(Individual.number == individual_number)
     except Individual.DoesNotExist:
         return problem(404, "Not Found", "Individen hittades inte.")
+    shown_id = request.form.get("individual_id")
 
     # Ensure upload directory exists
     upload_dir = kaniner_path()
@@ -140,10 +141,12 @@ def upload_photo(individual_number):
         # moving its files (number lock).
         with DB_PROXY.atomic():
             lock_individuals([individual.id])
+            number = Individual.get_by_id(individual.id).number
+            if shown_id is not None and (shown_id != str(individual.id) or number != individual_number):
+                return problem(409, "Conflict", "Numret hör nu till en annan kanin. Ladda om sidan.")
             # Authorized again under the lock: a sale may have completed while the image was processed.
             if not current_user.can_edit(individual.id):
                 return problem(403, "Forbidden", "Du har inte behörighet att ladda upp foto för denna individ.")
-            number = Individual.get_by_id(individual.id).number
             lock_number(number, xact=True)
             for suffix in PHOTO_SUFFIXES:
                 os.replace(tmp + suffix, os.path.join(upload_dir, number + suffix))

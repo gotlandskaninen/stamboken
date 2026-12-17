@@ -17,6 +17,7 @@ administratör gör du det också. Här står det som bara du gör. Varje del b�
   - Så gör du: [rätta en kanin](#rätta-en-kanin-i-en-annan-besättning),
     [registrera en kanin](#registrera-en-kanin-i-en-annan-besättning),
     [korrigera historik](#korrigera-besättningshistorik), [ändringshistorik](#läsa-och-ångra-i-ändringshistoriken),
+    [ångra eller rätta som genbanksansvarig eller handläggare](#ångra-eller-rätta-som-genbanksansvarig-eller-handläggare),
     [kullnummer](#numrera-om-kullar-med-registrerade-kaniner), [genetik](#använda-genetiksidan),
     [besättningar](#skapa-och-redigera-besättningar-i-din-genbank), [inkorgen](#arbeta-i-inkorgen)
   - Skärmarna: [Genetik](#genetik), [Registrera kanin](#registrera-kanin), [Adminpanelen för genbanksansvarig](#adminpanelen-för-genbanksansvarig),
@@ -71,6 +72,21 @@ gamla papper utan adress.
 
 Besättningens sida med fliken **Kaniner** når du också från
 [Besättning – redigera](#besättning--redigera) med **Öppna besättningens sida**.
+
+### Ångra eller rätta som genbanksansvarig eller handläggare
+
+Som genbanksansvarig kan du ångra och rätta registreringar i din genbank utan
+tidsgräns. Öppna **Registreringen** på kaninens sida. Välj **Ångra** eller
+**Rätta** och ange skälet under **Anledning**. I din egen besättning
+kan du göra det utan skäl de första sju dagarna. Administratören har samma
+möjlighet. Rättar du ett digitalt intyg åt en annan besättning står
+uppfödaren kvar som intygare. Ditt namn står under **Rättat av**.
+
+Som handläggare i **Inkorg** har du sju dagar på dig att ångra eller rätta en
+registrering som du själv gjorde från ett ärende. Ärendet måste fortfarande
+vara tilldelat dig. Öppna ärendet och välj det klara intyget. Med **Rätta** ändrar
+du uppgifterna bredvid fotot. Dokumentet ligger kvar på samma kanin.
+Med **Ångra** kan du spara dokumentet på nytt. Var ärendet stängt öppnas det igen.
 
 ### Korrigera besättningshistorik
 
@@ -399,6 +415,13 @@ Har avsändaren flera besättningar och ärendet ingen, väljer du besättning u
 **Besättning** i ärendet. Den besättning som numren på intygen pekar på är förvald. Valet går
 att ändra tills något har sparats genom ärendet.
 
+Intyg på ungar vars mor ännu inte är överförd visas inte i kön. De har läget **Väntar på att
+modern överförs** och kommer till kön när modern stod i besättningen på födelsedagen.
+Registrera därför modern och köpet först. När du sedan registrerar den första ungen
+registreras kullen från årsrapporten samtidigt, om medlemmen inte redan har slutfört den.
+Mor, far och födelsedatum måste stämma med kullen i rapporten. I ärendet står medlemmens
+svar: om ungen fanns kvar eller var såld, till vem och när. Försäljningen registrerar du själv.
+
 Går ärendet inte att avsluta väljer du **Väntar på förälder** (ange förälderns
 individnummer; ärendet blir taget igen när föräldern läggs in), **Ofullständig** (skriv
 vad som saknas), **Lämna till genbanksansvarig** (för en korrigering eller ett beslut),
@@ -586,6 +609,9 @@ besättningar vars blankett lämnade ut kaniner som avgör stödet, och besättn
 avvisad försäljning lämnade en sådan kanin för medlemmen att välja igen. Varje rad visar
 besättningen (koden öppnar rapporten), läget, villkoren för stöd (**Hane**, **Hona**,
 **Kull**, **I tid**, med bock eller kryss), flaggor, när rapporten togs emot och åtgärder.
+Bland flaggorna ser du också hur många kaniner som väntar på att köpet registreras och hur många
+kullar som väntar i rundan. Till exempel visas **2 väntande kaniner** och
+**1 kull väntar på modern**. Varje antal visas bara när det är större än noll.
 Flaggorna är **Ingen e-post**, **Preliminärt antal**, till exempel **3 ej angivna** (med
 "(påverkar stödet)" när det gäller), **Försäljning väntar**, **Försäljning avvisad,
 medlemmen väljer igen**, **Köpt efter inskick**, **Köp anmält**, **Ändring väntar på bekräftelse**, **Kontobyte väntar

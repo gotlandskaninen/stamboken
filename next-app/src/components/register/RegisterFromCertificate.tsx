@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { useTranslation } from "react-i18next";
 import {
   Autocomplete,
   MenuItem,
@@ -13,7 +14,14 @@ import {
   PAPER_NUMBER,
 } from "@/components/herd/NumberConflictDialog";
 import { CoatChoice } from "@/components/herd/CoatChoice";
-import type { NumberCheck } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
+import {
+  IndividualAutocomplete,
+  type IndividualSearch,
+} from "@/components/herd/IndividualAutocomplete";
+import type {
+  NumberCheck,
+  RegistrationClosed,
+} from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import type { RegistryRabbit } from "@/app/(app)/stamboken/(dashboard)/inkorg/actions";
 import {
   buildSavePayload,
@@ -41,6 +49,7 @@ export type ParentLitter = {
   litter_size6w: number | null;
   /** The count alive at 6 weeks is only the count born, until someone confirms it. */
   preliminary?: boolean;
+  registration_closed?: RegistrationClosed;
 };
 export type Found = RegistryRabbit & { litters?: ParentLitter[] };
 /** The registry's record of a number: null when there is no such rabbit, undefined when the lookup could not tell. */
@@ -233,6 +242,7 @@ export function RegisterFromCertificate({
   where,
   onWhere,
   onAddParent,
+  searchParents,
   suggest,
   header,
   table,
@@ -260,6 +270,7 @@ export function RegisterFromCertificate({
   where?: Where | null;
   onWhere?: (where: Where) => void;
   onAddParent?: (parent: Parent, number: string) => void;
+  searchParents?: Record<Parent, IndividualSearch>;
   /** The individual number Stamboken would give a certificate of the litter, or null. */
   suggest?: (litterId: number) => Promise<string | null>;
   header?: React.ReactNode;
@@ -270,6 +281,7 @@ export function RegisterFromCertificate({
   buttons?: React.ReactNode | ((pending: boolean) => React.ReactNode);
   footer?: React.ReactNode;
 }) {
+  const { t } = useTranslation();
   const sources = Object.fromEntries(
     Object.entries(proposed).map(([key, field]) => [key, field?.source]),
   ) as Partial<Record<keyof CertForm, Source>>;
@@ -292,6 +304,7 @@ export function RegisterFromCertificate({
   const litters = registry.mother?.litters ?? [];
   const picked = litters.find(
     (l) =>
+      !l.registration_closed &&
       l.birth_date === form.birth_date &&
       (l.father ?? "") === form.father.trim().toUpperCase(),
   );
@@ -406,11 +419,26 @@ export function RegisterFromCertificate({
     required = true,
   ) => (
     <div className={styles.field}>
-      {text(key, label, {
-        required,
-        placeholder: "G1274-2512",
-        helperText: <RegistryHint rabbit={registry[key]} />,
-      })}
+      {key !== "individual" && searchParents ? (
+        <IndividualAutocomplete
+          label={label}
+          sex={key === "mother" ? "female" : "male"}
+          search={searchParents[key]}
+          freeSolo
+          required={required}
+          error={!!errors[key]}
+          helperText={errors[key] ?? <RegistryHint rabbit={registry[key]} />}
+          value={form[key]}
+          onInputChange={(value) => onChange(key, value)}
+          onChange={(item) => onChange(key, item?.number ?? "")}
+        />
+      ) : (
+        text(key, label, {
+          required,
+          placeholder: "G1274-2512",
+          helperText: <RegistryHint rabbit={registry[key]} />,
+        })
+      )}
       {key !== "individual" && registry[key] === null && onAddParent && (
         <button
           type="button"
@@ -551,8 +579,14 @@ export function RegisterFromCertificate({
                       >
                         <MenuItem value="">Annan kull</MenuItem>
                         {litters.map((l) => (
-                          <MenuItem key={l.id} value={String(l.id)}>
+                          <MenuItem
+                            key={l.id}
+                            value={String(l.id)}
+                            disabled={!!l.registration_closed}
+                          >
                             {litterLabel(l)}
+                            {l.registration_closed &&
+                              ` (${t(l.registration_closed === "no_litter_number" ? "individual.registration.noLitterNumber" : "individual.registration.litterFull")})`}
                           </MenuItem>
                         ))}
                       </TextField>

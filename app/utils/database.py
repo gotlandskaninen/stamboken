@@ -123,8 +123,9 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # mail_message.trash_sent_copy (68) + the buyers
 # already stored marked as kept five years, buyer_contact.eight_year_rule (69) + why a sale
 # has no försäljningsbevis, herd_tracking.no_proof_reason (70), the sender's transcription of a certificate (71), the
-# trigger that keeps the genebanks apart in a litter (72).
-CURRENT_SCHEMA_VERSION = 72
+# trigger that keeps the genebanks apart in a litter (72), and a report litter awaiting its mother's transfer,
+# pending_litter (73), also for a mother known only by her purchase photos (74).
+CURRENT_SCHEMA_VERSION = 74
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -2045,6 +2046,16 @@ class HerdTracking(BaseModel):
         """Append-only: inserts only. Void/unvoid go through utils.herd_tracking."""
         if self.id is not None and not kwargs.get("force_insert"):
             raise RuntimeError("herd_tracking rows are append-only — void and write a new row via utils.herd_tracking")
+        if self.kind in ("TRANSFER", "CORRECTION"):
+            from utils.inbox import wake_kits  # pylint: disable=import-outside-toplevel
+
+            with DB_PROXY.atomic():
+                saved = super().save(*args, **kwargs)
+                for pending in PendingLitter.select().where(
+                    PendingLitter.mother == self.individual_id, PendingLitter.herd == self.herd_id
+                ):
+                    wake_kits(pending)
+                return saved
         return super().save(*args, **kwargs)
 
 
@@ -2901,6 +2912,32 @@ class SaleRequest(BaseModel):
         constraints = [SQL(f"CONSTRAINT sale_request_state_check CHECK ({_sql_in('state', SALE_REQUEST_STATES)})")]
 
 
+PENDING_LITTER_MOTHER_CHECK = (
+    "CONSTRAINT pending_litter_one_mother CHECK ((mother_id IS NULL) <> (mother_item_id IS NULL))"
+)
+
+
+class PendingLitter(BaseModel):
+    """A litter saved in the report while the purchase of its mother awaits registration."""
+
+    id = AutoField()
+    herd = ForeignKeyField(Herd, backref="+")
+    round = ForeignKeyField(YearlyReportRound, backref="+")
+    mother = ForeignKeyField(Individual, null=True, backref="+")
+    mother_item = ForeignKeyField(InboxItem, null=True, on_delete="RESTRICT", backref="+")
+    father = ForeignKeyField(Individual, backref="+")
+    birth_date = DateField()
+    litter_size = IntegerField()
+    litter_size6w = IntegerField(null=True)
+    created_by = ForeignKeyField(User, null=True, on_delete="SET NULL", backref="+")
+    created_at = TimestampTZField(default=_utcnow)
+
+    class Meta:
+        table_name = "pending_litter"
+        indexes = ((("herd", "round", "mother", "birth_date"), True), (("mother_item", "birth_date"), True))
+        constraints = [SQL(PENDING_LITTER_MOTHER_CHECK)]
+
+
 class YearlyReportDraft(BaseModel):
     """The server draft of a herd's report: the body without the matrikel and the buyers."""
 
@@ -3022,6 +3059,7 @@ MODELS = [
     *INBOX_MODELS,
     *ARSRAPPORT_MODELS,
     SaleRequest,
+    PendingLitter,
 ]
 
 
@@ -3114,6 +3152,7 @@ def init():
 
     _create_sale_request_index()  # migrate_63_to_64
     _create_genebank_guard()  # migrate_71_to_72
+    _create_pending_mother_trigger()  # migrate_73_to_74
 
 
 def verify(try_init=True):
@@ -5779,6 +5818,55 @@ def migrate_71_to_72():
         ).execute()
 
 
+def migrate_72_to_73():
+    """pending_litter: litters waiting for the mother's purchase in a yearly report (#542)."""
+    with DATABASE.atomic():
+        DATABASE.create_tables([PendingLitter], safe=True)
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=73, comment="pending_litter", applied=datetime.now()
+        ).execute()
+
+
+def _create_pending_mother_trigger():
+    """Binding a purchase document and replacing the pending litter's reference are one write."""
+    if isinstance(DATABASE, SqliteDatabase):
+        return
+    DATABASE.execute_sql("""
+        CREATE OR REPLACE FUNCTION bind_pending_litter_mother() RETURNS trigger AS $$
+        BEGIN
+            UPDATE pending_litter p SET mother_id = NEW.individual_id, mother_item_id = NULL
+            WHERE p.mother_item_id = NEW.item_id AND NOT EXISTS (
+                SELECT 1 FROM pending_litter known WHERE known.mother_id = NEW.individual_id
+                AND (known.herd_id, known.round_id, known.birth_date) = (p.herd_id, p.round_id, p.birth_date)
+            );
+            RETURN NEW;
+        END $$ LANGUAGE plpgsql
+    """)
+    DATABASE.execute_sql("""
+        CREATE OR REPLACE TRIGGER bind_pending_litter_mother AFTER UPDATE OF individual_id ON inbox_document
+        FOR EACH ROW WHEN (OLD.individual_id IS NULL AND NEW.individual_id IS NOT NULL)
+        EXECUTE FUNCTION bind_pending_litter_mother()
+    """)
+
+
+def migrate_73_to_74():
+    """Keep existing litters and allow the purchase item to identify a mother awaiting registration."""
+    with DATABASE.atomic():
+        DATABASE.execute_sql(
+            "ALTER TABLE pending_litter ALTER COLUMN mother_id DROP NOT NULL, "
+            "ADD COLUMN IF NOT EXISTS mother_item_id INTEGER REFERENCES inbox_item(id) ON DELETE RESTRICT"
+        )
+        DATABASE.execute_sql(
+            f"DO $$ BEGIN ALTER TABLE pending_litter ADD {PENDING_LITTER_MOTHER_CHECK}; "
+            "EXCEPTION WHEN duplicate_object THEN NULL; END $$"
+        )
+        PendingLitter._schema.create_indexes(safe=True)  # pylint: disable=protected-access
+        _create_pending_mother_trigger()
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=74, comment="pending litter from purchase photos", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -6322,6 +6410,8 @@ MIGRATIONS = {
     (69, 70): migrate_69_to_70,  # herd_tracking.no_proof_reason
     (70, 71): migrate_70_to_71,  # inbox_document.transcription
     (71, 72): migrate_71_to_72,  # genebank rule trigger
+    (72, 73): migrate_72_to_73,  # pending_litter
+    (73, 74): migrate_73_to_74,  # pending litter from purchase photos
 }
 
 

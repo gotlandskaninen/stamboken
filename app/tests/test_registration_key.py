@@ -124,21 +124,21 @@ class TestRegistrationKey(ShortcutMixin, DatabaseTest):
 
     def test_a_lost_answer_for_a_new_litter_finds_the_key_under_the_locks(self):
         plans = []
-        planned = registration._plan_new_litter
+        planned = registration._resolve_litter
 
         def spy(*args, **kwargs):
             plans.append(planned(*args, **kwargs))
             return plans[-1]
 
-        with mock.patch.object(registration, "_plan_new_litter", spy):
+        with mock.patch.object(registration, "_resolve_litter", spy):
             first = self._post(self._body(registration_key=KEY), 201)
         self.assertIsNone(plans[0][0])  # a litter to be created
         # the retry planned before the first call committed: without the key it is litter_registered_meanwhile
-        with mock.patch.object(registration, "_plan_new_litter", return_value=plans[0]):
+        with mock.patch.object(registration, "_resolve_litter", return_value=plans[0]):
             retry = self._post(self._body(registration_key=KEY), 200)
         self.assertEqual(retry["individual"]["number"], first["individual"]["number"])
         self.assertEqual(db.Individual.select().where(db.Individual.registration_key == KEY).count(), 1)
-        with mock.patch.object(registration, "_plan_new_litter", return_value=plans[0]):
+        with mock.patch.object(registration, "_resolve_litter", return_value=plans[0]):
             data = self._post(self._body(registration_key=OTHER_KEY, paper_certificate="SC-3"), 409)
         self.assertEqual(data["title"], "litter_registered_meanwhile")
 
