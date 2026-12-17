@@ -1420,6 +1420,58 @@ def checked_at(individual):
     return copy.verified_at if same else None
 
 
+NOT_YOUR_RABBIT = "Bara den som har kaninen och uppfödaren kan ladda upp kaninens intyg."
+NO_PAPER_CERTIFICATE = "Kaninen har inget pappersintyg i Stamboken."
+ALREADY_CHECKED = "Kaninens pappersintyg är redan kontrollerat."
+PHOTO_WAITING = "Ett foto av kaninens intyg väntar redan på kontroll."
+
+
+def photo_herd(user, individual):
+    """
+    The herd through which `user` sends a photo of the rabbit's paper certificate from its page (#532): the one it
+    is in now, or its herd of origin. Whoever has the paper, the one who keeps the rabbit or its breeder (Jonas
+    2026-12-17); None for anyone else, staff too, who have the queue.
+    """
+    for herd in (held_in(individual), individual.origin_herd):
+        if user.owns_herd_of(herd):
+            return herd
+    return None
+
+
+def photo_waiting(individual_id):
+    """A photo of the rabbit's paper certificate saved on it that the queue has not finished (no copy yet)."""
+    return (
+        InboxDocument.select()
+        .join(InboxItem)
+        .where(
+            (InboxDocument.individual == individual_id)
+            & (InboxDocument.doc_type == "intyg")
+            & InboxDocument.done_at.is_null()
+            & InboxItem.state.not_in(CLOSED_STATES)
+        )
+        .exists()
+    )
+
+
+def paper_photo_refusal(individual):
+    """Why no photo of the rabbit's paper certificate is sent from its page now (#532), or None."""
+    if not individual.certificate or individual.digital_certificate:
+        return NO_PAPER_CERTIFICATE
+    if checked_at(individual):
+        return ALREADY_CHECKED
+    if photo_waiting(individual.id):
+        return PHOTO_WAITING
+    return None
+
+
+def paper_photo_state(user, individual):
+    """The rabbit page's Ladda upp intyg for `user`: "ladda_upp", "vantar" (one waits for the queue) or None."""
+    if photo_herd(user, individual) is None:
+        return None
+    why = paper_photo_refusal(individual)
+    return "ladda_upp" if why is None else "vantar" if why == PHOTO_WAITING else None
+
+
 def paper_certificate(individual):
     """The rabbit's paper certificate: the newest copy made from an "intyg" document for it, or None."""
     return (
@@ -1627,7 +1679,11 @@ def registered_rabbit(item):
         return None
     litter = rabbit.breeding
     mother, father = (litter.mother, litter.father) if litter else (None, None)
+    saved_as = InboxEvent.select(InboxEvent.detail).where((InboxEvent.item == item.id) & (InboxEvent.kind == "sparad"))
+    first = saved_as.order_by(InboxEvent.id).first()
     return {
+        # sent from the page of a rabbit already in Stamboken (#532), not registered from the photo
+        "existing": first is not None and first.detail.get("action") == "pappersintyg",
         "paper_number": rabbit.number,
         "paper_certificate": rabbit.certificate,
         "name": rabbit.name,
@@ -2499,16 +2555,17 @@ def saved(item, document, user, individual, action, paper_number=None, attested=
     log_event(item, user, "sparad", document=document.id, action=action, individual=individual.number, **extra)
 
 
-def bind_report_photo(item, document, user, individual, paper_number=None, attested=False):
+def bind_report_photo(item, document, user, individual, paper_number=None, attested=False, action="ny_kanin"):
     """
-    A report photo (or the registration dialog's, with `attested`: the member ticked that the data matches the paper)
+    A report photo (or the registration dialog's, with `attested`: the member ticked that the data matches the paper;
+    or the rabbit page's, `action` "pappersintyg", #532)
     bound to the rabbit registered from it (4b, G5), under the item's lock and in the registration's
     transaction: a reading already made is set beside the rabbit again from what was read (no new reading), and only
     now do the queue's workers hear of it; a photo never bound may be scrapped, which asks for a new upload.
     """
     InboxItem.update(ref_id=individual.id, ref_data=None).where(InboxItem.id == item.id).execute()
     item.ref_id, item.ref_data = individual.id, None  # held for a purchase no longer: a rabbit's photo is read
-    saved(item, document, user, individual, "ny_kanin", paper_number, attested)
+    saved(item, document, user, individual, action, paper_number, attested)
     if document.interpretation_status == "av":  # uploaded for a purchase notice (unread): a rabbit's photo is read (G5)
         document.interpretation_status = interpreter.initial_status(document.quality)
         document.save()

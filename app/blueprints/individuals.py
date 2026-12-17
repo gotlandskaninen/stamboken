@@ -13,6 +13,7 @@ import utils.data_access as da
 import utils.genetics_service as genetics_service
 import utils.sex_request as sex_request
 from flask import Blueprint, jsonify, request, session
+from flask_login import current_user
 from utils.database import (
     DB_PROXY,
     GENEBANK_MIXED_CODE,
@@ -92,9 +93,10 @@ def get_individual_v2(number):
         return problem(404, "Not Found", f"No accessible individual with number {number}")
     # Include updated_at for cache-busting photo URLs (stripped by as_dict for legacy compat)
     from utils.database import Individual as IndividualModel
-    from utils.inbox import checked_at
+    from utils.inbox import checked_at, paper_photo_state
 
     individual["paper_certificate_checked"] = None
+    individual["paper_certificate_photo"] = None
     try:
         ind = IndividualModel.get(IndividualModel.number == number)
         if ind.updated_at:
@@ -105,6 +107,8 @@ def get_individual_v2(number):
         shown = individual.get("certificate") == ind.certificate and not individual.get("digital_certificate")
         if shown and (checked := checked_at(ind)):
             individual["paper_certificate_checked"] = checked.isoformat()
+        if shown:  # Ladda upp intyg (#532), for the one who keeps the rabbit and its breeder
+            individual["paper_certificate_photo"] = paper_photo_state(current_user, ind)
     except IndividualModel.DoesNotExist:
         pass
     return jsonify(_with_viewer_rights(individual, user_uuid)), 200

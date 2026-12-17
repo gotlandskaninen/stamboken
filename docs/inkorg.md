@@ -568,6 +568,30 @@ för ett köp: **403**. Foto och `without_photo_reason` i samma anrop: **400** `
 Reglerna gäller bara när en kanin skapas: ett nytt anrop med samma `registration_key` ger den redan
 registrerade kaninen (200) utan att fotot prövas igen.
 
+### `POST /api/v2/individual/{nummer}/intygsfoto`
+
+Ladda upp intyg på kaninens sida (#532): ett foto av pappersintyget för en kanin som redan finns i Stamboken. Fotot
+blir samma `kontroll`-post som registreringsdialogens, men kopplas till kaninen direkt (`bind_report_photo` i samma
+transaktion, inte hållen). Händelsen `sparad` har `action: "pappersintyg"`, och arbetsvyns `registered` har
+`existing: true`. Kön kontrollerar och maskar som för dialogens foto. Stämmer ger märkningen "Intyget kontrollerat".
+
+Den som får skicka har en roll i besättningen där kaninen är nu, eller i den där den föddes (Jonas 2026-12-17).
+Genbanksansvarig och admin använder kön och får 403 här. Posten hör till den av besättningarna som gav rätten,
+den där kaninen är först.
+
+Multipart med `file` (en bild eller en PDF med en sida), `attested` (`"true"`: raderna från registret stämmer med
+pappret) och `note` (vad som inte stämmer, högst 500 tecken). Antingen `attested` eller `note` krävs, och båda går
+bra. Anteckningen sparas som `transcription.anteckning`, maskas och gallras som avskriftens. Svar **201**
+`{"item_id": 12, "document_id": 31}`. **400**: ingen fil, fler än en sida, varken kryss eller anteckning
+(`field: "attested"`), eller för lång anteckning (`field: "note"`). **403**: ingen roll i kaninens besättningar.
+**404**: kaninen finns inte eller är ångrad. **409**: kaninen saknar pappersintyg eller har ett digitalt intyg,
+pappersintyget är redan kontrollerat, eller ett foto av det väntar redan på kön (ett dokument för kaninen som
+inte är klart, i en post som inte är stängd). Det prövas under kaninens lås, så av två samtidiga foton blir ett
+409. Annars som `…/intygsfoto` ovan: 413, 415, 422 och 429.
+
+`GET /api/v2/individual/{nummer}` har `paper_certificate_photo`: `"ladda_upp"` när anroparen får skicka ett foto,
+`"vantar"` när ett väntar på kön, annars `null`.
+
 ## Kön
 
 Alla endpoints från och med det här avsnittet till och med originalet under [Bilderna](#bilderna)
