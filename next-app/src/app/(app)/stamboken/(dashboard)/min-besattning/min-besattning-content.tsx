@@ -311,9 +311,8 @@ export default function MinBesattningContent({
           litter_size6w: data.aliveAt6w,
           notes: data.birthNotes || undefined,
           litter_number: data.litterNumber,
-          ...(data.matingId
-            ? { parents: { mother: data.mother, father: data.father || null } }
-            : {}),
+          // the parents the form shows: a mating from a link or a stale list whose parents changed is a 409
+          parents: { mother: data.mother, father: data.father || null },
         },
         env,
       );

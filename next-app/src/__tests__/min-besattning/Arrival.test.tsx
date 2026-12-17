@@ -31,25 +31,29 @@ vi.mock("@/components/SnackbarProvider", () => ({
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/KullarTab", () => ({
   default: (props: Record<string, any>) => {
     actions.tab(props);
+    const form = {
+      ...props.litterPrefill,
+      mother: "G9001-2101",
+      father: "G9002-2005",
+      birthDate: "2026-02-10",
+      breedingDate: "2026-01-10",
+      totalBorn: 5,
+      aliveAt6w: null,
+      birthNotes: "",
+      breedingHerd: "G9001",
+    };
     return (
-      <button
-        onClick={() =>
-          props.onLitterSubmit({
-            ...props.litterPrefill,
-            mother: "G9001-2101",
-            father: "G9002-2005",
-            birthDate: "2026-02-10",
-            breedingDate: "2026-01-10",
-            totalBorn: 5,
-            aliveAt6w: null,
-            birthNotes: "",
-            breedingHerd: "G9001",
-            matingId: 33,
-          })
-        }
-      >
-        Spara
-      </button>
+      <>
+        <button onClick={() => props.onLitterSubmit({ ...form, matingId: 33 })}>
+          Spara
+        </button>
+        {/* + Ny kull without a link: the open mating is picked from the list */}
+        <button
+          onClick={() => props.onLitterSubmit({ ...form, matingId: undefined })}
+        >
+          Spara utan länk
+        </button>
+      </>
     );
   },
 }));
@@ -62,12 +66,12 @@ const { default: MinBesattningContent } = await import(
 );
 
 const last = () => actions.tab.mock.lastCall![0];
-const open = (query: string) => {
+const open = (query: string, breedings: object[] = []) => {
   window.history.replaceState(null, "", `/stamboken/min-besattning?${query}`);
   render(
     <MinBesattningContent
       herd={{ individuals: [], genebank: 1 }}
-      breedings={[]}
+      breedings={breedings}
       herdNumber="G9001"
       initialTab="breeding"
     />,
@@ -158,6 +162,30 @@ describe("Kullar och parningar opened from a renumber explanation (#484)", () =>
     expect(actions.registerBreeding).not.toHaveBeenCalled();
     expect(actions.registerBirth.mock.calls[0][0]).toBe(33);
     // the parents the form showed: the server refuses a mating whose parents were corrected since
+    expect(actions.registerBirth.mock.calls[0][1].parents).toEqual({
+      mother: "G9001-2101",
+      father: "G9002-2005",
+    });
+  });
+
+  it("sends the parents the form shows with a birth on a mating picked from the list", async () => {
+    actions.registerBirth.mockResolvedValue({
+      success: true,
+      data: { litter_number: 2 },
+    });
+    const mating = {
+      id: 44,
+      mother: "G9001-2101",
+      father: "G9002-2005",
+      breed_date: "2026-01-10",
+      birth_date: null,
+    };
+    open("herd=G9001&tab=breeding", [mating]);
+    screen.getByRole("button", { name: "Spara utan länk" }).click();
+    await waitFor(() => expect(actions.registerBirth).toHaveBeenCalled());
+    expect(actions.registerBreeding).not.toHaveBeenCalled();
+    expect(actions.registerBirth.mock.calls[0][0]).toBe(44);
+    // the list may be stale: the server refuses a mating whose parents were corrected since
     expect(actions.registerBirth.mock.calls[0][1].parents).toEqual({
       mother: "G9001-2101",
       father: "G9002-2005",
