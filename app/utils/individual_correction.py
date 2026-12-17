@@ -444,13 +444,16 @@ def _number(user, individual_id, kind, position, body, confirm):
             _check_number_conflicts([change])
         except IndividualNumberConflict:
             _refuse(409, "changed", CHANGED, answer=answer)
+        renamed = [i["individual_id"] for i in change["individuals"]]  # their papers show the old numbers (#556)
         if confirm:
             _apply_changes([change])
             _log(user, change)
+            _paper_checks(renamed, user)
             return answer
         with number_assets.trial():
             _apply_changes([change])
             _log(user, change)
+            _paper_checks(renamed, user)
         raise _Preview(answer)
 
 

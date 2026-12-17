@@ -7,7 +7,7 @@ import json
 import os
 import tempfile
 import threading
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -167,6 +167,24 @@ class TestSwap(CorrectionTest):
         self.assertEqual(self._number(rabbit), "G1-2511")
         self.assertEqual(db.IndividualFormerNumber.select().count(), 0)
         self.assertEqual(db.IndividualCommand.select().count(), 0)
+
+    def test_a_new_number_unchecks_the_paper_of_both_rabbits(self):
+        """Som #556: pappret visar ett nummer som inte längre är kaninens, så markeringen tas bort."""
+        litter = self._litter(date(2025, 5, 10), 1)
+        rabbit, sibling = self._kit(litter, "G1-2511"), self._kit(litter, "G1-2512")
+        checked = [
+            db.InboxDocument.create(
+                item=db.InboxItem.create(kind="upload"),
+                mime="image/jpeg",
+                sha256="0" * 64,
+                individual=kit,
+                verified_at=datetime.now(timezone.utc),
+            )
+            for kit in (rabbit, sibling)
+        ]
+        self._saved(rabbit, kind="place", position=2)
+        self.assertEqual(self._number(rabbit), "G1-2512")
+        self.assertEqual([db.InboxDocument.get_by_id(d.id).verified_at for d in checked], [None, None])
 
     def test_no_swap_for_a_number_of_another_litter_or_an_unreadable_one(self):
         """T6: nej, med hänvisning till Numret följer inte kullen."""
