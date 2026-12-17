@@ -35,6 +35,7 @@ from utils.database import (
     InboxDocument,
     Individual,
     IndividualCommand,
+    IndividualFormerNumber,
     SaleProposal,
     SaleRequest,
     User,
@@ -558,11 +559,13 @@ def correct_registration(
                 released=released,
                 **args,
             )
-            if left is not None and Bunny.get_by_id(left.id).individual_id is None:
-                # The row it left goes last, as unpromote_bunny's (#454): after the commit its place is a former one,
-                # given out last, and the rows above keep their numbers (#484)
-                last = Bunny.select(fn.MAX(Bunny.slot_order)).where(Bunny.breeding == left.breeding_id).scalar()
-                Bunny.update(slot_order=last + 1).where(Bunny.id == left.id).execute()
+            if left is not None and Bunny.select().where(Bunny.id == left.id, Bunny.individual.is_null()).exists():
+                # The row it left keeps its number (#556), so the place is not a former one; the old number stays in
+                # the history for the lookup and the search (#484)
+                F = IndividualFormerNumber
+                F.update(breeding_id=None, position=None).where(
+                    F.individual == individual.id, F.tx == fn.current_setting("herdbook.former_number_tx", True)
+                ).execute()
             if args["certificate_type"] == "digital":
                 registered = registered._replace(individual=_sign_correction(registered.individual, user))
             rabbit = registered.individual

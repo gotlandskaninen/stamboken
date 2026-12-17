@@ -358,17 +358,18 @@ class TestCorrectionPlaces(CorrectionTest):
     def _numbers(self, litter):
         return row_numbers(db.Breeding.get_by_id(litter.id))
 
-    def test_a_correction_to_another_row_leaves_its_row_last_and_the_others_keep_their_numbers(self):
+    def test_a_correction_to_another_row_leaves_its_row_the_original_number(self):
         litter = self._litter(date(2025, 5, 10), 1)
         first, second, third = self._roster(litter, 3)
         rabbit = self._register(**self._paper(litter, bunny_id=first.id))
         self.assertEqual(self._numbers(litter), {second.id: "G1-2512", third.id: "G1-2513"})
         saved = self._saved(rabbit, bunny_id=third.id, paper_number="G1-2513")
         self.assertEqual(saved.number, "G1-2513")
-        self.assertEqual(self._numbers(litter), {second.id: "G1-2512", first.id: "G1-2514"})
+        # the number belongs to the row, also when the rabbit leaves it (#556): not a former place, the list as it was
+        self.assertEqual(self._numbers(litter), {first.id: "G1-2511", second.id: "G1-2512"})
         order = [row.id for row in db.Bunny.select().where(db.Bunny.breeding == litter).order_by(db.Bunny.slot_order)]
-        self.assertEqual(order, [second.id, third.id, first.id])
-        self.assertEqual(history(rabbit), [("G1-2511", litter.id, 1)])
+        self.assertEqual(order, [first.id, second.id, third.id])
+        self.assertEqual(history(rabbit), [("G1-2511", None, None)])  # the old number still leads to the rabbit
 
     def test_a_correction_on_the_same_row_keeps_the_number_it_showed(self):
         litter = self._litter(date(2025, 5, 10), 1)
