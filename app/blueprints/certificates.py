@@ -36,8 +36,9 @@ from utils.cert_v1 import Stop as V1Stop
 from utils.cert_v1 import keep_original
 from utils.certificate_correction import (
     CorrectionRefused,
-    certificate_changes,
+    compare,
     log_correction,
+    register_data,
     undo_correction,
 )
 from utils.certificate_lifecycle import CertState
@@ -360,6 +361,7 @@ CERTIFICATE_CHANGED = "Intyget har ändrats sedan sidan visades. Ladda om sidan 
 NOTHING_TO_CORRECT = "Intyget stämmer redan med registret, så det finns inget att rätta."
 CANNOT_COMPARE = "Intyget kan inte jämföras med registret. Kontakta administratören."
 CHANGES_MOVED = "Uppgifterna har ändrats sedan sidan visades. Ladda om sidan och försök igen."
+NOT_IN_DEMO = "Intyget rättas inte i testmiljön."
 
 
 @certificates_bp.route("/v2/certificates/correct/<i_number>", methods=["POST"])  # [Next.js]
@@ -378,6 +380,8 @@ def correct_certificate(i_number):
     user = da.fetch_user_info(user_id)
     body = request.get_json(silent=True) or {}
     shown = body.get("verification_token")
+    if settings.service.demo_instance:  # it writes no certificate files, and shows no stored one (drift #117 p3)
+        return problem(409, "Conflict", NOT_IN_DEMO)
     try:
         individual = db.Individual.get(db.Individual.number == i_number)
     except DoesNotExist:
@@ -410,8 +414,12 @@ def correct_certificate(i_number):
                 raise _IndividualUpdateError(
                     {"message": CERTIFICATE_CHANGED, "problem_status": 409, "title": "Conflict"}
                 )
-            compared = certificate_changes(individual, user_id)
-            if compared is None or compared["changes"] is None:
+            # One read of the register: what is compared is what is signed, also when an ancestor changes meanwhile.
+            data = register_data(individual, user_id)
+            compared = compare(individual, replaced, data)
+            if compared["version"] != body.get("version"):  # a tab from before a correction or its undo
+                refusal = CERTIFICATE_CHANGED
+            elif compared["changes"] is None:
                 refusal = CANNOT_COMPARE
             elif not compared["correctable"]:
                 refusal = NOTHING_TO_CORRECT
@@ -421,7 +429,7 @@ def correct_certificate(i_number):
                 refusal = None
             if refusal:
                 raise _IndividualUpdateError({"message": refusal, "problem_status": 409, "title": "Conflict"})
-            cert_row = store_correction(individual, user, user_id)
+            cert_row = store_correction(individual, user, user_id, cert_data=data)
             log_correction(individual, user, replaced, cert_row)
     except db.Individual.DoesNotExist:
         return problem(404, "Not Found", "Individual not found")
@@ -452,6 +460,8 @@ def undo_certificate_correction(i_number):
     """
     user_id = session.get("user_id", None)
     body = request.get_json(silent=True) or {}
+    if settings.service.demo_instance:
+        return problem(409, "Conflict", NOT_IN_DEMO)
     individual = db.Individual.get_or_none(db.Individual.number == i_number)
     if individual is None:
         return problem(404, "Not Found", f"Individual {i_number} not found")

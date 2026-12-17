@@ -206,6 +206,7 @@ describe("Rätta intyget (#375, #593)", () => {
       { label: "Päls", from: null, to: "Rex", counts: true },
     ],
     correctable: true,
+    version: 12,
   };
   const corrector = {
     can_correct_certificate: true,
@@ -216,11 +217,12 @@ describe("Rätta intyget (#375, #593)", () => {
     for (const certificate_changes of [
       undefined,
       null,
-      { changes: [], correctable: false },
+      { changes: [], correctable: false, version: 0 },
       // What a reissued v1 certificate never printed is no reason to correct.
       {
         changes: [{ label: "Benring", from: "—", to: "AB12", counts: false }],
         correctable: false,
+        version: 0,
       },
     ]) {
       renderFor({ can_correct_certificate: true, certificate_changes });
@@ -255,6 +257,7 @@ describe("Rätta intyget (#375, #593)", () => {
       "G1274-2301",
       TOKEN,
       CHANGES.changes,
+      12,
       "prod",
     );
     expect(onUpdated).toHaveBeenCalled();
@@ -293,7 +296,7 @@ describe("Rätta intyget (#375, #593)", () => {
   it("ett intyg som inte kan läsas jämförs inte och rättas inte här", () => {
     renderFor({
       can_correct_certificate: true,
-      certificate_changes: { changes: null, correctable: false },
+      certificate_changes: { changes: null, correctable: false, version: 0 },
     });
     screen.getByText(/Intyget kan inte jämföras med registret/);
     expect(button()).toBeNull();

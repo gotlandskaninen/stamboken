@@ -270,16 +270,17 @@ export async function updateCertificate(
 
 /**
  * The genebank manager or admin corrects the digital certificate; the breeder stays the attester (#375). `changes`
- * are the differences the page showed her: the server signs only those (#593).
+ * and `version` are what the page showed her: the server signs only those (#593).
  */
 export async function correctCertificate(
   number: string,
   token: string, // the certificate the page showed: a renumber or a second click replaces nothing
   changes: CertificateChange[],
+  version: number,
   expectedMode: Mode,
 ): Promise<ActionResult> {
   const url = `/v2/certificates/correct/${encodeURIComponent(number)}`;
-  const body = { verification_token: token, changes };
+  const body = { verification_token: token, changes, version };
   const result = await sexAction(number, "", body, "correctCertificate", {
     url,
     expectedMode,

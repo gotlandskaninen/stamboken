@@ -147,6 +147,8 @@ export interface Individual extends LimitedIndividual {
   certificate_changes?: {
     changes: CertificateChange[] | null;
     correctable: boolean;
+    /** Changes with each correction and undo: sent back, so a tab from before an undo does not correct again. */
+    version: number;
   } | null;
   /** The correction that made the current certificate, while it can be undone (#593). */
   certificate_correction?: {

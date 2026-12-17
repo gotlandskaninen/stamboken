@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 import utils.data_access as da
 import utils.genetics_service as genetics_service
+import utils.settings as settings
 import utils.sex_request as sex_request
 from flask import Blueprint, jsonify, request, session
 from utils.certificate_correction import certificate_changes, open_correction, own_recent
@@ -213,7 +214,8 @@ def _with_viewer_rights(individual, user_uuid):
         if current
         else None
     )
-    corrector = individual["can_correct_certificate"] and current is not None
+    # Not in the test environment: it shows no stored certificate, so neither what one says (drift #117 p3).
+    corrector = individual["can_correct_certificate"] and current is not None and not settings.service.demo_instance
     entry = open_correction(model) if corrector else None
     individual["certificate_changes"] = certificate_changes(model, user_uuid) if corrector else None
     individual["certificate_correction"] = (

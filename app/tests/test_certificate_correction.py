@@ -103,6 +103,8 @@ class TestReadPrinted(unittest.TestCase):
                 "replaces_date": "2026-11-01",
                 "corrected_by": "Gen Ansvarig, genbanksansvarig, 2026-12-17",
             },
+            # Values that read like a section number or the reissue line (Codex round 1).
+            "a benring 01, a note on a reissue": {"foot_ring": "01", "notes": "Återutfärdat i fjol", "name": "02"},
         }
         for case, changes in cases.items():
             with self.subTest(case=case):
@@ -126,6 +128,16 @@ class TestReadPrinted(unittest.TestCase):
                 ("Far", "G1000-2401 Pappa Svart", "G1000-2401 Annan far Svart"),
             ],
         )
+
+    def test_a_space_within_a_line_counts_and_a_line_break_does_not(self):
+        """Codex round 1: "Sol Vind" to "SolVind" is a change; where the PDF broke a long note is not."""
+        long_word = {"notes": "mycket lång text " * 12}
+        _, pdf = render(name="Sol Vind", **long_word)
+        read, _ = read_printed(pdf)
+        self.assertIn("\n", read["Övriga upplysningar"])  # the PDF broke the note over lines
+        self.assertEqual(changes_between(read, printed({**BASE, "name": "Sol Vind", **long_word})), [])
+        changes = changes_between(read, printed({**BASE, "name": "SolVind", **long_word}))
+        self.assertEqual(triples(changes), [("Namn", "Sol Vind", "SolVind")])
 
     def test_who_attests_and_the_dates_are_not_compared(self):
         _, pdf = render()
@@ -160,8 +172,8 @@ class TestReadPrinted(unittest.TestCase):
             "Uppfödarens besättningsnummer": "Besättningsnummer",
             "Intygas av": "Uppfödarens namn",
         }
-        spans = [(older.get(text.strip(), text), starts) for text, starts in spans_of(pdf)]
-        self.assertEqual(sum(text in older.values() for text, _ in spans), len(older))
+        spans = [(older.get(text.strip(), text), starts, flags) for text, starts, flags in spans_of(pdf)]
+        self.assertEqual(sum(text in older.values() for text, _, _ in spans), len(older))
         read, _ = fields_in(spans)
         self.assertEqual(changes_between(read, printed(BASE)), [])
 

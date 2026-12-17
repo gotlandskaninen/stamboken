@@ -18,12 +18,14 @@ import uuid
 from datetime import datetime, timezone
 
 import fitz
+from peewee import fn
 
 import utils.data_access as da
 import utils.database as db
 from utils.cert_acess import current_row, download_certificate_v2
 from utils.cert_service_v2 import build_cert_data
 from utils.certificate_lifecycle import CertState, Event, check
+from utils.certificates_v2 import compute_checksum
 from utils.herd_tracking import require_reason
 from utils.individual_commands import UNDO_WINDOW
 
@@ -126,12 +128,13 @@ def printed(data):
 
 def spans_of(pdf):
     """
-    The PDF's text runs in print order, each with whether it starts a line. A label and its value are separate runs
-    (other fonts), also on one line. Not clipped to the page: a long note runs past its edge, as the register's would.
+    The PDF's text runs in print order: (text, starts a line, PyMuPDF font flags). A label and its value are separate
+    runs (other fonts), also on one line. Not clipped to the page: a long note runs past its edge, as the register's
+    would.
     """
     with fitz.open(stream=pdf, filetype="pdf") as doc:
         return [
-            (span["text"], n == 0)
+            (span["text"], n == 0, span["flags"])
             for page in doc
             for block in page.get_text("dict", flags=fitz.TEXT_PRESERVE_WHITESPACE, clip=fitz.INFINITE_RECT())["blocks"]
             for line in block.get("lines", ())
@@ -153,25 +156,33 @@ def read_printed(pdf):
 
 
 _STOP = object()
+# pedigree.html prints every value bold or italic, and the labels and headings in neither: a benring "01" is no
+# section number. The rabbit's number has its label in bold.
+_VALUE_FONT = fitz.TEXT_FONT_BOLD | fitz.TEXT_FONT_ITALIC
+_BOLD_LABEL = "Kaninens individnummer"
 
 
 def _heading_at(spans, i):
     """The field label or heading that starts at spans[i], over one run or two when it wraps, and its width."""
     for width in (1, 2):
-        key = _key("".join(text for text, _ in spans[i : i + width]))
+        run = spans[i : i + width]
+        key = _key("".join(text for text, _, _ in run))
         found = _LABELS.get(key) or (_STOP if key in _STOPS else None)
-        if found:
+        if found and (found == _BOLD_LABEL or not any(flags & _VALUE_FONT for _, _, flags in run)):
             return found, width
-    return (_STOP if spans[i][0].strip().startswith(STOP_PREFIX) else None), 1
+    text, _, flags = spans[i]
+    return (_STOP if text.strip().startswith(STOP_PREFIX) and not flags & _VALUE_FONT else None), 1
 
 
 def fields_in(spans):
-    """`read_printed` on the PDF's runs: each field's value is the runs up to the next label or heading."""
-    spans = [(unicodedata.normalize("NFKC", text), starts) for text, starts in spans if text.strip()]
+    """
+    `read_printed` on the PDF's runs: each field's value is the runs up to the next label or heading, with a newline
+    where the PDF broke the line (see `_same`).
+    """
+    spans = [(unicodedata.normalize("NFKC", text), starts, flags) for text, starts, flags in spans if text.strip()]
     fields, label, reissued_v1, i = {}, None, False, 0
     while i < len(spans):
-        text, starts = spans[i]
-        reissued_v1 = reissued_v1 or text.strip().startswith("Återutfärdat")
+        text, starts, _ = spans[i]
         found, width = _heading_at(spans, i)
         if found is _STOP:
             label = None
@@ -180,22 +191,35 @@ def fields_in(spans):
             if label:
                 fields[label] = []
         elif label:
-            fields[label].append(f" {text}" if starts else text)
+            fields[label].append(f"\n{text}" if starts else text)
+        else:  # below the fields, never in a note: the line a reissued v1 certificate has
+            reissued_v1 = reissued_v1 or text.strip().startswith("Återutfärdat")
         i += width
-    values = {label: _text("".join(parts)) for label, parts in fields.items()}
+    values = {label: _lines("".join(parts)) for label, parts in fields.items()}
     required = [label for label in FIELDS if label not in ("Päls", "Hårlag")]
     if any(label not in values for label in required) or not {"Päls", "Hårlag"} & values.keys():
         return None
     return values, reissued_v1
 
 
-def _bare(value):
-    # A long word the PDF broke over two lines reads back with a space in it.
-    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", value))
+def _lines(value):
+    return "\n".join(" ".join(line.split()) for line in value.split("\n") if line.strip())
+
+
+def shown(value):
+    """A value read from the PDF as one line, for the page."""
+    return value if value is None else value.replace("\n", " ")
 
 
 def _same(old, new):
-    return old is not None and new is not None and _bare(old) == _bare(new)
+    """
+    Whether the PDF's `old` prints the register's `new`. Where the PDF broke a line there was a space, or a word too
+    long for its cell: either matches. A space within a line counts, so "Sol Vind" to "SolVind" is a change.
+    """
+    if old is None or new is None:
+        return False
+    pattern = r" ?".join(re.escape(line) for line in unicodedata.normalize("NFKC", old).split("\n"))
+    return re.fullmatch(pattern, _text(unicodedata.normalize("NFKC", new))) is not None
 
 
 def _counts(label, old, new, reissued_v1):
@@ -213,47 +237,75 @@ def changes_between(old, new, reissued_v1=False):
     for label in FIELDS:
         before, after = old.get(label), new.get(label)
         if (before, after) != (None, None) and not _same(before, after):
-            changes.append(
-                {"label": label, "from": before, "to": after, "counts": _counts(label, before, after, reissued_v1)}
-            )
+            counts = _counts(label, before, after, reissued_v1)
+            changes.append({"label": label, "from": shown(before), "to": after, "counts": counts})
     return changes
 
 
 def _current_pdf(cert):
+    """The certificate's file as it was signed, or None: a lost or swapped file is "cannot compare"."""
     path = os.path.join("uppladdningar", cert.file_path)
-    if os.path.exists(path):
-        with open(path, "rb") as f:
-            return f.read()
-    return download_certificate_v2(cert.verification_token)  # the S3 copy, as the download falls back to
-
-
-def certificate_changes(individual, user_id):
-    """
-    How the rabbit's current v2 certificate differs from the one `user_id` would print as a correction now:
-    {"changes": [...], "correctable": bool}, with "changes" None when the certificate cannot be read. None when the
-    rabbit has no current v2 certificate.
-    """
-    cert = current_row(individual)
-    if cert is None:
-        return None
     try:
-        pdf = _current_pdf(cert)
-    except Exception:  # noqa: BLE001 - a lost file is "cannot compare"; the download reports it
+        if os.path.exists(path):
+            with open(path, "rb") as f:
+                pdf = f.read()
+        else:
+            pdf = download_certificate_v2(cert.verification_token)  # the S3 copy, as the download falls back to
+    except Exception:  # noqa: BLE001 - the download reports a lost file
         logger.exception("certificate %s: no file to compare", cert.id)
-        pdf = None
-    old = read_printed(pdf) if pdf else None
-    if old is None:
-        return {"changes": None, "correctable": False}
+        return None
+    if compute_checksum(pdf) != cert.checksum:
+        logger.error("certificate %s: the file is not the one signed", cert.id)
+        return None
+    return pdf
+
+
+def register_data(individual, user_id):
+    """What a correction by `user_id` prints now (build_cert_data), or None when it cannot be built."""
     data = da.get_individual(individual.number, user_id)
     if data is None:
         return None
     try:
-        new = printed(build_cert_data(individual, data, user_id))
+        return build_cert_data(individual, data, user_id)
     except Exception:  # noqa: BLE001 - the rabbit's page must not fail on the comparison
-        logger.exception("certificate %s: the register could not be compared", cert.id)
-        return {"changes": None, "correctable": False}
-    changes = changes_between(old[0], new, old[1])
-    return {"changes": changes, "correctable": any(change["counts"] for change in changes)}
+        logger.exception("individual %s: the register could not be compared", individual.id)
+        return None
+
+
+def correction_version(individual):
+    """
+    Changes with each correction and each undo of one: the page sends it back, so a tab from before an undo does not
+    correct again what was undone.
+    """
+    newest = (
+        db.IndividualCommand.select(fn.MAX(db.IndividualCommand.id))
+        .where(
+            db.IndividualCommand.individual == individual.id,
+            db.IndividualCommand.command.in_((CORRECTED, "Undo")),
+        )
+        .scalar()
+    )
+    return newest or 0
+
+
+def compare(individual, cert, data):
+    """
+    How the certificate `cert` differs from `data` (register_data): {"changes": [...] or None when it cannot be read,
+    "correctable": bool, "version": correction_version}.
+    """
+    pdf = _current_pdf(cert)
+    old = read_printed(pdf) if pdf else None
+    if old is None or data is None:
+        return {"changes": None, "correctable": False, "version": correction_version(individual)}
+    changes = changes_between(old[0], printed(data), old[1])
+    correctable = any(change["counts"] for change in changes)
+    return {"changes": changes, "correctable": correctable, "version": correction_version(individual)}
+
+
+def certificate_changes(individual, user_id):
+    """`compare` for the rabbit's page; None when the rabbit has no current v2 certificate."""
+    cert = current_row(individual)
+    return None if cert is None else compare(individual, cert, register_data(individual, user_id))
 
 
 def log_correction(individual, user, replaced, cert_row):

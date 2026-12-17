@@ -334,6 +334,7 @@ export function DigitalCertificate({
                     individual.number!,
                     current.verification_token,
                     compared.changes!,
+                    compared.version,
                     mode,
                   ),
                 "individual.certificate.corrected",
