@@ -1025,20 +1025,37 @@ betyder nämligen inte alltid "lika" (Jonas 2026-11-30: "stämmer med vad då?")
   ett pappersintyg kräver samma skrivsätt. `"numret är redan använt"`: en makulerad kanin har haft
   numret och håller platsen. `registry` är då numret Stamboken ger i stället, eller
   `"används redan"`. Att ångra själva registreringen frigör numret så att det kan ges ut igen.
-- `"ledigt"`, `"används redan"`, `"ersätter det digitala"`, `"digitalt intyg"` och `"för långt"` för intygsnumret, och
+- `"hör till en annan genbank"`: ett inskrivet nummer, till exempel en förälder, vars bokstav är den andra genbankens.
+  Det söks inte där, och raden säger aldrig `"finns inte"` (#600).
+- `"ledigt"`, `"används redan"`, `"ersätter det digitala"`, `"digitalt intyg"`, `"för långt"` och
+  `"ser inte ut som ett intygsnummer"` för intygsnumret, och
   `"finns i färglistan"`, `"finns inte i färglistan"` och `"stavas annorlunda i färglistan"` för en ny
   kanins färg. `"kullen finns i registret"` står vid en ny kanins födelsedatum när mor och far har en
   kull född den dagen.
 
 Bara det inskrivna slås upp, aldrig det tolkningen läste: en förälder som bara är läst väljer aldrig
-en kull. Ett nummer slås upp med bokstaven som den skrivits. Allt söks i postens genbank. En post utan
-genbank söker i den genbank vars besättningar börjar med bokstaven i det inskrivna numret
-(`individual`, annars `paper_number`), men bara om anroparen arbetar i den genbanken (läsrätt räcker
-inte); annars jämförs inget och kontrollen säger det. En kanin eller kull nämns bara för den som får läsa den, som i
+en kull. Ett nummer slås upp med bokstaven som den skrivits. Allt söks i den genbank vars besättningar
+börjar med bokstaven i kaninens eget inskrivna nummer (`individual`, annars `paper_number`); pekar
+bokstaven inte ut någon, i postens genbank (#600: kaninen avgör genbanken). En annan genbank än postens
+söks bara om anroparen arbetar i den (läsrätt räcker inte):
+
+- Arbetar anroparen i den jämförs allt som vanligt, och en kontroll säger att kaninen hör till den andra
+  genbanken och att posten bör flyttas dit.
+- Annars söks inget. Raderna är desamma oavsett om numret finns, `individual` står som
+  `"en kanin i en annan genbank"`, och den enda kontrollen säger vilken genbank numret hör till och att
+  posten bör flyttas dit.
+- En post utan genbank och ett nummer utan bokstav, eller en genbank anroparen inte arbetar i: inget
+  jämförs, och kontrollen säger det. En kanin eller kull nämns bara för den som får läsa den, som i
 `GET /api/v2/individual/{nummer}`: kaninens besättning är i en av anroparens genbanker. En annan står
 som `"en kanin i en annan genbank"` och jämförs inte. `stammer` betyder det `…/spara` tar emot: ett
 intygsnummer jämförs som det skrivits, bara utan mellanslag först och sist, och är det längre än 20
-tecken skiljer det sig. En färg stämmer bara med genbankens stavning.
+tecken skiljer det sig. Ett pappersintygs nummer är 1–7 siffror, eventuellt följda av högst tre bokstäver (så
+ser registrets nummer ut, prod 2026-12-17). Något annat, till exempel ett datum som tolkningen läst in i
+rutan, skiljer sig med `"ser inte ut som ett intygsnummer"`, och `…/spara` och `…/provspara` svarar 400
+med texten "Ser inte ut som ett intygsnummer." och `field: "paper_certificate"`. Kaninens eget intygsnummer
+stämmer också i en äldre form och kopplas som förut. Gamla registrets platshållare (`SAKNAS-…`,
+`FOUNDER-…`, `F`) är inget intyg: raden visar `"intyg saknas"`, ett ledigt nummer stämmer, och en kontroll
+säger att platshållaren ersätts. En färg stämmer bara med genbankens stavning.
 
 - `pappersintyg`: finns `individual` i genbanken kommer varje rads `registry` från den kaninen:
   numret, intygsnumret, namnet, könet, färgen, kullens födelsedatum och antal, mor och far, och deras
