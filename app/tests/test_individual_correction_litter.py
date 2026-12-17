@@ -366,6 +366,23 @@ class TestWrongLitter(FamilyTest):
         self._saved(self.rabbit, **body, litter_id=litters[1].id, position=1)
         self.assertEqual(self._number(self.rabbit), "G1-2531")
 
+    def test_a_rabbit_without_a_litter_moves_into_one_with_and_without_a_birth_row(self):
+        """T12 through the correction: från ingen kull, med och utan födelserad."""
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        born = db.Individual.create(origin_herd=self.herds[0], number="G1-2591")
+        ht_row("BIRTH", herd=self.herds[0], individual=born, herd_tracking_date=date(2025, 3, 1))
+        unborn = db.Individual.create(origin_herd=self.herds[0], number="G1-2592")  # seen only at an attestation
+        ht_row("ATTESTATION", herd=self.herds[0], individual=unborn, herd_tracking_date=date(2025, 9, 1))
+        for position, rabbit in enumerate((born, unborn), start=1):
+            plan = self._saved(rabbit, **self._family(self.doe, self.buck, "2025-06-20"), position=position)["plan"]
+            self.assertNotIn("har inga kaniner kvar", " ".join(plan["todo"]))
+            stored = db.Individual.get_by_id(rabbit.id)
+            self.assertEqual((stored.breeding_id, stored.number), (target.id, f"G1-252{position}"))
+            births = db.HerdTracking.select().where(
+                db.HerdTracking.individual == rabbit.id, db.HerdTracking.kind == "BIRTH", db.ht_not_voided()
+            )
+            self.assertEqual([b.herd_tracking_date for b in births], [date(2025, 6, 20)])
+
     def test_the_litter_in_another_herd_is_a_change_of_origin_and_refused(self):
         db.Breeding.create(
             breeding_herd_id=self.herds[1],
@@ -495,6 +512,28 @@ class TestWholeLitter(FamilyTest):
         self.assertEqual(legacy.get_json(), {"status": "error", "message": "Unknown father"})
         self._saved(self.rabbit, **self._whole(father=None))
         self.assertIsNone(db.Breeding.get_by_id(self.first.id).father_id)
+
+    def test_null_makes_a_known_mother_unknown(self):
+        self._saved(self.rabbit, **self._whole(mother=None))
+        self.assertIsNone(db.Breeding.get_by_id(self.first.id).mother_id)
+
+    def test_a_new_year_copies_no_file_in_the_preview_and_leaves_none_when_the_plan_changed(self):
+        """T14: provet flyttar inga filer; en sparning som vägras (409) lämnar foto och intyg där de var."""
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"UPLOAD_FOLDER": folder}):
+            photos = Path(folder, "kaniner")
+            photos.mkdir()
+            Path(photos, "G1-2511.jpg").write_bytes(b"photo")
+            body = self._whole(birth_date="2026-05-10")
+            with mock.patch.object(number_assets.shutil, "copyfile") as copyfile:
+                plan = self._preview(self.rabbit, **body)["plan"]
+                self.assertEqual(copyfile.call_count, 0)
+            stale = self._post(self.rabbit, confirm=True, expected="stale", reason=REASON, **body)
+            self.assertEqual((stale.status_code, stale.get_json()["title"]), (409, "changed"))
+            self.assertEqual(sorted(p.name for p in photos.iterdir()), ["G1-2511.jpg"])
+            self.assertEqual(self._number(self.rabbit), "G1-2511")
+            saved = self._post(self.rabbit, confirm=True, expected=plan["expected"], reason=REASON, **body)
+            self.assertEqual(saved.status_code, 200, saved.get_json())
+            self.assertEqual(sorted(p.name for p in photos.iterdir()), ["G1-2611.jpg"])
 
     def test_a_new_date_in_another_year_gives_the_litter_its_next_number_there(self):
         self._litter(date(2026, 3, 1), 1, mother=self.doe, father=self.individuals[0])

@@ -761,7 +761,8 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
         _refuse(409, "no_litter_number", MOVE_UNNUMBERED, litter=_about(target))
     creating = how in ("new", "mating")
     size = _count(body, "litter_size", NO_SIZE) if creating else None
-    size6w = _count(body, "litter_size6w", LITTER_SIZE6W_ABOVE_BORN, low=0, high=size or 9)
+    born_count = size if creating else target.litter_size  # alive at 6 weeks is never more than born
+    size6w = _count(body, "litter_size6w", LITTER_SIZE6W_ABOVE_BORN, low=0, high=born_count or 9)
     _renumber_needed(user, herd, how, target, family, size)
     missing = ["litter_size"] if creating and size is None else []
     if how == "existing" and target.litter_size6w is None and size6w is None:
@@ -827,9 +828,9 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
         if place is None or not place["choosable"]:
             _refuse(422, "place_not_choosable", _not_choosable(place, "follow"), field="position")
         row = rows.get(position) if place["kind"] == "row" else None
-        others = Individual.select().where(Individual.breeding == old.id, Individual.id != rabbit.id, not_voided())
         todo = _todo([rabbit], rabbit.origin_herd)
-        if old is not None and not others.exists():
+        kits = Individual.select().where(Individual.breeding == getattr(old, "id", None), not_voided())
+        if old is not None and not kits.where(Individual.id != rabbit.id).exists():
             todo.append(LEFT_EMPTY.format(date=old.birth_date.isoformat() if old.birth_date else "okänt"))
         plan = {
             "rabbit": {**_person(rabbit), "new_number": place["number"]},
@@ -898,7 +899,7 @@ def _whole(user, rabbit, family, body, confirm):
     if (other := twin.first()) is not None:
         _refuse(409, "twin", TWIN.format(number=other.litter_number or "utan nummer"))
     kits = list(Individual.select().where(Individual.breeding == litter.id, not_voided()).order_by(Individual.id))
-    needs_reason = any(kit.current_herd.id not in user.effective_herd_ids() for kit in kits)
+    needs_reason = any(getattr(kit.current_herd, "id", None) not in user.effective_herd_ids() for kit in kits)
     answer = {"kind": "parents", "rabbit": _person(rabbit), "litter": _about(litter), "family": _family_of(family)}
     note = _reason(body.get("reason"), confirm and needs_reason)
     set_audit_reason(note)
