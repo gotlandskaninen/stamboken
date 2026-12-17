@@ -307,6 +307,98 @@
     "litterChipTooltip": "Kullens nummer i besättningen det året — ingår i ungarnas individnummer."
   },
   "individual": {
+    "correction": {
+      "menu": "Rätta nummer, kull eller föräldrar",
+      "title": "Rätta nummer, kull eller föräldrar",
+      "subtitle": "{{name}}, {{number}}, kull {{litter}} född {{date}}",
+      "stepOf": "Steg {{n}} av 3.",
+      "close": "Stäng",
+      "cancel": "Avbryt",
+      "back": "Tillbaka",
+      "next": "Fortsätt",
+      "done": "Klar",
+      "whatIsWrong": "Vad är fel?",
+      "probeFailed": "Det gick inte att kontrollera kaninens kull. Försök igen.",
+      "kind": {
+        "place": {
+          "title": "Fel plats i kullen",
+          "hint": "Kullen stämmer, men kaninen har fått ett syskons nummer eller fel sista siffra."
+        },
+        "follow": {
+          "title": "Numret följer inte kullen",
+          "hint": "Kaninen ligger i kull {{litter}}, men numret säger kull {{numberLitter}}."
+        },
+        "tattoo": {
+          "title": "Kaninen är feltatuerad",
+          "hint": "Stamboken stämmer, men det står något annat i örat."
+        },
+        "order": {
+          "title": "Kullen har fel kullnummer",
+          "hint": "Årets kullar ligger inte i födelseordning."
+        }
+      },
+      "placeTitle": "Vilken plats ska kaninen ha?",
+      "followTitle": "Rätta numret efter kull {{litter}}",
+      "tilesLegend": "Plats i kullen",
+      "tile": {
+        "own": "nu",
+        "swap": "byt med {{name}}",
+        "sibling": "{{name}}",
+        "row": "unge i kullistan",
+        "blocked": "kan inte väljas",
+        "formerOwn": "kaninens förra nummer",
+        "former": "tidigare {{name}}",
+        "free": "ledig"
+      },
+      "rowHint": "En kanin i kullistan måste registreras först, om den ska byta plats med kaninen.",
+      "newNumber": "Nytt nummer: {{number}}",
+      "swapNote": "{{a}} och {{b}} byter nummer med varandra.",
+      "formerNote": "{{name}} hade {{number}} till {{until}}. Ett gammalt intyg med det numret leder sedan till {{me}}.",
+      "reviewTitle": "Kontrollera och spara",
+      "preview": "Så här blir det",
+      "alsoNew": "Får också nytt nummer",
+      "becomes": "{{from}} blir {{to}}",
+      "todoHeading": "Att göra efteråt",
+      "oldKept": "Det gamla numret sparas. Den som söker på det hittar {{name}}.",
+      "reason": "Anledning",
+      "reasonOptional": "Anledning (frivillig)",
+      "reasonHint": "Sparas i ändringshistoriken tillsammans med ditt namn. Skriv inga personuppgifter.",
+      "reasonMissing": "Skriv varför numret rättas.",
+      "swapSave": "Byt nummer",
+      "save": "Ändra nummer",
+      "saving": "Sparar …",
+      "changedTitle": "Inget är sparat.",
+      "noPlan": "Välj en annan plats.",
+      "receipt": {
+        "title": "{{name}} har nu nummer {{number}}",
+        "todoHeading": "Gör nu så här",
+        "copy": "Kopiera listan",
+        "copied": "Listan är kopierad.",
+        "copyFailed": "Det gick inte att kopiera listan.",
+        "redo": "Blev det fel? Öppna samma meny igen. Det gamla numret går att välja."
+      },
+      "tattoo": {
+        "title": "Kaninen är feltatuerad",
+        "intro": "Numret i Stamboken ändras inte. Skriv i kaninens anteckning vad som står i örat, så att den går att känna igen.",
+        "label": "I örat står",
+        "placeholder": "till exempel {{number}}",
+        "preview": "Så här blir anteckningen",
+        "save": "Spara anteckningen",
+        "missing": "Skriv vad som står i örat.",
+        "savedTitle": "Anteckningen är sparad"
+      },
+      "order": {
+        "title": "Kullen har fel kullnummer",
+        "intro": "Kullnumren rättas för hela året. Öppna Kullar och parningar och tryck Numrera om vid årtalet. Då får alla årets kullar nummer i födelseordning.",
+        "open": "Öppna Kullar och parningar"
+      },
+      "quit": {
+        "message": "Det du har fyllt i sparas inte.",
+        "leave": "Stäng utan att spara",
+        "stay": "Fortsätt rätta"
+      },
+      "unexpected": "Något gick fel. Försök igen."
+    },
     "registration": {
       "correctTitle": "Rätta registreringen",
       "saveCorrection": "Spara rättelsen",

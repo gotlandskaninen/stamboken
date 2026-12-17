@@ -1823,6 +1823,50 @@ vara tilldelat dig. Öppna ärendet och välj det klara intyget. Med **Rätta** 
 du uppgifterna bredvid fotot. Dokumentet ligger kvar på samma kanin.
 Med **Ångra** kan du spara dokumentet på nytt. Var ärendet stängt öppnas det igen.
 
+### Rätta en kanins nummer
+
+Har en registrerad kanin fått fel nummer rättar genbanksansvarig eller administratören det
+på kaninens sida. Uppfödaren ser inte valet. Öppna menyn **⋮** och välj **Rätta nummer,
+kull eller föräldrar**.
+
+1. **Vad är fel?** Välj ett av valen:
+   - **Fel plats i kullen**: kullen stämmer, men kaninen har ett syskons nummer eller fel
+     sista siffra.
+   - **Numret följer inte kullen**: kaninen ligger i en kull, men numret säger en annan.
+     Valet visas i stället för det första när numret inte hör till kullen.
+   - **Kaninen är feltatuerad**: Stamboken stämmer, men det står något annat i örat.
+   - **Kullen har fel kullnummer**: årets kullar ligger inte i födelseordning. Knappen
+     **Öppna Kullar och parningar** öppnar [Numrera om](#numrera-om-kullar-med-registrerade-kaniner)
+     för året. När kullarna är omnumrerade leder **Tillbaka till** och kaninens nummer
+     tillbaka till kaninen.
+2. Välj platsen i kullen. Varje ruta säger vad som finns där: **nu** (kaninens plats),
+   **byt med** och syskonets namn, **ledig**, **tidigare** och namnet på kaninen som hade
+   numret förut, eller **kaninens förra nummer**. En unge i kullistan som inte är
+   registrerad går inte att byta med; registrera den först. Under rutorna står det nya
+   numret. Klicka **Fortsätt**.
+3. **Kontrollera och spara** visar under **Så här blir det** vilka nummer som ändras och
+   under **Att göra efteråt** vad som behöver göras: ett digitalt intyg rättas med
+   **Rätta intyget** på kaninens sida, på ett pappersintyg stryker du det som är fel och
+   skriver det rätta bredvid, och finns kaninen i en annan besättning behöver den som har
+   kaninen få veta.
+4. Skriv **Anledning**. Den krävs när du rättar en kanin i en besättning du inte själv har.
+   Klicka **Byt nummer** (två syskon byter nummer) eller **Ändra nummer**.
+
+Kvittot säger vilket nummer kaninen har nu och listar vad som ska göras. **Kopiera listan**
+kopierar listan, och **Klar** öppnar kaninens sida med det nya numret. Det gamla numret
+sparas: den som söker på det hittar kaninen. Blev det fel öppnar du samma meny igen och
+väljer det gamla numret.
+
+Har någon ändrat kullen medan du höll på sparas inget. Dialogen visar då "Inget är
+sparat." och det som gäller nu; kontrollera och spara igen.
+
+Är kaninen feltatuerad ändras inte numret. Skriv under **I örat står** vad som står i
+örat; **Så här blir anteckningen** visar raden som läggs till i kaninens anteckning.
+Klicka **Spara anteckningen**.
+
+Efter en rättelse kan uppfödaren inte längre ångra eller rätta registreringen själv.
+Under **Registreringen** står det "Kaninen är rättad av genbanksansvarig."
+
 ### Rätta besättningshistoriken
 
 När en flytt registrerats fel eller saknas rättar du historiken på kaninens sida.

@@ -1,0 +1,250 @@
+import React from "react";
+import { describe, it, expect, afterEach, beforeAll, vi } from "vitest";
+import {
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
+import { ThemeProvider, createTheme } from "@mui/material/styles";
+import type { Individual } from "@/redux/api/apiSlice";
+import type {
+  CorrectionAnswer,
+  CorrectionPlace,
+  CorrectionPlan,
+} from "@/app/(app)/stamboken/(dashboard)/individ/[number]/correction-types";
+
+const { correct, user } = vi.hoisted(() => ({
+  correct: vi.fn(),
+  user: { value: {} as Record<string, unknown> },
+}));
+vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
+  updateIndividual: vi.fn(),
+  getGenebankHerds: vi.fn(() => new Promise(() => {})),
+  voidHerdTracking: vi.fn(),
+  correctHerdTracking: vi.fn(),
+  undoHerdTrackingOperation: vi.fn(),
+  correctIndividualNumber: correct,
+}));
+vi.mock(
+  "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types",
+  () => ({}),
+);
+vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
+  getColors: vi.fn().mockResolvedValue({}),
+  getCorrectionLitters: vi.fn().mockResolvedValue([]),
+  suggestIndividualNumber: vi
+    .fn()
+    .mockResolvedValue({ success: true, data: {} }),
+}));
+vi.mock("@/components/audit/AuditTimeline", () => ({ default: () => null }));
+vi.mock("@/components/herd/IndividualCard", () => ({
+  IndividualCard: ({ actions }: { actions?: React.ReactNode }) =>
+    actions ?? null,
+}));
+vi.mock("@/components/individual/PedigreeSection", () => ({
+  PedigreeSection: () => null,
+}));
+vi.mock("@/components/individual/HealthSection", () => ({
+  HealthSection: () => null,
+}));
+vi.mock("@/components/individual/HerdHistorySection", () => ({
+  HEADING_ID: "herd-history-heading",
+  HerdHistorySection: () => null,
+}));
+vi.mock("@/components/individual/NotesSection", () => ({
+  NotesSection: () => null,
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(""),
+}));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
+vi.mock("@/lib/user-context", () => ({ useUser: () => user.value }));
+vi.mock("@/components/SnackbarProvider", () => ({
+  useSnackbar: () => ({ showSnackbar: vi.fn() }),
+}));
+vi.mock("@/contexts/NotificationContext", () => ({
+  useNotifications: () => ({ addNotification: vi.fn() }),
+}));
+
+import { IndividualDetail } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/individual-detail";
+
+beforeAll(async () => {
+  await import("@/i18n");
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const individual = {
+  id: 1,
+  number: "G1-2511",
+  name: "Vide",
+  herd: "G1",
+  genebank_id: 1,
+  alive: true,
+} as Individual;
+
+const MENU = "Rätta nummer, kull eller föräldrar";
+const openMenu = () => {
+  render(
+    <ThemeProvider theme={createTheme()}>
+      <IndividualDetail individual={individual} history={null} />
+    </ThemeProvider>,
+  );
+  // a viewer with no action at all gets no menu button
+  const more = screen.queryByRole("button", { name: "Fler åtgärder" });
+  if (more) fireEvent.click(more);
+};
+
+const litter = {
+  id: 5,
+  herd: "G1",
+  litter_number: 1,
+  birth_date: "2025-02-20",
+  year: 2025,
+};
+const places: CorrectionPlace[] = [
+  { position: 1, number: "G1-2511", kind: "own", choosable: false },
+  {
+    position: 2,
+    number: "G1-2512",
+    kind: "sibling",
+    choosable: true,
+    sibling: { id: 2, number: "G1-2512", name: "Fibbla" },
+  },
+  { position: 3, number: "G1-2513", kind: "free", choosable: true },
+];
+const answer: CorrectionAnswer = {
+  kind: "place",
+  rabbit: { id: 1, number: "G1-2511", name: "Vide" },
+  litter,
+  places,
+  suggested: null,
+};
+const plan = (over: Partial<CorrectionPlan> = {}): CorrectionPlan => ({
+  rabbit: { id: 1, number: "G1-2511", name: "Vide", new_number: "G1-2512" },
+  sibling: { id: 2, number: "G1-2512", name: "Fibbla", new_number: "G1-2511" },
+  place: 2,
+  todo: ["Pappersintyg för Vide: stryk det som är fel."],
+  needs_reason: true,
+  expected: "abc",
+  ...over,
+});
+const ok = (data: CorrectionAnswer) => ({ success: true, data });
+const problem = (title: string, extra = {}) => ({
+  success: false,
+  problem: { status: 409, title, detail: `detail ${title}`, ...extra },
+});
+
+const openDialog = async () => {
+  fireEvent.click(await screen.findByRole("menuitem", { name: MENU }));
+  await screen.findByText("Vad är fel?");
+};
+const toTiles = async () => {
+  await openDialog();
+  fireEvent.click(await screen.findByText("Fel plats i kullen"));
+  fireEvent.click(await screen.findByRole("radio", { name: /byt med Fibbla/ }));
+};
+
+describe("Rätta nummer, kull eller föräldrar", () => {
+  it("is offered to a manager of the rabbit's genebank and to an admin only", () => {
+    for (const [u, shown] of [
+      [{ is_manager: [1] }, true],
+      [{ is_manager: [2] }, false],
+      [{ is_admin: true }, true],
+      [{ is_owner: ["G1"] }, false],
+    ] as const) {
+      user.value = u;
+      correct.mockResolvedValue(ok(answer));
+      openMenu();
+      expect(!!screen.queryByRole("menuitem", { name: MENU })).toBe(shown);
+      cleanup();
+    }
+  });
+
+  it("offers Numret följer inte kullen instead when the number is off the litter", async () => {
+    user.value = { is_admin: true };
+    correct
+      .mockResolvedValueOnce(problem("number_off_litter"))
+      .mockResolvedValueOnce(ok({ ...answer, kind: "follow", suggested: 3 }));
+    openMenu();
+    await openDialog();
+    expect(await screen.findByText("Numret följer inte kullen")).toBeTruthy();
+    expect(screen.queryByText("Fel plats i kullen")).toBeNull();
+    expect(correct.mock.calls[1][1]).toMatchObject({ kind: "follow" });
+  });
+
+  it("shows the swap and calls it Byt nummer; Anledning is required", async () => {
+    user.value = { is_admin: true };
+    correct
+      .mockResolvedValueOnce(ok(answer)) // probe
+      .mockResolvedValueOnce(ok({ ...answer, plan: plan() })); // preview
+    openMenu();
+    await toTiles();
+    expect(
+      screen.getByText("Vide och Fibbla byter nummer med varandra."),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+    await screen.findByText("Så här blir det");
+    expect(screen.getByText("Får också nytt nummer")).toBeTruthy();
+    expect(correct.mock.calls[1][1]).toMatchObject({
+      position: 2,
+      confirm: false,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Byt nummer" }));
+    await screen.findByText("Skriv varför numret rättas.");
+    expect(correct).toHaveBeenCalledTimes(2); // nothing was saved
+  });
+
+  it("saves with the expected token and shows the receipt", async () => {
+    user.value = { is_admin: true };
+    correct
+      .mockResolvedValueOnce(ok(answer))
+      .mockResolvedValueOnce(ok({ ...answer, plan: plan() }))
+      .mockResolvedValueOnce(ok({ ...answer, plan: plan() }));
+    openMenu();
+    await toTiles();
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+    await screen.findByText("Så här blir det");
+    fireEvent.change(screen.getByLabelText(/Anledning/), {
+      target: { value: "Fel siffra" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Byt nummer" }));
+    await screen.findByText("Vide har nu nummer G1-2512");
+    expect(correct.mock.calls[2][1]).toMatchObject({
+      confirm: true,
+      expected: "abc",
+      reason: "Fel siffra",
+      position: 2,
+    });
+    expect(screen.getByRole("button", { name: "Kopiera listan" })).toBeTruthy();
+  });
+
+  it("on 409 changed saves nothing and shows the new plan", async () => {
+    user.value = { is_admin: true };
+    const fresh = plan({ expected: "new", todo: ["Ny sak att göra."] });
+    correct
+      .mockResolvedValueOnce(ok(answer))
+      .mockResolvedValueOnce(ok({ ...answer, plan: plan() }))
+      .mockResolvedValueOnce(
+        problem("changed", { answer: { ...answer, plan: fresh } }),
+      );
+    openMenu();
+    await toTiles();
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+    await screen.findByText("Så här blir det");
+    fireEvent.change(screen.getByLabelText(/Anledning/), {
+      target: { value: "x" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Byt nummer" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Inget är sparat\./)).toBeTruthy(),
+    );
+    expect(screen.getByText("Ny sak att göra.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Byt nummer" })).toBeTruthy();
+  });
+});
