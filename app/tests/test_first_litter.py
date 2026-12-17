@@ -11,6 +11,7 @@ os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), 
 import utils.database as db  # noqa: E402
 
 from tests.database_test import DatabaseTest  # noqa: E402
+from tests.ht_helpers import ht_row  # noqa: E402
 from tests.test_certificates_v2_api import CertV2Mixin  # noqa: E402
 from tests.test_individual_v2_shortcut import URL, ShortcutMixin  # noqa: E402
 
@@ -197,17 +198,26 @@ class TestRefusals(FirstLitterTest):
         self._refused(self.client.post(f"/api/v2/bunny/{bunny.id}/promote", json=fields))
         self.assertIsNone(db.Breeding.get_by_id(litter.id).litter_number)
 
-    def test_the_buyer_of_a_pregnant_doe_chooses_no_number_in_the_sellers_herd(self):
+    def test_the_buyer_of_a_pregnant_doe_numbers_the_litter_in_the_birth_herd(self):
         doe = db.Individual.get(db.Individual.number == "G1-1911")
+        buyer, seller = self.herds[:2]
+        ht_row("TRANSFER", individual=doe, from_herd=buyer, herd=seller, herd_tracking_date=date(2025, 4, 1))
+        ht_row("TRANSFER", individual=doe, from_herd=seller, herd=buyer, herd_tracking_date=date.fromisoformat(AUGUST))
         mating = db.Breeding.create(
-            breeding_herd_id=self.herds[1], mother=doe, father=self.father, breed_date=date(2025, 7, 10)
+            breeding_herd_id=seller, mother=doe, father=self.father, breed_date=date(2025, 7, 10), litter_number=2
         )
-        body = {"date": AUGUST, "litter_size": 4, "litter_size6w": 4}
+        body = {"date": AUGUST, "litter_size": 4, "litter_size6w": 4, "litter_number": 5}
+        self.assertEqual(
+            self._ask(AUGUST, herd=seller.herd, breeding_id=mating.id).get_json(), {"ask": True, "high": None}
+        )
         url = f"/api/v2/breeding/{mating.id}/birth"
-        self._refused(self.client.post(url, json={**body, "litter_number": 5}), 403, "Forbidden")
-        self.assertIsNone(db.Breeding.get_by_id(mating.id).birth_date)
-        response = self.client.post(url, json=body)  # the birth itself is still the buyer's to register
-        self.assertEqual((response.status_code, response.get_json()["litter_number"]), (200, 1), response.get_json())
+        response = self.client.post(url, json=body)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        litter = db.Breeding.get_by_id(mating.id)
+        self.assertEqual(
+            (litter.breeding_herd_id_id, litter.litter_number, litter.birth_date),
+            (buyer.id, 5, date.fromisoformat(AUGUST)),
+        )
 
     def test_a_paper_says_its_own_number(self):
         body = self._body(paper_number="G1-2541", birth_date=AUGUST, litter_number=3, without_photo_reason="Prov")
@@ -243,7 +253,8 @@ class TestTheQuestion(FirstLitterTest):
     def test_the_litter_of_a_doe_that_changed_herds_is_asked_about_in_its_own_herd(self):
         sold_to = self.herds[1].herd  # the herd the dialog names: where the doe stands now
         query = {"mother": "G1-2111", "father": "G2-2011"}
-        self.assertEqual(self._ask(AUGUST, herd=sold_to, **query).status_code, 403)  # no litter: the herd's right
+        ht_row("TRANSFER", individual=self.mother, herd=self.herds[1], herd_tracking_date=date(2025, 9, 1))
+        self.assertEqual(self._ask(AUGUST, herd=sold_to, **query).get_json(), {"ask": True, "high": None})
         litter = self._litter(date.fromisoformat(AUGUST), 3, mother=self.mother, father=self.father)
         self.assertEqual(self._ask(AUGUST, herd=sold_to, **query).get_json(), {"ask": False, "high": None})
         db.Breeding.update(breeding_herd_id=self.herds[1]).where(db.Breeding.id == litter.id).execute()

@@ -39,6 +39,7 @@ from utils.registration import (
     NO_LITTER_NUMBER_REPORT,
     _as_int,
     _no_rights_to_mother,
+    check_registered_litter_herd,
     finish_registration,
     litter_in,
     litter_key,
@@ -47,6 +48,8 @@ from utils.registration import (
     paper_outside,
     register_rabbit,
     registration_args,
+    registration_birth_herd,
+    require_paper_herd,
     unlisted_individuals,
 )
 from utils.registration_photo import registration_photo
@@ -189,6 +192,7 @@ def may_register_in(actor, herd):
 
 @individual_v2_create_bp.route("/v2/individual/suggest-number", methods=["GET"])
 @json_login_required
+@_as_problem
 def suggest_number():
     """Preview the next individual number for a litter without creating one.
 
@@ -236,7 +240,7 @@ def number_suggestion(args, may, genebank=None):
         if breeding is not None and not may(breeding.breeding_herd_id):
             raise _no_rights_to_mother()  # the answer for a litter that does not exist, as the registration gives it
         if breeding is None:
-            herd = mother.current_herd
+            herd = registration_birth_herd(mother, birth_date)
             # the herd's right first: nothing of another herd's matings is told to someone without it
             new_litter_refusal(herd, mother, father, birth_date, may)
             mating = open_mating(herd, mother, father, birth_date)
@@ -250,6 +254,7 @@ def number_suggestion(args, may, genebank=None):
     herd = breeding.breeding_herd_id
     if not may(herd):
         return problem(403, "Forbidden", "Åtkomst nekad")
+    check_registered_litter_herd(breeding)
 
     if breeding.litter_number is None:  # a litter added without a certificate: the number it would get now
         if not numbered_by_certificate(breeding, released):
@@ -310,6 +315,7 @@ def _roster_suggestion(breeding, released):
 
 @individual_v2_create_bp.route("/v2/individual/number-check", methods=["POST"])
 @json_login_required
+@_as_problem
 def number_check_route():
     """The dry run of a paper registration: the paper's individual number against Stamboken's.
 
@@ -322,7 +328,6 @@ def number_check_route():
     return paper_number_check(form, current_user, lambda herd: may_register(current_user, herd))
 
 
-@_as_problem
 def paper_number_check(form, actor, may, genebank=None):
     """
     number-check's answer for the body `form`, as `actor` sees the holders, with `may(herd)` deciding the herd and
@@ -352,7 +357,10 @@ def paper_number_check(form, actor, may, genebank=None):
     else:
         mother, father, birth_date = litter_key(form, genebank)
         breeding = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
-        herd = breeding.breeding_herd_id if breeding is not None else mother.current_herd
+        birth_herd = registration_birth_herd(mother, birth_date)
+        if breeding is None or not may(breeding.breeding_herd_id):
+            require_paper_herd(paper_number, birth_herd, birth_date, may)
+        herd = breeding.breeding_herd_id if breeding is not None else birth_herd
         litter = (
             {"breeding": breeding}
             if breeding is not None
@@ -366,6 +374,9 @@ def paper_number_check(form, actor, may, genebank=None):
         )
     if not may(herd):
         return problem(403, "Forbidden", "Åtkomst nekad")
+    if breeding is not None:
+        check_registered_litter_herd(breeding)
+        require_paper_herd(paper_number, herd, breeding.birth_date)
     return jsonify(
         number_check(actor, paper_number, paper_certificate=paper_certificate, released=released, **litter)
     ), 200

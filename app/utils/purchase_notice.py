@@ -30,6 +30,7 @@ from utils.database import (
     InboxDocument,
     InboxItem,
     Individual,
+    PendingLitter,
     SaleProposal,
     User,
     YearlyHerdReport,
@@ -82,7 +83,7 @@ def open_sent(herd_ids):
     query = InboxItem.select().where(
         InboxItem.herd.in_(sorted(herd_ids)),
         InboxItem.kind == "upload",
-        InboxItem.ref_data.is_null(False),
+        InboxItem.ref_data.contains_all("number", "from_herd", "date"),
         InboxItem.state.in_(inbox.OPEN_STATES),
     )
     return list(query.order_by(InboxItem.id))
@@ -246,7 +247,7 @@ def report_purchase(
 
 def sent(item):
     """Photos of a rabbit Stamboken lacks, sent through the report (S7): an upload with the purchase's fields."""
-    return item.kind == "upload" and item.ref_data is not None
+    return item.kind == "upload" and {"number", "from_herd", "date"} <= (item.ref_data or {}).keys()
 
 
 def _photo_list(documents, year):
@@ -333,46 +334,56 @@ def send_photos(herd, round_, access, user, *, number, from_herd, date, document
             # its receipt: this actor, herd, year and payload, from photos this session uploaded (photos keeps them)
             if receipt and receipt["request"] == request and set(receipt["staged"]) <= set(photos):
                 return item
-        if len(found) != len(types) or any(item_id not in photos for item_id in held):  # missing is not ours
-            raise ArsrapportError(403, arsrapport.PHOTO_NOT_OURS, field="photo")
-        # each photo's own item locked in one ascending pass, the queue's order, and checked under it (FC1)
-        locked = {i.id: i for i in InboxItem.select().where(InboxItem.id.in_(held)).order_by(InboxItem.id).for_update()}
-        for document in found:
-            staged = locked.get(document.item_id)
-            # only a photo held for sending (PURPOSES) moves: a plain report photo may be in reading
-            if (
-                staged is None
-                or (staged.ref_data or {}).get(inbox.PURPOSE) not in inbox.PURPOSES
-                or arsrapport.report_photo_document(staged, herd).id != document.id
-            ):
-                raise ArsrapportError(409, arsrapport.PHOTO_GONE, field="photo")
-        item = InboxItem.create(
-            kind="upload",
-            genebank=herd.genebank_id,
-            herd=herd.id,
-            sender_user=None if by_link else user.id,
-            # who sent it: the link's member (its mails go there, an erasure finds it), or the account's person
-            member=access.code.member_id if by_link else resolve_own_membership(user),
-            ref_data={
-                "number": number,
-                "from_herd": seller,
-                "date": date.isoformat(),
-                "receipt": {"staged": held, "request": request},
-            },
-        )
-        # read as any upload's certificate: a reading claimed before the move drops (attempts), one made before it goes
-        read = dict.fromkeys(("interpretation", "proposal", "interpreter", "interpreted_at"))
-        for document_id, doc_type in types.items():
-            quality = InboxDocument.select(InboxDocument.quality).where(InboxDocument.id == document_id).scalar()
-            status = interpreter.initial_status(quality) if doc_type == "intyg" else "av"
-            moved = InboxDocument.update(
-                item=item.id, doc_type=doc_type, interpretation_status=status, attempts=0, **read
-            )
-            moved.where(InboxDocument.id == document_id).execute()
-        InboxItem.delete().where(InboxItem.id.in_(held)).execute()  # the photos' own items, empty now
-        # the link has no account: its name and code go in the history, as a report photo's code does
-        detail = {"via": user.username, "access_code_id": access.code.id} if by_link else {}
-        inbox.log_event(item, None if by_link else user.id, "inkommen", documents=len(types), **detail)
+        data = {
+            "number": number,
+            "from_herd": seller,
+            "date": date.isoformat(),
+            "receipt": {"staged": held, "request": request},
+        }
+        return send_staged_photos(herd, access, user, types, photos, data, found=found)
+
+
+def send_staged_photos(herd, access, user, types, photos, ref_data, *, state="ny", found=None):
+    """Move this session's staged documents to a report upload, under the caller's report lock."""
+    by_link = access.code is not None
+    if found is None:
+        found = list(InboxDocument.select().where(InboxDocument.id.in_(sorted(types))))
+    held = sorted({document.item_id for document in found})
+    if len(found) != len(types) or any(item_id not in photos for item_id in held):  # missing is not ours
+        raise ArsrapportError(403, arsrapport.PHOTO_NOT_OURS, field="photo")
+    # each photo's own item locked in one ascending pass, the queue's order, and checked under it (FC1)
+    locked = {i.id: i for i in InboxItem.select().where(InboxItem.id.in_(held)).order_by(InboxItem.id).for_update()}
+    for document in found:
+        staged = locked.get(document.item_id)
+        # only a photo held for sending (PURPOSES) moves: a plain report photo may be in reading
+        if (
+            staged is None
+            or (staged.ref_data or {}).get(inbox.PURPOSE) not in inbox.PURPOSES
+            or arsrapport.report_photo_document(staged, herd).id != document.id
+        ):
+            raise ArsrapportError(409, arsrapport.PHOTO_GONE, field="photo")
+    item = InboxItem.create(
+        kind="upload",
+        genebank=herd.genebank_id,
+        herd=herd.id,
+        sender_user=None if by_link else user.id,
+        # who sent it: the link's member (its mails go there, an erasure finds it), or the account's person
+        member=access.code.member_id if by_link else resolve_own_membership(user),
+        ref_data=ref_data,
+        state=state,
+    )
+    # read as any upload's certificate: a reading claimed before the move drops (attempts), one made before it goes
+    read = dict.fromkeys(("interpretation", "proposal", "interpreter", "interpreted_at"))
+    for document_id, doc_type in types.items():
+        quality = InboxDocument.select(InboxDocument.quality).where(InboxDocument.id == document_id).scalar()
+        status = interpreter.initial_status(quality) if doc_type == "intyg" else "av"
+        moved = InboxDocument.update(item=item.id, doc_type=doc_type, interpretation_status=status, attempts=0, **read)
+        moved.where(InboxDocument.id == document_id).execute()
+    InboxItem.delete().where(InboxItem.id.in_(held)).execute()  # the photos' own items, empty now
+    # the link has no account: its name and code go in the history, as a report photo's code does
+    detail = {"via": user.username, "access_code_id": access.code.id} if by_link else {}
+    inbox.log_event(item, None if by_link else user.id, "inkommen", documents=len(types), **detail)
+    if state == "ny":
         inbox._notify_workers(item, None if by_link else user)  # pylint: disable=protected-access
         receipt_for(item, len(types), access, user)
     return item
@@ -439,7 +450,7 @@ def _rabbits(items):
     {item id: the rabbit's id} for the notices and sent photos among `items`: a notice's own rabbit, and for sent
     photos the live rabbit their number names in the item's genebank, once Stamboken has it.
     """
-    rabbits = {item.id: item.ref_data["individual_id"] for item in items if not sent(item)}
+    rabbits = {item.id: item.ref_data["individual_id"] for item in items if item.ref_type == KIND}
     wanted = [item for item in items if sent(item)]
     if wanted:
         query = (
@@ -590,11 +601,18 @@ def report_cases(herd, year):
             return item.member_id == recipient.id
         return recipient.user_id is not None and item.sender_user_id == recipient.user_id  # an older upload
 
+    # a kit's certificate stands under its waiting litter, and here once that litter is finished
+    kits = {item.id: item.ref_data[inbox.WAITING_KIT] for item in items if inbox.WAITING_KIT in (item.ref_data or {})}
+    litters = {row.id for row in PendingLitter.select(PendingLitter.id).where(PendingLitter.herd == herd.id)}
     items = [
         item
         for item in items
-        if (item.kind == "kontroll" or sent(item) or from_recipient(item))
-        and (item.ref_data is None or _day(item).year == year)
+        if (
+            kits[item.id]["year"] == year and kits[item.id].get("pending_id") not in litters
+            if item.id in kits
+            else (item.kind == "kontroll" or sent(item) or from_recipient(item))
+            and (item.ref_data is None or _day(item).year == year)
+        )
     ]
     ids = [item.id for item in items]
     photos, waiting = Counter(), set()
@@ -622,6 +640,8 @@ def report_cases(herd, year):
             what, number = "forsaljning", sales[item.ref_id]
         elif item.ref_type == "individual":
             what, number = "foto", numbers.get(item.ref_id)
+        elif item.id in kits:
+            what, number = "foto", kits[item.id]["number"]
         else:
             what = "kopanmalan" if item.ref_type == KIND else "kop_saknas" if sent(item) else "inskick"
             number = item.ref_data["number"] if item.ref_data else None

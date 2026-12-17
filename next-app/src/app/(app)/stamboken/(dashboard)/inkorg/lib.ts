@@ -13,6 +13,7 @@ export type ItemState =
   | "ny"
   | "tagen"
   | "vantar_uppfodare"
+  | "vantar_kull"
   | "vantar_foralder"
   | "hos_genbanksansvarig"
   | "ofullstandig"
@@ -332,12 +333,23 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   /** A sale request at genbanksansvarig (ref_type "forsaljningsbegaran", #374), for those who work the item. */
   sale_request?: EscalatedSale | null;
   /** A purchase notice's fields (ref_type "kopanmalan"), or a bought rabbit's sent photos (an upload, S7). */
-  ref_data?: {
-    number: string;
-    from_herd: string;
-    date: string;
-    individual_id?: number; // a notice's only: sent photos are of a rabbit Stamboken lacks
-  } | null;
+  ref_data?:
+    | {
+        number: string;
+        from_herd: string;
+        date: string;
+        individual_id?: number; // a notice's only: sent photos are of a rabbit Stamboken lacks
+      }
+    | {
+        vantande_unge: {
+          number: string;
+          year: number;
+          answer: "sald" | "kvar";
+          buyer_herd: string | null;
+          sold_on?: string;
+        };
+      }
+    | null;
 }
 
 export interface QueueList {
@@ -396,6 +408,7 @@ export const STATE_LABEL: Record<ItemState, string> = {
   ny: "Ny",
   tagen: "Tagen",
   vantar_uppfodare: "Väntar på svar",
+  vantar_kull: "Väntar på att modern överförs",
   vantar_foralder: "Väntar på förälder",
   hos_genbanksansvarig: "Hos genbanksansvarig",
   ofullstandig: "Ofullständig",

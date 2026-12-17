@@ -128,6 +128,23 @@ def _sale_refused(rabbit, to_herd, sale_date, user, *, later=False):
     """
     from blueprints.individuals import _validate_sale  # pylint: disable=import-outside-toplevel  # it imports utils
 
+    litter = (
+        Breeding.select(Breeding.birth_date, Herd.herd, Herd.genebank)
+        .join(Herd)
+        .where(
+            Breeding.mother == rabbit,  # a doe kindles where she stands; a buck may sire one elsewhere before his sale
+            Breeding.breeding_herd_id != to_herd,
+            Breeding.birth_date > sale_date,
+        )
+        .order_by(Breeding.birth_date.desc(), Breeding.id.desc())
+        .first()
+    )
+    if litter:
+        born = sv_date(litter.birth_date)
+        other = litter.breeding_herd_id
+        where = other.herd if other.genebank_id == to_herd.genebank_id else "en annan besättning"  # reached by a link
+        return f"{rabbit.number} fick en kull i {where} den {born}. Säljdatumet kan tidigast vara {born}."
+
     individual = rabbit.as_dict()
     if later:
         day = sale_date.isoformat()
@@ -187,7 +204,7 @@ def create(user, herd_code, number, sale_date, seller_code) -> SaleRequest:
     return _create(user, herd, rabbit, _date(sale_date), seller_code, requested_by=user.id)
 
 
-def search_for_report(herd, text):
+def search_for_report(herd, text, sex=None):
     text = text.strip()
     if len(text) < 3:
         return []
@@ -208,9 +225,9 @@ def search_for_report(herd, text):
         .join_from(Individual, latest, JOIN.LEFT_OUTER, on=(Individual.id == latest.c.i_id))
         .where(fn.COALESCE(latest.c.herd, Individual.origin_herd_id).in_(genebank_herds))
         .where(Individual.number.startswith(text.upper()) | Individual.name.contains(text))
-        .order_by(Individual.number)
-        .limit(10)
     )
+    if sex is not None:
+        rabbits = rabbits.where(Individual.sex == sex)
     return [
         {
             "number": row["number"],
@@ -220,7 +237,7 @@ def search_for_report(herd, text):
             "status": individual_death_status(row) or "",
             "herd": "",
         }
-        for row in rabbits.dicts()
+        for row in rabbits.order_by(Individual.number).limit(10).dicts()
     ]
 
 
@@ -859,7 +876,8 @@ def _settle_locked(request, user):
 
 def _moved_on(request):
     """The rabbit no longer stands with the seller: sold the ordinary way, to the buyer or to another herd."""
-    return Individual.get_by_id(request.individual_id).current_herd.id != request.from_herd_id
+    holder = Individual.get_by_id(request.individual_id).current_herd
+    return holder is not None and holder.id != request.from_herd_id
 
 
 def _sold_to_buyer(request):

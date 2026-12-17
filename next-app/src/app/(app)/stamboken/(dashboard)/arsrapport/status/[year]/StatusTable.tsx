@@ -368,6 +368,8 @@ function Row({
     f.forsaljning_avvisad > 0 ||
     f.kopt_efter_inskick > 0 ||
     f.kop_anmalt > 0 ||
+    f.vantande_kaniner > 0 ||
+    f.vantande_kullar > 0 ||
     !!f.andring_vantar ||
     !!f.kontobyte_vantar ||
     !!f.kontobyte_forfoll ||
@@ -463,6 +465,18 @@ function Row({
             )}
             {f.kopt_efter_inskick > 0 && (
               <span className="sb-badge">Köpt efter inskick</span>
+            )}
+            {f.vantande_kaniner > 0 && (
+              <span className="sb-badge">
+                {f.vantande_kaniner} väntande{" "}
+                {wordForm(f.vantande_kaniner, "kanin", "kaniner")}
+              </span>
+            )}
+            {f.vantande_kullar > 0 && (
+              <span className="sb-badge">
+                {f.vantande_kullar}{" "}
+                {wordForm(f.vantande_kullar, "kull", "kullar")} väntar på modern
+              </span>
             )}
             {f.kop_anmalt > 0 && (
               // purchase notices with no pending sale: registered from the queue (4a Task 5)

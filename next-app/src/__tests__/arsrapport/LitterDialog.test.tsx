@@ -15,6 +15,10 @@ import {
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/LitterDialog";
 import type { Litter } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
 
+vi.mock("@/redux/api/apiSlice", () => ({
+  useFetchIndividualsQuery: () => ({ isFetching: false }),
+}));
+
 afterEach(cleanup);
 
 const ok = <T,>(data: T) => Promise.resolve({ ok: true as const, data });
@@ -53,13 +57,13 @@ function setup(over: Record<string, unknown> = {}) {
   return props;
 }
 
-async function fill(size6w = "") {
-  await screen.findByRole("option", { name: "G9001-1" });
-  fireEvent.change(screen.getByLabelText("Mor"), { target: { value: "1" } });
+async function fill(size6w = "", mother = "G9001-1") {
+  fireEvent.focus(screen.getByRole("combobox", { name: "Mor" }));
+  fireEvent.click(await screen.findByRole("option", { name: mother }));
   const far = screen.getByRole("combobox", { name: "Far" });
   fireEvent.keyDown(far, { key: "ArrowDown" });
   fireEvent.click(
-    await screen.findByRole("option", { name: "G9001-3 – Hane" }),
+    await screen.findByRole("option", { name: /G9001-3 – Hane/ }),
   );
   fireEvent.change(screen.getByLabelText("Född"), {
     target: { value: "2026-05-10" },
@@ -81,6 +85,64 @@ function openMissingParent() {
 }
 
 describe("LitterDialog", () => {
+  it("submits the selected purchase photo even if an individual has the same number and id", async () => {
+    const p = setup({
+      loadMothers: () =>
+        ok({
+          honor: [
+            { id: 1, number: "G9002-2409", name: null },
+            { item_id: 1, number: "G9002-2409", pending_registration: true },
+          ],
+        }),
+    });
+    await fill("", "G9002-2409 – intyg inskickat, väntar på genbanksansvarig");
+    fireEvent.click(screen.getByRole("button", { name: "Spara kullen" }));
+    await waitFor(() =>
+      expect(p.add).toHaveBeenCalledWith({
+        mother_item_id: 1,
+        father_id: 3,
+        birth_date: "2026-05-10",
+        litter_size: 5,
+        litter_size6w: null,
+      }),
+    );
+  });
+
+  it("keeps a purchase photo chosen as mother when the dialog opens again from its draft", async () => {
+    const p = setup({
+      draft: {
+        motherKey: "item-1",
+        fatherKey: "3",
+        born: "2026-05-10",
+        size: "5",
+        size6w: "",
+      },
+      loadMothers: () =>
+        ok({
+          honor: [
+            { item_id: 1, number: "G9002-2409", pending_registration: true },
+          ],
+        }),
+    });
+    await screen.findByDisplayValue(/G9002-2409/);
+    fireEvent.click(screen.getByRole("button", { name: "Spara kullen" }));
+    await waitFor(() =>
+      expect(p.add).toHaveBeenCalledWith(
+        expect.objectContaining({ mother_item_id: 1, father_id: 3 }),
+      ),
+    );
+  });
+
+  it("explains how to report a missing father", () => {
+    setup({ reportParent: vi.fn() });
+    openMissingParent();
+    expect(
+      screen.getByText(
+        "Saknas fadern i listan? Begär köpet om han är köpt, eller lägg in hans intyg med Lägg till en kanin som saknas om han inte finns i Stamboken.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("shows the guidance first and opens the missing rabbit dialog", () => {
     const onAddMissing = vi.fn();
     setup({ reportParent: vi.fn(), onAddMissing });
@@ -159,6 +221,111 @@ describe("LitterDialog", () => {
     });
   });
 
+  it("lists all mothers on focus and filters by any part of the number or name", async () => {
+    setup({
+      loadMothers: () =>
+        ok({
+          honor: [
+            { id: 1, number: "G9001-1", name: "Kanel" },
+            { id: 2, number: "G9002-2", name: "Peppar" },
+          ],
+        }),
+    });
+    const field = screen.getByRole("combobox", { name: "Mor" });
+    fireEvent.focus(field);
+    expect(await screen.findAllByRole("option")).toHaveLength(2);
+    fireEvent.change(field, { target: { value: "AN" } });
+    expect(await screen.findByRole("option", { name: /Kanel/ })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /Peppar/ })).toBeNull();
+    fireEvent.change(field, { target: { value: "g9002" } });
+    expect(await screen.findByRole("option", { name: /Peppar/ })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /Kanel/ })).toBeNull();
+    fireEvent.change(field, { target: { value: "01-1" } });
+    expect(await screen.findByRole("option", { name: /Kanel/ })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /Peppar/ })).toBeNull();
+    fireEvent.change(field, { target: { value: "9003" } });
+    expect(await screen.findByText("Ingen hona matchar")).toBeTruthy();
+  });
+
+  it("scrolls a refusal into view, since it lands below the fold on a phone", async () => {
+    const seen: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.getAttribute("role") === "alert")
+        seen.push(this.textContent ?? "");
+    };
+    try {
+      setup({
+        add: vi.fn(async () => ({
+          ok: false as const,
+          problem: { status: 422, title: "Fel", detail: "Säljarens kull." },
+        })),
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Spara kullen" }));
+      await waitFor(() => expect(seen).toEqual(["Välj modern."]));
+      await fill("5");
+      fireEvent.click(screen.getByRole("button", { name: "Spara kullen" }));
+      await waitFor(() => expect(seen[1]).toContain("Säljarens kull."));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it("keeps a waiting mother at full opacity and a dead mother dimmed", async () => {
+    setup({
+      loadMothers: () =>
+        ok({
+          honor: [
+            {
+              id: 1,
+              number: "G9001-1",
+              name: "Väntande hona",
+              vantande: true,
+              fran: "G9002",
+            },
+            {
+              id: 2,
+              number: "G9001-2",
+              name: "Död hona",
+              death_date: "2026-12-01",
+            },
+          ],
+        }),
+    });
+    fireEvent.focus(screen.getByRole("combobox", { name: "Mor" }));
+    const waiting = within(
+      await screen.findByRole("option", { name: /Väntande hona/ }),
+    );
+    expect(getComputedStyle(waiting.getByText(/G9001-1 –/)).opacity).toBe("1");
+    expect(waiting.getByText("Väntar på köpet")).toBeTruthy();
+    expect(getComputedStyle(screen.getByText(/G9001-2 –/)).opacity).toBe("0.6");
+  });
+
+  it("explains when a pending repurchase allows direct registration", async () => {
+    setup({
+      loadMothers: () =>
+        ok({
+          honor: [
+            {
+              id: 1,
+              number: "G9001-1",
+              name: "Kanel",
+              vantande: true,
+              fran: "G9002",
+              aterkop: true,
+            },
+          ],
+        }),
+    });
+    fireEvent.focus(screen.getByRole("combobox", { name: "Mor" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Kanel/ }));
+    expect(
+      screen.getByText(
+        "Hon står inte i din besättning nu. Föddes kullen medan hon stod hos dig registreras den direkt. Annars sparas den och väntar tills köpet är registrerat.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("removes a mother who died before the entered birth date, including her selection", async () => {
     setup({
       loadMothers: () =>
@@ -169,18 +336,44 @@ describe("LitterDialog", () => {
           ],
         }),
     });
-    await screen.findByRole("option", { name: "G9001-1" });
-    const mother = screen.getByRole<HTMLSelectElement>("combobox", {
-      name: "Mor",
-    });
-    fireEvent.change(mother, { target: { value: "1" } });
+    const mother = screen.getByRole("combobox", { name: "Mor" });
+    fireEvent.focus(mother);
+    fireEvent.click(await screen.findByRole("option", { name: /G9001-1/ }));
     fireEvent.change(screen.getByLabelText("Född"), {
       target: { value: "2026-05-10" },
     });
-    expect(screen.queryByRole("option", { name: "G9001-1" })).toBeNull();
-    expect(screen.getByRole("option", { name: "G9001-2" })).toBeTruthy();
+    fireEvent.keyDown(mother, { key: "ArrowDown" });
+    expect(await screen.findByRole("option", { name: /G9001-2/ })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /G9001-1/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Spara kullen" }));
     expect(screen.getByRole("alert").textContent).toBe("Välj modern.");
+  });
+
+  it("keeps a father who died 38 days before birth and clears one who died earlier", async () => {
+    setup({
+      loadFathers: () =>
+        ok({
+          hanar: [
+            {
+              id: 3,
+              number: "G9001-3",
+              name: "Hane",
+              death_date: "2026-04-02",
+            },
+            { id: 4, number: "G9001-4", name: null, death_date: "2026-04-03" },
+          ],
+        }),
+    });
+    await fill();
+    fireEvent.change(screen.getByLabelText("Född"), {
+      target: { value: "2026-05-11" },
+    });
+    const father = screen.getByRole("combobox", { name: "Far" });
+    fireEvent.keyDown(father, { key: "ArrowDown" });
+    expect(await screen.findByRole("option", { name: /G9001-4/ })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /G9001-3/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Spara kullen" }));
+    expect(screen.getByRole("alert").textContent).toBe("Välj fadern.");
   });
 
   it.each(["G9002-1001", "G1-211A"])(
@@ -230,26 +423,29 @@ describe("LitterDialog", () => {
         .mockReturnValueOnce(otherNumber.promise)
         .mockReturnValueOnce(retry.promise);
       setup({ loadFathers });
-      await screen.findByRole("option", { name: "G9001-1" });
       const far = screen.getByRole("combobox", { name: "Far" });
       fireEvent.focus(far);
       fireEvent.change(far, { target: { value: "G1-211" } });
       await waitFor(() => expect(loadFathers).toHaveBeenCalledWith("G1-211"));
-      expect(screen.getByText("Söker …")).toBeTruthy();
+      expect(await screen.findByText("Söker …")).toBeTruthy();
       if (failure === "server") lookup.resolve({ ok: false });
       else lookup.reject(new Error("offline"));
       expect(
         await screen.findByText("Det gick inte att söka. Skriv numret igen."),
       ).toBeTruthy();
       fireEvent.change(far, { target: { value: "G1-" } });
-      expect(screen.getByText("Ingen hane matchar")).toBeTruthy();
+      expect(await screen.findByText("Ingen hane matchar")).toBeTruthy();
       fireEvent.change(far, { target: { value: "G1-212" } });
       await waitFor(() => expect(loadFathers).toHaveBeenCalledWith("G1-212"));
       fireEvent.change(far, { target: { value: "G1-211" } });
       await act(async () => otherNumber.reject(new Error("offline")));
-      expect(screen.getByText("Söker …")).toBeTruthy();
+      expect(await screen.findByText("Söker …")).toBeTruthy();
       retry.resolve({ ok: true, data: { hanar: [] } });
       expect(await screen.findByText("Ingen hane matchar")).toBeTruthy();
+      fireEvent.change(far, { target: { value: "G1-" } });
+      await screen.findByText("Ingen hane matchar");
+      fireEvent.change(far, { target: { value: "g1-211" } });
+      await screen.findByText("Ingen hane matchar");
       expect(loadFathers.mock.calls).toEqual([
         [],
         ["G1-211"],
@@ -266,7 +462,7 @@ describe("LitterDialog", () => {
     openMissingParent();
     fireEvent.click(
       screen.getByRole("radio", {
-        name: "Jag har anmält köpet, men föräldern syns inte i listan",
+        name: "Jag har köpt föräldern, men den syns inte i listan",
       }),
     );
     fireEvent.change(screen.getByLabelText("Förälderns nummer"), {

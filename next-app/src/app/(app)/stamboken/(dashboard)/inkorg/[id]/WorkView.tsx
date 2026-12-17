@@ -154,8 +154,13 @@ function eventText(e: InboxEvent): string {
 
 // A purchase notice (4a Task 5) in the main column: the rabbit, both herds and the date, and the way to register
 // the sale, filled in on the rabbit's page (?salj=1&till&datum), or to approve the seller's pending one.
-function PurchaseCard({ item }: { item: InboxDetail }) {
-  const data = item.ref_data!;
+function PurchaseCard({
+  item,
+  data,
+}: {
+  item: InboxDetail;
+  data: Extract<InboxDetail["ref_data"], { from_herd: string }>;
+}) {
   const pendingSale = !!(item.report_year && item.genebank_id);
   const sale = new URLSearchParams({
     salj: "1",
@@ -347,7 +352,13 @@ export function WorkView({
   const sexChange = item.ref_type === "kon" ? item.sex_change : null;
   const escalatedSale =
     item.ref_type === "forsaljningsbegaran" ? item.sale_request : null;
-  const purchaseUpload = item.kind === "upload" ? item.ref_data : null;
+  const purchaseData =
+    item.ref_data && "from_herd" in item.ref_data ? item.ref_data : null;
+  const purchaseUpload = item.kind === "upload" ? purchaseData : null;
+  const kit =
+    item.ref_data && "vantande_unge" in item.ref_data
+      ? item.ref_data.vantande_unge
+      : null;
   // Also reset when the handler changes: a turn made before the item was taken
   // was never saved, and the masking must start from the stored rotation.
   const step = `${doc?.id}:${doc?.individual_id}:${doc?.status}:${item.assigned_to?.id ?? ""}`;
@@ -834,7 +845,9 @@ export function WorkView({
           aria-label="Fotot"
           hidden={!doc && !(purchase && item.ref_data)}
         >
-          {purchase && item.ref_data && <PurchaseCard item={item} />}
+          {purchase && purchaseData && (
+            <PurchaseCard item={item} data={purchaseData} />
+          )}
           {doc && (
             <>
               <PhotoViewer
@@ -1119,6 +1132,14 @@ export function WorkView({
             </p>
           )}
           {escalatedSale && <EscalatedSaleCard sale={escalatedSale} />}
+          {kit && (
+            <p className={styles.note}>
+              {kit.number} · Årsrapport {kit.year} ·{" "}
+              {kit.answer === "kvar" ? "Finns kvar" : "Såld"}
+              {kit.buyer_herd && ` · Köparens besättning: ${kit.buyer_herd}`}
+              {kit.sold_on && ` · Såld den ${fmtDate(kit.sold_on)}`}
+            </p>
+          )}
           {purchaseUpload && (
             // a bought rabbit Stamboken lacks (S7): register it in its birth herd, then transfer it to the buyer
             <p className={styles.note}>

@@ -31,6 +31,7 @@ import {
   saveRound,
   searchPurchaseRabbits,
   sellNow,
+  sendKit,
   sendReminder,
   sendTestMail,
   setOnTime,
@@ -41,6 +42,7 @@ import {
   withdrawReport,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/actions";
 import {
+  sendKit as linkKit,
   getGenebankHerds as linkHerds,
   getFathers as linkFathers,
   findPurchaseRabbit as linkFindPurchaseRabbit,
@@ -73,6 +75,24 @@ beforeEach(() => {
 });
 
 describe("arsrapport actions", () => {
+  it("sends a kit certificate under the chosen litter by login or personal link", async () => {
+    const kit = {
+      number: "G9001-2511",
+      document_id: 8,
+      answer: "kvar" as const,
+      weight: null,
+      buyer_herd: null,
+    };
+    await sendKit("G9001", 2025, 4, kit, "demo");
+    await linkKit("G9001", 2025, 4, kit);
+    const url = "/v2/arsrapport/besattning/G9001/2025/kull/vantande/4/unge";
+    const post = { method: "POST", body: JSON.stringify(kit) };
+    expect(fetchApi.mock.calls).toEqual([
+      [url, { ...post, expectedMode: "demo", isolateDemo: true }],
+      [url + "?via=lank", { ...post, byHost: true }],
+    ]);
+  });
+
   it("encodes the father number and preserves the paper item or personal link", async () => {
     const url = "/v2/arsrapport/besattning/G9002/2025/hanar";
     await getFathers("G9002", 2025, "demo", 8, "G9002-1&2");
@@ -445,9 +465,19 @@ describe("the report's missing rabbit lookup (#542)", () => {
     const url = "/v2/arsrapport/besattning/G9001/2025/kop/sok?q=Kan%20%26";
     await linkSearchPurchaseRabbits("G9001", 2025, "Kan &");
     await searchPurchaseRabbits("G9001", 2025, "Kan &", "demo");
+    await linkSearchPurchaseRabbits(
+      "G9001",
+      2025,
+      "Kan &",
+      undefined,
+      "female",
+    );
+    await searchPurchaseRabbits("G9001", 2025, "Kan &", "demo", "male");
     expect(fetchApi.mock.calls.map(([path]) => path)).toEqual([
       `${url}&via=lank`,
       url,
+      `${url}&sex=female&via=lank`,
+      `${url}&sex=male`,
     ]);
   });
 

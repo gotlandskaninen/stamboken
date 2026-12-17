@@ -100,6 +100,29 @@ export interface PurchaseSearchResult {
   >[];
 }
 
+export type ParentSex = "female" | "male";
+
+export function purchaseSearchPath(text: string, sex?: ParentSex) {
+  const query = `/kop/sok?q=${encodeURIComponent(text)}`;
+  return sex === undefined ? query : `${query}&sex=${encodeURIComponent(sex)}`;
+}
+
+export function individualItem(
+  item: PurchaseSearchResult["items"][number],
+): PaginatedIndividualItem {
+  return {
+    ...item,
+    color: null,
+    has_photo: false,
+    litter_size: null,
+    litter_size6w: null,
+    mother_number: null,
+    mother_name: null,
+    father_number: null,
+    father_name: null,
+  };
+}
+
 // The body of …/kop/begaran: a köpbegäran to `seller`, the herd the buyer was shown.
 export interface PurchaseRequestBody {
   number: string;
@@ -169,14 +192,41 @@ export interface Litter {
   preliminary: boolean;
 }
 
+export interface KitCertificate {
+  number: string;
+  answer: "kvar" | "sald";
+  weight: string | null;
+  buyer_herd: string | null;
+  sold_on?: string;
+  document_id: number;
+}
+
+export interface PendingLitter {
+  ungar?: Pick<KitCertificate, "number" | "answer">[];
+  id: number;
+  mother: Mother;
+  father: Pick<Father, "id" | "number" | "name">;
+  birth_date: string;
+  litter_size: number;
+  litter_size6w: number | null;
+  state: "vantar" | "klar" | "inaktuell";
+}
+
+export type AddedLitter =
+  | { id: number; litters: Litter[]; vantande_kullar?: PendingLitter[] }
+  | { pending_id: number; litters: Litter[]; vantande_kullar: PendingLitter[] };
+
 // POST kull; an empty litter_size6w is a preliminary count.
-export interface LitterBody {
-  mother_id: number;
+export type LitterBody = (
+  | { mother_id: number; mother_item_id?: never }
+  | { mother_item_id: number; mother_id?: never }
+) & {
+  pending_id?: number;
   father_id: number;
   birth_date: string;
   litter_size: number;
   litter_size6w: number | null;
-}
+};
 
 export interface MissingParentBody {
   number: string;
@@ -199,8 +249,21 @@ export interface Father {
   death_date?: string | null;
 }
 
+export type Mother =
+  | (Father &
+      (
+        | { vantande: true; fran: string; aterkop?: boolean }
+        | { vantande?: false }
+      ))
+  | {
+      item_id: number;
+      number: string;
+      pending_registration: true;
+      name?: never;
+    };
+
 // The pickers' text: number, name and birth year (#541).
-export function parentLabel(p: Father): string {
+export function parentLabel(p: Father | PaginatedIndividualItem): string {
   const text = p.name ? `${p.number} – ${p.name}` : p.number;
   return p.birth_date ? `${text} (f. ${p.birth_date.slice(0, 4)})` : text;
 }
@@ -344,6 +407,7 @@ export interface ReportView {
   other_active_herd: boolean;
   rabbits: RabbitView[];
   litters: Litter[];
+  vantande_kullar: PendingLitter[];
   // the year's purchases into the herd, also of rabbits sold on before 31 December
   kopta: {
     individual_id: number;
@@ -355,6 +419,7 @@ export interface ReportView {
   sales: {
     individual_id: number;
     number: string;
+    name?: string | null;
     to_herd: string;
     date: string;
     day_known: boolean; // false: the report gave it without its day (5.3), so its month is shown
@@ -1116,6 +1181,7 @@ export const notRecorded = (k: Buyer | null | undefined) =>
 export function toDraft(
   state: FormState,
   waiting: readonly WaitingRabbit[] = [],
+  listed?: readonly RabbitView[],
 ): DraftData {
   const { submission_key, revision, ...draft } = toBody(
     state,
@@ -1150,6 +1216,16 @@ export function toDraft(
       delete form.rabbits[id];
     }
   }
+  if (listed) {
+    // A refresh can remove a waiting purchase while the form still holds its answer.
+    const ids = new Set(listed.map((r) => r.id));
+    for (const id of Object.keys(form.rabbits).map(Number)) {
+      if (!ids.has(id)) {
+        delete form.rabbits[id];
+        delete draft.rabbits[id];
+      }
+    }
+  }
   return { ...draft, form: waiting.length ? { ...form, vantande } : form };
 }
 
@@ -1166,17 +1242,20 @@ export function fromBody(
       : fromShape(isObj(data) ? data : {});
     if (view) {
       // The form edits each rabbit once. Its current place in the report decides where the next save puts it.
-      const restore = (id: number, saved?: BodyEntry | null) => {
+      const restore = (id: number, answer?: BodyEntry | null) => {
         if (state.rabbits[id]?.val) return;
         const partial = data.form?.vantande?.[id];
-        const answer = data.vantande ? data.vantande[id] : saved;
         if (partial) state.rabbits[id] = pickEntry(partial);
         else if (answer) state.rabbits[id] = pickEntry(formEntry(answer));
       };
-      for (const r of waiting) restore(r.individual_id, r.svar);
+      for (const r of waiting)
+        restore(
+          r.individual_id,
+          data.vantande ? data.vantande[r.individual_id] : r.svar,
+        );
       for (const r of view.rabbits)
         if (r.state === "att_valja" && (r.svar || r.kopt))
-          restore(r.id, r.svar);
+          restore(r.id, data.vantande?.[r.id] ?? r.svar);
     }
     return state;
   } catch {
@@ -1549,6 +1628,8 @@ export interface StatusRow {
     forsaljning_avvisad: number; // rabbits a rejected sale left to choose again (FB3)
     forsaljning_avvisad_paverkar: boolean;
     kopt_efter_inskick: number; // sales into the herd approved after its report (FB4)
+    vantande_kaniner: number;
+    vantande_kullar: number;
     kop_anmalt: number; // the herd's open purchase notices that no pending sale matches (4a Task 5)
     // 5.11, 5.14: the link's changes, without any value
     andring_vantar?: number;

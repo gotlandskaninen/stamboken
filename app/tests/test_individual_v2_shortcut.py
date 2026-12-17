@@ -447,14 +447,14 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
 
         from utils import registration
 
-        real = registration._plan_new_litter
+        real = registration._resolve_litter
 
         def planned(*args, **kwargs):
             result = real(*args, **kwargs)
             change()
             return result
 
-        return mock.patch("utils.registration._plan_new_litter", side_effect=planned)
+        return mock.patch("utils.registration._resolve_litter", side_effect=planned)
 
     def test_a_litter_registered_at_the_same_time_is_refused_not_joined(self):
         self._login()
