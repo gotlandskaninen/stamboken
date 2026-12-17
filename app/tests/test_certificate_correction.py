@@ -105,6 +105,10 @@ class TestReadPrinted(unittest.TestCase):
             },
             # Values that read like a section number or the reissue line (Codex round 1).
             "a benring 01, a note on a reissue": {"foot_ring": "01", "notes": "Återutfärdat i fjol", "name": "02"},
+            # Values that are labels or headings (Opus round 1).
+            "labels as values": {"name": "FAR", "F_name": "Benring", "notes": "Intygas av", "foot_ring": "03"},
+            "a note that ends on a label": {"name": "Namn", "notes": "ord " * 40 + "Chipnummer"},
+            "the signature line as a note": {"notes": "Intyget är digitalt signerat av någon", "name": "Utfärdat"},
         }
         for case, changes in cases.items():
             with self.subTest(case=case):
