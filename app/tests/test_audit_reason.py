@@ -264,6 +264,20 @@ class TestAuditReason(DatabaseTest):
         ]
         self.assertEqual(rows, [(["breeding_herd_id"], self.g1.herd, self.herds[1].herd)])  # numbers, not ids
 
+    def test_an_id_that_is_gone_shows_as_unknown(self):
+        db.DATABASE.execute_sql(  # a snapshot naming a herd and a father no longer there
+            "INSERT INTO audit_log (table_name, record_id, operation, changed_fields, old_data, new_data)"
+            " VALUES ('breeding', %s, 'UPDATE', ARRAY['breeding_herd_id', 'father_id'], %s, %s)",
+            (
+                str(self.breeding.id),
+                '{"breeding_herd_id": 999999, "father_id": 999999}',
+                f'{{"breeding_herd_id": {self.g1.id}, "father_id": null}}',
+            ),
+        )
+        [row] = self._litter_rows(self.kit)
+        self.assertEqual((row["old_data"]["breeding_herd_id"], row["new_data"]["breeding_herd_id"]), ("okänd", "G1"))
+        self.assertEqual((row["old_data"]["father_id"], row["new_data"]["father_id"]), ("okänd", None))
+
     def test_a_move_splits_the_litters_changes_in_one_transaction_by_write_order(self):
         old, new = self.breeding, self._litter(datetime(2026, 2, 10))
         with db.DATABASE.atomic():  # every row gets the same time
