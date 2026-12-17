@@ -711,3 +711,21 @@ describe("registreringen i kaninens meny", () => {
     ).toBeNull();
   });
 });
+
+describe("individual-detail gammalt nummer (#484)", () => {
+  it("säger vilket nummer sidan öppnades med", () => {
+    search.value = "";
+    render(
+      <ThemeProvider theme={createTheme()}>
+        <IndividualDetail
+          individual={individual}
+          history={null}
+          renamedFrom="G1-2422"
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.getByRole("status").textContent).toBe(
+      "G1-2422 är nu G1-2401.",
+    );
+  });
+});
