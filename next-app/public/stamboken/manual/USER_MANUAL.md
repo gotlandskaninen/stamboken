@@ -1883,9 +1883,14 @@ väljer det gamla numret.
 Har någon ändrat kullen medan du höll på sparas inget. Dialogen visar då "Inget är
 sparat." och det som gäller nu; kontrollera och spara igen.
 
+Saknar kaninens kull kullnummer klickar du först **Ge kullen ett nummer**. Dialogen
+**Lås upp kullnumret?** visar vilka nummer som håller årets kullar i födelseordning. När
+kullen har sitt nummer kan du rätta kaninen.
+
 Är kaninen feltatuerad ändras inte numret. Skriv under **I örat står** vad som står i
 örat; **Så här blir anteckningen** visar raden som läggs till i kaninens anteckning.
-Klicka **Spara anteckningen**.
+Klicka **Spara anteckningen**. Har numret eller anteckningen ändrats sedan raden visades
+sparas inget, och dialogen visar raden som den blir nu.
 
 Efter en rättelse kan uppfödaren inte längre ångra eller rätta registreringen själv.
 Under **Registreringen** står det "Kaninen är rättad av genbanksansvarig."
