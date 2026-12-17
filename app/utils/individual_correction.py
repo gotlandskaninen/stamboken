@@ -45,6 +45,7 @@ from utils.individual_commands import (
     MoveToLitter,
     RegisterLitter,
     certified,
+    count_floor_refusal,
     execute,
     lock_mother_litters,
     open_mating,
@@ -70,7 +71,6 @@ from utils.individual_number_v2 import (
     lock_herd_years,
     new_litter_number,
     parse_number,
-    registration_blocked,
     renumber_explanation,
     row_numbers,
     row_positions,
@@ -515,6 +515,8 @@ NEAR_OTHER = (
 )
 CHOOSE = "Flera kullar har de föräldrarna och det datumet. Välj en av dem."
 NO_SIZE = "Skriv hur många ungar som föddes."
+MAX_SIZE = 30  # above the warning for more than 12 born; the column takes no more than an int
+SIZE_RANGE = f"Antal födda kan vara från 1 till {MAX_SIZE}."
 NO_SIZE6W = "Kullen saknar antal vid 6 veckor. Skriv hur många som levde vid 6 veckor."
 NOTHING_CHANGED = "Inget är ändrat än. Ändra mor, far eller datum."
 TWIN = (
@@ -647,12 +649,13 @@ def _find(rabbit, family, chosen):
 def _renumber_needed(user, herd, how, target, family, size):
     """§4 punkt 5: the litter needs a number that is taken; explained as Numrera om would change it, nothing written."""
     born = family["birth_date"]
-    if how == "existing":
-        if target.litter_number is not None or not registration_blocked(herd.herd, born.year, target):
-            return
-    elif check_litter_order(herd, born.year, allow_gaps=True)["consistent"] and (
-        birth_litter_number(herd, born, lock=False, mating=target) is not None
-    ):
+    if how == "existing" and target.litter_number is not None:
+        return
+    if how == "existing":  # one without rabbits, or with voided ones only: the number it would get now
+        number = new_litter_number(herd, born, lock=False, exclude=target.id)
+    else:
+        number = birth_litter_number(herd, born, lock=False, mating=target)
+    if number is not None and check_litter_order(herd, born.year, allow_gaps=True)["consistent"]:
         return
     mother, father = _ids(family)
     explanation = renumber_explanation(
@@ -779,9 +782,12 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
     if how == "existing" and target.litter_number is None and not_numbered_alone(target):
         _refuse(409, "no_litter_number", MOVE_UNNUMBERED, litter=_about(target))
     creating = how in ("new", "mating")
-    size = _count(body, "litter_size", NO_SIZE) if creating else None
+    size = _count(body, "litter_size", SIZE_RANGE, high=MAX_SIZE) if creating else None
     born_count = size if creating else target.litter_size  # alive at 6 weeks is never more than born
     size6w = _count(body, "litter_size6w", LITTER_SIZE6W_ABOVE_BORN, low=0, high=born_count or 9)
+    if how == "existing" and target.litter_size6w is None and size6w is not None:  # its kits alive then, at least
+        if text := count_floor_refusal(target, alive_6w=size6w):
+            _refuse(422, "Unprocessable Entity", text, field="litter_size6w")
     _renumber_needed(user, herd, how, target, family, size)
     missing = ["litter_size"] if creating and size is None else []
     if how == "existing" and target.litter_size6w is None and size6w is None:

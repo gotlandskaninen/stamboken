@@ -18,6 +18,7 @@ from psycopg2.errors import DeadlockDetected  # noqa: E402
 from utils import individual_correction, number_assets  # noqa: E402
 from utils.data_access import NUMBER_BY_CORRECTION, PARENTS_BY_CORRECTION  # noqa: E402
 from utils.individual_commands import (  # noqa: E402
+    ALIVE_BELOW_KITS,
     MOVE_AFTER_DEATH,
     MOVE_ALIVE_6W,
     MOVE_FULL,
@@ -543,6 +544,37 @@ class TestWrongLitter(FamilyTest):
         db.Breeding.update(litter_size6w=1).where(db.Breeding.id == target.id).execute()
         refused = self._refused(body, 409, "refused")
         self.assertEqual(refused["detail"], MOVE_ALIVE_6W.format(alive=1))
+
+    def test_alive_at_six_weeks_is_never_below_the_kits_alive_then(self):
+        """Granskning F9: en kanin död före 6 veckor räknas inte, men kullens levande ungar gör det."""
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        db.Breeding.update(litter_size6w=None).where(db.Breeding.id == target.id).execute()
+        self._kit(target, "G1-2521")
+        self._kit(target, "G1-2522")
+        db.Individual.update(death_date=date(2025, 7, 1)).where(db.Individual.id == self.rabbit.id).execute()
+        body = self._family(self.doe, self.buck, "2025-06-20", litter_size6w=1, position=3)
+        refused = self._refused(body, 422, "Unprocessable Entity")
+        self.assertEqual((refused["field"], refused["detail"]), ("litter_size6w", ALIVE_BELOW_KITS.format(kits=2)))
+        self._saved(self.rabbit, **{**body, "litter_size6w": 2})
+        self.assertEqual(db.Breeding.get_by_id(target.id).litter_size6w, 2)
+
+    def test_an_unnumbered_litter_with_only_voided_rabbits_and_no_number_that_fits_gives_the_renumber(self):
+        """Granskning F10: inget 500 när kullen saknar nummer, bara har makulerade kaniner och inget nummer passar."""
+        self._litter(date(2025, 7, 1), 2, mother=self.parents[0], father=self.buck)
+        target = db.Breeding.create(
+            breeding_herd_id=self.herds[0], birth_date=date(2025, 6, 1), mother=self.doe, father=self.buck
+        )
+        self._kit(target, "G1-2591", voided=True)
+        body = self._family(self.doe, self.buck, "2025-06-01", litter_size6w=2)
+        explanation = self._refused(body, 409, "renumber_needed")
+        self.assertEqual(explanation["explanation"]["link"]["include"], target.id)
+
+    def test_a_count_born_out_of_range_is_a_bad_request(self):
+        """Granskning F11: ett antal födda över 30 är 400, inte ett 500 från databasen."""
+        for size in (31, 10**10):
+            body = self._family(self.doe, self.buck, "2025-06-20", litter_size=size)
+            refused = self._refused(body, 400, "Bad Request")
+            self.assertEqual(refused["field"], "litter_size")
 
     def test_the_litter_is_read_again_under_the_locks(self):
         """Granskning F8: antal vid 6 veckor som sparas medan dialogen är öppen skrivs inte över med det gamla."""
