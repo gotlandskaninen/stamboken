@@ -126,6 +126,26 @@ lösenord mot local-production-stacken, vilket rollregeln nekar: lägg
 `ALLOW_ROLE_PASSWORD_LOGIN=true` i `.docker/api-variables.env` innan API:t
 startar, inte i compose-filen.
 
+#### Regler för nya e2e-tester
+
+Flakiga Playwright-tester är en vanlig orsak till omkörningar i CI. Följ de här
+reglerna i nya tester och i tester du ändrar. Äldre tester behöver inte
+skrivas om i samma PR.
+
+1. **Testet kan köras två gånger mot samma databas.** Bygg namn, datum och
+   andra unika värden av en tidsstämpel eller ett UUID (`Date.now()`,
+   `crypto.randomUUID()`), inte av fasta strängar som krockar vid nästa körning.
+2. **Avgränsa varje lokaliserare.** Använd `getByRole`, `getByLabel` eller
+   `getByTestId`, eller sök inom en avgränsad container
+   (`dialog.getByRole(...)`). Strict mode slår annars till på paginering,
+   växlar och DataGrid, där samma text finns flera gånger. `getByText` bara när
+   texten är unik på sidan.
+3. **Inga lösenord, nycklar eller tokens i spec-filerna.** Testanvändarna och
+   deras lösenord finns på ett ställe, `e2e-shared/auth.ts` (`TEST_USERS`), och
+   skapas av `app/cli/create_test_users.py`. Importera dem därifrån. Allt annat
+   hemligt hämtas från env eller en fixture. Semgrep (`--config auto --error`)
+   stoppar CI på nyckelmaterial och liknande mönster i testkod.
+
 #### Manuell verifiering mot dev-stacken
 
 - Kontrollera vilken checkout som äger portarna innan du verifierar:
