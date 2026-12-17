@@ -175,13 +175,14 @@ class TestLegacyIndividualWriteCharacterization(FlaskTest):
 
     def test_error_order_cycle_before_origin_auth(self):
         ind = self.individuals[3]
-        litter = db.Breeding.create(
+        litter = db.Breeding.create(  # numbered, with room: MoveToLitter's own checks pass (#484 §4)
             breed_date=datetime(2022, 1, 1),
             birth_date=datetime(2022, 2, 1),
             mother=ind,
             father=self.parents[1],
-            litter_size=1,
-            litter_size6w=1,
+            litter_number=1,
+            litter_size=2,
+            litter_size6w=2,
             breeding_herd_id=self.herds[0],
         )
         # One kit in the litter, or "origin_herd more inds" (IR-27) answers first.
@@ -315,6 +316,10 @@ class TestLegacyIndividualWriteCharacterization(FlaskTest):
         )
         ind = db.Individual.create(origin_herd=self.herds[0], breeding=undated, number="G1-2121")
         ht_row("BIRTH", herd=self.herds[0], individual=ind, herd_tracking_date=datetime(2021, 2, 1))
+        # numbered, with room: MoveToLitter's own checks pass (#484 §4)
+        db.Breeding.update(litter_number=1, litter_size=3, litter_size6w=3).where(
+            db.Breeding.id == self.breeding[0].id
+        ).execute()
         body = self._body(ind, breeding=self.breeding[0].id)
         self._assert_patch(self.manager, body, error(GENERIC_FAILURE))
         self.assertEqual(db.Individual.get_by_id(ind.id).breeding_id, undated.id)

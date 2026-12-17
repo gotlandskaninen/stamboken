@@ -353,9 +353,9 @@ class TestRights(CorrectionTest):
         self.assertEqual(refused.status_code, 403)
         self.assertEqual((years.call_count, rabbits.call_count), (0, 0))
 
-    def test_the_corrector_moves_no_rabbit_to_another_litter_in_step_4(self):
-        """Granskning: Fel kull hör till steg 5, som ger rollen MoveToLitter igen."""
-        self.assertFalse(any(allowed("MoveToLitter", frozenset({Role.CORRECTOR}), state) for state in STATES))
+    def test_the_corrector_moves_a_rabbit_to_another_litter_in_step_5(self):
+        """Fel kull (steg 5) ger rollen MoveToLitter igen, i varje läge."""
+        self.assertTrue(all(allowed("MoveToLitter", frozenset({Role.CORRECTOR}), state) for state in STATES))
 
 
 class TestPreview(CorrectionTest):

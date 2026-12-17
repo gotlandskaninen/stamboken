@@ -264,15 +264,16 @@ def _litter_counts(herd_identifier: str, breeding: Breeding, released=NO_RELEASE
     }, bool(existing)
 
 
-def registration_closed(herd_identifier: str, breeding: Breeding) -> str | None:
-    """Return the reason this litter cannot take another registration."""
+def registration_closed(herd_identifier: str, breeding: Breeding, released=NO_RELEASE) -> str | None:
+    """Return the reason this litter cannot take another registration. `released`: a rabbit moved in, whose new
+    number is not yet its place there (MoveToLitter)."""
     if breeding.birth_date is None:
         return None
     if breeding.litter_number is None:
-        counts, has_rabbits = _litter_counts(herd_identifier, breeding)
+        counts, has_rabbits = _litter_counts(herd_identifier, breeding, released)
         reason = "no_litter_number" if has_rabbits else None
     else:
-        counts = _get_litter_state(herd_identifier, breeding)
+        counts = _get_litter_state(herd_identifier, breeding, released)
         reason = None if counts["available_positions"] else "ceiling"
     if counts["blocked_count"] >= counts["max_count"]:
         return counts["limited_by"]

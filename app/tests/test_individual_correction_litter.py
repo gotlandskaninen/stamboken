@@ -10,7 +10,17 @@ os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), 
 
 import utils.database as db  # noqa: E402
 from utils.data_access import NUMBER_BY_CORRECTION, PARENTS_BY_CORRECTION  # noqa: E402
+from utils.individual_commands import (  # noqa: E402
+    MOVE_AFTER_DEATH,
+    MOVE_ALIVE_6W,
+    MOVE_FULL,
+    MOVE_UNNUMBERED,
+    IndividualRefused,
+    MoveToLitter,
+    execute,
+)
 
+from tests.ht_helpers import ht_row  # noqa: E402
 from tests.test_individual_correction import CorrectionTest  # noqa: E402
 
 
@@ -79,3 +89,121 @@ class TestClosedWays(CorrectionTest):
                 self.assertEqual(db.Breeding.get_by_id(litter.id).father_id, self.individuals[0].id)
             else:
                 self.assertEqual(db.Breeding.get_by_id(litter.id).father_id, self.parents[1].id)
+
+
+class TestMoveToLitter(CorrectionTest):
+    """T12 for every way in: the rules MoveToLitter checks under the litter's lock (#484 §4)."""
+
+    def setUp(self):
+        super().setUp()
+        self.source = self._litter(date(2025, 5, 10), 1, mother=self.parents[0], father=self.parents[1])
+        self.rabbit = self._kit(self.source, "G1-2511")
+        self.own_row = db.Bunny.create(breeding=self.source, slot_order=1, individual=self.rabbit, fate="registered")
+
+    def _target(self, *, litter_number=2, litter_size=5, **fields):
+        return self._litter(date(2025, 6, 20), litter_number, litter_size=litter_size, **fields)
+
+    def _state(self):
+        rabbit = db.Individual.get_by_id(self.rabbit.id)
+        rows = sorted(db.Bunny.select(db.Bunny.id, db.Bunny.breeding, db.Bunny.individual).tuples())
+        births = sorted(
+            (r.herd_id, r.herd_tracking_date)
+            for r in db.HerdTracking.select().where(db.HerdTracking.individual == self.rabbit.id)
+            if r.voided_at is None
+        )
+        return rabbit.breeding_id, rabbit.number, rows, births
+
+    def _move(self, target, row=None):
+        command = MoveToLitter(target.id) if row is None else MoveToLitter(target.id, row.id)
+        return execute(self.manager, self.rabbit.id, lambda ctx: [command], target_breeding=target.id)
+
+    def _refused(self, target, text, row=None):
+        before = self._state()
+        with self.assertRaises(IndividualRefused) as refused:
+            self._move(target, row)
+        self.assertEqual(str(refused.exception), text)
+        self.assertEqual(self._state(), before)
+
+    def test_a_litter_full_of_rows_is_refused_and_nothing_changes(self):
+        target = self._target(litter_size=2)
+        for n in (1, 2):
+            db.Bunny.create(breeding=target, slot_order=n)
+        self._refused(target, MOVE_FULL.format(born=2, kits=2))
+
+    def test_kits_alive_at_six_weeks_are_counted_and_a_dead_one_is_not(self):
+        target = self._target(litter_size=3)
+        target.litter_size6w = 1
+        target.save()
+        self._kit(target, "G1-2521")
+        self._kit(target, "G1-2522", death_date=date(2025, 7, 1))  # died before 6 weeks
+        self._refused(target, MOVE_ALIVE_6W.format(alive=1))
+        db.Breeding.update(litter_size6w=2).where(db.Breeding.id == target.id).execute()
+        self._move(target)
+        self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, target.id)
+
+    def test_a_voided_rabbit_whose_row_is_open_again_is_counted_once_in_each_count(self):
+        target = self._target(litter_size=3)
+        self._kit(target, "G1-2521")
+        self._kit(target, "G1-2522", voided=True)  # unpromoted: its place is retired, its row open again
+        db.Bunny.create(breeding=target, slot_order=1)
+        self._move(target)
+        self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, target.id)
+
+    def test_without_a_count_born_nine_is_the_limit(self):
+        target = self._target(litter_size=None)
+        for n in range(1, 9):
+            db.Bunny.create(breeding=target, slot_order=n)
+        self._move(target)
+        self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, target.id)
+        db.Bunny.create(breeding=self.source, slot_order=2)
+        second = self._kit(self.source, "G1-2512")
+        with self.assertRaises(IndividualRefused) as refused:
+            execute(self.manager, second.id, lambda ctx: [MoveToLitter(target.id)], target_breeding=target.id)
+        self.assertEqual(str(refused.exception), MOVE_FULL.format(born=9, kits=9))
+
+    def test_a_litter_without_a_number_but_with_rabbits_is_refused(self):
+        target = self._target(litter_number=None)
+        self._kit(target, "G1-2591")
+        self._refused(target, MOVE_UNNUMBERED)
+
+    def test_a_litter_born_after_the_rabbit_died_is_refused(self):
+        db.Individual.update(death_date=date(2025, 6, 1)).where(db.Individual.id == self.rabbit.id).execute()
+        self._refused(self._target(), MOVE_AFTER_DEATH.format(born="20 juni 2025", death="1 juni 2025"))
+
+    def test_the_rabbit_takes_an_open_row_but_not_a_dead_one_and_leaves_its_own_open(self):
+        target = self._target()
+        dead = db.Bunny.create(breeding=target, slot_order=1, fate="died")
+        open_row = db.Bunny.create(breeding=target, slot_order=2)
+        self._refused(target, "Kullen ändrades samtidigt. Försök igen.", row=dead)
+        self._move(target, open_row)
+        self.assertEqual(db.Bunny.get_by_id(open_row.id).individual_id, self.rabbit.id)
+        self.assertEqual(db.Bunny.get_by_id(dead.id).individual_id, None)
+        left = db.Bunny.get_by_id(self.own_row.id)
+        self.assertEqual((left.breeding_id, left.individual_id, left.fate), (self.source.id, None, "undecided"))
+
+    def test_a_rabbit_without_a_litter_gets_the_litters_birth_row(self):
+        target = self._target()
+        for number, birth_row in (("G1-2513", False), ("G1-2514", True)):
+            rabbit = db.Individual.create(origin_herd=self.herds[0], number=number)
+            if birth_row:
+                ht_row("BIRTH", herd=self.herds[0], individual=rabbit, herd_tracking_date=date(2025, 3, 1))
+            execute(self.manager, rabbit.id, lambda ctx: [MoveToLitter(target.id)], target_breeding=target.id)
+            births = [
+                (r.herd_id, r.herd_tracking_date)
+                for r in db.HerdTracking.select().where(
+                    db.HerdTracking.individual == rabbit.id, db.HerdTracking.kind == "BIRTH"
+                )
+                if r.voided_at is None
+            ]
+            self.assertEqual(births, [(self.herds[0].id, date(2025, 6, 20))], birth_row)
+            self.assertEqual(db.Individual.get_by_id(rabbit.id).breeding_id, target.id)
+
+    def test_the_old_apps_move_gets_the_same_refusal(self):
+        db.Individual.update(death_date=date(2025, 6, 1)).where(db.Individual.id == self.rabbit.id).execute()
+        target = self._target()
+        response = self.manager_client.patch(
+            "/api/individual", json={"id": self.rabbit.id, "number": "G1-2511", "herd": "G1", "breeding": target.id}
+        )
+        text = MOVE_AFTER_DEATH.format(born="20 juni 2025", death="1 juni 2025")
+        self.assertEqual(response.get_json(), {"status": "error", "message": text})
+        self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, self.source.id)
