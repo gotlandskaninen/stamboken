@@ -59,6 +59,7 @@ import {
 import { CorrectNumberDialog } from "@/components/individual/CorrectNumberDialog";
 import { NotesSection } from "@/components/individual/NotesSection";
 import { PaperCertificate } from "@/components/individual/PaperCertificate";
+import { PaperCertificatePhoto } from "@/components/individual/PaperCertificatePhoto";
 import { DigitalCertificate } from "@/components/individual/DigitalCertificate";
 import { EditSaveBar } from "@/components/individual/EditSaveBar";
 import { ReportDeathDialog } from "@/components/individual/ReportDeathDialog";
@@ -938,14 +939,21 @@ export function IndividualDetail({
               individual={individual}
               geneticsSlot={geneticsSlot}
               certificateSlot={
-                <DigitalCertificate
-                  individual={individual}
-                  isEditing={isEditing}
-                  onUpdated={() => {
-                    setResexed(null);
-                    setRenamed(false); // the new certificate has the new name too
-                  }}
-                />
+                <>
+                  <DigitalCertificate
+                    individual={individual}
+                    isEditing={isEditing}
+                    onUpdated={() => {
+                      setResexed(null);
+                      setRenamed(false); // the new certificate has the new name too
+                    }}
+                  />
+                  <PaperCertificatePhoto
+                    key={individual.id} // a number passed to another rabbit leaves no photo or tick behind
+                    individual={individual}
+                    isEditing={isEditing}
+                  />
+                </>
               }
               actions={
                 canEdit ||

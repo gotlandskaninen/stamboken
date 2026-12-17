@@ -568,6 +568,35 @@ för ett köp: **403**. Foto och `without_photo_reason` i samma anrop: **400** `
 Reglerna gäller bara när en kanin skapas: ett nytt anrop med samma `registration_key` ger den redan
 registrerade kaninen (200) utan att fotot prövas igen.
 
+### `POST /api/v2/individual/{nummer}/intygsfoto`
+
+Ladda upp intyg på kaninens sida (#532): ett foto av pappersintyget för en kanin som redan finns i Stamboken. Fotot
+blir samma `kontroll`-post som registreringsdialogens, men kopplas till kaninen direkt (`bind_report_photo` i samma
+transaktion, inte hållen). Händelsen `sparad` har `action: "pappersintyg"`, och arbetsvyns `registered` har
+`existing: true`. Kön kontrollerar och maskar som för dialogens foto. Stämmer ger märkningen "Intyget kontrollerat".
+
+Den som får skicka har en roll i besättningen där kaninen är nu, eller i den där den föddes (Jonas 2026-12-17).
+Genbanksansvarig och admin utan en sådan roll använder kön och får 403 här. Posten hör till den av besättningarna
+som gav rätten, den där kaninen är först.
+
+Multipart med `file` (en bild eller en PDF med en sida), `individual_id` (kaninen sidan visade), `attested`
+(`"true"`: raderna från registret stämmer med pappret) och `note` (vad som inte stämmer, högst 500 tecken). Antingen `attested` eller `note` krävs, och båda går
+bra. Anteckningen sparas som `transcription.anteckning`, maskas och gallras som avskriftens. Svar **201**
+`{"item_id": 12, "document_id": 31}`. **400**: ingen fil, fler än en sida, inget `individual_id`, varken kryss eller anteckning
+(`field: "attested"`), eller för lång anteckning (`field: "note"`). **403**: ingen roll i kaninens besättningar.
+**404**: kaninen finns inte, är ångrad eller hör till en genbank anroparen inte ser (samma svar). **409**: numret gäller en annan kanin än `individual_id` (omnumrerad
+sedan sidan laddades), kaninen saknar pappersintyg eller har ett digitalt intyg,
+pappersintyget är redan kontrollerat, eller ett foto av det väntar redan på kön (ett dokument för kaninen som
+inte är klart och har kvar sitt original, i en post som inte är stängd). Kontrollen görs om under kaninens lås innan
+posten skapas. Annars som `…/intygsfoto` ovan: 413, 415, 422 och 429.
+
+Dokumentet sparas med kaninens intygsnummer och individnummer som de stod i Stamboken. Rättar handläggaren kaninen
+efter fotot och väljer **Rättat**, sparas kaninens nya nummer på dokumentet, så att märkningen kan ges. Ändras numren
+tas en äldre kontroll bort (`verified_at`), så att märket kommer först med maskningen av det här fotot.
+
+`GET /api/v2/individual/{nummer}` har `paper_certificate_photo`: `"ladda_upp"` när anroparen får skicka ett foto,
+`"vantar"` när ett väntar på kön, annars `null`.
+
 ## Kön
 
 Alla endpoints från och med det här avsnittet till och med originalet under [Bilderna](#bilderna)

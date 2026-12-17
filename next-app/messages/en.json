@@ -539,6 +539,24 @@
       "error": "Could not decide the case.",
       "female": "female",
       "male": "male"
+    },
+    "paperPhoto": {
+      "button": "Upload certificate",
+      "title": "Upload certificate for {{number}}",
+      "intro": "Photograph the paper certificate and compare it with the rows here. They are what Stamboken has today.",
+      "number": "Individual number",
+      "certificate": "Certificate number",
+      "birthDate": "Date of birth",
+      "mother": "Dam",
+      "father": "Sire",
+      "attested": "The rows match the paper certificate",
+      "mismatch": "Does anything not match?",
+      "tickOrNote": "Tick that the rows match, or write what does not match.",
+      "photoFirst": "Take a photo of the certificate or choose a file.",
+      "send": "Send",
+      "sending": "Sending...",
+      "sent": "The photo is sent. The genebank manager checks the certificate.",
+      "waiting": "The photo of the certificate is waiting for the genebank manager to check it."
     }
   },
   "pedigree": {
