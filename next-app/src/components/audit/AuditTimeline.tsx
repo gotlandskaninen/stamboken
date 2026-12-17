@@ -148,6 +148,8 @@ export default function AuditTimeline({
           <Box
             sx={{
               display: "flex",
+              flexWrap: "wrap", // 375 px: the buttons go below the line, not past the edge
+              columnGap: 1,
               justifyContent: "space-between",
               alignItems: "center",
             }}
@@ -155,6 +157,7 @@ export default function AuditTimeline({
             <Box
               sx={{
                 display: "flex",
+                flexWrap: "wrap",
                 gap: 1,
                 alignItems: "center",
                 cursor: entry.operation === "UPDATE" ? "pointer" : "default",
