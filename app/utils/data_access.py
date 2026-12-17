@@ -4771,7 +4771,8 @@ def _audit_history(table_name, record_id, page, per_page, changed_by, from_date,
         query = query.where(AuditLog.changed_at <= to_date)
 
     total = query.count()
-    entries = list(query.order_by(AuditLog.changed_at.desc()).paginate(page, per_page))
+    # id too: one transaction's rows share a time, and pages must not repeat or skip one of them
+    entries = list(query.order_by(AuditLog.changed_at.desc(), AuditLog.id.desc()).paginate(page, per_page))
     if table_name == "individual":  # a litter row shows what it is there for, its parents by number as the page does
         litter_rows = []
         for e in (e for e in entries if e.table_name == "breeding"):

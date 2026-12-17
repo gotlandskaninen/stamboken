@@ -797,6 +797,8 @@ export function BreedingList({
                         onChange={(d) => {
                           setEditBirthDate(d);
                           setReasonError(null); // the reason asked for belonged to the date before
+                          if (!d || isoDate(d) === b.birth_date)
+                            setEditReason(""); // its date is put back
                         }}
                         slotProps={{
                           textField: {

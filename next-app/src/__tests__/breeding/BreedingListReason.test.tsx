@@ -116,6 +116,8 @@ describe("BreedingList: the reason for a changed birth date (#484)", () => {
     expect(onUpdate).toHaveBeenCalledWith(
       expect.not.objectContaining({ reason: expect.anything() }),
     );
+    changeDate(); // another day: the field comes back empty
+    expect(screen.getByLabelText(/breeding.reason/)).toHaveValue("");
   });
 
   it("shows the server's refusal at the reason field", async () => {

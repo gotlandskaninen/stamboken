@@ -263,6 +263,12 @@ class TestAuditReason(DatabaseTest):
             db.Breeding.update(father=self.parents[1]).where(db.Breeding.id == old.id).execute()  # left: not shown
         rows = {(e["old_data"]["breeding_id"], e["new_data"]["father_id"]) for e in self._litter_rows(self.kit)}
         self.assertEqual(rows, {(old.id, None), (new.id, self.parents[1].number)})
+        everything = self.client.get(f"/api/audit-log/individual/{self.kit.id}").get_json()
+        paged = [
+            self.client.get(f"/api/audit-log/individual/{self.kit.id}?page={page}&per_page=1").get_json()["data"][0]["id"]
+            for page in range(1, everything["total"] + 1)
+        ]
+        self.assertEqual(paged, sorted({e["id"] for e in everything["data"]}, reverse=True))  # one time: by id
 
 
 @unittest.skipUnless(_USE_POSTGRES, "audit_log rules require PostgreSQL")
