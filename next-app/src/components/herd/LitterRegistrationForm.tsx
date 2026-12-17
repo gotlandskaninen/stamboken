@@ -50,7 +50,8 @@ export interface LitterSubmitData {
 
 /** A litter handed over by a link (ny_kull in Kullar och parningar): used once, instead of the draft. */
 export interface LitterPrefill {
-  mother: { number: string; name: string | null };
+  /** null: unknown in the link, or not readable now; the form asks for it */
+  mother: { number: string; name: string | null } | null;
   father: { number: string; name: string | null } | null;
   /** YYYY-MM-DD */
   birthDate: string;
@@ -90,7 +91,7 @@ const stub = (
 
 function prefilled(p: LitterPrefill): LitterFormData {
   return {
-    mother: stub(p.mother, "female"),
+    mother: p.mother ? stub(p.mother, "female") : null,
     father: p.father ? stub(p.father, "male") : null,
     birthDate: new Date(`${p.birthDate}T00:00:00`),
     totalBorn: p.totalBorn ? String(p.totalBorn) : "",
@@ -107,7 +108,7 @@ function draftDiffers(storageKey: string, p: LitterPrefill): boolean {
     const typed = d.motherNumber || d.fatherNumber || d.totalBorn;
     return (
       !!typed &&
-      (d.motherNumber !== p.mother.number ||
+      ((d.motherNumber ?? null) !== (p.mother?.number ?? null) ||
         (d.fatherNumber ?? null) !== (p.father?.number ?? null) ||
         (d.totalBorn || "") !== (p.totalBorn ? String(p.totalBorn) : ""))
     );
@@ -305,7 +306,7 @@ export function LitterRegistrationForm({
       breedingHerd: herdId,
       litterNumber: firstLitter.litterNumber,
       ...(prefill?.matingId &&
-      formData.mother!.number === prefill.mother.number &&
+      formData.mother!.number === prefill.mother?.number &&
       formData.father!.number === prefill.father?.number &&
       formatDate(birthDate) === prefill.birthDate
         ? { matingId: prefill.matingId }

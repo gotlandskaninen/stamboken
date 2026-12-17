@@ -159,7 +159,8 @@ export default function MinBesattningContent({
   React.useEffect(() => {
     const url = new URL(window.location.href);
     const q = url.searchParams;
-    const asked = q.get("ny_kull") === "1" || q.has("numrera_om");
+    const newLitter = q.get("ny_kull") === "1";
+    const asked = newLitter || q.has("numrera_om");
     if (!asked) return;
     const read = (k: string) => q.get(k);
     const id = (k: string) =>
@@ -186,28 +187,29 @@ export default function MinBesattningContent({
     window.history.replaceState(null, "", url);
     const nonce = ++arrivals.current;
     if (year) setRenumberRequest({ year, nonce });
-    if (mother && date) {
+    if (newLitter && date) {
+      // a parent the link leaves out, or that cannot be read now, is asked for in the form
       Promise.all([
-        getIndividualNumber(mother),
+        mother ? getIndividualNumber(mother) : null,
         father ? getIndividualNumber(father) : null,
       ]).then(([m, f]) => {
-        if (!m.success) {
+        if (mother && !m?.success)
           showSnackbar(
             "Modern kunde inte hämtas. Fyll i kullen själv.",
             "warning",
           );
-        } else {
-          setLitterPrefill({
-            nonce,
-            mother: { number: m.data.number, name: m.data.name },
-            father: f?.success
-              ? { number: f.data.number, name: f.data.name }
-              : null,
-            birthDate: date,
-            totalBorn: count,
-            matingId: mating,
-          });
-        }
+        setLitterPrefill({
+          nonce,
+          mother: m?.success
+            ? { number: m.data.number, name: m.data.name }
+            : null,
+          father: f?.success
+            ? { number: f.data.number, name: f.data.name }
+            : null,
+          birthDate: date,
+          totalBorn: count,
+          matingId: m?.success ? mating : null,
+        });
         setShowLitterForm(true);
         setShowMatingForm(false);
       });

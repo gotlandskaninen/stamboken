@@ -24,7 +24,7 @@ export function renumberHref(link: Blocked["link"], back: string | null) {
   if ("renumber" in link) q.set("numrera_om", String(link.year));
   else {
     q.set("ny_kull", "1");
-    q.set("mor", String(link.mother));
+    if (link.mother != null) q.set("mor", String(link.mother)); // an unknown parent is left out
     if (link.father != null) q.set("far", String(link.father));
     q.set("fodd", link.birth_date);
     if (link.litter_size != null) q.set("antal", String(link.litter_size));

@@ -144,6 +144,29 @@ describe("RenumberExplanation", () => {
     expect(screen.queryByText("Det gamla felet")).toBeNull();
   });
 
+  it("leaves an unknown mother out of the link", async () => {
+    actions.getRenumberExplanation.mockResolvedValue(
+      blocked({
+        link: {
+          herd: "G1",
+          year: 2026,
+          mother: null,
+          father: null,
+          birth_date: "2026-02-10",
+          litter_size: null,
+          mating: null,
+        },
+      }),
+    );
+    show();
+    const open = await screen.findByRole("link", {
+      name: "Öppna Kullar och parningar för G1",
+    });
+    const url = new URL(open.getAttribute("href")!, "http://x");
+    expect(url.searchParams.has("mor")).toBe(false);
+    expect(url.searchParams.get("fodd")).toBe("2026-02-10");
+  });
+
   it("sends the manager to Kullar och parningar with the new litter filled in, and the way back encoded", async () => {
     actions.getRenumberExplanation.mockResolvedValue(blocked());
     show();

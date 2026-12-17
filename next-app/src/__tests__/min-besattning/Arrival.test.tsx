@@ -115,11 +115,29 @@ describe("Kullar och parningar opened from a renumber explanation (#484)", () =>
     });
     open(link);
     await waitFor(() => expect(last().showLitterForm).toBe(true));
-    expect(last().litterPrefill).toBeNull();
+    expect(last().litterPrefill).toMatchObject({
+      mother: null,
+      father: null,
+      birthDate: "2026-02-10",
+      matingId: null, // not the mating of parents nobody saw
+    });
     expect(actions.showSnackbar).toHaveBeenCalledWith(
       "Modern kunde inte hämtas. Fyll i kullen själv.",
       "warning",
     );
+  });
+
+  it("opens + Ny kull with the date alone when the mother is unknown", async () => {
+    open("herd=G9001&tab=breeding&ny_kull=1&fodd=2026-02-10&antal=3");
+    await waitFor(() => expect(last().showLitterForm).toBe(true));
+    expect(last().litterPrefill).toMatchObject({
+      mother: null,
+      father: null,
+      birthDate: "2026-02-10",
+      totalBorn: 3,
+    });
+    expect(actions.getIndividualNumber).not.toHaveBeenCalled();
+    expect(actions.showSnackbar).not.toHaveBeenCalled();
   });
 
   it("asks Numrera om for the year", async () => {

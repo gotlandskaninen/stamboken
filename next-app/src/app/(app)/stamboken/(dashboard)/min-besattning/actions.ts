@@ -1251,7 +1251,7 @@ export type RenumberExplanation =
         | {
             herd: string;
             year: number;
-            mother: number;
+            mother: number | null;
             father: number | null;
             birth_date: string;
             litter_size: number | null;
