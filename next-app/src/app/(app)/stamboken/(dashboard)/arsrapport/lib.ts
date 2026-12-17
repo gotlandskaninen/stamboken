@@ -192,9 +192,19 @@ export interface Litter {
   preliminary: boolean;
 }
 
+export interface KitCertificate {
+  number: string;
+  answer: "kvar" | "sald";
+  weight: string | null;
+  buyer_herd: string | null;
+  sold_on?: string;
+  document_id: number;
+}
+
 export interface PendingLitter {
+  ungar?: Pick<KitCertificate, "number" | "answer">[];
   id: number;
-  mother: Pick<Father, "id" | "number" | "name">;
+  mother: Mother;
   father: Pick<Father, "id" | "number" | "name">;
   birth_date: string;
   litter_size: number;
@@ -207,14 +217,16 @@ export type AddedLitter =
   | { pending_id: number; litters: Litter[]; vantande_kullar: PendingLitter[] };
 
 // POST kull; an empty litter_size6w is a preliminary count.
-export interface LitterBody {
+export type LitterBody = (
+  | { mother_id: number; mother_item_id?: never }
+  | { mother_item_id: number; mother_id?: never }
+) & {
   pending_id?: number;
-  mother_id: number;
   father_id: number;
   birth_date: string;
   litter_size: number;
   litter_size6w: number | null;
-}
+};
 
 export interface MissingParentBody {
   number: string;
@@ -237,8 +249,18 @@ export interface Father {
   death_date?: string | null;
 }
 
-export type Mother = Father &
-  ({ vantande: true; fran: string; aterkop?: boolean } | { vantande?: false });
+export type Mother =
+  | (Father &
+      (
+        | { vantande: true; fran: string; aterkop?: boolean }
+        | { vantande?: false }
+      ))
+  | {
+      item_id: number;
+      number: string;
+      pending_registration: true;
+      name?: never;
+    };
 
 // The pickers' text: number, name and birth year (#541).
 export function parentLabel(p: Father | PaginatedIndividualItem): string {
@@ -1220,17 +1242,20 @@ export function fromBody(
       : fromShape(isObj(data) ? data : {});
     if (view) {
       // The form edits each rabbit once. Its current place in the report decides where the next save puts it.
-      const restore = (id: number, saved?: BodyEntry | null) => {
+      const restore = (id: number, answer?: BodyEntry | null) => {
         if (state.rabbits[id]?.val) return;
         const partial = data.form?.vantande?.[id];
-        const answer = data.vantande ? data.vantande[id] : saved;
         if (partial) state.rabbits[id] = pickEntry(partial);
         else if (answer) state.rabbits[id] = pickEntry(formEntry(answer));
       };
-      for (const r of waiting) restore(r.individual_id, r.svar);
+      for (const r of waiting)
+        restore(
+          r.individual_id,
+          data.vantande ? data.vantande[r.individual_id] : r.svar,
+        );
       for (const r of view.rabbits)
         if (r.state === "att_valja" && (r.svar || r.kopt))
-          restore(r.id, r.svar);
+          restore(r.id, data.vantande?.[r.id] ?? r.svar);
     }
     return state;
   } catch {

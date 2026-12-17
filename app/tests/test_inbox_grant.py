@@ -624,8 +624,7 @@ class TestSaveEndpoint(GrantTest):
         litter = db.Breeding.get_by_id(litter.id)
         self.assertEqual((litter.litter_size6w, litter.litter_size6w_preliminary), (4, False))
 
-    def test_a_mother_in_no_herd(self):
-        # Her latest herd event leaves her in none: no 500. Her litter, if it exists, is born in its own herd.
+    def test_helper_registers_in_the_birth_herd_when_the_mother_is_now_in_no_herd(self):
         item, document = self.taken(self.helper)
         self.login("hjalp")
         ht_row(
@@ -635,11 +634,14 @@ class TestSaveEndpoint(GrantTest):
             individual=self.rabbit("G1-1911"),
             herd_tracking_date=date(2025, 9, 1),
         )
-        resp = self.save(item, document, **NEW_RABBIT)
-        self.assertEqual(resp.status_code, 403, resp.get_json())
-        self.assertEqual(resp.get_json()["field"], "mother")
+        resp = self.save(item, document, **(NEW_RABBIT | {"paper_number": "G2-2511"}))
+        self.refused(
+            resp,
+            "Modern stod inte i G2 på födelsedagen 10 maj 2025. Registrera först köpet av modern, med rätt datum.",
+            "paper_number",
+            422,
+        )
         self.unsaved(document)
-        self.paper_litter(born=5, alive=4)
         resp = self.save(item, document, **NEW_RABBIT)
         self.assertEqual(resp.status_code, 201, resp.get_json())
 

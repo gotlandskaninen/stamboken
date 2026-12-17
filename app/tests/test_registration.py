@@ -14,6 +14,7 @@ import utils.database as db  # noqa: E402
 from herdbook import APP, limiter  # noqa: E402
 
 from tests.database_test import DatabaseTest  # noqa: E402
+from tests.ht_helpers import ht_row  # noqa: E402
 from tests.paper_photo import use_photo_client  # noqa: E402
 
 limiter.enabled = False
@@ -63,6 +64,150 @@ class RegistrationTest(DatabaseTest):
             self.assertEqual(data.get("field"), field)
         self.assertEqual(self._written(), before)
         return data
+
+
+class TestBirthHerd(RegistrationTest):
+    def paper(self):
+        mother, father = self.parents[:2]
+        return {
+            "mother": mother.number, "father": father.number, "birth_date": "2025-03-03",
+            "litter_size": 5, "litter_size6w": 5, "sex": "female", "color": "bleighe",
+            "certificate_type": "paper", "paper_number": "G1-2511", "paper_certificate": "TEST-561",
+        }  # fmt: skip
+
+    def test_pending_litter_owns_the_father_and_counts(self):
+        mother, father = self.parents[:2]
+        other = db.Individual.create(origin_herd=self.herds[0], number="G1-2019", sex="male")
+        pending = db.PendingLitter.create(
+            herd=self.herds[0],
+            round=db.YearlyReportRound.create(report_year=2025, created_by=self.admin),
+            mother=mother,
+            father=father,
+            birth_date=date(2025, 3, 3),
+            litter_size=4,
+            litter_size6w=3,
+        )
+        self._login()
+        denied = self.client.post(URL, json=self.paper() | {"father": other.number})
+        self.assertEqual(denied.status_code, 409, denied.get_json())
+        self.assertIn("fadern", denied.get_json()["detail"].lower())
+        failed = self.client.post(URL, json=self.paper() | {"sex": "unknown"})
+        self.assertEqual(failed.status_code, 422, failed.get_json())
+        self.assertTrue(db.PendingLitter.get_by_id(pending.id))
+        response = self.client.post(URL, json=self.paper())
+        self.assertEqual(response.status_code, 201, response.get_json())
+        (litter,) = db.Breeding.select().where(
+            db.Breeding.mother == mother, db.Breeding.birth_date == pending.birth_date
+        )
+        self.assertEqual((litter.litter_size, litter.litter_size6w), (4, 3))
+        self.assertFalse(db.PendingLitter.select().exists())
+
+    def test_first_herd_year_lock_includes_mothers_birth_litter(self):
+        from utils.individual_number_v2 import lock_herd_year
+
+        mother, father = self.parents[:2]
+        db.PendingLitter.create(
+            herd=self.herds[0],
+            round=db.YearlyReportRound.create(report_year=2025, created_by=self.admin),
+            mother=mother,
+            father=father,
+            birth_date=date(2025, 3, 3),
+            litter_size=5,
+        )
+        locked = []
+
+        def record(*args, **kwargs):
+            rows = lock_herd_year(*args, **kwargs)
+            locked.append([row.id for row in rows])
+            return rows
+
+        self._login()
+        with mock.patch("utils.registration.lock_herd_year", side_effect=record):
+            response = self.client.post(URL, json=self.paper())
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertIn(mother.breeding_id, locked[0])
+
+    def test_unknown_holder_refuses_registration_and_number_previews(self):
+        ht_row("TRANSFER", individual=self.parents[0], herd=None, herd_tracking_date=date(2025, 2, 1))
+        self._login()
+        body = self.paper()
+        query = {key: body[key] for key in ("mother", "father", "birth_date")}
+        for response in (
+            self.client.get(f"{URL}/suggest-number", query_string=query),
+            self.client.get("/api/v2/breeding/first-litter", query_string=query | {"herd": "G1"}),
+            self.client.post(f"{URL}/number-check", json=body),
+            self.client.post(URL, json=body),
+        ):
+            self.assertEqual(response.status_code, 422, response.get_json())
+            self.assertEqual(
+                response.get_json()["detail"],
+                "Stamboken vet inte var modern stod på födelsedagen 3 mars 2025. Kontakta genbanksansvarig.",
+            )
+
+    def test_paper_herd_must_have_held_the_mother_at_birth(self):
+        mother = self.parents[0]
+        ht_row("TRANSFER", individual=mother, herd=self.herds[1], herd_tracking_date=date(2025, 2, 1))
+        ht_row("TRANSFER", individual=mother, herd=self.herds[0], herd_tracking_date=date(2025, 4, 1))
+        body = self.paper()
+        message = "Modern stod inte i G1 på födelsedagen 3 mars 2025. Registrera först köpet av modern, med rätt datum."
+        before = self._written()
+        for user in ("owner", "admin", "man"):
+            self.client.get("/api/logout")
+            self._login(user)
+            for url in (f"{URL}/number-check", URL):
+                with self.subTest(user=user, url=url):
+                    response = self.client.post(url, json=body)
+                    self.assertEqual(response.status_code, 422, response.get_json())
+                    self.assertEqual(response.get_json().get("detail"), message, response.get_json())
+                    self.assertEqual(self._written(), before)
+        query = {key: body[key] for key in ("mother", "father", "birth_date")}
+        suggestion = self.client.get(f"{URL}/suggest-number", query_string=query)
+        self.assertEqual(suggestion.get_json()["suggested"], "G2-2511")
+        body["paper_number"] = "G2-2511"
+        self.assertEqual(self.client.post(f"{URL}/number-check", json=body).get_json()["status"], "match")
+        response = self.client.post(URL, json=body)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        rabbit = db.Individual.get(db.Individual.number == "G2-2511")
+        self.assertEqual(rabbit.origin_herd, self.herds[1])
+        self.assertEqual(rabbit.breeding.breeding_herd_id, self.herds[1])
+
+    def test_found_and_selected_litters_are_checked_against_their_stored_herd(self):
+        mother, father = self.parents[:2]
+        ht_row("TRANSFER", individual=mother, herd=self.herds[1], herd_tracking_date=date(2025, 2, 1))
+        litter = self._litter(mother=mother, father=father)
+        self._login()
+        for key in (
+            {"breeding_id": litter.id},
+            {"mother": mother.number, "father": father.number, "birth_date": str(litter.birth_date)},
+        ):
+            body = self._body(litter)
+            del body["breeding_id"]
+            for response in (
+                self.client.get(f"{URL}/suggest-number", query_string=key),
+                self.client.post(f"{URL}/number-check", json=body | key),
+                self.client.post(URL, json=body | key),
+            ):
+                self.assertEqual(response.status_code, 422, response.get_json())
+                self.assertEqual(
+                    response.get_json().get("detail"),
+                    "Modern stod inte i G1 på födelsedagen 25 mars 2025. "
+                    "Registrera först köpet av modern, med rätt datum.",
+                    response.get_json(),
+                )
+        self.assertFalse(db.Individual.select().where(db.Individual.breeding == litter).exists())
+
+    def test_registration_rechecks_a_backdated_transfer_under_the_parent_locks(self):
+        mother = self.parents[0]
+        self._login()
+
+        def lock_after_transfer(ids):
+            ht_row("TRANSFER", individual=mother, herd=self.herds[1], herd_tracking_date=date(2025, 3, 3))
+            ht_row("TRANSFER", individual=mother, herd=self.herds[0], herd_tracking_date=date(2025, 4, 1))
+            db.lock_individuals(ids)
+
+        with mock.patch("utils.registration.lock_individuals", side_effect=lock_after_transfer):
+            result = self._refused(self.paper(), 422, "Unprocessable Entity", "mother")
+        self.assertIn("G1 på födelsedagen 3 mars 2025", result["detail"])
 
 
 class TestChecks(RegistrationTest):

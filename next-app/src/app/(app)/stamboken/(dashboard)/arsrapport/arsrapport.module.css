@@ -1434,6 +1434,9 @@ table.statusTable th {
   .litterTable td::before {
     content: none;
   }
+  .litterTable .pendingCount > button {
+    margin: 4px 8px 4px 0;
+  }
   .litterTable th {
     text-align: left;
     padding: 6px;

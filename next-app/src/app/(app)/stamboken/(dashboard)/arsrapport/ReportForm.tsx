@@ -65,6 +65,7 @@ import {
 import { NumberRow } from "./NumberRow";
 import { MemberDetails, type RemainingDetails } from "./MemberDetails";
 import { PaperChanges } from "./PaperChanges";
+import { KitDialog } from "./KitDialog";
 import { PurchaseDialog } from "./PurchaseDialog";
 import { RabbitRow, deathYears } from "./RabbitRow";
 import { Receipt } from "./Receipt";
@@ -110,6 +111,7 @@ export type ReportActions = Pick<
       | "addLitter"
       | "changeLitter"
       | "deletePendingLitter"
+      | "sendKit"
       | "getFathers"
       | "getMothers"
       | "reportMissingParent"
@@ -580,6 +582,7 @@ function ReportFormBody({
   );
   const setPendingLitters = (list: PendingLitter[]) =>
     setSavedPending({ base: view.vantande_kullar, list });
+  const [kitLitter, setKitLitter] = React.useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<PendingLitter | null>(
     null,
   );
@@ -2829,6 +2832,9 @@ function ReportFormBody({
                               onRemove={
                                 actions.deletePendingLitter && setDeleteTarget
                               }
+                              onKit={
+                                actions.sendKit && ((l) => setKitLitter(l.id))
+                              }
                             />
                           }
                         />
@@ -3290,6 +3296,29 @@ function ReportFormBody({
       )}
 
       {saleDialogs}
+      {kitLitter !== null && actions.sendKit && !syncing && (
+        <KitDialog
+          herd={herd.herd}
+          year={year}
+          upload={(data, purpose) =>
+            uploadPhoto(herd.herd, year, data, link ? undefined : env, purpose)
+          }
+          send={(body) =>
+            safe(
+              track(
+                key,
+                actions.sendKit!(herd.herd, year, kitLitter, body, env),
+              ),
+            )
+          }
+          onSent={(list) => {
+            setPendingLitters(list);
+            setKitLitter(null);
+            refreshView();
+          }}
+          onClose={() => setKitLitter(null)}
+        />
+      )}
       <PurchaseDialog
         open={buying}
         canNotify={canNotify}
@@ -3376,6 +3405,7 @@ function LitterAction({
   onConfirm,
   onFinish,
   onRemove,
+  onKit,
 }: {
   litter: Litter | PendingLitter;
   open: boolean;
@@ -3383,6 +3413,7 @@ function LitterAction({
   onConfirm: (litter: Litter) => void;
   onFinish: (litter: PendingLitter) => void;
   onRemove?: (litter: PendingLitter) => void;
+  onKit?: (litter: PendingLitter) => void;
 }) {
   const button = (label: string, onClick: () => void, ariaLabel?: string) => (
     <button
@@ -3401,13 +3432,22 @@ function LitterAction({
   }
   if (!open) return null;
   const born = `kullen född ${fmtDate(litter.birth_date)}`;
-  if (litter.state === "klar" && canLitter) {
-    return button("Slutför kullen", () => onFinish(litter), `Slutför ${born}`);
-  }
-  if (litter.state !== "klar" && onRemove) {
-    return button("Ta bort", () => onRemove(litter), `Ta bort ${born}`);
-  }
-  return null;
+  return (
+    <>
+      {litter.state === "klar" &&
+        canLitter &&
+        button("Slutför kullen", () => onFinish(litter), `Slutför ${born}`)}
+      {litter.state !== "klar" &&
+        onRemove &&
+        button("Ta bort", () => onRemove(litter), `Ta bort ${born}`)}
+      {onKit &&
+        button(
+          "Lämna en unges intyg",
+          () => onKit(litter),
+          `Lämna en unges intyg, ${born}`,
+        )}
+    </>
+  );
 }
 
 function LitterRow({
