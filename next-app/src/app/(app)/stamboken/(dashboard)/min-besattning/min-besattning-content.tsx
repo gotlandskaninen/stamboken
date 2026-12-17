@@ -12,8 +12,10 @@ import {
   updateBreeding as updateBreedingAction,
   confirmLitterCount,
   deleteBreeding as deleteBreedingAction,
+  getIndividualNumber,
   type DeleteBreedingOptions,
 } from "./actions";
+import type { LitterPrefill } from "@/components/herd/LitterRegistrationForm";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { useTranslation } from "react-i18next";
@@ -142,6 +144,76 @@ export default function MinBesattningContent({
 
   const genebankId: number | null = herdData?.genebank ?? null;
 
+  // A link from a registration that waits for a renumber (#484): ny_kull opens + Ny kull prefilled, numrera_om opens
+  // Numrera om for the year, tillbaka says where to go after. Read once and removed from the address, so a reload or
+  // a draft typed later is never overwritten by them.
+  const [litterPrefill, setLitterPrefill] = React.useState<
+    (LitterPrefill & { nonce: number }) | null
+  >(null);
+  const [renumberRequest, setRenumberRequest] = React.useState<{
+    year: number;
+    nonce: number;
+  } | null>(null);
+  const [back, setBack] = React.useState<string | null>(null);
+  const arrivals = React.useRef(0);
+  React.useEffect(() => {
+    const url = new URL(window.location.href);
+    const q = url.searchParams;
+    const asked = q.get("ny_kull") === "1" || q.has("numrera_om");
+    if (!asked) return;
+    const read = (k: string) => q.get(k);
+    const id = (k: string) =>
+      /^\d+$/.test(read(k) ?? "") ? Number(read(k)) : null;
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(read("fodd") ?? "")
+      ? read("fodd")
+      : null;
+    const count = id("antal");
+    const year = id("numrera_om");
+    const mother = id("mor");
+    const father = id("far");
+    const mating = id("parning");
+    setBack(read("tillbaka"));
+    [
+      "ny_kull",
+      "mor",
+      "far",
+      "fodd",
+      "antal",
+      "parning",
+      "numrera_om",
+      "tillbaka",
+    ].forEach((k) => q.delete(k));
+    window.history.replaceState(null, "", url);
+    const nonce = ++arrivals.current;
+    if (year) setRenumberRequest({ year, nonce });
+    if (mother && date) {
+      Promise.all([
+        getIndividualNumber(mother),
+        father ? getIndividualNumber(father) : null,
+      ]).then(([m, f]) => {
+        if (!m.success) {
+          showSnackbar(
+            "Modern kunde inte hämtas. Fyll i kullen själv.",
+            "warning",
+          );
+        } else {
+          setLitterPrefill({
+            nonce,
+            mother: { number: m.data.number, name: m.data.name },
+            father: f?.success
+              ? { number: f.data.number, name: f.data.name }
+              : null,
+            birthDate: date,
+            totalBorn: count,
+            matingId: mating,
+          });
+        }
+        setShowLitterForm(true);
+        setShowMatingForm(false);
+      });
+    }
+  }, [searchParams, showSnackbar]);
+
   const [litterNote, setLitterNote] = React.useState<string | null>(null);
 
   const handleLitterSubmit = async (data: {
@@ -154,6 +226,7 @@ export default function MinBesattningContent({
     birthNotes: string;
     breedingHerd: string;
     litterNumber?: number;
+    matingId?: number;
   }): Promise<boolean> => {
     setIsSubmittingLitter(true);
     try {
@@ -184,7 +257,10 @@ export default function MinBesattningContent({
             Math.abs(a._daysBeforeBirth - 31) -
             Math.abs(b._daysBeforeBirth - 31),
         );
-      const existingBreeding = openMatings[0] || null;
+      // A litter from a link names its open mating (#484): the birth goes there, whatever its date
+      const existingBreeding = data.matingId
+        ? { id: data.matingId }
+        : openMatings[0] || null;
 
       let breedingId: number;
 
@@ -588,6 +664,9 @@ export default function MinBesattningContent({
             isSubmittingLitter={isSubmittingLitter}
             isSubmittingMating={isSubmittingMating}
             deletingBreedingId={deletingBreedingId}
+            litterPrefill={litterPrefill}
+            renumberRequest={renumberRequest}
+            back={back}
             onShowLitterForm={(v) => {
               setShowLitterForm(v);
               if (v) setShowMatingForm(false);

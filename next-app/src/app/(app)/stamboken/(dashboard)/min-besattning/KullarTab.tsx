@@ -3,7 +3,10 @@
 import React from "react";
 import { useRouter } from "next/navigation";
 import { Alert, Box } from "@mui/material";
-import { LitterRegistrationForm } from "@/components/herd/LitterRegistrationForm";
+import {
+  LitterRegistrationForm,
+  type LitterPrefill,
+} from "@/components/herd/LitterRegistrationForm";
 import { MatingRegistrationForm } from "@/components/herd/MatingRegistrationForm";
 import { BreedingList } from "@/components/herd/BreedingList";
 import type { DeleteBreedingOptions } from "./actions";
@@ -21,6 +24,12 @@ export interface KullarTabProps {
   isSubmittingLitter: boolean;
   isSubmittingMating: boolean;
   deletingBreedingId: number | null;
+  /** A litter from a link (ny_kull): the form is prefilled with it; `nonce` makes a second link start afresh */
+  litterPrefill?: (LitterPrefill & { nonce: number }) | null;
+  /** numrera_om from a link: Numrera om for that year opens */
+  renumberRequest?: { year: number; nonce: number } | null;
+  /** tillbaka from a link: where "Tillbaka till …" leads after a renumber */
+  back?: string | null;
   /** Said after a litter was saved under a number that does not follow the birth order (#518) */
   litterNote?: string | null;
   onDismissLitterNote?: () => void;
@@ -36,6 +45,7 @@ export interface KullarTabProps {
     birthNotes: string;
     breedingHerd: string;
     litterNumber?: number;
+    matingId?: number;
   }) => Promise<boolean>;
   onMatingSubmit: (data: {
     mother: string;
@@ -73,6 +83,9 @@ export default function KullarTab({
   isSubmittingLitter,
   isSubmittingMating,
   deletingBreedingId,
+  litterPrefill,
+  renumberRequest,
+  back,
   litterNote,
   onDismissLitterNote,
   onShowLitterForm,
@@ -149,6 +162,8 @@ export default function KullarTab({
       {showLitterForm && (
         <Box sx={{ mb: 3 }}>
           <LitterRegistrationForm
+            key={litterPrefill?.nonce}
+            prefill={litterPrefill}
             herdId={userHerdId || ""}
             genebankId={genebankId}
             onSubmit={onLitterSubmit}
@@ -181,6 +196,8 @@ export default function KullarTab({
         }
         herdId={userHerdId || undefined}
         openId={openBreedingId}
+        renumberRequest={renumberRequest}
+        back={back}
         onDelete={onDeleteBreeding}
         isDeletingId={deletingBreedingId}
         onRegisterFirst={() => onShowMatingForm(true)}
