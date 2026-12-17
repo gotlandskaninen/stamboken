@@ -835,6 +835,15 @@ class TestWholeLitter(FamilyTest):
         )
         self.assertEqual(db.Breeding.get_by_id(self.first.id).father_id, self.buck.id)
 
+    def test_an_old_impossible_date_the_correction_does_not_touch_stays_a_warning(self):
+        """§4: gamla datum sparas med varningar. Parningen före moderns födsel fanns förut; bara fadern ändras."""
+        young = db.Breeding.create(breeding_herd_id=self.herds[0], birth_date=date(2024, 4, 20))
+        doe = self._kit(young, "G1-2499", sex="female")
+        db.Breeding.update(mother=doe, breed_date=date(2024, 4, 10)).where(db.Breeding.id == self.first.id).execute()
+        plan = self._saved(self.rabbit, **self._whole(father=self.individuals[0].id))["plan"]
+        self.assertIn("Parningsdatum kan inte vara före moderns födelsedatum.", plan["warnings"])
+        self.assertEqual(db.Breeding.get_by_id(self.first.id).father_id, self.individuals[0].id)
+
     def test_a_twin_litter_nothing_changed_and_the_other_genebank_are_refused(self):
         self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
         twin = self._refused(self._whole(mother=self.doe.id, birth_date="2025-06-20"), 409, "twin")

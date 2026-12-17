@@ -1030,8 +1030,13 @@ def _whole(user, rabbit, family, body, confirm):
         if result.get("status") == "error":
             extra = {"code": result["code"]} if "code" in result else {}
             _refuse(result.get("problem_status", 409), result.get("title", "refused"), result["message"], **extra)
-        # a warning to a manager in the kullista, where old rows are saved as they are; a new date or parent here
-        if impossible := [str(w) for w in result.get("warnings", []) if isinstance(w, ParentBirthMessage)]:
+        # a warning to a manager, as old dates are saved (§4); refused when this correction's date or parent causes it
+        caused = [
+            w
+            for w in result.get("warnings", [])
+            if isinstance(w, ParentBirthMessage) and (w.role in changed or (w.date == "birth" and "birth_date" in form))
+        ]
+        if impossible := [str(w) for w in caused]:
             _refuse(422, "Unprocessable Entity", " ".join(impossible), errors=impossible)
         if born != litter.birth_date:
             _order_kept(user, litter, born)

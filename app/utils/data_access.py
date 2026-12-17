@@ -244,7 +244,15 @@ class ParentDeathMessage(str):
 
 
 class ParentBirthMessage(str):
-    """A litter born or mated before its parent was born: a warning to a manager here, never true (#484 Hela kullen)."""
+    """
+    A litter born or mated (`date`: "birth" or "mating") before its `role` ("mother" or "father") was born: a warning
+    to a manager here, never true, so Hela kullen refuses the ones it causes (#484).
+    """
+
+    def __new__(cls, text, date, role):
+        message = super().__new__(cls, text)
+        message.date, message.role = date, role
+        return message
 
 
 def validate_breeding_dates(
@@ -306,13 +314,17 @@ def validate_breeding_dates(
         if mother and mother.breeding and mother.breeding.birth_date:
             mother_birth = _to_date(mother.breeding.birth_date)
             if birth_date_d < mother_birth:
-                errors.append(ParentBirthMessage("Födelsedatum kan inte vara före moderns födelsedatum."))
+                errors.append(
+                    ParentBirthMessage("Födelsedatum kan inte vara före moderns födelsedatum.", "birth", "mother")
+                )
             elif (birth_date_d - mother_birth).days < MIN_PARENT_AGE_DAYS:
                 errors.append(f"Modern måste vara minst {MIN_PARENT_AGE_DAYS} dagar gammal vid kullens födelse.")
         if father and father.breeding and father.breeding.birth_date:
             father_birth = _to_date(father.breeding.birth_date)
             if birth_date_d < father_birth:
-                errors.append(ParentBirthMessage("Födelsedatum kan inte vara före faderns födelsedatum."))
+                errors.append(
+                    ParentBirthMessage("Födelsedatum kan inte vara före faderns födelsedatum.", "birth", "father")
+                )
             elif (birth_date_d - father_birth).days < MIN_PARENT_AGE_DAYS:
                 errors.append(f"Fadern måste vara minst {MIN_PARENT_AGE_DAYS} dagar gammal vid kullens födelse.")
 
@@ -321,11 +333,15 @@ def validate_breeding_dates(
         if mother and mother.breeding and mother.breeding.birth_date:
             mother_birth = _to_date(mother.breeding.birth_date)
             if breed_date_d < mother_birth:
-                errors.append(ParentBirthMessage("Parningsdatum kan inte vara före moderns födelsedatum."))
+                errors.append(
+                    ParentBirthMessage("Parningsdatum kan inte vara före moderns födelsedatum.", "mating", "mother")
+                )
         if father and father.breeding and father.breeding.birth_date:
             father_birth = _to_date(father.breeding.birth_date)
             if breed_date_d < father_birth:
-                errors.append(ParentBirthMessage("Parningsdatum kan inte vara före faderns födelsedatum."))
+                errors.append(
+                    ParentBirthMessage("Parningsdatum kan inte vara före faderns födelsedatum.", "mating", "father")
+                )
 
     # Identity and sex validation (same findings, extracted so update_breeding
     # can keep them blocking while downgrading the date findings).
