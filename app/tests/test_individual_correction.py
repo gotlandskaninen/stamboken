@@ -17,6 +17,7 @@ from utils import individual_number_v2, number_assets  # noqa: E402
 from utils.individual_commands import RenameIndividual, execute  # noqa: E402
 from utils.individual_correction import CORRECTED, corrected_since  # noqa: E402
 from utils.individual_number_v2 import default_position, row_numbers  # noqa: E402
+from utils.individual_policy import STATES, Role, allowed  # noqa: E402
 
 from tests.database_test import _USE_POSTGRES  # noqa: E402
 from tests.ht_helpers import ht_row  # noqa: E402
@@ -141,6 +142,23 @@ class TestSwap(CorrectionTest):
         )
         self.assertTrue(all(row.reason is None for row in rows))  # the reason lives in audit_log (§2)
 
+    def test_a_photo_that_cannot_be_moved_is_a_503_and_nothing_is_written(self):
+        """Granskning: som Numrera om, 503 och ingenting ändrat."""
+        litter = self._litter(date(2025, 5, 10), 1)
+        rabbit = self._kit(litter, "G1-2511")
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"UPLOAD_FOLDER": folder}):
+            Path(folder, "kaniner").mkdir()
+            Path(folder, "kaniner", "G1-2511.jpg").write_bytes(b"photo")
+            plan = self._preview(rabbit, kind="place", position=3)["plan"]
+            with mock.patch.object(number_assets.shutil, "copyfile", side_effect=OSError("disk full")):
+                body = {"kind": "place", "position": 3, "expected": plan["expected"], "reason": REASON}
+                failed = self._post(rabbit, confirm=True, **body)
+        self.assertEqual(failed.status_code, 503, failed.get_json())
+        self.assertEqual(failed.get_json()["title"], "Service Unavailable")
+        self.assertEqual(self._number(rabbit), "G1-2511")
+        self.assertEqual(db.IndividualFormerNumber.select().count(), 0)
+        self.assertEqual(db.IndividualCommand.select().count(), 0)
+
     def test_no_swap_for_a_number_of_another_litter_or_an_unreadable_one(self):
         """T6: nej, med hänvisning till Numret följer inte kullen."""
         litter = self._litter(date(2025, 5, 10), 1)
@@ -239,10 +257,56 @@ class TestRights(CorrectionTest):
         preview = self._preview(rabbit, kind="tattoo", ear="G1-2519")
         self.assertEqual(preview["note"], "Feltatuerad: i örat står G1-2519. Rätt nummer är G1-2511.")
         self.assertEqual(db.Individual.get_by_id(rabbit.id).notes, "Lugn hona")  # the preview wrote nothing
-        response = self._post(rabbit, kind="tattoo", ear="G1-2519", confirm=True)
+        body = {"kind": "tattoo", "ear": "G1-2519", "confirm": True, "expected": preview["expected"]}
+        response = self._post(rabbit, **body)
         self.assertEqual(response.status_code, 200, response.get_json())
         saved = db.Individual.get_by_id(rabbit.id)
         self.assertEqual((saved.number, saved.notes), ("G1-2511", f"Lugn hona\n{preview['note']}"))
+        self.assertEqual(self._post(rabbit, **body).status_code, 200)  # a retry of the same save
+        self.assertEqual(db.Individual.get_by_id(rabbit.id).notes, saved.notes)  # the line is there once
+
+    def test_a_tattoo_saved_on_another_number_than_previewed_gives_the_new_line(self):
+        """Granskning: Spara skriver bara den rad som förhandsvisningen visade."""
+        litter = self._litter(date(2025, 5, 10), 1)
+        rabbit = self._kit(litter, "G1-2511")
+        preview = self._preview(rabbit, kind="tattoo", ear="G1-2519")
+        self._saved(rabbit, kind="place", position=3)  # the number changes meanwhile
+        changed = self._post(rabbit, kind="tattoo", ear="G1-2519", confirm=True, expected=preview["expected"])
+        self.assertEqual((changed.status_code, changed.get_json()["title"]), (409, "changed"), changed.get_json())
+        fresh = changed.get_json()["answer"]
+        self.assertEqual(fresh["note"], "Feltatuerad: i örat står G1-2519. Rätt nummer är G1-2513.")
+        self.assertIsNone(db.Individual.get_by_id(rabbit.id).notes)
+        resent = self._post(rabbit, kind="tattoo", ear="G1-2519", confirm=True, expected=fresh["expected"])
+        self.assertEqual(resent.status_code, 200, resent.get_json())
+
+    def test_a_sibling_of_another_genebank_is_not_offered_for_a_swap(self):
+        """Granskning: en gammal blandad kull; varje kanin vars nummer ändras kräver rätten."""
+        litter = self._litter(date(2025, 5, 10), 1)
+        rabbit = self._kit(litter, "G1-2511")
+        with db.DATABASE.atomic():  # as migration 71→72 left them: the guard is off for this one row
+            db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
+            db.Individual.create(origin_herd=self.herds[2], breeding=litter, number="G1-2512")  # a Mellerud kit
+        tiles = {p["position"]: p for p in self._preview(rabbit, kind="place")["places"]}
+        self.assertEqual((tiles[2]["kind"], tiles[2]["choosable"]), ("sibling", False))
+        refused = self._post(rabbit, kind="place", position=2, confirm=False)
+        self.assertEqual((refused.status_code, refused.get_json()["title"]), (422, "place_not_choosable"))
+        self.assertEqual(self._number(rabbit), "G1-2511")
+
+    def test_a_refusal_takes_no_lock(self):
+        """Granskning: 403 före inkorgens, årets och kaninernas lås."""
+        litter = self._litter(date(2025, 5, 10), 1)
+        rabbit = self._kit(litter, "G1-2511")
+        with (
+            mock.patch("utils.individual_correction.lock_herd_years") as years,
+            mock.patch("utils.individual_correction.lock_individuals") as rabbits,
+        ):
+            refused = self._post(rabbit, self.client, kind="place", position=3, confirm=False)
+        self.assertEqual(refused.status_code, 403)
+        self.assertEqual((years.call_count, rabbits.call_count), (0, 0))
+
+    def test_the_corrector_moves_no_rabbit_to_another_litter_in_step_4(self):
+        """Granskning: Fel kull hör till steg 5, som ger rollen MoveToLitter igen."""
+        self.assertFalse(any(allowed("MoveToLitter", frozenset({Role.CORRECTOR}), state) for state in STATES))
 
 
 class TestPreview(CorrectionTest):

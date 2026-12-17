@@ -181,7 +181,10 @@ Fält: `breeding`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | – | ✓ | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
-| corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| corrector | – | – | – | – | – | – | – | – |
+| owner + corrector | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
+| caretaker + corrector | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
+| handlaggare + corrector | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
 
 ## ChangeOriginHerd
 

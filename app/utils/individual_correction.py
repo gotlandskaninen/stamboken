@@ -7,6 +7,7 @@ two never say different things; Spara sends the hash of the plan it showed (`exp
 
 import hashlib
 import json
+import logging
 import uuid
 
 from peewee import OperationalError
@@ -52,6 +53,7 @@ CORRECTED = "Kaninen är rättad av genbanksansvarig."
 FORBIDDEN = "Bara genbanksansvarig i kaninens genbank och administratören kan rätta kaninens nummer."
 CHANGED = "Kaninen eller kullen ändrades medan du höll på. Här är det som gäller nu. Kontrollera och spara igen."
 BUSY = "Någon annan sparar i kullen just nu. Försök igen om en stund."
+ASSETS_NOT_MOVED = "Intyg eller foto kunde inte flyttas till det nya numret, så numret ändrades inte. Försök igen."
 EAR_MAX = 40
 
 
@@ -79,6 +81,15 @@ class CorrectionGrant:
 
 def _refuse(status, title, detail, **extra):
     raise RosterActionError(status, title, detail, **extra)
+
+
+def _may_correct(user, rabbit):
+    """The policy's answer for this rabbit (Role.CORRECTOR): its origin genebank's manager, or an admin."""
+    return allowed("RenameIndividual", CorrectionGrant().roles(user, rabbit), state_for(rabbit))
+
+
+def _hash(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
 def _label(rabbit):
@@ -194,6 +205,8 @@ def _answer(user, rabbit, kind, position):
     choosable = ("sibling", "former", "free") if kind == "place" else ("former", "free")
     for place in found:
         place["choosable"] = place["kind"] in choosable
+        if place["kind"] == "sibling" and place["choosable"]:  # an old mixed litter: its own genebank corrects it
+            place["choosable"] = _may_correct(user, Individual.get_by_id(place["sibling"]["id"]))
     answer = {
         "kind": kind,
         "rabbit": {"id": rabbit.id, "number": rabbit.number, "name": rabbit.name},
@@ -223,7 +236,7 @@ def _answer(user, rabbit, kind, position):
         "todo": _todo([kit for kit, _ in moved], rabbit.origin_herd),
         "needs_reason": any(kit.current_herd.id not in user.effective_herd_ids() for kit, _ in moved),
     }
-    plan["expected"] = hashlib.sha256(json.dumps({**answer, **plan}, sort_keys=True).encode()).hexdigest()
+    plan["expected"] = _hash({**answer, **plan})
     answer["plan"] = plan
     change = {
         "breeding_id": litter.id,
@@ -252,7 +265,9 @@ def _not_choosable(place, kind):
         "row": f"Plats {place['position']} hör till en unge i kullistan. Ska den byta plats med kaninen registrerar du "
         "den först.",
         "blocked": f"Numret {place['number']} finns redan på en annan kanin och kan inte väljas.",
-        "sibling": f"Plats {place['position']} har ett syskon. Numret efter kullen byter aldrig med ett syskon.",
+        "sibling": f"Plats {place['position']} har ett syskon. Numret efter kullen byter aldrig med ett syskon."
+        if kind == "follow"
+        else f"Syskonet {place['number']} hör till en annan genbank, så dess nummer rättas inte här.",
     }
     return texts.get(place["kind"], f"Plats {place['position']} kan inte väljas.")
 
@@ -312,10 +327,13 @@ def correct(user, individual_id, body, *, confirm):
         _refuse(400, "Bad Request", "Välj en plats från 1 till 9.", field="position")
     try:
         if kind == "tattoo":
-            return _tattoo(user, individual_id, body.get("ear"), confirm)
+            return _tattoo(user, individual_id, body, confirm)
         return _number(user, individual_id, kind, position, body, confirm)
     except _Preview as preview:
         return preview.args[0]
+    except number_assets.AssetMoveError:
+        logging.exception("Correction of %s rolled back: a certificate/photo could not be staged", individual_id)
+        _refuse(503, "Service Unavailable", ASSETS_NOT_MOVED)
     except OperationalError as exc:
         if not _busy(exc):
             raise
@@ -329,6 +347,8 @@ def _number(user, individual_id, kind, position, body, confirm):
         seen = Individual.get_or_none(Individual.id == individual_id)
         if seen is None or seen.voided:
             _refuse(404, "Not Found", "Kaninen finns inte.")
+        if not _may_correct(user, seen):  # before any lock; asked again under it
+            _refuse(403, "Forbidden", FORBIDDEN)
         ids = {seen.id} | ({sibling} if (sibling := _sibling_at(seen, position)) else set())
         for item_id in sorted(set().union(*(registration_items(i) for i in ids))):
             lock_item(item_id)
@@ -339,7 +359,7 @@ def _number(user, individual_id, kind, position, body, confirm):
         rabbit, user = Individual.get_by_id(individual_id), User.get_by_id(user.id)
         if rabbit.voided:
             _refuse(404, "Not Found", "Kaninen finns inte.")
-        if not allowed("RenameIndividual", CorrectionGrant().roles(user, rabbit), state_for(rabbit)):
+        if not _may_correct(user, rabbit):
             _refuse(403, "Forbidden", FORBIDDEN)
         if rabbit.breeding_id != seen.breeding_id:
             _refuse(409, "changed", CHANGED)
@@ -366,8 +386,12 @@ def _number(user, individual_id, kind, position, body, confirm):
         raise _Preview(answer)
 
 
-def _tattoo(user, individual_id, ear, confirm):
-    """'Kaninen är feltatuerad': the number stays, and the note says what the ear says (EditDescription)."""
+def _tattoo(user, individual_id, body, confirm):
+    """
+    'Kaninen är feltatuerad': the number stays, and the note says what the ear says (EditDescription). Spara sends the
+    preview's `expected`, the hash of the line and the notes it was added to; the line already last is not added again.
+    """
+    ear = body.get("ear")
     ear = ear.strip() if isinstance(ear, str) else ""
     if not ear or len(ear) > EAR_MAX:
         _refuse(400, "Bad Request", "Skriv vad som står i örat.", field="ear")
@@ -377,9 +401,15 @@ def _tattoo(user, individual_id, ear, confirm):
         if not ctx.granted:  # the owner may edit the note, but not through the correction
             raise IndividualRefused("Forbidden")
         line = f"Feltatuerad: i örat står {ear}. Rätt nummer är {ctx.individual.number}."
-        notes = ctx.individual.notes
-        written["note"] = line
-        return [EditDescription({"notes": f"{notes}\n{line}" if notes else line})]
+        notes = ctx.individual.notes or ""
+        if notes.endswith(line):  # a retry of a save that went through
+            written.update(note=line, expected=None)
+            return []
+        new = f"{notes}\n{line}" if notes else line
+        written.update(note=line, expected=_hash([line, notes]))
+        if confirm and body.get("expected") != written["expected"]:
+            _refuse(409, "changed", CHANGED, answer={"kind": "tattoo", "note": line, "notes": new, **written})
+        return [EditDescription({"notes": new})]
 
     with DATABASE.atomic():
         if not confirm:
@@ -392,7 +422,7 @@ def _tattoo(user, individual_id, ear, confirm):
             if str(exc) == "Individual not found":
                 _refuse(404, "Not Found", "Kaninen finns inte.")
             _refuse(400, "Bad Request", str(exc))
-        answer = {"kind": "tattoo", "note": written["note"], "notes": rabbit.notes}
+        answer = {"kind": "tattoo", "note": written["note"], "notes": rabbit.notes, "expected": written["expected"]}
         if not confirm:
             raise _Preview(answer)
     return answer

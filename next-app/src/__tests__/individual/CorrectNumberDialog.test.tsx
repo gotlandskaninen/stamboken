@@ -294,4 +294,35 @@ describe("Rätta nummer, kull eller föräldrar", () => {
     );
     expect(correct).toHaveBeenCalledTimes(1); // only the probe: nothing is saved
   });
+
+  it("saves the tattoo note it showed, and shows the new line when the number changed", async () => {
+    user.value = { is_manager: [1] };
+    const line = (n: string) =>
+      `Feltatuerad: i örat står G1-2519. Rätt nummer är ${n}.`;
+    correct
+      .mockResolvedValueOnce(ok(answer))
+      .mockResolvedValueOnce(
+        ok({ kind: "tattoo", note: line("G1-2511"), expected: "first" }),
+      )
+      .mockResolvedValueOnce(
+        problem("changed", {
+          answer: { kind: "tattoo", note: line("G1-2513"), expected: "fresh" },
+        }),
+      );
+    openMenu();
+    await openDialog();
+    fireEvent.click(await screen.findByText("Kaninen är feltatuerad"));
+    fireEvent.change(screen.getByLabelText("I örat står"), {
+      target: { value: "G1-2519" },
+    });
+    await screen.findByText(line("G1-2511"));
+    fireEvent.click(screen.getByRole("button", { name: "Spara anteckningen" }));
+    await screen.findByText(line("G1-2513"));
+    expect(correct.mock.calls[2][1]).toMatchObject({
+      kind: "tattoo",
+      confirm: true,
+      expected: "first",
+    });
+    expect(screen.getByText(/Inget är sparat\./)).toBeTruthy();
+  });
 });

@@ -44,6 +44,8 @@ export interface CorrectionAnswer {
   plan?: CorrectionPlan;
   /** tattoo: the line that will be appended to the notes */
   note?: string;
+  /** tattoo: what Spara sends, the hash of the line and the notes it is added to (null: the line is there) */
+  expected?: string | null;
 }
 
 export interface CorrectionProblem {

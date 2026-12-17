@@ -77,6 +77,7 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [ear, setEar] = useState("");
   const [earNote, setEarNote] = useState<string | null>(null);
+  const [earExpected, setEarExpected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [changed, setChanged] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -123,6 +124,8 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
       const r = await call({ kind: "tattoo", ear: ear.trim(), confirm: false });
       if (!live) return;
       setEarNote(r.success ? (r.data.note ?? null) : null);
+      setEarExpected(r.success ? (r.data.expected ?? null) : null);
+      setChanged(null);
       setError(r.success ? null : message(r.problem));
     }, 300);
     return () => {
@@ -230,17 +233,27 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
     }
     setBusy(true);
     setError(null);
-    const r = await call({ kind: "tattoo", ear: ear.trim(), confirm: true });
+    const r = await call({
+      kind: "tattoo",
+      ear: ear.trim(),
+      confirm: true,
+      expected: earExpected ?? undefined,
+    });
     setBusy(false);
-    if (r.success)
+    if (r.success) {
       setReceipt({
         title: t(`${K}tattoo.savedTitle`),
         lines: r.data.note ? [r.data.note] : [],
         todo: [],
         newNumber: null,
       });
-    else setError(message(r.problem));
-    if (r.success) setStep("receipt");
+      setStep("receipt");
+    } else if (r.problem.title === "changed" && r.problem.answer) {
+      // the number or the notes changed since the preview: nothing is saved, the line as it would be now
+      setEarNote(r.problem.answer.note ?? null);
+      setEarExpected(r.problem.answer.expected ?? null);
+      setChanged(r.problem.detail);
+    } else setError(message(r.problem));
   };
 
   const finish = () => {
@@ -614,6 +627,11 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
     body = (
       <Box sx={{ display: "grid", gap: 2 }}>
         <Alert severity="info">{t(`${K}tattoo.intro`)}</Alert>
+        {changed && (
+          <Alert severity="warning">
+            {t(`${K}changedTitle`)} {changed}
+          </Alert>
+        )}
         {err}
         <TextField
           label={t(`${K}tattoo.label`)}
