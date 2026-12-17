@@ -1100,7 +1100,7 @@ def _assign_certificate(body, user, grant, document):
     if (individual.certificate or individual.digital_certificate) and not _same_number(paper_number, individual):
         # A certified rabbit's number is never checked by the command (_verify_number): the paper must be its own.
         raise inbox.InboxError(409, f"Intyget gäller {individual.number}, men numret på intyget är {paper_number}.")
-    if individual.certificate == certificate.strip():
+    if individual.certificate == certificate.strip() and not inbox_reconcile.placeholder(individual.certificate):
         # A photo of the certificate the rabbit already has: nothing is written, the document is linked so its copy
         # can go on the rabbit. A helper may link in her genebank too (Jonas 2026-11-26). Under the rabbit's lock, so
         # a rename or a new certificate cannot slip in before the link is saved.
@@ -1165,6 +1165,9 @@ def _save(item_id, document_id, body, user):
     if document.doc_type != "intyg" or document.individual_id is not None:
         raise inbox.InboxError(409, "Bara ett intyg som inte är sparat än kan sparas.")
     grant = inbox.InboxGrant(item, user, document)
+    number = body.get("individual" if action == "pappersintyg" else "paper_number")
+    if refused := inbox_reconcile.not_worked(item, number, user):  # never whether a rabbit there has it (#600)
+        raise inbox.InboxError(403, refused)
     _require_paper(document, body, user)
     if action == "ny_kanin":
         inbox.require_same_rabbit(document)  # a rabbit sold through the document is not a new one
@@ -1259,6 +1262,12 @@ def _correct_document(item_id, document_id, *, trial=False):
             if missing := _missing_from_paper(values):
                 raise inbox.InboxError(400, missing)
             _require_paper(grant.document, values, user)  # the inbox explains a revoked number before registration
+            certificate = values.get("paper_certificate")
+            stored = Individual.get_or_none(Individual.id == grant.document.individual_id)
+            if certificate != (stored and stored.certificate) and (
+                refused := inbox_reconcile.not_a_certificate(certificate)
+            ):
+                raise inbox.InboxError(400, refused)  # one of an older form, left as it is, may stay (#600)
 
             def check_paper(row):
                 _require_paper(grant.document, values, user)

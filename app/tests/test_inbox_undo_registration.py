@@ -270,11 +270,11 @@ class TestInboxRegistration(GrantTest):
             "ratta",
             individual_id=rabbit.id,
             shown=shown,
-            values={**shown, "paper_certificate": "SC-2", "sex": "male"},
+            values={**shown, "paper_certificate": "610002", "sex": "male"},
         )
         self.assertEqual(saved.status_code, 200, saved.get_json())
         corrected = db.InboxDocument.get_by_id(doc.id)
-        self.assertEqual((corrected.saved_certificate, corrected.verified_at), ("SC-2", None))
+        self.assertEqual((corrected.saved_certificate, corrected.verified_at), ("610002", None))
         self.assertEqual(db.InboxDocument.get_by_id(other.id).saved_certificate, rabbit.certificate)
         body = {"rotation": 0, "mask_rects": [], "no_personal_data": True, "matches_registry": True}
         path = f"/{item.id}/dokument/{doc.id}/maskning"
@@ -282,6 +282,22 @@ class TestInboxRegistration(GrantTest):
         self.assertEqual(stale.status_code, 409, stale.get_json())
         fresh = self.post(path, **body, seen_correction=saved.get_json()["document"]["seen_correction"])
         self.assertEqual(fresh.status_code, 200, fresh.get_json())
+
+    def test_a_date_is_never_corrected_in_as_the_certificate_number(self):  # #600
+        item, doc, rabbit = self.registered()
+        shown = self.shown(item, doc)
+        for verb in ("provratta", "ratta"):
+            values = {**shown, "paper_certificate": "2025-03-08"}
+            answer = self.act(item, doc, verb, individual_id=rabbit.id, shown=shown, values=values).get_json()
+            detail = answer["problem"]["detail"] if verb == "provratta" else answer["detail"]
+            self.assertEqual(detail, "Ser inte ut som ett intygsnummer.", verb)
+        self.assertEqual(db.Individual.get_by_id(rabbit.id).certificate, rabbit.certificate)
+        # A number of an older form that stays as it is does not stop another correction.
+        db.Individual.update(certificate="SC-7").where(db.Individual.id == rabbit.id).execute()
+        shown = self.shown(item, doc)
+        saved = self.act(item, doc, "ratta", individual_id=rabbit.id, shown=shown, values={**shown, "name": "Ny"})
+        self.assertEqual(saved.status_code, 200, saved.get_json())
+        self.assertEqual(db.Individual.get_by_id(rabbit.id).certificate, "SC-7")
 
     def test_herd_undo_notes_the_source_and_all_three_photo_states(self):
         source, doc, rabbit = self.registered()

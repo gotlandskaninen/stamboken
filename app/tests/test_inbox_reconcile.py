@@ -382,6 +382,28 @@ class TestTheNumbersGenebank(ReconcileTest):
                     self.assertEqual(self.row(there, key), ("ingen", HIDDEN if mode == "pappersintyg" else None))
                     self.assertEqual(self.row(there, "mother"), ("ingen", None))
 
+    def test_saving_says_no_more_than_the_table(self):
+        # Gotland's manager on Gotland's item: a Mellerud number is refused alike whether its rabbit exists.
+        inbox.take(self.queue_item, self.manager, over=False)
+        path = f"/{self.queue_item.id}/dokument/{self.document.id}"
+        for number in ("M9005-2511", "M9005-2599"):
+            mine = {
+                "action": "pappersintyg",
+                "individual": number,
+                "paper_number": number,
+                "paper_certificate": "55001",
+            }
+            new = {**TYPED, "action": "ny_kanin", "paper_number": number, "litter_size6w": 4}
+            for body in (mine, new):
+                with self.subTest(number=number, action=body["action"]):
+                    saved = self.post(f"{path}/spara", **body)
+                    self.assertEqual(saved.status_code, 403, saved.get_json())
+                    self.assertEqual(saved.get_json()["detail"], NOT_WORKED.format(number))
+                    trial = self.post(f"{path}/provspara", **body).get_json()
+                    self.assertEqual((trial["refused"], trial["problem"]["detail"]), (True, NOT_WORKED.format(number)))
+        self.assertIsNone(db.Individual.get(db.Individual.number == "M9005-2511").certificate)
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).individual)
+
 
 class TestExistingRabbit(ReconcileTest):
     def setUp(self):
@@ -782,7 +804,9 @@ class TestCheckedAsSavingTakesIt(ReconcileTest):
         self.assertEqual(self.row(answer, "paper_certificate"), ("skiljer", "används redan"))
         self.assertIn(f"9005 är det digitala intyget på {HIDDEN}. {DIGITAL_PHOTO}", self.texts(answer, False))
         inbox.take(self.queue_item, self.manager, over=False)
-        body = {"action": "pappersintyg", "individual": "M9005-2411", "paper_number": "M9005-2411"}
+        # Typed on a Gotland rabbit, so that it is the certificate's check that answers (a Mellerud rabbit's number is
+        # refused before it, #600).
+        body = {"action": "pappersintyg", "individual": "G9001-2211", "paper_number": "G9001-2211"}
         saved = self.post(f"/{self.queue_item.id}/dokument/{self.document.id}/spara", **body, paper_certificate="9005")
         self.assertEqual(saved.status_code, 409, saved.get_json())
         self.assertNotIn("M9005-2411", str(saved.get_json()))
@@ -862,6 +886,18 @@ class TestCertificateNumberFormat(ReconcileTest):
         answer = self.reconcile(**typed, paper_certificate="P-42").get_json()
         self.assertEqual(self.row(answer, "paper_certificate"), ("stammer", "P-42"))
         self.assertNotIn(NOT_A_NUMBER, self.texts(answer))
+
+    def test_a_placeholder_typed_is_never_saved_as_the_rabbits_certificate(self):
+        rabbits = [("G9001-2411", "female", "Elsa", {"certificate": "SAKNAS-G9001"})]
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), rabbits)
+        inbox.take(self.queue_item, self.manager, over=False)
+        body = {"action": "pappersintyg", "individual": "G9001-2411", "paper_number": "G9001-2411"}
+        saved = self.post(
+            f"/{self.queue_item.id}/dokument/{self.document.id}/spara", **body, paper_certificate="SAKNAS-G9001"
+        )
+        self.assertEqual(saved.status_code, 400, saved.get_json())
+        self.assertEqual(saved.get_json()["detail"], NOT_A_NUMBER)
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).individual)
 
     def test_a_placeholder_of_the_old_registry_is_no_certificate(self):
         # The old registry's SAKNAS-… and FOUNDER-… stand where a rabbit has no certificate (Jonas 2026-12-17).

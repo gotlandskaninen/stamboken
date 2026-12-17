@@ -205,12 +205,11 @@ def reconcile(item, document, body, user):
         rows = {key: empty(key, None) if not typed[key] else {"registry": None, "status": NOTHING} for key in order}
         return {"rows": rows, "checks": [_check(None, NOT_SEARCHED)]}
     moved = genebank is not None and named not in (None, genebank)
-    if moved and not can_handle(user, named):
+    if moved and (text := not_worked(item, shown, user)):
         # Told only what the letter says, so that a rabbit there and a number no rabbit has are answered alike.
         rows = {key: empty(key, None) if not typed[key] else {"registry": None, "status": NOTHING} for key in order}
         if existing and typed["individual"]:
             rows["individual"] = {"registry": HIDDEN, "status": NOTHING}
-        text = f"{shown} hör till {_breed(named)}, där du inte arbetar. Ärendet bör flyttas dit, så stäms det av där."
         return {"rows": rows, "checks": [_check(False, text)]}
     genebank = named if named is not None else genebank
     registry = _Registry(genebank)
@@ -596,6 +595,24 @@ def _breed(genebank_id):
     return Genebank.get_by_id(genebank_id).name.lower()
 
 
+def not_worked(item, number, user):
+    """
+    #600: why nothing is said of `number` (as typed, or as the registry writes it) to `user`, who does not work the
+    genebank its letter names, another than the item's: the same whether a rabbit has it, in …/avstamning and …/spara
+    alike; or None.
+    """
+    named = _genebank_of_letter({"genbanksnr": number}) if isinstance(number, str) else None
+    if named is None or named == item.genebank_id or can_handle(user, named):
+        return None
+    shown = _number(number.strip()) or number.strip()
+    return f"{shown} hör till {_breed(named)}, där du inte arbetar. Ärendet bör flyttas dit, så stäms det av där."
+
+
+def placeholder(certificate):
+    """The old registry's SAKNAS-…/FOUNDER-… where a rabbit has no certificate."""
+    return isinstance(certificate, str) and PLACEHOLDER.fullmatch(certificate) is not None
+
+
 def not_a_certificate(value):
     """Why …/spara refuses a typed certificate number of another form (#600), or None; not a string is not its."""
     return NOT_A_CERTIFICATE if isinstance(value, str) and not CERTIFICATE_NUMBER.fullmatch(value.strip()) else None
@@ -623,10 +640,10 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
     """
     value = typed["paper_certificate"]
     stored = rabbit.certificate if rabbit is not None else None
-    placeholder = stored is not None and PLACEHOLDER.fullmatch(stored) is not None
-    own = None if placeholder else stored
+    stand_in = placeholder(stored)
+    own = None if stand_in else stored
     digital = rabbit is not None and rabbit.digital_certificate is not None
-    theirs = own or (DIGITAL if digital else MISSING if placeholder else None)
+    theirs = own or (DIGITAL if digital else MISSING if stand_in else None)
     if not value:
         return empty("paper_certificate", theirs)
     if len(value) > Individual.certificate.max_length:
@@ -656,7 +673,7 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
         return {"registry": DIGITAL, "status": DIFFERS, "note": "ersätter det digitala"}
     if holder is None:
         checks.append(_check(True, "Intygsnumret är ledigt."))
-        if placeholder:
+        if stand_in:
             checks.append(_check(None, f"Platshållaren {stored} ersätts av intygsnumret."))
         return {"registry": FREE, "status": MATCH, "note": FREE}
     if not view.sees(holder):
