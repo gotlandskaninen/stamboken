@@ -65,7 +65,7 @@ export function MoveItem({
         </button>
         <button
           type="button"
-          className="sb-btn sb-btn-secondary sb-btn-sm"
+          className="sb-btn sb-btn-ghost sb-btn-sm"
           disabled={pending}
           onClick={() => setAsking(false)}
         >

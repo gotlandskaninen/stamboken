@@ -798,10 +798,14 @@ En post i läget `tagen` flyttar bara handläggaren.
 ```
 
 Bara en post i läget `ny` eller `tagen` flyttas, och bara så länge inget är sparat genom den (samma
-regel som för besättningen ovan). En förfrågan eller fråga från en annan del av Stamboken (`ref_type`
+regel som för besättningen ovan) och ingen försäljningsbegäran från den väntar på svar. En förfrågan eller fråga från en annan del av Stamboken (`ref_type`
 eller `ref_data` satt) flyttas aldrig: den hör till där den skickades. Efter flytten:
 
-- posten får avsändarens enda besättning i den nya genbanken, och behåller annars sin;
+- posten får den enda besättningen i den nya genbanken som innehavaren av postens besättning har
+  (avsändaren, när posten saknar besättning), och annars ingen. En besättning i en annan genbank än
+  postens skulle visa sina kullar i förslagen och bli köpare vid Köpt kanin. Efter en flytt erbjuder
+  `herd_choices` och `…/besattning` bara besättningar i postens genbank, så ett val flyttar aldrig
+  tillbaka posten;
 - en handläggare som inte arbetar i den nya genbanken har inte längre posten, och den blir `ny`;
 - förslagen på postens tolkade och avskrivna dokument byggs om mot den nya genbanken;
 - olästa notiser `ny_post` tas bort för den som inte arbetar i den nya genbanken, och de som arbetar
@@ -823,9 +827,9 @@ det.`) eller redan ligger i genbanken.
 ### Av sig själv
 
 En uppladdad eller mejlad post i läget `ny`, utan handläggare och utan något sparat, flyttas när
-varje intyg i den är läst, av avsändaren (avskriften vid uppladdningen) eller av tolkningen, och
-varje bokstav före ett besättningsnummer (`genbanksnr`, en bokstav följd av siffror) pekar ut samma
-andra genbank. Det prövas när avskriften sparas vid uppladdningen, före kvittot, och när tolkningen
+varje intyg i den är läst, av avsändaren (avskriften vid uppladdningen) eller av tolkningen (ett
+intyg som tolkningen inte kunde läsa räknas inte som läst), och samma bokstav står före varje
+besättningsnummer (`genbanksnr`, en bokstav följd av siffror) och pekar ut en annan genbank. Det prövas när avskriften sparas vid uppladdningen, före kvittot, och när tolkningen
 av ett dokument är klar. Blandade bokstäver, ett intyg som inte är läst än eller ett namn i stället
 för ett nummer flyttar inget, och en post som har flyttats en gång flyttas aldrig av sig själv igen.
 

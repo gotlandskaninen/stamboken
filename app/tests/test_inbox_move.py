@@ -44,7 +44,7 @@ class TestMoveByHand(MoveTest):
         self.assertEqual(resp.status_code, 200, resp.get_json())
         item = self.reload(item)
         self.assertEqual((item.genebank_id, item.state, item.assigned_to_id), (self.mellerud.id, "ny", None))
-        self.assertEqual(item.herd_id, self.herds[0].id)  # the sender has no herd in Mellerud: it keeps hers
+        self.assertIsNone(item.herd_id)  # its holder has no herd in Mellerud: Gotland's litters are no help there
         self.assertEqual(self.moved(item), [{"from": "gotland", "to": "mellerud", "user": self.manager.id}])
 
     def test_one_who_works_both_keeps_it(self):
@@ -96,22 +96,57 @@ class TestMoveByHand(MoveTest):
                 change(item).where(db.InboxItem.id == item.id).execute()
                 resp = self.move(item, self.mellerud)
                 self.assertEqual((resp.status_code, resp.get_json()["detail"]), (409, text))
-        item = self.item()
+        item = self.item()  # a sale request from it waits for the seller's answer, its handler working on
         rabbit = db.Individual.select().first()
+        db.SaleRequest.create(
+            individual=rabbit,
+            from_herd=self.herds[1],
+            to_herd=self.herds[0],
+            sale_date="2026-12-01",
+            inbox_item_id=item.id,
+        )
+        inbox.take(self.reload(item), self.admin, over=False)
+        resp = self.move(item, self.mellerud)
+        self.assertEqual((resp.status_code, resp.get_json()["detail"]), (409, WAITING))
+        item = self.item()
         db.InboxDocument.update(individual=rabbit).where(db.InboxDocument.item == item.id).execute()
         resp = self.move(item, self.mellerud)
         self.assertEqual((resp.status_code, resp.get_json()["detail"]), (409, SAVED))
         self.assertEqual(self.reload(item).genebank_id, self.gotland.id)
 
-    def test_the_senders_one_herd_there_becomes_the_items(self):
+    def test_the_holders_one_herd_there_becomes_the_items(self):
         membership = db.Membership.create(member_number=950)
-        member = db.Member.create(first_name="Två", last_name="Besättningar", membership=membership)
         db.Herd.update(membership=membership).where(db.Herd.id.in_([self.herds[0].id, self.herds[2].id])).execute()
-        item = self.item()
-        db.InboxItem.update(member=member).where(db.InboxItem.id == item.id).execute()
+        item = self.item()  # for G1, whose holder also holds M3
         self.login("admin")
         self.assertEqual(self.move(item, self.mellerud).status_code, 200)
         self.assertEqual(self.reload(item).herd_id, self.herds[2].id)
+
+    def test_never_the_uploaders_own_herd_for_anothers(self):
+        own = db.Membership.create(member_number=951)
+        member = db.Member.create(first_name="Skötare", last_name="Egen", membership=own)
+        db.Herd.update(membership=own).where(db.Herd.id == self.herds[2].id).execute()
+        item = self.item()  # for G1, sent by a keeper whose own herd is M3
+        db.InboxItem.update(member=member).where(db.InboxItem.id == item.id).execute()
+        self.login("admin")
+        self.assertEqual(self.move(item, self.mellerud).status_code, 200)
+        self.assertIsNone(self.reload(item).herd_id)
+
+    def test_after_a_move_only_a_herd_there_may_be_chosen(self):
+        membership = db.Membership.create(member_number=952)
+        member = db.Member.create(first_name="Tre", last_name="Besättningar", membership=membership)
+        db.Herd.update(membership=membership).where(db.Herd.id.in_([h.id for h in self.herds])).execute()
+        db.Herd.create(genebank=self.mellerud, herd="M4", herd_name="Mellerudherd4", membership=membership)
+        item = self.item()
+        db.InboxItem.update(member=member, herd=None).where(db.InboxItem.id == item.id).execute()
+        inbox.take(self.reload(item), self.admin, over=False)
+        self.login("admin")
+        self.assertEqual(self.move(item, self.mellerud).status_code, 200)
+        detail = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()
+        self.assertEqual([c["herd"] for c in detail["herd_choices"]], ["M3", "M4"])  # two there: none is given
+        back = self.post(f"/{item.id}/besattning", herd="G1")
+        self.assertEqual(back.status_code, 400, back.get_json())
+        self.assertEqual(self.reload(item).genebank_id, self.mellerud.id)
 
     def test_the_readings_are_compared_with_the_new_genebank(self):
         item = self.item()
@@ -168,6 +203,13 @@ class TestFollowTheRabbit(InterpretationTest, MoveTest):
         self.answer = {**READ_M, "genbanksnr": "G1"}
         interpreter.interpret_next()
         self.assertEqual(self.reload(item).genebank_id, self.gotland.id)  # one M and one G: it stays
+
+    def test_a_certificate_that_could_not_be_read_keeps_it_where_it_is(self):
+        self.answer = READ_M
+        item, (first, _) = self.uploaded(files=2)
+        db.InboxDocument.update(interpretation_status="misslyckad").where(db.InboxDocument.id == first.id).execute()
+        interpreter.interpret_next()  # the second reads M; the first was never read
+        self.assertEqual(self.reload(item).genebank_id, self.gotland.id)
 
     def test_only_a_herd_number_names_the_genebank(self):
         self.answer = {**READ_M, "genbanksnr": "Mira"}

@@ -2069,7 +2069,8 @@ besättning. Pekar alla intyg i ett nytt ärende ut den andra genbanken flyttas 
 självt, och historiken säger varför. Annars flyttar du det med knappen **Flytta till
 mellerudskanin** (eller gotlandskanin) vid **Genbank** i ärendets uppgifter. Det går så länge
 ingen annan har ärendet, inget är sparat genom det och det inte väntar på svar. Arbetar du inte
-i den nya genbanken läggs ärendet i kön där, och de som arbetar där får en notis.
+i den nya genbanken läggs ärendet i kön där, och de som arbetar där får en notis. Har avsändaren
+ingen besättning i den nya genbanken blir ärendet utan besättning.
 
 1. Öppna **Inkorg** i menyn och klicka på ett ärende i listan. Ärendet visas bredvid
    listan. Klicka **Börja registrera**: då tar du ärendet och kommer till registreringen.

@@ -2477,6 +2477,14 @@ def _sender_herds(item):
     return list(Herd.select(Herd.id, Herd.herd, Herd.genebank).where(Herd.membership == membership).order_by(Herd.herd))
 
 
+def _choosable_herds(item):
+    """The sender's herds, and once the item was moved (#506) only those of its genebank: a herd never moves it back."""
+    herds = _sender_herds(item)
+    if item.events.where(InboxEvent.kind == "flyttad").exists():
+        return [h for h in herds if h.genebank_id == item.genebank_id]
+    return herds
+
+
 def saved_items():
     """
     The items that put something on a rabbit: a copy, a registration, a sale, or any write traced to one of their
@@ -2528,7 +2536,7 @@ def herd_choices(item):
     """
     if _herd_refusal(item) is not None:
         return []
-    herds = _sender_herds(item)
+    herds = _choosable_herds(item)
     read = (str((d.interpretation or {}).get("genbanksnr") or "") for d in item.documents)
     letters = {m[1].upper() for m in map(_LETTERED.match, read) if m}  # "Nr 9001" has no letter to speak of
     letters |= {m[0][0].upper() for m in _MENTION.finditer(item.message or "") if parse_number(m[0])}
@@ -2550,7 +2558,7 @@ def choose_herd(item, user, number):
         raise InboxError(409, "Posten väntar. Arbeta vidare med den för att välja besättning.")
     if refusal := _herd_refusal(item):
         raise InboxError(409, refusal)
-    herd = next((h for h in _sender_herds(item) if h.herd == number), None)
+    herd = next((h for h in _choosable_herds(item) if h.herd == number), None)
     if herd is None:
         raise InboxError(400, "Välj en av avsändarens besättningar.")
     if not can_handle(user, herd.genebank_id):
@@ -2589,7 +2597,7 @@ def _move_refusal(item):
         return "Posten är stängd."
     if item.ref_type is not None or item.ref_data:
         return MOVE_OTHER
-    if item.state not in ("ny", "tagen"):
+    if item.state not in ("ny", "tagen") or sales_waiting(item):
         return MOVE_WAITING
     if _saved_through(item):
         return MOVE_SAVED
@@ -2633,19 +2641,13 @@ def move_item(item, user, genebank_id):
 
 def _move(item, genebank_id, user, **detail):
     """
-    The item in `genebank_id`: with its sender's one herd there, else the herd it has; without its handler unless she
-    works there; its readings compared with that genebank's rabbits; its notices and unsent mail with those who work
-    it now.
+    The item in `genebank_id`: with its holder's one herd there, else none (a herd of another genebank would show its
+    litters there, and buy into it); without its handler unless she works there; its readings compared with that
+    genebank's rabbits; its notices and unsent mail with those who work it now.
     """
     before = item.genebank_id
-    herds = (
-        [h for h in _sender_herds(item) if h.genebank_id == genebank_id]
-        if item.sender_authenticated is not False
-        else []
-    )
-    item.genebank = genebank_id
-    if len(herds) == 1:
-        item.herd = herds[0].id
+    herds = [h for h in _holder_herds(item) if h.genebank_id == genebank_id]
+    item.genebank, item.herd = genebank_id, herds[0].id if len(herds) == 1 else None
     if item.assigned_to_id is not None and not can_handle(item.assigned_to, genebank_id):
         item.assigned_to, item.assigned_at = None, None
         _set_state(item, "ny")
@@ -2661,9 +2663,21 @@ def _move(item, genebank_id, user, **detail):
     for worker in workers.values():
         if worker.id not in told | {user and user.id, item.sender_user_id}:
             notify(worker, "ny_post", item)
-    MailMessage.update(genebank=genebank_id).where(
+    MailMessage.update(genebank=genebank_id, herd=item.herd_id).where(
         MailMessage.ref_type == "inbox_item", MailMessage.ref_id == item.id, MailMessage.status == "queued"
     ).execute()
+
+
+def _holder_herds(item):
+    """The herds of whoever holds the item's herd (not of an uploading keeper), or of its sender when it has none."""
+    if item.sender_authenticated is False:
+        return []
+    if item.herd_id is None:
+        return _sender_herds(item)
+    membership = Herd.select(Herd.membership).where(Herd.id == item.herd_id).scalar()
+    if membership is None:
+        return []
+    return list(Herd.select(Herd.id, Herd.herd, Herd.genebank).where(Herd.membership == membership))
 
 
 def follow_rabbit(item):
@@ -2679,19 +2693,18 @@ def follow_rabbit(item):
         return
     letters = set()
     for document in item.documents:
-        readings = [document.transcription or {}]
-        if document.interpretation_status == "klar":
-            readings.append(document.interpretation or {})
-        elif document.interpretation_status == "vantar" and not document.transcription:
+        read = document.interpretation_status == "klar"
+        if not (read or document.transcription):  # waiting, failed, too small or off: not read
             return
-        for reading in readings:
-            if match := _LETTERED.match(str(reading.get("genbanksnr") or "")):
+        for reading in (document.transcription, document.interpretation if read else None):
+            if match := _LETTERED.match(str((reading or {}).get("genbanksnr") or "")):
                 letters.add(match[1].upper())
-    genebanks = {_genebank_of_letter({"genbanksnr": letter}) for letter in letters}
-    if len(genebanks) != 1 or None in genebanks or item.genebank_id in genebanks:
+    if len(letters) != 1:
         return
     (letter,) = letters
-    _move(item, genebanks.pop(), None, letter=letter)
+    genebank_id = _genebank_of_letter({"genbanksnr": letter})
+    if genebank_id is not None and genebank_id != item.genebank_id:
+        _move(item, genebank_id, None, letter=letter)
 
 
 def saved(item, document, user, individual, action, paper_number=None, attested=False):
