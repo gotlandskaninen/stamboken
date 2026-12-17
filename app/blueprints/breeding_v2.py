@@ -38,6 +38,7 @@ from utils.number_assets import AssetMoveError
 from utils.registration import may_register
 
 from .common import check_genebank_access, json_login_required, problem
+from .individual_v2_create import litter_parent
 
 breeding_v2_bp = Blueprint("breeding_v2", __name__, url_prefix="/api")
 
@@ -106,10 +107,10 @@ def _may_renumber(herd, order):
 @json_login_required
 def renumber_explanation_route():
     """
-    GET ?herd=&birth_date=, and breeding_id= (a litter without a number, or an open mating) or mother=&father= (ids,
-    either may be left out as unknown) and litter_size=: whether registering a rabbit in that litter waits for a
-    renumber, and if so why and what Numrera om would change (#484). For whoever may register in the herd, and for
-    the genebank's helpers, who register through an inbox item.
+    GET ?herd=&birth_date=, and breeding_id= (a litter without a number, or an open mating) or mother=&father= (id or
+    individual number, either left out when unknown) and litter_size=: whether registering a rabbit in that litter
+    waits for a renumber, and if so why and what Numrera om would change (#484). For whoever may register in the herd,
+    and for the genebank's helpers, who register through an inbox item.
     """
     args = request.args
     herd = Herd.get_or_none(Herd.herd == args.get("herd"))
@@ -126,7 +127,12 @@ def renumber_explanation_route():
         if found is None:
             return problem(404, "Not Found", "Kullen finns inte.")
         litter, mating = (found, None) if found.birth_date is not None else (None, found)
-    mother, father = args.get("mother", type=int), args.get("father", type=int)
+    try:  # by id, or by number as the registration form names them
+        mother, father = (
+            getattr(litter_parent(args.get(k), herd.genebank_id), "id", None) for k in ("mother", "father")
+        )
+    except LookupError:
+        return problem(404, "Not Found", "Kaninen finns inte.")
     if mating is None and litter is None and mother is not None and father is not None:
         mating = open_mating(herd, mother, father, birth_date)
     if litter is not None:

@@ -317,12 +317,28 @@ def _roster_suggestion(breeding, released):
     return {"rows": options, **({"has_roster": bool(rows)} if released.id is not None else {})}
 
 
+def litter_parent(value, genebank_id):
+    """
+    A litter's parent named by id (an int, or digits in a query) or by individual number, as the registration names it,
+    in the genebank (#484); None when left out as unknown. LookupError when there is no such rabbit there.
+    """
+    if value is None or value == "":
+        return None
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value)
+    by = Individual.id == value if type(value) is int else Individual.number == str(value).strip().upper()
+    parent = Individual.get_or_none(by & not_voided())
+    if parent is None or parent.origin_herd.genebank_id != genebank_id:
+        raise LookupError(value)
+    return parent
+
+
 @individual_v2_create_bp.route("/v2/individual/hjalp", methods=["POST"])
 @json_login_required
 def registration_help_route():
     """
-    POST {herd, birth_date, mother?, father?, text?}: "Få hjälp" at registration (#484), the litter's parents by id
-    (left out when unknown): a text item to the genebank's manager, who renumbers the year.
+    POST {herd, birth_date, mother?, father?, text?}: "Få hjälp" at registration (#484), the litter's parents by id or
+    number (litter_parent; left out when unknown): a text item to the genebank's manager, who renumbers the year.
     """
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
@@ -336,13 +352,10 @@ def registration_help_route():
         return problem(404, "Not Found", "Besättningen finns inte.")
     parents = []
     for key in ("mother", "father"):
-        value = body.get(key)
-        if value is not None and type(value) is not int:
-            return problem(400, "Bad Request", f"{key} måste vara ett heltal.", field=key)
-        parent = Individual.get_or_none(Individual.id == value) if value is not None else None
-        if value is not None and (parent is None or parent.origin_herd.genebank_id != herd.genebank_id):
+        try:
+            parents.append(litter_parent(body.get(key), herd.genebank_id))
+        except LookupError:
             return problem(404, "Not Found", "Kaninen finns inte.", field=key)
-        parents.append(parent)
     try:
         sent = registration_help(User.get_by_id(current_user.id), herd, *parents, birth_date, text=body.get("text", ""))
     except ArsrapportError as exc:

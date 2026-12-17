@@ -82,6 +82,7 @@ class TestExplanation(ExplanationTest):
             },
         )
         self.assertEqual((answer["manager"], answer["may_renumber"], answer["taken"]), (True, True, []))
+        self.assertEqual(self._explain(mother="G1-1911", father="G2-1711", litter_size=4), answer)  # as the form names
         # The real + Ny kull: the mating, then its birth, which takes max + 1 when no number fits
         mating = da.register_breeding(
             {"breeding_herd": "G1", "mother": "G1-1911", "father": "G2-1711", "date": "2025-03-12"}, self.manager.uuid
@@ -196,5 +197,6 @@ class TestHelp(ExplanationTest):
             self.assertEqual(self._ask().status_code, 200)
         self.assertEqual(self._ask().status_code, 409)
         self.assertEqual(self._ask(birth_date="2025-04-13").status_code, 200)  # another litter
+        self.assertEqual(self._ask(mother="G1-1911", father="G2-1711").status_code, 409)  # the same, by number
         self.assertEqual(self._ask(self._client("spec")).status_code, 403)  # a viewer may not register
         self.assertEqual(self._ask(mother=self.parents[2].id).status_code, 404)  # a Mellerud doe
