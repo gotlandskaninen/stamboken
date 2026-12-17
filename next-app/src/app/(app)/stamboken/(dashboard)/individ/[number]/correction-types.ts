@@ -88,6 +88,8 @@ export interface CorrectionAnswer {
   litters?: (CorrectionLitter & { kits: number })[];
   /** litter: the counts the dialog asks for before the places */
   missing?: ("litter_size" | "litter_size6w")[];
+  /** litter: why some places cannot be chosen (a full litter, a row that would renumber the one it leaves) */
+  notes?: string[];
 }
 
 export interface CorrectionProblem {

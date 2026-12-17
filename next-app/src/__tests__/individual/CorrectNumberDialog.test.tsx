@@ -477,6 +477,42 @@ describe("Fel kull and Hela kullen (#484 step 5)", () => {
     expect(screen.getByText(/har inga kaniner kvar/)).toBeTruthy();
   });
 
+  it("says why a place cannot be chosen, and goes back to the places when the chosen one was taken", async () => {
+    user.value = { is_manager: [1] };
+    const note = "Kaninen kan inte ta en öppen rad i kullen.";
+    const [free, row, dead] = moved.places!;
+    const fresh = {
+      ...moved,
+      places: [free, { ...row, choosable: false }, dead],
+      notes: [note],
+    };
+    correct
+      .mockResolvedValueOnce(ok(answer))
+      .mockResolvedValueOnce(ok({ ...moved, notes: [] }))
+      .mockResolvedValueOnce(
+        ok({ ...moved, plan: { ...movePlan, place: row } as never }),
+      )
+      .mockResolvedValueOnce(problem("changed", { answer: fresh }));
+    openMenu();
+    const born = await toForm("Kaninen ligger i fel kull");
+    fireEvent.change(born, { target: { value: "2025-06-20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hitta kullen" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /^2/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+    fireEvent.change(await screen.findByLabelText(/Anledning/), {
+      target: { value: "Fel kull på pappret" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Flytta till kull 2" }));
+    expect(await screen.findByText(note)).toBeTruthy();
+    expect(screen.getByText(/detail changed/)).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: /^2/ }).disabled,
+    ).toBe(true);
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: /^1/ }).checked,
+    ).toBe(true);
+  });
+
   it("shows the renumber the litter needs from the answer, and saves nothing", async () => {
     user.value = { is_admin: true };
     correct.mockResolvedValueOnce(ok(answer)).mockResolvedValueOnce(

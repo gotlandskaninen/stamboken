@@ -189,6 +189,13 @@ export function useFamilyCorrection({
       setAnswer(p.answer);
       setPlan(p.answer.plan as FamilyPlan);
       setChanged(p.detail);
+    } else if (p.title === "changed" && p.answer?.places) {
+      // the place chosen cannot be had any more: the places as they are now
+      setAnswer(p.answer);
+      setPos(p.answer.suggested ?? null);
+      setPlan(null);
+      setChanged(p.detail);
+      setPhase("tiles");
     } else if (p.field === "reason") setReasonError(p.detail);
     else setProblem(p);
   };
@@ -438,6 +445,11 @@ export function useFamilyCorrection({
         </Alert>
         {changedNote}
         {err}
+        {(answer?.notes ?? []).map((n) => (
+          <Alert key={n} severity="info">
+            {n}
+          </Alert>
+        ))}
         <Box component="fieldset" sx={{ border: 0, p: 0, m: 0 }}>
           <Typography component="legend" variant="subtitle2" sx={{ mb: 1 }}>
             {t(`${C}tilesLegend`)}

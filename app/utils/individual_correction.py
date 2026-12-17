@@ -51,7 +51,6 @@ from utils.individual_commands import (
     state_for,
 )
 from utils.individual_number_v2 import (
-    DEAD_FATES,
     LITTER_SIZE6W_ABOVE_BORN,
     NO_RELEASE,
     IndividualNumberConflict,
@@ -522,6 +521,10 @@ TWIN = (
     "Kull {number} har redan de föräldrarna och det datumet. Är det samma kull? Flytta då kaninerna dit en i taget, "
     "med Kaninen ligger i fel kull."
 )
+ROW_NUMBERS_KEPT = (
+    "Kaninen kan inte ta en öppen rad i kullen, eftersom raden den lämnar eller de öppna raderna i dess kull då skulle "
+    "få andra nummer. Välj en ledig plats, så följer raden med kaninen."
+)
 LEFT_EMPTY = (
     "Kullen som kaninen lämnar, född {date}, har inga kaniner kvar. Skapades den av misstag kan du ta bort den under "
     "Kullar och parningar."
@@ -831,9 +834,22 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
         found, order = places(target, rabbit, released)
         state = _get_litter_state(herd.herd, target, released)
         rows = {p: Bunny.get_by_id(b) for b, p in row_positions(target, state, released).items() if p is not None}
+        # as MoveToLitter checks it: a new kit for a free place, an open row taken, and the row it leaves (§4)
+        room = MoveToLitter(target.id).refusal(rabbit, target)
+        leaves_open = _row_left_open(rabbit, old)
         for place in found:
-            open_row = place["kind"] == "row" and rows[place["position"]].fate not in DEAD_FATES
-            place["choosable"] = place["kind"] in ("free", "former") or open_row
+            row = rows.get(place["position"]) if place["kind"] == "row" else None
+            if place["kind"] in ("free", "former"):
+                place["choosable"] = room is None
+            else:
+                place["choosable"] = (
+                    row is not None and leaves_open and MoveToLitter(target.id, row.id).refusal(rabbit, target) is None
+                )
+        if room is not None and not any(p["choosable"] for p in found):
+            _refuse(409, "refused", room)
+        answer["notes"] = [room] if room else []
+        if not leaves_open and rows:
+            answer["notes"].append(ROW_NUMBERS_KEPT)
         free = [p["position"] for p in found if p["choosable"]]
         wanted = default_position(target, state, released)
         answer["places"] = found
@@ -842,6 +858,8 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
             raise _Preview(answer)
         place = next((p for p in found if p["position"] == position), None)
         if place is None or not place["choosable"]:
+            if confirm and place is not None:  # the plan saved was made for it: it changed since
+                _refuse(409, "changed", CHANGED, answer=answer)
             _refuse(422, "place_not_choosable", _not_choosable(place, "follow"), field="position")
         row = rows.get(position) if place["kind"] == "row" else None
         todo = _todo([rabbit], rabbit.origin_herd)
@@ -891,6 +909,25 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
     if not confirm:
         raise _Preview(answer)
     return answer
+
+
+def _row_left_open(rabbit, old):
+    """
+    Whether the rabbit may take an open row: its own row is then left open in `old` (MoveToLitter._take_row), and
+    must show the rabbit's number there while every open row keeps its own (#556). Read before the rename, with the
+    rabbit released as the move leaves it. A row in a third litter is never opened.
+    """
+    own = Bunny.get_or_none(Bunny.individual == rabbit.id)
+    if own is None:
+        return True
+    if old is None or own.breeding_id != old.id:
+        return False
+    if old.litter_number is None or old.birth_date is None:  # its rows show no numbers
+        return True
+    after = row_positions(old, None, ReleasedRabbit(id=rabbit.id))
+    place = _litter_position(rabbit.number, old.breeding_herd_id.herd, old)
+    kept = all(after.get(row) == position for row, position in row_positions(old).items())
+    return kept and place is not None and after.get(own.id) == place
 
 
 def not_numbered_alone(litter):

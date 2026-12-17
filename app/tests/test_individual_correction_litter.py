@@ -505,6 +505,45 @@ class TestWrongLitter(FamilyTest):
         self.assertEqual(self._number(self.rabbit), "G1-2522")
         self.assertEqual(sorted(row_numbers(db.Breeding.get_by_id(self.first.id)).values()), ["G1-2511", *before])
 
+    def test_a_row_that_would_renumber_the_litter_it_leaves_is_not_choosable(self):
+        """
+        Granskning F1: registrerad från rad 1 som G1-2511 och flyttad till plats 7 med Fel plats. Tar den en öppen
+        rad i nya kullen öppnas rad 1, och raderna 1–5 får 2512–2516. Raden går därför inte att välja.
+        """
+        db.Bunny.create(breeding=self.first, slot_order=1, individual=self.rabbit, fate="registered")
+        for slot in (2, 3, 4, 5):
+            db.Bunny.create(breeding=self.first, slot_order=slot)
+        self._saved(self.rabbit, kind="place", position=7)
+        before = row_numbers(db.Breeding.get_by_id(self.first.id))
+        self.assertEqual(sorted(before.values()), ["G1-2512", "G1-2513", "G1-2514", "G1-2515"])
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        db.Bunny.create(breeding=target, slot_order=1)
+        body = self._family(self.doe, self.buck, "2025-06-20")
+        answer = self._preview(self.rabbit, **body)
+        kinds = {p["position"]: (p["kind"], p["choosable"]) for p in answer["places"]}
+        self.assertEqual((kinds[1], kinds[2]), (("row", False), ("free", True)))
+        stale = self._post(self.rabbit, confirm=True, expected="stale", reason=REASON, position=1, **body)
+        self.assertEqual((stale.status_code, stale.get_json()["title"]), (409, "changed"))
+        self.assertEqual(row_numbers(db.Breeding.get_by_id(self.first.id)), before)
+        self._saved(self.rabbit, **body, position=2)
+        self.assertEqual(self._number(self.rabbit), "G1-2522")
+        self.assertEqual(row_numbers(db.Breeding.get_by_id(self.first.id)), before)
+
+    def test_the_places_are_choosable_as_the_move_checks_them(self):
+        """Granskning F13: i en full kull går bara de öppna raderna att välja; utan någon plats är svaret nej direkt."""
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck, litter_size=2)
+        for slot in (1, 2):
+            db.Bunny.create(breeding=target, slot_order=slot)
+        body = self._family(self.doe, self.buck, "2025-06-20")
+        answer = self._preview(self.rabbit, **body)
+        self.assertEqual(sorted(p["position"] for p in answer["places"] if p["choosable"]), [1, 2])
+        self.assertEqual(answer["notes"], [MOVE_FULL.format(born=2, kits=2)])
+        db.Bunny.delete().where(db.Bunny.breeding == target.id).execute()
+        self._kit(target, "G1-2521")
+        db.Breeding.update(litter_size6w=1).where(db.Breeding.id == target.id).execute()
+        refused = self._refused(body, 409, "refused")
+        self.assertEqual(refused["detail"], MOVE_ALIVE_6W.format(alive=1))
+
     def test_the_litter_is_read_again_under_the_locks(self):
         """Granskning F8: antal vid 6 veckor som sparas medan dialogen är öppen skrivs inte över med det gamla."""
         target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)

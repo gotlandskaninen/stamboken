@@ -1053,33 +1053,37 @@ class MoveToLitter(PolicyCommand):
             self._room(ctx, litter)
 
     def _room(self, ctx, litter):
-        rabbit = ctx.stored
+        if (text := self.refusal(ctx.stored, litter)) is not None:
+            raise IndividualRefused(text)
+
+    def refusal(self, rabbit, litter):
+        """Why `rabbit` may not move into `litter`, or None (#484 §4): the correction's places are asked the same."""
         if litter.birth_date is None:
-            raise IndividualRefused(MOVE_NOT_BORN)
+            return MOVE_NOT_BORN
         if rabbit.death_date is not None and litter.birth_date > rabbit.death_date:
-            born, died = sv_date(litter.birth_date), sv_date(rabbit.death_date)
-            raise IndividualRefused(MOVE_AFTER_DEATH.format(born=born, death=died))
+            return MOVE_AFTER_DEATH.format(born=sv_date(litter.birth_date), death=sv_date(rabbit.death_date))
         others = Individual.select().where((Individual.breeding == litter.id) & not_voided())
         if litter.litter_number is None and others.exists():
-            raise IndividualRefused(MOVE_UNNUMBERED)
+            return MOVE_UNNUMBERED
         if self.row_id is not None:
             row = Bunny.get_or_none(Bunny.id == self.row_id)
             if row is None or row.breeding_id != litter.id or row.individual_id is not None or row.fate in DEAD_FATES:
-                raise IndividualRefused(LITTER_CHANGED)
+                return LITTER_CHANGED
             # _take_row opens its own row only in the litter it leaves: one in a third litter is not locked, and a
             # rabbit has one row (unique)
             if Bunny.select().where((Bunny.individual == rabbit.id) & (Bunny.breeding != rabbit.breeding_id)).exists():
-                raise IndividualRefused(MOVE_ROW_ELSEWHERE)
+                return MOVE_ROW_ELSEWHERE
         kits = kits_in_litter(litter.id) + (self.row_id is None)  # a taken row was a kit already
         born = min(litter.litter_size or HARD_CEILING, HARD_CEILING)
         if kits > born:
-            raise IndividualRefused(MOVE_FULL.format(born=born, kits=kits - 1))
+            return MOVE_FULL.format(born=born, kits=kits - 1)
         # its places, voided ones too; the number the correction gave the rabbit first is no other's place
         if registration_closed(litter.breeding_herd_id.herd, litter, ReleasedRabbit(id=rabbit.id)) is not None:
-            raise IndividualRefused(MOVE_NO_PLACE)
+            return MOVE_NO_PLACE
         alive = rabbit.death_date is None or rabbit.death_date >= litter.birth_date + timedelta(weeks=6)
         if alive and litter.litter_size6w is not None and kits_alive_at_6_weeks(litter) >= litter.litter_size6w:
-            raise IndividualRefused(MOVE_ALIVE_6W.format(alive=litter.litter_size6w))
+            return MOVE_ALIVE_6W.format(alive=litter.litter_size6w)
+        return None
 
     def check_cycle(self, ctx):
         litter = Breeding.get_by_id(self.breeding_id)
