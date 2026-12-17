@@ -819,6 +819,16 @@ class TestWholeLitter(FamilyTest):
         self._saved(self.rabbit, **self._whole(father=self.individuals[0].id))
         self.assertEqual(db.Breeding.get_by_id(self.first.id).father_id, self.individuals[0].id)
 
+    def test_a_new_date_in_a_year_already_out_of_order_is_refused_only_when_it_adds_to_it(self):
+        """Granskning R3: kull 2 är född före kull 1; ett nytt datum för kull 3 vägras bara om ordningen rubbas mer."""
+        self._litter(date(2025, 4, 1), 2, mother=self.doe, father=self.buck)  # born before kull 1
+        third = self._litter(date(2025, 8, 1), 3, mother=self.parents[0], father=self.buck)
+        kit = self._kit(third, "G1-2531")
+        refused = self._refused(self._whole(birth_date="2025-03-01"), 409, "renumber_needed", rabbit=kit)
+        self.assertEqual(refused["explanation"]["link"]["breeding"], third.id)
+        self._saved(kit, **self._whole(birth_date="2025-08-15"))
+        self.assertEqual(db.Breeding.get_by_id(third.id).birth_date, date(2025, 8, 15))
+
     def test_an_unnumbered_litter_with_rabbits_keeps_its_year_until_it_has_a_number(self):
         """Granskning F6: årssiffrorna skulle flytta kaninerna in i en annan kulls serie; först ett nummer."""
         db.Breeding.update(litter_number=None).where(db.Breeding.id == self.first.id).execute()

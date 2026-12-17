@@ -974,14 +974,20 @@ def _shown_wrong(kits, after, parents):
     return "parents" if parents else "date"
 
 
-def _order_kept(user, litter, born):
+def _out_of_order(herd, year):
+    """The numbered litters of `herd`'s `year` that are out of birth order (a gap is allowed)."""
+    return {c["breeding_id"] for c in check_litter_order(herd, year, allow_gaps=True)["conflicts"]}
+
+
+def _order_kept(user, litter, born, before):
     """
-    Hela kullen's new date, saved in the transaction: the year it is born in keeps its litters in birth order (one
-    taken out of a year leaves a gap, which the order allows), or 409 with what Numrera om would change (punkt 5).
-    The way there changes the date under Kullar och parningar first, since the correction saves nothing.
+    Hela kullen's new date, saved in the transaction: the year it is born in gets no litter out of birth order that
+    `before` (_out_of_order read before the save) did not have (one taken out of a year leaves a gap, which the order
+    allows), or 409 with what Numrera om would change (punkt 5). The way there changes the date under Kullar och
+    parningar first, since the correction saves nothing.
     """
     herd = litter.breeding_herd_id
-    if check_litter_order(herd, born.year, allow_gaps=True)["consistent"]:
+    if _out_of_order(herd, born.year) <= before:
         return
     explanation = renumber_explanation(user, herd, born, litter=Breeding.get_by_id(litter.id))
     explanation["link"] = {
@@ -1032,6 +1038,7 @@ def _whole(user, rabbit, family, body, confirm):
             form["reason"] = note
         changed = {role: value for role, value in (("mother", mother), ("father", father))}
         changed = {role: value for role, value in changed.items() if value != getattr(litter, f"{role}_id")}
+        before = _out_of_order(litter.breeding_herd_id, born.year)  # a year out of order already: only what it adds
         result = update_breeding(form, user.uuid, check_birth_herd=True, parents=changed)
         if result.get("status") == "error":
             extra = {"code": result["code"]} if "code" in result else {}
@@ -1051,7 +1058,7 @@ def _whole(user, rabbit, family, body, confirm):
             text = NEAR_OTHER.format(date=near.birth_date.isoformat(), father=named)
             _refuse(409, "near_other_litter", text, litter=_about(near))
         if born != litter.birth_date:
-            _order_kept(user, litter, born)
+            _order_kept(user, litter, born, before)
         after = {kit.id: Individual.get_by_id(kit.id).number for kit in kits}
         plan = {
             "kits": [{**_person(kit), "new_number": after[kit.id]} for kit in kits],
