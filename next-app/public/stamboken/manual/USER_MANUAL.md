@@ -1848,7 +1848,7 @@ värde bredvid). Poster från gamla Stamboken är märkta "Gamla Stamboken". En 
 registrerats med **Registrera utan foto** har posten "Registrerad utan foto" med anledningen,
 som gallras efter 13 månader.
 
-Ändras kullens mor, far eller födelsedatum visas det också i kaninens historik, märkt
+Ändras kullens mor, far, födelsedatum eller besättning visas det också i kaninens historik, märkt
 **Kullen**, så länge kaninen fanns i kullen. En post har **Anledning:** under sig när
 den som ändrade angav en. Anledningen gallras efter 13 månader. En post märkt **Kullen**
 har inga knappar för Ångra och Återställ.
