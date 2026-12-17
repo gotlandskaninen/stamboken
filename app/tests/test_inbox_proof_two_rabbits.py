@@ -95,6 +95,11 @@ class TestTwoRabbitsOnOneProof(TwoRabbits):
         self.assertEqual(len(self.moves(self.first)), 1)
         self.assertEqual(len(self.moves(self.second)), 1)
 
+    def test_a_done_proof_tells_its_first_sale_so_that_one_more_rabbit_can_follow(self):
+        self.assertIsNone(inbox.documents_json([self.doc()])[0]["first_sale"])
+        resp = self.sell()
+        self.assertEqual(resp.get_json()["document"]["first_sale"], {"herd": "G2", "date": TODAY})
+
     def test_a_proof_with_one_rabbit_is_done_as_before(self):  # 4
         resp = self.sell()
         self.assertEqual(resp.status_code, 200, resp.get_json())

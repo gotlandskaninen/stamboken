@@ -139,6 +139,26 @@ class TestSwapContactForMember(MemberBuyer):  # D
         )
         self.assertIn("bytt_mot_medlem", [entry.new_data and entry.new_data.get("action") for entry in log])
 
+    def test_the_case_of_507_both_registered_with_contacts_link_and_keep_their_buyer(self):
+        first, second = (self.registered(r, "GX1", buyer=BUYER) for r in (self.first, self.second))
+        resp = self.sell("GX1", second_individual="G1-2112")  # the one buyer the form sends is not stored again
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        doc = self.doc()
+        self.assertEqual((doc.herd_tracking_id, doc.second_herd_tracking_id), (first.id, second.id))
+        self.assertEqual(db.BuyerContact.select().count(), 2)
+
+    def test_the_case_of_507_the_manager_swaps_both_contacts_for_the_member(self):
+        rows = [self.registered(r, "GX1", buyer=BUYER) for r in (self.first, self.second)]
+        inbox.take(db.InboxItem.get_by_id(self.item.id), self.manager, over=True)
+        self.login("man")
+        resp = self.sell_to(self.berit, second_individual="G1-2112")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        for row in rows:
+            row = db.HerdTracking.get_by_id(row.id)
+            self.assertEqual((row.buyer_member_id, row.holder_contact_id), (self.berit.id, None))
+        self.assertEqual(db.BuyerContact.select().count(), 0)
+        self.assertTrue(os.path.exists(self.stored(self.doc())))
+
     def test_a_sale_registered_without_a_buyer_gets_the_member_from_anyone_with_access(self):
         self.registered(self.first, "GX1", no_proof_reason="framgar_inte", buyer={"not_recorded": True})
         row = self.sold_row()

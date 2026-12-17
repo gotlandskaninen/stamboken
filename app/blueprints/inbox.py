@@ -55,6 +55,7 @@ from utils.herd_tracking import (
     correct_herd_tracking,
     is_manager_of,
     is_not_recorded,
+    member_buyer_id,
     no_proof_reason_of,
     set_no_proof_reason,
 )
@@ -1414,16 +1415,24 @@ def _written(body, result, before, grant, user):
     ]
 
 
-def _sell_rabbit(item, document, user, grant, individual, herd, date, when, buyer, inherited=None):
+def _sell_rabbit(item, document, user, grant, individual, herd, date, when, buyer, inherited=None, shared=False):
     """
     One rabbit's sale shown by a document, in the caller's transaction: (its row, the sale it linked to or None).
     `inherited`: the buyer the proof's first rabbit has (#507); a new sale to GX1/MX1 takes it, and a sale linked
-    without a buyer gets it. Raises what transfer answers.
+    without a buyer gets it. `shared`: the one buyer of a proof's two rabbits, which a sale that has its buyer
+    already keeps (only a member replaces a stored contact, as for one rabbit). Raises what transfer answers.
     """
     lock_individual_for_edit(individual.id)
     latest = current_holder_row(individual.id)
     proven = inbox.proven_sale(item, document, individual, herd, when)
     reason_before = proven.no_proof_reason if proven is not None else None
+    if (
+        shared
+        and proven is not None
+        and member_buyer_id(buyer) is None
+        and (proven.holder_contact_id or proven.buyer_member_id or proven.buyer_removed)
+    ):
+        buyer = None
     if inherited is not None and herd in OUTSIDE_GENEBANK_HERDS:
         if proven is None or (
             buyer is None
@@ -1564,7 +1573,9 @@ def transfer(item_id, document_id):
             for individual in sorted(rabbits, key=lambda rabbit: rabbit.id):  # one order, so two requests never wait
                 lock_individual_for_edit(individual.id)
             for place, individual in enumerate(rabbits):
-                row, proven = _sell_rabbit(item, document, user, grant, individual, herd, date, when, buyer, inherited)
+                row, proven = _sell_rabbit(
+                    item, document, user, grant, individual, herd, date, when, buyer, inherited, len(rabbits) > 1
+                )
                 last = place == len(rabbits) - 1
                 inbox.transferred(
                     item,

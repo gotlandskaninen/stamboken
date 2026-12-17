@@ -1544,6 +1544,13 @@ def documents_json(documents, report=False, user=None):
         rabbits = {r.id: r for r in Individual.select().where(Individual.id.in_(individual_ids | second_ids))}
     # The genebank the copy is decided in (confirm_mask, remove_copy): the rabbit's now, not the item's.
     genebanks = {i: held_in(r).genebank_id for i, r in rabbits.items() if i in individual_ids}
+    # The first sale of a proof, so that "En kanin till" takes its herd and date (#507).
+    first_sales = {}
+    sale_ids = {d.herd_tracking_id for d in documents if d.herd_tracking_id}
+    if sale_ids:
+        sales = HerdTracking.select(HerdTracking, Herd).join(Herd, on=(HerdTracking.herd == Herd.id))
+        for row in sales.where(HerdTracking.id.in_(sale_ids)):
+            first_sales[row.id] = {"herd": row.herd.herd, "date": str(row.herd_tracking_date)[:10]}
     same = {}  # the same image (sha256) anywhere in the queue: a duplicate warning
     shas = {d.sha256 for d in documents}
     if shas:
@@ -1585,6 +1592,7 @@ def documents_json(documents, report=False, user=None):
             "individual": rabbits[d.individual_id].number if d.individual_id in rabbits else None,
             "individual_genebank_id": genebanks.get(d.individual_id),
             "herd_tracking_id": d.herd_tracking_id,
+            "first_sale": first_sales.get(d.herd_tracking_id),
             "second_individual": rabbits[d.second_individual_id].number if d.second_individual_id in rabbits else None,
             "second_herd_tracking_id": d.second_herd_tracking_id,
             "has_original": d.original_path is not None,
