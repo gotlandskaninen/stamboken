@@ -2095,7 +2095,7 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
      Det gäller också en förälder av fel kön, en färg som inte finns i listan eller stavas
      annorlunda, och ett intygsnummer som är för långt, ersätter ett digitalt intyg eller **inte
      ser ut som ett intygsnummer** (till exempel ett datum: ett intygsnummer är siffror, ibland
-     med en eller två bokstäver efter);
+     med några bokstäver efter);
    - gul: **osäker** (inget ifyllt, men tolkningen läste något där);
    - grå: **inget att jämföra**.
 

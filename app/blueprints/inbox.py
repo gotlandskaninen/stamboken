@@ -1092,6 +1092,8 @@ def _is_count(value):
 def _assign_certificate(body, user, grant, document):
     """The paper certificate on a rabbit already in Stamboken (AssignPaperCertificate)."""
     individual = _live_individual(body.get("individual"))
+    if not inbox.can_handle(user, individual.origin_herd.genebank_id):  # a number not_worked cannot read (#600)
+        raise inbox.InboxError(404, "Kaninen finns inte i Stamboken.")
     inbox.require_same_rabbit(document, individual)
     certificate, paper_number = body.get("paper_certificate"), body.get("paper_number")
     if not isinstance(certificate, str) or not certificate.strip() or len(certificate) > 20:

@@ -424,6 +424,23 @@ class TestTheNumbersGenebank(ReconcileTest):
         self.assertIsNone(db.Individual.get(db.Individual.number == "M9005-2511").certificate)
         self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).individual)
 
+    def test_a_number_of_another_shape_says_no_more_either(self):
+        # Spaces around a number are no way past the refusal, and a number _number cannot read (a renumber in place
+        # leaves one of another form) is as missing as one no rabbit has.
+        inbox.take(self.queue_item, self.manager, over=False)
+        path = f"/{self.queue_item.id}/dokument/{self.document.id}/spara"
+        body = {"action": "pappersintyg", "paper_number": "G9001-2311", "paper_certificate": "55001"}
+        saved = self.post(path, **body, individual="M9005-2511" + " " * 100)
+        self.assertEqual((saved.status_code, saved.get_json()["detail"]), (403, NOT_WORKED.format("M9005-2511")))
+        db.Individual.update(number="M9005-251101").where(db.Individual.number == "M9005-2511").execute()
+        for number in ("M9005-251101", "M9005-259901"):
+            with self.subTest(number=number):
+                saved = self.post(path, **body, individual=number)
+                self.assertEqual(
+                    (saved.status_code, saved.get_json()["detail"]), (404, "Kaninen finns inte i Stamboken.")
+                )
+        self.assertIsNone(db.Individual.get(db.Individual.number == "M9005-251101").certificate)
+
 
 class TestExistingRabbit(ReconcileTest):
     def setUp(self):

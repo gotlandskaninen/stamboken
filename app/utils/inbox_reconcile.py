@@ -602,7 +602,7 @@ def not_worked(item, number, user):
     genebank its letter names, another than the item's: the same whether a rabbit has it, in …/avstamning and …/spara
     alike; or None.
     """
-    shown = _number(number.strip()) if isinstance(number, str) and len(number) <= MAX_TYPED else None
+    shown = _number(number.strip()) if isinstance(number, str) and len(number.strip()) <= MAX_TYPED else None
     named = _genebank_of_letter({"genbanksnr": shown}) if shown else None
     if named is None or named == item.genebank_id or can_handle(user, named):
         return None
