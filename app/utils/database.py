@@ -5983,21 +5983,24 @@ FORMER_NUMBER_SQL = [
         m text[] := regexp_match(btrim(OLD.number), '^([A-Za-z]+[0-9]+)-([0-9]{2})([0-9]+)([0-9])$');
         tok text := nullif(current_setting('herdbook.former_number_tx', true), '');
         litter int;
+        genebank int;
     BEGIN
         IF tok IS NULL THEN
             tok := gen_random_uuid()::text;
             PERFORM set_config('herdbook.former_number_tx', tok, true);
         END IF;
         IF m IS NOT NULL AND m[4] <> '0' THEN
+            -- Only in the own litter's genebank: a herd code is unique only within one, and a litter that moves
+            -- (renumbered, or following its kit) no longer shows the identity its rabbits' old numbers name.
+            SELECT h.genebank_id INTO genebank
+            FROM breeding b JOIN herd h ON h.herd_id = b.breeding_herd_id WHERE b.breeding_id = OLD.breeding_id;
             SELECT CASE WHEN bool_or(b.breeding_id = OLD.breeding_id) THEN OLD.breeding_id
                         WHEN count(*) = 1 THEN min(b.breeding_id) END
             INTO litter
             FROM breeding b JOIN herd h ON h.herd_id = b.breeding_herd_id
             WHERE upper(h.herd) = upper(m[1]) AND b.litter_number = m[3]::numeric
-              AND to_char(coalesce(b.birth_date, b.breed_date + 30), 'YY') = m[2];
-            IF EXISTS (SELECT 1 FROM breeding WHERE breeding_id = OLD.breeding_id AND litter_number < 0) THEN
-                litter := NULL;
-            END IF;
+              AND to_char(coalesce(b.birth_date, b.breed_date + 30), 'YY') = m[2]
+              AND (genebank IS NULL OR h.genebank_id = genebank);
         END IF;
         INSERT INTO individual_former_number (individual_id, number, breeding_id, position, tx, until)
         VALUES (OLD.individual_id, OLD.number, litter, CASE WHEN litter IS NOT NULL THEN m[4]::int END, tok,
