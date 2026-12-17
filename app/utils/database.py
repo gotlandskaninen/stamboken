@@ -124,8 +124,9 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # already stored marked as kept five years, buyer_contact.eight_year_rule (69) + why a sale
 # has no försäljningsbevis, herd_tracking.no_proof_reason (70), the sender's transcription of a certificate (71), the
 # trigger that keeps the genebanks apart in a litter (72), and a report litter awaiting its mother's transfer,
-# pending_litter (73), also for a mother known only by her purchase photos (74).
-CURRENT_SCHEMA_VERSION = 74
+# pending_litter (73), also for a mother known only by her purchase photos (74), and why a change was made,
+# audit_log.reason (75).
+CURRENT_SCHEMA_VERSION = 75
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -2096,6 +2097,27 @@ def lock_individuals(ids):
     return list(query)
 
 
+def set_audit_reason(reason):
+    """Why this transaction changes data (#484): audit_trigger_func copies it to audit_log.reason. Transaction-local,
+    so call it inside DATABASE.atomic(); it cannot leak to the next request on the connection."""
+    if reason and not isinstance(DATABASE, SqliteDatabase):
+        DATABASE.execute_sql("SELECT set_config('audit.reason', %s, true)", (reason,))
+
+
+@contextmanager
+def audit_reason(reason):
+    """set_audit_reason for the writes inside only. The reason before comes back after them, so a command run inside
+    a larger transaction (a yearly report) lends its reason to no later write; without a reason the one before stays.
+    No finally: on an error the enclosing atomic() rolls back, and PostgreSQL undoes set_config with it."""
+    if not reason or isinstance(DATABASE, SqliteDatabase):
+        yield
+        return
+    before = DATABASE.execute_sql("SELECT current_setting('audit.reason', true)").fetchone()[0]
+    set_audit_reason(reason)
+    yield
+    DATABASE.execute_sql("SELECT set_config('audit.reason', %s, true)", (before or "",))
+
+
 LIFE_SIGN_KINDS = ("BIRTH", "TRANSFER", "ATTESTATION")  # CORRECTION is not a life sign
 HOLDER_CHANGING_KINDS = ("BIRTH", "TRANSFER", "CORRECTION")
 OUTSIDE_GENEBANK_HERDS = ("GX1", "MX1")  # "sold outside the genebank", one per genebank
@@ -2325,6 +2347,7 @@ class AuditLog(BaseModel):
     changed_fields = ArrayField(TextField, null=True)  # PG text[]
     changed_by = TextField(null=True)
     ip_address = TextField(null=True)
+    reason = TextField(null=True)  # free text (#484), nulled by purge_audit_reason after FREE_TEXT_RETENTION
     changed_at = DateTimeField(constraints=[SQL("DEFAULT now()")])
     transaction_id = BigIntegerField(null=True)
 
@@ -3724,6 +3747,12 @@ AUDIT_IP_INDEX_SQL = """
         ON audit_log (changed_at, id) WHERE ip_address IS NOT NULL
 """
 
+# Same for the free-text reason (#484).
+AUDIT_REASON_INDEX_SQL = """
+    CREATE INDEX IF NOT EXISTS idx_audit_log_reason_retention
+        ON audit_log (changed_at, id) WHERE reason IS NOT NULL
+"""
+
 
 def _create_audit_table_and_triggers():
     """
@@ -3759,7 +3788,10 @@ def _create_audit_table_and_triggers():
         CREATE INDEX IF NOT EXISTS idx_audit_log_changed_by
             ON audit_log (changed_by);
     """)
+    # Older databases lack the column; replays of earlier migrations re-run this function too.
+    DATABASE.execute_sql("ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS reason text")
     DATABASE.execute_sql(AUDIT_IP_INDEX_SQL)
+    DATABASE.execute_sql(AUDIT_REASON_INDEX_SQL)
 
     # Append-only: block UPDATE/DELETE on audit_log (NFR-S8)
     DATABASE.execute_sql(f"""
@@ -3815,11 +3847,12 @@ def _create_audit_table_and_triggers():
 
                 INSERT INTO audit_log
                     (table_name, record_id, operation, new_data,
-                     changed_fields, changed_by, ip_address)
+                     changed_fields, changed_by, ip_address, reason)
                 VALUES
                     (TG_TABLE_NAME, rec_id, 'INSERT', new_j, changed_cols,
                      nullif(current_setting('audit.user', true), ''),
-                     nullif(current_setting('audit.ip', true), ''));
+                     nullif(current_setting('audit.ip', true), ''),
+                     nullif(current_setting('audit.reason', true), ''));
                 RETURN NEW;
 
             ELSIF TG_OP = 'UPDATE' THEN
@@ -3866,12 +3899,13 @@ def _create_audit_table_and_triggers():
                 INSERT INTO audit_log
                     (table_name, record_id, operation,
                      old_data, new_data, changed_fields,
-                     changed_by, ip_address)
+                     changed_by, ip_address, reason)
                 VALUES
                     (TG_TABLE_NAME, rec_id, 'UPDATE',
                      old_j, new_j, changed_cols,
                      nullif(current_setting('audit.user', true), ''),
-                     nullif(current_setting('audit.ip', true), ''));
+                     nullif(current_setting('audit.ip', true), ''),
+                     nullif(current_setting('audit.reason', true), ''));
                 RETURN NEW;
 
             ELSIF TG_OP = 'DELETE' THEN
@@ -3886,11 +3920,12 @@ def _create_audit_table_and_triggers():
 
                 INSERT INTO audit_log
                     (table_name, record_id, operation, old_data,
-                     changed_fields, changed_by, ip_address)
+                     changed_fields, changed_by, ip_address, reason)
                 VALUES
                     (TG_TABLE_NAME, rec_id, 'DELETE', old_j, changed_cols,
                      nullif(current_setting('audit.user', true), ''),
-                     nullif(current_setting('audit.ip', true), ''));
+                     nullif(current_setting('audit.ip', true), ''),
+                     nullif(current_setting('audit.reason', true), ''));
                 RETURN OLD;
             END IF;
         END;
@@ -5867,6 +5902,15 @@ def migrate_73_to_74():
         ).execute()
 
 
+def migrate_74_to_75():
+    """audit_log.reason: why a change was made (#484); the trigger fills it from audit.reason."""
+    with DATABASE.atomic():
+        _create_audit_table_and_triggers()
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=75, comment="audit_log reason", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -6412,6 +6456,7 @@ MIGRATIONS = {
     (71, 72): migrate_71_to_72,  # genebank rule trigger
     (72, 73): migrate_72_to_73,  # pending_litter
     (73, 74): migrate_73_to_74,  # pending litter from purchase photos
+    (74, 75): migrate_74_to_75,  # audit_log reason
 }
 
 

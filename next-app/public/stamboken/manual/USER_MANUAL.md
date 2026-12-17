@@ -425,6 +425,10 @@ Väljer du **Papper** som intyg frågar Stamboken inte, för då står numret p�
 
 När en unge i kullen har fått intyg kan bara genbanksansvarig ändra kullens föräldrar och födelsedatum. Antal födda och anteckningar kan du fortfarande ändra själv.
 
+Är du varken ägare eller skötare av besättningen och ändrar födelsedatum på en kull med
+registrerade kaniner, fyller du i **Anledning**. Skriv inga personuppgifter. Anledningen
+visas i ändringshistoriken.
+
 Ändrar du födelsedatumet till ett annat år för en kull som har kullnummer, får kullen
 numret efter årets sista kull och kaninerna får nya individnummer; ska den stå i
 födelseordning numrerar du om, se [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer).
@@ -1842,6 +1846,11 @@ vem som gjorde den och vilka fält som ändrades (gammalt värde överstruket, n
 värde bredvid). Poster från gamla Stamboken är märkta "Gamla Stamboken". En kanin som
 registrerats med **Registrera utan foto** har posten "Registrerad utan foto" med anledningen,
 som gallras efter 13 månader.
+
+Ändras kullens mor, far eller födelsedatum visas det också i kaninens historik, märkt
+**Kullen**, så länge kaninen fanns i kullen. En post har **Anledning:** under sig när
+den som ändrade angav en. Anledningen gallras efter 13 månader. En post märkt **Kullen**
+har inga knappar för Ångra och Återställ.
 
 - **Ångra** på en post tar tillbaka just de fält som ändrades då. Bekräfta i rutan
   "Ångra ändring?".
