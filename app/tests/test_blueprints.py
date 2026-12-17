@@ -1722,7 +1722,9 @@ class TestUpdateBreedingV2(DatabaseTest):
 
     def test_parent_holder_cannot_move_another_herds_litter(self):
         self.login("owner")  # owns G1 only
-        response = self.client.patch(f"/api/v2/breeding/{self.breeding[2].id}", json={"breeding_herd": "G1"})
+        response = self.client.patch(
+            f"/api/v2/breeding/{self.breeding[2].id}", json={"breeding_herd": "G1", "reason": "Fel"}
+        )
         litter, kit, _ = self._foreign_litter()
         self.assertEqual(
             (response.status_code, litter.breeding_herd_id.herd, kit.number, kit.current_herd.herd),
@@ -1735,12 +1737,16 @@ class TestUpdateBreedingV2(DatabaseTest):
         both.add_role("owner", self.herds[1].id)
         self.client.get("/api/logout")
         self.login("g1-g2-owner")
-        response = self.client.patch(f"/api/v2/breeding/{self.breeding[2].id}", json={"breeding_herd": "G1"})
+        response = self.client.patch(
+            f"/api/v2/breeding/{self.breeding[2].id}", json={"breeding_herd": "G1", "reason": "Fel"}
+        )
         self.assertEqual(response.status_code, 403, response.get_data(as_text=True)[:200])
         # ... while a manager of the genebank still can.
         self.client.get("/api/logout")
         self.login("man")
-        response = self.client.patch(f"/api/v2/breeding/{self.breeding[2].id}", json={"breeding_herd": "G1"})
+        response = self.client.patch(
+            f"/api/v2/breeding/{self.breeding[2].id}", json={"breeding_herd": "G1", "reason": "Fel"}
+        )
         litter, kit, _ = self._foreign_litter()
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True)[:200])
         self.assertEqual((litter.breeding_herd_id.herd, kit.number), ("G1", "G1-2011"))
@@ -1755,7 +1761,9 @@ class TestUpdateBreedingV2(DatabaseTest):
         admin may do (as a correction). A manager of one genebank, or of both, is refused."""
         self._prepare_litter_for_genebank_move()
         self.login("man")  # manager of Gotland only
-        response = self.client.patch(f"/api/v2/breeding/{self.breeding[2].id}", json={"breeding_herd": "M3"})
+        response = self.client.patch(
+            f"/api/v2/breeding/{self.breeding[2].id}", json={"breeding_herd": "M3", "reason": "Fel"}
+        )
         litter, kit, _ = self._foreign_litter()
         self.assertEqual(
             (response.status_code, litter.breeding_herd_id.herd, kit.number),
@@ -1763,7 +1771,9 @@ class TestUpdateBreedingV2(DatabaseTest):
             response.get_data(as_text=True)[:200],
         )
         self.manager.add_role("manager", self.genebanks[1].id)
-        response = self.client.patch(f"/api/v2/breeding/{self.breeding[2].id}", json={"breeding_herd": "M3"})
+        response = self.client.patch(
+            f"/api/v2/breeding/{self.breeding[2].id}", json={"breeding_herd": "M3", "reason": "Fel"}
+        )
         litter, kit, _ = self._foreign_litter()
         self.assertEqual(
             (response.status_code, litter.breeding_herd_id.herd, kit.number),
@@ -1772,7 +1782,9 @@ class TestUpdateBreedingV2(DatabaseTest):
         )
         self.client.get("/api/logout")
         self.login("admin")
-        response = self.client.patch(f"/api/v2/breeding/{self.breeding[2].id}", json={"breeding_herd": "M3"})
+        response = self.client.patch(
+            f"/api/v2/breeding/{self.breeding[2].id}", json={"breeding_herd": "M3", "reason": "Fel"}
+        )
         litter, kit, _ = self._foreign_litter()
         birth_herd = (
             db.HerdTracking.select()

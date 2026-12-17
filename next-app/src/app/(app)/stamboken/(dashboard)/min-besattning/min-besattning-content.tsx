@@ -392,12 +392,15 @@ export default function MinBesattningContent({
   const handleUpdateBreeding = async (data: {
     id: number;
     [key: string]: unknown;
-  }): Promise<boolean> => {
+  }): Promise<boolean | { reasonError: string }> => {
     const { id, ...rest } = data;
     const result = await updateBreedingAction(id, rest, env);
     if (result.success) {
       showSnackbar(t("breeding.updated"), "success");
       return true;
+    }
+    if ("field" in result && result.field === "reason") {
+      return { reasonError: result.error }; // shown at the reason field
     }
     showBreedingError(
       result.error || t("breeding.errorGeneric"),

@@ -151,7 +151,8 @@ class TestNumberChangeMovesAssets(DatabaseTest):
         return response, {"G1-2621": "G1-2521"}
 
     def _breeding_herd(self):
-        response = self.client.patch(f"/api/v2/breeding/{self.litter.id}", json={"breeding_herd": "G2"})
+        body = {"breeding_herd": "G2", "reason": "Fel besättning"}
+        response = self.client.patch(f"/api/v2/breeding/{self.litter.id}", json=body)
         return response, {"G1-2611": "G2-2611", "G1-2612": "G2-2612"}
 
     def _legacy_birth_year(self):

@@ -16,7 +16,7 @@ administratör gör du det också. Här står det som bara du gör. Varje del b�
 - [Genbanksansvarig](#genbanksansvarig)
   - Så gör du: [rätta en kanin](#rätta-en-kanin-i-en-annan-besättning),
     [registrera en kanin](#registrera-en-kanin-i-en-annan-besättning),
-    [korrigera historik](#korrigera-besättningshistorik), [ändringshistorik](#läsa-och-ångra-i-ändringshistoriken),
+    [rätta historiken](#rätta-besättningshistoriken), [ändringshistorik](#läsa-och-ångra-i-ändringshistoriken),
     [ångra eller rätta som genbanksansvarig eller handläggare](#ångra-eller-rätta-som-genbanksansvarig-eller-handläggare),
     [kullnummer](#numrera-om-kullar-med-registrerade-kaniner), [genetik](#använda-genetiksidan),
     [besättningar](#skapa-och-redigera-besättningar-i-din-genbank), [inkorgen](#arbeta-i-inkorgen)
@@ -88,7 +88,7 @@ vara tilldelat dig. Öppna ärendet och välj det klara intyget. Med **Rätta** 
 du uppgifterna bredvid fotot. Dokumentet ligger kvar på samma kanin.
 Med **Ångra** kan du spara dokumentet på nytt. Var ärendet stängt öppnas det igen.
 
-### Korrigera besättningshistorik
+### Rätta besättningshistoriken
 
 När en flytt registrerats fel eller saknas rättar du historiken på kaninens sida.
 
@@ -97,11 +97,13 @@ När en flytt registrerats fel eller saknas rättar du historiken på kaninens s
 2. **Ångra en händelse**: klicka **Ångra** på raden, skriv **Anledning** och bekräfta
    med **Ångra**. Hör raden till en större åtgärd finns **Ångra hela åtgärden**.
    En födelserad kan inte ångras; genbanksbyten ångras bara av administratör.
-3. **Lägg till eller ersätt händelser**: klicka **Korrigera historik**. Kryssa i
+3. **Lägg till eller ersätt händelser**: klicka **Rätta historiken**. Kryssa i
    **Händelser att ångra**, lägg till **Nya händelser (i tidsordning)** med
    **Lägg till händelse** (**Datum**, **Besättning**, **Typ**: Flytt, Korrigering,
-   Årsrapport, Född, och **Anteckning**), skriv **Anledning** om något ångras och
-   klicka **Spara korrigering**. Bekräftelsen "Historiken är korrigerad." visas.
+   Årsrapport, Född, och **Anteckning**), skriv **Anledning** (obligatorisk när något ångras) och
+   klicka **Spara**. En ny händelse tar du bort med **Ta bort**. Saknas något visar
+   dialogen det vid fältet. Bekräftelsen "Historiken är rättad." visas.
+   Klick utanför dialogen stänger den inte; **Esc** frågar först om du vill slänga ändringarna.
    En ny händelse av typen Flytt till GX1 eller MX1 frågar efter köparen med samma fält
    som när du säljer (**Köparens namn**, **Ort**, **Postadress** och de två rutorna).
    Ångrar du samtidigt en försäljning till samma besättning följer köparen med, och då
@@ -117,6 +119,11 @@ vem som gjorde den och vilka fält som ändrades (gammalt värde överstruket, n
 värde bredvid). Poster från gamla Stamboken är märkta "Gamla Stamboken". En kanin som
 registrerats med **Registrera utan foto** har posten "Registrerad utan foto" med anledningen,
 som gallras efter 13 månader.
+
+Ändras kullens mor, far eller födelsedatum visas det också i kaninens historik, märkt
+**Kullen**, så länge kaninen fanns i kullen. En post har **Anledning:** under sig när
+den som ändrade angav en. Anledningen gallras efter 13 månader. En post märkt **Kullen**
+har inga knappar för Ångra och Återställ.
 
 - **Ångra** på en post tar tillbaka just de fält som ändrades då. Bekräfta i rutan
   "Ångra ändring?".

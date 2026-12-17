@@ -60,6 +60,15 @@ const operationLabels: Record<string, string> = {
 const isImported = (entry: AuditLogEntry) =>
   (entry.schema_name ?? "public") !== "public";
 
+// A litter's change shown on its rabbit's page (#484): the rabbit's own revert and restore do not apply to it.
+const isLitter = (entry: AuditLogEntry) => entry.table_name === "breeding";
+
+const litterFieldLabels: Record<string, string> = {
+  mother_id: "Mor",
+  father_id: "Far",
+  birth_date: "Födelsedatum",
+};
+
 function FieldChanges({ entry }: { entry: AuditLogEntry }) {
   if (entry.operation !== "UPDATE" || !entry.changed_fields) return null;
 
@@ -69,7 +78,7 @@ function FieldChanges({ entry }: { entry: AuditLogEntry }) {
         {entry.changed_fields.map((field) => (
           <TableRow key={field}>
             <TableCell sx={{ fontWeight: "bold", width: "30%" }}>
-              {field}
+              {(isLitter(entry) && litterFieldLabels[field]) || field}
             </TableCell>
             <TableCell
               sx={{ textDecoration: "line-through", color: "text.secondary" }}
@@ -167,6 +176,9 @@ export default function AuditTimeline({
               >
                 {formatAuditTime(entry.changed_at)}
               </Typography>
+              {isLitter(entry) && (
+                <Chip label="Kullen" size="small" variant="outlined" />
+              )}
               {isImported(entry) && (
                 <Chip label="Gamla Stamboken" size="small" variant="outlined" />
               )}
@@ -187,27 +199,37 @@ export default function AuditTimeline({
                   <ExpandIcon fontSize="small" />
                 ))}
             </Box>
-            {entry.operation === "UPDATE" && !isImported(entry) && (
-              <Box sx={{ display: "flex", gap: 1 }}>
-                <Button
-                  size="small"
-                  startIcon={<UndoIcon />}
-                  onClick={() => setConfirmDialog({ type: "revert", entry })}
-                  disabled={isPending}
-                >
-                  Ångra
-                </Button>
-                <Button
-                  size="small"
-                  startIcon={<RestoreIcon />}
-                  onClick={() => setConfirmDialog({ type: "restore", entry })}
-                  disabled={isPending}
-                >
-                  Återställ
-                </Button>
-              </Box>
-            )}
+            {entry.operation === "UPDATE" &&
+              !isImported(entry) &&
+              !isLitter(entry) && (
+                <Box sx={{ display: "flex", gap: 1 }}>
+                  <Button
+                    size="small"
+                    startIcon={<UndoIcon />}
+                    onClick={() => setConfirmDialog({ type: "revert", entry })}
+                    disabled={isPending}
+                  >
+                    Ångra
+                  </Button>
+                  <Button
+                    size="small"
+                    startIcon={<RestoreIcon />}
+                    onClick={() => setConfirmDialog({ type: "restore", entry })}
+                    disabled={isPending}
+                  >
+                    Återställ
+                  </Button>
+                </Box>
+              )}
           </Box>
+          {entry.reason && (
+            <Typography
+              variant="body2"
+              sx={{ mt: 1, overflowWrap: "anywhere" }}
+            >
+              Anledning: {entry.reason}
+            </Typography>
+          )}
           {entry.operation === "UPDATE" && (
             <Collapse in={expandedId === entry.id}>
               <Box sx={{ mt: 1 }}>

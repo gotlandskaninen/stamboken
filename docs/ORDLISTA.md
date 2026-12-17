@@ -391,8 +391,9 @@ Ta tillbaka en åtgärd. En ångrad försäljning, dödsrapportering eller händ
 finns kvar och kan visas. Det gäller också ändringar i ändringshistoriken.
 En egen försäljning kan du ångra inom sju dagar. Efter det hjälper genbanksansvarig.
 När du ångrar en registrering tas kaninen bort ur stamboken och individnumret blir ledigt.
-Med Rätta ändrar du registreringen på samma kanin.\
-Kod: `voided_at`, `IndividualCommand` · Legacy-manual: – · Legacy: – · Nytt UI: "Ångra", "Rätta", "Rätta registreringen"
+Med Rätta ändrar du registreringen på samma kanin. Knappen på Besättningshistorik heter
+Rätta historiken; där ångrar du och lägger till händelser i ett steg. Korrigera historik används inte.\
+Kod: `voided_at`, `IndividualCommand` · Legacy-manual: – · Legacy: – · Nytt UI: "Ångra", "Rätta", "Rätta registreringen", "Rätta historiken"
 
 **Årsrapport / årsrapportera**\
 Varje år bekräftar du att varje registrerad kanin finns kvar i din besättning vid årets slut, och
@@ -475,7 +476,7 @@ Bara i gamla Stamboken:
 Bara i nya Stamboken:
 
 - Kullista, Öde, Preliminärt nummer (`litterRoster.title`, `litterRoster.fateLabel`, `litterRoster.provisionalNumber`). Gamla Stambokens motsvarighet var "Skapa oregistrerade kaniner".
-- Ändringshistorik, Ångra, Återställ, Visa ångrade, Korrigera historik (individual-detail.tsx:733, AuditTimeline.tsx:201, HerdHistorySection.tsx:98, HerdTrackingCorrectionDialog.tsx:152).
+- Ändringshistorik, Ångra, Återställ, Visa ångrade, Rätta historiken (individual-detail.tsx:733, AuditTimeline.tsx:201, HerdHistorySection.tsx:98, HerdTrackingCorrectionDialog.tsx:152).
 - Statusarna Slaktad, Avlivad, Försvunnen (RabbitExplorer.tsx:50–52) och märkena Kastrerad och Köpt (KaninerTab.tsx:102, IndividualCard.tsx:467). Gamla UI visar bara Aktiv, Inaktiv och Död (individual_view.tsx:554–555).
 - Rollerna Skötare, Matrikeladministratör, Huvudmedlem, Familjemedlem (PersonerClient.tsx:296, RolePicker.tsx:75, matrikel/types.ts:85–86) och genetiksidans mått (Ne, FE, ΔF, founderdjur och avelsprioritet i GeneticsInfoPanel.tsx).
 - Flera hanar i samma provparning: "Lägg till en hane till" (ProvparningClient.tsx:483).

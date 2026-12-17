@@ -404,6 +404,10 @@ Väljer du **Papper** som intyg frågar Stamboken inte, för då står numret p�
 
 När en unge i kullen har fått intyg kan bara genbanksansvarig ändra kullens föräldrar och födelsedatum. Antal födda och anteckningar kan du fortfarande ändra själv.
 
+Är du varken ägare eller skötare av besättningen och ändrar födelsedatum på en kull med
+registrerade kaniner, fyller du i **Anledning**. Skriv inga personuppgifter. Anledningen
+visas i ändringshistoriken.
+
 Ändrar du födelsedatumet till ett annat år för en kull som har kullnummer, får kullen
 numret efter årets sista kull och kaninerna får nya individnummer; ska den stå i
 födelseordning numrerar du om, se [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer).
