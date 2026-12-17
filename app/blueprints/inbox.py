@@ -1178,6 +1178,7 @@ def _save(item_id, document_id, body, user):
 
 SALE_DATE = "Ange säljdatum, ÅÅÅÅ-MM-DD."
 NO_BUYER = "Ärendet har ingen besättning att sälja till."
+NOT_HERE = "Försäljningen registreras inte från det här ärendet."
 
 
 def _sell_bought(item, document, user, individual, sale, grant):
@@ -1192,6 +1193,8 @@ def _sell_bought(item, document, user, individual, sale, grant):
         raise _Refused(problem(400, "Ogiltig försäljning", SALE_DATE, field="sale")) from None
     if item.herd_id is None:
         raise _Refused(problem(400, "Ogiltig försäljning", NO_BUYER, field="sale"))
+    if not sale_request._askable(item, document):  # pylint: disable=protected-access  # as …/forsaljningsbegaran
+        raise _Refused(problem(400, "Ogiltig försäljning", NOT_HERE, field="sale"))
     try:
         lock_individual_for_edit(individual.id)
         row = _sell(user, individual, item.herd.herd, date, None, grant, field="sale")
@@ -1405,6 +1408,11 @@ def _refusal(answer, action):
     return {"plan": [], "refused": True, "problem": {"title": answer.get("title"), "detail": answer.get("detail")}}
 
 
+def _bare(number):
+    """An individual number without case, spaces or dashes: g9001 2511 is G9001-2511."""
+    return re.sub(r"[^0-9A-Z]", "", number.upper()) if isinstance(number, str) else None
+
+
 def _written(body, result, before, grant, user, item, document):
     """What the trial wrote, read back before the rollback; a parent the user may not read is not named."""
     view = inbox_reconcile.View(user)
@@ -1439,7 +1447,7 @@ def _written(body, result, before, grant, user, item, document):
     sold = body.get("sale")
     return [
         f"Kaninen registreras som {rabbit.number} med pappersintyg {rabbit.certificate}.",
-        *_hand_typed(document, rabbit.number),
+        *_hand_typed(document, body.get("paper_number")),
         where,
         f"Kullen har sedan {litter.litter_size} födda och {litter.litter_size6w} levande efter 6 veckor.",
         *([f"Försäljningen till {item.herd.herd} registreras med datum {sold['date']}."] if sold else []),
@@ -1449,17 +1457,20 @@ def _written(body, result, before, grant, user, item, document):
 
 def _hand_typed(document, number):
     """
-    #602: the number a new rabbit gets, when the reading did not give it: typed by hand, so checked against the paper.
-    A reading that gave it (läst, härlett) is the form's own value; anything else was the handler's.
+    #602: the paper's number, when the reading did not give it: typed by hand, so checked against the paper. A
+    reading that gave it (läst, härlett) is the form's own value; anything else was the handler's. Stamboken's number
+    chosen in the number dialog is not the paper's, so it is not asked about.
     """
     fields = (document.proposal or {}).get("fields") if document.interpretation_status == "klar" else None
     read = (fields or {}).get("paper_number") if isinstance(fields, dict) else None
     read = read if isinstance(read, dict) else {}
-    if read.get("value") == number:
+    if not isinstance(number, str) or _bare(read.get("value")) == _bare(number):
         return []
+    line = f"Numret {number} är inskrivet för hand. Kontrollera det mot intyget."
+    if fields is None:  # no reading, or none yet: nothing to say about what it read
+        return [line]
     seen = read.get("read")
-    told = f"Bildtolkningen läste {seen}." if seen else "Bildtolkningen läste inget nummer."
-    return [f"Numret {number} är inskrivet för hand. Kontrollera det mot intyget. {told}"]
+    return [f"{line} Bildtolkningen läste {seen}." if seen else f"{line} Bildtolkningen läste inget nummer."]
 
 
 # [Next.js] Register a sale shown by a document; without a proof (bevis) the item is marked "bevis saknas".

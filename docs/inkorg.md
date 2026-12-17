@@ -1135,8 +1135,9 @@ byggs om.
 
 - **`ny_kanin`:**
   - vilket nummer och intyg kaninen får;
-  - om numret är inskrivet för hand, alltså inte det bildtolkningen läste: `Numret G1-2511 är inskrivet för
-    hand. Kontrollera det mot intyget.` och vad tolkningen läste, eller att den inte läste något (#602);
+  - om individnumret på pappret är inskrivet för hand, alltså inte det bildtolkningen läste: `Numret G1-2511 är
+    inskrivet för hand. Kontrollera det mot intyget.`, och med en tolkning vad den läste eller att den inte
+    läste något (#602). Stambokens nummer som valts i nummerrutan räknas inte;
   - om den läggs i en kull som finns, eller om en ny kull skapas, med besättning, kullnummer och
     parningsdatum;
   - kullens antal efter sparandet;
@@ -1218,8 +1219,11 @@ Kullen skapas i moderns besättning, och kaninen föds där. Kaninen måste vara
 uppfödarens besättning. Med `"sale": {"date": "2025-08-01"}` registreras försäljningen till postens
 besättning i samma anrop, med samma regler som `…/overlat` och utan `buyer`. Besättningen väljs av servern,
 aldrig av kroppen. Avvisas försäljningen sparas ingenting, inte heller kaninen: 400 med `field: "sale"`
-(datum som saknas eller är fel, en post utan besättning, eller försäljningens egna regler, till exempel
-tidigast 43 dagar efter födseln). Posten får händelserna `sparad` med `ny_kanin` och `overlatelse`.
+(datum som saknas eller är fel, en post utan besättning, en post där intyget inte ger en försäljning, alltså
+en post med `ref_type` eller en årsblankett, eller försäljningens egna regler, till exempel tidigast 43 dagar
+efter födseln). Posten får händelserna `sparad` med `ny_kanin` och `overlatelse`, och `missing_proof` som vid
+`…/overlat`. Eftersom kaninen då är såld går registreringen inte att ångra eller rätta från dokumentet
+("Kaninen är såld. Registreringen kan inte ångras."): "När du sparar" visar allt före klicket.
 Formuläret visar fältet Säljdatum, förifyllt med datumet bildtolkningen läste, när numrets besättning inte
 är postens. Spara heter då "Spara kaninen och försäljningen".
 

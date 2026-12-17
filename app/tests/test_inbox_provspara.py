@@ -17,7 +17,7 @@ from tests.test_inbox_reconcile import TYPED, ReconcileTest
 PARENTS = "mor G9001-2211, far G9003-2311, född 2025-05-10"
 SAME = "Namn, kön, färg, kull och föräldrar jämförs bara. De ändras inte på kaninen."
 # No reading here: the number is the handler's (#602).
-HAND_TYPED = "Numret G9001-2511 är inskrivet för hand. Kontrollera det mot intyget. Bildtolkningen läste inget nummer."
+HAND_TYPED = "Numret G9001-2511 är inskrivet för hand. Kontrollera det mot intyget."
 KEPT = (db.Individual, db.Breeding, db.HerdTracking, db.InboxOperation, db.InboxEvent, db.AuditLog)
 
 

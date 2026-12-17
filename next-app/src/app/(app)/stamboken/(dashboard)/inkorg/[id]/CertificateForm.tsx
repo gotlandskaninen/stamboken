@@ -310,6 +310,7 @@ function NewCertificateForm({
   const bornIn = form.paper_number.trim().toUpperCase().split("-")[0];
   const sellTo =
     mode === "ny_kanin" &&
+    canBuy &&
     buyer &&
     /^[A-Z]+\d+$/.test(bornIn) &&
     bornIn !== buyer.toUpperCase()

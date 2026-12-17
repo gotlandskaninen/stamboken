@@ -4,6 +4,7 @@ herd in one step, and the item never closes while a bought rabbit lacks its sale
 test_inbox_proposal: the item is sent in for G1, the new rabbit G9001-2511 is born in its mother's herd G9001.
 """
 
+import uuid
 from datetime import date
 
 import utils.database as db
@@ -32,9 +33,9 @@ class BuyerTest(TrialTest):
         inbox.close_if_done(item, self.manager)
         return db.InboxItem.get_by_id(item.id)
 
-    def decide(self):
+    def decide(self, document=None, number=NUMBER):
         """The "Köpt kanin" card on a copied certificate: genbanksansvarig registers the sale at once (#450)."""
-        body = {"document": self.document.id, "number": NUMBER, "seller": "G9001", "buyer": "G1"}
+        body = {"document": (document or self.document).id, "number": number, "seller": "G9001", "buyer": "G1"}
         sold = self.post(f"/{self.queue_item.id}/forsaljningsbegaran", sale_date=SALE_DATE, decide=True, **body)
         self.assertEqual(sold.status_code, 201, sold.get_json())
 
@@ -114,6 +115,50 @@ class TestTheItemWaitsForTheSale(BuyerTest):
         self.decide()
         self.assertEqual(db.InboxItem.get_by_id(self.queue_item.id).state, "klar")  # the sale was all that was left
 
+    def test_the_answer_to_another_certificate_does_not_close_it(self):
+        # Two bought rabbits: the mother's sale registered from her certificate, the new rabbit's not.
+        other = db.InboxDocument.create(
+            item=self.queue_item.id,
+            original_path="inkorg/original/y.jpg",
+            sha256="2".rjust(64, "0"),
+            mime="image/jpeg",
+            doc_type="intyg",
+            individual=self.mother.id,
+            done_at=inbox.now(),
+            public_path="inkorg/kopia/y.jpg",
+        )
+        self.save()
+        self.assertEqual(self.masked().state, "tagen")
+        self.decide(document=other, number="G9001-2211")
+        self.assertEqual(db.InboxItem.get_by_id(self.queue_item.id).state, "tagen")
+        self.assertEqual(self.detail()["sale_missing"]["number"], NUMBER)
+
+    def test_a_voided_sale_to_the_items_herd_is_not_one(self):
+        self.save()
+        ht_row(
+            "TRANSFER",
+            individual=self.rabbit(),
+            herd=db.Herd.get(db.Herd.herd == "G1"),
+            herd_tracking_date=date(2025, 8, 1),
+            voided_at=inbox.now(),
+            voided_by_user_id=self.manager.id,
+            voided_operation_id=uuid.uuid4(),
+            voided_reason="Fel kanin.",
+        )
+        self.assertEqual(self.masked().state, "tagen")
+
+    def test_no_sale_on_an_item_with_a_yearly_form(self):
+        db.InboxDocument.create(
+            item=self.queue_item.id,
+            original_path="inkorg/original/z.jpg",
+            sha256="3".rjust(64, "0"),
+            mime="image/jpeg",
+            doc_type="arsblankett",
+        )
+        saved = self.save(sale={"date": SALE_DATE})
+        self.assertEqual(saved.status_code, 400, saved.get_json())
+        self.assertIsNone(self.rabbit())
+
     def test_a_dismissed_document_does_not_wait(self):
         db.InboxDocument.update(done_at=inbox.now()).where(db.InboxDocument.id == self.document.id).execute()
         item = db.InboxItem.get_by_id(self.queue_item.id)
@@ -163,18 +208,32 @@ HAND = "Numret G9001-2511 är inskrivet för hand. Kontrollera det mot intyget."
 
 class TestAHandTypedNumber(BuyerTest):
     def test_a_number_the_reading_did_not_give_is_named(self):
-        for name, read, line in (
-            ("nothing read", None, f"{HAND} Bildtolkningen läste inget nummer."),
-            ("read unsure", "G9001 2521", f"{HAND} Bildtolkningen läste G9001 2521."),
+        for name, status, read, line in (
+            ("no reading", "av", None, HAND),
+            ("nothing read", "klar", None, f"{HAND} Bildtolkningen läste inget nummer."),
+            ("read unsure", "klar", "G9001 2521", f"{HAND} Bildtolkningen läste G9001 2521."),
         ):
             with self.subTest(name):
                 if read is None:
-                    db.InboxDocument.update(proposal=None, interpretation_status="klar").where(
+                    proposal = {"fields": {}, "checks": []} if status == "klar" else None
+                    db.InboxDocument.update(proposal=proposal, interpretation_status=status).where(
                         db.InboxDocument.id == self.document.id
                     ).execute()
                 else:
                     self.read(paper_number=read)
                 self.assertIn(line, self.trial(self.body())["plan"])
+
+    def test_stambokens_number_chosen_in_the_dialog_is_not(self):
+        # The paper's number as read; Stamboken gives another, and the handler chose it (number_conflict).
+        self.litter("G9001", "G9004-2112", "G9004-2011", date(2025, 3, 1), [])
+        proposal = {"fields": {"paper_number": {"value": NUMBER, "source": "läst", "read": "G9001 2511"}}, "checks": []}
+        db.InboxDocument.update(interpretation_status="klar", proposal=proposal).where(
+            db.InboxDocument.id == self.document.id
+        ).execute()
+        chosen = {"expected_number": "G9001-2521", "choice": "use_stamboken_number"}
+        plan = self.trial(self.body(resolution=chosen))["plan"]
+        self.assertIn("Kaninen registreras som G9001-2521 med pappersintyg SYN-501.", plan)
+        self.assertFalse([line for line in plan if "inskrivet för hand" in line], plan)
 
     def test_a_number_as_read_is_not(self):
         proposal = {"fields": {"paper_number": {"value": NUMBER, "source": "läst", "read": "G9001 2511"}}, "checks": []}

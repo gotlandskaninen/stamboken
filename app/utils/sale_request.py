@@ -728,7 +728,8 @@ def _ended(request, state, user, told, note):
     if waited and pending:
         return  # it waits for its other requests (#450)
     left = item.documents.where(InboxDocument.done_at.is_null(True)).exists()
-    if state != "atertagen" and not left and not pending and (waited or item.state == "tagen"):
+    done_now = state != "atertagen" and not left and not pending and (waited or item.state == "tagen")
+    if done_now and not inbox.sale_missing(item):  # #602: another certificate's bought rabbit lacks its sale
         to = "klar"
     elif waited:
         to = "tagen"
@@ -1324,8 +1325,8 @@ def sale_missing(item):
     for document in item.documents.where(InboxDocument.doc_type == "intyg").order_by(InboxDocument.id):
         if document.id in answered or (held := _held(item, document)) is None:
             continue
-        rows = HerdTracking.individual == held[0].id
-        if not HerdTracking.select().where(rows & (HerdTracking.herd == item.herd_id)).exists():  # else sold on
+        rows = (HerdTracking.individual == held[0].id) & (HerdTracking.herd == item.herd_id) & ht_not_voided()
+        if not HerdTracking.select().where(rows).exists():  # else sold on
             return (document, *held)
     return None
 

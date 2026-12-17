@@ -813,6 +813,24 @@ describe("CertificateForm sells a bought new rabbit in the same save", () => {
       screen.queryByRole("group", { name: /Försäljningen till/ }),
     ).toBeNull();
   });
+
+  it("sells nothing where the item buys nothing (a yearly form, another feature's item)", () => {
+    render(
+      <CertificateForm
+        itemId={12}
+        doc={doc()}
+        colors={["viltgrå"]}
+        canSave
+        buyer="G1"
+        canBuy={false}
+        onSaved={vi.fn()}
+        onSkip={() => undefined}
+      />,
+    );
+    expect(
+      screen.queryByRole("group", { name: /Försäljningen till/ }),
+    ).toBeNull();
+  });
 });
 
 // The form moved to RegisterFromCertificate (4b), and its fields to the table:
