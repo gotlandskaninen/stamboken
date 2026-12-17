@@ -979,7 +979,7 @@ class TestEditCountFloors(DatabaseTest):
         db.Bunny.create(breeding=self.litter, slot_order=3)  # a kit not registered
 
     def _patch(self, body):
-        response = self.client.patch(f"/api/v2/breeding/{self.litter.id}", json=body)
+        response = self.client.patch(f"/api/v2/breeding/{self.litter.id}", json={"reason": "Rättelse", **body})
         return response.status_code, response.get_json().get("detail")
 
     def _sizes(self):
@@ -1047,7 +1047,7 @@ class TestLitterMovedToAnotherYearOrHerd(DatabaseTest):
 
     def _patch(self, user, litter, body):
         self.client.post("/api/login", json={"username": user, "password": "pass"})
-        return self.client.patch(f"/api/v2/breeding/{litter.id}", json=body)
+        return self.client.patch(f"/api/v2/breeding/{litter.id}", json={"reason": "Rättelse", **body})
 
     def _numbers(self, kits):
         return [db.Individual.get_by_id(kit.id).number for kit in kits]
@@ -1369,7 +1369,7 @@ class TestUpdateBreedingCertifiedGuard(DatabaseTest):
     def test_manager_may_change_birth_date_with_certified_kit(self):
         self._kit(number="G1-2101", certificate="C-GUARD-1")
         self._login("man")
-        response = self._patch({"birth_date": "2023-02-16"})
+        response = self._patch({"birth_date": "2023-02-16", "reason": "Rättelse"})
         self.assertEqual(response.status_code, 200, response.get_json())
         self.assertEqual(db.Breeding.get_by_id(self.b.id).birth_date, date(2023, 2, 16))
 

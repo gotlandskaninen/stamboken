@@ -9,6 +9,10 @@ export interface AuditLogEntry {
   changed_by: string | null;
   changed_at: string;
   transaction_id: number | null;
+  /** Why the change was made (#484); null when none was given or it was purged after 13 months. */
+  reason?: string | null;
+  /** "breeding" marks a change of the rabbit's litter, shown with the rabbit's own (#484). */
+  table_name?: string;
 }
 
 /** Registrera utan foto (#334): why the certificate was not photographed; `reason` is null once purged (13 months). */

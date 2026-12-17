@@ -20,6 +20,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
+import { useOptionalUser } from "@/lib/user-context";
 import { useFirstLitter } from "@/components/herd/useFirstLitter";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import {
@@ -70,7 +71,8 @@ interface BreedingListProps {
     birth_notes?: string;
     litter_size?: number | null;
     litter_size6w?: number | null;
-  }) => Promise<boolean>;
+    reason?: string;
+  }) => Promise<boolean | { reasonError: string }>; // the server's 400 at the reason field (#484)
   // Confirms the count alive at 6 weeks of a preliminary litter as it stands
   onConfirmCount?: (breedingId: number, count: number) => Promise<boolean>;
   canEdit?: boolean;
@@ -103,6 +105,7 @@ export function BreedingList({
   const { t } = useTranslation();
   const { showSnackbar } = useSnackbar();
   const env = useMode();
+  const user = useOptionalUser();
   const [expandedId, setExpandedId] = useState<number | null>(openId ?? null);
   // A new openId (Back to another to-do's link) opens that card, also while the tab is shown
   const [openedFor, setOpenedFor] = useState(openId);
@@ -141,6 +144,8 @@ export function BreedingList({
   const [editLitterSize6w, setEditLitterSize6w] = useState("");
   const [editBreedNotes, setEditBreedNotes] = useState("");
   const [editBirthNotes, setEditBirthNotes] = useState("");
+  const [editReason, setEditReason] = useState("");
+  const [reasonError, setReasonError] = useState<string | null>(null);
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
   // The registration dialog: the litter, with its first open kit when it has one
   const [registerTarget, setRegisterTarget] = useState<{
@@ -400,7 +405,16 @@ export function BreedingList({
     setEditLitterSize6w(b.litter_size6w != null ? String(b.litter_size6w) : "");
     setEditBreedNotes(b.breed_notes || "");
     setEditBirthNotes(b.birth_notes || "");
+    setEditReason("");
+    setReasonError(null);
   };
+
+  // Another birth date on a litter with registered rabbits: anyone but the herd's owner and caretaker says why (#484)
+  const needsReason = (b: any) =>
+    !user?.is_owner?.includes(b.breeding_herd) &&
+    (b.individuals?.length ?? 0) > 0 &&
+    !!editBirthDate &&
+    isoDate(editBirthDate) !== b.birth_date;
 
   const resetEdit = () => {
     setEditId(null);
@@ -409,6 +423,12 @@ export function BreedingList({
   const handleEditSubmit = async (b: any) => {
     if (!onUpdate) return;
     const fmt = (d: Date | null) => (d ? isoDate(d) : undefined);
+    const reason = editReason.trim();
+    if (needsReason(b) && !reason) {
+      setReasonError(t("breeding.reasonRequired"));
+      return;
+    }
+    setReasonError(null);
     setIsSubmittingEdit(true);
     let success;
     try {
@@ -421,11 +441,13 @@ export function BreedingList({
         birth_notes: editBirthNotes,
         litter_size: editLitterSize ? parseInt(editLitterSize) : null,
         litter_size6w: editLitterSize6w ? parseInt(editLitterSize6w) : null,
+        ...(reason && { reason }),
       });
     } finally {
       setIsSubmittingEdit(false);
     }
-    if (success) resetEdit();
+    if (typeof success === "object") setReasonError(success.reasonError);
+    else if (success) resetEdit();
   };
 
   const resetBirthForm = () => {
@@ -792,6 +814,24 @@ export function BreedingList({
                         onChange={(e) => setEditBirthNotes(e.target.value)}
                       />
                     </Grid>
+                    {/* also when the server asks for it: its roles are the rule (#484) */}
+                    {(needsReason(b) || reasonError) && (
+                      <Grid size={12}>
+                        <TextField
+                          label={t("breeding.reason")}
+                          size="small"
+                          fullWidth
+                          required
+                          multiline
+                          minRows={2}
+                          value={editReason}
+                          onChange={(e) => setEditReason(e.target.value)}
+                          error={!!reasonError}
+                          helperText={reasonError ?? t("breeding.reasonHelp")}
+                          slotProps={{ htmlInput: { maxLength: 500 } }}
+                        />
+                      </Grid>
+                    )}
                   </Grid>
                   <Box
                     sx={{

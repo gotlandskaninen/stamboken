@@ -55,7 +55,7 @@ export interface KullarTabProps {
   onUpdateBreeding: (data: {
     id: number;
     [key: string]: unknown;
-  }) => Promise<boolean>;
+  }) => Promise<boolean | { reasonError: string }>;
   onConfirmCount?: (breedingId: number, count: number) => Promise<boolean>;
 }
 

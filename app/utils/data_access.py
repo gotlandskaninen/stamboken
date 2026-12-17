@@ -61,7 +61,7 @@ from utils.search import every_word, every_word_in, search_words, words_or_numbe
 from utils.database import lock_individuals  # isort: skip
 from utils.database import GenebankMixed  # isort: skip
 from utils.genebank_rule import genebank_mixed, genebank_refusal  # isort: skip
-from utils.database import not_voided  # isort: skip
+from utils.database import not_voided, set_audit_reason  # isort: skip
 from utils.database import snapshot_read  # isort: skip
 from utils.database import validate_date  # isort: skip
 from utils.database import YearlyHerdReport
@@ -77,7 +77,8 @@ from utils.buyer_mail import sv_date  # isort:skip
 from utils.herd_tracking import BIRTH_HERD_CHANGED_REASON  # isort:skip
 from utils.herd_tracking import HerdTrackingError  # isort:skip
 from utils.herd_tracking import record_herd_tracking, replace_birth_row  # isort:skip
-from utils.herd_tracking import is_manager_of  # isort:skip
+from utils.herd_tracking import is_manager_of, reject_contact_details  # isort:skip
+from utils.individual_policy import HOLDERS  # isort:skip
 from utils.individual_number_v2 import LITTER_SIZE6W_ABOVE_BORN, LITTER_SIZE6W_NEGATIVE, RosterAliveExceeds6w  # isort:skip
 from utils.individual_number_v2 import (  # isort:skip
     MAX_LITTER_NUMBER,
@@ -92,7 +93,7 @@ from utils.individual_number_v2 import IndividualNumberConflict, litter_year, lo
 from utils.individual_number_v2 import LitterMoveRefused  # isort:skip
 from utils.pedigree_guard import CYCLE_PROBLEM, pedigree_cycle_error  # isort:skip
 from utils import number_assets  # isort:skip
-from utils.individual_commands import canonical_breeding_id  # isort:skip
+from utils.individual_commands import FREE_TEXT_RETENTION, _herd_roles, canonical_breeding_id  # isort:skip
 from utils.individual_commands import lock_individual_for_edit  # noqa: F401  # isort:skip  re-exported for da.
 from utils.individual_commands import update_birth_date_herd_tracking  # isort:skip
 from utils.individual_commands import update_bodyfat, update_weights  # isort:skip
@@ -3631,8 +3632,17 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
         return result
 
 
+AUDIT_REASON_MAX = 500
+REASON_NEEDED = "Ange en anledning. Andra än ägaren och skötaren anger varför datum eller besättning ändras."
+
+
+def reason_problem(message):
+    """The 400 for a missing or unusable change reason, shown at the reason field."""
+    return {"status": "error", "message": message, "problem_status": 400, "title": "Bad Request", "field": "reason"}
+
+
 @number_assets.finishing
-def update_breeding(form, user_uuid):
+def update_breeding(form, user_uuid, require_date_reason=False):
     """
     Updates a breeding event with the information in `form` (if the
     given `user` has sufficient permissions).
@@ -3649,7 +3659,11 @@ def update_breeding(form, user_uuid):
         birth_notes?: string,
         litter_size?: <total litter size (including stillborn)>,
         litter_size6w: <number of litter alive 6 weeks after birth, can be null>
+        reason?: why it changes, kept in the change history
     }
+
+    `require_date_reason` (the v2 route only): a changed birth date on a litter with registered rabbits needs a
+    reason from anyone who is neither owner nor caretaker of the litter's herd (#484).
 
     The response will be on the format:
     JSON:  {
@@ -3672,6 +3686,15 @@ def update_breeding(form, user_uuid):
         return {"status": "error", "message": "Forbidden"}
     errors = []
     date_warnings = []
+    reason = form.get("reason")
+    if reason is not None:
+        reason = reason.strip() if isinstance(reason, str) else ""
+        try:
+            reject_contact_details(reason)
+        except HerdTrackingError as exc:
+            return reason_problem(exc.detail)
+        if len(reason) > AUDIT_REASON_MAX:
+            return reason_problem(f"Anledningen får vara högst {AUDIT_REASON_MAX} tecken.")
     # `breeding` is the row as this request found it, read before the lock. Legacy PATCHes the
     # WHOLE breeding object, unchanged fields included, so a field counts as changed only when
     # the form differs from that read. Only those changes are applied to the row re-read under
@@ -3895,6 +3918,17 @@ def update_breeding(form, user_uuid):
                 kit_ids = [kit.id for kit in kits.clone().select(Individual.id)]
                 if pedigree_cycle_error(kit_ids, stored.father_id, stored.mother_id):
                     return dict(CYCLE_PROBLEM)
+            # Last of the refusals, before the first write: a new birth date or herd gives the registered kits new
+            # numbers (#484).
+            if (
+                require_date_reason
+                and ("birth_date" in changes or herd_changed)
+                and not reason
+                and not _herd_roles(user, stored.breeding_herd_id) & set(HOLDERS)
+                and kits.clone().where(not_voided()).exists()
+            ):
+                return reason_problem(REASON_NEEDED)
+            set_audit_reason(reason)
             if herd_changed:
                 stored.breeding_herd_id = new_herd
             # Moved to another year or herd with its number: the next free number there, the kits' numbers following
@@ -4633,11 +4667,42 @@ def set_validated(u_id, validated):
     return {"id": user.id, "validated": bool(user.validated)}
 
 
+def _litter_periods(individual_id):
+    """(breeding id, since, until) for each litter the rabbit was in, from its own audit rows; None: no bound."""
+    moves = list(
+        AuditLog.select(AuditLog.changed_at, AuditLog.old_data, AuditLog.new_data)
+        .where(
+            (AuditLog.table_name == "individual")
+            & (AuditLog.record_id == str(individual_id))
+            & (AuditLog.operation == "UPDATE")
+            & AuditLog.changed_fields.contains("breeding_id")
+        )
+        .order_by(AuditLog.changed_at, AuditLog.id)
+    )
+    if not moves:
+        now_in = Individual.select(Individual.breeding).where(Individual.id == individual_id).scalar()
+        return [(now_in, None, None)] if now_in is not None else []
+    periods = [(moves[0].old_data.get("breeding_id"), None, moves[0].changed_at)]
+    for move, following in zip(moves, [*moves[1:], None], strict=True):
+        periods.append((move.new_data.get("breeding_id"), move.changed_at, following.changed_at if following else None))
+    return [period for period in periods if period[0] is not None]
+
+
 def get_audit_history(table_name, record_id, page=1, per_page=25, changed_by=None, from_date=None, to_date=None):
     """Returns paginated audit log entries for a specific record."""
     per_page = min(per_page, 100)
 
-    query = AuditLog.select().where(AuditLog.table_name == table_name).where(AuditLog.record_id == str(record_id))
+    wanted = (AuditLog.table_name == table_name) & (AuditLog.record_id == str(record_id))
+    if table_name == "individual":  # its litters' parents and birth date, while the rabbit was in each (#484)
+        for litter_id, since, until in _litter_periods(int(record_id)):
+            litter = (AuditLog.table_name == "breeding") & (AuditLog.record_id == str(litter_id))
+            litter &= AuditLog.changed_fields.contains_any("mother_id", "father_id", "birth_date")
+            if since is not None:
+                litter &= AuditLog.changed_at >= since
+            if until is not None:
+                litter &= AuditLog.changed_at < until
+            wanted |= litter
+    query = AuditLog.select().where(wanted)
 
     if changed_by:
         query = query.where(AuditLog.changed_by == changed_by)
@@ -4647,7 +4712,15 @@ def get_audit_history(table_name, record_id, page=1, per_page=25, changed_by=Non
         query = query.where(AuditLog.changed_at <= to_date)
 
     total = query.count()
-    entries = query.order_by(AuditLog.changed_at.desc()).paginate(page, per_page)
+    entries = list(query.order_by(AuditLog.changed_at.desc()).paginate(page, per_page))
+    if table_name == "individual":  # a litter row names its parents by number, as the rabbit page does
+        litter_rows = [snap for e in entries if e.table_name == "breeding" for snap in (e.old_data, e.new_data) if snap]
+        ids = {snap[key] for snap in litter_rows for key in ("mother_id", "father_id") if snap.get(key)}
+        numbers = dict(Individual.select(Individual.id, Individual.number).where(Individual.id.in_(ids)).tuples())
+        for snap in litter_rows:
+            for key in ("mother_id", "father_id"):
+                if snap.get(key) in numbers:
+                    snap[key] = numbers[snap[key]]
 
     return {
         "status": "success",
@@ -4662,6 +4735,8 @@ def get_audit_history(table_name, record_id, page=1, per_page=25, changed_by=Non
                 "changed_by": e.changed_by,
                 "changed_at": e.changed_at.isoformat() if e.changed_at else None,
                 "transaction_id": e.transaction_id,
+                "reason": e.reason,
+                "table_name": e.table_name,
             }
             for e in entries
         ],
@@ -5135,7 +5210,8 @@ def purge_user_audit_pii(user_id: int, username: str, email: str) -> int:
                                   THEN new_data - %s::text[] ELSE new_data END,
                 changed_by = CASE WHEN changed_by = ANY(%s::text[]) OR {download}
                                   THEN %s ELSE changed_by END,
-                ip_address = NULL
+                ip_address = NULL,
+                reason     = CASE WHEN changed_by = ANY(%s::text[]) OR {download} THEN NULL ELSE reason END
             WHERE (table_name = 'hbuser' AND record_id = %s)
                OR changed_by = ANY(%s::text[])
                OR {download}
@@ -5148,6 +5224,8 @@ def purge_user_audit_pii(user_id: int, username: str, email: str) -> int:
                 names,
                 str(user_id),
                 pseudonym,
+                names,
+                str(user_id),
                 str(user_id),
                 names,
                 str(user_id),
@@ -5187,23 +5265,33 @@ AUDIT_IP_LOCK_TIMEOUT = "5s"
 
 
 def purge_audit_ip(now, batch=AUDIT_IP_BATCH) -> int:
+    """Removes ip_address from audit_log rows older than AUDIT_IP_RETENTION; the rest of the row stays."""
+    return _purge_audit_column("ip_address", AUDIT_IP_RETENTION, "purge-ip", now, batch)
+
+
+def purge_audit_reason(now, batch=AUDIT_IP_BATCH) -> int:
+    """Removes the free-text reason (#484) from audit_log rows older than FREE_TEXT_RETENTION."""
+    return _purge_audit_column("reason", FREE_TEXT_RETENTION, "purge-reason", now, batch)
+
+
+def _purge_audit_column(column, retention, marker_prefix, now, batch) -> int:
     """
-    Removes ip_address from audit_log rows older than AUDIT_IP_RETENTION; the rest of the row stays.
+    Nulls `column` (a literal from the callers) on audit_log rows older than `retention`; the rest of the row stays.
     Each batch is found without a lock through idx_audit_log_ip_retention, then the no-update rule is lifted
     only for one short UPDATE of those ids (the purge_user_audit_pii mechanism), which commits together with
     its REDACT marker row. A lock timeout raises (the scheduler logs it); committed batches stay, and the
     next run continues. Returns the rows changed.
     """
-    cutoff = DATABASE.execute_sql("SELECT %s::timestamptz - %s::interval", (now, AUDIT_IP_RETENTION)).fetchone()[0]
-    marker_id = f"purge-ip-{now.astimezone(timezone.utc):%Y%m%dT%H%M%SZ}"
+    cutoff = DATABASE.execute_sql("SELECT %s::timestamptz - %s::interval", (now, retention)).fetchone()[0]
+    marker_id = f"{marker_prefix}-{now.astimezone(timezone.utc):%Y%m%dT%H%M%SZ}"
     total, last = 0, (datetime.min.replace(tzinfo=timezone.utc), 0)
     while True:
         rows = DATABASE.execute_sql(
-            """
+            f"""
             SELECT changed_at, id FROM audit_log
-            WHERE ip_address IS NOT NULL AND changed_at < %s AND (changed_at, id) > (%s, %s)
+            WHERE {column} IS NOT NULL AND changed_at < %s AND (changed_at, id) > (%s, %s)
             ORDER BY changed_at, id LIMIT %s
-            """,
+            """,  # nosec B608: column is a literal
             (cutoff, *last, batch),
         ).fetchall()
         if not rows:
@@ -5213,7 +5301,7 @@ def purge_audit_ip(now, batch=AUDIT_IP_BATCH) -> int:
             DATABASE.execute_sql("SELECT set_config('lock_timeout', %s, true)", (AUDIT_IP_LOCK_TIMEOUT,))
             DATABASE.execute_sql("DROP RULE IF EXISTS audit_log_no_update ON audit_log")
             cursor = DATABASE.execute_sql(
-                "UPDATE audit_log SET ip_address = NULL WHERE id = ANY(%s) AND ip_address IS NOT NULL",
+                f"UPDATE audit_log SET {column} = NULL WHERE id = ANY(%s) AND {column} IS NOT NULL",  # nosec B608
                 ([row[1] for row in rows],),
             )
             changed = cursor.rowcount or 0

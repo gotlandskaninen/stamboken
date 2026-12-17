@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""
+Why a change was made (#484): audit_log.reason, set per transaction, shown in the history, purged after 13 months.
+
+Only runs on PostgreSQL (triggers, rules, JSONB).
+"""
+
+import os
+import unittest
+from datetime import date, datetime, timedelta, timezone
+from uuid import uuid4
+
+import utils.data_access as da
+import utils.database as db
+import utils.individual_commands as ic
+from herdbook import APP, limiter
+
+from tests.database_test import DatabaseTest, rewind_migrations
+from tests.ht_helpers import ht_row
+
+limiter.enabled = False
+
+_USE_POSTGRES = bool(os.getenv("POSTGRES_HOST")) and bool(os.getenv("POSTGRES_DB"))
+NEEDS_ERROR = "Ange en anledning. Andra än ägaren och skötaren anger varför datum eller besättning ändras."
+NOW = datetime(2026, 12, 16, 3, 47, tzinfo=timezone.utc)
+
+
+def _reasons(table, record_id=None):
+    where = "table_name = %s" + (" AND record_id = %s" if record_id is not None else "")
+    params = (table,) if record_id is None else (table, str(record_id))
+    return [r[0] for r in db.DATABASE.execute_sql(f"SELECT reason FROM audit_log WHERE {where} ORDER BY id", params)]
+
+
+def _seed(changed_at, reason="Fel datum", changed_by="editor", ip=None):
+    return db.DATABASE.execute_sql(
+        """
+        INSERT INTO audit_log (table_name, record_id, operation, changed_fields, changed_by, ip_address, reason,
+                               changed_at)
+        VALUES ('herd', '1', 'UPDATE', ARRAY['herd_name']::TEXT[], %s, %s, %s, %s) RETURNING id
+        """,
+        (changed_by, ip, reason, changed_at),
+    ).fetchone()[0]
+
+
+@unittest.skipUnless(_USE_POSTGRES, "audit triggers require PostgreSQL")
+class TestAuditReason(DatabaseTest):
+    def setUp(self):
+        # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
+        APP.config["TESTING"] = True
+        self.client = APP.test_client(use_cookies=True)
+        super().setUp()
+        self.g1 = self.herds[0]
+        self.breeding = db.Breeding.create(
+            breed_date=datetime(2026, 1, 1),
+            birth_date=datetime(2026, 2, 1),
+            mother=self.parents[0],
+            father=self.parents[1],
+            litter_size=1,
+            litter_size6w=1,
+            breeding_herd_id=self.g1,
+        )
+        self.kit = db.Individual.create(origin_herd=self.g1, breeding=self.breeding, number="G1-2601", sex="female")
+        ht_row("BIRTH", individual=self.kit, herd=self.g1, herd_tracking_date=date(2026, 2, 1))
+        db.DATABASE.execute_sql("TRUNCATE audit_log RESTART IDENTITY")  # the setup's own rows
+
+    def _login(self, username):
+        self.client.post("/api/login", json={"username": username, "password": "pass"})
+
+    def _patch(self, body, breeding=None):
+        return self.client.patch(f"/api/v2/breeding/{(breeding or self.breeding).id}", json=body)
+
+    # --- the setting ---
+
+    def test_reason_covers_one_transaction_only(self):
+        with db.DATABASE.atomic():
+            db.set_audit_reason("x")
+            db.Herd.update(herd_name="A").where(db.Herd.id == self.g1.id).execute()
+            db.Herd.update(herd_name="B").where(db.Herd.id == self.g1.id).execute()
+        with db.DATABASE.atomic():
+            db.set_audit_reason("x")
+            db.Herd.update(herd_name="C").where(db.Herd.id == self.g1.id).execute()
+        db.Herd.update(herd_name="D").where(db.Herd.id == self.g1.id).execute()
+        self.assertEqual(_reasons("herd"), ["x", "x", "x", None])
+
+    # --- the birth date rule ---
+
+    def test_a_manager_who_is_not_owner_needs_a_reason_for_the_date(self):
+        self._login("man")
+        response = self._patch({"birth_date": "2026-02-03"})
+        self.assertEqual(response.status_code, 400)
+        body = response.get_json()
+        self.assertEqual((body["field"], body["detail"]), ("reason", NEEDS_ERROR))
+        self.assertEqual(db.Breeding.get_by_id(self.breeding.id).birth_date, date(2026, 2, 1))
+        self.assertEqual(self._patch({"birth_date": "2026-02-03", "reason": "  "}).status_code, 400)
+
+    def test_with_a_reason_the_breeding_and_birth_rows_carry_it(self):
+        self._login("man")
+        response = self._patch({"birth_date": "2026-02-03", "reason": " Skrev fel dag "})
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(_reasons("breeding", self.breeding.id), ["Skrev fel dag"])
+        herd_tracking = _reasons("herd_tracking")
+        self.assertTrue(herd_tracking)
+        self.assertEqual(set(herd_tracking), {"Skrev fel dag"})
+
+    def test_the_owner_needs_none_and_a_notes_edit_needs_none(self):
+        self._login("owner")
+        self.assertEqual(self._patch({"birth_date": "2026-02-03"}).status_code, 200)
+        self.assertEqual(_reasons("breeding", self.breeding.id), [None])
+        self._login("man")
+        self.assertEqual(self._patch({"birth_notes": "Anteckning"}).status_code, 200)
+
+    def test_a_manager_who_is_not_owner_needs_a_reason_to_move_the_litter(self):
+        self._login("man")
+        response = self._patch({"breeding_herd": self.herds[1].herd})
+        self.assertEqual((response.status_code, response.get_json().get("field")), (400, "reason"))
+        self.assertEqual(db.Breeding.get_by_id(self.breeding.id).breeding_herd_id_id, self.g1.id)
+        response = self._patch({"breeding_herd": self.herds[1].herd, "reason": "Fel besättning"})
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(_reasons("breeding", self.breeding.id), ["Fel besättning"])
+
+    def test_a_long_reason_is_refused_at_the_field(self):
+        self._login("man")
+        response = self._patch({"birth_date": "2026-02-03", "reason": "x" * 501})
+        self.assertEqual((response.status_code, response.get_json()["field"]), (400, "reason"))
+
+    def test_the_old_app_needs_no_reason(self):
+        self._login("man")
+        response = self.client.patch("/api/breeding", json={"id": self.breeding.id, "birth_date": "2026-02-03"})
+        self.assertEqual(response.get_json()["status"], "success", response.get_data(as_text=True))
+        self.assertEqual(_reasons("breeding", self.breeding.id), [None])
+
+    # --- the other writers ---
+
+    def test_a_command_with_a_reason_gives_its_audit_rows_the_reason(self):
+        class Rename(ic.Command):
+            reason = "Stavfel"
+
+            def apply(self, ctx):
+                ctx.individual.name = "Nytt"
+
+        ic.execute(self.admin, self.kit.id, lambda ctx: [Rename()])
+        self.assertEqual(_reasons("individual", self.kit.id), ["Stavfel"])
+
+    def test_renumbering_and_a_changed_litter_number_say_so(self):
+        later = db.Breeding.create(breeding_herd_id=self.g1, birth_date=date(2030, 5, 1), litter_number=1)
+        earlier = db.Breeding.create(breeding_herd_id=self.g1, birth_date=date(2030, 3, 1), litter_number=2)
+        db.DATABASE.execute_sql("TRUNCATE audit_log RESTART IDENTITY")
+        from utils.individual_number_v2 import renumber_litters, set_litter_number
+
+        renumber_litters(self.g1.herd, 2030, confirm=True)
+        self.assertEqual(set(_reasons("breeding", earlier.id) + _reasons("breeding", later.id)), {"Numrera om"})
+        db.DATABASE.execute_sql("TRUNCATE audit_log RESTART IDENTITY")
+        set_litter_number(later.id, 7)
+        self.assertEqual(_reasons("breeding", later.id), ["Ändrat kullnummer"])
+
+    # --- the history ---
+
+    def test_the_history_shows_reason_and_the_litters_changes_while_the_rabbit_was_in_it(self):
+        self._login("admin")
+        self._patch({"birth_date": "2026-02-03", "reason": "Fel dag"})
+        self._patch({"birth_notes": "bara anteckning"})
+        other = db.Breeding.create(
+            breed_date=datetime(2026, 2, 1),
+            birth_date=datetime(2026, 3, 5),
+            mother=self.parents[0],
+            father=self.parents[1],
+            litter_size=1,
+            breeding_herd_id=self.g1,
+        )
+        db.Breeding.update(father=None).where(db.Breeding.id == other.id).execute()  # before the move: not the rabbit's
+        db.Individual.update(breeding=other.id).where(db.Individual.id == self.kit.id).execute()  # the move
+        db.Breeding.update(father=self.parents[1]).where(db.Breeding.id == other.id).execute()  # after it
+        db.Breeding.update(father=self.parents[0]).where(db.Breeding.id == self.breeding.id).execute()  # left behind
+        data = self.client.get(f"/api/audit-log/individual/{self.kit.id}").get_json()["data"]
+        litter = [e for e in data if e["table_name"] == "breeding"]
+        self.assertEqual(
+            sorted((e["old_data"]["breeding_id"], e["changed_fields"][0], e["reason"]) for e in litter),
+            sorted(
+                [
+                    (self.breeding.id, "birth_date", "Fel dag"),
+                    (other.id, "father_id", None),
+                ]
+            ),
+        )
+        moved_in = [e for e in litter if e["old_data"]["breeding_id"] == other.id]
+        self.assertEqual([e["new_data"]["father_id"] for e in moved_in], [self.parents[1].number])  # a number, not id
+        self.assertTrue(any(e["table_name"] == "individual" and "reason" in e for e in data))
+
+
+@unittest.skipUnless(_USE_POSTGRES, "audit_log rules require PostgreSQL")
+class TestPurgeAuditReason(DatabaseTest):
+    def setUp(self):
+        super().setUp()
+        db.DATABASE.execute_sql("TRUNCATE audit_log RESTART IDENTITY")
+
+    def test_an_old_reason_is_nulled_and_the_rule_is_back(self):
+        old = _seed(NOW - timedelta(days=397))
+        young = _seed(NOW - timedelta(days=395))
+        self.assertEqual(da.purge_audit_reason(NOW), 1)
+        row = db.AuditLog.get_by_id(old)
+        self.assertEqual((row.reason, row.changed_by), (None, "editor"))
+        self.assertEqual(db.AuditLog.get_by_id(young).reason, "Fel datum")
+        db.DATABASE.execute_sql("UPDATE audit_log SET changed_by = 'x' WHERE id = %s", (old,))  # a no-op again
+        self.assertEqual(db.AuditLog.get_by_id(old).changed_by, "editor")
+        self.assertEqual(da.purge_audit_reason(NOW), 0)
+
+    def test_erasing_a_user_nulls_the_reasons_they_wrote_only(self):
+        user = db.User.create(username="doomed", email="doomed@example.com", uuid=uuid4())
+        mine = _seed(NOW, changed_by="doomed")
+        other = _seed(NOW, changed_by="someone")
+        da.purge_user_audit_pii(user.id, "doomed", "doomed@example.com")
+        self.assertIsNone(db.AuditLog.get_by_id(mine).reason)
+        self.assertEqual(db.AuditLog.get_by_id(other).reason, "Fel datum")
+
+
+@unittest.skipUnless(_USE_POSTGRES, "audit_log rules require PostgreSQL")
+class TestAuditReasonMigration(DatabaseTest):
+    def test_replay_72_to_73_adds_the_column_and_the_trigger_fills_it(self):
+        self.addCleanup(db.check_migrations)
+        db.DATABASE.execute_sql("ALTER TABLE audit_log DROP COLUMN reason")
+        rewind_migrations(73)
+        db.check_migrations()
+        self.assertIn("reason", {c.name for c in db.DATABASE.get_columns("audit_log")})
+        with db.DATABASE.atomic():
+            db.set_audit_reason("y")
+            db.Herd.update(herd_name="Z").where(db.Herd.id == self.herds[0].id).execute()
+        self.assertEqual(_reasons("herd")[-1], "y")

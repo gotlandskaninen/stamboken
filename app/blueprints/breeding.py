@@ -77,7 +77,7 @@ def update_breeding_v2(breeding_id):
 
     form["id"] = breeding_id
     try:
-        result = da.update_breeding(form, user_uuid)
+        result = da.update_breeding(form, user_uuid, require_date_reason=True)
     except Exception:
         logging.exception("Unexpected error updating breeding %s", breeding_id)
         return problem(500, "Internal Server Error", "An unexpected error occurred during the update.")
@@ -85,7 +85,7 @@ def update_breeding_v2(breeding_id):
     if result.get("status") == "error":
         msg = result.get("message", "Unknown error")
         if "problem_status" in result:
-            extra = {"code": result["code"]} if "code" in result else {}
+            extra = {key: result[key] for key in ("code", "field") if key in result}
             return problem(result["problem_status"], result["title"], msg, rows=result.get("rows", []), **extra)
         code = 403 if msg == "Forbidden" else 400
         return problem(code, "Update failed", msg)

@@ -100,7 +100,9 @@ export async function updateBreeding(
   breedingId: number,
   data: Record<string, unknown>,
   env: Mode,
-): Promise<ActionResult<Breeding>> {
+): Promise<
+  ActionResult<Breeding> | { success: false; error: string; field: string }
+> {
   try {
     const breeding = await fetchApi<Breeding>(`/v2/breeding/${breedingId}`, {
       method: "PATCH",
@@ -111,6 +113,9 @@ export async function updateBreeding(
     return { success: true, data: breeding };
   } catch (e) {
     if (e instanceof ApiError) {
+      if (typeof e.extensions.field === "string") {
+        return { success: false, error: e.detail, field: e.extensions.field };
+      }
       return { success: false, error: e.detail };
     }
     console.error("updateBreeding failed:", e);

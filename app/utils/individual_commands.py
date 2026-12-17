@@ -40,6 +40,7 @@ from utils.database import (
     lock_breedings,
     lock_individuals,
     not_voided,
+    set_audit_reason,
     validate_date,
 )
 from utils.genebank_rule import genebank_mixed, genebank_refusal
@@ -348,6 +349,8 @@ def execute(
                     if stage <= RAW_UNTIL:  # the adapter lets these through raw (today's 500s)
                         exc.individual_stage = stage
                     raise
+        # The audit rows of every write below carry the command's reason (#484).
+        set_audit_reason(next((r.strip() for c in commands if isinstance(r := getattr(c, "reason", None), str)), None))
         cleared = {}
         for command in commands:
             cleared.update(command.pre_write(ctx))
