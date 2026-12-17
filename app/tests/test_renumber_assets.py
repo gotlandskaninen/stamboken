@@ -145,11 +145,6 @@ class TestNumberChangeMovesAssets(DatabaseTest):
         )
         return response, {"G1-2621": "G1-2529"}
 
-    def _v2_litter_move(self):
-        older = self._litter(date(2025, 6, 1))
-        response = self.client.patch("/api/individual/G1-2621", json={"breeding": older.id})
-        return response, {"G1-2621": "G1-2521"}
-
     def _breeding_herd(self):
         body = {"breeding_herd": "G2", "reason": "Fel besättning"}
         response = self.client.patch(f"/api/v2/breeding/{self.litter.id}", json=body)
@@ -229,9 +224,6 @@ class TestNumberChangeMovesAssets(DatabaseTest):
     def test_legacy_rename_with_birth_year_fix_moves_assets_from_the_original_number(self):
         self._assert_moved(self._run(self._legacy_rename_and_litter_move))
 
-    def test_v2_litter_move_across_years_moves_assets_after_the_routes_commit(self):
-        self._assert_moved(self._run(self._v2_litter_move))
-
     def test_breeding_herd_change_moves_every_kits_assets(self):
         self._assert_moved(self._run(self._breeding_herd))
 
@@ -248,9 +240,6 @@ class TestNumberChangeMovesAssets(DatabaseTest):
 
     def test_legacy_rename_failure_after_commit_is_recoverable(self):
         self._assert_failure_after_commit_is_recoverable(self._legacy_rename, staged=1)
-
-    def test_v2_litter_move_failure_after_commit_is_recoverable(self):
-        self._assert_failure_after_commit_is_recoverable(self._v2_litter_move, staged=1)
 
     def test_breeding_herd_failure_after_commit_is_recoverable(self):
         self._assert_failure_after_commit_is_recoverable(self._breeding_herd, staged=2)

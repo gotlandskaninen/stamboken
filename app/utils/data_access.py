@@ -3822,6 +3822,12 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
 AUDIT_REASON_MAX = 500
 REASON_NEEDED = "Ange en anledning. Andra än ägaren och skötaren anger varför datum eller besättning ändras."
 REASON_PRIVACY = "Skriv inga kontaktuppgifter i anledningen."
+# #484 §6: the new app's other ways to a registered rabbit's number, litter and parents point to the correction
+NUMBER_BY_CORRECTION = "Nummer och kull rättas med Rätta nummer, kull eller föräldrar i menyn ⋮ på kaninens sida."
+PARENTS_BY_CORRECTION = (
+    "Kullen har registrerade kaniner, så mor och far rättas på en av kaninernas sida: "
+    "Rätta nummer, kull eller föräldrar i menyn ⋮."
+)
 
 
 def reason_problem(message):
@@ -3830,7 +3836,7 @@ def reason_problem(message):
 
 
 @number_assets.finishing
-def update_breeding(form, user_uuid, *, check_birth_herd=False, require_date_reason=False):
+def update_breeding(form, user_uuid, *, check_birth_herd=False, require_date_reason=False, parents_by_correction=False):
     """
     Updates a breeding event with the information in `form` (if the
     given `user` has sufficient permissions).
@@ -3852,6 +3858,8 @@ def update_breeding(form, user_uuid, *, check_birth_herd=False, require_date_rea
 
     `require_date_reason` (the v2 route only): a changed birth date on a litter with registered rabbits needs a
     reason from anyone who is neither owner nor caretaker of the litter's herd (#484).
+    `parents_by_correction` (the v2 route only): a changed mother or father on a litter with registered rabbits is
+    refused and pointed to the correction (#484 §6); an echoed parent passes.
 
     The response will be on the format:
     JSON:  {
@@ -4003,6 +4011,13 @@ def update_breeding(form, user_uuid, *, check_birth_herd=False, require_date_rea
             if not user.can_edit(stored.breeding_herd_id.herd):
                 return {"status": "error", "message": "Forbidden"}
             kits = Individual.select().where(Individual.breeding_id == breeding.id).order_by(Individual.id)
+            if parents_by_correction and parents_changed and kits.clone().where(not_voided()).exists():
+                return {
+                    "status": "error",
+                    "message": PARENTS_BY_CORRECTION,
+                    "problem_status": 409,
+                    "title": "use_correction",
+                }
             new_herd = Herd.get(Herd.herd == form["breeding_herd"]) if "breeding_herd" in form else None
             # A move only when the form differs from this request's read (legacy echoes the herd) and the row.
             herd_changed = new_herd is not None and new_herd not in (breeding.breeding_herd_id, stored.breeding_herd_id)
@@ -5083,6 +5098,8 @@ def _audit_pedigree_cycle_error(table_name, record_id, values):
         if (father, mother) == (stored.father_id, stored.mother_id):
             return None
         kits = Individual.select(Individual.id).where(Individual.breeding_id == stored.id)
+        if kits.clone().where(not_voided()).exists():  # the registered rabbits' parents: the correction (#484 §6)
+            return PARENTS_BY_CORRECTION
         kit_ids = [kit.id for kit in kits]
         new_parents = [p for p in (father, mother) if p is not None and p not in (stored.father_id, stored.mother_id)]
         lock_individuals(kit_ids + [p for p in (father, mother) if p is not None])  # a sex change waits (#368)

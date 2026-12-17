@@ -30,6 +30,7 @@ from utils.inbox import person_names
 from utils.individual_commands import (
     IndividualRefused,
     Undo,
+    canonical_breeding_id,
     execute,
     own_recent_commands,
 )
@@ -390,6 +391,17 @@ def genebank_herds_v2(genebank_id):
     )
 
 
+def _other_litter(individual_id, form):
+    """Whether the form names another litter than the rabbit's."""
+    if "breeding" not in form:
+        return False
+    try:
+        wanted = canonical_breeding_id(form["breeding"])
+    except ValueError:
+        return False
+    return wanted != Individual.select(Individual.breeding).where(Individual.id == individual_id).scalar()
+
+
 # [Next.js] Update individual and return full updated entity.
 # Uses /<number> in URL (RESTful) — no conflict with legacy PATCH /api/individual (no number).
 @individuals_bp.route("/individual/<number>", methods=["PATCH"])
@@ -447,6 +459,10 @@ def update_individual_v2(number):
             # The number passed to another rabbit, between the reads or since the page that sends its id was read.
             if individual["id"] != locked_id or form.get("id", locked_id) != locked_id:
                 return problem(409, "Conflict", "Numret hör nu till en annan kanin. Ingenting sparades.")
+            # The number and the litter are the correction's (#484 §6); an echo passes, an unreadable litter is
+            # update_individual's 400
+            if form.get("number", number) != number or _other_litter(locked_id, form):
+                return problem(409, "use_correction", da.NUMBER_BY_CORRECTION)
 
             # Permission first: the sale and origin checks below would answer a non-editor otherwise.
             user = da.fetch_user_info(user_uuid)

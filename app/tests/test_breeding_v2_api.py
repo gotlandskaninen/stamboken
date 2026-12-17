@@ -1521,10 +1521,13 @@ class TestUpdateBreedingCertifiedGuard(DatabaseTest):
     def test_owner_refused_for_birth_date_and_parents_with_certified_kit(self):
         self._kit(number="G1-2101", certificate="C-GUARD-1")
         self._login("owner")
-        for body in ({"birth_date": "2023-02-16"}, {"father": self.parents[3].number}):
+        # a new father on a registered rabbit is the correction's for everyone (#484 §6)
+        for body, status, title in (
+            ({"birth_date": "2023-02-16"}, 403, "Forbidden"),
+            ({"father": self.parents[3].number}, 409, "use_correction"),
+        ):
             response = self._patch(body)
-            self.assertEqual(response.status_code, 403, body)
-            self.assertEqual(response.get_json()["title"], "Forbidden")
+            self.assertEqual((response.status_code, response.get_json()["title"]), (status, title), body)
         stored = db.Breeding.get_by_id(self.b.id)
         self.assertEqual((stored.birth_date, stored.father_id), (date(2023, 2, 15), self.parents[1].id))
 
