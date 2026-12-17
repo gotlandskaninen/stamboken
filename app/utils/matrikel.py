@@ -43,6 +43,7 @@ from utils.database import (
     Genebank,
     Herd,
     HerdAccessGrant,
+    HerdTracking,
     LoginCode,
     MatrikelAudit,
     Member,
@@ -891,6 +892,10 @@ def anonymize_person(member, actor, deferred_originals=None, deferred_accounts=N
         if person.end_date is None:
             person.end_date = date.today()
         person.save()
+        # WHITELISTED in-place UPDATE (as herd_tracking #4/#5): a sale to this member as the buyer (#507) loses
+        # the link and reads as one whose buyer was removed, so no one is asked about the member again.
+        sold = HerdTracking.buyer_member == person.id
+        HerdTracking.update(buyer_member=None, buyer_removed=True).where(sold).execute()
         on_person_leaving(person, contacts)
         # this call erases the last person, not only ends her (the address below): ended persons' farm rows wait
         # until then, and rows added after that erasure stay

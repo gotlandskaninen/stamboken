@@ -2654,6 +2654,7 @@ def active_sales(individual_id):
             HerdTracking.herd_tracking_date,
             HerdTracking.kind,
             HerdTracking.holder_contact,
+            HerdTracking.buyer_member,
             HerdTracking.buyer_removed,
             Herd.herd,
         )
@@ -2670,9 +2671,9 @@ def active_sales(individual_id):
             "herd": herd,
             "date": _iso(day),
             "kind": kind,
-            "buyer": "present" if contact is not None else "removed" if removed else "none",
+            "buyer": "present" if contact is not None else "member" if member else "removed" if removed else "none",
         }
-        for day, kind, contact, removed, herd in rows.tuples()
+        for day, kind, contact, member, removed, herd in rows.tuples()
     ]
 
 
@@ -2716,6 +2717,8 @@ def transferred(item, document, user, individual, row, *, linked=False, second=F
     document.seller_member = herd_holder(row.from_herd_id or individual.origin_herd_id) or document.seller_member
     if row.herd.herd not in OUTSIDE_GENEBANK_HERDS:
         document.buyer_member = herd_holder(row.herd_id) or document.buyer_member
+    elif row.buyer_member_id is not None:  # a member without a herd there (#507): the photo shows them
+        document.buyer_member = row.buyer_member_id
     proof = document.doc_type == "bevis"
     if second:
         document.second_individual, document.second_herd_tracking_id = individual, row.id

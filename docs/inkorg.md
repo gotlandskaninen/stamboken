@@ -1286,6 +1286,24 @@ arbetar i kön och får läsa kaninen; 404 annars.
 {"sales": [{"herd": "GX1", "date": "2026-10-03", "kind": "TRANSFER", "buyer": "present"}]}
 ```
 
+`buyer` är också `member` när köparen är en medlem utan besättning i genbanken (#507).
+
+### `GET /api/v2/kopare/medlem`
+
+Hittar medlemmen som köper en kanin utan besättning i genbanken (#507). Varje uppslag loggas i `audit_log`
+(`kopare_medlem_uppslag`, träffarnas `member_id`, aldrig sökorden). Bara aktiva personer i aktiva medlemskap.
+
+- Den som läser matrikeln: `?search=` med samma ordsökning som medlemslistan. Svaret har `member_id`, `name`,
+  `first_name`, `last_name`, `member_number` och `herds`.
+- Alla andra inloggade: `?nummer=<medlemsnummer>&efternamn=<text>`, exakt efternamn (trimmat, skiftlägesokänsligt).
+  Svaret har bara `member_id`, `name` ("Förnamn E.") och `herds`. Två personer i samma hushåll kan matcha; användaren
+  väljer. Ingen träff: 404. `?search=` ger 403.
+- `?genebank=<id>` begränsar `herds` till den genbanken; `herds` är medlemskapets aktiva besättningar
+  (`{"genebank_id", "herd"}`), så svaret säger direkt om medlemmen har besättning i kaninens genbank.
+
+En försäljning till en medlem visas i kaninens historik som `"buyer": {"member": true, "name": "Förnamn Efternamn"}`
+för den som läser matrikeln och för medlemskapets egna konton, annars `"name": null`.
+
 ### Ångra eller rätta en registrering från ett dokument
 
 Handläggaren som registrerade kaninen från dokumentet kan ångra eller rätta den inom sju dagar om
@@ -1326,7 +1344,7 @@ En köpare utanför föreningen:
 | `individual` | kaninens nummer |
 | `herd` | köparens besättningsnummer. En köpare utanför föreningen: genbankens besättning för kaniner sålda utanför genbanken, `GX1` (gotlandskanin) eller `MX1` (mellerudskanin). |
 | `date` | försäljningsdatumet |
-| `buyer` | valfritt, bara till GX1/MX1: köparen utanför föreningen ([ADR-0016](adr/0016-agarbyte-flytt-dag-0-och-berattigat-intresse.md)). `name` och `town` krävs, och `postal_address` när den som registrerar varken är genbanksansvarig eller admin; `email` och `phone` bara med `contact_consent` eller `membership_optin`. Annars 400. Med `buyer` går också GX1 till GX1, för genbanksansvarig och admin. När beviset kopplas till en försäljning som redan finns sätts köparen på den bara om försäljningen saknar köpare (registrerad i gamla appen); har den redan en köpare blir svaret 409 |
+| `buyer` | valfritt, bara till GX1/MX1: köparen utanför föreningen ([ADR-0016](adr/0016-agarbyte-flytt-dag-0-och-berattigat-intresse.md)). `name` och `town` krävs, och `postal_address` när den som registrerar varken är genbanksansvarig eller admin; `email` och `phone` bara med `contact_consent` eller `membership_optin`. Annars 400. Med `buyer` går också GX1 till GX1, för genbanksansvarig och admin. När beviset kopplas till en försäljning som redan finns sätts köparen på den bara om försäljningen saknar köpare (registrerad i gamla appen); har den redan en köpare blir svaret 409. Köparen kan också vara en medlem utan besättning i kaninens genbank (#507): `{"member": <member_id>}`, bara den nyckeln. Inga kontaktuppgifter sparas, inget köparmejl skickas och ingen orsak till att beviset saknas krävs; försäljningen får `herd_tracking.buyer_member`. 400 om medlemmen inte finns eller inte är aktiv (`Member.end_date` tom och medlemskapet `active`), eller om medlemskapet har en aktiv besättning i kaninens genbank ("Köparen har besättningen G123. Välj den besättningen i stället."). Kopplas beviset till en försäljning som redan har köparens kontaktuppgifter byts de mot medlemmen, men bara av den som läser matrikeln (admin, matrikeladmin, genbanksansvarig; annars 403): kontakten raderas, köparen räknas inte som borttagen, och beviset och fotot ligger kvar. "Beviset visar en kanin till" kopierar medlemmen. Medlemmen hittas med `GET /api/v2/kopare/medlem` |
 | `from_photo` | valfritt, `true` när panelen fylldes i från fotots läsning ([Säljare och köpare](#tolkning)). Har dokumentet inte längre någon `sale` blir svaret 409 "Läsningen har ändrats, fyll i köparen igen." Utan fältet prövas inget |
 
 **Vem:** handläggaren, med samma krav på posten som för `…/spara` men för alla dokumenttyper.

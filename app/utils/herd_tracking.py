@@ -31,6 +31,8 @@ from utils.database import (
     InboxOperation,
     Individual,
     IndividualCommand,
+    Member,
+    Membership,
     SaleProposal,
     YearlyHerdReport,
     YearlyReportRound,
@@ -449,9 +451,14 @@ def _outside_resale(row, previous_contact, buyer_keys=None):
         row.kind in ("TRANSFER", "CORRECTION")
         and row.herd_id is not None
         and row.herd.herd in OUTSIDE_GENEBANK_HERDS
-        and row.holder_contact_id is not None
-        and row.holder_contact_id != previous_contact
-        and _buyer_key(row.holder_contact_id, buyer_keys) != _buyer_key(previous_contact, buyer_keys)
+        and (
+            row.buyer_member_id is not None  # a member (#507): another buyer than the one before, as far as known
+            or (
+                row.holder_contact_id is not None
+                and row.holder_contact_id != previous_contact
+                and _buyer_key(row.holder_contact_id, buyer_keys) != _buyer_key(previous_contact, buyer_keys)
+            )
+        )
     )
 
 
@@ -628,6 +635,12 @@ def record_herd_tracking(
         kind != "TRANSFER" or target.herd not in OUTSIDE_GENEBANK_HERDS
     ):
         raise HerdTrackingInvalid("Köparens namn och ort registreras bara vid försäljning utanför genbanken.")
+    member_id = member_buyer_id(buyer)
+    if member_id is not None:
+        if holder_contact is not None:
+            raise HerdTrackingInvalid("Köparen är antingen en medlem eller en köpare med kontaktuppgifter.")
+        check_member_buyer(member_id, target)
+        buyer = None
     contact_fields = None
     if buyer is not None:
         # A new sale needs the address, except from a manager or admin (old paper certificates); corrections never.
@@ -657,7 +670,7 @@ def record_herd_tracking(
             kind == "TRANSFER"
             and target.id == holder_id
             and target.herd in OUTSIDE_GENEBANK_HERDS
-            and (contact_fields is None or not is_manager_of(user, target.genebank_id))
+            and ((contact_fields is None and member_id is None) or not is_manager_of(user, target.genebank_id))
         ):
             raise HerdTrackingConflict(
                 f"Kaninen finns redan i {target.herd}. En ny köpare utanför föreningen registreras av "
@@ -666,7 +679,7 @@ def record_herd_tracking(
         if kind == "TRANSFER" and target.herd in OUTSIDE_GENEBANK_HERDS and not buyer_removed:
             _, erased_dates = removed_sale_buyers(holder_id, target.genebank_id, [individual_id])
             buyer_removed = when in erased_dates.get(individual_id, ())
-            if buyer_removed and (contact_fields or holder_contact is not None):
+            if buyer_removed and (contact_fields or holder_contact is not None or member_id is not None):
                 raise HerdTrackingConflict(BUYER_REMOVED)
         contact = None
         if holder_contact is not None:  # locked against the nightly purge, which deletes by id
@@ -710,6 +723,7 @@ def record_herd_tracking(
                     yearly_herd_report=yearly_herd_report,
                     transfer_id=transfer_id,
                     holder_contact=contact,
+                    buyer_member=member_id,
                     buyer_removed=buyer_removed or (bool(contact_fields) and contact is None),
                     no_proof_reason=reason,
                 )
@@ -1161,7 +1175,10 @@ def _parse_events(events, individual):
         buyer = event.get("buyer")
         if buyer is not None and (kind != "TRANSFER" or herd.herd not in OUTSIDE_GENEBANK_HERDS):
             raise HerdTrackingInvalid(f"Händelse {number}: en köpare hör bara till en försäljning utanför genbanken.")
-        fields = buyer_contact_fields(buyer, when) if buyer is not None else None
+        member_id = member_buyer_id(buyer)
+        if member_id is not None:
+            check_member_buyer(member_id, herd)
+        fields = buyer_contact_fields(buyer, when) if buyer is not None and member_id is None else None
         parsed.append(
             {
                 "date": when,
@@ -1169,7 +1186,9 @@ def _parse_events(events, individual):
                 "kind": kind,
                 "notes": notes,
                 "buyer": fields,
-                "not_recorded": buyer is not None and fields is None,  # såld utanför genbanken (#273)
+                "member": member_id,
+                # såld utanför genbanken (#273)
+                "not_recorded": buyer is not None and fields is None and member_id is None,
                 "no_proof_reason": no_proof_reason_of(buyer),
             }
         )
@@ -1222,7 +1241,7 @@ def _refuse_buyerless_before_sale(rows, written):
     ordered = sorted(rows, key=ht_sort_key)
     for row in written:
         # A removed buyer was a real one: the row after it is a resale between two buyers, as before.
-        if row.holder_contact_id is not None or row.buyer_removed or row.kind not in ("TRANSFER", "CORRECTION"):
+        if row.holder_contact_id or row.buyer_member_id or row.buyer_removed or row.kind not in MOVES:
             continue
         if row.herd.herd not in OUTSIDE_GENEBANK_HERDS:
             continue
@@ -1239,7 +1258,7 @@ def _refuse_buyerless_sales_outside(parsed, pairs):
     for index, event in enumerate(parsed):
         if event["kind"] not in MOVES or event["herd"].herd not in OUTSIDE_GENEBANK_HERDS:
             continue
-        if event["buyer"] is not None and index in pairs and pairs[index].buyer_removed:
+        if (event["buyer"] is not None or event["member"]) and index in pairs and pairs[index].buyer_removed:
             raise HerdTrackingConflict(BUYER_REMOVED)  # never registered again, as in attach_buyer
         buyer = event["buyer"]
         if buyer and not buyer["email_notice_only"] and event["date"] < BEVIS_FROM:
@@ -1248,7 +1267,7 @@ def _refuse_buyerless_sales_outside(parsed, pairs):
             old_way = BuyerContact.select().where(BuyerContact.id == replaced, ~BuyerContact.email_notice_only)
             if replaced is None or not old_way.exists():
                 raise HerdTrackingInvalid(f"Händelse {index + 1}: {BEVIS_NOT_YET}")
-        if event["buyer"] is None and index not in pairs and not event["not_recorded"]:
+        if event["buyer"] is None and index not in pairs and not event["not_recorded"] and not event["member"]:
             hint = "ange köparens namn och ort" if event["kind"] == "TRANSFER" else "välj Flytt, där köparen anges"
             raise HerdTrackingInvalid(f"Händelse {index + 1}: en försäljning utanför föreningen: {hint}.")
 
@@ -1312,7 +1331,10 @@ def correct_herd_tracking(individual, user, operation_id, void_ids, events, reas
         carried = {
             i: r.holder_contact_id
             for i, r in pairs.items()
-            if parsed[i]["buyer"] is None and not parsed[i]["not_recorded"] and r.holder_contact_id
+            if parsed[i]["buyer"] is None
+            and not parsed[i]["not_recorded"]
+            and not parsed[i]["member"]
+            and r.holder_contact_id
         }
         lock_buyer_addresses(e["buyer"]["email"] for e in parsed if e["buyer"])
         voided = _void_rows([by_id[v] for v in void_ids], user, cleaned, op)
@@ -1336,13 +1358,17 @@ def correct_herd_tracking(individual, user, operation_id, void_ids, events, reas
                         operation_id=op,
                         notes=event["notes"],
                         holder_contact=contact,
+                        buyer_member=event["member"],
                         buyer_removed=(index in pairs and pairs[index].buyer_removed)
                         or (event["buyer"] is not None and contact is None),
                         # a corrected sale keeps the reason it had, unless the event says its own
                         no_proof_reason=event["no_proof_reason"]
                         or (
                             pairs[index].no_proof_reason
-                            if index in pairs and event["buyer"] is None and not event["not_recorded"]
+                            if index in pairs
+                            and event["buyer"] is None
+                            and not event["not_recorded"]
+                            and not event["member"]
                             else None
                         )
                         or _year_end_reason(contact, event, pairs.get(index)),
@@ -1402,6 +1428,8 @@ BUYER_REMOVED = "Köparen har begärt radering eller gallrats; registrera inte p
 def buyer_of_sale(row):
     """A buyer object that stores the same contact again (a proof's second rabbit has the first one's buyer, #507),
     or None when the sale has no stored buyer."""
+    if row.buyer_member_id is not None:
+        return {"member": row.buyer_member_id}
     contact = row.holder_contact
     if contact is None:
         return None
@@ -1426,6 +1454,9 @@ def attach_buyer(row, buyer, user):
     trigger records the id on the row. Never on a row that has a buyer or that is not a sale into GX1/MX1. Once
     the five years have passed: None, and the row is marked buyer_removed instead.
     """
+    member_id = member_buyer_id(buyer)
+    if member_id is not None:
+        return _attach_member(row, member_id, user)
     fields = buyer_contact_fields(buyer, row.herd_tracking_date, new_sale=True)
     if fields is None:
         raise HerdTrackingInvalid("Det finns ingen köpare att lägga till.")
@@ -1445,6 +1476,47 @@ def attach_buyer(row, buyer, user):
     ).where(HerdTracking.id == row.id, HerdTracking.holder_contact.is_null(True)).execute()
     queue_buyer_mails(contact, row)
     return contact
+
+
+def _attach_member(row, member_id, user):
+    """
+    WHITELISTED in-place UPDATE #5: a proof names a member as the buyer of a sale into GX1/MX1 (#507): the row gets
+    buyer_member. A sale that holds a buyer's contact keeps no contact then, and only a reader of the matrikel may
+    swap it: every row holding it loses it, the contact is deleted (not its proof: delete_buyer_contacts would
+    clear that) and buyer_removed stays false. The same member again is no change.
+    """
+    if row.voided_at is not None or row.herd.herd not in OUTSIDE_GENEBANK_HERDS:
+        raise HerdTrackingInvalid("Köparen som medlem registreras bara vid försäljning utanför genbanken.")
+    if row.buyer_member_id == member_id:
+        return row.buyer_member
+    if row.buyer_member_id is not None:
+        raise HerdTrackingConflict("Försäljningen har redan en köpare. Genbanksansvarig ändrar den.")
+    if row.buyer_removed:
+        raise HerdTrackingConflict(BUYER_REMOVED)
+    member = check_member_buyer(member_id, row.herd)
+    contact_id = row.holder_contact_id
+    if contact_id is not None:
+        if not reads_matrikel(user):
+            raise HerdTrackingForbidden("Bara den som läser matrikeln kan byta köparens uppgifter mot en medlem.")
+        if BuyerContact.select().where(BuyerContact.id == contact_id).for_update().first() is None:
+            raise HerdTrackingConflict(BUYER_GONE)
+        # the other rows holding it first: the row's own update sets both columns in one statement (the CHECK)
+        HerdTracking.update(holder_contact=None).where(
+            HerdTracking.holder_contact == contact_id, HerdTracking.id != row.id
+        ).execute()
+    updated = (
+        HerdTracking.update(buyer_member=member_id, holder_contact=None)
+        .where(HerdTracking.id == row.id, HerdTracking.buyer_member.is_null(True))
+        .execute()
+    )
+    if not updated:
+        raise HerdTrackingConflict("Försäljningen har redan en köpare. Ladda om sidan.")
+    row.buyer_member_id, row.holder_contact_id = member_id, None
+    if contact_id is not None:
+        BuyerContact.delete().where(BuyerContact.id == contact_id).execute()
+        forget_recipient("buyer_contact", contact_id)
+        log_buyer_contact(contact_id, "DELETE", "bytt_mot_medlem", user)
+    return member
 
 
 def operation_individual_ids(operation_id):
@@ -1598,7 +1670,28 @@ def _load_buyer_contact(contact_id, buyer_keys=None):
     return {"id": contact.id, "name": contact.name, "town": contact.town} if contact else None
 
 
+def member_buyer_view(row, user):
+    """
+    A sale to a member (#507): {"member": True, "name": ...}. The name is for the matrikel's readers and for the
+    accounts of the member's own membership; everyone else sees that the buyer is a member and nothing more.
+    """
+    person = Member.get_or_none(Member.id == row.buyer_member_id)
+    if person is None:
+        return None
+    user_id = getattr(user, "id", None)
+    own = (
+        user_id is not None
+        and Member.select()
+        .where(Member.user == user_id, Member.membership == person.membership_id, Member.end_date.is_null(True))
+        .exists()
+    )
+    name = f"{person.first_name} {person.last_name}".strip() if reads_matrikel(user) or own else None
+    return {"member": True, "name": name}
+
+
 def resolve_buyer(row, user, genebank_id, buyer_keys=None):
+    if row.buyer_member_id is not None:
+        return member_buyer_view(row, user)
     if row.holder_contact_id is None or not can_see_buyer(user, genebank_id):
         return None
     contact = _load_buyer_contact(row.holder_contact_id, buyer_keys)
@@ -1684,6 +1777,52 @@ REPORT_BEVIS_NOT_YET = (
 )
 
 
+def member_buyer_id(buyer):
+    """The member id of a buyer object {"member": id} (#507), None for any other buyer. The key stands alone."""
+    if not isinstance(buyer, dict) or "member" not in buyer:
+        return None
+    member = buyer["member"]
+    if set(buyer) != {"member"} or not isinstance(member, int) or isinstance(member, bool):
+        raise HerdTrackingInvalid("Köparen som medlem anges bara med medlemmens id.")
+    return member
+
+
+def reads_matrikel(user):
+    """As blueprints.common.matrikel_read_required: admin, matrikel admin or a genebank manager."""
+    return bool(user.is_admin or getattr(user, "is_matrikel_admin", False) or user.is_manager)
+
+
+def active_herd_in(membership_id, genebank_id):
+    """The membership's active herd in the genebank, or None."""
+    return (
+        Herd.select()
+        .where(Herd.membership == membership_id, Herd.is_active, Herd.genebank == genebank_id)
+        .order_by(Herd.herd)
+        .first()
+    )
+
+
+def check_member_buyer(member_id, target):
+    """
+    The active member a sale into GX1/MX1 (`target`) names as its buyer (#507); 400 otherwise. A membership with an
+    active herd in the rabbit's genebank is no such buyer: the sale goes to that herd.
+    """
+    if target.herd not in OUTSIDE_GENEBANK_HERDS:
+        raise HerdTrackingInvalid("Köparen som medlem registreras bara vid försäljning utanför genbanken.")
+    member = (
+        Member.select(Member, Membership)
+        .join(Membership)
+        .where(Member.id == member_id, Member.end_date.is_null(True), Membership.membership_status == "active")
+        .first()
+    )
+    if member is None:
+        raise HerdTrackingInvalid("Medlemmen finns inte eller är inte aktiv.")
+    herd = active_herd_in(member.membership_id, target.genebank_id)
+    if herd is not None:
+        raise HerdTrackingInvalid(f"Köparen har besättningen {herd.herd}. Välj den besättningen i stället.")
+    return member
+
+
 def is_not_recorded(buyer):
     """`buyer` is "såld utanför genbanken": NOT_RECORDED, with or without the reason the sale had no bevis."""
     return isinstance(buyer, dict) and {k: v for k, v in buyer.items() if k != "no_proof_reason"} == NOT_RECORDED
@@ -1692,7 +1831,7 @@ def is_not_recorded(buyer):
 def _year_end_reason(contact_id, event, replaced):
     """A sale without bevis carried over into 2027 by a corrected date: the form never asked why (#501)."""
     when = event["date"].date() if isinstance(event["date"], datetime) else event["date"]
-    if replaced is None or event["buyer"] or event["not_recorded"] or when < NO_PROOF_REASON_FROM:
+    if replaced is None or event["buyer"] or event["member"] or event["not_recorded"] or when < NO_PROOF_REASON_FROM:
         return None
     if coerce_date(replaced.herd_tracking_date) >= NO_PROOF_REASON_FROM:  # that sale had its reason or its bevis
         return None

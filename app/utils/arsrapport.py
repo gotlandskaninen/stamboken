@@ -85,9 +85,11 @@ from utils.herd_tracking import (
     _reject_buyer_name,
     buyer_contact_fields,
     buyer_items,
+    check_member_buyer,
     drop_kept_buyers,
     is_not_recorded,
     latest_death_op,
+    member_buyer_id,
     reject_contact_details,
     removed_sale_buyers,
     report_owners,
@@ -2903,13 +2905,16 @@ def _register_refusals(individual_id, remove, add, ops, admin=False, transfer=No
         if transfer.herd in OUTSIDE_GENEBANK_HERDS:
             if kopare is not None:
                 try:
-                    buyer_contact_fields(
-                        kopare,
-                        transfer.date,
-                        address_required=address_required and not transfer.address_optional,
-                        new_sale=not transfer.corrects_sale,
-                        report=True,  # the report asks of the bevis from 2027 (Jonas 2026-11-26)
-                    )
+                    if (member := member_buyer_id(kopare)) is not None:  # a member without a herd there (#507)
+                        check_member_buyer(member, Herd.get(Herd.herd == transfer.herd))
+                    else:
+                        buyer_contact_fields(
+                            kopare,
+                            transfer.date,
+                            address_required=address_required and not transfer.address_optional,
+                            new_sale=not transfer.corrects_sale,
+                            report=True,  # the report asks of the bevis from 2027 (Jonas 2026-11-26)
+                        )
                 except HerdTrackingInvalid as exc:
                     refusals.append(_refusal(individual_id, "kopare", str(exc)))
             elif transfer.buyer_contact_id is None and not transfer.buyer_removed:

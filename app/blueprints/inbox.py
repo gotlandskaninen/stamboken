@@ -1425,7 +1425,12 @@ def _sell_rabbit(item, document, user, grant, individual, herd, date, when, buye
     proven = inbox.proven_sale(item, document, individual, herd, when)
     reason_before = proven.no_proof_reason if proven is not None else None
     if inherited is not None and herd in OUTSIDE_GENEBANK_HERDS:
-        if proven is None or (buyer is None and proven.holder_contact_id is None and not proven.buyer_removed):
+        if proven is None or (
+            buyer is None
+            and proven.holder_contact_id is None
+            and proven.buyer_member_id is None
+            and not proven.buyer_removed
+        ):
             buyer = inherited
     placeholder = False
     if document.doc_type == "bevis" and isinstance(buyer, dict):
