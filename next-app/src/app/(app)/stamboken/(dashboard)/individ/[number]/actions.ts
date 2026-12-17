@@ -4,6 +4,12 @@ import { redirect } from "next/navigation";
 import { fetchApi, ApiError } from "@/lib/api";
 import type { Mode } from "@/lib/mode";
 import type { GenebankHerd } from "@/utils/saleRules";
+import type {
+  CorrectionAnswer,
+  CorrectionBody,
+  CorrectionLitter,
+  CorrectionResult,
+} from "./correction-types";
 
 interface Individual {
   id: number;
@@ -314,6 +320,47 @@ export async function decideSexChange(
   return sexAction(number, `/${itemId}`, body, "decideSexChange", {
     expectedMode,
   });
+}
+
+/** Correct a rabbit's number (#484): the probe, the preview (confirm false) and the save (confirm true) share one route. */
+export async function correctIndividualNumber(
+  individualId: number,
+  body: CorrectionBody,
+  env: Mode,
+): Promise<CorrectionResult> {
+  try {
+    const data = await fetchApi<CorrectionAnswer>(
+      `/v2/individual/${individualId}/correction`,
+      { method: "POST", expectedMode: env, body: JSON.stringify(body) },
+    );
+    // No revalidatePath: it would redraw the page under the open receipt, at the old address.
+    return { success: true, data };
+  } catch (e) {
+    if (e instanceof ApiError) {
+      const { field, answer, litter } = e.extensions;
+      return {
+        success: false,
+        problem: {
+          status: e.status,
+          title: e.title,
+          detail: e.detail,
+          field: typeof field === "string" ? field : undefined,
+          answer: answer as CorrectionAnswer | undefined,
+          litter: litter as CorrectionLitter | undefined,
+        },
+      };
+    }
+    // nosemgrep: javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring
+    console.error("correctIndividualNumber failed:", individualId, e);
+    return {
+      success: false,
+      problem: {
+        status: 0,
+        title: "unexpected_error",
+        detail: "unexpected_error",
+      },
+    };
+  }
 }
 
 /** Ladda upp intyg on the rabbit's page (#532): the photo of its paper certificate, with the member's tick and

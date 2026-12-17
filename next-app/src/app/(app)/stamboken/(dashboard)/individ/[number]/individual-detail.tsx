@@ -56,6 +56,7 @@ import {
   RegistrationBox,
   type RegistrationStatus,
 } from "@/components/individual/RegistrationBox";
+import { CorrectNumberDialog } from "@/components/individual/CorrectNumberDialog";
 import { NotesSection } from "@/components/individual/NotesSection";
 import { PaperCertificate } from "@/components/individual/PaperCertificate";
 import { PaperCertificatePhoto } from "@/components/individual/PaperCertificatePhoto";
@@ -111,6 +112,7 @@ export function CardActions({
   onUndoSale,
   onUndoRegistration,
   onCorrectRegistration,
+  onCorrectNumber,
   deathReportHref,
 }: {
   canEdit: boolean;
@@ -127,6 +129,8 @@ export function CardActions({
   onUndoSale: (() => void) | null;
   onUndoRegistration?: () => void;
   onCorrectRegistration?: () => void;
+  /** Genebank manager or admin (#484): "Rätta nummer, kull eller föräldrar" */
+  onCorrectNumber?: () => void;
   /** The report that wrote the death: changed there, not undone here. */
   deathReportHref?: string | null;
 }) {
@@ -145,6 +149,7 @@ export function CardActions({
         onCorrectRegistration,
         CorrectIcon,
       ],
+      ["individual.correction.menu", onCorrectNumber, CorrectIcon],
     ] as const
   ).map(
     ([label, action, Icon]) =>
@@ -375,6 +380,9 @@ export function IndividualDetail({
   const undoableSale = latestUndoableSale(history);
   const [undoOpen, setUndoOpen] = React.useState(false);
   const mayUndo = registration?.blocked === null && registration.can_undo;
+  const [correctNumberOpen, setCorrectNumberOpen] = React.useState(false);
+  const mayCorrectNumber =
+    !!user.is_admin || !!user.is_manager?.includes(individual.genebank_id);
   const mayCorrect =
     registration?.blocked === null &&
     registration.can_correct &&
@@ -952,6 +960,7 @@ export function IndividualDetail({
                 testMateHref ||
                 undoableSale ||
                 mayUndo ||
+                mayCorrectNumber ||
                 mayCorrect ? (
                   <CardActions
                     canEdit={!!canEdit}
@@ -961,6 +970,11 @@ export function IndividualDetail({
                     }
                     onCorrectRegistration={
                       mayCorrect ? openRegistration : undefined
+                    }
+                    onCorrectNumber={
+                      mayCorrectNumber
+                        ? () => setCorrectNumberOpen(true)
+                        : undefined
                     }
                     onToggleEdit={handleToggleEdit}
                     isAlive={individual.alive}
@@ -1176,6 +1190,17 @@ export function IndividualDetail({
           canPrintCertificate ? () => setCertificateOpen(true) : undefined
         }
       />
+      {/* Mounted only while open: it asks the server about the litter when it opens */}
+      {correctNumberOpen && (
+        <CorrectNumberDialog
+          rabbit={{
+            id: individual.id as number,
+            number: individual.number || "",
+            name: individual.name ?? null,
+          }}
+          onClose={() => setCorrectNumberOpen(false)}
+        />
+      )}
       {/* Mounted only while open: it loads the herd's rabbits, which the page has no other use for */}
       {certificateOpen && canPrintCertificate && (
         <SalesCertificateDialog

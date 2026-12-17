@@ -756,6 +756,122 @@ def explain_renumber(herd: Herd, year: int, order: dict) -> dict:
     return order
 
 
+_EXPLAINED_CHANGED = "Kullen eller parningen ändrades medan förklaringen räknades. Försök igen."
+
+
+class _RolledBack(Exception):
+    """Ends renumber_explanation's savepoint: nothing it wrote is kept."""
+
+
+def _plural(count, one, many):
+    return f"{count} {one if count == 1 else many}"
+
+
+def renumber_explanation(
+    user, herd, birth_date, *, litter=None, mating=None, mother_id=None, father_id=None, size=None
+):
+    """
+    Why a litter born on `birth_date` in `herd` cannot take a free number, and what Numrera om would change (#484 §4,
+    "När kullen behöver ett nummer som är taget"): the list is check_litter_order's and explain_renumber's with the
+    litter saved as + Ny kull saves it, max + 1 (or the birth on the open `mating`), in a savepoint that is rolled
+    back. `litter`: one that exists without a number, counted as it is. `may_renumber` is the renumber's own gate on
+    the whole year's list (_may_renumber): an editor, or the herd's holder when no registered rabbit gets a new number.
+    """
+    year = birth_date.year
+    try:
+        with DATABASE.atomic():
+            # The year's numbers read and the litter written under the birth registration's lock; a GET never
+            # waits long behind a save (lock_timeout: the caller's 409)
+            DATABASE.execute_sql("SET LOCAL lock_timeout = '2s'")
+            known = litter if litter is not None else mating
+            lock_herd_years({(herd.id, year)}, also=known.id if known is not None else None)
+            if known is not None:  # read before the lock: gone, moved or born meanwhile is the caller's 409
+                now = Breeding.get_or_none(Breeding.id == known.id)
+                if now is None or now.breeding_herd_id_id != herd.id or (now.birth_date is None) != (litter is None):
+                    raise RosterActionError(409, "changed", _EXPLAINED_CHANGED)
+                litter, mating = (now, None) if litter is not None else (None, now)
+            own = litter
+            if own is None:
+                number = (herd_year(herd, year).select(fn.MAX(Breeding.litter_number)).scalar() or 0) + 1
+                fields = {"birth_date": birth_date, "litter_number": number, "litter_size": size or 1}
+                if mating is not None:
+                    Breeding.update(**fields).where(Breeding.id == mating.id).execute()
+                    own = Breeding.get_by_id(mating.id)
+                else:
+                    own = Breeding.create(
+                        breeding_herd_id=herd,
+                        mother=mother_id,
+                        father=father_id,
+                        breed_date=birth_date - timedelta(days=31),
+                        **fields,
+                    )
+            order = explain_renumber(herd, year, check_litter_order(herd, year))
+            yy = str(year)[2:4]
+            changes = [
+                _litter_change(herd.herd, yy, Breeding.get_by_id(c["breeding_id"]), c["suggested_litter_number"])
+                for c in order["conflicts"]
+            ]
+            try:
+                _check_number_conflicts(changes)
+                taken = []
+            except IndividualNumberConflict as exc:
+                taken = exc.conflicts
+            raise _RolledBack(_explanation(user, herd, own, order, taken))
+    except _RolledBack as done:
+        answer = done.args[0]
+    if litter is not None:  # it exists: the button leads straight to Numrera om
+        answer["link"]["renumber"] = True
+    else:  # + Ny kull filled in: the parents by id, and the mating, since + Ny kull looks 20–45 days back itself
+        answer["link"].update(mother=mother_id, father=father_id, birth_date=birth_date.isoformat(), litter_size=size)
+        answer["link"]["mating"] = mating.id if mating is not None else None
+    return answer
+
+
+def _explanation(user, herd, own, order, taken):
+    """The explanation's parts, read inside renumber_explanation's savepoint."""
+    year = own.birth_date.year
+    mine = next((c for c in order["conflicts"] if c["breeding_id"] == own.id), None)
+    number = mine["suggested_litter_number"] if mine else own.litter_number
+    # its own registered rabbits move too: an existing litter with a number is listed with them
+    listed = [c for c in order["conflicts"] if c["breeding_id"] != own.id or c["rabbits"]]
+    numbered = herd_year(herd, year).where(Breeding.litter_number.is_null(False), Breeding.id != own.id)
+    before = [lit for lit in numbered if _born(lit) < _born(own)]
+    after = [lit for lit in numbered if _born(lit) > _born(own)]
+    near = [
+        f"kull {lit.litter_number} (född {_born(lit)[0].isoformat()})"
+        for lit in (max(before, key=_born, default=None), min(after, key=_born, default=None))
+        if lit is not None
+    ]
+    where = f", mellan {near[0]} och {near[1]}" if len(near) == 2 else ""
+    if len(near) == 1:
+        where = f", {'efter' if before else 'före'} {near[0]}"
+    rabbits = sum(len(c["rabbits"]) for c in listed)
+    changed = sum(1 for c in listed if c["rabbits"])
+    manager = bool(user.is_admin or herd.genebank_id in (user.is_manager or []))
+    registered = any(c["rabbits"] for c in order["conflicts"])
+    return {
+        "title": f"Kullen ska ha nummer {number}, och kullarna efter den får nya nummer"
+        if number is not None
+        else "Årets kullar behöver numreras om",  # a litter the renumber gives no number (_renumbered)
+        "why": f"Kullen föddes {own.birth_date.isoformat()}{where}. Kullarna numreras i den "
+        "ordning de föddes, så årets kullar måste numreras om.",
+        "litters": listed,
+        "summary": (
+            f"Numren ändras på {_plural(rabbits, 'registrerad kanin', 'registrerade kaniner')} i "
+            f"{_plural(changed, 'kull', 'kullar')}."
+            if rabbits
+            else "Ingen registrerad kanin får nytt nummer."
+        ),
+        "taken": taken,
+        # the litter's parents by number, for Få hjälp's item when the registration names the litter by id
+        "mother": own.mother.number if own.mother_id else None,
+        "father": own.father.number if own.father_id else None,
+        "manager": manager,
+        "may_renumber": manager or (bool(user.owns_herd_of(herd)) and not registered),
+        "link": {"herd": herd.herd, "year": year},
+    }
+
+
 def _certificates(individual_id):
     """The rabbit's certificates as state_for counts them: an empty paper number is none, and a current PDF whose
     number was lost (37→38) is a digital one."""
@@ -880,17 +996,23 @@ def _apply_changes(changes: list[dict]) -> None:
     litter order would take them in an order that deadlocks against breeding registration.
     """
     lock_individuals([ic["individual_id"] for c in changes for ic in c["individuals"]])
+    # A litter whose number stays is not written (a correction within it, #484): the number history reads the litter
+    # by its number, and a negative one would give the place a rabbit leaves no litter.
     for change in changes:
-        Breeding.update(litter_number=-change["new_litter_number"]).where(
-            Breeding.id == change["breeding_id"]
-        ).execute()
+        if change["old_litter_number"] != change["new_litter_number"]:
+            Breeding.update(litter_number=-change["new_litter_number"]).where(
+                Breeding.id == change["breeding_id"]
+            ).execute()
         for ind_change in change["individuals"]:
             Individual.update(number="~" + ind_change["new_number"]).where(
                 Individual.id == ind_change["individual_id"]
             ).execute()
 
     for change in changes:
-        Breeding.update(litter_number=change["new_litter_number"]).where(Breeding.id == change["breeding_id"]).execute()
+        if change["old_litter_number"] != change["new_litter_number"]:
+            Breeding.update(litter_number=change["new_litter_number"]).where(
+                Breeding.id == change["breeding_id"]
+            ).execute()
         for ind_change in change["individuals"]:
             # updated_at is the photo URL's cache version: a swapped number must not reuse the old URL.
             Individual.update(number=ind_change["new_number"], updated_at=datetime.now()).where(

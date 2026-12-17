@@ -16,6 +16,7 @@ Fält: `name`, `color`, `color_note`, `eye_color`, `claw_color`, `belly_color`, 
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## ChangeSex
 
@@ -31,6 +32,10 @@ Fält: `sex`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| corrector | – | – | – | – | – | – | – | – |
+| owner + corrector | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ | – |
+| caretaker + corrector | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ | – |
+| handlaggare + corrector | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ | – |
 
 ## RecordDeath
 
@@ -46,6 +51,11 @@ Fält: `death_date`, `death_note`, `butchered`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | rapport | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| corrector | – | – | – | – | – | – | – | – |
+| owner + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| rapport + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## ClearFields
 
@@ -61,6 +71,10 @@ Fält: `death_date`, `death_note`, `butchered`, `castration_date`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| corrector | – | – | – | – | – | – | – | – |
+| owner + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## SetMeasurements
 
@@ -76,6 +90,11 @@ Fält: `weights`, `bodyfat`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | rapport | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| corrector | – | – | – | – | – | – | – | – |
+| owner + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| rapport + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## RecordAttestation
 
@@ -91,6 +110,11 @@ Fält: `herd`, `yearly_report_date`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | rapport | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| corrector | – | – | – | – | – | – | – | – |
+| owner + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| rapport + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## TransferIndividual
 
@@ -106,6 +130,7 @@ Fält: `herd`, `selling_date`, `reason`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| corrector | – | – | – | – | – | – | – | – |
 
 ## AssignPaperCertificate
 
@@ -121,6 +146,10 @@ Fält: `certificate`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | – | ✓ | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| corrector | – | – | – | – | – | – | – | – |
+| owner + corrector | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
+| caretaker + corrector | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
+| handlaggare + corrector | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
 
 ## RenameIndividual
 
@@ -136,6 +165,7 @@ Fält: `number`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | – | ✓ | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## MoveToLitter
 
@@ -151,6 +181,10 @@ Fält: `breeding`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | – | ✓ | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| corrector | – | – | – | – | – | – | – | – |
+| owner + corrector | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
+| caretaker + corrector | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
+| handlaggare + corrector | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
 
 ## ChangeOriginHerd
 
@@ -166,11 +200,13 @@ Fält: `origin_herd`, `reason`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | – | – | – | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| corrector | – | – | – | – | – | – | – | – |
 | manager_current + manager_origin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | manager_origin + owner | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | manager_origin + caretaker | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | manager_origin + handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | manager_origin + rapport | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| manager_origin + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## IssueDigitalCertificate
 
@@ -186,6 +222,10 @@ Fält: `digital_certificate`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| corrector | – | – | – | – | – | – | – | – |
+| owner + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## GenebankCorrection
 
@@ -201,6 +241,7 @@ Fält: `herd`, `origin_herd`, `reason`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | – | – | – | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| corrector | – | – | – | – | – | – | – | – |
 
 ## RegisterLitter
 
@@ -216,6 +257,11 @@ Fält: `litter`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | rapport | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| corrector | – | – | – | – | – | – | – | – |
+| owner + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| rapport + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## ConfirmLitterSize
 
@@ -231,6 +277,11 @@ Fält: `litter_size6w`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | rapport | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| corrector | – | – | – | – | – | – | – | – |
+| owner + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| rapport + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## Undo
 
@@ -246,9 +297,12 @@ Fält: `undo`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | – | – | – | – | – | – | – | – |
 | rapport | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| corrector | – | – | – | – | – | – | – | – |
 | owner + actor | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | caretaker + actor | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | actor + handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| actor + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| rapport + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## UndoRegistration
 
@@ -264,6 +318,10 @@ Fält: `registration`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| corrector | – | – | – | – | – | – | – | – |
+| owner + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## CorrectRegistration
 
@@ -279,3 +337,7 @@ Fält: `registration`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| corrector | – | – | – | – | – | – | – | – |
+| owner + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |

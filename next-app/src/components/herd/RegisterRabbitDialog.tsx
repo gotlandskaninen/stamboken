@@ -63,6 +63,7 @@ import {
   NumberConflictDialog,
   PAPER_NUMBER,
 } from "@/components/herd/NumberConflictDialog";
+import { RenumberExplanation } from "@/components/herd/RenumberExplanation";
 import { PhotoThumb } from "@/components/register/PhotoThumb";
 import { prepare } from "@/app/(app)/stamboken/(dashboard)/inskick/ny/prepare";
 import { MAX_BYTES } from "@/lib/inkorg";
@@ -85,6 +86,7 @@ import {
   updateBreeding,
   type IndividualNumberSuggestion,
   type RegistrationClosed,
+  type RenumberLitterRef,
   type NumberCheck,
   type NumberResolution,
   type RosterBunny,
@@ -315,6 +317,19 @@ function NewRegistrationDialog({
   const fatherNumber = father?.number ?? null;
   const birthDateIso =
     birthDate && !isNaN(birthDate.getTime()) ? formatDate(birthDate) : null;
+  // The litter an explanation of a litter number conflict is about (#484): an existing one by id, else parents and date
+  const explainBirth = breeding?.birth_date ?? birthDateIso;
+  const explainSize = Number(litterSize) || null;
+  const explainLitter: RenumberLitterRef | undefined = explainBirth
+    ? {
+        herd: herdId,
+        birthDate: explainBirth,
+        breedingId,
+        mother: motherNumber,
+        father: fatherNumber,
+        litterSize: breeding?.litter_size ?? explainSize,
+      }
+    : undefined;
   // A registration whose answer was lost waits for its retry under this name
   const storeName = keyName(
     mode,
@@ -1543,7 +1558,14 @@ function NewRegistrationDialog({
           >
             {error && (
               <Alert ref={errorRef} severity="error" sx={{ mb: 1 }}>
-                {error}
+                {explainLitter && litterOrder && error === litterOrder ? (
+                  <RenumberExplanation
+                    litter={explainLitter}
+                    fallback={error}
+                  />
+                ) : (
+                  error
+                )}
                 {existingNumber && (
                   <>
                     {" "}
@@ -2258,6 +2280,7 @@ function NewRegistrationDialog({
       {conflict && (
         <NumberConflictDialog
           check={conflict}
+          litter={explainLitter}
           isSaving={isPending}
           onUseStambokenNumber={() =>
             handleSubmit({
@@ -3223,6 +3246,16 @@ export function RegistrationCorrectionForm({
       {conflict && (
         <NumberConflictDialog
           check={conflict}
+          litter={
+            selectedLitter?.birth_date
+              ? {
+                  herd: selectedLitter.breeding_herd ?? herd,
+                  birthDate: selectedLitter.birth_date,
+                  breedingId: breeding_id,
+                }
+              : undefined
+          }
+          tillbaka={`individ:${individualId}`}
           isSaving={busy}
           onClose={() => setConflict(null)}
           onUseStambokenNumber={() =>

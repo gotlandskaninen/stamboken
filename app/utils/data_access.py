@@ -2221,8 +2221,9 @@ def get_individual(individual_id, user_uuid=None):
 
 
 def _visible(individual, user):
-    """get_individual's rule: not voided, and held in a genebank the user may see."""
-    return not individual.voided and individual.current_herd.genebank_id in user.accessible_genebanks
+    """get_individual's rule: not voided, and held in a genebank the user may see (an unknown holder: not seen)."""
+    herd = individual.current_herd
+    return not individual.voided and herd is not None and herd.genebank_id in user.accessible_genebanks
 
 
 def number_lookup(number, user_uuid):
@@ -3701,6 +3702,21 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
         if any(getattr(locked, field) != getattr(breeding, field) for field in decided_on):
             return {"status": "error", "message": "Kullen ändrades samtidigt. Försök igen."}
         lock_individuals([p for p in (locked.mother_id, locked.father_id) if p is not None])
+        # The parents as locked: every check below reads their rows from after the lock (a death meanwhile)
+        mother = Individual.get_by_id(locked.mother_id) if locked.mother_id else None
+        father = Individual.get_by_id(locked.father_id) if locked.father_id else None
+        # The form names the mating with the parents it showed (#484, `parents`: their numbers): a mating whose
+        # parents were corrected since is not the one meant. Legacy sends no `parents`.
+        if isinstance(shown := form.get("parents"), dict) and (shown.get("mother"), shown.get("father")) != (
+            getattr(mother, "number", None),
+            getattr(father, "number", None),
+        ):
+            return {
+                "status": "error",
+                "message": "Parningen har ändrats sedan sidan öppnades. Kontrollera kullen och spara igen.",
+                "problem_status": 409,
+                "title": "mating_changed",
+            }
         if new_litter:
             target = birth_registration_herd(locked, birth_date_only)
             if target != birth_herd:
@@ -3714,20 +3730,18 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
                 )
                 return {"status": "error", "message": message, "problem_status": 403}
             if birth_herd != mating_herd:
-                if text := genebank_refusal(birth_herd, locked.mother, locked.father):
+                if text := genebank_refusal(birth_herd, mother, father):
                     return genebank_mixed(text)
                 locked.breeding_herd_id = birth_herd
                 locked.litter_number = None  # a number in the seller's herd does not reserve one in the buyer's
-        if owner_checked and not _mother_in_user_herd(
-            Individual.get_by_id(locked.mother_id) if locked.mother_id else None
-        ):
+        if owner_checked and not _mother_in_user_herd(mother):
             return {"status": "error", "message": not_owned}
         # The date rules again under the mother's lock: a litter of hers registered meanwhile counts.
         date_errors, date_warnings = validate_breeding_dates(
             breed_date=locked.breed_date,
             birth_date=birth_date,
-            mother=locked.mother,
-            father=locked.father,
+            mother=mother,
+            father=father,
             breeding_herd_id=locked.breeding_herd_id_id,
             exclude_breeding_id=locked.id,
             litter_size=litter_size,
