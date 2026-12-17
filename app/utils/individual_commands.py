@@ -837,14 +837,31 @@ class TransferIndividual(PolicyCommand):
 
 
 def record_sale(
-    user, individual_id, herd, date, buyer=None, grant=None, buyer_stored=False, notify=False, month_only=False
+    user,
+    individual_id,
+    herd,
+    date,
+    buyer=None,
+    grant=None,
+    buyer_stored=False,
+    notify=False,
+    month_only=False,
+    address_optional=False,
 ):
     """A sale under the policy, with the buyer outside the association when given (ADR-0016): the queue's way in."""
     return execute(
         user,
         individual_id,
         lambda ctx: [
-            TransferIndividual(herd, date, buyer=buyer, buyer_stored=buyer_stored, notify=notify, month_only=month_only)
+            TransferIndividual(
+                herd,
+                date,
+                buyer=buyer,
+                buyer_stored=buyer_stored,
+                notify=notify,
+                month_only=month_only,
+                address_optional=address_optional,
+            )
         ],
         grant=grant,
     )

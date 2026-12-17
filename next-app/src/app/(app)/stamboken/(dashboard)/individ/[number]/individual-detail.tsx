@@ -66,7 +66,10 @@ import { ReportDeathDialog } from "@/components/individual/ReportDeathDialog";
 import { SexRequestPanel } from "@/components/individual/SexRequestPanel";
 import { SellRabbitDialog } from "@/components/individual/SellRabbitDialog";
 import { SalesCertificateDialog } from "@/components/individual/SalesCertificateDialog";
-import type { SaleBuyer } from "@/components/individual/BuyerFields";
+import {
+  readsMatrikel,
+  type SaleBuyer,
+} from "@/components/individual/BuyerFields";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import {
   saveFormData,
@@ -537,6 +540,12 @@ export function IndividualDetail({
           hane: individual.sex === "male" ? [individual.number] : [],
         })}`
       : null;
+
+  // #507: the buyer may be a member without a herd in the rabbit's genebank.
+  const memberLookup = {
+    genebankId: individual.genebank_id,
+    reader: readsMatrikel(user),
+  };
 
   // Permission: current herd owner, genebank manager, or admin
   const canEdit =
@@ -1161,6 +1170,7 @@ export function IndividualDetail({
           busy={isPending}
           error={correctionError}
           conflictRowIds={correctionConflict}
+          memberLookup={memberLookup}
           onClose={() => setCorrectionOpen(false)}
           onConfirm={handleCorrection}
         />
@@ -1186,6 +1196,7 @@ export function IndividualDetail({
         }
         isSaving={isPending}
         error={sellError}
+        memberLookup={memberLookup}
         onPrintCertificate={
           canPrintCertificate ? () => setCertificateOpen(true) : undefined
         }
