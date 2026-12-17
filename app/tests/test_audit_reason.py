@@ -265,7 +265,8 @@ class TestAuditReason(DatabaseTest):
         self.assertEqual(rows, {(old.id, None), (new.id, self.parents[1].number)})
         everything = self.client.get(f"/api/audit-log/individual/{self.kit.id}").get_json()
         url = f"/api/audit-log/individual/{self.kit.id}?per_page=1&page="
-        paged = [self.client.get(f"{url}{page}").get_json()["data"][0]["id"] for page in range(1, everything["total"] + 1)]
+        pages = range(1, everything["total"] + 1)
+        paged = [self.client.get(f"{url}{page}").get_json()["data"][0]["id"] for page in pages]
         self.assertEqual(paged, sorted({e["id"] for e in everything["data"]}, reverse=True))  # one time: by id
 
 
