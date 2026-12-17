@@ -96,7 +96,7 @@ def get_individual_v2(number):
 
     individual["paper_certificate_checked"] = None
     try:
-        ind = IndividualModel.get(IndividualModel.number == number)
+        ind = IndividualModel.get_by_id(individual["id"])  # the rabbit checked above: the number may have moved
         if ind.updated_at:
             individual["updated_at"] = ind.updated_at.isoformat()
         # The badge everyone who sees the rabbit sees: its paper certificate is in Stamboken, checked against the

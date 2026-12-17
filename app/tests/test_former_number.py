@@ -390,6 +390,21 @@ class TestLookup(FormerNumberTest):
         viewer = self._client().get("/api/v2/individual/G1-2621").get_json()  # may not see the Mellerud rabbit
         self.assertEqual(viewer["former_numbers"], [{"number": "G1-2625", "other_rabbit": True, "other_number": None}])
 
+    def test_the_rabbit_page_reads_the_rabbit_it_checked_when_the_number_moves_meanwhile(self):
+        hidden = self._kit(None, "M3-2121", herd=self.herds[2])
+        self._save(hidden, "M3-2128")  # a former number the Gotland viewer must not see
+        checked = da.get_individual
+
+        def then_the_number_moves(number, user_uuid=None):
+            found = checked(number, user_uuid)
+            self._save(self.kit, "G1-2625")
+            self._save(hidden, "G1-2621")
+            return found
+
+        with mock.patch.object(da, "get_individual", then_the_number_moves):
+            page = self._client().get("/api/v2/individual/G1-2621").get_json()
+        self.assertEqual([former["number"] for former in page["former_numbers"]], ["G1-2621"])
+
     def test_the_check_page_shows_the_number_the_certificate_has(self):
         self._save(self.kit, "G1-2625")  # A -> B
         with db.DATABASE.atomic():  # the rename's transaction began before the certificate was issued
