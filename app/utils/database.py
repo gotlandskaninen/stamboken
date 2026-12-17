@@ -2317,6 +2317,12 @@ class DigitalCertificateV2(BaseModel):
         cls.retire_current(individual)
         return cls.create(individual=individual, is_current=True, **fields)
 
+    @classmethod
+    def reinstate(cls, row):
+        """Undoing a correction (#593): the row it replaced is the individual's current certificate again."""
+        cls.retire_current(row.individual_id)
+        cls.update(is_current=True).where(cls.id == row.id).execute()
+
 
 # At most one current certificate per individual — a concurrent re-issue race
 # gets an IntegrityError instead of two is_current rows (Postgres partial

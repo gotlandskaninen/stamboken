@@ -34,6 +34,12 @@ from utils.cert_service_v2 import (
 )
 from utils.cert_v1 import Stop as V1Stop
 from utils.cert_v1 import keep_original
+from utils.certificate_correction import (
+    CorrectionRefused,
+    certificate_changes,
+    log_correction,
+    undo_correction,
+)
 from utils.certificate_lifecycle import CertState
 from utils.certificates_v2 import (
     SigningUnavailableError,
@@ -351,6 +357,9 @@ def update_certificate(i_number):
 
 
 CERTIFICATE_CHANGED = "Intyget har ändrats sedan sidan visades. Ladda om sidan och försök igen."
+NOTHING_TO_CORRECT = "Intyget stämmer redan med registret, så det finns inget att rätta."
+CANNOT_COMPARE = "Intyget kan inte jämföras med registret. Kontakta administratören."
+CHANGES_MOVED = "Uppgifterna har ändrats sedan sidan visades. Ladda om sidan och försök igen."
 
 
 @certificates_bp.route("/v2/certificates/correct/<i_number>", methods=["POST"])  # [Next.js]
@@ -362,10 +371,13 @@ def correct_certificate(i_number):
     naming the corrector, and the old one no longer current, as on any reissue. The data itself is corrected
     beforehand through the rabbit's own commands, so this takes no form. Logged in audit_log: who and when.
     The body names the certificate the page showed, `verification_token`: a renumber or a second click replaces nothing.
+    Only when the certificate differs from the register (#593, Jonas 2026-12-17), and `changes` are the differences the
+    page showed, so she never confirms one change and signs another. Logged in individual_command, so it can be undone.
     """
     user_id = session.get("user_id", None)
     user = da.fetch_user_info(user_id)
-    shown = (request.get_json(silent=True) or {}).get("verification_token")
+    body = request.get_json(silent=True) or {}
+    shown = body.get("verification_token")
     try:
         individual = db.Individual.get(db.Individual.number == i_number)
     except DoesNotExist:
@@ -398,7 +410,19 @@ def correct_certificate(i_number):
                 raise _IndividualUpdateError(
                     {"message": CERTIFICATE_CHANGED, "problem_status": 409, "title": "Conflict"}
                 )
+            compared = certificate_changes(individual, user_id)
+            if compared is None or compared["changes"] is None:
+                refusal = CANNOT_COMPARE
+            elif not compared["correctable"]:
+                refusal = NOTHING_TO_CORRECT
+            elif compared["changes"] != body.get("changes"):
+                refusal = CHANGES_MOVED
+            else:
+                refusal = None
+            if refusal:
+                raise _IndividualUpdateError({"message": refusal, "problem_status": 409, "title": "Conflict"})
             cert_row = store_correction(individual, user, user_id)
+            log_correction(individual, user, replaced, cert_row)
     except db.Individual.DoesNotExist:
         return problem(404, "Not Found", "Individual not found")
     except _IndividualUpdateError as exc:
@@ -415,6 +439,46 @@ def correct_certificate(i_number):
 
     invalidate_caches(individual)
     return jsonify(_cert_entity(cert_row)), 200
+
+
+@certificates_bp.route("/v2/certificates/correct/<i_number>/undo", methods=["POST"])  # [Next.js]
+@json_login_required
+def undo_certificate_correction(i_number):
+    """
+    Undo a correction (#593, Jonas 2026-12-17): the certificate it replaced is current again, without its "Rättat av"
+    line. As any change (ADR-0017): the corrector within 7 days, else the genebank manager or admin with a `reason`.
+    The body names the certificate the page showed, `verification_token`; a certificate issued after the correction
+    is not undone.
+    """
+    user_id = session.get("user_id", None)
+    body = request.get_json(silent=True) or {}
+    individual = db.Individual.get_or_none(db.Individual.number == i_number)
+    if individual is None:
+        return problem(404, "Not Found", f"Individual {i_number} not found")
+    user = da.fetch_user_info(user_id)
+    if not user.can_correct_certificate(individual):
+        return problem(
+            403, "Forbidden", "Bara genbanksansvarig för kaninens genbank och administratören kan ångra en rättelse"
+        )
+    try:
+        with db.DATABASE.atomic():
+            da.lock_individual_for_edit(individual.id)
+            individual = db.Individual.get_by_id(individual.id)
+            user = da.fetch_user_info(user_id)
+            if individual.voided:
+                raise CorrectionRefused(404, "Individual not found")
+            if user is None or not user.can_correct_certificate(individual):
+                raise CorrectionRefused(403, "Du har inte behörighet att ångra rättelsen")
+            restored = undo_correction(individual, user, body.get("verification_token"), body.get("reason"))
+    except db.Individual.DoesNotExist:
+        return problem(404, "Not Found", "Individual not found")
+    except CorrectionRefused as exc:
+        return problem(exc.status, {403: "Forbidden", 404: "Not Found"}.get(exc.status, "Conflict"), exc.detail)
+    except da.HerdTrackingError as exc:  # the lock's 409, or a reason missing or with contact details (400)
+        return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
+
+    invalidate_caches(individual)
+    return jsonify(_cert_entity(restored)), 200
 
 
 @certificates_bp.route("/v2/certificates/<i_number>")  # [Next.js]
@@ -568,7 +632,8 @@ def verify_certificate_get(token):
             )
             .first()
         )
-        replaced_by_date = newest.issued_at.isoformat() if newest else None
+        # Newer only: after an undone correction the current one is the older certificate it had replaced (#593).
+        replaced_by_date = newest.issued_at.isoformat() if newest and newest.issued_at > cert.issued_at else None
 
     # An old QR code tells nothing about later sales. The demo API answers the same QR codes from a copy up to a
     # day old, which can hold a choice withdrawn since: no name there either.

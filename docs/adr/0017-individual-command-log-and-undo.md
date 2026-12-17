@@ -175,6 +175,29 @@ själv, från ärendet den kom från.
 **Tillägg 2026-12-15 (#429).** `CorrectRegistration` använder samma spärrar och fönster som ångra och låser båda kullarnas besättningsår tillsammans.
 När en registrering ångras eller rättas blir det frigjorda individnumret ledigt igen, ett undantag från regeln att pensionerade nummer aldrig delas ut på nytt.
 
+## Tillägg 2026-12-17 (#593): ångra en rättelse av intyget
+
+Genbanksansvarig och admin rättar ett digitalt intyg genom
+`POST /api/v2/certificates/correct/<nummer>` ([#375](https://github.com/gotlandskaninen/stamboken/issues/375)).
+Rättelsen skriver en rad `CorrectCertificate` i `individual_command`
+(`app/utils/certificate_correction.py`), med id:t för intyget den ersatte i `before` och
+det nya i `after`. Raden innehåller bara id:n.
+
+* Rättelsen kräver att intyget skiljer sig från registret. Skillnaden läses ur intygets egen
+  PDF och jämförs fält för fält med det som ett nytt intyg skulle skriva ut. Utan skillnad
+  svarar servern 409, och likaså om skillnaden har ändrats sedan sidan visades.
+* `undo_correction` (`POST .../correct/<nummer>/undo`) gör det ersatta intyget gällande
+  igen (händelsen `REINSTATE` i
+  [ADR-0019](0019-explicit-state-machines.md)) och skriver en rad `Undo` med `undoes`
+  satt till rättelsens `operation_id`.
+* Den som rättade får ångra inom `UNDO_WINDOW` utan skäl. Genbanksansvarig för kaninens
+  genbank och admin får ångra med ett skäl (`require_reason`), utan tidsgräns. Rätten är
+  `can_correct_certificate`, samma som för att rätta.
+* Bara en rättelse vars intyg fortfarande gäller kan ångras. Ett nyare intyg, ett
+  pappersnummer eller en tidigare ångring ger 409.
+* `Undo` i den generella vägen (`POST /api/v2/individual-commands/<id>/undo`) nekar
+  `CorrectCertificate` med 400, eftersom raden inte finns i `UNDOABLE`.
+
 ## Mer information
 
 * [ADR-0014: Behörighetsmodell för Stambokens API](0014-authorization-model.md)
@@ -193,3 +216,4 @@ interna dokumentation.
 | 2026-11-16 | Jonas | Tillägg: rapportkoden som aktör (`CodeActor`, `access_code_id`) |
 | 2026-12-15 | Jonas | Tillägg: registreringsposten (`RegisterRabbit`, #429) |
 | 2026-12-15 | Jonas | Tillägg: ångra en registrering (`UndoRegistration`, #429) |
+| 2026-12-17 | Jonas | Tillägg: ångra en rättelse av intyget (`CorrectCertificate`, #593) |
