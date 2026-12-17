@@ -196,13 +196,13 @@ describe("HerdHistorySection", () => {
     expect(screen.queryByRole("button", { name: "Ångra" })).toBeNull();
   });
 
-  it("shows 'Korrigera historik' only to managers", () => {
+  it("shows 'Rätta historiken' only to managers", () => {
     const onCorrect = vi.fn();
     const { rerender } = render(
       <HerdHistorySection history={history()} onCorrect={onCorrect} />,
     );
     expect(
-      screen.queryByRole("button", { name: "Korrigera historik" }),
+      screen.queryByRole("button", { name: "Rätta historiken" }),
     ).toBeNull();
     rerender(
       <HerdHistorySection
@@ -210,7 +210,7 @@ describe("HerdHistorySection", () => {
         onCorrect={onCorrect}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Korrigera historik" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rätta historiken" }));
     expect(onCorrect).toHaveBeenCalled();
   });
 
@@ -227,14 +227,14 @@ describe("HerdHistorySection", () => {
     ).toBeDefined();
   });
 
-  it("keeps 'Korrigera historik' for managers when there is no history yet", () => {
+  it("keeps 'Rätta historiken' for managers when there is no history yet", () => {
     const onCorrect = vi.fn();
     const empty = { rows: [], periods: [] };
     const { rerender } = render(
       <HerdHistorySection history={history(empty)} onCorrect={onCorrect} />,
     );
     expect(
-      screen.queryByRole("button", { name: "Korrigera historik" }),
+      screen.queryByRole("button", { name: "Rätta historiken" }),
     ).toBeNull();
     rerender(
       <HerdHistorySection
@@ -245,7 +245,7 @@ describe("HerdHistorySection", () => {
     expect(
       screen.getByText("Ingen besättningshistorik registrerad."),
     ).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Korrigera historik" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rätta historiken" }));
     expect(onCorrect).toHaveBeenCalled();
   });
 

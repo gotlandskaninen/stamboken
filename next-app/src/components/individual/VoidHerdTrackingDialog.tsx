@@ -34,6 +34,27 @@ export function htErrorMessage(error: string): string {
   return error === BUYER_PRIVACY_HELP ? PRIVACY_REJECTED : error;
 }
 
+/** Focus goes back to what opened the dialog; call it where the dialog mounts, as it opens. */
+export function useReturnFocus(fallbackId?: string) {
+  const [opener] = React.useState(() =>
+    typeof document === "undefined" ? null : document.activeElement,
+  );
+  // MUI restores focus itself; only step in when it was lost.
+  return () => {
+    const a = document.activeElement;
+    const lost = !a || a === document.body || !a.isConnected;
+    if (!lost) return;
+    // The opener can be gone by now (a button that vanishes with the action): use the fallback.
+    const target =
+      opener instanceof HTMLElement && opener.isConnected
+        ? opener
+        : fallbackId
+          ? document.getElementById(fallbackId)
+          : null;
+    target?.focus();
+  };
+}
+
 const TITLES: Record<VoidMode, string> = {
   void: "Ångra",
   undoSale: "Ångra försäljning",
@@ -48,6 +69,8 @@ interface VoidHerdTrackingDialogProps {
   error: string | null;
   // The yearly report's Ångra: what the undo does, in the member's words, instead of the history row
   summary?: React.ReactNode;
+  /** Element id that gets focus when the opener is gone after closing. */
+  returnFocusId?: string;
   onClose: () => void;
   onConfirm: (reason: string, operationId: string) => void;
 }
@@ -81,9 +104,11 @@ function VoidDialogContent({
   busy,
   error,
   summary,
+  returnFocusId,
   onClose,
   onConfirm,
 }: VoidHerdTrackingDialogProps) {
+  const onExited = useReturnFocus(returnFocusId);
   const [reason, setReason] = React.useState("");
   // One operation per dialog opening: retries and double clicks are idempotent.
   const [operationId] = React.useState(newOperationId);
@@ -95,6 +120,7 @@ function VoidDialogContent({
       onClose={busy ? undefined : onClose}
       fullWidth
       maxWidth="sm"
+      slotProps={{ transition: { onExited } }}
     >
       <DialogTitle>{TITLES[mode]}</DialogTitle>
       <DialogContent>
@@ -118,6 +144,7 @@ function VoidDialogContent({
               className="sb-input"
               rows={3}
               value={reason}
+              disabled={busy}
               aria-describedby="ht-void-help"
               onChange={(e) => setReason(e.target.value)}
             />
@@ -144,7 +171,7 @@ function VoidDialogContent({
       <DialogActions>
         <button
           type="button"
-          className={`sb-btn sb-btn-secondary sb-btn-sm ${styles.btn}`}
+          className={`sb-btn sb-btn-ghost sb-btn-sm ${styles.btn}`}
           onClick={onClose}
           disabled={busy}
         >

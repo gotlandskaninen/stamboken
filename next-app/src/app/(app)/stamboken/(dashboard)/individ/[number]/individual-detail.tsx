@@ -48,7 +48,10 @@ import {
   type RegistrationCorrection,
   openRegistrationCorrection,
 } from "@/components/herd/RegisterRabbitDialog";
-import { HerdHistorySection } from "@/components/individual/HerdHistorySection";
+import {
+  HEADING_ID,
+  HerdHistorySection,
+} from "@/components/individual/HerdHistorySection";
 import {
   RegistrationBox,
   type RegistrationStatus,
@@ -480,7 +483,7 @@ export function IndividualDetail({
       if (result.success) {
         setCorrectionOpen(false);
         setJustSold(false);
-        const msg = "Historiken är korrigerad.";
+        const msg = "Historiken är rättad.";
         showSnackbar(msg, "success");
         addNotification({
           title: msg,
@@ -1108,6 +1111,7 @@ export function IndividualDetail({
       />
 
       <VoidHerdTrackingDialog
+        returnFocusId={HEADING_ID}
         open={voidTarget !== null}
         row={voidTarget?.row ?? null}
         mode={voidTarget?.mode ?? "void"}
@@ -1121,6 +1125,7 @@ export function IndividualDetail({
         <HerdTrackingCorrectionDialog
           open={correctionOpen}
           history={history}
+          rabbitName={individual.name}
           loadHerds={loadHerds}
           busy={isPending}
           error={correctionError}
