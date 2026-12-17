@@ -51,7 +51,7 @@ class ErasureTest(PurgeTest):
         body = {
             "action": "pappersintyg",
             "individual": "G1-2112",
-            "paper_certificate": "P-1",
+            "paper_certificate": "60001",
             "paper_number": "G1-2112",
         }
         resp = self.post(f"/{item.id}/dokument/{document.id}/spara", **body)
