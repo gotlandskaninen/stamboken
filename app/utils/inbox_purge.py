@@ -21,12 +21,14 @@ import utils.settings as settings
 from utils.database import (
     DB_PROXY,
     GmailProcessed,
+    Herd,
     HerdTracking,
     InboxDocument,
     InboxEvent,
     InboxItem,
     InboxOperation,
     MailMessage,
+    Member,
     MemberChangeRequest,
     PendingLitter,
     YearlyReportRound,
@@ -279,12 +281,18 @@ def purge_sold_proofs(now):  # pylint: disable=unused-argument  # every rule tak
         current = _current_sale(HerdTracking.get_or_none(HerdTracking.id == link))
         if current is None:
             return False
-        return (
+        query = (
             sale.select()
             .join(later, on=(later.individual == sale.individual))
             .where((sale.id == current.id) & sold_on(sale, later))
-            .exists()
         )
+        if current.buyer_member_id:  # the member taking the rabbit home to its herd is no resale (#507)
+            buyer = Member.get_or_none(Member.id == current.buyer_member_id)
+            if buyer is not None:
+                query = query.where(
+                    later.herd.not_in(Herd.select(Herd.id).where(Herd.membership == buyer.membership_id))
+                )
+        return query.exists()
 
     named = [
         proof.id

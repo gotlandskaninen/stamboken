@@ -75,11 +75,14 @@ class TestMemberAsBuyer(MemberBuyer):
             self.assertEqual(resp.status_code, 400, resp.get_json())
         self.assertEqual(self.moves(self.first), [])
 
-    def test_a_member_with_a_herd_in_the_rabbits_genebank_is_refused_with_its_code(self):  # 10
+    def test_a_member_with_a_herd_in_the_rabbits_genebank_is_refused_without_its_code(self):  # 10
         db.Herd.update(membership=self.household, is_active=True).where(db.Herd.herd == "G2").execute()
         resp = self.sell_to(self.berit)
         self.assertEqual(resp.status_code, 400, resp.get_json())
-        self.assertIn("Köparen har besättningen G2. Välj den besättningen i stället.", resp.get_json()["detail"])
+        self.assertEqual(
+            "Köparen har en besättning i genbanken. Välj den besättningen i stället.", resp.get_json()["detail"]
+        )
+        self.assertNotIn("G2", resp.get_json()["detail"])
         self.assertEqual(self.moves(self.first), [])
 
     def test_a_herd_in_the_other_genebank_or_an_inactive_herd_is_fine(self):  # 10
@@ -186,6 +189,19 @@ class TestLookup(MemberBuyer):
         self.assertEqual(miss.status_code, 404)
         self.assertEqual(self.client.get(f"{LOOKUP}?nummer=1&efternamn=exempel").status_code, 404)
 
+    def test_the_lookup_by_number_is_limited_per_hour_for_others_but_not_for_a_manager(self):
+        from herdbook import limiter  # pylint: disable=import-outside-toplevel
+
+        limiter.reset()
+        limiter.enabled = True
+        self.addCleanup(limiter.reset)
+        self.addCleanup(setattr, limiter, "enabled", False)
+        url = f"{LOOKUP}?nummer=1&efternamn=exempel"
+        self.assertEqual([self.client.get(url).status_code for _ in range(30)], [404] * 30)
+        self.assertEqual(self.client.get(url).status_code, 429)
+        self.login("man")
+        self.assertEqual([self.client.get(url).status_code for _ in range(31)], [404] * 31)
+
     def test_an_ended_person_or_an_inactive_membership_is_not_found(self):
         db.Member.update(end_date=date.today()).where(db.Member.id == self.cecil.id).execute()
         items = self.hits(self.client.get(f"{LOOKUP}?nummer=5001&efternamn=exempel"))
@@ -270,3 +286,12 @@ class TestMemberFromTheSellDialogAndTheCorrection(BuyerBase):
         event = {"kind": "TRANSFER", "date": SALE_DATE, "herd": "GX1", "buyer": {"member": self.buyer.id}}
         (written,) = herd_tracking.correct_herd_tracking(self.rabbit, self.manager, None, [], [event])
         self.assertEqual((written.buyer_member_id, written.holder_contact_id), (self.buyer.id, None))
+
+
+class TestSchema(BuyerBase):
+    def test_a_fresh_database_has_the_buyer_member_foreign_key_that_nulls(self):
+        rows = db.DATABASE.execute_sql(
+            "SELECT confdeltype FROM pg_constraint WHERE conname = 'herd_tracking_buyer_member_id_fkey' "
+            "AND conrelid = 'herd_tracking'::regclass"
+        ).fetchall()
+        self.assertEqual(rows, [("n",)])

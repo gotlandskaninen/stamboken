@@ -2871,7 +2871,9 @@ def _sale_view(individual_id, kept):
     }
 
 
-def _register_refusals(individual_id, remove, add, ops, admin=False, transfer=None, *, address_required=True):
+def _register_refusals(
+    individual_id, remove, add, ops, admin=False, transfer=None, *, address_required=True, member_allowed=True
+):
     """
     What the writes would meet in the register: each void under report_void_denial, latest first as apply_diff
     runs them, then a row behind a later one (DATE_BEFORE_LATEST), then each new sale under _validate_sale and the
@@ -2906,7 +2908,12 @@ def _register_refusals(individual_id, remove, add, ops, admin=False, transfer=No
             if kopare is not None:
                 try:
                     if (member := member_buyer_id(kopare)) is not None:  # a member without a herd there (#507)
-                        check_member_buyer(member, Herd.get(Herd.herd == transfer.herd))
+                        if not member_allowed:
+                            refusals.append(
+                                _refusal(individual_id, "kopare", "Köparen som medlem väljs bara när du är inloggad.")
+                            )
+                        else:
+                            check_member_buyer(member, Herd.get(Herd.herd == transfer.herd))
                     else:
                         buyer_contact_fields(
                             kopare,
@@ -2988,6 +2995,8 @@ def _report_transfer(herd, round_, entry, current_effects, sale, claim, removed,
     if removed:
         return TransferIndividual(target, day, buyer_removed=True)
     if is_not_recorded(buyer):  # såld utanför genbanken (#273): no buyer, not even one kept across Dra tillbaka
+        return TransferIndividual(target, day, buyer=buyer)
+    if member_buyer_id(buyer) is not None:  # a member (#507) is never combined with a kept contact
         return TransferIndividual(target, day, buyer=buyer)
     if buyer is None:
         return TransferIndividual(target, day, buyer_contact_id=_kept_contact(herd, round_, entry, claim, sale))
@@ -3224,6 +3233,7 @@ def check(
             access.role == "admin",
             transfer,
             address_required=not (access.editor or access.source == "paper"),
+            member_allowed=access.source != "link",
         )
     if access.source == "paper":
         refusals += _matrikel_refusals(herd, sub.paper, submissions, check_email=check_email)

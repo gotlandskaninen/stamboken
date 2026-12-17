@@ -622,6 +622,28 @@ class KeptBuyerTest(ArsrapportTest):
         self.assertEqual((proposal.state, proposal.buyer["name"]), ("foreslagen", OTHER["name"]))
         self.assertEqual(contacts(), {})  # the kept buyer went with the draft
 
+    def buyer_member(self):
+        household = db.Membership.create(member_number=5001, membership_status="active")
+        return db.Member.create(first_name="Berit", last_name="Exempel", membership=household, role="huvudmedlem")
+
+    def test_a_member_buyer_replaces_the_kept_contact_at_skicka(self):  # #507
+        member = self.buyer_member()
+        self.sold_and_withdrawn()
+        self.ok(self.resent(kopare={"member": member.id}))
+        (new,) = sales(self.a, active=True)
+        self.assertEqual((new.buyer_member_id, new.holder_contact_id), (member.id, None))
+
+    def test_the_link_report_cannot_name_a_member(self):  # #507: only a logged-in report offers the choice
+        member = self.buyer_member()
+        self.sold_and_withdrawn()
+        code = report_code.issue_code(self.h, self.round_, self.member, now=arsrapport.now())
+        access, actor = arsrapport.code_access(self.h, self.round_, [code.id]), CodeActor(code)
+        with self.assertRaises(arsrapport.ArsrapportError) as caught:
+            body = arsrapport.parse_submission(self.resent(kopare={"member": member.id}), paper=False)
+            arsrapport.submit(self.h, self.round_, access, actor, body)
+        details = [r["message"] for r in caught.exception.extra["refusals"]]
+        self.assertIn("Köparen som medlem väljs bara när du är inloggad.", details)
+
     def caretaker(self):
         """An account with a herd-access grant to G9001 through the membership: the caretaker (skötare)."""
         user = self.user("skotare")

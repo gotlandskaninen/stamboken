@@ -1336,6 +1336,15 @@ def correct_herd_tracking(individual, user, operation_id, void_ids, events, reas
             and not parsed[i]["member"]
             and r.holder_contact_id
         }
+        # the member buyer too: no new check_member_buyer, the membership may have a herd by now (#507)
+        carried_member = {
+            i: r.buyer_member_id
+            for i, r in pairs.items()
+            if parsed[i]["buyer"] is None
+            and not parsed[i]["not_recorded"]
+            and not parsed[i]["member"]
+            and r.buyer_member_id
+        }
         lock_buyer_addresses(e["buyer"]["email"] for e in parsed if e["buyer"])
         voided = _void_rows([by_id[v] for v in void_ids], user, cleaned, op)
         written, current = [], list(kept)
@@ -1358,7 +1367,7 @@ def correct_herd_tracking(individual, user, operation_id, void_ids, events, reas
                         operation_id=op,
                         notes=event["notes"],
                         holder_contact=contact,
-                        buyer_member=event["member"],
+                        buyer_member=event["member"] or carried_member.get(index),
                         buyer_removed=(index in pairs and pairs[index].buyer_removed)
                         or (event["buyer"] is not None and contact is None),
                         # a corrected sale keeps the reason it had, unless the event says its own
@@ -1819,7 +1828,7 @@ def check_member_buyer(member_id, target):
         raise HerdTrackingInvalid("Medlemmen finns inte eller är inte aktiv.")
     herd = active_herd_in(member.membership_id, target.genebank_id)
     if herd is not None:
-        raise HerdTrackingInvalid(f"Köparen har besättningen {herd.herd}. Välj den besättningen i stället.")
+        raise HerdTrackingInvalid("Köparen har en besättning i genbanken. Välj den besättningen i stället.")
     return member
 
 

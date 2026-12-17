@@ -1300,8 +1300,8 @@ Hittar medlemmen som köper en kanin utan besättning i genbanken (#507). Varje 
 
 - Den som läser matrikeln: `?search=` med samma ordsökning som medlemslistan. Svaret har `member_id`, `name`,
   `first_name`, `last_name`, `member_number` och `herds`.
-- Alla andra inloggade: `?nummer=<medlemsnummer>&efternamn=<text>`, exakt efternamn (trimmat, skiftlägesokänsligt).
-  Svaret har bara `member_id`, `name` ("Förnamn E.") och `herds`. Två personer i samma hushåll kan matcha; användaren
+- Alla andra inloggade: `?nummer=<medlemsnummer>&efternamn=<text>`, exakt efternamn (trimmat, skiftlägesokänsligt),
+  högst 30 uppslag per timme och användare. Svaret har bara `member_id`, `name` ("Förnamn E.") och `herds`. Två personer i samma hushåll kan matcha; användaren
   väljer. Ingen träff: 404. `?search=` ger 403.
 - `?genebank=<id>` begränsar `herds` till den genbanken; `herds` är medlemskapets aktiva besättningar
   (`{"genebank_id", "herd"}`), så svaret säger direkt om medlemmen har besättning i kaninens genbank.
@@ -1315,7 +1315,7 @@ Kaniner som en medlem har köpt och som väntar i GX1/MX1 tills medlemmens besä
 användare. En kanin räknas när dess senaste aktiva rad är en försäljning till GX1/MX1 med `buyer_member`, köparen är en
 aktiv person i ett aktivt medlemskap som användaren själv är aktiv i (familjemedlemmar räknas), och medlemskapet har en
 aktiv besättning i kaninens genbank. Kaniner utan besättning i genbanken ingår inte, och inte heller kaniner utan
-intyg: de får bara finnas utanför genbanken.
+intyg (de får bara finnas utanför genbanken), döda kaniner eller ogiltigförklarade.
 
 `GET` svarar:
 
@@ -1326,8 +1326,8 @@ intyg: de får bara finnas utanför genbanken.
 
 `POST {"individuals": ["G1-2111", ...]}` flyttar kaninerna till `herd` som en `TRANSFER`, alla eller ingen. En kanin som
 inte finns i användarens lista ger 409. `move_date` är besättningens `start_date`, dock aldrig före köpdagen och aldrig
-efter dagens datum (Europe/Stockholm). Saknas `start_date`, eller är besättningens årsrapport för `start_date`:s år
-inlämnad, är datumet dagens. Svaret är `{"moved": [...]}` med samma objekt som `GET`. Behörigheten är rollen
+efter dagens datum (Europe/Stockholm). Saknas `start_date`, eller är besättningens årsrapport inlämnad för det år som
+datumet hamnar i, är datumet dagens. Svaret är `{"moved": [...]}` med samma objekt som `GET`. Behörigheten är rollen
 `buyer_member` i policytabellen: bara `TransferIndividual` från GX1/MX1, och bara till medlemskapets egen besättning.
 
 ### Ångra eller rätta en registrering från ett dokument

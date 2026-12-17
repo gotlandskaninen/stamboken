@@ -6108,6 +6108,16 @@ def _create_buyer_member_guard():
            EXCEPTION WHEN duplicate_object THEN NULL;
            END $$;"""
     )
+    DATABASE.execute_sql(  # a deferred FK is not in CREATE TABLE; the migration's inline REFERENCES gets this name
+        """DO $$ BEGIN
+               IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'herd_tracking_buyer_member_id_fkey'
+                              AND conrelid = 'herd_tracking'::regclass) THEN
+                   ALTER TABLE herd_tracking ADD CONSTRAINT herd_tracking_buyer_member_id_fkey
+                       FOREIGN KEY (buyer_member_id) REFERENCES member (member_id) ON DELETE SET NULL;
+               END IF;
+           EXCEPTION WHEN duplicate_object THEN NULL;
+           END $$;"""
+    )
     DATABASE.execute_sql(
         'CREATE INDEX IF NOT EXISTS "herdtracking_buyer_member_id" ON "herd_tracking" ("buyer_member_id") '
         "WHERE buyer_member_id IS NOT NULL"

@@ -22,6 +22,7 @@ from utils.database import (
     coerce_date,
     current_holder_row,
     ht_not_voided,
+    not_voided,
 )
 from utils.herd_tracking import active_herd_in
 from utils.individual_commands import IndividualRefused, certified, record_sale
@@ -50,7 +51,8 @@ def _waiting_sale(individual_id, membership_ids):
     to; None when the rabbit is held elsewhere, by another buyer, or the membership has no active herd in its genebank.
     A rabbit without a certificate stays outside the genebank (individuals._validate_sale), so it does not wait.
     """
-    if not Individual.select().where(Individual.id == individual_id, certified()).exists():
+    rabbit = Individual.select().where(Individual.id == individual_id, certified(), not_voided()).first()
+    if rabbit is None or not rabbit.alive:  # a dead or voided rabbit is not moved
         return None
     row = current_holder_row(individual_id)
     if row is None or row.kind not in ("TRANSFER", "CORRECTION") or row.herd.herd not in OUTSIDE_GENEBANK_HERDS:
@@ -67,25 +69,24 @@ def _waiting_sale(individual_id, membership_ids):
 def move_date(herd, bought_on, today=None):
     """
     The herd's start date, but not before the purchase and not after today. Today when the herd has no start date or
-    its yearly report for the start date's year is submitted already (the year is closed).
+    its yearly report for the year of that date (start clamped to the purchase and today) is submitted already.
     """
     today = today or _today()
     start = herd.start_date
     if start is None:
         return today
+    day = min(max(start, coerce_date(bought_on)), today)
     submitted = (
         YearlyHerdReport.select()
         .join(YearlyReportRound)
         .where(
             YearlyHerdReport.herd == herd.id,
             YearlyHerdReport.status == "submitted",
-            YearlyReportRound.report_year == start.year,
+            YearlyReportRound.report_year == day.year,
         )
         .exists()
     )
-    if submitted:
-        return today
-    return min(max(start, coerce_date(bought_on)), today)
+    return today if submitted else day
 
 
 def waiting(user):

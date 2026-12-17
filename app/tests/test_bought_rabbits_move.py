@@ -11,12 +11,15 @@ from datetime import date, datetime, timedelta, timezone
 
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
 
+import uuid  # noqa: E402
+
+import utils.bought_rabbits as bought_rabbits  # noqa: E402
 import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
 import utils.matrikel as matrikel  # noqa: E402
 from herdbook import APP, limiter  # noqa: E402
 from utils.bought_rabbits import BoughtGrant  # noqa: E402
-from utils.herd_tracking import HerdTrackingError, record_herd_tracking  # noqa: E402
+from utils.herd_tracking import HerdTrackingError, correct_herd_tracking, record_herd_tracking  # noqa: E402
 from utils.individual_commands import EditDescription, IndividualRefused, TransferIndividual, execute  # noqa: E402
 from utils.individual_policy import COMMAND_FIELDS, ROLE_SETS, STATES, Role, allowed  # noqa: E402
 
@@ -161,6 +164,33 @@ class TestList(BoughtBase):
         self.assertEqual(self.move("G1-2112").status_code, 409)
         self.assertEqual(self.holder(self.second).herd_id, self.gx1.id)
 
+    def test_a_dead_rabbit_is_not_listed_or_moved(self):
+        self.buy(self.first)
+        self.ready()
+        db.Individual.update(death_date=date.today()).where(db.Individual.id == self.first.id).execute()
+        self.login("berit")
+        self.assertEqual(self.numbers(), [])
+        self.assertEqual(self.move("G1-2111").status_code, 409)
+        self.assertEqual(self.holder(self.first).herd_id, self.gx1.id)
+
+    def test_a_voided_rabbit_is_not_listed_or_moved(self):
+        self.buy(self.first)
+        self.ready()
+        db.Individual.update(voided=True).where(db.Individual.id == self.first.id).execute()
+        self.login("berit")
+        self.assertEqual(self.numbers(), [])
+        self.assertEqual(self.move("G1-2111").status_code, 409)
+
+    def test_a_corrected_sale_keeps_the_member_buyer(self):
+        row = self.buy(self.first)
+        self.ready()
+        self.seller.add_role("manager", self.genebanks[0].id)
+        event = {"kind": "TRANSFER", "date": (BOUGHT + timedelta(days=1)).isoformat(), "herd": "GX1"}
+        (written,) = correct_herd_tracking(self.first, self.seller, uuid.uuid4(), [row.id], [event], reason="Fel datum")
+        self.assertEqual((written.buyer_member_id, written.holder_contact_id), (self.berit.id, None))
+        self.login("berit")
+        self.assertEqual(self.numbers(), ["G1-2111"])
+
     def test_an_anonymized_buyer_leaves_the_rabbit_in_gx1_and_out_of_the_list(self):
         self.buy(self.first)
         self.ready()
@@ -223,6 +253,22 @@ class TestMove(BoughtBase):
         self.login("berit")
         self.assertEqual(self.move("G1-2111").status_code, 200)
         self.assertEqual(self.moved_on(self.first), date.today())
+
+    def report(self, year):
+        round_ = db.YearlyReportRound.create(report_year=year, created_by=self.account(f"admin{year}"))
+        db.YearlyHerdReport.create(
+            herd=self.herd, report_date=date.today(), data="{}", round=round_, status="submitted", source="login"
+        )
+
+    def test_the_report_checked_is_the_one_of_the_move_dates_year(self):
+        today = date.today()
+        bought = date(today.year, 1, 1)
+        self.herd.start_date = date(today.year - 1, 12, 20)
+        self.report(today.year)
+        self.assertEqual(bought_rabbits.move_date(self.herd, bought, today), today)  # this year closed
+        db.YearlyHerdReport.delete().execute()
+        self.report(today.year - 1)  # only last year closed: the move is dated the purchase day
+        self.assertEqual(bought_rabbits.move_date(self.herd, bought, today), bought)
 
     def test_a_voided_report_does_not_close_the_year(self):
         self.buy(self.first)
