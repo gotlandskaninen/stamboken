@@ -6034,19 +6034,21 @@ FORMER_NUMBER_SQL = [
 
 # The changes audit_log holds (from the move to this server on), one row per rabbit and transaction in audit_log.id
 # order, as the trigger writes them, and without a place: no kullista row changes number when the version is released.
+# A transaction is its txid and start (changed_at): txids repeat after a restore into another cluster. Its token is
+# its first audit id. `until` is the transaction's start, a lower bound: a change that waited on the issue's lock may
+# hide the certificate's number (certificate_number).
 FORMER_NUMBER_BACKFILL_SQL = """
     INSERT INTO individual_former_number (individual_id, number, tx, until)
-    SELECT c.individual_id, c.first_number, 'audit-' || c.tx, c.changed_at
+    SELECT c.individual_id, c.first_number, 'audit-' || c.id, c.changed_at
     FROM (
         SELECT a.id, a.record_id::int AS individual_id, a.changed_at,
-               coalesce(a.transaction_id, -a.id) AS tx,
                first_value(a.old_data ->> 'number') OVER w AS first_number,
                last_value(a.new_data) OVER w AS last_row,
                row_number() OVER w AS n
         FROM audit_log a
         WHERE a.schema_name = 'public' AND a.table_name = 'individual' AND a.operation = 'UPDATE'
           AND 'number' = ANY(a.changed_fields)
-        WINDOW w AS (PARTITION BY a.record_id, coalesce(a.transaction_id, -a.id) ORDER BY a.id
+        WINDOW w AS (PARTITION BY a.record_id, coalesce(a.transaction_id, -a.id), a.changed_at ORDER BY a.id
                      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
     ) c
     JOIN individual i ON i.individual_id = c.individual_id

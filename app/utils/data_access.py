@@ -2268,7 +2268,8 @@ def certificate_number(cert):
     """
     The number a digital certificate was issued with, when the rabbit has another today (#484), or None: the first
     former number that changed after the issue. `until` is when the number changed, under the rabbit's lock, which
-    the issue holds too; issued_at is the app's local time.
+    the issue holds too; issued_at is the app's local time. A backfilled row's `until` is its transaction's start, a
+    lower bound: a change that waited on the issue's lock may then hide the certificate's number.
     """
     for row in (
         IndividualFormerNumber.select()

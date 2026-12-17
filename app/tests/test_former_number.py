@@ -189,6 +189,21 @@ class TestBackfill(FormerNumberTest):
         db.check_migrations()  # the table is there: nothing is added again
         self.assertEqual(F.select().count(), 7)
 
+    def test_a_txid_repeated_after_a_restore_keeps_both_transactions(self):
+        kit = self._kit(self._numbered(datetime(2026, 2, 1), 2), "G1-2621")
+        self._save(kit, "G1-2625")
+        self._save(kit, "G1-2627")
+        with db.DATABASE.atomic():  # as after a restore into another cluster, where the txids start over
+            db.DATABASE.execute_sql("DROP RULE audit_log_no_update ON audit_log")
+            repeated = db.AuditLog.update(transaction_id=42).where(
+                db.AuditLog.table_name == "individual", db.AuditLog.record_id == str(kit.id)
+            )
+            self.assertEqual(repeated.execute(), 3)  # the insert and both changes
+            db.DATABASE.execute_sql(db.AUDIT_LOG_NO_UPDATE_RULE)
+        self._replay()
+        self.assertEqual([row[0] for row in history(kit)], ["G1-2621", "G1-2625"])
+        self.assertEqual(len({row.tx for row in F.select().where(F.individual == kit.id)}), 2)
+
     def test_the_old_litter_deleted_in_the_transaction_leaves_the_row(self):
         litter = self._numbered(datetime(2026, 2, 1), 2)
         kit = self._kit(litter, "G1-2621")
