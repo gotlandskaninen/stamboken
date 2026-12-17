@@ -34,6 +34,14 @@ export function htErrorMessage(error: string): string {
   return error === BUYER_PRIVACY_HELP ? PRIVACY_REJECTED : error;
 }
 
+/** Focus goes back to what opened the dialog; call it where the dialog mounts, as it opens. */
+export function useReturnFocus() {
+  const [opener] = React.useState(() => document.activeElement);
+  return () => {
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+  };
+}
+
 const TITLES: Record<VoidMode, string> = {
   void: "Ångra",
   undoSale: "Ångra försäljning",
@@ -84,6 +92,7 @@ function VoidDialogContent({
   onClose,
   onConfirm,
 }: VoidHerdTrackingDialogProps) {
+  const onExited = useReturnFocus();
   const [reason, setReason] = React.useState("");
   // One operation per dialog opening: retries and double clicks are idempotent.
   const [operationId] = React.useState(newOperationId);
@@ -95,6 +104,7 @@ function VoidDialogContent({
       onClose={busy ? undefined : onClose}
       fullWidth
       maxWidth="sm"
+      slotProps={{ transition: { onExited } }}
     >
       <DialogTitle>{TITLES[mode]}</DialogTitle>
       <DialogContent>
@@ -144,7 +154,7 @@ function VoidDialogContent({
       <DialogActions>
         <button
           type="button"
-          className={`sb-btn sb-btn-secondary sb-btn-sm ${styles.btn}`}
+          className={`sb-btn sb-btn-ghost sb-btn-sm ${styles.btn}`}
           onClick={onClose}
           disabled={busy}
         >

@@ -57,7 +57,7 @@ export function HerdHistorySection({
       className="sb-btn sb-btn-secondary sb-btn-sm"
       onClick={onCorrect}
     >
-      Korrigera historik
+      Rätta historiken
     </button>
   );
 

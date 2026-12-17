@@ -148,4 +148,11 @@ describe("VoidHerdTrackingDialog", () => {
       screen.getByText("Ångra försäljning", { selector: "h2" }),
     ).toBeDefined();
   });
+
+  it("Avbryt is a ghost button", () => {
+    open();
+    expect(screen.getByRole("button", { name: "Avbryt" }).className).toContain(
+      "sb-btn-ghost",
+    );
+  });
 });

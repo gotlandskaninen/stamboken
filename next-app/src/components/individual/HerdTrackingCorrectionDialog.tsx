@@ -6,6 +6,8 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import { isOutsideGenebankHerd, type GenebankHerd } from "@/utils/saleRules";
 import {
@@ -14,7 +16,11 @@ import {
   type HerdTrackingHistory,
   type HerdTrackingKind,
 } from "@/lib/herdTracking";
-import { BUYER_PRIVACY_HELP, htErrorMessage } from "./VoidHerdTrackingDialog";
+import {
+  BUYER_PRIVACY_HELP,
+  htErrorMessage,
+  useReturnFocus,
+} from "./VoidHerdTrackingDialog";
 import {
   BuyerFields,
   EMPTY_BUYER,
@@ -49,6 +55,8 @@ type LoadHerdsResult =
 interface Props {
   open: boolean;
   history: HerdTrackingHistory;
+  /** The rabbit's name, for the title. */
+  rabbitName?: string | null;
   loadHerds: () => Promise<LoadHerdsResult>;
   busy: boolean;
   error: string | null;
@@ -86,6 +94,7 @@ export function HerdTrackingCorrectionDialog(props: Props) {
 function CorrectionContent({
   open,
   history,
+  rabbitName,
   loadHerds,
   busy,
   error,
@@ -93,6 +102,13 @@ function CorrectionContent({
   onClose,
   onConfirm,
 }: Props) {
+  const theme = useTheme();
+  const mobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const onExited = useReturnFocus();
+  const contentRef = React.useRef<HTMLDivElement>(null);
+  const [tried, setTried] = React.useState(false);
+  const [focusTick, setFocusTick] = React.useState(0);
+  const [discarding, setDiscarding] = React.useState(false);
   const [operationId] = React.useState(newOperationId);
   const [voidIds, setVoidIds] = React.useState<number[]>([]);
   const activeRows = history.rows.filter((r) => r.voided_at === null);
@@ -154,30 +170,91 @@ function CorrectionContent({
     );
   const needsBuyer = (e: CorrectionEvent) =>
     e.kind === "TRANSFER" && isOutsideGenebankHerd(e.herd) && !carried(e.herd);
-  const complete = events.every(
-    (e, i) =>
-      e.date &&
-      e.herd &&
-      (!needsBuyer(e) || buyerComplete(buyers[i], false, saleYear(e.date))),
-  );
   const chronological = isChronological(events);
-  const needsReason = voidIds.length > 0 && !reason.trim();
-  const canSubmit =
-    !busy &&
-    (voidIds.length > 0 || events.length > 0) &&
-    complete &&
-    chronological &&
-    !needsReason;
+  const eventProblems = events.map((e, i) => ({
+    date: e.date ? null : "Ange datum.",
+    herd: e.herd ? null : "Välj besättning.",
+    buyer:
+      needsBuyer(e) && !buyerComplete(buyers[i], false, saleYear(e.date))
+        ? "Fyll i köparens uppgifter."
+        : null,
+  }));
+  const problems = {
+    empty:
+      voidIds.length === 0 && events.length === 0
+        ? "Välj en händelse att ångra eller lägg till en ny."
+        : null,
+    reason: voidIds.length > 0 && !reason.trim() ? "Ange en anledning." : null,
+    order: chronological ? null : "Ange händelserna i tidsordning.",
+  };
+  const hasProblem =
+    Object.values(problems).some(Boolean) ||
+    eventProblems.some((p) => p.date || p.herd || p.buyer);
+  const dirty = voidIds.length > 0 || events.length > 0 || !!reason.trim();
+  // Esc asks before it throws work away; a click outside the dialog does nothing.
+  const handleClose = (_: unknown, why: string) => {
+    if (busy || why === "backdropClick") return;
+    if (dirty) setDiscarding(true);
+    else onClose();
+  };
+  const submit = () => {
+    if (busy) return;
+    setTried(true);
+    if (hasProblem) {
+      setFocusTick((n) => n + 1);
+      return;
+    }
+    onConfirm({
+      operation_id: operationId,
+      void_ids: voidIds,
+      events: events.map((e, i) =>
+        needsBuyer(e)
+          ? { ...e, buyer: buyerPayload(buyers[i], saleYear(e.date)) }
+          : e,
+      ),
+      reason: voidIds.length > 0 ? reason.trim() : "",
+    });
+  };
+  React.useEffect(() => {
+    if (!focusTick) return;
+    const first =
+      contentRef.current?.querySelector<HTMLElement>("[data-problem]");
+    first?.scrollIntoView?.({ block: "nearest" });
+    first?.focus();
+  }, [focusTick]);
+  const shown = tried ? problems : { empty: null, reason: null, order: null };
+  const errorText = (id: string, text: string | null | undefined) =>
+    text && (
+      <p
+        id={id}
+        role="alert"
+        tabIndex={-1}
+        data-problem
+        className="sb-meta"
+        style={{ color: "var(--sb-danger)", flexBasis: "100%", margin: 0 }}
+      >
+        {text}
+      </p>
+    );
 
   return (
     <Dialog
       open={open}
-      onClose={busy ? undefined : onClose}
+      onClose={handleClose}
       fullWidth
+      fullScreen={mobile}
       maxWidth="md"
+      slotProps={{ transition: { onExited } }}
     >
-      <DialogTitle>Korrigera historik</DialogTitle>
-      <DialogContent>
+      <DialogTitle>
+        {[
+          "Rätta historiken",
+          [history.individual.number, rabbitName].filter(Boolean).join(" "),
+        ]
+          .filter(Boolean)
+          .join(" – ")}
+      </DialogTitle>
+      <DialogContent ref={contentRef}>
         <fieldset className={styles.fieldset}>
           <legend className="sb-label">Händelser att ångra</legend>
           {activeRows.map((row) => (
@@ -202,6 +279,15 @@ function CorrectionContent({
                 <input
                   type="date"
                   className="sb-input"
+                  aria-invalid={tried && !!eventProblems[index].date}
+                  aria-describedby={
+                    tried && eventProblems[index].date
+                      ? `ht-ev-${index}-date`
+                      : undefined
+                  }
+                  data-problem={
+                    tried && eventProblems[index].date ? true : undefined
+                  }
                   value={event.date}
                   onChange={(e) => updateEvent(index, { date: e.target.value })}
                 />
@@ -211,6 +297,15 @@ function CorrectionContent({
                 <select
                   className="sb-input"
                   data-tyck-till="ifyllt"
+                  aria-invalid={tried && !!eventProblems[index].herd}
+                  aria-describedby={
+                    tried && eventProblems[index].herd
+                      ? `ht-ev-${index}-herd`
+                      : undefined
+                  }
+                  data-problem={
+                    tried && eventProblems[index].herd ? true : undefined
+                  }
                   value={event.herd}
                   onChange={(e) => updateEvent(index, { herd: e.target.value })}
                 >
@@ -250,8 +345,28 @@ function CorrectionContent({
                   }
                 />
               </label>
+              <button
+                type="button"
+                className={`sb-btn sb-btn-ghost sb-btn-sm ${styles.btn}`}
+                aria-label={`Ta bort händelse ${index + 1}`}
+                onClick={() => {
+                  setEvents((list) => list.filter((_, i) => i !== index));
+                  setBuyers((list) => list.filter((_, i) => i !== index));
+                }}
+              >
+                Ta bort
+              </button>
+              {tried &&
+                errorText(`ht-ev-${index}-date`, eventProblems[index].date)}
+              {tried &&
+                errorText(`ht-ev-${index}-herd`, eventProblems[index].herd)}
               {needsBuyer(event) && (
                 <div style={{ flexBasis: "100%" }}>
+                  {tried &&
+                    errorText(
+                      `ht-ev-${index}-buyer`,
+                      eventProblems[index].buyer,
+                    )}
                   <BuyerFields
                     value={buyers[index]}
                     year={saleYear(event.date)}
@@ -289,27 +404,33 @@ function CorrectionContent({
           >
             Lägg till händelse
           </button>
-          {!chronological && (
-            <p className="sb-meta">Ange händelserna i tidsordning.</p>
-          )}
+          {errorText("ht-order", shown.order)}
         </fieldset>
 
         {/* The server stores the reason only for voided rows (and requires it then). */}
         {voidIds.length > 0 && (
           <>
             <label className="sb-label" htmlFor="ht-correction-reason">
-              Anledning
+              Anledning <span aria-hidden="true">*</span>
             </label>
             <textarea
               id="ht-correction-reason"
               className="sb-input"
               rows={2}
+              required
               value={reason}
+              aria-invalid={!!shown.reason}
+              aria-describedby={`ht-correction-help${shown.reason ? " ht-reason-error" : ""}`}
+              data-problem={shown.reason ? true : undefined}
               onChange={(e) => setReason(e.target.value)}
             />
+            <p id="ht-correction-help" className="sb-meta">
+              {BUYER_PRIVACY_HELP}
+            </p>
+            {errorText("ht-reason-error", shown.reason)}
           </>
         )}
-        <p className="sb-meta">{BUYER_PRIVACY_HELP}</p>
+        {errorText("ht-empty", shown.empty)}
         {error && (
           <p
             ref={errorRef}
@@ -325,7 +446,7 @@ function CorrectionContent({
       <DialogActions>
         <button
           type="button"
-          className={`sb-btn sb-btn-secondary sb-btn-sm ${styles.btn}`}
+          className={`sb-btn sb-btn-ghost sb-btn-sm ${styles.btn}`}
           onClick={onClose}
           disabled={busy}
         >
@@ -334,23 +455,37 @@ function CorrectionContent({
         <button
           type="button"
           className={`sb-btn sb-btn-sm ${styles.btn}`}
-          disabled={!canSubmit}
-          onClick={() =>
-            onConfirm({
-              operation_id: operationId,
-              void_ids: voidIds,
-              events: events.map((e, i) =>
-                needsBuyer(e)
-                  ? { ...e, buyer: buyerPayload(buyers[i], saleYear(e.date)) }
-                  : e,
-              ),
-              reason: voidIds.length > 0 ? reason.trim() : "",
-            })
-          }
+          disabled={busy}
+          onClick={submit}
         >
-          Spara korrigering
+          Spara
         </button>
       </DialogActions>
+      {/* Esc or a click outside means Fortsätt rätta. */}
+      <Dialog open={discarding} onClose={() => setDiscarding(false)}>
+        <DialogTitle>Släng ändringarna?</DialogTitle>
+        <DialogContent>Det du har fyllt i sparas inte.</DialogContent>
+        <DialogActions>
+          <button
+            type="button"
+            className={`sb-btn sb-btn-secondary sb-btn-sm ${styles.btn}`}
+            onClick={() => {
+              setDiscarding(false);
+              onClose();
+            }}
+          >
+            Släng
+          </button>
+          <button
+            type="button"
+            autoFocus
+            className={`sb-btn sb-btn-sm ${styles.btn}`}
+            onClick={() => setDiscarding(false)}
+          >
+            Fortsätt rätta
+          </button>
+        </DialogActions>
+      </Dialog>
     </Dialog>
   );
 }

@@ -480,7 +480,7 @@ export function IndividualDetail({
       if (result.success) {
         setCorrectionOpen(false);
         setJustSold(false);
-        const msg = "Historiken är korrigerad.";
+        const msg = "Historiken är rättad.";
         showSnackbar(msg, "success");
         addNotification({
           title: msg,
@@ -1121,6 +1121,7 @@ export function IndividualDetail({
         <HerdTrackingCorrectionDialog
           open={correctionOpen}
           history={history}
+          rabbitName={individual.name}
           loadHerds={loadHerds}
           busy={isPending}
           error={correctionError}

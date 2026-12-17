@@ -115,8 +115,8 @@ describe("HerdTrackingCorrectionDialog", () => {
   it("builds the G100-2511 correction: void the report, add the sale out of the genebank", async () => {
     const onConfirm = renderDialog();
     await waitFor(() => expect(loadHerds).toHaveBeenCalled());
-    const submit = screen.getByRole("button", { name: "Spara korrigering" });
-    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    const submit = screen.getByRole("button", { name: "Spara" });
+    expect((submit as HTMLButtonElement).disabled).toBe(false);
 
     fireEvent.click(screen.getByLabelText(/2026-02-01 · Årsrapport/));
     fireEvent.click(screen.getByRole("button", { name: "Lägg till händelse" }));
@@ -130,11 +130,12 @@ describe("HerdTrackingCorrectionDialog", () => {
     fireEvent.change(screen.getByLabelText("Typ"), {
       target: { value: "TRANSFER" },
     });
-    expect((submit as HTMLButtonElement).disabled).toBe(true); // reason missing while voiding
-    fireEvent.change(screen.getByLabelText("Anledning"), {
+    fireEvent.change(screen.getByLabelText(/^Anledning/), {
       target: { value: "Såld utanför genbanken" },
     });
-    expect((submit as HTMLButtonElement).disabled).toBe(true); // a new sale out needs its buyer
+    fireEvent.click(submit);
+    expect(onConfirm).not.toHaveBeenCalled(); // a new sale out needs its buyer
+    expect(screen.getByText("Fyll i köparens uppgifter.")).toBeDefined();
     typeBuyer();
     fireEvent.click(submit);
 
@@ -158,9 +159,6 @@ describe("HerdTrackingCorrectionDialog", () => {
       ],
       reason: "Såld utanför genbanken",
     });
-    expect(
-      screen.getByText("Skriv inte köparens namn eller kontaktuppgifter."),
-    ).toBeDefined();
   });
 
   it("asks no buyer for a correction kind, nor for a sale that replaces a voided one out", async () => {
@@ -193,10 +191,10 @@ describe("HerdTrackingCorrectionDialog", () => {
     });
     fireEvent.click(screen.getByLabelText(/2025-09-30 · /)); // the sale it replaces carries its buyer
     expect(screen.queryByText("Har köparen e-post?")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Anledning"), {
+    fireEvent.change(screen.getByLabelText(/^Anledning/), {
       target: { value: "Fel datum" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Spara korrigering" }));
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     expect(onConfirm.mock.calls[0][0].events[0]).not.toHaveProperty("buyer");
   });
 
@@ -225,7 +223,7 @@ describe("HerdTrackingCorrectionDialog", () => {
   it("asks for a reason only when a row is voided (the server stores it only then)", async () => {
     const onConfirm = renderDialog();
     await waitFor(() => expect(loadHerds).toHaveBeenCalled());
-    expect(screen.queryByLabelText("Anledning")).toBeNull();
+    expect(screen.queryByLabelText(/^Anledning/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Lägg till händelse" }));
     await screen.findByRole("option", { name: "GX1 – Utanför genbanken" });
     fireEvent.change(screen.getByLabelText("Datum"), {
@@ -235,12 +233,12 @@ describe("HerdTrackingCorrectionDialog", () => {
       target: { value: "GX1" },
     });
     typeBuyer();
-    fireEvent.click(screen.getByRole("button", { name: "Spara korrigering" }));
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     expect(onConfirm).toHaveBeenCalledWith(
       expect.objectContaining({ void_ids: [], reason: "" }),
     );
     fireEvent.click(reportBox());
-    expect(screen.getByLabelText("Anledning")).toBeDefined();
+    expect(screen.getByLabelText(/^Anledning/)).toBeDefined();
   });
 
   it("pre-checks the rows of a 409 so the manager can resave in one step", async () => {
@@ -252,7 +250,7 @@ describe("HerdTrackingCorrectionDialog", () => {
     view.rerender({ error: detail, conflictRowIds: [21, 999] });
     expect(reportBox().checked).toBe(true);
     expect(screen.getByRole("alert").textContent).toBe(detail);
-    expect(screen.getByLabelText("Anledning")).toBeDefined();
+    expect(screen.getByLabelText(/^Anledning/)).toBeDefined();
   });
 
   it("explains a privacy rejection with the void dialog's wording", async () => {
@@ -274,6 +272,95 @@ describe("HerdTrackingCorrectionDialog", () => {
     const alert = screen.getByRole("alert");
     await waitFor(() => expect(document.activeElement).toBe(alert));
     expect(scrollIntoView).toHaveBeenCalled();
+  });
+
+  const openWithVoid = async (props: Partial<DialogProps> = {}) => {
+    const onConfirm = renderDialog(props);
+    await waitFor(() => expect(loadHerds).toHaveBeenCalled());
+    return onConfirm;
+  };
+
+  it("links the privacy help to the reason field, and shows it only with ticked events", async () => {
+    await openWithVoid();
+    expect(screen.queryByText(BUYER_PRIVACY_HELP)).toBeNull();
+    fireEvent.click(reportBox());
+    const help = screen.getByText(BUYER_PRIVACY_HELP);
+    expect(help.id).not.toBe("");
+    expect(
+      screen.getByLabelText(/^Anledning/).getAttribute("aria-describedby"),
+    ).toContain(help.id);
+    expect(
+      (screen.getByLabelText(/^Anledning/) as HTMLTextAreaElement).required,
+    ).toBe(true);
+  });
+
+  it("Spara with a missing reason shows the error at the field and sends nothing", async () => {
+    const onConfirm = await openWithVoid();
+    fireEvent.click(reportBox());
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("Ange en anledning.");
+    const reason = screen.getByLabelText(/^Anledning/);
+    expect(reason.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(reason);
+  });
+
+  it("Ta bort removes an added event", async () => {
+    await openWithVoid();
+    fireEvent.click(screen.getByRole("button", { name: "Lägg till händelse" }));
+    expect(screen.getByLabelText("Datum")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: /^Ta bort/ }));
+    expect(screen.queryByLabelText("Datum")).toBeNull();
+  });
+
+  it("reports events out of order as an announced field error", async () => {
+    await openWithVoid();
+    for (const date of ["2025-02-01", "2025-01-01"]) {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Lägg till händelse" }),
+      );
+      const dates = screen.getAllByLabelText("Datum");
+      fireEvent.change(dates[dates.length - 1], { target: { value: date } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    const alerts = screen.getAllByRole("alert").map((a) => a.textContent);
+    expect(alerts).toContain("Ange händelserna i tidsordning.");
+  });
+
+  it("ignores a backdrop click; Esc closes without changes, asks with them, and Släng closes", async () => {
+    const onClose = vi.fn();
+    await openWithVoid({ onClose });
+    fireEvent.click(document.querySelector(".MuiBackdrop-root")!);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(reportBox());
+    fireEvent.keyDown(
+      screen.getByRole("dialog", { name: /Rätta historiken/ }),
+      {
+        key: "Escape",
+      },
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Släng" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("Esc without changes closes", async () => {
+    const onClose = vi.fn();
+    await openWithVoid({ onClose });
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the dialog and puts the rabbit in the title; Avbryt is a ghost button", async () => {
+    await openWithVoid({ rabbitName: "Pelle" });
+    expect(
+      screen.getByRole("dialog", {
+        name: "Rätta historiken – G100-2511 Pelle",
+      }),
+    ).toBeDefined();
+    expect(screen.getByRole("button", { name: "Avbryt" }).className).toContain(
+      "sb-btn-ghost",
+    );
   });
 
   it("isChronological", () => {
