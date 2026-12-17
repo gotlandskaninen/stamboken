@@ -13,7 +13,7 @@ import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
 from herdbook import APP  # noqa: E402
 from utils.individual_commands import MoveToLitter, RenameIndividual, execute  # noqa: E402
-from utils.individual_number_v2 import default_position, renumber_litters, row_numbers  # noqa: E402
+from utils.individual_number_v2 import default_position, renumber_litters, row_numbers, row_positions  # noqa: E402
 
 from tests.database_test import rewind_migrations  # noqa: E402
 from tests.ht_helpers import ht_row  # noqa: E402
@@ -291,6 +291,18 @@ class TestPlaces(RosterNumbersTest):
         db.Individual.update(number=number(1, 2), breeding=other).where(db.Individual.id == first.id).execute()
         self.assertEqual(row_numbers(db.Breeding.get_by_id(litter.id)), {row.id: number(2)})  # 1 was left last
         self.assertEqual(db.next_individual_number("G1", litter.birth_date, litter.id)["number"], number(2))
+
+    def test_a_row_deleted_while_the_number_is_suggested_is_skipped(self):
+        litter = self._litter(litter_size=3, litter_size6w=3)
+        first, _ = self._rows(litter, ["undecided"] * 2)
+
+        def then_the_first_is_deleted(*args, **kwargs):
+            held = row_positions(*args, **kwargs)
+            db.Bunny.delete().where(db.Bunny.id == first.id).execute()  # suggest-number holds no litter lock
+            return held
+
+        with mock.patch("utils.individual_number_v2.row_positions", then_the_first_is_deleted):
+            self.assertEqual(default_position(db.Breeding.get_by_id(litter.id)), 2)
 
     def test_the_old_apps_next_number_gives_the_place_left_last(self):
         litter = self._litter(litter_size=3, litter_size6w=3)

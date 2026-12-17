@@ -611,7 +611,8 @@ def default_position(breeding: Breeding, state: dict | None = None, released=NO_
     held = row_positions(breeding, state, released)  # in the list's order
     rows = Bunny.select(Bunny.id, Bunny.fate, Bunny.individual).where(Bunny.id.in_(list(held)))
     fates = {row.id: released.row_fate(row) for row in rows}
-    first_open = [p for row, p in held.items() if p is not None and fates[row] == "undecided"]
+    # a row deleted since row_positions read it (suggest-number holds no lock) is not read here: skipped
+    first_open = [p for row, p in held.items() if p is not None and fates.get(row) == "undecided"]
     order = dealing_order(breeding, state, released)
     unheld = [p for p in order if p not in held.values()]
     candidates = first_open or unheld or order
