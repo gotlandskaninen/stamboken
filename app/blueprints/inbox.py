@@ -789,8 +789,9 @@ def check_report_photo(item_id, document_id):
 
 
 # [Next.js] The reconciliation table: what the handler typed off the certificate beside the registry, recomputed as
-# she types. A read: no lock, nothing written. Only for those who work the item's genebank, since it searches its
-# registry; an item without one searches the genebank its letter names, so it takes a manager.
+# she types. A read: no lock, nothing written. Only for those who work the item's genebank; it searches the genebank
+# the rabbit's number names, and another than the item's only for one who works it (#600). An item without a
+# genebank takes a manager.
 @inbox_bp.route("/inkorg/<int:item_id>/dokument/<int:document_id>/avstamning", methods=["POST"])
 @json_login_required
 @_queue_worker
@@ -915,7 +916,10 @@ _FIELD_BY_DETAIL = (
     (re.compile(r"^Födelsedatum"), "birth_date"),
     (re.compile(r"^name must"), "name"),
     (
-        re.compile(r"intygsnumret|Intygsnummer krävs|paper_certificate|certificate already exists", re.I),
+        re.compile(
+            r"intygsnumret|Intygsnummer krävs|paper_certificate|certificate already exists|^Ser inte ut som ett intyg",
+            re.I,
+        ),
         "paper_certificate",
     ),
     (re.compile(r"som det står på pappersintyget|^Individnumret ska skrivas|numret på intyget är"), "paper_number"),
@@ -1008,6 +1012,8 @@ def _as_on_paper(body, individual):
 
 def _register_new(body, user, grant, item):
     """A new rabbit from the certificate, as POST /v2/individual registers it, with a paper certificate."""
+    if refused := inbox_reconcile.not_a_certificate(body.get("paper_certificate")):
+        raise inbox.InboxError(400, refused)
     if missing := _missing_from_paper(body):
         raise inbox.InboxError(400, missing)
     form = {key: body[key] for key in REGISTRATION_FIELDS if key in body}
@@ -1086,6 +1092,8 @@ def _is_count(value):
 def _assign_certificate(body, user, grant, document):
     """The paper certificate on a rabbit already in Stamboken (AssignPaperCertificate)."""
     individual = _live_individual(body.get("individual"))
+    if not inbox.can_handle(user, individual.origin_herd.genebank_id):  # a number not_worked cannot read (#600)
+        raise inbox.InboxError(404, "Kaninen finns inte i Stamboken.")
     inbox.require_same_rabbit(document, individual)
     certificate, paper_number = body.get("paper_certificate"), body.get("paper_number")
     if not isinstance(certificate, str) or not certificate.strip() or len(certificate) > 20:
@@ -1095,7 +1103,7 @@ def _assign_certificate(body, user, grant, document):
     if (individual.certificate or individual.digital_certificate) and not _same_number(paper_number, individual):
         # A certified rabbit's number is never checked by the command (_verify_number): the paper must be its own.
         raise inbox.InboxError(409, f"Intyget gäller {individual.number}, men numret på intyget är {paper_number}.")
-    if individual.certificate == certificate.strip():
+    if individual.certificate == certificate.strip() and not inbox_reconcile.placeholder(individual.certificate):
         # A photo of the certificate the rabbit already has: nothing is written, the document is linked so its copy
         # can go on the rabbit. A helper may link in her genebank too (Jonas 2026-11-26). Under the rabbit's lock, so
         # a rename or a new certificate cannot slip in before the link is saved.
@@ -1117,6 +1125,8 @@ def _assign_certificate(body, user, grant, document):
                 f"Intyget {certificate.strip()} gäller {individual.number}, men numret på intyget är {paper_number}.",
             )
         return {"individual": individual.as_dict()}, individual
+    if refused := inbox_reconcile.not_a_certificate(certificate):  # a rabbit's own of an older form is linked above
+        raise inbox.InboxError(400, refused)
     confirmed = _confirm_counts(body, individual, user, grant)
     try:
         execute(
@@ -1158,6 +1168,9 @@ def _save(item_id, document_id, body, user):
     if document.doc_type != "intyg" or document.individual_id is not None:
         raise inbox.InboxError(409, "Bara ett intyg som inte är sparat än kan sparas.")
     grant = inbox.InboxGrant(item, user, document)
+    number = body.get("individual" if action == "pappersintyg" else "paper_number")
+    if refused := inbox_reconcile.not_worked(item, number, user):  # never whether a rabbit there has it (#600)
+        raise inbox.InboxError(403, refused)
     _require_paper(document, body, user)
     if action == "ny_kanin":
         inbox.require_same_rabbit(document)  # a rabbit sold through the document is not a new one
@@ -1252,6 +1265,13 @@ def _correct_document(item_id, document_id, *, trial=False):
             if missing := _missing_from_paper(values):
                 raise inbox.InboxError(400, missing)
             _require_paper(grant.document, values, user)  # the inbox explains a revoked number before registration
+            certificate = values.get("paper_certificate")
+            certificate = certificate.strip() if isinstance(certificate, str) else certificate
+            stored = Individual.get_or_none(Individual.id == grant.document.individual_id)
+            if certificate != (stored and stored.certificate) and (
+                refused := inbox_reconcile.not_a_certificate(certificate)
+            ):
+                raise inbox.InboxError(400, refused)  # one of an older form, left as it is, may stay (#600)
 
             def check_paper(row):
                 _require_paper(grant.document, values, user)
@@ -1384,6 +1404,8 @@ def _written(body, result, before, grant, user):
             lines = [f"{rabbit.number} har redan intyget {old}. Inget ändras på kaninen, men fotot kopplas till den."]
         elif digital is not None:
             lines = [f"{rabbit.number} får pappersintyget {rabbit.certificate}, som ersätter det digitala intyget."]
+        elif inbox_reconcile.placeholder(old):  # the old registry's "no certificate" (#600)
+            lines = [f"{rabbit.number} får pappersintyget {rabbit.certificate}. Det ersätter platshållaren {old}."]
         elif old:
             lines = [f"{rabbit.number} har intyg {old} i Stamboken. Det ersätts av {rabbit.certificate}."]
         else:

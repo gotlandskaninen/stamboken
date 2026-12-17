@@ -4,8 +4,9 @@ the registry row by row, with the checks in words. It is recomputed as she types
 
 The proposal (utils/inbox_proposal.py) judges what the model read; this judges only what was typed. A value read but
 not typed looks nothing up, since an unconfirmed reading must never pick a parent or a litter: such a row is osäker.
-A typed number is looked up as typed, its letter too, and only within the item's genebank. Each row has the
-registry's value and a status:
+A typed number is looked up as typed, its letter too, and only within the genebank the letter of the rabbit's own
+number names (#600: the rabbit decides the genebank, Jonas 2026-12-17), else the item's. Each row has the registry's
+value and a status:
 
 - stammer: what was typed is the registry's value, as saving takes it;
 - skiljer: it is not, or a number typed is not in the registry ("finns inte", with the numbers one character off);
@@ -25,7 +26,7 @@ import re
 from zoneinfo import ZoneInfo
 
 from utils.data_access import get_audit_genebank_id
-from utils.database import AuditLog, Breeding, Herd, Individual
+from utils.database import AuditLog, Breeding, Genebank, Herd, Individual
 from utils.inbox import DIGITAL_FORMATS, can_handle, manages, paper_certificate
 from utils.inbox_proposal import (
     _PARENTS,
@@ -55,6 +56,14 @@ LISTED, UNLISTED, SPELLED = "finns i färglistan", "finns inte i färglistan", "
 LITTER = "kullen finns i registret"
 NOT_FOUND = "finns inte"
 HIDDEN = "en kanin i en annan genbank"
+ELSEWHERE = "hör till en annan genbank"  # a number with the other genebank's letter: never searched, never "finns inte"
+MISSING = "intyg saknas"
+# A paper certificate's number: in the registry 1–6 digits, a few with letters after (prod 2026-12-17). A date read
+# into the box is not one (#600); a rabbit's own stored number of another form still matches.
+CERTIFICATE_NUMBER = re.compile(r"[0-9]{1,7}[A-Za-zÅÄÖåäö]{0,3}")
+NOT_A_CERTIFICATE = "Ser inte ut som ett intygsnummer."
+# What the old registry stored where a rabbit has no certificate (prod 2026-12-17): shown as none (Jonas 2026-12-17).
+PLACEHOLDER = re.compile(r"(?:SAKNAS|FOUNDER)\b.*|F", re.IGNORECASE)
 DIGITAL = "digitalt intyg"
 # A photo of a printed digital certificate: its number is a digital one, never a paper certificate (Jonas 2026-12-06).
 DIGITAL_PHOTO = "Ett foto av ett digitalt intyg sparas inte som pappersintyg: avfärda dokumentet."
@@ -187,18 +196,39 @@ def reconcile(item, document, body, user):
     def empty(key, theirs):
         return {"registry": theirs, "status": UNSURE if key in read else NOTHING}
 
-    genebank = item.genebank_id
-    if genebank is None:  # the letter typed names one; searched only when the user works it, not only reads it
-        genebank = _genebank_of_letter({"genbanksnr": typed["individual"] or typed["paper_number"]})
-        if genebank is None or not can_handle(user, genebank):
-            rows = {key: empty(key, None) if not typed[key] else {"registry": None, "status": NOTHING} for key in order}
-            return {"rows": rows, "checks": [_check(None, NOT_SEARCHED)]}
+    # The genebank the letter of the rabbit's number names (#600), searched only when the user works it, not only
+    # reads it; else the item's.
+    deciding = "individual" if typed["individual"] else "paper_number"
+    shown = numbers[deciding] or typed[deciding]
+    # Only a number picks a genebank: a name typed there may start with M.
+    genebank, named = item.genebank_id, _genebank_of_letter({"genbanksnr": numbers[deciding] or ""})
+    if genebank is None and (named is None or not can_handle(user, named)):
+        rows = {key: empty(key, None) if not typed[key] else {"registry": None, "status": NOTHING} for key in order}
+        return {"rows": rows, "checks": [_check(None, NOT_SEARCHED)]}
+    moved = genebank is not None and named not in (None, genebank)
+    if moved and (text := not_worked(item, shown, user)):
+        # Told only what the letter says, so that a rabbit there and a number no rabbit has are answered alike.
+        rows = {key: empty(key, None) if not typed[key] else {"registry": None, "status": NOTHING} for key in order}
+        if existing and typed["individual"]:
+            rows["individual"] = {"registry": HIDDEN, "status": NOTHING}
+        return {"rows": rows, "checks": [_check(False, text)]}
+    genebank = named if named is not None else genebank
     registry = _Registry(genebank)
+    letters = {n[0] for n in numbers.values() if n}
+    elsewhere = {letter for letter in letters if _genebank_of_letter({"genbanksnr": letter}) not in (None, genebank)}
+    elsewhere = {key for key in _RABBITS if numbers[key] and numbers[key][0] in elsewhere}
     found = {key: registry.rabbit(numbers[key]) if numbers[key] else None for key in _RABBITS}
     birth = _date(typed["birth_date"]) if typed["birth_date"] else None
     rows, checks = {}, []
     if marked := digital_format(document):
         checks.append(_check(False, marked))
+    if moved:
+        theirs, ours = _breed(named), _breed(item.genebank_id)
+        checks.append(
+            _check(
+                False, f"{shown} hör till {theirs}, men ärendet ligger hos {ours}. Ärendet bör flyttas till {theirs}."
+            )
+        )
 
     # The registry's side: the rabbit and its litter, or for a new rabbit the parents typed and their litter. Only
     # what the user may read is compared with, so that no status tells them more than a name would.
@@ -240,10 +270,11 @@ def reconcile(item, document, body, user):
             if theirs is None:
                 return {"registry": HIDDEN, "status": NOTHING}
             return {"registry": _named(theirs), "status": DIFFERS, "note": OTHER}
-        row = {"registry": _named(theirs or typed_rabbit) if theirs or typed_rabbit else NOT_FOUND}
+        other = key in elsewhere  # never looked for in the other genebank: not "finns inte"
+        row = {"registry": _named(theirs or typed_rabbit) if theirs or typed_rabbit else None if other else NOT_FOUND}
         if typed_rabbit is None or (theirs is not None and typed_rabbit.id != theirs.id):
             row["status"] = DIFFERS
-            row["note"] = ABSENT if looked_up or theirs is None else OTHER
+            row["note"] = ELSEWHERE if other and theirs is None else ABSENT if looked_up or theirs is None else OTHER
         elif theirs is not None:
             row["status"], row["note"] = MATCH, EXISTS if looked_up else SAME
         else:
@@ -297,6 +328,8 @@ def reconcile(item, document, body, user):
             rows[role] = rabbit_row(role, typed_rabbit, looked_up=True)
             if not typed[role]:
                 problems.append(f"{label} saknas.")
+            elif role in elsewhere:
+                problems.append(f"{label} {numbers[role]} {ELSEWHERE}.")
             elif typed_rabbit is None:
                 problems.append(f"{label} {numbers[role] or typed[role]} finns inte i Stamboken.")
             elif not view.sees(typed_rabbit):
@@ -558,6 +591,35 @@ def _litters(view, fit):
     return lines
 
 
+def _breed(genebank_id):
+    """The genebank as the breed in running text (ORDLISTA: with a small letter)."""
+    return Genebank.get_by_id(genebank_id).name.lower()
+
+
+def not_worked(item, number, user):
+    """
+    #600: why nothing is said of `number` (as typed, or as the registry writes it) to `user`, who does not work the
+    genebank its letter names, another than the item's: the same whether a rabbit has it, in …/avstamning and …/spara
+    alike; or None.
+    """
+    shown = _number(number.strip()) if isinstance(number, str) and len(number.strip()) <= MAX_TYPED else None
+    named = _genebank_of_letter({"genbanksnr": shown}) if shown else None
+    if named is None or named == item.genebank_id or can_handle(user, named):
+        return None
+    return f"{shown} hör till {_breed(named)}, där du inte arbetar. Ärendet bör flyttas dit, så stäms det av där."
+
+
+def placeholder(certificate):
+    """The old registry's SAKNAS-…, FOUNDER-… or F where a rabbit has no certificate."""
+    return isinstance(certificate, str) and PLACEHOLDER.fullmatch(certificate) is not None
+
+
+def not_a_certificate(value):
+    """Why …/spara refuses a typed certificate number of another form (#600), or None; not a string is not its."""
+    unlike = isinstance(value, str) and value.strip() and not CERTIFICATE_NUMBER.fullmatch(value.strip())
+    return NOT_A_CERTIFICATE if unlike else None  # an empty box is the registration's to ask for
+
+
 def digital_format(document):
     """Why …/spara refuses a document the handler has marked as a digital certificate, whatever is typed; or None."""
     label = DIGITAL_FORMATS.get(document.cert_format)
@@ -579,10 +641,13 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
     rabbit with a digital certificate has none to compare with, and a free number replaces its digital one.
     """
     value = typed["paper_certificate"]
-    own = rabbit.certificate if rabbit is not None else None
+    stored = rabbit.certificate if rabbit is not None else None
+    stand_in = placeholder(stored)
+    own = None if stand_in else stored
     digital = rabbit is not None and rabbit.digital_certificate is not None
+    theirs = own or (DIGITAL if digital else MISSING if stand_in else None)
     if not value:
-        return empty("paper_certificate", own or (DIGITAL if digital else None))
+        return empty("paper_certificate", theirs)
     if len(value) > Individual.certificate.max_length:
         checks.append(_check(False, f"Intygsnumret är för långt: högst {Individual.certificate.max_length} tecken."))
         return {"registry": None, "status": DIFFERS, "note": "för långt"}
@@ -596,10 +661,13 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
         return {"registry": holder.number if view.sees(holder) else USED, "status": DIFFERS, "note": DIGITAL}
     if marked:  # its check is said already: a misread number is never free
         return {"registry": DIGITAL, "status": DIFFERS, "note": DIGITAL}
+    if own and value == own:  # also one of an older form
+        checks.append(_check(True, "Intygsnumret är kaninens."))
+        return {"registry": own, "status": MATCH, "note": SAME}
+    if not_a_certificate(value):
+        checks.append(_check(False, NOT_A_CERTIFICATE))
+        return {"registry": theirs, "status": DIFFERS, "note": "ser inte ut som ett intygsnummer"}
     if own:
-        if value == own:
-            checks.append(_check(True, "Intygsnumret är kaninens."))
-            return {"registry": own, "status": MATCH, "note": SAME}
         checks.append(_check(False, f"{rabbit.number} har redan intyg {own} i Stamboken."))
         return {"registry": own, "status": DIFFERS, "note": OTHER}
     holder = Individual.get_or_none(Individual.certificate == value)
@@ -607,6 +675,8 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
         return {"registry": DIGITAL, "status": DIFFERS, "note": "ersätter det digitala"}
     if holder is None:
         checks.append(_check(True, "Intygsnumret är ledigt."))
+        if stand_in:
+            checks.append(_check(None, f"Platshållaren {stored} ersätts av intygsnumret."))
         return {"registry": FREE, "status": MATCH, "note": FREE}
     if not view.sees(holder):
         checks.append(_check(False, f"Intygsnumret {value} används redan."))
