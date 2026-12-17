@@ -39,6 +39,8 @@ interface LitterNumberConflictDialogProps {
   mayRenumber?: boolean;
   /** renumbered: the dialog lists what to do now with the rabbits that moved */
   done?: boolean;
+  /** Shown when renumbered: the way back to what the user came from (#484) */
+  backLink?: React.ReactNode;
 }
 
 // The association's shared inbox, where the genebank managers read the renumber requests
@@ -61,6 +63,7 @@ export function LitterNumberConflictDialog({
   deletedNumber,
   mayRenumber = true,
   done = false,
+  backLink,
 }: LitterNumberConflictDialogProps) {
   const { t, i18n } = useTranslation();
   const [copied, setCopied] = useState<"no" | "yes" | "failed">("no");
@@ -237,6 +240,7 @@ export function LitterNumberConflictDialog({
                 {t(`${FLOW}copyFailed`)}
               </Typography>
             )}
+            {backLink && <Box sx={{ mt: 2 }}>{backLink}</Box>}
           </>
         ) : consistent ? (
           <Typography variant="body2">

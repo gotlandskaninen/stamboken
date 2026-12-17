@@ -6,6 +6,7 @@ See ADR-0007 for blueprint conventions.
 """
 
 import logging
+from datetime import date
 from functools import wraps
 
 import utils.data_access as da
@@ -13,7 +14,8 @@ import utils.inbox as inbox
 from extensions import limiter
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
-from utils.database import DATABASE, Breeding, Bunny, Herd, Individual, not_voided, snapshot_read
+from utils.arsrapport import ArsrapportError, registration_help
+from utils.database import DATABASE, Breeding, Bunny, Herd, Individual, User, not_voided, snapshot_read
 from utils.herd_tracking import HerdTrackingError
 from utils.individual_commands import lock_individual_for_edit, mating_elsewhere, open_mating
 from utils.individual_number_v2 import (
@@ -394,6 +396,55 @@ def _roster_suggestion(breeding, released):
     ]
     # A correction cannot choose a free position in a roster whose rows are all occupied.
     return {"rows": options, **({"has_roster": bool(rows)} if released.id is not None else {})}
+
+
+def litter_parent(value, genebank_id):
+    """
+    A litter's parent named by id (an int, or digits in a query) or by individual number, as the registration names it,
+    in the genebank (#484); None when left out as unknown. LookupError when there is no such rabbit there.
+    """
+    if value is None or value == "":
+        return None
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value)
+    by = Individual.id == value if type(value) is int else Individual.number == str(value).strip().upper()
+    parent = Individual.get_or_none(by & not_voided())
+    if parent is None or parent.origin_herd.genebank_id != genebank_id:
+        raise LookupError(value)
+    return parent
+
+
+@individual_v2_create_bp.route("/v2/individual/hjalp", methods=["POST"])
+@json_login_required
+# The cap per litter is keyed on what the client names: this one is per user, as a comment on an upload.
+@limiter.limit("30 per hour", key_func=lambda: str(current_user.id))
+def registration_help_route():
+    """
+    POST {herd, birth_date, mother?, father?, text?}: "Få hjälp" at registration (#484), the litter's parents by id or
+    number (litter_parent; left out when unknown): a text item to the genebank's manager, who renumbers the year.
+    """
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return problem(400, "Bad Request", "Skicka frågan som JSON.")
+    herd = Herd.get_or_none(Herd.herd == body.get("herd"))
+    user = User.get_by_id(current_user.id)
+    if herd is None or not may_register(user, herd):  # an unknown herd answers as a refused one
+        return problem(403, "Forbidden", "Du får inte registrera kaniner i besättningen.")
+    try:
+        birth_date = date.fromisoformat(body.get("birth_date") or "")
+    except (TypeError, ValueError):
+        return problem(400, "Bad Request", "Ange födelsedatum som ÅÅÅÅ-MM-DD.", field="birth_date")
+    parents = []
+    for key in ("mother", "father"):
+        try:
+            parents.append(litter_parent(body.get(key), herd.genebank_id))
+        except LookupError:
+            return problem(404, "Not Found", "Kaninen finns inte.", field=key)
+    try:
+        sent = registration_help(user, herd, *parents, birth_date, text=body.get("text", ""))
+    except ArsrapportError as exc:
+        return problem(exc.status, exc.title, exc.detail, **exc.extra)
+    return jsonify(sent), 200
 
 
 @individual_v2_create_bp.route("/v2/individual/number-check", methods=["POST"])

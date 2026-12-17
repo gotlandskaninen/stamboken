@@ -13,6 +13,7 @@ import {
   NumberConflictDialog,
   PAPER_NUMBER,
 } from "@/components/herd/NumberConflictDialog";
+import { RenumberExplanation } from "@/components/herd/RenumberExplanation";
 import { CoatChoice } from "@/components/herd/CoatChoice";
 import {
   IndividualAutocomplete,
@@ -21,6 +22,7 @@ import {
 import type {
   NumberCheck,
   RegistrationClosed,
+  RenumberLitterRef,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import type { RegistryRabbit } from "@/app/(app)/stamboken/(dashboard)/inkorg/actions";
 import {
@@ -290,6 +292,8 @@ export function RegisterFromCertificate({
   );
   const [formError, setFormError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<NumberCheck | null>(null);
+  // The save was refused because the litter needs a number that is taken: the renumber explanation (#484) shows why
+  const [orderRefused, setOrderRefused] = useState(false);
   const [pending, start] = useTransition();
   const member = variant === "member";
   const sexName = useId();
@@ -309,10 +313,22 @@ export function RegisterFromCertificate({
       (l.father ?? "") === form.father.trim().toUpperCase(),
   );
 
+  const explainLitter: RenumberLitterRef | undefined = form.birth_date
+    ? {
+        herd: form.paper_number.split("-")[0].trim().toUpperCase(),
+        birthDate: form.birth_date,
+        breedingId: picked?.id,
+        mother: form.mother.trim() || null,
+        father: form.father.trim() || null,
+        litterSize: Number(form.litter_size) || null,
+      }
+    : undefined;
+
   const submit = (resolution?: NumberResolution) =>
     start(async () => {
       setErrors({});
       setFormError(null);
+      setOrderRefused(false);
       const res = await onSave(buildSavePayload(mode, form, resolution, rex));
       if (res.ok) {
         setConflict(null);
@@ -320,6 +336,7 @@ export function RegisterFromCertificate({
       }
       const problem = res.problem;
       if (!problem) return;
+      setOrderRefused(problem.title === "litter_order_conflict");
       // pappersintyg takes no resolution: there the conflict is only shown.
       setConflict(mode === "ny_kanin" ? numberCheckOf(problem) : null);
       const field = problemField(problem);
@@ -646,6 +663,9 @@ export function RegisterFromCertificate({
           {formError}
         </p>
       )}
+      {orderRefused && explainLitter && (
+        <RenumberExplanation litter={explainLitter} inbox={!member} />
+      )}
       {errors.paper_number && <p className={styles.muted}>{conflictHint}</p>}
       <div className={styles.submitRow}>
         <button
@@ -665,6 +685,8 @@ export function RegisterFromCertificate({
       {conflict && (
         <NumberConflictDialog
           check={conflict}
+          litter={explainLitter}
+          inbox={!member}
           isSaving={pending}
           onUseStambokenNumber={() =>
             submit({

@@ -5691,6 +5691,56 @@ def _text_receipt(item, access, user):
     purchase_notice.receipt_for(item, 0, access, user, message=True)
 
 
+_HELP_LOCK = 0x48424846  # "HBHF": classid of the advisory lock on a herd's registration help items
+
+
+def registration_help(user, herd, mother, father, birth_date, *, text=""):
+    """
+    "Få hjälp" at registration (#484): the litter needs a number that is taken and registered rabbits get new numbers,
+    so the genebank's manager renumbers. A text item in the genebank's queue, as report_help's but with no report
+    round, naming the herd and the litter by mother, father and birth date, never by a database id, and the breeder's
+    own line. Only someone who may register in the herd sends it, at most HELP_LIMIT per herd and litter.
+    """
+    from utils.registration import may_register  # pylint: disable=import-outside-toplevel,cyclic-import
+
+    if not isinstance(text, str) or len(text) > HELP_MAX_TEXT:
+        raise ArsrapportError(422, f"Skriv högst {HELP_MAX_TEXT} tecken.", field="text")
+    if not may_register(user, herd):
+        raise ArsrapportError(403, "Du får inte registrera kaniner i besättningen.")
+    # the item is read by the queue (item_detail): numbers and the date, never a database id
+    litter = {"mother": getattr(mother, "number", None), "father": getattr(father, "number", None)}
+    litter["born"] = str(birth_date)
+    parents = f"mor {litter['mother'] or 'okänd'}, far {litter['father'] or 'okänd'}"
+    message = (
+        f"Registrering i {herd.herd}: kullen född {birth_date} ({parents}) ska ha ett kullnummer som är taget, och "
+        "registrerade kaniner får nya nummer. Årets kullar behöver numreras om."
+    )
+    if text.strip():
+        message += f" Uppfödaren skriver: {text.strip()}"
+    with DB_PROXY.atomic():
+        DB_PROXY.execute_sql("SELECT pg_advisory_xact_lock(%s, %s)", (_HELP_LOCK, herd.id))
+        sent = InboxItem.select().where(
+            InboxItem.herd == herd, InboxItem.ref_data.contains({inbox.REGISTRATION_HELP: litter})
+        )
+        if sent.count() >= HELP_LIMIT:
+            raise ArsrapportError(
+                409,
+                "Du har redan bett om hjälp fem gånger för den här kullen. "
+                "Svara på kvittot om du vill lägga till något.",
+            )
+        item, _ = inbox.create_upload(
+            user,
+            herd,
+            message,
+            [],
+            kind="meddelande",
+            ref_data={inbox.REGISTRATION_HELP: litter},
+            member=resolve_own_membership(user),
+        )
+        _text_receipt(item, Access(role="owner"), user)
+    return {"id": item.id}
+
+
 ADDED_KINDS = {"breeding": "arsrapport.ny_kull", "individual": "arsrapport.ny_kanin"}
 
 
