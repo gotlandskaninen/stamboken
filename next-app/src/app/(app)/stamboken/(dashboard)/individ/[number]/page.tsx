@@ -16,14 +16,18 @@ import { IndividualDetail } from "./individual-detail";
 
 export const dynamic = "force-dynamic"; // Never statically generate — user-specific data
 
-/** Where a number leads today (#484): the number of the rabbit that has it, or had it last; null if none or hidden. */
-function lookup(number: string): Promise<string | null> {
-  return fetchApi<{ number: string }>(
-    `/v2/individual/${encodeURIComponent(number)}/lookup`,
-  ).then(
-    (found) => found.number,
-    () => null,
-  );
+/** Where a number leads today (#484): the number of the rabbit that has it, or had it last; null if none or hidden.
+ * Other errors throw: a valid old number must not look missing. */
+async function lookup(number: string): Promise<string | null> {
+  try {
+    const found = await fetchApi<{ number: string }>(
+      `/v2/individual/${encodeURIComponent(number)}/lookup`,
+    );
+    return found.number;
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
 }
 
 export default async function IndividualPage({
@@ -92,7 +96,7 @@ export default async function IndividualPage({
         `/v2/individual/${individual.id}/registration`,
       ).catch(() => null),
       // "X är nu Y." only while X still leads here: X may have passed to another rabbit since the redirect
-      earlier ? lookup(earlier) : null,
+      earlier ? lookup(earlier).catch(() => null) : null,
     ]);
 
   const mode = parseMode((await cookies()).get(MODE_COOKIE)?.value);

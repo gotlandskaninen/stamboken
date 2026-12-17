@@ -97,6 +97,19 @@ describe("the rabbit page with an old number (#484)", () => {
     expect(redirect).not.toHaveBeenCalled();
   });
 
+  test("lets a failing lookup reach the error page, not say the number is missing", async () => {
+    api({}, {});
+    const failing = mockedFetch.getMockImplementation()!;
+    mockedFetch.mockImplementation(((path: string, options?: RequestInit) =>
+      path.endsWith("/lookup")
+        ? Promise.reject(
+            new ApiError({ status: 500, title: "Error", detail: "" }),
+          )
+        : failing(path, options)) as typeof fetchApi);
+    await expect(open("G1-2622")).rejects.toMatchObject({ status: 500 });
+    expect(notFound).not.toHaveBeenCalled();
+  });
+
   test("says nothing when the old number leads elsewhere now, or was never the rabbit's", async () => {
     api({ "G1-2635": rabbit }, { "G1-2622": "G1-2622" }); // passed to another rabbit since the redirect
     expect(await renamedFrom("G1-2635", "G1-2622")).toBeNull();
