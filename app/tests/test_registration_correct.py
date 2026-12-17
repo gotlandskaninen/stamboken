@@ -171,7 +171,7 @@ class TestCorrection(CorrectionTest):
         self.assertEqual(
             (db.Bunny.get_by_id(first.id).individual_id, db.Bunny.get_by_id(first.id).fate), (None, "undecided")
         )
-        self.assertEqual(row_positions(litter)[first.id], 1)
+        self.assertEqual(row_positions(litter)[first.id], 3)  # last, after the place the rabbit left (#484)
         self.assertEqual(db.Bunny.get_by_id(second.id).individual_id, rabbit.id)
         post = db.IndividualCommand.get(command="CorrectRegistration", individual=rabbit)
         self.assertEqual((post.after["number"], post.after["row"]["id"]), (saved.number, second.id))

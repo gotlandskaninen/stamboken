@@ -27,6 +27,7 @@ from utils.database import (
     IndividualCommand,
     audit_reason,
     current_holder_row,
+    former_positions,
     lock_individuals,
     not_voided,
 )
@@ -174,10 +175,14 @@ NO_LITTER_NUMBER = "Kullen saknar kullnummer. Kontakta genbanksansvarig."
 
 
 class ReleasedRabbit(NamedTuple):
-    """The rabbit a correction preview treats as released, with the fate its kullista row would regain."""
+    """
+    The rabbit a correction preview treats as released, with the fate its kullista row would regain. `place`: (litter
+    id, position) of a rabbit without a row, given out last as the former place it becomes (released_place).
+    """
 
     id: int | None = None
     prior_fate: str = "undecided"
+    place: tuple[int, int] | None = None
 
     @property
     def others(self):
@@ -195,6 +200,21 @@ def _litter_position(number, herd_identifier, breeding):
     own = (herd_identifier.upper(), str(breeding.birth_date.year)[2:4], breeding.litter_number)
     parsed = parse_number(number)
     return parsed[3] if parsed and parsed[:3] == own and parsed[3] >= 1 else None
+
+
+def released_place(rabbit) -> tuple[int, int] | None:
+    """
+    The place in its litter of a rabbit a correction releases, when it has no kullista row (#484): after the commit
+    it is a former place, so the correction gives it out last too and the open rows keep their numbers. With a row,
+    None: the row holds the place.
+    """
+    litter = rabbit.breeding
+    if litter is None or litter.litter_number is None or litter.birth_date is None:
+        return None
+    if Bunny.select().where(Bunny.individual == rabbit.id).exists():
+        return None
+    position = _litter_position(rabbit.number, litter.breeding_herd_id.herd, litter)
+    return (litter.id, position) if position else None
 
 
 def _litter_counts(herd_identifier: str, breeding: Breeding, released=NO_RELEASE) -> tuple[dict, bool]:
@@ -548,18 +568,28 @@ def _create_individual_record(
     return individual
 
 
+def dealing_order(breeding: Breeding, state: dict, released=NO_RELEASE) -> list:
+    """The available positions in the order they are given out: free ones lowest first, then the places rabbits had
+    and left (#484)."""
+    left = former_positions(breeding.id)
+    if released.place and released.place[0] == breeding.id:
+        left.add(released.place[1])
+    return sorted(state["available_positions"], key=lambda p: (p in left, p))
+
+
 def row_positions(breeding: Breeding, state: dict | None = None, released=NO_RELEASE) -> dict:
     """The position each kullista row without a rabbit holds (#454): the litter's free positions dealt out in the
-    list's order to every such row, whatever its fate. A kit that dies or is not registered leaves its number unused,
-    and the rows below keep theirs; a row past the free positions holds None. {bunny id: position}. A litter added
-    without a certificate has no rabbit yet (numbered_by_certificate): every position is free."""
+    list's order to every such row, whatever its fate, a place a rabbit left only after the free ones (#484). A kit
+    that dies or is not registered leaves its number unused, and the rows below keep theirs; a row past the free
+    positions holds None. {bunny id: position}. A litter added without a certificate has no rabbit yet
+    (numbered_by_certificate): every position is free."""
     if breeding.birth_date is None:
         return {}
     if breeding.litter_number is None:
         free = iter(range(1, HARD_CEILING + 1))
     else:
         state = state or _get_litter_state(breeding.breeding_herd_id.herd, breeding, released)
-        free = iter(state["available_positions"])
+        free = iter(dealing_order(breeding, state, released))
     rows = (
         Bunny.select(Bunny.id)
         .where(Bunny.breeding == breeding, Bunny.individual.is_null() | (Bunny.individual == released.id))
@@ -569,17 +599,22 @@ def row_positions(breeding: Breeding, state: dict | None = None, released=NO_REL
 
 
 def default_position(breeding: Breeding, state: dict | None = None, released=NO_RELEASE) -> int | None:
-    """The position a registration that names no position takes: the first open row's (#454), else the lowest free
-    one no row holds, else the lowest free one (a row with a fate then takes the rabbit)."""
+    """The position a registration that names no position takes: the first open row's in the list (#454), else the
+    first free one no row holds, else the first free one (a row with a fate then takes the rabbit), free ones before
+    the places rabbits left (dealing_order, #484)."""
     if breeding.litter_number is None:  # added without a certificate: no rabbit, every position free
         state = {"available_positions": list(range(1, HARD_CEILING + 1))}
     state = state or _get_litter_state(breeding.breeding_herd_id.herd, breeding, released)
-    held = row_positions(breeding, state, released)
+    if released.place and released.place[0] == breeding.id and released.place[1] in state["available_positions"]:
+        return released.place[1]  # a corrected rabbit without a row keeps its place (#484)
+    held = row_positions(breeding, state, released)  # in the list's order
     rows = Bunny.select(Bunny.id, Bunny.fate, Bunny.individual).where(Bunny.id.in_(list(held)))
-    first_open = [held[row.id] for row in rows if held[row.id] is not None and released.row_fate(row) == "undecided"]
-    unheld = [p for p in state["available_positions"] if p not in held.values()]
-    candidates = first_open or unheld or state["available_positions"]
-    return min(candidates) if candidates else None
+    fates = {row.id: released.row_fate(row) for row in rows}
+    first_open = [p for row, p in held.items() if p is not None and fates[row] == "undecided"]
+    order = dealing_order(breeding, state, released)
+    unheld = [p for p in order if p not in held.values()]
+    candidates = first_open or unheld or order
+    return candidates[0] if candidates else None
 
 
 def row_numbers(breeding: Breeding) -> dict:

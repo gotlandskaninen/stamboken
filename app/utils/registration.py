@@ -46,6 +46,7 @@ from utils.individual_number_v2 import (
     LITTER_BORN_BEFORE_NUMBERED,
     LITTER_SIZE6W_ABOVE_BORN,
     NO_LITTER_NUMBER,
+    NO_RELEASE,
     PAPER_NUMBER_REQUIRED,
     RosterActionError,
     RosterAliveExceeds6w,
@@ -730,10 +731,10 @@ def _named_row(breeding, bunny_id, *, released_row=None):
     return row
 
 
-def _row_holding(breeding, position):
+def _row_holding(breeding, position, released=NO_RELEASE):
     """The kullista row without a rabbit that holds `position`, open or with a fate: a registration that names no
     row takes it, as the certificate's number trumps the kullista (#454). None when no row holds it."""
-    held = {p: row for row, p in row_positions(breeding).items() if p is not None}
+    held = {p: row for row, p in row_positions(breeding, released=released).items() if p is not None}
     return Bunny.get_by_id(held[position]) if position in held else None
 
 
@@ -874,6 +875,7 @@ def register_rabbit(
     kept_position: int | None = None,
     correction_from=None,
     reason=None,
+    released=NO_RELEASE,
 ) -> Registered:
     """
     The one way a registered rabbit is created (every way in calls it), with `actor` as the signer and `may(herd)`
@@ -889,7 +891,8 @@ def register_rabbit(
     says its own; a litter that cannot take it, or has another by now, is a 409 litter_numbers_changed. `source`:
     where the registration came from, for its post (registration_post; None: the app's dialog).
     A correction passes the individual released under lock, its previous post's after, and the original position
-    when it must keep its number. Its created(individual) may release the old litter and return its id for the post.
+    when it must keep its number, and `released` as its preview had it (released_place). Its created(individual) may
+    release the old litter and return its id for the post.
 
     Runs in its own DATABASE.atomic(), a savepoint inside a caller's transaction: a refusal leaves nothing written.
     It never commits the outer transaction, touches the cache or issues the certificate: the caller does, after its
@@ -1178,7 +1181,7 @@ def register_rabbit(
                 # The remaining free slots may have changed since registration, even for the same roster row.
                 position = row_position = kept_position
             elif row is not None:
-                row_position = row_positions(breeding).get(row.id)
+                row_position = row_positions(breeding, released=released).get(row.id)
                 if row_position is None:
                     raise ValueError("max_reached")
             elif correcting and certificate_type == "paper" and breeding.id == correction_from["litter"]["id"]:
@@ -1209,7 +1212,7 @@ def register_rabbit(
                 if certificate_type == "paper":  # a digital certificate keeps the position the call chose
                     position = numbered
                 elif row is not None:  # the row's position under that number: another rabbit may hold one of it
-                    row_position = row_positions(breeding).get(row.id)
+                    row_position = row_positions(breeding, released=released).get(row.id)
                     if row_position is None:
                         raise ValueError("max_reached")
             if chosen not in (None, breeding.litter_number):  # numbered by someone else since
@@ -1227,11 +1230,12 @@ def register_rabbit(
                     breeding=breeding,
                     paper_certificate=scope.certificate_to_check(paper_certificate),
                     position=row_position,
+                    released=released,
                 )
                 position = parse_number(number_to_register(check, resolution))[3]
             if row is None:  # no row named: the row that holds the number takes the rabbit
                 if position is None:
-                    position = default_position(breeding)
+                    position = default_position(breeding, released=released)
                 shown = f"{herd.herd}-{breeding.birth_date:%y}{breeding.litter_number}{position}"
                 keep_unlisted = (
                     correcting
@@ -1240,7 +1244,7 @@ def register_rabbit(
                     and shown == correction_from["number"]
                 )
                 if not keep_unlisted:  # an unlisted rabbit can keep its own number without taking a sibling's row
-                    row = _row_holding(breeding, position)
+                    row = _row_holding(breeding, position, released)
                 # the dialog asked about the row it saw (0: none); another row now holds the number
                 if expected_row is not None and (row.id if row is not None else 0) != expected_row:
                     raise RosterActionError(409, "row_changed", ROW_CHANGED)

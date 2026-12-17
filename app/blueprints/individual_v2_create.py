@@ -31,6 +31,7 @@ from utils.individual_number_v2 import (
     numbered_by_certificate,
     parse_number,
     registration_closed,
+    released_place,
     row_positions,
     suggest_individual_number,
 )
@@ -217,7 +218,7 @@ def _preview_release(values, may, genebank):
         raise RosterActionError(404, "Not Found", "Kaninen finns inte.")
     posts = posts_of(rabbit.id)
     row = posts[-1].after["row"] if posts else None
-    return ReleasedRabbit(rabbit.id, row["fate"] if row else "undecided")
+    return ReleasedRabbit(rabbit.id, row["fate"] if row else "undecided", released_place(rabbit))
 
 
 @_as_problem

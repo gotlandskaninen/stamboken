@@ -5,18 +5,20 @@ isort:skip_file
 
 import os
 from datetime import date, datetime
+from unittest import mock
 
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
 
 import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
-from utils.individual_commands import MoveToLitter, RenameIndividual  # noqa: E402
-from utils.individual_number_v2 import renumber_litters  # noqa: E402
+from utils.individual_commands import MoveToLitter, RenameIndividual, execute  # noqa: E402
+from utils.individual_number_v2 import default_position, renumber_litters, row_numbers  # noqa: E402
 
 from tests.database_test import rewind_migrations  # noqa: E402
 from tests.ht_helpers import ht_row  # noqa: E402
 from tests.test_individual_commands import IndividualTest  # noqa: E402
 from tests.test_registration_correct import CorrectionTest  # noqa: E402
+from tests.test_roster_numbers import URL, RosterNumbersTest, number  # noqa: E402
 
 F = db.IndividualFormerNumber
 
@@ -30,7 +32,8 @@ def history(rabbit):
 class FormerNumberTest(IndividualTest):
     def _kit(self, litter, number, herd=None):
         kit = db.Individual.create(origin_herd=herd or self.herds[0], breeding=litter, number=number)
-        ht_row("BIRTH", herd=herd or self.herds[0], individual=kit, herd_tracking_date=litter.birth_date)
+        born = litter.birth_date if litter else datetime(2026, 2, 1)
+        ht_row("BIRTH", herd=herd or self.herds[0], individual=kit, herd_tracking_date=born)
         return kit
 
     def _numbered(self, birth, litter_number, herd=None):
@@ -208,3 +211,112 @@ class TestCorrection(CorrectionTest):
         self.assertEqual((saved.breeding_id, saved.number), (target.id, "G1-2521"))
         self.assertFalse(db.Breeding.select().where(db.Breeding.id == old).exists())
         self.assertEqual(history(rabbit), [("G1-2511", old, 1)])
+
+
+class TestPlaces(RosterNumbersTest):
+    """A place a rabbit had and left is given out last: the open rows keep their numbers (#475)."""
+
+    def _rows_and_rabbit(self, litter):
+        rows = self._rows(litter, ["undecided"] * 3)
+        self._login()
+        response = self._promote(rows[0], paper_number=number(1, litter.litter_number))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        return rows, response.get_json()["individual"]["id"]
+
+    def _rename(self, rabbit_id, new):
+        execute(self.manager, rabbit_id, lambda ctx: [RenameIndividual(new)])
+
+    def test_the_open_rows_keep_their_numbers_and_a_registration_takes_the_first_open_row(self):
+        litter = self._litter(litter_size=6, litter_size6w=6)
+        (first, second, third), rabbit = self._rows_and_rabbit(litter)
+        self._rename(rabbit, number(4))
+        self.assertEqual(self._shown(litter), {first.id: number(4), second.id: number(2), third.id: number(3)})
+        with (
+            mock.patch("utils.registration._apply_certificate", return_value=(None, None)),
+            mock.patch("utils.registration.digital_certificate_refusal", return_value=None),
+        ):
+            body = {"breeding_id": litter.id, "sex": "female", "color": "bleighe", "certificate_type": "digital"}
+            response = self.client.post(URL, json=body)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["individual"]["number"], number(2))  # not the lowest, the place left
+        self.assertEqual(db.Bunny.get_by_id(second.id).individual_id, response.get_json()["individual"]["id"])
+
+    def test_the_place_left_stays_last_through_a_renumber(self):
+        litter = self._litter(litter_size=6, litter_size6w=6)
+        db.Breeding.create(breeding_herd_id=self.herds[0], birth_date=date(2025, 2, 1), litter_number=2)
+        (first, second, third), rabbit = self._rows_and_rabbit(litter)
+        self._rename(rabbit, number(4))
+        renumber_litters("G1", 2025, confirm=True)
+        self.assertEqual(db.Individual.get_by_id(rabbit).number, number(4, 2))
+        self.assertEqual(
+            row_numbers(db.Breeding.get_by_id(litter.id)), {second.id: number(2, 2), third.id: number(3, 2)}
+        )
+
+    def test_without_free_places_the_first_open_row_in_the_list_wins_over_the_lowest_place(self):
+        litter = self._litter(litter_size=9, litter_size6w=9)
+        for position in range(3, 9):
+            db.Individual.create(origin_herd=self.herds[0], breeding=litter, number=number(position))
+        rabbit = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number=number(1))
+        self._rename(rabbit.id, number(9))
+        upper, lower = self._rows(litter, ["undecided"] * 2)
+        self.assertEqual(row_numbers(db.Breeding.get_by_id(litter.id)), {upper.id: number(2), lower.id: number(1)})
+        self.assertEqual(default_position(db.Breeding.get_by_id(litter.id)), 2)
+
+    def test_the_old_apps_next_number_gives_the_place_left_last(self):
+        litter = self._litter(litter_size=3, litter_size6w=3)
+        rabbit = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number=number(1))
+        self._rename(rabbit.id, number(2))
+        self.assertEqual(db.next_individual_number("G1", litter.birth_date, litter.id)["number"], number(3))
+
+
+class TestCorrectionPlaces(CorrectionTest):
+    def _roster(self, litter, n):
+        return [db.Bunny.create(breeding=litter, slot_order=k, observed_sex="female") for k in range(1, n + 1)]
+
+    def _numbers(self, litter):
+        return row_numbers(db.Breeding.get_by_id(litter.id))
+
+    def test_a_correction_to_another_row_leaves_its_row_last_and_the_others_keep_their_numbers(self):
+        litter = self._litter(date(2025, 5, 10), 1)
+        first, second, third = self._roster(litter, 3)
+        rabbit = self._register(**self._paper(litter, bunny_id=first.id))
+        self.assertEqual(self._numbers(litter), {second.id: "G1-2512", third.id: "G1-2513"})
+        saved = self._saved(rabbit, bunny_id=third.id, paper_number="G1-2513")
+        self.assertEqual(saved.number, "G1-2513")
+        self.assertEqual(self._numbers(litter), {second.id: "G1-2512", first.id: "G1-2514"})
+        order = [row.id for row in db.Bunny.select().where(db.Bunny.breeding == litter).order_by(db.Bunny.slot_order)]
+        self.assertEqual(order, [second.id, third.id, first.id])
+        self.assertEqual(history(rabbit), [("G1-2511", litter.id, 1)])
+
+    def test_a_correction_on_the_same_row_keeps_the_number_it_showed(self):
+        litter = self._litter(date(2025, 5, 10), 1)
+        first, second = self._roster(litter, 2)
+        rabbit = self._register(**self._paper(litter, bunny_id=first.id))
+        saved = self._saved(rabbit, bunny_id=first.id, paper_certificate="SC-9")
+        self.assertEqual((saved.number, saved.certificate), ("G1-2511", "SC-9"))
+        self.assertEqual(db.Bunny.get_by_id(first.id).individual_id, rabbit.id)
+        self.assertEqual(self._numbers(litter), {second.id: "G1-2512"})
+        self.assertEqual(history(rabbit), [])
+
+    def test_an_undone_registration_leaves_its_row_in_place(self):
+        litter = self._litter(date(2025, 5, 10), 1)
+        first, _ = self._roster(litter, 2)
+        rabbit = self._register(**self._paper(litter, bunny_id=first.id))
+        self.assertEqual(self._undo(rabbit).status_code, 200)
+        self.assertEqual(db.Bunny.get_by_id(first.id).slot_order, 1)
+        self.assertEqual(self._numbers(litter)[first.id], "G1-2511")
+        self.assertEqual(history(rabbit), [])
+
+    def test_a_rabbit_without_a_row_leaves_the_open_rows_their_numbers_in_preview_and_save(self):
+        litter = self._litter(date(2025, 5, 10), 1)
+        rabbit = self._register(**self._paper(litter))  # no kullista yet: the rabbit has no row
+        second, third = self._roster(litter, 2)
+        self.assertEqual(self._numbers(litter), {second.id: "G1-2512", third.id: "G1-2513"})
+        preview = self.client.get(
+            f"{URL}/suggest-number", query_string={"individual_id": rabbit.id, "breeding_id": litter.id}
+        )
+        self.assertEqual(preview.status_code, 200, preview.get_json())
+        self.assertEqual([row["position"] for row in preview.get_json()["rows"]], [2, 3])
+        saved = self._saved(rabbit, bunny_id=third.id, paper_number="G1-2513")
+        self.assertEqual(saved.number, "G1-2513")
+        self.assertEqual(self._numbers(litter), {second.id: "G1-2512"})

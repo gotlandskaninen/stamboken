@@ -53,7 +53,14 @@ from utils.herd_tracking import (
 )
 from utils.inbox import lock_item, note_registration_undone, parent_registered, registration_items
 from utils.individual_commands import UNDO_WINDOW, _herd_roles, actor_role, assign_certificate_number, state_for
-from utils.individual_number_v2 import RosterActionError, litter_year, lock_herd_years, parse_number
+from utils.individual_number_v2 import (
+    ReleasedRabbit,
+    RosterActionError,
+    litter_year,
+    lock_herd_years,
+    parse_number,
+    released_place,
+)
 from utils.individual_policy import EDITORS, HOLDERS, Role, allowed
 from utils.registration import DIGITAL_FORBIDDEN, Registered, may_register, register_rabbit, registration_args
 from utils.registration_post import POST_COMMANDS, litter_values, posts_of, tombstone
@@ -531,6 +538,8 @@ def correct_registration(
                 return None
 
             active = individual.is_active
+            left = Bunny.get_or_none(Bunny.individual == individual.id)
+            released = ReleasedRabbit(place=released_place(individual))  # the places as the preview counted them
             release_rabbit(individual, posts[-1], user)
             individual.is_active = active
             registered = register_rabbit(
@@ -546,8 +555,14 @@ def correct_registration(
                 reason=note,
                 created=after_registration,
                 source={"kind": "inkorg", "item": item.id} if item is not None else None,
+                released=released,
                 **args,
             )
+            if left is not None and Bunny.get_by_id(left.id).individual_id is None:
+                # The row it left goes last, as unpromote_bunny's (#454): after the commit its place is a former one,
+                # given out last, and the rows above keep their numbers (#484)
+                last = Bunny.select(fn.MAX(Bunny.slot_order)).where(Bunny.breeding == left.breeding_id).scalar()
+                Bunny.update(slot_order=last + 1).where(Bunny.id == left.id).execute()
             if args["certificate_type"] == "digital":
                 registered = registered._replace(individual=_sign_correction(registered.individual, user))
             rabbit = registered.individual

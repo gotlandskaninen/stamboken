@@ -924,9 +924,11 @@ def next_individual_number(herd, birth_date, breeding_event):
                         }
                     litter_number_list.append(indnumber)
                 litter_number_list.sort()
+                left = former_positions(breeding_event)  # places rabbits left go last, as row_positions deals them
                 try:
                     number_in_kull = sorted(
-                        set(range(1, min(real_litter_size + 1, 10))).difference(litter_number_list)
+                        set(range(1, min(real_litter_size + 1, 10))).difference(litter_number_list),
+                        key=lambda position: (position in left, position),
                     )[0]
                 except IndexError:
                     if litter_size >= real_litter_size and real_litter_size <= 9:
@@ -2985,6 +2987,17 @@ class IndividualFormerNumber(BaseModel):
     class Meta:
         table_name = "individual_former_number"
         indexes = ((("individual", "tx"), True),)
+
+
+def former_positions(breeding_id) -> set:
+    """
+    The places in the litter that a rabbit had and left (#484), given out last. Only after the commit: in its own
+    transaction a correction counts the places as its preview did, before the rabbit was released.
+    """
+    F = IndividualFormerNumber
+    own = fn.COALESCE(fn.current_setting("herdbook.former_number_tx", True), "")
+    query = F.select(F.position).where(F.breeding_id == breeding_id, F.position.is_null(False), F.tx != own)
+    return {position for (position,) in query.tuples()}
 
 
 class YearlyReportDraft(BaseModel):
