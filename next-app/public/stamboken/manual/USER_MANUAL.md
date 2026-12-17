@@ -1960,6 +1960,9 @@ står det under **Gör nu så här**; en kull som skapades av misstag tar du bor
 2. **Kontrollera och spara** visar hur många kaniner ändringen gäller. Numren ändras bara
    om året ändras; då listas de nya numren. Finns redan en kull med samma föräldrar och
    datum sparas inget: flytta då kaninerna dit en i taget med **Kaninen ligger i fel kull**.
+   Det som ser ovanligt ut, till exempel en lång dräktighet, står under **Varning**, och
+   rättelsen går ändå att spara. En kull kan däremot inte vara född eller parad före sin mor
+   eller far. Då sparas inget, och dialogen listar vad som är fel.
 3. Skriv **Anledning** och klicka **Rätta hela kullen**.
 
 Hamnar kullen med det nya datumet i fel ordning bland årets kullar sparas inget. Dialogen

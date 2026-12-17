@@ -105,6 +105,8 @@ export interface CorrectionProblem {
   use_date?: string;
   /** 409 "renumber_needed": what Numrera om would change (§4 punkt 5) */
   explanation?: Extract<RenumberExplanation, { blocked: true }>;
+  /** more than one reason (dates of the litter and its parents): listed, each for itself */
+  errors?: string[];
 }
 
 export interface CorrectionBody {

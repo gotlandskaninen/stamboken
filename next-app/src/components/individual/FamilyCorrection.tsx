@@ -7,6 +7,7 @@
 import React, { useState } from "react";
 import {
   Alert,
+  AlertTitle,
   Box,
   Button,
   FormControlLabel,
@@ -572,11 +573,16 @@ export function useFamilyCorrection({
             </ul>
           )}
         </Box>
-        {(plan.warnings ?? []).map((w) => (
-          <Alert key={w} severity="warning">
-            {w}
+        {(plan.warnings ?? []).length > 0 && (
+          <Alert severity="warning">
+            <AlertTitle>{t(`${K}warningsTitle`)}</AlertTitle>
+            <ul style={{ margin: 0, paddingLeft: 20 }}>
+              {plan.warnings!.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
           </Alert>
-        ))}
+        )}
         {plan.todo.length > 0 && (
           <Box>
             <Typography variant="subtitle2" component="h3">
@@ -705,7 +711,15 @@ function ProblemView({
   }
   return (
     <Alert severity="error" role="alert">
-      {message(problem)}
+      {problem.errors && problem.errors.length > 1 ? (
+        <ul style={{ margin: 0, paddingLeft: 20 }}>
+          {problem.errors.map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
+      ) : (
+        message(problem)
+      )}
     </Alert>
   );
 }

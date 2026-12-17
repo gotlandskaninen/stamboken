@@ -17,7 +17,13 @@ from psycopg2.errors import DeadlockDetected, LockNotAvailable
 
 from utils import number_assets
 from utils.certificate_lifecycle import CertState
-from utils.data_access import MIN_DAYS_BETWEEN_LITTERS, _visible, update_breeding, validate_parent_roles
+from utils.data_access import (
+    MIN_DAYS_BETWEEN_LITTERS,
+    ParentBirthMessage,
+    _visible,
+    update_breeding,
+    validate_parent_roles,
+)
 from utils.database import DB_PROXY as DATABASE
 from utils.database import (
     GENEBANK_MIXED_CODE,
@@ -375,7 +381,10 @@ def correct(user, individual_id, body, *, confirm):
         envelope = exc.envelope
         if envelope.get("code") == GENEBANK_MIXED_CODE:
             _refuse(409, "Conflict", envelope["message"], code=GENEBANK_MIXED_CODE)
-        _refuse(409, "refused", str(exc), **({"code": envelope["code"]} if "code" in envelope else {}))
+        extra = {"code": envelope["code"]} if "code" in envelope else {}
+        if len(getattr(exc, "errors", [])) > 1:  # the dialog lists them
+            extra["errors"] = exc.errors
+        _refuse(409, "refused", str(exc), **extra)
     except HerdTrackingError as exc:
         _refuse(exc.status, exc.title, exc.detail)
     except GenebankMixed as exc:
@@ -1001,6 +1010,9 @@ def _whole(user, rabbit, family, body, confirm):
         if result.get("status") == "error":
             extra = {"code": result["code"]} if "code" in result else {}
             _refuse(result.get("problem_status", 409), result.get("title", "refused"), result["message"], **extra)
+        # a warning to a manager in the kullista, where old rows are saved as they are; a new date or parent here
+        if impossible := [str(w) for w in result.get("warnings", []) if isinstance(w, ParentBirthMessage)]:
+            _refuse(422, "Unprocessable Entity", " ".join(impossible), errors=impossible)
         if born != litter.birth_date:
             _order_kept(user, litter, born)
         after = {kit.id: Individual.get_by_id(kit.id).number for kit in kits}

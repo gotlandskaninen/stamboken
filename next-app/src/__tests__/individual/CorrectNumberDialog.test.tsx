@@ -623,6 +623,28 @@ describe("Fel kull and Hela kullen (#484 step 5)", () => {
     expect(href.searchParams.get("tillbaka")).toBe("individ:1");
   });
 
+  it("lists each reason a correction is refused for", async () => {
+    user.value = { is_admin: true };
+    const errors = [
+      "Födelsedatum kan inte vara före faderns födelsedatum.",
+      "Parningsdatum kan inte vara före faderns födelsedatum.",
+    ];
+    correct
+      .mockResolvedValueOnce(ok(answer))
+      .mockResolvedValueOnce(problem("refused", { errors }));
+    openMenu();
+    const born = await toForm("Hela kullen har fel uppgifter");
+    fireEvent.change(born, { target: { value: "2025-01-20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+    const alert = await screen.findByRole("alert");
+    expect(
+      Array.from(alert.querySelectorAll("li")).map((li) => li.textContent),
+    ).toEqual(errors);
+    expect(screen.queryByRole("button", { name: "Rätta hela kullen" })).toBe(
+      null,
+    );
+  });
+
   it("offers the date of the mother's litter with the same father", async () => {
     user.value = { is_admin: true };
     correct
@@ -658,7 +680,7 @@ describe("Fel kull and Hela kullen (#484 step 5)", () => {
           { id: 2, number: "G1-2512", name: "Fibbla", new_number: "G1-2512" },
         ],
         litter_number: 1,
-        warnings: [],
+        warnings: ["Dräktigheten är 40 dagar."],
         todo: [],
         needs_reason: true,
         expected: "whole",
@@ -675,6 +697,8 @@ describe("Fel kull and Hela kullen (#484 step 5)", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
     await screen.findByText(/Gäller 2 kaniner\. Numren ändras inte\./);
+    expect(screen.getByText("Varning. Det går ändå att spara.")).toBeTruthy();
+    expect(screen.getByText("Dräktigheten är 40 dagar.").tagName).toBe("LI");
     expect(correct.mock.calls[1][1]).toMatchObject({
       kind: "parents",
       mother: "G1-2011",

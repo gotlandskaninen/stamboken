@@ -1462,8 +1462,11 @@ def check_litter_breeding_dates(mother, father, birth_date, litter_size, mating,
     if errors:
         message = " ".join(errors)
         if any(isinstance(error, data_access.ParentDeathMessage) for error in errors):
-            raise IndividualRefused(envelope={"status": "error", "message": message, "code": "parent_death"})
-        raise IndividualRefused(message)
+            refused = IndividualRefused(envelope={"status": "error", "message": message, "code": "parent_death"})
+        else:
+            refused = IndividualRefused(message)
+        refused.errors = [str(error) for error in errors]  # each for itself, where a caller lists them (#484)
+        raise refused
 
 
 @dataclass(frozen=True)

@@ -434,6 +434,7 @@
         "appliesTo_one": "Gäller 1 kanin.",
         "appliesTo_other": "Gäller {{count}} kaniner.",
         "numbersKept": "Numren ändras inte.",
+        "warningsTitle": "Varning. Det går ändå att spara.",
         "moveSave": "Flytta till kull {{litter}}",
         "wholeSave": "Rätta hela kullen",
         "movedTitle": "{{name}} ligger nu i kull {{litter}}",

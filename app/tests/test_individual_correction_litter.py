@@ -389,6 +389,19 @@ class TestWrongLitter(FamilyTest):
         )
         self.assertEqual(explanation["link"]["mother"], self.doe.id)
 
+    def test_a_new_litter_refused_for_its_dates_lists_each_reason(self):
+        """Granskning F18: skälen när kullen inte kan skapas visas som en lista."""
+        young = self._litter(date(2025, 6, 1), 3, mother=self.parents[0], father=self.buck)  # kull 2 is free
+        buck = self._kit(young, "G1-2531", sex="male")
+        refused = self._refused(self._family(self.doe, buck, "2025-05-20", litter_size=2), 409, "refused")
+        self.assertEqual(
+            refused["errors"],
+            [
+                "Födelsedatum kan inte vara före faderns födelsedatum.",
+                "Parningsdatum kan inte vara före faderns födelsedatum.",
+            ],
+        )
+
     def test_a_mothers_other_litter_too_close_is_refused_and_day_26_is_not(self):
         near = self._litter(date(2025, 7, 1), 2, mother=self.doe, father=self.buck)
         same = self._refused(self._family(self.doe, self.buck, "2025-07-26", litter_size=2), 409, "near_litter")
@@ -753,6 +766,24 @@ class TestWholeLitter(FamilyTest):
         documents = [self._paper_checked(kit) for kit in (self.rabbit, self.sibling)]
         self._saved(self.rabbit, **self._whole(birth_date="2025-05-12"))
         self.assertEqual([self._still_checked(d) for d in documents], [False, False])
+
+    def _young_buck(self):
+        """A buck born 2025-06-01, after kull 1 2025 (born 2025-05-10, mated 2025-04-10) and its mating."""
+        db.Breeding.update(breed_date=date(2025, 4, 10)).where(db.Breeding.id == self.first.id).execute()
+        young = self._litter(date(2025, 6, 1), 2, mother=self.doe, father=self.buck)
+        return self._kit(young, "G1-2521", sex="male")
+
+    def test_a_parent_born_after_the_litter_is_refused_and_each_reason_is_listed(self):
+        """Granskning F15 och F18: en kull kan inte födas före sin far; varje skäl för sig, inte i ett stycke."""
+        refused = self._refused(self._whole(father=self._young_buck().id), 422, "Unprocessable Entity")
+        self.assertEqual(
+            refused["errors"],
+            [
+                "Födelsedatum kan inte vara före faderns födelsedatum.",
+                "Parningsdatum kan inte vara före faderns födelsedatum.",
+            ],
+        )
+        self.assertEqual(db.Breeding.get_by_id(self.first.id).father_id, self.buck.id)
 
     def test_a_twin_litter_nothing_changed_and_the_other_genebank_are_refused(self):
         self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
