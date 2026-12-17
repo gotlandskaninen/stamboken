@@ -228,7 +228,7 @@ class TestCertificateStateMachine(CertV2Mixin, FlaskTest):
         print("\n".join(f"{k}\t{v}" for k, v in sorted(stats.items())))
         self.assertGreaterEqual(stats["sekvenser"], examples)
         # Every row but the ones of a registration (made, and undone: test_registration_undo_api) and an undone
-        # correction (it needs a real PDF to compare: TestCertificateCorrectionUndo) was driven through an endpoint.
+        # correction (it needs a real PDF to compare: TestCertificateV2Correct) was driven through an endpoint.
         elsewhere = (Event.REGISTER_WITH_PAPER, Event.REVOKE, Event.REINSTATE)
         creation = {(row.source, row.event) for row in TRANSITIONS if row.event in elsewhere}
         self.assertEqual({(r.source, r.event) for r in TRANSITIONS} - creation - covered, set())
