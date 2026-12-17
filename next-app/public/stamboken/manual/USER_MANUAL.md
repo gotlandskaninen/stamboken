@@ -1304,7 +1304,9 @@ vidare.
 
 <!-- route: /stamboken/individ/[number] -->
 
-Allt om en kanin. Adressen är /stamboken/individ/ följt av individnumret.
+Allt om en kanin. Adressen är /stamboken/individ/ följt av individnumret. Har kaninen
+fått ett nytt nummer leder det gamla hit, och sidan säger till exempel "G1274-2522 är
+nu G1274-2535." Har en annan kanin numret i dag leder det till den kaninen.
 
 - **Kortet** till vänster (överst på mobilen): foto med kameraknappen **Ladda upp
   foto**, nummer och namn, knappen **Redigera**, menyn **Fler åtgärder** (**Redigera**,
@@ -1327,6 +1329,9 @@ Allt om en kanin. Adressen är /stamboken/individ/ följt av individnumret.
   [Ladda upp pappersintyget för en kanin i Stamboken](#ladda-upp-pappersintyget-för-en-kanin-i-stamboken).
   Väntar ett foto på kontroll står det där i stället.
 - **Identitet** – färg, ögonfärg, klofärg, bukfärg, päls, hårlag och färganteckning.
+  **Tidigare nummer** visar numren kaninen har haft, eftersom ett gammalt intyg kan ha
+  ett av dem. Har en annan kanin haft eller har ett av numren står det vid numret, med
+  en länk till den kaninen om du får se den.
 - **Släktträd** – tre generationer med länkar till varje förfader; okända visas som
   "Okänd". Under trädet "Kullstorlek: N (vid 6v: M)".
 - **Hälsa & Mått** – senaste vikt och hull om sådana registrerats.
@@ -1361,7 +1366,8 @@ Sök bland alla kaniner i genbankerna du har tillgång till. Listan öppnas med
 upp mellerudskaniner, klicka **Mellerudskanin**. Välj ras med **Gotlandskanin**,
 **Mellerudskanin** eller **Alla**, sök i sökfältet och filtrera på **Status** (Alla,
 Aktiv, Inaktiv, Död, Slaktad, Avlivad, Försvunnen), **Kön** och **Päls** (**Alla** eller
-**Rex**). Sökningen gäller bara
+**Rex**). Skriver du ett helt nummer som en kanin har haft hittar sökningen kaninen
+också. Sökningen gäller bara
 den ras och status du har valt. Välj **Alla** under **Status** för att hitta en kanin
 som är såld, död eller inaktiv. På datorn visas en
 tabell med kolumnerna **Individnummer**, **Namn**, **Kön**, **Födelsedatum**, **Status**,
@@ -1756,7 +1762,8 @@ visar ett av fyra besked:
   **Intygas av**: namnet på den som utfärdade intyget om hen har valt det, annars
   "Uppfödaren" eller, när föreningen utfärdade det, "Föreningen Gotlandskaninen" med
   rollen. Varje byte av besättning står som **Såld** med månad och år, aldrig dag eller
-  namn.
+  namn. Har kaninen fått ett nytt nummer sedan intyget utfärdades visar kortet det nya
+  numret och raden **Tidigare nummer** med numret som står på intyget.
   **Visa kaninens sida i Stamboken →** kräver inloggning.
 - **Äkta, men ersatt** – ett nyare intyg har utfärdats för kaninen. Be säljaren om
   den senaste versionen.

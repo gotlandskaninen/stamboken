@@ -9,6 +9,8 @@ interface VerificationResponse {
   certificate_type: string;
   individual_name: string | null;
   individual_number: string | null;
+  // The number on the certificate, when the rabbit has another today (#484)
+  former_number?: string | null;
   genebank: string;
   // null once a paper certificate has replaced the digital one, or the number was lost (ADR-0019)
   digital_certificate: number | null;
@@ -20,6 +22,17 @@ interface VerificationResponse {
   attested_by: string;
   // "YYYY-MM" per change of holder: never the day, never a name (ADR-0016)
   transferred: string[];
+}
+
+/* The certificate in hand may show the number the rabbit had when it was issued (#484). */
+function FormerNumberRow({ number }: { number?: string | null }) {
+  if (!number) return null;
+  return (
+    <div className="frow">
+      <span className="l">Tidigare nummer</span>
+      <span className="v">{number}</span>
+    </div>
+  );
 }
 
 function svDate(iso: string): string {
@@ -154,6 +167,7 @@ export default async function VerifieraPage({
           <div className="ind-card">
             <div className="num">{data.individual_number}</div>
             <div className="nm">{data.individual_name}</div>
+            <FormerNumberRow number={data.former_number} />
             <div className="frow">
               <span className="l">Ras</span>
               <span className="v">{data.genebank}</span>
@@ -212,6 +226,7 @@ export default async function VerifieraPage({
         <div className="ind-card">
           <div className="num">{data.individual_number}</div>
           <div className="nm">{data.individual_name}</div>
+          <FormerNumberRow number={data.former_number} />
           <div className="frow">
             <span className="l">Ras</span>
             <span className="v">{data.genebank}</span>

@@ -40,7 +40,7 @@ from utils.database import Color  # isort: skip
 from utils.database import Genebank  # isort: skip
 from utils.database import Herd  # isort: skip
 from utils.database import HerdTracking  # isort: skip
-from utils.database import Individual  # isort: skip
+from utils.database import Individual, IndividualFormerNumber  # isort: skip
 from utils.database import Member, Membership  # isort: skip
 from utils.database import User  # isort: skip
 from utils.database import Weight  # isort: skip
@@ -2220,6 +2220,67 @@ def get_individual(individual_id, user_uuid=None):
         return None
 
 
+def _visible(individual, user):
+    """get_individual's rule: not voided, and held in a genebank the user may see."""
+    return not individual.voided and individual.current_herd.genebank_id in user.accessible_genebanks
+
+
+def number_lookup(number, user_uuid):
+    """
+    The number today of the rabbit `number` leads to (#484), for reading: get_individual and the write paths still
+    answer an old number with 404. The rabbit that has the number today decides alone, a voided one too; else the
+    last rabbit that had it. None when there is none, or the user may not see it.
+    """
+    user = fetch_user_info(user_uuid)
+    if user is None:
+        return None
+    rabbit = Individual.get_or_none(Individual.number == number)
+    if rabbit is None:
+        last = IndividualFormerNumber.select().where(IndividualFormerNumber.number == number)
+        last = last.order_by(IndividualFormerNumber.id.desc()).first()
+        rabbit = last.individual if last is not None else None
+    return rabbit.number if rabbit is not None and _visible(rabbit, user) else None
+
+
+def former_numbers(rabbit, user_uuid):
+    """
+    The rabbit's numbers before today's, oldest first (#484). An old certificate may lead to one that another rabbit
+    has or had: `other_rabbit` says so, and `other_number` is that rabbit's number today when the user may see it
+    (the one holding it today, else the last one that had it).
+    """
+    user = fetch_user_info(user_uuid)
+    F = IndividualFormerNumber
+    numbers = [n for (n,) in F.select(F.number).where(F.individual == rabbit.id).order_by(F.id).tuples()]
+    result = []
+    for number in dict.fromkeys(n for n in numbers if n != rabbit.number):
+        other = Individual.get_or_none(Individual.number == number)
+        if other is None:
+            last = F.select().where(F.number == number, F.individual != rabbit.id).order_by(F.id.desc()).first()
+            other = last.individual if last is not None else None
+        visible = other is not None and user is not None and _visible(other, user)
+        result.append(
+            {"number": number, "other_rabbit": other is not None, "other_number": other.number if visible else None}
+        )
+    return result
+
+
+def certificate_number(cert):
+    """
+    The number a digital certificate was issued with, when the rabbit has another today (#484), or None: the first
+    former number that changed after the issue. `until` is when the number changed, under the rabbit's lock, which
+    the issue holds too; issued_at is the app's local time. A backfilled row's `until` is its transaction's start, a
+    lower bound: a change that waited on the issue's lock may then hide the certificate's number.
+    """
+    for row in (
+        IndividualFormerNumber.select()
+        .where(IndividualFormerNumber.individual == cert.individual_id)
+        .order_by(IndividualFormerNumber.id)
+    ):
+        if row.until.astimezone().replace(tzinfo=None) > cert.issued_at:
+            return row.number if row.number != cert.individual.number else None
+    return None
+
+
 # Individual columns form_to_individual copies from a POST form. digital_certificate is not one:
 # only issuance assigns it (IssueDigitalCertificate).
 FORM_WRITABLE_FIELDS = (
@@ -2834,9 +2895,14 @@ def get_paginated_individuals(
 
         # Search filter (partial, case-insensitive)
         if search:
+            # a whole former number finds its rabbit too, once (#484)
+            had = IndividualFormerNumber.select(IndividualFormerNumber.individual).where(
+                fn.LOWER(IndividualFormerNumber.number) == search.strip().lower()
+            )
             core_query = core_query.where(
                 (fn.LOWER(Individual.name).contains(search.lower()))
                 | (fn.LOWER(Individual.number).contains(search.lower()))
+                | Individual.id.in_(had)
             )
 
         # Sex filter

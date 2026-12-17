@@ -347,6 +347,8 @@ interface Props {
   withoutPhoto?: WithoutPhotoNote | null;
   hasPaperCertificate?: boolean;
   geneticsSlot?: React.ReactNode;
+  /** The old number the page was opened with, while it still leads to this rabbit (#484) */
+  renamedFrom?: string | null;
 }
 
 export function IndividualDetail({
@@ -358,6 +360,7 @@ export function IndividualDetail({
   withoutPhoto = null,
   hasPaperCertificate = false,
   geneticsSlot,
+  renamedFrom = null,
 }: Props) {
   const searchParams = useSearchParams();
   const user = useUser();
@@ -854,6 +857,12 @@ export function IndividualDetail({
       />
 
       <div className="sb-page">
+        {renamedFrom && (
+          <p role="status" style={{ margin: "0 0 var(--sb-s-4)" }}>
+            {renamedFrom} är nu {individual.number}.
+          </p>
+        )}
+
         {justSold && undoableSale && (
           <div
             role="status"

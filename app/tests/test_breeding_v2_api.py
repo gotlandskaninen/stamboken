@@ -1252,6 +1252,11 @@ class TestLitterMovedToAnotherYearOrHerd(DatabaseTest):
         response = self._patch("man", self.litter, {"birth_date": "2026-01-03"})
         self.assertEqual(response.status_code, 200, response.get_json())
         self.assertEqual(self._numbers([*self.kits, moved_in]), ["G1-2631", "G1-2632", "G1-2635"])
+        # the place its number named is left (#484): litter 1 of 2025, not the moved litter
+        first = db.Breeding.get(db.Breeding.litter_number == 1, db.Breeding.birth_date == date(2025, 3, 1))
+        F = db.IndividualFormerNumber
+        left = F.select(F.number, F.breeding_id, F.position).where(F.individual == moved_in.id).tuples()
+        self.assertEqual(list(left), [("G1-2515", first.id, 5)])
 
     def test_litter_tens_number_is_not_litter_ones(self):
         """Litter 1's prefix G1-251 starts litter 10's G1-25104: its position is 4, read with parse_number."""
