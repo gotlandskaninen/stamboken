@@ -15,7 +15,11 @@ Fält: `name`, `color`, `color_note`, `eye_color`, `claw_color`, `belly_color`, 
 | caretaker | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| buyer_member | – | – | – | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| owner + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## ChangeSex
 
@@ -30,7 +34,11 @@ Fält: `sex`
 | caretaker | ✓ | ✓ | ✓ | – | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | – | – | – | – | – |
+| buyer_member | – | – | – | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| owner + buyer_member | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ | – |
+| caretaker + buyer_member | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ | – |
+| handlaggare + buyer_member | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ | – |
 
 ## RecordDeath
 
@@ -45,7 +53,12 @@ Fält: `death_date`, `death_note`, `butchered`
 | caretaker | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| buyer_member | – | – | – | – | – | – | – | – |
 | rapport | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| owner + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| buyer_member + rapport | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## ClearFields
 
@@ -60,7 +73,11 @@ Fält: `death_date`, `death_note`, `butchered`, `castration_date`
 | caretaker | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| buyer_member | – | – | – | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| owner + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## SetMeasurements
 
@@ -75,7 +92,12 @@ Fält: `weights`, `bodyfat`
 | caretaker | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| buyer_member | – | – | – | – | – | – | – | – |
 | rapport | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| owner + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| buyer_member + rapport | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## RecordAttestation
 
@@ -90,7 +112,12 @@ Fält: `herd`, `yearly_report_date`
 | caretaker | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| buyer_member | – | – | – | – | – | – | – | – |
 | rapport | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| owner + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| buyer_member + rapport | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## TransferIndividual
 
@@ -105,6 +132,7 @@ Fält: `herd`, `selling_date`, `reason`
 | caretaker | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| buyer_member | – | – | – | – | ✓ | ✓ | ✓ | ✓ |
 | rapport | – | – | – | – | – | – | – | – |
 
 ## AssignPaperCertificate
@@ -120,7 +148,11 @@ Fält: `certificate`
 | caretaker | ✓ | – | ✓ | – | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | – | ✓ | – | – | – | – | – |
+| buyer_member | – | – | – | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| owner + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
+| caretaker + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
+| handlaggare + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
 
 ## RenameIndividual
 
@@ -135,7 +167,11 @@ Fält: `number`
 | caretaker | ✓ | – | ✓ | – | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | – | ✓ | – | – | – | – | – |
+| buyer_member | – | – | – | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| owner + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
+| caretaker + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
+| handlaggare + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
 
 ## MoveToLitter
 
@@ -150,7 +186,11 @@ Fält: `breeding`
 | caretaker | ✓ | – | ✓ | – | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | – | ✓ | – | – | – | – | – |
+| buyer_member | – | – | – | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| owner + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
+| caretaker + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
+| handlaggare + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
 
 ## ChangeOriginHerd
 
@@ -165,11 +205,13 @@ Fält: `origin_herd`, `reason`
 | caretaker | – | – | – | – | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | – | – | – | – | – | – | – | – |
+| buyer_member | – | – | – | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
 | manager_current + manager_origin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | manager_origin + owner | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | manager_origin + caretaker | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | manager_origin + handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| manager_origin + buyer_member | – | – | – | – | ✓ | ✓ | ✓ | ✓ |
 | manager_origin + rapport | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 
 ## IssueDigitalCertificate
@@ -185,7 +227,11 @@ Fält: `digital_certificate`
 | caretaker | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| buyer_member | – | – | – | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| owner + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## GenebankCorrection
 
@@ -200,6 +246,7 @@ Fält: `herd`, `origin_herd`, `reason`
 | caretaker | – | – | – | – | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | – | – | – | – | – | – | – | – |
+| buyer_member | – | – | – | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
 
 ## RegisterLitter
@@ -215,7 +262,12 @@ Fält: `litter`
 | caretaker | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| buyer_member | – | – | – | – | – | – | – | – |
 | rapport | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| owner + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| buyer_member + rapport | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## ConfirmLitterSize
 
@@ -230,7 +282,12 @@ Fält: `litter_size6w`
 | caretaker | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| buyer_member | – | – | – | – | – | – | – | – |
 | rapport | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| owner + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| buyer_member + rapport | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## Undo
 
@@ -245,10 +302,13 @@ Fält: `undo`
 | caretaker | – | – | – | – | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | – | – | – | – | – | – | – | – |
+| buyer_member | – | – | – | – | – | – | – | – |
 | rapport | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | owner + actor | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | caretaker + actor | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | actor + handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| actor + buyer_member | – | – | – | – | ✓ | ✓ | ✓ | ✓ |
+| buyer_member + rapport | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## UndoRegistration
 
@@ -263,7 +323,11 @@ Fält: `registration`
 | caretaker | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| buyer_member | – | – | – | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| owner + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## CorrectRegistration
 
@@ -278,4 +342,8 @@ Fält: `registration`
 | caretaker | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| buyer_member | – | – | – | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
+| owner + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| caretaker + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| handlaggare + buyer_member | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |

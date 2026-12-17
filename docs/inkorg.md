@@ -1304,6 +1304,26 @@ Hittar medlemmen som köper en kanin utan besättning i genbanken (#507). Varje 
 En försäljning till en medlem visas i kaninens historik som `"buyer": {"member": true, "name": "Förnamn Efternamn"}`
 för den som läser matrikeln och för medlemskapets egna konton, annars `"name": null`.
 
+### `GET` och `POST /api/v2/kopta-kaniner`
+
+Kaniner som en medlem har köpt och som väntar i GX1/MX1 tills medlemmens besättning tar emot dem (#507). Inloggad
+användare. En kanin räknas när dess senaste aktiva rad är en försäljning till GX1/MX1 med `buyer_member`, köparen är en
+aktiv person i ett aktivt medlemskap som användaren själv är aktiv i (familjemedlemmar räknas), och medlemskapet har en
+aktiv besättning i kaninens genbank. Kaniner utan besättning i genbanken ingår inte.
+
+`GET` svarar:
+
+```json
+{"rabbits": [{"number": "G1-2111", "name": "Pelle", "genebank": "Gotland", "bought_on": "2026-12-07",
+              "herd": "G2", "move_date": "2026-12-10"}]}
+```
+
+`POST {"individuals": ["G1-2111", ...]}` flyttar kaninerna till `herd` som en `TRANSFER`, alla eller ingen. En kanin som
+inte finns i användarens lista ger 409. `move_date` är besättningens `start_date`, dock aldrig före köpdagen och aldrig
+efter dagens datum (Europe/Stockholm). Saknas `start_date`, eller är besättningens årsrapport för `start_date`:s år
+inlämnad, är datumet dagens. Svaret är `{"moved": [...]}` med samma objekt som `GET`. Behörigheten är rollen
+`buyer_member` i policytabellen: bara `TransferIndividual` från GX1/MX1, och bara till medlemskapets egen besättning.
+
 ### Ångra eller rätta en registrering från ett dokument
 
 Handläggaren som registrerade kaninen från dokumentet kan ångra eller rätta den inom sju dagar om
