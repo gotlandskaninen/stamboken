@@ -45,9 +45,12 @@ from utils.database import (
     User,
     coerce_date,
     current_holder_row,
+    lock_breedings,
+    lock_individuals,
     not_voided,
 )
 from utils.herd_tracking import (
+    NOT_RECORDED,
     HerdTrackingError,
     attach_buyer,
     buyer_contact_fields,
@@ -57,6 +60,7 @@ from utils.herd_tracking import (
     is_not_recorded,
     member_buyer_id,
     no_proof_reason_of,
+    reads_matrikel,
     set_no_proof_reason,
 )
 from utils.individual_commands import (
@@ -1429,10 +1433,11 @@ def _sell_rabbit(item, document, user, grant, individual, herd, date, when, buye
     if (
         shared
         and proven is not None
-        and member_buyer_id(buyer) is None
+        and (member_buyer_id(buyer) is None or not reads_matrikel(user))  # a member swaps a contact for a reader only
         and (proven.holder_contact_id or proven.buyer_member_id or proven.buyer_removed)
     ):
         buyer = None
+    address_optional = False
     if inherited is not None and herd in OUTSIDE_GENEBANK_HERDS:
         if proven is None or (
             buyer is None
@@ -1440,7 +1445,7 @@ def _sell_rabbit(item, document, user, grant, individual, herd, date, when, buye
             and proven.buyer_member_id is None
             and not proven.buyer_removed
         ):
-            buyer = inherited
+            buyer, address_optional = inherited, True  # the first sale's contact, as it was accepted
     placeholder = False
     if document.doc_type == "bevis" and isinstance(buyer, dict):
         # the proof is at hand, so the seller is not asked why there is none (#501)
@@ -1453,7 +1458,11 @@ def _sell_rabbit(item, document, user, grant, individual, herd, date, when, buye
             raise inbox.InboxError(403, "Du får inte koppla ett bevis till kaninens försäljning.")
         # A sale registered without its buyer gets the one the proof shows; past its five years, none.
         if is_not_recorded(buyer):  # såld utanför genbanken (#273): nothing is kept, the proof is cleared
-            if proven.herd.herd not in OUTSIDE_GENEBANK_HERDS or proven.holder_contact_id is not None:
+            if (
+                proven.herd.herd not in OUTSIDE_GENEBANK_HERDS
+                or proven.holder_contact_id is not None
+                or proven.buyer_member_id is not None
+            ):
                 # read under the rabbit's lock: another handler may have added the buyer meanwhile
                 raise inbox.InboxError(409, "Försäljningen har redan en köpare. Ladda om sidan.")
             # the proof is here, so a reason is not asked for; one given is kept only if the seller gave none
@@ -1493,7 +1502,9 @@ def _sell_rabbit(item, document, user, grant, individual, herd, date, when, buye
             raise inbox.InboxError(404, "Kaninen finns inte i Stamboken.")
         if error := _validate_sale(stored, {"selling_date": date, "herd": herd}, user, buyer):
             raise _Refused(problem(400, "Ogiltig försäljning", error))
-        record_sale(user, individual.id, herd, date, buyer=buyer, grant=grant, notify=True)
+        record_sale(
+            user, individual.id, herd, date, buyer=buyer, grant=grant, notify=True, address_optional=address_optional
+        )
         row = current_holder_row(individual.id)
     if placeholder:  # the bevis exists: the placeholder never replaces what the sale had
         now = HerdTracking.select(HerdTracking.no_proof_reason).where(HerdTracking.id == row.id).scalar()
@@ -1556,13 +1567,19 @@ def transfer(item_id, document_id):
             if further:
                 if second_number is not None or document.second_herd_tracking_id is not None:
                     raise inbox.InboxError(409, inbox.SOLD_THROUGH)
-                first = HerdTracking.get_by_id(document.herd_tracking_id)
+                first = inbox_purge._current_sale(  # pylint: disable=protected-access
+                    HerdTracking.get_by_id(document.herd_tracking_id)
+                )  # the row a correction made of it
+                if first is None:
+                    raise inbox.InboxError(409, "Den första försäljningen är ångrad. Ladda om sidan.")
                 first_date = coerce_date(first.herd_tracking_date)
                 if herd != first.herd.herd or when != first_date:
                     raise inbox.InboxError(
                         409, f"Beviset gäller försäljningen till {first.herd.herd} den {first_date}."
                     )
                 inherited = buyer_of_sale(first)
+                if inherited is None and herd in OUTSIDE_GENEBANK_HERDS:
+                    inherited = NOT_RECORDED  # the first was sold outside without a stored buyer
             elif document.done_at is not None:
                 raise inbox.InboxError(409, "Dokumentet är redan klart.")
             elif document.herd_tracking_id is not None or inbox.sold_through_request(document):  # or by its request
@@ -1570,8 +1587,14 @@ def transfer(item_id, document_id):
             if inbox.waiting_buyer(document) not in (None, Herd.get(Herd.herd == herd).id):  # its own: it settles
                 raise inbox.InboxError(409, inbox.WAITING_ELSEWHERE)
             grant = inbox.InboxGrant(item, user, document)
-            for individual in sorted(rabbits, key=lambda rabbit: rabbit.id):  # one order, so two requests never wait
-                lock_individual_for_edit(individual.id)
+            # The global order: every Breeding row before any Individual row, each in one call, ascending id.
+            ids = sorted(rabbit.id for rabbit in rabbits)  # one order, so two requests never wait
+            lock_breedings(
+                b for (b,) in Individual.select(Individual.breeding).where(Individual.id.in_(ids)).tuples() if b
+            )
+            lock_individuals(ids)
+            for individual_id in ids:  # the stored litter is checked as for one rabbit
+                lock_individual_for_edit(individual_id)
             for place, individual in enumerate(rabbits):
                 row, proven = _sell_rabbit(
                     item, document, user, grant, individual, herd, date, when, buyer, inherited, len(rabbits) > 1

@@ -396,6 +396,9 @@ dokumentet. Andra poster har inte nyckeln.
   dokumentet (för ett bevis: försäljningen det visar).
 - `first_sale`: för ett dokument med `herd_tracking_id`, `{"herd": "<kod>", "date": "ÅÅÅÅ-MM-DD"}` för den
   försäljningen, annars `null`. "Beviset visar en kanin till" skickar kanin 2 med den herd och det datumet.
+  Är försäljningen rättad är det raden rättelsen gav; är den ångrad är det `null`, och "en kanin till" svarar 409
+  ("Den första försäljningen är ångrad"). Kanin 2 måste säljas från samma besättning som kanin 1 och till samma
+  köpare (en medlem), annars 409. Har kanin 1 sålts utanför genbanken utan lagrad köpare får kanin 2 också det.
 - `has_original`: originalet finns. `false` när det är gallrat eller raderat på begäran (se
   [Gallring](#gallring)); `…/original` svarar då 404.
 - `has_copy`: kopian finns.
@@ -2209,6 +2212,9 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
   kopia, en registrering, en försäljning, eller någon skrivning som har en rad i `inbox_operation`)
   raderas aldrig, så att spåret "inlagd från foto av" behåller sitt dokument. När en sådan post skulle
   ha raderats gallras i stället alla dess original och dess text.
+- Ett bevis med två kaniner (#507) behåller fotot när bara den ena kaninens köpare tas bort (försäljningen ångras,
+  kaninen dör, gallring) och den andra försäljningen ännu har en köpare. Raderas båda köparna i samma anrop, eller
+  köparen begär radering, tas fotot bort.
 - Originalen till andra dokumenttyper (`arsblankett`, `annat`) gallras bara med sin post.
 - En post med en inmatad årsblankett (en `arsblankett` med `purge_after` och sitt original kvar) raderas inte av nattjobbet, inte
   heller i läget `skrap` eller `ofullstandig`. Den gallras som en post där något lagts på en kanin: dess

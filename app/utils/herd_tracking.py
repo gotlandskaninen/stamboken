@@ -1439,7 +1439,7 @@ def buyer_of_sale(row):
         if getattr(contact, key)
     }
     if contact.email_notice_only:
-        return {**buyer, "notice_only": True, "no_proof_reason": row.no_proof_reason or "framgar_inte"}
+        return {**buyer, "notice_only": True}  # the proof is attached, so no reason is asked for (#501)
     return {
         **buyer,
         "contact_consent": contact.contact_consent_at is not None,
@@ -1460,7 +1460,7 @@ def attach_buyer(row, buyer, user):
     fields = buyer_contact_fields(buyer, row.herd_tracking_date, new_sale=True)
     if fields is None:
         raise HerdTrackingInvalid("Det finns ingen köpare att lägga till.")
-    if row.holder_contact_id is not None:
+    if row.holder_contact_id is not None or row.buyer_member_id is not None:
         raise HerdTrackingConflict("Försäljningen har redan en köpare. Genbanksansvarig ändrar den.")
     if row.buyer_removed:  # an erased or purged buyer is never registered again from a paper
         raise HerdTrackingConflict(BUYER_REMOVED)
@@ -2013,7 +2013,7 @@ def delete_buyer_contacts(contact_ids, action, user=None, whole_items=False):
     # another would lock them out of order, and the nightly purge could deadlock with a correction.
     buyer_items(sales, lock=True)
     for sale in sales:  # the sales first: the delete nulls their link
-        paths += erase_buyer_from_inbox(sale.id, whole_items)
+        paths += erase_buyer_from_inbox(sale.id, whole_items, leaving=ids)
     deleted = BuyerContact.delete().where(BuyerContact.id.in_(ids)).returning(BuyerContact.id).tuples()
     deleted = [contact_id for (contact_id,) in deleted]
     for contact_id in deleted:

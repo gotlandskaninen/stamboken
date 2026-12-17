@@ -548,7 +548,7 @@ def erase_buyer_from_document(document_id):
     return paths
 
 
-def erase_buyer_from_inbox(herd_tracking_id, whole_items=False):
+def erase_buyer_from_inbox(herd_tracking_id, whole_items=False, leaving=()):
     """
     A buyer outside the association is deleted (utils.herd_tracking.delete_buyer_contacts): the documents linked to
     the sale (herd_tracking_id, any type) lose what shows the buyer, as for a member in erase_person_from_inbox. On
@@ -556,7 +556,9 @@ def erase_buyer_from_inbox(herd_tracking_id, whole_items=False):
     linked or not. The original goes (a certificate keeps only its masked copy), with the model's reading and
     proposal, and the items lose their text. A buyer has no member row, so buyer_member never names one. In the
     caller's transaction; returns the paths for remove_originals after the commit. Nothing to do once the originals
-    are purged.
+    are purged. Automatically (not `whole_items`) a proof of two rabbits (#507) keeps its photo while the other
+    rabbit's sale still has a buyer: a member, or a contact not among `leaving`, the contact ids deleted in the
+    same call.
     """
     sale = HerdTracking.get_or_none(HerdTracking.id == herd_tracking_id)
     if sale is None:
@@ -593,6 +595,21 @@ def erase_buyer_from_inbox(herd_tracking_id, whole_items=False):
     else:
         # Automatic cleanup of a sale's documents must leave the report's originals available.
         shown &= InboxDocument.item.in_(_purgeable())
+        both = (
+            shown & InboxDocument.herd_tracking_id.is_null(False) & InboxDocument.second_herd_tracking_id.is_null(False)
+        )
+        for proof in InboxDocument.select(
+            InboxDocument.id, InboxDocument.herd_tracking_id, InboxDocument.second_herd_tracking_id
+        ).where(both):
+            other = (
+                proof.second_herd_tracking_id if proof.herd_tracking_id == herd_tracking_id else proof.herd_tracking_id
+            )
+            kept = _current_sale(HerdTracking.get_or_none(HerdTracking.id == other))
+            if kept is not None and (
+                kept.buyer_member_id is not None
+                or (kept.holder_contact_id is not None and kept.holder_contact_id not in leaving)
+            ):
+                shown &= InboxDocument.id != proof.id
     paths = _null_originals(shown)
     _clear_text(InboxDocument.select(InboxDocument.item).where(shown))
     return paths

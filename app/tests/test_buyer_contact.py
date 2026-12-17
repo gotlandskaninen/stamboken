@@ -532,7 +532,7 @@ class TestVoid(BuyerBase):
     def test_undoing_the_sale_deletes_the_buyer(self):
         with mock.patch("utils.inbox_purge.erase_buyer_from_inbox", return_value=[]) as inbox:
             void_herd_tracking(self.sale.id, self.owner, "Fel kanin")
-        inbox.assert_called_once_with(self.sale.id, False)
+        inbox.assert_called_once_with(self.sale.id, False, leaving=[self.contact_id])
         self.assertIsNone(self._contact(self.contact_id))
         self.assertEqual(
             [r.new_data for r in self._buyer_log(self.contact_id, "DELETE")], [{"action": "forsaljning_ogiltig"}]
@@ -747,7 +747,7 @@ class TestErasure(BuyerBase):
         ):
             response = self._erase("man")
         self.assertEqual(response.status_code, 204, response.get_data(as_text=True))
-        inbox.assert_called_once_with(self.sale.id, True)
+        inbox.assert_called_once_with(self.sale.id, True, leaving=[self.contact_id])
         forget.assert_called_once_with("buyer_contact", self.contact_id)
         self.assertIsNone(self._contact(self.contact_id))
         sale = db.HerdTracking.get_by_id(self.sale.id)
@@ -919,7 +919,7 @@ class TestRetention(BuyerBase):
         self.assertEqual(buyer_contact.purge_expired(purge_at - timedelta(minutes=1)), 0)
         with mock.patch("utils.inbox_purge.erase_buyer_from_inbox", return_value=[]) as inbox:
             self.assertEqual(buyer_contact.purge_expired(purge_at), 1)
-        inbox.assert_called_once_with(self.sale.id, False)
+        inbox.assert_called_once_with(self.sale.id, False, leaving=[self.contact_id])
         self.assertIsNone(self._contact(self.contact_id))
         self.assertIsNone(db.HerdTracking.get_by_id(self.sale.id).holder_contact_id)
         self.assertEqual(

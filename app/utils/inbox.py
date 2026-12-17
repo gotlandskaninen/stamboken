@@ -1548,9 +1548,11 @@ def documents_json(documents, report=False, user=None):
     first_sales = {}
     sale_ids = {d.herd_tracking_id for d in documents if d.herd_tracking_id}
     if sale_ids:
-        sales = HerdTracking.select(HerdTracking, Herd).join(Herd, on=(HerdTracking.herd == Herd.id))
-        for row in sales.where(HerdTracking.id.in_(sale_ids)):
-            first_sales[row.id] = {"herd": row.herd.herd, "date": str(row.herd_tracking_date)[:10]}
+        from utils.inbox_purge import _current_sale  # pylint: disable=import-outside-toplevel,protected-access
+
+        for row in HerdTracking.select().where(HerdTracking.id.in_(sale_ids)):
+            if current := _current_sale(row):  # the row a correction made of it; none once undone
+                first_sales[row.id] = {"herd": current.herd.herd, "date": str(current.herd_tracking_date)[:10]}
     same = {}  # the same image (sha256) anywhere in the queue: a duplicate warning
     shas = {d.sha256 for d in documents}
     if shas:
@@ -2722,11 +2724,27 @@ def transferred(item, document, user, individual, row, *, linked=False, second=F
     ("bevis saknas") while a sale from another type of document has no proof on the item. The document shows the
     sale's seller and, for a sale to a member, its buyer. `close`: False while another rabbit of the proof follows.
     """
-    document.seller_member = herd_holder(row.from_herd_id or individual.origin_herd_id) or document.seller_member
+    seller_herd = row.from_herd_id or individual.origin_herd_id
     if row.herd.herd not in OUTSIDE_GENEBANK_HERDS:
-        document.buyer_member = herd_holder(row.herd_id) or document.buyer_member
-    elif row.buyer_member_id is not None:  # a member without a herd there (#507): the photo shows them
-        document.buyer_member = row.buyer_member_id
+        buyer = herd_holder(row.herd_id)
+    else:  # a member without a herd there (#507): the photo shows them
+        buyer = row.buyer_member
+    if second and document.herd_tracking_id is not None:  # a proof has one seller and one buyer
+        from utils.inbox_purge import _current_sale  # pylint: disable=import-outside-toplevel,protected-access
+
+        first = _current_sale(HerdTracking.get_by_id(document.herd_tracking_id))
+        if first is not None and (first.from_herd_id or first.individual.origin_herd_id) != seller_herd:
+            raise InboxError(409, "Kanin 2 såldes från en annan besättning än kanin 1. Ett bevis har en säljare.")
+        if buyer is not None and document.buyer_member_id not in (None, buyer.id):
+            raise InboxError(409, "Kaninerna på beviset har olika köpare.")
+    document.seller_member = (
+        document.seller_member
+        if second and document.seller_member_id
+        else (herd_holder(seller_herd) or document.seller_member)
+    )
+    document.buyer_member = (
+        document.buyer_member if second and document.buyer_member_id else (buyer or document.buyer_member)
+    )
     proof = document.doc_type == "bevis"
     if second:
         document.second_individual, document.second_herd_tracking_id = individual, row.id
