@@ -947,6 +947,10 @@ def _whole(user, rabbit, family, body, confirm):
     saves; a new year gives the litter its next number there and every rabbit a new number, as the kullista does.
     """
     litter = rabbit.breeding
+    # every rabbit of the litter is corrected, voided ones too (a new year renames them): none of another genebank
+    every = Individual.select().where(Individual.breeding == litter.id)
+    if any(not CorrectionGrant().roles(user, kit) for kit in every):
+        _refuse(403, "Forbidden", FORBIDDEN)
     mother, father = _ids(family)
     born = family["birth_date"]
     if (mother, father, born) == (litter.mother_id, litter.father_id, litter.birth_date):

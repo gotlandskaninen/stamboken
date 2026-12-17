@@ -28,7 +28,7 @@ from utils.individual_commands import (  # noqa: E402
     MoveToLitter,
     execute,
 )
-from utils.individual_correction import corrected_since  # noqa: E402
+from utils.individual_correction import FORBIDDEN, corrected_since  # noqa: E402
 from utils.individual_number_v2 import row_numbers  # noqa: E402
 
 from tests.database_test import _USE_POSTGRES  # noqa: E402
@@ -689,6 +689,21 @@ class TestWholeLitter(FamilyTest):
         self.assertEqual(plan["litter_number"], 2)
         self.assertEqual([k["new_number"] for k in plan["kits"]], ["G1-2621", "G1-2622"])
         self.assertEqual((self._number(self.rabbit), self._number(self.sibling)), ("G1-2621", "G1-2622"))
+
+    def test_a_kit_of_the_other_genebank_in_an_old_mixed_litter_is_not_corrected(self):
+        """Granskning F7: genbankerna blandas aldrig, så en kull med en kanin av den andra genbanken rättas inte här."""
+        with db.DATABASE.atomic():  # as migration 71→72 left them: the guard is off for this one row
+            db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
+            mellerud = db.Individual.create(origin_herd=self.herds[2], breeding=self.first, number="G1-2513")
+            ht_row("BIRTH", herd=self.herds[2], individual=mellerud, herd_tracking_date=self.first.birth_date)
+        for body in (self._whole(birth_date="2026-05-10"), self._whole(mother=self.doe.id)):
+            refused = self._post(self.rabbit, confirm=False, **body)
+            self.assertEqual((refused.status_code, refused.get_json()["detail"]), (403, FORBIDDEN), body)
+            saved = self._post(self.rabbit, confirm=True, expected="x", reason=REASON, **body)
+            self.assertEqual(saved.status_code, 403, body)
+        numbers = [self._number(kit) for kit in (self.rabbit, self.sibling, mellerud)]
+        self.assertEqual(numbers, ["G1-2511", "G1-2512", "G1-2513"])
+        self.assertEqual(db.Breeding.get_by_id(self.first.id).mother_id, self.parents[0].id)
 
     def test_a_new_birth_date_alone_unchecks_every_paper_of_the_litter(self):
         """Granskning F14: bara datumet ändras, och pappren visar det gamla."""
