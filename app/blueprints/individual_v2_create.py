@@ -335,6 +335,8 @@ def litter_parent(value, genebank_id):
 
 @individual_v2_create_bp.route("/v2/individual/hjalp", methods=["POST"])
 @json_login_required
+# The cap per litter is keyed on what the client names: this one is per user, as a comment on an upload.
+@limiter.limit("30 per hour", key_func=lambda: str(current_user.id))
 def registration_help_route():
     """
     POST {herd, birth_date, mother?, father?, text?}: "Få hjälp" at registration (#484), the litter's parents by id or
@@ -344,12 +346,13 @@ def registration_help_route():
     if not isinstance(body, dict):
         return problem(400, "Bad Request", "Skicka frågan som JSON.")
     herd = Herd.get_or_none(Herd.herd == body.get("herd"))
+    user = User.get_by_id(current_user.id)
+    if herd is None or not may_register(user, herd):  # an unknown herd answers as a refused one
+        return problem(403, "Forbidden", "Du får inte registrera kaniner i besättningen.")
     try:
         birth_date = date.fromisoformat(body.get("birth_date") or "")
     except (TypeError, ValueError):
         return problem(400, "Bad Request", "Ange födelsedatum som ÅÅÅÅ-MM-DD.", field="birth_date")
-    if herd is None:
-        return problem(404, "Not Found", "Besättningen finns inte.")
     parents = []
     for key in ("mother", "father"):
         try:
@@ -357,7 +360,7 @@ def registration_help_route():
         except LookupError:
             return problem(404, "Not Found", "Kaninen finns inte.", field=key)
     try:
-        sent = registration_help(User.get_by_id(current_user.id), herd, *parents, birth_date, text=body.get("text", ""))
+        sent = registration_help(user, herd, *parents, birth_date, text=body.get("text", ""))
     except ArsrapportError as exc:
         return problem(exc.status, exc.title, exc.detail, **exc.extra)
     return jsonify(sent), 200

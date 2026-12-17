@@ -5692,8 +5692,10 @@ def registration_help(user, herd, mother, father, birth_date, *, text=""):
         raise ArsrapportError(422, f"Skriv högst {HELP_MAX_TEXT} tecken.", field="text")
     if not may_register(user, herd):
         raise ArsrapportError(403, "Du får inte registrera kaniner i besättningen.")
-    litter = {"mother": getattr(mother, "id", None), "father": getattr(father, "id", None), "born": str(birth_date)}
-    parents = f"mor {getattr(mother, 'number', None) or 'okänd'}, far {getattr(father, 'number', None) or 'okänd'}"
+    # the item is read by the queue (item_detail): numbers and the date, never a database id
+    litter = {"mother": getattr(mother, "number", None), "father": getattr(father, "number", None)}
+    litter["born"] = str(birth_date)
+    parents = f"mor {litter['mother'] or 'okänd'}, far {litter['father'] or 'okänd'}"
     message = (
         f"Registrering i {herd.herd}: kullen född {birth_date} ({parents}) ska ha ett kullnummer som är taget, och "
         "registrerade kaniner får nya nummer. Årets kullar behöver numreras om."

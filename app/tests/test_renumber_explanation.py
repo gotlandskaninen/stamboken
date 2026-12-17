@@ -11,6 +11,7 @@ os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), 
 
 import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
+from extensions import limiter  # noqa: E402
 from utils.arsrapport import HELP_LIMIT  # noqa: E402
 from utils.individual_number_v2 import (
     lock_herd_years,  # noqa: E402
@@ -268,6 +269,30 @@ class TestHelp(ExplanationTest):
         )
         receipt = db.MailMessage.get(db.MailMessage.kind == "inlasning.kvitto")
         self.assertEqual(receipt.params["item_id"], item.id)
+        shown = self.manager_client.get(f"/api/v2/inkorg/{item.id}")  # what the queue reads: no database id
+        self.assertEqual(shown.status_code, 200, shown.get_json())
+        self.assertEqual(
+            shown.get_json()["ref_data"],
+            {"registreringshjalp": {"mother": "G1-1911", "father": "G2-1711", "born": "2025-04-12"}},
+        )
+
+    def test_an_unknown_herd_answers_as_a_refused_one(self):
+        """Granskning: behörigheten först, samma svar för okänd och nekad besättning."""
+        for herd in ("G9", "G2"):
+            refused = self._ask(herd=herd, mother=None, father=None)
+            self.assertEqual(refused.status_code, 403, (herd, refused.get_json()))
+        self.assertEqual(self._ask(mother=987654).status_code, 404)  # once the herd is the user's
+
+    def test_the_help_is_limited_per_user(self):
+        """Granskning: kullens tak nycklas på det klienten anger, så ett tak per användare också."""
+        limiter.reset()
+        enabled = limiter.enabled
+        limiter.enabled = True
+        self.addCleanup(setattr, limiter, "enabled", enabled)
+        self.addCleanup(limiter.reset)
+        answers = [self._ask(birth_date=f"2025-04-{day:02d}").status_code for day in range(1, 31)]
+        self.assertEqual(set(answers), {200})
+        self.assertEqual(self._ask(birth_date="2025-05-01").status_code, 429)
 
     def test_at_most_five_per_litter_and_only_who_may_register(self):
         for _ in range(HELP_LIMIT):
