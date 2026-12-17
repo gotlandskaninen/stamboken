@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Box,
@@ -57,6 +57,11 @@ export function PaperCertificatePhoto({
   const [preparing, setPreparing] = useState(false);
   const [isPending, startTransition] = useTransition();
   const picked = useRef(0); // an earlier choice still being prepared is dropped
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  // The error stands under the note: brought into view, as the dialog scrolls on a small screen
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [error]);
 
   const state = individual.paper_certificate_photo;
   const number = individual.number;
@@ -275,7 +280,7 @@ export function PaperCertificatePhoto({
             sx={{ mt: 1.5 }}
           />
           {error && (
-            <FormHelperText error role="alert" sx={{ mt: 1.5 }}>
+            <FormHelperText ref={errorRef} error role="alert" sx={{ mt: 1.5 }}>
               {error}
             </FormHelperText>
           )}
