@@ -146,6 +146,7 @@ describe("LitterNumberUnlockDialog", () => {
             suggested_litter_number: 2,
             birth_date: "2025-04-12",
             mother: "G1-1911",
+            father: "G2-1711",
             rabbits: [
               {
                 number: "G1-2581",
@@ -155,6 +156,8 @@ describe("LitterNumberUnlockDialog", () => {
                 sold: false,
               },
             ],
+            open_kits: 0,
+            affected_individuals: 1,
           },
         ],
         summary: "Numren ändras på 1 registrerad kanin i 1 kull.",

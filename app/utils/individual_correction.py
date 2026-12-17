@@ -226,13 +226,7 @@ def _answer(user, rabbit, kind, position):
     if litter is None or litter.birth_date is None:
         _refuse(409, "no_litter", "Kaninen ligger inte i en född kull. Det rättas med Fel kull.")
     herd = litter.breeding_herd_id
-    about = {
-        "id": litter.id,
-        "herd": herd.herd,
-        "litter_number": litter.litter_number,
-        "birth_date": litter.birth_date.isoformat(),
-        "year": litter.birth_date.year,
-    }
+    about = _about(litter)
     if litter.litter_number is None:  # the litter rides along: the dialog explains the renumber that numbers it
         text = "Kullen saknar kullnummer. Ge kullen ett nummer först, så rättar du kaninen sedan."
         _refuse(409, "no_litter_number", text, litter=about)
@@ -547,6 +541,9 @@ def _about(litter):
         "litter_number": litter.litter_number,
         "birth_date": born.isoformat() if born else None,
         "year": born.year if born else None,
+        # what Fel kull and Hela kullen start from
+        "mother": _person(litter.mother) if litter.mother_id else None,
+        "father": _person(litter.father) if litter.father_id else None,
     }
 
 
@@ -561,15 +558,17 @@ def _count(body, key, message, *, low=1, high=None):
 
 def _family(body, litter, herd):
     """
-    Mother, father and birth date as the body names them, parents by id (null: unknown); a key left out is the
-    rabbit's litter's own. The parents are read and checked: not voided, not of the other genebank, of their sex.
+    Mother, father and birth date as the body names them, parents by id or individual number (null: unknown); a key
+    left out is the rabbit's litter's own. The parents are read and checked: not voided, not of the other genebank,
+    of their sex.
     """
     family = {}
     for role in ("mother", "father"):
         value = body[role] if role in body else (getattr(litter, f"{role}_id") if litter else None)
-        if value is not None and type(value) is not int:
+        if value is not None and type(value) is not int and not isinstance(value, str):
             _refuse(400, "Bad Request", PARENT_UNKNOWN[role], field=role)
-        row = Individual.get_or_none(Individual.id == value) if value is not None else None
+        by = Individual.id == value if type(value) is int else Individual.number == str(value).strip().upper()
+        row = Individual.get_or_none(by) if value is not None else None
         if value is not None and (row is None or row.voided):
             _refuse(422, "Unprocessable Entity", PARENT_UNKNOWN[role], field=role)
         family[role] = row

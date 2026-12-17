@@ -90,7 +90,15 @@ class TestPlaces(CorrectionTest):
         self.assertEqual((refused.status_code, refused.get_json()["title"]), (409, "no_litter_number"))
         self.assertEqual(
             refused.get_json()["litter"],
-            {"id": litter.id, "herd": "G1", "litter_number": None, "birth_date": "2025-05-10", "year": 2025},
+            {
+                "id": litter.id,
+                "herd": "G1",
+                "litter_number": None,
+                "birth_date": "2025-05-10",
+                "year": 2025,
+                "mother": None,
+                "father": None,
+            },
         )
 
     def test_a_free_place_keeps_the_rows_numbers_and_the_left_place_is_given_out_last(self):

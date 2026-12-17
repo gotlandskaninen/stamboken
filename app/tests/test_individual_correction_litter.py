@@ -478,6 +478,16 @@ class TestWholeLitter(FamilyTest):
             (row,) = db.IndividualCommand.select().where(db.IndividualCommand.individual == kit.id)
             self.assertEqual((row.command, row.reason, row.after["mother"]), ("CorrectLitter", REASON, self.doe.id))
 
+    def test_the_dialog_names_the_parents_by_number_and_reads_the_litters_own(self):
+        answer = self._preview(self.rabbit, kind="place")
+        self.assertEqual(
+            (answer["litter"]["mother"]["number"], answer["litter"]["father"]["number"]),
+            (self.parents[0].number, self.buck.number),
+        )
+        self._saved(self.rabbit, **self._whole(mother=self.doe.number))
+        self.assertEqual(db.Breeding.get_by_id(self.first.id).mother_id, self.doe.id)
+        self._refused(self._whole(mother="G1-9999"), 422, "Unprocessable Entity")
+
     def test_null_makes_a_known_father_unknown_and_the_old_app_still_answers_unknown_father(self):
         """T22: null i den interna parametern gör fadern okänd; gamla appens PATCH /api/breeding svarar som förut."""
         client = self._client("admin")

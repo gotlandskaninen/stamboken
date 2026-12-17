@@ -1198,6 +1198,7 @@ export function IndividualDetail({
             number: individual.number || "",
             name: individual.name ?? null,
           }}
+          genebankId={individual.genebank_id ?? null}
           onClose={() => setCorrectNumberOpen(false)}
         />
       )}

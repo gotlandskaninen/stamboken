@@ -1884,11 +1884,15 @@ kull eller föräldrar**.
      sista siffra.
    - **Numret följer inte kullen**: kaninen ligger i en kull, men numret säger en annan.
      Valet visas i stället för det första när numret inte hör till kullen.
-   - **Kaninen är feltatuerad**: Stamboken stämmer, men det står något annat i örat.
+   - **Kaninen ligger i fel kull**: mor, far eller födelsedatum stämmer inte för just den
+     här kaninen. Se [Flytta kaninen till rätt kull](#flytta-kaninen-till-rätt-kull).
+   - **Hela kullen har fel uppgifter**: mor, far eller födelsedatum är fel för alla kaniner
+     i kullen. Se [Rätta hela kullen](#rätta-hela-kullen).
    - **Kullen har fel kullnummer**: årets kullar ligger inte i födelseordning. Knappen
      **Öppna Kullar och parningar** öppnar [Numrera om](#numrera-om-kullar-med-registrerade-kaniner)
      för året. När kullarna är omnumrerade leder **Tillbaka till** och kaninens nummer
      tillbaka till kaninen.
+   - **Kaninen är feltatuerad**: Stamboken stämmer, men det står något annat i örat.
 2. Välj platsen i kullen. Varje ruta säger vad som finns där: **nu** (kaninens plats),
    **byt med** och syskonets namn, **ledig**, **tidigare** och namnet på kaninen som hade
    numret förut, eller **kaninens förra nummer**. En unge i kullistan som inte är
@@ -1918,13 +1922,53 @@ kullar numreras om med den kullen med. Dialogen visar vilka kaniner som får nya
 **Öppna Kullar och parningar** öppnar [Numrera om](#numrera-om-kullar-med-registrerade-kaniner)
 för året med kullen med. Kom sedan tillbaka till kaninen och rätta den.
 
+Efter en rättelse kan uppfödaren inte längre ångra eller rätta registreringen själv.
+Under **Registreringen** står det "Kaninen är rättad av genbanksansvarig."
+
+#### Flytta kaninen till rätt kull
+
+1. Välj **Kaninen ligger i fel kull**. Fälten **Mor**, **Far** och **Född** visar kullen
+   kaninen ligger i nu. Ändra det som är fel. Töm **Mor** eller **Far** om föräldern är
+   okänd. Klicka **Hitta kullen**.
+2. Stamboken letar i kaninens besättning:
+   - Finns kullen står det till exempel "Kull 2 finns, född 2025-06-20. 5 födda, 1 kanin i
+     Stamboken." Passar flera kullar väljer du en under **Vilken kull?**.
+   - Har modern en parning utan födsel får parningen födseln, och finns ingen kull skapas
+     den. Skriv då **Antal födda**; **Antal vid 6 veckor (om du vet)** är frivilligt.
+   - Har modern en annan kull för nära i tid sparas inget. Är fadern densamma visar
+     dialogen **Använd** och den kullens datum. Är fadern en annan rättar du den kullen
+     med **Hela kullen har fel uppgifter** från en av dess kaniner.
+   - Behöver kullen ett nummer som är taget visar dialogen vilka kaniner som får nya nummer
+     när årets kullar numreras om, och knappen **Öppna Kullar och parningar**. Numrera om
+     där och kom sedan tillbaka till kaninen.
+3. Välj platsen i kullen. En öppen rad i kullistan går att välja, utom en rad som är märkt
+   död eller slaktad. Raden kaninen lämnar blir öppen och behåller sitt nummer. Klicka
+   **Fortsätt**.
+4. **Kontrollera och spara** visar kullen, födelsedatum, mor, far och det nya numret. Skriv
+   **Anledning** och klicka **Flytta till kull** och numret.
+
+Kvittot säger vilken kull kaninen ligger i nu. Har kullen kaninen lämnade inga kaniner kvar
+står det under **Gör nu så här**; en kull som skapades av misstag tar du bort under
+**Kullar och parningar**.
+
+#### Rätta hela kullen
+
+1. Välj **Hela kullen har fel uppgifter**. Ändra **Mor**, **Far** eller **Född**. Töm ett
+   fält om föräldern är okänd. Klicka **Fortsätt**.
+2. **Kontrollera och spara** visar hur många kaniner ändringen gäller. Numren ändras bara
+   om året ändras; då listas de nya numren. Finns redan en kull med samma föräldrar och
+   datum sparas inget: flytta då kaninerna dit en i taget med **Kaninen ligger i fel kull**.
+3. Skriv **Anledning** och klicka **Rätta hela kullen**.
+
+I **Kullar och parningar** kan mor och far inte ändras på en kull som har registrerade
+kaniner. Det görs här.
+
+#### Feltatuerad kanin
+
 Är kaninen feltatuerad ändras inte numret. Skriv under **I örat står** vad som står i
 örat; **Så här blir anteckningen** visar raden som läggs till i kaninens anteckning.
 Klicka **Spara anteckningen**. Har numret eller anteckningen ändrats sedan raden visades
 sparas inget, och dialogen visar raden som den blir nu.
-
-Efter en rättelse kan uppfödaren inte längre ångra eller rätta registreringen själv.
-Under **Registreringen** står det "Kaninen är rättad av genbanksansvarig."
 
 ### Rätta besättningshistoriken
 

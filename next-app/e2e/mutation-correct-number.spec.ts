@@ -1,19 +1,43 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { answerFirstLitter } from "../e2e-shared/firstLitter";
 
-// #484: the genebank manager moves a registered rabbit to a free place in its litter and back. The owner registers
-// the rabbit; this pair and the last days of 2025 are used by no other mutation file, so the litter takes the year's
-// next number and the spec can run again on the same database.
+// #484: the genebank manager moves a registered rabbit to a free place in its litter and back, and to the right
+// litter and back. The owner registers the rabbits; these pairs, the last days of 2025 and G1274's 2022 are used by
+// no other mutation file, so each litter takes its year's next number and the spec can run again on the same
+// database.
 test.use({ storageState: "e2e/.auth/gk-manager.json" });
 
 const breeding = "/stamboken/min-besattning?tab=breeding";
-const birthDate = "2025-12-20";
 const register = { name: "Registrera", exact: true };
 const MENU = "Rätta nummer, kull eller föräldrar";
 const REASON = "Fel plats i kullen på intyget";
 
-/** The owner's registered rabbit in the spec's litter: the litter and one registration on the first run only. */
-async function registeredRabbit(browser: Browser): Promise<string> {
+type Parent = readonly [name: string, number: string];
+interface Litter {
+  mother: Parent;
+  father: Parent;
+  birthDate: string;
+}
+const PLACE_LITTER: Litter = {
+  mother: ["Visby Test-05", "G1274-2454"],
+  father: ["Visby Test-10", "G1274-2459"],
+  birthDate: "2025-12-20",
+};
+// Fel kull: the rabbit is registered in this litter, and moved to the one of the same father and date by
+// Visby Test-07 (created by the correction on the first run), then back
+const WRONG_LITTER: Litter = {
+  mother: ["Visby Test-11", "G1274-2060"],
+  father: ["Visby Test-06", "G1274-2055"],
+  birthDate: "2022-06-01",
+};
+const RIGHT_MOTHER: Parent = ["Visby Test-07", "G1274-2156"];
+
+/** The owner's registered rabbit in `litter`: the litter and one registration on the first run only. */
+async function registeredRabbit(
+  browser: Browser,
+  litter: Litter,
+): Promise<string> {
+  const { birthDate } = litter;
   const context = await browser.newContext({
     storageState: "e2e/.auth/gk-owner.json",
   });
@@ -21,15 +45,15 @@ async function registeredRabbit(browser: Browser): Promise<string> {
   await page.goto(breeding, { waitUntil: "domcontentloaded" });
   const card = page
     .getByTestId("breeding-card")
-    .filter({ hasText: "Visby Test-05" })
+    .filter({ hasText: litter.mother[0] })
     .filter({ hasText: `Född ${birthDate}` });
   const add = page.getByRole("button", { name: "+ Ny kull" });
   await expect(add).toBeVisible({ timeout: 60000 });
   if (!(await card.count())) {
     await add.click();
-    for (const [label, name, number] of [
-      [/^Mor/, "Visby Test-05", "G1274-2454"],
-      [/^Far/, "Visby Test-10", "G1274-2459"],
+    for (const [label, [name, number]] of [
+      [/^Mor/, litter.mother],
+      [/^Far/, litter.father],
     ] as const) {
       await page.getByRole("combobox", { name: label }).fill(name);
       await page.getByRole("option").filter({ hasText: number }).click();
@@ -99,7 +123,7 @@ for (const width of [375, 1280]) {
     page,
   }) => {
     test.setTimeout(180000);
-    const original = await registeredRabbit(browser);
+    const original = await registeredRabbit(browser, PLACE_LITTER);
     await page.setViewportSize({ width, height: 812 });
     await page.goto(`/stamboken/individ/${original}`, {
       waitUntil: "domcontentloaded",
@@ -116,6 +140,84 @@ for (const width of [375, 1280]) {
 
     // Back again: the place it left is offered as the rabbit's former number
     expect(await correct(page, /kaninens förra nummer/)).toBe(original);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(
+      page.getByRole("heading", { level: 1, name: original, exact: true }),
+    ).toBeVisible();
+  });
+}
+
+/**
+ * Kaninen ligger i fel kull: names `mother` as the litter's, finds the litter (or creates it, asking for the count
+ * born), takes the place `tile` or the one suggested, saves with a reason and returns the new number.
+ */
+async function moveToLitter(
+  page: Page,
+  mother: Parent,
+  tile?: RegExp,
+): Promise<string> {
+  await page.getByRole("button", { name: "Fler åtgärder" }).click();
+  await page.getByRole("menuitem", { name: MENU }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("button", { name: /Kaninen ligger i fel kull/ })
+    .click();
+  const field = dialog.getByRole("combobox", { name: "Mor" });
+  await field.fill(mother[0]);
+  await page.getByRole("option").filter({ hasText: mother[1] }).click();
+  const find = dialog.getByRole("button", { name: "Hitta kullen" });
+  await find.click();
+  const legend = dialog.getByText("Plats i kullen");
+  const born = dialog.getByLabel("Antal födda");
+  await expect(legend.or(born)).toBeVisible({ timeout: 30000 });
+  if (await born.isVisible()) {
+    // the litter is created: Stamboken asks how many were born
+    await born.fill("3");
+    await find.click();
+    await expect(legend).toBeVisible({ timeout: 30000 });
+  }
+  if (tile) await dialog.getByRole("radio", { name: tile }).first().check();
+  const chosen = (await dialog.getByText(/^Nytt nummer: /).innerText()).slice(
+    "Nytt nummer: ".length,
+  );
+  await dialog.getByRole("button", { name: "Fortsätt" }).click();
+  await expect(dialog.getByText("Så här blir det")).toBeVisible();
+  await dialog.getByLabel(/^Anledning/).fill("Fel mor på intyget");
+  await dialog.getByRole("button", { name: /^Flytta till kull / }).click();
+  await expect(
+    dialog.getByRole("heading").filter({ hasText: "ligger nu i kull" }),
+  ).toBeVisible({ timeout: 30000 });
+  await dialog.getByRole("button", { name: "Klar" }).click();
+  await expect(page).toHaveURL(`/stamboken/individ/${chosen}`, {
+    timeout: 30000,
+  });
+  return chosen;
+}
+
+for (const width of [375, 1280]) {
+  test(`Genbanksansvarig flyttar en kanin till rätt kull och tillbaka vid ${width} px`, async ({
+    browser,
+    page,
+  }) => {
+    test.setTimeout(180000);
+    const original = await registeredRabbit(browser, WRONG_LITTER);
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto(`/stamboken/individ/${original}`, {
+      waitUntil: "domcontentloaded",
+    });
+
+    const moved = await moveToLitter(page, RIGHT_MOTHER);
+    expect(moved).not.toBe(original);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(
+      page.getByRole("heading", { level: 1, name: moved, exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText(RIGHT_MOTHER[1]).first()).toBeVisible();
+
+    // Back to the litter it came from: its place there is offered as the rabbit's former number
+    expect(
+      await moveToLitter(page, WRONG_LITTER.mother, /kaninens förra nummer/),
+    ).toBe(original);
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(
       page.getByRole("heading", { level: 1, name: original, exact: true }),
