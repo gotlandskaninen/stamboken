@@ -110,15 +110,17 @@ function CorrectionContent({
   const [focusTick, setFocusTick] = React.useState(0);
   const [discarding, setDiscarding] = React.useState(false);
   const [operationId] = React.useState(newOperationId);
-  const [voidIds, setVoidIds] = React.useState<number[]>([]);
+  const [ticked, setTicked] = React.useState<number[]>([]);
   const activeRows = history.rows.filter((r) => r.voided_at === null);
+  // A row voided while the dialog is open loses its checkbox; its id must not be sent.
+  const voidIds = ticked.filter((id) => activeRows.some((r) => r.id === id));
   const [seenConflict, setSeenConflict] = React.useState(conflictRowIds);
   if (conflictRowIds !== seenConflict) {
     setSeenConflict(conflictRowIds);
     const add = activeRows
       .map((r) => r.id)
       .filter((id) => conflictRowIds?.includes(id) && !voidIds.includes(id));
-    if (add.length) setVoidIds([...voidIds, ...add]);
+    if (add.length) setTicked([...voidIds, ...add]);
   }
   const errorRef = React.useRef<HTMLParagraphElement>(null);
   React.useEffect(() => {
@@ -152,7 +154,7 @@ function CorrectionContent({
   }, [open, loadHerds]);
 
   const toggleVoid = (id: number) =>
-    setVoidIds((ids) =>
+    setTicked((ids) =>
       ids.includes(id) ? ids.filter((v) => v !== id) : [...ids, id],
     );
   const updateEvent = (index: number, patch: Partial<CorrectionEvent>) =>
@@ -453,7 +455,7 @@ function CorrectionContent({
         <button
           type="button"
           className={`sb-btn sb-btn-ghost sb-btn-sm ${styles.btn}`}
-          onClick={onClose}
+          onClick={() => handleClose(null, "cancel")}
           disabled={busy}
         >
           Avbryt

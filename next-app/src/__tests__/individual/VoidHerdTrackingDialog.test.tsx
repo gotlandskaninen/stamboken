@@ -7,6 +7,7 @@ import {
   GENETICS_INFO,
   SYSTEM_REASON,
   VoidHerdTrackingDialog,
+  useReturnFocus,
 } from "@/components/individual/VoidHerdTrackingDialog";
 import type { HerdTrackingRow } from "@/lib/herdTracking";
 
@@ -154,5 +155,33 @@ describe("VoidHerdTrackingDialog", () => {
     expect(screen.getByRole("button", { name: "Avbryt" }).className).toContain(
       "sb-btn-ghost",
     );
+  });
+
+  it("locks the reason field while busy", () => {
+    open({ busy: true, row: { ...row("2020-01-01"), reason_replaced: false } });
+    expect(
+      (screen.getByLabelText("Anledning") as HTMLTextAreaElement).disabled,
+    ).toBe(true);
+  });
+
+  it("onExited restores focus only when it was lost", () => {
+    let exited: () => void = () => {};
+    const Probe = () => {
+      exited = useReturnFocus();
+      return null;
+    };
+    const opener = document.createElement("button");
+    const other = document.createElement("button");
+    document.body.append(opener, other);
+    opener.focus();
+    render(<Probe />);
+    other.focus();
+    exited();
+    expect(document.activeElement).toBe(other);
+    other.blur();
+    exited();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+    other.remove();
   });
 });

@@ -405,4 +405,48 @@ describe("HerdTrackingCorrectionDialog", () => {
     ).toBe(true);
     expect(isChronological([e("2025-02-01"), e("2025-01-01")])).toBe(false);
   });
+
+  it("Avbryt with a draft asks first; Fortsätt rätta keeps the tick and the text", async () => {
+    const onClose = vi.fn();
+    await openWithVoid({ onClose });
+    fireEvent.click(reportBox());
+    fireEvent.change(screen.getByLabelText(/^Anledning/), {
+      target: { value: "Fel flytt" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Fortsätt rätta" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Släng ändringarna?")).toBeNull(),
+    );
+    expect(reportBox().checked).toBe(true);
+    expect(
+      (screen.getByLabelText(/^Anledning/) as HTMLTextAreaElement).value,
+    ).toBe("Fel flytt");
+  });
+
+  it("Avbryt without changes closes", async () => {
+    const onClose = vi.fn();
+    await openWithVoid({ onClose });
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not send the id of a ticked row that was voided meanwhile", async () => {
+    const view = await openWithVoid();
+    fireEvent.click(reportBox());
+    view.rerender({
+      history: {
+        ...history,
+        rows: [{ ...history.rows[0], voided_at: "2026-02-02T10:00:00+00:00" }],
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    expect(view).not.toHaveBeenCalled();
+    expect(
+      screen.getByText("Välj en händelse att ångra eller lägg till en ny."),
+    ).toBeDefined();
+  });
 });

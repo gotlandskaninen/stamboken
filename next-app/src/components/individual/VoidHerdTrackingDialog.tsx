@@ -39,8 +39,12 @@ export function useReturnFocus() {
   const [opener] = React.useState(() =>
     typeof document === "undefined" ? null : document.activeElement,
   );
+  // MUI restores focus itself; only step in when it was lost.
   return () => {
-    if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    const a = document.activeElement;
+    const lost = !a || a === document.body || !a.isConnected;
+    if (lost && opener instanceof HTMLElement && opener.isConnected)
+      opener.focus();
   };
 }
 
@@ -130,6 +134,7 @@ function VoidDialogContent({
               className="sb-input"
               rows={3}
               value={reason}
+              disabled={busy}
               aria-describedby="ht-void-help"
               onChange={(e) => setReason(e.target.value)}
             />
