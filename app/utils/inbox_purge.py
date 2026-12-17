@@ -475,7 +475,8 @@ def _erase_sent(sent, replies, user_id):
     ).execute()
     gone, more = _delete_rows(InboxItem.id.in_(ids))
     kept = [item_id for item_id in ids if item_id not in gone]
-    InboxItem.update(sender_address=None).where(InboxItem.id.in_(kept)).execute()
+    # the hash too: a later reply in the thread would point at the erased person's item (#578)
+    InboxItem.update(sender_address=None, message_id_hash=None).where(InboxItem.id.in_(kept)).execute()
     for item_id in kept:
         forget_recipient("inbox_sender", item_id)
     return more
@@ -533,7 +534,7 @@ def erase_buyer_from_inbox(herd_tracking_id, whole_items=False):
                     and address_hash(sender) == buyer.erased_email_hash
                 )
             if matches:
-                InboxItem.update(sender_address=None).where(InboxItem.id == item.id).execute()
+                InboxItem.update(sender_address=None, message_id_hash=None).where(InboxItem.id == item.id).execute()
                 forget_recipient("inbox_sender", item.id)
         shown |= (
             InboxDocument.item.in_(items)

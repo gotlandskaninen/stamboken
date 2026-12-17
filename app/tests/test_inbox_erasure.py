@@ -277,7 +277,8 @@ class TestEraseWhatThePersonSent(ErasureTest):
         db.Member.update(user=self.owner).where(db.Member.id == self.buyer.id).execute()  # not the rabbit's seller
         item, document = self.certified()  # uploaded by the owner's account, the copy on G1-2112
         unsaved, unsaved_document = self.uploaded()
-        db.InboxItem.update(sender_address="kopare@example.org").where(db.InboxItem.id == item.id).execute()
+        mailed = {"sender_address": "kopare@example.org", "message_id_hash": "ab" * 32}
+        db.InboxItem.update(**mailed).where(db.InboxItem.id == item.id).execute()
         row = mail.enqueue_mail(
             "inlasning.klar", "user", self.owner.id, {"item_id": item.id}, ref=("inbox_item", item.id)
         )
@@ -287,7 +288,7 @@ class TestEraseWhatThePersonSent(ErasureTest):
         self.assertIsNone(db.InboxItem.get_or_none(db.InboxItem.id == unsaved.id))
         self.assertFalse(self.exists(unsaved_document.original_path))
         kept = self.reload(item)
-        self.assertEqual((kept.message, kept.sender_address), (None, None))
+        self.assertEqual((kept.message, kept.sender_address, kept.message_id_hash), (None, None, None))
         self.assertNotIn(PHONE, self.text(item))
         erased = db.InboxDocument.get_by_id(document.id)
         self.assertIsNone(erased.original_path)
