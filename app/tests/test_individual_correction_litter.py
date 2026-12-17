@@ -12,6 +12,7 @@ from unittest import mock
 
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
 
+import peewee  # noqa: E402
 import utils.database as db  # noqa: E402
 from peewee import OperationalError  # noqa: E402
 from psycopg2.errors import DeadlockDetected  # noqa: E402
@@ -468,6 +469,17 @@ class TestWrongLitter(FamilyTest):
             )
             self.assertEqual([b.herd_tracking_date for b in births], [date(2025, 6, 20)])
 
+    def test_a_rabbit_in_a_mating_without_a_birth_moves_through_the_correction(self):
+        """Granskning F4 genom rättelsen: Fel plats skickar hit en kanin i en parning utan födelsedatum."""
+        mating = db.Breeding.create(
+            breeding_herd_id=self.herds[0], mother=self.parents[0], father=self.buck, breed_date=date(2025, 4, 1)
+        )
+        rabbit = db.Individual.create(origin_herd=self.herds[0], number="G1-2593", breeding=mating)
+        ht_row("BIRTH", herd=self.herds[0], individual=rabbit, herd_tracking_date=date(2025, 5, 1))
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        self._saved(rabbit, **self._family(self.doe, self.buck, "2025-06-20"), position=1)
+        self.assertEqual((self._number(rabbit), db.Individual.get_by_id(rabbit.id).breeding_id), ("G1-2521", target.id))
+
     def test_the_litter_in_another_herd_is_a_change_of_origin_and_refused(self):
         db.Breeding.create(
             breeding_herd_id=self.herds[1],
@@ -618,6 +630,13 @@ class TestWrongLitter(FamilyTest):
         body = self._family(self.doe, self.buck, "2025-06-01", litter_size6w=2)
         explanation = self._refused(body, 409, "renumber_needed")
         self.assertEqual(explanation["explanation"]["link"]["include"], target.id)
+        # the way the link shows: Numrera om with the litter taken along, then the correction again
+        renumber = {"herd_id": "G1", "year": 2025, "confirm": True, "include": target.id, "reason": REASON}
+        renumbered = self.manager_client.post("/api/v2/breeding/renumber", json=renumber)
+        self.assertEqual(renumbered.status_code, 200, renumbered.get_json())
+        self.assertEqual(db.Breeding.get_by_id(target.id).litter_number, 2)
+        self._saved(self.rabbit, **body, position=2)
+        self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, target.id)
 
     def test_a_count_born_out_of_range_is_a_bad_request(self):
         """Granskning F11: ett antal födda över 30 är 400, inte ett 500 från databasen."""
@@ -846,8 +865,11 @@ class TestWholeLitter(FamilyTest):
 
     def test_a_deadlock_answers_busy(self):
         """Granskning F12: PostgreSQL:s deadlock-svar blir 409 busy, inte 500."""
-        deadlock = OperationalError("deadlock detected")
-        deadlock.__cause__ = DeadlockDetected("deadlock detected")
+        try:  # as peewee hands it on: its OperationalError, psycopg2's error as the context
+            with peewee.__exception_wrapper__:
+                raise DeadlockDetected("deadlock detected")
+        except OperationalError as wrapped:
+            deadlock = wrapped
         with mock.patch.object(individual_correction, "_whole", side_effect=deadlock):
             refused = self._post(self.rabbit, confirm=False, **self._whole(mother=self.doe.id))
         self.assertEqual((refused.status_code, refused.get_json()["title"]), (409, "busy"))
