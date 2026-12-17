@@ -430,7 +430,7 @@ dokument går inte att öppna igen.
 
 | `kind` | `detail` |
 |---|---|
-| `inkommen` | `{"documents": 2}`; för ett mejl också `not_saved` (namnen på bilagor som inte sparades) och `maybe_item` (posten ett svar från någon annan kanske gäller), när de finns |
+| `inkommen` | `{"documents": 2}`; för ett mejl också `not_saved` (namnen på bilagor som inte sparades) och `maybe_item` (posten ett svar som inte fick läggas på den kanske gäller), när de finns |
 | `oppnad` | `null`; någon i kön öppnade posten (högst en gång i timmen per person och post) |
 | `tagen` | `null` |
 | `slappt` | `null` (Lades tillbaka) |
@@ -444,7 +444,7 @@ dokument går inte att öppna igen.
 | `original_visat` | `{"document": 31}` |
 | `foralder_inlagd` | `{"individual": "G1-2431"}`; en kanin som posten väntade på är inlagd |
 | `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "herd": "G1", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` (`…/svara`), `innehavaren` (`…/fraga-besattning`) eller `genbanksansvarig` (`…/fraga-genbanksansvarig`), `herd` är besättningen vars innehavare fick frågan (bara med `innehavaren`), och de fyra sista finns bara med utsnitt. En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
-| `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40, "sender_user": 7, "uploader": true}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` bara när svarets In-Reply-To pekar på ett av våra mejl om posten: händelsen `fraga` som mejlet ställde, eller `null` när mejlet inte var en fråga. `sender_member` eller `sender_user` är den som svaret sparas under för radering, och `uploader` att det är uppladdarens svar på vårt mejl till hen (se [Mina inskick](#mina-inskick)) |
+| `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40, "sender_user": 7, "uploader": true}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` bara när svarets In-Reply-To pekar på ett av våra mejl om posten: händelsen `fraga` som mejlet ställde, eller `null` när mejlet inte var en fråga. `sender_member` eller `sender_user` är den som svaret sparas under för radering, och `uploader` att det är uppladdarens svar på vårt mejl till hen eller på hens eget mejl som blev posten (se [Mina inskick](#mina-inskick)) |
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
 | `registrering_angrad`, `kanin_rattad` | `{"individual": 42}` anger kaninens id. Händelsen visas i registreringens ärende och på berörda fotoposter. En tidigare kontroll upphör att gälla. |
@@ -1728,6 +1728,7 @@ och inställningar: [inkorg-gmail.md](inkorg-gmail.md)). Varje mejl i inkorgen b
   att koppla till ett mejl blir en post av typen `meddelande`;
 - ett autosvar: ingenting;
 - ett svar på ett mejl om en post: läggs på posten (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren));
+- ett svar på avsändarens eget mejl som blev en post, ett tillägg: läggs på posten (se nedan);
 - en ny post, `mail` med bilagor och `meddelande` utan.
 
 En ny post får avsändarens adress i `sender_address`, mejlets text i `message` (en HTML-text
@@ -1737,6 +1738,16 @@ per mejl. En bild vars kortaste sida är under 200 bildpunkter (en logotyp i sig
 spårningspixel) är inget dokument. Övriga bilagor sparas inte, men deras namn står i händelsen `inkommen`. Ett foto som
 skickats inbäddat i texten räknas som en bilaga. Genbanksansvarig och hjälpare i postens
 genbank får notisen `ny_post`, alla i kön när genbanken är okänd.
+
+Ett tillägg känns igen på det första mejlets Message-ID (#578): det mejl som tillägget svarar på
+(In-Reply-To) räknas först, sedan References med det närmaste först. Ett svar på någon annans svar
+i tråden gäller alltså den andras post. Ett svar på avsändarens eget svar på vårt mejl hittar posten
+genom vårt mejl längre upp i References, och läggs på den som ett svar på vårt mejl. En ny
+post sparar sitt mejls Message-ID som en sha256-hash i `message_id_hash`; poster från före #578 har
+ingen. Tillägget läggs på posten som `svar` med `uploader`, som ett svar på vårt mejl till
+avsändaren, bara när det kommer från samma adress som det första mejlet, Gmail har godkänt
+avsändarens domän för båda mejlen och posten är öppen. Avsändaren skriver Message-ID själv, så
+har flera poster samma hash gäller avsändarens egen öppna post först.
 
 Ett mejl som ser ut som ett svar men inte får läggas på posten (avsändaren är inte godkänd, är
 någon annan, eller posten är stängd) blir en ny post med `maybe_item` i händelsen `inkommen`.
@@ -1805,7 +1816,8 @@ markerades ofullständig, och `svar` är uppladdarens svar.
   från "Svara avsändaren", mejlet om ofullständig post eller påminnelsen. Svaret sparas då som
   uppladdarens (`sender_user`), också när en medlem har samma adress, så att den medlemmens radering
   inte tar det. Också en länks medlem och en mejlad posts avsändare får `uploader` när de svarar på vårt
-  mejl till dem från den adressen (#463). Bara ett sådant svars dokument räknas som avsändarens i
+  mejl till dem från den adressen (#463), och en mejlad posts avsändare när hen svarar på sitt eget mejl
+  (#578, se [Mejlade poster](#mejlade-poster)). Bara ett sådant svars dokument räknas som avsändarens i
   `dismissed`, `individuals` och mejlet `inlasning.klar`; ett gallrat svar har ingen märkning och räknas
   inte.
 - Andra svar visas inte. Det gäller svar som bara hittades på "(ärende N)", svar från en annan adress
@@ -2159,8 +2171,8 @@ täckt.
 Det personen själv har skickat in raderas också: poster där personen är den matchade avsändaren av ett
 mejl eller den som skickade (`member`, också foton och köpanmälningar som skickats genom
 årsrapporten) och poster som personens konto har laddat upp. En sådan post som inte har lagt något på
-en kanin raderas med sina filer. En post som har det står kvar utan original, text och
-`sender_address`, och mejl till avsändaren som ännu inte har gått stoppas (`cancelled`), och mejlkön
+en kanin raderas med sina filer. En post som har det står kvar utan original, text,
+`sender_address` och `message_id_hash`, och mejl till avsändaren som ännu inte har gått stoppas (`cancelled`), och mejlkön
 glömmer adressen. På andras ärenden rensas fritexten i de svar som vid inläsningen kopplades till
 personen eller personens konto. Ämne, svarstext, avvisade filnamn och bilageskäl tas bort tillsammans
 med avsändarkopplingen. Händelsens tid och dokumentreferenser finns kvar.

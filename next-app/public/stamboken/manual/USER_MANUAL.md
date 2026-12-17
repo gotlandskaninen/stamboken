@@ -815,7 +815,8 @@ den?". Klicka **Ta om** för att ta ett nytt foto, eller **Skicka ändå** om bi
 då skickas bilderna igen och sparas. Tappar telefonen nätet mitt i står "Uppladdningen
 avbröts. Försök igen." och de valda bilderna ligger kvar. Direkt efteråt får du ett mejl med
 ärendenumret i ämnet (om du inte har stängt av mejl). Svarar du på det mejlet från din
-egen adress kommer svaret till ärendet. Du kan också lägga till en kommentar under
+egen adress kommer svaret till ärendet. Vill du skicka fler bilder till ett ärende du har
+mejlat in, svara på ditt eget mejl. Du kan också lägga till en kommentar under
 [**Mina inskick**](https://gotlandskaninen.se/stamboken/inskick) (se nedan). Inskicket hittar du där.
 Är det klart får du en notis och, om du inte har stängt av det, ett mejl.
 
