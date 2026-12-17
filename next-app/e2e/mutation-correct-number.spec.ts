@@ -2,10 +2,10 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { answerFirstLitter } from "../e2e-shared/firstLitter";
 
 // #484: the genebank manager moves a registered rabbit to a free place in its litter and back, and to the right
-// litter and back. The owner registers the rabbits; these pairs and the last days of 2025 are used by no other
-// mutation file, so each litter takes its year's next number and the spec can run again on the same database.
-// G1274's 2022 is out of birth order in the seed, and the correction creates no litter in a year out of order
-// (#484 §4 punkt 5).
+// litter and back. The owner adds every litter and registers the rabbits; these pairs are used by no other mutation
+// file, and the spec can run again on the same database. Other specs add G1274 litters on any day of 2025
+// (mutation-litter-registration), so the year may be out of birth order; the correction creates no litter in such a
+// year (#484 §4 punkt 5), so it is only asked to find litters that exist.
 test.use({ storageState: "e2e/.auth/gk-manager.json" });
 
 const breeding = "/stamboken/min-besattning?tab=breeding";
@@ -25,24 +25,18 @@ const PLACE_LITTER: Litter = {
   birthDate: "2025-12-20",
 };
 // Fel kull: the rabbit is registered in this litter, and moved to the one of the same father and date by
-// Visby Test-07 (created by the correction on the first run), then back. After PLACE_LITTER, the year's last litter.
+// Visby Test-07, then back
 const WRONG_LITTER: Litter = {
   mother: ["Visby Test-11", "G1274-2060"],
   father: ["Visby Test-06", "G1274-2055"],
   birthDate: "2025-12-28",
 };
 const RIGHT_MOTHER: Parent = ["Visby Test-07", "G1274-2156"];
+const RIGHT_LITTER: Litter = { ...WRONG_LITTER, mother: RIGHT_MOTHER };
 
-/** The owner's registered rabbit in `litter`: the litter and one registration on the first run only. */
-async function registeredRabbit(
-  browser: Browser,
-  litter: Litter,
-): Promise<string> {
+/** The owner's litter card for `litter`, added with 4 born and 4 at 6 weeks on the first run only. */
+async function addedLitter(page: Page, litter: Litter) {
   const { birthDate } = litter;
-  const context = await browser.newContext({
-    storageState: "e2e/.auth/gk-owner.json",
-  });
-  const page = await context.newPage();
   await page.goto(breeding, { waitUntil: "domcontentloaded" });
   const card = page
     .getByTestId("breeding-card")
@@ -70,6 +64,21 @@ async function registeredRabbit(
     await save.click();
     await expect(page.getByText("Kull registrerad!")).toBeVisible();
   }
+  return card;
+}
+
+/** The owner's registered rabbit in `litter`, and the litters in `also`: added and registered on the first run only. */
+async function registeredRabbit(
+  browser: Browser,
+  litter: Litter,
+  also: Litter[] = [],
+): Promise<string> {
+  const context = await browser.newContext({
+    storageState: "e2e/.auth/gk-owner.json",
+  });
+  const page = await context.newPage();
+  for (const other of also) await addedLitter(page, other);
+  const card = await addedLitter(page, litter);
   await card.getByRole("button", { name: "Detaljer" }).click();
   const rows = card.getByTestId("kit-row");
   const number = /^G1274-\d+$/;
@@ -150,7 +159,8 @@ for (const width of [375, 1280]) {
 
 /**
  * Kaninen ligger i fel kull: names `mother` as the litter's, finds the litter (or creates it, asking for the count
- * born), takes the place `tile` or the one suggested, saves with a reason and returns the new number.
+ * born), takes the place `tile` or the one suggested, saves with a reason and returns the new number. The spec's
+ * litters exist, so a created one is only a fallback.
  */
 async function moveToLitter(
   page: Page,
@@ -201,12 +211,15 @@ for (const width of [375, 1280]) {
     page,
   }) => {
     test.setTimeout(180000);
-    const original = await registeredRabbit(browser, WRONG_LITTER);
+    const original = await registeredRabbit(browser, WRONG_LITTER, [
+      RIGHT_LITTER,
+    ]);
     await page.setViewportSize({ width, height: 812 });
     await page.goto(`/stamboken/individ/${original}`, {
       waitUntil: "domcontentloaded",
     });
 
+    // the litter's first open row in the kullista: the row the rabbit leaves stays open with its number (#556)
     const moved = await moveToLitter(page, RIGHT_MOTHER);
     expect(moved).not.toBe(original);
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -215,10 +228,8 @@ for (const width of [375, 1280]) {
     ).toBeVisible();
     await expect(page.getByText(RIGHT_MOTHER[1]).first()).toBeVisible();
 
-    // Back to the litter it came from: its place there is offered as the rabbit's former number
-    expect(
-      await moveToLitter(page, WRONG_LITTER.mother, /kaninens förra nummer/),
-    ).toBe(original);
+    // Back to the litter it came from: the open row it left, with its number, is the one suggested
+    expect(await moveToLitter(page, WRONG_LITTER.mother)).toBe(original);
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(
       page.getByRole("heading", { level: 1, name: original, exact: true }),
