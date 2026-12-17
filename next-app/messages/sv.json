@@ -527,7 +527,20 @@
       "issued": "Utfärdat {{date}}",
       "correct": "Rätta intyget",
       "corrected": "Intyget är rättat.",
-      "correctNote": "Rätta intyget när uppfödaren inte kan eller får göra det. Uppfödaren står kvar som intygare, och det nya intyget får raden Rättat av med ditt namn."
+      "correctNote": "Ett nytt intyg utfärdas med uppgifterna som de är nu. Uppfödaren står kvar som intygare, och intyget får raden Rättat av med ditt namn. Du kan ångra rättelsen efteråt.",
+      "changed": "Registret har ändrats sedan intyget utfärdades.",
+      "changesHeading": "Det här ändras på intyget",
+      "notPrinted": "(saknas)",
+      "becomes": "blir",
+      "saveCorrection": "Spara rättat intyg",
+      "saving": "Sparar…",
+      "cannotCompare": "Intyget kan inte jämföras med registret och kan därför inte rättas här. Kontakta administratören.",
+      "correctionOpen": "Intyget är rättat. Blev rättelsen fel kan du ångra den.",
+      "undoCorrection": "Ångra rättelsen",
+      "undoNote": "Det tidigare intyget blir gällande igen, och raden Rättat av försvinner.",
+      "reason": "Anledning",
+      "reasonHelp": "Krävs när någon annan rättade intyget eller när det har gått mer än 7 dagar.",
+      "undone": "Rättelsen är ångrad."
     },
     "sexRequest": {
       "asks": "{{sender}} ber att få ändra kön från {{before}} till {{after}} (ärende {{item}}, {{date}}).",

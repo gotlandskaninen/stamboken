@@ -85,3 +85,47 @@
 .problem p {
   margin: 0;
 }
+
+/* Confirming a correction or its undo (#593): what changes, then the buttons. */
+.confirm {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  width: 100%;
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--sb-fs-sm);
+  font-weight: 600;
+}
+
+.changes {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--sb-fs-sm);
+  line-height: 1.45;
+  overflow-wrap: anywhere; /* a long note wraps inside 375 px */
+}
+
+.label {
+  color: var(--sb-ink-2);
+}
+
+.label::after {
+  content: ":";
+}
+
+.from {
+  text-decoration: line-through;
+  color: var(--sb-ink-2);
+}
+
+.reason {
+  width: 100%;
+  max-width: 40ch;
+  min-height: 64px;
+}

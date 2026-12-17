@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { fetchApi, ApiError } from "@/lib/api";
 import type { Mode } from "@/lib/mode";
+import type { CertificateChange } from "@/redux/api/apiSlice";
 import type { GenebankHerd } from "@/utils/saleRules";
 
 interface Individual {
@@ -267,14 +268,18 @@ export async function updateCertificate(
   );
 }
 
-/** The genebank manager or admin corrects the digital certificate; the breeder stays the attester (#375). */
+/**
+ * The genebank manager or admin corrects the digital certificate; the breeder stays the attester (#375). `changes`
+ * are the differences the page showed her: the server signs only those (#593).
+ */
 export async function correctCertificate(
   number: string,
   token: string, // the certificate the page showed: a renumber or a second click replaces nothing
+  changes: CertificateChange[],
   expectedMode: Mode,
 ): Promise<ActionResult> {
   const url = `/v2/certificates/correct/${encodeURIComponent(number)}`;
-  const body = { verification_token: token };
+  const body = { verification_token: token, changes };
   const result = await sexAction(number, "", body, "correctCertificate", {
     url,
     expectedMode,
@@ -283,6 +288,21 @@ export async function correctCertificate(
   // A timed-out correction may still finish: show the page as it is now, as issueCertificate does.
   if (!result.success) revalidatePath(`/stamboken/individ/${number}`);
   return result;
+}
+
+/** Undo the correction that made the certificate the page shows (#593): the one it replaced is current again. */
+export async function undoCertificateCorrection(
+  number: string,
+  token: string,
+  reason: string | null, // needed unless it is her own correction within 7 days
+  expectedMode: Mode,
+): Promise<ActionResult> {
+  const url = `/v2/certificates/correct/${encodeURIComponent(number)}/undo`;
+  const body = { verification_token: token, ...(reason ? { reason } : {}) };
+  return sexAction(number, "", body, "undoCertificateCorrection", {
+    url,
+    expectedMode,
+  });
 }
 
 /** The breeder issues the first digital certificate of a registered rabbit (#391). */
