@@ -801,6 +801,20 @@ class TestAssignPaperCertificate(IndividualTest):
         self._run(self._name(self.manager), AssignPaperCertificate("P1"))
         self.assertEqual(self._certs(), ("P1", None))
 
+    def test_a_date_is_no_certificate_number(self):
+        """#607: a new number shaped as a date is refused on every path; one stored and a blank are left alone."""
+        for value in ("2025-03-08", " 2025-13-40 ", "20250308", 20250308):
+            with self.subTest(value=value):
+                refusal = self._refusal(self.manager, AssignPaperCertificate(value), ind=self.individuals[0])
+                self.assertEqual(refusal.envelope, error("Ser inte ut som ett intygsnummer."))
+                self.assertEqual(self._certs(self.individuals[0]), ("12", None))
+        self._run(self.manager, AssignPaperCertificate("20251340"), ind=self.individuals[0])  # 8 digits, no date
+        self.assertEqual(self._certs(self.individuals[0]), ("20251340", None))
+        db.Individual.update(certificate="2025-03-08").where(db.Individual.id == self.individuals[0].id).execute()
+        self._run(self.manager, AssignPaperCertificate("2025-03-08"), ind=self.individuals[0])  # stored: no change
+        self._run(self.manager, AssignPaperCertificate(""), ind=self.individuals[0])  # clears it
+        self.assertEqual(self._certs(self.individuals[0]), (None, None))
+
     def test_duplicate_certificate(self):
         refusal = self._refusal(self.owner, AssignPaperCertificate("13"))
         self.assertEqual(refusal.envelope, error("Individual certificate already exists"))
@@ -1366,6 +1380,14 @@ class TestLegacyAdapter(IndividualTest, FlaskTest):
         response = self._client(self.owner).patch("/api/individual", json=self._body(notes="ny", rex=False))
         self.assertEqual((response.status_code, response.get_json()["status"]), (200, "success"))
         self.assertEqual((self._stored().notes, self._stored().rex), ("ny", True))
+
+    def test_the_old_app_is_told_a_date_is_no_certificate_number_in_its_own_form(self):
+        """#607, ADR-0006: 200 with the old envelope; the old app shows its message after "Något gick fel"."""
+        ind = self.individuals[0]
+        response = self._client(self.manager).patch("/api/individual", json=self._body(ind, certificate="2025-03-08"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), error("Ser inte ut som ett intygsnummer."))
+        self.assertEqual(self._certs(ind), ("12", None))
 
     def test_numeric_certificate_echo_is_a_collision(self):
         """IR-49: 12 for the stored "12" is no AssignPaperCertificate, but LegacyFormChecks compares it raw."""

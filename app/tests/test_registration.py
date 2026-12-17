@@ -313,6 +313,14 @@ class TestChecks(RegistrationTest):
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertEqual(response.get_json()["individual"]["certificate"], "SPC-1")
 
+    def test_a_date_is_no_paper_certificate_number(self):
+        litter = self._litter()
+        self._login()
+        data = self._refused(
+            self._body(litter, paper_certificate="2025-03-08"), 400, "Bad Request", "paper_certificate"
+        )
+        self.assertEqual(data["detail"], "Ser inte ut som ett intygsnummer.")
+
     def test_alive_at_six_weeks_cannot_exceed_the_born(self):
         litter = self._litter(litter_size=3, litter_size6w=4)  # stored: four alive of three born
         self._login()

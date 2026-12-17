@@ -27,12 +27,14 @@ from utils.database import (
 from utils.genebank_rule import genebank_refusal
 from utils.herd_tracking import SOLD_BEFORE_CERTIFICATE, sold_before_certificate
 from utils.individual_commands import (
+    NOT_A_CERTIFICATE,
     IndividualRefused,
     confirm_pending_litter_size,
     estimated_mating,
     kits_alive_at_6_weeks,
     litter_birth_herd,
     lock_mother_litters,
+    looks_like_date,
     mating_elsewhere,
     mating_unchanged,
     mother_outside_herd_at_birth,
@@ -922,6 +924,8 @@ def register_rabbit(
                 400, "Bad Request", "Intygsnumret måste vara text på högst 20 tecken.", field="paper_certificate"
             )
         paper_certificate = paper_certificate.strip() if paper_certificate is not None else None
+        if looks_like_date(paper_certificate):  # #607
+            raise RosterActionError(400, "Bad Request", NOT_A_CERTIFICATE, field="paper_certificate")
     else:
         paper_certificate = None
     certificate_choice_problem(certificate_type, paper_certificate, paper_number, resolution)
