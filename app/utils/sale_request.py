@@ -876,7 +876,8 @@ def _settle_locked(request, user):
 
 def _moved_on(request):
     """The rabbit no longer stands with the seller: sold the ordinary way, to the buyer or to another herd."""
-    return Individual.get_by_id(request.individual_id).current_herd.id != request.from_herd_id
+    holder = Individual.get_by_id(request.individual_id).current_herd
+    return holder is not None and holder.id != request.from_herd_id
 
 
 def _sold_to_buyer(request):

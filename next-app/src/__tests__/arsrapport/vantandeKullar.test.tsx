@@ -13,9 +13,25 @@ import {
   ReportForm,
   forgetTabWrites,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm";
-import type { PendingLitter } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
-import { submittedReport, view, waiting } from "./fixtures";
+import {
+  emptyState,
+  toDraft,
+  type PendingLitter,
+} from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
+import { rabbit, submittedReport, view, waiting } from "./fixtures";
+import { uploadPhoto } from "@/app/(app)/stamboken/(dashboard)/arsrapport/rabbitActions";
 import "@/i18n";
+
+vi.mock(
+  "@/app/(app)/stamboken/(dashboard)/arsrapport/rabbitActions",
+  async (original) => ({
+    ...(await original<object>()),
+    uploadPhoto: vi.fn(),
+  }),
+);
+vi.mock("@/app/(app)/stamboken/(dashboard)/inskick/ny/prepare", () => ({
+  prepare: async (file: File) => file,
+}));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/redux/api/apiSlice", () => ({
@@ -427,4 +443,101 @@ it("drops a vanished waiting answer from the next autosave and submission", asyn
   const submission = api.submitReport.mock.calls[0][2];
   expect(submission.vantande ?? {}).toEqual({});
   expect(submission.rabbits).toEqual({});
+});
+
+it("sends a kit certificate under its litter with the member's answer", async () => {
+  const submitted = { number: "G9001-2611", answer: "sald" as const };
+  const sendKit = vi.fn(() =>
+    ok({ id: 8, vantande_kullar: [{ ...rows[0], ungar: [submitted] }] }),
+  );
+  vi.mocked(uploadPhoto).mockResolvedValue({
+    ok: true,
+    data: { item_id: 17, document_id: 23 },
+  });
+  URL.createObjectURL = vi.fn(() => "blob:kit");
+  URL.revokeObjectURL = vi.fn();
+  render(
+    <ReportForm
+      env="demo"
+      view={view({ vantande_kullar: [rows[0]] })}
+      actions={{ ...actions, sendKit }}
+    />,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: /^Lämna en unges intyg, kullen född/ }),
+  );
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Lämna en unges intyg" }),
+  );
+  const number = dialog.getByLabelText("Ungens nummer") as HTMLInputElement;
+  expect(number.value).toBe("G9001-");
+  fireEvent.change(number, { target: { value: submitted.number } });
+  expect(
+    dialog.getByRole("group", { name: "Den 31 december 2026" }),
+  ).toBeTruthy();
+  fireEvent.click(dialog.getByRole("radio", { name: "Finns kvar" }));
+  fireEvent.change(dialog.getByLabelText(/Vikt/), { target: { value: "2,8" } });
+  expect(dialog.queryByLabelText(/Köparens besättning/)).toBeNull();
+  expect(dialog.queryByLabelText("Såld den (frivilligt)")).toBeNull();
+  fireEvent.click(dialog.getByRole("radio", { name: "Såld" }));
+  fireEvent.change(dialog.getByLabelText("Såld den (frivilligt)"), {
+    target: { value: "2026-10-12" },
+  });
+  fireEvent.change(dialog.getByLabelText(/Köparens besättning/), {
+    target: { value: "G9002" },
+  });
+  expect(dialog.queryByLabelText(/Vikt/)).toBeNull(); // only a kept kit's weight is asked for
+  const send = dialog.getByRole("button", {
+    name: "Skicka intyget",
+  }) as HTMLButtonElement;
+  expect(send.disabled).toBe(true);
+  fireEvent.change(dialog.getByLabelText(/Välj foto Foto av intyget/), {
+    target: { files: [new File(["kit"], "intyg.jpg", { type: "image/jpeg" })] },
+  });
+  await dialog.findByText("Fotot är uppladdat.");
+  expect(uploadPhoto).toHaveBeenCalledWith(
+    "G9001",
+    2026,
+    expect.any(FormData),
+    "demo",
+    "inskick",
+  );
+  fireEvent.click(send);
+  await screen.findByText("G9001-2611 · intyg inskickat · såld");
+  expect(sendKit).toHaveBeenCalledWith(
+    "G9001",
+    2026,
+    1,
+    {
+      ...submitted,
+      document_id: 23,
+      weight: null,
+      buyer_herd: "G9002",
+      sold_on: "2026-10-12",
+    },
+    "demo",
+  );
+});
+
+it("prefills a registered kit even when the draft has answers for other waiting rabbits", () => {
+  render(
+    <ReportForm
+      env="demo"
+      actions={actions}
+      view={view({
+        rabbits: [rabbit(4, { svar: { val: "kvar", vikt: 2.8 } })],
+        draft: {
+          data: { ...toDraft(emptyState()), vantande: { 3: { val: "kvar" } } },
+          own: true,
+          updated_at: "2027-01-03T13:32:00Z",
+          submission_key: null,
+        },
+      })}
+    />,
+  );
+  expect(
+    (screen.getByRole("radio", { name: "Finns kvar" }) as HTMLInputElement)
+      .checked,
+  ).toBe(true);
+  expect((screen.getByLabelText("Vikt") as HTMLInputElement).value).toBe("2,8");
 });

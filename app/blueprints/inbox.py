@@ -443,7 +443,7 @@ def queue():
     if scope not in ("mina", "alla"):
         return problem(400, "Bad Request", "scope är mina eller alla.")
     # a report photo held (inbox.PURPOSE) is no work until it is sent, a notice's, or a rabbit's (bind_report_photo)
-    query = InboxItem.select().where(inbox.not_held())
+    query = InboxItem.select().where(inbox.not_held(), InboxItem.state != inbox.WAITING_FOR_LITTER)
     if scope == "mina":  # a narrower view only: anyone in the queue may still open any item
         query = query.where(InboxItem.genebank.in_(mine) | InboxItem.genebank.is_null(True))
     open_item = InboxItem.state.in_(inbox.OPEN_STATES)
@@ -1002,17 +1002,19 @@ def _as_on_paper(body, individual):
         raise inbox.InboxError(400, f"Kullen har {litter.litter_size6w} levande efter 6 veckor i Stamboken.")
 
 
-def _register_new(body, user, grant):
+def _register_new(body, user, grant, item):
     """A new rabbit from the certificate, as POST /v2/individual registers it, with a paper certificate."""
     if missing := _missing_from_paper(body):
         raise inbox.InboxError(400, missing)
     form = {key: body[key] for key in REGISTRATION_FIELDS if key in body}
     form["certificate_type"] = "paper"
     try:
+        inbox.check_kit_litter(item, form)
         registered = register_rabbit(
             current_user,
             lambda herd: may_register(current_user, herd) or grant.allows(user, herd),
             source={"kind": "inkorg", "item": grant.item_id},
+            grant=grant,
             **registration_args(form),
         )
     except RosterActionError as exc:
@@ -1146,7 +1148,7 @@ def _save(item_id, document_id, body, user):
     refusal (_Refused, InboxError).
     """
     action = body.get("action")
-    item = inbox.lock_item(item_id)
+    item = inbox.lock_kit_for_registration(item_id) if action == "ny_kanin" else inbox.lock_item(item_id)
     document = inbox.document_of(item, document_id)
     inbox.require_saving(item, document, user)
     if document.doc_type != "intyg" or document.individual_id is not None:
@@ -1155,7 +1157,7 @@ def _save(item_id, document_id, body, user):
     _require_paper(document, body, user)
     if action == "ny_kanin":
         inbox.require_same_rabbit(document)  # a rabbit sold through the document is not a new one
-        result = _register_new(body, user, grant)
+        result = _register_new(body, user, grant, item)
     elif action == "pappersintyg":
         result = _assign_certificate(body, user, grant, document)
     else:

@@ -20,6 +20,7 @@ from typing import ClassVar, Protocol
 from peewee import DateField, fn
 
 from utils import number_assets
+from utils.buyer_mail import sv_date
 from utils.certificate_lifecycle import CertState, Event, check
 from utils.database import DB_PROXY as DATABASE
 from utils.database import (
@@ -315,6 +316,7 @@ def execute(
     grant: Grant | None = None,
     lock_also: tuple[int, ...] = (),
     herd_years: tuple = (),
+    litter_birth_date: date | None = None,
 ) -> Individual:
     """
     Run the commands `translate` builds from the locked row; raises their refusals unmapped. See Grant.
@@ -325,6 +327,9 @@ def execute(
         if not lock_individual_for_edit(individual_id, target_breeding, with_parents, lock_also, herd_years):
             raise IndividualRefused("Individual not found")  # an unknown id: a 404 to the caller, not a 500
         individual = Individual.get_by_id(individual_id)
+        # RegisterLitter needs a known holder before the grant or the policy can read the mother's herd.
+        if litter_birth_date is not None and litter_birth_herd(individual, litter_birth_date) is None:
+            raise IndividualRefused(unknown_birth_herd(litter_birth_date))
         target = canonical_breeding_id(target_breeding)
         granted = grant.roles(user, individual) if grant is not None else frozenset()
         ctx = WriteContext(
@@ -1218,6 +1223,8 @@ def estimated_mating(mother, birth_date):
     mother's latest litter born in between, since a doe can be mated the day she kindles.
     """
     estimate = birth_date - timedelta(days=GESTATION_DAYS)
+    if mother is None:
+        return estimate
     kindled = (
         Breeding.select(fn.MAX(Breeding.birth_date))
         .where((Breeding.mother == mother) & Breeding.birth_date.between(estimate, birth_date - timedelta(days=1)))
@@ -1255,15 +1262,14 @@ def _open_matings(mother, father, birth_date):
 
 def mating_elsewhere(herd, mother, father, birth_date):
     """
-    The refusal text when the litter's mating is open in another herd than `herd`, where the doe stood when she was
-    mated (sold pregnant): it does not follow her yet (#352), so a second litter would overlap it. None otherwise.
+    The refusal text when a new litter would overlap an open mating in another herd. Register its birth instead.
     """
     other = _open_matings(mother, father, birth_date).where(Breeding.breeding_herd_id != herd).first()
     if other is None:
         return None
     return (
-        f"Parningen {other.breed_date} är registrerad i besättning {other.breeding_herd_id.herd}, där honan stod "
-        "då, och följer inte med henne än. Kontakta genbanksansvarig."
+        f"Parningen {other.breed_date} är registrerad i besättning {other.breeding_herd_id.herd}. "
+        "Använd Registrera födsel på parningen."
     )
 
 
@@ -1300,9 +1306,31 @@ def _authorize_litter(command, ctx, herd, year):
         raise command.denied()
 
 
-def litter_mother_in_herd(mother, herd, birth_date):
+MOTHER_OUTSIDE_HERD_AT_BIRTH = (
+    "Modern stod inte i {herd} på födelsedagen {date}. Registrera först köpet av modern, med rätt datum."
+)
+
+
+def mother_outside_herd_at_birth(herd_code, birth_date):
+    return MOTHER_OUTSIDE_HERD_AT_BIRTH.format(herd=herd_code, date=sv_date(birth_date))
+
+
+def litter_birth_herd(mother, birth_date):
+    if mother is None:
+        return None
     holder = current_holder_row(mother.id, as_of=birth_date)
-    return (holder.herd_id if holder and holder.herd_id else mother.origin_herd_id) == herd.id
+    return holder.herd if holder is not None else mother.origin_herd
+
+
+def unknown_birth_herd(birth_date):
+    return f"Stamboken vet inte var modern stod på födelsedagen {sv_date(birth_date)}. Kontakta genbanksansvarig."
+
+
+def litter_mother_in_herd(mother, herd, birth_date):
+    held = litter_birth_herd(mother, birth_date)
+    if held is None:
+        raise IndividualRefused(unknown_birth_herd(birth_date))
+    return held == herd
 
 
 def litter_father(herd, father_id):
@@ -1331,7 +1359,7 @@ def check_litter_breeding_dates(mother, father, birth_date, litter_size, mating,
     from utils import data_access  # pylint: disable=import-outside-toplevel,cyclic-import
 
     errors, _warnings = data_access.validate_breeding_dates(
-        breed_date=mating.breed_date if mating else estimated_mating(mother.id, birth_date),
+        breed_date=mating.breed_date if mating else estimated_mating(mother.id if mother else None, birth_date),
         birth_date=birth_date,
         mother=mother,
         father=father,
@@ -1381,7 +1409,7 @@ class RegisterLitter(PolicyCommand):
     def check_parents(self, ctx):
         herd = self._herd()
         if not litter_mother_in_herd(ctx.stored, herd, self.birth_date):
-            raise MotherOutsideHerdAtBirth("Modern fanns inte i besättningen vid födelsedatumet.")
+            raise MotherOutsideHerdAtBirth(mother_outside_herd_at_birth(herd.herd, self.birth_date))
         litter_father(herd, self.father_id)
         if text := genebank_refusal(herd, ctx.individual):
             raise IndividualRefused(envelope=genebank_mixed(text))
@@ -1565,7 +1593,15 @@ def register_litter(user, mother_id, father_id, birth_date, litter_size, litter_
         mating = open_mating(litter_herd, mother_id, father_id, birth_date) if litter_herd is not None else None
         mating_id = mating.id if mating is not None else None
         command = RegisterLitter(father_id, birth_date, litter_size, litter_size6w, herd, year, mating_id)
-        execute(user, mother_id, lambda ctx: [command], grant=grant, lock_also=(father_id,), target_breeding=mating_id)
+        execute(
+            user,
+            mother_id,
+            lambda ctx: [command],
+            grant=grant,
+            lock_also=(father_id,),
+            target_breeding=mating_id,
+            litter_birth_date=birth_date,
+        )
         return Breeding.get(
             Breeding.mother == mother_id, Breeding.father == father_id, Breeding.birth_date == birth_date
         )
@@ -1581,6 +1617,22 @@ def confirm_litter_size(
     command = ConfirmLitterSize(litter.id, litter_size6w, year, litter_size, herd, only_if_missing)
     execute(user, litter.mother_id, lambda ctx: [command], target_breeding=litter.id, grant=grant)
     return Breeding.get_by_id(litter.id)
+
+
+def confirm_pending_litter_size(user, pending, litter, grant, *, litter_size6w=None):
+    if litter_size6w is None:
+        litter_size6w = pending.litter_size6w
+    if litter_size6w is not None and (litter.litter_size6w is None or litter.litter_size6w_preliminary):
+        confirm_litter_size(
+            user,
+            litter.id,
+            litter_size6w,
+            year=pending.birth_date.year,
+            grant=grant,
+            herd=pending.herd.herd,
+            litter_size=pending.litter_size if litter.litter_size is None else None,
+            only_if_missing=True,
+        )
 
 
 UNDO_WINDOW = timedelta(days=7)  # as undoing a sale or an attestation in herd-tracking

@@ -1,0 +1,174 @@
+"use client";
+
+import { useState } from "react";
+import {
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+} from "@mui/material";
+import type { ActionResult } from "../inkorg/actions";
+import {
+  INDIVIDUAL_NUMBER_PATTERN,
+  type KitCertificate,
+  type PendingLitter,
+} from "./lib";
+import { PhotoField, type Photo, type Upload } from "./PurchaseDialog";
+import { reportError } from "./reportError";
+import styles from "./arsrapport.module.css";
+
+const WIDE = { width: "100%", boxSizing: "border-box" } as const;
+
+export function KitDialog({
+  herd,
+  year,
+  upload,
+  send,
+  onSent,
+  onClose,
+}: {
+  herd: string;
+  year: number;
+  upload: Upload;
+  send: (
+    body: KitCertificate,
+  ) => Promise<ActionResult<{ vantande_kullar: PendingLitter[] }>>;
+  onSent: (list: PendingLitter[]) => void;
+  onClose: () => void;
+}) {
+  const [number, setNumber] = useState(herd + "-");
+  const [photo, setPhoto] = useState<Photo>({ status: "tom" });
+  const [answer, setAnswer] = useState<KitCertificate["answer"]>();
+  const [weight, setWeight] = useState("");
+  const [buyer, setBuyer] = useState("");
+  const [soldOn, setSoldOn] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<React.ReactNode>(null);
+  const valid =
+    INDIVIDUAL_NUMBER_PATTERN.test(number.trim()) &&
+    answer &&
+    photo.document_id;
+
+  async function submit() {
+    if (!valid || !answer || !photo.document_id || sending) return;
+    setSending(true);
+    setError(null);
+    const result = await send({
+      number: number.trim(),
+      document_id: photo.document_id,
+      answer,
+      weight: answer === "kvar" ? weight.trim() || null : null,
+      buyer_herd: answer === "sald" ? buyer.trim() || null : null,
+      ...(answer === "sald" && soldOn ? { sold_on: soldOn } : {}),
+    });
+    setSending(false);
+    if (result.ok) onSent(result.data.vantande_kullar);
+    else setError(reportError("Intyget", "skickas", result.problem));
+  }
+
+  return (
+    <Dialog
+      open
+      fullWidth
+      maxWidth="xs"
+      onClose={sending ? undefined : onClose}
+      aria-labelledby="kit-title"
+    >
+      <DialogTitle id="kit-title">Lämna en unges intyg</DialogTitle>
+      <DialogContent className={styles.detail}>
+        <label className={styles.label}>
+          Ungens nummer
+          <input
+            className={styles.field}
+            style={WIDE}
+            value={number}
+            onChange={(e) => setNumber(e.target.value)}
+            required
+          />
+        </label>
+        <PhotoField
+          label="Foto av intyget"
+          purpose="inskick"
+          upload={upload}
+          disabled={sending}
+          photo={photo}
+          onChange={setPhoto}
+        />
+        <fieldset className={styles.choiceSet}>
+          <legend>Den 31 december {year}</legend>
+          <div className={styles.choices}>
+            {(["kvar", "sald"] as const).map((val) => (
+              <label key={val} className={styles.choice}>
+                <input
+                  type="radio"
+                  name="kit-answer"
+                  checked={answer === val}
+                  onChange={() => setAnswer(val)}
+                />
+                <span>{val === "kvar" ? "Finns kvar" : "Såld"}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {answer === "kvar" && (
+          <label className={styles.label}>
+            Vikt i kilo (frivilligt)
+            <input
+              className={styles.field}
+              style={WIDE}
+              inputMode="decimal"
+              value={weight}
+              onChange={(e) => setWeight(e.target.value)}
+            />
+          </label>
+        )}
+        {answer === "sald" && (
+          <>
+            <label className={styles.label}>
+              Köparens besättning (frivilligt)
+              <input
+                className={styles.field}
+                style={WIDE}
+                value={buyer}
+                onChange={(e) => setBuyer(e.target.value)}
+              />
+            </label>
+            <label className={styles.label}>
+              Såld den (frivilligt)
+              <input
+                className={styles.field}
+                style={WIDE}
+                type="date"
+                value={soldOn}
+                onChange={(e) => setSoldOn(e.target.value)}
+              />
+            </label>
+          </>
+        )}
+        {error && (
+          <p role="alert" className={styles.errorText}>
+            {error}
+          </p>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary"
+          disabled={sending}
+          onClick={onClose}
+        >
+          Avbryt
+        </button>
+        <button
+          type="button"
+          onClick={submit}
+          className="sb-btn sb-btn-primary"
+          disabled={!valid || sending}
+        >
+          Skicka intyget
+        </button>
+      </DialogActions>
+    </Dialog>
+  );
+}

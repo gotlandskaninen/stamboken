@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
 import herdbook  # noqa: E402
+import utils.buyer_contact as buyer_contact  # noqa: E402
 import utils.cache_invalidation as ci  # noqa: E402
 import utils.database as db  # noqa: E402
 import utils.inbox as inbox  # noqa: E402
@@ -287,6 +288,88 @@ class TestSoldProofs(PurgeTest):
 
 
 class TestDeletedItems(PurgeTest):
+    @mock.patch.object(inbox, "now", return_value=NOW)
+    def test_buyer_retention_keeps_the_pending_litters_original(self, _now):
+        purchase = self.make()
+        db.PendingLitter.create(
+            herd=self.herds[0],
+            round=db.YearlyReportRound.create(report_year=2025, end_date=NOW.date(), created_by=self.admin),
+            mother_item=purchase,
+            father=self.parents[1],
+            birth_date=date(2025, 6, 1),
+            litter_size=3,
+        )
+        buyer = db.BuyerContact.create(
+            name="Test", town="Visby", created_by_user=self.manager, purge_at=NOW - MINUTE, eight_year_rule=False
+        )
+        sale = ht_row(
+            "TRANSFER",
+            individual=self.parents[0],
+            herd=self.herds[1],
+            holder_contact=buyer,
+            herd_tracking_date=date(2021, 5, 1),
+        )
+        document = self.document(purchase)
+        db.InboxDocument.update(herd_tracking_id=sale.id).where(db.InboxDocument.id == document.id).execute()
+        self.assertEqual(buyer_contact.purge_expired(NOW), 1)
+        self.assertEqual(self.document(purchase).original_path, document.original_path)
+        self.assertTrue(self.exists(document.original_path))
+
+    @mock.patch.object(inbox, "now", return_value=NOW)
+    def test_retention_keeps_pending_purchase_and_awake_certificate_with_originals(self, _now):
+        old = NOW - inbox.months(24)
+        purchase = self.make(old, state="skrap", closed_at=old)
+        kit = self.make(old, state="ofullstandig")
+        pending = db.PendingLitter.create(
+            herd=self.herds[0],
+            round=db.YearlyReportRound.create(report_year=2025, end_date=NOW.date(), created_by=self.admin),
+            mother_item=purchase,
+            father=self.parents[1],
+            birth_date=date(2025, 4, 1),
+            litter_size=3,
+        )
+        db.InboxItem.update(ref_data={inbox.WAITING_KIT: {"pending_id": pending.id}}).where(
+            db.InboxItem.id == kit.id
+        ).execute()
+        db.InboxDocument.update(purge_after=old).where(db.InboxDocument.item.in_([purchase.id, kit.id])).execute()
+        for rule in (purge.purge_originals, purge.purge_due, purge.purge_junk, purge.purge_incomplete):
+            rule(NOW)
+            self.assertTrue(db.PendingLitter.get_by_id(pending.id))
+            for item in (purchase, kit):
+                path = self.document(item).original_path
+                self.assertIsNotNone(path, rule.__name__)
+                self.assertTrue(self.exists(path))
+        with db.DB_PROXY.atomic():
+            purge.erase_user_from_inbox(self.owner.id)
+        self.assertFalse(db.PendingLitter.select().exists())
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.id.in_([purchase.id, kit.id])).exists())
+
+    @mock.patch.object(inbox, "now", return_value=NOW)
+    def test_an_abandoned_litters_photos_go_a_year_after_the_round(self, _now):
+        old = NOW - inbox.months(24)
+        purchase = self.make(old, state="skrap", closed_at=old)
+        kit = self.make(old, state=inbox.WAITING_FOR_LITTER)
+        last = (NOW - inbox.months(12)).date()
+        round_ = db.YearlyReportRound.create(report_year=2025, end_date=last, created_by=self.admin)
+        pending = db.PendingLitter.create(
+            herd=self.herds[0],
+            round=round_,
+            mother_item=purchase,
+            father=self.parents[1],
+            birth_date=date(2025, 4, 1),
+            litter_size=3,
+        )
+        db.InboxItem.update(ref_data={inbox.WAITING_KIT: {"pending_id": pending.id}}).where(
+            db.InboxItem.id == kit.id
+        ).execute()
+        purge.purge_originals(NOW)
+        self.assertIsNotNone(self.document(kit).original_path)
+        db.YearlyReportRound.update(end_date=last - timedelta(days=1)).execute()
+        purge.purge_originals(NOW)
+        self.assertIsNone(self.document(kit).original_path)
+        self.assertEqual(purge.purge_junk(NOW), 1)
+        self.assertFalse(db.PendingLitter.select().exists())
+
     def queued_mail(self, item):
         """A mail to the item's sender, sent once, so the queue holds a trace of the address."""
         row_id = mail.enqueue_mail("inlasning.klar", "inbox_sender", item.id, {"item_id": item.id})

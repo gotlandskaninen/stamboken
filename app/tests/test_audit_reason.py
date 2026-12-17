@@ -298,7 +298,7 @@ class TestPurgeAuditReason(DatabaseTest):
 
 @unittest.skipUnless(_USE_POSTGRES, "audit_log rules require PostgreSQL")
 class TestAuditReasonMigration(DatabaseTest):
-    def test_replay_73_to_74_adds_the_column_and_a_trigger_that_fills_it(self):
+    def test_replay_74_to_75_adds_the_column_and_a_trigger_that_fills_it(self):
         self.addCleanup(db.check_migrations)
         self.addCleanup(db._create_audit_table_and_triggers)  # first, should the test stop half-way
         db.DATABASE.execute_sql("ALTER TABLE audit_log DROP COLUMN reason")
@@ -307,7 +307,7 @@ class TestAuditReasonMigration(DatabaseTest):
             "CREATE OR REPLACE FUNCTION audit_trigger_func() RETURNS trigger LANGUAGE plpgsql"
             " AS $$ BEGIN RETURN NULL; END $$"
         )
-        rewind_migrations(74)
+        rewind_migrations(75)
         db.check_migrations()
         self.assertIn("reason", {c.name for c in db.DATABASE.get_columns("audit_log")})
         db.DATABASE.execute_sql("TRUNCATE audit_log RESTART IDENTITY")

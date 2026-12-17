@@ -48,63 +48,76 @@ const FETCH_FAILED = "Det gick inte att nå servern. Försök igen.";
 const WAITING = "Väntar på köpet";
 const MAX_GESTATION_DAYS = 38;
 
-function parentOption(parent: Mother, sex: "female" | "male") {
+function parentOption<T extends Mother>(parent: T, sex: "female" | "male") {
+  const purchase = "item_id" in parent;
+  const waiting = !purchase && parent.vantande;
   return {
-    id: parent.id,
-    aterkop: parent.vantande && parent.aterkop,
+    parent,
+    ...(purchase && { item_id: parent.item_id }),
+    aterkop: waiting && parent.aterkop,
     ...individualItem({
       number: parent.number,
-      name: parent.name,
+      name: parent.name ?? null,
       sex,
-      birth_date: parent.birth_date ?? null,
-      status: parent.vantande ? WAITING : parent.death_date ? "död" : "",
-      herd: parent.vantande ? parent.fran : "",
+      birth_date: purchase ? null : (parent.birth_date ?? null),
+      status: waiting ? WAITING : !purchase && parent.death_date ? "död" : "",
+      herd: waiting ? parent.fran : "",
     }),
   };
+}
+
+function motherLabel(option: PaginatedIndividualItem) {
+  return "item_id" in option
+    ? `${option.number} – intyg inskickat, väntar på genbanksansvarig`
+    : parentLabel(option);
 }
 
 // On a phone the error lands below the fold; stable, so it scrolls only when the error appears
 const intoView = (el: HTMLElement | null) =>
   el?.scrollIntoView?.({ block: "nearest" });
 
-function useParentPicker(
-  list: Mother[] | { error: React.ReactNode } | null,
+// the same parent after the list is read again
+const parentKey = (parent: Mother) =>
+  "item_id" in parent ? `item-${parent.item_id}` : String(parent.id);
+
+function useParentPicker<T extends Mother>(
+  list: T[] | { error: React.ReactNode } | null,
   sex: "female" | "male",
   born: string,
-  initialId?: number,
+  initial?: string,
 ) {
-  const [id, setId] = React.useState(initialId);
+  const [selected, setSelected] = React.useState(initial);
   const options = React.useMemo(() => {
     if (!Array.isArray(list)) return [];
     const earliestDeath =
       Date.parse(born) - (sex === "male" ? MAX_GESTATION_DAYS : 0) * 86_400_000;
-    return list.filter(
-      (p) =>
-        !born || !p.death_date || Date.parse(p.death_date) >= earliestDeath,
-    );
+    return list
+      .filter(
+        (p) =>
+          !born ||
+          !("death_date" in p) ||
+          !p.death_date ||
+          Date.parse(p.death_date) >= earliestDeath,
+      )
+      .map((p) => parentOption(p, sex));
   }, [list, sex, born]);
-  const selected = options.find((p) => p.id === id);
-  const value = React.useMemo(
-    () => (selected ? parentOption(selected, sex) : null),
-    [selected, sex],
-  );
   const search = React.useCallback(
     async (text: string) => {
       const query = text.toLowerCase();
-      return options
-        .filter(
-          (p) =>
-            p.number.toLowerCase().includes(query) ||
-            p.name?.toLowerCase().includes(query),
-        )
-        .map((p) => parentOption(p, sex));
+      return options.filter(
+        (p) =>
+          p.number.toLowerCase().includes(query) ||
+          p.name?.toLowerCase().includes(query),
+      );
     },
-    [options, sex],
+    [options],
   );
   return {
-    value,
-    onChange: (item: PaginatedIndividualItem | null) =>
-      setId(options.find((p) => p.number === item?.number)?.id),
+    value: options.find((p) => parentKey(p.parent) === selected) ?? null,
+    onChange: (item: PaginatedIndividualItem | null) => {
+      const option = options.find((p) => p === item);
+      setSelected(option && parentKey(option.parent));
+    },
     search,
   };
 }
@@ -145,8 +158,8 @@ function useList<T>(
 const toInt = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v) : null);
 
 export interface LitterDraft {
-  motherId?: number;
-  fatherId?: number;
+  motherKey?: string;
+  fatherKey?: string;
   fatherNumber?: string;
   born: string;
   size: string;
@@ -221,6 +234,10 @@ function MissingParentForm({
         <p>
           Saknas föräldern i listan? Lägg först till den i Stamboken: tryck{" "}
           {action(MISSING_RABBIT, onAddMissing)} och skriv numret från intyget.
+        </p>
+        <p>
+          Saknas fadern i listan? Begär köpet om han är köpt, eller lägg in hans
+          intyg med {MISSING_RABBIT} om han inte finns i Stamboken.
         </p>
         <p>
           Går inget av det, skriv till genbanksansvarig här. Rapporten kan
@@ -368,13 +385,13 @@ function Body({
     mothers,
     "female",
     born,
-    draft?.motherId ?? pending?.mother.id,
+    draft?.motherKey ?? (pending && parentKey(pending.mother)),
   );
   const father = useParentPicker(
     fathers,
     "male",
     born,
-    draft?.fatherId ?? pending?.father.id,
+    draft?.fatherKey ?? (pending && parentKey(pending.father)),
   );
   const problem =
     (!mother.value && "Välj modern.") ||
@@ -431,10 +448,13 @@ function Body({
     setBusy("litter");
     let res;
     try {
+      const doe = mother.value!.parent;
       res = await add({
         ...(pending && { pending_id: pending.id }),
-        mother_id: mother.value!.id,
-        father_id: father.value!.id,
+        ...("item_id" in doe
+          ? { mother_item_id: doe.item_id }
+          : { mother_id: doe.id }),
+        father_id: father.value!.parent.id,
         birth_date: born,
         litter_size: total!,
         litter_size6w: born6,
@@ -519,7 +539,10 @@ function Body({
               sex="female"
               minChars={0}
               readOnly={!!pending}
-              formatOptionLabel={parentLabel}
+              optionKey={(p) =>
+                "item_id" in p ? `item-${p.item_id}` : p.number
+              }
+              formatOptionLabel={motherLabel}
               noOptionsText={
                 mothers === null ? "Hämtar honor …" : "Ingen hona matchar"
               }
@@ -599,8 +622,12 @@ function Body({
                       onAddMissing &&
                       (() =>
                         onAddMissing({
-                          motherId: mother.value?.id,
-                          fatherId: father.value?.id,
+                          motherKey: mother.value
+                            ? parentKey(mother.value.parent)
+                            : undefined,
+                          fatherKey: father.value
+                            ? parentKey(father.value.parent)
+                            : undefined,
                           fatherNumber: father.value?.number,
                           born,
                           size,

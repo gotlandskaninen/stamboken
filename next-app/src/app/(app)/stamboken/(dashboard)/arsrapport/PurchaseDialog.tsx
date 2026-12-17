@@ -39,7 +39,7 @@ import { useLeaveWarning } from "./useLeaveWarning";
 import { reportError } from "./reportError";
 import styles from "./arsrapport.module.css";
 
-type Photo = {
+export type Photo = {
   status: "tom" | "skickar" | "klar" | "fel";
   document_id?: number;
   error?: React.ReactNode;
@@ -66,7 +66,7 @@ const CANNOT_ASK = ["dod", "utan_intyg", "foreslagen_annan"];
 export const NOTICE_INSTEAD_TEXT =
   "Skicka en anmälan till genbanksansvarig i stället. Välj säljarens besättning och datum.";
 
-type Upload = (
+export type Upload = (
   data: FormData,
   purpose: "kop" | "inskick",
 ) => Promise<ActionResult<{ item_id: number; document_id: number }>>; // the report's photo upload (4b)
@@ -94,7 +94,7 @@ interface Props {
 }
 
 // One photo through the report's upload, and what it shows.
-function PhotoField({
+export function PhotoField({
   label,
   typeLabel,
   purpose,

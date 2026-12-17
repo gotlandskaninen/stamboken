@@ -34,6 +34,7 @@ interface IndividualAutocompleteProps {
   onChange: (value: PaginatedIndividualItem | null) => void;
   search?: IndividualSearch;
   minChars?: number;
+  optionKey?: (item: PaginatedIndividualItem) => string;
   emphasizedStatus?: string;
   formatOptionLabel?: (item: PaginatedIndividualItem) => string;
   freeSolo?: boolean;
@@ -77,6 +78,7 @@ export function IndividualAutocomplete({
   onChange,
   search,
   minChars = 3,
+  optionKey = (item) => item.number,
   emphasizedStatus,
   formatOptionLabel,
   freeSolo,
@@ -172,7 +174,7 @@ export function IndividualAutocomplete({
       readOnly={readOnly}
       options={options}
       getOptionKey={(option) =>
-        typeof option === "string" ? option : option.number
+        typeof option === "string" ? option : optionKey(option)
       }
       getOptionLabel={getOptionLabel}
       value={value}
@@ -195,7 +197,7 @@ export function IndividualAutocomplete({
       }
       filterOptions={(x) => x} // Server-side filtering, don't filter client-side
       isOptionEqualToValue={(opt, val) =>
-        opt.number === (typeof val === "string" ? val : val.number)
+        optionKey(opt) === (typeof val === "string" ? val : optionKey(val))
       }
       renderOption={(props, option) => {
         const { key, ...rest } = props;
