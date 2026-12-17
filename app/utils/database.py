@@ -6124,14 +6124,19 @@ def _create_buyer_member_guard():
     )
 
 
+def _add_herd_tracking_buyer_member():
+    """herd_tracking.buyer_member_id with its guard and index (migration 78). Idempotent."""
+    DATABASE.execute_sql(
+        'ALTER TABLE "herd_tracking" ADD COLUMN IF NOT EXISTS "buyer_member_id" INTEGER '
+        'REFERENCES "member" ("member_id") ON DELETE SET NULL'
+    )
+    _create_buyer_member_guard()
+
+
 def migrate_77_to_78():
     """herd_tracking.buyer_member_id and inbox_document's second rabbit (#507)."""
     with DATABASE.atomic():
-        DATABASE.execute_sql(
-            'ALTER TABLE "herd_tracking" ADD COLUMN IF NOT EXISTS "buyer_member_id" INTEGER '
-            'REFERENCES "member" ("member_id") ON DELETE SET NULL'
-        )
-        _create_buyer_member_guard()
+        _add_herd_tracking_buyer_member()
         DATABASE.execute_sql(
             'ALTER TABLE "inbox_document" ADD COLUMN IF NOT EXISTS "second_individual_id" INTEGER '
             'REFERENCES "individual" ("individual_id") ON DELETE SET NULL'

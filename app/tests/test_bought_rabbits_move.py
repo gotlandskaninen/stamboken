@@ -12,10 +12,12 @@ from datetime import date, datetime, timedelta, timezone
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
 
 import uuid  # noqa: E402
+from unittest import mock  # noqa: E402
 
 import utils.bought_rabbits as bought_rabbits  # noqa: E402
 import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
+import utils.herd_tracking as herd_tracking  # noqa: E402
 import utils.matrikel as matrikel  # noqa: E402
 from herdbook import APP, limiter  # noqa: E402
 from utils.bought_rabbits import BoughtGrant  # noqa: E402
@@ -191,6 +193,14 @@ class TestList(BoughtBase):
         self.login("berit")
         self.assertEqual(self.numbers(), ["G1-2111"])
 
+    def test_a_member_sale_corrected_over_the_year_end_gets_no_bevis_reason(self):  # round 2, #501
+        row = self.buy(self.first, when=date(2026, 12, 10))
+        self.seller.add_role("manager", self.genebanks[0].id)
+        event = {"kind": "TRANSFER", "date": "2027-01-01", "herd": "GX1"}
+        with mock.patch.object(herd_tracking, "_stockholm_today", return_value=date(2027, 1, 2)):
+            (written,) = correct_herd_tracking(self.first, self.seller, uuid.uuid4(), [row.id], [event], reason="Fel")
+        self.assertEqual((written.buyer_member_id, written.no_proof_reason), (self.berit.id, None))
+
     def test_an_anonymized_buyer_leaves_the_rabbit_in_gx1_and_out_of_the_list(self):
         self.buy(self.first)
         self.ready()
@@ -269,6 +279,13 @@ class TestMove(BoughtBase):
         db.YearlyHerdReport.delete().execute()
         self.report(today.year - 1)  # only last year closed: the move is dated the purchase day
         self.assertEqual(bought_rabbits.move_date(self.herd, bought, today), bought)
+
+    def test_a_later_years_submitted_report_also_gives_today(self):  # round 2
+        today = date.today()
+        bought = date(today.year - 1, 6, 1)
+        self.herd.start_date = date(today.year - 1, 7, 1)
+        self.report(today.year)  # the rabbit's later year is reported already: no move into it
+        self.assertEqual(bought_rabbits.move_date(self.herd, bought, today), today)
 
     def test_a_voided_report_does_not_close_the_year(self):
         self.buy(self.first)

@@ -2738,6 +2738,14 @@ def transferred(item, document, user, individual, row, *, linked=False, second=F
             raise InboxError(409, "Kanin 2 såldes från en annan besättning än kanin 1. Ett bevis har en säljare.")
         if buyer is not None and document.buyer_member_id not in (None, buyer.id):
             raise InboxError(409, "Kaninerna på beviset har olika köpare.")
+        if first is not None and (
+            (first.buyer_member_id and row.holder_contact_id) or (first.holder_contact_id and row.buyer_member_id)
+        ):
+            raise InboxError(
+                409,
+                "Den ena kaninens försäljning har köparens kontaktuppgifter och den andra en medlem. "
+                "Den som läser matrikeln kan byta kontaktuppgifterna mot medlemmen.",
+            )
     document.seller_member = (
         document.seller_member
         if second and document.seller_member_id

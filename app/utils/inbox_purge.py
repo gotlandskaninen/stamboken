@@ -556,6 +556,21 @@ def erase_buyer_from_document(document_id):
     return paths
 
 
+def holds_buyer(document, leaving=()):
+    """
+    A sale on the proof (either place, as the corrections made it, _current_sale) still holds its buyer: a member, or
+    a contact not among `leaving` (the contact ids deleted in the same call). Then the photo stays (#507).
+    """
+    for link in (document.herd_tracking_id, document.second_herd_tracking_id):
+        sale = _current_sale(HerdTracking.get_or_none(HerdTracking.id == link)) if link else None
+        if sale is not None and (
+            sale.buyer_member_id is not None
+            or (sale.holder_contact_id is not None and sale.holder_contact_id not in leaving)
+        ):
+            return True
+    return False
+
+
 def erase_buyer_from_inbox(herd_tracking_id, whole_items=False, leaving=()):
     """
     A buyer outside the association is deleted (utils.herd_tracking.delete_buyer_contacts): the documents linked to
@@ -609,14 +624,7 @@ def erase_buyer_from_inbox(herd_tracking_id, whole_items=False, leaving=()):
         for proof in InboxDocument.select(
             InboxDocument.id, InboxDocument.herd_tracking_id, InboxDocument.second_herd_tracking_id
         ).where(both):
-            other = (
-                proof.second_herd_tracking_id if proof.herd_tracking_id == herd_tracking_id else proof.herd_tracking_id
-            )
-            kept = _current_sale(HerdTracking.get_or_none(HerdTracking.id == other))
-            if kept is not None and (
-                kept.buyer_member_id is not None
-                or (kept.holder_contact_id is not None and kept.holder_contact_id not in leaving)
-            ):
+            if holds_buyer(proof, leaving):
                 shown &= InboxDocument.id != proof.id
     paths = _null_originals(shown)
     _clear_text(InboxDocument.select(InboxDocument.item).where(shown))

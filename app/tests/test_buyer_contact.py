@@ -633,7 +633,7 @@ class TestVoid(BuyerBase):
 
     def test_a_carried_buyer_that_went_meanwhile_is_a_409_not_a_500(self):
         # deleted before the write
-        gone = SimpleNamespace(holder_contact_id=10**9, buyer_removed=False, no_proof_reason=None)
+        gone = SimpleNamespace(holder_contact_id=10**9, buyer_member_id=None, buyer_removed=False, no_proof_reason=None)
         with mock.patch("utils.herd_tracking._outside_pairs", return_value={0: gone}):
             with self.assertRaises(HerdTrackingConflict) as raised:
                 self._correct_date()

@@ -639,7 +639,7 @@ def record_herd_tracking(
     if member_id is not None:
         if holder_contact is not None:
             raise HerdTrackingInvalid("Köparen är antingen en medlem eller en köpare med kontaktuppgifter.")
-        check_member_buyer(member_id, target)
+        check_member_buyer(member_id, target, herd_ok=buyer_stored)
         buyer = None
     contact_fields = None
     if buyer is not None:
@@ -1380,7 +1380,7 @@ def correct_herd_tracking(individual, user, operation_id, void_ids, events, reas
                             and not event["member"]
                             else None
                         )
-                        or _year_end_reason(contact, event, pairs.get(index)),
+                        or _year_end_reason(contact, event, pairs.get(index), carried_member.get(index)),
                     )
             except IntegrityError as exc:  # the carried buyer went (a purge or an erasure) after it was read
                 if _violated_constraint(exc) != "herd_tracking_holder_contact_id_fkey":
@@ -1786,6 +1786,15 @@ REPORT_BEVIS_NOT_YET = (
 )
 
 
+def forget_member_buyer(member_id):
+    """
+    WHITELISTED in-place UPDATE #6: an anonymized member (utils.matrikel.anonymize_person) is no longer the buyer of
+    the sales that named them (#507): the link goes and the sale reads as one whose buyer was removed, so no one is
+    asked about the member again.
+    """
+    HerdTracking.update(buyer_member=None, buyer_removed=True).where(HerdTracking.buyer_member == member_id).execute()
+
+
 def member_buyer_id(buyer):
     """The member id of a buyer object {"member": id} (#507), None for any other buyer. The key stands alone."""
     if not isinstance(buyer, dict) or "member" not in buyer:
@@ -1811,10 +1820,11 @@ def active_herd_in(membership_id, genebank_id):
     )
 
 
-def check_member_buyer(member_id, target):
+def check_member_buyer(member_id, target, herd_ok=False):
     """
     The active member a sale into GX1/MX1 (`target`) names as its buyer (#507); 400 otherwise. A membership with an
-    active herd in the rabbit's genebank is no such buyer: the sale goes to that herd.
+    active herd in the rabbit's genebank is no such buyer: the sale goes to that herd. `herd_ok`: a buyer stored
+    before (the first rabbit's of a proof) stays the buyer it was, herd or not.
     """
     if target.herd not in OUTSIDE_GENEBANK_HERDS:
         raise HerdTrackingInvalid("Köparen som medlem registreras bara vid försäljning utanför genbanken.")
@@ -1826,7 +1836,7 @@ def check_member_buyer(member_id, target):
     )
     if member is None:
         raise HerdTrackingInvalid("Medlemmen finns inte eller är inte aktiv.")
-    herd = active_herd_in(member.membership_id, target.genebank_id)
+    herd = None if herd_ok else active_herd_in(member.membership_id, target.genebank_id)
     if herd is not None:
         raise HerdTrackingInvalid("Köparen har en besättning i genbanken. Välj den besättningen i stället.")
     return member
@@ -1837,10 +1847,18 @@ def is_not_recorded(buyer):
     return isinstance(buyer, dict) and {k: v for k, v in buyer.items() if k != "no_proof_reason"} == NOT_RECORDED
 
 
-def _year_end_reason(contact_id, event, replaced):
-    """A sale without bevis carried over into 2027 by a corrected date: the form never asked why (#501)."""
+def _year_end_reason(contact_id, event, replaced, member_id=None):
+    """A sale without bevis carried over into 2027 by a corrected date: the form never asked why (#501). A sale to a
+    member (`member_id`, carried from the voided row) has no bevis question (#507)."""
     when = event["date"].date() if isinstance(event["date"], datetime) else event["date"]
-    if replaced is None or event["buyer"] or event["member"] or event["not_recorded"] or when < NO_PROOF_REASON_FROM:
+    if (
+        replaced is None
+        or event["buyer"]
+        or event["member"]
+        or member_id
+        or event["not_recorded"]
+        or when < NO_PROOF_REASON_FROM
+    ):
         return None
     if coerce_date(replaced.herd_tracking_date) >= NO_PROOF_REASON_FROM:  # that sale had its reason or its bevis
         return None

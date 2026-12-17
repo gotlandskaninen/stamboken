@@ -1348,6 +1348,7 @@ export function WorkView({
               )}
               {saving && (
                 <OneMoreRabbit
+                  key={doc.id}
                   itemId={item.id}
                   doc={doc}
                   onDone={(d) => advance(d)}

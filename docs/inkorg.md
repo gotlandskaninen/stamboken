@@ -398,7 +398,10 @@ dokumentet. Andra poster har inte nyckeln.
   försäljningen, annars `null`. "Beviset visar en kanin till" skickar kanin 2 med den herd och det datumet.
   Är försäljningen rättad är det raden rättelsen gav; är den ångrad är det `null`, och "en kanin till" svarar 409
   ("Den första försäljningen är ångrad"). Kanin 2 måste säljas från samma besättning som kanin 1 och till samma
-  köpare (en medlem), annars 409. Har kanin 1 sålts utanför genbanken utan lagrad köpare får kanin 2 också det.
+  köpare, annars 409; en kontakt på den ena och en medlem på den andra är också 409, eftersom bara den som läser
+  matrikeln byter kontakten mot medlemmen. Kanin 2 ärver kanin 1:s köpare, en medlem också om medlemmen har fått en
+  besättning sedan dess. Saknar kanin 1 lagrad köpare (såld utanför genbanken, eller köparen raderad) gissas ingen:
+  400, och kanin 2 säljs på kaninens sida med köparen innan beviset kopplas.
 - `has_original`: originalet finns. `false` när det är gallrat eller raderat på begäran (se
   [Gallring](#gallring)); `…/original` svarar då 404.
 - `has_copy`: kopian finns.
@@ -1301,7 +1304,7 @@ Hittar medlemmen som köper en kanin utan besättning i genbanken (#507). Varje 
 - Den som läser matrikeln: `?search=` med samma ordsökning som medlemslistan. Svaret har `member_id`, `name`,
   `first_name`, `last_name`, `member_number` och `herds`.
 - Alla andra inloggade: `?nummer=<medlemsnummer>&efternamn=<text>`, exakt efternamn (trimmat, skiftlägesokänsligt),
-  högst 30 uppslag per timme och användare. Svaret har bara `member_id`, `name` ("Förnamn E.") och `herds`. Två personer i samma hushåll kan matcha; användaren
+  högst 30 uppslag per timme och användare (den som arbetar i kön är undantagen). Svaret har bara `member_id`, `name` ("Förnamn E.") och `herds`. Två personer i samma hushåll kan matcha; användaren
   väljer. Ingen träff: 404. `?search=` ger 403.
 - `?genebank=<id>` begränsar `herds` till den genbanken; `herds` är medlemskapets aktiva besättningar
   (`{"genebank_id", "herd"}`), så svaret säger direkt om medlemmen har besättning i kaninens genbank.
@@ -1370,7 +1373,7 @@ En köpare utanför föreningen:
 | `individual` | kaninens nummer |
 | `herd` | köparens besättningsnummer. En köpare utanför föreningen: genbankens besättning för kaniner sålda utanför genbanken, `GX1` (gotlandskanin) eller `MX1` (mellerudskanin). |
 | `date` | försäljningsdatumet |
-| `buyer` | valfritt, bara till GX1/MX1: köparen utanför föreningen ([ADR-0016](adr/0016-agarbyte-flytt-dag-0-och-berattigat-intresse.md)). `name` och `town` krävs, och `postal_address` när den som registrerar varken är genbanksansvarig eller admin; `email` och `phone` bara med `contact_consent` eller `membership_optin`. Annars 400. Med `buyer` går också GX1 till GX1, för genbanksansvarig och admin. När beviset kopplas till en försäljning som redan finns sätts köparen på den bara om försäljningen saknar köpare (registrerad i gamla appen); har den redan en köpare blir svaret 409. Köparen kan också vara en medlem utan besättning i kaninens genbank (#507): `{"member": <member_id>}`, bara den nyckeln. Inga kontaktuppgifter sparas, inget köparmejl skickas och ingen orsak till att beviset saknas krävs; försäljningen får `herd_tracking.buyer_member`. 400 om medlemmen inte finns eller inte är aktiv (`Member.end_date` tom och medlemskapet `active`), eller om medlemskapet har en aktiv besättning i kaninens genbank ("Köparen har besättningen G123. Välj den besättningen i stället."). Kopplas beviset till en försäljning som redan har köparens kontaktuppgifter byts de mot medlemmen, men bara av den som läser matrikeln (admin, matrikeladmin, genbanksansvarig; annars 403): kontakten raderas, köparen räknas inte som borttagen, och beviset och fotot ligger kvar. "Beviset visar en kanin till" kopierar medlemmen. Medlemmen hittas med `GET /api/v2/kopare/medlem` |
+| `buyer` | valfritt, bara till GX1/MX1: köparen utanför föreningen ([ADR-0016](adr/0016-agarbyte-flytt-dag-0-och-berattigat-intresse.md)). `name` och `town` krävs, och `postal_address` när den som registrerar varken är genbanksansvarig eller admin; `email` och `phone` bara med `contact_consent` eller `membership_optin`. Annars 400. Med `buyer` går också GX1 till GX1, för genbanksansvarig och admin. När beviset kopplas till en försäljning som redan finns sätts köparen på den bara om försäljningen saknar köpare (registrerad i gamla appen); har den redan en köpare blir svaret 409. Köparen kan också vara en medlem utan besättning i kaninens genbank (#507): `{"member": <member_id>}`, bara den nyckeln. Inga kontaktuppgifter sparas, inget köparmejl skickas och ingen orsak till att beviset saknas krävs; försäljningen får `herd_tracking.buyer_member`. 400 om medlemmen inte finns eller inte är aktiv (`Member.end_date` tom och medlemskapet `active`), eller om medlemskapet har en aktiv besättning i kaninens genbank ("Köparen har en besättning i genbanken. Välj den besättningen i stället."; koden nämns inte). Kopplas beviset till en försäljning som redan har köparens kontaktuppgifter byts de mot medlemmen, men bara av den som läser matrikeln (admin, matrikeladmin, genbanksansvarig; annars 403): kontakten raderas, köparen räknas inte som borttagen, och beviset och fotot ligger kvar. "Beviset visar en kanin till" kopierar medlemmen. Medlemmen hittas med `GET /api/v2/kopare/medlem` |
 | `from_photo` | valfritt, `true` när panelen fylldes i från fotots läsning ([Säljare och köpare](#tolkning)). Har dokumentet inte längre någon `sale` blir svaret 409 "Läsningen har ändrats, fyll i köparen igen." Utan fältet prövas inget |
 
 **Vem:** handläggaren, med samma krav på posten som för `…/spara` men för alla dokumenttyper.

@@ -21,6 +21,9 @@ TODAY = date.today().isoformat()
 BUYER = {"name": "Köpare Test", "town": "Visby", "postal_address": "Väg 1"}
 
 
+NO_GUESS = "Den första kaninens köpare finns inte i Stamboken."
+
+
 class TwoRabbits(ErasureTest):
     """The helper has a taken item whose one document is typed as a proof; G1-2111 and G1-2112 are the rabbits."""
 
@@ -233,14 +236,19 @@ class TestAnotherRabbit(TwoRabbits):
         contacts = [db.BuyerContact.get_by_id(i) for i in (one.holder_contact_id, two.holder_contact_id)]
         self.assertEqual({(c.name, c.town, c.postal_address) for c in contacts}, {("Köpare Test", "Visby", "Väg 1")})
 
-    def test_a_first_sale_without_a_buyer_gives_the_second_one_sold_outside_without_a_buyer(self):
+    def test_a_first_sale_without_a_buyer_guesses_none_for_the_second_and_links_one_registered(self):
         self.registered(self.first, "GX1")
         self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)  # a proof of a sale without a buyer, none given
         self.reopened()
         resp = self.sell("GX1", individual="G1-2112", buyer=None)
+        self.assertEqual(resp.status_code, 400, resp.get_json())
+        self.assertIn(NO_GUESS, resp.get_json()["detail"])  # sold outside, or the buyer erased: the way on is said
+        self.assertEqual(self.moves(self.second), [])
+        two = self.registered(self.second, "GX1", buyer=BUYER)  # sold on the rabbit's page with its buyer
+        resp = self.sell("GX1", individual="G1-2112", buyer=None)
         self.assertEqual(resp.status_code, 200, resp.get_json())
-        (move,) = self.moves(self.second)
-        self.assertIsNone(move.holder_contact_id)
+        self.assertEqual(self.doc().second_herd_tracking_id, two.id)
+        self.assertIsNotNone(db.HerdTracking.get_by_id(two.id).holder_contact_id)
 
 
 class TestWhatReadsTheSecondPlace(TwoRabbits):
@@ -320,14 +328,23 @@ class TestInheritedBuyer(Fixes):
         (move,) = self.moves(self.second)
         self.assertIsNone(move.no_proof_reason)
 
-    def test_a_first_sale_not_recorded_gives_the_second_the_same(self):  # 4
+    def test_a_first_sale_not_recorded_or_its_buyer_erased_gives_no_guess_for_the_second(self):  # 4, round 2
         self.assertEqual(self.sell("GX1", buyer={"not_recorded": True}).status_code, 200)
+        self.reopened()
+        resp = self.sell("GX1", individual="G1-2112", buyer=None)
+        self.assertEqual(resp.status_code, 400, resp.get_json())
+        self.assertIn(NO_GUESS, resp.get_json()["detail"])
+        self.assertEqual(self.moves(self.second), [])
+
+    def test_an_inherited_member_stays_the_buyer_after_getting_a_herd(self):  # round 2
+        self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        db.Herd.update(membership=self.berit.membership_id, is_active=True).where(db.Herd.herd == "G2").execute()
         self.reopened()
         resp = self.sell("GX1", individual="G1-2112", buyer=None)
         self.assertEqual(resp.status_code, 200, resp.get_json())
         (move,) = self.moves(self.second)
-        self.assertIsNone(move.holder_contact_id)
-        self.assertIsNone(move.buyer_member_id)
+        self.assertEqual((move.herd.herd, move.buyer_member_id), ("GX1", self.berit.id))
 
     def test_a_helper_inherits_a_contact_without_a_postal_address(self):  # 5
         self.registered(self.first, "GX1", buyer={"name": "Köpare Test", "town": "Visby"})  # the manager's own sale
@@ -429,13 +446,45 @@ class TestPhotoWithOneBuyerLeft(Fixes):
         self.assertIsNone(self.doc().original_path)
 
 
-class TestHelperPicksAMemberOnAProofWithAContact(Fixes):
-    def test_the_sale_with_a_contact_keeps_it_and_the_other_gets_the_member(self):  # 9
-        first = self.registered(self.first, "GX1", buyer=BUYER)
+class TestOneBuyerRemovedOnTwoRabbits(Fixes):  # round 2
+    def removed(self, rabbit):
+        row = self.registered(rabbit, "GX1", buyer=BUYER)
+        herd_tracking.delete_buyer_contacts([row.holder_contact_id], "gallring_fem_ar")
+        return row
+
+    def test_linking_keeps_the_photo_while_the_other_sale_holds_its_buyer(self):
+        self.removed(self.first)
+        self.registered(self.second, "GX1", buyer=BUYER)
+        resp = self.sell("GX1", second_individual="G1-2112", buyer=None)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertIsNotNone(self.doc().original_path)
+
+    def test_linking_takes_the_photo_when_no_sale_holds_a_buyer(self):
+        self.removed(self.first)
+        self.removed(self.second)
+        resp = self.sell("GX1", second_individual="G1-2112", buyer=None)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertIsNone(self.doc().original_path)
+
+    def test_a_reader_choosing_a_member_keeps_a_removed_buyer_and_the_other_gets_the_member(self):
+        first = self.removed(self.first)
+        inbox.take(db.InboxItem.get_by_id(self.item.id), self.manager, over=True)
+        self.login("man")
         resp = self.sell("GX1", second_individual="G1-2112", buyer={"member": self.berit.id})
         self.assertEqual(resp.status_code, 200, resp.get_json())
         first = db.HerdTracking.get_by_id(first.id)
-        self.assertIsNotNone(first.holder_contact_id)
-        self.assertIsNone(first.buyer_member_id)
+        self.assertEqual((first.buyer_removed, first.buyer_member_id), (True, None))
         (move,) = self.moves(self.second)
-        self.assertEqual((move.buyer_member_id, move.holder_contact_id), (self.berit.id, None))
+        self.assertEqual(move.buyer_member_id, self.berit.id)
+
+
+class TestHelperPicksAMemberOnAProofWithAContact(Fixes):
+    def test_a_contact_and_a_member_on_one_proof_is_409_and_saves_nothing(self):  # 9, round 2: one kind of buyer
+        first = self.registered(self.first, "GX1", buyer=BUYER)
+        resp = self.sell("GX1", second_individual="G1-2112", buyer={"member": self.berit.id})
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIn("Den som läser matrikeln kan byta kontaktuppgifterna", resp.get_json()["detail"])
+        first = db.HerdTracking.get_by_id(first.id)
+        self.assertEqual((first.buyer_member_id, first.holder_contact_id is not None), (None, True))
+        self.assertEqual(self.moves(self.second), [])
+        self.assertIsNone(self.doc().herd_tracking_id)

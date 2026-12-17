@@ -34,6 +34,7 @@ from utils.database import (
 )
 from utils.herd_contact import on_membership_active
 from utils.herd_tracking import reads_matrikel
+from utils.inbox import works_in_queue
 from utils.login_code import (
     AddressTaken,
     CodeLoginClosed,
@@ -256,7 +257,12 @@ def _id_arg(name: str):
 # searches freely; anyone else gives the member number and the exact surname and sees first name and initial only.
 @members_bp.route("/v2/kopare/medlem", methods=["GET"])
 @json_login_required
-@limiter.limit("30 per hour", key_func=lambda: str(current_user.id), exempt_when=lambda: reads_matrikel(current_user))
+# A queue worker enters proofs in bulk, as for uploads (blueprints.inbox): only others are limited.
+@limiter.limit(
+    "30 per hour",
+    key_func=lambda: str(current_user.id),
+    exempt_when=lambda: reads_matrikel(current_user) or works_in_queue(current_user),
+)
 def lookup_buyer_member():
     reader = bool(current_user.is_admin or current_user.is_matrikel_admin or current_user.is_manager)
     try:

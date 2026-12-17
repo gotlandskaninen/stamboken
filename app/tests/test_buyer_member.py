@@ -189,7 +189,7 @@ class TestLookup(MemberBuyer):
         self.assertEqual(miss.status_code, 404)
         self.assertEqual(self.client.get(f"{LOOKUP}?nummer=1&efternamn=exempel").status_code, 404)
 
-    def test_the_lookup_by_number_is_limited_per_hour_for_others_but_not_for_a_manager(self):
+    def test_the_lookup_by_number_is_limited_per_hour_for_a_seller_but_not_for_the_queue(self):
         from herdbook import limiter  # pylint: disable=import-outside-toplevel
 
         limiter.reset()
@@ -197,10 +197,12 @@ class TestLookup(MemberBuyer):
         self.addCleanup(limiter.reset)
         self.addCleanup(setattr, limiter, "enabled", False)
         url = f"{LOOKUP}?nummer=1&efternamn=exempel"
+        self.login("owner")  # a seller: neither reads the matrikel nor works the queue
         self.assertEqual([self.client.get(url).status_code for _ in range(30)], [404] * 30)
         self.assertEqual(self.client.get(url).status_code, 429)
-        self.login("man")
-        self.assertEqual([self.client.get(url).status_code for _ in range(31)], [404] * 31)
+        for worker in ("hjalp", "man"):  # a genebank helper enters proofs in bulk; a manager reads the matrikel
+            self.login(worker)
+            self.assertEqual([self.client.get(url).status_code for _ in range(31)], [404] * 31)
 
     def test_an_ended_person_or_an_inactive_membership_is_not_found(self):
         db.Member.update(end_date=date.today()).where(db.Member.id == self.cecil.id).execute()

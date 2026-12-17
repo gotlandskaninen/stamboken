@@ -69,7 +69,8 @@ def _waiting_sale(individual_id, membership_ids):
 def move_date(herd, bought_on, today=None):
     """
     The herd's start date, but not before the purchase and not after today. Today when the herd has no start date or
-    its yearly report for the year of that date (start clamped to the purchase and today) is submitted already.
+    a yearly report for the year of that date (start clamped to the purchase and today), or a later year, is
+    submitted already.
     """
     today = today or _today()
     start = herd.start_date
@@ -82,7 +83,7 @@ def move_date(herd, bought_on, today=None):
         .where(
             YearlyHerdReport.herd == herd.id,
             YearlyHerdReport.status == "submitted",
-            YearlyReportRound.report_year == day.year,
+            YearlyReportRound.report_year >= day.year,  # a later year's report holds the rabbit's place too
         )
         .exists()
     )
