@@ -286,11 +286,34 @@ class TestRights(CorrectionTest):
         with db.DATABASE.atomic():  # as migration 71→72 left them: the guard is off for this one row
             db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
             db.Individual.create(origin_herd=self.herds[2], breeding=litter, number="G1-2512")  # a Mellerud kit
+        self.manager.add_role("viewer", self.genebanks[1].id)  # sees the Mellerud kit, may not correct it
         tiles = {p["position"]: p for p in self._preview(rabbit, kind="place")["places"]}
         self.assertEqual((tiles[2]["kind"], tiles[2]["choosable"]), ("sibling", False))
         refused = self._post(rabbit, kind="place", position=2, confirm=False)
         self.assertEqual((refused.status_code, refused.get_json()["title"]), (422, "place_not_choosable"))
         self.assertEqual(self._number(rabbit), "G1-2511")
+
+    def test_a_sibling_the_reader_may_not_see_is_a_taken_place_without_its_details(self):
+        """Granskning: syskonets id, namn och nummer syns inte för den som inte får se det (_visible)."""
+        litter = self._litter(date(2025, 5, 10), 1)
+        rabbit = self._kit(litter, "G1-2511")
+        with db.DATABASE.atomic():
+            db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
+            db.Individual.create(origin_herd=self.herds[2], breeding=litter, number="G1-2512", name="Hemlig")
+        tiles = {p["position"]: p for p in self._preview(rabbit, kind="place")["places"]}
+        self.assertEqual(tiles[2], {"position": 2, "number": "G1-2512", "kind": "blocked", "choosable": False})
+
+    def test_a_sibling_held_nowhere_known_leaves_the_other_places_choosable(self):
+        """Granskning: en flytt utan besättning ger current_herd None; platslistan fungerar ändå."""
+        litter = self._litter(date(2025, 5, 10), 1)
+        rabbit = self._kit(litter, "G1-2511")
+        lost = self._kit(litter, "G1-2512")
+        ht_row("TRANSFER", herd=None, individual=lost, herd_tracking_date=date(2025, 9, 1))
+        self.assertIsNone(db.Individual.get_by_id(lost.id).current_herd)
+        tiles = {p["position"]: p for p in self._preview(rabbit, kind="place")["places"]}
+        self.assertEqual((tiles[2]["kind"], tiles[2]["choosable"]), ("blocked", False))
+        self.assertEqual((tiles[3]["kind"], tiles[3]["choosable"]), ("free", True))
+        self.assertEqual(self.manager_client.get(f"/api/v2/individual/{lost.id}/nummer").status_code, 404)
 
     def test_a_refusal_takes_no_lock(self):
         """Granskning: 403 före inkorgens, årets och kaninernas lås."""

@@ -15,6 +15,7 @@ from psycopg2.errors import LockNotAvailable
 
 from utils import number_assets
 from utils.certificate_lifecycle import CertState
+from utils.data_access import _visible
 from utils.database import DB_PROXY as DATABASE
 from utils.database import (
     Breeding,
@@ -204,9 +205,12 @@ def _answer(user, rabbit, kind, position):
     found, order = places(litter, rabbit)
     choosable = ("sibling", "former", "free") if kind == "place" else ("former", "free")
     for place in found:
+        if place["kind"] == "sibling" and not _visible(kit := Individual.get_by_id(place["sibling"]["id"]), user):
+            place["kind"] = "blocked"  # taken, by a rabbit the reader may not see (or held nowhere known)
+            del place["sibling"]
         place["choosable"] = place["kind"] in choosable
         if place["kind"] == "sibling" and place["choosable"]:  # an old mixed litter: its own genebank corrects it
-            place["choosable"] = _may_correct(user, Individual.get_by_id(place["sibling"]["id"]))
+            place["choosable"] = _may_correct(user, kit)
     answer = {
         "kind": kind,
         "rabbit": {"id": rabbit.id, "number": rabbit.number, "name": rabbit.name},

@@ -2221,8 +2221,9 @@ def get_individual(individual_id, user_uuid=None):
 
 
 def _visible(individual, user):
-    """get_individual's rule: not voided, and held in a genebank the user may see."""
-    return not individual.voided and individual.current_herd.genebank_id in user.accessible_genebanks
+    """get_individual's rule: not voided, and held in a genebank the user may see (an unknown holder: not seen)."""
+    herd = individual.current_herd
+    return not individual.voided and herd is not None and herd.genebank_id in user.accessible_genebanks
 
 
 def number_lookup(number, user_uuid):
