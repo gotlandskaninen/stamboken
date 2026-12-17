@@ -527,6 +527,10 @@ ROW_NUMBERS_KEPT = (
     "Kaninen kan inte ta en öppen rad i kullen, eftersom raden den lämnar eller de öppna raderna i dess kull då skulle "
     "få andra nummer. Välj en ledig plats, så följer raden med kaninen."
 )
+WHOLE_UNNUMBERED = (
+    "Kullen saknar kullnummer, så kaninernas nummer kan inte flyttas till {year}. Ge kullen ett nummer först, och "
+    "rätta sedan datumet här."
+)
 LEFT_EMPTY = (
     "Kullen som kaninen lämnar, född {date}, har inga kaniner kvar. Skapades den av misstag kan du ta bort den under "
     "Kullar och parningar."
@@ -935,6 +939,26 @@ def _row_left_open(rabbit, old):
     return kept and place is not None and after.get(own.id) == place
 
 
+def _order_kept(user, litter, born):
+    """
+    Hela kullen's new date, saved in the transaction: the year it is born in keeps its litters in birth order (one
+    taken out of a year leaves a gap, which the order allows), or 409 with what Numrera om would change (punkt 5).
+    The way there changes the date under Kullar och parningar first, since the correction saves nothing.
+    """
+    herd = litter.breeding_herd_id
+    if check_litter_order(herd, born.year, allow_gaps=True)["consistent"]:
+        return
+    explanation = renumber_explanation(user, herd, born, litter=Breeding.get_by_id(litter.id))
+    explanation["link"] = {
+        "herd": herd.herd,
+        "year": born.year,
+        "breeding": litter.id,
+        "from_date": litter.birth_date.isoformat(),
+        "birth_date": born.isoformat(),
+    }
+    _refuse(409, "renumber_needed", explanation["title"], explanation=explanation)
+
+
 def not_numbered_alone(litter):
     """A litter without a number that has registered rabbits: the kullista gives it one first (§4 MoveToLitter)."""
     return Individual.select().where(Individual.breeding == litter.id, not_voided()).exists()
@@ -960,6 +984,8 @@ def _whole(user, rabbit, family, body, confirm):
     )
     if (other := twin.first()) is not None:
         _refuse(409, "twin", TWIN.format(number=other.litter_number or "utan nummer"))
+    if litter.litter_number is None and born.year != litter.birth_date.year:  # the year digits only: another series
+        _refuse(409, "no_litter_number", WHOLE_UNNUMBERED.format(year=born.year), litter=_about(litter))
     kits = list(Individual.select().where(Individual.breeding == litter.id, not_voided()).order_by(Individual.id))
     needs_reason = any(getattr(kit.current_herd, "id", None) not in user.effective_herd_ids() for kit in kits)
     answer = {"kind": "parents", "rabbit": _person(rabbit), "litter": _about(litter), "family": _family_of(family)}
@@ -975,6 +1001,8 @@ def _whole(user, rabbit, family, body, confirm):
         if result.get("status") == "error":
             extra = {"code": result["code"]} if "code" in result else {}
             _refuse(result.get("problem_status", 409), result.get("title", "refused"), result["message"], **extra)
+        if born != litter.birth_date:
+            _order_kept(user, litter, born)
         after = {kit.id: Individual.get_by_id(kit.id).number for kit in kits}
         plan = {
             "kits": [{**_person(kit), "new_number": after[kit.id]} for kit in kits],

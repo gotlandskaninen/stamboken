@@ -1260,6 +1260,14 @@ export type RenumberExplanation =
       may_renumber: boolean;
       link: // include: a litter without a number that Numrera om takes along (#484 step 5)
       | { herd: string; year: number; renumber: true; include?: number }
+        // Hela kullen: the litter's new date is changed in its card first, then Numrera om
+        | {
+            herd: string;
+            year: number;
+            breeding: number;
+            from_date: string;
+            birth_date: string;
+          }
         | {
             herd: string;
             year: number;

@@ -1942,8 +1942,10 @@ Under **Registreringen** står det "Kaninen är rättad av genbanksansvarig."
      när årets kullar numreras om, och knappen **Öppna Kullar och parningar**. Numrera om
      där och kom sedan tillbaka till kaninen.
 3. Välj platsen i kullen. En öppen rad i kullistan går att välja, utom en rad som är märkt
-   död eller slaktad. Raden kaninen lämnar blir öppen och behåller sitt nummer. Klicka
-   **Fortsätt**.
+   död eller slaktad. Raden kaninen lämnar blir öppen och behåller sitt nummer. Skulle den
+   raden eller de andra öppna raderna i kullen kaninen lämnar få andra nummer går en öppen
+   rad inte att välja, och dialogen säger varför: välj då en ledig plats, så följer raden
+   med kaninen. Är kullen full går bara de öppna raderna att välja. Klicka **Fortsätt**.
 4. **Kontrollera och spara** visar kullen, födelsedatum, mor, far och det nya numret. Skriv
    **Anledning** och klicka **Flytta till kull** och numret.
 
@@ -1959,6 +1961,16 @@ står det under **Gör nu så här**; en kull som skapades av misstag tar du bor
    om året ändras; då listas de nya numren. Finns redan en kull med samma föräldrar och
    datum sparas inget: flytta då kaninerna dit en i taget med **Kaninen ligger i fel kull**.
 3. Skriv **Anledning** och klicka **Rätta hela kullen**.
+
+Hamnar kullen med det nya datumet i fel ordning bland årets kullar sparas inget. Dialogen
+visar vilka kaniner som får nya nummer när årets kullar numreras om, och knappen **Öppna
+Kullar och parningar** öppnar kullen. Ändra födelsedatum där, välj [Numrera om](#numrera-om-kullar-med-registrerade-kaniner)
+för året och kom sedan tillbaka till kaninen om mor eller far också ska rättas. Saknar
+kullen kullnummer kan den inte flyttas till ett annat år förrän den har ett: klicka **Ge
+kullen ett nummer**.
+
+Har kullen en kanin från den andra genbanken går den inte att rätta här. Kontakta
+administratören.
 
 I **Kullar och parningar** kan mor och far inte ändras på en kull som har registrerade
 kaniner. Det görs här.

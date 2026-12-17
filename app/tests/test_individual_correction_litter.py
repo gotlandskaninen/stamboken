@@ -29,7 +29,7 @@ from utils.individual_commands import (  # noqa: E402
     execute,
 )
 from utils.individual_correction import FORBIDDEN, corrected_since  # noqa: E402
-from utils.individual_number_v2 import row_numbers  # noqa: E402
+from utils.individual_number_v2 import check_litter_order, row_numbers  # noqa: E402
 
 from tests.database_test import _USE_POSTGRES  # noqa: E402
 from tests.ht_helpers import ht_row  # noqa: E402
@@ -684,11 +684,54 @@ class TestWholeLitter(FamilyTest):
             self.assertEqual(sorted(p.name for p in photos.iterdir()), ["G1-2611.jpg"])
 
     def test_a_new_date_in_another_year_gives_the_litter_its_next_number_there(self):
+        """Nästa nummer det året bara när kullen är årets senaste; född före en annan ger förklaringen (F5)."""
         self._litter(date(2026, 3, 1), 1, mother=self.doe, father=self.individuals[0])
+        self._refused(self._whole(birth_date="2026-02-01"), 409, "renumber_needed")
         plan = self._saved(self.rabbit, **self._whole(birth_date="2026-05-10"))["plan"]
         self.assertEqual(plan["litter_number"], 2)
         self.assertEqual([k["new_number"] for k in plan["kits"]], ["G1-2621", "G1-2622"])
         self.assertEqual((self._number(self.rabbit), self._number(self.sibling)), ("G1-2621", "G1-2622"))
+        self.assertTrue(check_litter_order(self.herds[0], 2026, allow_gaps=True)["consistent"])
+
+    def test_a_date_that_breaks_the_years_order_gives_the_renumber_and_the_way_there(self):
+        """
+        Granskning F5: kull 2 flyttad före kull 1 samma år. Rättelsen numrerar aldrig om: förklaringen, och vägen
+        den visar (datumet i kullistan, Numrera om, sedan rättelsen igen) går hela vägen.
+        """
+        second = self._litter(date(2025, 7, 1), 2, mother=self.doe, father=self.buck)
+        kit = self._kit(second, "G1-2521")
+        body = self._whole(birth_date="2025-04-01", father=self.individuals[0].id)
+        refused = self._refused(body, 409, "renumber_needed", rabbit=kit)
+        link = refused["explanation"]["link"]
+        dates = {"from_date": "2025-07-01", "birth_date": "2025-04-01"}
+        self.assertEqual(link, {"herd": "G1", "year": 2025, "breeding": second.id, **dates})
+        moved = [(c["current_litter_number"], c["suggested_litter_number"]) for c in refused["explanation"]["litters"]]
+        self.assertEqual(sorted(moved), [(1, 2), (2, 1)])
+        dated = self.manager_client.patch(
+            f"/api/v2/breeding/{second.id}", json={"birth_date": "2025-04-01", "reason": REASON}
+        )
+        self.assertEqual(dated.status_code, 200, dated.get_json())
+        renumbered = self.manager_client.post(
+            "/api/v2/breeding/renumber", json={"herd_id": "G1", "year": 2025, "confirm": True, "reason": REASON}
+        )
+        self.assertEqual(renumbered.status_code, 200, renumbered.get_json())
+        self.assertEqual(self._number(kit), "G1-2511")
+        self._saved(kit, **body)
+        self.assertEqual(db.Breeding.get_by_id(second.id).father_id, self.individuals[0].id)
+
+    def test_parents_alone_are_corrected_in_a_year_already_out_of_order(self):
+        """F5: utan nytt datum prövas inte ordningen; en ändrad far sparas också när året redan är i oordning."""
+        self._litter(date(2025, 4, 1), 2, mother=self.doe, father=self.buck)  # born before kull 1
+        self.assertFalse(check_litter_order(self.herds[0], 2025, allow_gaps=True)["consistent"])
+        self._saved(self.rabbit, **self._whole(father=self.individuals[0].id))
+        self.assertEqual(db.Breeding.get_by_id(self.first.id).father_id, self.individuals[0].id)
+
+    def test_an_unnumbered_litter_with_rabbits_keeps_its_year_until_it_has_a_number(self):
+        """Granskning F6: årssiffrorna skulle flytta kaninerna in i en annan kulls serie; först ett nummer."""
+        db.Breeding.update(litter_number=None).where(db.Breeding.id == self.first.id).execute()
+        refused = self._refused(self._whole(birth_date="2026-05-10"), 409, "no_litter_number")
+        self.assertEqual(refused["litter"]["id"], self.first.id)
+        self.assertEqual((self._number(self.rabbit), self._number(self.sibling)), ("G1-2511", "G1-2512"))
 
     def test_a_kit_of_the_other_genebank_in_an_old_mixed_litter_is_not_corrected(self):
         """Granskning F7: genbankerna blandas aldrig, så en kull med en kanin av den andra genbanken rättas inte här."""

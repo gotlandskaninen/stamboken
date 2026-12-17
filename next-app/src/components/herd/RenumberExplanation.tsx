@@ -21,7 +21,9 @@ const safeBack = (v: string | undefined) =>
 /** Kullar och parningar with the litter filled in, or Numrera om opened, with a litter without a number (#484). */
 export function renumberHref(link: Blocked["link"], back: string | null) {
   const q = new URLSearchParams({ herd: link.herd, tab: "breeding" });
-  if ("renumber" in link) {
+  if ("breeding" in link) {
+    q.set("breeding", String(link.breeding)); // its card opened, where the date is changed
+  } else if ("renumber" in link) {
     q.set("numrera_om", String(link.year));
     if (link.include != null) q.set("med", String(link.include));
   } else {
@@ -187,7 +189,18 @@ export function RenumberExplanation({
         <>
           <h4 style={{ margin: "12px 0 4px" }}>Gör så här</h4>
           <ol style={{ margin: "0 0 12px", paddingLeft: 20 }}>
-            {renumber ? (
+            {"breeding" in data.link ? (
+              <>
+                <li>
+                  Öppna kullen född {data.link.from_date} under Kullar och
+                  parningar och ändra födelsedatum till {data.link.birth_date}.
+                </li>
+                <li>
+                  Välj sedan Numrera om för {data.link.year}, som visar hela
+                  listan innan något sparas.
+                </li>
+              </>
+            ) : renumber ? (
               <li>
                 Öppna Kullar och parningar och välj Numrera om för{" "}
                 {data.link.year}, som visar hela listan innan något sparas.

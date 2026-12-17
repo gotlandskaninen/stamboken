@@ -578,6 +578,51 @@ describe("Fel kull and Hela kullen (#484 step 5)", () => {
     expect(correct).toHaveBeenCalledTimes(2);
   });
 
+  it("leads a new date that breaks the order to the litter's card, then Numrera om", async () => {
+    user.value = { is_admin: true };
+    correct.mockResolvedValueOnce(ok(answer)).mockResolvedValueOnce(
+      problem("renumber_needed", {
+        explanation: {
+          blocked: true,
+          title:
+            "Kullen ska ha nummer 1, och kullarna efter den får nya nummer",
+          why: "Kullen föddes 2025-01-20.",
+          litters: [],
+          summary: "",
+          taken: [],
+          mother: "G1-1911",
+          father: "G2-1711",
+          manager: true,
+          may_renumber: true,
+          link: {
+            herd: "G1",
+            year: 2025,
+            breeding: 5,
+            from_date: "2025-02-20",
+            birth_date: "2025-01-20",
+          },
+        },
+      }),
+    );
+    openMenu();
+    const born = await toForm("Hela kullen har fel uppgifter");
+    fireEvent.change(born, { target: { value: "2025-01-20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+    expect(
+      await screen.findByText(
+        /Öppna kullen född 2025-02-20 under Kullar och parningar och ändra födelsedatum till 2025-01-20/,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(/Välj sedan Numrera om för 2025/)).toBeTruthy();
+    const open = screen.getByRole("link", {
+      name: "Öppna Kullar och parningar för G1",
+    });
+    const href = new URL(open.getAttribute("href") ?? "", "http://x");
+    expect(href.searchParams.get("breeding")).toBe("5");
+    expect(href.searchParams.get("numrera_om")).toBeNull();
+    expect(href.searchParams.get("tillbaka")).toBe("individ:1");
+  });
+
   it("offers the date of the mother's litter with the same father", async () => {
     user.value = { is_admin: true };
     correct
