@@ -28,12 +28,10 @@ async function registeredRabbit(browser: Browser): Promise<string> {
   if (!(await card.count())) {
     await add.click();
     for (const [label, name, number] of [
-      ["Mor", "Visby Test-05", "G1274-2454"],
-      ["Far", "Visby Test-10", "G1274-2459"],
-    ]) {
-      await page
-        .getByRole("combobox", { name: new RegExp("^" + label) })
-        .fill(name);
+      [/^Mor/, "Visby Test-05", "G1274-2454"],
+      [/^Far/, "Visby Test-10", "G1274-2459"],
+    ] as const) {
+      await page.getByRole("combobox", { name: label }).fill(name);
       await page.getByRole("option").filter({ hasText: number }).click();
     }
     const date = page.getByRole("group", { name: /Födelsedatum/ });
@@ -86,9 +84,7 @@ async function correct(page: Page, tile: RegExp): Promise<string> {
   await dialog.getByLabel(/^Anledning/).fill(REASON);
   await dialog.getByRole("button", { name: "Ändra nummer" }).click();
   await expect(
-    dialog.getByRole("heading", {
-      name: new RegExp(`har nu nummer ${chosen}$`),
-    }),
+    dialog.getByRole("heading").filter({ hasText: `har nu nummer ${chosen}` }),
   ).toBeVisible({ timeout: 30000 });
   await dialog.getByRole("button", { name: "Klar" }).click();
   await expect(page).toHaveURL(`/stamboken/individ/${chosen}`, {
