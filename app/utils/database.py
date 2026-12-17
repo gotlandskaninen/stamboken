@@ -925,11 +925,14 @@ def next_individual_number(herd, birth_date, breeding_event):
                     litter_number_list.append(indnumber)
                 litter_number_list.sort()
                 left = former_positions(breeding_event)  # places rabbits left go last, as row_positions deals them
+                prefix = f"{herd}-{str(birth_date.year)[2:4]}{litter_number}"
+                free = set(range(1, min(real_litter_size + 1, 10))).difference(litter_number_list)
+                # a number a rabbit outside the litter carries is taken, as in _get_litter_state
+                numbers = [f"{prefix}{p}" for p in free]
+                carried = Individual.select(Individual.number).where(Individual.number.in_(numbers))
+                free -= {int(n[len(prefix) :]) for (n,) in carried.tuples()}
                 try:
-                    number_in_kull = sorted(
-                        set(range(1, min(real_litter_size + 1, 10))).difference(litter_number_list),
-                        key=dealt_last(left),
-                    )[0]
+                    number_in_kull = sorted(free, key=dealt_last(left))[0]
                 except IndexError:
                     if litter_size >= real_litter_size and real_litter_size <= 9:
                         return {

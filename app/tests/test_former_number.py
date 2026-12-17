@@ -292,6 +292,19 @@ class TestPlaces(RosterNumbersTest):
         self.assertEqual(row_numbers(db.Breeding.get_by_id(litter.id)), {row.id: number(2)})  # 1 was left last
         self.assertEqual(db.next_individual_number("G1", litter.birth_date, litter.id)["number"], number(2))
 
+    def test_the_old_apps_next_number_skips_a_place_left_whose_number_a_rabbit_carries_away(self):
+        litter = self._litter(litter_size=9, litter_size6w=9)
+        other = db.Breeding.create(breeding_herd_id=self.herds[0], birth_date=date(2025, 2, 1), litter_number=2)
+        for position in range(3, 10):
+            db.Individual.create(origin_herd=self.herds[0], breeding=litter, number=number(position))
+        first = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number=number(1))
+        second = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number=number(2))
+        db.Individual.update(number=number(2, 2), breeding=other).where(db.Individual.id == second.id).execute()
+        carried = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number=number(2))
+        db.Individual.update(breeding=other).where(db.Individual.id == carried.id).execute()  # keeps its number
+        db.Individual.update(number=number(1, 2), breeding=other).where(db.Individual.id == first.id).execute()
+        self.assertEqual(db.next_individual_number("G1", litter.birth_date, litter.id)["number"], number(1))
+
     def test_a_row_deleted_while_the_number_is_suggested_is_skipped(self):
         litter = self._litter(litter_size=3, litter_size6w=3)
         first, _ = self._rows(litter, ["undecided"] * 2)
