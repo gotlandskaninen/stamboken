@@ -275,9 +275,22 @@ class TestRights(CorrectionTest):
         self.assertEqual((changed.status_code, changed.get_json()["title"]), (409, "changed"), changed.get_json())
         fresh = changed.get_json()["answer"]
         self.assertEqual(fresh["note"], "Feltatuerad: i örat står G1-2519. Rätt nummer är G1-2513.")
+        self.assertEqual(set(fresh), {"kind", "note", "expected"})  # never the rabbit's notes
         self.assertIsNone(db.Individual.get_by_id(rabbit.id).notes)
         resent = self._post(rabbit, kind="tattoo", ear="G1-2519", confirm=True, expected=fresh["expected"])
         self.assertEqual(resent.status_code, 200, resent.get_json())
+
+    def test_a_tattoo_on_a_rabbit_whose_registration_was_undone_is_not_found(self):
+        """Granskning: registreringen ångrades mellan förhandsvisning och Spara."""
+        litter = self._litter(date(2025, 5, 10), 1)
+        rabbit = self._kit(litter, "G1-2511", notes="Privat anteckning")
+        preview = self._preview(rabbit, kind="tattoo", ear="G1-2519")
+        db.Individual.update(voided=True).where(db.Individual.id == rabbit.id).execute()
+        gone = self._post(rabbit, kind="tattoo", ear="G1-2519", confirm=True, expected="stale")
+        self.assertEqual(gone.status_code, 404, gone.get_json())
+        self.assertNotIn("Privat anteckning", gone.get_data(as_text=True))
+        self.assertEqual(self._post(rabbit, kind="tattoo", ear="G1-2519", confirm=False).status_code, 404)
+        self.assertIsNotNone(preview["expected"])
 
     def test_a_sibling_of_another_genebank_is_not_offered_for_a_swap(self):
         """Granskning: en gammal blandad kull; varje kanin vars nummer ändras kräver rätten."""

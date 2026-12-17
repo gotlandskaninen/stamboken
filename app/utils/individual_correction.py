@@ -404,6 +404,8 @@ def _tattoo(user, individual_id, body, confirm):
     def translate(ctx):
         if not ctx.granted:  # the owner may edit the note, but not through the correction
             raise IndividualRefused("Forbidden")
+        if ctx.individual.voided:  # its registration was undone: nothing about it is answered
+            raise IndividualRefused("Individual not found")
         line = f"Feltatuerad: i örat står {ear}. Rätt nummer är {ctx.individual.number}."
         notes = ctx.individual.notes or ""
         if notes.endswith(line):  # a retry of a save that went through
@@ -412,7 +414,7 @@ def _tattoo(user, individual_id, body, confirm):
         new = f"{notes}\n{line}" if notes else line
         written.update(note=line, expected=_hash([line, notes]))
         if confirm and body.get("expected") != written["expected"]:
-            _refuse(409, "changed", CHANGED, answer={"kind": "tattoo", "note": line, "notes": new, **written})
+            _refuse(409, "changed", CHANGED, answer={"kind": "tattoo", **written})  # the line, not the notes
         return [EditDescription({"notes": new})]
 
     with DATABASE.atomic():
