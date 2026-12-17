@@ -737,7 +737,7 @@ def _litter_ids(found):
 
 
 def _paper_checks(ids, user):
-    """A paper marked as checked shows the old parents now: the mark goes, as in #556 (_invalidate_paper_checks)."""
+    """A paper marked as checked shows the old litter now: the mark goes, as in #556 (_invalidate_paper_checks)."""
     for kit_id in ids:
         InboxDocument.update(verified_at=None, verified_by=None).where(
             InboxDocument.individual == kit_id, InboxDocument.doc_type == "intyg"
@@ -909,8 +909,7 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
         command = MoveToLitter(target.id, row.id if row is not None else None)
         grant = CorrectionGrant(mark=True, reason=note)
         execute(user, rabbit.id, lambda ctx: [command], target_breeding=target.id, grant=grant)
-        if old is None or _ids(family) != (old.mother_id, old.father_id):
-            _paper_checks([rabbit.id], user)
+        _paper_checks([rabbit.id], user)  # another litter: its date, parents or the rabbit's number
         _guard()
     if not confirm:
         raise _Preview(answer)
@@ -999,8 +998,7 @@ def _whole(user, rabbit, family, body, confirm):
                 | {"correction": True},
                 reason=note,
             )
-        if changed:
-            _paper_checks([kit.id for kit in kits], user)
+        _paper_checks([kit.id for kit in kits], user)  # their parents or birth date (nothing unchanged is saved)
         _guard()
     if not confirm:
         raise _Preview(answer)

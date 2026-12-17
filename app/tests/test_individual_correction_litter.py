@@ -6,7 +6,7 @@ isort:skip_file
 import os
 import tempfile
 import threading
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -291,6 +291,16 @@ class FamilyTest(CorrectionTest):
             sorted(db.Individual.select(db.Individual.id, db.Individual.number, db.Individual.breeding).tuples()),
         )
 
+    def _paper_checked(self, rabbit):
+        """A paper certificate of the rabbit in the inbox, marked as checked against the registration."""
+        item = db.InboxItem.create(kind="upload")
+        return db.InboxDocument.create(
+            item=item, mime="image/jpeg", sha256="0" * 64, individual=rabbit, verified_at=datetime.now(timezone.utc)
+        )
+
+    def _still_checked(self, document):
+        return db.InboxDocument.get_by_id(document.id).verified_at is not None
+
     def _refused(self, body, status, title, rabbit=None):
         before = self._counts()
         response = self._post(rabbit or self.rabbit, confirm=False, **body)
@@ -506,6 +516,14 @@ class TestWrongLitter(FamilyTest):
         self.assertEqual(self._number(self.rabbit), "G1-2522")
         self.assertEqual(sorted(row_numbers(db.Breeding.get_by_id(self.first.id)).values()), ["G1-2511", *before])
 
+    def test_a_litter_of_the_same_parents_born_another_day_unchecks_the_paper(self):
+        """Granskning F14: pappret visar kullens födelsedatum och kaninens nummer, så markeringen tas bort."""
+        self._litter(date(2025, 8, 1), 2, mother=self.parents[0], father=self.buck)
+        document = self._paper_checked(self.rabbit)
+        self._saved(self.rabbit, **self._family(self.parents[0], self.buck, "2025-08-01"), position=1)
+        self.assertEqual(self._number(self.rabbit), "G1-2521")
+        self.assertFalse(self._still_checked(document))
+
     def test_a_row_that_would_renumber_the_litter_it_leaves_is_not_choosable(self):
         """
         Granskning F1: registrerad från rad 1 som G1-2511 och flyttad till plats 7 med Fel plats. Tar den en öppen
@@ -671,6 +689,12 @@ class TestWholeLitter(FamilyTest):
         self.assertEqual(plan["litter_number"], 2)
         self.assertEqual([k["new_number"] for k in plan["kits"]], ["G1-2621", "G1-2622"])
         self.assertEqual((self._number(self.rabbit), self._number(self.sibling)), ("G1-2621", "G1-2622"))
+
+    def test_a_new_birth_date_alone_unchecks_every_paper_of_the_litter(self):
+        """Granskning F14: bara datumet ändras, och pappren visar det gamla."""
+        documents = [self._paper_checked(kit) for kit in (self.rabbit, self.sibling)]
+        self._saved(self.rabbit, **self._whole(birth_date="2025-05-12"))
+        self.assertEqual([self._still_checked(d) for d in documents], [False, False])
 
     def test_a_twin_litter_nothing_changed_and_the_other_genebank_are_refused(self):
         self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
