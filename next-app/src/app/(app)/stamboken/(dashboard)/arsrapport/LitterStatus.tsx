@@ -38,6 +38,12 @@ export function LitterStatus({ litter }: { litter: Litter | PendingLitter }) {
     <>
       <span className={`sb-badge ${className}`}>{label}</span>
       <span className={styles.pendingMessage}>{message}</span>
+      {litter.ungar?.map((kit) => (
+        <span key={kit.number} className={styles.pendingMessage}>
+          {kit.number} · intyg inskickat ·{" "}
+          {kit.answer === "kvar" ? "finns kvar" : "såld"}
+        </span>
+      ))}
     </>
   );
 }

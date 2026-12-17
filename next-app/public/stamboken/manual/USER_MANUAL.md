@@ -370,6 +370,11 @@ på parningens kort. Annars registrerar du kullen direkt med **+ Ny kull**; Stam
 skapar då parningen åt dig med parningsdatum 31 dagar före födseln, eller samma dag
 som honans förra kull om den föddes närmare.
 
+En kull registreras i den besättning där honan stod på födelsedagen. Det gäller för alla,
+också för genbanksansvarig. Har du köpt honan måste köpet alltså vara registrerat först,
+med rätt datum. Köpte du en dräktig hona som fick sina ungar hos dig, hör kullen till din
+besättning, och parningen flyttas dit när födseln registreras.
+
 **Från en registrerad parning**
 
 1. Öppna **Min besättning**, fliken **Kullar och parningar**, och fäll ut parningens kort
@@ -1502,12 +1507,20 @@ Under listan:
   Har du köpt en hona som ännu inte står i din besättning kan du välja henne som **Mor**
   och spara kullen. Den visas i samma tabell med etiketten **Väntar på köpet**. Du kan skicka
   årsrapporten medan kullen väntar. En kull räknas för stödet först när den är registrerad.
+  Finns honan inte i Stamboken alls skickar du först in hennes intyg med **Lägg till en
+  kanin som saknas**. Sedan står hon i listan över mödrar som "intyg inskickat, väntar på
+  genbanksansvarig".
+  Har du skrivit intyg på ungar i kullen klickar du på **Lämna en unges intyg** på kullens
+  rad. Skriv ungens nummer, lägg till ett foto av intyget och välj om ungen fanns kvar eller
+  var såld den 31 december. Är den såld kan du också skriva köparens besättning och
+  säljdatum. Du behöver bara göra det en gång: när genbanksansvarig har registrerat ungen
+  finns ditt svar på kaninens rad.
   Kullen syns också i den inskickade rapporten. Tryck på **Ändra** för att slutföra den.
   Blev något fel i en kull som väntar, ta bort den med **Ta bort** och lägg till den igen.
   När raden visar **Kan slutföras** klickar du på **Slutför kullen**. Mor, far,
   födelsedatum och antal är ifyllda. Kontrollera antalen och klicka på **Spara kullen**.
   Om säljdatumet ligger efter födelsedagen kan beskedet till exempel lyda
-  ”Kanel stod inte i din besättning den 14 maj 2025 enligt Stamboken. Säljdatumet behöver
+  ”Modern stod inte i G9001 på födelsedagen 14 maj 2025. Säljdatumet behöver
   rättas, och genbanksansvarig har fått ett ärende om det.” Kullen finns kvar i rapporten.
   När datumet är rättat kan du slutföra den. Visar raden **Köpet är inte registrerat**
   kan du ta bort kullen eller skriva till genbanksansvarig.
@@ -2126,6 +2139,13 @@ Har avsändaren flera besättningar och ärendet ingen, väljer du besättning u
 **Besättning** i ärendet. Den besättning som numren på intygen pekar på är förvald. Valet går
 att ändra tills något har sparats genom ärendet.
 
+Intyg på ungar vars mor ännu inte är överförd visas inte i kön. De har läget **Väntar på att
+modern överförs** och kommer till kön när modern stod i besättningen på födelsedagen.
+Registrera därför modern och köpet först. När du sedan registrerar den första ungen
+registreras kullen från årsrapporten samtidigt, om medlemmen inte redan har slutfört den.
+Mor, far och födelsedatum måste stämma med kullen i rapporten. I ärendet står medlemmens
+svar: om ungen fanns kvar eller var såld, till vem och när. Försäljningen registrerar du själv.
+
 Går ärendet inte att avsluta väljer du **Väntar på förälder** (ange förälderns
 individnummer; ärendet blir taget igen när föräldern läggs in), **Ofullständig** (skriv
 vad som saknas), **Lämna till genbanksansvarig** (för en korrigering eller ett beslut),
@@ -2729,6 +2749,8 @@ funktion (inloggning, lösenordsåterställning, redigera kanin med flera). Bara
 | Honan var dräktig från parningen … tills kullen föddes … | Ny parning | Parningen ligger inom en tidigare dräktighet. Tidigast samma dag som kullen föddes. |
 | Kullar av samma hona måste födas med minst 26 dagars mellanrum | Ny kull, Registrera födsel | Kontrollera födelsedatumet. Två kullar kan inte födas närmare än en dräktighet (26 dagar). |
 | Födseln är redan registrerad | Registrera födsel | Kullen finns redan på kortet. |
+| Modern stod inte i … på födelsedagen … | Ny kull, Registrera födsel, ny kanin | Registrera först köpet av modern, med rätt datum. Kullen hör till den besättning där hon stod när ungarna föddes. |
+| Stamboken vet inte var modern stod på födelsedagen … | Ny kull, Registrera födsel, ny kanin | En gammal flytt saknar besättning. Kontakta genbanksansvarig. |
 | Datumet får inte vara tidigare än … | Sälj individ | Kaninen är yngre än 43 dagar eller såldes nyligen. |
 | Försäljningen registrerades för mer än 7 dagar sedan | Ångra försäljning | Kontakta genbanksansvarig. |
 | Texten innehåller en e-postadress eller ett telefonnummer | Ångra, korrigera | Ta bort personuppgiften ur anledningen. |

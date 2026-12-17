@@ -20,6 +20,7 @@ import {
   type MissingParentBody,
   type Mother,
   type ParentSex,
+  type KitCertificate,
   type PendingLitter,
   type PurchaseBody,
   type PurchaseRabbit,
@@ -371,6 +372,24 @@ export async function addLitter(
   post?: number,
 ) {
   return call<AddedLitter>(env, path(herd, year, "/kull", post), "POST", body);
+}
+
+export async function sendKit(
+  herd: string,
+  year: number,
+  id: number,
+  body: KitCertificate,
+  env: Mode,
+) {
+  return call<{ id: number; vantande_kullar: PendingLitter[] }>(
+    env,
+    Number.isSafeInteger(id) && id > 0
+      ? path(herd, year, `/kull/vantande/${id}/unge`)
+      : null,
+    "POST",
+    body,
+    { isolateDemo: true },
+  );
 }
 
 export async function deletePendingLitter(
