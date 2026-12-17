@@ -709,6 +709,19 @@ class TestReplyToOwnMail(GmailTest):
         self.assertEqual(self.maybe_item(), item.id)
         self.assertEqual(self.answers(item), [])
 
+    def test_a_reply_to_the_senders_own_answer_to_our_mail_goes_on_the_item_as_theirs(self):
+        item, _ = self.first()
+        params = {"item_id": item.id}
+        row_id = mail.enqueue_mail("inlasning.klar", "inbox_sender", item.id, params, ref=("inbox_item", item.id))
+        ours = mail.message_id(row_id)
+        answer = message(subject="Re: Ditt inskick", In_Reply_To=ours, References=ours)
+        self.fake.deliver(answer)
+        own = answer["Message-ID"]  # their answer, with the photo they forgot, by a reply to it and a new subject
+        self.fake.deliver(message(subject="Bilden", In_Reply_To=own, References=f"{ours} {own}"))
+        self.read()
+        self.assertEqual(self.items(), [item])
+        self.assertEqual([a["uploader"] for a in self.answers(item)], [True, True])
+
     def test_a_reply_to_someone_elses_reply_is_about_theirs_not_the_first_mail(self):
         item, sent = self.first()
         other = "annan@example.net"
