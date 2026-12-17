@@ -54,6 +54,11 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   checkLitterOrder,
   renumberLitters,
   getColors: vi.fn().mockResolvedValue(null),
+  // the renumber explanation is asked for the litter number refusals (#484): nothing blocks here
+  getRenumberExplanation: vi.fn(async () => ({
+    success: true,
+    data: { blocked: false },
+  })),
   uploadCertificatePhoto: () => uploadedPhoto(),
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));

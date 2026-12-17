@@ -1207,3 +1207,148 @@ export async function retractSaleRequest(id: number, env: Mode) {
     env,
   );
 }
+
+// ── Renumber explanation and help (#484 step 4) ─────────────────────────────
+
+export interface RenumberExplanationLitter {
+  breeding_id: number | null;
+  current_litter_number: number | null;
+  suggested_litter_number: number;
+  birth_date: string;
+  mother: string | null;
+  mother_name?: string | null;
+  father: string | null;
+  father_name?: string | null;
+  rabbits: {
+    number: string;
+    new_number: string;
+    digital: boolean;
+    paper: boolean;
+    sold: boolean;
+  }[];
+  open_kits: number;
+  affected_individuals: number;
+}
+
+export type RenumberExplanation =
+  | { blocked: false }
+  | {
+      blocked: true;
+      title: string;
+      why: string;
+      litters: RenumberExplanationLitter[];
+      summary: string;
+      taken: string[];
+      /** The litter's parents by number */
+      mother: string | null;
+      father: string | null;
+      manager: boolean;
+      may_renumber: boolean;
+      link:
+        | { herd: string; year: number; renumber: true }
+        | {
+            herd: string;
+            year: number;
+            mother: number;
+            father: number | null;
+            birth_date: string;
+            litter_size: number | null;
+            mating: number | null;
+          };
+    };
+
+/** The litter whose registration waits for a renumber: an existing one (`breedingId`) or one to create. */
+export interface RenumberLitterRef {
+  herd: string;
+  birthDate: string;
+  breedingId?: number | null;
+  mother?: string | null;
+  father?: string | null;
+  litterSize?: number | null;
+}
+
+export async function getRenumberExplanation(
+  l: RenumberLitterRef,
+): Promise<ActionResult<RenumberExplanation>> {
+  const q = new URLSearchParams({ herd: l.herd, birth_date: l.birthDate });
+  if (l.breedingId != null) q.set("breeding_id", String(l.breedingId));
+  else {
+    if (l.mother) q.set("mother", l.mother);
+    if (l.father) q.set("father", l.father);
+    if (l.litterSize != null) q.set("litter_size", String(l.litterSize));
+  }
+  try {
+    const data = await fetchApi<RenumberExplanation>(
+      `/v2/breeding/renumber-explanation?${q}`,
+    );
+    return { success: true, data };
+  } catch (e) {
+    if (e instanceof ApiError) {
+      return { success: false, error: e.detail, status: e.status };
+    }
+    return { success: false, error: "unexpected_error" };
+  }
+}
+
+/** The number a rabbit has now (the renumber may have changed it); 404 when not visible. */
+export async function getIndividualNumber(
+  id: number,
+): Promise<ActionResult<{ id: number; number: string; name: string | null }>> {
+  if (!Number.isSafeInteger(id) || id < 1)
+    return { success: false, error: "invalid_id" };
+  try {
+    const data = await fetchApi<{
+      id: number;
+      number: string;
+      name: string | null;
+    }>(`/v2/individual/${id}/nummer`);
+    return { success: true, data };
+  } catch (e) {
+    if (e instanceof ApiError) {
+      return { success: false, error: e.detail, status: e.status };
+    }
+    return { success: false, error: "unexpected_error" };
+  }
+}
+
+/** "Få hjälp" at a registration: an inbox item for the genebank's manager (the user gets a receipt mail). */
+export async function askRegistrationHelp(
+  body: {
+    herd: string;
+    birth_date: string;
+    mother?: string | null;
+    father?: string | null;
+    text?: string;
+  },
+  env: Mode,
+): Promise<
+  | { ok: true; data: { id: number } }
+  | {
+      ok: false;
+      problem: { status: number; title: string; detail: string };
+    }
+> {
+  try {
+    const data = await fetchApi<{ id: number }>("/v2/individual/hjalp", {
+      method: "POST",
+      body: JSON.stringify(body),
+      expectedMode: env,
+    });
+    return { ok: true, data };
+  } catch (e) {
+    if (e instanceof ApiError) {
+      return {
+        ok: false,
+        problem: { status: e.status, title: e.title, detail: e.detail },
+      };
+    }
+    return {
+      ok: false,
+      problem: {
+        status: 502,
+        title: "Bad Gateway",
+        detail: "Det gick inte att nå servern. Försök igen.",
+      },
+    };
+  }
+}

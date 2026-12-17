@@ -729,6 +729,27 @@ numreras om i tre lägen:
   kullarna 2026?** visas när du försöker registrera en unge, med raden "Innan ungen kan
   registreras behöver kullarna numreras i födelseordning."
 
+Registrerar du en kanin i en kull som inte finns än, eller i en kull utan kullnummer, och
+kullen behöver ett nummer som är taget, förklarar Stamboken det i registreringen i stället
+för att spara. Rubriken säger vilket nummer kullen ska ha, till exempel "Kullen ska ha
+nummer 2, och kullarna efter den får nya nummer". Under **Varför** står mellan vilka kullar
+den är född, och under **Vad som ändras** varje kull som får nytt nummer och varje
+registrerad kanin, till exempel "G1-2521 blir G1-2531". Vad du gör sedan beror på vem du är:
+
+- **Genbanksansvarig, eller uppfödaren när ingen registrerad kanin får nytt nummer:**
+  klicka **Öppna Kullar och parningar för** och besättningen. Kullen är ifylld under
+  **+ Ny kull**; spara den och välj **Numrera om**, som visar hela listan innan något
+  sparas. Finns kullen redan öppnas **Numrera om** direkt. När kullarna är omnumrerade
+  leder **Tillbaka till registreringen** (eller **Tillbaka till** och kaninens nummer)
+  tillbaka, och du registrerar kaninen.
+- **Uppfödaren när registrerade kaniner får nya nummer:** "Det gör genbanksansvarig,
+  eftersom registrerade kaniner får nya nummer." Klicka **Få hjälp**. Kullen står redan i
+  frågan, med födelsedatum, mor och far; skriv gärna en rad under **Din fråga** och klicka
+  **Skicka**. Frågan hamnar i genbankens **Inkorg**, och du får ett kvitto via mejl. Du kan
+  fråga högst fem gånger om samma kull.
+- **Genbankshjälparen i Inkorg:** hjälparen numrerar inte om. Lämna posten med
+  **Lämna till genbanksansvarig**.
+
 Tabellen visar varje kull som får nytt nummer: **Nu**, **Blir**, **Född** och
 **Mor × Far**, med föräldrarnas namn och individnumren under. Under tabellen står vad
 omnumreringen betyder:
