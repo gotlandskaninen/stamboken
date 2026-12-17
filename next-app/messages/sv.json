@@ -550,6 +550,7 @@
       "mother": "Mor",
       "father": "Far",
       "attested": "Raderna stämmer med pappersintyget",
+      "mismatch": "Stämmer något inte?",
       "tickOrNote": "Kryssa i att raderna stämmer, eller skriv vad som inte stämmer.",
       "photoFirst": "Ta ett foto av intyget eller välj en fil.",
       "send": "Skicka",

@@ -550,6 +550,7 @@
       "mother": "Dam",
       "father": "Sire",
       "attested": "The rows match the paper certificate",
+      "mismatch": "Does anything not match?",
       "tickOrNote": "Tick that the rows match, or write what does not match.",
       "photoFirst": "Take a photo of the certificate or choose a file.",
       "send": "Send",

@@ -1,6 +1,7 @@
 import React from "react";
 import { describe, it, expect, afterEach, vi } from "vitest";
 import {
+  act,
   render,
   screen,
   cleanup,
@@ -12,9 +13,15 @@ import { ModeProvider } from "@/lib/mode-context";
 import { PaperCertificatePhoto } from "@/components/individual/PaperCertificatePhoto";
 import type { Individual } from "@/redux/api/apiSlice";
 
-const { uploadRabbitCertificatePhoto, showSnackbar } = vi.hoisted(() => ({
-  uploadRabbitCertificatePhoto: vi.fn(),
-  showSnackbar: vi.fn(),
+const { uploadRabbitCertificatePhoto, showSnackbar, prepare } = vi.hoisted(
+  () => ({
+    uploadRabbitCertificatePhoto: vi.fn(),
+    showSnackbar: vi.fn(),
+    prepare: vi.fn(async (file: File) => file),
+  }),
+);
+vi.mock("@/app/(app)/stamboken/(dashboard)/inskick/ny/prepare", () => ({
+  prepare,
 }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
   uploadRabbitCertificatePhoto,
@@ -45,8 +52,8 @@ function renderFor(fields: Partial<Individual>, isEditing = false) {
   );
 }
 
-const photo = () =>
-  new File(["x"], "intyg.jpg", { type: "image/jpeg", lastModified: 1 });
+const photo = (name = "intyg.jpg") =>
+  new File(["x"], name, { type: "image/jpeg", lastModified: 1 });
 
 async function choosePhoto() {
   const input = screen
@@ -62,6 +69,7 @@ const sentForm = () =>
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  prepare.mockImplementation(async (file: File) => file);
 });
 
 describe("PaperCertificatePhoto (#532)", () => {
@@ -127,12 +135,9 @@ describe("PaperCertificatePhoto (#532)", () => {
     renderFor({});
     fireEvent.click(screen.getByRole("button", { name: "Ladda upp intyg" }));
     await choosePhoto();
-    fireEvent.change(
-      screen.getByLabelText("Stämmer något inte? (frivilligt)"),
-      {
-        target: { value: "  Färgen ska vara blå.  " },
-      },
-    );
+    fireEvent.change(screen.getByLabelText("Stämmer något inte?"), {
+      target: { value: "  Färgen ska vara blå.  " },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
     await waitFor(() =>
       expect(uploadRabbitCertificatePhoto).toHaveBeenCalledTimes(1),
@@ -142,6 +147,7 @@ describe("PaperCertificatePhoto (#532)", () => {
     expect(sentForm().get("note")).toBe("Färgen ska vara blå.");
     expect(sentForm().get("attested")).toBe(null);
     expect((sentForm().get("file") as File).name).toBe("intyg.jpg");
+    expect(sentForm().get("individual_id")).toBe("7");
     await waitFor(() =>
       expect(showSnackbar).toHaveBeenCalledWith(
         "Fotot är skickat. Genbanksansvarig kontrollerar intyget.",
@@ -170,5 +176,34 @@ describe("PaperCertificatePhoto (#532)", () => {
     expect(sentForm().get("attested")).toBe("true");
     expect(sentForm().get("note")).toBe(null);
     expect(showSnackbar).not.toHaveBeenCalled();
+  });
+
+  it("sends the new photo, not the one it replaces while that is prepared (Codex r1)", async () => {
+    uploadRabbitCertificatePhoto.mockResolvedValue({ success: true });
+    renderFor({});
+    fireEvent.click(screen.getByRole("button", { name: "Ladda upp intyg" }));
+    await choosePhoto();
+    let done: (file: File) => void = () => {};
+    prepare.mockImplementationOnce(
+      () => new Promise<File>((resolve) => (done = resolve)),
+    );
+    const change = screen
+      .getByText("Byt foto")
+      .querySelector("input") as HTMLInputElement;
+    fireEvent.change(change, { target: { files: [photo("nytt.jpg")] } });
+    const send = screen.getByRole("button", {
+      name: "Skicka",
+    }) as HTMLButtonElement;
+    await waitFor(() => expect(send.disabled).toBe(true));
+    await act(async () => done(photo("nytt.jpg")));
+    expect(send.disabled).toBe(false);
+    fireEvent.click(
+      screen.getByLabelText("Raderna stämmer med pappersintyget"),
+    );
+    fireEvent.click(send);
+    await waitFor(() =>
+      expect(uploadRabbitCertificatePhoto).toHaveBeenCalledTimes(1),
+    );
+    expect((sentForm().get("file") as File).name).toBe("nytt.jpg");
   });
 });

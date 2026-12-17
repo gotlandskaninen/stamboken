@@ -133,6 +133,11 @@ def upload_rabbit_certificate_photo(number):
     herd = inbox.photo_herd(current_user, individual)
     if herd is None:
         return problem(403, "Forbidden", inbox.NOT_YOUR_RABBIT)
+    shown = request.form.get("individual_id")  # the rabbit the page showed: a number can pass to another (#490)
+    if not (shown and shown.isascii() and shown.isdecimal()):
+        return problem(400, "Bad Request", "individual_id saknas.", field="individual_id")
+    if int(shown) != individual.id:
+        return problem(409, "Conflict", inbox.RABBIT_RENUMBERED)
     if (why := inbox.paper_photo_refusal(individual)) is not None:  # before the photo is decoded; again below
         return problem(409, "Conflict", why)
     try:
@@ -153,6 +158,8 @@ def upload_rabbit_certificate_photo(number):
         rabbit = Individual.get_or_none((Individual.id == individual.id) & not_voided())  # read under the lock
         if rabbit is None:
             raise RosterActionError(404, "Not Found", "Kaninen finns inte.")
+        if rabbit.number != individual.number:  # renumbered meanwhile: not the rows the page showed
+            raise RosterActionError(409, "Conflict", inbox.RABBIT_RENUMBERED)
         if inbox.photo_herd(current_user, rabbit) != herd:  # sold or the role ended meanwhile
             raise RosterActionError(403, "Forbidden", inbox.NOT_YOUR_RABBIT)
         if (why := inbox.paper_photo_refusal(rabbit)) is not None:

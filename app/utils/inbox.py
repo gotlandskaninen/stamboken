@@ -1421,6 +1421,7 @@ def checked_at(individual):
 
 
 NOT_YOUR_RABBIT = "Bara den som har kaninen och uppfödaren kan ladda upp kaninens intyg."
+RABBIT_RENUMBERED = "Numret gäller en annan kanin sedan sidan laddades. Ladda om sidan."
 NO_PAPER_CERTIFICATE = "Kaninen har inget pappersintyg i Stamboken."
 ALREADY_CHECKED = "Kaninens pappersintyg är redan kontrollerat."
 PHOTO_WAITING = "Ett foto av kaninens intyg väntar redan på kontroll."
@@ -1666,7 +1667,23 @@ def check_report_photo(item, document, user, outcome, seen_correction=None, seen
     if document.individual.voided:
         raise InboxError(409, "Registreringen är ångrad. Fotot kan inte kontrolleras mot kaninen.")
     _require_current_comparison(item, document, seen_correction, seen_individual_id)
+    if outcome == "rattat" and from_rabbit_page(item)[1]:
+        # #532: saved as the registry stood when the photo came; corrected to the photo, the registry is the paper now
+        rabbit = document.individual
+        document.saved_certificate, document.saved_number = rabbit.certificate, rabbit.number.upper()
+        document.save(only=[InboxDocument.saved_certificate, InboxDocument.saved_number])
     log_event(item, user, "kontrollerad", document=document.id, outcome=outcome)
+
+
+def from_rabbit_page(item):
+    """A photo sent from the page of a rabbit already in Stamboken (#532), not one a rabbit was registered from."""
+    first = (
+        InboxEvent.select(InboxEvent.detail)
+        .where((InboxEvent.item == item.id) & (InboxEvent.kind == "sparad"))
+        .order_by(InboxEvent.id)
+        .first()
+    )
+    return first, first is not None and first.detail.get("action") == "pappersintyg"
 
 
 def registered_rabbit(item):
@@ -1679,11 +1696,9 @@ def registered_rabbit(item):
         return None
     litter = rabbit.breeding
     mother, father = (litter.mother, litter.father) if litter else (None, None)
-    saved_as = InboxEvent.select(InboxEvent.detail).where((InboxEvent.item == item.id) & (InboxEvent.kind == "sparad"))
-    first = saved_as.order_by(InboxEvent.id).first()
+    first, existing = from_rabbit_page(item)
     return {
-        # sent from the page of a rabbit already in Stamboken (#532), not registered from the photo
-        "existing": first is not None and first.detail.get("action") == "pappersintyg",
+        "existing": existing,  # sent from the page of a rabbit already in Stamboken (#532)
         "attested": first is not None and first.detail.get("attested") is True,  # the member's tick
         "paper_number": rabbit.number,
         "paper_certificate": rabbit.certificate,

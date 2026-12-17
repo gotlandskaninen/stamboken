@@ -1465,6 +1465,30 @@ describe("WorkView on a report photo", () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it("says the member attested the rows for a photo from the rabbit's page (#532)", () => {
+    const sent = photoItem({ fields: {}, checks: [] });
+    sent.events = [
+      {
+        id: 3,
+        kind: "sparad",
+        at: "2026-12-17T10:00:00Z",
+        user: null,
+        detail: {
+          individual: "G9001-2511",
+          action: "pappersintyg",
+          attested: true,
+        },
+      },
+    ];
+    render(view(sent));
+    expect(
+      screen.getByText(
+        /Medlemmen intygade att raderna i Stamboken stämmer med intyget/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Den som registrerade kaninen/)).toBeNull();
+  });
 });
 
 // Checking a report photo: its handler compares it (the masking closes it), or has it read again (4b).

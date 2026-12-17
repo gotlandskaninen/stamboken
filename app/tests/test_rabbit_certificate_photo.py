@@ -17,8 +17,13 @@ NOT_YOURS = "Bara den som har kaninen och uppfödaren kan ladda upp kaninens int
 
 
 class RabbitPhotoTest(InboxTest):
-    def send(self, number="G1-2111", *, attested=True, note=None, content=None, name="intyg.jpg"):
+    def send(self, number="G1-2111", *, attested=True, note=None, content=None, name="intyg.jpg", individual_id=...):
         data = {"file": (io.BytesIO(content or encoded(photo())), name)}
+        if individual_id is ...:  # the rabbit the page showed: the one with the number now
+            shown = db.Individual.get_or_none(db.Individual.number == number)
+            individual_id = shown.id if shown else 0
+        if individual_id is not None:
+            data["individual_id"] = str(individual_id)
         if attested is not None:
             data["attested"] = "true" if attested is True else attested
         if note is not None:
@@ -99,6 +104,18 @@ class TestRabbitPhoto(RabbitPhotoTest):
         self.assertEqual(response.get_json()["detail"], inbox.NO_PAPER_CERTIFICATE)
         self.assertEqual(self.items(), before)
 
+    def test_a_number_that_now_names_another_rabbit_is_refused(self):
+        """Codex r1: a tab read before a renumbering must not bind the photo to the rabbit that has the number now."""
+        self.login("owner")
+        before = self.items()
+        response = self.send(individual_id=self.individuals[3].id)  # the page showed G1-2112, now G1-2111
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["detail"], inbox.RABBIT_RENUMBERED)
+        response = self.send(individual_id=None)
+        self.assertEqual(response.status_code, 400, response.get_json())
+        self.assertEqual(response.get_json()["field"], "individual_id")
+        self.assertEqual(self.items(), before)
+
     def test_an_undone_registration_is_not_found(self):
         db.Individual.update(voided=True).where(db.Individual.id == self.individuals[0].id).execute()
         self.login("owner")
@@ -168,7 +185,9 @@ class TestRabbitPhoto(RabbitPhotoTest):
         two = self.send(content=pdf(photo(), photo(seed=2)), name="intyg.pdf")
         self.assertEqual(two.status_code, 400, two.get_json())
         missing = self.client.post(
-            "/api/v2/individual/G1-2111/intygsfoto", data={"attested": "true"}, content_type="multipart/form-data"
+            "/api/v2/individual/G1-2111/intygsfoto",
+            data={"attested": "true", "individual_id": str(self.individuals[0].id)},
+            content_type="multipart/form-data",
         )
         self.assertEqual(missing.status_code, 400, missing.get_json())
         self.assertEqual(self.items(), 0)
@@ -212,3 +231,25 @@ class TestRabbitPhotoInTheQueue(RabbitPhotoTest):
         rabbit = self.client.get("/api/v2/individual/G1-2111").get_json()
         self.assertIsNotNone(rabbit["paper_certificate_checked"])
         self.assertIsNone(rabbit["paper_certificate_photo"])  # checked: no button
+
+    def test_a_certificate_number_corrected_to_the_paper_still_gets_the_badge(self):
+        """Codex r1: the member wrote that the number is wrong; the handler corrects it and checks Rättat."""
+        self.login("owner")
+        response = self.send(attested=None, note="Intygsnumret ska vara 120.")
+        self.assertEqual(response.status_code, 201, response.get_json())
+        item_id = response.get_json()["item_id"]
+        (document,) = db.InboxItem.get_by_id(item_id).documents
+        self.login("man")
+        self.assertEqual(self.post(f"/{item_id}/ta").status_code, 200)
+        db.Individual.update(certificate="120").where(db.Individual.id == self.individuals[0].id).execute()
+        checked = self.post(f"/{item_id}/dokument/{document.id}/kontrollerad", outcome="rattat")
+        self.assertEqual(checked.status_code, 200, checked.get_json())
+        masked = self.post(
+            f"/{item_id}/dokument/{document.id}/maskning",
+            rotation=0,
+            mask_rects=[],
+            no_personal_data=True,
+            matches_registry=True,
+        )
+        self.assertEqual(masked.status_code, 200, masked.get_json())
+        self.assertIsNotNone(self.client.get("/api/v2/individual/G1-2111").get_json()["paper_certificate_checked"])

@@ -53,6 +53,8 @@ export function PaperCertificatePhoto({
   const [attested, setAttested] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // A photo being prepared: Skicka waits for it, so a replaced photo is never the one sent
+  const [preparing, setPreparing] = useState(false);
   const [isPending, startTransition] = useTransition();
   const picked = useRef(0); // an earlier choice still being prepared is dropped
 
@@ -70,6 +72,8 @@ export function PaperCertificatePhoto({
 
   const close = () => {
     if (isPending) return;
+    picked.current++; // a photo still being prepared is dropped
+    setPreparing(false);
     setOpen(false);
     setFile(null);
     setAttested(false);
@@ -80,8 +84,10 @@ export function PaperCertificatePhoto({
     if (!chosen) return;
     const attempt = ++picked.current;
     setError(null);
+    setPreparing(true);
     const prepared = await prepare(chosen);
     if (picked.current !== attempt) return;
+    setPreparing(false);
     if (prepared.size > MAX_BYTES) {
       setFile(null);
       setError(t("addRabbit.photoTooBig"));
@@ -95,6 +101,8 @@ export function PaperCertificatePhoto({
       return setError(t("individual.paperPhoto.tickOrNote"));
     const data = new FormData();
     data.set("file", file);
+    // The rabbit the rows are of: its number may have passed to another since the page was read
+    data.set("individual_id", String(individual.id));
     if (attested) data.set("attested", "true");
     if (note.trim()) data.set("note", note.trim());
     startTransition(async () => {
@@ -255,7 +263,7 @@ export function PaperCertificatePhoto({
             label={t("individual.paperPhoto.attested")}
           />
           <TextField
-            label={t("addRabbit.mismatch")}
+            label={t("individual.paperPhoto.mismatch")}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             helperText={t("addRabbit.mismatchHelp")}
@@ -276,7 +284,11 @@ export function PaperCertificatePhoto({
           <Button onClick={close} disabled={isPending}>
             {t("individual.certificate.cancel")}
           </Button>
-          <Button variant="contained" onClick={send} disabled={isPending}>
+          <Button
+            variant="contained"
+            onClick={send}
+            disabled={isPending || preparing}
+          >
             {t(
               isPending
                 ? "individual.paperPhoto.sending"
