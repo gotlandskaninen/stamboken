@@ -255,7 +255,9 @@ def buyer_items(rows, lock=False):
     traced = InboxOperation.select(InboxOperation.document).where(InboxOperation.operation_id.in_(ops))
     documents = InboxDocument.select(InboxDocument.item).where(
         InboxDocument.individual.in_(individual_ids)
+        | InboxDocument.second_individual.in_(individual_ids)
         | InboxDocument.herd_tracking_id.in_(sales)
+        | InboxDocument.second_herd_tracking_id.in_(sales)
         | InboxDocument.id.in_(traced)
     )
     query = InboxItem.select(InboxItem.id).where(InboxItem.id.in_(documents)).order_by(InboxItem.id)
@@ -1395,6 +1397,26 @@ def _unvoid_rows(rows, operation_id):
 
 
 BUYER_REMOVED = "Köparen har begärt radering eller gallrats; registrera inte på nytt."
+
+
+def buyer_of_sale(row):
+    """A buyer object that stores the same contact again (a proof's second rabbit has the first one's buyer, #507),
+    or None when the sale has no stored buyer."""
+    contact = row.holder_contact
+    if contact is None:
+        return None
+    buyer = {
+        key: getattr(contact, key)
+        for key in ("name", "town", "postal_address", "email", "phone")
+        if getattr(contact, key)
+    }
+    if contact.email_notice_only:
+        return {**buyer, "notice_only": True, "no_proof_reason": row.no_proof_reason or "framgar_inte"}
+    return {
+        **buyer,
+        "contact_consent": contact.contact_consent_at is not None,
+        "membership_optin": contact.membership_optin_at is not None,
+    }
 
 
 def attach_buyer(row, buyer, user):

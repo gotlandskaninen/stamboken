@@ -262,35 +262,41 @@ def _current_sale(row):
 
 def purge_sold_proofs(now):  # pylint: disable=unused-argument  # every rule takes the clock
     """
-    A proof's original once its rabbit is sold on (herd_tracking.sold_on, as for the buyer's contact details). A
-    proof of a sale later corrected still names the voided row: the sale is then the row the corrections made of it
-    (_current_sale). The document's link stays as it is.
+    A proof's original once its rabbit is sold on (herd_tracking.sold_on, as for the buyer's contact details); a
+    proof of two rabbits (#507) once both are. A proof of a sale later corrected still names the voided row: the
+    sale is then the row the corrections made of it (_current_sale). The document's link stays as it is.
     """
-    proofs = InboxDocument.select(InboxDocument.herd_tracking_id).where(
+    proofs = InboxDocument.select(
+        InboxDocument.id, InboxDocument.herd_tracking_id, InboxDocument.second_herd_tracking_id
+    ).where(
         (InboxDocument.doc_type == "bevis")
         & InboxDocument.original_path.is_null(False)
         & InboxDocument.herd_tracking_id.is_null(False)
     )
     sale, later = HerdTracking.alias(), HerdTracking.alias()
-    named = []
-    for linked in HerdTracking.select().where(HerdTracking.id.in_(proofs)):
-        current = _current_sale(linked)
+
+    def moved_on(link):
+        current = _current_sale(HerdTracking.get_or_none(HerdTracking.id == link))
         if current is None:
-            continue
-        moved_on = (
+            return False
+        return (
             sale.select()
             .join(later, on=(later.individual == sale.individual))
             .where((sale.id == current.id) & sold_on(sale, later))
+            .exists()
         )
-        if moved_on.exists():
-            named.append(linked.id)
+
+    named = [
+        proof.id
+        for proof in proofs
+        if moved_on(proof.herd_tracking_id)
+        and (proof.second_herd_tracking_id is None or moved_on(proof.second_herd_tracking_id))
+    ]
     if not named:
         return 0
     with DB_PROXY.atomic():
         paths = _null_originals(
-            (InboxDocument.doc_type == "bevis")
-            & InboxDocument.herd_tracking_id.in_(named)
-            & InboxDocument.item.in_(_purgeable())
+            (InboxDocument.doc_type == "bevis") & InboxDocument.id.in_(named) & InboxDocument.item.in_(_purgeable())
         )
     return remove_originals(paths)
 
@@ -555,7 +561,9 @@ def erase_buyer_from_inbox(herd_tracking_id, whole_items=False):
     sale = HerdTracking.get_or_none(HerdTracking.id == herd_tracking_id)
     if sale is None:
         return []
-    shown = InboxDocument.herd_tracking_id == herd_tracking_id
+    shown = (InboxDocument.herd_tracking_id == herd_tracking_id) | (
+        InboxDocument.second_herd_tracking_id == herd_tracking_id
+    )
     if whole_items:
         items = InboxDocument.select(InboxDocument.item).where(shown)
         buyer = sale.holder_contact
