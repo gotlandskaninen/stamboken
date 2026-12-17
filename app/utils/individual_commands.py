@@ -120,6 +120,10 @@ class IndividualRefused(Exception):
         super().__init__(self.envelope.get("message"))
 
 
+class MotherOutsideHerdAtBirth(IndividualRefused):
+    """The registered holder on the birth date differs from the litter's herd."""
+
+
 class SameLitter(IndividualRefused):
     """
     409, code samma_kull: the mother has a litter (`breeding`) born within LITTER_DUPLICATE_DAYS, which the caller
@@ -1292,6 +1296,53 @@ def _authorize_litter(command, ctx, herd, year):
         raise command.denied()
 
 
+def litter_mother_in_herd(mother, herd, birth_date):
+    holder = current_holder_row(mother.id, as_of=birth_date)
+    return (holder.herd_id if holder and holder.herd_id else mother.origin_herd_id) == herd.id
+
+
+def litter_father(herd, father_id):
+    father = Individual.get_or_none(Individual.id == father_id)
+    # one text for a father missing and one of another genebank: nothing is told outside the genebank
+    if father is None or father.voided or father.origin_herd.genebank_id != herd.genebank_id:
+        raise IndividualRefused("Fadern måste vara registrerad i samma genbank som modern.")
+    return father
+
+
+def check_litter_date_and_counts(year, birth_date, litter_size, litter_size6w):
+    if birth_date > date.today():
+        raise IndividualRefused("Födelsedatum kan inte vara i framtiden.")
+    if birth_date.year != year:
+        raise IndividualRefused(f"Kullen måste vara född under {year}.")
+    if litter_size < 1:
+        raise IndividualRefused("Ange antal födda (minst 1).")
+    if litter_size6w is not None:
+        if litter_size6w < 0:
+            raise IndividualRefused("Ange antal levande vid 6 veckor (0 eller fler).")
+        if litter_size6w > litter_size:
+            raise IndividualRefused(LITTER_SIZE6W_ABOVE_BORN)
+
+
+def check_litter_breeding_dates(mother, father, birth_date, litter_size, mating, herd_id):
+    from utils import data_access  # pylint: disable=import-outside-toplevel,cyclic-import
+
+    errors, _warnings = data_access.validate_breeding_dates(
+        breed_date=mating.breed_date if mating else estimated_mating(mother.id, birth_date),
+        birth_date=birth_date,
+        mother=mother,
+        father=father,
+        litter_size=litter_size,
+        breeding_herd_id=herd_id,
+        exclude_breeding_id=mating.id if mating else None,
+        new_litter=True,
+    )
+    if errors:
+        message = " ".join(errors)
+        if any(isinstance(error, data_access.ParentDeathMessage) for error in errors):
+            raise IndividualRefused(envelope={"status": "error", "message": message, "code": "parent_death"})
+        raise IndividualRefused(message)
+
+
 @dataclass(frozen=True)
 class RegisterLitter(PolicyCommand):
     """
@@ -1325,29 +1376,14 @@ class RegisterLitter(PolicyCommand):
 
     def check_parents(self, ctx):
         herd = self._herd()
-        holder = current_holder_row(ctx.individual.id, as_of=self.birth_date)
-        in_herd = holder.herd if holder is not None and holder.herd_id else ctx.stored.origin_herd
-        if in_herd.id != herd.id:
-            raise IndividualRefused("Modern fanns inte i besättningen vid födelsedatumet.")
-        father = Individual.get_or_none(Individual.id == self.father_id)
-        # one text for a father missing and one of another genebank: nothing is told outside the genebank
-        if father is None or father.voided or father.origin_herd.genebank_id != herd.genebank_id:
-            raise IndividualRefused("Fadern måste vara registrerad i samma genbank som modern.")
+        if not litter_mother_in_herd(ctx.stored, herd, self.birth_date):
+            raise MotherOutsideHerdAtBirth("Modern fanns inte i besättningen vid födelsedatumet.")
+        litter_father(herd, self.father_id)
         if text := genebank_refusal(herd, ctx.individual):
             raise IndividualRefused(envelope=genebank_mixed(text))
 
     def check_dates(self, ctx):
-        if self.birth_date > date.today():
-            raise IndividualRefused("Födelsedatum kan inte vara i framtiden.")
-        if self.birth_date.year != self.year:
-            raise IndividualRefused(f"Kullen måste vara född under {self.year}.")
-        if self.litter_size < 1:
-            raise IndividualRefused("Ange antal födda (minst 1).")
-        if self.litter_size6w is not None:
-            if self.litter_size6w < 0:
-                raise IndividualRefused("Ange antal levande vid 6 veckor (0 eller fler).")
-            if self.litter_size6w > self.litter_size:
-                raise IndividualRefused(LITTER_SIZE6W_ABOVE_BORN)
+        check_litter_date_and_counts(self.year, self.birth_date, self.litter_size, self.litter_size6w)
 
     def check_litter(self, ctx):
         window = timedelta(days=LITTER_DUPLICATE_DAYS)
@@ -1358,36 +1394,21 @@ class RegisterLitter(PolicyCommand):
         near = near.order_by(Breeding.birth_date, Breeding.id)
         if (found := near.first()) is not None:  # includes the unique (mother, father, birth_date)
             raise SameLitter(found, f"Modern har redan en kull född {found.birth_date}.")
-        # The mating and birth rules of "Ny parning" and a birth, which data_access owns (it imports this module).
-        from utils import data_access  # pylint: disable=import-outside-toplevel,cyclic-import
-
+        herd = self._herd()
         mating = self._mating()
-        if mating is None and (
-            elsewhere := mating_elsewhere(self._herd(), ctx.individual.id, self.father_id, self.birth_date)
-        ):
+        if mating is None and (elsewhere := mating_elsewhere(herd, ctx.individual.id, self.father_id, self.birth_date)):
             raise IndividualRefused(elsewhere)
         if self.mating_id is not None and not (
             mating is not None
             and mating.mother_id == ctx.individual.id
             and mating.father_id == self.father_id
-            and mating.breeding_herd_id_id == self._herd().id
+            and mating.breeding_herd_id_id == herd.id
             and mating_unchanged(mating, mating)
         ):
             raise IndividualRefused(LITTER_CHANGED)
-        errors, _warnings = data_access.validate_breeding_dates(
-            breed_date=mating.breed_date if mating else estimated_mating(ctx.individual.id, self.birth_date),
-            birth_date=self.birth_date,
-            mother=ctx.individual,
-            father=Individual.get_by_id(self.father_id),
-            litter_size=self.litter_size,
-            exclude_breeding_id=self.mating_id,
-            new_litter=True,
+        check_litter_breeding_dates(
+            ctx.individual, Individual.get_by_id(self.father_id), self.birth_date, self.litter_size, mating, herd.id
         )
-        if errors:
-            message = " ".join(errors)
-            if any(isinstance(error, data_access.ParentDeathMessage) for error in errors):
-                raise IndividualRefused(envelope={"status": "error", "message": message, "code": "parent_death"})
-            raise IndividualRefused(message)
 
     def apply(self, ctx):
         preliminary = self.litter_size6w is None

@@ -32,6 +32,8 @@ NO_SALES = {
     "forsaljning_avvisad_paverkar": False,
     "kopt_efter_inskick": 0,
     "kop_anmalt": 0,
+    "vantande_kullar": 0,
+    "vantande_kaniner": 0,
     # step 5: no change through the link and no new account
     "andring_vantar": 0,
     "kontobyte_vantar": False,
@@ -82,6 +84,25 @@ class StatusTest(ArsrapportTest):
         document.save()
         db.InboxItem.update(state=state).where(db.InboxItem.id == item.id).execute()
         return item
+
+    def test_waiting_counts_are_per_herd_and_round(self):
+        seller = self.herd("G9002")
+        mother, father = self.rabbits(seller, 2)
+        for rabbit in (mother, father):
+            db.SaleRequest.create(individual=rabbit, from_herd=seller, to_herd=self.h, sale_date=LAST)
+        for round_ in (self.round_, self.round(2024)):
+            db.PendingLitter.create(
+                herd=self.h,
+                round=round_,
+                mother=mother,
+                father=father,
+                birth_date=date(round_.report_year, 12, 31),
+                litter_size=2,
+            )
+        rows = self.rows()
+        for herd, expected in ((self.h, (2, 1)), (seller, (0, 0))):
+            flags = rows[herd.herd]["flags"]
+            self.assertEqual((flags["vantande_kaniner"], flags["vantande_kullar"]), expected)
 
     def test_state_precedence(self):
         ending = self.herd("G9101")

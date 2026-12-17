@@ -105,6 +105,8 @@ INSERT INTO member_change_request VALUES (1, 1);
 INSERT INTO sale_proposal VALUES (1, 1);
 CREATE TABLE sale_request (id int PRIMARY KEY, reason text);
 INSERT INTO sale_request VALUES (1, 'fritext');
+CREATE TABLE pending_litter (id int PRIMARY KEY);
+INSERT INTO pending_litter VALUES (1);
 CREATE TABLE report_access_code (id serial PRIMARY KEY, revoked_at timestamptz);
 ALTER TABLE yearly_report_submission ADD COLUMN access_code_id int REFERENCES report_access_code;
 CREATE TABLE yearly_report_round_genebank (id int PRIMARY KEY, sent_at timestamptz);
@@ -143,6 +145,7 @@ check "the report drafts come over without rows" 0 "$(sql -d dst -c 'SELECT coun
 check "the change requests come over without rows" 0 "$(sql -d dst -c 'SELECT count(*) FROM member_change_request')"
 check "the sale proposals come over without rows" 0 "$(sql -d dst -c 'SELECT count(*) FROM sale_proposal')"
 check "the buyers' requests (#374) come over without rows" 0 "$(sql -d dst -c 'SELECT count(*) FROM sale_request')"
+check "pending litters come over without rows" 0 "$(sql -d dst -c 'SELECT count(*) FROM pending_litter')"
 
 check "the report links are revoked, and the rows stay for the submissions" "2|0|1" \
   "$(sql -d dst -c 'SELECT count(*), count(*) FILTER (WHERE revoked_at IS NULL), (SELECT count(access_code_id) FROM yearly_report_submission) FROM report_access_code')"

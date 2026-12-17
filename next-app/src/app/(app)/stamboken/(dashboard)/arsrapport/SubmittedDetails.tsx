@@ -10,6 +10,7 @@ import {
   type RabbitView,
   type ReportView,
 } from "./lib";
+import { LitterStatus } from "./LitterStatus";
 import styles from "./arsrapport.module.css";
 
 // The receipt's numbers link to these lists.
@@ -151,6 +152,7 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
   ].sort(byNumber);
   const ejAngivna = of("ej_angiven");
   const bought = view.kopta ?? [];
+  const litterCount = view.litters.length + view.vantande_kullar.length;
   const diseases = DISEASES.filter(({ key }) => sub.diseases?.[key]);
 
   return (
@@ -302,7 +304,7 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
           <p className={styles.detailMessage}>{sub.message}</p>
         </section>
       )}
-      {(view.litters.length > 0 || bought.length > 0) && (
+      {(litterCount > 0 || bought.length > 0) && (
         <>
           <h2 className={styles.detailTitle}>I Stamboken för {view.year}</h2>
           <p className={styles.meta}>
@@ -311,9 +313,9 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
           </p>
         </>
       )}
-      {view.litters.length > 0 && (
+      {litterCount > 0 && (
         <Table
-          title={`Kullar under ${view.year} (${view.litters.length})`}
+          title={`Kullar under ${view.year} (${litterCount})`}
           head={["Född", "Mor", "Far", "Födda", "Vid 6 veckor"]}
         >
           {view.litters.map((l) => (
@@ -338,6 +340,29 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
               </td>
             </tr>
           ))}
+          {view.vantande_kullar.map((l) => (
+            <tr key={`vantande-${l.id}`}>
+              <td style={{ minWidth: "24ch" }}>
+                {fmtDate(l.birth_date)}
+                <div>
+                  <LitterStatus litter={l} />
+                </div>
+              </td>
+              {[l.mother, l.father].map((parent, i) => (
+                <td key={i}>
+                  <span className={styles.num}>{parent.number ?? "–"}</span>
+                  {parent.name && (
+                    <span className={styles.parentName}>{parent.name}</span>
+                  )}
+                </td>
+              ))}
+              <td className={styles.right}>{l.litter_size ?? "–"}</td>
+              <td className={styles.right}>
+                {l.litter_size6w ?? l.litter_size ?? "–"}
+                {l.litter_size6w == null ? " (preliminärt)" : ""}
+              </td>
+            </tr>
+          ))}
         </Table>
       )}
       {bought.length > 0 && (
@@ -348,7 +373,7 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
           {bought.map((k, i) => (
             <tr key={i}>
               <td className={styles.num}>{k.number}</td>
-              <td>{k.name ?? ""}</td>
+              <td className={styles.name}>{k.name ?? ""}</td>
               <td>{fmtDate(k.datum)}</td>
               <td>
                 {k.fran == null

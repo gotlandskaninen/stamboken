@@ -123,8 +123,9 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # mail_message.trash_sent_copy (68) + the buyers
 # already stored marked as kept five years, buyer_contact.eight_year_rule (69) + why a sale
 # has no försäljningsbevis, herd_tracking.no_proof_reason (70), the sender's transcription of a certificate (71), the
-# trigger that keeps the genebanks apart in a litter (72).
-CURRENT_SCHEMA_VERSION = 72
+# trigger that keeps the genebanks apart in a litter (72), and a report litter awaiting its mother's transfer,
+# pending_litter (73).
+CURRENT_SCHEMA_VERSION = 73
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -2901,6 +2902,25 @@ class SaleRequest(BaseModel):
         constraints = [SQL(f"CONSTRAINT sale_request_state_check CHECK ({_sql_in('state', SALE_REQUEST_STATES)})")]
 
 
+class PendingLitter(BaseModel):
+    """A litter saved in the report while the purchase of its mother awaits registration."""
+
+    id = AutoField()
+    herd = ForeignKeyField(Herd, backref="+")
+    round = ForeignKeyField(YearlyReportRound, backref="+")
+    mother = ForeignKeyField(Individual, backref="+")
+    father = ForeignKeyField(Individual, backref="+")
+    birth_date = DateField()
+    litter_size = IntegerField()
+    litter_size6w = IntegerField(null=True)
+    created_by = ForeignKeyField(User, null=True, on_delete="SET NULL", backref="+")
+    created_at = TimestampTZField(default=_utcnow)
+
+    class Meta:
+        table_name = "pending_litter"
+        indexes = ((("herd", "round", "mother", "birth_date"), True),)
+
+
 class YearlyReportDraft(BaseModel):
     """The server draft of a herd's report: the body without the matrikel and the buyers."""
 
@@ -3022,6 +3042,7 @@ MODELS = [
     *INBOX_MODELS,
     *ARSRAPPORT_MODELS,
     SaleRequest,
+    PendingLitter,
 ]
 
 
@@ -5779,6 +5800,15 @@ def migrate_71_to_72():
         ).execute()
 
 
+def migrate_72_to_73():
+    """pending_litter: litters waiting for the mother's purchase in a yearly report (#542)."""
+    with DATABASE.atomic():
+        DATABASE.create_tables([PendingLitter], safe=True)
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=73, comment="pending_litter", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -6322,6 +6352,7 @@ MIGRATIONS = {
     (69, 70): migrate_69_to_70,  # herd_tracking.no_proof_reason
     (70, 71): migrate_70_to_71,  # inbox_document.transcription
     (71, 72): migrate_71_to_72,  # genebank rule trigger
+    (72, 73): migrate_72_to_73,  # pending_litter
 }
 
 

@@ -58,8 +58,8 @@ class ReportRequestTest(ArsrapportTest):
     def find(self, number):
         return self.client.get(f"{BASE}/kop/kanin", query_string={"number": number})
 
-    def search(self, text):
-        response = self.client.get(f"{BASE}/kop/sok", query_string={"q": text})
+    def search(self, text, **filters):
+        response = self.client.get(f"{BASE}/kop/sok", query_string={"q": text, **filters})
         self.assertEqual(response.status_code, 200, response.get_json())
         return response.get_json()["items"]
 
@@ -103,6 +103,19 @@ class ReportRequestTest(ArsrapportTest):
 
 
 class TestReportRequest(ReportRequestTest):
+    def test_search_filters_sex_before_limiting_results(self):
+        rabbits = self.rabbits(self.seller, 12, sexes=("female",) * 11 + ("male",))
+        db.Individual.update(name="Peppar").where(db.Individual.id.in_([r.id for r in rabbits])).execute()
+        self.open_link()
+        self.assertEqual([r["number"] for r in self.search("epp", sex="male")], [rabbits[-1].number])
+        self.assertEqual([r["number"] for r in self.search("epp", sex="female")], [r.number for r in rabbits[:10]])
+
+    def test_search_refuses_invalid_sex_even_for_short_text(self):
+        self.open_link()
+        for sex in ("unknown", ""):
+            response = self.client.get(f"{BASE}/kop/sok", query_string={"q": "a", "sex": sex})
+            self.assertEqual(response.status_code, 400, response.get_json())
+
     def test_search_only_shows_rabbits_born_in_the_reports_genebank(self):
         other = self.individuals[2]
         self.assertNotEqual(other.origin_herd.genebank_id, self.gotland.id)
@@ -326,6 +339,63 @@ class TestReportRequest(ReportRequestTest):
 
 
 class TestConflicts(ReportRequestTest):
+    def test_sale_date_boundary_is_the_last_litter_outside_the_buyers_herd(self):
+        for herd, born in (
+            (self.seller, date(2025, 3, 10)),
+            (self.seller, date(2025, 5, 2)),
+            (self.h, date(2025, 7, 1)),
+        ):
+            db.Breeding.create(breeding_herd_id=herd, mother=self.a, birth_date=born)
+        self.open_link()
+        refused = self.ask(when="2025-02-01")
+        self.assertEqual(refused.status_code, 400, refused.get_json())
+        self.assertEqual(refused.get_json()["field"], "sale_date")
+        self.assertEqual(
+            refused.get_json()["detail"],
+            f"{self.a.number} fick en kull i {self.seller.herd} den 2 maj 2025. "
+            "Säljdatumet kan tidigast vara 2 maj 2025.",
+        )
+        self.assertFalse(db.SaleRequest.select().exists())
+        accepted = self.ask(when="2025-05-02")
+        self.assertEqual(accepted.status_code, 201, accepted.get_json())
+
+    def test_a_litter_in_another_genebank_leaves_its_herd_unnamed_for_the_link(self):
+        other = db.Herd.create(genebank=self.gotland, herd="M9002", is_active=True)
+        db.Breeding.create(breeding_herd_id=other, mother=self.a, birth_date=date(2025, 5, 2))
+        with db.DATABASE.atomic():  # a litter from before the genebank guard (71→72), in a herd of the other genebank
+            db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
+            db.Herd.update(genebank=self.mellerud).where(db.Herd.id == other.id).execute()
+        self.open_link()
+        refused = self.ask(when="2025-02-01")
+        self.assertEqual(refused.status_code, 400, refused.get_json())
+        self.assertEqual(
+            refused.get_json()["detail"],
+            f"{self.a.number} fick en kull i en annan besättning den 2 maj 2025. "
+            "Säljdatumet kan tidigast vara 2 maj 2025.",
+        )
+
+    def test_approval_rechecks_the_stored_date_against_her_litters(self):
+        db.Member.update(email=None).where(db.Member.user == self.seller_user.id).execute()
+        self.open_link()
+        request_id = self.ask(when="2025-05-01").get_json()["id"]
+        db.Breeding.create(breeding_herd_id=self.seller, mother=self.a, birth_date=date(2025, 5, 2))
+        for user in (self.seller_user, self.manager):
+            refused = self.answer(request_id, "godkann", user)
+            self.assertEqual(refused.status_code, 400, refused.get_json())
+            self.assertEqual(refused.get_json()["field"], "sale_date")
+            self.assertEqual(
+                refused.get_json()["detail"],
+                f"{self.a.number} fick en kull i {self.seller.herd} den 2 maj 2025. "
+                "Säljdatumet kan tidigast vara 2 maj 2025.",
+            )
+        self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "vantar")
+
+    def test_a_buck_may_sire_a_litter_at_the_sellers_after_his_sale(self):
+        db.Breeding.create(breeding_herd_id=self.seller, father=self.b, birth_date=date(2025, 5, 20))
+        self.open_link()
+        accepted = self.ask(self.b.number, when="2025-05-01")
+        self.assertEqual(accepted.status_code, 201, accepted.get_json())
+
     def test_a_sale_before_the_sellers_finns_kvar_goes_to_genbanksansvarig(self):
         self.seller_reports_kvar()
         self.open_link()
