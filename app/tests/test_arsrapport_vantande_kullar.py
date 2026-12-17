@@ -613,7 +613,7 @@ class TestPurchaseItemLitters(ReportRequestTest):
             "color": "bleighe",
             "sex": "female",
             "father": self.b.number,
-            "paper_certificate": f"P-{item.id}",
+            "paper_certificate": f"6{item.id:04d}",
             **fields,
         }
         response = self.post(f"/{item.id}/dokument/{item.documents.get().id}/spara", **body)
@@ -717,7 +717,7 @@ class TestPurchaseItemLitters(ReportRequestTest):
             father=self.b.number,
             birth_date="2025-07-14",
             paper_number="G9001-2511",
-            paper_certificate="P-1",
+            paper_certificate="60001",
             color="bleighe",
             sex="female",
             litter_size=5,
@@ -782,7 +782,7 @@ class TestPurchaseItemLitters(ReportRequestTest):
             "litter_size": 5,
             "litter_size6w": 3,
             "paper_number": "G9001-2511",
-            "paper_certificate": "P-561",
+            "paper_certificate": "60561",
         }
         results = {}
         saving = in_thread(results, "kit", lambda: worker.post(url, json=body).status_code)
@@ -856,7 +856,7 @@ class TestPurchaseItemLitters(ReportRequestTest):
             father=self.b.number,
             birth_date="2025-07-14",
             paper_number="G9001-2511",
-            paper_certificate="P-1",
+            paper_certificate="60001",
             color="bleighe",
             sex="female",
             litter_size=5,
@@ -936,7 +936,7 @@ class TestPurchaseItemLitters(ReportRequestTest):
             "mother": self.data["number"],
             "father": self.b.number,
             "paper_number": "G9001-2511",
-            "paper_certificate": "P-1",
+            "paper_certificate": "60001",
             "birth_date": "2025-07-14",
         }
         for mother, refusal in (

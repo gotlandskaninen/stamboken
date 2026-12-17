@@ -915,7 +915,10 @@ _FIELD_BY_DETAIL = (
     (re.compile(r"^Födelsedatum"), "birth_date"),
     (re.compile(r"^name must"), "name"),
     (
-        re.compile(r"intygsnumret|Intygsnummer krävs|paper_certificate|certificate already exists", re.I),
+        re.compile(
+            r"intygsnumret|Intygsnummer krävs|paper_certificate|certificate already exists|^Ser inte ut som ett intyg",
+            re.I,
+        ),
         "paper_certificate",
     ),
     (re.compile(r"som det står på pappersintyget|^Individnumret ska skrivas|numret på intyget är"), "paper_number"),
@@ -1008,6 +1011,8 @@ def _as_on_paper(body, individual):
 
 def _register_new(body, user, grant, item):
     """A new rabbit from the certificate, as POST /v2/individual registers it, with a paper certificate."""
+    if refused := inbox_reconcile.not_a_certificate(body.get("paper_certificate")):
+        raise inbox.InboxError(400, refused)
     if missing := _missing_from_paper(body):
         raise inbox.InboxError(400, missing)
     form = {key: body[key] for key in REGISTRATION_FIELDS if key in body}
@@ -1117,6 +1122,8 @@ def _assign_certificate(body, user, grant, document):
                 f"Intyget {certificate.strip()} gäller {individual.number}, men numret på intyget är {paper_number}.",
             )
         return {"individual": individual.as_dict()}, individual
+    if refused := inbox_reconcile.not_a_certificate(certificate):  # a rabbit's own of an older form is linked above
+        raise inbox.InboxError(400, refused)
     confirmed = _confirm_counts(body, individual, user, grant)
     try:
         execute(

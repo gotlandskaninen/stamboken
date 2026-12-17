@@ -22,7 +22,7 @@ from tests.test_inbox_proposal import ProposalTest
 TYPED = {
     "mode": "ny_kanin",
     "paper_number": "G9001-2511",
-    "paper_certificate": "SYN-501",
+    "paper_certificate": "50501",
     "name": "Testa",
     "sex": "female",
     "birth_date": "2025-05-10",
@@ -229,9 +229,10 @@ class TestNewRabbit(ReconcileTest):
         self.assertNotIn("Intygsnumret är ledigt.", self.texts(answer))
 
     def test_a_certificate_number_in_use_differs(self):
-        answer = self.answer(paper_certificate="C-G9003-2312")
+        db.Individual.update(certificate="55312").where(db.Individual.number == "G9003-2312").execute()
+        answer = self.answer(paper_certificate="55312")
         self.assertEqual(self.row(answer, "paper_certificate"), ("skiljer", "G9003-2312"))
-        self.assertIn("Intygsnumret C-G9003-2312 finns redan på G9003-2312.", self.texts(answer, False))
+        self.assertIn("Intygsnumret 55312 finns redan på G9003-2312.", self.texts(answer, False))
 
     def test_a_colour_only_as_the_genebank_spells_it(self):
         # Registration looks a colour up as typed: another case is not the listed one.
@@ -240,7 +241,9 @@ class TestNewRabbit(ReconcileTest):
         self.assertEqual(self.row(self.answer(color="lila"), "color"), ("skiljer", "finns inte"))
 
     def test_a_letter_that_is_not_the_genebanks_is_named(self):
-        answer = self.answer(paper_number="M9001-2511")
+        # The rabbit in Stamboken is Gotland's, the paper's number a Mellerud one: which is wrong, the photo shows.
+        typed = {key: "" for key in TYPED} | {"mode": "pappersintyg", "individual": "G9001-2211"}
+        answer = self.reconcile(**typed | {"paper_number": "M9001-2211"}).get_json()
         self.assertIn(
             "Individnumret börjar med M på pappret, men genbankens nummer börjar med G.", self.texts(answer, False)
         )
@@ -265,23 +268,34 @@ class TestNearMatches(ReconcileTest):
 
 
 class TestGenebankScope(ReconcileTest):
-    def test_only_the_items_genebank_is_searched(self):
+    def test_only_the_certificates_genebank_is_searched(self):
         # M9003-2311 is not G9003-2311: a typed letter is never swapped for the genebank's.
-        for number in ("M9003-2311", "M9005-2399", "G9005-2399"):
+        answer = self.answer(father="G9005-2399")
+        self.assertEqual(self.row(answer, "father"), ("skiljer", "finns inte"))
+        self.assertNotIn("M9005-2399", self.near(answer, "father"))
+        # A parent with the other genebank's letter on a Gotland rabbit's paper: never said not to exist (#600).
+        for number in ("M9003-2311", "M9005-2399"):
             with self.subTest(number):
                 answer = self.answer(father=number)
-                self.assertEqual(self.row(answer, "father"), ("skiljer", "finns inte"))
+                self.assertEqual(self.row(answer, "father"), ("skiljer", None))
+                self.assertEqual(self.note(answer, "father"), "hör till en annan genbank")
+                self.assertIn(f"Far {number} hör till en annan genbank.", self.texts(answer, False))
+                self.assertNotIn("finns inte", " ".join(self.texts(answer)))
                 self.assertNotIn("M9005-2399", self.near(answer, "father"))
-        # On a Mellerud item nothing of Gotland is found, nor offered.
+        # On a Mellerud item, a Gotland paper is searched only by someone who works Gotland.
         mellerud = self.item(herd=2)
         self.login("mhjalp")
         answer = self.answer(item=mellerud)
-        self.assertEqual(self.row(answer, "father"), ("skiljer", "finns inte"))
+        self.assertEqual(self.row(answer, "father"), ("ingen", None))
         self.assertEqual(self.near(answer, "father"), [])
+        self.assertEqual(
+            self.texts(answer),
+            ["G9001-2511 hör till gotland, där du inte arbetar. Ärendet bör flyttas dit, så stäms det av där."],
+        )
 
     def test_a_certificate_in_another_genebank_is_not_named(self):
-        db.Individual.update(certificate="SYN-999").where(db.Individual.number == "M9005-2399").execute()
-        answer = self.answer(paper_certificate="SYN-999")
+        db.Individual.update(certificate="55999").where(db.Individual.number == "M9005-2399").execute()
+        answer = self.answer(paper_certificate="55999")
         self.assertEqual(self.row(answer, "paper_certificate"), ("skiljer", "används redan"))
         self.assertNotIn("M9005", " ".join(self.texts(answer)))
 
@@ -298,6 +312,75 @@ class TestGenebankScope(ReconcileTest):
         answer = self.answer(paper_number="9001-2511")  # no letter: no genebank to search
         self.assertEqual(self.row(answer, "mother"), ("ingen", None))
         self.assertEqual(self.texts(answer), [NOT_SEARCHED])
+
+
+MOVE = "{} hör till mellerud, men ärendet ligger hos gotland. Ärendet bör flyttas till mellerud."
+NOT_WORKED = "{} hör till mellerud, där du inte arbetar. Ärendet bör flyttas dit, så stäms det av där."
+
+
+class TestTheNumbersGenebank(ReconcileTest):
+    """#600: a Mellerud rabbit's paper sent in under a Gotland herd is looked up in Mellerud, never "finns inte"."""
+
+    def setUp(self):
+        super().setUp()
+        self.r["M9005-2112"] = make_individual(self.h["M9005"], "M9005-2112", date(2021, 4, 1), sex="female")
+        kits = [("M9005-2511", "female", "Mella", {"certificate": None})]  # in a litter, without a certificate
+        self.litter("M9005", "M9005-2112", "M9005-2399", date(2025, 5, 10), kits)
+        make_individual(self.h["M9005"], "M9005-2412", date(2024, 4, 20), certificate=False)  # no parents either
+
+    def existing(self, number, **typed):
+        body = {key: "" for key in TYPED} | {"mode": "pappersintyg", "individual": number, "paper_number": number}
+        resp = self.reconcile(**body | typed)
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        return resp.get_json()
+
+    def test_one_who_works_the_rabbits_genebank_compares_it(self):
+        self.login("admin")
+        answer = self.existing("M9005-2511", mother="M9005-2112", father="M9005-2399")
+        self.assertEqual(self.row(answer, "individual"), ("stammer", "M9005-2511 Mella"))
+        self.assertEqual(self.row(answer, "paper_number"), ("stammer", "M9005-2511"))
+        self.assertEqual(self.row(answer, "mother"), ("stammer", "M9005-2112"))
+        self.assertEqual(self.row(answer, "paper_certificate"), ("ingen", None))
+        self.assertIn(MOVE.format("M9005-2511"), self.texts(answer, False))
+        self.assertNotIn("finns inte", " ".join(self.texts(answer)))
+        self.assertNotIn("börjar med", " ".join(self.texts(answer)))
+        # Found as well without a litter or a certificate.
+        answer = self.existing("M9005-2412")
+        self.assertEqual(self.row(answer, "individual"), ("stammer", "M9005-2412"))
+        self.assertIn(MOVE.format("M9005-2412"), self.texts(answer, False))
+
+    def test_a_new_rabbit_is_compared_with_its_own_genebank(self):
+        self.login("admin")
+        answer = self.answer(
+            paper_number="M9005-2512",
+            mother="M9005-2112",
+            father="M9005-2399",
+            color="bläåh",
+            **dict.fromkeys(("morfar", "mormor", "farfar", "farmor"), ""),
+        )
+        self.assertEqual(self.row(answer, "mother"), ("stammer", "M9005-2112"))
+        self.assertEqual(self.row(answer, "father"), ("stammer", "M9005-2399"))
+        self.assertEqual(self.row(answer, "color"), ("stammer", "bläåh"))  # Mellerud's list of colours
+        self.assertIn(MOVE.format("M9005-2512"), self.texts(answer, False))
+        self.assertNotIn("finns inte", " ".join(self.texts(answer)))
+
+    def test_one_who_does_not_work_it_is_told_only_its_genebank(self):
+        # Gotland's manager and helper: nothing of Mellerud is searched, so a rabbit there and a number no rabbit has
+        # are answered alike.
+        for user in ("man", "hjalp"):
+            self.login(user)
+            for mode in ("pappersintyg", "ny_kanin"):
+                with self.subTest(user=user, mode=mode):
+                    there, free = (
+                        self.existing(number, mode=mode, mother="M9005-2112", name="Mella")
+                        for number in ("M9005-2511", "M9005-2599")
+                    )
+                    self.assertEqual(there["rows"], free["rows"])
+                    self.assertEqual(there["checks"], [{"ok": False, "text": NOT_WORKED.format("M9005-2511")}])
+                    self.assertEqual(free["checks"], [{"ok": False, "text": NOT_WORKED.format("M9005-2599")}])
+                    key = "individual" if mode == "pappersintyg" else "paper_number"
+                    self.assertEqual(self.row(there, key), ("ingen", HIDDEN if mode == "pappersintyg" else None))
+                    self.assertEqual(self.row(there, "mother"), ("ingen", None))
 
 
 class TestExistingRabbit(ReconcileTest):
@@ -362,12 +445,12 @@ class TestExistingRabbit(ReconcileTest):
         self.assertEqual(self.note(answer, "mother"), "skiljer sig från registret")
         self.assertIn("Intygsnumret är kaninens.", self.texts(answer, True))
         self.assertEqual(self.row(self.existing(color="Bleighe"), "color"), ("skiljer", "bleighe"))
-        answer = self.existing(paper_certificate="SYN-778")
+        answer = self.existing(paper_certificate="55778")
         self.assertEqual(self.row(answer, "paper_certificate"), ("skiljer", "SYN-777"))
         self.assertIn("G9001-2411 har redan intyg SYN-777 i Stamboken.", self.texts(answer, False))
 
     def test_a_rabbit_without_a_certificate_takes_a_free_one(self):
-        answer = self.existing(individual="G9001-2412", paper_certificate="SYN-801")
+        answer = self.existing(individual="G9001-2412", paper_certificate="55801")
         self.assertEqual(self.row(answer, "paper_certificate"), ("stammer", "ledigt"))
 
     def test_a_number_not_in_stamboken(self):
@@ -569,7 +652,8 @@ class TestWhatTheUserMayRead(ReconcileTest):
             ],
         )
         # One character off, his certificate, his number: never his number or name.
-        answer = self.answer(father="G9013-2311", paper_certificate="C-G9003-2311", paper_number="G9003-2311")
+        db.Individual.update(certificate="55311").where(db.Individual.id == self.father.id).execute()
+        answer = self.answer(father="G9013-2311", paper_certificate="55311", paper_number="G9003-2311")
         changed = {
             "father": ("skiljer", "finns inte", "finns inte i registret"),  # no "near": only he is one off
             "paper_number": ("skiljer", f"finns redan: {HIDDEN}", "finns redan i registret"),  # no "existing"
@@ -583,7 +667,7 @@ class TestWhatTheUserMayRead(ReconcileTest):
                 {"ok": False, "text": "Årssiffrorna i individnumret stämmer inte med födelsedatumet."},
                 {"ok": False, "text": "Far G9013-2311 finns inte i Stamboken."},
                 {"ok": False, "text": "G9003-2311 finns redan i Stamboken. Välj Pappersintyg på en kanin som finns."},
-                {"ok": False, "text": "Intygsnumret C-G9003-2311 används redan."},
+                {"ok": False, "text": "Intygsnumret 55311 används redan."},
             ],
         )
         # Chosen as the rabbit in Stamboken: nothing of his is shown or compared.
@@ -727,6 +811,77 @@ class TestCheckedAsSavingTakesIt(ReconcileTest):
         self.assertEqual(saved.status_code, 200, saved.get_json())
         self.assertEqual(db.Individual.get(db.Individual.number == "G9001-2411").certificate, "AB12")
         self.assertEqual(db.InboxDocument.get_by_id(self.document.id).individual.number, "G9001-2411")
+
+
+NOT_A_NUMBER = "Ser inte ut som ett intygsnummer."
+
+
+class TestCertificateNumberFormat(ReconcileTest):
+    """#600: a paper certificate's number is 1–7 digits and at most 3 letters; a date read into the box is not one."""
+
+    def test_a_value_that_is_no_certificate_number_differs(self):
+        for value in ("2025-03-08", "20250308", "08/03/2025", "8/3-25", "SYN-501", "12 345", "12345678", "1234ABCD"):
+            with self.subTest(value):
+                answer = self.answer(paper_certificate=value)
+                row = answer["rows"]["paper_certificate"]
+                self.assertEqual(
+                    (row["status"], row["registry"], row.get("note")),
+                    ("skiljer", None, "ser inte ut som ett intygsnummer"),
+                )
+                self.assertIn(NOT_A_NUMBER, self.texts(answer, False))
+                self.assertNotIn("Intygsnumret är ledigt.", self.texts(answer))
+        for value in ("7", "55001", "055001", "1234567", "1234A", "12ab", "99999ABC", " 55002 "):
+            with self.subTest(value):
+                self.assertEqual(
+                    self.row(self.answer(paper_certificate=value), "paper_certificate"), ("stammer", "ledigt")
+                )
+
+    def test_saving_refuses_it_with_the_same_words(self):
+        inbox.take(self.queue_item, self.manager, over=False)
+        path = f"/{self.queue_item.id}/dokument/{self.document.id}"
+        body = {**TYPED, "action": "ny_kanin", "litter_size6w": 4, "paper_certificate": "2025-03-08"}
+        saved = self.post(f"{path}/spara", **body)
+        self.assertEqual(saved.status_code, 400, saved.get_json())
+        self.assertEqual((saved.get_json()["detail"], saved.get_json()["field"]), (NOT_A_NUMBER, "paper_certificate"))
+        self.assertFalse(db.Individual.select().where(db.Individual.number == "G9001-2511").exists())
+        trial = self.post(f"{path}/provspara", **body).get_json()
+        self.assertEqual((trial["refused"], trial["problem"]["detail"]), (True, NOT_A_NUMBER))
+        # Nor on a rabbit in Stamboken without a certificate.
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), [("G9001-2411", "male", "Utan", {})])
+        db.Individual.update(certificate=None).where(db.Individual.number == "G9001-2411").execute()
+        mine = {"action": "pappersintyg", "individual": "G9001-2411", "paper_number": "G9001-2411"}
+        saved = self.post(f"{path}/spara", **mine, paper_certificate="20250308")
+        self.assertEqual(saved.status_code, 400, saved.get_json())
+        self.assertEqual(saved.get_json()["detail"], NOT_A_NUMBER)
+        self.assertIsNone(db.Individual.get(db.Individual.number == "G9001-2411").certificate)
+
+    def test_a_rabbits_own_number_in_an_old_form_still_matches(self):
+        rabbits = [("G9001-2411", "female", "Elsa", {"certificate": "P-42"})]
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), rabbits)
+        typed = {"mode": "pappersintyg", "individual": "G9001-2411", "paper_number": "G9001-2411"}
+        answer = self.reconcile(**typed, paper_certificate="P-42").get_json()
+        self.assertEqual(self.row(answer, "paper_certificate"), ("stammer", "P-42"))
+        self.assertNotIn(NOT_A_NUMBER, self.texts(answer))
+
+    def test_a_placeholder_of_the_old_registry_is_no_certificate(self):
+        # The old registry's SAKNAS-… and FOUNDER-… stand where a rabbit has no certificate (Jonas 2026-12-17).
+        rabbits = [
+            ("G9001-2411", "female", "Elsa", {"certificate": "SAKNAS-G9001"}),
+            ("G9001-2412", "male", "Ebbe", {"certificate": "FOUNDER-12"}),
+        ]
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), rabbits)
+        for number, placeholder in (("G9001-2411", "SAKNAS-G9001"), ("G9001-2412", "FOUNDER-12")):
+            with self.subTest(placeholder):
+                typed = {"mode": "pappersintyg", "individual": number, "paper_number": number}
+                answer = self.reconcile(**typed, paper_certificate="").get_json()
+                self.assertEqual(self.row(answer, "paper_certificate"), ("ingen", "intyg saknas"))
+                answer = self.reconcile(**typed, paper_certificate="55001").get_json()
+                self.assertEqual(self.row(answer, "paper_certificate"), ("stammer", "ledigt"))
+                self.assertIn(f"Platshållaren {placeholder} ersätts av intygsnumret.", self.texts(answer))
+                self.assertNotIn("har redan intyg", " ".join(self.texts(answer)))
+                answer = self.reconcile(**typed, paper_certificate=placeholder).get_json()
+                self.assertEqual(self.row(answer, "paper_certificate"), ("skiljer", "intyg saknas"))
+                self.assertIn(NOT_A_NUMBER, self.texts(answer, False))
 
 
 class TestTheReadingsChecksFromWhatIsTyped(ReconcileTest):
