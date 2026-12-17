@@ -5,6 +5,7 @@ genebank manager's correction of a registered rabbit's number (#484).
 
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
+from utils.data_access import _visible
 from utils.database import Individual, User
 from utils.individual_correction import correct
 from utils.individual_number_v2 import RosterActionError
@@ -76,7 +77,7 @@ def get_number(id):
     till" after Numrera om and the parents of a + Ny kull filled in, shows the number it has when it is followed.
     """
     individual = Individual.get_or_none(Individual.id == id)
-    if not _readable(User.get_by_id(current_user.id), individual) or individual.voided:
+    if individual is None or not _visible(individual, User.get_by_id(current_user.id)):  # as the rabbit's page
         return problem(404, "Not Found", "Kaninen finns inte.")
     return jsonify({"id": individual.id, "number": individual.number, "name": individual.name}), 200
 

@@ -176,6 +176,16 @@ class TestExplanation(ExplanationTest):
         da.register_user("mellerud", "pass").add_role("manager", self.genebanks[1].id)
         self.assertEqual(self._client("mellerud").get(url).status_code, 404)
 
+    def test_the_link_back_sees_the_rabbit_as_its_page_does(self):
+        """Granskning: kaninen syns där den finns nu, som på kaninens sida (data_access._visible)."""
+        url = f"/api/v2/individual/{self.kits[0].id}/nummer"
+        with db.DATABASE.atomic():  # an admin's register fix moved it to the other genebank, past the guard
+            db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
+            ht_row("TRANSFER", herd=self.herds[2], individual=self.kits[0], herd_tracking_date=date(2025, 9, 1))
+        da.register_user("mellerud", "pass").add_role("manager", self.genebanks[1].id)
+        self.assertEqual(self._client("mellerud").get(url).status_code, 200)
+        self.assertEqual(self.manager_client.get(url).status_code, 404)
+
 
 class TestHelp(ExplanationTest):
     def _ask(self, client=None, **body):
