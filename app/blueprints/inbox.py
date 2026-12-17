@@ -562,6 +562,10 @@ def item_detail(item_id):
         for document in detail["documents"]:
             document["held_elsewhere"] = held.get(document["id"])
         detail["waits_for_sales"] = sale_request.waits_for_sales(item)  # its handler asks for the next meanwhile
+        missing = inbox.sale_missing(item)  # #602: the item does not close before its sale
+        detail["sale_missing"] = (
+            {"document": missing[0].id, "number": missing[1].number, "herd": missing[2].herd} if missing else None
+        )
         if item.ref_type == sale_request.KIND:  # #374 step 3: the request genbanksansvarig answers here
             detail["sale_request"] = sale_request.escalation_json(item, current_user)
     return jsonify(detail)
@@ -1167,7 +1171,33 @@ def _save(item_id, document_id, body, user):
     else:
         raise inbox.InboxError(400, 'action är "ny_kanin" eller "pappersintyg".')
     inbox.saved(item, document, user, result[1], action, body.get("paper_number"))
+    if action == "ny_kanin" and "sale" in body:
+        _sell_bought(item, document, user, result[1], body["sale"], grant)
     return result, item, document, grant
+
+
+SALE_DATE = "Ange säljdatum, ÅÅÅÅ-MM-DD."
+NO_BUYER = "Ärendet har ingen besättning att sälja till."
+
+
+def _sell_bought(item, document, user, individual, sale, grant):
+    """
+    #602: a buyer's certificate of a rabbit born in another herd. "Ny kanin" registers the rabbit's sale to the item's
+    herd in the same save, so that a refused sale saves no rabbit either.
+    """
+    date = sale.get("date") if isinstance(sale, dict) else None
+    try:
+        datetime.date.fromisoformat(date)
+    except (TypeError, ValueError):
+        raise _Refused(problem(400, "Ogiltig försäljning", SALE_DATE, field="sale")) from None
+    if item.herd_id is None:
+        raise _Refused(problem(400, "Ogiltig försäljning", NO_BUYER, field="sale"))
+    try:
+        lock_individual_for_edit(individual.id)
+        row = _sell(user, individual, item.herd.herd, date, None, grant, field="sale")
+    except (IndividualRefused, HerdTrackingError) as exc:
+        raise _Refused(_command_problem(exc)) from None
+    inbox.transferred(item, document, user, individual, row)
 
 
 def _require_paper(document, body, user):
@@ -1318,6 +1348,7 @@ def _lock_timeout(exc):
 AFTER_SAVE = (
     "Efter Spara stannar du på intyget: gör kopian till kaninen, och registrera försäljningen om intyget visar en."
 )
+AFTER_SAVE_SOLD = "Efter Spara stannar du på intyget: gör kopian till kaninen."
 
 
 # [Next.js] What Spara would write, in words: the save itself, run and rolled back (Jonas 2026-11-30: "vad är det
@@ -1333,8 +1364,8 @@ def try_save(item_id, document_id):
             # A trial never waits long behind another write: it would hold the item, and the herd's litters, meanwhile.
             DB_PROXY.execute_sql("SET LOCAL lock_timeout = '2s'")
             before = _certificates_before(body)
-            result, _, _, grant = _save(item_id, document_id, body, user)
-            raise _Trial(_written(body, result, before, grant, user))
+            result, item, document, grant = _save(item_id, document_id, body, user)
+            raise _Trial(_written(body, result, before, grant, user, item, document))
     except _Trial as trial:
         return jsonify({"plan": trial.args[0], "refused": False})
     except _Refused as refused:
@@ -1374,7 +1405,7 @@ def _refusal(answer, action):
     return {"plan": [], "refused": True, "problem": {"title": answer.get("title"), "detail": answer.get("detail")}}
 
 
-def _written(body, result, before, grant, user):
+def _written(body, result, before, grant, user, item, document):
     """What the trial wrote, read back before the rollback; a parent the user may not read is not named."""
     view = inbox_reconcile.View(user)
     rabbit = Individual.get_by_id(result[1].id)
@@ -1405,12 +1436,30 @@ def _written(body, result, before, grant, user):
         where = f"En ny kull skapas, {named}: {parents}. Parningsdatum blir {litter.breed_date}."
     else:
         where = f"Kaninen läggs i {named}: {parents}. Ingen ny kull skapas."
+    sold = body.get("sale")
     return [
         f"Kaninen registreras som {rabbit.number} med pappersintyg {rabbit.certificate}.",
+        *_hand_typed(document, rabbit.number),
         where,
         f"Kullen har sedan {litter.litter_size} födda och {litter.litter_size6w} levande efter 6 veckor.",
-        AFTER_SAVE,
+        *([f"Försäljningen till {item.herd.herd} registreras med datum {sold['date']}."] if sold else []),
+        AFTER_SAVE_SOLD if sold else AFTER_SAVE,
     ]
+
+
+def _hand_typed(document, number):
+    """
+    #602: the number a new rabbit gets, when the reading did not give it: typed by hand, so checked against the paper.
+    A reading that gave it (läst, härlett) is the form's own value; anything else was the handler's.
+    """
+    fields = (document.proposal or {}).get("fields") if document.interpretation_status == "klar" else None
+    read = (fields or {}).get("paper_number") if isinstance(fields, dict) else None
+    read = read if isinstance(read, dict) else {}
+    if read.get("value") == number:
+        return []
+    seen = read.get("read")
+    told = f"Bildtolkningen läste {seen}." if seen else "Bildtolkningen läste inget nummer."
+    return [f"Numret {number} är inskrivet för hand. Kontrollera det mot intyget. {told}"]
 
 
 # [Next.js] Register a sale shown by a document; without a proof (bevis) the item is marked "bevis saknas".
@@ -1496,13 +1545,7 @@ def transfer(item_id, document_id):
                 )
                 grant.trace(operation)
             else:
-                stored = da.get_individual(individual.number, user.uuid)
-                if stored is None:
-                    raise inbox.InboxError(404, "Kaninen finns inte i Stamboken.")
-                if error := _validate_sale(stored, {"selling_date": date, "herd": herd}, user, buyer):
-                    raise _Refused(problem(400, "Ogiltig försäljning", error))
-                record_sale(user, individual.id, herd, date, buyer=buyer, grant=grant, notify=True)
-                row = current_holder_row(individual.id)
+                row = _sell(user, individual, herd, date, buyer, grant)
             if placeholder:  # the bevis exists: the placeholder never replaces what the sale had
                 now = HerdTracking.select(HerdTracking.no_proof_reason).where(HerdTracking.id == row.id).scalar()
                 if now != reason_before and now == "framgar_inte":
@@ -1526,6 +1569,20 @@ def transfer(item_id, document_id):
     inbox_purge.remove_originals(paths)
     _invalidate(individual)
     return jsonify(answer), 200
+
+
+def _sell(user, individual, herd, date, buyer, grant, *, field=None):
+    """
+    An ordinary sale of `individual` to `herd` on `date` (ÅÅÅÅ-MM-DD), by the rules of the sale on the rabbit's page:
+    the sale's new herd_tracking row. A refusal is the problem, at `field` when given.
+    """
+    stored = da.get_individual(individual.number, user.uuid)
+    if stored is None:
+        raise inbox.InboxError(404, "Kaninen finns inte i Stamboken.")
+    if error := _validate_sale(stored, {"selling_date": date, "herd": herd}, user, buyer):
+        raise _Refused(problem(400, "Ogiltig försäljning", error, **({"field": field} if field else {})))
+    record_sale(user, individual.id, herd, date, buyer=buyer, grant=grant, notify=True)
+    return current_holder_row(individual.id)
 
 
 def _invalidate(individual):

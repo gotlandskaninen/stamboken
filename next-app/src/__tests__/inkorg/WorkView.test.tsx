@@ -319,6 +319,73 @@ describe("WorkView: mail", () => {
   });
 });
 
+describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
+  it("links every document's rabbit, also on a closed item", () => {
+    render(
+      view(
+        item({
+          state: "klar",
+          closed_at: "2026-11-15T08:00:00+00:00",
+          documents: [
+            doc({ id: 31, status: "klar", individual: "G9001-2512" }),
+            doc({ id: 32, status: "klar", individual: "G9002-2501" }),
+            doc({ id: 33, status: "avfardad", individual: null }),
+          ],
+        }),
+      ),
+    );
+    const rabbits = screen.getByText("Kaniner").nextElementSibling!;
+    expect(
+      within(rabbits as HTMLElement)
+        .getAllByRole("link")
+        .map((a) => a.getAttribute("href")),
+    ).toEqual([
+      "/stamboken/individ/G9001-2512",
+      "/stamboken/individ/G9002-2501",
+    ]);
+  });
+
+  it("says what the item waits for, under Läge, and offers no Klar", () => {
+    render(
+      view(
+        item({
+          documents: [
+            doc({ id: 31, status: "klar", individual: "G9002-2501" }),
+            doc({ id: 32, status: "klar", individual: "G9001-2512" }),
+          ],
+          documents_done: 2,
+          sale_missing: { document: 31, number: "G9002-2501", herd: "G9002" },
+        }),
+      ),
+    );
+    expect(
+      screen.getByText(
+        /G9002-2501 står i G9002\. Registrera försäljningen till G9001 innan ärendet blir/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Klar" })).toBeNull();
+  });
+
+  it("on an item closed without the sale, says to open it again; not on Skräp", () => {
+    const closed = (state: "klar" | "skrap") =>
+      item({
+        state,
+        closed_at: "2026-11-15T08:00:00+00:00",
+        documents: [doc({ id: 31, status: "klar", individual: "G9002-2501" })],
+        sale_missing: { document: 31, number: "G9002-2501", herd: "G9002" },
+      });
+    render(view(closed("klar"), boss));
+    expect(
+      screen.getByText(
+        /Försäljningen till G9001 är inte registrerad\. Öppna ärendet igen och registrera den\./,
+      ),
+    ).toBeInTheDocument();
+    cleanup();
+    render(view(closed("skrap"), boss));
+    expect(screen.queryByText(/står i G9002/)).toBeNull();
+  });
+});
+
 describe("WorkView: masking", () => {
   it("copies a new certificate whole, and masks one whose format is old or not set (Jonas 2026-12-08)", async () => {
     const { unmount } = render(
@@ -1391,7 +1458,10 @@ describe("WorkView on a report photo", () => {
       "✗ Namnet på intyget är inte registrets för G9001-2511 (Kulla).",
     );
     expect(checks).toHaveTextContent("✓ Intygsnumret är kaninens.");
-    expect(screen.getByRole("link", { name: "G9001-2511" })).toBeVisible();
+    // the reading's link, and the item's row Kanin (#602)
+    const links = screen.getAllByRole("link", { name: "G9001-2511" });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toBeVisible();
     expect(screen.queryByText("Dölj säljare och köpare")).toBeNull();
   });
 

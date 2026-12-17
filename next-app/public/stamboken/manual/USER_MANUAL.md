@@ -2127,8 +2127,16 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    allt. För en ny kanin står det vilket nummer den får, om den läggs i en kull som redan finns
    eller om en ny kull skapas, och vilka antal kullen får. För ett pappersintyg står det om
    kaninen får intyget, om det ersätter ett annat, eller om inget ändras. Skulle sparandet
-   avvisas står skälet där, i orange. Efter sparandet står du kvar på intyget för kopian och
-   försäljningen.
+   avvisas står skälet där, i orange. Har du skrivit in individnumret själv, och det inte är det
+   bildtolkningen läste, står "Numret … är inskrivet för hand. Kontrollera det mot intyget."
+   Jämför numret med fotot en gång till innan du sparar. Efter sparandet står du kvar på intyget
+   för kopian och försäljningen.
+   Har köparen skickat in intyget på en ny kanin, alltså när kaninen är född i en annan besättning
+   än ärendets, visas **Försäljningen till** ärendets besättning med fältet **Säljdatum**. Datumet
+   från fotot är ifyllt när tolkningen har läst det. Knappen heter då **Spara kaninen och
+   försäljningen**: kaninen registreras i uppfödarens besättning och säljs till köparen i samma
+   steg. Avvisas försäljningen, till exempel för att säljdatumet är tidigare än 43 dagar efter
+   födseln, sparas ingenting.
    Klicka **Spara och nästa**. Ett fel visas vid raden det gäller.
    Stämmer inte individnumret på pappret med Stambokens öppnas samma ruta som för
    uppfödaren, se [När pappret och Stamboken har olika individnummer](#när-pappret-och-stamboken-har-olika-individnummer).
@@ -2193,7 +2201,11 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
 7. Ett foto som inte ska sparas: **Avfärda**. **Hoppa över** går till nästa dokument utan
    att spara.
 8. När alla dokument är klara eller avfärdade blir ärendet klart, och den som skickade
-   in får besked. Ett ärende utan dokument, till exempel ett meddelande, stänger du som
+   in får besked. Står en köpt kanin fortfarande hos säljaren blir ärendet inte klart: under
+   **Läge** står till exempel "G9002-2512 står i G9002. Registrera försäljningen till G9001 innan
+   ärendet blir klart." Registrera försäljningen i rutan **Köpt kanin** under maskningen, eller
+   skicka en försäljningsbegäran. Raden **Kanin** (eller **Kaniner**) visar varje kanin som
+   ärendets dokument har lagts in på, med länk, också när ärendet är stängt. Ett ärende utan dokument, till exempel ett meddelande, stänger du som
    handläggare med **Klar** (**Besvarat** för typen Meddelande) när det är besvarat.
 
 Behöver du fråga något, till exempel om en siffra som är svår att läsa, finns tre knappar.

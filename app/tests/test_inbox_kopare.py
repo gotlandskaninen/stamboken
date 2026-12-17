@@ -1,0 +1,185 @@
+"""
+#602: a buyer's certificate of a rabbit born in another herd. "Ny kanin" saves the rabbit and its sale to the item's
+herd in one step, and the item never closes while a bought rabbit lacks its sale. The synthetic registry of
+test_inbox_proposal: the item is sent in for G1, the new rabbit G9001-2511 is born in its mother's herd G9001.
+"""
+
+from datetime import date
+
+import utils.database as db
+import utils.inbox as inbox
+
+from tests.ht_helpers import ht_row
+from tests.test_inbox_provspara import TrialTest
+
+SALE_DATE = "2025-08-01"
+NUMBER = "G9001-2511"
+
+
+class BuyerTest(TrialTest):
+    def save(self, **changes):
+        return self.call("spara", self.body(**changes))
+
+    def rabbit(self):
+        return db.Individual.get_or_none(db.Individual.number == NUMBER)
+
+    def masked(self):
+        """As …/maskning leaves the document (its copy made): done, with a copy on the rabbit."""
+        db.InboxDocument.update(done_at=inbox.now(), public_path="inkorg/kopia/test.jpg").where(
+            db.InboxDocument.id == self.document.id
+        ).execute()
+        item = db.InboxItem.get_by_id(self.queue_item.id)
+        inbox.close_if_done(item, self.manager)
+        return db.InboxItem.get_by_id(item.id)
+
+    def decide(self):
+        """The "Köpt kanin" card on a copied certificate: genbanksansvarig registers the sale at once (#450)."""
+        body = {"document": self.document.id, "number": NUMBER, "seller": "G9001", "buyer": "G1"}
+        sold = self.post(f"/{self.queue_item.id}/forsaljningsbegaran", sale_date=SALE_DATE, decide=True, **body)
+        self.assertEqual(sold.status_code, 201, sold.get_json())
+
+    def detail(self):
+        resp = self.client.get(f"/api/v2/inkorg/{self.queue_item.id}")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        return resp.get_json()
+
+
+class TestTheSaleComesWithTheRabbit(BuyerTest):
+    def test_one_save_registers_the_rabbit_and_its_sale_to_the_items_herd(self):
+        saved = self.save(sale={"date": SALE_DATE})
+        self.assertEqual(saved.status_code, 201, saved.get_json())
+        rabbit = self.rabbit()
+        self.assertEqual(rabbit.current_herd.herd, "G1")
+        document = db.InboxDocument.get_by_id(self.document.id)
+        self.assertIsNotNone(document.herd_tracking_id)
+        row = db.HerdTracking.get_by_id(document.herd_tracking_id)
+        self.assertEqual((row.herd.herd, row.herd_tracking_date), ("G1", date(2025, 8, 1)))
+        events = [(e.kind, (e.detail or {}).get("action")) for e in self.queue_item.events.order_by(db.InboxEvent.id)]
+        self.assertIn(("sparad", "ny_kanin"), events)
+        self.assertIn(("sparad", "overlatelse"), events)
+        self.assertIsNone(self.detail()["sale_missing"])
+        self.assertEqual(self.masked().state, "klar")  # nothing missing: the copy closes it, as before
+
+    def test_a_refused_sale_saves_no_rabbit(self):
+        for name, sale, field in (
+            ("before 43 days", {"date": "2025-05-20"}, "sale"),
+            ("no date", {}, "sale"),
+            ("not a date", {"date": "1 augusti"}, "sale"),
+        ):
+            with self.subTest(name):
+                saved = self.save(sale=sale)
+                self.assertEqual(saved.status_code, 400, saved.get_json())
+                self.assertEqual(saved.get_json().get("field"), field)
+                self.assertIsNone(self.rabbit())
+                self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).individual_id)
+
+    def test_the_trial_says_the_sale_is_registered(self):
+        plan = self.trial(self.body(sale={"date": SALE_DATE}))["plan"]
+        self.assertEqual(
+            plan[-2:],
+            [
+                f"Försäljningen till G1 registreras med datum {SALE_DATE}.",
+                "Efter Spara stannar du på intyget: gör kopian till kaninen.",
+            ],
+        )
+        self.assertIsNone(self.rabbit())
+
+    def test_an_item_without_a_herd_has_nothing_to_sell_to(self):
+        db.InboxItem.update(herd=None).where(db.InboxItem.id == self.queue_item.id).execute()
+        saved = self.save(sale={"date": SALE_DATE})
+        self.assertEqual(saved.status_code, 400, saved.get_json())
+        self.assertIsNone(self.rabbit())
+
+    def test_the_helper_saves_both_as_well(self):
+        inbox.take(db.InboxItem.get_by_id(self.queue_item.id), self.helper, over=True)
+        self.login("hjalp")
+        saved = self.save(sale={"date": SALE_DATE})
+        self.assertEqual(saved.status_code, 201, saved.get_json())
+        self.assertEqual(self.rabbit().current_herd.herd, "G1")
+
+
+class TestTheItemWaitsForTheSale(BuyerTest):
+    def test_a_bought_rabbit_without_its_sale_keeps_the_item_open(self):
+        saved = self.save()  # the rabbit only: it stays in G9001
+        self.assertEqual(saved.status_code, 201, saved.get_json())
+        self.assertEqual(self.masked().state, "tagen")
+        missing = self.detail()["sale_missing"]
+        self.assertEqual(missing, {"document": self.document.id, "number": NUMBER, "herd": "G9001"})
+        closed = self.post(f"/{self.queue_item.id}/lage", state="klar")
+        self.assertEqual(closed.status_code, 409, closed.get_json())
+        self.assertEqual(
+            closed.get_json()["detail"],
+            f"{NUMBER} står i G9001. Registrera försäljningen till G1 innan ärendet blir klart.",
+        )
+        self.decide()
+        self.assertEqual(db.InboxItem.get_by_id(self.queue_item.id).state, "klar")  # the sale was all that was left
+
+    def test_a_dismissed_document_does_not_wait(self):
+        db.InboxDocument.update(done_at=inbox.now()).where(db.InboxDocument.id == self.document.id).execute()
+        item = db.InboxItem.get_by_id(self.queue_item.id)
+        inbox.close_if_done(item, self.manager)
+        self.assertEqual(db.InboxItem.get_by_id(item.id).state, "klar")
+
+    def test_skrap_and_dubblett_still_close(self):
+        self.save()
+        self.masked()
+        closed = self.post(f"/{self.queue_item.id}/lage", state="skrap")
+        self.assertEqual(closed.status_code, 200, closed.get_json())
+
+    def test_a_rabbit_sold_on_from_the_items_herd_does_not_wait(self):
+        saved = self.save(sale={"date": SALE_DATE})  # in G1 from 2025-08-01
+        self.assertEqual(saved.status_code, 201, saved.get_json())
+        db.InboxDocument.update(herd_tracking_id=None).where(db.InboxDocument.id == self.document.id).execute()
+        ht_row("TRANSFER", individual=self.rabbit(), herd=self.h["G9003"], herd_tracking_date=date(2025, 9, 1))
+        self.assertEqual(self.rabbit().current_herd.herd, "G9003")
+        self.assertEqual(self.masked().state, "klar")
+
+    def test_the_sellers_own_upload_closes_as_before(self):
+        seller_herd = db.Herd.get(db.Herd.herd == "G9001")
+        db.InboxItem.update(herd=seller_herd).where(db.InboxItem.id == self.queue_item.id).execute()
+        saved = self.save()
+        self.assertEqual(saved.status_code, 201, saved.get_json())
+        self.assertEqual(self.masked().state, "klar")
+
+
+class TestReopen(BuyerTest):
+    def test_a_closed_item_opens_again_with_an_event_and_closes_on_its_sale(self):
+        self.save()
+        db.InboxDocument.update(done_at=inbox.now(), public_path="inkorg/kopia/test.jpg").where(
+            db.InboxDocument.id == self.document.id
+        ).execute()
+        # As an item closed before #602: the sale was never registered.
+        db.InboxItem.update(state="klar", closed_at=inbox.now()).where(db.InboxItem.id == self.queue_item.id).execute()
+        opened = self.post(f"/{self.queue_item.id}/lage", state="tagen")
+        self.assertEqual(opened.status_code, 200, opened.get_json())
+        last = self.queue_item.events.order_by(db.InboxEvent.id.desc()).first()
+        self.assertEqual((last.kind, last.detail), ("lage", {"from": "klar", "to": "tagen"}))
+        self.decide()
+        self.assertEqual(db.InboxItem.get_by_id(self.queue_item.id).state, "klar")
+
+
+HAND = "Numret G9001-2511 är inskrivet för hand. Kontrollera det mot intyget."
+
+
+class TestAHandTypedNumber(BuyerTest):
+    def test_a_number_the_reading_did_not_give_is_named(self):
+        for name, read, line in (
+            ("nothing read", None, f"{HAND} Bildtolkningen läste inget nummer."),
+            ("read unsure", "G9001 2521", f"{HAND} Bildtolkningen läste G9001 2521."),
+        ):
+            with self.subTest(name):
+                if read is None:
+                    db.InboxDocument.update(proposal=None, interpretation_status="klar").where(
+                        db.InboxDocument.id == self.document.id
+                    ).execute()
+                else:
+                    self.read(paper_number=read)
+                self.assertIn(line, self.trial(self.body())["plan"])
+
+    def test_a_number_as_read_is_not(self):
+        proposal = {"fields": {"paper_number": {"value": NUMBER, "source": "läst", "read": "G9001 2511"}}, "checks": []}
+        db.InboxDocument.update(interpretation_status="klar", proposal=proposal).where(
+            db.InboxDocument.id == self.document.id
+        ).execute()
+        plan = self.trial(self.body())["plan"]
+        self.assertFalse([line for line in plan if "inskrivet för hand" in line], plan)

@@ -122,6 +122,15 @@ bort.
 
 `klar`, `dubblett` och `skrap` är stängda (`closed_at` är satt). Öppna lägen är de övriga sex.
 
+**En köpt kanin håller posten öppen (#602).** Ett intyg vars kanin står i en annan besättning än postens,
+och som postens besättning aldrig har haft, är ett köp. Posten blir inte `klar`, varken av sig själv eller
+med `…/lage`, förrän försäljningen till postens besättning är registrerad från intyget (`…/overlat`, eller
+`…/spara` med `sale`) eller en försäljningsbegäran från det har fått svar. `skrap` och `dubblett` går som
+förut. En kanin som har lämnat postens besättning är såld vidare, inte köpt, och håller inte posten.
+Ett avfärdat intyg håller den inte heller. `GET /api/v2/inkorg/{id}` ger `sale_missing`
+(`{"document": 31, "number": "G2-2501", "herd": "G2"}`, annars `null`) till den som arbetar i postens
+genbank, och knappen Klar visas inte då.
+
 Övergångarna:
 
 | Till | Hur | Från | Vem |
@@ -144,7 +153,7 @@ bort.
 | `ofullstandig` | `…/lage` med `note` (vad som saknas) | `tagen` | handläggaren |
 | `dubblett` | `…/lage` med `duplicate_of` | `tagen`, `vantar_uppfodare`, `vantar_foralder`, `ofullstandig` | handläggaren |
 | `skrap` | `…/lage` | `tagen`, `vantar_uppfodare`, `vantar_foralder`, `ofullstandig` | handläggaren |
-| `klar` | det sista dokumentet blir klart eller avfärdat | alla öppna lägen | systemet |
+| `klar` | det sista dokumentet blir klart eller avfärdat, och ingen köpt kanin saknar sin försäljning (se nedan) | alla öppna lägen | systemet |
 | `klar` | `…/lage`, bara för `kind: "meddelande"` och för en post där inget dokument återstår: utan dokument (till exempel ett mejl vars bilagor inte sparades), oavsett typ ("besvarat"), eller en post utan `ref_type` med alla dokument klara eller avfärdade, som när en besvarad försäljningsbegäran gjorde det sista klart medan posten väntade på något annat (en post för en annan funktion stängs av dess eget beslut); dokument som kommit med ett svar måste vara klara eller avfärdade | `tagen`, `vantar_uppfodare`, `vantar_foralder`, `ofullstandig` | handläggaren |
 
 Allt annat nekas med 409. `ny` och `vantar_uppfodare` kan inte sättas med `…/lage` (400), och inte heller
@@ -809,7 +818,8 @@ dokumentet blir klart (`inlasning.klar`). Öppnar genbanksansvarig eller admin e
 någon annan än genbanksansvarig eller admin öppnar en stängd post; 409 när anroparen inte är
 handläggare, övergången inte finns eller ett meddelande har dokument som inte är klara (`Gör klart
 eller avfärda dokumenten först.`), `klar`, `skrap` eller `dubblett` medan en försäljningsbegäran från posten
-väntar, eller `vantar_foralder` när varje nummer i `waiting_for` redan finns i
+väntar, `klar` när en köpt kanin saknar sin försäljning (`G2-2501 står i G2. Registrera försäljningen till G1
+innan ärendet blir klart.`, se [Lägen](#lägen)), eller `vantar_foralder` när varje nummer i `waiting_for` redan finns i
 Stamboken (numren tas då bort, se [Dokument](#dokument)).
 
 ## Dokument
@@ -1125,9 +1135,12 @@ byggs om.
 
 - **`ny_kanin`:**
   - vilket nummer och intyg kaninen får;
+  - om numret är inskrivet för hand, alltså inte det bildtolkningen läste: `Numret G1-2511 är inskrivet för
+    hand. Kontrollera det mot intyget.` och vad tolkningen läste, eller att den inte läste något (#602);
   - om den läggs i en kull som finns, eller om en ny kull skapas, med besättning, kullnummer och
     parningsdatum;
-  - kullens antal efter sparandet.
+  - kullens antal efter sparandet;
+  - med `sale`: `Försäljningen till G1 registreras med datum 2025-08-01.`
 - **`pappersintyg`:** om kaninen får intyget, om det ersätter ett digitalt eller ett annat pappersintyg,
   eller om inget ändras och fotot bara kopplas.
 - **Avvisar sparandet** är `refused` `true` och `plan` tom, och `problem` är sparandets eget besked
@@ -1200,6 +1213,15 @@ Valfria fält i övrigt: `breeding_id` (en känd kull, i stället för `mother`,
 kullen), `color_note`, `eye_color`, `claw_color`, `belly_color`, `hair_notes`, `rex` (boolean, standard false) och `resolution`.
 
 Kullen skapas i moderns besättning, och kaninen föds där. Kaninen måste vara minst 42 dagar.
+
+**Försäljningen med kaninen (#602).** Har köparen skickat in intyget, står kaninen efter sparandet i
+uppfödarens besättning. Med `"sale": {"date": "2025-08-01"}` registreras försäljningen till postens
+besättning i samma anrop, med samma regler som `…/overlat` och utan `buyer`. Besättningen väljs av servern,
+aldrig av kroppen. Avvisas försäljningen sparas ingenting, inte heller kaninen: 400 med `field: "sale"`
+(datum som saknas eller är fel, en post utan besättning, eller försäljningens egna regler, till exempel
+tidigast 43 dagar efter födseln). Posten får händelserna `sparad` med `ny_kanin` och `overlatelse`.
+Formuläret visar fältet Säljdatum, förifyllt med datumet bildtolkningen läste, när numrets besättning inte
+är postens. Spara heter då "Spara kaninen och försäljningen".
 
 **Svar 201:** svaret från `POST /api/v2/individual` och dessutom posten och dokumentet:
 

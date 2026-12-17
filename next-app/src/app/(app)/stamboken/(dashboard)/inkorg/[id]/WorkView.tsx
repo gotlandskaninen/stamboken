@@ -259,6 +259,11 @@ export function WorkView({
   // Köpt kanin: also while the item waits for its requests, for the next certificate (#450).
   const requesting = saving || (editable && !!item.waits_for_sales);
   const allActions = noRole ? [] : itemActions(item, user);
+  const rabbits = [
+    ...new Set(
+      item.documents.flatMap((d) => (d.individual ? [d.individual] : [])),
+    ),
+  ];
   const actions = allActions.filter((a) => a !== "tilldela");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -670,6 +675,26 @@ export function WorkView({
           <dl className={styles.facts}>
             <dt>Läge</dt>
             <dd>{STATE_LABEL[item.state] ?? item.state}</dd>
+            {item.sale_missing &&
+              item.state !== "skrap" &&
+              item.state !== "dubblett" && (
+                // #602: the item waits for the bought rabbit's sale, where the handler looks for Klar
+                <dd className={styles.saleMissing}>
+                  {item.sale_missing.number} står i {item.sale_missing.herd}.{" "}
+                  {item.state === "klar"
+                    ? `Försäljningen till ${item.herd} är inte registrerad. Öppna ärendet igen och registrera den.`
+                    : `Registrera försäljningen till ${item.herd} innan ärendet blir klart.`}{" "}
+                  {item.sale_missing.document !== selectedId && (
+                    <button
+                      type="button"
+                      className="sb-btn sb-btn-secondary sb-btn-sm"
+                      onClick={() => setSelectedId(item.sale_missing!.document)}
+                    >
+                      Visa intyget
+                    </button>
+                  )}
+                </dd>
+              )}
             <dt>Handläggare</dt>
             <dd>
               {item.assigned_to ? (
@@ -708,6 +733,22 @@ export function WorkView({
             <dd>
               {formatTime(item.received_at)} ({waited(item.received_at)})
             </dd>
+            {rabbits.length > 0 && (
+              // #602: every rabbit the item's documents are bound to, also when it is closed
+              <>
+                <dt>{rabbits.length > 1 ? "Kaniner" : "Kanin"}</dt>
+                <dd>
+                  {rabbits.map((number, i) => (
+                    <span key={number}>
+                      {i > 0 && ", "}
+                      <Link href={`/stamboken/individ/${number}`}>
+                        {number}
+                      </Link>
+                    </span>
+                  ))}
+                </dd>
+              </>
+            )}
             {item.missing_proof && (
               <>
                 <dt>Bevis</dt>

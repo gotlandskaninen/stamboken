@@ -324,6 +324,8 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   mails?: ItemMail[];
   /** The item waits for its sale requests: its handler may ask for the next certificate meanwhile (#450). */
   waits_for_sales?: boolean;
+  /** #602: a bought rabbit of the item's certificates without its sale to the item's herd: the item waits for it. */
+  sale_missing?: { document: number; number: string; herd: string } | null;
   /** A report photo (kontroll, individual): the rabbit as the member registered it, keyed as CertForm; else null. */
   registered?:
     | (Partial<Record<keyof CertForm, string | number | null>> & {
@@ -616,6 +618,7 @@ type ItemFacts = Pick<InboxItem, "state" | "assigned_to" | "genebank_id"> & {
   /** With the count: how many are done or dismissed. */
   documents_done?: number;
   ref_type?: InboxItem["ref_type"];
+  sale_missing?: InboxDetail["sale_missing"];
 };
 
 // Decided outside the queue's actions, which all answer 409 (inbox.DECIDED_ELSEWHERE): a sex request (#368) on
@@ -674,7 +677,8 @@ export function itemActions(
     mine &&
     HELD_STATES.includes(item.state) &&
     count !== undefined &&
-    count - done === 0
+    count - done === 0 &&
+    !item.sale_missing // #602: not before the bought rabbit's sale
   )
     actions.push("klar");
   if (CLOSED_STATES.includes(item.state) && boss) actions.push("oppna");

@@ -842,6 +842,9 @@ def change_state(item, user, state, *, note=None, duplicate_of=None):
         raise InboxError(409, "Gör klart eller avfärda dokumenten först.")
     if state in CLOSED_STATES and sales_waiting(item):  # Skräp and Dubblett too: the seller's yes would still sell
         raise InboxError(409, SALES_WAITING)
+    if state == "klar" and (missing := sale_missing(item)):  # Skräp and Dubblett say nothing was bought
+        _, rabbit, holder = missing
+        raise InboxError(409, SALE_MISSING.format(number=rabbit.number, holder=holder.herd, herd=item.herd.herd))
     item.duplicate_of = None
     if state == "dubblett":
         other = InboxItem.get_or_none(InboxItem.id == duplicate_of) if isinstance(duplicate_of, int) else None
@@ -895,6 +898,16 @@ def release_sender(item, *, force=False):
 SALES_WAITING = "En försäljningsbegäran från posten väntar på svar. Posten stängs när den är besvarad."
 
 
+SALE_MISSING = "{number} står i {holder}. Registrera försäljningen till {herd} innan ärendet blir klart."
+
+
+def sale_missing(item):
+    """A bought rabbit of the item's own certificates without its sale (sale_request.sale_missing, #602), or None."""
+    from utils.sale_request import sale_missing as missing  # pylint: disable=import-outside-toplevel  # it imports us
+
+    return missing(item) if item.ref_type is None else None
+
+
 def sales_waiting(item):
     """A sale request made from the item waits: its answer closes the item (sale_request._ended), nothing else."""
     return SaleRequest.select().where(SaleRequest.inbox_item_id == item.id, SaleRequest.state == "vantar").exists()
@@ -935,11 +948,12 @@ def sold_through_request(document):
 def close_if_done(item, user):
     """
     The last document done or dismissed closes the item ("klar") and tells the uploader, or the mail's sender; not
-    while a sale request made from it waits (its answer closes it, sale_request._ended).
+    while a sale request made from it waits (its answer closes it, sale_request._ended), nor while a bought rabbit
+    lacks its sale (#602).
     """
     if item.state in CLOSED_STATES or item.documents.where(InboxDocument.done_at.is_null(True)).exists():
         return
-    if sales_waiting(item):
+    if sales_waiting(item) or sale_missing(item):
         return
     if not item.documents.exists():
         return

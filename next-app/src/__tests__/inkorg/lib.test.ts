@@ -228,6 +228,21 @@ describe("klar for an item without documents", () => {
       itemActions({ ...done(["klar"]), ref_type: "sale_proposal" }, helper),
     ).not.toContain("klar");
   });
+  it("is not offered while a bought rabbit lacks its sale (#602)", () => {
+    const done = {
+      ...item("tagen", holder(helper)),
+      documents: [{ status: "klar" as const }],
+    };
+    const missing = { document: 1, number: "G9001-2511", herd: "G9001" };
+    expect(itemActions(done, helper)).toContain("klar");
+    expect(
+      itemActions({ ...done, sale_missing: missing }, helper),
+    ).not.toContain("klar");
+    // Skräp and Dubblett are a decision that nothing was bought
+    expect(itemActions({ ...done, sale_missing: missing }, helper)).toContain(
+      "skrap",
+    );
+  });
   it("is not offered with documents, to others, or on a closed item", () => {
     const withDocs = { ...item("tagen", holder(helper)), documents: 2 };
     expect(itemActions(withDocs, helper)).not.toContain("klar");

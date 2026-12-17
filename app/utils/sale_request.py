@@ -1311,6 +1311,25 @@ def _held_json(item, rabbit, holder, user):
     }
 
 
+def sale_missing(item):
+    """
+    (document, rabbit, holder) of the first certificate whose rabbit another herd holds and whose sale to the item's
+    herd is neither registered from it nor asked for and answered (#602), or None: the item does not close meanwhile.
+    A rabbit the item's herd has held is not bought: the sender sold it on.
+    A request still waiting holds the item by itself (inbox.sales_waiting); an item with no herd buys nothing.
+    """
+    if item.herd_id is None:
+        return None
+    answered = {(e.detail or {}).get("document") for e in item.events.where(InboxEvent.kind == ENDED_EVENT)}
+    for document in item.documents.where(InboxDocument.doc_type == "intyg").order_by(InboxDocument.id):
+        if document.id in answered or (held := _held(item, document)) is None:
+            continue
+        rows = HerdTracking.individual == held[0].id
+        if not HerdTracking.select().where(rows & (HerdTracking.herd == item.herd_id)).exists():  # else sold on
+            return (document, *held)
+    return None
+
+
 def held_elsewhere(item, documents, user):
     """
     {document id: _held's rabbit}: the number, name and herd holding it, and the request waiting for it to the item's
