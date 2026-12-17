@@ -240,3 +240,50 @@ describe("BuyerFields", () => {
     expect(screen.queryByText(/Ge köparen försäljningsbeviset/)).toBeNull();
   });
 });
+
+describe("a buyer who is a member without a herd (#507)", () => {
+  const member = { member_id: 7, name: "Anna T.", herd: null };
+
+  it("sends the member id whatever the year, and nothing else", () => {
+    for (const year of [2025, 2026, 2028])
+      expect(buyerPayload(filled({ mode: "medlem", member }), year)).toEqual({
+        member: 7,
+      });
+  });
+
+  it("is complete only with a member who has no herd in the genebank", () => {
+    expect(buyerComplete(filled({ mode: "medlem" }), true, 2026)).toBe(false);
+    expect(buyerComplete(filled({ mode: "medlem", member }), true, 2026)).toBe(
+      true,
+    );
+    expect(
+      buyerComplete(
+        filled({ mode: "medlem", member: { ...member, herd: "G9002" } }),
+        true,
+        2026,
+      ),
+    ).toBe(false);
+  });
+
+  it("is offered only with a lookup, and the reader searches while others give number and surname", () => {
+    const view = (memberLookup?: { genebankId: number; reader: boolean }) => (
+      <BuyerFields
+        value={{ ...EMPTY_BUYER, mode: "medlem" }}
+        onChange={() => {}}
+        year={2026}
+        memberLookup={memberLookup}
+      />
+    );
+    const { rerender } = render(view());
+    expect(
+      screen.queryByRole("radio", { name: "Medlem utan besättning" }),
+    ).toBeNull();
+    rerender(view({ genebankId: 1, reader: true }));
+    expect(screen.getByLabelText(/Sök medlem/)).toBeTruthy();
+    expect(screen.queryByLabelText("Medlemsnummer")).toBeNull();
+    rerender(view({ genebankId: 1, reader: false }));
+    expect(screen.getByLabelText("Medlemsnummer")).toBeTruthy();
+    expect(screen.getByLabelText("Efternamn")).toBeTruthy();
+    expect(screen.queryByLabelText(/Sök medlem/)).toBeNull();
+  });
+});

@@ -4,6 +4,8 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { readModeCookieClient, type Mode } from "@/lib/mode";
+import { useOptionalUser } from "@/lib/user-context";
+import { readsMatrikel } from "@/components/individual/BuyerFields";
 import { MbCard } from "../min-besattning/min-besattning-ui";
 import type * as Actions from "./actions";
 import type { getGenebankHerds } from "../individ/[number]/actions";
@@ -421,6 +423,10 @@ function ReportFormBody({
 }: ReportFormProps & { onHelp?: () => void }) {
   const router = useRouter();
   const { herd, year, round } = view;
+  // #507: the buyer may be a member without a herd, looked up by a signed-in user (the link has no session).
+  const user = useOptionalUser();
+  const memberLookup =
+    !link && user ? { reader: readsMatrikel(user) } : undefined;
   const searchPurchaseRabbits = React.useCallback(
     async (text: string, sex?: ParentSex) => {
       const res = await actions.searchPurchaseRabbits(
@@ -2156,6 +2162,7 @@ function ReportFormBody({
         }
         canSell={view.can_sell}
         guardTyping={!!link}
+        memberLookup={memberLookup}
         rabbit={soldRabbit}
         isPaper={isPaper}
         onRegister={direct && !earlyYears ? register : undefined}

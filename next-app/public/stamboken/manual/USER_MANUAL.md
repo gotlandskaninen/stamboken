@@ -944,6 +944,17 @@ flyttar utan att säljas.
      sparas inte efter det.
    - **Nej, och köparen har ingen e-post: såld utanför genbanken**: inget mer om köparen
      fylls i. Föreningen sparar inget om köparen.
+   - Är köparen medlem i föreningen men har ingen besättning i kaninens genbank väljer du
+     **Medlem utan besättning** under **Köparen är**, oavsett år. Matrikelläsare
+     (administratör, matrikeladministratör och genbanksansvarig) söker medlemmen i
+     **Sök medlem (namn eller medlemsnummer)**. Alla andra fyller i **Medlemsnummer** och
+     **Efternamn** och klickar **Hitta medlemmen**; då visas bara förnamn och initial, och
+     bor flera med samma efternamn i hushållet väljer du rätt person. Hittas ingen står
+     "Ingen medlem hittades med de uppgifterna." Medlemmen får inte ha en besättning i
+     kaninens genbank: då står "Köparen har besättningen …" och du väljer besättningen i
+     stället. Köparen sparas som medlem, med namn bara för den som läser matrikeln, och
+     kaninen står under Externa djur. Valet finns inte i årsrapportens länk utan
+     inloggning.
    - För en försäljning från 1 januari 2027 utan bevis (båda **Nej**-valen) väljer du
      också **Varför saknas försäljningsbeviset?**: **Sålde på ett äldre intyg**,
      **Köparen ville inte lämna uppgifter**, **Beviset skrevs aldrig** eller **Annan
@@ -1220,6 +1231,10 @@ under rubriken. Sidan har fyra flikar.
   testmiljön i den här webbläsaren. Knappen **Ny parning** visas
   när besättningen har en levande hona; hanen kan vara lånad. **Stäng** döljer rutan i
   den här webbläsaren, för testmiljön och riktiga stamboken var för sig.
+- **Köpta kaniner** – har du köpt kaniner som väntar hos Externa djur (GX1 eller MX1)
+  och din besättning finns i kaninernas genbank frågar rutan "Du har N köpta kaniner som
+  väntar. Flytta dem till din besättning?" Den listar kaninerna och datumet. **Flytta till**
+  besättningen flyttar dem, och **Inte nu** döljer rutan tills nästa gång du öppnar sidan.
 - Fyra siffror: **Aktiva kaniner**, **Avelsdjur** (aktiva, okastrerade honor och
   hanar), **Utfärdade intyg** och **Kullar i år**.
 - **Pågående dräktigheter** – parningar utan registrerad födsel, med stapel
@@ -2115,6 +2130,21 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    Uppgifterna från fotot tas bort när försäljningen sparas, när dokumentet är klart, avfärdat
    eller byter typ och när ärendet stängs.
 6. Ett bevis: välj typen **Bevis** och fyll i försäljningen. Beviset blir klart med den.
+   Visar beviset två kaniner klickar du **+ Kanin 2 på samma bevis** och fyller i
+   **Individnummer, kanin 2**. De två kaninerna sparas med samma köpare och datum, eller inte
+   alls om någon av dem nekas. När beviset är klart visas båda kaninerna under **Kaniner på
+   beviset**. Visar ett klart bevis med en kanin ändå en till klickar du **Beviset visar en
+   kanin till** och fyller i kaninens nummer. Den sparas med samma köpare och datum som den
+   första, och du måste kunna spara i ärendet (är det stängt öppnar du det först).
+   Är köparen medlem utan besättning i kaninens genbank väljer du **Medlem utan besättning**
+   under **Köparen är** och söker medlemmen. Försäljningen registreras då till Externa djur
+   (GX1 eller MX1), och inga kontaktuppgifter sparas. Har medlemmen en besättning i
+   genbanken står det "Köparen har besättningen …"; klicka **Välj …** för att sälja till den.
+   Har försäljningen redan köparens kontaktuppgifter och köparen visar sig vara medlem kan
+   matrikelläsare kryssa i **Köparen är medlem i föreningen. Byt kontaktuppgifterna mot
+   medlemmen.** och välja medlemmen. Kontaktuppgifterna raderas då, och försäljningen pekar
+   på medlemmen. Är kontaktuppgifterna redan sparade för alla kaninerna på beviset frågar
+   Stamboken inte efter köparen igen.
 7. Ett foto som inte ska sparas: **Avfärda**. **Hoppa över** går till nästa dokument utan
    att spara.
 8. När alla dokument är klara eller avfärdade blir ärendet klart, och den som skickade

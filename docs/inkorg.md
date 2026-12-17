@@ -394,6 +394,8 @@ dokumentet. Andra poster har inte nyckeln.
 - `individual`: kaninens nummer när dokumentet är sparat, annars `null`.
 - `herd_tracking_id`: raden i besättningshistoriken för försäljningen som registrerats genom
   dokumentet (för ett bevis: försäljningen det visar).
+- `first_sale`: för ett dokument med `herd_tracking_id`, `{"herd": "<kod>", "date": "ÅÅÅÅ-MM-DD"}` för den
+  försäljningen, annars `null`. "Beviset visar en kanin till" skickar kanin 2 med den herd och det datumet.
 - `has_original`: originalet finns. `false` när det är gallrat eller raderat på begäran (se
   [Gallring](#gallring)); `…/original` svarar då 404.
 - `has_copy`: kopian finns.

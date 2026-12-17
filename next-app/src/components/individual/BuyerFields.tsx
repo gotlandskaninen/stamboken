@@ -20,6 +20,20 @@ import {
   type NoProofReason,
 } from "@/lib/noProofReason";
 import { stockholmToday } from "@/utils/saleRules";
+import {
+  BuyerMemberPicker,
+  type BuyerMember,
+  type MemberLookupAccess,
+} from "./BuyerMemberPicker";
+
+export type { BuyerMember, MemberLookupAccess };
+
+/** Admin, matrikeladmin or genebank manager: those who read the matrikel search members freely (#507). */
+export const readsMatrikel = (user: {
+  is_admin?: boolean;
+  is_matrikel_admin?: boolean;
+  is_manager?: number[] | null;
+}) => !!user.is_admin || !!user.is_matrikel_admin || !!user.is_manager?.length;
 
 /**
  * The buyer outside the association, sent with a sale to GX1/MX1 (ADR-0016). Without a
@@ -44,12 +58,17 @@ export type SaleBuyer =
       notice_only: true;
       no_proof_reason?: NoProofReason;
     }
-  | { not_recorded: true; no_proof_reason?: NoProofReason };
+  | { not_recorded: true; no_proof_reason?: NoProofReason }
+  // a member without a herd in the rabbit's genebank (#507): nothing about them is kept in the sale
+  | { member: number };
 
 export { NO_PROOF_REASONS, NO_PROOF_REASON_FROM_YEAR, type NoProofReason };
 
-/** bevis: the buyer got the försäljningsbevis; epost: no bevis, an e-mail; utan: såld utanför genbanken. */
-export type BuyerMode = "bevis" | "epost" | "utan";
+/**
+ * bevis: the buyer got the försäljningsbevis; epost: no bevis, an e-mail; utan: såld utanför genbanken;
+ * medlem: a member without a herd in the genebank (#507), whatever the year.
+ */
+export type BuyerMode = "bevis" | "epost" | "utan" | "medlem";
 
 /**
  * The choices a sale's year has (#273), by its date, not the day it is entered: the bevis from 2026 (the yearly
@@ -71,6 +90,8 @@ export interface BuyerDraft {
   membership_optin: boolean;
   /** "" until chosen; only for a sale without bevis from 2027 (#501). */
   no_proof_reason: NoProofReason | "";
+  /** The member chosen in mode "medlem". */
+  member: BuyerMember | null;
 }
 
 export const EMPTY_BUYER: BuyerDraft = {
@@ -83,6 +104,7 @@ export const EMPTY_BUYER: BuyerDraft = {
   contact_consent: false,
   membership_optin: false,
   no_proof_reason: "",
+  member: null,
 };
 
 /** A typed sale date's year (YYYY-MM-DD), or this year in Stockholm while there is none. */
@@ -97,6 +119,7 @@ export function buyerMode(
   year: number,
   inReport = false,
 ): BuyerMode | null {
+  if (d.mode === "medlem") return "medlem";
   const modes = buyerModes(year, inReport);
   if (modes.length === 1) return modes[0];
   return d.mode && modes.includes(d.mode) ? d.mode : null;
@@ -105,6 +128,12 @@ export function buyerMode(
 /** A buyer the report or the form already holds, as a draft. */
 export function buyerDraft(buyer?: SaleBuyer | null): BuyerDraft {
   if (!buyer) return EMPTY_BUYER;
+  if ("member" in buyer)
+    return {
+      ...EMPTY_BUYER,
+      mode: "medlem",
+      member: { member_id: buyer.member, name: "", herd: null },
+    };
   if ("not_recorded" in buyer)
     return {
       ...EMPTY_BUYER,
@@ -138,6 +167,7 @@ export function buyerComplete(
   const named = !!d.name.trim() && !!d.town.trim();
   const reasoned =
     !reasonNeeded || year < NO_PROOF_REASON_FROM_YEAR || !!reasonOf(d, mode);
+  if (mode === "medlem") return !!d.member && !d.member.herd;
   if (mode === "utan") return reasoned;
   if (mode === "epost")
     return named && !!d.postal_address.trim() && !!d.email.trim() && reasoned;
@@ -158,6 +188,7 @@ export function buyerPayload(
     reasonNeeded && year >= NO_PROOF_REASON_FROM_YEAR && reasonOf(d, mode)
       ? { no_proof_reason: reasonOf(d, mode) as NoProofReason }
       : {};
+  if (mode === "medlem" && d.member) return { member: d.member.member_id };
   if (mode === "utan") return { not_recorded: true, ...reason };
   if (mode === "epost")
     return {
@@ -198,6 +229,8 @@ export function BuyerFields({
   variant,
   allowUnknownReason = false,
   reasonNeeded = true,
+  memberLookup,
+  onChooseHerd,
 }: {
   value: BuyerDraft;
   onChange: (value: BuyerDraft) => void;
@@ -213,6 +246,13 @@ export function BuyerFields({
   allowUnknownReason?: boolean;
   /** False when a bevis is at hand: the reason explains a missing bevis, so it is not asked (#501). */
   reasonNeeded?: boolean;
+  /**
+   * The buyer may be a member without a herd in the genebank (#507): who may search, and in which genebank.
+   * Absent where nobody is signed in (the report's link): there the choice is not offered.
+   */
+  memberLookup?: MemberLookupAccess;
+  /** The chosen member has a herd in the genebank: the caller can offer to pick it as the buyer's herd. */
+  onChooseHerd?: (herd: string) => void;
   /** A refusal beside its field: aria-invalid, and the text as the field's description. */
   errors?: Partial<
     Record<
@@ -315,7 +355,44 @@ export function BuyerFields({
       className={variant === "member" ? report.memberFields : undefined}
       data-testid="sell-buyer"
     >
-      {modes.length > 1 && (
+      {memberLookup && (
+        <FormControl>
+          <FormLabel id={`${legend}-who`}>
+            {t("individual.sell.buyerIs")}
+          </FormLabel>
+          <RadioGroup
+            aria-labelledby={`${legend}-who`}
+            value={mode === "medlem" ? "medlem" : "annan"}
+            onChange={(e) =>
+              set({ mode: e.target.value === "medlem" ? "medlem" : null })
+            }
+          >
+            <FormControlLabel
+              value="annan"
+              control={<Radio />}
+              label={t("individual.sell.buyerIsOther")}
+            />
+            <FormControlLabel
+              value="medlem"
+              control={<Radio />}
+              label={t("individual.sell.buyerIsMember")}
+            />
+          </RadioGroup>
+        </FormControl>
+      )}
+      {mode === "medlem" && memberLookup && (
+        <BuyerMemberPicker
+          value={value.member}
+          onChange={(member) => set({ member })}
+          access={memberLookup}
+          size={size}
+          onChooseHerd={onChooseHerd}
+        />
+      )}
+      {mode === "medlem" && errors?.mode && (
+        <FormHelperText error>{errors.mode}</FormHelperText>
+      )}
+      {mode !== "medlem" && modes.length > 1 && (
         <FormControl error={!!errors?.mode}>
           <FormLabel id={legend}>
             {t(

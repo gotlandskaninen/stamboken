@@ -517,3 +517,33 @@ describe("SoldDialog, a day the month lacks", () => {
     expect(day.getAttribute("aria-invalid")).toBe("true");
   });
 });
+
+describe("a buyer who is a member without a herd (#507)", () => {
+  it("is offered to a signed-in user only, not on the link page", () => {
+    for (const [lookup, offered] of [
+      [{ reader: false }, true],
+      [undefined, false],
+    ] as const) {
+      render(
+        <SoldDialog
+          open
+          number="G9001-2101"
+          year={2025}
+          genebankId={1}
+          ownHerd="G9001"
+          loadHerds={() => new Promise(() => {})}
+          existing={null}
+          submitted={null}
+          canSell
+          addressRequired
+          memberLookup={lookup}
+          onSave={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      );
+      fireEvent.click(screen.getByLabelText("Utanför genbanken"));
+      expect(!!screen.queryByText("Medlem utan besättning")).toBe(offered);
+      cleanup();
+    }
+  });
+});
