@@ -50,6 +50,8 @@ const NO_SALES = {
   forsaljning_avvisad_paverkar: false,
   kopt_efter_inskick: 0,
   kop_anmalt: 0,
+  vantande_kaniner: 0,
+  vantande_kullar: 0,
 };
 
 const base: StatusRow = {
@@ -110,6 +112,26 @@ const show = (
   );
 
 describe("StatusTable", () => {
+  it("shows positive waiting counts on the herd they belong to", () => {
+    show(true, [
+      {
+        ...base,
+        flags: { ...base.flags, vantande_kaniner: 2, vantande_kullar: 1 },
+      },
+      {
+        ...sent,
+        flags: { ...sent.flags, vantande_kaniner: 0, vantande_kullar: 0 },
+      },
+    ]);
+    const first = within(screen.getByText(base.herd).closest("tr")!);
+    expect(first.getByText("2 väntande kaniner")).toBeTruthy();
+    expect(first.getByText("1 kull väntar på modern")).toBeTruthy();
+    expect(
+      within(screen.getByText(sent.herd).closest("tr")!).queryByText(
+        /väntande kanin|väntar på modern/,
+      ),
+    ).toBeNull();
+  });
   it("uses singular wording for one omission", () => {
     show(true, [{ ...sent, flags: { ...sent.flags, ej_angivna: 1 } }]);
     expect(screen.getByText("1 ej angiven (påverkar stödet)")).toBeTruthy();

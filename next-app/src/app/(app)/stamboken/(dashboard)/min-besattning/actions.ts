@@ -35,7 +35,13 @@ interface Herd {
 
 type ActionResult<T = void> =
   | { success: true; data: T }
-  | { success: false; error: string; status?: number; type?: string };
+  | {
+      success: false;
+      error: string;
+      status?: number;
+      title?: string;
+      type?: string;
+    };
 
 export async function registerBreeding(
   data: {
@@ -234,15 +240,28 @@ export async function confirmLitterCount(
   }
 }
 
+export interface DeleteBreedingOptions {
+  onlyOpen?: boolean;
+  roster?: number;
+  mating?: "keep" | "delete";
+  born?: string | null;
+}
+
 export async function deleteBreeding(
   breedingId: number,
   env: Mode,
   // only a mating without a birth: the API decides under the row lock (#352)
   onlyOpen = false,
+  { roster, mating, born }: DeleteBreedingOptions = {},
 ): Promise<ActionResult> {
+  const query = new URLSearchParams();
+  if (onlyOpen) query.set("only_open", "1");
+  if (roster !== undefined) query.set("roster", String(roster));
+  if (mating) query.set("mating", mating);
+  if (born) query.set("born", born);
   try {
     await fetchApi(
-      `/v2/breeding/${breedingId}${onlyOpen ? "?only_open=1" : ""}`,
+      `/v2/breeding/${breedingId}${query.size ? `?${query}` : ""}`,
       {
         method: "DELETE",
         expectedMode: env,
@@ -252,7 +271,12 @@ export async function deleteBreeding(
     return { success: true, data: undefined };
   } catch (e) {
     if (e instanceof ApiError) {
-      return { success: false, error: e.detail };
+      return {
+        success: false,
+        error: e.detail,
+        title: e.title,
+        status: e.status,
+      };
     }
     console.error("deleteBreeding failed:", e);
     return { success: false, error: "unexpected_error" };

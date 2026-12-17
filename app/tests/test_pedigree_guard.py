@@ -118,6 +118,10 @@ class TestPedigreeGuard(PedigreeFixture, DatabaseTest):
         # form_to_individual builds add_individual's new animal; update_individual's litter move is
         # MoveToLitter's, checked with the commands below.
         creators = {"form_to_individual"}
+        # delete_empty_litter reopens a mating: its update clears the birth and keeps the parents.
+        reopen = src.split("def delete_empty_litter(", 1)[1].split("\ndef ", 1)[0]
+        self.assertNotRegex(reopen.split("Breeding.update(", 1)[1].split(").where(", 1)[0], r"father|mother")
+        creators.add("delete_empty_litter")
         for chunk in src.split("\ndef ")[1:]:
             name = chunk.split("(", 1)[0]
             if writes.search(chunk):

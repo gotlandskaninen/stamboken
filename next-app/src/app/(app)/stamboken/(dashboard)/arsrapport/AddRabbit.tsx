@@ -12,6 +12,7 @@ import {
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import type { Mode } from "@/lib/mode";
+import type { IndividualSearch } from "@/components/herd/IndividualAutocomplete";
 import {
   RegisterFromCertificate,
   type Lookup,
@@ -33,6 +34,7 @@ import {
 } from "./rabbitActions";
 import { useLeaveWarning } from "./useLeaveWarning";
 import { reportError } from "./reportError";
+import type { ParentSex } from "./lib";
 import styles from "./arsrapport.module.css";
 
 export const MISSING_RABBIT = "Lägg till en kanin som saknas";
@@ -168,12 +170,14 @@ export function AddRabbitDialog({
   year,
   env,
   initialNumber,
+  search,
   onClose,
 }: {
   herd: string;
   year: number;
   env?: Mode; // undefined: the personal link
   initialNumber?: string;
+  search: (text: string, sex: ParentSex) => ReturnType<IndividualSearch>;
   /** On closing: the rabbits registered meanwhile, each with "var är kaninen nu". */
   onClose: (registered: [Registered, Where | null][]) => void;
 }) {
@@ -345,6 +349,13 @@ export function AddRabbitDialog({
   const lookup: Lookup = React.useCallback(
     (number) => findRabbit(herd, year, number, env),
     [herd, year, env],
+  );
+  const searchParents = React.useMemo<Record<Parent, IndividualSearch>>(
+    () => ({
+      mother: (text) => search(text, "female"),
+      father: (text) => search(text, "male"),
+    }),
+    [search],
   );
   const suggest = React.useCallback(
     (litterId: number) => suggestNumber(herd, year, litterId, env),
@@ -596,6 +607,7 @@ export function AddRabbitDialog({
               }}
               colors={colors}
               lookup={lookup}
+              searchParents={searchParents}
               suggest={suggest}
               onSave={save}
               canSave

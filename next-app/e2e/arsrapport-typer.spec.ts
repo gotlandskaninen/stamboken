@@ -403,7 +403,11 @@ test("5. Typ C: stor besättning med döda och sålda", async ({
   await markSold(page, r(2556), { herd: "M1220" });
   // Registered at once and sold in 2025: off the list, under "Sålda under 2025".
   await expect(rows(page)).toHaveCount(24);
-  await expect(page.getByText(/^M9003-2556 till M1220/)).toBeVisible();
+  await expect(
+    page
+      .getByRole("listitem")
+      .filter({ hasText: /^M9003-2556 Testkanin 56 till M1220/ }),
+  ).toBeVisible();
   // 20 stay: 17 adults with a weight, 3 kits.
   for (const n of [...range(2314, 2320), ...range(2431, 2440)]) {
     await kvar(r(n)).check();
@@ -453,14 +457,19 @@ test("5. Typ C: stor besättning med döda och sålda", async ({
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Kaninens nummer").fill("M9003-2599");
     await dialog.getByRole("button", { name: "Fortsätt" }).click();
-    await dialog.getByLabel(/^Mor/).fill("M9003-2399");
+    const mother = dialog.getByRole("combobox", { name: /^Mor\b/ });
+    await mother.fill("M9003-2399");
     await expect(
       dialog.getByRole("button", { name: /^Lägg till modern/ }),
     ).toBeVisible();
-    const mor = (await dialog.getByLabel(/^Mor/).boundingBox())!;
-    const far = (await dialog.getByLabel(/^Far(?!-)/).boundingBox())!;
+    const mor = (await mother.boundingBox())!;
+    const far = (await dialog
+      .getByRole("combobox", { name: /^Far\b/ })
+      .boundingBox())!;
     expect(far.y).toBeCloseTo(mor.y, 0);
     expect(far.x).toBeGreaterThan(mor.x + mor.width);
+    // Escape in Mor closes its search list first; from a plain field it closes the dialog.
+    await dialog.getByLabel("Intygsnummer").focus();
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Släng", exact: true }).click();
 
@@ -936,4 +945,109 @@ test("12. Dina uppgifter: huvudmedlemmen ändrar i rapporten, andra ser vem som 
     ),
   ).toBeVisible();
   await expect(page.getByLabel("Telefon")).toHaveCount(0);
+});
+
+test("13. En väntande kull finns kvar efter omladdning och slutförs efter köpet", async ({
+  page,
+  context,
+}) => {
+  // Typ C sold this doe outside the genebank in August. The manager answers for that seller.
+  const mother = "M9003-2441";
+  const father = "M9001-2412";
+  const herd = "M9001";
+  const edit = () =>
+    page.getByRole("button", { name: /^(Ändra|Fortsätt ändra)$/ }).click();
+  const dialog = page.getByRole("dialog");
+  await loginInline(page, context, USERS.owner);
+  await page.goto(`/stamboken/arsrapport/${herd}/2025`);
+  await edit();
+  await page
+    .getByRole("button", { name: "Lägg till en kanin som saknas" })
+    .click();
+  await dialog.getByLabel("Kaninens nummer").fill(mother);
+  await dialog.getByRole("button", { name: "Fortsätt" }).click();
+  await dialog.getByLabel("Säljdatum").fill("2025-09-01");
+  await dialog
+    .getByRole("button", { name: "Skicka begäran till genbanksansvarig" })
+    .click();
+  await expect(dialog.getByRole("status")).toContainText(
+    "Begäran har gått till genbanksansvarig",
+  );
+  await dialog.getByText("Stäng", { exact: true }).click();
+
+  await page.getByRole("button", { name: "Lägg till kull" }).click();
+  await dialog.getByRole("combobox", { name: "Mor" }).fill(mother);
+  const option = page.getByRole("option", {
+    name: /M9003-2441.*Väntar på köpet/,
+  });
+  await expect(option.getByText(/M9003-2441/)).toHaveCSS("opacity", "1");
+  const badgeSize = await option
+    .getByText("Väntar på köpet")
+    .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(badgeSize).toBeGreaterThanOrEqual(12);
+  await option.click();
+  await dialog.getByRole("combobox", { name: "Far" }).fill(father);
+  await page.getByRole("option", { name: /M9001-2412/ }).click();
+  await dialog.getByLabel("Född", { exact: true }).fill("2025-10-06");
+  await dialog.getByLabel("Antal födda").fill("5");
+  await dialog.getByRole("button", { name: "Spara kullen" }).click();
+  await expect(dialog.getByRole("status")).toContainText("Kullen är sparad");
+  await dialog.getByRole("button", { name: "Klart" }).click();
+
+  const litter = page
+    .getByRole("row")
+    .filter({ hasText: mother })
+    .filter({ hasText: father });
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    await page.reload();
+    await edit();
+    const cells = litter.getByRole("cell");
+    await expect(cells).toHaveCount(6);
+    await expect(
+      cells.nth(0).getByText("Väntar på köpet", { exact: true }),
+    ).toBeVisible();
+    await expect(cells.nth(1)).toContainText("6 oktober 2025");
+    await expect(cells.nth(2)).toContainText(mother);
+    await expect(cells.nth(2)).toContainText("Testkanin 41");
+    await expect(cells.nth(3)).toContainText(father);
+    await expect(cells.nth(3)).toContainText("Testkanin 12");
+    await expect(cells.nth(4)).toHaveText("Födda: 5");
+    await expect(cells.nth(5)).toContainText("5 (preliminärt)");
+    expect(await noSideScroll(page), `sidled vid ${width} px`).toBe(true);
+  }
+
+  await loginInline(page, context, USERS.manager);
+  const report = await storedReport(page, herd);
+  const request = report.kopbegaranden.find(
+    (r: { number: string }) => r.number === mother,
+  );
+  expect(request).toMatchObject({ state: "vantar", escalated: true });
+  const approval = await page.request.post(
+    `${API_URL}/api/v2/forsaljningsbegaran/${request.id}/godkann`,
+    {
+      data: { manager: true },
+    },
+  );
+  expect(await approval.json()).toMatchObject({ state: "godkand" });
+
+  await loginInline(page, context, USERS.owner);
+  await page.reload();
+  await edit();
+  await expect(litter.getByText("Kan slutföras")).toBeVisible();
+  await litter
+    .getByRole("button", { name: "Slutför kullen född 6 oktober 2025" })
+    .click();
+  await dialog.getByLabel("Levande vid 6 veckor").fill("4");
+  await dialog.getByRole("button", { name: "Spara kullen" }).click();
+  await expect(dialog.getByRole("status")).toContainText(
+    "Kullen är registrerad",
+  );
+  await dialog.getByRole("button", { name: "Klart" }).click();
+  await page.reload();
+  await edit();
+  await expect(litter.getByRole("cell").nth(5)).toHaveText(
+    "Levande vid 6 veckor: 4",
+  );
+  await expect(litter.getByRole("button")).toHaveCount(0);
 });

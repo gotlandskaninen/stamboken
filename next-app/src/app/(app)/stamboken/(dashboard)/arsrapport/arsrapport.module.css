@@ -1360,16 +1360,42 @@ table.statusTable th {
   border-radius: 6px;
 }
 .litterTable td {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: min(9em, 45%) minmax(0, 1fr);
   gap: 4px 8px;
+  overflow-wrap: anywhere;
   align-items: center;
   padding: 4px 0;
 }
 .litterTable td::before {
   content: attr(data-label) / "";
-  flex: 0 0 9em;
   color: var(--sb-ink-2);
+}
+.pendingMessage {
+  display: block;
+}
+.pendingMessage,
+.parentHelp {
+  font-size: var(--sb-fs-base);
+}
+@media (width < 640px) {
+  .litterTable td.pendingStatus {
+    display: block;
+  }
+  .litterTable td.pendingStatus::before {
+    content: none;
+  }
+  .litterTable td > button {
+    grid-column: 2;
+  }
+  .litterTable .pendingCount > button {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+  .litterActions > button {
+    width: 100%;
+    justify-content: center;
+  }
 }
 .addLitter {
   margin-top: 24px;

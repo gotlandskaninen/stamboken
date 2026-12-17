@@ -206,8 +206,10 @@ export function Receipt({
             <p className={styles.line} style={{ margin: "4px 0" }}>
               Ingen kull med minst en unge född {view.year} är registrerad i{" "}
               {view.herd.herd}.
-              {report?.can_change &&
-                ` Har du fått en kull? Tryck ${changeLabel} och lägg till kullen.`}
+              {view.vantande_kullar.length > 0
+                ? ` En kull som väntar på köpet räknas för stödet först när du har slutfört den.`
+                : report?.can_change &&
+                  ` Har du fått en kull? Tryck ${changeLabel} och lägg till kullen.`}
             </p>
           )}
           {!v.i_tid && (
@@ -235,6 +237,13 @@ export function Receipt({
       {hasDraft && (
         <ReportStatus status={{ kind: "saved", at: null, changing: true }} />
       )}
+      {report?.can_change &&
+        view.vantande_kullar.some((l) => l.state === "klar") && (
+          <p>
+            En kull kan slutföras. Tryck på <b>{changeLabel}</b> och sedan på{" "}
+            <b>Slutför kullen</b>.
+          </p>
+        )}
       {!report ? null : report.can_change ? (
         <div className={styles.actions}>
           <button

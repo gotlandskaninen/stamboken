@@ -215,10 +215,10 @@ class TestPurgeAuditReason(DatabaseTest):
 
 @unittest.skipUnless(_USE_POSTGRES, "audit_log rules require PostgreSQL")
 class TestAuditReasonMigration(DatabaseTest):
-    def test_replay_72_to_73_adds_the_column_and_the_trigger_fills_it(self):
+    def test_replay_73_to_74_adds_the_column_and_the_trigger_fills_it(self):
         self.addCleanup(db.check_migrations)
         db.DATABASE.execute_sql("ALTER TABLE audit_log DROP COLUMN reason")
-        rewind_migrations(73)
+        rewind_migrations(74)
         db.check_migrations()
         self.assertIn("reason", {c.name for c in db.DATABASE.get_columns("audit_log")})
         with db.DATABASE.atomic():

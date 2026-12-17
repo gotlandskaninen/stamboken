@@ -322,6 +322,8 @@ test("9. A kit and its mother from their certificates, then the report", async (
     name: "Registrera kanin från intyget",
   });
   const field = (label: RegExp) => dialog.getByLabel(label);
+  const mother = dialog.getByRole("combobox", { name: /^Mor\b/ });
+  const father = dialog.getByRole("combobox", { name: /^Far\b/ });
   const sendPhoto = async () => {
     await dialog.getByLabel("Ta foto av intyget").setInputFiles(photo);
     await expect(dialog.getByText("Fotot är uppladdat.")).toBeVisible({
@@ -345,10 +347,11 @@ test("9. A kit and its mother from their certificates, then the report", async (
   await field(/^Färg/).fill("Albino");
   await page.getByRole("option", { name: "Albino", exact: true }).click();
   await field(/^Födelsedatum/).fill("2025-06-20");
-  await field(/^Far(?!-)/).fill("M9202-2412");
+  await father.fill("M9202-2412");
+  await page.getByRole("option", { name: /M9202-2412/ }).click();
   await field(/^Antal födda/).fill("4");
   await field(/^Levande i kullen/).fill("3");
-  await field(/^Mor/).fill("M9202-2421");
+  await mother.fill("M9202-2421");
   await expect(dialog.getByText("Finns inte i Stamboken.")).toBeVisible();
   await dialog
     .getByRole("button", { name: "Lägg till modern från hennes intyg nu" })
@@ -361,8 +364,9 @@ test("9. A kit and its mother from their certificates, then the report", async (
   await field(/^Färg/).fill("Albino");
   await page.getByRole("option", { name: "Albino", exact: true }).click();
   await field(/^Födelsedatum/).fill("2024-12-01");
-  await field(/^Mor/).fill("M9202-2411");
-  await field(/^Far(?!-)/).fill("M9202-2412");
+  await mother.fill("M9202-2411");
+  await page.getByRole("option", { name: /M9202-2411/ }).click();
+  await father.fill("M9202-2412");
   await field(/^Antal födda/).fill("4");
   await field(/^Levande i kullen/).fill("4");
   await dialog.getByLabel("Finns kvar").check();
@@ -370,7 +374,7 @@ test("9. A kit and its mother from their certificates, then the report", async (
 
   // the kit's form again, as it was typed
   await expect(field(/^Namn/)).toHaveValue("Ungen", { timeout: 30_000 });
-  await expect(field(/^Mor/)).toHaveValue("M9202-2421");
+  await expect(mother).toHaveValue("M9202-2421");
   await expect(dialog.getByText(/^Registret:/).first()).toBeVisible();
   await dialog.getByLabel("Finns kvar").check();
   await dialog.getByRole("button", { name: "Spara", exact: true }).click();

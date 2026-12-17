@@ -58,6 +58,7 @@ export const view = (over: Partial<ReportView> = {}): ReportView => ({
   other_active_herd: false,
   rabbits: [rabbit(1), rabbit(2)],
   litters: [],
+  vantande_kullar: [],
   kopta: [],
   sales: [],
   forslag: [],

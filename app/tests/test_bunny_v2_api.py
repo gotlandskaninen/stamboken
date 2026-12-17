@@ -129,6 +129,14 @@ class TestRosterAdd(DatabaseTest):
         self.assertEqual(resp.status_code, 201)
         self.assertEqual(len(resp.get_json()["bunnies"]), 1)
 
+    def test_add_to_a_mating_without_a_birth_returns_409(self):
+        mating = db.Breeding.create(breeding_herd_id=self.herds[0], breed_date=date(2030, 3, 1))
+        self._login()
+        response = self.client.post(f"/api/v2/breeding/{mating.id}/bunnies", json={"count": 2})
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "no_birth"))
+        self.assertEqual(response.get_json()["detail"], "Parningen har ingen registrerad födsel. Ladda om sidan.")
+        self.assertFalse(db.Bunny.select().where(db.Bunny.breeding == mating).exists())
+
     def test_add_beyond_litter_size_returns_409(self):
         b = _make_litter(self.herds[0], litter_size=3)
         self._login()

@@ -86,6 +86,9 @@ interface LitterRosterProps {
     registration_closed?: "litter_size" | "ceiling" | "no_litter_number" | null;
     litter_size?: number | null;
     litter_size6w?: number | null;
+    /** The page's row counts: a row added elsewhere reads the roster again */
+    bunnies_undecided?: number;
+    bunnies_decided?: number;
     breeding_herd?: string | null;
     individuals?: unknown[] | null;
   };
@@ -190,6 +193,8 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
     breeding.litter_size,
     breeding.litter_size6w,
     breeding.birth_date,
+    breeding.bunnies_undecided,
+    breeding.bunnies_decided,
   ]);
 
   // Age check: disable Registrera if < 42 days (6 weeks) from birth_date
@@ -232,7 +237,9 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
         setAddError(
           result.errorTitle === "litter_full"
             ? t("litterRoster.errorLitterFull")
-            : t("litterRoster.errorAdd"),
+            : result.errorTitle === "no_birth"
+              ? t("litterRoster.errorNoBirth")
+              : t("litterRoster.errorAdd"),
         );
       }
       await fetchRoster(); // a refusal may come from kits added elsewhere
@@ -368,7 +375,13 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
       const res = await addBunnies(breeding.id, env, 1, fields);
       const created = res.success ? (res.data?.[0] ?? null) : null;
       if (!created) {
-        setAddError(t("litterRoster.errorUndo"));
+        setAddError(
+          t(
+            res.errorTitle === "no_birth"
+              ? "litterRoster.errorNoBirth"
+              : "litterRoster.errorUndo",
+          ),
+        );
         await fetchRoster(); // a refusal may come from kits added elsewhere
         return;
       }

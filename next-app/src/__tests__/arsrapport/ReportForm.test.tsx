@@ -860,10 +860,8 @@ describe("ReportForm", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Lägg till kull" }));
     const dialog = screen.getByRole("dialog");
-    await within(dialog).findByRole("option", { name: "G9001-3" });
-    fireEvent.change(within(dialog).getByLabelText("Mor"), {
-      target: { value: "3" },
-    });
+    fireEvent.focus(within(dialog).getByRole("combobox", { name: "Mor" }));
+    fireEvent.click(await screen.findByRole("option", { name: "G9001-3" }));
     fireEvent.keyDown(within(dialog).getByRole("combobox", { name: "Far" }), {
       key: "ArrowDown",
     });
@@ -1117,21 +1115,32 @@ describe("ReportForm", () => {
   });
 
   it("lists a sale given without its day under Sålda by its month (5.3)", () => {
-    const sale = { individual_id: 2, number: "G9001-2", to_herd: "G9002" };
+    const sale = {
+      individual_id: 2,
+      number: "G9001-2",
+      name: "Testkanin 2",
+      to_herd: "G9002",
+    };
     render(
       <ReportForm
         env="demo"
         view={view({
           sales: [
             { ...sale, date: "2026-05-31", day_known: false },
-            { ...sale, individual_id: 3, date: "2026-06-14", day_known: true },
+            {
+              ...sale,
+              individual_id: 3,
+              name: null,
+              date: "2026-06-14",
+              day_known: true,
+            },
           ],
         })}
         actions={actions()}
       />,
     );
     const items = screen.getAllByRole("listitem").map((li) => li.textContent);
-    expect(items).toContain("G9001-2 till G9002, maj 2026");
+    expect(items).toContain("G9001-2 Testkanin 2 till G9002, maj 2026");
     expect(items).toContain("G9001-2 till G9002, 14 juni 2026");
   });
 
@@ -3681,6 +3690,94 @@ describe("ReportForm", () => {
     rerender(<ReportForm env="demo" view={view()} actions={a} />);
     expect(button(/^Skicka/).disabled).toBe(false);
   });
+
+  it.each(["sent", "cancelled"])(
+    "restores the litter and reloads the parents after a %s purchase",
+    async (outcome) => {
+      const mother = { id: 11, number: "G9001-2411", name: "Mor ett" };
+      const newMother = {
+        id: 13,
+        number: "G9002-2413",
+        name: "Mor två",
+        vantande: true,
+        fran: "G9002",
+      };
+      const father = { id: 12, number: "G9001-2412", name: "Far ett" };
+      const getMothers = vi.fn(() => ok({ honor: [mother] }));
+      const getFathers = vi.fn(() => ok({ hanar: [father] }));
+      const api = {
+        ...actions(),
+        addLitter: vi.fn(() =>
+          ok({ pending_id: 7, litters: [], vantande_kullar: [] }),
+        ),
+        changeLitter: vi.fn(),
+        getFathers,
+        getMothers,
+        reportMissingParent: vi.fn(),
+      };
+      api.findPurchaseRabbit.mockReturnValue(
+        ok({ ...newMother, herd: "G9002" }),
+      );
+      api.requestPurchase.mockImplementation(() => {
+        getMothers.mockImplementation(() => ok({ honor: [mother, newMother] }));
+        return ok({ id: 8, escalated: false });
+      });
+      render(<ReportForm env="demo" view={view()} actions={api} />);
+      const click = (name: string) =>
+        fireEvent.click(
+          within(screen.getByRole("dialog")).getByRole("button", { name }),
+        );
+      fireEvent.click(screen.getByRole("button", { name: "Lägg till kull" }));
+      for (const [label, parent] of [
+        ["Mor", mother],
+        ["Far", father],
+      ] as const) {
+        fireEvent.keyDown(screen.getByLabelText(label), { key: "ArrowDown" });
+        fireEvent.click(
+          await screen.findByRole("option", {
+            name: `${parent.number} – ${parent.name}`,
+          }),
+        );
+      }
+      const fields = [
+        ["Född", "2026-07-06"],
+        ["Antal födda", "7"],
+        ["Levande vid 6 veckor", "0"],
+      ] as const;
+      for (const [label, value] of fields)
+        fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      click("Hittar du inte modern eller fadern?");
+      click("Lägg till en kanin som saknas");
+      if (outcome === "sent") {
+        fireEvent.change(screen.getByLabelText("Kaninens nummer"), {
+          target: { value: newMother.number },
+        });
+        click("Fortsätt");
+        fireEvent.change(await screen.findByLabelText("Säljdatum"), {
+          target: { value: "2026-06-01" },
+        });
+        click("Skicka begäran till G9002");
+        await screen.findByText(/Begäran är skickad/);
+        fireEvent.click(screen.getByText("Stäng", { selector: "button" }));
+      } else click("Avbryt");
+      await screen.findByDisplayValue("G9001-2411 – Mor ett");
+      expect(screen.getByDisplayValue("G9001-2412 – Far ett")).toBeTruthy();
+      for (const [label, value] of fields)
+        expect(screen.getByLabelText(label)).toHaveProperty("value", value);
+      expect(getMothers).toHaveBeenCalledTimes(2);
+      expect(getFathers).toHaveBeenCalledTimes(2);
+      if (outcome === "sent") {
+        fireEvent.keyDown(screen.getByLabelText("Mor"), { key: "ArrowDown" });
+        fireEvent.click(await screen.findByRole("option", { name: /Mor två/ }));
+        click("Spara kullen");
+        await screen.findByText(/Kullen är sparad och väntar/);
+        click("Klart");
+      } else click("Avbryt");
+      fireEvent.click(screen.getByRole("button", { name: "Lägg till kull" }));
+      for (const label of ["Mor", "Far", ...fields.map(([label]) => label)])
+        expect(screen.getByLabelText(label)).toHaveProperty("value", "");
+    },
+  );
 
   it("adds a litter from Kullar under Y and confirms a preliminary count", async () => {
     const preliminary = {
