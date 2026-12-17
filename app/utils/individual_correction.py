@@ -54,6 +54,7 @@ from utils.individual_commands import (
     certified,
     count_floor_refusal,
     execute,
+    kits_alive_at_6_weeks,
     lock_mother_litters,
     open_mating,
     state_for,
@@ -543,6 +544,10 @@ NO_SIZE = "Skriv hur många ungar som föddes."
 MAX_SIZE = 30  # above the warning for more than 12 born; the column takes no more than an int
 SIZE_RANGE = f"Antal födda kan vara från 1 till {MAX_SIZE}."
 NO_SIZE6W = "Kullen saknar antal vid 6 veckor. Skriv hur många som levde vid 6 veckor."
+ALIVE_WITH_RABBIT = (
+    "Antal levande vid 6 veckor måste vara minst {least}. Så många av kullens registrerade ungar levde då, kaninen "
+    "medräknad."
+)
 NOTHING_CHANGED = "Inget är ändrat än. Ändra mor, far eller datum."
 TWIN = (
     "Kull {number} har redan de föräldrarna och det datumet. Är det samma kull? Flytta då kaninerna dit en i taget, "
@@ -825,6 +830,9 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
     born_count = size if creating else target.litter_size  # alive at 6 weeks is never more than born
     size6w = _count(body, "litter_size6w", LITTER_SIZE6W_ABOVE_BORN, low=0, high=born_count or 9)
     if how == "existing" and target.litter_size6w is None and size6w is not None:  # its kits alive then, at least
+        alive = rabbit.death_date is None or rabbit.death_date >= target.birth_date + timedelta(weeks=6)
+        if alive and size6w < (least := kits_alive_at_6_weeks(target) + 1):  # and the rabbit (MOVE_ALIVE_6W)
+            _refuse(422, "Unprocessable Entity", ALIVE_WITH_RABBIT.format(least=least), field="litter_size6w")
         if text := count_floor_refusal(target, alive_6w=size6w):
             _refuse(422, "Unprocessable Entity", text, field="litter_size6w")
     _renumber_needed(user, herd, how, target, family, size)

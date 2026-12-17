@@ -29,7 +29,7 @@ from utils.individual_commands import (  # noqa: E402
     MoveToLitter,
     execute,
 )
-from utils.individual_correction import FORBIDDEN, corrected_since  # noqa: E402
+from utils.individual_correction import ALIVE_WITH_RABBIT, FORBIDDEN, corrected_since  # noqa: E402
 from utils.individual_number_v2 import check_litter_order, row_numbers  # noqa: E402
 
 from tests.database_test import _USE_POSTGRES  # noqa: E402
@@ -622,6 +622,18 @@ class TestWrongLitter(FamilyTest):
         self.assertEqual((refused["field"], refused["detail"]), ("litter_size6w", ALIVE_BELOW_KITS.format(kits=2)))
         self._saved(self.rabbit, **{**body, "litter_size6w": 2})
         self.assertEqual(db.Breeding.get_by_id(target.id).litter_size6w, 2)
+
+    def test_alive_at_six_weeks_counts_the_rabbit_when_it_lived_then(self):
+        """Granskning R5: två ungar levde vid 6 veckor och kaninen också, så 2 räcker inte; svaret är minst 3."""
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        db.Breeding.update(litter_size6w=None).where(db.Breeding.id == target.id).execute()
+        self._kit(target, "G1-2521")
+        self._kit(target, "G1-2522")
+        body = self._family(self.doe, self.buck, "2025-06-20", litter_size6w=2, position=3)
+        refused = self._refused(body, 422, "Unprocessable Entity")
+        self.assertEqual((refused["field"], refused["detail"]), ("litter_size6w", ALIVE_WITH_RABBIT.format(least=3)))
+        self._saved(self.rabbit, **{**body, "litter_size6w": 3})
+        self.assertEqual(db.Breeding.get_by_id(target.id).litter_size6w, 3)
 
     def test_an_unnumbered_litter_with_only_voided_rabbits_and_no_number_that_fits_gives_the_renumber(self):
         """Granskning F10: inget 500 när kullen saknar nummer, bara har makulerade kaniner och inget nummer passar."""
