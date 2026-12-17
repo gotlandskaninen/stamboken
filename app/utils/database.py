@@ -124,7 +124,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # already stored marked as kept five years, buyer_contact.eight_year_rule (69) + why a sale
 # has no försäljningsbevis, herd_tracking.no_proof_reason (70), the sender's transcription of a certificate (71), the
 # trigger that keeps the genebanks apart in a litter (72), and a report litter awaiting its mother's transfer,
-# pending_litter (73).
+# pending_litter (73) + the hash of a mailed item's Message-ID, inbox_item.message_id_hash (75).
 CURRENT_SCHEMA_VERSION = 75
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls

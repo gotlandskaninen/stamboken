@@ -1739,7 +1739,10 @@ spårningspixel) är inget dokument. Övriga bilagor sparas inte, men deras namn
 skickats inbäddat i texten räknas som en bilaga. Genbanksansvarig och hjälpare i postens
 genbank får notisen `ny_post`, alla i kön när genbanken är okänd.
 
-Ett tillägg känns igen på det första mejlets Message-ID i In-Reply-To eller References (#578). En ny
+Ett tillägg känns igen på det första mejlets Message-ID (#578): det mejl som tillägget svarar på
+(In-Reply-To) räknas först, sedan References med det närmaste först. Ett svar på någon annans svar
+i tråden gäller alltså den andras post. Ett svar på avsändarens eget svar på vårt mejl hittar posten
+genom vårt mejl längre upp i References, och läggs på den som ett svar på vårt mejl. En ny
 post sparar sitt mejls Message-ID som en sha256-hash i `message_id_hash`; poster från före #578 har
 ingen. Tillägget läggs på posten som `svar` med `uploader`, som ett svar på vårt mejl till
 avsändaren, bara när det kommer från samma adress som det första mejlet, Gmail har godkänt
