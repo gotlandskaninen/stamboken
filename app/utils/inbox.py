@@ -142,6 +142,7 @@ WAITING_KIT = "vantande_unge"
 WAITING_FOR_LITTER = "vantar_kull"
 MISSING_PARENT = "foralder"  # ref_data's key on a report's missing-parent text item (#551): number, year, reason
 HELP = "hjalp"  # ref_data's key on a report's "Få hjälp" question (#473): year, page
+REGISTRATION_HELP = "registreringshjalp"  # "Få hjälp" at registration (#484): the litter's mother, father, born
 PURPOSES = ("kop", "inskick")
 HELD_RABBIT = "kanin"  # PURPOSE of a photo for "Lägg till kanin", held until Spara registers the rabbit (not sent)
 # An item left "ofullstandig" is deleted this long after its retention_start (utils/inbox_purge.py),

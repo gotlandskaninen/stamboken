@@ -6,13 +6,15 @@ See ADR-0007 for blueprint conventions.
 """
 
 import logging
+from datetime import date
 from functools import wraps
 
 import utils.inbox as inbox
 from extensions import limiter
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
-from utils.database import DATABASE, Breeding, Bunny, Herd, Individual, not_voided, snapshot_read
+from utils.arsrapport import ArsrapportError, registration_help
+from utils.database import DATABASE, Breeding, Bunny, Herd, Individual, User, not_voided, snapshot_read
 from utils.individual_commands import mating_elsewhere, open_mating
 from utils.individual_number_v2 import (
     EXISTING_LITTER_BEFORE_NUMBERED,
@@ -313,6 +315,39 @@ def _roster_suggestion(breeding, released):
     ]
     # A correction cannot choose a free position in a roster whose rows are all occupied.
     return {"rows": options, **({"has_roster": bool(rows)} if released.id is not None else {})}
+
+
+@individual_v2_create_bp.route("/v2/individual/hjalp", methods=["POST"])
+@json_login_required
+def registration_help_route():
+    """
+    POST {herd, birth_date, mother?, father?, text?}: "Få hjälp" at registration (#484), the litter's parents by id
+    (left out when unknown): a text item to the genebank's manager, who renumbers the year.
+    """
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return problem(400, "Bad Request", "Skicka frågan som JSON.")
+    herd = Herd.get_or_none(Herd.herd == body.get("herd"))
+    try:
+        birth_date = date.fromisoformat(body.get("birth_date") or "")
+    except (TypeError, ValueError):
+        return problem(400, "Bad Request", "Ange födelsedatum som ÅÅÅÅ-MM-DD.", field="birth_date")
+    if herd is None:
+        return problem(404, "Not Found", "Besättningen finns inte.")
+    parents = []
+    for key in ("mother", "father"):
+        value = body.get(key)
+        if value is not None and type(value) is not int:
+            return problem(400, "Bad Request", f"{key} måste vara ett heltal.", field=key)
+        parent = Individual.get_or_none(Individual.id == value) if value is not None else None
+        if value is not None and (parent is None or parent.origin_herd.genebank_id != herd.genebank_id):
+            return problem(404, "Not Found", "Kaninen finns inte.", field=key)
+        parents.append(parent)
+    try:
+        sent = registration_help(User.get_by_id(current_user.id), herd, *parents, birth_date, text=body.get("text", ""))
+    except ArsrapportError as exc:
+        return problem(exc.status, exc.title, exc.detail, **exc.extra)
+    return jsonify(sent), 200
 
 
 @individual_v2_create_bp.route("/v2/individual/number-check", methods=["POST"])

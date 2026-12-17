@@ -1,4 +1,4 @@
-"""When a litter needs a number that is taken (#484 §4 punkt 5): the explanation.
+"""When a litter needs a number that is taken (#484 §4 punkt 5): the explanation, and Få hjälp at registration.
 
 isort:skip_file
 """
@@ -10,6 +10,7 @@ os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), 
 
 import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
+from utils.arsrapport import HELP_LIMIT  # noqa: E402
 from utils.individual_number_v2 import renumber_litters  # noqa: E402
 
 from tests.ht_helpers import ht_row  # noqa: E402
@@ -165,3 +166,35 @@ class TestExplanation(ExplanationTest):
         self.assertEqual(self.manager_client.get(url).get_json()["number"], "G1-2511")
         da.register_user("mellerud", "pass").add_role("manager", self.genebanks[1].id)
         self.assertEqual(self._client("mellerud").get(url).status_code, 404)
+
+
+class TestHelp(ExplanationTest):
+    def _ask(self, client=None, **body):
+        body = {"herd": "G1", "birth_date": "2025-04-12", "mother": self.mother.id, "father": self.father.id, **body}
+        return (client or self.client).post("/api/v2/individual/hjalp", json=body)
+
+    def test_the_owner_asks_the_genebank_to_renumber_with_the_litter_named(self):
+        """T21: Få hjälp, med kullen ifylld i ärendet och utan databas-id."""
+        db.User.update(email="agare@example.com").where(db.User.id == self.owner.id).execute()  # the receipt's address
+        response = self._ask(text="Kullen är född före kull 2.")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        item = db.InboxItem.get_by_id(response.get_json()["id"])
+        self.assertEqual(
+            (item.kind, item.herd_id, item.sender_user_id), ("meddelande", self.herds[0].id, self.owner.id)
+        )
+        self.assertEqual(
+            item.message,
+            "Registrering i G1: kullen född 2025-04-12 (mor G1-1911, far G2-1711) ska ha ett kullnummer som är taget, "
+            "och registrerade kaniner får nya nummer. Årets kullar behöver numreras om. Uppfödaren skriver: Kullen är "
+            "född före kull 2.",
+        )
+        receipt = db.MailMessage.get(db.MailMessage.kind == "inlasning.kvitto")
+        self.assertEqual(receipt.params["item_id"], item.id)
+
+    def test_at_most_five_per_litter_and_only_who_may_register(self):
+        for _ in range(HELP_LIMIT):
+            self.assertEqual(self._ask().status_code, 200)
+        self.assertEqual(self._ask().status_code, 409)
+        self.assertEqual(self._ask(birth_date="2025-04-13").status_code, 200)  # another litter
+        self.assertEqual(self._ask(self._client("spec")).status_code, 403)  # a viewer may not register
+        self.assertEqual(self._ask(mother=self.parents[2].id).status_code, 404)  # a Mellerud doe
