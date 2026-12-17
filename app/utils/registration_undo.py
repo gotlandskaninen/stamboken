@@ -54,6 +54,7 @@ from utils.herd_tracking import (
 )
 from utils.inbox import lock_item, note_registration_undone, parent_registered, registration_items
 from utils.individual_commands import UNDO_WINDOW, _herd_roles, actor_role, assign_certificate_number, state_for
+from utils.individual_correction import CORRECTED, corrected_since
 from utils.individual_number_v2 import (
     ReleasedRabbit,
     RosterActionError,
@@ -215,6 +216,8 @@ def undo_block(individual, posts, shown_number=None):
     row = last["row"]
     if individual.voided and individual.number == tombstone(individual.id):
         return "already_undone", UNDONE
+    if corrected_since(individual.id, posts[-1].id):  # its number was corrected by the genebank (#484)
+        return "corrected", CORRECTED
     if (
         individual.voided
         or individual.number != last["number"]
@@ -324,7 +327,9 @@ def registration_status(user, individual, grant=None, item=None):
         status["until"] = (start + UNDO_WINDOW).isoformat()
     window = holder and _window_open(posts)
     status["needs_reason"] = bool(posts) and editor and not window
-    block = ("window_closed", TOO_OLD) if posts and not editor and not window else undo_block(individual, posts)
+    # the correction's answer also once the window has closed (#484): undo_block reads it first
+    late = posts and not editor and not window and not corrected_since(individual.id, posts[-1].id)
+    block = ("window_closed", TOO_OLD) if late else undo_block(individual, posts)
     if block is not None:
         status["blocked"] = {"title": block[0], "detail": block[1]}
         return status

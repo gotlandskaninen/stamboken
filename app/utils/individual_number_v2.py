@@ -880,17 +880,23 @@ def _apply_changes(changes: list[dict]) -> None:
     litter order would take them in an order that deadlocks against breeding registration.
     """
     lock_individuals([ic["individual_id"] for c in changes for ic in c["individuals"]])
+    # A litter whose number stays is not written (a correction within it, #484): the number history reads the litter
+    # by its number, and a negative one would give the place a rabbit leaves no litter.
     for change in changes:
-        Breeding.update(litter_number=-change["new_litter_number"]).where(
-            Breeding.id == change["breeding_id"]
-        ).execute()
+        if change["old_litter_number"] != change["new_litter_number"]:
+            Breeding.update(litter_number=-change["new_litter_number"]).where(
+                Breeding.id == change["breeding_id"]
+            ).execute()
         for ind_change in change["individuals"]:
             Individual.update(number="~" + ind_change["new_number"]).where(
                 Individual.id == ind_change["individual_id"]
             ).execute()
 
     for change in changes:
-        Breeding.update(litter_number=change["new_litter_number"]).where(Breeding.id == change["breeding_id"]).execute()
+        if change["old_litter_number"] != change["new_litter_number"]:
+            Breeding.update(litter_number=change["new_litter_number"]).where(
+                Breeding.id == change["breeding_id"]
+            ).execute()
         for ind_change in change["individuals"]:
             # updated_at is the photo URL's cache version: a swapped number must not reuse the old URL.
             Individual.update(number=ind_change["new_number"], updated_at=datetime.now()).where(
