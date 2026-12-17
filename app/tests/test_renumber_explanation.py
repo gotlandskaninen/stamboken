@@ -371,3 +371,76 @@ class TestHelp(ExplanationTest):
         self.assertEqual(self._ask(mother="G1-1911", father="G2-1711").status_code, 409)  # the same, by number
         self.assertEqual(self._ask(self._client("spec")).status_code, 403)  # a viewer may not register
         self.assertEqual(self._ask(mother=self.parents[2].id).status_code, 404)  # a Mellerud doe
+
+
+class TestRenumberTakesAnUnnumberedLitter(ExplanationTest):
+    """#484 step 5: Numrera om numbers a litter without a number that has rabbits, when asked to by its id."""
+
+    def setUp(self):
+        super().setUp()
+        self.unnumbered = db.Breeding.create(
+            breeding_herd_id=self.herds[0],
+            mother=self.mother,
+            father=self.father,
+            birth_date=date(2025, 4, 12),
+            litter_size=3,
+        )
+        self.rabbit = self._kit(self.unnumbered, "G1-2581")  # a number of no litter of the year: its place is 1
+
+    def _order(self, include=None, client=None):
+        query = {"herd": "G1", "year": 2025, **({"include": include} if include else {})}
+        response = (client or self.manager_client).get("/api/v2/breeding/check-order", query_string=query)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        return response.get_json()
+
+    def _renumber(self, client=None, **body):
+        body = {"herd_id": "G1", "year": 2025, "confirm": True, **body}
+        return (client or self.manager_client).post("/api/v2/breeding/renumber", json=body)
+
+    def test_the_list_takes_the_litter_only_when_asked_and_shows_its_rabbits_new_numbers(self):
+        self.assertTrue(self._order()["consistent"])
+        order = self._order(include=self.unnumbered.id)
+        moved = {c["breeding_id"]: [(r["number"], r["new_number"]) for r in c["rabbits"]] for c in order["conflicts"]}
+        self.assertEqual(
+            moved,
+            {
+                self.unnumbered.id: [("G1-2581", "G1-2521")],
+                self.later.id: [("G1-2521", "G1-2531"), ("G1-2522", "G1-2532")],
+            },
+        )
+        self.assertNotEqual(order["digest"], self._order()["digest"])
+
+    def test_the_renumber_numbers_it_under_the_list_shown_and_only_that_list(self):
+        stale = self._renumber(include=self.unnumbered.id, expected=self._order()["digest"])
+        self.assertEqual((stale.status_code, stale.get_json()["title"]), (409, "renumber_changed"))
+        owner = self._renumber(self.client, include=self.unnumbered.id)
+        self.assertEqual(owner.status_code, 403, owner.get_json())  # registered rabbits get new numbers
+        done = self._renumber(include=self.unnumbered.id, expected=self._order(include=self.unnumbered.id)["digest"])
+        self.assertEqual(done.status_code, 200, done.get_json())
+        numbers = {kit.id: db.Individual.get_by_id(kit.id).number for kit in (self.rabbit, *self.kits)}
+        self.assertEqual(sorted(numbers.values()), ["G1-2521", "G1-2531", "G1-2532"])
+        self.assertEqual(numbers[self.rabbit.id], "G1-2521")
+        self.assertEqual(db.Breeding.get_by_id(self.unnumbered.id).litter_number, 2)
+        self.assertTrue(self._order()["consistent"])
+
+    def test_a_number_without_a_place_is_refused_and_nothing_changes(self):
+        db.Individual.update(number="G1-X1").where(db.Individual.id == self.rabbit.id).execute()
+        refused = self.manager_client.get(
+            "/api/v2/breeding/check-order", query_string={"herd": "G1", "year": 2025, "include": self.unnumbered.id}
+        )
+        self.assertEqual(refused.status_code, 409, refused.get_json())
+        self.assertIn("G1-X1", refused.get_json()["detail"])
+        self.assertEqual(self._renumber(include=self.unnumbered.id).status_code, 409)
+        self.assertIsNone(db.Breeding.get_by_id(self.unnumbered.id).litter_number)
+
+    def test_the_explanation_for_the_litter_lists_its_rabbits_and_links_to_numrera_om_with_it(self):
+        answer = self._explain(breeding_id=self.unnumbered.id)
+        self.assertTrue(answer["blocked"])
+        self.assertEqual(answer["link"], {"herd": "G1", "year": 2025, "renumber": True, "include": self.unnumbered.id})
+        mine = next(c for c in answer["litters"] if c["breeding_id"] == self.unnumbered.id)
+        self.assertEqual(
+            (mine["current_litter_number"], mine["suggested_litter_number"], mine["rabbits"][0]["new_number"]),
+            (None, 2, "G1-2521"),
+        )
+        info = self.manager_client.get(f"/api/v2/breeding/{self.unnumbered.id}/litter-number").get_json()
+        self.assertEqual((info["herd"], info["birth_date"], info["low"], info["high"]), ("G1", "2025-04-12", 2, 1))

@@ -12,12 +12,15 @@ import { LitterNumberUnlockDialog } from "@/components/herd/LitterNumberUnlockDi
 import {
   changeLitterNumber,
   getLitterNumber,
+  getRenumberExplanation,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   getLitterNumber: vi.fn(),
   changeLitterNumber: vi.fn(),
+  getRenumberExplanation: vi.fn(),
+  askRegistrationHelp: vi.fn(),
 }));
 
 const info = (over = {}) => ({
@@ -119,16 +122,70 @@ describe("LitterNumberUnlockDialog", () => {
     ).toBeNull();
   });
 
-  it("says why no number fits an unnumbered litter with rabbits born between two numbered ones, with no dead-end button", async () => {
+  it("shows an unnumbered litter with rabbits born between two numbered ones the way through Numrera om", async () => {
     vi.mocked(getLitterNumber).mockResolvedValue(
-      info({ litter_number: null, low: 2, high: 1, registered: 1 }),
+      info({
+        litter_number: null,
+        low: 2,
+        high: 1,
+        registered: 1,
+        herd: "G1",
+        birth_date: "2025-04-12",
+      }),
     );
+    vi.mocked(getRenumberExplanation).mockResolvedValue({
+      success: true,
+      data: {
+        blocked: true,
+        title: "Kullen ska ha nummer 2, och kullarna efter den får nya nummer",
+        why: "Kullen föddes 2025-04-12.",
+        litters: [
+          {
+            breeding_id: 7,
+            current_litter_number: null,
+            suggested_litter_number: 2,
+            birth_date: "2025-04-12",
+            mother: "G1-1911",
+            rabbits: [
+              {
+                number: "G1-2581",
+                new_number: "G1-2521",
+                digital: false,
+                paper: true,
+                sold: false,
+              },
+            ],
+          },
+        ],
+        summary: "Numren ändras på 1 registrerad kanin i 1 kull.",
+        taken: [],
+        mother: "G1-1911",
+        father: "G2-1711",
+        manager: true,
+        may_renumber: true,
+        link: { herd: "G1", year: 2025, renumber: true, include: 7 },
+      },
+    });
     show();
     expect(
       await screen.findByText(
-        "Inget kullnummer passar: kullen är född mellan kull 1 och kull 2, och deras nummer följer varandra. Kullen kan få ett nummer först när årets kullar numreras om med den här kullen med, och det går inte att göra i Stamboken än.",
+        "Inget kullnummer passar: kullen är född mellan kull 1 och kull 2, och deras nummer följer varandra. Kullen får ett nummer när årets kullar numreras om med den här kullen med.",
       ),
     ).toBeTruthy();
+    expect(await screen.findByText("G1-2581 blir G1-2521")).toBeTruthy();
+    expect(getRenumberExplanation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        herd: "G1",
+        birthDate: "2025-04-12",
+        breedingId: 7,
+      }),
+    );
+    const open = screen.getByRole("link", {
+      name: "Öppna Kullar och parningar för G1",
+    });
+    const href = new URL(open.getAttribute("href") ?? "", "http://x");
+    expect(href.searchParams.get("numrera_om")).toBe("2025");
+    expect(href.searchParams.get("med")).toBe("7");
     expect(screen.queryByLabelText("Kullnummer")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Ändra kullnumret" }),
@@ -143,7 +200,7 @@ describe("LitterNumberUnlockDialog", () => {
     show();
     expect(
       await screen.findByText(
-        "Inget kullnummer passar: kullen är född före kull 1. Kullen kan få ett nummer först när årets kullar numreras om med den här kullen med, och det går inte att göra i Stamboken än.",
+        "Inget kullnummer passar: kullen är född före kull 1. Kullen får ett nummer när årets kullar numreras om med den här kullen med.",
       ),
     ).toBeTruthy();
     expect(

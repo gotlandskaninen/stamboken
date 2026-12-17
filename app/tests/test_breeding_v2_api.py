@@ -539,7 +539,16 @@ class TestUpdateLitterNumberCascade(DatabaseTest):
         url = f"/api/v2/breeding/{middle.id}/litter-number"
         self.assertEqual(
             self.client.get(url).get_json(),
-            {"litter_number": 2, "low": 2, "high": 4, "registered": 0, "renumbered": 0, "may_change": True},
+            {
+                "litter_number": 2,
+                "herd": "G1",
+                "birth_date": "2030-05-01",
+                "low": 2,
+                "high": 4,
+                "registered": 0,
+                "renumbered": 0,
+                "may_change": True,
+            },
         )
         for number, status in ((1, 409), (5, 409), (4, 200)):
             with self.subTest(number=number):

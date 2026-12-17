@@ -134,6 +134,9 @@ export async function updateBreeding(
 /** What "Lås upp kullnumret" shows (#490): the numbers that keep the year in birth order, and who may change it. */
 export interface LitterNumberInfo {
   litter_number: number | null;
+  /** where the litter is, for Numrera om's explanation when no number fits (#484 step 5) */
+  herd?: string;
+  birth_date?: string | null;
   low: number;
   high: number | null;
   registered: number;
@@ -732,10 +735,11 @@ export async function checkLitterOrder(
   year: number,
   allowGaps = false,
   breedingId?: number,
+  include?: number,
 ): Promise<ActionResult<LitterOrderResult>> {
   try {
     const result = await fetchApi<LitterOrderResult>(
-      `/v2/breeding/check-order?herd=${encodeURIComponent(herd)}&year=${year}${allowGaps ? "&allow_gaps=1" : ""}${breedingId != null ? `&breeding_id=${breedingId}` : ""}`,
+      `/v2/breeding/check-order?herd=${encodeURIComponent(herd)}&year=${year}${allowGaps ? "&allow_gaps=1" : ""}${breedingId != null ? `&breeding_id=${breedingId}` : ""}${include != null ? `&include=${include}` : ""}`,
     );
     return { success: true, data: result };
   } catch (e) {
@@ -755,20 +759,28 @@ export type RenumberActionResult =
       errorTitle?: string;
     };
 
-/** `expected`: the digest of the check-order list the dialog showed; another list is a 409 renumber_changed. */
+/** `expected`: the digest of the check-order list the dialog showed; another list is a 409 renumber_changed.
+ *  `include`: a litter without a number that has rabbits, numbered too (#484 step 5). */
 export async function renumberLitters(
   herdId: string,
   year: number,
   confirm: boolean,
   env: Mode,
   expected?: string,
+  include?: number,
 ): Promise<RenumberActionResult> {
   try {
     const result = await fetchApi<{ changes: Record<string, unknown>[] }>(
       "/v2/breeding/renumber",
       {
         method: "POST",
-        body: JSON.stringify({ herd_id: herdId, year, confirm, expected }),
+        body: JSON.stringify({
+          herd_id: herdId,
+          year,
+          confirm,
+          expected,
+          include,
+        }),
         expectedMode: env,
       },
     );
@@ -1246,8 +1258,8 @@ export type RenumberExplanation =
       father: string | null;
       manager: boolean;
       may_renumber: boolean;
-      link:
-        | { herd: string; year: number; renumber: true }
+      link: // include: a litter without a number that Numrera om takes along (#484 step 5)
+      | { herd: string; year: number; renumber: true; include?: number }
         | {
             herd: string;
             year: number;

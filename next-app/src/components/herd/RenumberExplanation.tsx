@@ -18,11 +18,13 @@ type Blocked = Extract<Explanation, { blocked: true }>;
 const safeBack = (v: string | undefined) =>
   v && /^individ:\d+$/.test(v) ? v : stambokenPath(v);
 
-/** Kullar och parningar with the litter filled in, or Numrera om opened (#484 step 4). */
+/** Kullar och parningar with the litter filled in, or Numrera om opened, with a litter without a number (#484). */
 export function renumberHref(link: Blocked["link"], back: string | null) {
   const q = new URLSearchParams({ herd: link.herd, tab: "breeding" });
-  if ("renumber" in link) q.set("numrera_om", String(link.year));
-  else {
+  if ("renumber" in link) {
+    q.set("numrera_om", String(link.year));
+    if (link.include != null) q.set("med", String(link.include));
+  } else {
     q.set("ny_kull", "1");
     if (link.mother != null) q.set("mor", String(link.mother)); // an unknown parent is left out
     if (link.father != null) q.set("far", String(link.father));
@@ -94,6 +96,8 @@ export function RenumberExplanation({
   inbox = false,
   tillbaka,
   fallback = null,
+  initial,
+  then = "Kom tillbaka hit och registrera kaninen.",
 }: {
   litter: RenumberLitterRef;
   /** A genebank helper registering through an inbox item */
@@ -101,6 +105,10 @@ export function RenumberExplanation({
   /** Where Kullar och parningar returns to; the page the user is on when absent */
   tillbaka?: string;
   fallback?: React.ReactNode;
+  /** The explanation an answer brought along (the correction's 409): shown as it is, not fetched */
+  initial?: Blocked;
+  /** The last step, after the renumber */
+  then?: string;
 }) {
   const [answer, setAnswer] = React.useState<{
     key: string;
@@ -118,6 +126,7 @@ export function RenumberExplanation({
     litterSize,
   ]);
   React.useEffect(() => {
+    if (initial) return;
     let current = true;
     getRenumberExplanation({
       herd,
@@ -135,9 +144,9 @@ export function RenumberExplanation({
     return () => {
       current = false;
     };
-  }, [herd, birthDate, breedingId, mother, father, litterSize, key]);
+  }, [herd, birthDate, breedingId, mother, father, litterSize, key, initial]);
 
-  const data = answer?.key === key ? answer.data : null;
+  const data = initial ?? (answer?.key === key ? answer.data : null);
   if (!data) return <>{fallback}</>;
   const back = safeBack(
     tillbaka ?? `${window.location.pathname}${window.location.search}`,
@@ -194,7 +203,7 @@ export function RenumberExplanation({
                 </li>
               </>
             )}
-            <li>Kom tillbaka hit och registrera kaninen.</li>
+            <li>{then}</li>
           </ol>
           {/* A full load: the page may be the one under this dialog, which a client navigation would leave open */}
           <a
