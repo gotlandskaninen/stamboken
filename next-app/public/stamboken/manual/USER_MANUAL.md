@@ -2091,9 +2091,11 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
      registret** eller färgen **finns i färglistan**.
    - orange: raden **skiljer sig från registret**. Eller så **finns** numret **inte i
      registret**, det **finns redan i registret**, **används redan**, **numret är redan
-     använt** (av en makulerad kanin) eller **passar inte kullen**. Det gäller också en förälder
-     av fel kön, en färg som inte finns i listan eller stavas annorlunda, och ett intygsnummer
-     som är för långt eller ersätter ett digitalt intyg;
+     använt** (av en makulerad kanin), **passar inte kullen** eller **hör till en annan genbank**.
+     Det gäller också en förälder av fel kön, en färg som inte finns i listan eller stavas
+     annorlunda, och ett intygsnummer som är för långt, ersätter ett digitalt intyg eller **inte
+     ser ut som ett intygsnummer** (till exempel ett datum: ett intygsnummer är siffror, ibland
+     med en eller två bokstäver efter);
    - gul: **osäker** (inget ifyllt, men tolkningen läste något där);
    - grå: **inget att jämföra**.
 
@@ -2108,7 +2110,14 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
      kanin som finns**, som byter läge och fyller i numret. Vid **Intygsnummer** står "ledigt" när numret är ledigt.
    - **Pappersintyg på en kanin som finns**: skriv kaninens nummer vid **Individnummer i
      Stamboken**. Då visar Registret det Stamboken har om kaninen, rad för rad, så att du ser om
-     pappret stämmer med den. Bara de tre numren överst sparas.
+     pappret stämmer med den. Bara de tre numren överst sparas. Har kaninen en platshållare från
+     det gamla registret i stället för intyg (SAKNAS-… eller FOUNDER-…) står **intyg saknas**, och
+     ett ledigt intygsnummer ersätter platshållaren.
+
+   Kaninen söks i den genbank som bokstaven i dess nummer anger, också när ärendet ligger i den
+   andra genbanken. Arbetar du i båda jämförs kaninen som vanligt, och en kontroll säger att
+   ärendet bör flyttas dit. Arbetar du bara i ärendets genbank står bara att numret hör till den
+   andra genbanken och att ärendet bör flyttas dit; då kan du inte spara intyget.
 
    Finns ett nummer du skrivit inte i genbanken står "Menar du:" med de kaniner vars nummer är
    ett tecken ifrån; klicka en för att fylla i den. På en osäker rad fyller **Ta inläst** i det
