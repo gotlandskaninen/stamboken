@@ -574,7 +574,7 @@ def _replied_item(msg, sender):
     who that mail of ours went to, (recipient kind, id), (OWN_MAIL, item id) for the sender's own mail, or None.
     This only says which item; whether the sender may answer there is _reply_sender's. The own mail is the one the
     reply answers (In-Reply-To), else the nearest in References that made an item; of several items whose mail had
-    that Message-ID (the sender writes it), the sender's own open one counts first.
+    that Message-ID (the sender writes it), the sender's own authenticated open one counts first.
     """
     item_id, answers, mailed = None, {}, None
     for row_id in _our_mails(msg.get("In-Reply-To")):
@@ -593,6 +593,7 @@ def _replied_item(msg, sender):
         )
         ranked = own.order_by(
             (InboxItem.sender_address == sender).desc(nulls="LAST"),
+            InboxItem.sender_authenticated.desc(nulls="LAST"),  # never a forged copy before the real one
             InboxItem.state.not_in(inbox.CLOSED_STATES).desc(),
             InboxItem.id.desc(),
         )

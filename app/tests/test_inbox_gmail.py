@@ -739,12 +739,14 @@ class TestReplyToOwnMail(GmailTest):
 
     def test_the_senders_own_item_counts_before_a_later_one_with_the_same_message_id(self):
         item, sent = self.first()
-        copy = message(sender="annan@example.net", auth="spf=pass smtp.mailfrom=annan@example.net")
-        copy.replace_header("Message-ID", sent)  # the sender writes it: anyone can reuse one
-        self.fake.deliver(copy)
+        other = message(sender="annan@example.net", auth="spf=pass smtp.mailfrom=annan@example.net")
+        copies = [other, message(auth=None)]
+        for copy in copies:  # another sender's, and a forged one from the sender's address
+            copy.replace_header("Message-ID", sent)  # the sender writes it: anyone can reuse one
+            self.fake.deliver(copy)
         self.fake.deliver(message(In_Reply_To=sent))
         self.read()
-        self.assertEqual(len(self.items()), 2)
+        self.assertEqual(len(self.items()), 3)
         self.assertEqual(len(self.answers(item)), 1)
 
     def test_a_missing_or_hostile_message_id_still_makes_an_item(self):
