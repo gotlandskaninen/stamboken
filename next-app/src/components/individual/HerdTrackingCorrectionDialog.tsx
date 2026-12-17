@@ -28,6 +28,7 @@ import {
   buyerPayload,
   saleYear,
   type BuyerDraft,
+  type MemberLookupAccess,
   type SaleBuyer,
 } from "./BuyerFields";
 import styles from "./HerdTrackingCorrectionDialog.module.css";
@@ -62,6 +63,8 @@ interface Props {
   error: string | null;
   /** Row ids a 409 named: pre-checked for voiding so the manager can resave in one step. */
   conflictRowIds?: number[];
+  /** The buyer of a new sale out of the genebank may be a member without a herd (#507). */
+  memberLookup?: MemberLookupAccess;
   onClose: () => void;
   onConfirm: (payload: CorrectionPayload) => void;
 }
@@ -99,6 +102,7 @@ function CorrectionContent({
   busy,
   error,
   conflictRowIds,
+  memberLookup,
   onClose,
   onConfirm,
 }: Props) {
@@ -378,6 +382,7 @@ function CorrectionContent({
                     year={saleYear(event.date)}
                     size="small"
                     allowUnknownReason
+                    memberLookup={memberLookup}
                     onChange={(value) =>
                       setBuyers((list) =>
                         list.map((b, i) => (i === index ? value : b)),
