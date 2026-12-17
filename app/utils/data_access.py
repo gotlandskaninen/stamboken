@@ -3700,6 +3700,18 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
         decided_on = ("breeding_herd_id_id", "mother_id", "father_id", "breed_date", "birth_date", "birth_notes")
         if any(getattr(locked, field) != getattr(breeding, field) for field in decided_on):
             return {"status": "error", "message": "Kullen ändrades samtidigt. Försök igen."}
+        # A link names the mating with the parents it showed (#484, `parents`: their numbers): a mating whose
+        # parents were corrected since is not the one meant. Legacy sends no `parents`.
+        if isinstance(shown := form.get("parents"), dict) and any(
+            shown.get(key) != (parent.number if (parent := getattr(locked, key)) is not None else None)
+            for key in ("mother", "father")
+        ):
+            return {
+                "status": "error",
+                "message": "Parningen har ändrats sedan sidan öppnades. Kontrollera kullen och spara igen.",
+                "problem_status": 409,
+                "title": "mating_changed",
+            }
         lock_individuals([p for p in (locked.mother_id, locked.father_id) if p is not None])
         if new_litter:
             target = birth_registration_herd(locked, birth_date_only)

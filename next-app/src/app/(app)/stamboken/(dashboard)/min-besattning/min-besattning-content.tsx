@@ -309,6 +309,9 @@ export default function MinBesattningContent({
           litter_size6w: data.aliveAt6w,
           notes: data.birthNotes || undefined,
           litter_number: data.litterNumber,
+          ...(data.matingId
+            ? { parents: { mother: data.mother, father: data.father || null } }
+            : {}),
         },
         env,
       );

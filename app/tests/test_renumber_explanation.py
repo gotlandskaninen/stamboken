@@ -225,6 +225,22 @@ class TestExplanation(ExplanationTest):
         holder.join(10)
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "busy"), response.get_json())
 
+    def test_a_birth_from_a_stale_link_is_refused_when_the_matings_parents_changed(self):
+        """Granskning (Codex): parning=<id> i en gammal länk; parningens far rättades sedan."""
+        mating = db.Breeding.create(
+            breeding_herd_id=self.herds[0], mother=self.mother, father=self.father, breed_date=date(2025, 3, 12)
+        )
+        shown = {"mother": self.mother.number, "father": self.father.number}
+        other = db.Individual.create(origin_herd=self.herds[0], number="G1-2212", sex="male")
+        db.Breeding.update(father=other).where(db.Breeding.id == mating.id).execute()  # corrected meanwhile
+        body = {"date": "2025-04-12", "litter_size": 4, "parents": shown}
+        refused = self.manager_client.post(f"/api/v2/breeding/{mating.id}/birth", json=body)
+        self.assertEqual((refused.status_code, refused.get_json()["title"]), (409, "mating_changed"))
+        self.assertIsNone(db.Breeding.get_by_id(mating.id).birth_date)
+        body["parents"] = {**shown, "father": other.number}
+        saved = self.manager_client.post(f"/api/v2/breeding/{mating.id}/birth", json=body)
+        self.assertEqual(saved.status_code, 200, saved.get_json())
+
     def test_the_link_back_shows_the_number_the_rabbit_has_after_numrera_om(self):
         """T11: "Tillbaka till" visar kaninens nya nummer när Numrera om har ändrat det."""
         url = f"/api/v2/individual/{self.kits[0].id}/nummer"

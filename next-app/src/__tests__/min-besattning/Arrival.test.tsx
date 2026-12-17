@@ -139,5 +139,10 @@ describe("Kullar och parningar opened from a renumber explanation (#484)", () =>
     await waitFor(() => expect(actions.registerBirth).toHaveBeenCalled());
     expect(actions.registerBreeding).not.toHaveBeenCalled();
     expect(actions.registerBirth.mock.calls[0][0]).toBe(33);
+    // the parents the form showed: the server refuses a mating whose parents were corrected since
+    expect(actions.registerBirth.mock.calls[0][1].parents).toEqual({
+      mother: "G9001-2101",
+      father: "G9002-2005",
+    });
   });
 });

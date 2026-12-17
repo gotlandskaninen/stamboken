@@ -79,6 +79,8 @@ export async function registerBirth(
     notes?: string;
     /** Chosen in "Är det årets första kull?" (#513); without it the litter takes the lowest number that fits. */
     litter_number?: number;
+    /** The mating's parents as the form showed them (#484): a mating corrected since is a 409 */
+    parents?: { mother: string; father: string | null };
   },
   env: Mode,
 ): Promise<ActionResult<Breeding>> {
