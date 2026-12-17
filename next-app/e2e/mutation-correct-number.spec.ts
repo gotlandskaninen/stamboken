@@ -2,9 +2,10 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { answerFirstLitter } from "../e2e-shared/firstLitter";
 
 // #484: the genebank manager moves a registered rabbit to a free place in its litter and back, and to the right
-// litter and back. The owner registers the rabbits; these pairs, the last days of 2025 and G1274's 2022 are used by
-// no other mutation file, so each litter takes its year's next number and the spec can run again on the same
-// database.
+// litter and back. The owner registers the rabbits; these pairs and the last days of 2025 are used by no other
+// mutation file, so each litter takes its year's next number and the spec can run again on the same database.
+// G1274's 2022 is out of birth order in the seed, and the correction creates no litter in a year out of order
+// (#484 §4 punkt 5).
 test.use({ storageState: "e2e/.auth/gk-manager.json" });
 
 const breeding = "/stamboken/min-besattning?tab=breeding";
@@ -24,11 +25,11 @@ const PLACE_LITTER: Litter = {
   birthDate: "2025-12-20",
 };
 // Fel kull: the rabbit is registered in this litter, and moved to the one of the same father and date by
-// Visby Test-07 (created by the correction on the first run), then back
+// Visby Test-07 (created by the correction on the first run), then back. After PLACE_LITTER, the year's last litter.
 const WRONG_LITTER: Litter = {
   mother: ["Visby Test-11", "G1274-2060"],
   father: ["Visby Test-06", "G1274-2055"],
-  birthDate: "2022-06-01",
+  birthDate: "2025-12-28",
 };
 const RIGHT_MOTHER: Parent = ["Visby Test-07", "G1274-2156"];
 
