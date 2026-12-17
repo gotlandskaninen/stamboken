@@ -67,6 +67,7 @@ const litterFieldLabels: Record<string, string> = {
   mother_id: "Mor",
   father_id: "Far",
   birth_date: "Födelsedatum",
+  breeding_herd_id: "Besättning",
 };
 
 function FieldChanges({ entry }: { entry: AuditLogEntry }) {

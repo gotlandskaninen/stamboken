@@ -4787,7 +4787,7 @@ def set_validated(u_id, validated):
     return {"id": user.id, "validated": bool(user.validated)}
 
 
-LITTER_FIELDS = ("mother_id", "father_id", "birth_date")  # what a litter row in a rabbit's history is there for
+LITTER_FIELDS = ("mother_id", "father_id", "birth_date", "breeding_herd_id")  # why a litter row is in the history
 
 
 def _litter_periods(individual_id):
@@ -4851,10 +4851,14 @@ def _audit_history(table_name, record_id, page, per_page, changed_by, from_date,
             litter_rows += [snap for snap in (e.old_data, e.new_data) if snap]
         ids = {snap[key] for snap in litter_rows for key in ("mother_id", "father_id") if snap.get(key)}
         numbers = dict(Individual.select(Individual.id, Individual.number).where(Individual.id.in_(ids)).tuples())
+        herd_ids = {snap["breeding_herd_id"] for snap in litter_rows if snap.get("breeding_herd_id")}
+        herds = dict(Herd.select(Herd.id, Herd.herd).where(Herd.id.in_(herd_ids)).tuples())
         for snap in litter_rows:
             for key in ("mother_id", "father_id"):
                 if snap.get(key) in numbers:
                     snap[key] = numbers[snap[key]]
+            if snap.get("breeding_herd_id") in herds:  # the herd by its number, as the page names herds
+                snap["breeding_herd_id"] = herds[snap["breeding_herd_id"]]
 
     return {
         "status": "success",
