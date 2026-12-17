@@ -1054,7 +1054,7 @@ ser registrets nummer ut, prod 2026-12-17). Något annat, till exempel ett datum
 rutan, skiljer sig med `"ser inte ut som ett intygsnummer"`, och `…/spara` och `…/provspara` svarar 400
 med texten "Ser inte ut som ett intygsnummer." och `field: "paper_certificate"`. Kaninens eget intygsnummer
 stämmer också i en äldre form och kopplas som förut. Gamla registrets platshållare (`SAKNAS-…`,
-`FOUNDER-…`) är inget intyg: raden visar `"intyg saknas"`, ett ledigt nummer stämmer, och en kontroll
+`FOUNDER-…`, `F`) är inget intyg: raden visar `"intyg saknas"`, ett ledigt nummer stämmer, och en kontroll
 säger att platshållaren ersätts. En färg stämmer bara med genbankens stavning.
 
 - `pappersintyg`: finns `individual` i genbanken kommer varje rads `registry` från den kaninen:

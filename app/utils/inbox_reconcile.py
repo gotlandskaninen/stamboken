@@ -200,7 +200,10 @@ def reconcile(item, document, body, user):
     # reads it; else the item's.
     deciding = "individual" if typed["individual"] else "paper_number"
     shown = numbers[deciding] or typed[deciding]
-    genebank, named = item.genebank_id, _genebank_of_letter({"genbanksnr": shown})
+    # Only a number picks another genebank than the item's (a name typed there may start with M); an item without one
+    # takes the letter typed, as before.
+    picks = numbers[deciding] or (typed[deciding] if item.genebank_id is None else "")
+    genebank, named = item.genebank_id, _genebank_of_letter({"genbanksnr": picks})
     if genebank is None and (named is None or not can_handle(user, named)):
         rows = {key: empty(key, None) if not typed[key] else {"registry": None, "status": NOTHING} for key in order}
         return {"rows": rows, "checks": [_check(None, NOT_SEARCHED)]}
@@ -601,21 +604,22 @@ def not_worked(item, number, user):
     genebank its letter names, another than the item's: the same whether a rabbit has it, in …/avstamning and …/spara
     alike; or None.
     """
-    named = _genebank_of_letter({"genbanksnr": number}) if isinstance(number, str) else None
+    shown = _number(number.strip()) if isinstance(number, str) else None
+    named = _genebank_of_letter({"genbanksnr": shown}) if shown else None
     if named is None or named == item.genebank_id or can_handle(user, named):
         return None
-    shown = _number(number.strip()) or number.strip()
     return f"{shown} hör till {_breed(named)}, där du inte arbetar. Ärendet bör flyttas dit, så stäms det av där."
 
 
 def placeholder(certificate):
-    """The old registry's SAKNAS-…/FOUNDER-… where a rabbit has no certificate."""
+    """The old registry's SAKNAS-…, FOUNDER-… or F where a rabbit has no certificate."""
     return isinstance(certificate, str) and PLACEHOLDER.fullmatch(certificate) is not None
 
 
 def not_a_certificate(value):
     """Why …/spara refuses a typed certificate number of another form (#600), or None; not a string is not its."""
-    return NOT_A_CERTIFICATE if isinstance(value, str) and not CERTIFICATE_NUMBER.fullmatch(value.strip()) else None
+    unlike = isinstance(value, str) and value.strip() and not CERTIFICATE_NUMBER.fullmatch(value.strip())
+    return NOT_A_CERTIFICATE if unlike else None  # an empty box is the registration's to ask for
 
 
 def digital_format(document):

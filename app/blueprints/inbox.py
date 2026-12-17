@@ -789,8 +789,9 @@ def check_report_photo(item_id, document_id):
 
 
 # [Next.js] The reconciliation table: what the handler typed off the certificate beside the registry, recomputed as
-# she types. A read: no lock, nothing written. Only for those who work the item's genebank, since it searches its
-# registry; an item without one searches the genebank its letter names, so it takes a manager.
+# she types. A read: no lock, nothing written. Only for those who work the item's genebank; it searches the genebank
+# the rabbit's number names, and another than the item's only for one who works it (#600). An item without a
+# genebank takes a manager.
 @inbox_bp.route("/inkorg/<int:item_id>/dokument/<int:document_id>/avstamning", methods=["POST"])
 @json_login_required
 @_queue_worker

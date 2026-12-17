@@ -382,6 +382,21 @@ class TestTheNumbersGenebank(ReconcileTest):
                     self.assertEqual(self.row(there, key), ("ingen", HIDDEN if mode == "pappersintyg" else None))
                     self.assertEqual(self.row(there, "mother"), ("ingen", None))
 
+    def test_only_a_number_picks_the_genebank(self):
+        # A name typed in the number box is no Mellerud number because it starts with M.
+        answer = self.existing("Mira")
+        self.assertIn("Mira finns inte i Stamboken.", self.texts(answer, False))
+        self.assertNotIn("hör till", " ".join(self.texts(answer)))
+        inbox.take(self.queue_item, self.manager, over=False)
+        body = {
+            "action": "pappersintyg",
+            "individual": "Mira",
+            "paper_number": "G9001-2511",
+            "paper_certificate": "55001",
+        }
+        saved = self.post(f"/{self.queue_item.id}/dokument/{self.document.id}/spara", **body)
+        self.assertEqual((saved.status_code, saved.get_json()["detail"]), (404, "Kaninen finns inte i Stamboken."))
+
     def test_saving_says_no_more_than_the_table(self):
         # Gotland's manager on Gotland's item: a Mellerud number is refused alike whether its rabbit exists.
         inbox.take(self.queue_item, self.manager, over=False)
@@ -878,6 +893,14 @@ class TestCertificateNumberFormat(ReconcileTest):
         self.assertEqual(saved.status_code, 400, saved.get_json())
         self.assertEqual(saved.get_json()["detail"], NOT_A_NUMBER)
         self.assertIsNone(db.Individual.get(db.Individual.number == "G9001-2411").certificate)
+
+    def test_an_empty_box_is_asked_for_not_called_no_number(self):
+        inbox.take(self.queue_item, self.manager, over=False)
+        body = {**TYPED, "action": "ny_kanin", "litter_size6w": 4, "paper_certificate": ""}
+        saved = self.post(f"/{self.queue_item.id}/dokument/{self.document.id}/spara", **body)
+        self.assertEqual(saved.status_code, 400, saved.get_json())
+        self.assertNotEqual(saved.get_json()["detail"], NOT_A_NUMBER)
+        self.assertEqual(saved.get_json()["field"], "paper_certificate")
 
     def test_a_rabbits_own_number_in_an_old_form_still_matches(self):
         rabbits = [("G9001-2411", "female", "Elsa", {"certificate": "P-42"})]
