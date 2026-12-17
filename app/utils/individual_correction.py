@@ -399,6 +399,8 @@ def _tattoo(user, individual_id, body, confirm):
     ear = ear.strip() if isinstance(ear, str) else ""
     if not ear or len(ear) > EAR_MAX:
         _refuse(400, "Bad Request", "Skriv vad som står i örat.", field="ear")
+    if (seen := Individual.get_or_none(Individual.id == individual_id)) and seen.current_herd is None:
+        _refuse(404, "Not Found", "Kaninen finns inte.")  # held nowhere known: not seen (_visible), as in _number
     written = {}
 
     def translate(ctx):

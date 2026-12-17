@@ -3,6 +3,7 @@
 isort:skip_file
 """
 
+import json
 import os
 import tempfile
 import threading
@@ -312,9 +313,16 @@ class TestRights(CorrectionTest):
         rabbit = self._kit(litter, "G1-2511")
         with db.DATABASE.atomic():
             db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
-            db.Individual.create(origin_herd=self.herds[2], breeding=litter, number="G1-2512", name="Hemlig")
-        tiles = {p["position"]: p for p in self._preview(rabbit, kind="place")["places"]}
+            hidden = db.Individual.create(origin_herd=self.herds[2], breeding=litter, number="G1-2512", name="Hemlig")
+        preview = self._preview(rabbit, kind="place")
+        tiles = {p["position"]: p for p in preview["places"]}
         self.assertEqual(tiles[2], {"position": 2, "number": "G1-2512", "kind": "blocked", "choosable": False})
+        self.assertNotIn("Hemlig", json.dumps(preview))
+        self.assertNotIn(f'"id": {hidden.id}', json.dumps(preview))
+        for confirm in (False, True):
+            refused = self._post(rabbit, kind="place", position=2, confirm=confirm, reason="Fel plats")
+            self.assertEqual((refused.status_code, refused.get_json()["title"]), (422, "place_not_choosable"))
+            self.assertNotIn("Hemlig", refused.get_data(as_text=True))
 
     def test_a_sibling_held_nowhere_known_leaves_the_other_places_choosable(self):
         """Granskning: en flytt utan besättning ger current_herd None; platslistan fungerar ändå."""
@@ -326,8 +334,12 @@ class TestRights(CorrectionTest):
         tiles = {p["position"]: p for p in self._preview(rabbit, kind="place")["places"]}
         self.assertEqual((tiles[2]["kind"], tiles[2]["choosable"]), ("blocked", False))
         self.assertEqual((tiles[3]["kind"], tiles[3]["choosable"]), ("free", True))
+        for confirm in (False, True):
+            refused = self._post(rabbit, kind="place", position=2, confirm=confirm, reason="Fel plats")
+            self.assertEqual((refused.status_code, refused.get_json()["title"]), (422, "place_not_choosable"))
         self.assertEqual(self.manager_client.get(f"/api/v2/individual/{lost.id}/nummer").status_code, 404)
         self.assertEqual(self._post(lost, kind="place", confirm=False).status_code, 404)
+        self.assertEqual(self._post(lost, kind="tattoo", ear="G1-2519", confirm=False).status_code, 404)
 
     def test_a_refusal_takes_no_lock(self):
         """Granskning: 403 före inkorgens, årets och kaninernas lås."""
