@@ -263,6 +263,20 @@ class TestPlaces(RosterNumbersTest):
         self.assertEqual(row_numbers(db.Breeding.get_by_id(litter.id)), {upper.id: number(2), lower.id: number(1)})
         self.assertEqual(default_position(db.Breeding.get_by_id(litter.id)), 2)
 
+    def test_an_open_row_keeps_its_place_when_another_is_left_later(self):
+        litter = self._litter(litter_size=9, litter_size6w=9)
+        other = db.Breeding.create(breeding_herd_id=self.herds[0], birth_date=date(2025, 2, 1), litter_number=2)
+        for position in range(3, 9):
+            db.Individual.create(origin_herd=self.herds[0], breeding=litter, number=number(position))
+        first = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number=number(1))
+        second = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number=number(2))
+        self._rename(second.id, number(9))
+        (row,) = self._rows(litter, ["undecided"])
+        self.assertEqual(row_numbers(db.Breeding.get_by_id(litter.id)), {row.id: number(2)})
+        db.Individual.update(number=number(1, 2), breeding=other).where(db.Individual.id == first.id).execute()
+        self.assertEqual(row_numbers(db.Breeding.get_by_id(litter.id)), {row.id: number(2)})  # 1 was left last
+        self.assertEqual(db.next_individual_number("G1", litter.birth_date, litter.id)["number"], number(2))
+
     def test_the_old_apps_next_number_gives_the_place_left_last(self):
         litter = self._litter(litter_size=3, litter_size6w=3)
         rabbit = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number=number(1))

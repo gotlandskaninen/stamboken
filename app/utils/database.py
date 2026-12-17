@@ -928,7 +928,7 @@ def next_individual_number(herd, birth_date, breeding_event):
                 try:
                     number_in_kull = sorted(
                         set(range(1, min(real_litter_size + 1, 10))).difference(litter_number_list),
-                        key=lambda position: (position in left, position),
+                        key=dealt_last(left),
                     )[0]
                 except IndexError:
                     if litter_size >= real_litter_size and real_litter_size <= 9:
@@ -2989,15 +2989,21 @@ class IndividualFormerNumber(BaseModel):
         indexes = ((("individual", "tx"), True),)
 
 
-def former_positions(breeding_id) -> set:
+def former_positions(breeding_id) -> list:
     """
-    The places in the litter that a rabbit had and left (#484), given out last. Only after the commit: in its own
-    transaction a correction counts the places as its preview did, before the rabbit was released.
+    The places in the litter that a rabbit had and left (#484), given out last, the last left last: an open row
+    keeps the place it holds when another is left. Only after the commit: in its own transaction a correction counts
+    the places as its preview did, before the rabbit was released.
     """
     F = IndividualFormerNumber
     own = fn.COALESCE(fn.current_setting("herdbook.former_number_tx", True), "")
     query = F.select(F.position).where(F.breeding_id == breeding_id, F.position.is_null(False), F.tx != own)
-    return {position for (position,) in query.tuples()}
+    return [position for (position,) in query.group_by(F.position).order_by(fn.MAX(F.id)).tuples()]
+
+
+def dealt_last(left: list):
+    """Sort key: free positions lowest first, then the places in `left` in its order (former_positions)."""
+    return lambda position: (True, left.index(position)) if position in left else (False, position)
 
 
 class YearlyReportDraft(BaseModel):

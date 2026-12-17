@@ -27,6 +27,7 @@ from utils.database import (
     IndividualCommand,
     audit_reason,
     current_holder_row,
+    dealt_last,
     former_positions,
     lock_individuals,
     not_voided,
@@ -570,11 +571,11 @@ def _create_individual_record(
 
 def dealing_order(breeding: Breeding, state: dict, released=NO_RELEASE) -> list:
     """The available positions in the order they are given out: free ones lowest first, then the places rabbits had
-    and left (#484)."""
+    and left, the last left last (#484)."""
     left = former_positions(breeding.id)
-    if released.place and released.place[0] == breeding.id:
-        left.add(released.place[1])
-    return sorted(state["available_positions"], key=lambda p: (p in left, p))
+    if released.place and released.place[0] == breeding.id:  # the correction's rabbit leaves its place now
+        left = [p for p in left if p != released.place[1]] + [released.place[1]]
+    return sorted(state["available_positions"], key=dealt_last(left))
 
 
 def row_positions(breeding: Breeding, state: dict | None = None, released=NO_RELEASE) -> dict:
