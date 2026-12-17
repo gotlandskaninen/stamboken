@@ -2,7 +2,7 @@ import { test, expect, type Page, type BrowserContext } from "@playwright/test";
 import { hideTyckTillWhileClicking } from "./hide-tyck-till";
 import { answerTourOffer } from "./answer-tour-offer";
 
-// Skärmbilder till användarmanualen. Varje post ger två bilder i public/stamboken/manual/
+// Skärmbilder till användarmanualen och handboken. Varje post ger två bilder i public/stamboken/manual/ (handboken: content/handbok/)
 // (projektet "manual" i playwright.manual-screenshots.config.ts):
 // <namn>-mobil.png (375 px) och <namn>-desktop.png (1280 px). Kräver att
 // mutation-manual-flows.spec.ts körts först (kull med kullista, utfärdat intyg)
@@ -15,6 +15,10 @@ const USERS = {
   admin: { username: "test-admin", password: "test-admin-pass" },
 } as const;
 type Role = keyof typeof USERS | "anonymous";
+
+// The handbook's pictures (projektet "handbok") are the genbanksansvarigs and
+// administratörens sidor; the manual's ("manual") are everyone else's.
+const HANDBOOK_ROLES: Role[] = ["manager", "admin"];
 
 type Shot = {
   name: string;
@@ -319,7 +323,12 @@ for (const shot of SHOTS) {
     ["mobil", { width: 375, height: 812 }],
     ["desktop", { width: 1280, height: 800 }],
   ] as const) {
-    test(`${shot.name} (${suffix})`, async ({ page, context }) => {
+    test(`${shot.name} (${suffix})`, async ({ page, context }, testInfo) => {
+      test.skip(
+        HANDBOOK_ROLES.includes(shot.role) !==
+          (testInfo.project.name === "handbok"),
+        "taken by the other project",
+      );
       await page.setViewportSize(viewport);
       await login(page, context, shot.role);
       const res = await page.goto(shot.path, { waitUntil: "networkidle" });

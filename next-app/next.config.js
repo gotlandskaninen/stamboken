@@ -5,8 +5,10 @@ import { fileURLToPath } from "url";
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: "standalone",
-  // The matrikel guide is read from disk outside public/ (it is not public).
+  // The matrikel guide and the handbook are read from disk outside public/ (they are not public).
   outputFileTracingIncludes: {
+    "/stamboken/handbok": ["./content/handbok/**/*"],
+    "/stamboken/handbok/bild/[name]": ["./content/handbok/**/*"],
     "/medlem/guide": ["./content/matrikel-guide/**/*"],
     "/medlem/guide/bild/[name]": ["./content/matrikel-guide/**/*"],
   },
