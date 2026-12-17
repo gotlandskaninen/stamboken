@@ -11,6 +11,7 @@ os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), 
 
 import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
+from herdbook import APP  # noqa: E402
 from utils.individual_commands import MoveToLitter, RenameIndividual, execute  # noqa: E402
 from utils.individual_number_v2 import default_position, renumber_litters, row_numbers  # noqa: E402
 
@@ -320,3 +321,94 @@ class TestCorrectionPlaces(CorrectionTest):
         saved = self._saved(rabbit, bunny_id=third.id, paper_number="G1-2513")
         self.assertEqual(saved.number, "G1-2513")
         self.assertEqual(self._numbers(litter), {second.id: "G1-2512"})
+
+
+class TestLookup(FormerNumberTest):
+    """Where an old number leads (#484): the rabbit page, the search and the check page of a certificate."""
+
+    def setUp(self):
+        # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
+        APP.config["TESTING"] = True
+        super().setUp()
+        self.litter = self._numbered(datetime(2026, 2, 1), 2)
+        self.kit = self._kit(self.litter, "G1-2621")
+
+    def _client(self, username="spec"):
+        client = APP.test_client(use_cookies=True)
+        self.assertEqual(client.post("/api/login", json={"username": username, "password": "pass"}).status_code, 200)
+        return client
+
+    def _lookup(self, number, username="spec"):
+        response = self._client(username).get(f"/api/v2/individual/{number}/lookup")
+        return response.get_json()["number"] if response.status_code == 200 else response.status_code
+
+    def test_an_old_number_leads_to_the_rabbit_or_to_whoever_has_it_today(self):
+        self._save(self.kit, "G1-2625")
+        self.assertEqual(self._lookup("G1-2621"), "G1-2625")
+        self.assertEqual(self._lookup("G1-2625"), "G1-2625")
+        self.assertEqual(self._client().get("/api/v2/individual/G1-2621").status_code, 404)  # as today
+        self.assertEqual(self._client().patch("/api/individual/G1-2621", json={"name": "Ny"}).status_code, 404)
+        newer = self._kit(self.litter, "G1-2621")
+        self.assertEqual(self._lookup("G1-2621"), newer.number)
+
+    def test_a_hidden_or_voided_holder_decides_alone_and_a_reader_who_may_not_see_gets_404(self):
+        self._save(self.kit, "G1-2625")
+        hidden = self._kit(None, "G1-2621", herd=self.herds[2])  # Mellerud's: the Gotland viewer may not see it
+        self.assertEqual(self._lookup("G1-2621"), 404)
+        self.assertEqual(self._lookup("G1-2621", "admin"), "G1-2621")
+        db.Individual.update(voided=True).where(db.Individual.id == hidden.id).execute()
+        self.assertEqual(self._lookup("G1-2621", "admin"), 404)  # not the rabbit that had it before
+        mellerud = self._kit(None, "M3-2121", herd=self.herds[2])
+        self._save(mellerud, "M3-2128")
+        self.assertEqual(self._lookup("M3-2121"), 404)
+        self.assertEqual(self._lookup("M3-2121", "admin"), "M3-2128")
+
+    def test_a_number_two_rabbits_had_leads_to_the_last_one(self):
+        other = self._kit(self.litter, "G1-2622")
+        self._save(self.kit, "G1-2625")
+        self._save(other, "G1-2621")
+        self._save(other, "G1-2626")
+        self.assertEqual(self._lookup("G1-2621"), "G1-2626")
+
+    def test_the_search_finds_a_whole_former_number_once(self):
+        self._save(self.kit, "G1-2625")
+        self._save(self.kit, "G1-2621")
+        self._save(self.kit, "G1-2627")
+        response = self._client().get("/api/individuals", query_string={"search": " g1-2621 "})
+        self.assertEqual([item["number"] for item in response.get_json()["items"]], ["G1-2627"])
+        response = self._client().get("/api/individuals", query_string={"search": "g1-262"})
+        self.assertNotIn("G1-2621", [item["number"] for item in response.get_json()["items"]])
+
+    def test_the_rabbit_page_lists_former_numbers_but_not_todays(self):
+        self._save(self.kit, "G1-2625")
+        self._save(self.kit, "G1-2621")  # A -> B -> A
+        self._kit(None, "G1-2625", herd=self.herds[2])  # B passes to a rabbit in Mellerud
+        admin = self._client("admin").get("/api/v2/individual/G1-2621").get_json()
+        self.assertEqual(
+            admin["former_numbers"], [{"number": "G1-2625", "other_rabbit": True, "other_number": "G1-2625"}]
+        )
+        viewer = self._client().get("/api/v2/individual/G1-2621").get_json()  # may not see the Mellerud rabbit
+        self.assertEqual(viewer["former_numbers"], [{"number": "G1-2625", "other_rabbit": True, "other_number": None}])
+
+    def test_the_check_page_shows_the_number_the_certificate_has(self):
+        self._save(self.kit, "G1-2625")  # A -> B
+        with db.DATABASE.atomic():  # the rename's transaction began before the certificate was issued
+            db.DATABASE.execute_sql("SELECT pg_sleep(0.02)")
+            cert = db.DigitalCertificateV2.create(
+                individual=self.kit,
+                issued_by=self.admin,
+                issued_at=datetime.now(),
+                file_path="x.pdf",
+                checksum="0" * 64,
+            )
+            db.DATABASE.execute_sql("SELECT pg_sleep(0.02)")
+            self._save(self.kit, "G1-2627")  # B -> C
+        page = APP.test_client().get(f"/api/v2/certificates/verify/{cert.verification_token}").get_json()
+        self.assertEqual((page["individual_number"], page["former_number"]), ("G1-2627", "G1-2625"))
+        self._save(self.kit, "G1-2625")  # back to the certificate's number: nothing to add
+        page = APP.test_client().get(f"/api/v2/certificates/verify/{cert.verification_token}").get_json()
+        self.assertIsNone(page["former_number"])
+        db.Individual.update(voided=True).where(db.Individual.id == self.kit.id).execute()
+        self._save(db.Individual.get_by_id(self.kit.id), "G1-2628")
+        page = APP.test_client().get(f"/api/v2/certificates/verify/{cert.verification_token}").get_json()
+        self.assertEqual((page["individual_number"], page["former_number"]), (None, None))

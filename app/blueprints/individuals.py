@@ -105,9 +105,20 @@ def get_individual_v2(number):
         shown = individual.get("certificate") == ind.certificate and not individual.get("digital_certificate")
         if shown and (checked := checked_at(ind)):
             individual["paper_certificate_checked"] = checked.isoformat()
+        individual["former_numbers"] = da.former_numbers(ind, user_uuid)
     except IndividualModel.DoesNotExist:
         pass
     return jsonify(_with_viewer_rights(individual, user_uuid)), 200
+
+
+# [Next.js] Where an old number leads (#484): the rabbit's number today as data, since fetchApi follows no redirect.
+@individuals_bp.route("/v2/individual/<number>/lookup", methods=["GET"])
+@json_login_required
+def lookup_individual_number(number):
+    found = da.number_lookup(number, session.get("user_id"))
+    if found is None:
+        return problem(404, "Not Found", f"No accessible individual with number {number}")
+    return jsonify({"number": found}), 200
 
 
 _warned_missing = set()  # (genebank, number) already warned about in this process
