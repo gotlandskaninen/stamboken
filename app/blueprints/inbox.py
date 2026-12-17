@@ -356,6 +356,7 @@ def upload():
             if take:
                 inbox.take(item, current_user, over=False)
             else:
+                inbox.follow_rabbit(item)  # by the sender's own reading, before the receipt names the genebank
                 inbox.receipt(item, len(documents))
     except _Refused as refused:
         inbox.remove_files(path for path, _, _ in stored)
@@ -610,6 +611,15 @@ def release(item_id):
 def choose_herd(item_id):
     number = _body().get("herd")
     return _locked(item_id, _then_item(lambda item: inbox.choose_herd(item, current_user, number)))
+
+
+# [Next.js] #506 "Flytta till …": the item moves to the genebank its rabbit belongs to.
+@inbox_bp.route("/inkorg/<int:item_id>/genbank", methods=["POST"])
+@json_login_required
+@_queue_worker
+def move_item(item_id):
+    genebank_id = _body().get("genebank_id")
+    return _locked(item_id, _then_item(lambda item: inbox.move_item(item, current_user, genebank_id)))
 
 
 @inbox_bp.route("/inkorg/<int:item_id>/tilldela", methods=["POST"])

@@ -26,6 +26,7 @@ from utils.database import (
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
     Breeding,
+    Genebank,
     Herd,
     HerdTracking,
     InboxDocument,
@@ -49,7 +50,7 @@ from utils.database import (
 )
 from utils.herd_tracking import HerdTrackingError
 from utils.inbox_paper import MAX_STRAIGHTEN, turned
-from utils.inbox_proposal import HERD_NUMBER, SALE_READING, build_proposal, sale_part
+from utils.inbox_proposal import HERD_NUMBER, SALE_READING, _genebank_of_letter, build_proposal, sale_part
 from utils.individual_commands import litter_birth_herd, lock_individual_for_edit
 from utils.individual_number_v2 import NUMBER_PATTERN, lock_litter, parse_number
 from utils.individual_policy import Role
@@ -1803,6 +1804,8 @@ def item_detail(item, user):
         "sender_address": item.sender_address,
         "reply_to": reply_to(item),
         "herd_choices": herd_choices(item),
+        "genebank": item.genebank_id and _breed(item.genebank_id),
+        "move_to": move_targets(item, user),
         "can_ask_managers": handles and bool(other_managers(item, user)),
         "documents": [
             # The suggestion may come from the register, which only those who work the genebank see (_proposal_shown).
@@ -2498,7 +2501,14 @@ def _herd_refusal(item):
         return "Avsändaren är inte bekräftad, så besättningen kan inte väljas bland avsändarens."
     if item.herd_id is not None and not item.events.where(InboxEvent.kind == "besattning").exists():
         return "Posten har redan en besättning."
-    if (
+    if _saved_through(item):
+        return "Något är redan sparat genom posten, så besättningen kan inte bytas."
+    return None
+
+
+def _saved_through(item):
+    """Whether something is saved through the item, checked against its herd's genebank: both then stay."""
+    return (
         saved_items().where(InboxDocument.item == item.id).exists()
         or item.events.where(InboxEvent.kind.in_(("sparad", "matrikel_andrad"))).exists()
         or YearlyHerdReport.select().where(YearlyHerdReport.inbox_item_id == item.id).exists()
@@ -2506,9 +2516,7 @@ def _herd_refusal(item):
         or YearlyReportSubmission.select()
         .where(YearlyReportSubmission.data.contains({"inbox_item_id": item.id}))
         .exists()
-    ):
-        return "Något är redan sparat genom posten, så besättningen kan inte bytas."
-    return None
+    )
 
 
 def herd_choices(item):
@@ -2550,6 +2558,11 @@ def choose_herd(item, user, number):
     item.herd, item.genebank = herd.id, herd.genebank_id
     item.save()
     log_event(item, user, "besattning", herd=herd.herd)
+    _rebuild_proposals(item)
+
+
+def _rebuild_proposals(item):
+    """The proposals of the item's readings, built again against its genebank and herd, which changed."""
     for document in item.documents.where(InboxDocument.interpretation.is_null(False)):
         proposal = build_proposal(document.interpretation, item.genebank_id, item.herd_id)
         if "sale" in (document.proposal or {}):  # the seller and buyer were read (inbox_interpreter)
@@ -2560,6 +2573,125 @@ def choose_herd(item, user, number):
     for document in item.documents.where(InboxDocument.transcription.is_null(False)):
         document.transcription_proposal = transcription.propose(document.transcription, item)
         document.save(only=[InboxDocument.transcription_proposal])
+
+
+MOVE_SAVED = "Något är redan sparat genom ärendet, så det kan inte flyttas."
+MOVE_WAITING = "Ärendet väntar på svar. Arbeta vidare med det innan du flyttar det."
+MOVE_OTHER = "Ärendet kan inte flyttas."
+
+
+def _move_refusal(item):
+    """
+    Why the item may not move to another genebank (#506), or None: only one new or taken, with nothing saved through
+    it. A request, a held photo or a report's question belongs where it was sent from (ref_type, ref_data).
+    """
+    if item.state in CLOSED_STATES:
+        return "Posten är stängd."
+    if item.ref_type is not None or item.ref_data:
+        return MOVE_OTHER
+    if item.state not in ("ny", "tagen"):
+        return MOVE_WAITING
+    if _saved_through(item):
+        return MOVE_SAVED
+    return None
+
+
+def _breed(genebank_id):
+    return Genebank.get_by_id(genebank_id).name.lower()
+
+
+def move_targets(item, user):
+    """The work view's "Flytta till …": [{id, name, loses}] where the user may move the item; `loses`: hers no more."""
+    if _move_refusal(item) or (item.state == "tagen" and item.assigned_to_id != user.id):
+        return []
+    return [
+        {"id": g.id, "name": g.name.lower(), "loses": item.state == "tagen" and not can_handle(user, g.id)}
+        for g in Genebank.select().order_by(Genebank.id)
+        if g.id != item.genebank_id and (can_handle(user, item.genebank_id) or can_handle(user, g.id))
+    ]
+
+
+def move_item(item, user, genebank_id):
+    """
+    "Flytta till …" (POST …/genbank, #506): the item moves to the genebank its rabbit belongs to. Anyone who works
+    either genebank moves a new item; a taken one only its handler. Jonas 2026-12-17.
+    """
+    genebank = Genebank.get_or_none(Genebank.id == genebank_id) if type(genebank_id) is int else None
+    if genebank is None:
+        raise InboxError(400, "Välj en genbank.")
+    if not (can_handle(user, item.genebank_id) or can_handle(user, genebank.id)):
+        raise InboxError(403, "Du arbetar inte i någon av genbankerna.")
+    if refusal := _move_refusal(item):
+        raise InboxError(409, refusal)
+    if item.state == "tagen" and item.assigned_to_id != user.id:
+        name = person_names([item.assigned_to_id])[item.assigned_to_id]
+        raise InboxError(409, f"{name} har ärendet och kan flytta det.")
+    if genebank.id == item.genebank_id:
+        raise InboxError(409, f"Ärendet ligger redan i {genebank.name.lower()}.")
+    _move(item, genebank.id, user)
+
+
+def _move(item, genebank_id, user, **detail):
+    """
+    The item in `genebank_id`: with its sender's one herd there, else the herd it has; without its handler unless she
+    works there; its readings compared with that genebank's rabbits; its notices and unsent mail with those who work
+    it now.
+    """
+    before = item.genebank_id
+    herds = (
+        [h for h in _sender_herds(item) if h.genebank_id == genebank_id]
+        if item.sender_authenticated is not False
+        else []
+    )
+    item.genebank = genebank_id
+    if len(herds) == 1:
+        item.herd = herds[0].id
+    if item.assigned_to_id is not None and not can_handle(item.assigned_to, genebank_id):
+        item.assigned_to, item.assigned_at = None, None
+        _set_state(item, "ny")
+    item.save()
+    log_event(item, user, "flyttad", **{"from": before and _breed(before), "to": _breed(genebank_id), **detail})
+    _rebuild_proposals(item)
+    workers = {w.id: w for w in queue_workers(genebank_id)}
+    unread = Notice.select().where(Notice.item == item.id, Notice.kind == "ny_post", Notice.read_at.is_null())
+    for notice in unread:
+        if notice.user_id not in workers:
+            notice.delete_instance()
+    told = {n.user_id for n in Notice.select(Notice.user).where(Notice.item == item.id, Notice.kind == "ny_post")}
+    for worker in workers.values():
+        if worker.id not in told | {user and user.id, item.sender_user_id}:
+            notify(worker, "ny_post", item)
+    MailMessage.update(genebank=genebank_id).where(
+        MailMessage.ref_type == "inbox_item", MailMessage.ref_id == item.id, MailMessage.status == "queued"
+    ).execute()
+
+
+def follow_rabbit(item):
+    """
+    #506 (Jonas 2026-12-17): an item comes in for its sender's herd's genebank, but the herd number on its
+    certificates decides. While it is new, no one has it and nothing is saved, and once every certificate is read
+    (by the sender, by the interpreter or both), if every letter read before a herd number names the same other
+    genebank, it moves there, once. Mixed letters, a reading still waiting, an item moved before: it stays.
+    """
+    if item.kind not in ("upload", "mail") or item.state != "ny" or item.assigned_to_id is not None:
+        return
+    if _move_refusal(item) or item.events.where(InboxEvent.kind == "flyttad").exists():
+        return
+    letters = set()
+    for document in item.documents:
+        readings = [document.transcription or {}]
+        if document.interpretation_status == "klar":
+            readings.append(document.interpretation or {})
+        elif document.interpretation_status == "vantar" and not document.transcription:
+            return
+        for reading in readings:
+            if match := _LETTERED.match(str(reading.get("genbanksnr") or "")):
+                letters.add(match[1].upper())
+    genebanks = {_genebank_of_letter({"genbanksnr": letter}) for letter in letters}
+    if len(genebanks) != 1 or None in genebanks or item.genebank_id in genebanks:
+        return
+    (letter,) = letters
+    _move(item, genebanks.pop(), None, letter=letter)
 
 
 def saved(item, document, user, individual, action, paper_number=None, attested=False):

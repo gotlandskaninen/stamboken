@@ -2064,6 +2064,13 @@ dem till föreningens Stamboken-adress. Varje uppladdning och varje mejl blir et
 typen **Kontroll** kommer från årsrapporten, till exempel ett anmält köp. Inkorgen är för
 administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se hela kön.
 
+Ett ärende hör till den genbank som kaninens nummer på intyget anger, inte avsändarens
+besättning. Pekar alla intyg i ett nytt ärende ut den andra genbanken flyttas ärendet dit av sig
+självt, och historiken säger varför. Annars flyttar du det med knappen **Flytta till
+mellerudskanin** (eller gotlandskanin) vid **Genbank** i ärendets uppgifter. Det går så länge
+ingen annan har ärendet, inget är sparat genom det och det inte väntar på svar. Arbetar du inte
+i den nya genbanken läggs ärendet i kön där, och de som arbetar där får en notis.
+
 1. Öppna **Inkorg** i menyn och klicka på ett ärende i listan. Ärendet visas bredvid
    listan. Klicka **Börja registrera**: då tar du ärendet och kommer till registreringen.
    Har någon annan ärendet står det **Ta över från** och personens förnamn; klicka det
@@ -2115,9 +2122,9 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
      ett ledigt intygsnummer ersätter platshållaren.
 
    Kaninen söks i den genbank som bokstaven i dess nummer anger, också när ärendet ligger i den
-   andra genbanken. Arbetar du i båda jämförs kaninen som vanligt, och en kontroll säger att
-   ärendet bör flyttas dit. Arbetar du bara i ärendets genbank står bara att numret hör till den
-   andra genbanken och att ärendet bör flyttas dit; då kan du inte spara intyget.
+   andra genbanken. Arbetar du i båda jämförs kaninen som vanligt, och en kontroll säger att du
+   ska flytta ärendet dit. Arbetar du bara i ärendets genbank står bara att numret hör till den
+   andra genbanken och att du ska flytta ärendet dit; då kan du inte spara intyget.
 
    Finns ett nummer du skrivit inte i genbanken står "Menar du:" med de kaniner vars nummer är
    ett tecken ifrån; klicka en för att fylla i den. På en osäker rad fyller **Ta inläst** i det

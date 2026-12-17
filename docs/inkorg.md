@@ -19,7 +19,7 @@ Driften av mejlläsningen står i [inkorg-gmail.md](inkorg-gmail.md).
 7. [Ladda upp](#ladda-upp)
 8. [Kön](#kön)
 9. [Ta, ta över och tilldela](#ta-ta-över-och-tilldela)
-10. [Välja besättning](#välja-besättning) och [Byta läge](#byta-läge)
+10. [Välja besättning](#välja-besättning), [Flytta till rätt genbank](#flytta-till-rätt-genbank) och [Byta läge](#byta-läge)
 11. [Dokument](#dokument)
 12. [Avstämning](#avstämning)
 13. [Spara det intyget visar](#spara-det-intyget-visar)
@@ -451,6 +451,7 @@ dokument går inte att öppna igen.
 | `original_raderat` | `{"document": 31}`; originalet raderades på begäran (`…/radera-original`) |
 | `kopia_borttagen` | `{"document": 31, "format": "digitalt_v2"}`; den maskade kopian togs bort (`…/kopia`); `format` bara när ett digitalt format skickades med |
 | `besattning` | `{"herd": "G1"}`; handläggaren valde besättning åt en post som saknade (`…/besattning`) |
+| `flyttad` | `{"from": "gotlandskanin", "to": "mellerudskanin"}`; posten flyttades till en annan genbank (`…/genbank`). Utan `user` och med `"letter": "M"` flyttades den av sig själv efter numret på intygen (se [Flytta till rätt genbank](#flytta-till-rätt-genbank)). `from` är null för en post som saknade genbank |
 | `matrikel_andrad` | `{"falt": ["konto", "epost"], "hoppade": ["telefon"], "submission_id": 12}`; en årsblankett ändrade uppgifter i matrikeln (`falt`) eller hoppade över dem, eftersom matrikeln ändrats efter blankettens datum (`hoppade`). Bara fältnamnen, aldrig värdena |
 
 När postens text gallras försvinner `text`, `subject`, `note`, `not_saved`, `not_saved_reasons`,
@@ -782,6 +783,52 @@ som pågår när besättningen väljs kontrolleras mot den nya besättningen.
 besättningens genbank; 409 när anroparen inte är handläggare, posten inte är `tagen`, eller
 besättningen inte får väljas (se ovan).
 
+## Flytta till rätt genbank
+
+Kaninens nummer på intyget avgör vilken genbank en post hör till, inte avsändarens besättning
+(#506, Jonas 2026-12-17). En post flyttas för hand eller, en gång, av sig själv.
+
+### `POST /api/v2/inkorg/{id}/genbank`
+
+**Vem:** den som arbetar i postens genbank eller i den nya (admin, genbanksansvarig eller hjälpare).
+En post i läget `tagen` flyttar bara handläggaren.
+
+```json
+{"genebank_id": 2}
+```
+
+Bara en post i läget `ny` eller `tagen` flyttas, och bara så länge inget är sparat genom den (samma
+regel som för besättningen ovan). En förfrågan eller fråga från en annan del av Stamboken (`ref_type`
+eller `ref_data` satt) flyttas aldrig: den hör till där den skickades. Efter flytten:
+
+- posten får avsändarens enda besättning i den nya genbanken, och behåller annars sin;
+- en handläggare som inte arbetar i den nya genbanken har inte längre posten, och den blir `ny`;
+- förslagen på postens tolkade och avskrivna dokument byggs om mot den nya genbanken;
+- olästa notiser `ny_post` tas bort för den som inte arbetar i den nya genbanken, och de som arbetar
+  där får en, utom den som flyttade och avsändaren;
+- mejl till posten som ännu inte har skickats får den nya genbanken (filtret på Utskick).
+
+Detaljsvaret har `genebank` (genbankens namn med gemener) och `move_to`, de genbanker anroparen får
+flytta posten till: `[{"id": 2, "name": "mellerudskanin", "loses": true}]`. `loses` är sant när
+anroparen har posten och inte arbetar i den nya genbanken. Listan är tom när posten inte får flyttas.
+
+**Svar 200:** posten i listform.
+
+**Fel:** 400 utan en genbank som finns; 403 när anroparen arbetar i ingen av genbankerna; 409 när
+posten är stängd (`Posten är stängd.`), är en förfrågan (`Ärendet kan inte flyttas.`), väntar (`Ärendet
+väntar på svar. Arbeta vidare med det innan du flyttar det.`), har något sparat (`Något är redan sparat
+genom ärendet, så det kan inte flyttas.`), har en annan handläggare (`<namn> har ärendet och kan flytta
+det.`) eller redan ligger i genbanken.
+
+### Av sig själv
+
+En uppladdad eller mejlad post i läget `ny`, utan handläggare och utan något sparat, flyttas när
+varje intyg i den är läst, av avsändaren (avskriften vid uppladdningen) eller av tolkningen, och
+varje bokstav före ett besättningsnummer (`genbanksnr`, en bokstav följd av siffror) pekar ut samma
+andra genbank. Det prövas när avskriften sparas vid uppladdningen, före kvittot, och när tolkningen
+av ett dokument är klar. Blandade bokstäver, ett intyg som inte är läst än eller ett namn i stället
+för ett nummer flyttar inget, och en post som har flyttats en gång flyttas aldrig av sig själv igen.
+
 ## Byta läge
 
 ### `POST /api/v2/inkorg/{id}/lage`
@@ -1040,10 +1087,10 @@ bokstaven inte ut någon, i postens genbank (#600: kaninen avgör genbanken). En
 söks bara om anroparen arbetar i den (läsrätt räcker inte):
 
 - Arbetar anroparen i den jämförs allt som vanligt, och en kontroll säger att kaninen hör till den andra
-  genbanken och att posten bör flyttas dit.
+  genbanken och att posten ska flyttas dit (se [Flytta till rätt genbank](#flytta-till-rätt-genbank)).
 - Annars söks inget. Raderna är desamma oavsett om numret finns, `individual` står som
   `"en kanin i en annan genbank"`, och den enda kontrollen säger vilken genbank numret hör till och att
-  posten bör flyttas dit.
+  posten ska flyttas dit.
 - En post utan genbank och ett nummer utan bokstav, eller en genbank anroparen inte arbetar i: inget
   jämförs, och kontrollen säger det. En kanin eller kull nämns bara för den som får läsa den, som i
 `GET /api/v2/individual/{nummer}`: kaninens besättning är i en av anroparens genbanker. En annan står
@@ -2032,10 +2079,11 @@ så hur säkert ett fält är avgörs av kontrollerna mot registret, aldrig av m
 2. Bara postens genbank söks: kaniner byter aldrig genbank. Ett mejl vars avsändare matrikeln inte
    ger en genbank (adressen finns inte där, eller medlemskapet har besättningar i båda genbankerna
    eller ingen) har ingen genbank; då söks den genbank vars besättningar börjar med bokstaven som
-   lästes före kaninens besättningsnummer (G eller M). Det gäller bara sökningen: postens genbank,
-   som avgör vem som får ta posten, sätts aldrig från det modellen läste. Börjar individnumret på
-   intyget med en annan bokstav än genbankens nummer säger en kontroll det: antingen är bokstaven
-   fel läst eller posten i fel genbank, och det ser handläggaren på fotot.
+   lästes före kaninens besättningsnummer (G eller M). Postens genbank, som avgör vem som får ta
+   posten, sätts från det lästa bara när alla intyg i en ny post pekar ut samma andra genbank (se
+   [Flytta till rätt genbank](#flytta-till-rätt-genbank)). Börjar individnumret på intyget med en
+   annan bokstav än genbankens nummer säger en kontroll det: antingen är bokstaven fel läst eller
+   posten i fel genbank, och det ser handläggaren på fotot.
 3. En förälder är bekräftad när numret finns och förälderns egna föräldrar i registret stämmer
    med intyget, minst en av dem och ingen emot. Fel kön eller ett annat namn i registret gör
    föräldern osäker. Kullsyskon har samma föräldrar och födelsedatum, och en felläst siffra landar
