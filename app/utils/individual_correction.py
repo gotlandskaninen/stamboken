@@ -62,6 +62,7 @@ from utils.individual_number_v2 import (
     LITTER_SIZE6W_ABOVE_BORN,
     NO_RELEASE,
     IndividualNumberConflict,
+    LitterMoveRefused,
     ReleasedRabbit,
     RosterActionError,
     _apply_changes,
@@ -676,6 +677,14 @@ def _find(rabbit, family, chosen):
     return ("mating", mating) if mating is not None else ("new", None)
 
 
+def _explained(user, herd, born, **litter):
+    """renumber_explanation, or 409 with why Numrera om cannot move an unnumbered litter's rabbits, as breeding_v2."""
+    try:
+        return renumber_explanation(user, herd, born, **litter)
+    except LitterMoveRefused as exc:
+        _refuse(409, "Conflict", str(exc))
+
+
 def _renumber_needed(user, herd, how, target, family, size):
     """§4 punkt 5: the litter needs a number that is taken; explained as Numrera om would change it, nothing written."""
     born = family["birth_date"]
@@ -688,7 +697,7 @@ def _renumber_needed(user, herd, how, target, family, size):
     if number is not None and check_litter_order(herd, born.year, allow_gaps=True)["consistent"]:
         return
     mother, father = _ids(family)
-    explanation = renumber_explanation(
+    explanation = _explained(
         user,
         herd,
         born,
@@ -989,7 +998,7 @@ def _order_kept(user, litter, born, before):
     herd = litter.breeding_herd_id
     if _out_of_order(herd, born.year) <= before:
         return
-    explanation = renumber_explanation(user, herd, born, litter=Breeding.get_by_id(litter.id))
+    explanation = _explained(user, herd, born, litter=Breeding.get_by_id(litter.id))
     explanation["link"] = {
         "herd": herd.herd,
         "year": born.year,

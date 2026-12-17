@@ -641,6 +641,17 @@ class TestWrongLitter(FamilyTest):
         self._saved(self.rabbit, **body, position=2)
         self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, target.id)
 
+    def test_an_unnumbered_litter_whose_rabbit_has_no_place_answers_why_not_500(self):
+        """Granskning R4: Numrera om kan inte flytta en kanin utan plats (VOID-): 409 med skälet, inte 500."""
+        self._litter(date(2025, 7, 1), 2, mother=self.parents[0], father=self.buck)
+        target = db.Breeding.create(
+            breeding_herd_id=self.herds[0], birth_date=date(2025, 6, 1), mother=self.doe, father=self.buck
+        )
+        voided = self._kit(target, "G1-2591", voided=True)
+        db.Individual.update(number=f"VOID-{voided.id}").where(db.Individual.id == voided.id).execute()
+        refused = self._refused(self._family(self.doe, self.buck, "2025-06-01", litter_size6w=2), 409, "Conflict")
+        self.assertIn(f"numret VOID-{voided.id} går inte att läsa som kull och plats", refused["detail"])
+
     def test_a_count_born_out_of_range_is_a_bad_request(self):
         """Granskning F11: ett antal födda över 30 är 400, inte ett 500 från databasen."""
         for size in (31, 10**10):
