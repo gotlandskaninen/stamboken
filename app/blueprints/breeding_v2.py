@@ -12,7 +12,7 @@ from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from peewee import DoesNotExist, IntegrityError
 from utils.data_access import birth_registration_herd
-from utils.database import Breeding, Herd, Individual
+from utils.database import Breeding, Herd, Individual, User
 from utils.individual_commands import litter_birth_herd, open_mating, unknown_birth_herd
 from utils.individual_number_v2 import (
     MAX_LITTER_NUMBER,
@@ -21,6 +21,7 @@ from utils.individual_number_v2 import (
     LitterNumberOutOfOrder,
     RenumberChanged,
     RosterActionError,
+    birth_litter_number,
     check_litter_order,
     explain_renumber,
     first_litter_choice,
@@ -28,6 +29,7 @@ from utils.individual_number_v2 import (
     litter_year,
     parse_number,
     registration_blocked,
+    renumber_explanation,
     renumber_litters,
     set_litter_number,
     suggest_litter_number,
@@ -98,6 +100,54 @@ def check_order():
 def _may_renumber(herd, order):
     """Whether this user may confirm the list (#490): the renumber's own gate, so the dialog can say so before."""
     return check_genebank_access(herd.genebank_id) is None or not any(c["rabbits"] for c in order["conflicts"])
+
+
+@breeding_v2_bp.route("/v2/breeding/renumber-explanation", methods=["GET"])
+@json_login_required
+def renumber_explanation_route():
+    """
+    GET ?herd=&birth_date=, and breeding_id= (a litter without a number, or an open mating) or mother=&father= (ids,
+    either may be left out as unknown) and litter_size=: whether registering a rabbit in that litter waits for a
+    renumber, and if so why and what Numrera om would change (#484). For whoever may register in the herd, and for
+    the genebank's helpers, who register through an inbox item.
+    """
+    args = request.args
+    herd = Herd.get_or_none(Herd.herd == args.get("herd"))
+    try:
+        birth_date = date.fromisoformat(args.get("birth_date", ""))
+    except ValueError:
+        return problem(400, "Bad Request", "Ange födelsedatum som ÅÅÅÅ-MM-DD.", field="birth_date")
+    user = User.get_by_id(current_user.id)
+    if herd is None or not (may_register(user, herd) or herd.genebank_id in (user.is_helper or [])):
+        return problem(403, "Forbidden", "Åtkomst nekad")
+    year, litter, mating = birth_date.year, None, None
+    if (breeding_id := args.get("breeding_id", type=int)) is not None:
+        found = Breeding.get_or_none((Breeding.id == breeding_id) & (Breeding.breeding_herd_id == herd))
+        if found is None:
+            return problem(404, "Not Found", "Kullen finns inte.")
+        litter, mating = (found, None) if found.birth_date is not None else (None, found)
+    mother, father = args.get("mother", type=int), args.get("father", type=int)
+    if mating is None and litter is None and mother is not None and father is not None:
+        mating = open_mating(herd, mother, father, birth_date)
+    if litter is not None:
+        blocked = registration_blocked(herd.herd, year, litter)
+    else:
+        blocked = not check_litter_order(herd, year, allow_gaps=True)["consistent"] or (
+            birth_litter_number(herd, birth_date, lock=False, mating=mating) is None
+        )
+    if not blocked:
+        return jsonify({"blocked": False}), 200
+    explanation = renumber_explanation(
+        user,
+        herd,
+        birth_date,
+        litter=litter,
+        mating=mating,
+        mother_id=mating.mother_id if mating else mother,
+        father_id=mating.father_id if mating else father,
+        size=args.get("litter_size", type=int),
+    )
+    return jsonify({"blocked": True, **explanation}), 200
 
 
 @breeding_v2_bp.route("/v2/breeding/renumber", methods=["POST"])

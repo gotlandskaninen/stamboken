@@ -756,6 +756,104 @@ def explain_renumber(herd: Herd, year: int, order: dict) -> dict:
     return order
 
 
+class _RolledBack(Exception):
+    """Ends renumber_explanation's savepoint: nothing it wrote is kept."""
+
+
+def _plural(count, one, many):
+    return f"{count} {one if count == 1 else many}"
+
+
+def renumber_explanation(
+    user, herd, birth_date, *, litter=None, mating=None, mother_id=None, father_id=None, size=None
+):
+    """
+    Why a litter born on `birth_date` in `herd` cannot take a free number, and what Numrera om would change (#484 §4,
+    "När kullen behöver ett nummer som är taget"): the list is check_litter_order's and explain_renumber's with the
+    litter saved as + Ny kull saves it, max + 1 (or the birth on the open `mating`), in a savepoint that is rolled
+    back. `litter`: one that exists without a number, counted as it is. `may_renumber` is the renumber's own gate on
+    the whole year's list (_may_renumber): an editor, or the herd's holder when no registered rabbit gets a new number.
+    """
+    year = birth_date.year
+    try:
+        with DATABASE.atomic():
+            own = litter
+            if own is None:
+                others = herd_year(herd, year).where(Breeding.id != (mating.id if mating is not None else 0))
+                number = (others.select(fn.MAX(Breeding.litter_number)).scalar() or 0) + 1  # as register_birth
+                fields = {"birth_date": birth_date, "litter_number": number, "litter_size": size or 1}
+                if mating is not None:
+                    Breeding.update(**fields).where(Breeding.id == mating.id).execute()
+                    own = Breeding.get_by_id(mating.id)
+                else:
+                    own = Breeding.create(
+                        breeding_herd_id=herd,
+                        mother=mother_id,
+                        father=father_id,
+                        breed_date=birth_date - timedelta(days=31),
+                        **fields,
+                    )
+            order = explain_renumber(herd, year, check_litter_order(herd, year))
+            yy = str(year)[2:4]
+            changes = [
+                _litter_change(herd.herd, yy, Breeding.get_by_id(c["breeding_id"]), c["suggested_litter_number"])
+                for c in order["conflicts"]
+            ]
+            try:
+                _check_number_conflicts(changes)
+                taken = []
+            except IndividualNumberConflict as exc:
+                taken = exc.conflicts
+            raise _RolledBack(_explanation(user, herd, own, order, taken))
+    except _RolledBack as done:
+        answer = done.args[0]
+    if litter is not None:  # it exists: the button leads straight to Numrera om
+        answer["link"]["renumber"] = True
+    else:  # + Ny kull filled in: the parents by id, and the mating, since + Ny kull looks 20–45 days back itself
+        answer["link"].update(mother=mother_id, father=father_id, birth_date=birth_date.isoformat(), litter_size=size)
+        answer["link"]["mating"] = mating.id if mating is not None else None
+    return answer
+
+
+def _explanation(user, herd, own, order, taken):
+    """The explanation's parts, read inside renumber_explanation's savepoint."""
+    year = own.birth_date.year
+    mine = next((c for c in order["conflicts"] if c["breeding_id"] == own.id), None)
+    number = mine["suggested_litter_number"] if mine else own.litter_number
+    listed = [c for c in order["conflicts"] if c["breeding_id"] != own.id]
+    numbered = herd_year(herd, year).where(Breeding.litter_number.is_null(False), Breeding.id != own.id)
+    before = [lit for lit in numbered if _born(lit) < _born(own)]
+    after = [lit for lit in numbered if _born(lit) > _born(own)]
+    near = [
+        f"kull {lit.litter_number} (född {_born(lit)[0].isoformat()})"
+        for lit in (max(before, key=_born, default=None), min(after, key=_born, default=None))
+        if lit is not None
+    ]
+    where = f", mellan {near[0]} och {near[1]}" if len(near) == 2 else ""
+    if len(near) == 1:
+        where = f", {'efter' if before else 'före'} {near[0]}"
+    rabbits = sum(len(c["rabbits"]) for c in listed)
+    changed = sum(1 for c in listed if c["rabbits"])
+    manager = bool(user.is_admin or herd.genebank_id in (user.is_manager or []))
+    registered = any(c["rabbits"] for c in order["conflicts"])
+    return {
+        "title": f"Kullen ska ha nummer {number}, och kullarna efter den får nya nummer",
+        "why": f"Kullen föddes {own.birth_date.isoformat()}{where}. Kullarna numreras i den "
+        "ordning de föddes, så årets kullar måste numreras om.",
+        "litters": listed,
+        "summary": (
+            f"Numren ändras på {_plural(rabbits, 'registrerad kanin', 'registrerade kaniner')} i "
+            f"{_plural(changed, 'kull', 'kullar')}."
+            if rabbits
+            else "Ingen registrerad kanin får nytt nummer."
+        ),
+        "taken": taken,
+        "manager": manager,
+        "may_renumber": manager or (bool(user.owns_herd_of(herd)) and not registered),
+        "link": {"herd": herd.herd, "year": year},
+    }
+
+
 def _certificates(individual_id):
     """The rabbit's certificates as state_for counts them: an empty paper number is none, and a current PDF whose
     number was lost (37→38) is a digital one."""

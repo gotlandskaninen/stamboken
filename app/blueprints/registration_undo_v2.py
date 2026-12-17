@@ -68,6 +68,19 @@ def post_correct_registration(id):
     return jsonify(registration_response(registered, certificate, None)), 200
 
 
+@registration_undo_v2_bp.route("/v2/individual/<int:id>/nummer", methods=["GET"])
+@json_login_required
+def get_number(id):
+    """
+    GET /api/v2/individual/<id>/nummer: the rabbit's number now (#484). A link that names a rabbit by id, as "Tillbaka
+    till" after Numrera om and the parents of a + Ny kull filled in, shows the number it has when it is followed.
+    """
+    individual = Individual.get_or_none(Individual.id == id)
+    if not _readable(User.get_by_id(current_user.id), individual) or individual.voided:
+        return problem(404, "Not Found", "Kaninen finns inte.")
+    return jsonify({"id": individual.id, "number": individual.number, "name": individual.name}), 200
+
+
 @registration_undo_v2_bp.route("/v2/individual/<int:id>/correction", methods=["POST"])
 @json_login_required
 def post_correction(id):

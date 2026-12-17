@@ -1,0 +1,167 @@
+"""When a litter needs a number that is taken (#484 §4 punkt 5): the explanation.
+
+isort:skip_file
+"""
+
+import os
+from datetime import date
+
+os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
+
+import utils.data_access as da  # noqa: E402
+import utils.database as db  # noqa: E402
+from utils.individual_number_v2 import renumber_litters  # noqa: E402
+
+from tests.ht_helpers import ht_row  # noqa: E402
+from tests.test_registration_undo_api import UndoTest  # noqa: E402
+
+URL = "/api/v2/breeding/renumber-explanation"
+
+
+class ExplanationTest(UndoTest):
+    """G1's 2025: kull 1 born 3 March, kull 2 born 10 May with two registered rabbits."""
+
+    def setUp(self):
+        super().setUp()
+        self.manager_client = self._client("man")
+        self.first = self._litter(date(2025, 3, 3), 1)
+        self.later = self._litter(date(2025, 5, 10), 2)
+        self.kits = [self._kit(self.later, f"G1-252{n}") for n in (1, 2)]
+        self.mother, self.father = self.parents[0], self.parents[1]
+
+    def _kit(self, litter, number, **fields):
+        kit = db.Individual.create(
+            origin_herd=self.herds[0], breeding=litter, number=number, certificate=f"SC-{number}", **fields
+        )
+        ht_row("BIRTH", herd=self.herds[0], individual=kit, herd_tracking_date=litter.birth_date)
+        return kit
+
+    def _explain(self, client=None, **query):
+        query = {"herd": "G1", "birth_date": "2025-04-12", **query}
+        response = (client or self.manager_client).get(URL, query_string=query)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        return response.get_json()
+
+    def _new_litter(self, client=None):
+        return self._explain(client, mother=self.mother.id, father=self.father.id, litter_size=4)
+
+    def _order_after(self, saved_id):
+        """What Numrera om shows once the litter is saved: check-order's list, without the litter itself."""
+        response = self.manager_client.get("/api/v2/breeding/check-order", query_string={"herd": "G1", "year": 2025})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        return [c for c in response.get_json()["conflicts"] if c["breeding_id"] != saved_id]
+
+
+class TestExplanation(ExplanationTest):
+    def test_a_taken_number_explains_the_renumber_with_the_list_check_order_gives_after_the_save(self):
+        """T11: det tagna numret ger förklaringen, med samma lista som efter + Ny kull (max + 1)."""
+        written = db.Breeding.select().count()
+        answer = self._new_litter()
+        self.assertEqual(db.Breeding.select().count(), written)  # the savepoint is rolled back
+        self.assertTrue(answer["blocked"])
+        self.assertEqual(answer["title"], "Kullen ska ha nummer 2, och kullarna efter den får nya nummer")
+        self.assertEqual(
+            answer["why"],
+            "Kullen föddes 2025-04-12, mellan kull 1 (född 2025-03-03) och kull 2 (född 2025-05-10). Kullarna "
+            "numreras i den ordning de föddes, så årets kullar måste numreras om.",
+        )
+        self.assertEqual(answer["summary"], "Numren ändras på 2 registrerade kaniner i 1 kull.")
+        moved = [(r["number"], r["new_number"]) for r in answer["litters"][0]["rabbits"]]
+        self.assertEqual(moved, [("G1-2521", "G1-2531"), ("G1-2522", "G1-2532")])
+        self.assertEqual(
+            answer["link"],
+            {
+                "herd": "G1",
+                "year": 2025,
+                "mother": self.mother.id,
+                "father": self.father.id,
+                "birth_date": "2025-04-12",
+                "litter_size": 4,
+                "mating": None,
+            },
+        )
+        self.assertEqual((answer["manager"], answer["may_renumber"], answer["taken"]), (True, True, []))
+        # The real + Ny kull: the mating, then its birth, which takes max + 1 when no number fits
+        mating = da.register_breeding(
+            {"breeding_herd": "G1", "mother": "G1-1911", "father": "G2-1711", "date": "2025-03-12"}, self.manager.uuid
+        )
+        self.assertEqual(mating["status"], "success", mating)
+        birth = da.register_birth(
+            {"id": mating["breeding_id"], "date": "2025-04-12", "litter_size": 4}, self.manager.uuid, new_litter=True
+        )
+        self.assertEqual((birth["status"], birth["litter_number"]), ("success", 3), birth)
+        self.assertEqual(answer["litters"], self._order_after(mating["breeding_id"]))
+
+    def test_a_gap_and_litter_1_take_their_number_without_a_renumber(self):
+        self.later.litter_number = 3
+        self.later.save()
+        self.assertEqual(self._new_litter(), {"blocked": False})  # 2 is free between 1 and 3
+        self.assertEqual(self._explain(birth_date="2025-02-01", mother=self.mother.id)["blocked"], True)
+        db.Breeding.delete().where(db.Breeding.id == self.first.id).execute()  # the year begins on kull 3
+        self.assertEqual(self._explain(birth_date="2025-02-01", mother=self.mother.id), {"blocked": False})
+
+    def test_a_year_out_of_order_is_explained_also_when_a_free_number_fits(self):
+        """T11: ett år i oordning där ett ledigt nummer passar ger förklaringen och visar oordningen."""
+        self.first.birth_date = date(2025, 6, 1)  # kull 1 born after kull 2
+        self.first.save()
+        answer = self._explain(birth_date="2025-08-01", mother=self.mother.id, father=self.father.id)
+        self.assertTrue(answer["blocked"])
+        self.assertEqual(
+            [(c["current_litter_number"], c["suggested_litter_number"]) for c in answer["litters"]], [(2, 1), (1, 2)]
+        )
+
+    def test_an_open_mating_gets_the_birth_and_its_id_goes_in_the_link(self):
+        """T11: en öppen parning med kullnummer ger förklaringen; länken har parningens id."""
+        mating = db.Breeding.create(
+            breeding_herd_id=self.herds[0],
+            mother=self.mother,
+            father=self.father,
+            breed_date=date(2025, 3, 11),
+            litter_number=3,  # a renumber gave it one: counted from 10 April, before kull 2, so out of order
+        )
+        answer = self._explain(mother=self.mother.id, father=self.father.id)
+        self.assertEqual(answer["link"]["mating"], mating.id)
+        self.assertEqual(db.Breeding.get_by_id(mating.id).birth_date, None)  # rolled back
+        birth = da.register_birth(
+            {"id": mating.id, "date": "2025-04-12", "litter_size": 4}, self.manager.uuid, new_litter=True
+        )
+        self.assertEqual(birth["status"], "success", birth)
+        self.assertEqual(answer["litters"], self._order_after(mating.id))
+
+    def test_a_litter_without_a_number_leads_straight_to_numrera_om(self):
+        """T11: kullen utan nummer länkar direkt till Numrera om."""
+        unnumbered = self._litter(date(2025, 4, 12), None)
+        answer = self._explain(breeding_id=unnumbered.id)
+        self.assertEqual(answer["link"], {"herd": "G1", "year": 2025, "renumber": True})
+        self.assertEqual(answer["title"], "Kullen ska ha nummer 2, och kullarna efter den får nya nummer")
+        self.assertEqual(answer["litters"], self._order_after(unnumbered.id))
+
+    def test_a_new_number_a_rabbit_outside_the_list_has_is_named(self):
+        """T11: ett nytt nummer som en kanin utanför listan bär nämns."""
+        db.Individual.create(origin_herd=self.herds[0], number="G1-2531")  # in no litter
+        self.assertEqual(self._new_litter()["taken"], ["G1-2531"])
+
+    def test_who_renumbers(self):
+        """T21: genbanksansvarig och ägaren utan registrerade kaniner numrerar om; annars hjälp."""
+        owner = self._new_litter(self.client)
+        self.assertEqual((owner["manager"], owner["may_renumber"]), (False, False))  # registered rabbits move
+        db.Individual.update(voided=True).where(db.Individual.id.in_([kit.id for kit in self.kits])).execute()
+        self.assertEqual(self._new_litter(self.client)["may_renumber"], True)
+        helper = db.User.get(db.User.email == "spec")
+        helper.add_role("helper", self.genebanks[0].id)
+        answer = self._new_litter(self._client("spec"))
+        self.assertEqual((answer["manager"], answer["may_renumber"]), (False, False))  # hands the item over
+        da.register_user("annan", "pass")
+        refused = self._client("annan").get(URL, query_string={"herd": "G1", "birth_date": "2025-04-12"})
+        self.assertEqual(refused.status_code, 403)
+
+    def test_the_link_back_shows_the_number_the_rabbit_has_after_numrera_om(self):
+        """T11: "Tillbaka till" visar kaninens nya nummer när Numrera om har ändrat det."""
+        url = f"/api/v2/individual/{self.kits[0].id}/nummer"
+        self.assertEqual(self.manager_client.get(url).get_json()["number"], "G1-2521")
+        self.first.birth_date = date(2025, 6, 1)  # kull 1 born after kull 2: the renumber swaps them
+        self.first.save()
+        renumber_litters("G1", 2025, confirm=True)
+        self.assertEqual(self.manager_client.get(url).get_json()["number"], "G1-2511")
+        da.register_user("mellerud", "pass").add_role("manager", self.genebanks[1].id)
+        self.assertEqual(self._client("mellerud").get(url).status_code, 404)
