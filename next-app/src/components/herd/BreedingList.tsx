@@ -794,7 +794,10 @@ export function BreedingList({
                         label={t("breeding.birthDate")}
                         value={editBirthDate}
                         maxDate={new Date()}
-                        onChange={setEditBirthDate}
+                        onChange={(d) => {
+                          setEditBirthDate(d);
+                          setReasonError(null); // the reason asked for belonged to the date before
+                        }}
                         slotProps={{
                           textField: {
                             size: "small",

@@ -129,7 +129,9 @@ class TestAuditReason(DatabaseTest):
         self._login("owner")
         self.assertEqual(self._patch({"birth_date": "2026-02-03"}).status_code, 200)
         self.assertEqual(_reasons("breeding", self.breeding.id), [None])
+        self.client.get("/api/logout")
         self._login("man")
+        self.assertEqual(self.client.get("/api/user").get_json()["id"], self.manager.id)
         self.assertEqual(self._patch({"birth_notes": "Anteckning"}).status_code, 200)
 
     def test_a_manager_who_is_not_owner_needs_a_reason_to_move_the_litter(self):
@@ -180,6 +182,13 @@ class TestAuditReason(DatabaseTest):
         db.DATABASE.execute_sql("TRUNCATE audit_log RESTART IDENTITY")
         set_litter_number(later.id, 7)
         self.assertEqual(_reasons("breeding", later.id), ["Ändrat kullnummer"])
+        db.DATABASE.execute_sql("TRUNCATE audit_log RESTART IDENTITY")
+        with db.DATABASE.atomic():  # inside a larger change: its own reason stays for what follows
+            db.set_audit_reason("Yttre")
+            set_litter_number(later.id, 7)  # unchanged
+            renumber_litters(self.g1.herd, 2030, confirm=True)
+            db.Herd.update(herd_name="Efter").where(db.Herd.id == self.g1.id).execute()
+        self.assertEqual(_reasons("herd"), ["Yttre"])
 
     # --- the history ---
 
@@ -239,8 +248,10 @@ class TestAuditReason(DatabaseTest):
             db.set_audit_reason("Efter")
             update = db.Breeding.update(birth_date=date(2026, 3, 3), birth_notes="Ny anteckning")
             update.where(db.Breeding.id == litter.id).execute()
-        rows = [(e["operation"], e["changed_fields"], e["reason"]) for e in self._litter_rows(kit)]
-        self.assertEqual(rows, [("UPDATE", ["birth_date"], "Efter")])  # the notes are not what the row is there for
+        rows = self._litter_rows(kit)
+        shown = [(e["operation"], e["changed_fields"], e["reason"]) for e in rows]
+        self.assertEqual(shown, [("UPDATE", ["birth_date"], "Efter")])
+        self.assertNotIn("birth_notes", {**rows[0]["old_data"], **rows[0]["new_data"]})  # free text, not shown here
 
     def test_a_move_splits_the_litters_changes_in_one_transaction_by_write_order(self):
         old, new = self.breeding, self._litter(datetime(2026, 2, 10))

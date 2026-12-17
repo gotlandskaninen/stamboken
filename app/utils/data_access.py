@@ -61,8 +61,7 @@ from utils.search import every_word, every_word_in, search_words, words_or_numbe
 from utils.database import lock_individuals  # isort: skip
 from utils.database import GenebankMixed  # isort: skip
 from utils.genebank_rule import genebank_mixed, genebank_refusal  # isort: skip
-from utils.database import not_voided, set_audit_reason  # isort: skip
-from utils.database import snapshot_read  # isort: skip
+from utils.database import not_voided, set_audit_reason, snapshot_read  # isort: skip
 from utils.database import validate_date  # isort: skip
 from utils.database import YearlyHerdReport
 
@@ -4745,6 +4744,11 @@ def _litter_periods(individual_id):
 
 def get_audit_history(table_name, record_id, page=1, per_page=25, changed_by=None, from_date=None, to_date=None):
     """Returns paginated audit log entries for a specific record."""
+    with snapshot_read():  # a rabbit's litter periods and the rows they pick, from one snapshot
+        return _audit_history(table_name, record_id, page, per_page, changed_by, from_date, to_date)
+
+
+def _audit_history(table_name, record_id, page, per_page, changed_by, from_date, to_date):
     per_page = min(per_page, 100)
 
     wanted = (AuditLog.table_name == table_name) & (AuditLog.record_id == str(record_id))
@@ -4768,8 +4772,15 @@ def get_audit_history(table_name, record_id, page=1, per_page=25, changed_by=Non
 
     total = query.count()
     entries = list(query.order_by(AuditLog.changed_at.desc()).paginate(page, per_page))
-    if table_name == "individual":  # a litter row names its parents by number, as the rabbit page does
-        litter_rows = [snap for e in entries if e.table_name == "breeding" for snap in (e.old_data, e.new_data) if snap]
+    if table_name == "individual":  # a litter row shows what it is there for, its parents by number as the page does
+        litter_rows = []
+        for e in (e for e in entries if e.table_name == "breeding"):
+            e.changed_fields = [f for f in e.changed_fields if f in LITTER_FIELDS]
+            e.old_data, e.new_data = (
+                {k: v for k, v in snap.items() if k in ("breeding_id", *LITTER_FIELDS)} if snap else snap
+                for snap in (e.old_data, e.new_data)
+            )
+            litter_rows += [snap for snap in (e.old_data, e.new_data) if snap]
         ids = {snap[key] for snap in litter_rows for key in ("mother_id", "father_id") if snap.get(key)}
         numbers = dict(Individual.select(Individual.id, Individual.number).where(Individual.id.in_(ids)).tuples())
         for snap in litter_rows:
@@ -4784,11 +4795,7 @@ def get_audit_history(table_name, record_id, page=1, per_page=25, changed_by=Non
                 "id": e.id,
                 "schema_name": e.schema_name,
                 "operation": e.operation,
-                "changed_fields": (
-                    [f for f in e.changed_fields if f in LITTER_FIELDS]
-                    if table_name == "individual" and e.table_name == "breeding"
-                    else e.changed_fields
-                ),
+                "changed_fields": e.changed_fields,
                 "old_data": e.old_data,
                 "new_data": e.new_data,
                 "changed_by": e.changed_by,
