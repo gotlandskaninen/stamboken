@@ -25,16 +25,18 @@ export interface CorrectionPlan {
   expected: string;
 }
 
+export interface CorrectionLitter {
+  id: number;
+  herd: string;
+  litter_number: number | null;
+  birth_date: string;
+  year: number;
+}
+
 export interface CorrectionAnswer {
   kind: CorrectionKind;
   rabbit?: CorrectionPerson;
-  litter?: {
-    id: number;
-    herd: string;
-    litter_number: number;
-    birth_date: string;
-    year: number;
-  };
+  litter?: CorrectionLitter;
   places?: CorrectionPlace[];
   suggested?: number | null;
   plan?: CorrectionPlan;
@@ -49,6 +51,8 @@ export interface CorrectionProblem {
   field?: string;
   /** 409 "changed": the fresh answer, with a new plan */
   answer?: CorrectionAnswer;
+  /** 409 "no_litter_number": the litter, for the renumber's explanation */
+  litter?: CorrectionLitter;
 }
 
 export interface CorrectionBody {

@@ -1309,7 +1309,9 @@ nu G1274-2535." Har en annan kanin numret i dag leder det till den kaninen.
 - **Kortet** till vänster (överst på mobilen): foto med kameraknappen **Ladda upp
   foto**, nummer och namn, knappen **Redigera**, menyn **Fler åtgärder** (**Redigera**,
   **Provpara**, **Rapportera död** / **Ångra dödsrapportering** eller **Ändra i
-  årsrapporten**, **Sälj individ**, **Skriv ut försäljningsbevis**, **Årsrapportera** – kommer snart), märken för kön, ålder, status, intyg, kastrering
+  årsrapporten**, **Sälj individ**, **Skriv ut försäljningsbevis**, **Årsrapportera** – kommer snart, och för
+  genbanksansvarig och administratören [**Rätta nummer, kull eller föräldrar**](#rätta-en-kanins-nummer)),
+  märken för kön, ålder, status, intyg, kastrering
   och **Köpt**, genetikbandet A–E med **F** (inavelsgrad) och knappen **Om genetiken**,
   samt föräldrarnas nummer (M och F).
 - **Intyget** – under märkena i kortet, när kaninen har ett digitalt intyg. Kaninens

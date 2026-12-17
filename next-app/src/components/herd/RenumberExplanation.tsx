@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
 import { TyckTillLink } from "@/components/tyck-till/TyckTillDialog.client";
 import { AskHelpDialog } from "@/components/herd/AskHelpDialog";
 import { useMode } from "@/lib/mode-context";
@@ -94,8 +93,11 @@ export function RenumberExplanation({
   inbox = false,
   tillbaka,
   fallback = null,
+  then = "Kom tillbaka hit och registrera kaninen.",
 }: {
   litter: RenumberLitterRef;
+  /** The last step, after the renumber */
+  then?: string;
   /** A genebank helper registering through an inbox item */
   inbox?: boolean;
   /** Where Kullar och parningar returns to; the page the user is on when absent */
@@ -194,15 +196,16 @@ export function RenumberExplanation({
                 </li>
               </>
             )}
-            <li>Kom tillbaka hit och registrera kaninen.</li>
+            <li>{then}</li>
           </ol>
-          <Link
+          {/* A full load: the page may be the one under this dialog, which a client navigation would leave open */}
+          <a
             className="sb-btn"
             href={renumberHref(data.link, back)}
             style={{ display: "inline-block" }}
           >
             Öppna Kullar och parningar för {data.link.herd}
-          </Link>
+          </a>
         </>
       ) : inbox ? (
         <p>

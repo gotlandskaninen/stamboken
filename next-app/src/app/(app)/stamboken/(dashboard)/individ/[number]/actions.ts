@@ -7,6 +7,7 @@ import type { GenebankHerd } from "@/utils/saleRules";
 import type {
   CorrectionAnswer,
   CorrectionBody,
+  CorrectionLitter,
   CorrectionResult,
 } from "./correction-types";
 
@@ -336,7 +337,7 @@ export async function correctIndividualNumber(
     return { success: true, data };
   } catch (e) {
     if (e instanceof ApiError) {
-      const { field, answer } = e.extensions;
+      const { field, answer, litter } = e.extensions;
       return {
         success: false,
         problem: {
@@ -345,6 +346,7 @@ export async function correctIndividualNumber(
           detail: e.detail,
           field: typeof field === "string" ? field : undefined,
           answer: answer as CorrectionAnswer | undefined,
+          litter: litter as CorrectionLitter | undefined,
         },
       };
     }

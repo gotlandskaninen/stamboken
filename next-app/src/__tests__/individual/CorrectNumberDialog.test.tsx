@@ -15,8 +15,9 @@ import type {
   CorrectionPlan,
 } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/correction-types";
 
-const { correct, user } = vi.hoisted(() => ({
+const { correct, explain, user } = vi.hoisted(() => ({
   correct: vi.fn(),
+  explain: vi.fn(),
   user: { value: {} as Record<string, unknown> },
 }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
@@ -37,6 +38,8 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   suggestIndividualNumber: vi
     .fn()
     .mockResolvedValue({ success: true, data: {} }),
+  getRenumberExplanation: explain,
+  askRegistrationHelp: vi.fn(),
 }));
 vi.mock("@/components/audit/AuditTimeline", () => ({ default: () => null }));
 vi.mock("@/components/herd/IndividualCard", () => ({
@@ -246,5 +249,46 @@ describe("Rätta nummer, kull eller föräldrar", () => {
     );
     expect(screen.getByText("Ny sak att göra.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Byt nummer" })).toBeTruthy();
+  });
+
+  it("explains the renumber for a litter without a number, and never numbers it here", async () => {
+    user.value = { is_manager: [1] };
+    correct.mockResolvedValue(
+      problem("no_litter_number", {
+        litter: { ...litter, litter_number: null },
+      }),
+    );
+    explain.mockResolvedValue({
+      success: true,
+      data: {
+        blocked: true,
+        title: "Kullen ska ha nummer 1, och kullarna efter den får nya nummer",
+        why: "Kullen föddes 2025-02-20, före kull 1 (född 2025-03-01).",
+        litters: [],
+        summary: "Ingen registrerad kanin får nytt nummer.",
+        taken: [],
+        mother: null,
+        father: null,
+        manager: true,
+        may_renumber: true,
+        link: { herd: "G1", year: 2025, renumber: true },
+      },
+    });
+    openMenu();
+    await openDialog();
+    await screen.findByText(
+      "Kullen ska ha nummer 1, och kullarna efter den får nya nummer",
+    );
+    expect(explain).toHaveBeenCalledWith(
+      expect.objectContaining({ herd: "G1", breedingId: 5 }),
+    );
+    expect(screen.getByText("Kom tillbaka hit och rätta numret.")).toBeTruthy();
+    const open = screen.getByRole("link", {
+      name: "Öppna Kullar och parningar för G1",
+    });
+    expect(open.getAttribute("href")).toBe(
+      "/stamboken/min-besattning?herd=G1&tab=breeding&numrera_om=2025&tillbaka=individ%3A1",
+    );
+    expect(correct).toHaveBeenCalledTimes(1); // only the probe: nothing is saved
   });
 });

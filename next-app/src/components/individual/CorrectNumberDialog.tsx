@@ -27,10 +27,12 @@ import {
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
+import { RenumberExplanation } from "@/components/herd/RenumberExplanation";
 import { correctIndividualNumber } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
 import type {
   CorrectionAnswer,
   CorrectionBody,
+  CorrectionLitter,
   CorrectionPlace,
   CorrectionPlan,
   CorrectionProblem,
@@ -67,6 +69,8 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
   const [offLitter, setOffLitter] = useState(false);
   const [probing, setProbing] = useState(true);
   const [probeError, setProbeError] = useState<string | null>(null);
+  // A litter without a number (§4 punkt 5): never numbered here, the renumber is explained
+  const [unnumbered, setUnnumbered] = useState<CorrectionLitter | null>(null);
   const [pos, setPos] = useState<number | null>(null);
   const [plan, setPlan] = useState<CorrectionPlan | null>(null);
   const [reason, setReason] = useState("");
@@ -98,7 +102,11 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
       if (!live) return;
       setOffLitter(off);
       if (r.success) setAnswer(r.data);
-      else setProbeError(message(r.problem));
+      else {
+        setProbeError(message(r.problem));
+        if (r.problem.title === "no_litter_number")
+          setUnnumbered(r.problem.litter ?? null);
+      }
       setProbing(false);
     })();
     return () => {
@@ -130,6 +138,10 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
   const chosen = places.find((p) => p.position === pos);
   const dirty = pos !== null || reason.trim() !== "" || ear.trim() !== "";
   const numberLitter = rabbit.number.match(/^.+-\d\d(\d+)\d$/)?.[1] ?? "?";
+
+  // Numrera om for the litter's year, and back to this rabbit by the number it has then
+  const orderHref = (l: CorrectionLitter) =>
+    `/stamboken/min-besattning?herd=${encodeURIComponent(l.herd)}&tab=breeding&numrera_om=${l.year}&tillbaka=individ:${rabbit.id}`;
 
   const pick = (k: Kind) => {
     setKind(k);
@@ -391,7 +403,27 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
           {t(`${K}whatIsWrong`)}
         </Typography>
         {probing && <Typography>…</Typography>}
-        {probeError && <Alert severity="error">{probeError}</Alert>}
+        {unnumbered ? (
+          <RenumberExplanation
+            litter={{
+              herd: unnumbered.herd,
+              birthDate: unnumbered.birth_date,
+              breedingId: unnumbered.id,
+            }}
+            tillbaka={`individ:${rabbit.id}`}
+            then={t(`${K}order.then`)}
+            fallback={
+              <Alert severity="info">
+                {probeError}{" "}
+                <NextLink href={orderHref(unnumbered)}>
+                  {t(`${K}order.open`, { herd: unnumbered.herd })}
+                </NextLink>
+              </Alert>
+            }
+          />
+        ) : (
+          probeError && <Alert severity="error">{probeError}</Alert>
+        )}
         {!probing && (
           <List disablePadding>
             {kinds.map((k) => (
@@ -613,16 +645,14 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
     );
   } else if (step === "order") {
     title = t(`${K}order.title`);
-    const href =
-      litter &&
-      `/stamboken/min-besattning?herd=${encodeURIComponent(litter.herd)}&tab=breeding&numrera_om=${litter.year}&tillbaka=individ:${rabbit.id}`;
+    const href = litter && orderHref(litter);
     body = <Alert severity="info">{t(`${K}order.intro`)}</Alert>;
     foot = (
       <>
         {text(t(`${K}back`), () => setStep("kind"))}
         {href && (
           <Button variant="contained" component={NextLink} href={href}>
-            {t(`${K}order.open`)}
+            {t(`${K}order.open`, { herd: litter?.herd })}
           </Button>
         )}
       </>
