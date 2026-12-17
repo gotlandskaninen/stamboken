@@ -24,7 +24,7 @@ from utils.database import (
     ht_not_voided,
 )
 from utils.herd_tracking import active_herd_in
-from utils.individual_commands import IndividualRefused, record_sale
+from utils.individual_commands import IndividualRefused, certified, record_sale
 from utils.individual_policy import Role
 
 NOT_WAITING = "Kaninen väntar inte på att flyttas till din besättning. Ladda om sidan."
@@ -48,7 +48,10 @@ def _waiting_sale(individual_id, membership_ids):
     """
     The active sale row that holds the rabbit in GX1/MX1 for a member of `membership_ids`, with the herd it may move
     to; None when the rabbit is held elsewhere, by another buyer, or the membership has no active herd in its genebank.
+    A rabbit without a certificate stays outside the genebank (individuals._validate_sale), so it does not wait.
     """
+    if not Individual.select().where(Individual.id == individual_id, certified()).exists():
+        return None
     row = current_holder_row(individual_id)
     if row is None or row.kind not in ("TRANSFER", "CORRECTION") or row.herd.herd not in OUTSIDE_GENEBANK_HERDS:
         return None

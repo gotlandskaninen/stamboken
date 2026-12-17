@@ -42,6 +42,8 @@ class BoughtBase(DatabaseTest):
         self.berit = self.person("Berit", "Exempel", user=self.account("berit"))
         self.cecil = self.person("Cecil", "Exempel", user=self.account("cecil"), role="familjemedlem")
         self.herd = db.Herd.get(db.Herd.herd == "G2")  # the household's herd, in Gotland's genebank, once ready()
+        # Both certified: only a certified rabbit may move into a genebank herd.
+        db.Individual.update(certificate="9914").where(db.Individual.number == "G1-2112").execute()
         self.first, self.second = (db.Individual.get(db.Individual.number == n) for n in ("G1-2111", "G1-2112"))
 
     def ready(self, **herd):
@@ -145,6 +147,19 @@ class TestList(BoughtBase):
         record_herd_tracking(self.second, self.herd, BOUGHT.isoformat(), "TRANSFER", self.seller)
         self.login("berit")
         self.assertEqual(self.numbers(), ["G1-2111"])
+
+    def test_a_rabbit_without_a_certificate_waits_in_gx1_and_cannot_be_moved(self):
+        # Without a certificate a rabbit may only be held outside the genebank (individuals._validate_sale).
+        self.buy(self.first)
+        self.buy(self.second)
+        self.ready()
+        db.Individual.update(certificate=None, digital_certificate=None).where(
+            db.Individual.id == self.second.id
+        ).execute()
+        self.login("berit")
+        self.assertEqual(self.numbers(), ["G1-2111"])
+        self.assertEqual(self.move("G1-2112").status_code, 409)
+        self.assertEqual(self.holder(self.second).herd_id, self.gx1.id)
 
     def test_an_anonymized_buyer_leaves_the_rabbit_in_gx1_and_out_of_the_list(self):
         self.buy(self.first)

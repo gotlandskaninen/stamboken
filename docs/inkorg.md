@@ -1311,7 +1311,8 @@ för den som läser matrikeln och för medlemskapets egna konton, annars `"name"
 Kaniner som en medlem har köpt och som väntar i GX1/MX1 tills medlemmens besättning tar emot dem (#507). Inloggad
 användare. En kanin räknas när dess senaste aktiva rad är en försäljning till GX1/MX1 med `buyer_member`, köparen är en
 aktiv person i ett aktivt medlemskap som användaren själv är aktiv i (familjemedlemmar räknas), och medlemskapet har en
-aktiv besättning i kaninens genbank. Kaniner utan besättning i genbanken ingår inte.
+aktiv besättning i kaninens genbank. Kaniner utan besättning i genbanken ingår inte, och inte heller kaniner utan
+intyg: de får bara finnas utanför genbanken.
 
 `GET` svarar:
 

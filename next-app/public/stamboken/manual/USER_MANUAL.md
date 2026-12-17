@@ -1235,6 +1235,7 @@ under rubriken. Sidan har fyra flikar.
   och din besättning finns i kaninernas genbank frågar rutan "Du har N köpta kaniner som
   väntar. Flytta dem till din besättning?" Den listar kaninerna och datumet. **Flytta till**
   besättningen flyttar dem, och **Inte nu** döljer rutan tills nästa gång du öppnar sidan.
+  En kanin utan intyg stannar hos Externa djur och kommer med i rutan när den har fått intyg.
 - Fyra siffror: **Aktiva kaniner**, **Avelsdjur** (aktiva, okastrerade honor och
   hanar), **Utfärdade intyg** och **Kullar i år**.
 - **Pågående dräktigheter** – parningar utan registrerad födsel, med stapel
