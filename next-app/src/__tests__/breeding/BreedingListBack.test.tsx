@@ -157,6 +157,7 @@ describe("Kullar och parningar from a registration that waits for a renumber (#4
     "https://evil.example/",
     "//evil.example/",
     "/stamboken//evil.example",
+    "/stamboken/../..//evil.example",
     "javascript:alert(1)",
   ])("never follows %s", async (value) => {
     actions.checkLitterOrder.mockResolvedValue(check([]));

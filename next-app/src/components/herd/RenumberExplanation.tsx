@@ -3,6 +3,7 @@
 import React from "react";
 import { TyckTillLink } from "@/components/tyck-till/TyckTillDialog.client";
 import { AskHelpDialog } from "@/components/herd/AskHelpDialog";
+import { stambokenPath } from "@/components/herd/RenumberBackLink";
 import { useMode } from "@/lib/mode-context";
 import {
   askRegistrationHelp,
@@ -13,9 +14,9 @@ import {
 
 type Blocked = Extract<Explanation, { blocked: true }>;
 
-/** Only a page inside Stamboken, or a rabbit by id: never another value (no open redirect). */
+/** A rabbit by id, or a page inside Stamboken (stambokenPath): never another value (no open redirect). */
 const safeBack = (v: string | undefined) =>
-  v && (/^individ:\d+$/.test(v) || /^\/stamboken\/(?!\/)/.test(v)) ? v : null;
+  v && /^individ:\d+$/.test(v) ? v : stambokenPath(v);
 
 /** Kullar och parningar with the litter filled in, or Numrera om opened (#484 step 4). */
 export function renumberHref(link: Blocked["link"], back: string | null) {
