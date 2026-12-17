@@ -709,6 +709,16 @@ class TestReplyToOwnMail(GmailTest):
         self.assertEqual(self.maybe_item(), item.id)
         self.assertEqual(self.answers(item), [])
 
+    def test_a_reply_to_someone_elses_reply_is_about_theirs_not_the_first_mail(self):
+        item, sent = self.first()
+        other = "annan@example.net"
+        _, answered = self.first(sender=other, auth=f"spf=pass smtp.mailfrom={other}", In_Reply_To=sent)
+        self.fake.deliver(message(In_Reply_To=answered, References=f"{sent} {answered}"))
+        self.read()
+        self.assertEqual(len(self.items()), 3)
+        self.assertEqual(self.maybe_item(), self.items()[1].id)  # the other sender's item, which it answers
+        self.assertEqual(self.answers(item), [])
+
     def test_a_reply_to_a_closed_item_is_a_new_item_that_may_be_about_it(self):
         item, sent = self.first()
         db.InboxItem.update(state="skrap", closed_at=inbox.now()).where(db.InboxItem.id == item.id).execute()

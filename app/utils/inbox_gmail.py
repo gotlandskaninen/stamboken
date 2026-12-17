@@ -572,8 +572,9 @@ def _replied_item(msg, sender):
     asked nothing}; failing that by the sender's own mail that made the item, its Message-ID in In-Reply-To or
     References (#578), {}; failing that by "(ärende <id>)" at the end of the subject, {}, which says no more. Last,
     who that mail of ours went to, (recipient kind, id), (OWN_MAIL, item id) for the sender's own mail, or None.
-    This only says which item; whether the sender may answer there is _reply_sender's. Of several items whose mail
-    had that Message-ID (the sender writes it), the sender's own open one counts first.
+    This only says which item; whether the sender may answer there is _reply_sender's. The own mail is the one the
+    reply answers (In-Reply-To), else the nearest in References that made an item; of several items whose mail had
+    that Message-ID (the sender writes it), the sender's own open one counts first.
     """
     item_id, answers, mailed = None, {}, None
     for row_id in _our_mails(msg.get("In-Reply-To")):
@@ -584,14 +585,19 @@ def _replied_item(msg, sender):
             mailed = (row.recipient_kind, row.recipient_id)
             break
     if item_id is None:
-        sent = _MSG_ID.findall(f"{_raw_header(msg, 'In-Reply-To')} {_raw_header(msg, 'References')}")[:100]
-        own = InboxItem.select(InboxItem.id).where(InboxItem.message_id_hash.in_([_digest(i) for i in sent]))
-        item_id = own.order_by(
+        # the mail it answers, then the thread from the nearest back: a reply to someone's reply is about theirs
+        thread = _MSG_ID.findall(_raw_header(msg, "References")[-100_000:])[::-1]
+        hashes = list(dict.fromkeys(_digest(i) for i in (_MSG_ID.findall(_raw_header(msg, "In-Reply-To")) + thread)))
+        own = InboxItem.select(InboxItem.id, InboxItem.message_id_hash).where(
+            InboxItem.message_id_hash.in_(hashes[:100])
+        )
+        ranked = own.order_by(
             (InboxItem.sender_address == sender).desc(nulls="LAST"),
             InboxItem.state.not_in(inbox.CLOSED_STATES).desc(),
             InboxItem.id.desc(),
-        ).scalar()
-        mailed = (OWN_MAIL, item_id) if item_id else None
+        )
+        found = min(ranked, key=lambda row: hashes.index(row.message_id_hash), default=None)
+        item_id, mailed = (found.id, (OWN_MAIL, found.id)) if found else (None, None)
     if item_id is None:
         case = _CASE.search(" ".join(str(msg.get("Subject", "")).split()))
         item_id = int(case.group(1)) if case else None
