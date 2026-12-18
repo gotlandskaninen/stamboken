@@ -69,6 +69,12 @@ export interface FamilyPlan {
   kits?: (CorrectionPerson & { new_number: string })[];
   litter_number?: number | null;
   warnings?: string[];
+  /** Fel kull: the litter's counts after the save, and whether this correction writes them */
+  counts?: {
+    litter_size: number | null;
+    litter_size6w: number | null;
+    written: boolean;
+  };
   todo: string[];
   needs_reason: boolean;
   expected: string;

@@ -576,16 +576,16 @@ export function useFamilyCorrection({
             <dd>{person(family?.mother?.number ?? null)}</dd>
             <dt>{t(`${K}father`)}</dt>
             <dd>{person(family?.father?.number ?? null)}</dd>
-            {count(size) != null && (
+            {plan.counts?.litter_size != null && (
               <>
                 <dt>{t(`${K}size`)}</dt>
-                <dd>{size}</dd>
+                <dd>{plan.counts.litter_size}</dd>
               </>
             )}
-            {count(size6w) != null && (
+            {plan.counts?.litter_size6w != null && (
               <>
                 <dt>{t(`${K}size6w`)}</dt>
-                <dd>{size6w}</dd>
+                <dd>{plan.counts.litter_size6w}</dd>
               </>
             )}
           </Box>

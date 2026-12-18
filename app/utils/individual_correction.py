@@ -875,6 +875,7 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
     needs_reason = rabbit.current_herd.id not in user.effective_herd_ids()
     note = _reason(body.get("reason"), confirm and needs_reason)
     set_audit_reason(note)
+    written = creating or (how == "existing" and target.litter_size6w is None)  # the counts this correction writes
     with _run(confirm):
         if creating:
             mother, father = family["mother"], family["father"]
@@ -949,6 +950,12 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
             "place": place,
             "row": row is not None,
             "parents": [getattr(family[role], "id", None) for role in ("mother", "father")],
+            # the litter's counts after the save, read under the locks: one saved meanwhile makes another plan
+            "counts": {
+                "litter_size": target.litter_size,
+                "litter_size6w": target.litter_size6w,
+                "written": written,
+            },
             "todo": todo,
             "needs_reason": needs_reason,
         }

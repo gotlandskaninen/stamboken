@@ -714,7 +714,7 @@ describe("Fel kull and Hela kullen (#484 step 5)", () => {
     expect(born.value).toBe("2025-07-01");
   });
 
-  it("forgets the counts of one new litter when the search changes, and shows them before Spara", async () => {
+  it("forgets the counts of one new litter when the search changes, and shows the plan's before Spara", async () => {
     user.value = { is_manager: [1] };
     const target = {
       id: null,
@@ -741,7 +741,16 @@ describe("Fel kull and Hela kullen (#484 step 5)", () => {
       .mockResolvedValueOnce(ok(answer)) // probe
       .mockResolvedValueOnce(ok(asked)) // Hitta kullen: how many were born?
       .mockResolvedValueOnce(ok(created)) // Hitta kullen, with the counts
-      .mockResolvedValueOnce(ok({ ...created, plan: movePlan as never }))
+      .mockResolvedValueOnce(
+        ok({
+          ...created,
+          // the plan's counts, as the server read them: 2 at 6 weeks saved meanwhile, not the 4 typed
+          plan: {
+            ...movePlan,
+            counts: { litter_size: 5, litter_size6w: 2, written: false },
+          } as never,
+        }),
+      )
       .mockResolvedValueOnce(ok(asked)); // another date: another new litter
     openMenu();
     const born = await toForm("Kaninen ligger i fel kull");
@@ -759,7 +768,7 @@ describe("Fel kull and Hela kullen (#484 step 5)", () => {
     expect(screen.getByText("Antal födda").nextSibling?.textContent).toBe("5");
     expect(
       screen.getByText("Antal vid 6 veckor").nextSibling?.textContent,
-    ).toBe("4");
+    ).toBe("2");
     fireEvent.click(screen.getByRole("button", { name: "Tillbaka" }));
     fireEvent.click(await screen.findByRole("button", { name: "Tillbaka" }));
     const again = (await screen.findByLabelText("Född")) as HTMLInputElement;

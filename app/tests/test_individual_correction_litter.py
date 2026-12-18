@@ -785,11 +785,15 @@ class TestWrongLitter(FamilyTest):
             self.assertEqual(refused["field"], "litter_size")
 
     def test_the_litter_is_read_again_under_the_locks(self):
-        """Granskning F8: antal vid 6 veckor som sparas medan dialogen är öppen skrivs inte över med det gamla."""
+        """
+        Granskning F8 och 2.4: antal vid 6 veckor som sparas medan dialogen är öppen skrivs inte över med det gamla,
+        och planen med det nya antalet visas innan något sparas.
+        """
         target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
         db.Breeding.update(litter_size6w=None).where(db.Breeding.id == target.id).execute()
         body = self._family(self.doe, self.buck, "2025-06-20", litter_size6w=4, position=1)
         plan = self._preview(self.rabbit, **body)["plan"]
+        self.assertEqual(plan["counts"], {"litter_size": 5, "litter_size6w": 4, "written": True})
         years = individual_correction.lock_herd_years
 
         def confirmed_meanwhile(*args, **kwargs):  # ConfirmLitterSize, just before the correction's locks
@@ -797,7 +801,14 @@ class TestWrongLitter(FamilyTest):
             return years(*args, **kwargs)
 
         with mock.patch.object(individual_correction, "lock_herd_years", side_effect=confirmed_meanwhile):
-            saved = self._post(self.rabbit, confirm=True, expected=plan["expected"], reason=REASON, **body)
+            changed = self._post(self.rabbit, confirm=True, expected=plan["expected"], reason=REASON, **body)
+        self.assertEqual((changed.status_code, changed.get_json()["title"]), (409, "changed"), changed.get_json())
+        fresh = changed.get_json()["answer"]["plan"]
+        self.assertEqual(fresh["counts"], {"litter_size": 5, "litter_size6w": 2, "written": False})
+        self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, self.first.id)
+        # the other save, here in the correction's own transaction, went with the 409: committed as it would be
+        db.Breeding.update(litter_size6w=2).where(db.Breeding.id == target.id).execute()
+        saved = self._post(self.rabbit, confirm=True, expected=fresh["expected"], reason=REASON, **body)
         self.assertEqual(saved.status_code, 200, saved.get_json())
         self.assertEqual(db.Breeding.get_by_id(target.id).litter_size6w, 2)
 
