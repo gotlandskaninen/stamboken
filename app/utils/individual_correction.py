@@ -12,7 +12,7 @@ import logging
 import uuid
 from datetime import date, timedelta
 
-from peewee import IntegrityError, OperationalError
+from peewee import IntegrityError, OperationalError, fn
 from psycopg2.errors import DeadlockDetected, LockNotAvailable
 
 from utils import number_assets
@@ -76,6 +76,7 @@ from utils.individual_number_v2 import (
     check_litter_order,
     dealing_order,
     default_position,
+    herd_year,
     litter_year,
     lock_herd_years,
     new_litter_number,
@@ -1000,8 +1001,14 @@ def _shown_wrong(kits, after, parents):
 
 
 def _out_of_order(herd, year):
-    """The numbered litters of `herd`'s `year` that are out of birth order (a gap is allowed)."""
-    return {c["breeding_id"] for c in check_litter_order(herd, year, allow_gaps=True)["conflicts"]}
+    """
+    The pairs of `herd`'s numbered litters of `year` whose numbers are not in their birth order (a gap is allowed):
+    one flagged litter can hide a new inversion (1,3,2,4 to 1,3,4,2), a pair cannot.
+    """
+    born = fn.COALESCE(Breeding.birth_date, Breeding.breed_date + 30)  # check_litter_order's order
+    numbered = herd_year(herd, year).where(Breeding.litter_number.is_null(False)).order_by(born, Breeding.id)
+    litters = [(litter.id, litter.litter_number) for litter in numbered]
+    return {(a, b) for i, (a, n) in enumerate(litters) for b, m in litters[i + 1 :] if n >= m}
 
 
 def _order_kept(user, litter, born, before):

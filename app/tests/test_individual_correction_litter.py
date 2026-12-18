@@ -918,6 +918,18 @@ class TestWholeLitter(FamilyTest):
         self._saved(kit, **self._whole(birth_date="2025-08-15"))
         self.assertEqual(db.Breeding.get_by_id(third.id).birth_date, date(2025, 8, 15))
 
+    def test_a_date_that_inverts_another_pair_is_refused_though_the_same_litter_was_flagged(self):
+        """Granskning 8: kullarna 1,3,2,4 i födelseordning blir 1,3,4,2; kull 4 och kull 2 står nu fel."""
+        doe = db.Individual.create(origin_herd=self.herds[0], number="G1-2012", sex="female")
+        ht_row("BIRTH", herd=self.herds[0], individual=doe, herd_tracking_date=date(2020, 3, 1))
+        self._litter(date(2025, 6, 1), 3, mother=self.doe, father=self.individuals[0])
+        self._litter(date(2025, 7, 1), 2, mother=self.parents[0], father=self.buck)
+        fourth = self._litter(date(2025, 9, 1), 4, mother=doe, father=self.buck)
+        kit = self._kit(fourth, "G1-2541")
+        self._refused(self._whole(birth_date="2025-06-15"), 409, "renumber_needed", rabbit=kit)
+        self._saved(kit, **self._whole(birth_date="2025-09-15"))
+        self.assertEqual(db.Breeding.get_by_id(fourth.id).birth_date, date(2025, 9, 15))
+
     def test_an_unnumbered_litter_with_rabbits_keeps_its_year_until_it_has_a_number(self):
         """Granskning F6: årssiffrorna skulle flytta kaninerna in i en annan kulls serie; först ett nummer."""
         db.Breeding.update(litter_number=None).where(db.Breeding.id == self.first.id).execute()
