@@ -102,6 +102,27 @@ describe("Kullar och parningar from a registration that waits for a renumber (#4
     expect(actions.checkLitterOrder).toHaveBeenCalledTimes(1);
   });
 
+  it("takes a litter without a number along when the link names it (#484 step 5)", async () => {
+    actions.checkLitterOrder.mockResolvedValue(check(moved));
+    actions.renumberLitters.mockResolvedValue({
+      success: true,
+      data: { changes: [] },
+    });
+    list({ renumberRequest: { year: 2030, nonce: 1, include: 12 } });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ja, numrera om" }),
+    );
+    await waitFor(() => expect(actions.renumberLitters).toHaveBeenCalled());
+    expect(actions.checkLitterOrder).toHaveBeenCalledWith(
+      "G1",
+      2030,
+      false,
+      undefined,
+      12,
+    );
+    expect(actions.renumberLitters.mock.calls[0][5]).toBe(12);
+  });
+
   it("offers the way back to the rabbit by its number after the renumber, in the dialog and on the page", async () => {
     actions.checkLitterOrder.mockResolvedValue(check(moved));
     actions.renumberLitters.mockResolvedValue({

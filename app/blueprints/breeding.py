@@ -78,7 +78,9 @@ def update_breeding_v2(breeding_id):
 
     form["id"] = breeding_id
     try:
-        result = da.update_breeding(form, user_uuid, check_birth_herd=True, require_date_reason=True)
+        result = da.update_breeding(
+            form, user_uuid, check_birth_herd=True, require_date_reason=True, parents_by_correction=True
+        )
     except Exception:
         logging.exception("Unexpected error updating breeding %s", breeding_id)
         return problem(500, "Internal Server Error", "An unexpected error occurred during the update.")

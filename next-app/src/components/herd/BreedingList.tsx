@@ -96,7 +96,7 @@ interface BreedingListProps {
   /** Open this breeding's card and scroll to it (a to-do's link on Översikt) */
   openId?: number | null;
   /** Open Numrera om for this year (numrera_om in a link, #484); a new nonce asks again */
-  renumberRequest?: { year: number; nonce: number } | null;
+  renumberRequest?: { year: number; nonce: number; include?: number } | null;
   /** Where "Tillbaka till …" leads after a renumber: individ:<id> or a path inside Stamboken */
   back?: string | null;
 }
@@ -204,6 +204,7 @@ export function BreedingList({
       mode: "register" | "delete" | "year";
       deletedNumber?: number;
       mayRenumber: boolean;
+      renumberInfo?: string;
       // null when the conflict was detected right after a birth registration —
       // there is no pending rabbit registration to resume after renumbering.
       pendingBreedingId: number | null;
@@ -211,6 +212,8 @@ export function BreedingList({
       breedingId: number | null;
       // the year checked, renumbered on confirm (a mating's date in a conflict may be the year before)
       year: number;
+      // a litter without a number that has rabbits, numbered too (#484 step 5)
+      include?: number;
       // the list shown, as check-order's digest: the confirm renumbers only that list
       digest: string;
     }>
@@ -272,6 +275,7 @@ export function BreedingList({
           conflicts: result.data.conflicts,
           mode: "register",
           mayRenumber: result.data.may_renumber ?? true,
+          renumberInfo: result.data.renumber_info,
           pendingBreedingId: b.id,
           breedingId: b.id,
           year: result.data.year ?? year,
@@ -300,18 +304,37 @@ export function BreedingList({
     let result;
     try {
       // The list shown: the server renumbers only that list, or refuses (renumber_changed).
-      result = await renumberLitters(herdId, data.year, true, env, data.digest);
+      result = await (data.include == null
+        ? renumberLitters(herdId, data.year, true, env, data.digest)
+        : renumberLitters(
+            herdId,
+            data.year,
+            true,
+            env,
+            data.digest,
+            data.include,
+          ));
     } catch {
       result = null; // dropped connection: back to the dialog with an error
     }
     // Changed since it was shown: ask about the litter again, as before the dialog.
     const fresh =
       result?.success === false && result.errorTitle === "renumber_changed"
-        ? await checkLitterOrder(
-            herdId,
-            data.year,
-            false,
-            data.breedingId ?? undefined,
+        ? await (
+            data.include == null
+              ? checkLitterOrder(
+                  herdId,
+                  data.year,
+                  false,
+                  data.breedingId ?? undefined,
+                )
+              : checkLitterOrder(
+                  herdId,
+                  data.year,
+                  false,
+                  undefined,
+                  data.include,
+                )
           ).catch(() => null)
         : null;
     // Renumbered, or no longer blocked (after a delete: its gap no longer closes): go on with the registration
@@ -348,6 +371,7 @@ export function BreedingList({
           ...data,
           conflicts: fresh.data.conflicts,
           mayRenumber: fresh.data.may_renumber ?? true,
+          renumberInfo: fresh.data.renumber_info,
           year: fresh.data.year ?? data.year,
           digest: fresh.data.digest,
         },
@@ -380,6 +404,7 @@ export function BreedingList({
     year: number,
     mode: "delete" | "year",
     deletedNumber?: number,
+    include?: number,
   ) => {
     if (!herdId) return;
     setRegisterError(null);
@@ -387,7 +412,12 @@ export function BreedingList({
     // only the latest check opens the dialog: an earlier one answering later would put another year under Ja
     const ask = ++askRef.current;
     setCheckingYear(year);
-    const result = await checkLitterOrder(herdId, year).catch(() => null);
+    // a litter without a number only when a link asked for it (#484 step 5)
+    const result = await (
+      include == null
+        ? checkLitterOrder(herdId, year)
+        : checkLitterOrder(herdId, year, false, undefined, include)
+    ).catch(() => null);
     setCheckingYear((c) => (c === year ? null : c)); // this year's button waits no longer, another year's still may
     if (ask !== askRef.current) return;
     if (!result?.success) {
@@ -407,9 +437,11 @@ export function BreedingList({
         mode,
         deletedNumber,
         mayRenumber: result.data.may_renumber ?? true,
+        renumberInfo: result.data.renumber_info,
         pendingBreedingId: null,
         breedingId: null,
         year,
+        include,
         digest: result.data.digest,
       },
     });
@@ -421,7 +453,7 @@ export function BreedingList({
     if (!renumberRequest || !canRenumber || !herdId) return;
     if (askedFor.current === renumberRequest.nonce) return;
     askedFor.current = renumberRequest.nonce;
-    askYear(renumberRequest.year, "year");
+    askYear(renumberRequest.year, "year", undefined, renumberRequest.include);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [renumberRequest, canRenumber, herdId]);
 
@@ -542,6 +574,7 @@ export function BreedingList({
               // no registration waits on it: the year's own wording, not "… och registrera"
               mode: "year",
               mayRenumber: check.data.may_renumber ?? true,
+              renumberInfo: check.data.renumber_info,
               pendingBreedingId: null,
               breedingId,
               year: check.data.year ?? yyyy,
@@ -1515,6 +1548,7 @@ export function BreedingList({
           herd={herdId}
           deletedNumber={renumber.data.deletedNumber}
           mayRenumber={renumber.data.mayRenumber}
+          renumberInfo={renumber.data.renumberInfo}
           open
           onConfirm={handleRenumberConfirm}
           onClose={() =>

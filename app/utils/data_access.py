@@ -244,6 +244,30 @@ class ParentDeathMessage(str):
     """A date error the report can attach its missing-parent guidance to."""
 
 
+class ParentBirthMessage(str):
+    """
+    A litter born or mated (`date`: "birth" or "mating") before its `role` ("mother" or "father") was born: a warning
+    to a manager here, never true, so Hela kullen refuses the ones it causes (#484).
+    """
+
+    def __new__(cls, text, date, role):
+        message = super().__new__(cls, text)
+        message.date, message.role = date, role
+        return message
+
+
+class NearLitterMessage(str):
+    """
+    The mother's other `litter` born closer than MIN_DAYS_BETWEEN_LITTERS: a warning to a manager here, never true, so
+    Hela kullen refuses the one its new date or mother causes, as Fel kull does (#484).
+    """
+
+    def __new__(cls, text, litter):
+        message = super().__new__(cls, text)
+        message.litter = litter
+        return message
+
+
 def validate_breeding_dates(
     breed_date=None,
     birth_date=None,
@@ -303,13 +327,17 @@ def validate_breeding_dates(
         if mother and mother.breeding and mother.breeding.birth_date:
             mother_birth = _to_date(mother.breeding.birth_date)
             if birth_date_d < mother_birth:
-                errors.append("Födelsedatum kan inte vara före moderns födelsedatum.")
+                errors.append(
+                    ParentBirthMessage("Födelsedatum kan inte vara före moderns födelsedatum.", "birth", "mother")
+                )
             elif (birth_date_d - mother_birth).days < MIN_PARENT_AGE_DAYS:
                 errors.append(f"Modern måste vara minst {MIN_PARENT_AGE_DAYS} dagar gammal vid kullens födelse.")
         if father and father.breeding and father.breeding.birth_date:
             father_birth = _to_date(father.breeding.birth_date)
             if birth_date_d < father_birth:
-                errors.append("Födelsedatum kan inte vara före faderns födelsedatum.")
+                errors.append(
+                    ParentBirthMessage("Födelsedatum kan inte vara före faderns födelsedatum.", "birth", "father")
+                )
             elif (birth_date_d - father_birth).days < MIN_PARENT_AGE_DAYS:
                 errors.append(f"Fadern måste vara minst {MIN_PARENT_AGE_DAYS} dagar gammal vid kullens födelse.")
 
@@ -318,11 +346,15 @@ def validate_breeding_dates(
         if mother and mother.breeding and mother.breeding.birth_date:
             mother_birth = _to_date(mother.breeding.birth_date)
             if breed_date_d < mother_birth:
-                errors.append("Parningsdatum kan inte vara före moderns födelsedatum.")
+                errors.append(
+                    ParentBirthMessage("Parningsdatum kan inte vara före moderns födelsedatum.", "mating", "mother")
+                )
         if father and father.breeding and father.breeding.birth_date:
             father_birth = _to_date(father.breeding.birth_date)
             if breed_date_d < father_birth:
-                errors.append("Parningsdatum kan inte vara före faderns födelsedatum.")
+                errors.append(
+                    ParentBirthMessage("Parningsdatum kan inte vara före faderns födelsedatum.", "mating", "father")
+                )
 
     # Identity and sex validation (same findings, extracted so update_breeding
     # can keep them blocking while downgrading the date findings).
@@ -360,8 +392,11 @@ def validate_breeding_dates(
         if close_litter:
             too_close = _to_date(close_litter.birth_date)
             errors.append(
-                f"Honan har en kull som föddes {birth_in_herd(close_litter)}. "
-                f"Kullar av samma hona måste födas med minst {MIN_DAYS_BETWEEN_LITTERS} dagars mellanrum."
+                NearLitterMessage(
+                    f"Honan har en kull som föddes {birth_in_herd(close_litter)}. "
+                    f"Kullar av samma hona måste födas med minst {MIN_DAYS_BETWEEN_LITTERS} dagars mellanrum.",
+                    close_litter,
+                )
             )
 
     # Gestation window. Too short from a mating on the birth day of the litter too close is left out: that litter
@@ -3825,6 +3860,17 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
 AUDIT_REASON_MAX = 500
 REASON_NEEDED = "Ange en anledning. Andra än ägaren och skötaren anger varför datum eller besättning ändras."
 REASON_PRIVACY = "Skriv inga kontaktuppgifter i anledningen."
+# #484 §6: the new app's other ways to a registered rabbit's number, litter and parents point to the correction
+NUMBER_BY_CORRECTION = "Nummer och kull rättas med Rätta nummer, kull eller föräldrar i menyn ⋮ på kaninens sida."
+PARENTS_BY_CORRECTION = (
+    "Kullen har registrerade kaniner, så mor och far rättas på en av kaninernas sida: "
+    "Rätta nummer, kull eller föräldrar i menyn ⋮."
+)
+# the same refusals to a user who may not correct (CorrectionGrant): the genebank manager does it
+NUMBER_BY_MANAGER = "Nummer och kull rättas av genbanksansvarig. Be genbanksansvarig rätta kaninen."
+PARENTS_BY_MANAGER = (
+    "Kullen har registrerade kaniner, så mor och far rättas av genbanksansvarig. Be genbanksansvarig rätta kullen."
+)
 
 
 def reason_problem(message):
@@ -3833,7 +3879,9 @@ def reason_problem(message):
 
 
 @number_assets.finishing
-def update_breeding(form, user_uuid, *, check_birth_herd=False, require_date_reason=False):
+def update_breeding(
+    form, user_uuid, *, check_birth_herd=False, require_date_reason=False, parents_by_correction=False, parents=None
+):
     """
     Updates a breeding event with the information in `form` (if the
     given `user` has sufficient permissions).
@@ -3855,6 +3903,10 @@ def update_breeding(form, user_uuid, *, check_birth_herd=False, require_date_rea
 
     `require_date_reason` (the v2 route only): a changed birth date on a litter with registered rabbits needs a
     reason from anyone who is neither owner nor caretaker of the litter's herd (#484).
+    `parents_by_correction` (the v2 route only): a changed mother or father on a litter with registered rabbits is
+    refused and pointed to the correction (#484 §6); an echoed parent passes.
+    `parents` (the correction's Hela kullen only, #484 §4): {"mother" | "father": id or None} instead of the form's
+    numbers, where None makes a known parent unknown and a role left out stays as it is.
 
     The response will be on the format:
     JSON:  {
@@ -3896,13 +3948,18 @@ def update_breeding(form, user_uuid, *, check_birth_herd=False, require_date_rea
     # Check if the parents are valid
     # An unknown parent echoed back as null is no change: the litter keeps it unknown (S7, #484).
     old_mother = breeding.mother.number if breeding.mother_id is not None else None
-    if "mother" in form and form["mother"] != old_mother:
+    if parents is not None:  # by id, None for unknown
+        for role, wanted in parents.items():
+            if wanted != getattr(breeding, f"{role}_id"):
+                changes[role] = Individual.get_or_none(Individual.id == wanted) if wanted is not None else None
+                errors += [f"Unknown {role}"] if wanted is not None and changes[role] is None else []
+    elif "mother" in form and form["mother"] != old_mother:
         try:
             changes["mother"] = Individual.get(Individual.number == form["mother"])
         except DoesNotExist:
             errors += ["Unknown mother"]
     old_father = breeding.father.number if breeding.father_id is not None else None
-    if "father" in form and form["father"] != old_father:
+    if parents is None and "father" in form and form["father"] != old_father:
         try:
             changes["father"] = Individual.get(Individual.number == form["father"])
         except DoesNotExist:
@@ -4006,6 +4063,14 @@ def update_breeding(form, user_uuid, *, check_birth_herd=False, require_date_rea
             if not user.can_edit(stored.breeding_herd_id.herd):
                 return {"status": "error", "message": "Forbidden"}
             kits = Individual.select().where(Individual.breeding_id == breeding.id).order_by(Individual.id)
+            if parents_by_correction and parents_changed and kits.clone().where(not_voided()).exists():
+                corrector = user.is_admin or stored.breeding_herd_id.genebank_id in (user.is_manager or [])
+                return {
+                    "status": "error",
+                    "message": PARENTS_BY_CORRECTION if corrector else PARENTS_BY_MANAGER,
+                    "problem_status": 409,
+                    "title": "use_correction",
+                }
             new_herd = Herd.get(Herd.herd == form["breeding_herd"]) if "breeding_herd" in form else None
             # A move only when the form differs from this request's read (legacy echoes the herd) and the row.
             herd_changed = new_herd is not None and new_herd not in (breeding.breeding_herd_id, stored.breeding_herd_id)
@@ -4039,7 +4104,7 @@ def update_breeding(form, user_uuid, *, check_birth_herd=False, require_date_rea
             stored_parents = [p for p in (stored.mother_id, stored.father_id) if p is not None]
             locked += stored_parents
             if parents_changed:
-                locked += [changes[role].id for role in ("mother", "father") if role in changes]
+                locked += [changes[role].id for role in ("mother", "father") if changes.get(role) is not None]
             lock_individuals(locked)
             # This request's changes go onto the locked row; everything else stays as committed.
             for field, value in changes.items():
@@ -4871,6 +4936,69 @@ def set_validated(u_id, validated):
 
 
 LITTER_FIELDS = ("mother_id", "father_id", "birth_date", "breeding_herd_id")  # why a litter row is in the history
+# _apply_changes' first pass moves a number aside as "~" + the new one: a renumber's step that is never shown
+_MOVED_ASIDE = fn.COALESCE(fn.LEFT(fn.jsonb_extract_path_text(AuditLog.new_data, "number"), 1), "") == "~"
+
+
+def _litter_at(litter_id, audit_id):
+    """
+    The litter as it was at the change `audit_id`, as the page names it (kull 1 född 2026-06-10). Each of its number
+    and birth date from its latest audit row before that holds the field, else the first later row's old values that
+    hold it (a renumber or delete since), else as it is now: an imported v1 row holds only the fields it changed.
+    """
+    rows = AuditLog.select(AuditLog.old_data, AuditLog.new_data).where(
+        (AuditLog.table_name == "breeding") & (AuditLog.record_id == str(litter_id))
+    )
+    snaps = [row.new_data for row in rows.where(AuditLog.id < audit_id).order_by(AuditLog.id.desc())]
+    snaps += [row.old_data for row in rows.where(AuditLog.id > audit_id).order_by(AuditLog.id)]
+    if (litter := Breeding.get_or_none(Breeding.id == litter_id)) is not None:
+        snaps.append({"litter_number": litter.litter_number, "birth_date": litter.birth_date})
+    known = {
+        key: next((snap[key] for snap in snaps if snap and key in snap), None)
+        for key in ("litter_number", "birth_date")
+    }
+    if not any(snap and ("litter_number" in snap or "birth_date" in snap) for snap in snaps):
+        return "okänd"
+    number, born = known["litter_number"], known["birth_date"]
+    # a renumber's first pass moves the number aside as its negative (_apply_changes)
+    name = f"kull {abs(number)}" if number is not None else "kull utan nummer"
+    return f"{name} född {str(born)[:10]}" if born else name
+
+
+def _rabbit_rows(entries):
+    """
+    The rabbit's own rows as people know them: its litter by number and date, and a renumber's number from the one
+    before the first pass (the row that only moved it aside is not read, _audit_history). Returns the rows to show.
+    """
+    shown = []
+    for e in entries:
+        if e.table_name == "individual" and e.operation == "UPDATE" and e.changed_fields:
+            old = (e.old_data or {}).get("number")
+            if isinstance(old, str) and old.startswith("~"):
+                aside = (
+                    AuditLog.select(AuditLog.old_data)
+                    .where(
+                        (AuditLog.table_name == "individual")
+                        & (AuditLog.record_id == e.record_id)
+                        & (AuditLog.transaction_id == e.transaction_id)
+                        & (AuditLog.id < e.id)
+                        & (fn.jsonb_extract_path_text(AuditLog.new_data, "number") == old)
+                    )
+                    .order_by(AuditLog.id.desc())
+                    .first()
+                )
+                if aside is not None:
+                    e.old_data = {**e.old_data, "number": aside.old_data.get("number")}
+                else:  # never a "~" number on the page
+                    e.changed_fields = [f for f in e.changed_fields if f != "number"]
+                    if not e.changed_fields:
+                        continue
+            if "breeding_id" in e.changed_fields:
+                for snap in (e.old_data, e.new_data):
+                    if snap and snap.get("breeding_id") is not None:
+                        snap["breeding_id"] = _litter_at(snap["breeding_id"], e.id)
+        shown.append(e)
+    return shown
 
 
 def _litter_periods(individual_id):
@@ -4911,6 +5039,7 @@ def _audit_history(table_name, record_id, page, per_page, changed_by, from_date,
             if before is not None:
                 litter &= AuditLog.id < before
             wanted |= litter
+        wanted &= ~((AuditLog.table_name == "individual") & _MOVED_ASIDE)
     query = AuditLog.select().where(wanted)
 
     if changed_by:
@@ -4941,6 +5070,7 @@ def _audit_history(table_name, record_id, page, per_page, changed_by, from_date,
             for key, names in (("mother_id", numbers), ("father_id", numbers), ("breeding_herd_id", herds)):
                 if snap.get(key) is not None:
                     snap[key] = names.get(snap[key], "okänd")
+        entries = _rabbit_rows(entries)
 
     return {
         "status": "success",
@@ -5086,6 +5216,8 @@ def _audit_pedigree_cycle_error(table_name, record_id, values):
         if (father, mother) == (stored.father_id, stored.mother_id):
             return None
         kits = Individual.select(Individual.id).where(Individual.breeding_id == stored.id)
+        if kits.clone().where(not_voided()).exists():  # the registered rabbits' parents: the correction (#484 §6)
+            return PARENTS_BY_CORRECTION
         kit_ids = [kit.id for kit in kits]
         new_parents = [p for p in (father, mother) if p is not None and p not in (stored.father_id, stored.mother_id)]
         lock_individuals(kit_ids + [p for p in (father, mother) if p is not None])  # a sex change waits (#368)

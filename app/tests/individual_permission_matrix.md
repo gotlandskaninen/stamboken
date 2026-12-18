@@ -218,13 +218,10 @@ Fält: `breeding`
 | handlaggare | ✓ | – | ✓ | – | – | – | – | – |
 | buyer_member | – | – | – | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
-| corrector | – | – | – | – | – | – | – | – |
+| corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | owner + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
-| owner + corrector | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
 | caretaker + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
-| caretaker + corrector | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
 | handlaggare + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
-| handlaggare + corrector | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
 
 ## ChangeOriginHerd
 

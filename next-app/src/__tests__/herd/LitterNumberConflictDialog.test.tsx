@@ -268,6 +268,25 @@ describe("LitterNumberConflictDialog", () => {
     );
   });
 
+  it("shows the server's why instead when a rabbit of another genebank stops the renumber", () => {
+    const why =
+      "Omnumreringen ger nya nummer åt kaniner i en genbank där du inte är genbanksansvarig. Kontakta administratören.";
+    render(
+      <LitterNumberConflictDialog
+        {...base}
+        mode="year"
+        year={2030}
+        herd="G1"
+        mayRenumber={false}
+        renumberInfo={why}
+        conflicts={gap}
+      />,
+    );
+    expect(screen.getByText(why)).toBeTruthy();
+    expect(screen.queryByText(/så genbanksansvarig gör den/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ja, numrera om" })).toBeNull();
+  });
+
   it("tells the owner first, asks nothing and says when the copy failed", async () => {
     const writeText = vi.fn(async () => {
       throw new Error("denied");

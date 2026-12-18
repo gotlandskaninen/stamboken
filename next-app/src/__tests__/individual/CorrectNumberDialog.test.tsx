@@ -45,6 +45,26 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   changeLitterNumber: litterNumber.change,
 }));
 vi.mock("@/components/audit/AuditTimeline", () => ({ default: () => null }));
+// the parent pickers search the server (RTK Query): a plain field that names the rabbit by its number
+vi.mock("@/components/herd/IndividualAutocomplete", () => ({
+  IndividualAutocomplete: ({
+    label,
+    value,
+    onChange,
+  }: {
+    label: string;
+    value: string | null;
+    onChange: (v: { number: string } | null) => void;
+  }) => (
+    <input
+      aria-label={label}
+      value={value ?? ""}
+      onChange={(e) =>
+        onChange(e.target.value ? { number: e.target.value } : null)
+      }
+    />
+  ),
+}));
 vi.mock("@/components/herd/IndividualCard", () => ({
   IndividualCard: ({ actions }: { actions?: React.ReactNode }) =>
     actions ?? null,
@@ -112,6 +132,8 @@ const litter = {
   litter_number: 1,
   birth_date: "2025-02-20",
   year: 2025,
+  mother: { id: 7, number: "G1-1911", name: null },
+  father: { id: 8, number: "G2-1711", name: null },
 };
 const places: CorrectionPlace[] = [
   { position: 1, number: "G1-2511", kind: "own", choosable: false },
@@ -185,6 +207,31 @@ describe("Rätta nummer, kull eller föräldrar", () => {
     expect(await screen.findByText("Numret följer inte kullen")).toBeTruthy();
     expect(screen.queryByText("Fel plats i kullen")).toBeNull();
     expect(correct.mock.calls[1][1]).toMatchObject({ kind: "follow" });
+  });
+
+  it("names a former place's holder the reader may not see as en annan kanin", async () => {
+    user.value = { is_admin: true };
+    const hidden: CorrectionPlace = {
+      position: 3,
+      number: "G1-2513",
+      kind: "former",
+      choosable: true,
+      former: { own: false, number: null, name: null, until: "2025-06-01" },
+    };
+    correct.mockResolvedValueOnce(
+      ok({ ...answer, places: [places[0], places[1], hidden] }),
+    );
+    openMenu();
+    await openDialog();
+    fireEvent.click(await screen.findByText("Fel plats i kullen"));
+    fireEvent.click(
+      await screen.findByRole("radio", { name: /tidigare en annan kanin/ }),
+    );
+    expect(
+      screen.getByText(
+        "En annan kanin hade G1-2513 till 2025-06-01. Ett gammalt intyg med det numret leder sedan till Vide.",
+      ),
+    ).toBeTruthy();
   });
 
   it("shows the swap and calls it Byt nummer; Anledning is required", async () => {
@@ -359,5 +406,484 @@ describe("Rätta nummer, kull eller föräldrar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Spara anteckningen" }));
     await screen.findByText("Anteckningen är sparad");
     expect(screen.queryByText(/Det gamla numret/)).toBeNull();
+  });
+});
+
+describe("Fel kull and Hela kullen (#484 step 5)", () => {
+  const family = {
+    mother: litter.mother,
+    father: litter.father,
+    birth_date: "2025-06-20",
+  };
+  const moved: CorrectionAnswer = {
+    kind: "litter",
+    how: "existing",
+    rabbit: answer.rabbit,
+    litter,
+    family,
+    target: {
+      id: 9,
+      litter_number: 2,
+      birth_date: "2025-06-20",
+      litter_size: 5,
+      kits: 1,
+      mating_date: null,
+    },
+    places: [
+      { position: 1, number: "G1-2521", kind: "free", choosable: true },
+      { position: 2, number: "G1-2522", kind: "row", choosable: true },
+      { position: 3, number: "G1-2523", kind: "row", choosable: false },
+    ],
+    suggested: 1,
+  };
+  const movePlan = {
+    rabbit: { id: 1, number: "G1-2511", name: "Vide", new_number: "G1-2521" },
+    place: moved.places![0],
+    todo: [
+      "Kullen som kaninen lämnar, född 2025-02-20, har inga kaniner kvar.",
+    ],
+    needs_reason: true,
+    expected: "fam",
+  };
+  const toForm = async (title: string) => {
+    await openDialog();
+    fireEvent.click(await screen.findByText(title));
+    return (await screen.findByLabelText("Född")) as HTMLInputElement;
+  };
+
+  it("finds the litter, offers its open rows but not a dead one, and moves the rabbit there", async () => {
+    user.value = { is_manager: [1] };
+    correct
+      .mockResolvedValueOnce(ok(answer)) // probe
+      .mockResolvedValueOnce(ok(moved)) // Hitta kullen
+      .mockResolvedValueOnce(ok({ ...moved, plan: movePlan as never }))
+      .mockResolvedValueOnce(ok({ ...moved, plan: movePlan as never }));
+    openMenu();
+    const born = await toForm("Kaninen ligger i fel kull");
+    expect(born.value).toBe("2025-02-20");
+    expect(screen.getByLabelText<HTMLInputElement>("Mor").value).toBe(
+      "G1-1911",
+    );
+    fireEvent.change(born, { target: { value: "2025-06-20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hitta kullen" }));
+    await screen.findByText(
+      "Kull 2 finns, född 2025-06-20. 5 födda, 1 kanin i Stamboken.",
+    );
+    expect(correct.mock.calls[1][1]).toEqual({
+      kind: "litter",
+      mother: "G1-1911",
+      father: "G2-1711",
+      birth_date: "2025-06-20",
+      confirm: false,
+    });
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: /^1/ }).checked,
+    ).toBe(true);
+    expect(
+      screen.getByRole("radio", { name: /öppen rad i kullistan/ }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: /^3/ }).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+    await screen.findByText("G1-2511 blir G1-2521");
+    fireEvent.change(screen.getByLabelText(/Anledning/), {
+      target: { value: "Fel kull på pappret" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Flytta till kull 2" }));
+    await screen.findByText("Vide ligger nu i kull 2");
+    expect(correct.mock.calls[3][1]).toMatchObject({
+      kind: "litter",
+      position: 1,
+      confirm: true,
+      expected: "fam",
+      reason: "Fel kull på pappret",
+    });
+    expect(screen.getByText(/har inga kaniner kvar/)).toBeTruthy();
+  });
+
+  it("says why a place cannot be chosen, and goes back to the places when the chosen one was taken", async () => {
+    user.value = { is_manager: [1] };
+    const note = "Kaninen kan inte ta en öppen rad i kullen.";
+    const [free, row, dead] = moved.places!;
+    const fresh = {
+      ...moved,
+      places: [free, { ...row, choosable: false }, dead],
+      notes: [note],
+    };
+    correct
+      .mockResolvedValueOnce(ok(answer))
+      .mockResolvedValueOnce(ok({ ...moved, notes: [] }))
+      .mockResolvedValueOnce(
+        ok({ ...moved, plan: { ...movePlan, place: row } as never }),
+      )
+      .mockResolvedValueOnce(problem("changed", { answer: fresh }));
+    openMenu();
+    const born = await toForm("Kaninen ligger i fel kull");
+    fireEvent.change(born, { target: { value: "2025-06-20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hitta kullen" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /^2/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+    fireEvent.change(await screen.findByLabelText(/Anledning/), {
+      target: { value: "Fel kull på pappret" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Flytta till kull 2" }));
+    expect(await screen.findByText(note)).toBeTruthy();
+    expect(screen.getByText(/detail changed/)).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: /^2/ }).disabled,
+    ).toBe(true);
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: /^1/ }).checked,
+    ).toBe(true);
+  });
+
+  it("sends the row the place showed, and chooses again when another kit is there now", async () => {
+    user.value = { is_manager: [1] };
+    const [free, row, dead] = moved.places!;
+    const shown = { ...moved, places: [free, { ...row, row: 41 }, dead] };
+    const fresh = {
+      ...moved,
+      places: [free, { ...row, row: 42 }, dead],
+      suggested: 1,
+    };
+    correct
+      .mockResolvedValueOnce(ok(answer))
+      .mockResolvedValueOnce(ok(shown))
+      .mockResolvedValueOnce(problem("changed", { answer: fresh }));
+    openMenu();
+    const born = await toForm("Kaninen ligger i fel kull");
+    fireEvent.change(born, { target: { value: "2025-06-20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hitta kullen" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /^2/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+    expect(await screen.findByText(/detail changed/)).toBeTruthy();
+    expect(correct.mock.calls[2][1]).toMatchObject({ position: 2, row: 41 });
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: /^1/ }).checked,
+    ).toBe(true);
+    expect(screen.queryByText("Så här blir det")).toBeNull();
+  });
+
+  it("shows the renumber the litter needs from the answer, and saves nothing", async () => {
+    user.value = { is_admin: true };
+    correct.mockResolvedValueOnce(ok(answer)).mockResolvedValueOnce(
+      problem("renumber_needed", {
+        explanation: {
+          blocked: true,
+          title:
+            "Kullen ska ha nummer 2, och kullarna efter den får nya nummer",
+          why: "Kullen föddes 2025-05-20.",
+          litters: [
+            {
+              breeding_id: 6,
+              current_litter_number: 2,
+              suggested_litter_number: 3,
+              birth_date: "2025-06-20",
+              mother: "G1-2011",
+              father: "G2-1711",
+              rabbits: [
+                {
+                  number: "G1-2521",
+                  new_number: "G1-2531",
+                  digital: false,
+                  paper: true,
+                  sold: false,
+                },
+              ],
+              open_kits: 0,
+              affected_individuals: 1,
+            },
+          ],
+          summary: "Numren ändras på 1 registrerad kanin i 1 kull.",
+          taken: [],
+          mother: "G1-2011",
+          father: "G2-1711",
+          manager: true,
+          may_renumber: true,
+          link: {
+            herd: "G1",
+            year: 2025,
+            mother: 3,
+            father: 8,
+            birth_date: "2025-05-20",
+            litter_size: 3,
+            mating: null,
+          },
+        },
+      }),
+    );
+    openMenu();
+    const born = await toForm("Kaninen ligger i fel kull");
+    fireEvent.change(born, { target: { value: "2025-05-20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hitta kullen" }));
+    expect(await screen.findByText("G1-2521 blir G1-2531")).toBeTruthy();
+    expect(
+      screen.getByText("Kom tillbaka hit och rätta kaninen."),
+    ).toBeTruthy();
+    const open = screen.getByRole("link", {
+      name: "Öppna Kullar och parningar för G1",
+    });
+    const href = new URL(open.getAttribute("href") ?? "", "http://x");
+    expect(href.searchParams.get("tillbaka")).toBe("individ:1");
+    expect(explain).not.toHaveBeenCalled();
+    expect(correct).toHaveBeenCalledTimes(2);
+  });
+
+  it("leads a new date that breaks the order to the litter's card, then Numrera om", async () => {
+    user.value = { is_admin: true };
+    correct.mockResolvedValueOnce(ok(answer)).mockResolvedValueOnce(
+      problem("renumber_needed", {
+        explanation: {
+          blocked: true,
+          title:
+            "Kullen ska ha nummer 1, och kullarna efter den får nya nummer",
+          why: "Kullen föddes 2025-01-20.",
+          litters: [],
+          summary: "",
+          taken: [],
+          mother: "G1-1911",
+          father: "G2-1711",
+          manager: true,
+          may_renumber: true,
+          link: {
+            herd: "G1",
+            year: 2025,
+            breeding: 5,
+            from_date: "2025-02-20",
+            birth_date: "2025-01-20",
+          },
+        },
+      }),
+    );
+    openMenu();
+    const born = await toForm("Hela kullen har fel uppgifter");
+    fireEvent.change(born, { target: { value: "2025-01-20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+    expect(
+      await screen.findByText(
+        /Öppna kullen född 2025-02-20 under Kullar och parningar och ändra födelsedatum till 2025-01-20/,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(/Välj sedan Numrera om för 2025/)).toBeTruthy();
+    const open = screen.getByRole("link", {
+      name: "Öppna Kullar och parningar för G1",
+    });
+    const href = new URL(open.getAttribute("href") ?? "", "http://x");
+    expect(href.searchParams.get("breeding")).toBe("5");
+    expect(href.searchParams.get("numrera_om")).toBeNull();
+    expect(href.searchParams.get("tillbaka")).toBe("individ:1");
+  });
+
+  it("lists each reason a correction is refused for", async () => {
+    user.value = { is_admin: true };
+    const errors = [
+      "Födelsedatum kan inte vara före faderns födelsedatum.",
+      "Parningsdatum kan inte vara före faderns födelsedatum.",
+    ];
+    correct
+      .mockResolvedValueOnce(ok(answer))
+      .mockResolvedValueOnce(problem("refused", { errors }));
+    openMenu();
+    const born = await toForm("Hela kullen har fel uppgifter");
+    fireEvent.change(born, { target: { value: "2025-01-20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+    const alert = await screen.findByRole("alert");
+    expect(
+      Array.from(alert.querySelectorAll("li")).map((li) => li.textContent),
+    ).toEqual(errors);
+    expect(screen.queryByRole("button", { name: "Rätta hela kullen" })).toBe(
+      null,
+    );
+  });
+
+  it("offers the date of the mother's litter with the same father", async () => {
+    user.value = { is_admin: true };
+    correct
+      .mockResolvedValueOnce(ok(answer))
+      .mockResolvedValueOnce(
+        problem("near_litter", { use_date: "2025-07-01" }),
+      );
+    openMenu();
+    const born = await toForm("Kaninen ligger i fel kull");
+    fireEvent.change(born, { target: { value: "2025-07-20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hitta kullen" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Använd 2025-07-01" }),
+    );
+    expect(born.value).toBe("2025-07-01");
+  });
+
+  it("asks for a new 6-week count when the litter's count born was lowered before Spara", async () => {
+    user.value = { is_manager: [1] };
+    const asked: CorrectionAnswer = {
+      ...moved,
+      places: undefined,
+      suggested: undefined,
+      missing: ["litter_size6w"],
+    };
+    correct
+      .mockResolvedValueOnce(ok(answer)) // probe
+      .mockResolvedValueOnce(ok(asked)) // Hitta kullen: how many at 6 weeks?
+      .mockResolvedValueOnce(ok(moved)) // Hitta kullen, with 4
+      .mockResolvedValueOnce(ok({ ...moved, plan: movePlan as never }))
+      .mockResolvedValueOnce(
+        problem("changed", {
+          field: "litter_size6w",
+          answer: { ...asked, target: { ...moved.target!, litter_size: 3 } },
+        }),
+      );
+    openMenu();
+    const born = await toForm("Kaninen ligger i fel kull");
+    fireEvent.change(born, { target: { value: "2025-06-20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hitta kullen" }));
+    fireEvent.change(await screen.findByLabelText("Antal vid 6 veckor"), {
+      target: { value: "4" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Hitta kullen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Fortsätt" }));
+    fireEvent.change(await screen.findByLabelText(/Anledning/), {
+      target: { value: "Fel kull på pappret" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Flytta till kull 2" }));
+    expect(await screen.findByText(/detail changed/)).toBeTruthy();
+    expect(
+      screen.getByLabelText<HTMLInputElement>("Antal vid 6 veckor").value,
+    ).toBe("");
+    expect(
+      screen.getByText(
+        "Kull 2 finns, född 2025-06-20. 3 födda, 1 kanin i Stamboken.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("forgets the counts of one new litter when the search changes, and shows the plan's before Spara", async () => {
+    user.value = { is_manager: [1] };
+    const target = {
+      id: null,
+      litter_number: 3,
+      birth_date: "2025-08-01",
+      litter_size: null,
+      kits: 0,
+      mating_date: null,
+    };
+    const asked: CorrectionAnswer = {
+      ...moved,
+      how: "new",
+      target,
+      places: undefined,
+      suggested: undefined,
+      missing: ["litter_size", "litter_size6w"],
+    };
+    const created: CorrectionAnswer = {
+      ...moved,
+      how: "new",
+      target: { ...target, litter_size: 5 },
+    };
+    correct
+      .mockResolvedValueOnce(ok(answer)) // probe
+      .mockResolvedValueOnce(ok(asked)) // Hitta kullen: how many were born?
+      .mockResolvedValueOnce(ok(created)) // Hitta kullen, with the counts
+      .mockResolvedValueOnce(
+        ok({
+          ...created,
+          // the plan's counts, as the server read them: 2 at 6 weeks saved meanwhile, not the 4 typed
+          plan: {
+            ...movePlan,
+            counts: { litter_size: 5, litter_size6w: 2, written: false },
+          } as never,
+        }),
+      )
+      .mockResolvedValueOnce(ok(asked)); // another date: another new litter
+    openMenu();
+    const born = await toForm("Kaninen ligger i fel kull");
+    fireEvent.change(born, { target: { value: "2025-08-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hitta kullen" }));
+    fireEvent.change(await screen.findByLabelText("Antal födda"), {
+      target: { value: "5" },
+    });
+    fireEvent.change(screen.getByLabelText("Antal vid 6 veckor"), {
+      target: { value: "4" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Hitta kullen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Fortsätt" }));
+    await screen.findByText("G1-2511 blir G1-2521");
+    expect(screen.getByText("Antal födda").nextSibling?.textContent).toBe("5");
+    expect(
+      screen.getByText("Antal vid 6 veckor").nextSibling?.textContent,
+    ).toBe("2");
+    fireEvent.click(screen.getByRole("button", { name: "Tillbaka" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Tillbaka" }));
+    const again = (await screen.findByLabelText("Född")) as HTMLInputElement;
+    fireEvent.change(again, { target: { value: "2025-08-03" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hitta kullen" }));
+    expect(
+      (await screen.findByLabelText<HTMLInputElement>("Antal födda")).value,
+    ).toBe("");
+    expect(correct.mock.calls[4][1]).not.toHaveProperty("litter_size");
+    expect(correct.mock.calls[4][1]).not.toHaveProperty("litter_size6w");
+  });
+
+  it("corrects the whole litter's mother and says how many rabbits it applies to", async () => {
+    user.value = { is_manager: [1] };
+    const whole = {
+      kind: "parents" as const,
+      how: "whole" as const,
+      rabbit: answer.rabbit,
+      litter,
+      family: {
+        ...family,
+        mother: { id: 3, number: "G1-2011", name: null },
+        birth_date: "2025-02-20",
+      },
+      plan: {
+        kits: [
+          { id: 1, number: "G1-2511", name: "Vide", new_number: "G1-2511" },
+          { id: 2, number: "G1-2512", name: "Fibbla", new_number: "G1-2512" },
+        ],
+        litter_number: 1,
+        warnings: ["Dräktigheten är 40 dagar."],
+        todo: [],
+        needs_reason: true,
+        expected: "whole",
+      },
+    };
+    correct
+      .mockResolvedValueOnce(ok(answer))
+      .mockResolvedValueOnce(ok(whole as never))
+      .mockResolvedValueOnce(ok(whole as never));
+    openMenu();
+    await toForm("Hela kullen har fel uppgifter");
+    fireEvent.change(screen.getByLabelText("Mor"), {
+      target: { value: "G1-2011" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+    await screen.findByText(/Gäller 2 kaniner\. Numren ändras inte\./);
+    expect(screen.getByText("Varning. Det går ändå att spara.")).toBeTruthy();
+    expect(screen.getByText("Dräktigheten är 40 dagar.").tagName).toBe("LI");
+    expect(correct.mock.calls[1][1]).toMatchObject({
+      kind: "parents",
+      mother: "G1-2011",
+      father: "G2-1711",
+      birth_date: "2025-02-20",
+    });
+    // Escape and Avbryt ask first, as in the other steps (knappar.md)
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.getByText("Det du har fyllt i sparas inte.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt rätta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(screen.getByText("Det du har fyllt i sparas inte.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt rätta" }));
+    fireEvent.change(screen.getByLabelText(/Anledning/), {
+      target: { value: "Fel mor" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Rätta hela kullen" }));
+    await screen.findByText("Kull 1 är rättad");
+    expect(correct.mock.calls[2][1]).toMatchObject({
+      kind: "parents",
+      confirm: true,
+      expected: "whole",
+      reason: "Fel mor",
+    });
   });
 });

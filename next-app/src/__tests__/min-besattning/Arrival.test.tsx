@@ -151,6 +151,12 @@ describe("Kullar och parningar opened from a renumber explanation (#484)", () =>
     expect(window.location.search).toBe("?herd=G9001&tab=breeding");
   });
 
+  it("asks Numrera om with a litter without a number when the link names it", async () => {
+    open("herd=G9001&tab=breeding&numrera_om=2026&med=12");
+    await waitFor(() => expect(last().renumberRequest?.include).toBe(12));
+    expect(window.location.search).toBe("?herd=G9001&tab=breeding");
+  });
+
   it("saves the birth on the named mating instead of making a mating", async () => {
     actions.registerBirth.mockResolvedValue({
       success: true,

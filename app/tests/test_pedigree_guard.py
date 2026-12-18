@@ -135,8 +135,11 @@ class TestPedigreeGuard(PedigreeFixture, DatabaseTest):
         # updated_at/litter_number), individual_number_v2.py (Breeding.update of litter_number),
         # pedigree_guard.py (a read-only join in the ancestor query), cli/breeding.py (a read-only
         # join in check-collisions), registration_undo.py (releasing a rabbit only removes its
-        # parentage, a litter gets back dates and counts, and a rabbit that is a parent is refused).
+        # parentage, a litter gets back dates and counts, and a rabbit that is a parent is refused),
+        # individual_correction.py (Breeding.update of litter_number and litter_size6w; its parentage writes go
+        # through update_breeding and MoveToLitter, #484 step 5).
         allowed = {
+            "individual_correction.py",
             "data_access.py",
             "individual_commands.py",
             "database.py",
@@ -173,14 +176,15 @@ class TestAuditRevertGuard(PedigreeFixture, DatabaseTest):
         )
 
     def test_audit_revert_and_restore_cannot_create_a_cycle(self):
+        """A registered rabbit's parents are the correction's (#484 §6): no history undo reaches them at all."""
         entry = self._audit_update("breeding", self.b.breeding_id, father_id=self.c.id)
         self.assertEqual(
             da.revert_audit_entry(entry.id, fields=["father_id"]),
-            ({"status": "error", "message": CYCLE_MESSAGE}, 409),
+            ({"status": "error", "message": da.PARENTS_BY_CORRECTION}, 409),
         )
         self.assertEqual(
             da.restore_record("breeding", self.b.breeding_id, entry.id),
-            ({"status": "error", "message": CYCLE_MESSAGE}, 409),
+            ({"status": "error", "message": da.PARENTS_BY_CORRECTION}, 409),
         )
         self.assertEqual(self._father_of(self.b), self.a.id)
 
@@ -198,9 +202,13 @@ class TestAuditRevertGuard(PedigreeFixture, DatabaseTest):
         self.assertEqual(db.Individual.get_by_id(self.a.id).breeding_id, self.a.breeding_id)
 
     def test_acyclic_audit_revert_still_works(self):
-        entry = self._audit_update("breeding", self.c.breeding_id, father_id=self.m0.id)
+        """On a litter without registered rabbits (#484 §6), such as a mating."""
+        mating = db.Breeding.create(
+            breeding_herd_id=self.herds[0], father=self.a, mother=self.f2, breed_date=date(2025, 1, 1)
+        )
+        entry = self._audit_update("breeding", mating.id, father_id=self.m0.id)
         self.assertEqual(da.revert_audit_entry(entry.id, fields=["father_id"])[1], 200)
-        self.assertEqual(self._father_of(self.c), self.m0.id)
+        self.assertEqual(db.Breeding.get_by_id(mating.id).father_id, self.m0.id)
 
     def test_audit_revert_and_restore_cannot_restore_a_voided_parent(self):
         """C's litter once had F9 as mother; F9 was unpromoted (voided) since. Undo must not bring her back."""
@@ -247,7 +255,7 @@ class TestAuditRevertGuard(PedigreeFixture, DatabaseTest):
         for thread in threads:
             self.assertFalse(thread.is_alive(), "a worker is still blocked — lock never released")
         self.assertEqual(failures, [])
-        self.assertEqual(results[0], ({"status": "error", "message": CYCLE_MESSAGE}, 409))
+        self.assertEqual(results[0], ({"status": "error", "message": da.PARENTS_BY_CORRECTION}, 409))
         self.assertEqual(results[1]["status"], "success", results[1])
         father = self._father_of(self.b)
         self.assertEqual(father, self.m0.id)
@@ -259,12 +267,13 @@ class TestPedigreeGuardV2Routes(PedigreeFixture, FlaskTest):
         context.post("/api/login", json={"username": self.admin.email, "password": "pass"})
 
     def test_patch_breeding_with_a_descendant_as_father_is_409(self):
+        """The v2 route changes no registered rabbit's parents (#484 §6); update_breeding's cycle refusal is above."""
         with self.app as context:
             self._login(context)
             response = context.patch(f"/api/v2/breeding/{self.b.breeding_id}", json={"father": self.c.number})
         self.assertEqual(response.status_code, 409, response.get_json())
         self.assertEqual(response.headers["Content-Type"], "application/problem+json")
-        self.assertEqual(response.get_json()["detail"], CYCLE_MESSAGE)
+        self.assertEqual(response.get_json()["detail"], da.PARENTS_BY_CORRECTION)
         self.assertEqual(self._father_of(self.b), self.a.id)
 
     def test_certificate_update_ignores_a_body_litter(self):

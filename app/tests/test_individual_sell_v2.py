@@ -782,11 +782,12 @@ class TestProtectedFieldsV2(DatabaseTest):
         self.assertEqual((stored.certificate, stored.digital_certificate), ("12", None), response.get_json())
 
     def test_owner_cannot_move_rabbit_into_foreign_litter(self):
-        """A litter of another genebank (M3) or of a herd the owner cannot edit (G2) is refused."""
+        """A litter of another genebank (M3) or of a herd the owner cannot edit (G2): the correction's (#484 §6)."""
         target = self.individuals[3]  # G1-2112, litter breeding[0] (herd G1)
         for foreign in (self.breeding[1], self.breeding[2]):
             response = self._patch_as("owner", UNREGISTERED, {"breeding": foreign.id})
-            self.assertEqual(response.status_code, 403, response.get_data(as_text=True))
+            self.assertEqual(response.status_code, 409, response.get_data(as_text=True))
+            self.assertEqual(response.get_json()["title"], "use_correction")
             self.assertEqual(db.Individual.get_by_id(target.id).breeding_id, self.breeding[0].id)
 
     def test_fk_aliases_cannot_bypass_the_checks(self):
@@ -797,18 +798,22 @@ class TestProtectedFieldsV2(DatabaseTest):
             stored = db.Individual.get_by_id(target.id)
             self.assertEqual((stored.breeding_id, stored.origin_herd_id), (self.breeding[0].id, self.herds[0].id), body)
 
-    def test_litter_moves_the_user_may_make_still_work(self):
-        """Keeps the owner's move into an own litter and a manager's move within the genebank."""
+    def test_a_litter_move_goes_through_the_correction_and_the_owner_is_sent_to_the_manager(self):
+        """#484 §6: the rabbit page moves no rabbit. The manager corrects it in the menu; the owner asks the manager."""
         own = db.Breeding.create(
             birth_date=datetime(2021, 2, 2),
             mother=self.parents[0],
             father=self.parents[1],
             breeding_herd_id=self.herds[0],
         )
-        for username, litter in (("owner", own), ("man", self.breeding[2])):
+        for username, litter, text in (
+            ("owner", own, da.NUMBER_BY_MANAGER),
+            ("man", self.breeding[2], da.NUMBER_BY_CORRECTION),
+        ):
             response = self._patch_as(username, UNREGISTERED, {"breeding": litter.id})
-            self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
-            self.assertEqual(db.Individual.get_by_id(self.individuals[3].id).breeding_id, litter.id)
+            self.assertEqual(response.status_code, 409, response.get_data(as_text=True))
+            self.assertEqual((response.get_json()["title"], response.get_json()["detail"]), ("use_correction", text))
+            self.assertEqual(db.Individual.get_by_id(self.individuals[3].id).breeding_id, self.breeding[0].id)
 
 
 class TestUndoDeathV2(DatabaseTest):
