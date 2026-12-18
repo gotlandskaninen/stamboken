@@ -1179,9 +1179,30 @@ class TestBreedingContracts(FlaskTest):
                         (410, {"status": "error", "message": self.DATE_GONE}),
                     )
         self.assertEqual(self._untouched(), before)
+        # The form sends the date and the herd back with every save: unchanged, they pass for the manager too.
+        notes = self._patch_litter(self.manager, litter.id, breed_notes="Ekot")
+        self.assertEqual(notes.get_json()["status"], "success", notes.get_json())
         owner = self._patch_litter(self.owner, litter.id, birth_date="2025-03-02")
         self.assertEqual(owner.get_json()["status"], "success", owner.get_json())
         self.assertEqual(str(db.Breeding.get_by_id(litter.id).birth_date), "2025-03-02")
+
+    def test_a_litter_without_registered_rabbits_changes_as_before(self):
+        """#484 §6: the genebank manager changes the birth date and the herd of a litter without registered rabbits
+        in the old app as before."""
+        litter = db.Breeding.create(
+            breed_date=datetime(2025, 1, 30),
+            birth_date=datetime(2025, 3, 1),
+            mother=self.parents[0],
+            father=self.parents[1],
+            litter_size=2,
+            breeding_herd_id=self.herds[0],
+        )
+        for change in ({"birth_date": "2025-03-02"}, {"breeding_herd": "G2"}):
+            with self.subTest(change=change):
+                response = self._patch_litter(self.manager, litter.id, **change)
+                self.assertEqual(response.get_json()["status"], "success", response.get_json())
+        stored = db.Breeding.get_by_id(litter.id)
+        self.assertEqual((str(stored.birth_date), stored.breeding_herd_id_id), ("2025-03-02", self.herds[1].id))
 
     def test_delete_breeding_authenticated(self):
         with self.app as ctx:
