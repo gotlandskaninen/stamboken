@@ -30,7 +30,11 @@ export interface HerdTrackingRow {
   confirmed: boolean | null;
   notes: string | null;
   /** The buyer outside the association, name and town: only for admin and the genebank's managers and helpers. */
-  buyer: { id: number; name: string; town: string } | null;
+  buyer:
+    | { id: number; name: string; town: string }
+    // a member without a herd (#507): the name only for the matrikel's readers and the member's own accounts
+    | { member: true; name: string | null }
+    | null;
   /** Why the sale has no försäljningsbevis (#501), in words; same viewers as the buyer. */
   no_proof_reason?: string | null;
   can_void: boolean;

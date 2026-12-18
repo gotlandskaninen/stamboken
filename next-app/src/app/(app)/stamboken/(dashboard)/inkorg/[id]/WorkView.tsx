@@ -87,7 +87,8 @@ import {
 } from "./MailFacts";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
-import { SalePanel } from "./SalePanel";
+import { OneMoreRabbit, SalePanel } from "./SalePanel";
+import { readsMatrikel } from "@/components/individual/BuyerFields";
 import styles from "../inkorg.module.css";
 
 const QUESTION_TO: Record<string, string> = {
@@ -1332,8 +1333,26 @@ export function WorkView({
                   >
                     {doc.individual}
                   </Link>
+                  {doc.second_individual && (
+                    <>
+                      {" och "}
+                      <Link
+                        href={`/stamboken/individ/${encodeURIComponent(doc.second_individual)}`}
+                      >
+                        {doc.second_individual}
+                      </Link>
+                    </>
+                  )}
                   {doc.has_copy ? ": pappersintyget ligger på kaninen." : ""}
                 </p>
+              )}
+              {saving && (
+                <OneMoreRabbit
+                  key={doc.id}
+                  itemId={item.id}
+                  doc={doc}
+                  onDone={(d) => advance(d)}
+                />
               )}
               <div className={styles.row}>
                 <button
@@ -1722,6 +1741,14 @@ export function WorkView({
               canSave={saving}
               onDone={(d) => advance(d)}
               addressRequired={!manages(user, null)}
+              memberLookup={
+                item.genebank_id != null
+                  ? {
+                      genebankId: item.genebank_id,
+                      reader: readsMatrikel(user),
+                    }
+                  : undefined
+              }
             />
           ) : doc.doc_type === "arsblankett" &&
             saving &&

@@ -563,7 +563,7 @@ class TestSaleReadingGoes(InterpretationTest):
         body = {
             "action": "pappersintyg",
             "individual": "G1-2112",
-            "paper_certificate": "P-1",
+            "paper_certificate": "60001",
             "paper_number": "G1-2112",
         }
         resp = self.client.post(f"/api/v2/inkorg/{item.id}/dokument/{masked.id}/spara", json=body)
