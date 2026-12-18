@@ -590,6 +590,19 @@ class TestWrongLitter(FamilyTest):
         self.assertEqual(self._number(self.rabbit), "G1-2522")
         self.assertEqual(sorted(row_numbers(db.Breeding.get_by_id(self.first.id)).values()), ["G1-2511", *before])
 
+    def test_two_open_rows_swapped_before_the_save_answer_changed_and_neither_is_taken(self):
+        """Granskning 1: raderna byter ordning i kullistan före Spara; platserna ser likadana ut."""
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        first, second = (db.Bunny.create(breeding=target, slot_order=slot) for slot in (1, 2))
+        body = self._family(self.doe, self.buck, "2025-06-20", position=1)
+        plan = self._preview(self.rabbit, **body)["plan"]
+        db.Bunny.update(slot_order=3).where(db.Bunny.id == first.id).execute()
+        db.Bunny.update(slot_order=1).where(db.Bunny.id == second.id).execute()
+        saved = self._post(self.rabbit, confirm=True, expected=plan["expected"], reason=REASON, **body)
+        self.assertEqual((saved.status_code, saved.get_json()["title"]), (409, "changed"), saved.get_json())
+        self.assertEqual([db.Bunny.get_by_id(row.id).individual_id for row in (first, second)], [None, None])
+        self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, self.first.id)
+
     def test_a_litter_of_the_same_parents_born_another_day_unchecks_the_paper(self):
         """Granskning F14: pappret visar kullens födelsedatum och kaninens nummer, så markeringen tas bort."""
         self._litter(date(2025, 8, 1), 2, mother=self.parents[0], father=self.buck)

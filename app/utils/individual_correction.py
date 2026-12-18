@@ -929,7 +929,8 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
             "todo": todo,
             "needs_reason": needs_reason,
         }
-        plan["expected"] = _hash({**answer, **plan})
+        # the open row's id too: two rows swapped in the kullista show the same places but are other kits
+        plan["expected"] = _hash({**answer, **plan, "row_id": getattr(row, "id", None)})
         answer["plan"] = plan
         if confirm and body.get("expected") != plan["expected"]:
             _refuse(409, "changed", CHANGED, answer=answer)
