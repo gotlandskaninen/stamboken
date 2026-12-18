@@ -638,6 +638,13 @@ class KeptBuyerTest(ArsrapportTest):
             self.sald(self.a, "utanfor", 2025, 10, 10, kopare=kopare), self.kvar(self.b, vikt=vikt), revision=revision
         )
 
+    def test_andra_swaps_the_contact_for_a_member(self):  # the contact is not carried to a member's sale
+        member = self.buyer_member()
+        self.ok(self.sold_to(BUYER))
+        self.ok(self.sold_to({"member": member.id}, revision=1))
+        (new,) = sales(self.a, active=True)
+        self.assertEqual((new.buyer_member_id, new.holder_contact_id), (member.id, None))
+
     def test_andra_keeps_a_member_who_got_a_herd_since(self):  # the sale was to the member: it stays theirs
         member = self.buyer_member()
         self.ok(self.sold_to({"member": member.id}))

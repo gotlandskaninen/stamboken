@@ -4084,9 +4084,12 @@ def apply_diff(
         if c.kind in ROW_KINDS:
             op = uuid.uuid4()
             keep_until = keep_buyer_until
-            kept_buyer = (
-                transfer and transfer.buyer and not is_not_recorded(transfer.buyer)
-            )  # såld utanför: none (#273)
+            kept_buyer = (  # såld utanför: none (#273); a member never takes the old contact (#507)
+                transfer
+                and transfer.buyer
+                and not is_not_recorded(transfer.buyer)
+                and member_buyer_id(transfer.buyer) is None
+            )
             if c.kind == "transfer" and kept_buyer and c.value == (transfer.herd,):
                 contact = HerdTracking.get_by_id(c.ref).holder_contact
                 if contact:
