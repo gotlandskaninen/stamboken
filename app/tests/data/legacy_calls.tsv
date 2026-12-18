@@ -1,8 +1,9 @@
 # Every API call the legacy frontend makes: method, URL template (<x> is a
 # dynamic segment, query strings dropped) and the call site.
 # Read by hand from gotlandskaninen/stamboken-legacy at
-# 3d04a14109a5fc8c5111ae27ff042c871b55e19b, the commit
-# .github/workflows/build-and-publish.yml pins (build-legacy-prod). The URLs are
+# 3d04a14109a5fc8c5111ae27ff042c871b55e19b, the head of stamboken-legacy PR #14
+# (production). The pin in .github/workflows/build-and-publish.yml
+# (build-legacy-prod) moves to its merge commit when #14 is merged. The URLs are
 # assembled from parts, so each call site was read, not just grepped.
 # Extract again when that pin moves. test_access_rules.py checks each row
 # against legacy_compat.LEGACY_ENDPOINTS.
