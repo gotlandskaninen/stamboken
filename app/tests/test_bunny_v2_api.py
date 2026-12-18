@@ -1481,11 +1481,15 @@ class TestUnpromoteVsMatingInterleaving(DatabaseTest):
     def _run(self, first, second, entered, release):
         holder = threading.Thread(target=first)
         holder.start()
-        self.assertTrue(entered.wait(10), "the first writer never reached its pause point")
-        waiter = threading.Thread(target=second)
-        waiter.start()
-        self.assertTrue(self._wait_for_lock_wait(waiter), "the second writer must queue behind the first one's lock")
-        release.set()
+        try:
+            self.assertTrue(entered.wait(WAIT), "the first writer never reached its pause point")
+            waiter = threading.Thread(target=second)
+            waiter.start()
+            self.assertTrue(
+                self._wait_for_lock_wait(waiter), "the second writer must queue behind the first one's lock"
+            )
+        finally:
+            release.set()
         for thread in (holder, waiter):
             thread.join(20)
             self.assertFalse(thread.is_alive(), "a writer is still blocked — lock never released")

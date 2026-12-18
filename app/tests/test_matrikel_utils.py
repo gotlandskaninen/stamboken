@@ -7,9 +7,9 @@ test_member_application_api.py).
 """
 
 import threading
-import time
 import unittest
 from datetime import date
+from unittest import mock
 
 import utils.data_access as da
 import utils.database as db
@@ -65,7 +65,7 @@ class TestAllocateMemberNumber(MatrikelUtilsTest):
 
         def worker():
             try:
-                barrier.wait(timeout=10)
+                barrier.wait(timeout=WAIT)
                 with db.DB_PROXY.atomic():
                     number = matrikel.allocate_member_number()
                     until(lambda: results or lock_waiter())  # the first holds the row lock until the second waits
@@ -105,19 +105,27 @@ class TestCreateGrantConcurrency(MatrikelUtilsTest):
         )
         herd = self.herds[0]
         admin_id = self.admin.id
-        errors = []
+        errors, done, paused = [], [], []
         barrier = threading.Barrier(2)
+        read = db.HerdAccessGrant.get_or_none
+
+        def read_then_hold(*args, **kwargs):  # the first call holds what it read until the other one waits
+            value = read(*args, **kwargs)
+            if not paused:
+                paused.append(True)
+                until(lambda: done or lock_waiter())
+            return value
 
         def worker():
             try:
-                barrier.wait(timeout=10)
+                barrier.wait(timeout=WAIT)
                 matrikel.create_grant(
                     db.Member.get_by_id(person.id),
                     herd,
                     None,
                     db.User.get_by_id(admin_id),
                 )
-                time.sleep(0.1)
+                done.append(True)
             except Exception as exc:
                 errors.append(exc)
             finally:
@@ -127,10 +135,11 @@ class TestCreateGrantConcurrency(MatrikelUtilsTest):
                     pass
 
         threads = [threading.Thread(target=worker) for _ in range(2)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join(timeout=15)
+        with mock.patch.object(db.HerdAccessGrant, "get_or_none", side_effect=read_then_hold):
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=2 * WAIT)
 
         self.assertEqual(errors, [])
         grants = db.HerdAccessGrant.select().where(

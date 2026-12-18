@@ -25,7 +25,7 @@ from utils.arsrapport_pdf import receipt_pdf
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
-from tests.concurrency import lock_waiter, until
+from tests.concurrency import WAIT, lock_waiter, until
 from tests.database_test import _USE_POSTGRES
 from tests.test_arsrapport_pdf import text_of
 
@@ -522,7 +522,7 @@ class ProposalsTest(ArsrapportTest):
             return self.post("/tilldela", herd="G9001", user_id=self.helper.id, revision=revision)
 
         revision = preview_revision()
-        barrier, results = threading.Barrier(2, timeout=10), {}
+        barrier, results = threading.Barrier(2, timeout=WAIT), {}
         original = arsrapport._lock_rabbits
 
         def held_items_then_rabbits(ids, items):
@@ -553,7 +553,7 @@ class ProposalsTest(ArsrapportTest):
             for thread in threads:
                 thread.start()
             for thread in threads:
-                thread.join(timeout=30)
+                thread.join(timeout=2 * WAIT)
         self.assertFalse(any(thread.is_alive() for thread in threads), "hung threads")
         # Withdrawal closed the proposal while the queue waited for its locks, so the preview is stale.
         self.assertEqual(results, {"report": "ok", "queue": 409})

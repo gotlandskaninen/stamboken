@@ -502,7 +502,7 @@ class TestLoginAccount(MatrikelApiTest):
 
         def submit(client):
             try:
-                start.wait(timeout=10)
+                start.wait(timeout=WAIT)
                 return self.create(client=client).status_code
             finally:
                 db.DB_PROXY.close()

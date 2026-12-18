@@ -373,7 +373,7 @@ class TestLostMarkAndRaces(SessionTest):
 
         changer = threading.Thread(target=change)
         changer.start()
-        self.assertTrue(swapped.wait(10), "the change never replaced the mark")
+        self.assertTrue(swapped.wait(WAIT), "the change never replaced the mark")
         waiter = threading.Thread(target=login)
         waiter.start()
         try:
@@ -515,7 +515,7 @@ class TestLostMarkAndRaces(SessionTest):
 
         holder = threading.Thread(target=hold)
         holder.start()
-        self.assertTrue(held.wait(10))
+        self.assertTrue(held.wait(WAIT))
         logout = threading.Thread(target=logout_everywhere)
         logout.start()
         try:

@@ -410,7 +410,7 @@ class PurchaseNoticeTest(ArsrapportTest):
             return "ok"
 
         def look():
-            voided.wait(10)
+            voided.wait(WAIT)
             client = APP.test_client(use_cookies=True)
             client.post("/api/login", json={"username": "man", "password": "pass"})
             return client.get(f"/api/v2/inkorg/{item_id}").status_code
@@ -460,7 +460,7 @@ class PurchaseNoticeTest(ArsrapportTest):
         with mock.patch.object(arsrapport, "_lock_items", side_effect=items_after_the_notice_waits):
             approving = in_thread(results, "approve", approve)
             approving.start()
-            locked.wait(10)
+            locked.wait(WAIT)
             done = run_all(in_thread(results, "notice", report))
             approving.join(timeout=2 * WAIT)
         self.assertTrue(done and not approving.is_alive(), "hung threads")
@@ -517,7 +517,7 @@ class PurchaseNoticeTest(ArsrapportTest):
             return arsrapport.save_round(2025, db.User.get_by_id(self.admin.id), deadline=day, end_date=day).end_date
 
         def report():
-            moved.wait(10)
+            moved.wait(WAIT)
             try:
                 purchase_notice.report_purchase(
                     self.h,

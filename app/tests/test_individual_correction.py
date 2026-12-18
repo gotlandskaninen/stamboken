@@ -20,7 +20,7 @@ from utils.individual_correction import CORRECTED, corrected_since  # noqa: E402
 from utils.individual_number_v2 import default_position, row_numbers  # noqa: E402
 from utils.individual_policy import STATES, Role, allowed  # noqa: E402
 
-from tests.concurrency import advisory_locks, in_thread, lock_waiter, run_all, until  # noqa: E402
+from tests.concurrency import WAIT, advisory_locks, in_thread, lock_waiter, run_all, until  # noqa: E402
 from tests.database_test import _USE_POSTGRES  # noqa: E402
 from tests.ht_helpers import ht_row  # noqa: E402
 from tests.test_registration_undo_api import UndoTest  # noqa: E402
@@ -443,7 +443,7 @@ class TestConcurrent(CorrectionTest):
 
         def save(kit):
             if kit is second:
-                self.assertTrue(holding.wait(10))
+                self.assertTrue(holding.wait(WAIT))
             body = {"kind": "place", "position": 5, "confirm": True, "expected": plans[kit.id], "reason": REASON}
             response = self._post(kit, clients[kit.id], **body)
             return response.status_code, response.get_json()

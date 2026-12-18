@@ -25,7 +25,7 @@ from utils.individual_number_v2 import number_from_certificate
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
-from tests.concurrency import until
+from tests.concurrency import WAIT, until
 from tests.ht_helpers import ht_row, make_individual
 from tests.paper_photo import use_photo_client
 
@@ -445,7 +445,7 @@ class TestRegisterLitter(LitterTest):
             ):
                 threads.append(threading.Thread(target=run, args=("a", first or self.add)))
                 threads[0].start()
-                self.assertTrue(locked.wait(10), "A never took the lock")
+                self.assertTrue(locked.wait(WAIT), "A never took the lock")
                 threads.append(threading.Thread(target=run, args=("b", second)))
                 threads[1].start()
                 until(lambda: self.waits_for_a(pids) or "b" in outcomes)  # B must be in a lock wait before A goes

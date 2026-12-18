@@ -23,7 +23,7 @@ from utils.arsrapport import ArsrapportError
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
-from tests.concurrency import lock_waiter, until
+from tests.concurrency import WAIT, lock_waiter, until
 from tests.database_test import _USE_POSTGRES
 from tests.ht_helpers import ht_row
 
@@ -461,7 +461,7 @@ class ProposalApiTest(ArsrapportTest):
 
         def manager_approves():
             try:
-                sent.wait(timeout=10)
+                sent.wait(timeout=WAIT)
                 with APP.app_context():
                     sp.approve(proposal, db.User.get_by_id(self.manager.id), now=arsrapport.now())
                 results["approve"] = "ok"
@@ -475,7 +475,7 @@ class ProposalApiTest(ArsrapportTest):
             for thread in threads:
                 thread.start()
             for thread in threads:
-                thread.join(timeout=30)
+                thread.join(timeout=2 * WAIT)
         self.assertFalse(any(thread.is_alive() for thread in threads), "hung threads")
         self.assertEqual(results, {"buyer": "ok", "approve": "ok"})
         # the approval came after the buyer's report: the buyer is told and the row is flagged

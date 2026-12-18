@@ -283,7 +283,7 @@ class TestExplanation(ExplanationTest):
             return "died"
 
         def birth():
-            holding.wait(10)
+            holding.wait(WAIT)
             response = self.manager_client.post(f"/api/v2/breeding/{mating.id}/birth", json=body)
             return response.status_code, response.get_json()
 

@@ -236,7 +236,7 @@ class TestAnonymizeEndedPersons(DatabaseTest):
 
         granter = threading.Thread(target=grant_manager_slowly)
         granter.start()
-        self.assertTrue(locked.wait(10))
+        self.assertTrue(locked.wait(WAIT))
         self.assertEqual(matrikel.anonymize_ended_persons(NOW), (0, 0, [(ended.id, None, "role")]))
         granter.join(2 * WAIT)
         self.assertEqual(waited, [True], "the job never waited for the account")
@@ -262,7 +262,7 @@ class TestAnonymizeEndedPersons(DatabaseTest):
 
         linker = threading.Thread(target=link_herd_while_holding_the_account)
         linker.start()
-        self.assertTrue(locked.wait(10))
+        self.assertTrue(locked.wait(WAIT))
         self.assertEqual(matrikel.anonymize_ended_persons(NOW), (0, 0, [(ended.id, None, "active_herd")]))
         linker.join(2 * WAIT)
         self.assertEqual(errors, [])

@@ -152,7 +152,7 @@ class TestRoleNeedsGoogle(RoleRulesTest):
             return bool(da.unlink_account(self.member, "google"))
 
         def at_once():
-            barrier = threading.Barrier(2, timeout=10)
+            barrier = threading.Barrier(2, timeout=WAIT)
             done = []
 
             def run(call):
@@ -229,7 +229,7 @@ class TestGoogleIdentity(RoleRulesTest):
 
         taker = threading.Thread(target=take)
         taker.start()
-        self.assertTrue(inserted.wait(10))
+        self.assertTrue(inserted.wait(WAIT))
         switcher = threading.Thread(target=switch)
         switcher.start()
         try:

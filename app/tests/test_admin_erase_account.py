@@ -248,7 +248,7 @@ class TestAdminEraseAccount(DatabaseTest):
             db.User.select().where(db.User.id == self.admin.id).for_update().get()
             eraser = threading.Thread(target=erase)
             eraser.start()
-            self.assertTrue(started.wait(10))
+            self.assertTrue(started.wait(WAIT))
             self.assertTrue(until(lock_waiter), "the erasure never waited for the admin's row")
             db.User.update(_privileges="[]").where(db.User.id == self.admin.id).execute()
         eraser.join(2 * WAIT)

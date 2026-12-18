@@ -24,7 +24,7 @@ import utils.settings as settings
 from herdbook import APP
 
 from tests.arsrapport_fixtures import ArsrapportTest
-from tests.concurrency import in_thread, lock_waiter, run_all, until
+from tests.concurrency import WAIT, in_thread, lock_waiter, run_all, until
 from tests.database_test import _USE_POSTGRES
 from tests.ht_helpers import count_queries
 from tests.test_mail_queue import FakeRelay, _refused
@@ -683,7 +683,7 @@ class InviteTest(ArsrapportTest):
             return invite.new_link(self.h, self.round_, self.owner, now=NOW).id
 
         def year():
-            revoked.wait(10)
+            revoked.wait(WAIT)
             return da.update_yearly_report_round(self.round_.id, {"report_year": 2024}, self.admin.uuid)["status"]
 
         with mock.patch.object(report_code, "revoke", side_effect=revoke_then_wait):

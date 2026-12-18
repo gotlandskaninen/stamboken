@@ -318,7 +318,7 @@ class TestAnonymizeEmptiesTheAccount(DatabaseTest):
 
         undoer = threading.Thread(target=undo_shape)
         undoer.start()
-        self.assertTrue(locked.wait(10))
+        self.assertTrue(locked.wait(WAIT))
         self.assertEqual(matrikel.anonymize_ended_persons(NOW), (2, 0, []))
         undoer.join(2 * WAIT)
         self.assertEqual(errors, [])
@@ -440,7 +440,7 @@ class TestAnonymizeEmptiesTheAccount(DatabaseTest):
 
         def reset_when_locked():
             try:
-                self.assertTrue(locked.wait(10))
+                self.assertTrue(locked.wait(WAIT))
                 form = {"password": "nytt-losen", "newpassword": "nytt-losen"}  # as the admin reset sends it
                 results.append(da.change_password(self.admin, user.id, form))
             finally:

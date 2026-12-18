@@ -25,7 +25,7 @@ from herdbook import APP
 from utils.arsrapport import STOCKHOLM, ArsrapportError
 
 from tests.arsrapport_fixtures import ArsrapportTest
-from tests.concurrency import in_thread, run_all
+from tests.concurrency import WAIT, in_thread, run_all
 from tests.test_mail_queue import FakeRelay, _refused
 
 INVITED = datetime(2025, 12, 31, 8, 0, tzinfo=STOCKHOLM)
@@ -272,7 +272,7 @@ class TestQueue(ReminderTest):
 
         def work(fn):
             def run():
-                barrier.wait(timeout=10)
+                barrier.wait(timeout=WAIT)
                 return fn()
 
             return run

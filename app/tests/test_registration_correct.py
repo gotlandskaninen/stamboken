@@ -22,7 +22,7 @@ from utils.certificates_v2 import SigningUnavailableError  # noqa: E402
 from utils.individual_number_v2 import row_positions  # noqa: E402
 from utils.registration_post import litter_values  # noqa: E402
 
-from tests.concurrency import in_thread, lock_waiter, run_all, until  # noqa: E402
+from tests.concurrency import WAIT, in_thread, lock_waiter, run_all, until  # noqa: E402
 from tests.database_test import _USE_POSTGRES  # noqa: E402
 from tests.inbox_fixtures import QUALITY  # noqa: E402
 from tests.test_certificates_v2_api import CertV2Mixin  # noqa: E402
@@ -599,7 +599,7 @@ class TestConcurrentCorrection(CorrectionTest):
             return response.status_code, response.get_json()
 
         def move():
-            self.assertTrue(locked_year.wait(10))
+            self.assertTrue(locked_year.wait(WAIT))
             response = self._correct(rabbit, shown=shown, client=mover, breeding_id=target.id, paper_number="G1-2521")
             return response.status_code, response.get_json()
 

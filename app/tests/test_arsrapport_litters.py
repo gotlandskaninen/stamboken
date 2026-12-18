@@ -22,7 +22,7 @@ import utils.settings as settings
 from utils.individual_commands import LITTER_CHANGED, IndividualRefused
 
 from tests.arsrapport_fixtures import ArsrapportTest
-from tests.concurrency import in_thread, lock_waiter, run_all, until
+from tests.concurrency import WAIT, in_thread, lock_waiter, run_all, until
 from tests.database_test import _USE_POSTGRES
 from tests.ht_helpers import ht_row
 from tests.inbox_fixtures import QUALITY, encoded, photo
@@ -1097,7 +1097,7 @@ class TestRoundClosedMeanwhile(LitterApiTest):
             return arsrapport.save_round(2025, admin, deadline=self.CLOSED, end_date=self.CLOSED).end_date
 
         def later():
-            moved.wait(10)
+            moved.wait(WAIT)
             try:
                 return write()
             except arsrapport.ArsrapportError as exc:

@@ -617,7 +617,7 @@ class TestInformationSent(BuyerMailTest):
 
         def handoff(_msg):
             started.set()
-            resume.wait(timeout=10)
+            resume.wait(timeout=WAIT)
 
         def send():
             with db.DB_PROXY.connection_context():
@@ -626,7 +626,7 @@ class TestInformationSent(BuyerMailTest):
         with mock.patch.object(mail.smtplib, "SMTP", FakeRelay(gate=handoff)), ThreadPoolExecutor(1) as pool:
             sending = pool.submit(send)
             try:
-                self.assertTrue(started.wait(timeout=10))
+                self.assertTrue(started.wait(timeout=WAIT))
                 with self.assertRaisesRegex(OperationalError, "lock timeout"), db.DB_PROXY.atomic():
                     db.DB_PROXY.execute_sql("SET LOCAL lock_timeout = '250ms'")
                     buyer_mail.erase_by_link(token)

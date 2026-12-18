@@ -21,7 +21,7 @@ import utils.settings as settings
 from herdbook import APP
 
 from tests.arsrapport_fixtures import ArsrapportTest
-from tests.concurrency import in_thread, run_all
+from tests.concurrency import WAIT, in_thread, run_all
 
 DAY0 = date(2026, 1, 10)
 PATH = "/besattning/G9001/2025"
@@ -277,7 +277,7 @@ class TestCompletion(CompletionTest):
                         "rabbits": dict([self.kvar(rabbit, vikt=3.0)]),
                     }
                 )
-                barrier.wait(timeout=10)
+                barrier.wait(timeout=WAIT)
                 access = arsrapport.Access("code", code=self.code)
                 return arsrapport.submit(
                     self.h, self.round_, access, report_code.CodeActor(self.code), sub, completion=True
@@ -303,7 +303,7 @@ class TestRaces(CompletionTest):
 
         def started(fn):
             def run():
-                barrier.wait(timeout=10)
+                barrier.wait(timeout=WAIT)
                 return fn()
 
             return run

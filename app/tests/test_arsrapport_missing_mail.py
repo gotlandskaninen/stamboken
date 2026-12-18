@@ -158,11 +158,13 @@ class TestMissingQuestion(MissingTest):
                 results, "link", lambda: invite.new_link(self.h, self.round_, self.manager, now=self.now).id
             )
             link.start()
-            self.assertTrue(entered.wait(timeout=10))
             ask = in_thread(results, "ask", lambda: remind.send_missing_questions(self.now))
-            ask.start()
-            self.assertTrue(until(lock_waiter))  # Å22 waits for the code row, holding the report's lock
-            release.set()
+            try:
+                self.assertTrue(entered.wait(timeout=WAIT))
+                ask.start()
+                self.assertTrue(until(lock_waiter))  # Å22 waits for the code row, holding the report's lock
+            finally:
+                release.set()
             link.join(timeout=30)
             ask.join(timeout=30)
         self.assertFalse(link.is_alive() or ask.is_alive())
