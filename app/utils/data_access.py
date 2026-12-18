@@ -4937,12 +4937,25 @@ LITTER_FIELDS = ("mother_id", "father_id", "birth_date", "breeding_herd_id")  # 
 _MOVED_ASIDE = fn.COALESCE(fn.LEFT(fn.jsonb_extract_path_text(AuditLog.new_data, "number"), 1), "") == "~"
 
 
-def _litter_name(litter):
-    """A litter as the page names it: kull 1 född 2026-06-10."""
-    if litter is None:
+def _litter_at(litter_id, audit_id):
+    """
+    The litter as it was at the change `audit_id`, as the page names it (kull 1 född 2026-06-10): its last audit row
+    before, else the first after (a renumber or delete since keeps the old values there), else as it is now.
+    """
+    rows = AuditLog.select(AuditLog.old_data, AuditLog.new_data).where(
+        (AuditLog.table_name == "breeding") & (AuditLog.record_id == str(litter_id))
+    )
+    before = rows.where(AuditLog.id < audit_id).order_by(AuditLog.id.desc()).first()
+    after = rows.where(AuditLog.id > audit_id).order_by(AuditLog.id).first()
+    snap = (before.new_data if before else None) or (after.old_data if after else None)
+    if snap is None and (litter := Breeding.get_or_none(Breeding.id == litter_id)) is not None:
+        snap = {"litter_number": litter.litter_number, "birth_date": litter.birth_date}
+    if snap is None:
         return "okänd"
-    name = f"kull {litter.litter_number}" if litter.litter_number is not None else "kull utan nummer"
-    return f"{name} född {litter.birth_date.isoformat()}" if litter.birth_date else name
+    number, born = snap.get("litter_number"), snap.get("birth_date")
+    # a renumber's first pass moves the number aside as its negative (_apply_changes)
+    name = f"kull {abs(number)}" if number is not None else "kull utan nummer"
+    return f"{name} född {str(born)[:10]}" if born else name
 
 
 def _rabbit_rows(entries):
@@ -4974,10 +4987,9 @@ def _rabbit_rows(entries):
                     if not e.changed_fields:
                         continue
             if "breeding_id" in e.changed_fields:
-                snaps = [snap for snap in (e.old_data, e.new_data) if snap and snap.get("breeding_id") is not None]
-                litters = {b.id: b for b in Breeding.select().where(Breeding.id.in_([s["breeding_id"] for s in snaps]))}
-                for snap in snaps:
-                    snap["breeding_id"] = _litter_name(litters.get(snap["breeding_id"]))
+                for snap in (e.old_data, e.new_data):
+                    if snap and snap.get("breeding_id") is not None:
+                        snap["breeding_id"] = _litter_at(snap["breeding_id"], e.id)
         shown.append(e)
     return shown
 

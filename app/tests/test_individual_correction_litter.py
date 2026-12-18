@@ -697,22 +697,29 @@ class TestWrongLitter(FamilyTest):
         """Klickgenomgång A: historiken visar kullen som kull och datum, och inget tillfälligt ~nummer."""
         target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
         self._saved(self.rabbit, **self._family(self.doe, self.buck, "2025-06-20"), position=1)
+        moved = [
+            ("breeding_id", "kull 1 född 2025-05-10", "kull 2 född 2025-06-20"),
+            ("number", "G1-2511", "G1-2521"),
+        ]
+        self.assertEqual(self._history(), moved)
+        self.assertEqual(target.id, db.Individual.get_by_id(self.rabbit.id).breeding_id)
+        # Granskning 3.2: the emptied litter deleted and the year renumbered; the move reads as it was made
+        db.Bunny.delete().where(db.Bunny.breeding == self.first.id).execute()
+        db.Breeding.delete().where(db.Breeding.id == self.first.id).execute()
+        self.assertEqual(self._history(), moved)
+        db.Breeding.update(litter_number=1).where(db.Breeding.id == target.id).execute()
+        self.assertEqual(self._history(), moved)
+
+    def _history(self):
+        """The rabbit's number and litter changes as its history shows them."""
         data = self.manager_client.get(f"/api/audit-log/individual/{self.rabbit.id}").get_json()["data"]
-        shown = [
+        return sorted(
             (field, e["old_data"].get(field), e["new_data"].get(field))
             for e in data
             if e["operation"] == "UPDATE" and e["table_name"] == "individual"
             for field in e["changed_fields"]
             if field in ("number", "breeding_id")
-        ]
-        self.assertEqual(
-            sorted(shown),
-            [
-                ("breeding_id", "kull 1 född 2025-05-10", "kull 2 född 2025-06-20"),
-                ("number", "G1-2511", "G1-2521"),
-            ],
         )
-        self.assertEqual(target.id, db.Individual.get_by_id(self.rabbit.id).breeding_id)
 
     def test_a_litter_of_the_same_parents_born_another_day_unchecks_the_paper(self):
         """Granskning F14: pappret visar kullens födelsedatum och kaninens nummer, så markeringen tas bort."""
