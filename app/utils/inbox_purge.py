@@ -294,15 +294,21 @@ def purge_sold_proofs(now):  # pylint: disable=unused-argument  # every rule tak
                 )
         return query.exists()
 
-    named = [
-        proof.id
-        for proof in proofs
-        if moved_on(proof.herd_tracking_id)
-        and (proof.second_herd_tracking_id is None or moved_on(proof.second_herd_tracking_id))
-    ]
+    def sold(found):
+        return [
+            proof.id
+            for proof in found
+            if moved_on(proof.herd_tracking_id)
+            and (proof.second_herd_tracking_id is None or moved_on(proof.second_herd_tracking_id))
+        ]
+
+    named = sold(proofs)
     if not named:
         return 0
     with DB_PROXY.atomic():
+        # read again under the items' locks: a second rabbit linked meanwhile (#507) may not be sold on
+        _lock(InboxDocument.select(InboxDocument.item).where(InboxDocument.id.in_(named)))
+        named = sold(proofs.where(InboxDocument.id.in_(named)))
         paths = _null_originals(
             (InboxDocument.doc_type == "bevis") & InboxDocument.id.in_(named) & InboxDocument.item.in_(_purgeable())
         )

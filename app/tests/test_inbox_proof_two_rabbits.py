@@ -7,6 +7,7 @@ isort:skip_file
 """
 
 from datetime import date, timedelta
+from unittest import mock
 
 import utils.database as db  # noqa: E402
 import utils.herd_tracking as herd_tracking  # noqa: E402
@@ -569,3 +570,25 @@ class TestTheSameMemberAgain(Fixes):  # within GX1/MX1 a resale needs another bu
         db.HerdTracking.update(buyer_member=self.dora.id).where(db.HerdTracking.id == again.id).execute()
         purge.purge_sold_proofs(NOW)
         self.assertIsNone(self.doc().original_path)
+
+
+class TestPurgeReadsTheProofUnderItsLock(TwoRabbits):
+    def test_a_rabbit_2_linked_before_the_lock_keeps_the_original(self):
+        self.assertEqual(self.sell().status_code, 200)
+        later = (date.today() + timedelta(days=31)).isoformat()
+        record_herd_tracking(self.first, db.Herd.get(db.Herd.herd == "G1"), later, "TRANSFER", self.manager)
+        two = self.registered(self.second)  # not sold on
+        lock, linked = purge._lock, []
+
+        def linked_meanwhile(items):  # the handler's link commits while the purge waits for the item
+            if not linked:
+                linked.append(True)
+                db.InboxDocument.update(second_individual=self.second, second_herd_tracking_id=two.id).where(
+                    db.InboxDocument.id == self.doc_id
+                ).execute()
+            return lock(items)
+
+        with mock.patch.object(purge, "_lock", side_effect=linked_meanwhile):
+            purge.purge_sold_proofs(NOW)
+        self.assertTrue(linked)
+        self.assertIsNotNone(self.doc().original_path)
