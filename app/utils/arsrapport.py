@@ -2913,7 +2913,9 @@ def _register_refusals(
                                 _refusal(individual_id, "kopare", "Köparen som medlem väljs bara när du är inloggad.")
                             )
                         else:
-                            check_member_buyer(member, Herd.get(Herd.herd == transfer.herd))
+                            check_member_buyer(
+                                member, Herd.get(Herd.herd == transfer.herd), herd_ok=transfer.buyer_stored
+                            )
                     else:
                         buyer_contact_fields(
                             kopare,
@@ -2996,8 +2998,12 @@ def _report_transfer(herd, round_, entry, current_effects, sale, claim, removed,
         return TransferIndividual(target, day, buyer_removed=True)
     if is_not_recorded(buyer):  # såld utanför genbanken (#273): no buyer, not even one kept across Dra tillbaka
         return TransferIndividual(target, day, buyer=buyer)
-    if member_buyer_id(buyer) is not None:  # a member (#507) is never combined with a kept contact
-        return TransferIndividual(target, day, buyer=buyer)
+    if (member := member_buyer_id(buyer)) is not None:  # a member (#507) is never combined with a kept contact
+        # the report's own sale to the member, rewritten: the member stays its buyer, herd or not
+        stored = any(
+            e.kind == "transfer" and HerdTracking.get_by_id(e.ref).buyer_member_id == member for e in current_effects
+        )
+        return TransferIndividual(target, day, buyer=buyer, buyer_stored=stored)
     if buyer is None:
         return TransferIndividual(target, day, buyer_contact_id=_kept_contact(herd, round_, entry, claim, sale))
     registered = next((e for e in current_effects if e == sale), None)
@@ -4078,9 +4084,12 @@ def apply_diff(
         if c.kind in ROW_KINDS:
             op = uuid.uuid4()
             keep_until = keep_buyer_until
-            kept_buyer = (
-                transfer and transfer.buyer and not is_not_recorded(transfer.buyer)
-            )  # såld utanför: none (#273)
+            kept_buyer = (  # såld utanför: none (#273); a member never takes the old contact (#507)
+                transfer
+                and transfer.buyer
+                and not is_not_recorded(transfer.buyer)
+                and member_buyer_id(transfer.buyer) is None
+            )
             if c.kind == "transfer" and kept_buyer and c.value == (transfer.herd,):
                 contact = HerdTracking.get_by_id(c.ref).holder_contact
                 if contact:

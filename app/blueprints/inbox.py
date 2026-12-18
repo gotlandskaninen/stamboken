@@ -57,6 +57,7 @@ from utils.herd_tracking import (
     correct_herd_tracking,
     is_manager_of,
     is_not_recorded,
+    lock_member,
     member_buyer_id,
     no_proof_reason_of,
     reads_matrikel,
@@ -349,9 +350,10 @@ def upload():
                 **({"transcribed": len(transcribed)} if transcribed else {}),
             )
             # one reading per file, kept on its first page (a PDF of several pages is one certificate)
-            first = {}
+            pages = {}
             for result, document in zip(results, documents, strict=True):
-                first.setdefault(result["file"], document)
+                pages.setdefault(result["file"], []).append(document)
+            first = {index: file_pages[0] for index, file_pages in pages.items()}
             for index, reading in transcribed.items():
                 if index not in first:  # a PDF with no page made no document
                     continue
@@ -361,6 +363,7 @@ def upload():
             if take:
                 inbox.take(item, current_user, over=False)
             else:
+                inbox.follow_rabbit(item, list(pages.values()))  # by the sender's reading, before the receipt
                 inbox.receipt(item, len(documents))
     except _Refused as refused:
         inbox.remove_files(path for path, _, _ in stored)
@@ -558,7 +561,11 @@ def item_detail(item_id):
                 sale_request.settle_item(item)
     except inbox.InboxError as exc:  # the purge took it meanwhile
         return problem(exc.status, exc.title, exc.detail)
-    item = InboxItem.get_by_id(item.id)
+    return _locked(item.id, _shown)
+
+
+def _shown(item):
+    """The item's detail, read under its lock as a move takes it (#506): its genebank and proposals are one."""
     detail = inbox.item_detail(item, current_user)
     if item.ref_type == sale_request.KIND:  # why it came: in sale_request, for those who work its genebank only
         detail["ref_data"] = None
@@ -637,6 +644,15 @@ def release(item_id):
 def choose_herd(item_id):
     number = _body().get("herd")
     return _locked(item_id, _then_item(lambda item: inbox.choose_herd(item, current_user, number)))
+
+
+# [Next.js] #506 "Flytta till …": the item moves to the genebank its rabbit belongs to.
+@inbox_bp.route("/inkorg/<int:item_id>/genbank", methods=["POST"])
+@json_login_required
+@_queue_worker
+def move_item(item_id):
+    genebank_id = _body().get("genebank_id")
+    return _locked(item_id, _then_item(lambda item: inbox.move_item(item, current_user, genebank_id)))
 
 
 @inbox_bp.route("/inkorg/<int:item_id>/tilldela", methods=["POST"])
@@ -1548,6 +1564,9 @@ def _sell_rabbit(
     lock_individual_for_edit(individual.id)
     latest = current_holder_row(individual.id)
     proven = inbox.proven_sale(item, document, individual, herd, when)
+    if proven is not None and proven.buyer_member_id:  # read again under the member's lock (anonymize_person)
+        lock_member(proven.buyer_member_id)
+        proven = HerdTracking.get_by_id(proven.id)
     reason_before = proven.no_proof_reason if proven is not None else None
     if (
         shared
@@ -1596,7 +1615,7 @@ def _sell_rabbit(
             proven.buyer_removed = True
             if proven.no_proof_reason is None and no_proof_reason_of(buyer):
                 set_no_proof_reason(proven, no_proof_reason_of(buyer))
-        elif buyer is not None and attach_buyer(proven, buyer, user) is None:
+        elif buyer is not None and attach_buyer(proven, buyer, user, stored=address_optional) is None:
             proven.buyer_removed = True  # so the proof is cleared below
         row = proven
     elif herd in OUTSIDE_GENEBANK_HERDS and buyer is None:
@@ -1617,6 +1636,7 @@ def _sell_rabbit(
             [],
             [event if buyer is None else {**event, "buyer": buyer}],
             notify=True,
+            buyer_stored=address_optional,
         )
         grant.trace(operation)
     else:

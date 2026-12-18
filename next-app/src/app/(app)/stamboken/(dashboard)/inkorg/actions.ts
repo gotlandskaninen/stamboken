@@ -198,6 +198,13 @@ export async function chooseHerd(id: number, herd: string, env: Mode) {
   return call<InboxItem>(id, `/${id}/besattning`, "POST", env, { herd });
 }
 
+export async function moveItem(id: number, genebank: number, env: Mode) {
+  if (!isId(id) || !isId(genebank)) return refused("Välj en genbank.");
+  return call<InboxItem>(id, `/${id}/genbank`, "POST", env, {
+    genebank_id: genebank,
+  });
+}
+
 export async function updateDocument(
   id: number,
   doc: number,

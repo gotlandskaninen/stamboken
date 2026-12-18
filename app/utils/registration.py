@@ -27,12 +27,14 @@ from utils.database import (
 from utils.genebank_rule import genebank_refusal
 from utils.herd_tracking import SOLD_BEFORE_CERTIFICATE, sold_before_certificate
 from utils.individual_commands import (
+    NOT_A_CERTIFICATE,
     IndividualRefused,
     confirm_pending_litter_size,
     estimated_mating,
     kits_alive_at_6_weeks,
     litter_birth_herd,
     lock_mother_litters,
+    looks_like_date,
     mating_elsewhere,
     mating_unchanged,
     mother_outside_herd_at_birth,
@@ -765,6 +767,14 @@ def _refuse_released_retry(key, may, scope, *, litter_id=None, litter=None):
         raise RosterActionError(409, "registration_key_reused", detail)
 
 
+def _a_retry(key):
+    """A known registration_key: _known_key answers it with its rabbit, or refuses other particulars (#607)."""
+    try:
+        return Individual.select().where(Individual.registration_key == str(uuid.UUID(key))).exists()
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
 def _known_key(key, herd, in_litter, call, actor, may, bunny_id=None):
     """
     The rabbit a retry's `key` already registered (#426), or None for an unknown key. A key of another herd or
@@ -922,6 +932,10 @@ def register_rabbit(
                 400, "Bad Request", "Intygsnumret måste vara text på högst 20 tecken.", field="paper_certificate"
             )
         paper_certificate = paper_certificate.strip() if paper_certificate is not None else None
+        # a correction resends the rabbit's own, released by then: correction_from has it
+        kept = correcting and paper_certificate == str(correction_from.get("certificate") or "").strip()
+        if looks_like_date(paper_certificate) and not kept and not _a_retry(registration_key):  # #607: a new one
+            raise RosterActionError(400, "Bad Request", NOT_A_CERTIFICATE, field="paper_certificate")
     else:
         paper_certificate = None
     certificate_choice_problem(certificate_type, paper_certificate, paper_number, resolution)
