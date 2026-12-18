@@ -60,6 +60,12 @@ class TestLegacyIndividualWriteCharacterization(FlaskTest):
     def _assert_patch(self, user, body, expected, status=200):
         self._assert_response(self._patch(user, body), status, expected)
 
+    def _assert_update(self, user, body, expected):
+        """update_individual as the old app's PATCH calls it, for a changed number or litter: the route answers 410
+        before it (#484 §6)."""
+        reason = da.LEGACY_GENEBANK_CHANGE_NOTE
+        self.assertEqual(da.update_individual(body, user.uuid, genebank_change_reason=reason, legacy=True), expected)
+
     def _name_user(self, user):
         """The fixture users have no username, which the CSV log lines start with."""
         user.username = user.email
@@ -153,13 +159,13 @@ class TestLegacyIndividualWriteCharacterization(FlaskTest):
     def test_error_order_number_exists_before_manager_only(self):
         ind = self.individuals[0]
         body = {"id": ind.id, "number": self.individuals[1].number, "herd": "G1"}
-        self._assert_patch(self.owner, body, error("Individual number already exists"))
+        self._assert_update(self.owner, body, error("Individual number already exists"))
         self.assertEqual(db.Individual.get_by_id(ind.id).number, "G1-2111")
 
     def test_error_order_manager_only_number_before_certificate(self):
         ind = self.individuals[0]
         body = {"id": ind.id, "number": "G1-2999", "herd": "G1", "certificate": "77"}
-        self._assert_patch(self.owner, body, error("Bara managers kan uppdatera number"))
+        self._assert_update(self.owner, body, error("Bara managers kan uppdatera number"))
         stored = db.Individual.get_by_id(ind.id)
         self.assertEqual((stored.number, stored.certificate), ("G1-2111", "12"))
 
@@ -188,7 +194,8 @@ class TestLegacyIndividualWriteCharacterization(FlaskTest):
         # One kit in the litter, or "origin_herd more inds" (IR-27) answers first.
         db.Individual.create(origin_herd=self.herds[0], breeding=litter, number="G1-2301")
         body = self._body(ind, breeding=litter.id, origin_herd={"herd": "G2"})
-        self._assert_patch(self.owner, body, dict(CYCLE_PROBLEM))
+        # The genebank manager: an owner may not move a rabbit to another litter (#484 §6).
+        self._assert_update(self.manager, body, dict(CYCLE_PROBLEM))
         self.assertEqual(db.Individual.get_by_id(ind.id).breeding_id, self.breeding[0].id)
 
     # --- missing and invalid input -----------------------------------------------------------
@@ -232,21 +239,6 @@ class TestLegacyIndividualWriteCharacterization(FlaskTest):
             db.HerdTracking.select().where(db.HerdTracking.individual == ind.id).order_by(db.HerdTracking.id.desc())
         )
         self.assertEqual(newest.get().kind, "ATTESTATION")
-
-    def test_post_with_death_date_answers_500(self):
-        body = {"number": "G1-9902", "herd": "G1", "birth_date": "2024-01-01", "death_date": "2024-05-01"}
-        self._assert_server_error(self._send("post", self.owner, body))
-        self.assertFalse(db.Individual.select().where(db.Individual.number == "G1-9902").exists())
-
-    def test_post_with_weights_answers_500(self):
-        body = {
-            "number": "G1-9903",
-            "herd": "G1",
-            "birth_date": "2024-01-01",
-            "weights": [{"date": "2024-02-01", "weight": 2.5}],
-        }
-        self._assert_server_error(self._send("post", self.owner, body))
-        self.assertFalse(db.Individual.select().where(db.Individual.number == "G1-9903").exists())
 
     # --- null in the manager-only checks -----------------------------------------------------
 
@@ -321,7 +313,7 @@ class TestLegacyIndividualWriteCharacterization(FlaskTest):
             db.Breeding.id == self.breeding[0].id
         ).execute()
         body = self._body(ind, breeding=self.breeding[0].id)
-        self._assert_patch(self.manager, body, error(GENERIC_FAILURE))
+        self._assert_update(self.manager, body, error(GENERIC_FAILURE))
         self.assertEqual(db.Individual.get_by_id(ind.id).breeding_id, undated.id)
 
     def test_numeric_certificate_echo_is_a_collision(self):

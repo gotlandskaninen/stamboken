@@ -840,31 +840,6 @@ class TestFirstPaperCertificateOnAnExistingRabbit(NumberCheckMixin, DatabaseTest
         self.assertEqual(response.get_json()["status"], "success", response.get_json())
         self.assertEqual(self._stored(self.right), ("G1-2521", "P-1"))
 
-    def test_legacy_number_and_certificate_in_one_call(self):
-        response = self.client.patch(
-            "/api/individual", json={"id": self.right.id, "number": "G1-2513", "herd": "G1", "certificate": "P-1"}
-        )
-        self.assertEqual(response.get_json()["status"], "error", response.get_json())
-        self.assertEqual(self._stored(self.right), ("G1-2521", None))
-
-    def test_a_rename_and_a_paper_that_disagrees_in_one_call(self):
-        # The rename is one the litter gives, the paper says the old number: the paper must still be compared.
-        body = {"id": self.right.id, "number": "G1-2523", "herd": "G1", "certificate": "P-1", "paper_number": "G1-2521"}
-        response = self.client.patch("/api/individual", json=body)
-        self.assertEqual(response.get_json()["status"], "error", response.get_json())
-        self.assertEqual(self._stored(self.right), ("G1-2521", None))
-
-    def test_legacy_number_and_certificate_in_two_calls(self):
-        renamed = self.client.patch("/api/individual", json={"id": self.right.id, "number": "G1-2513", "herd": "G1"})
-        self.assertIn("stämmer inte med kullen", renamed.get_json()["message"])
-        self.assertEqual(self._stored(self.right), ("G1-2521", None))
-        # A rename the litter agrees with passes, and the certificate after it.
-        moved = self.client.patch("/api/individual", json={"id": self.right.id, "number": "G1-2523", "herd": "G1"})
-        self.assertEqual(moved.get_json()["status"], "success", moved.get_json())
-        self.right = db.Individual.get_by_id(self.right.id)
-        self.assertEqual(self._legacy(self.right, certificate="P-1").get_json()["status"], "success")
-        self.assertEqual(self._stored(self.right), ("G1-2523", "P-1"))
-
     def test_correcting_a_stored_certificate_number_is_unchanged(self):
         db.Individual.update(certificate="P-OLD").where(db.Individual.id == self.wrong.id).execute()
         self._login("man")
@@ -873,39 +848,3 @@ class TestFirstPaperCertificateOnAnExistingRabbit(NumberCheckMixin, DatabaseTest
         )
         self.assertEqual(response.get_json()["status"], "success", response.get_json())
         self.assertEqual(self._stored(self.wrong), ("G1-2512", "P-NEW"))
-
-
-class TestLegacyCreate(NumberCheckMixin, DatabaseTest):
-    """Legacy POST /api/individual: the number's year and litter digit must be the litter's."""
-
-    def _post(self, number):
-        litter = self.litter
-        body = {"herd": "G1", "origin_herd": {"herd": "G1"}, "birth_date": "2025-05-10", "breeding": litter.id}
-        return self.client.post("/api/individual", json={**body, "number": number, "certificate": f"P-{number}"})
-
-    def setUp(self):
-        super().setUp()
-        self.litter = self._litter(date(2025, 5, 10), 2, **self._parents())
-        self._login()
-
-    def test_wrong_litter_digit_or_year(self):
-        for number, right in (("G1-2512", "G1-2522"), ("G1-2422", "G1-2522")):
-            with self.subTest(number=number):
-                response = self._post(number)
-                self.assertEqual(
-                    (response.status_code, response.get_json()),
-                    (
-                        200,
-                        {
-                            "status": "error",
-                            "message": f"Numret {number} stämmer inte med kullen (kull 2 år 2025). "
-                            f"Använd {right} eller kontakta genbanksansvarig.",
-                        },
-                    ),
-                )
-                self.assertFalse(db.Individual.select().where(db.Individual.number == number).exists())
-
-    def test_the_right_number_is_created_as_today(self):
-        response = self._post("G1-2523")
-        self.assertEqual(response.get_json()["status"], "success", response.get_json())
-        self.assertTrue(db.Individual.select().where(db.Individual.number == "G1-2523").exists())

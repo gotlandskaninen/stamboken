@@ -1359,9 +1359,10 @@ class TestLegacyAdapter(IndividualTest, FlaskTest):
         self.assertEqual(commands[1].changes, {"color": "bleighe", "is_active": False})
 
     def test_typed_refusal_in_raw_stage_is_an_envelope(self):
-        """A refusal in a stage up to HERD is an envelope (200); only unexpected errors there go on raw."""
-        response = self._client(self.owner).patch("/api/individual", json=self._body(number="G2-2011"))
-        self.assertEqual((response.status_code, response.get_json()), (200, error("Individual number already exists")))
+        """A refusal in a stage up to HERD is an envelope; only unexpected errors there go on raw. The old app's route
+        closes a changed number before it (#484 §6), so the adapter is called directly."""
+        result = da.update_individual(self._body(number="G2-2011"), self.owner.uuid, legacy=True)
+        self.assertEqual(result, error("Individual number already exists"))
 
     def test_raw_errors_keep_their_http_status(self):
         """IR-08, IR-27: errors of today's checks before the lock go on raw, so legacy answers 500 and v2 400."""
@@ -1372,10 +1373,11 @@ class TestLegacyAdapter(IndividualTest, FlaskTest):
         self.assertEqual((v2.status_code, v2.get_json()["title"]), (400, "Update failed"))
 
     def test_id_of_one_number_of_another_is_a_duplicate(self):
-        """IR-15 before IR-06: another rabbit's number is a taken number, and neither rabbit changes."""
+        """IR-15 before IR-06: another rabbit's number is a taken number, and neither rabbit changes. The old app's
+        route closes a changed number before it (#484 §6), so the adapter is called directly."""
         other = self.individuals[0]
-        response = self._client(self.owner).patch("/api/individual", json=self._body(number=other.number))
-        self.assertEqual((response.status_code, response.get_json()), (200, error("Individual number already exists")))
+        result = da.update_individual(self._body(number=other.number), self.owner.uuid, legacy=True)
+        self.assertEqual(result, error("Individual number already exists"))
         self.assertEqual((self._stored().number, self._stored(other).number), ("G1-2112", "G1-2111"))
 
     def test_legacy_patch_never_changes_rex(self):
@@ -1455,9 +1457,9 @@ class TestLegacyAdapter(IndividualTest, FlaskTest):
         )
         db.Individual.create(origin_herd=self.herds[0], breeding=litter, number="G1-2301")
         notes = self._stored().notes
-        client = self._client(self._name(self.owner))
-        response = client.patch("/api/individual", json=self._body(notes="ny", breeding=litter.id))
-        self.assertEqual((response.get_json(), self._stored().notes), (dict(CYCLE_PROBLEM), notes))
+        # the genebank manager below the old app's route, which closes a changed litter (#484 §6)
+        result = da.update_individual(self._body(notes="ny", breeding=litter.id), self._name(self.manager).uuid)
+        self.assertEqual((result, self._stored().notes), (dict(CYCLE_PROBLEM), notes))
 
 
 class TestFormToIndividual(IndividualTest):
