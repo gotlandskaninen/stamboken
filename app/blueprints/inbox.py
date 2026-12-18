@@ -1500,7 +1500,7 @@ def _sell_rabbit(
             proven.buyer_removed = True
             if proven.no_proof_reason is None and no_proof_reason_of(buyer):
                 set_no_proof_reason(proven, no_proof_reason_of(buyer))
-        elif buyer is not None and attach_buyer(proven, buyer, user) is None:
+        elif buyer is not None and attach_buyer(proven, buyer, user, stored=address_optional) is None:
             proven.buyer_removed = True  # so the proof is cleared below
         row = proven
     elif herd in OUTSIDE_GENEBANK_HERDS and buyer is None:
@@ -1521,6 +1521,7 @@ def _sell_rabbit(
             [],
             [event if buyer is None else {**event, "buyer": buyer}],
             notify=True,
+            buyer_stored=address_optional,
         )
         grant.trace(operation)
     else:

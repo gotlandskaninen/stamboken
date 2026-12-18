@@ -514,3 +514,34 @@ class TestTwoContactBuyers(Fixes):  # a proof has one buyer: two contacts are co
         resp = self.sell("GX1", second_individual="G1-2112", buyer=None)
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertIsNotNone(self.doc().second_herd_tracking_id)
+
+
+class TestInheritedMemberWithAHerdSince(Fixes):  # the first sale's member stays the buyer on every way in
+    def given_a_herd(self):
+        db.Herd.update(membership=self.berit.membership_id, is_active=True).where(db.Herd.herd == "G2").execute()
+
+    def test_a_buyerless_sale_of_rabbit_2_gets_the_inherited_member(self):
+        self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        two = self.registered(self.second, "GX1")  # sold on the rabbit's page without a buyer
+        self.given_a_herd()
+        self.reopened()
+        resp = self.sell("GX1", individual="G1-2112", buyer=None)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(db.HerdTracking.get_by_id(two.id).buyer_member_id, self.berit.id)
+
+    def test_a_managers_correction_of_rabbit_2_gets_the_inherited_member(self):
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        gx1 = db.Herd.get(db.Herd.herd == "GX1")
+        record_herd_tracking(self.first, gx1, yesterday, "TRANSFER", self.manager, buyer={"member": self.berit.id})
+        self.assertEqual(self.sell("GX1", buyer=None, date=yesterday).status_code, 200)
+        db.Herd.create(genebank=self.genebanks[0], herd="G3", herd_name="Tre")
+        self.move(self.second, "G3")  # today: the proof's sale goes before it, a correction
+        self.given_a_herd()
+        self.reopened()
+        inbox.take(db.InboxItem.get_by_id(self.item.id), self.manager, over=True)
+        self.login("man")
+        resp = self.sell("GX1", individual="G1-2112", buyer=None, date=yesterday)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        (sale,) = [m for m in self.moves(self.second) if m.herd.herd == "GX1" and m.voided_at is None]
+        self.assertEqual(sale.buyer_member_id, self.berit.id)

@@ -633,6 +633,19 @@ class KeptBuyerTest(ArsrapportTest):
         (new,) = sales(self.a, active=True)
         self.assertEqual((new.buyer_member_id, new.holder_contact_id), (member.id, None))
 
+    def sold_to(self, kopare, vikt=2.8, revision=None):
+        return self.body(
+            self.sald(self.a, "utanfor", 2025, 10, 10, kopare=kopare), self.kvar(self.b, vikt=vikt), revision=revision
+        )
+
+    def test_andra_keeps_a_member_who_got_a_herd_since(self):  # the sale was to the member: it stays theirs
+        member = self.buyer_member()
+        self.ok(self.sold_to({"member": member.id}))
+        db.Herd.update(membership=member.membership_id).where(db.Herd.id == self.g9002.id).execute()
+        self.ok(self.sold_to({"member": member.id}, vikt=2.9, revision=1))
+        (new,) = sales(self.a, active=True)
+        self.assertEqual(new.buyer_member_id, member.id)
+
     def test_the_link_report_cannot_name_a_member(self):  # #507: only a logged-in report offers the choice
         member = self.buyer_member()
         self.sold_and_withdrawn()

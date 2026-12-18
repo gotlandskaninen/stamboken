@@ -1140,7 +1140,7 @@ def _decouples_birth(individual, after):
     )
 
 
-def _parse_events(events, individual):
+def _parse_events(events, individual, buyer_stored=False):
     parsed, previous = [], None
     genebank_id = individual.origin_herd.genebank_id
     for number, event in enumerate(events or [], 1):
@@ -1177,7 +1177,7 @@ def _parse_events(events, individual):
             raise HerdTrackingInvalid(f"Händelse {number}: en köpare hör bara till en försäljning utanför genbanken.")
         member_id = member_buyer_id(buyer)
         if member_id is not None:
-            check_member_buyer(member_id, herd)
+            check_member_buyer(member_id, herd, herd_ok=buyer_stored)
         fields = buyer_contact_fields(buyer, when) if buyer is not None and member_id is None else None
         parsed.append(
             {
@@ -1272,19 +1272,22 @@ def _refuse_buyerless_sales_outside(parsed, pairs):
             raise HerdTrackingInvalid(f"Händelse {index + 1}: en försäljning utanför föreningen: {hint}.")
 
 
-def correct_herd_tracking(individual, user, operation_id, void_ids, events, reason=None, notify=False):
+def correct_herd_tracking(
+    individual, user, operation_id, void_ids, events, reason=None, notify=False, buyer_stored=False
+):
     """
     Privileged correction: void `void_ids` and write `events` in the given
     order WITHOUT the "date >= latest" rule; refuses a date that has other active
     non-BIRTH rows not voided here; checks I1–I5 as a delta. `reason` (the void
     reason) is required when `void_ids` is non-empty. Idempotent per (individual,
-    operation_id): a replay returns the rows the first call wrote.
+    operation_id): a replay returns the rows the first call wrote. `buyer_stored`:
+    the events' member buyer was taken from a sale stored before (check_member_buyer's herd_ok).
     """
     ind_id = individual.id if isinstance(individual, Individual) else int(individual)
     ind = Individual.get_by_id(ind_id)
     if not is_manager_of(user, ind.origin_herd.genebank_id):
         raise HerdTrackingForbidden("Bara genbanksansvarig eller administratör kan korrigera besättningshistoriken.")
-    parsed = _parse_events(events, ind)
+    parsed = _parse_events(events, ind, buyer_stored)
     void_ids = sorted({int(v) for v in (void_ids or [])})
     if not parsed and not void_ids:
         raise HerdTrackingInvalid("Ange minst en händelse eller en rad att ångra.")
@@ -1456,16 +1459,17 @@ def buyer_of_sale(row):
     }
 
 
-def attach_buyer(row, buyer, user):
+def attach_buyer(row, buyer, user, stored=False):
     """
     WHITELISTED in-place UPDATE #3: a proof shows the buyer outside the association of a sale registered without
     one (the legacy form): a BuyerContact is made, five years from the sale's date, and set on the row. The audit
     trigger records the id on the row. Never on a row that has a buyer or that is not a sale into GX1/MX1. Once
-    the five years have passed: None, and the row is marked buyer_removed instead.
+    the five years have passed: None, and the row is marked buyer_removed instead. `stored`: a member buyer
+    taken from another sale (the proof's first rabbit's), read as it was (check_member_buyer's herd_ok).
     """
     member_id = member_buyer_id(buyer)
     if member_id is not None:
-        return _attach_member(row, member_id, user)
+        return _attach_member(row, member_id, user, stored)
     fields = buyer_contact_fields(buyer, row.herd_tracking_date, new_sale=True)
     if fields is None:
         raise HerdTrackingInvalid("Det finns ingen köpare att lägga till.")
@@ -1487,7 +1491,7 @@ def attach_buyer(row, buyer, user):
     return contact
 
 
-def _attach_member(row, member_id, user):
+def _attach_member(row, member_id, user, stored=False):
     """
     WHITELISTED in-place UPDATE #5: a proof names a member as the buyer of a sale into GX1/MX1 (#507): the row gets
     buyer_member. A sale that holds a buyer's contact keeps no contact then, and only a reader of the matrikel may
@@ -1502,7 +1506,7 @@ def _attach_member(row, member_id, user):
         raise HerdTrackingConflict("Försäljningen har redan en köpare. Genbanksansvarig ändrar den.")
     if row.buyer_removed:
         raise HerdTrackingConflict(BUYER_REMOVED)
-    member = check_member_buyer(member_id, row.herd)
+    member = check_member_buyer(member_id, row.herd, herd_ok=stored)
     contact_id = row.holder_contact_id
     if contact_id is not None:
         if not reads_matrikel(user):
