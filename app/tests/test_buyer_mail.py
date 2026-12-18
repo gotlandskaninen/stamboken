@@ -34,6 +34,7 @@ from utils.herd_tracking import (  # noqa: E402
     record_herd_tracking,
 )
 
+from tests.concurrency import WAIT  # noqa: E402
 from tests.test_buyer_contact import BUYER, NAME, OLD, SALE_DATE, BuyerBase, on  # noqa: E402
 from tests.test_inbox_purge import PurgeTest  # noqa: E402
 from tests.test_mail_queue import HOST, SECRET, FakeRelay  # noqa: E402
@@ -226,7 +227,7 @@ class TestBuyerAddress(BuyerMailTest):
                 # Keep the first sale uncommitted until PostgreSQL sees the other writer waiting for its lock.
                 waiting = """SELECT 1 FROM pg_locks WHERE NOT granted AND locktype = 'advisory'
                              AND pg_backend_pid() = ANY(pg_blocking_pids(pid))"""
-                deadline = time.monotonic() + 10
+                deadline = time.monotonic() + WAIT
                 while not db.DB_PROXY.execute_sql(waiting).fetchone():
                     if second.done() or time.monotonic() >= deadline:
                         self.fail("The second sale did not wait for the first sale's address lock")
@@ -616,7 +617,7 @@ class TestInformationSent(BuyerMailTest):
 
         def handoff(_msg):
             started.set()
-            resume.wait(timeout=10)
+            resume.wait(timeout=WAIT)
 
         def send():
             with db.DB_PROXY.connection_context():
@@ -625,7 +626,7 @@ class TestInformationSent(BuyerMailTest):
         with mock.patch.object(mail.smtplib, "SMTP", FakeRelay(gate=handoff)), ThreadPoolExecutor(1) as pool:
             sending = pool.submit(send)
             try:
-                self.assertTrue(started.wait(timeout=10))
+                self.assertTrue(started.wait(timeout=WAIT))
                 with self.assertRaisesRegex(OperationalError, "lock timeout"), db.DB_PROXY.atomic():
                     db.DB_PROXY.execute_sql("SET LOCAL lock_timeout = '250ms'")
                     buyer_mail.erase_by_link(token)

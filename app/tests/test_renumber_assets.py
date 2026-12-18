@@ -24,6 +24,7 @@ import utils.database as db  # noqa: E402
 from botocore.exceptions import ClientError  # noqa: E402
 from herdbook import APP, limiter  # noqa: E402
 
+from tests.concurrency import advisory_locks  # noqa: E402
 from tests.database_test import DatabaseTest  # noqa: E402
 from tests.ht_helpers import ht_row  # noqa: E402
 
@@ -391,12 +392,7 @@ class TestNumberChangeMovesAssets(DatabaseTest):
         ):
             response, _ = self._legacy_rename()
         self.assertEqual(response.get_json()["status"], "success", response.get_json())
-        # pg_locks is cluster-wide; other xdist workers' databases hold their own number locks.
-        held = db.DATABASE.execute_sql(
-            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = %s"
-            " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
-            (0x48424E52,),
-        ).fetchone()[0]
+        held = advisory_locks(0x48424E52)
         self.assertEqual(held, 0, "number locks still held after a failed unlock")
 
     def test_missing_certificate_object_does_not_block_a_renumber(self):

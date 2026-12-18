@@ -7,7 +7,6 @@ Only runs on PostgreSQL (interval arithmetic). Names and addresses are made up; 
 
 import os
 import threading
-import time
 import unittest
 from datetime import date, datetime, timezone
 from unittest import mock
@@ -17,6 +16,7 @@ import utils.data_access as da
 import utils.database as db
 import utils.matrikel as matrikel
 
+from tests.concurrency import WAIT, join_started, lock_waiter, until
 from tests.database_test import DatabaseTest
 
 _USE_POSTGRES = bool(os.getenv("POSTGRES_HOST")) and bool(os.getenv("POSTGRES_DB"))
@@ -221,7 +221,7 @@ class TestAnonymizeEndedPersons(DatabaseTest):
     def test_a_role_granted_while_the_job_decides_holds_the_membership(self):
         ended = _membership(113)
         main = _person(ended, OLD, role="huvudmedlem", user=self.viewer)
-        user_id, genebank_id, locked = self.viewer.id, self.genebanks[0].id, threading.Event()
+        user_id, genebank_id, locked, waited = self.viewer.id, self.genebanks[0].id, threading.Event(), []
 
         def grant_manager_slowly():  # update_role's shape: lock the account, write, commit later
             try:
@@ -230,15 +230,18 @@ class TestAnonymizeEndedPersons(DatabaseTest):
                     user.privileges = [*user.privileges, {"level": "manager", "genebank": genebank_id}]
                     user.save(only=[db.User._privileges])
                     locked.set()
-                    time.sleep(1)
+                    waited.append(until(lock_waiter))
             finally:
                 db.DB_PROXY.close()
 
         granter = threading.Thread(target=grant_manager_slowly)
         granter.start()
-        self.assertTrue(locked.wait(10))
-        self.assertEqual(matrikel.anonymize_ended_persons(NOW), (0, 0, [(ended.id, None, "role")]))
-        granter.join(15)
+        try:
+            self.assertTrue(locked.wait(WAIT))
+            self.assertEqual(matrikel.anonymize_ended_persons(NOW), (0, 0, [(ended.id, None, "role")]))
+        finally:
+            join_started(granter)
+        self.assertEqual(waited, [True], "the job never waited for the account")
         self.assertFalse(_erased(main))
 
     def test_a_herd_linked_while_the_job_waits_holds_the_membership_without_deadlock(self):
@@ -251,7 +254,8 @@ class TestAnonymizeEndedPersons(DatabaseTest):
                 with db.DB_PROXY.atomic():
                     db.User.select().where(db.User.id == user_id).for_update().get()
                     locked.set()
-                    time.sleep(1)
+                    if not until(lock_waiter):
+                        errors.append("the job never waited for the account")
                     db.Herd.update(membership=ended.id, is_active=True).where(db.Herd.id == herd_id).execute()
             except Exception as exc:  # pylint: disable=broad-exception-caught
                 errors.append(exc)
@@ -260,9 +264,11 @@ class TestAnonymizeEndedPersons(DatabaseTest):
 
         linker = threading.Thread(target=link_herd_while_holding_the_account)
         linker.start()
-        self.assertTrue(locked.wait(10))
-        self.assertEqual(matrikel.anonymize_ended_persons(NOW), (0, 0, [(ended.id, None, "active_herd")]))
-        linker.join(15)
+        try:
+            self.assertTrue(locked.wait(WAIT))
+            self.assertEqual(matrikel.anonymize_ended_persons(NOW), (0, 0, [(ended.id, None, "active_herd")]))
+        finally:
+            join_started(linker)
         self.assertEqual(errors, [])
         self.assertFalse(_erased(main))
 

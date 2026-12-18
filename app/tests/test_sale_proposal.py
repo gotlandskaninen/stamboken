@@ -21,8 +21,8 @@ import utils.settings as settings
 from utils.herd_tracking import HerdTrackingConflict, HerdTrackingInvalid, record_herd_tracking
 
 from tests.arsrapport_fixtures import ArsrapportTest
+from tests.concurrency import until
 from tests.ht_helpers import ht_row
-from tests.test_purchase_notice import until
 
 SALE = date(2025, 10, 3)
 LAST = date(2025, 12, 31)
