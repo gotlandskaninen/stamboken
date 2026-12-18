@@ -1,7 +1,7 @@
 # Every API call the legacy frontend makes: method, URL template (<x> is a
 # dynamic segment, query strings dropped) and the call site.
 # Read by hand from gotlandskaninen/stamboken-legacy at
-# 3d04a14109a5fc8c5111ae27ff042c871b55e19b, the head of stamboken-legacy PR #14
+# 565b0117070601c72e75d7e26a8723112ec2c883, the head of stamboken-legacy PR #14
 # (production). The pin in .github/workflows/build-and-publish.yml
 # (build-legacy-prod) moves to its merge commit when #14 is merged. The URLs are
 # assembled from parts, so each call site was read, not just grepped.
@@ -62,7 +62,7 @@ PATCH	/api/certificates/update/<x>	frontend/src/individual_certificate.tsx:326
 PATCH	/api/individual	frontend/src/individual_death.tsx:110
 GET	/api/individual/<x>	frontend/src/individual_edit.tsx:145
 GET	/api/individual/<x>	frontend/src/individual_edit.tsx:162
-PATCH	/api/individual	frontend/src/individual_edit.tsx:349
+PATCH	/api/individual	frontend/src/individual_edit.tsx:350
 PATCH	/api/individual	frontend/src/individual_report.tsx:127
 PATCH	/api/individual	frontend/src/individual_sell.tsx:151
 GET	/api/certificates/issue/<x>	frontend/src/individual_view.tsx:141
