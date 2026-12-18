@@ -2217,7 +2217,7 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
 | Originalet till ett intyg eller bevis (`doc_type` `intyg`, `bevis`) | `INLASNING_ORIGINAL_MANADER` månader (standard 12) efter postens gallringsstart (se nedan), i alla lägen |
 | Originalet till ett dokument med `purge_after` satt, utom en årsblankett | när tidpunkten har passerat, också före månaderna. Tolkningen och förslaget går med originalet. Årsrapporten sätter den på varje sida av en årsblankett när blanketten matas in, eftersom fotot visar bankkonto och underskrift, men fotot av en inmatad årsblankett sparas tills styrelsen har beslutat hur länge (#568) |
 | Bevisets original | också när kaninen sålts vidare: en senare `TRANSFER` från köparens besättning som inte är makulerad. Försäljningens rad i besättningshistoriken står kvar |
-| Det som en anonymisering inte såg (`purge_erased_members`): en anonymiserad medlem som köpare, foton som visar medlemmen eller hör till en försäljning till medlemmen, och en köpare som en rättelse skrev in efter raderingen | varje natt, se [En person raderas](#en-person-raderas) |
+| Det som en anonymisering inte såg (`purge_erased_members`): en anonymiserad medlem som köpare och foton som visar medlemmen eller hör till en försäljning till medlemmen | varje natt, se [En person raderas](#en-person-raderas) |
 | Postens `message` samt `text`, `subject`, `note`, `not_saved`, `not_saved_reasons`, `sender_member`, `sender_user` och `uploader` i händelserna | samtidigt som originalen, för en post som har dokument. Händelserna står kvar med typ, tid och person |
 | Händelsen `oppnad` | 13 månader efter händelsen |
 | En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor, ett avgjort byte av kön (med avslagets skäl) och en avslutad försäljningsbegäran hos genbanksansvarig | 13 månader efter stängningen |
@@ -2271,10 +2271,7 @@ täckt.
 
 Nattjobbet gör om det som anonymiseringen inte såg, när en försäljning eller ett bevis sparades i samma stund
 (`purge_erased_members`, #507). En försäljning som har en anonymiserad medlem som köpare förlorar medlemmen, och
-foton som visar medlemmen raderas som ovan. Ett foto som är kopplat till en försäljning vars medlem raderats
-tas bort, också om det kopplades efter raderingen eller till en senare rättelse av försäljningen. En köpare med
-kontaktuppgifter som en rättelse skrev in efter raderingen, i stället för en sådan försäljning, tas bort som vid en
-begärd radering. En köpare som skrevs in före raderingen står kvar, också när en senare rättelse förde den vidare.
+foton som visar medlemmen raderas som ovan. Köpare med kontaktuppgifter rör regeln inte.
 
 Det personen själv har skickat in raderas också: poster där personen är den matchade avsändaren av ett
 mejl eller den som skickade (`member`, också foton och köpanmälningar som skickats genom

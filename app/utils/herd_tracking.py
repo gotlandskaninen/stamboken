@@ -1813,25 +1813,6 @@ REPORT_BEVIS_NOT_YET = (
 )
 
 
-def member_erased_sales():
-    """
-    {sale id: audit id} of the sales whose member buyer an erasure removed (forget_member_buyer's update, the latest
-    one in the audit log): inbox_purge.purge_erased_members compares what was saved later with it.
-    """
-    erased = AuditLog.select(fn.MAX(AuditLog.id)).where(
-        AuditLog.table_name == HerdTracking._meta.table_name,
-        AuditLog.record_id == HerdTracking.id.cast("text"),
-        AuditLog.operation == "UPDATE",
-        AuditLog.new_data["buyer_member_id"].is_null(),
-        AuditLog.old_data["buyer_member_id"].is_null(False),
-        AuditLog.new_data["buyer_removed"] == "true",
-    )
-    query = HerdTracking.select(HerdTracking.id, erased.alias("erased")).where(
-        HerdTracking.buyer_removed & HerdTracking.buyer_member.is_null(True)
-    )
-    return {sale_id: audit_id for sale_id, audit_id in query.tuples() if audit_id is not None}
-
-
 def forget_member_buyer(member_id):
     """
     WHITELISTED in-place UPDATE #6: an anonymized member (utils.matrikel.anonymize_person) is no longer the buyer of

@@ -20,7 +20,6 @@ import utils.inbox_gmail as inbox_gmail
 import utils.settings as settings
 from utils.database import (
     DB_PROXY,
-    AuditLog,
     GmailProcessed,
     Herd,
     HerdTracking,
@@ -34,7 +33,7 @@ from utils.database import (
     PendingLitter,
     YearlyReportRound,
 )
-from utils.herd_tracking import delete_buyer_contacts, forget_member_buyer, member_erased_sales, sold_on
+from utils.herd_tracking import forget_member_buyer, sold_on
 from utils.mail import address_hash, forget_recipient
 
 logger = logging.getLogger("herdbook.inbox_purge")
@@ -318,12 +317,9 @@ def purge_sold_proofs(now):  # pylint: disable=unused-argument  # every rule tak
 
 def purge_erased_members(now):  # pylint: disable=unused-argument  # every rule takes the clock
     """
-    What still shows an anonymized member after the erasure (#507): a sale or a proof saved in the same moment as
+    What still names an anonymized member after the erasure (#507): a sale or a proof saved in the same moment as
     the erasure, which it did not see. As at the erasure, a sale with the member as its buyer loses them, and the
-    photos of the member's sales go (erase_person_from_inbox). A photo linked to a sale whose member an erasure
-    removed goes, also one linked after it, or to a later correction of the sale that carried the removed buyer. A
-    contact on a correction of such a sale goes (delete_buyer_contacts, "radering") when the audit log first shows it
-    after the erasure: one typed in before stays, also when a later correction carried it along.
+    photos of the member's sales and of the documents that name the member go (erase_person_from_inbox).
     """
     # matrikel imports this module
     from utils.matrikel import ANONYMIZED_FIRST_NAME, ANONYMIZED_LAST_NAME  # pylint: disable=import-outside-toplevel
@@ -342,35 +338,6 @@ def purge_erased_members(now):  # pylint: disable=unused-argument  # every rule 
     with DB_PROXY.atomic():
         for member in Member.select().where(Member.id.in_(sorted(named))) if named else []:
             paths += erase_person_from_inbox(member, None, forget_member_buyer(member.id))
-        removed = member_erased_sales()
-        current = {sale_id: _current_sale(HerdTracking.get_by_id(sale_id)) for sale_id in removed}
-        carried = [  # a correction after the erasure carries buyer_removed, never a buyer (correct_herd_tracking)
-            row.id
-            for row in current.values()
-            if row is not None and row.buyer_removed and row.holder_contact_id is None and row.buyer_member_id is None
-        ]
-        if removed:
-            linked = sorted(_with_replaced([*removed, *carried]))
-            shown = kept & (
-                InboxDocument.herd_tracking_id.in_(linked) | InboxDocument.second_herd_tracking_id.in_(linked)
-            )
-            if InboxDocument.select().where(shown).exists():
-                _clear_text(InboxDocument.select(InboxDocument.item).where(shown))
-                paths += _null_originals(shown)
-        contacts = []
-        for sale_id, erased_at in removed.items():
-            row = current[sale_id]
-            if row is None or row.id == sale_id or row.holder_contact_id is None:
-                continue
-            written = AuditLog.select(fn.MIN(AuditLog.id)).where(  # the contact's first row in the sale's chain
-                (AuditLog.table_name == HerdTracking._meta.table_name)
-                & AuditLog.record_id.in_([str(i) for i in _with_replaced([row.id])])
-                & (AuditLog.new_data["holder_contact_id"] == str(row.holder_contact_id))
-            )
-            if (written.scalar() or 0) > erased_at:  # typed in after the erasure, which it did not see
-                contacts.append(row.holder_contact_id)
-        if contacts:
-            paths += delete_buyer_contacts(sorted(set(contacts)), "radering")[1]
     return remove_originals(paths)
 
 

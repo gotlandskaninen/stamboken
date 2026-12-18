@@ -475,24 +475,6 @@ class TestTheNightAfterAnErasure(MemberBuyer):  # what was saved in the same mom
         self.assertEqual((row.buyer_member_id, row.buyer_removed), (None, True))
         self.assertIsNone(self.doc().original_path)
 
-    def test_a_photo_linked_after_the_erasure_to_the_sale_it_removed_goes(self):
-        self.linked(self.erased_sale())  # the document names no member: the sale's other rabbit had a contact
-        purge.purge_erased_members(NOW)
-        self.assertIsNone(self.doc().original_path)
-
-    def test_a_buyer_a_correction_typed_after_the_erasure_goes(self):
-        row = self.erased_sale()
-        db.HerdTracking.update(buyer_removed=False).where(db.HerdTracking.id == row.id).execute()  # as it was read
-        event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
-        (new,) = herd_tracking.correct_herd_tracking(
-            self.first, self.manager, None, [row.id], [{**event, "buyer": BUYER}], "Fel datum"
-        )
-        db.HerdTracking.update(buyer_removed=True).where(db.HerdTracking.id == row.id).execute()
-        purge.purge_erased_members(NOW)
-        new = db.HerdTracking.get_by_id(new.id)
-        self.assertEqual((new.holder_contact_id, new.buyer_removed), (None, True))
-        self.assertEqual(db.BuyerContact.select().count(), 0)
-
     def test_a_buyer_from_a_correction_before_the_erasure_stays(self):
         row = self.registered(self.first, "GX1", buyer={"member": self.berit.id})
         event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
@@ -514,15 +496,6 @@ class TestTheNightAfterAnErasure(MemberBuyer):  # what was saved in the same mom
         (later,) = herd_tracking.correct_herd_tracking(self.first, self.manager, None, [new.id], [event], "Fel datum")
         purge.purge_erased_members(NOW)
         self.assertIsNotNone(db.HerdTracking.get_by_id(later.id).holder_contact_id)
-
-    def test_a_photo_linked_to_a_date_correction_after_the_erasure_goes(self):
-        row = self.erased_sale()
-        event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
-        (new,) = herd_tracking.correct_herd_tracking(self.first, self.manager, None, [row.id], [event], "Fel datum")
-        other = self.registered(self.second, "GX1", buyer=BUYER)  # the other rabbit keeps its contact
-        self.linked(new, second_individual=self.second, second_herd_tracking_id=other.id)
-        purge.purge_erased_members(NOW)
-        self.assertIsNone(self.doc().original_path)
 
     def test_nothing_to_clear_is_a_quiet_night(self):
         self.erased_sale()
