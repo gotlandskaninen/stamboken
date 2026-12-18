@@ -272,6 +272,25 @@ class TestMoveToLitter(CorrectionTest):
         self.assertEqual(response.get_json(), {"status": "error", "message": text})
         self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, self.source.id)
 
+    def test_the_old_apps_move_is_checked_against_the_death_date_it_saves(self):
+        """Granskning 5: dödsdatumet i samma anrop avgör om kaninen levde vid 6 veckor (kullen född 20 juni 2025)."""
+        target = self._target(litter_size=3)
+        target.litter_size6w = 1
+        target.save()
+        self._kit(target, "G1-2521")  # the one alive at 6 weeks
+        db.Individual.update(death_date=date(2025, 7, 1)).where(db.Individual.id == self.rabbit.id).execute()
+        body = {"id": self.rabbit.id, "number": "G1-2511", "herd": "G1", "breeding": target.id}
+        alive = self.manager_client.patch("/api/individual", json={**body, "death_date": "2025-09-01"})
+        self.assertEqual(alive.get_json(), {"status": "error", "message": MOVE_ALIVE_6W.format(alive=1)})
+        rabbit = db.Individual.get_by_id(self.rabbit.id)
+        self.assertEqual((rabbit.breeding_id, rabbit.death_date), (self.source.id, date(2025, 7, 1)))
+        # and the other way: stored alive, a death before 6 weeks in the same call lets it in
+        db.Individual.update(death_date=None).where(db.Individual.id == self.rabbit.id).execute()
+        dead = self.manager_client.patch("/api/individual", json={**body, "death_date": "2025-07-01"})
+        self.assertEqual(dead.get_json().get("status"), "success", dead.get_json())
+        rabbit = db.Individual.get_by_id(self.rabbit.id)
+        self.assertEqual((rabbit.breeding_id, rabbit.death_date), (target.id, date(2025, 7, 1)))
+
 
 class FamilyTest(CorrectionTest):
     """A doe and a buck of G1's genebank, and the rabbit G1-2511 in kull 1 2025 of them (mother parents[0])."""

@@ -158,6 +158,7 @@ class WriteContext:
     granted: frozenset[Role] = frozenset()  # the roles a Grant added to `roles`
     grant: "Grant | None" = None
     herd_years: tuple = ()  # the (herd id, year) pairs execute locked first (origin_move_herd_years)
+    commands: tuple = ()  # every command of the request, set before any check runs
 
     def record(self, command, before, after, *, undoes=None, reason=None) -> uuid.UUID:
         """A command log row (ADR-0017); its operation_id now, the row with the others at the end of execute."""
@@ -349,6 +350,7 @@ def execute(
             herd_years=herd_years,
         )
         commands = translate(ctx)
+        ctx.commands = tuple(commands)
         if not any(isinstance(command, MoveToLitter) for command in commands):
             ctx.breeding_after = individual.breeding_id  # a lock target alone moves nothing (the quota's litter)
         for stage in Stage:
@@ -679,6 +681,17 @@ class RecordDeath(_FormFields):
         # "Ångra död" of the report's death in a second request.
         if any(_column_value(ctx.stored, c) != _column_value(ctx.individual, c) for c in self.changes):
             _guard_report_death(ctx)
+
+
+def _saved_death(ctx):
+    """The death date the request saves: RecordDeath's or ClearFields' in it (checked at Stage.DATES), else stored."""
+    death = ctx.stored.death_date
+    for command in ctx.commands:
+        if isinstance(command, RecordDeath) and "death_date" in command.changes:
+            death = _form_date(command.changes["death_date"])
+        elif isinstance(command, ClearFields) and "death_date" in command.fields:
+            death = None
+    return death
 
 
 @dataclass(frozen=True)
@@ -1070,15 +1083,19 @@ class MoveToLitter(PolicyCommand):
             self._room(ctx, litter)
 
     def _room(self, ctx, litter):
-        if (text := self.refusal(ctx.stored, litter)) is not None:
+        if (text := self.refusal(ctx.stored, litter, death=_saved_death(ctx))) is not None:
             raise IndividualRefused(text)
 
-    def refusal(self, rabbit, litter):
-        """Why `rabbit` may not move into `litter`, or None (#484 §4): the correction's places are asked the same."""
+    def refusal(self, rabbit, litter, death=MISSING):
+        """
+        Why `rabbit` may not move into `litter`, or None (#484 §4): the correction's places are asked the same.
+        `death`: the death date the request saves, when it writes one (the old app's form, with the move).
+        """
+        death = rabbit.death_date if death is MISSING else death
         if litter.birth_date is None:
             return MOVE_NOT_BORN
-        if rabbit.death_date is not None and litter.birth_date > rabbit.death_date:
-            return MOVE_AFTER_DEATH.format(born=sv_date(litter.birth_date), death=sv_date(rabbit.death_date))
+        if death is not None and litter.birth_date > death:
+            return MOVE_AFTER_DEATH.format(born=sv_date(litter.birth_date), death=sv_date(death))
         others = Individual.select().where((Individual.breeding == litter.id) & not_voided())
         if litter.litter_number is None and others.exists():
             return MOVE_UNNUMBERED
@@ -1099,7 +1116,7 @@ class MoveToLitter(PolicyCommand):
         # its places, voided ones too; the number the correction gave the rabbit first is no other's place
         if registration_closed(litter.breeding_herd_id.herd, litter, ReleasedRabbit(id=rabbit.id)) is not None:
             return MOVE_NO_PLACE
-        alive = rabbit.death_date is None or rabbit.death_date >= litter.birth_date + timedelta(weeks=6)
+        alive = death is None or death >= litter.birth_date + timedelta(weeks=6)
         if alive and litter.litter_size6w is not None and kits_alive_at_6_weeks(litter) >= litter.litter_size6w:
             return MOVE_ALIVE_6W.format(alive=litter.litter_size6w)
         return None
