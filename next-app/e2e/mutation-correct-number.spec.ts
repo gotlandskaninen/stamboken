@@ -227,6 +227,13 @@ for (const width of [375, 1280]) {
       page.getByRole("heading", { level: 1, name: moved, exact: true }),
     ).toBeVisible();
     await expect(page.getByText(RIGHT_MOTHER[1]).first()).toBeVisible();
+    // the history names the litters and never shows the renumber's number moved aside ("~…")
+    await expect(
+      page.getByText("Ändringshistorik", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("breeding_id", { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/"~/)).toHaveCount(0);
+    await expect(page.getByText(/"kull \d+ född /).first()).toBeAttached();
 
     // Back to the litter it came from: the open row it left, with its number, is the one suggested
     expect(await moveToLitter(page, WRONG_LITTER.mother)).toBe(original);

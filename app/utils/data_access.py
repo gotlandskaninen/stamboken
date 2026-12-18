@@ -4933,6 +4933,53 @@ def set_validated(u_id, validated):
 
 
 LITTER_FIELDS = ("mother_id", "father_id", "birth_date", "breeding_herd_id")  # why a litter row is in the history
+# _apply_changes' first pass moves a number aside as "~" + the new one: a renumber's step that is never shown
+_MOVED_ASIDE = fn.COALESCE(fn.LEFT(fn.jsonb_extract_path_text(AuditLog.new_data, "number"), 1), "") == "~"
+
+
+def _litter_name(litter):
+    """A litter as the page names it: kull 1 född 2026-06-10."""
+    if litter is None:
+        return "okänd"
+    name = f"kull {litter.litter_number}" if litter.litter_number is not None else "kull utan nummer"
+    return f"{name} född {litter.birth_date.isoformat()}" if litter.birth_date else name
+
+
+def _rabbit_rows(entries):
+    """
+    The rabbit's own rows as people know them: its litter by number and date, and a renumber's number from the one
+    before the first pass (the row that only moved it aside is not read, _audit_history). Returns the rows to show.
+    """
+    shown = []
+    for e in entries:
+        if e.table_name == "individual" and e.operation == "UPDATE" and e.changed_fields:
+            old = (e.old_data or {}).get("number")
+            if isinstance(old, str) and old.startswith("~"):
+                aside = (
+                    AuditLog.select(AuditLog.old_data)
+                    .where(
+                        (AuditLog.table_name == "individual")
+                        & (AuditLog.record_id == e.record_id)
+                        & (AuditLog.transaction_id == e.transaction_id)
+                        & (AuditLog.id < e.id)
+                        & (fn.jsonb_extract_path_text(AuditLog.new_data, "number") == old)
+                    )
+                    .order_by(AuditLog.id.desc())
+                    .first()
+                )
+                if aside is not None:
+                    e.old_data = {**e.old_data, "number": aside.old_data.get("number")}
+                else:  # never a "~" number on the page
+                    e.changed_fields = [f for f in e.changed_fields if f != "number"]
+                    if not e.changed_fields:
+                        continue
+            if "breeding_id" in e.changed_fields:
+                snaps = [snap for snap in (e.old_data, e.new_data) if snap and snap.get("breeding_id") is not None]
+                litters = {b.id: b for b in Breeding.select().where(Breeding.id.in_([s["breeding_id"] for s in snaps]))}
+                for snap in snaps:
+                    snap["breeding_id"] = _litter_name(litters.get(snap["breeding_id"]))
+        shown.append(e)
+    return shown
 
 
 def _litter_periods(individual_id):
@@ -4973,6 +5020,7 @@ def _audit_history(table_name, record_id, page, per_page, changed_by, from_date,
             if before is not None:
                 litter &= AuditLog.id < before
             wanted |= litter
+        wanted &= ~((AuditLog.table_name == "individual") & _MOVED_ASIDE)
     query = AuditLog.select().where(wanted)
 
     if changed_by:
@@ -5003,6 +5051,7 @@ def _audit_history(table_name, record_id, page, per_page, changed_by, from_date,
             for key, names in (("mother_id", numbers), ("father_id", numbers), ("breeding_herd_id", herds)):
                 if snap.get(key) is not None:
                     snap[key] = names.get(snap[key], "okänd")
+        entries = _rabbit_rows(entries)
 
     return {
         "status": "success",

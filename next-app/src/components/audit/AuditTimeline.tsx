@@ -70,6 +70,18 @@ const litterFieldLabels: Record<string, string> = {
   breeding_herd_id: "Besättning",
 };
 
+// The rabbit's own fields a correction writes (#484): the server names its litter as kull and date
+const individualFieldLabels: Record<string, string> = {
+  breeding_id: "Kull",
+  number: "Nummer",
+};
+
+const fieldLabel = (entry: AuditLogEntry, field: string) =>
+  (isLitter(entry)
+    ? litterFieldLabels[field]
+    : entry.table_name === "individual" && individualFieldLabels[field]) ||
+  field;
+
 function FieldChanges({ entry }: { entry: AuditLogEntry }) {
   if (entry.operation !== "UPDATE" || !entry.changed_fields) return null;
 
@@ -79,7 +91,7 @@ function FieldChanges({ entry }: { entry: AuditLogEntry }) {
         {entry.changed_fields.map((field) => (
           <TableRow key={field}>
             <TableCell sx={{ fontWeight: "bold", width: "30%" }}>
-              {(isLitter(entry) && litterFieldLabels[field]) || field}
+              {fieldLabel(entry, field)}
             </TableCell>
             <TableCell
               sx={{ textDecoration: "line-through", color: "text.secondary" }}

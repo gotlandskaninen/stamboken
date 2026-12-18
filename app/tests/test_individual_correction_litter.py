@@ -663,6 +663,27 @@ class TestWrongLitter(FamilyTest):
         self._saved(self.rabbit, **self._family(self.doe, self.buck, "2025-06-20"), position=1)
         self.assertEqual(self._number(self.rabbit), "G1-2521")
 
+    def test_the_history_names_the_litters_and_shows_no_temporary_number(self):
+        """Klickgenomgång A: historiken visar kullen som kull och datum, och inget tillfälligt ~nummer."""
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        self._saved(self.rabbit, **self._family(self.doe, self.buck, "2025-06-20"), position=1)
+        data = self.manager_client.get(f"/api/audit-log/individual/{self.rabbit.id}").get_json()["data"]
+        shown = [
+            (field, e["old_data"].get(field), e["new_data"].get(field))
+            for e in data
+            if e["operation"] == "UPDATE" and e["table_name"] == "individual"
+            for field in e["changed_fields"]
+            if field in ("number", "breeding_id")
+        ]
+        self.assertEqual(
+            sorted(shown),
+            [
+                ("breeding_id", "kull 1 född 2025-05-10", "kull 2 född 2025-06-20"),
+                ("number", "G1-2511", "G1-2521"),
+            ],
+        )
+        self.assertEqual(target.id, db.Individual.get_by_id(self.rabbit.id).breeding_id)
+
     def test_a_litter_of_the_same_parents_born_another_day_unchecks_the_paper(self):
         """Granskning F14: pappret visar kullens födelsedatum och kaninens nummer, så markeringen tas bort."""
         self._litter(date(2025, 8, 1), 2, mother=self.parents[0], father=self.buck)

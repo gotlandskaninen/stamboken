@@ -2042,6 +2042,9 @@ värde bredvid). Poster från gamla Stamboken är märkta "Gamla Stamboken". En 
 registrerats med **Registrera utan foto** har posten "Registrerad utan foto" med anledningen,
 som gallras efter 13 månader.
 
+Flyttas kaninen till en annan kull står fältet **Kull** med kullens nummer och födelsedatum,
+till exempel "kull 1 född 2026-06-10", och fältet **Nummer** med det gamla och det nya numret.
+
 Ändras kullens mor, far, födelsedatum eller besättning visas det också i kaninens historik, märkt
 **Kullen**, så länge kaninen fanns i kullen. En post har **Anledning:** under sig när
 den som ändrade angav en. Anledningen gallras efter 13 månader. En post märkt **Kullen**
