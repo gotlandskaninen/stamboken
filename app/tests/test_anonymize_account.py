@@ -22,7 +22,7 @@ import utils.mail as mail
 import utils.matrikel as matrikel
 from herdbook import APP, limiter
 
-from tests.concurrency import lock_waiter, until
+from tests.concurrency import WAIT, lock_waiter, until
 from tests.database_test import DatabaseTest
 
 _USE_POSTGRES = bool(os.getenv("POSTGRES_HOST")) and bool(os.getenv("POSTGRES_DB"))
@@ -320,7 +320,7 @@ class TestAnonymizeEmptiesTheAccount(DatabaseTest):
         undoer.start()
         self.assertTrue(locked.wait(10))
         self.assertEqual(matrikel.anonymize_ended_persons(NOW), (2, 0, []))
-        undoer.join(15)
+        undoer.join(2 * WAIT)
         self.assertEqual(errors, [])
         self.assertIsNone(db.IndividualCommand.get_by_id(entry.id).reason)
 
@@ -457,7 +457,7 @@ class TestAnonymizeEmptiesTheAccount(DatabaseTest):
         resetter.start()
         with mock.patch.object(matrikel, "erase_account", side_effect=erase_then_pause):
             matrikel.anonymize_person(person, self.admin)
-        resetter.join(15)
+        resetter.join(2 * WAIT)
         self.assertEqual(results, [None])
         self._assert_emptied(user, "v")
 

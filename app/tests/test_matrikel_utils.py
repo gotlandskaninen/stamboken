@@ -15,7 +15,7 @@ import utils.data_access as da
 import utils.database as db
 from utils import matrikel
 
-from tests.concurrency import lock_waiter, until
+from tests.concurrency import WAIT, lock_waiter, until
 from tests.database_test import _USE_POSTGRES, DatabaseTest
 
 
@@ -82,7 +82,7 @@ class TestAllocateMemberNumber(MatrikelUtilsTest):
         for thread in threads:
             thread.start()
         for thread in threads:
-            thread.join(timeout=15)
+            thread.join(timeout=2 * WAIT)
 
         self.assertEqual(errors, [])
         self.assertEqual(sorted(results), [1, 2])

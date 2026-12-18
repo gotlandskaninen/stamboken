@@ -16,7 +16,7 @@ import utils.data_access as da
 import utils.database as db
 import utils.matrikel as matrikel
 
-from tests.concurrency import lock_waiter, until
+from tests.concurrency import WAIT, lock_waiter, until
 from tests.database_test import DatabaseTest
 
 _USE_POSTGRES = bool(os.getenv("POSTGRES_HOST")) and bool(os.getenv("POSTGRES_DB"))
@@ -238,7 +238,7 @@ class TestAnonymizeEndedPersons(DatabaseTest):
         granter.start()
         self.assertTrue(locked.wait(10))
         self.assertEqual(matrikel.anonymize_ended_persons(NOW), (0, 0, [(ended.id, None, "role")]))
-        granter.join(15)
+        granter.join(2 * WAIT)
         self.assertEqual(waited, [True], "the job never waited for the account")
         self.assertFalse(_erased(main))
 
@@ -264,7 +264,7 @@ class TestAnonymizeEndedPersons(DatabaseTest):
         linker.start()
         self.assertTrue(locked.wait(10))
         self.assertEqual(matrikel.anonymize_ended_persons(NOW), (0, 0, [(ended.id, None, "active_herd")]))
-        linker.join(15)
+        linker.join(2 * WAIT)
         self.assertEqual(errors, [])
         self.assertFalse(_erased(main))
 
