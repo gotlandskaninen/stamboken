@@ -67,7 +67,6 @@ from utils.herd_tracking import (
     void_herd_tracking,
 )
 from utils.individual_number_v2 import (
-    DEAD_FATES,
     HARD_CEILING,
     LITTER_SIZE6W_ABOVE_BORN,
     IndividualNumberConflict,
@@ -1110,7 +1109,8 @@ class MoveToLitter(PolicyCommand):
             return MOVE_UNNUMBERED
         if self.row_id is not None:
             row = Bunny.get_or_none(Bunny.id == self.row_id)
-            if row is None or row.breeding_id != litter.id or row.individual_id is not None or row.fate in DEAD_FATES:
+            # open as the kullista's registration takes it (_named_row): no rabbit, and Obestämd as its fate
+            if row is None or row.breeding_id != litter.id or row.individual_id is not None or row.fate != "undecided":
                 return LITTER_CHANGED
             # _take_row opens its own row only in the litter it leaves: one in a third litter is not locked, and a
             # rabbit has one row (unique)

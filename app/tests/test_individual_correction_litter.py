@@ -209,6 +209,15 @@ class TestMoveToLitter(CorrectionTest):
         left = db.Bunny.get_by_id(self.own_row.id)
         self.assertEqual((left.breeding_id, left.individual_id, left.fate), (self.source.id, None, "undecided"))
 
+    def test_a_row_sold_or_kept_without_a_certificate_is_not_taken(self):
+        """Granskning 3.1: bara en rad med ödet Obestämd är öppen, som när kullistan registrerar en unge."""
+        target = self._target()
+        for fate in ("sold_unregistered", "kept_unregistered"):
+            row = db.Bunny.create(breeding=target, slot_order=1, fate=fate)
+            self._refused(target, "Kullen ändrades samtidigt. Försök igen.", row=row)
+            self.assertEqual((db.Bunny.get_by_id(row.id).fate, db.Bunny.get_by_id(row.id).individual_id), (fate, None))
+            row.delete_instance()
+
     def test_a_rabbit_without_a_litter_gets_the_litters_birth_row(self):
         target = self._target()
         for number, birth_row in (("G1-2513", False), ("G1-2514", True)):
@@ -622,6 +631,27 @@ class TestWrongLitter(FamilyTest):
         self.assertEqual([db.Bunny.get_by_id(row.id).individual_id for row in (first, second)], [None, None])
         self._saved(self.rabbit, **family, position=1, row=second.id)
         self.assertEqual(db.Bunny.get_by_id(second.id).individual_id, self.rabbit.id)
+
+    def test_a_row_marked_sold_before_the_save_answers_changed_and_keeps_its_fate(self):
+        """Granskning 3.1: raden får ödet Såld utan intyg efter Fortsätt; Spara ger 409 med platserna som de är nu."""
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        first, second = (db.Bunny.create(breeding=target, slot_order=slot) for slot in (1, 2))
+        family = self._family(self.doe, self.buck, "2025-06-20")
+        body = {**family, "position": 2, "row": second.id}
+        plan = self._preview(self.rabbit, **body)["plan"]
+        self.assertEqual((plan["place"]["row"], plan["place"]["fate"]), (second.id, "undecided"))
+        db.Bunny.update(fate="sold_unregistered").where(db.Bunny.id == second.id).execute()
+        saved = self._post(self.rabbit, confirm=True, expected=plan["expected"], reason=REASON, **body)
+        self.assertEqual((saved.status_code, saved.get_json()["title"]), (409, "changed"), saved.get_json())
+        fresh = saved.get_json()["answer"]["places"][1]
+        self.assertEqual((fresh["fate"], fresh["choosable"]), ("sold_unregistered", False))
+        self.assertEqual(
+            (db.Bunny.get_by_id(second.id).fate, db.Bunny.get_by_id(second.id).individual_id),
+            ("sold_unregistered", None),
+        )
+        again = self._post(self.rabbit, confirm=False, **body)  # Fortsätt with the row shown before: a new choice
+        self.assertEqual((again.status_code, again.get_json()["title"]), (409, "changed"), again.get_json())
+        self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, self.first.id)
 
     def test_a_sibling_the_reader_may_not_see_is_a_blocked_place_without_its_details(self):
         """Granskning 3: som Fel plats; syskonets id, namn och nummer syns inte för den som inte får se det."""

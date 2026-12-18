@@ -914,8 +914,8 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
         leaves_open = _row_left_open(rabbit, old)
         for place in found:
             row = rows.get(place["position"]) if place["kind"] == "row" else None
-            if row is not None:  # which kit of the kullista: Fortsätt and Spara name it back
-                place["row"] = row.id
+            if row is not None:  # which kit of the kullista, and its fate: Fortsätt and Spara name them back
+                place.update(row=row.id, fate=row.fate)
             if place["kind"] in ("free", "former"):
                 place["choosable"] = room is None
             else:
@@ -935,7 +935,8 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
             raise _Preview(answer)
         place = next((p for p in found if p["position"] == position), None)
         if place is None or not place["choosable"]:
-            if confirm and place is not None:  # the plan saved was made for it: it changed since
+            # the plan saved, or the row chosen, was made for it: it changed since
+            if place is not None and (confirm or body.get("row") is not None):
                 _refuse(409, "changed", CHANGED, answer=answer)
             _refuse(422, "place_not_choosable", _not_choosable(place, "follow"), field="position")
         if body.get("row") != place.get("row"):  # another kit of the kullista at the place since it was chosen
