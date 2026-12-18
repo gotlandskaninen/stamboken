@@ -2174,7 +2174,7 @@ def _number_by_correction(form, user_uuid):
         return None, None  # update_individual's own answer
     herd_years = da.origin_move_herd_years(rabbit_id, breeding, form.get("origin_herd"))
     if not da.lock_individual_for_edit(rabbit_id, breeding, herd_years=herd_years):
-        return None, None
+        return None, herd_years  # locked all the same (an id as text is not found): update_individual keeps them
     rabbit = db.Individual.get_by_id(rabbit_id)
     origin = form["origin_herd"].get("herd") if isinstance(form.get("origin_herd"), dict) else None
     renamed = form.get("number") and form["number"] != rabbit.number

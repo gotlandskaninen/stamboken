@@ -686,6 +686,18 @@ class TestIndividualContracts(FlaskTest):
         self.assertEqual(response.get_json()["status"], "success", response.get_json())
         self.assertEqual(read.call_count, 1)
 
+    def test_an_id_as_text_reads_the_herd_years_once(self):
+        """#484 §6: an id sent as a numeric string is not found under the lock, as before, and nothing changes. The
+        herd-years the first lock took are passed on all the same, so update_individual never locks others after the
+        litter."""
+        ind = self.individuals[3]
+        body = {"id": str(ind.id), "number": "G1-2119", "herd": "G1", "breeding": ind.breeding_id}
+        with mock.patch.object(da, "origin_move_herd_years", wraps=da.origin_move_herd_years) as read:
+            response = self.client_as(self.admin).patch("/api/individual", json=body)
+        self.assertEqual(response.get_json(), {"status": "error", "message": "Individual not found"})
+        self.assertEqual(read.call_count, 1)
+        self.assertEqual(db.Individual.get_by_id(ind.id).number, "G1-2112")
+
     def test_patch_cannot_move_individual_into_foreign_litter(self):
         """A litter is the correction's (#484 §6, 410); the alias keys are simply not written."""
         ind = self.individuals[3]  # G1-2112, litter breeding[0] (herd G1)
