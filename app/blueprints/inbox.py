@@ -57,6 +57,7 @@ from utils.herd_tracking import (
     correct_herd_tracking,
     is_manager_of,
     is_not_recorded,
+    lock_member,
     member_buyer_id,
     no_proof_reason_of,
     reads_matrikel,
@@ -1452,6 +1453,9 @@ def _sell_rabbit(
     lock_individual_for_edit(individual.id)
     latest = current_holder_row(individual.id)
     proven = inbox.proven_sale(item, document, individual, herd, when)
+    if proven is not None and proven.buyer_member_id:  # read again under the member's lock (anonymize_person)
+        lock_member(proven.buyer_member_id)
+        proven = HerdTracking.get_by_id(proven.id)
     reason_before = proven.no_proof_reason if proven is not None else None
     if (
         shared
@@ -1500,7 +1504,7 @@ def _sell_rabbit(
             proven.buyer_removed = True
             if proven.no_proof_reason is None and no_proof_reason_of(buyer):
                 set_no_proof_reason(proven, no_proof_reason_of(buyer))
-        elif buyer is not None and attach_buyer(proven, buyer, user) is None:
+        elif buyer is not None and attach_buyer(proven, buyer, user, stored=address_optional) is None:
             proven.buyer_removed = True  # so the proof is cleared below
         row = proven
     elif herd in OUTSIDE_GENEBANK_HERDS and buyer is None:
@@ -1521,6 +1525,7 @@ def _sell_rabbit(
             [],
             [event if buyer is None else {**event, "buyer": buyer}],
             notify=True,
+            buyer_stored=address_optional,
         )
         grant.trace(operation)
     else:
