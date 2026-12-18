@@ -448,7 +448,10 @@ class TestRegisterLitter(LitterTest):
                 self.assertTrue(locked.wait(WAIT), "A never took the lock")
                 threads.append(threading.Thread(target=run, args=("b", second)))
                 threads[1].start()
-                until(lambda: self.waits_for_a(pids) or "b" in outcomes)  # B must be in a lock wait before A goes
+                # B must be in a lock wait, or done, before A goes: a B still on its way proves neither
+                self.assertTrue(
+                    until(lambda: self.waits_for_a(pids) or "b" in outcomes), "B neither waited for A nor finished"
+                )
                 blocked = self.waits_for_a(pids) and "b" not in outcomes
         finally:
             release.set()

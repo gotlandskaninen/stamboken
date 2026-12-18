@@ -453,13 +453,13 @@ class TestConcurrency(UndoTest):
         if not _USE_POSTGRES:
             self.skipTest("locks need PostgreSQL")
         rabbit = self._register()
-        original, first, results = registration_undo.release_rabbit, threading.Event(), {}
+        original, first, results, waited = registration_undo.release_rabbit, threading.Event(), {}, []
 
         def held_until_the_other_waits(*args, **kwargs):
             original(*args, **kwargs)
             if not first.is_set():
                 first.set()
-                until(lock_waiter)  # the other undo waits for the locks this one holds
+                waited.append(until(lock_waiter))  # the other undo waits for the locks this one holds
 
         def undo():
             client = APP.test_client(use_cookies=True)
@@ -470,10 +470,13 @@ class TestConcurrency(UndoTest):
         with mock.patch.object(registration_undo, "release_rabbit", side_effect=held_until_the_other_waits):
             starting = in_thread(results, "a", undo)
             starting.start()
-            self.assertTrue(first.wait(WAIT))
-            done = run_all(in_thread(results, "b", undo))
-            starting.join(timeout=2 * WAIT)
+            try:
+                self.assertTrue(first.wait(WAIT))
+                done = run_all(in_thread(results, "b", undo))
+            finally:
+                starting.join(timeout=2 * WAIT)
         self.assertTrue(done and not starting.is_alive(), "hung threads")
+        self.assertEqual(waited, [True], "the second undo never waited for the first one's locks")
         outcomes = sorted(value[0] for value in results.values() if isinstance(value, tuple))
         self.assertEqual(outcomes, [200, 409], results)
         self.assertIn((409, "already_undone"), results.values())
