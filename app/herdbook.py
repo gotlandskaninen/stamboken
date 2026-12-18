@@ -1475,7 +1475,7 @@ LITTER_BY_CORRECTION = {
         "Be genbanksansvarig rätta kullen."
     ),
     da.REASON_NEEDED: (
-        "Kullen har registrerade kaniner, så födelsedatum och besättning ändras nu i nya Stamboken: "
+        "Kullen har registrerade kaniner, så födelsedatum ändras nu i nya Stamboken: "
         "Kullar och parningar på besättningens sida, där du anger en anledning."
     ),
 }
@@ -1492,8 +1492,8 @@ def register_breeding():
             message?: string
         }
     On a litter with registered rabbits, a changed mother or father, and for one who neither owns nor keeps the
-    litter a changed birth date or herd, are closed (410, ADR-0020, #484 §6): update_breeding refuses them under
-    the lock, as for the new Stamboken's PATCH. Litters without registered rabbits are changed as before.
+    litter a changed birth date, are closed (410, ADR-0020, #484 §6): update_breeding refuses them under the lock,
+    as for the new Stamboken's PATCH. The herd, and litters without registered rabbits, are changed as before.
     """
     form = request.json
     status = {"status": "error", "message": "Unknown request"}
@@ -1511,9 +1511,13 @@ def register_breeding():
     if request.method == "POST":
         status = da.register_breeding(form, session.get("user_id", None))
     if request.method == "PATCH":
-        form.pop("reason", None)  # the old app has no reason field: its date and herd changes stay closed
-        status = da.update_breeding(
-            form, session.get("user_id", None), parents_by_correction=True, require_date_reason=True
+        form.pop("reason", None)  # the old app has no reason field: its birth date changes stay closed
+        status = da.update_breeding(  # the herd stays open: the new app's litter form has no herd field
+            form,
+            session.get("user_id", None),
+            parents_by_correction=True,
+            require_date_reason=True,
+            herd_needs_reason=False,
         )
         if status.get("message") in LITTER_BY_CORRECTION:
             return _gone(LITTER_BY_CORRECTION[status["message"]])

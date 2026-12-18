@@ -3880,7 +3880,14 @@ def reason_problem(message):
 
 @number_assets.finishing
 def update_breeding(
-    form, user_uuid, *, check_birth_herd=False, require_date_reason=False, parents_by_correction=False, parents=None
+    form,
+    user_uuid,
+    *,
+    check_birth_herd=False,
+    require_date_reason=False,
+    herd_needs_reason=True,
+    parents_by_correction=False,
+    parents=None,
 ):
     """
     Updates a breeding event with the information in `form` (if the
@@ -3901,8 +3908,10 @@ def update_breeding(
         reason?: why it changes, kept in the change history
     }
 
-    `require_date_reason` (the v2 route only): a changed birth date on a litter with registered rabbits needs a
-    reason from anyone who is neither owner nor caretaker of the litter's herd (#484).
+    `require_date_reason` (the v2 route, and the old app's, which answers 410 for it): a changed birth date on a
+    litter with registered rabbits needs a reason from anyone who is neither owner nor caretaker of the litter's
+    herd (#484), and so does a changed herd unless `herd_needs_reason` is False (the old app's route: the new app's
+    litter form has no herd field).
     `parents_by_correction` (the v2 route only): a changed mother or father on a litter with registered rabbits is
     refused and pointed to the correction (#484 §6); an echoed parent passes.
     `parents` (the correction's Hela kullen only, #484 §4): {"mother" | "father": id or None} instead of the form's
@@ -4190,7 +4199,7 @@ def update_breeding(
             # numbers (#484).
             if (
                 require_date_reason
-                and ("birth_date" in changes or herd_changed)
+                and ("birth_date" in changes or (herd_changed and herd_needs_reason))
                 and not reason
                 and not _herd_roles(user, stored.breeding_herd_id) & set(HOLDERS)
                 and kits.clone().where(not_voided()).exists()

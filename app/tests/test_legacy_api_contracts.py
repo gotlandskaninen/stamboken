@@ -1095,7 +1095,7 @@ class TestBreedingContracts(FlaskTest):
         "Be genbanksansvarig rätta kullen."
     )
     DATE_GONE = (
-        "Kullen har registrerade kaniner, så födelsedatum och besättning ändras nu i nya Stamboken: "
+        "Kullen har registrerade kaniner, så födelsedatum ändras nu i nya Stamboken: "
         "Kullar och parningar på besättningens sida, där du anger en anledning."
     )
 
@@ -1160,16 +1160,17 @@ class TestBreedingContracts(FlaskTest):
         self.assertEqual(response.get_json()["status"], "success", response.get_json())
         self.assertEqual(db.Breeding.get_by_id(mating.id).father_id, self.parents[1].id)
 
-    def test_birth_date_and_herd_of_a_litter_with_registered_rabbits(self):
+    def test_birth_date_of_a_litter_with_registered_rabbits(self):
         """#484 T17: one who neither owns nor keeps the litter (the genebank manager, the admin) gets 410 for a changed
-        birth date or herd, and nothing is written; the old app cannot send the reason. The owner changes the date
-        of rabbits without a certificate as before."""
+        birth date, and nothing is written; the old app cannot send the reason. The owner changes the date of rabbits
+        without a certificate as before. The mating date and the herd stay open: the new app's litter form has no
+        herd field (ADR-0020 rule 1)."""
         litter = self._born_litter("G1-2511")
         before = self._untouched()
         for user in (self.manager, self.admin):
             for change in (
                 {"birth_date": "2025-03-02"},
-                {"breeding_herd": "G2"},
+                {"birth_date": "2025-03-02", "breeding_herd": "G2"},
                 {"birth_date": "2025-03-02", "reason": "Fel dag"},
             ):
                 with self.subTest(user=user.email, change=change):
@@ -1180,11 +1181,19 @@ class TestBreedingContracts(FlaskTest):
                     )
         self.assertEqual(self._untouched(), before)
         # The form sends the date and the herd back with every save: unchanged, they pass for the manager too.
-        notes = self._patch_litter(self.manager, litter.id, breed_notes="Ekot")
-        self.assertEqual(notes.get_json()["status"], "success", notes.get_json())
+        for change in ({"breed_notes": "Ekot"}, {"breed_date": "2025-01-29"}):
+            with self.subTest(change=change):
+                response = self._patch_litter(self.manager, litter.id, **change)
+                self.assertEqual(response.get_json()["status"], "success", response.get_json())
         owner = self._patch_litter(self.owner, litter.id, birth_date="2025-03-02")
         self.assertEqual(owner.get_json()["status"], "success", owner.get_json())
-        self.assertEqual(str(db.Breeding.get_by_id(litter.id).birth_date), "2025-03-02")
+        herd = self._patch_litter(self.manager, litter.id, breeding_herd="G2")
+        self.assertEqual(herd.get_json()["status"], "success", herd.get_json())
+        stored = db.Breeding.get_by_id(litter.id)
+        self.assertEqual(
+            (str(stored.breed_date), str(stored.birth_date), stored.breeding_herd_id_id),
+            ("2025-01-29", "2025-03-02", self.herds[1].id),
+        )
 
     def test_a_litter_without_registered_rabbits_changes_as_before(self):
         """#484 §6: the genebank manager changes the birth date and the herd of a litter without registered rabbits
