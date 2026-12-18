@@ -548,7 +548,8 @@ def _with_replaced(sale_ids):
     """
     The sales and every row a correction replaced with one of them (_current_sale backwards), also one an undo of
     that correction restored: it lost its voided_operation_id, and its restored_operation_id voided the later row.
-    From a restored row the other way too: the rows of the undone correction, which the same undo voided.
+    From a restored row the other way too: the rows of the undone correction, which the same undo voided. Not a
+    row with another member as its buyer: the caller has taken the erased member's off (forget_member_buyer).
     """
     found, todo = set(sale_ids), list(sale_ids)
     while todo:
@@ -560,6 +561,7 @@ def _with_replaced(sale_ids):
             replaced |= HerdTracking.voided_operation_id == later.restored_operation_id
         earlier = HerdTracking.select(HerdTracking.id).where(
             replaced
+            & HerdTracking.buyer_member.is_null(True)
             & (HerdTracking.individual == later.individual_id)
             & (HerdTracking.herd == later.herd_id)
             & HerdTracking.kind.in_(("TRANSFER", "CORRECTION"))

@@ -340,6 +340,16 @@ class TestErasureFindsEveryPhotoOfTheSale(MemberBuyer):  # an earlier photo of a
         matrikel.anonymize_person(self.berit, self.admin)
         self.assertIsNone(self.doc().original_path)
 
+    def test_a_photo_of_another_members_sale_that_a_correction_replaced_stays(self):
+        dora = self.person("Dora", "Exempel", db.Membership.create(member_number=5003, membership_status="active"))
+        row = self.registered(self.first, "GX1", buyer={"member": dora.id})
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)  # the photo of the sale to dora
+        event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
+        event["buyer"] = {"member": self.berit.id}
+        herd_tracking.correct_herd_tracking(self.first, self.manager, None, [row.id], [event], "Rättelse")
+        matrikel.anonymize_person(self.berit, self.admin)
+        self.assertIsNotNone(self.doc().original_path)
+
     def test_a_photo_of_another_buyers_sale_stays(self):
         self.registered(self.first, "GX1", buyer=BUYER)
         self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
