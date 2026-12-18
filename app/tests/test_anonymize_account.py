@@ -22,7 +22,7 @@ import utils.mail as mail
 import utils.matrikel as matrikel
 from herdbook import APP, limiter
 
-from tests.concurrency import WAIT, lock_waiter, until
+from tests.concurrency import WAIT, join_started, lock_waiter, until
 from tests.database_test import DatabaseTest
 
 _USE_POSTGRES = bool(os.getenv("POSTGRES_HOST")) and bool(os.getenv("POSTGRES_DB"))
@@ -318,9 +318,11 @@ class TestAnonymizeEmptiesTheAccount(DatabaseTest):
 
         undoer = threading.Thread(target=undo_shape)
         undoer.start()
-        self.assertTrue(locked.wait(WAIT))
-        self.assertEqual(matrikel.anonymize_ended_persons(NOW), (2, 0, []))
-        undoer.join(2 * WAIT)
+        try:
+            self.assertTrue(locked.wait(WAIT))
+            self.assertEqual(matrikel.anonymize_ended_persons(NOW), (2, 0, []))
+        finally:
+            join_started(undoer)
         self.assertEqual(errors, [])
         self.assertIsNone(db.IndividualCommand.get_by_id(entry.id).reason)
 
@@ -455,9 +457,11 @@ class TestAnonymizeEmptiesTheAccount(DatabaseTest):
 
         resetter = threading.Thread(target=reset_when_locked)
         resetter.start()
-        with mock.patch.object(matrikel, "erase_account", side_effect=erase_then_pause):
-            matrikel.anonymize_person(person, self.admin)
-        resetter.join(2 * WAIT)
+        try:
+            with mock.patch.object(matrikel, "erase_account", side_effect=erase_then_pause):
+                matrikel.anonymize_person(person, self.admin)
+        finally:
+            join_started(resetter)  # an early failure leaves it at locked.wait, which writes nothing
         self.assertEqual(results, [None])
         self._assert_emptied(user, "v")
 

@@ -19,7 +19,7 @@ from extensions import session_redis
 from flask import url_for
 from herdbook import APP, limiter
 
-from tests.concurrency import WAIT, lock_waiter, until
+from tests.concurrency import WAIT, join_started, lock_waiter, until
 from tests.database_test import DatabaseTest
 from tests.google_login import ID_TOKEN, google_session, redirect_login
 
@@ -227,17 +227,15 @@ class TestGoogleIdentity(RoleRulesTest):
             finally:
                 db.DATABASE.close()
 
-        taker = threading.Thread(target=take)
+        taker, switcher = threading.Thread(target=take), threading.Thread(target=switch)
         taker.start()
-        self.assertTrue(inserted.wait(WAIT))
-        switcher = threading.Thread(target=switch)
-        switcher.start()
         try:
+            self.assertTrue(inserted.wait(WAIT))
+            switcher.start()
             self.assertTrue(until(lock_waiter), "the switch never waited on the unique index")
         finally:
             commit.set()
-            taker.join(10)
-            switcher.join(10)
+            join_started(taker, switcher)
         self.assertEqual(linked, [None])
         self.assertEqual(self.identities(self.member), ["sub-medlem"])
         self.assertEqual(self.identities(other), ["sub-krock"])

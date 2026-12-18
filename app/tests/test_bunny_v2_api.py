@@ -18,7 +18,7 @@ from herdbook import APP, limiter  # noqa: E402
 from utils.genetics_service import fetch_pedigree_rows  # noqa: E402
 from utils.individual_number_v2 import provisional_number  # noqa: E402
 
-from tests.concurrency import WAIT, lock_waiter, until  # noqa: E402
+from tests.concurrency import WAIT, join_started, lock_waiter, until  # noqa: E402
 from tests.database_test import _USE_POSTGRES, DatabaseTest  # noqa: E402
 from tests.paper_photo import use_photo_client  # noqa: E402
 from tests.test_certificates_v2_api import CertV2Mixin  # noqa: E402
@@ -1489,9 +1489,7 @@ class TestUnpromoteVsMatingInterleaving(DatabaseTest):
             )
         finally:
             release.set()
-            for thread in (holder, waiter):
-                if thread.ident is not None:  # started
-                    thread.join(2 * WAIT)
+            join_started(holder, waiter)
         for thread in (holder, waiter):
             self.assertFalse(thread.is_alive(), "a writer is still blocked — lock never released")
 

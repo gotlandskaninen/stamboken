@@ -19,7 +19,7 @@ import utils.mail as mail
 import utils.matrikel as matrikel
 from herdbook import APP, limiter
 
-from tests.concurrency import WAIT, lock_waiter, until
+from tests.concurrency import WAIT, join_started, lock_waiter, until
 from tests.database_test import DatabaseTest
 
 _USE_POSTGRES = bool(os.getenv("POSTGRES_HOST")) and bool(os.getenv("POSTGRES_DB"))
@@ -243,15 +243,17 @@ class TestAdminEraseAccount(DatabaseTest):
             finally:
                 db.DB_PROXY.close()
 
-        with db.DB_PROXY.atomic():
-            # as a role writer does: the admin's row is locked while her role goes
-            db.User.select().where(db.User.id == self.admin.id).for_update().get()
-            eraser = threading.Thread(target=erase)
-            eraser.start()
-            self.assertTrue(started.wait(WAIT))
-            self.assertTrue(until(lock_waiter), "the erasure never waited for the admin's row")
-            db.User.update(_privileges="[]").where(db.User.id == self.admin.id).execute()
-        eraser.join(2 * WAIT)
+        eraser = threading.Thread(target=erase)
+        try:
+            with db.DB_PROXY.atomic():
+                # as a role writer does: the admin's row is locked while her role goes
+                db.User.select().where(db.User.id == self.admin.id).for_update().get()
+                eraser.start()
+                self.assertTrue(started.wait(WAIT))
+                self.assertTrue(until(lock_waiter), "the erasure never waited for the admin's row")
+                db.User.update(_privileges="[]").where(db.User.id == self.admin.id).execute()
+        finally:
+            join_started(eraser)
         self.assertEqual(results, ["not-admin"])
         self._assert_untouched(user, "w")
 

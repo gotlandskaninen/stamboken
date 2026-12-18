@@ -14,7 +14,7 @@ import utils.database as db
 import utils.settings as settings
 from herdbook import APP, limiter
 
-from tests.concurrency import WAIT, lock_waiter, until
+from tests.concurrency import WAIT, join_started, lock_waiter, until
 from tests.database_test import DatabaseTest
 from tests.google_login import ID_TOKEN, redirect_login, token_login
 
@@ -371,18 +371,16 @@ class TestLostMarkAndRaces(SessionTest):
                 done.set()
                 db.DATABASE.close()
 
-        changer = threading.Thread(target=change)
+        changer, waiter = threading.Thread(target=change), threading.Thread(target=login)
         changer.start()
-        self.assertTrue(swapped.wait(WAIT), "the change never replaced the mark")
-        waiter = threading.Thread(target=login)
-        waiter.start()
         try:
+            self.assertTrue(swapped.wait(WAIT), "the change never replaced the mark")
+            waiter.start()
             self.assertTrue(until(lock_waiter), "the login never waited on the account's row")
             self.assertFalse(done.is_set())
         finally:
             release.set()
-            changer.join(10)
-            waiter.join(10)
+            join_started(changer, waiter)
         self.assertFalse(self.signed_in(results["client"]))
         self.assertTrue(self.signed_in(self.login(password="ny")))
 
@@ -513,18 +511,16 @@ class TestLostMarkAndRaces(SessionTest):
             finally:
                 db.DATABASE.close()
 
-        holder = threading.Thread(target=hold)
+        holder, logout = threading.Thread(target=hold), threading.Thread(target=logout_everywhere)
         holder.start()
-        self.assertTrue(held.wait(WAIT))
-        logout = threading.Thread(target=logout_everywhere)
-        logout.start()
         try:
+            self.assertTrue(held.wait(WAIT))
+            logout.start()
             self.assertTrue(until(lock_waiter), "Logga ut överallt never waited for the account's row")
             self.assertEqual(self.mark(), before)
         finally:
             release.set()
-            holder.join(10)
-            logout.join(10)
+            join_started(holder, logout)
         self.assertEqual(answers, [204])
         self.assertNotEqual(self.mark(), before)
 

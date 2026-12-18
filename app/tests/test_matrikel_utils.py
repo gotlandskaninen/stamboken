@@ -61,6 +61,7 @@ class TestAllocateMemberNumber(MatrikelUtilsTest):
         """
         results = []
         errors = []
+        held = []  # whether the first transaction saw the second one wait for its lock
         barrier = threading.Barrier(2)
 
         def worker():
@@ -68,7 +69,8 @@ class TestAllocateMemberNumber(MatrikelUtilsTest):
                 barrier.wait(timeout=WAIT)
                 with db.DB_PROXY.atomic():
                     number = matrikel.allocate_member_number()
-                    until(lambda: results or lock_waiter())  # the first holds the row lock until the second waits
+                    if not held:  # the first holds the row lock until the second waits
+                        held.append(until(lock_waiter))
                     results.append(number)
             except Exception as exc:
                 errors.append(exc)
@@ -85,6 +87,7 @@ class TestAllocateMemberNumber(MatrikelUtilsTest):
             thread.join(timeout=2 * WAIT)
 
         self.assertEqual(errors, [])
+        self.assertEqual(held, [True], "the second allocation never waited for the first one's lock")
         self.assertEqual(sorted(results), [1, 2])
         self.assertEqual(db.MemberNumberCounter.select().first().value, 2)
 

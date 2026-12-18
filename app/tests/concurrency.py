@@ -65,6 +65,13 @@ def in_thread(results, key, work):
     return threading.Thread(target=run)
 
 
+def join_started(*threads):
+    """Joins the threads that were started: a test's finally calls it, so that no thread outlives the test."""
+    for thread in threads:
+        if thread.ident is not None:
+            thread.join(2 * WAIT)
+
+
 def run_all(*threads):
     for thread in threads:
         thread.start()
