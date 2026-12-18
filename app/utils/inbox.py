@@ -2740,7 +2740,8 @@ def transferred(item, document, user, individual, row, *, linked=False, second=F
         members = (first.buyer_member_id, row.buyer_member_id) if first is not None else (None, None)
         contacts = (first.holder_contact_id, row.holder_contact_id) if first is not None else (None, None)
         if (
-            (buyer is not None and document.buyer_member_id not in (None, buyer.id))
+            # the document's member only when the first sale is gone: a correction may have changed its member
+            (buyer is not None and first is None and document.buyer_member_id not in (None, buyer.id))
             or (all(members) and members[0] != members[1])
             or (all(contacts) and _buyer_key(contacts[0]) != _buyer_key(contacts[1]))  # name and town, any case
         ):
