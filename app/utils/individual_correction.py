@@ -926,8 +926,6 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
                 )
         if room is not None and any(p.get("row") and p["choosable"] for p in found):  # an open row is the way in
             room = MoveToLitter(target.id).refusal(rabbit, target, open_row=True)
-        if room is not None and not any(p["choosable"] for p in found):
-            _refuse(409, "refused", room)
         answer["notes"] = [room] if room else []
         if not leaves_open and rows:
             answer["notes"].append(ROW_NUMBERS_KEPT)
@@ -935,9 +933,15 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
         wanted = default_position(target, state, released)
         answer["places"] = found
         answer["suggested"] = wanted if wanted in free else next((p for p in order if p in free), None)
+        place = next((p for p in found if p["position"] == position), None) if position is not None else None
+        # a place chosen before (Fortsätt with its row, or Spara) that cannot be had now: the places as they are now
+        if place is not None and (confirm or body.get("row") is not None):
+            if not place["choosable"] or body.get("row") != place.get("row"):
+                _refuse(409, "changed", CHANGED, answer=answer)
+        if room is not None and not free:
+            _refuse(409, "refused", room)
         if position is None:
             raise _Preview(answer)
-        place = next((p for p in found if p["position"] == position), None)
         if place is None or not place["choosable"]:
             # the plan saved, or the row chosen, was made for it: it changed since
             if place is not None and (confirm or body.get("row") is not None):

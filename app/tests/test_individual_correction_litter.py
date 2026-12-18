@@ -653,6 +653,22 @@ class TestWrongLitter(FamilyTest):
         self.assertEqual((again.status_code, again.get_json()["title"]), (409, "changed"), again.get_json())
         self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, self.first.id)
 
+    def test_the_last_open_row_sold_after_fortsatt_gives_the_places_as_they_are_now(self):
+        """Granskning 4.1: 2 födda, en kanin och en öppen rad som blir såld; ingen plats kvar, men svaret är 409."""
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck, litter_size=2)
+        self._kit(target, "G1-2521")
+        row = db.Bunny.create(breeding=target, slot_order=1)
+        body = {**self._family(self.doe, self.buck, "2025-06-20"), "position": 2, "row": row.id}
+        plan = self._preview(self.rabbit, **body)["plan"]
+        db.Bunny.update(fate="sold_unregistered").where(db.Bunny.id == row.id).execute()
+        for extra in ({"confirm": False}, {"confirm": True, "expected": plan["expected"], "reason": REASON}):
+            changed = self._post(self.rabbit, **body, **extra)
+            self.assertEqual((changed.status_code, changed.get_json()["title"]), (409, "changed"), changed.get_json())
+            places = changed.get_json()["answer"]["places"]
+            self.assertEqual([p["position"] for p in places if p["choosable"]], [], extra)
+        self.assertEqual(db.Bunny.get_by_id(row.id).fate, "sold_unregistered")
+        self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, self.first.id)
+
     def test_a_sibling_the_reader_may_not_see_is_a_blocked_place_without_its_details(self):
         """Granskning 3: som Fel plats; syskonets id, namn och nummer syns inte för den som inte får se det."""
         target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
