@@ -2267,6 +2267,13 @@ matas in sparas besättningens innehavare som säljare på blankettens sidor, om
 huvudmedlem i matrikeln. Finns en kopia är den det enda som blir kvar, med säljar- och köparblocket
 täckt.
 
+Nattjobbet gör om det som anonymiseringen inte såg, när en försäljning eller ett bevis sparades i samma stund
+(`purge_erased_members`, #507). En försäljning som har en anonymiserad medlem som köpare förlorar medlemmen, och
+foton som visar medlemmen raderas som ovan. Ett foto som är kopplat till en försäljning vars medlem raderats
+tas bort, också om det kopplades efter raderingen. En köpare med kontaktuppgifter som en rättelse skrev in efter
+raderingen, i stället för en sådan försäljning, tas bort som vid en begärd radering. En rättelse som gjordes före
+raderingen behåller sin köpare.
+
 Det personen själv har skickat in raderas också: poster där personen är den matchade avsändaren av ett
 mejl eller den som skickade (`member`, också foton och köpanmälningar som skickats genom
 årsrapporten) och poster som personens konto har laddat upp. En sådan post som inte har lagt något på
