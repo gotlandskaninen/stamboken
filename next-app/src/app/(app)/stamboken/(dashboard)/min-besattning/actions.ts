@@ -143,6 +143,8 @@ export interface LitterNumberInfo {
   /** The registered rabbits whose numbers follow the litter: one moved in keeps its own. */
   renumbered: number;
   may_change: boolean;
+  /** Why not, when a rabbit of a genebank the user does not manage follows the litter: the admin does it */
+  renumber_info?: string;
 }
 
 export async function getLitterNumber(

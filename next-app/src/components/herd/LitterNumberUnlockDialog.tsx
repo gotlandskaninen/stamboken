@@ -135,7 +135,9 @@ export function LitterNumberUnlockDialog({
           </DialogContentText>
           {!info && !error && <CircularProgress size={24} />}
           {info && !info.may_change && (
-            <Alert severity="info">{t("addRabbit.litterUnlockManager")}</Alert>
+            <Alert severity="info">
+              {info.renumber_info ?? t("addRabbit.litterUnlockManager")}
+            </Alert>
           )}
           {info?.may_change && none && (
             <Alert severity="info">

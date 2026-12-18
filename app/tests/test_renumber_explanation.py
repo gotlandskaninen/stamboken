@@ -477,3 +477,29 @@ class TestRenumberTakesAnUnnumberedLitter(ExplanationTest):
         )
         self.assertEqual(admin.status_code, 200, admin.get_json())
         self.assertEqual(db.Individual.get_by_id(other.id).number, "G1-2522")
+
+
+class TestLitterNumberChecksEveryRabbit(ExplanationTest):
+    """Granskning 2.1: Lås upp kullnumret på en kull prövar rätten för varje kanin som följer kullen."""
+
+    def test_a_rabbit_of_another_genebank_keeps_its_number_unless_the_admin_changes_it(self):
+        with db.DATABASE.atomic():  # an old mixed litter, as migration 71→72 left them
+            db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
+            other = db.Individual.create(origin_herd=self.herds[2], breeding=self.later, number="G1-2523")
+            ht_row("BIRTH", herd=self.herds[2], individual=other, herd_tracking_date=self.later.birth_date)
+        url = f"/api/v2/breeding/{self.later.id}/litter-number"
+        info = self.manager_client.get(url).get_json()
+        self.assertEqual((info["low"], info["high"], info["may_change"]), (2, None, False))  # 3 would be allowed
+        self.assertIn("en genbank där du inte är genbanksansvarig", info["renumber_info"])
+        refused = self.manager_client.patch(url, json={"litter_number": 3, "expected_renumbered": 3})
+        self.assertEqual((refused.status_code, refused.get_json()["detail"]), (403, info["renumber_info"]))
+        numbers = [db.Individual.get_by_id(kit.id).number for kit in (*self.kits, other)]
+        self.assertEqual(
+            (numbers, db.Breeding.get_by_id(self.later.id).litter_number), (["G1-2521", "G1-2522", "G1-2523"], 2)
+        )
+        admin = self._client("admin")
+        self.assertTrue(admin.get(url).get_json()["may_change"])
+        done = admin.patch(url, json={"litter_number": 3, "expected_renumbered": 3})
+        self.assertEqual(done.status_code, 200, done.get_json())
+        numbers = [db.Individual.get_by_id(kit.id).number for kit in (*self.kits, other)]
+        self.assertEqual(numbers, ["G1-2531", "G1-2532", "G1-2533"])

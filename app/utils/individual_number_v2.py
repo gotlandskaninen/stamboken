@@ -1182,6 +1182,7 @@ def set_litter_number(
     allow_individual_changes: bool = True,
     expected_rabbits: int | None = None,
     herd_id: int | None = None,
+    may_change=None,
 ) -> dict:
     """Set the litter number for a single breeding, moving its Individuals with it.
 
@@ -1200,6 +1201,8 @@ def set_litter_number(
             caller showed them (#490); another count under the lock raises
             ``RenumberChanged`` and nothing is written.
         herd_id: the herd the caller checked its rights against; the litter locked in another raises 409.
+        may_change: the caller's right to every rabbit that gets a new number (renumber_litters'), asked under
+            the lock; False raises ``IndividualRenumberNotAllowed("other_genebank")``.
 
     Returns:
         One change dict (same shape as the ``renumber_litters`` changes entries).
@@ -1244,6 +1247,8 @@ def set_litter_number(
         live = sum(1 for moved in change["individuals"] if not moved["voided"])
         if expected_rabbits is not None and live != expected_rabbits:  # a rabbit registered since it was shown
             raise RenumberChanged()
+        if may_change is not None and not may_change([change]):
+            raise IndividualRenumberNotAllowed("other_genebank")
 
         if change["individuals"]:
             _check_number_conflicts([change])

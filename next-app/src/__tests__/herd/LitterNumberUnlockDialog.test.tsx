@@ -122,6 +122,20 @@ describe("LitterNumberUnlockDialog", () => {
     ).toBeNull();
   });
 
+  it("says the admin changes it when a rabbit of another genebank follows the litter", async () => {
+    const why =
+      "Omnumreringen ger nya nummer åt kaniner i en genbank där du inte är genbanksansvarig. Kontakta administratören.";
+    vi.mocked(getLitterNumber).mockResolvedValue(
+      info({ registered: 3, may_change: false, renumber_info: why }),
+    );
+    show();
+    expect(await screen.findByText(why)).toBeTruthy();
+    expect(screen.queryByText(/bara genbanksansvarig/)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Ändra kullnumret" }),
+    ).toBeNull();
+  });
+
   it("shows an unnumbered litter with rabbits born between two numbered ones the way through Numrera om", async () => {
     vi.mocked(getLitterNumber).mockResolvedValue(
       info({

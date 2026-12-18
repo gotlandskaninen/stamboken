@@ -297,7 +297,10 @@ def litter_number(breeding_id):
     registered = len(live)
     # the rabbits whose number follows the litter, as _litter_change picks them: one moved in keeps its own
     own = (herd.herd.upper(), f"{litter_year(breeding) % 100:02d}", breeding.litter_number)
-    renumbered = sum(1 for rabbit in live if (parse_number(rabbit.number) or ())[:3] == own)
+    renumbered = sum(1 for rabbit in live if _follows(rabbit, own))
+    # every rabbit that follows the litter, voided too (_litter_change), checked as set_litter_number does
+    following = [r.id for r in Individual.select().where(Individual.breeding == breeding) if _follows(r, own)]
+    allowed = may_change(current_user, herd, [{"individuals": [{"individual_id": i} for i in following]}])
     born = breeding.birth_date
     return jsonify(
         {
@@ -309,9 +312,15 @@ def litter_number(breeding_id):
             "high": high,
             "registered": registered,
             "renumbered": renumbered,
-            "may_change": check_genebank_access(herd.genebank_id) is None or registered == 0,
+            "may_change": allowed and (check_genebank_access(herd.genebank_id) is None or registered == 0),
+            **({} if allowed else {"renumber_info": RENUMBER_OTHER_GENEBANK}),
         }
     ), 200
+
+
+def _follows(rabbit, own):
+    """Whether the rabbit's number follows the litter's: one moved in keeps its own (_litter_change)."""
+    return (parse_number(rabbit.number) or ())[:3] == own
 
 
 _LITTER_CHANGED = "Kullen har fått en registrerad kanin sedan rutan öppnades. Se varningen nu och försök igen."
@@ -371,11 +380,12 @@ def update_litter_number(breeding_id):
             allow_individual_changes=not owner_only,
             expected_rabbits=expected,
             herd_id=herd.id,
+            may_change=lambda changes: may_change(current_user, herd, changes),
         )
     except DoesNotExist:
         return problem(404, "Not Found", f"Breeding {breeding_id} not found")
-    except IndividualRenumberNotAllowed:
-        return problem(403, "Forbidden", _RENUMBER_MANAGER_REQUIRED)
+    except IndividualRenumberNotAllowed as exc:
+        return problem(403, "Forbidden", RENUMBER_OTHER_GENEBANK if exc.args else _RENUMBER_MANAGER_REQUIRED)
     except RosterActionError as exc:  # moved to another herd or year meanwhile (lock_litter)
         return problem(exc.status, exc.title, exc.detail, **exc.extra)
     except RenumberChanged:
