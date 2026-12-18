@@ -641,6 +641,17 @@ class TestIndividualContracts(FlaskTest):
         stored = db.Individual.get_by_id(kit.id)
         self.assertEqual((stored.number, stored.origin_herd_id), ("G2-2511", self.herds[1].id))
 
+    def test_the_number_spaces_are_read_once_before_the_locks(self):
+        """#484 §6: the old PATCH reads the herd-years a litter could move between once, before it locks the litter,
+        and update_individual takes them: a second read could lock other herd-years after the litter, against
+        update_breeding's order."""
+        ind = self.individuals[3]
+        body = {"id": ind.id, "number": ind.number, "herd": "G1", "breeding": ind.breeding_id, "name": "Ett"}
+        with mock.patch.object(da, "origin_move_herd_years", wraps=da.origin_move_herd_years) as read:
+            response = self.client_as(self.owner).patch("/api/individual", json=body)
+        self.assertEqual(response.get_json()["status"], "success", response.get_json())
+        self.assertEqual(read.call_count, 1)
+
     def test_patch_cannot_move_individual_into_foreign_litter(self):
         """A litter is the correction's (#484 §6, 410); the alias keys are simply not written."""
         ind = self.individuals[3]  # G1-2112, litter breeding[0] (herd G1)
