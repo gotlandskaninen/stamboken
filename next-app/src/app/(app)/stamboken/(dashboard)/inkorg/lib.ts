@@ -299,6 +299,15 @@ export interface HerdChoice {
   suggested: boolean;
 }
 
+/** "Flytta till …" (#506): a genebank the reader may move the item to. */
+export interface MoveTarget {
+  id: number;
+  /** The genebank's name in lower case, as in running text ("mellerudskanin"). */
+  name: string;
+  /** The reader has the item and does not work there: after the move it waits in that genebank's queue. */
+  loses: boolean;
+}
+
 export interface InboxEvent {
   id: number;
   at: string;
@@ -319,6 +328,9 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   reply_to?: string | null;
   /** "Välj besättning": the sender's herds, while the item's herd may be chosen among them (docs/inkorg.md). */
   herd_choices?: HerdChoice[];
+  /** The item's genebank in lower case, and where the reader may move it ([] while it may not move). */
+  genebank?: string | null;
+  move_to?: MoveTarget[];
   /** "Fråga genbanksansvarig": whether the item's genebank has another manager with an address to ask. */
   can_ask_managers?: boolean;
   /** A mailed item: whether the sender's authentication passed; null for uploads. */

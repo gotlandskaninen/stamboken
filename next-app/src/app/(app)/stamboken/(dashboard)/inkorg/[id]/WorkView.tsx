@@ -72,6 +72,7 @@ import {
   SaleRequestFromItem,
 } from "./SaleRequestFromItem";
 import { ChooseHerd } from "./ChooseHerd";
+import { MoveItem } from "./MoveItem";
 import { UndoRegistrationDialog } from "@/components/individual/UndoRegistrationDialog";
 import type { CorrectionValues } from "@/components/individual/RegistrationBox";
 import {
@@ -117,6 +118,7 @@ const EVENT_LABEL: Record<string, string> = {
   kon_godkand: "Kön godkänt",
   kon_avslagen: "Kön inte godkänt",
   besattning: "Besättning vald",
+  flyttad: "Flyttat",
   forsaljning: "Försäljningsbegäran skickad",
   forsaljning_slut: "Försäljningsbegäran avslutad",
   saljaren_svarade: "Säljaren svarade", // #542: a no, or a later event, sends it here
@@ -133,6 +135,10 @@ function eventText(e: InboxEvent): string {
     return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}`;
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
   if (e.kind === "besattning") return `${label}: ${d.herd}`;
+  if (e.kind === "flyttad")
+    return d.letter // by the rabbit's number on the certificates, when it came (#506)
+      ? `${label} till ${d.to}, eftersom kaninens nummer på intyget börjar med ${d.letter}`
+      : `${label}${d.from ? ` från ${d.from}` : ""} till ${d.to}`;
   if (e.kind === "forsaljning")
     return d.direct // genbanksansvarig registered it at once (#450): nothing was sent
       ? `Försäljning registrerad direkt från ${d.seller}: ${d.number}`
@@ -704,6 +710,14 @@ export function WorkView({
               ) : (
                 (item.herd ?? "–")
               )}
+            </dd>
+            <dt>Genbank</dt>
+            <dd>
+              {item.genebank ?? "–"}
+              {/* the server's: also one who works only the other genebank */}
+              {item.move_to?.map((target) => (
+                <MoveItem key={target.id} itemId={item.id} target={target} />
+              ))}
             </dd>
             <dt>Inkommet</dt>
             <dd>
