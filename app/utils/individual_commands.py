@@ -1031,9 +1031,18 @@ MOVE_UNNUMBERED = (
     "Kullen saknar kullnummer men har registrerade kaniner. Ge kullen ett nummer under Kullar och parningar först."
 )
 MOVE_FULL = (
-    "Kullen är full: {born} födda, och {kits} ungar finns redan i Stamboken. Rätta antal födda under Kullar och "
+    "Kullen är full: {born} födda, och {kits} finns redan i kullistan ({held}). Rätta antal födda under Kullar och "
     "parningar först, om kaninen hör till kullen."
 )
+
+
+def move_full(born, registered, rows):
+    """MOVE_FULL with the kits counted as the dialog's heading counts them: registered rabbits, then open rows."""
+    held = [f"{registered} registrerad kanin" if registered == 1 else f"{registered} registrerade kaniner"]
+    held += [f"{rows} öppen rad" if rows == 1 else f"{rows} öppna rader"]
+    return MOVE_FULL.format(born=born, kits=registered + rows, held=" och ".join(h for h in held if h[0] != "0"))
+
+
 MOVE_NO_PLACE = "Kullen har ingen plats kvar: alla platser är tagna av kaniner som är eller har varit registrerade."
 MOVE_ROW_ELSEWHERE = (
     "Kaninens rad står i kullistan för en annan kull än den den ligger i, så den kan inte ta en öppen rad. Välj en "
@@ -1107,12 +1116,13 @@ class MoveToLitter(PolicyCommand):
             # rabbit has one row (unique)
             if Bunny.select().where((Bunny.individual == rabbit.id) & (Bunny.breeding != rabbit.breeding_id)).exists():
                 return MOVE_ROW_ELSEWHERE
-        kits = kits_in_litter(litter.id) + (self.row_id is None)  # a taken row was a kit already
+        registered, rows = kits_held(litter.id)
+        kits = registered + rows + (self.row_id is None)  # a taken row was a kit already
         # the kullista may list more kits than 9 (add_bunnies caps at the count born); registration_closed below
         # keeps the 9 registered places
         born = litter.litter_size or HARD_CEILING
         if kits > born:
-            return MOVE_FULL.format(born=born, kits=kits - 1)
+            return move_full(born, registered, rows)
         # its places, voided ones too; the number the correction gave the rabbit first is no other's place
         if registration_closed(litter.breeding_herd_id.herd, litter, ReleasedRabbit(id=rabbit.id)) is not None:
             return MOVE_NO_PLACE
@@ -1603,10 +1613,15 @@ class RegisterLitter(PolicyCommand):
         ctx.record(type(self).__name__, None, {**after, "litter_size": self.litter_size, "preliminary": preliminary})
 
 
+def kits_held(litter_id):
+    """A litter's registered rabbits and the roster's rows without one, each counted."""
+    registered = Individual.select().where((Individual.breeding == litter_id) & not_voided()).count()
+    return registered, Bunny.select().where((Bunny.breeding == litter_id) & Bunny.individual.is_null(True)).count()
+
+
 def kits_in_litter(litter_id):
     """The floor of a litter's count born: its registered rabbits and the roster's rows without one."""
-    registered = Individual.select().where((Individual.breeding == litter_id) & not_voided()).count()
-    return registered + Bunny.select().where((Bunny.breeding == litter_id) & Bunny.individual.is_null(True)).count()
+    return sum(kits_held(litter_id))
 
 
 def kits_alive_at_6_weeks(litter):

@@ -23,12 +23,12 @@ from utils.individual_commands import (  # noqa: E402
     ALIVE_BELOW_KITS,
     MOVE_AFTER_DEATH,
     MOVE_ALIVE_6W,
-    MOVE_FULL,
     MOVE_ROW_ELSEWHERE,
     MOVE_UNNUMBERED,
     IndividualRefused,
     MoveToLitter,
     execute,
+    move_full,
 )
 from utils.individual_correction import ALIVE_WITH_RABBIT, FORBIDDEN, corrected_since  # noqa: E402
 from utils.individual_number_v2 import check_litter_order, row_numbers  # noqa: E402
@@ -148,7 +148,7 @@ class TestMoveToLitter(CorrectionTest):
         target = self._target(litter_size=2)
         for n in (1, 2):
             db.Bunny.create(breeding=target, slot_order=n)
-        self._refused(target, MOVE_FULL.format(born=2, kits=2))
+        self._refused(target, move_full(2, 0, 2))
 
     def test_kits_alive_at_six_weeks_are_counted_and_a_dead_one_is_not(self):
         target = self._target(litter_size=3)
@@ -179,13 +179,13 @@ class TestMoveToLitter(CorrectionTest):
         second = self._kit(self.source, "G1-2512")
         with self.assertRaises(IndividualRefused) as refused:
             execute(self.manager, second.id, lambda ctx: [MoveToLitter(target.id)], target_breeding=target.id)
-        self.assertEqual(str(refused.exception), MOVE_FULL.format(born=9, kits=9))
+        self.assertEqual(str(refused.exception), move_full(9, 1, 8))
 
     def test_ten_born_with_ten_open_rows_takes_the_rabbit_on_a_row(self):
         """Granskning 6: tio födda och tio öppna rader; kaninen tar en rad, men en ny plats ryms inte."""
         target = self._target(litter_size=10)
         rows = [db.Bunny.create(breeding=target, slot_order=n) for n in range(1, 11)]
-        self._refused(target, MOVE_FULL.format(born=10, kits=10))
+        self._refused(target, move_full(10, 0, 10))
         self._move(target, rows[0])
         self.assertEqual(db.Bunny.get_by_id(rows[0].id).individual_id, self.rabbit.id)
 
@@ -695,6 +695,23 @@ class TestWrongLitter(FamilyTest):
         self.assertEqual(self._number(self.rabbit), "G1-2522")
         self.assertEqual(row_numbers(db.Breeding.get_by_id(self.first.id)), before)
 
+    def test_a_full_litter_counts_its_rabbits_and_open_rows_as_the_heading_does(self):
+        """Klickgenomgång B: rubriken säger 3 kaniner i Stamboken; texten räknar dem och de öppna raderna för sig."""
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck, litter_size=5)
+        for n in (1, 2, 3):
+            self._kit(target, f"G1-252{n}")
+        for slot in (1, 2):
+            db.Bunny.create(breeding=target, slot_order=slot)
+        answer = self._preview(self.rabbit, **self._family(self.doe, self.buck, "2025-06-20"))
+        self.assertEqual(answer["target"]["kits"], 3)
+        self.assertEqual(
+            answer["notes"],
+            [
+                "Kullen är full: 5 födda, och 5 finns redan i kullistan (3 registrerade kaniner och 2 öppna rader). "
+                "Rätta antal födda under Kullar och parningar först, om kaninen hör till kullen."
+            ],
+        )
+
     def test_the_places_are_choosable_as_the_move_checks_them(self):
         """Granskning F13: i en full kull går bara de öppna raderna att välja; utan någon plats är svaret nej direkt."""
         target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck, litter_size=2)
@@ -703,7 +720,7 @@ class TestWrongLitter(FamilyTest):
         body = self._family(self.doe, self.buck, "2025-06-20")
         answer = self._preview(self.rabbit, **body)
         self.assertEqual(sorted(p["position"] for p in answer["places"] if p["choosable"]), [1, 2])
-        self.assertEqual(answer["notes"], [MOVE_FULL.format(born=2, kits=2)])
+        self.assertEqual(answer["notes"], [move_full(2, 0, 2)])
         db.Bunny.delete().where(db.Bunny.breeding == target.id).execute()
         self._kit(target, "G1-2521")
         db.Breeding.update(litter_size6w=1).where(db.Breeding.id == target.id).execute()
