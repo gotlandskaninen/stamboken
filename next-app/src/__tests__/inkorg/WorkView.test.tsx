@@ -360,7 +360,7 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
             document: 31,
             number: "G9002-2501",
             herd: "G9002",
-            rabbits: [{ number: "G9002-2501", herd: "G9002" }],
+            rabbits: [{ document: 31, number: "G9002-2501", herd: "G9002" }],
           },
         }),
       ),
@@ -407,8 +407,8 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
             number: "G9002-2501",
             herd: "G9002",
             rabbits: [
-              { number: "G9002-2501", herd: "G9002" },
-              { number: "G9003-2502", herd: "G9003" },
+              { document: 31, number: "G9002-2501", herd: "G9002" },
+              { document: 32, number: "G9003-2502", herd: "G9003" },
             ],
           },
         }),
@@ -469,7 +469,7 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
             document: 31,
             number: "G9002-2501",
             herd: "G9002",
-            rabbits: [{ number: "G9002-2501", herd: "G9002" }],
+            rabbits: [{ document: 31, number: "G9002-2501", herd: "G9002" }],
           },
           events: [
             {
@@ -496,6 +496,51 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
     ).toBeInTheDocument();
   });
 
+  it("a rabbit the decision did not name still asks for its sale on the closed item", () => {
+    // Codex 2026-12-18: closed without G9002-2501's sale, G9003-2502's voided since
+    render(
+      view(
+        item({
+          state: "klar",
+          closed_at: "2026-11-15T08:00:00+00:00",
+          documents: [
+            doc({ id: 31, status: "klar", individual: "G9002-2501" }),
+            doc({ id: 32, status: "klar", individual: "G9003-2502" }),
+          ],
+          sale_missing: {
+            document: 31,
+            number: "G9002-2501",
+            herd: "G9002",
+            rabbits: [
+              { document: 31, number: "G9002-2501", herd: "G9002" },
+              { document: 32, number: "G9003-2502", herd: "G9003" },
+            ],
+          },
+          events: [
+            {
+              id: 1,
+              at: "2026-11-15T08:00:00+00:00",
+              kind: "lage",
+              user: me,
+              detail: {
+                from: "tagen",
+                to: "klar",
+                without_sale: ["G9002-2501"],
+              },
+            },
+          ],
+        }),
+        boss,
+      ),
+    );
+    expect(screen.queryByText(/G9002-2501 står i G9002/)).toBeNull();
+    expect(
+      screen.getByText(
+        /G9003-2502 står i G9003\. Försäljningen till G9001 är inte registrerad/,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("on an item closed without the sale, says to open it again; not on Skräp", () => {
     const closed = (state: "klar" | "skrap") =>
       item({
@@ -506,7 +551,7 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
           document: 31,
           number: "G9002-2501",
           herd: "G9002",
-          rabbits: [{ number: "G9002-2501", herd: "G9002" }],
+          rabbits: [{ document: 31, number: "G9002-2501", herd: "G9002" }],
         },
       });
     render(view(closed("klar"), boss));

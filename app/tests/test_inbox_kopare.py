@@ -49,7 +49,7 @@ class BuyerTest(TrialTest):
 
 class TestTheSaleComesWithTheRabbit(BuyerTest):
     def test_one_save_registers_the_rabbit_and_its_sale_to_the_items_herd(self):
-        saved = self.save(sale={"date": SALE_DATE})
+        saved = self.save(sale={"date": SALE_DATE, "buyer": "G1"})
         self.assertEqual(saved.status_code, 201, saved.get_json())
         rabbit = self.rabbit()
         self.assertEqual(rabbit.current_herd.herd, "G1")
@@ -66,9 +66,9 @@ class TestTheSaleComesWithTheRabbit(BuyerTest):
 
     def test_a_refused_sale_saves_no_rabbit(self):
         for name, sale, field in (
-            ("before 43 days", {"date": "2025-05-20"}, "sale"),
+            ("before 43 days", {"date": "2025-05-20", "buyer": "G1"}, "sale"),
             ("no date", {}, "sale"),
-            ("not a date", {"date": "1 augusti"}, "sale"),
+            ("not a date", {"date": "1 augusti", "buyer": "G1"}, "sale"),
         ):
             with self.subTest(name):
                 saved = self.save(sale=sale)
@@ -78,7 +78,7 @@ class TestTheSaleComesWithTheRabbit(BuyerTest):
                 self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).individual_id)
 
     def test_the_trial_says_the_sale_is_registered(self):
-        plan = self.trial(self.body(sale={"date": SALE_DATE}))["plan"]
+        plan = self.trial(self.body(sale={"date": SALE_DATE, "buyer": "G1"}))["plan"]
         self.assertEqual(
             plan[-2:],
             [
@@ -88,16 +88,24 @@ class TestTheSaleComesWithTheRabbit(BuyerTest):
         )
         self.assertIsNone(self.rabbit())
 
+    def test_the_buyer_the_form_showed_must_still_be_the_items_herd(self):
+        # Codex 2026-12-18: a tab left open while the item's herd was changed in another
+        for sale, status in (({"date": SALE_DATE}, 400), ({"date": SALE_DATE, "buyer": "G9003"}, 409)):
+            with self.subTest(sale):
+                saved = self.save(sale=sale)
+                self.assertEqual(saved.status_code, status, saved.get_json())
+                self.assertIsNone(self.rabbit())
+
     def test_an_item_without_a_herd_has_nothing_to_sell_to(self):
         db.InboxItem.update(herd=None).where(db.InboxItem.id == self.queue_item.id).execute()
-        saved = self.save(sale={"date": SALE_DATE})
+        saved = self.save(sale={"date": SALE_DATE, "buyer": "G1"})
         self.assertEqual(saved.status_code, 400, saved.get_json())
         self.assertIsNone(self.rabbit())
 
     def test_the_helper_saves_both_as_well(self):
         inbox.take(db.InboxItem.get_by_id(self.queue_item.id), self.helper, over=True)
         self.login("hjalp")
-        saved = self.save(sale={"date": SALE_DATE})
+        saved = self.save(sale={"date": SALE_DATE, "buyer": "G1"})
         self.assertEqual(saved.status_code, 201, saved.get_json())
         self.assertEqual(self.rabbit().current_herd.herd, "G1")
 
@@ -108,7 +116,7 @@ class TestTheItemWaitsForTheSale(BuyerTest):
         self.assertEqual(saved.status_code, 201, saved.get_json())
         self.assertEqual(self.masked().state, "tagen")
         missing = self.detail()["sale_missing"]
-        rabbits = [{"number": NUMBER, "herd": "G9001"}]
+        rabbits = [{"document": self.document.id, "number": NUMBER, "herd": "G9001"}]
         self.assertEqual(missing, {"document": self.document.id, "number": NUMBER, "herd": "G9001", "rabbits": rabbits})
         closed = self.post(f"/{self.queue_item.id}/lage", state="klar")
         self.assertEqual(closed.status_code, 409, closed.get_json())
@@ -153,7 +161,7 @@ class TestTheItemWaitsForTheSale(BuyerTest):
 
     def test_the_sale_saved_with_the_rabbit_voided_is_none(self):
         # Codex 2026-12-18: the document kept its herd_tracking_id, so the voided sale still counted.
-        saved = self.save(sale={"date": SALE_DATE})
+        saved = self.save(sale={"date": SALE_DATE, "buyer": "G1"})
         self.assertEqual(saved.status_code, 201, saved.get_json())
         row = db.InboxDocument.get_by_id(self.document.id).herd_tracking_id
         db.HerdTracking.update(
@@ -182,7 +190,7 @@ class TestTheItemWaitsForTheSale(BuyerTest):
             mime="image/jpeg",
             doc_type="arsblankett",
         )
-        saved = self.save(sale={"date": SALE_DATE})
+        saved = self.save(sale={"date": SALE_DATE, "buyer": "G1"})
         self.assertEqual(saved.status_code, 400, saved.get_json())
         self.assertIsNone(self.rabbit())
 
@@ -203,7 +211,7 @@ class TestTheItemWaitsForTheSale(BuyerTest):
 
     def test_klar_utan_forsaljning_names_every_bought_rabbit(self):
         # Codex and Opus 2026-12-18: the second bought rabbit went unnamed and closed with the first.
-        db.InboxDocument.create(
+        other = db.InboxDocument.create(
             item=self.queue_item.id,
             original_path="inkorg/original/y.jpg",
             sha256="2".rjust(64, "0"),
@@ -216,7 +224,11 @@ class TestTheItemWaitsForTheSale(BuyerTest):
         self.save()
         self.masked()
         rabbits = self.detail()["sale_missing"]["rabbits"]
-        self.assertEqual(rabbits, [{"number": NUMBER, "herd": "G9001"}, {"number": "G9001-2211", "herd": "G9001"}])
+        expected = [
+            {"document": self.document.id, "number": NUMBER, "herd": "G9001"},
+            {"document": other.id, "number": "G9001-2211", "herd": "G9001"},
+        ]
+        self.assertEqual(rabbits, expected)
         one = self.post(f"/{self.queue_item.id}/lage", state="klar", without_sale=[NUMBER])
         self.assertEqual(one.status_code, 409, one.get_json())
         both = self.post(f"/{self.queue_item.id}/lage", state="klar", without_sale=[NUMBER, "G9001-2211"])
@@ -235,11 +247,19 @@ class TestTheItemWaitsForTheSale(BuyerTest):
         self.assertEqual(closed.status_code, 200, closed.get_json())
 
     def test_a_rabbit_sold_on_from_the_items_herd_does_not_wait(self):
-        saved = self.save(sale={"date": SALE_DATE})  # in G1 from 2025-08-01
+        saved = self.save(sale={"date": SALE_DATE, "buyer": "G1"})  # in G1 from 2025-08-01
         self.assertEqual(saved.status_code, 201, saved.get_json())
         db.InboxDocument.update(herd_tracking_id=None).where(db.InboxDocument.id == self.document.id).execute()
         ht_row("TRANSFER", individual=self.rabbit(), herd=self.h["G9003"], herd_tracking_date=date(2025, 9, 1))
         self.assertEqual(self.rabbit().current_herd.herd, "G9003")
+        self.assertEqual(self.masked().state, "klar")
+
+    def test_the_breeders_rabbit_without_a_birth_row_is_not_bought(self):
+        # Opus 2026-12-18, round 2: an old rabbit whose first row is a sale; its breeder sends the paper
+        db.Individual.update(origin_herd=db.Herd.get(db.Herd.herd == "G1")).where(
+            db.Individual.id == self.mother.id
+        ).execute()
+        db.InboxDocument.update(individual=self.mother.id).where(db.InboxDocument.id == self.document.id).execute()
         self.assertEqual(self.masked().state, "klar")
 
     def test_the_sellers_own_upload_closes_as_before(self):
@@ -339,6 +359,44 @@ class TestTheCopyOfABoughtRabbit(BuyerTest):
             (db.MailMessage.kind == "inlasning.klar") & (db.MailMessage.ref_id == self.queue_item.id)
         )
         self.assertFalse(closed.exists())
+
+    def test_an_approved_sale_voided_before_the_copy_is_none(self):
+        # Codex 2026-12-18, round 2: the answer's event hid the voided sale, and the copy closed the item
+        self.decide(number="G9001-2211")
+        row = db.SaleRequest.get(db.SaleRequest.inbox_item_id == self.queue_item.id).herd_tracking_id
+        db.HerdTracking.update(
+            voided_at=inbox.now(),
+            voided_by_user_id=self.manager.id,
+            voided_operation_id=uuid.uuid4(),
+            voided_reason="Fel köpare.",
+        ).where(db.HerdTracking.id == row).execute()
+        self.assertEqual(self.masked().state, "tagen")
+
+    def test_a_rabbit_with_a_digital_certificate_gets_no_paper_copy(self):
+        # Codex 2026-12-18, round 2: a digital certificate recognised leaves no paper_certificate in the proposal
+        db.Individual.update(digital_certificate=700124).where(db.Individual.id == self.mother.id).execute()
+        self.decide(number="G9001-2211")
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).individual_id)
+
+    def test_a_number_the_reading_derived_is_not_the_papers(self):
+        # Codex 2026-12-18, round 2: read M9001 2211, derived G9001-2211 from the register
+        field = {"value": "G9001-2211", "source": "härlett", "read": "M9001 2211"}
+        db.InboxDocument.update(proposal={"fields": {"individual": field}, "checks": []}).where(
+            db.InboxDocument.id == self.document.id
+        ).execute()
+        self.decide(number="G9001-2211")
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).saved_number)
+
+    def test_an_old_told_answer_does_not_silence_the_closing_mail(self):
+        # Codex 2026-12-18, round 2: a told no, then the certificate saved again: its closing is news
+        item = db.InboxItem.get_by_id(self.queue_item.id)
+        inbox.log_event(item, self.manager, inbox.SALE_REQUEST_ENDED, request=0, state="avvisad", told=True)
+        ended = item.events.where(db.InboxEvent.kind == inbox.SALE_REQUEST_ENDED).get()
+        ended.detail = {**ended.detail, "document": self.document.id}
+        ended.save()
+        self.assertTrue(inbox.told_by_answers(item))
+        inbox.log_event(item, self.manager, "sparad", document=self.document.id, action="pappersintyg")
+        self.assertFalse(inbox.told_by_answers(item))
 
     def test_a_digital_certificate_has_no_copy(self):
         db.InboxDocument.update(cert_format="digitalt_v2").where(db.InboxDocument.id == self.document.id).execute()

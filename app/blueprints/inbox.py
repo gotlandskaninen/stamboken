@@ -581,7 +581,10 @@ def item_detail(item_id):
                 "document": missing[0][0].id,
                 "number": missing[0][1].number,
                 "herd": missing[0][2].herd,
-                "rabbits": [{"number": rabbit.number, "herd": holder.herd} for _, rabbit, holder in missing],
+                "rabbits": [
+                    {"document": document.id, "number": rabbit.number, "herd": holder.herd}
+                    for document, rabbit, holder in missing
+                ],
             }
             if missing
             else None
@@ -1222,6 +1225,8 @@ def _save(item_id, document_id, body, user):
 
 SALE_DATE = "Ange säljdatum, ÅÅÅÅ-MM-DD."
 NO_BUYER = "Ärendet har ingen besättning att sälja till."
+SHOW_BUYER = "Ange besättningen som formuläret visar som köpare."
+BUYER_CHANGED = "Ärendets besättning har ändrats. Ladda om sidan."
 NOT_HERE = "Försäljningen registreras inte från det här ärendet."
 
 
@@ -1237,6 +1242,10 @@ def _sell_bought(item, document, user, individual, sale, grant):
         raise _Refused(problem(400, "Ogiltig försäljning", SALE_DATE, field="sale")) from None
     if item.herd_id is None:
         raise _Refused(problem(400, "Ogiltig försäljning", NO_BUYER, field="sale"))
+    if not isinstance(sale.get("buyer"), str):
+        raise _Refused(problem(400, "Ogiltig försäljning", SHOW_BUYER, field="sale"))
+    if sale["buyer"] != item.herd.herd:  # the herd the form showed: changed since in another tab (Codex 2026-12-18)
+        raise _Refused(problem(409, "Ogiltig försäljning", BUYER_CHANGED, field="sale"))
     if not sale_request._askable(item, document):  # pylint: disable=protected-access  # as …/forsaljningsbegaran
         raise _Refused(problem(400, "Ogiltig försäljning", NOT_HERE, field="sale"))
     try:

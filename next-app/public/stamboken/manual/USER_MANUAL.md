@@ -2157,8 +2157,9 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    Jämför numret med fotot en gång till innan du sparar. Efter sparandet står du kvar på intyget
    för kopian och försäljningen.
    Har köparen skickat in intyget på en ny kanin, alltså när kaninen är född i en annan besättning
-   än ärendets, visas **Försäljningen till** ärendets besättning med fältet **Säljdatum**. Datumet
-   från fotot är ifyllt när tolkningen har läst det. Knappen heter då **Spara kaninen och
+   än ärendets, visas **Försäljningen till** ärendets besättning med fältet **Säljdatum**. Har
+   tolkningen läst ett datum på fotot fyller du i det med **Använd datumet på fotot**. Står inget
+   säljdatum på intyget frågar du uppfödaren och den som skickade in innan du sparar. Knappen heter då **Spara kaninen och
    försäljningen**: kaninen registreras i uppfödarens besättning och säljs till köparen i samma
    steg. Avvisas försäljningen, till exempel för att säljdatumet är tidigare än 43 dagar efter
    födseln, sparas ingenting. Är försäljningen sparad går registreringen inte längre att ångra

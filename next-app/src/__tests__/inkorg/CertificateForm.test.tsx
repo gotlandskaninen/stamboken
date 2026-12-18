@@ -773,7 +773,7 @@ describe("CertificateForm sells a bought new rabbit in the same save", () => {
     expect(vi.mocked(saveCertificate).mock.calls[0][2]).toMatchObject({
       action: "ny_kanin",
       paper_number: "G9001-2511",
-      sale: { date: "2025-08-01" },
+      sale: { date: "2025-08-01", buyer: "G1" },
     });
   });
 
@@ -788,7 +788,7 @@ describe("CertificateForm sells a bought new rabbit in the same save", () => {
     }
   });
 
-  it("takes the date the photo shows", () => {
+  it("offers the date the photo shows", () => {
     const sold = doc({
       proposal: {
         ...PROPOSAL,
@@ -802,7 +802,20 @@ describe("CertificateForm sells a bought new rabbit in the same save", () => {
       },
     });
     render(buyerForm(sold, "G1"));
+    expect(saleDate()).toHaveValue(""); // offered, never filled by itself (Opus 2026-12-18)
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Använd datumet på fotot: 2025-07-15",
+      }),
+    );
     expect(saleDate()).toHaveValue("2025-07-15");
+  });
+
+  it("without a date on the photo, says to ask the breeder and the sender", () => {
+    render(buyerForm(doc(), "G1"));
+    expect(
+      screen.getByText(/Står inget säljdatum på intyget\? Fråga uppfödaren/),
+    ).toBeInTheDocument();
   });
 
   it("sells nothing to the herd the rabbit is born in, nor for a rabbit in Stamboken", () => {

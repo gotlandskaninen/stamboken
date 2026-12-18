@@ -717,7 +717,11 @@ def _ended(request, state, user, told, note):
     note = DIRECT if direct else note
     done = {"direct": True} if direct else {}
     if state != "atertagen" and document:  # one dismissed meanwhile too: the answer is its (sold_through_request)
-        if document.done_at is None and document.individual_id is None and _copy_follows(item, document, sent, state):
+        if (
+            document.done_at is None
+            and document.individual_id is None
+            and _copy_follows(item, document, request, sent, state)
+        ):
             # #602: the bought rabbit's photo goes to it, and its masked copy follows, as for a paper on a rabbit
             # that exists ("Pappersintyg på en kanin som finns"): the request was for this rabbit, read off this paper
             # by Stamboken (None): the seller or a page view settled it, nobody saved the paper by hand
@@ -762,33 +766,49 @@ def _ended(request, state, user, told, note):
         if item.assigned_to_id not in (None, user and user.id):  # not the handler who took it back
             inbox.notify(item.assigned_to_id, "svar", item)
         return
-    if not told:
+    if not inbox.told_by_answers(item):  # as close_if_done: the same mail whichever closes it (Codex 2026-12-18)
         inbox.tell_closed(item)
     inbox.release_sender(item)
 
 
 def _paper_number(document, request):
     """
-    The individual number the paper shows (inbox.saved), when its reading has the rabbit's own; None otherwise: the
-    form's number is the register's, so the copy is never marked checked against it (confirm_mask).
+    The individual number the paper shows (inbox.saved): the reading's own text, when it is the rabbit's number, herd
+    and all; None otherwise. A number the reading derived from the register, or the form's, is the register's: the
+    copy is then never marked checked against it (confirm_mask).
     """
-    read, rabbit = _read(document, "individual"), request.individual.number
-    if not isinstance(read, str):
+    field = ((document.proposal or {}).get("fields") or {}).get("individual") if document.proposal else None
+    if not isinstance(field, dict):
         return None
-    return rabbit if re.sub(r"[^0-9A-Z]", "", read.upper()) == re.sub(r"[^0-9A-Z]", "", rabbit.upper()) else None
+    shown = field.get("read") or (field.get("value") if field.get("source") == "läst" else None)
+    rabbit = request.individual.number
+    return rabbit if _normal_number(shown) == _normal_number(rabbit) else None
 
 
-def _copy_follows(item, document, sent, state):
+def _normal_number(text):
+    """An individual number as G9001-2511, its herd kept apart ("G12-2111" is not "G1-22111"); None for other text."""
+    parts = NUMBER_PARTS.fullmatch(text.strip().upper()) if isinstance(text, str) else None
+    return f"{parts[1]}-{parts[2]}" if parts else None
+
+
+def _copy_follows(item, document, request, sent, state):
     """
     An approved sale from a paper certificate on an open item, its original kept: its copy goes on the rabbit. A
-    digital one's never does, marked so, read so or found by its number; a closed item has no handler to make it.
+    digital one's never does: marked so, read or searched by a digital certificate's number, or of a rabbit with a
+    digital certificate unless the paper read is its paper one. A closed item has no handler to make it.
     """
     if state != "godkand" or item.state not in inbox.OPEN_STATES or document.doc_type != "intyg":
         return False
     if document.original_path is None or document.cert_format in inbox.DIGITAL_FORMATS:
         return False
-    numbers = (_read(document, "paper_certificate"), (sent.detail or {}).get("searched"))
-    return all(digital_holder(number) is None for number in numbers if isinstance(number, str))
+    read = _read(document, "paper_certificate")
+    if any(digital_holder(n) is not None for n in (read, (sent.detail or {}).get("searched")) if isinstance(n, str)):
+        return False
+    rabbit = request.individual
+    if rabbit.digital_certificate is None:
+        return True
+    paper = re.sub(r"\s", "", rabbit.certificate or "").upper()
+    return bool(paper) and isinstance(read, str) and re.sub(r"\s", "", read).upper() == paper
 
 
 def _member_account(member_id):
@@ -1348,29 +1368,29 @@ def _held_json(item, rabbit, holder, user):
 
 def sales_missing(item):
     """
-    [(document, rabbit, holder)] of the certificates whose rabbit another herd holds now and the item's herd never
-    has held (#602): its sale to the item's herd is not registered, or was voided, and the item does not close
-    meanwhile. The rabbit is the one the document was saved, sold or asked for with (inbox.bound_rabbit), else the one
-    its reading names. A document dismissed, or done by its request's answer without a copy (a no, or a digital
-    certificate's yes), counts no more; nor one whose request was answered since it was last saved: the seller's
-    answer stands, until the document is saved again. A request still waiting holds the item by itself
-    (inbox.sales_waiting); an item with no herd buys nothing, and another feature's item or a yearly report's is not
-    the queue's to hold (_askable).
+    [(document, rabbit, holder)] of the certificates whose rabbit another herd holds now and the item's herd never has
+    held (#602): its sale to the item's herd is not registered, or was voided, and the item does not close meanwhile.
+    The rabbit is the one the document was saved, sold or asked for with (inbox.bound_rabbit), else the one its reading
+    names. A document dismissed, or done by its request's answer without a copy (a no, or a digital certificate's yes,
+    whose sale is checked all the same), counts no more; nor one whose request was answered no since it was last saved:
+    the seller's no stands, until the document is saved again. A request still waiting holds the item by itself
+    (inbox.sales_waiting); an item with no herd buys nothing, and another feature's item or a yearly report's is not the
+    queue's to hold (_askable).
     """
     if item.herd_id is None or item.ref_type is not None or item.genebank_id is None:
         return []
     if item.documents.where(InboxDocument.doc_type == "arsblankett").exists():
         return []
-    last = {}  # (kind, document): the latest such event's id
-    for event in item.events.where(InboxEvent.kind.in_((ENDED_EVENT, "sparad"))).order_by(InboxEvent.id):
-        last[(event.kind, (event.detail or {}).get("document"))] = event.id
+    answers, saved = inbox.answers_and_saves(item)
     missing = []
     for document in item.documents.where(InboxDocument.doc_type == "intyg").order_by(InboxDocument.id):
+        at, answer = answers.get(document.id, (0, {}))
+        if answer.get("state") == "avvisad" and at > saved.get(document.id, 0):
+            continue  # the seller's no stands, until the document is saved again
         nothing_on_it = document.individual_id is None and document.herd_tracking_id is None
         if document.done_at is not None and not document.public_path and nothing_on_it:
-            continue
-        if last.get((ENDED_EVENT, document.id), 0) > last.get(("sparad", document.id), 0):
-            continue
+            if answer.get("state") != "godkand":  # dismissed; an approved one's sale is checked as any other
+                continue
         bound = inbox.bound_rabbit(document)
         if bound is not None:
             number = Individual.select(Individual.number).where(Individual.id == bound).scalar()
@@ -1380,7 +1400,8 @@ def sales_missing(item):
                 _read(document, "paper_certificate"), item.genebank_id
             )
         holder = rabbit.current_herd if rabbit is not None else None
-        if holder is None or holder.id == item.herd_id:
+        # its breeder's (origin_herd, held from birth also without a row, as current_herd reads it) is no purchase
+        if holder is None or item.herd_id in (holder.id, rabbit.origin_herd_id):
             continue
         rows = (HerdTracking.individual == rabbit.id) & (HerdTracking.herd == item.herd_id) & ht_not_voided()
         if not HerdTracking.select().where(rows).exists():  # else sold on: the sender sold it

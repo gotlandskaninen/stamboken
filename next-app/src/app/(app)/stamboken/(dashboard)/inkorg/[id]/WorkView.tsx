@@ -273,9 +273,18 @@ export function WorkView({
   const requesting = saving || (editable && !!item.waits_for_sales);
   const allActions = noRole ? [] : itemActions(item, user);
   // #602: "Klar utan försäljning" was the handler's decision: the closed item does not ask for the sale again
-  const closedWithoutSale =
-    item.state === "klar" &&
-    !!item.events.filter((e) => e.kind === "lage").at(-1)?.detail?.without_sale;
+  // #602: "Klar utan försäljning" was the handler's decision for the rabbits it named, and no other (Codex
+  // 2026-12-18): the closed item asks for those no more; an old event names one rabbit as a string
+  const excused =
+    item.state === "klar"
+      ? [
+          item.events.filter((e) => e.kind === "lage").at(-1)?.detail
+            ?.without_sale ?? [],
+        ].flat()
+      : [];
+  const missing = (item.sale_missing?.rabbits ?? []).find(
+    (r) => !excused.includes(r.number),
+  );
   const rabbits = [
     ...new Set(
       item.documents.flatMap((d) => {
@@ -703,27 +712,24 @@ export function WorkView({
           <dl className={styles.facts}>
             <dt>Läge</dt>
             <dd>{STATE_LABEL[item.state] ?? item.state}</dd>
-            {item.sale_missing &&
-              item.state !== "skrap" &&
-              item.state !== "dubblett" &&
-              !closedWithoutSale && (
-                // #602: the item waits for the bought rabbit's sale, where the handler looks for Klar
-                <dd className={styles.saleMissing}>
-                  {item.sale_missing.number} står i {item.sale_missing.herd}.{" "}
-                  {item.state === "klar"
-                    ? `Försäljningen till ${item.herd} är inte registrerad. Öppna ärendet igen och registrera den.`
-                    : `Registrera försäljningen till ${item.herd} innan ärendet blir klart.`}{" "}
-                  {item.sale_missing.document !== selectedId && (
-                    <button
-                      type="button"
-                      className="sb-btn sb-btn-secondary sb-btn-sm"
-                      onClick={() => setSelectedId(item.sale_missing!.document)}
-                    >
-                      Visa intyget
-                    </button>
-                  )}
-                </dd>
-              )}
+            {missing && item.state !== "skrap" && item.state !== "dubblett" && (
+              // #602: the item waits for the bought rabbit's sale, where the handler looks for Klar
+              <dd className={styles.saleMissing}>
+                {missing.number} står i {missing.herd}.{" "}
+                {item.state === "klar"
+                  ? `Försäljningen till ${item.herd} är inte registrerad. Öppna ärendet igen och registrera den.`
+                  : `Registrera försäljningen till ${item.herd} innan ärendet blir klart.`}{" "}
+                {missing.document !== selectedId && (
+                  <button
+                    type="button"
+                    className="sb-btn sb-btn-secondary sb-btn-sm"
+                    onClick={() => setSelectedId(missing.document)}
+                  >
+                    Visa intyget
+                  </button>
+                )}
+              </dd>
+            )}
             <dt>Handläggare</dt>
             <dd>
               {item.assigned_to ? (

@@ -1247,16 +1247,20 @@ kullen), `color_note`, `eye_color`, `claw_color`, `belly_color`, `hair_notes`, `
 Kullen skapas i moderns besättning, och kaninen föds där. Kaninen måste vara minst 42 dagar.
 
 **Försäljningen med kaninen (#602).** Har köparen skickat in intyget, står kaninen efter sparandet i
-uppfödarens besättning. Med `"sale": {"date": "2025-08-01"}` registreras försäljningen till postens
-besättning i samma anrop, med samma regler som `…/overlat` och utan `buyer`. Besättningen väljs av servern,
-aldrig av kroppen. Avvisas försäljningen sparas ingenting, inte heller kaninen: 400 med `field: "sale"`
-(datum som saknas eller är fel, en post utan besättning, en post där intyget inte ger en försäljning, alltså
+uppfödarens besättning. Med `"sale": {"date": "2025-08-01", "buyer": "G1"}` registreras försäljningen till
+postens besättning i samma anrop, med samma regler som `…/overlat` och utan köparens kontaktuppgifter.
+Besättningen väljs av servern; `buyer` är den som formuläret visade, och är det inte längre postens svarar
+servern 409 "Ärendets besättning har ändrats. Ladda om sidan." Avvisas försäljningen sparas ingenting, inte
+heller kaninen: 400 med `field: "sale"` (datum som saknas eller är fel, `buyer` som saknas, en post utan besättning, en post där intyget inte ger en försäljning, alltså
 en post med `ref_type` eller en årsblankett, eller försäljningens egna regler, till exempel tidigast 43 dagar
 efter födseln). Posten får händelserna `sparad` med `ny_kanin` och `overlatelse`, och `missing_proof` som vid
 `…/overlat`. Eftersom kaninen då är såld går registreringen inte att ångra eller rätta från dokumentet
 ("Kaninen är såld. Registreringen kan inte ångras."): "När du sparar" visar allt före klicket.
-Formuläret visar fältet Säljdatum, förifyllt med datumet bildtolkningen läste, när numrets besättning inte
-är postens. Spara heter då "Spara kaninen och försäljningen".
+Formuläret visar fältet Säljdatum när numrets besättning inte är postens. Datumet som bildtolkningen läste
+fylls inte i av sig självt, utan knappen "Använd datumet på fotot: …" fyller i det. Läste den inget datum står
+"Står inget säljdatum på intyget? Fråga uppfödaren och den som skickade in innan du sparar." Spara heter då
+"Spara kaninen och försäljningen". En kanin vars uppfödarbesättning (`origin_herd`) är postens är aldrig köpt,
+också när den saknar en rad för födseln.
 
 **Svar 201:** svaret från `POST /api/v2/individual` och dessutom posten och dokumentet:
 

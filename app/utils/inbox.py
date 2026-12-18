@@ -980,15 +980,29 @@ def close_if_done(item, user):
     release_sender(item)
 
 
+def answers_and_saves(item):
+    """
+    ({document: (event id, detail)} of its latest sale request answer, {document: event id} of its latest save): an
+    answer counts for a document until the document is saved again (#602).
+    """
+    answers, saved = {}, {}
+    for event in item.events.where(InboxEvent.kind.in_((SALE_REQUEST_ENDED, "sparad"))).order_by(InboxEvent.id):
+        detail = event.detail or {}
+        if event.kind == "sparad":
+            saved[detail.get("document")] = event.id
+        else:
+            answers[detail.get("document")] = (event.id, detail)
+    return answers, saved
+
+
 def told_by_answers(item):
     """
-    #602: a sale's answer mailed the sender (forsaljning.svar), and every other document of the item is dismissed: the
-    copy closing the item tells the sender nothing new, as the answer closing it would not have.
+    #602: every document of the item is dismissed, or its latest sale request answer since it was last saved mailed
+    the sender (forsaljning.svar, `told`): the item closing tells the sender nothing new, whether the answer or a
+    copy closes it.
     """
-    told = {
-        (e.detail or {}).get("document")
-        for e in item.events.where((InboxEvent.kind == SALE_REQUEST_ENDED) & InboxEvent.detail.contains({"told": True}))
-    }
+    answers, saved = answers_and_saves(item)
+    told = {d for d, (at, detail) in answers.items() if detail.get("told") is True and at > saved.get(d, 0)}
     return bool(told) and all(document.id in told or _dismissed(document) for document in item.documents)
 
 

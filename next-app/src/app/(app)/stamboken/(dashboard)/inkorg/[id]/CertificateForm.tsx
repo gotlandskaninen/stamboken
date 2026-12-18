@@ -250,7 +250,9 @@ function NewCertificateForm({
   );
   const [rex, setRex] = useState(false);
   // #602: the sale to the item's herd, saved with a new rabbit born in another herd; the photo's date if read.
-  const [saleDate, setSaleDate] = useState(latest?.sale?.date ?? "");
+  // the date read off the photo is offered, never filled by itself: the handler fills the sale with a click
+  const [saleDate, setSaleDate] = useState("");
+  const readSaleDate = latest?.sale?.date ?? null;
   // "Köpt kanin" (#374): first when the rabbit is in another herd, or the photo is of a digital certificate
   // (as PR #446 reads the formats: the rabbit is registered, so most likely bought), until the handler chooses or
   // types; a reading that comes later counts too.
@@ -282,7 +284,6 @@ function NewCertificateForm({
     setForm(initialCertForm(p));
     setGrandparents(initialGrandparents(p));
     setModeState(initialSaveMode(p));
-    setSaleDate((date) => date || p.sale?.date || "");
     setApplied(true);
   };
   if (!latest && applied) setApplied(false);
@@ -318,7 +319,7 @@ function NewCertificateForm({
       ? buyer
       : null;
   const withSale = (payload: Record<string, unknown>) =>
-    sellTo ? { ...payload, sale: { date: saleDate } } : payload;
+    sellTo ? { ...payload, sale: { date: saleDate, buyer: sellTo } } : payload;
   const lacking = [
     ...missingRows(mode, { ...form, ...grandparents }, colors),
     ...(sellTo && !saleDate ? ["Säljdatum"] : []),
@@ -386,7 +387,7 @@ function NewCertificateForm({
       payload: complete
         ? {
             ...asMatched(buildSavePayload(mode, form, undefined, rex)),
-            ...(sellTo ? { sale: { date: saleDate } } : {}),
+            ...(sellTo ? { sale: { date: saleDate, buyer: sellTo } } : {}),
           }
         : null,
     };
@@ -628,6 +629,25 @@ function NewCertificateForm({
                   setSaleDate(date);
                 }}
               />
+              {readSaleDate && readSaleDate !== saleDate ? (
+                <button
+                  type="button"
+                  className="sb-btn sb-btn-secondary sb-btn-sm"
+                  onClick={() => {
+                    setVersion((v) => v + 1);
+                    setSaleDate(readSaleDate);
+                  }}
+                >
+                  Använd datumet på fotot: {readSaleDate}
+                </button>
+              ) : (
+                !readSaleDate && (
+                  <p className={styles.muted}>
+                    Står inget säljdatum på intyget? Fråga uppfödaren och den
+                    som skickade in innan du sparar.
+                  </p>
+                )
+              )}
             </fieldset>
           )}
           {failed && (

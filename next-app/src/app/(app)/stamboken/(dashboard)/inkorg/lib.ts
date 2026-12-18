@@ -337,7 +337,7 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
     number: string;
     herd: string;
     /** Every bought rabbit without its sale, the first one too. */
-    rabbits: { number: string; herd: string }[];
+    rabbits: { document: number; number: string; herd: string }[];
   } | null;
   /** A report photo (kontroll, individual): the rabbit as the member registered it, keyed as CertForm; else null. */
   registered?:

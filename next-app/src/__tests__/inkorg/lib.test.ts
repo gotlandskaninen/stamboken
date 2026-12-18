@@ -237,7 +237,7 @@ describe("klar for an item without documents", () => {
       document: 1,
       number: "G9001-2511",
       herd: "G9001",
-      rabbits: [{ number: "G9001-2511", herd: "G9001" }],
+      rabbits: [{ document: 1, number: "G9001-2511", herd: "G9001" }],
     };
     expect(itemActions(done, helper)).toContain("klar");
     // only as the handler's own decision, with its own name
