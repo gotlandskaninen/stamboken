@@ -307,7 +307,8 @@ function NewCertificateForm({
   const unfetched = colorsByLetter === undefined || colorsByLetter === null;
   // #602: a new rabbit whose number is another herd's, sent in for the item's herd (its buyer), is sold to it in the
   // same save.
-  const bornIn = form.paper_number.trim().toUpperCase().split("-")[0];
+  // as the save sends it: "g9001 2511" and "G9001–2511" are G9001-2511 (Codex 2026-12-18)
+  const bornIn = (normalNumber(form.paper_number) ?? "").split("-")[0];
   const sellTo =
     mode === "ny_kanin" &&
     canBuy &&

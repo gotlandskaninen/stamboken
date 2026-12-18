@@ -124,13 +124,17 @@ bort.
 
 **En köpt kanin håller posten öppen (#602).** Ett intyg vars kanin står i en annan besättning än postens,
 och som postens besättning aldrig har haft, är ett köp. Posten blir inte `klar`, varken av sig själv eller
-med `…/lage`, förrän försäljningen till postens besättning är registrerad från intyget (`…/overlat`, eller
-`…/spara` med `sale`) eller en försäljningsbegäran från det har fått svar. `skrap` och `dubblett` går som
+med `…/lage`, förrän kaninen står i postens besättning, eller en försäljningsbegäran från intyget har fått svar
+efter att intyget senast sparades. Det som avgör är var kaninen står nu: en makulerad försäljning räknas inte, och
+ett gammalt nej gäller inte en kanin som intyget har sparats som sedan dess. Kaninen är den som intyget sparades,
+såldes eller begärdes som, annars den som tolkningen läste. `skrap` och `dubblett` går som
 förut, och handläggaren kan välja "Klar utan försäljning" (`…/lage` med `without_sale`), till exempel när en
 begäran har dragits tillbaka för att köpet inte blev av. En kanin som har lämnat postens besättning är såld vidare, inte köpt, och håller inte posten.
 Ett avfärdat intyg håller den inte heller. `GET /api/v2/inkorg/{id}` ger `sale_missing`
-(`{"document": 31, "number": "G2-2501", "herd": "G2"}`, annars `null`) till den som arbetar i postens
-genbank, och knappen Klar visas inte då.
+(`{"document": 31, "number": "G2-2501", "herd": "G2", "rabbits": [{"number": "G2-2501", "herd": "G2"}]}`, där
+`rabbits` är alla köpta kaniner som saknar försäljning, annars `null`) till den som arbetar i postens
+genbank, och knappen Klar visas inte då. Varje dokument får där också `sold_individual`: kaninen som såldes eller
+begärdes genom ett dokument som inte är sparat som någon kanin, till exempel ett digitalt intyg.
 
 Övergångarna:
 
@@ -813,7 +817,7 @@ besättningen inte får väljas (se ovan).
 | `state` | `tagen`, `vantar_foralder`, `hos_genbanksansvarig`, `ofullstandig`, `dubblett`, `skrap`, eller `klar` för ett meddelande eller en post där inget dokument återstår |
 | `note` | text, högst 2000 tecken; krävs för `ofullstandig`, valfri annars; sparas i händelsen |
 | `duplicate_of` | krävs för `dubblett`: id för den andra posten |
-| `without_sale` | `true` med `klar`: "Klar utan försäljning", posten blir klar fast en köpt kanin saknar sin försäljning (#602). Händelsen `lage` får `without_sale` med kaninens nummer. Bara `true` räknas. |
+| `without_sale` | med `klar`: "Klar utan försäljning", posten blir klar fast köpta kaniner saknar sin försäljning (#602). Värdet är numren på alla kaniner som `sale_missing.rabbits` visade, i samma ordning. Saknas någon, eller har en tillkommit, svarar servern 409 "Kaninerna som saknar försäljning har ändrats. Ladda om sidan." Händelsen `lage` får `without_sale` med numren. |
 
 Reglerna står i [Lägen](#lägen). Vid `hos_genbanksansvarig` tas handläggaren bort och
 genbanksansvariga i postens genbank får notisen `lamnad`. Vid `ofullstandig` köas mejlet
@@ -1774,9 +1778,13 @@ också när den inte längre väntar, så att Ångra inte lägger tillbaka en v�
 dokumentet klart och tar bort försäljningen som lästes av fotot. Ett godkännande på en öppen post gör i stället
 pappersintygets foto till kaninens (`individual`), som **Pappersintyg på en kanin som finns**, och kopian
 återstår: posten stängs först när maskningen är bekräftad (#602). Fotot sparas som med `…/spara`, med händelsen
-`sparad` (`action` `pappersintyg`), och `saved_number` är numret formuläret sökte med när det är kaninens. Nådde
-svaret avsändaren (`forsaljning.svar`, händelsen får `"told": true`) får hen inget `inlasning.klar` när kopian
-stänger posten, om alla postens dokument besvarades så. Ett digitalt intyg får ingen kopia och blir klart som förut. Händelsen får `document`, också när
+`sparad` (`action` `pappersintyg`) utan användare, eftersom Stamboken sparade det. `saved_number` är kaninens
+nummer bara när tolkningen läste samma nummer på pappret, annars `null`, så att kopian inte märks som kontrollerad
+mot registrets eget nummer. Varje svar får `told` i händelsen: om `forsaljning.svar` nådde avsändaren. Har alla
+postens dokument ett sådant svar, eller är avfärdade, får avsändaren inget `inlasning.klar` när kopian stänger
+posten. Ett digitalt intyg får ingen kopia och blir klart som förut, också när formatet inte är angivet men
+intygsnumret på fotot eller numret handläggaren sökte med är ett digitalt intygs (händelsen `forsaljning` sparar det
+sökta numret som `searched`). Är originalet raderat görs ingen kopia, och dokumentet blir klart. Händelsen får `document`, också när
 dokumentet redan var avfärdat. Vid en direkt registrering har händelsen `"direct": true` och anteckningen
 "Genbanksansvarig registrerade försäljningen direkt.", eftersom ingen begäran skickades (Jonas 2026-12-08). Ett sparat
 intyg vars kopia inte är gjord behåller sitt steg. En post som väntar på sina begäranden fortsätter vänta så

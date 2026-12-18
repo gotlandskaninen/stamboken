@@ -122,11 +122,22 @@ const EVENT_LABEL: Record<string, string> = {
   saljaren_svarade: "Säljaren svarade", // #542: a no, or a later event, sends it here
 };
 
+/** #602: the confirmation names every bought rabbit whose sale is left out. */
+function withoutSaleText(
+  rabbits: { number: string; herd: string }[],
+  herd: string | null | undefined,
+): string {
+  const where = rabbits.map((r) => `${r.number} i ${r.herd}`).join(" och ");
+  return rabbits.length === 1
+    ? `${rabbits[0].number} står kvar i ${rabbits[0].herd}. Ärendet blir klart utan att försäljningen till ${herd} registreras.`
+    : `${where} står kvar där. Ärendet blir klart utan att försäljningarna till ${herd} registreras.`;
+}
+
 function eventText(e: InboxEvent): string {
   const d = (e.detail ?? {}) as Record<string, string>;
   const label = EVENT_LABEL[e.kind] ?? e.kind;
   if (e.kind === "lage")
-    return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.without_sale ? `, utan försäljning av ${d.without_sale}` : ""}${d.note ? ` (${d.note})` : ""}`;
+    return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.without_sale ? `, utan försäljning av ${[d.without_sale].flat().join(" och ")}` : ""}${d.note ? ` (${d.note})` : ""}`;
   if (e.kind === "sparad")
     // attested (#463): the breeder ticked in the registration dialog that the data matches the paper; from the
     // rabbit's page (#532, "pappersintyg") the member ticked that the registry's rows match it
@@ -267,7 +278,10 @@ export function WorkView({
     !!item.events.filter((e) => e.kind === "lage").at(-1)?.detail?.without_sale;
   const rabbits = [
     ...new Set(
-      item.documents.flatMap((d) => (d.individual ? [d.individual] : [])),
+      item.documents.flatMap((d) => {
+        const rabbit = d.individual ?? d.sold_individual;
+        return rabbit ? [rabbit] : [];
+      }),
     ),
   ];
   const actions = allActions.filter((a) => a !== "tilldela");
@@ -609,7 +623,13 @@ export function WorkView({
           changeState(id, "dubblett", mode, { duplicate_of: Number(answer) }),
         );
       case "klar_utan_forsaljning":
-        return run(() => changeState(id, "klar", mode, { without_sale: true }));
+        return run(() =>
+          changeState(id, "klar", mode, {
+            without_sale: (item.sale_missing?.rabbits ?? []).map(
+              (r) => r.number,
+            ),
+          }),
+        );
       default:
         return run(() => changeState(id, action, mode));
     }
@@ -814,7 +834,10 @@ export function WorkView({
                       ) : (
                         <p className={styles.muted}>
                           {a === "klar_utan_forsaljning" && item.sale_missing
-                            ? `${item.sale_missing.number} står kvar i ${item.sale_missing.herd}. Ärendet blir klart utan att försäljningen till ${item.herd} registreras.`
+                            ? withoutSaleText(
+                                item.sale_missing.rabbits,
+                                item.herd,
+                              )
                             : "Ärendet stängs utan att något sparas."}
                         </p>
                       )}

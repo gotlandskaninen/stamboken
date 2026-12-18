@@ -777,6 +777,17 @@ describe("CertificateForm sells a bought new rabbit in the same save", () => {
     });
   });
 
+  it("reads the herd of birth as the save sends the number: spaces and dashes too", () => {
+    // Codex 2026-12-18: "g9001 2511" saved the same rabbit without its sale
+    render(buyerForm(doc(), "G1"));
+    for (const typed of ["g9001 2511", "G9001–2511", "G9001 - 2511"]) {
+      type("Individnummer på pappret", typed);
+      expect(
+        screen.getByRole("group", { name: "Försäljningen till G1" }),
+      ).toHaveTextContent("Kaninen är född i G9001.");
+    }
+  });
+
   it("takes the date the photo shows", () => {
     const sold = doc({
       proposal: {

@@ -800,13 +800,13 @@ def not_a_sex_request(item):
         raise InboxError(409, DECIDED_ELSEWHERE[item.ref_type])
 
 
-def change_state(item, user, state, *, note=None, duplicate_of=None, without_sale=False):
+def change_state(item, user, state, *, note=None, duplicate_of=None, without_sale=None):
     """
     POST …/lage, by TRANSITIONS, and "klar" for a message or an item without documents (MESSAGE_DONE_FROM), or one of
     the queue's own (no ref_type) with none left, as when an answered sale request made the last one done while the
     item waited for something else (#374). Another feature's item closes by its own decision. "Klar utan försäljning"
-    (`without_sale`) closes it although a bought rabbit lacks its sale (#602), as the handler decided: a request
-    withdrawn, a rabbit not bought after all.
+    (`without_sale`: the numbers of the bought rabbits the handler saw lacking their sale, all of them) closes it
+    although they lack it (#602), as the handler decided: a request withdrawn, a rabbit not bought after all.
     """
     not_a_sex_request(item)
     documents = item.documents.where(InboxDocument.done_at.is_null(True)) if item.ref_type is None else item.documents
@@ -844,11 +844,14 @@ def change_state(item, user, state, *, note=None, duplicate_of=None, without_sal
         raise InboxError(409, "Gör klart eller avfärda dokumenten först.")
     if state in CLOSED_STATES and sales_waiting(item):  # Skräp and Dubblett too: the seller's yes would still sell
         raise InboxError(409, SALES_WAITING)
-    if state == "klar" and (missing := sale_missing(item)):  # Skräp and Dubblett say nothing was bought
-        _, rabbit, holder = missing
-        if without_sale is not True:
+    if state == "klar" and (missing := sales_missing(item)):  # Skräp and Dubblett say nothing was bought
+        _, rabbit, holder = missing[0]
+        if without_sale is None:
             raise InboxError(409, SALE_MISSING.format(number=rabbit.number, holder=holder.herd, herd=item.herd.herd))
-        detail["without_sale"] = rabbit.number
+        numbers = [rabbit.number for _, rabbit, _ in missing]
+        if without_sale != numbers:  # the handler confirmed these, and no other: one bought meanwhile is asked again
+            raise InboxError(409, SALES_MISSING_CHANGED)
+        detail["without_sale"] = numbers
     item.duplicate_of = None
     if state == "dubblett":
         other = InboxItem.get_or_none(InboxItem.id == duplicate_of) if isinstance(duplicate_of, int) else None
@@ -903,13 +906,20 @@ SALES_WAITING = "En försäljningsbegäran från posten väntar på svar. Posten
 
 
 SALE_MISSING = "{number} står i {holder}. Registrera försäljningen till {herd} innan ärendet blir klart."
+SALES_MISSING_CHANGED = "Kaninerna som saknar försäljning har ändrats. Ladda om sidan."
+
+
+def sales_missing(item):
+    """The bought rabbits of the item's own certificates without their sale (sale_request.sales_missing, #602)."""
+    from utils.sale_request import sales_missing as missing  # pylint: disable=import-outside-toplevel  # it imports us
+
+    return missing(item) if item.ref_type is None else []
 
 
 def sale_missing(item):
-    """A bought rabbit of the item's own certificates without its sale (sale_request.sale_missing, #602), or None."""
-    from utils.sale_request import sale_missing as missing  # pylint: disable=import-outside-toplevel  # it imports us
-
-    return missing(item) if item.ref_type is None else None
+    """The first of sales_missing, or None."""
+    missing = sales_missing(item)
+    return missing[0] if missing else None
 
 
 def sales_waiting(item):
@@ -972,14 +982,24 @@ def close_if_done(item, user):
 
 def told_by_answers(item):
     """
-    #602: every document of the item is a bought rabbit's whose sale's answer mailed the sender (forsaljning.svar):
-    its copy closing the item tells the sender nothing new, as the answer closing it would not have.
+    #602: a sale's answer mailed the sender (forsaljning.svar), and every other document of the item is dismissed: the
+    copy closing the item tells the sender nothing new, as the answer closing it would not have.
     """
     told = {
         (e.detail or {}).get("document")
         for e in item.events.where((InboxEvent.kind == SALE_REQUEST_ENDED) & InboxEvent.detail.contains({"told": True}))
     }
-    return all(document.id in told for document in item.documents)
+    return bool(told) and all(document.id in told or _dismissed(document) for document in item.documents)
+
+
+def _dismissed(document):
+    """Done with nothing on it: no copy, rabbit or sale."""
+    return (
+        document.done_at is not None
+        and not document.public_path
+        and document.individual_id is None
+        and document.herd_tracking_id is None
+    )
 
 
 def tell_closed(item):

@@ -86,6 +86,8 @@ export interface InboxDocument {
   herd_tracking_id?: number | null;
   /** #507: a proof shows up to two rabbits, one buyer and one date; the second rabbit and its sale. */
   second_individual?: string | null;
+  /** #602: the rabbit sold or asked for through a document saved as none (a digital certificate, …/overlat). */
+  sold_individual?: string | null;
   second_herd_tracking_id?: number | null;
   /** The herd and date of the proof's first sale, which "Beviset visar en kanin till" repeats; null before a sale. */
   first_sale?: { herd: string; date: string } | null;
@@ -330,7 +332,13 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   /** The item waits for its sale requests: its handler may ask for the next certificate meanwhile (#450). */
   waits_for_sales?: boolean;
   /** #602: a bought rabbit of the item's certificates without its sale to the item's herd: the item waits for it. */
-  sale_missing?: { document: number; number: string; herd: string } | null;
+  sale_missing?: {
+    document: number;
+    number: string;
+    herd: string;
+    /** Every bought rabbit without its sale, the first one too. */
+    rabbits: { number: string; herd: string }[];
+  } | null;
   /** A report photo (kontroll, individual): the rabbit as the member registered it, keyed as CertForm; else null. */
   registered?:
     | (Partial<Record<keyof CertForm, string | number | null>> & {

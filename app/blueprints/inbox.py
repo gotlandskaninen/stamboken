@@ -564,12 +564,27 @@ def item_detail(item_id):
         detail["ref_data"] = None
     if inbox.can_handle(current_user, item.genebank_id):  # the register's holder, as _suggested shows the breeder
         held = sale_request.held_elsewhere(item, item.documents, current_user)
+        bound = {d.id: inbox.bound_rabbit(d) for d in item.documents if d.individual_id is None}
+        numbers = dict(
+            Individual.select(Individual.id, Individual.number)
+            .where(Individual.id.in_([b for b in bound.values() if b is not None]))
+            .tuples()
+        )
         for document in detail["documents"]:
             document["held_elsewhere"] = held.get(document["id"])
+            # #602: the rabbit sold or asked for through a document saved as none (a digital certificate, …/overlat)
+            document["sold_individual"] = numbers.get(bound.get(document["id"]))
         detail["waits_for_sales"] = sale_request.waits_for_sales(item)  # its handler asks for the next meanwhile
-        missing = inbox.sale_missing(item)  # #602: the item does not close before its sale
+        missing = inbox.sales_missing(item)  # #602: the item does not close before its sales
         detail["sale_missing"] = (
-            {"document": missing[0].id, "number": missing[1].number, "herd": missing[2].herd} if missing else None
+            {
+                "document": missing[0][0].id,
+                "number": missing[0][1].number,
+                "herd": missing[0][2].herd,
+                "rabbits": [{"number": rabbit.number, "herd": holder.herd} for _, rabbit, holder in missing],
+            }
+            if missing
+            else None
         )
         if item.ref_type == sale_request.KIND:  # #374 step 3: the request genbanksansvarig answers here
             detail["sale_request"] = sale_request.escalation_json(item, current_user)
@@ -698,6 +713,11 @@ def undo_assignment():
     return jsonify(result)
 
 
+def _numbers(value):
+    """A list of rabbit numbers as sent, or None for anything else."""
+    return value if isinstance(value, list) and all(isinstance(n, str) for n in value) else None
+
+
 @inbox_bp.route("/inkorg/<int:item_id>/lage", methods=["POST"])
 @json_login_required
 @_queue_worker
@@ -711,7 +731,7 @@ def change_state(item_id):
             body.get("state"),
             note=body.get("note"),
             duplicate_of=body.get("duplicate_of"),
-            without_sale=body.get("without_sale") is True,
+            without_sale=_numbers(body.get("without_sale")),
         )
 
     return _locked(item_id, _then_item(change))
@@ -1196,6 +1216,7 @@ def _save(item_id, document_id, body, user):
     inbox.saved(item, document, user, result[1], action, body.get("paper_number"))
     if action == "ny_kanin" and "sale" in body:
         _sell_bought(item, document, user, result[1], body["sale"], grant)
+        result = {**result[0], "individual": Individual.get_by_id(result[1].id).as_dict()}, result[1]  # in the buyer's
     return result, item, document, grant
 
 

@@ -2247,8 +2247,8 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    ärendet blir klart." Registrera försäljningen i rutan **Köpt kanin** under maskningen, eller
    skicka en försäljningsbegäran. Ska ingen försäljning registreras, till exempel för att en
    begäran drogs tillbaka när köpet inte blev av, klickar du **Klar utan försäljning** och
-   bekräftar. Historiken visar att ärendet blev klart utan försäljning. Raden **Kanin** (eller **Kaniner**) visar varje kanin som
-   ärendets dokument har lagts in på, med länk, också när ärendet är stängt. Ett ärende utan dokument, till exempel ett meddelande, stänger du som
+   bekräftar. Frågan räknar upp alla köpta kaniner som saknar försäljning. Historiken visar att ärendet blev klart utan försäljning av dem. Raden **Kanin** (eller **Kaniner**) visar varje kanin som
+   ärendets dokument har lagts in på eller sålts genom, med länk, också när ärendet är stängt. Ett ärende utan dokument, till exempel ett meddelande, stänger du som
    handläggare med **Klar** (**Besvarat** för typen Meddelande) när det är besvarat.
 
 Behöver du fråga något, till exempel om en siffra som är svår att läsa, finns tre knappar.

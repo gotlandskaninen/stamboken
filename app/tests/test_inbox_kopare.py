@@ -53,6 +53,7 @@ class TestTheSaleComesWithTheRabbit(BuyerTest):
         self.assertEqual(saved.status_code, 201, saved.get_json())
         rabbit = self.rabbit()
         self.assertEqual(rabbit.current_herd.herd, "G1")
+        self.assertEqual(saved.get_json()["individual"]["herd"]["herd"], "G1")  # the answer too, after the sale (Codex)
         document = db.InboxDocument.get_by_id(self.document.id)
         self.assertIsNotNone(document.herd_tracking_id)
         row = db.HerdTracking.get_by_id(document.herd_tracking_id)
@@ -107,7 +108,8 @@ class TestTheItemWaitsForTheSale(BuyerTest):
         self.assertEqual(saved.status_code, 201, saved.get_json())
         self.assertEqual(self.masked().state, "tagen")
         missing = self.detail()["sale_missing"]
-        self.assertEqual(missing, {"document": self.document.id, "number": NUMBER, "herd": "G9001"})
+        rabbits = [{"number": NUMBER, "herd": "G9001"}]
+        self.assertEqual(missing, {"document": self.document.id, "number": NUMBER, "herd": "G9001", "rabbits": rabbits})
         closed = self.post(f"/{self.queue_item.id}/lage", state="klar")
         self.assertEqual(closed.status_code, 409, closed.get_json())
         self.assertEqual(
@@ -149,6 +151,29 @@ class TestTheItemWaitsForTheSale(BuyerTest):
         )
         self.assertEqual(self.masked().state, "tagen")
 
+    def test_the_sale_saved_with_the_rabbit_voided_is_none(self):
+        # Codex 2026-12-18: the document kept its herd_tracking_id, so the voided sale still counted.
+        saved = self.save(sale={"date": SALE_DATE})
+        self.assertEqual(saved.status_code, 201, saved.get_json())
+        row = db.InboxDocument.get_by_id(self.document.id).herd_tracking_id
+        db.HerdTracking.update(
+            voided_at=inbox.now(),
+            voided_by_user_id=self.manager.id,
+            voided_operation_id=uuid.uuid4(),
+            voided_reason="Fel köpare.",
+        ).where(db.HerdTracking.id == row).execute()
+        self.assertEqual(self.rabbit().current_herd.herd, "G9001")
+        self.assertEqual(self.masked().state, "tagen")
+
+    def test_an_old_no_does_not_answer_for_the_rabbit_saved_since(self):
+        # Codex 2026-12-18: a request answered no, the certificate opened again and saved as another rabbit.
+        inbox.log_event(self.queue_item, self.manager, inbox.SALE_REQUEST_ENDED, request=0, state="avvisad")
+        db.InboxEvent.update(detail={"request": 0, "state": "avvisad", "document": self.document.id}).where(
+            db.InboxEvent.kind == inbox.SALE_REQUEST_ENDED
+        ).execute()
+        self.save()
+        self.assertEqual(self.masked().state, "tagen")
+
     def test_no_sale_on_an_item_with_a_yearly_form(self):
         db.InboxDocument.create(
             item=self.queue_item.id,
@@ -164,16 +189,38 @@ class TestTheItemWaitsForTheSale(BuyerTest):
     def test_klar_utan_forsaljning_closes_it_and_says_so(self):
         self.save()
         self.masked()
-        closed = self.post(f"/{self.queue_item.id}/lage", state="klar", without_sale=True)
+        for sent in (True, "ja", [], ["G9001-2512"]):  # only the rabbits the handler saw, all of them
+            with self.subTest(sent):
+                refused = self.post(f"/{self.queue_item.id}/lage", state="klar", without_sale=sent)
+                self.assertEqual(refused.status_code, 409, refused.get_json())
+        closed = self.post(f"/{self.queue_item.id}/lage", state="klar", without_sale=[NUMBER])
         self.assertEqual(closed.status_code, 200, closed.get_json())
         item = db.InboxItem.get_by_id(self.queue_item.id)
         self.assertEqual(item.state, "klar")
         last = item.events.order_by(db.InboxEvent.id.desc()).first()
-        self.assertEqual((last.kind, last.detail), ("lage", {"from": "tagen", "to": "klar", "without_sale": NUMBER}))
+        self.assertEqual((last.kind, last.detail), ("lage", {"from": "tagen", "to": "klar", "without_sale": [NUMBER]}))
         self.assertEqual(self.rabbit().current_herd.herd, "G9001")  # nothing sold
-        # only a true true: a string is not the handler's choice
-        db.InboxItem.update(state="tagen", closed_at=None).where(db.InboxItem.id == item.id).execute()
-        self.assertEqual(self.post(f"/{item.id}/lage", state="klar", without_sale="ja").status_code, 409)
+
+    def test_klar_utan_forsaljning_names_every_bought_rabbit(self):
+        # Codex and Opus 2026-12-18: the second bought rabbit went unnamed and closed with the first.
+        db.InboxDocument.create(
+            item=self.queue_item.id,
+            original_path="inkorg/original/y.jpg",
+            sha256="2".rjust(64, "0"),
+            mime="image/jpeg",
+            doc_type="intyg",
+            individual=self.mother.id,
+            done_at=inbox.now(),
+            public_path="inkorg/kopia/y.jpg",
+        )
+        self.save()
+        self.masked()
+        rabbits = self.detail()["sale_missing"]["rabbits"]
+        self.assertEqual(rabbits, [{"number": NUMBER, "herd": "G9001"}, {"number": "G9001-2211", "herd": "G9001"}])
+        one = self.post(f"/{self.queue_item.id}/lage", state="klar", without_sale=[NUMBER])
+        self.assertEqual(one.status_code, 409, one.get_json())
+        both = self.post(f"/{self.queue_item.id}/lage", state="klar", without_sale=[NUMBER, "G9001-2211"])
+        self.assertEqual(both.status_code, 200, both.get_json())
 
     def test_a_dismissed_document_does_not_wait(self):
         db.InboxDocument.update(done_at=inbox.now()).where(db.InboxDocument.id == self.document.id).execute()
@@ -220,6 +267,7 @@ class TestTheCopyOfABoughtRabbit(BuyerTest):
         self.assertEqual((document.saved_certificate, document.saved_number), (self.mother.certificate, "G9001-2211"))
         saved = self.queue_item.events.where(db.InboxEvent.kind == "sparad").get()
         self.assertEqual((saved.detail["action"], saved.detail["individual"]), ("pappersintyg", "G9001-2211"))
+        self.assertIsNone(saved.user_id)  # Stamboken saved it: the answer did, not whoever gave it (Opus)
         self.assertEqual(db.InboxItem.get_by_id(self.queue_item.id).state, "tagen")  # the copy is left
         self.assertEqual(self.masked().state, "klar")
         ended = self.queue_item.events.where(db.InboxEvent.kind == inbox.SALE_REQUEST_ENDED).get()
@@ -246,11 +294,58 @@ class TestTheCopyOfABoughtRabbit(BuyerTest):
         self.assertIsNone(document.individual_id)
         self.assertIsNotNone(document.done_at)
 
+    def test_the_register_number_alone_is_not_the_papers(self):
+        # Codex and Opus 2026-12-18: the form's number is the register's, so the copy is never ticked as checked by it.
+        db.InboxDocument.update(proposal={"fields": {}, "checks": []}).where(
+            db.InboxDocument.id == self.document.id
+        ).execute()
+        self.decide(number="G9001-2211")
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).saved_number)
+
+    def test_no_copy_without_the_original(self):
+        # Codex 2026-12-18: an original erased while the request waited left a masking that cannot be done.
+        db.InboxDocument.update(original_path=None).where(db.InboxDocument.id == self.document.id).execute()
+        self.decide(number="G9001-2211")
+        document = db.InboxDocument.get_by_id(self.document.id)
+        self.assertEqual((document.individual_id, document.done_at is not None), (None, True))
+
+    def test_a_digital_certificate_read_off_the_photo_has_no_copy(self):
+        # Codex 2026-12-18: cert_format is seldom set; the number read is a digital certificate's.
+        db.Individual.update(digital_certificate=700123).where(db.Individual.id == self.mother.id).execute()
+        reading = {
+            "fields": {"paper_certificate": {"value": "700123", "source": "läst"}},
+            "checks": [],
+        }
+        db.InboxDocument.update(proposal=reading).where(db.InboxDocument.id == self.document.id).execute()
+        self.decide(number="G9001-2211")
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).individual_id)
+
+    def test_a_dismissed_duplicate_does_not_mail_again(self):
+        # Opus 2026-12-18: the answer told the sender; a dismissed second photo must not bring inlasning.klar.
+        db.InboxDocument.create(
+            item=self.queue_item.id,
+            original_path="inkorg/original/d.jpg",
+            sha256="4".rjust(64, "0"),
+            mime="image/jpeg",
+            doc_type="intyg",
+            done_at=inbox.now(),
+        )
+        self.decide(number="G9001-2211")
+        ended = self.queue_item.events.where(db.InboxEvent.kind == inbox.SALE_REQUEST_ENDED).get()
+        ended.detail = {**ended.detail, "told": True}  # as when forsaljning.svar reached the sender
+        ended.save()
+        self.assertEqual(self.masked().state, "klar")
+        closed = db.MailMessage.select().where(
+            (db.MailMessage.kind == "inlasning.klar") & (db.MailMessage.ref_id == self.queue_item.id)
+        )
+        self.assertFalse(closed.exists())
+
     def test_a_digital_certificate_has_no_copy(self):
         db.InboxDocument.update(cert_format="digitalt_v2").where(db.InboxDocument.id == self.document.id).execute()
         self.decide(number="G9001-2211")
         document = db.InboxDocument.get_by_id(self.document.id)
         self.assertIsNone(document.individual_id)
+        self.assertEqual(self.detail()["documents"][0]["sold_individual"], "G9001-2211")  # still shown (Opus)
         self.assertIsNotNone(document.done_at)
         self.assertEqual(db.InboxItem.get_by_id(self.queue_item.id).state, "klar")
 

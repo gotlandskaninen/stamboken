@@ -356,7 +356,12 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
             doc({ id: 32, status: "klar", individual: "G9001-2512" }),
           ],
           documents_done: 2,
-          sale_missing: { document: 31, number: "G9002-2501", herd: "G9002" },
+          sale_missing: {
+            document: 31,
+            number: "G9002-2501",
+            herd: "G9002",
+            rabbits: [{ number: "G9002-2501", herd: "G9002" }],
+          },
         }),
       ),
     );
@@ -382,8 +387,72 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
     fireEvent.click(confirm[confirm.length - 1]);
     await waitFor(() =>
       expect(actions.changeState).toHaveBeenCalledWith(12, "klar", "prod", {
-        without_sale: true,
+        without_sale: ["G9002-2501"],
       }),
+    );
+  });
+
+  it("Klar utan försäljning names every bought rabbit and sends them all", async () => {
+    // Codex and Opus 2026-12-18: the second rabbit went unnamed
+    render(
+      view(
+        item({
+          documents: [
+            doc({ id: 31, status: "klar", individual: "G9002-2501" }),
+            doc({ id: 32, status: "klar", individual: "G9003-2502" }),
+          ],
+          documents_done: 2,
+          sale_missing: {
+            document: 31,
+            number: "G9002-2501",
+            herd: "G9002",
+            rabbits: [
+              { number: "G9002-2501", herd: "G9002" },
+              { number: "G9003-2502", herd: "G9003" },
+            ],
+          },
+        }),
+      ),
+    );
+    actions.changeState.mockResolvedValue({ ok: true, data: item() });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Klar utan försäljning" }),
+    );
+    expect(
+      screen.getByText(
+        "G9002-2501 i G9002 och G9003-2502 i G9003 står kvar där. Ärendet blir klart utan att försäljningarna till G9001 registreras.",
+      ),
+    ).toBeInTheDocument();
+    const confirm = screen.getAllByRole("button", {
+      name: "Klar utan försäljning",
+    });
+    fireEvent.click(confirm[confirm.length - 1]);
+    await waitFor(() =>
+      expect(actions.changeState).toHaveBeenCalledWith(12, "klar", "prod", {
+        without_sale: ["G9002-2501", "G9003-2502"],
+      }),
+    );
+  });
+
+  it("lists the rabbit of a document that carries only its sale", () => {
+    // Opus 2026-12-18: a digital certificate's approved sale saves no rabbit on the document
+    render(
+      view(
+        item({
+          documents: [
+            doc({
+              id: 31,
+              status: "avfardad",
+              individual: null,
+              sold_individual: "G9002-2501",
+            }),
+          ],
+        }),
+      ),
+    );
+    expect(screen.getByRole("link", { name: "G9002-2501" })).toHaveAttribute(
+      "href",
+      "/stamboken/individ/G9002-2501",
     );
   });
 
@@ -396,14 +465,23 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
           documents: [
             doc({ id: 31, status: "klar", individual: "G9002-2501" }),
           ],
-          sale_missing: { document: 31, number: "G9002-2501", herd: "G9002" },
+          sale_missing: {
+            document: 31,
+            number: "G9002-2501",
+            herd: "G9002",
+            rabbits: [{ number: "G9002-2501", herd: "G9002" }],
+          },
           events: [
             {
               id: 1,
               at: "2026-11-15T08:00:00+00:00",
               kind: "lage",
               user: me,
-              detail: { from: "tagen", to: "klar", without_sale: "G9002-2501" },
+              detail: {
+                from: "tagen",
+                to: "klar",
+                without_sale: ["G9002-2501"],
+              },
             },
           ],
         }),
@@ -424,7 +502,12 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
         state,
         closed_at: "2026-11-15T08:00:00+00:00",
         documents: [doc({ id: 31, status: "klar", individual: "G9002-2501" })],
-        sale_missing: { document: 31, number: "G9002-2501", herd: "G9002" },
+        sale_missing: {
+          document: 31,
+          number: "G9002-2501",
+          herd: "G9002",
+          rabbits: [{ number: "G9002-2501", herd: "G9002" }],
+        },
       });
     render(view(closed("klar"), boss));
     expect(
