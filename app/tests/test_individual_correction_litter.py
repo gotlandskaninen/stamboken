@@ -710,6 +710,25 @@ class TestWrongLitter(FamilyTest):
         db.Breeding.update(litter_number=1).where(db.Breeding.id == target.id).execute()
         self.assertEqual(self._history(), moved)
 
+    def test_the_history_takes_each_litter_field_from_the_row_that_holds_it(self):
+        """Granskning 4.4: en importerad v1-rad före flytten har bara en anteckning; numret står i en senare rad."""
+        db.AuditLog.delete().where(
+            (db.AuditLog.table_name == "breeding") & (db.AuditLog.record_id == str(self.first.id))
+        ).execute()
+        db.AuditLog.create(
+            schema_name="v1",
+            table_name="breeding",
+            record_id=str(self.first.id),
+            operation="UPDATE",
+            old_data={"notes": "a"},
+            new_data={"notes": "b"},
+            changed_fields=["notes"],
+        )
+        self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        self._saved(self.rabbit, **self._family(self.doe, self.buck, "2025-06-20"), position=1)
+        db.Breeding.update(litter_number=3).where(db.Breeding.id == self.first.id).execute()  # renumbered since
+        self.assertIn(("breeding_id", "kull 1 född 2025-05-10", "kull 2 född 2025-06-20"), self._history())
+
     def _history(self):
         """The rabbit's number and litter changes as its history shows them."""
         data = self.manager_client.get(f"/api/audit-log/individual/{self.rabbit.id}").get_json()["data"]

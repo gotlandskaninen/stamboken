@@ -4939,20 +4939,24 @@ _MOVED_ASIDE = fn.COALESCE(fn.LEFT(fn.jsonb_extract_path_text(AuditLog.new_data,
 
 def _litter_at(litter_id, audit_id):
     """
-    The litter as it was at the change `audit_id`, as the page names it (kull 1 född 2026-06-10): its last audit row
-    before, else the first after (a renumber or delete since keeps the old values there), else as it is now.
+    The litter as it was at the change `audit_id`, as the page names it (kull 1 född 2026-06-10). Each of its number
+    and birth date from its latest audit row before that holds the field, else the first later row's old values that
+    hold it (a renumber or delete since), else as it is now: an imported v1 row holds only the fields it changed.
     """
     rows = AuditLog.select(AuditLog.old_data, AuditLog.new_data).where(
         (AuditLog.table_name == "breeding") & (AuditLog.record_id == str(litter_id))
     )
-    before = rows.where(AuditLog.id < audit_id).order_by(AuditLog.id.desc()).first()
-    after = rows.where(AuditLog.id > audit_id).order_by(AuditLog.id).first()
-    snap = (before.new_data if before else None) or (after.old_data if after else None)
-    if snap is None and (litter := Breeding.get_or_none(Breeding.id == litter_id)) is not None:
-        snap = {"litter_number": litter.litter_number, "birth_date": litter.birth_date}
-    if snap is None:
+    snaps = [row.new_data for row in rows.where(AuditLog.id < audit_id).order_by(AuditLog.id.desc())]
+    snaps += [row.old_data for row in rows.where(AuditLog.id > audit_id).order_by(AuditLog.id)]
+    if (litter := Breeding.get_or_none(Breeding.id == litter_id)) is not None:
+        snaps.append({"litter_number": litter.litter_number, "birth_date": litter.birth_date})
+    known = {
+        key: next((snap[key] for snap in snaps if snap and key in snap), None)
+        for key in ("litter_number", "birth_date")
+    }
+    if not any(snap and ("litter_number" in snap or "birth_date" in snap) for snap in snaps):
         return "okänd"
-    number, born = snap.get("litter_number"), snap.get("birth_date")
+    number, born = known["litter_number"], known["birth_date"]
     # a renumber's first pass moves the number aside as its negative (_apply_changes)
     name = f"kull {abs(number)}" if number is not None else "kull utan nummer"
     return f"{name} född {str(born)[:10]}" if born else name
