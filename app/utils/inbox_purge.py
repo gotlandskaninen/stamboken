@@ -485,12 +485,18 @@ def run(now):
 
 
 def _with_replaced(sale_ids):
-    """The sales and every row a correction replaced with one of them: _current_sale backwards."""
+    """
+    The sales and every row a correction replaced with one of them (_current_sale backwards), also one an undo of
+    that correction restored: it lost its voided_operation_id, and its restored_operation_id voided the later row.
+    """
     found, todo = set(sale_ids), list(sale_ids)
     while todo:
         later = HerdTracking.get_by_id(todo.pop())
+        replaced = HerdTracking.voided_operation_id == later.operation_id
+        if later.voided_operation_id is not None:
+            replaced |= HerdTracking.restored_operation_id == later.voided_operation_id
         earlier = HerdTracking.select(HerdTracking.id).where(
-            (HerdTracking.voided_operation_id == later.operation_id)
+            replaced
             & (HerdTracking.individual == later.individual_id)
             & (HerdTracking.herd == later.herd_id)
             & HerdTracking.kind.in_(("TRANSFER", "CORRECTION"))

@@ -10,6 +10,7 @@ isort:skip_file
 import json
 import os
 import threading
+import uuid
 from datetime import date, timedelta
 from unittest import mock
 
@@ -310,6 +311,17 @@ class TestErasureFindsEveryPhotoOfTheSale(MemberBuyer):  # an earlier photo of a
         event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
         (new,) = herd_tracking.correct_herd_tracking(self.first, self.manager, None, [row.id], [event], "Fel datum")
         self.named_later(new)  # the corrected sale, which carried the contact, gets the member
+        matrikel.anonymize_person(self.berit, self.admin)
+        self.assertIsNone(self.doc().original_path)
+
+    def test_a_photo_of_a_sale_whose_date_correction_was_undone_goes_with_the_member(self):
+        row = self.registered(self.first, "GX1", buyer=BUYER)
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
+        op = uuid.uuid4()
+        (new,) = herd_tracking.correct_herd_tracking(self.first, self.manager, op, [row.id], [event], "Fel datum")
+        self.named_later(new)
+        herd_tracking.undo_herd_tracking_operation(op, self.manager, "Ångra rättelsen")
         matrikel.anonymize_person(self.berit, self.admin)
         self.assertIsNone(self.doc().original_path)
 
