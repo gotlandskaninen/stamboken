@@ -22,8 +22,12 @@ class Role(StrEnum):
     CARETAKER = "caretaker"  # current herd in effective_herd_ids() - owned_herd_ids()
     ACTOR = "actor"  # ran the logged command; derived only by Undo (actor_role), never by roles_for
     HANDLAGGARE = "handlaggare"  # a genebank helper through an inbox item they hold; only a grant gives it
+    # a member who bought the rabbit (#507), through utils.bought_rabbits.BoughtGrant; only the move out of GX1/MX1
+    BUYER_MEMBER = "buyer_member"
     # the yearly report's right holder for the report's own writes, and a link's only role; only ReportGrant gives it
     RAPPORT = "rapport"
+    # an admin or a manager of the rabbit's origin genebank correcting its number (#484); only CorrectionGrant gives it
+    CORRECTOR = "corrector"
 
 
 @dataclass(frozen=True)
@@ -89,12 +93,18 @@ POLICY: tuple[Allow, ...] = (
     # these rows are what a report writes (FA1). Never GX1/MX1, and no other command.
     Allow("Entry", Role.RAPPORT, outside_genebank=False),
     *[Allow(c, Role.RAPPORT) for c in ("RecordAttestation", "RecordDeath", "SetMeasurements")],
+    # #507: the buyer who is a member moves a rabbit waiting in GX1/MX1 to the membership's herd. The grant checks
+    # the herd (BoughtGrant.record); no other command has a row.
+    Allow("Entry", Role.BUYER_MEMBER, outside_genebank=True),
+    Allow("TransferIndividual", Role.BUYER_MEMBER, outside_genebank=True),
     # A litter added without a certificate (spec 5.8): the holders, the editors and the report's link; HANDLAGGARE
     # follows OWNER below. The commands ask it for the litter's herd, which may not be the mother's now (L2).
     *[Allow(c, r) for c in LITTER_COMMANDS for r in (*EDITORS, *HOLDERS, Role.RAPPORT)],
     # Undoing or correcting a registration (#429). The window, the reason and the handler's own registration are
     # asked by registration_undo, which knows the post.
     *[Allow(c, r) for c in REGISTRATION_COMMANDS for r in (*EDITORS, *HOLDERS)],
+    # The correction of a registered rabbit (#484): its number, and the note when it is tattooed wrong.
+    *[Allow(c, Role.CORRECTOR) for c in ("Entry", "RenameIndividual", "EditDescription")],
 )
 # The inbox handler (utils.inbox.InboxGrant) may do what the owner may. That leaves out the corrections, which
 # are a manager's or an admin's (ADR-0017 level 2), and any rabbit in GX1/MX1, which Entry keeps out. A registration

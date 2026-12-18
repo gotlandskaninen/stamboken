@@ -48,7 +48,7 @@ class CopyTest(InboxTest):
         body = {
             "action": "pappersintyg",
             "individual": "G1-2112",
-            "paper_certificate": "P-1",
+            "paper_certificate": "60001",
             "paper_number": "G1-2112",
         }
         resp = self.post(f"/{item.id}/dokument/{document.id}/spara", **body)
@@ -187,7 +187,7 @@ class TestCopy(CopyTest):
         self.assertEqual(resp.status_code, 200, resp.get_json())
         stored = db.InboxDocument.get_by_id(document.id)
         self.assertEqual(resp.get_json()["document"]["verified_at"], stored.verified_at.isoformat())
-        self.assertEqual((stored.verified_by_id, stored.saved_certificate), (self.helper.id, "P-1"))
+        self.assertEqual((stored.verified_by_id, stored.saved_certificate), (self.helper.id, "60001"))
 
         self.login("spec")  # a viewer: sees the badge, not the copy
         rabbit = self.client.get("/api/v2/individual/G1-2112").get_json()
@@ -195,9 +195,9 @@ class TestCopy(CopyTest):
         self.assertEqual(self.client.get("/api/v2/individual/G1-2112/paper-certificate").status_code, 403)
 
         # Another certificate on the rabbit since: not the one checked.
-        db.Individual.update(certificate="P-2").where(db.Individual.number == "G1-2112").execute()
+        db.Individual.update(certificate="60002").where(db.Individual.number == "G1-2112").execute()
         self.assertIsNone(self.client.get("/api/v2/individual/G1-2112").get_json()["paper_certificate_checked"])
-        db.Individual.update(certificate="P-1").where(db.Individual.number == "G1-2112").execute()
+        db.Individual.update(certificate="60001").where(db.Individual.number == "G1-2112").execute()
 
         self.login("man")  # made again without the check: the badge goes with it, and the old file after the commit
         old = stored.public_path
@@ -237,11 +237,11 @@ class TestCopy(CopyTest):
         self.assertEqual(resp.status_code, 200, resp.get_json())
         stored = db.InboxDocument.get_by_id(document.id)
         self.assertEqual((stored.verified_at, stored.verified_by_id), (None, None))
-        self.assertEqual(stored.saved_certificate, "P-1")  # what the photo was saved as stays
+        self.assertEqual(stored.saved_certificate, "60001")  # what the photo was saved as stays
 
     def test_the_check_is_of_the_certificate_the_photo_was_saved_as(self):
-        item, document = self.saved_document()  # saved as P-1
-        db.Individual.update(certificate="P-2").where(db.Individual.number == "G1-2112").execute()
+        item, document = self.saved_document()  # saved as 60001
+        db.Individual.update(certificate="60002").where(db.Individual.number == "G1-2112").execute()
         rects = [{"x": 0, "y": 0.5, "w": 1, "h": 0.5}]
         resp = self.mask(item, document, mask_rects=rects, matches_registry=True)
         self.assertEqual(resp.status_code, 409, resp.get_json())
@@ -249,7 +249,7 @@ class TestCopy(CopyTest):
         self.assertEqual(self.mask(item, document, mask_rects=rects).status_code, 200)  # unchecked, it goes on
 
     def test_a_rabbit_with_a_digital_certificate_beside_the_paper_number_gets_no_badge(self):
-        item, document = self.saved_document()  # saved as P-1
+        item, document = self.saved_document()  # saved as 60001
         db.Individual.update(digital_certificate=500000).where(db.Individual.number == "G1-2112").execute()
         rects = [{"x": 0, "y": 0.5, "w": 1, "h": 0.5}]
         self.assertEqual(self.mask(item, document, mask_rects=rects, matches_registry=True).status_code, 409)
@@ -264,7 +264,7 @@ class TestCopy(CopyTest):
         self.assertIsNone(self.client.get("/api/v2/individual/G1-2112").get_json()["paper_certificate_checked"])
 
     def test_a_rabbit_renumbered_since_the_save_is_not_checked(self):
-        item, document = self.saved_document()  # G1-2112, P-1
+        item, document = self.saved_document()  # G1-2112, 60001
         db.Individual.update(number="G1-2118").where(db.Individual.number == "G1-2112").execute()
         rects = [{"x": 0, "y": 0.5, "w": 1, "h": 0.5}]
         self.assertEqual(self.mask(item, document, mask_rects=rects, matches_registry=True).status_code, 409)
@@ -647,7 +647,7 @@ class TestDigitalCertificatePhoto(CopyTest):
         first, second = item.documents.order_by(db.InboxDocument.id)
         self.login("hjalp")
         self.post(f"/{item.id}/ta")
-        body = {"action": "pappersintyg", "individual": "G1-2112", "paper_certificate": "P-1"}
+        body = {"action": "pappersintyg", "individual": "G1-2112", "paper_certificate": "60001"}
         body["paper_number"] = "G1-2112"
         self.assertEqual(self.post(f"/{item.id}/dokument/{first.id}/spara", **body).status_code, 200)
         self.assertEqual(self.mask(item, first, mask_rects=self.BOTTOM_HALF).status_code, 200)
@@ -845,7 +845,7 @@ class TestCountsFromTheForm(CopyTest):
         document = item.documents.get()
         self.login("hjalp")
         self.post(f"/{item.id}/ta")
-        body = {"action": "pappersintyg", "individual": "G1-2112", "paper_certificate": "P-1", **counts}
+        body = {"action": "pappersintyg", "individual": "G1-2112", "paper_certificate": "60001", **counts}
         resp = self.post(f"/{item.id}/dokument/{document.id}/spara", paper_number="G1-2112", **body)
         return resp, db.Breeding.get_by_id(litter.id)
 
@@ -885,7 +885,7 @@ class TestCountsFromTheForm(CopyTest):
         document = item.documents.get()
         self.login("hjalp")
         self.post(f"/{item.id}/ta")
-        body = {"action": "pappersintyg", "individual": "G1-2112", "paper_certificate": "P-1", "litter_size": 2}
+        body = {"action": "pappersintyg", "individual": "G1-2112", "paper_certificate": "60001", "litter_size": 2}
         resp = self.post(
             f"/{item.id}/dokument/{document.id}/provspara", paper_number="G1-2112", litter_size6w=2, **body
         )
@@ -894,7 +894,7 @@ class TestCountsFromTheForm(CopyTest):
 
     def test_a_rabbit_that_already_has_a_certificate_leaves_the_litter_counts_alone(self):
         rabbit = db.Individual.get(db.Individual.number == "G1-2112")
-        db.Individual.update(certificate="P-0").where(db.Individual.id == rabbit.id).execute()
+        db.Individual.update(certificate="60000").where(db.Individual.id == rabbit.id).execute()
         resp, litter = self.save(preliminary=True, litter_size=5, litter_size6w=2)
         self.assertNotEqual(resp.get_json().get("detail"), "Kullen har 2 födda i Stamboken.")
         self.assertTrue(litter.litter_size6w_preliminary)

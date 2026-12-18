@@ -394,6 +394,14 @@ dokumentet. Andra poster har inte nyckeln.
 - `individual`: kaninens nummer när dokumentet är sparat, annars `null`.
 - `herd_tracking_id`: raden i besättningshistoriken för försäljningen som registrerats genom
   dokumentet (för ett bevis: försäljningen det visar).
+- `first_sale`: för ett dokument med `herd_tracking_id`, `{"herd": "<kod>", "date": "ÅÅÅÅ-MM-DD"}` för den
+  försäljningen, annars `null`. "Beviset visar en kanin till" skickar kanin 2 med den herd och det datumet.
+  Är försäljningen rättad är det raden rättelsen gav; är den ångrad är det `null`, och "en kanin till" svarar 409
+  ("Den första försäljningen är ångrad"). Kanin 2 måste säljas från samma besättning som kanin 1 och till samma
+  köpare, annars 409; en kontakt på den ena och en medlem på den andra är också 409, eftersom bara den som läser
+  matrikeln byter kontakten mot medlemmen. Kanin 2 ärver kanin 1:s köpare, en medlem också om medlemmen har fått en
+  besättning sedan dess. Saknar kanin 1 lagrad köpare (såld utanför genbanken, eller köparen raderad) gissas ingen:
+  400, och kanin 2 säljs på kaninens sida med köparen innan beviset kopplas.
 - `has_original`: originalet finns. `false` när det är gallrat eller raderat på begäran (se
   [Gallring](#gallring)); `…/original` svarar då 404.
 - `has_copy`: kopian finns.
@@ -430,7 +438,7 @@ dokument går inte att öppna igen.
 
 | `kind` | `detail` |
 |---|---|
-| `inkommen` | `{"documents": 2}`; för ett mejl också `not_saved` (namnen på bilagor som inte sparades) och `maybe_item` (posten ett svar från någon annan kanske gäller), när de finns |
+| `inkommen` | `{"documents": 2}`; för ett mejl också `not_saved` (namnen på bilagor som inte sparades) och `maybe_item` (posten ett svar som inte fick läggas på den kanske gäller), när de finns |
 | `oppnad` | `null`; någon i kön öppnade posten (högst en gång i timmen per person och post) |
 | `tagen` | `null` |
 | `slappt` | `null` (Lades tillbaka) |
@@ -444,7 +452,7 @@ dokument går inte att öppna igen.
 | `original_visat` | `{"document": 31}` |
 | `foralder_inlagd` | `{"individual": "G1-2431"}`; en kanin som posten väntade på är inlagd |
 | `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "herd": "G1", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` (`…/svara`), `innehavaren` (`…/fraga-besattning`) eller `genbanksansvarig` (`…/fraga-genbanksansvarig`), `herd` är besättningen vars innehavare fick frågan (bara med `innehavaren`), och de fyra sista finns bara med utsnitt. En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
-| `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40, "sender_user": 7, "uploader": true}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` bara när svarets In-Reply-To pekar på ett av våra mejl om posten: händelsen `fraga` som mejlet ställde, eller `null` när mejlet inte var en fråga. `sender_member` eller `sender_user` är den som svaret sparas under för radering, och `uploader` att det är uppladdarens svar på vårt mejl till hen (se [Mina inskick](#mina-inskick)) |
+| `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40, "sender_user": 7, "uploader": true}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` bara när svarets In-Reply-To pekar på ett av våra mejl om posten: händelsen `fraga` som mejlet ställde, eller `null` när mejlet inte var en fråga. `sender_member` eller `sender_user` är den som svaret sparas under för radering, och `uploader` att det är uppladdarens svar på vårt mejl till hen eller på hens eget mejl som blev posten (se [Mina inskick](#mina-inskick)) |
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
 | `registrering_angrad`, `kanin_rattad` | `{"individual": 42}` anger kaninens id. Händelsen visas i registreringens ärende och på berörda fotoposter. En tidigare kontroll upphör att gälla. |
@@ -567,6 +575,35 @@ förbrukat foto: **409** `field: "photo"`, samma svar som för ett foto som inte
 för ett köp: **403**. Foto och `without_photo_reason` i samma anrop: **400** `field: "without_photo_reason"`.
 Reglerna gäller bara när en kanin skapas: ett nytt anrop med samma `registration_key` ger den redan
 registrerade kaninen (200) utan att fotot prövas igen.
+
+### `POST /api/v2/individual/{nummer}/intygsfoto`
+
+Ladda upp intyg på kaninens sida (#532): ett foto av pappersintyget för en kanin som redan finns i Stamboken. Fotot
+blir samma `kontroll`-post som registreringsdialogens, men kopplas till kaninen direkt (`bind_report_photo` i samma
+transaktion, inte hållen). Händelsen `sparad` har `action: "pappersintyg"`, och arbetsvyns `registered` har
+`existing: true`. Kön kontrollerar och maskar som för dialogens foto. Stämmer ger märkningen "Intyget kontrollerat".
+
+Den som får skicka har en roll i besättningen där kaninen är nu, eller i den där den föddes (Jonas 2026-12-17).
+Genbanksansvarig och admin utan en sådan roll använder kön och får 403 här. Posten hör till den av besättningarna
+som gav rätten, den där kaninen är först.
+
+Multipart med `file` (en bild eller en PDF med en sida), `individual_id` (kaninen sidan visade), `attested`
+(`"true"`: raderna från registret stämmer med pappret) och `note` (vad som inte stämmer, högst 500 tecken). Antingen `attested` eller `note` krävs, och båda går
+bra. Anteckningen sparas som `transcription.anteckning`, maskas och gallras som avskriftens. Svar **201**
+`{"item_id": 12, "document_id": 31}`. **400**: ingen fil, fler än en sida, inget `individual_id`, varken kryss eller anteckning
+(`field: "attested"`), eller för lång anteckning (`field: "note"`). **403**: ingen roll i kaninens besättningar.
+**404**: kaninen finns inte, är ångrad eller hör till en genbank anroparen inte ser (samma svar). **409**: numret gäller en annan kanin än `individual_id` (omnumrerad
+sedan sidan laddades), kaninen saknar pappersintyg eller har ett digitalt intyg,
+pappersintyget är redan kontrollerat, eller ett foto av det väntar redan på kön (ett dokument för kaninen som
+inte är klart och har kvar sitt original, i en post som inte är stängd). Kontrollen görs om under kaninens lås innan
+posten skapas. Annars som `…/intygsfoto` ovan: 413, 415, 422 och 429.
+
+Dokumentet sparas med kaninens intygsnummer och individnummer som de stod i Stamboken. Rättar handläggaren kaninen
+efter fotot och väljer **Rättat**, sparas kaninens nya nummer på dokumentet, så att märkningen kan ges. Ändras numren
+tas en äldre kontroll bort (`verified_at`), så att märket kommer först med maskningen av det här fotot.
+
+`GET /api/v2/individual/{nummer}` har `paper_certificate_photo`: `"ladda_upp"` när anroparen får skicka ett foto,
+`"vantar"` när ett väntar på kön, annars `null`.
 
 ## Kön
 
@@ -996,20 +1033,37 @@ betyder nämligen inte alltid "lika" (Jonas 2026-11-30: "stämmer med vad då?")
   ett pappersintyg kräver samma skrivsätt. `"numret är redan använt"`: en makulerad kanin har haft
   numret och håller platsen. `registry` är då numret Stamboken ger i stället, eller
   `"används redan"`. Att ångra själva registreringen frigör numret så att det kan ges ut igen.
-- `"ledigt"`, `"används redan"`, `"ersätter det digitala"`, `"digitalt intyg"` och `"för långt"` för intygsnumret, och
+- `"hör till en annan genbank"`: ett inskrivet nummer, till exempel en förälder, vars bokstav är den andra genbankens.
+  Det söks inte där, och raden säger aldrig `"finns inte"` (#600).
+- `"ledigt"`, `"används redan"`, `"ersätter det digitala"`, `"digitalt intyg"`, `"för långt"` och
+  `"ser inte ut som ett intygsnummer"` för intygsnumret, och
   `"finns i färglistan"`, `"finns inte i färglistan"` och `"stavas annorlunda i färglistan"` för en ny
   kanins färg. `"kullen finns i registret"` står vid en ny kanins födelsedatum när mor och far har en
   kull född den dagen.
 
 Bara det inskrivna slås upp, aldrig det tolkningen läste: en förälder som bara är läst väljer aldrig
-en kull. Ett nummer slås upp med bokstaven som den skrivits. Allt söks i postens genbank. En post utan
-genbank söker i den genbank vars besättningar börjar med bokstaven i det inskrivna numret
-(`individual`, annars `paper_number`), men bara om anroparen arbetar i den genbanken (läsrätt räcker
-inte); annars jämförs inget och kontrollen säger det. En kanin eller kull nämns bara för den som får läsa den, som i
+en kull. Ett nummer slås upp med bokstaven som den skrivits. Allt söks i den genbank vars besättningar
+börjar med bokstaven i kaninens eget inskrivna nummer (`individual`, annars `paper_number`); pekar
+bokstaven inte ut någon, i postens genbank (#600: kaninen avgör genbanken). En annan genbank än postens
+söks bara om anroparen arbetar i den (läsrätt räcker inte):
+
+- Arbetar anroparen i den jämförs allt som vanligt, och en kontroll säger att kaninen hör till den andra
+  genbanken och att posten bör flyttas dit.
+- Annars söks inget. Raderna är desamma oavsett om numret finns, `individual` står som
+  `"en kanin i en annan genbank"`, och den enda kontrollen säger vilken genbank numret hör till och att
+  posten bör flyttas dit.
+- En post utan genbank och ett nummer utan bokstav, eller en genbank anroparen inte arbetar i: inget
+  jämförs, och kontrollen säger det. En kanin eller kull nämns bara för den som får läsa den, som i
 `GET /api/v2/individual/{nummer}`: kaninens besättning är i en av anroparens genbanker. En annan står
 som `"en kanin i en annan genbank"` och jämförs inte. `stammer` betyder det `…/spara` tar emot: ett
 intygsnummer jämförs som det skrivits, bara utan mellanslag först och sist, och är det längre än 20
-tecken skiljer det sig. En färg stämmer bara med genbankens stavning.
+tecken skiljer det sig. Ett pappersintygs nummer är 1–7 siffror, eventuellt följda av högst tre bokstäver (så
+ser registrets nummer ut, prod 2026-12-17). Något annat, till exempel ett datum som tolkningen läst in i
+rutan, skiljer sig med `"ser inte ut som ett intygsnummer"`, och `…/spara` och `…/provspara` svarar 400
+med texten "Ser inte ut som ett intygsnummer." och `field: "paper_certificate"`. Kaninens eget intygsnummer
+stämmer också i en äldre form och kopplas som förut. Gamla registrets platshållare (`SAKNAS-…`,
+`FOUNDER-…`, `F`) är inget intyg: raden visar `"intyg saknas"`, ett ledigt nummer stämmer, och en kontroll
+säger att platshållaren ersätts. En färg stämmer bara med genbankens stavning.
 
 - `pappersintyg`: finns `individual` i genbanken kommer varje rads `registry` från den kaninen:
   numret, intygsnumret, namnet, könet, färgen, kullens födelsedatum och antal, mor och far, och deras
@@ -1257,6 +1311,45 @@ arbetar i kön och får läsa kaninen; 404 annars.
 {"sales": [{"herd": "GX1", "date": "2026-10-03", "kind": "TRANSFER", "buyer": "present"}]}
 ```
 
+`buyer` är också `member` när köparen är en medlem utan besättning i genbanken (#507).
+
+### `GET /api/v2/kopare/medlem`
+
+Hittar medlemmen som köper en kanin utan besättning i genbanken (#507). Varje uppslag loggas i `audit_log`
+(`kopare_medlem_uppslag`, träffarnas `member_id`, aldrig sökorden). Bara aktiva personer i aktiva medlemskap.
+
+- Den som läser matrikeln: `?search=` med samma ordsökning som medlemslistan. Svaret har `member_id`, `name`,
+  `first_name`, `last_name`, `member_number` och `herds`.
+- Alla andra inloggade: `?nummer=<medlemsnummer>&efternamn=<text>`, exakt efternamn (trimmat, skiftlägesokänsligt),
+  högst 30 uppslag per timme och användare (den som arbetar i kön är undantagen). Svaret har bara `member_id`, `name` ("Förnamn E.") och `herds`. Två personer i samma hushåll kan matcha; användaren
+  väljer. Ingen träff: 404. `?search=` ger 403.
+- `?genebank=<id>` begränsar `herds` till den genbanken; `herds` är medlemskapets aktiva besättningar
+  (`{"genebank_id", "herd"}`), så svaret säger direkt om medlemmen har besättning i kaninens genbank.
+
+En försäljning till en medlem visas i kaninens historik som `"buyer": {"member": true, "name": "Förnamn Efternamn"}`
+för den som läser matrikeln och för medlemskapets egna konton, annars `"name": null`.
+
+### `GET` och `POST /api/v2/kopta-kaniner`
+
+Kaniner som en medlem har köpt och som väntar i GX1/MX1 tills medlemmens besättning tar emot dem (#507). Inloggad
+användare. En kanin räknas när dess senaste aktiva rad är en försäljning till GX1/MX1 med `buyer_member`, köparen är en
+aktiv person i ett aktivt medlemskap som användaren själv är aktiv i (familjemedlemmar räknas), och medlemskapet har en
+aktiv besättning i kaninens genbank. Kaniner utan besättning i genbanken ingår inte, och inte heller kaniner utan
+intyg (de får bara finnas utanför genbanken), döda kaniner eller ogiltigförklarade.
+
+`GET` svarar:
+
+```json
+{"rabbits": [{"number": "G1-2111", "name": "Pelle", "genebank": "Gotland", "bought_on": "2026-12-07",
+              "herd": "G2", "move_date": "2026-12-10"}]}
+```
+
+`POST {"individuals": ["G1-2111", ...]}` flyttar kaninerna till `herd` som en `TRANSFER`, alla eller ingen. En kanin som
+inte finns i användarens lista ger 409. `move_date` är besättningens `start_date`, dock aldrig före köpdagen och aldrig
+efter dagens datum (Europe/Stockholm). Saknas `start_date`, eller är besättningens årsrapport inlämnad för det år som
+datumet hamnar i, är datumet dagens. Svaret är `{"moved": [...]}` med samma objekt som `GET`. Behörigheten är rollen
+`buyer_member` i policytabellen: bara `TransferIndividual` från GX1/MX1, och bara till medlemskapets egen besättning.
+
 ### Ångra eller rätta en registrering från ett dokument
 
 Handläggaren som registrerade kaninen från dokumentet kan ångra eller rätta den inom sju dagar om
@@ -1297,7 +1390,7 @@ En köpare utanför föreningen:
 | `individual` | kaninens nummer |
 | `herd` | köparens besättningsnummer. En köpare utanför föreningen: genbankens besättning för kaniner sålda utanför genbanken, `GX1` (gotlandskanin) eller `MX1` (mellerudskanin). |
 | `date` | försäljningsdatumet |
-| `buyer` | valfritt, bara till GX1/MX1: köparen utanför föreningen ([ADR-0016](adr/0016-agarbyte-flytt-dag-0-och-berattigat-intresse.md)). `name` och `town` krävs, och `postal_address` när den som registrerar varken är genbanksansvarig eller admin; `email` och `phone` bara med `contact_consent` eller `membership_optin`. Annars 400. Med `buyer` går också GX1 till GX1, för genbanksansvarig och admin. När beviset kopplas till en försäljning som redan finns sätts köparen på den bara om försäljningen saknar köpare (registrerad i gamla appen); har den redan en köpare blir svaret 409 |
+| `buyer` | valfritt, bara till GX1/MX1: köparen utanför föreningen ([ADR-0016](adr/0016-agarbyte-flytt-dag-0-och-berattigat-intresse.md)). `name` och `town` krävs, och `postal_address` när den som registrerar varken är genbanksansvarig eller admin; `email` och `phone` bara med `contact_consent` eller `membership_optin`. Annars 400. Med `buyer` går också GX1 till GX1, för genbanksansvarig och admin. När beviset kopplas till en försäljning som redan finns sätts köparen på den bara om försäljningen saknar köpare (registrerad i gamla appen); har den redan en köpare blir svaret 409. Köparen kan också vara en medlem utan besättning i kaninens genbank (#507): `{"member": <member_id>}`, bara den nyckeln. Inga kontaktuppgifter sparas, inget köparmejl skickas och ingen orsak till att beviset saknas krävs; försäljningen får `herd_tracking.buyer_member`. 400 om medlemmen inte finns eller inte är aktiv (`Member.end_date` tom och medlemskapet `active`), eller om medlemskapet har en aktiv besättning i kaninens genbank ("Köparen har en besättning i genbanken. Välj den besättningen i stället."; koden nämns inte). Kopplas beviset till en försäljning som redan har köparens kontaktuppgifter byts de mot medlemmen, men bara av den som läser matrikeln (admin, matrikeladmin, genbanksansvarig; annars 403): kontakten raderas, köparen räknas inte som borttagen, och beviset och fotot ligger kvar. "Beviset visar en kanin till" kopierar medlemmen. Medlemmen hittas med `GET /api/v2/kopare/medlem` |
 | `from_photo` | valfritt, `true` när panelen fylldes i från fotots läsning ([Säljare och köpare](#tolkning)). Har dokumentet inte längre någon `sale` blir svaret 409 "Läsningen har ändrats, fyll i köparen igen." Utan fältet prövas inget |
 
 **Vem:** handläggaren, med samma krav på posten som för `…/spara` men för alla dokumenttyper.
@@ -1728,6 +1821,7 @@ och inställningar: [inkorg-gmail.md](inkorg-gmail.md)). Varje mejl i inkorgen b
   att koppla till ett mejl blir en post av typen `meddelande`;
 - ett autosvar: ingenting;
 - ett svar på ett mejl om en post: läggs på posten (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren));
+- ett svar på avsändarens eget mejl som blev en post, ett tillägg: läggs på posten (se nedan);
 - en ny post, `mail` med bilagor och `meddelande` utan.
 
 En ny post får avsändarens adress i `sender_address`, mejlets text i `message` (en HTML-text
@@ -1737,6 +1831,16 @@ per mejl. En bild vars kortaste sida är under 200 bildpunkter (en logotyp i sig
 spårningspixel) är inget dokument. Övriga bilagor sparas inte, men deras namn står i händelsen `inkommen`. Ett foto som
 skickats inbäddat i texten räknas som en bilaga. Genbanksansvarig och hjälpare i postens
 genbank får notisen `ny_post`, alla i kön när genbanken är okänd.
+
+Ett tillägg känns igen på det första mejlets Message-ID (#578): det mejl som tillägget svarar på
+(In-Reply-To) räknas först, sedan References med det närmaste först. Ett svar på någon annans svar
+i tråden gäller alltså den andras post. Ett svar på avsändarens eget svar på vårt mejl hittar posten
+genom vårt mejl längre upp i References, och läggs på den som ett svar på vårt mejl. En ny
+post sparar sitt mejls Message-ID som en sha256-hash i `message_id_hash`; poster från före #578 har
+ingen. Tillägget läggs på posten som `svar` med `uploader`, som ett svar på vårt mejl till
+avsändaren, bara när det kommer från samma adress som det första mejlet, Gmail har godkänt
+avsändarens domän för båda mejlen och posten är öppen. Avsändaren skriver Message-ID själv, så
+har flera poster samma hash gäller avsändarens egen öppna post först.
 
 Ett mejl som ser ut som ett svar men inte får läggas på posten (avsändaren är inte godkänd, är
 någon annan, eller posten är stängd) blir en ny post med `maybe_item` i händelsen `inkommen`.
@@ -1805,7 +1909,8 @@ markerades ofullständig, och `svar` är uppladdarens svar.
   från "Svara avsändaren", mejlet om ofullständig post eller påminnelsen. Svaret sparas då som
   uppladdarens (`sender_user`), också när en medlem har samma adress, så att den medlemmens radering
   inte tar det. Också en länks medlem och en mejlad posts avsändare får `uploader` när de svarar på vårt
-  mejl till dem från den adressen (#463). Bara ett sådant svars dokument räknas som avsändarens i
+  mejl till dem från den adressen (#463), och en mejlad posts avsändare när hen svarar på sitt eget mejl
+  (#578, se [Mejlade poster](#mejlade-poster)). Bara ett sådant svars dokument räknas som avsändarens i
   `dismissed`, `individuals` och mejlet `inlasning.klar`; ett gallrat svar har ingen märkning och räknas
   inte.
 - Andra svar visas inte. Det gäller svar som bara hittades på "(ärende N)", svar från en annan adress
@@ -2127,6 +2232,9 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
   kopia, en registrering, en försäljning, eller någon skrivning som har en rad i `inbox_operation`)
   raderas aldrig, så att spåret "inlagd från foto av" behåller sitt dokument. När en sådan post skulle
   ha raderats gallras i stället alla dess original och dess text.
+- Ett bevis med två kaniner (#507) behåller fotot när bara den ena kaninens köpare tas bort (försäljningen ångras,
+  kaninen dör, gallring) och den andra försäljningen ännu har en köpare. Raderas båda köparna i samma anrop, eller
+  köparen begär radering, tas fotot bort.
 - Originalen till andra dokumenttyper (`arsblankett`, `annat`) gallras bara med sin post.
 - En post med en inmatad årsblankett (en `arsblankett` med `purge_after` och sitt original kvar) raderas inte av nattjobbet, inte
   heller i läget `skrap` eller `ofullstandig`. Den gallras som en post där något lagts på en kanin: dess
@@ -2159,8 +2267,8 @@ täckt.
 Det personen själv har skickat in raderas också: poster där personen är den matchade avsändaren av ett
 mejl eller den som skickade (`member`, också foton och köpanmälningar som skickats genom
 årsrapporten) och poster som personens konto har laddat upp. En sådan post som inte har lagt något på
-en kanin raderas med sina filer. En post som har det står kvar utan original, text och
-`sender_address`, och mejl till avsändaren som ännu inte har gått stoppas (`cancelled`), och mejlkön
+en kanin raderas med sina filer. En post som har det står kvar utan original, text,
+`sender_address` och `message_id_hash`, och mejl till avsändaren som ännu inte har gått stoppas (`cancelled`), och mejlkön
 glömmer adressen. På andras ärenden rensas fritexten i de svar som vid inläsningen kopplades till
 personen eller personens konto. Ämne, svarstext, avvisade filnamn och bilageskäl tas bort tillsammans
 med avsändarkopplingen. Händelsens tid och dokumentreferenser finns kvar.

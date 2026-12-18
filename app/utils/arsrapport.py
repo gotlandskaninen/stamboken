@@ -85,9 +85,11 @@ from utils.herd_tracking import (
     _reject_buyer_name,
     buyer_contact_fields,
     buyer_items,
+    check_member_buyer,
     drop_kept_buyers,
     is_not_recorded,
     latest_death_op,
+    member_buyer_id,
     reject_contact_details,
     removed_sale_buyers,
     report_owners,
@@ -2869,7 +2871,9 @@ def _sale_view(individual_id, kept):
     }
 
 
-def _register_refusals(individual_id, remove, add, ops, admin=False, transfer=None, *, address_required=True):
+def _register_refusals(
+    individual_id, remove, add, ops, admin=False, transfer=None, *, address_required=True, member_allowed=True
+):
     """
     What the writes would meet in the register: each void under report_void_denial, latest first as apply_diff
     runs them, then a row behind a later one (DATE_BEFORE_LATEST), then each new sale under _validate_sale and the
@@ -2903,13 +2907,21 @@ def _register_refusals(individual_id, remove, add, ops, admin=False, transfer=No
         if transfer.herd in OUTSIDE_GENEBANK_HERDS:
             if kopare is not None:
                 try:
-                    buyer_contact_fields(
-                        kopare,
-                        transfer.date,
-                        address_required=address_required and not transfer.address_optional,
-                        new_sale=not transfer.corrects_sale,
-                        report=True,  # the report asks of the bevis from 2027 (Jonas 2026-11-26)
-                    )
+                    if (member := member_buyer_id(kopare)) is not None:  # a member without a herd there (#507)
+                        if not member_allowed:
+                            refusals.append(
+                                _refusal(individual_id, "kopare", "Köparen som medlem väljs bara när du är inloggad.")
+                            )
+                        else:
+                            check_member_buyer(member, Herd.get(Herd.herd == transfer.herd))
+                    else:
+                        buyer_contact_fields(
+                            kopare,
+                            transfer.date,
+                            address_required=address_required and not transfer.address_optional,
+                            new_sale=not transfer.corrects_sale,
+                            report=True,  # the report asks of the bevis from 2027 (Jonas 2026-11-26)
+                        )
                 except HerdTrackingInvalid as exc:
                     refusals.append(_refusal(individual_id, "kopare", str(exc)))
             elif transfer.buyer_contact_id is None and not transfer.buyer_removed:
@@ -2983,6 +2995,8 @@ def _report_transfer(herd, round_, entry, current_effects, sale, claim, removed,
     if removed:
         return TransferIndividual(target, day, buyer_removed=True)
     if is_not_recorded(buyer):  # såld utanför genbanken (#273): no buyer, not even one kept across Dra tillbaka
+        return TransferIndividual(target, day, buyer=buyer)
+    if member_buyer_id(buyer) is not None:  # a member (#507) is never combined with a kept contact
         return TransferIndividual(target, day, buyer=buyer)
     if buyer is None:
         return TransferIndividual(target, day, buyer_contact_id=_kept_contact(herd, round_, entry, claim, sale))
@@ -3219,6 +3233,7 @@ def check(
             access.role == "admin",
             transfer,
             address_required=not (access.editor or access.source == "paper"),
+            member_allowed=access.source != "link",
         )
     if access.source == "paper":
         refusals += _matrikel_refusals(herd, sub.paper, submissions, check_email=check_email)
@@ -5674,6 +5689,56 @@ def _text_receipt(item, access, user):
     import utils.purchase_notice as purchase_notice  # pylint: disable=import-outside-toplevel,cyclic-import
 
     purchase_notice.receipt_for(item, 0, access, user, message=True)
+
+
+_HELP_LOCK = 0x48424846  # "HBHF": classid of the advisory lock on a herd's registration help items
+
+
+def registration_help(user, herd, mother, father, birth_date, *, text=""):
+    """
+    "Få hjälp" at registration (#484): the litter needs a number that is taken and registered rabbits get new numbers,
+    so the genebank's manager renumbers. A text item in the genebank's queue, as report_help's but with no report
+    round, naming the herd and the litter by mother, father and birth date, never by a database id, and the breeder's
+    own line. Only someone who may register in the herd sends it, at most HELP_LIMIT per herd and litter.
+    """
+    from utils.registration import may_register  # pylint: disable=import-outside-toplevel,cyclic-import
+
+    if not isinstance(text, str) or len(text) > HELP_MAX_TEXT:
+        raise ArsrapportError(422, f"Skriv högst {HELP_MAX_TEXT} tecken.", field="text")
+    if not may_register(user, herd):
+        raise ArsrapportError(403, "Du får inte registrera kaniner i besättningen.")
+    # the item is read by the queue (item_detail): numbers and the date, never a database id
+    litter = {"mother": getattr(mother, "number", None), "father": getattr(father, "number", None)}
+    litter["born"] = str(birth_date)
+    parents = f"mor {litter['mother'] or 'okänd'}, far {litter['father'] or 'okänd'}"
+    message = (
+        f"Registrering i {herd.herd}: kullen född {birth_date} ({parents}) ska ha ett kullnummer som är taget, och "
+        "registrerade kaniner får nya nummer. Årets kullar behöver numreras om."
+    )
+    if text.strip():
+        message += f" Uppfödaren skriver: {text.strip()}"
+    with DB_PROXY.atomic():
+        DB_PROXY.execute_sql("SELECT pg_advisory_xact_lock(%s, %s)", (_HELP_LOCK, herd.id))
+        sent = InboxItem.select().where(
+            InboxItem.herd == herd, InboxItem.ref_data.contains({inbox.REGISTRATION_HELP: litter})
+        )
+        if sent.count() >= HELP_LIMIT:
+            raise ArsrapportError(
+                409,
+                "Du har redan bett om hjälp fem gånger för den här kullen. "
+                "Svara på kvittot om du vill lägga till något.",
+            )
+        item, _ = inbox.create_upload(
+            user,
+            herd,
+            message,
+            [],
+            kind="meddelande",
+            ref_data={inbox.REGISTRATION_HELP: litter},
+            member=resolve_own_membership(user),
+        )
+        _text_receipt(item, Access(role="owner"), user)
+    return {"id": item.id}
 
 
 ADDED_KINDS = {"breeding": "arsrapport.ny_kull", "individual": "arsrapport.ny_kanin"}

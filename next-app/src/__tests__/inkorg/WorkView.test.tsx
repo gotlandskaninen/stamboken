@@ -113,8 +113,10 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/AskBreeder", () => ({
     </div>
   ),
 }));
+const oneMoreRabbit = vi.hoisted(() => vi.fn((_props: object) => null));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/SalePanel", () => ({
   SalePanel: () => null,
+  OneMoreRabbit: oneMoreRabbit,
 }));
 const certificateForm = vi.hoisted(() => vi.fn((_props: object) => null));
 vi.mock(
@@ -1465,6 +1467,30 @@ describe("WorkView on a report photo", () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it("says the member attested the rows for a photo from the rabbit's page (#532)", () => {
+    const sent = photoItem({ fields: {}, checks: [] });
+    sent.events = [
+      {
+        id: 3,
+        kind: "sparad",
+        at: "2026-12-17T10:00:00Z",
+        user: null,
+        detail: {
+          individual: "G9001-2511",
+          action: "pappersintyg",
+          attested: true,
+        },
+      },
+    ];
+    render(view(sent));
+    expect(
+      screen.getByText(
+        /Medlemmen intygade att raderna i Stamboken stämmer med intyget/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Den som registrerade kaninen/)).toBeNull();
+  });
 });
 
 // Checking a report photo: its handler compares it (the masking closes it), or has it read again (4b).
@@ -1520,6 +1546,35 @@ describe("ReportPhotoCheck's buttons", () => {
     cleanup();
     render(view(photoItem()));
     expect(screen.queryByText(/Uppfödaren skriver/)).toBeNull();
+  });
+
+  it("names the member, not the breeder, for a photo sent from the rabbit's page (#532)", () => {
+    const sent = photoItem();
+    sent.registered = { ...sent.registered, existing: true, attested: true };
+    sent.documents[0] = {
+      ...sent.documents[0],
+      transcription: { anteckning: "Färgen ska vara blå." },
+    };
+    render(view(sent));
+    expect(
+      screen.getByText(/Medlemmen laddade upp fotot av intyget från sidan för/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Medlemmen har kryssat i att raderna i Stamboken/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Medlemmen skriver att något inte stämmer:"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Uppfödaren/)).toBeNull();
+    cleanup();
+    const unticked = photoItem();
+    unticked.registered = {
+      ...unticked.registered,
+      existing: true,
+      attested: false,
+    };
+    render(view(unticked));
+    expect(screen.queryByText(/Medlemmen har kryssat/)).toBeNull();
   });
 
   it("Kontrollera igen in the masking brings the comparison back for a new outcome", async () => {
@@ -2228,4 +2283,29 @@ describe("the registration on a finished certificate", () => {
         expect(screen.queryByRole("button", { name })).toBeNull();
     },
   );
+});
+
+describe("WorkView: a done proof with one rabbit (#507)", () => {
+  const proof = doc({
+    doc_type: "bevis",
+    status: "klar",
+    individual: "G1-2111",
+    herd_tracking_id: 5,
+    first_sale: { herd: "G2", date: "2026-12-16" },
+  });
+
+  it("offers one more rabbit in the done view while the handler may save", () => {
+    oneMoreRabbit.mockClear();
+    render(view(item({ documents: [proof] })));
+    expect(oneMoreRabbit).toHaveBeenCalledWith(
+      expect.objectContaining({ doc: proof }),
+      undefined,
+    );
+  });
+
+  it("does not while someone else holds the item", () => {
+    oneMoreRabbit.mockClear();
+    render(view(item({ assigned_to: other, documents: [proof] })));
+    expect(oneMoreRabbit).not.toHaveBeenCalled();
+  });
 });

@@ -44,6 +44,7 @@ import styles from "@/app/(app)/stamboken/(dashboard)/min-besattning/min-besattn
 import { LitterRoster } from "./LitterRoster";
 import { firstOpenKit, isUndecided } from "@/components/herd/rosterRows";
 import { renumberView, type RenumberFlow } from "./renumberFlow";
+import { RenumberBackLink } from "@/components/herd/RenumberBackLink";
 
 const RegisterRabbitDialog = dynamic(
   () => import("./RegisterRabbitDialog").then((m) => m.RegisterRabbitDialog),
@@ -94,6 +95,10 @@ interface BreedingListProps {
   herdId?: string;
   /** Open this breeding's card and scroll to it (a to-do's link on Översikt) */
   openId?: number | null;
+  /** Open Numrera om for this year (numrera_om in a link, #484); a new nonce asks again */
+  renumberRequest?: { year: number; nonce: number } | null;
+  /** Where "Tillbaka till …" leads after a renumber: individ:<id> or a path inside Stamboken */
+  back?: string | null;
 }
 
 /** A picked day as YYYY-MM-DD, in local time. */
@@ -119,6 +124,8 @@ export function BreedingList({
   canRenumber = canEdit,
   herdId,
   openId,
+  renumberRequest,
+  back,
 }: BreedingListProps) {
   const { t } = useTranslation();
   const { showSnackbar } = useSnackbar();
@@ -136,6 +143,8 @@ export function BreedingList({
   // the year whose order is being fetched: its button waits
   const [checkingYear, setCheckingYear] = useState<number | null>(null);
   const askRef = useRef(0);
+  // A renumber succeeded: the way back to the registration is offered (#484)
+  const [renumbered, setRenumbered] = useState(false);
   if (openId !== openedFor) {
     setOpenedFor(openId);
     if (openId != null) setExpandedId(openId);
@@ -314,6 +323,7 @@ export function BreedingList({
           (data.mode === "delete" &&
             !closesGap(fresh.data.conflicts, data.deletedNumber))))
     ) {
+      if (result?.success) setRenumbered(true);
       // registered rabbits moved: the dialog stays as the list of what to do now
       if (
         result?.success &&
@@ -404,6 +414,16 @@ export function BreedingList({
       },
     });
   };
+
+  // The link from a registration that waits for a renumber: the year's list opens, once per request
+  const askedFor = useRef<number | null>(null);
+  React.useEffect(() => {
+    if (!renumberRequest || !canRenumber || !herdId) return;
+    if (askedFor.current === renumberRequest.nonce) return;
+    askedFor.current = renumberRequest.nonce;
+    askYear(renumberRequest.year, "year");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renumberRequest, canRenumber, herdId]);
 
   // A deleted litter leaves a gap: ask right away whether to close it.
   const handleDelete = async (
@@ -1278,6 +1298,11 @@ export function BreedingList({
           {registerError}
         </Alert>
       )}
+      {renumbered && back && renumber.phase === "closed" && (
+        <Alert severity="success" sx={{ mb: 2 }}>
+          Numren är ändrade. <RenumberBackLink back={back} />
+        </Alert>
+      )}
       {/* In-page guide: how the litter flow works (dismissible, Story 9.2 pattern) */}
       {!guideDismissed && (
         <Alert
@@ -1497,6 +1522,7 @@ export function BreedingList({
               ? closeRenumber(renumber.data)
               : setRenumber({ phase: "closed" })
           }
+          backLink={<RenumberBackLink back={back} />}
           {...renumberView(renumber)}
         />
       )}

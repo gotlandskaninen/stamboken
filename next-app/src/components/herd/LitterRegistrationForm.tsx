@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useMode } from "@/lib/mode-context";
 import {
+  Alert,
   Box,
   Button,
   TextField,
@@ -43,6 +44,20 @@ export interface LitterSubmitData {
   breedingHerd: string;
   /** Chosen in "Är det årets första kull?" (#513) */
   litterNumber?: number;
+  /** The open mating the form was prefilled for, while mother, father and birth date are as prefilled (#484) */
+  matingId?: number;
+}
+
+/** A litter handed over by a link (ny_kull in Kullar och parningar): used once, instead of the draft. */
+export interface LitterPrefill {
+  /** null: unknown in the link, or not readable now; the form asks for it */
+  mother: { number: string; name: string | null } | null;
+  father: { number: string; name: string | null } | null;
+  /** YYYY-MM-DD */
+  birthDate: string;
+  totalBorn: number | null;
+  /** The open mating that gets the birth instead of a new mating */
+  matingId: number | null;
 }
 
 interface LitterRegistrationFormProps {
@@ -51,6 +66,55 @@ interface LitterRegistrationFormProps {
   onSubmit: (data: LitterSubmitData) => Promise<boolean>;
   onCancel: () => void;
   isSubmitting?: boolean;
+  prefill?: LitterPrefill | null;
+}
+
+const stub = (
+  p: { number: string; name: string | null },
+  sex: "female" | "male",
+): PaginatedIndividualItem => ({
+  number: p.number,
+  name: p.name,
+  sex,
+  birth_date: null,
+  status: "active",
+  herd: "",
+  color: null,
+  has_photo: false,
+  litter_size: null,
+  litter_size6w: null,
+  mother_number: null,
+  mother_name: null,
+  father_number: null,
+  father_name: null,
+});
+
+function prefilled(p: LitterPrefill): LitterFormData {
+  return {
+    mother: p.mother ? stub(p.mother, "female") : null,
+    father: p.father ? stub(p.father, "male") : null,
+    birthDate: new Date(`${p.birthDate}T00:00:00`),
+    totalBorn: p.totalBorn ? String(p.totalBorn) : "",
+    aliveAt6w: "",
+    birthNotes: "",
+  };
+}
+
+/** Whether the saved draft holds a litter other than the prefilled one: the prefill replaces it, and says so. */
+function draftDiffers(storageKey: string, p: LitterPrefill): boolean {
+  try {
+    const d = JSON.parse(localStorage.getItem(storageKey) ?? "null");
+    if (!d) return false;
+    const typed = d.motherNumber || d.fatherNumber || d.totalBorn;
+    return (
+      !!typed &&
+      ((d.motherNumber ?? null) !== (p.mother?.number ?? null) ||
+        (d.fatherNumber ?? null) !== (p.father?.number ?? null) ||
+        (d.totalBorn || "") !== (p.totalBorn ? String(p.totalBorn) : ""))
+    );
+  } catch {
+    return false;
+  }
 }
 
 function getInitialFormData(storageKey: string): LitterFormData {
@@ -130,12 +194,17 @@ export function LitterRegistrationForm({
   onSubmit,
   onCancel,
   isSubmitting = false,
+  prefill,
 }: LitterRegistrationFormProps) {
   const { t } = useTranslation();
   // The draft stays in the environment it was typed in.
   const storageKey = `${STORAGE_KEY_PREFIX}${useMode()}-${herdId}`;
+  // A litter from a link wins over the draft; a draft of another litter is told about, not dropped silently
+  const [replacedDraft] = useState(
+    () => !!prefill && draftDiffers(storageKey, prefill),
+  );
   const [formData, setFormData] = useState<LitterFormData>(() =>
-    getInitialFormData(storageKey),
+    prefill ? prefilled(prefill) : getInitialFormData(storageKey),
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { mother, father, birthDate: born } = formData;
@@ -236,6 +305,12 @@ export function LitterRegistrationForm({
       birthNotes: formData.birthNotes,
       breedingHerd: herdId,
       litterNumber: firstLitter.litterNumber,
+      ...(prefill?.matingId &&
+      formData.mother!.number === prefill.mother?.number &&
+      formData.father!.number === prefill.father?.number &&
+      formatDate(birthDate) === prefill.birthDate
+        ? { matingId: prefill.matingId }
+        : {}),
     });
 
     // Only clear localStorage after confirmed success
@@ -279,6 +354,13 @@ export function LitterRegistrationForm({
         >
           {t("breeding.newLitterHelp")}
         </Typography>
+
+        {replacedDraft && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            Ett påbörjat utkast av en annan kull ersattes av kullen som du kom
+            hit för.
+          </Alert>
+        )}
 
         <Grid container spacing={2}>
           {/* Parents side by side on desktop */}

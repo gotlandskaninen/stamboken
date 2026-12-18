@@ -16,7 +16,7 @@ administratör gör du det också. Här står det som bara du gör. Varje del b�
 - [Genbanksansvarig](#genbanksansvarig)
   - Så gör du: [rätta en kanin](#rätta-en-kanin-i-en-annan-besättning),
     [registrera en kanin](#registrera-en-kanin-i-en-annan-besättning),
-    [rätta historiken](#rätta-besättningshistoriken), [ändringshistorik](#läsa-och-ångra-i-ändringshistoriken),
+    [rätta en kanins nummer](#rätta-en-kanins-nummer), [rätta historiken](#rätta-besättningshistoriken), [ändringshistorik](#läsa-och-ångra-i-ändringshistoriken),
     [ångra eller rätta som genbanksansvarig eller handläggare](#ångra-eller-rätta-som-genbanksansvarig-eller-handläggare),
     [kullnummer](#numrera-om-kullar-med-registrerade-kaniner), [genetik](#använda-genetiksidan),
     [besättningar](#skapa-och-redigera-besättningar-i-din-genbank), [inkorgen](#arbeta-i-inkorgen)
@@ -88,6 +88,58 @@ vara tilldelat dig. Öppna ärendet och välj det klara intyget. Med **Rätta** 
 du uppgifterna bredvid fotot. Dokumentet ligger kvar på samma kanin.
 Med **Ångra** kan du spara dokumentet på nytt. Var ärendet stängt öppnas det igen.
 
+### Rätta en kanins nummer
+
+Har en registrerad kanin fått fel nummer rättar genbanksansvarig eller administratören det
+på kaninens sida. Uppfödaren ser inte valet. Öppna menyn **⋮** och välj **Rätta nummer,
+kull eller föräldrar**.
+
+1. **Vad är fel?** Välj ett av valen:
+   - **Fel plats i kullen**: kullen stämmer, men kaninen har ett syskons nummer eller fel
+     sista siffra.
+   - **Numret följer inte kullen**: kaninen ligger i en kull, men numret säger en annan.
+     Valet visas i stället för det första när numret inte hör till kullen.
+   - **Kaninen är feltatuerad**: Stamboken stämmer, men det står något annat i örat.
+   - **Kullen har fel kullnummer**: årets kullar ligger inte i födelseordning. Knappen
+     **Öppna Kullar och parningar** öppnar [Numrera om](#numrera-om-kullar-med-registrerade-kaniner)
+     för året. När kullarna är omnumrerade leder **Tillbaka till** och kaninens nummer
+     tillbaka till kaninen.
+2. Välj platsen i kullen. Varje ruta säger vad som finns där: **nu** (kaninens plats),
+   **byt med** och syskonets namn, **ledig**, **tidigare** och namnet på kaninen som hade
+   numret förut, eller **kaninens förra nummer**. En unge i kullistan som inte är
+   registrerad går inte att byta med; registrera den först. Under rutorna står det nya
+   numret. Klicka **Fortsätt**.
+3. **Kontrollera och spara** visar under **Så här blir det** vilka nummer som ändras och
+   under **Att göra efteråt** vad som behöver göras: ett digitalt intyg rättas med
+   **Rätta intyget** på kaninens sida, på ett pappersintyg stryker du det som är fel och
+   skriver det rätta bredvid, och finns kaninen i en annan besättning behöver den som har
+   kaninen få veta.
+4. Skriv **Anledning**. Den krävs när du rättar en kanin i en besättning du inte själv har.
+   Klicka **Byt nummer** (två syskon byter nummer) eller **Ändra nummer**.
+
+Kvittot säger vilket nummer kaninen har nu och listar vad som ska göras. **Kopiera listan**
+kopierar listan, och **Klar** öppnar kaninens sida med det nya numret. Det gamla numret
+sparas: den som söker på det hittar kaninen. Blev det fel öppnar du samma meny igen och
+väljer det gamla numret.
+
+Har någon ändrat kullen medan du höll på sparas inget. Dialogen visar då "Inget är
+sparat." och det som gäller nu; kontrollera och spara igen.
+
+Saknar kaninens kull kullnummer klickar du först **Ge kullen ett nummer**. Dialogen
+**Lås upp kullnumret?** visar vilka nummer som håller årets kullar i födelseordning. När
+kullen har sitt nummer kan du rätta kaninen. Är kullen född före kull 1, eller mellan två
+kullar vars nummer följer varandra, passar inget nummer, och dialogen säger det. En sådan
+kull får ett nummer först när årets kullar numreras om med den kullen med, och det går
+inte att göra i Stamboken än.
+
+Är kaninen feltatuerad ändras inte numret. Skriv under **I örat står** vad som står i
+örat; **Så här blir anteckningen** visar raden som läggs till i kaninens anteckning.
+Klicka **Spara anteckningen**. Har numret eller anteckningen ändrats sedan raden visades
+sparas inget, och dialogen visar raden som den blir nu.
+
+Efter en rättelse kan uppfödaren inte längre ångra eller rätta registreringen själv.
+Under **Registreringen** står det "Kaninen är rättad av genbanksansvarig."
+
 ### Rätta besättningshistoriken
 
 När en flytt registrerats fel eller saknas rättar du historiken på kaninens sida.
@@ -120,7 +172,7 @@ värde bredvid). Poster från gamla Stamboken är märkta "Gamla Stamboken". En 
 registrerats med **Registrera utan foto** har posten "Registrerad utan foto" med anledningen,
 som gallras efter 13 månader.
 
-Ändras kullens mor, far eller födelsedatum visas det också i kaninens historik, märkt
+Ändras kullens mor, far, födelsedatum eller besättning visas det också i kaninens historik, märkt
 **Kullen**, så länge kaninen fanns i kullen. En post har **Anledning:** under sig när
 den som ändrade angav en. Anledningen gallras efter 13 månader. En post märkt **Kullen**
 har inga knappar för Ångra och Återställ.
@@ -254,9 +306,11 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
      registret** eller färgen **finns i färglistan**.
    - orange: raden **skiljer sig från registret**. Eller så **finns** numret **inte i
      registret**, det **finns redan i registret**, **används redan**, **numret är redan
-     använt** (av en makulerad kanin) eller **passar inte kullen**. Det gäller också en förälder
-     av fel kön, en färg som inte finns i listan eller stavas annorlunda, och ett intygsnummer
-     som är för långt eller ersätter ett digitalt intyg;
+     använt** (av en makulerad kanin), **passar inte kullen** eller **hör till en annan genbank**.
+     Det gäller också en förälder av fel kön, en färg som inte finns i listan eller stavas
+     annorlunda, och ett intygsnummer som är för långt, ersätter ett digitalt intyg eller **inte
+     ser ut som ett intygsnummer** (till exempel ett datum: ett intygsnummer är siffror, ibland
+     med några bokstäver efter);
    - gul: **osäker** (inget ifyllt, men tolkningen läste något där);
    - grå: **inget att jämföra**.
 
@@ -271,7 +325,14 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
      kanin som finns**, som byter läge och fyller i numret. Vid **Intygsnummer** står "ledigt" när numret är ledigt.
    - **Pappersintyg på en kanin som finns**: skriv kaninens nummer vid **Individnummer i
      Stamboken**. Då visar Registret det Stamboken har om kaninen, rad för rad, så att du ser om
-     pappret stämmer med den. Bara de tre numren överst sparas.
+     pappret stämmer med den. Bara de tre numren överst sparas. Har kaninen en platshållare från
+     det gamla registret i stället för intyg (SAKNAS-… eller FOUNDER-…) står **intyg saknas**, och
+     ett ledigt intygsnummer ersätter platshållaren.
+
+   Kaninen söks i den genbank som bokstaven i dess nummer anger, också när ärendet ligger i den
+   andra genbanken. Arbetar du i båda jämförs kaninen som vanligt, och en kontroll säger att
+   ärendet bör flyttas dit. Arbetar du bara i ärendets genbank står bara att numret hör till den
+   andra genbanken och att ärendet bör flyttas dit; då kan du inte spara intyget.
 
    Finns ett nummer du skrivit inte i genbanken står "Menar du:" med de kaniner vars nummer är
    ett tecken ifrån; klicka en för att fylla i den. På en osäker rad fyller **Ta inläst** i det
@@ -338,14 +399,14 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    inte kryssa i att intyget stämmer.
 5. Visar intyget en försäljning registrerar du den innan du bekräftar maskningen: öppna
    **Visar intyget en försäljning?** och fyll i **Individnummer**, **Köparens besättning**
-   eller **Köparen är utanför föreningen** (sparas på GX1 eller MX1) och **Säljdatum**.
-   Är köparen utanför föreningen fyller du i köparen med samma fält som när du säljer,
+   eller **Köparen har ingen besättning i genbanken** (sparas på GX1 eller MX1) och **Säljdatum**.
+   Har köparen ingen besättning i genbanken fyller du i köparen med samma fält som när du säljer,
    se [Sälja eller flytta en kanin](https://gotlandskaninen.se/stamboken-online/manual#sälja-eller-flytta-en-kanin).
    Utan bevis märks ärendet "bevis saknas".
    Har tolkningen läst köparen på fotot står det under **Från fotot**. Klicka **Fyll i från
    fotot**, så läggs köparens besättning in om den finns i Stamboken, annars köparen utanför
    föreningen med namn, postadress och ort, och datumet. Finns besättningen på fotot inte i
-   Stamboken fylls ingen köpare i: välj besättningen eller **Köparen är utanför föreningen**.
+   Stamboken fylls ingen köpare i: välj besättningen eller **Köparen har ingen besättning i genbanken**.
    E-posten fylls bara i för en försäljning till och med 2027, så att föreningen kan mejla
    köparen. Telefon och köparens kryss fylls aldrig i. Jämför med fotot innan du sparar.
    Från 2028 väljer du själv hur köparen registreras. Saknas beviset för en försäljning från
@@ -353,6 +414,21 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    Uppgifterna från fotot tas bort när försäljningen sparas, när dokumentet är klart, avfärdat
    eller byter typ och när ärendet stängs.
 6. Ett bevis: välj typen **Bevis** och fyll i försäljningen. Beviset blir klart med den.
+   Visar beviset två kaniner klickar du **+ Kanin 2 på samma bevis** och fyller i
+   **Individnummer, kanin 2**. De två kaninerna sparas med samma köpare och datum, eller inte
+   alls om någon av dem nekas. När beviset är klart visas båda kaninerna under **Kaniner på
+   beviset**. Visar ett klart bevis med en kanin ändå en till klickar du **Beviset visar en
+   kanin till** och fyller i kaninens nummer. Den sparas med samma köpare och datum som den
+   första, och du måste kunna spara i ärendet (är det stängt öppnar du det först).
+   Är köparen medlem utan besättning i kaninens genbank väljer du **Medlem utan besättning**
+   under **Köparen är** och söker medlemmen. Försäljningen registreras då till Externa djur
+   (GX1 eller MX1), och inga kontaktuppgifter sparas. Har medlemmen en besättning i
+   genbanken står det "Köparen har besättningen …"; klicka **Välj …** för att sälja till den.
+   Har försäljningen redan köparens kontaktuppgifter och köparen visar sig vara medlem kan
+   matrikelläsare kryssa i **Köparen är medlem i föreningen. Byt kontaktuppgifterna mot
+   medlemmen.** och välja medlemmen. Kontaktuppgifterna raderas då, och försäljningen pekar
+   på medlemmen. Är kontaktuppgifterna redan sparade för alla kaninerna på beviset frågar
+   Stamboken inte efter köparen igen.
 7. Ett foto som inte ska sparas: **Avfärda**. **Hoppa över** går till nästa dokument utan
    att spara.
 8. När alla dokument är klara eller avfärdade blir ärendet klart, och den som skickade
@@ -568,7 +644,9 @@ bredvid rapportformuläret, se [Årsrapport för en besättning](https://gotland
   med säljdialogen ifylld. Väntar säljarens egen försäljning står det i stället att du
   godkänner den i årsrapportens statusvy, med länken **Öppna statusvyn**.
 - **Intyget mot registreringen** – uppfödaren har registrerat en kanin från ett foto i
-  årsrapporten. Jämför fotot och tolkningen med det som registrerades och klicka
+  årsrapporten eller i Lägg till kanin, eller en medlem har laddat upp fotot från kaninens
+  sida. Då står det om medlemmen kryssade i att raderna stämmer, och det medlemmen skrev
+  under **Stämmer något inte?** Jämför fotot och tolkningen med det som registrerades och klicka
   **Stämmer**, eller **Rättat** när du har ändrat kaninen så att den stämmer med intyget.
   Därefter visas maskningen av fotot. Med **Kontrollera igen** ändrar du Stämmer eller Rättat
   innan du maskar. När du har bekräftat maskningen hamnar kopian på kaninen och ärendet stängs.

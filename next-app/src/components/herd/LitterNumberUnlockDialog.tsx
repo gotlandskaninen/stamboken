@@ -77,12 +77,20 @@ export function LitterNumberUnlockDialog({
     wanted >= info.low &&
     (info.high == null || wanted <= info.high);
   const changes = fits && wanted !== info.litter_number;
+  // no number fits: say why instead of a field and a button that can never be used
+  const none = info != null && info.high != null && info.low > info.high;
+  // Numrera om leaves out an unnumbered litter with rabbits, so it cannot help this one (#484 step 5)
+  const between =
+    none &&
+    info.litter_number == null &&
+    info.registered > 0 &&
+    info.low === (info.high ?? 0) + 1;
   const range = !info
     ? ""
     : info.high == null
       ? t("addRabbit.litterRangeFrom", { low: info.low })
       : info.low > info.high
-        ? t("addRabbit.litterRangeNone")
+        ? ""
         : info.low === info.high
           ? t("addRabbit.litterRangeOnly", { low: info.low })
           : t("addRabbit.litterRange", { low: info.low, high: info.high });
@@ -123,7 +131,19 @@ export function LitterNumberUnlockDialog({
           {info && !info.may_change && (
             <Alert severity="info">{t("addRabbit.litterUnlockManager")}</Alert>
           )}
-          {info?.may_change && (
+          {info?.may_change && none && (
+            <Alert severity="info">
+              {!between
+                ? t("addRabbit.litterRangeNone")
+                : info.low === 1
+                  ? t("addRabbit.litterRangeFirst", { after: info.low })
+                  : t("addRabbit.litterRangeBetween", {
+                      before: info.low - 1,
+                      after: info.low,
+                    })}
+            </Alert>
+          )}
+          {info?.may_change && !none && (
             <>
               <TextField
                 label={t("addRabbit.litterNumberLabel")}
@@ -160,7 +180,7 @@ export function LitterNumberUnlockDialog({
             ? t("addRabbit.litterKeep", { number: info.litter_number })
             : t("common.close")}
         </Button>
-        {info?.may_change && (
+        {info?.may_change && !none && (
           <Button
             onClick={save}
             color="warning"

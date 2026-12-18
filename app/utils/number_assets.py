@@ -23,6 +23,7 @@ import logging
 import os
 import shutil
 import threading
+from contextlib import contextmanager
 from functools import partial
 
 from peewee import SqliteDatabase
@@ -77,8 +78,23 @@ def _remove(path):
         os.remove(path)
 
 
+@contextmanager
+def trial():
+    """
+    A preview that runs the save and rolls it back (#484): record() stages nothing and takes no number lock, since
+    the copies are made before the commit and the session locks would outlive the rollback.
+    """
+    _pending.trial = True
+    try:
+        yield
+    finally:
+        _pending.trial = False
+
+
 def record(individual_id, old_number, new_number, has_certificate):
     """Stage the assets of one number change. Call inside the transaction that changes the number."""
+    if getattr(_pending, "trial", False):
+        return
     state = _state()
     prev = state.moves.get(individual_id)
     # A change that continues one recorded earlier in this transaction (A -> B, then B -> C): the

@@ -21,12 +21,14 @@ import utils.settings as settings
 from utils.database import (
     DB_PROXY,
     GmailProcessed,
+    Herd,
     HerdTracking,
     InboxDocument,
     InboxEvent,
     InboxItem,
     InboxOperation,
     MailMessage,
+    Member,
     MemberChangeRequest,
     PendingLitter,
     YearlyReportRound,
@@ -262,35 +264,47 @@ def _current_sale(row):
 
 def purge_sold_proofs(now):  # pylint: disable=unused-argument  # every rule takes the clock
     """
-    A proof's original once its rabbit is sold on (herd_tracking.sold_on, as for the buyer's contact details). A
-    proof of a sale later corrected still names the voided row: the sale is then the row the corrections made of it
-    (_current_sale). The document's link stays as it is.
+    A proof's original once its rabbit is sold on (herd_tracking.sold_on, as for the buyer's contact details); a
+    proof of two rabbits (#507) once both are. A proof of a sale later corrected still names the voided row: the
+    sale is then the row the corrections made of it (_current_sale). The document's link stays as it is.
     """
-    proofs = InboxDocument.select(InboxDocument.herd_tracking_id).where(
+    proofs = InboxDocument.select(
+        InboxDocument.id, InboxDocument.herd_tracking_id, InboxDocument.second_herd_tracking_id
+    ).where(
         (InboxDocument.doc_type == "bevis")
         & InboxDocument.original_path.is_null(False)
         & InboxDocument.herd_tracking_id.is_null(False)
     )
     sale, later = HerdTracking.alias(), HerdTracking.alias()
-    named = []
-    for linked in HerdTracking.select().where(HerdTracking.id.in_(proofs)):
-        current = _current_sale(linked)
+
+    def moved_on(link):
+        current = _current_sale(HerdTracking.get_or_none(HerdTracking.id == link))
         if current is None:
-            continue
-        moved_on = (
+            return False
+        query = (
             sale.select()
             .join(later, on=(later.individual == sale.individual))
             .where((sale.id == current.id) & sold_on(sale, later))
         )
-        if moved_on.exists():
-            named.append(linked.id)
+        if current.buyer_member_id:  # the member taking the rabbit home to its herd is no resale (#507)
+            buyer = Member.get_or_none(Member.id == current.buyer_member_id)
+            if buyer is not None:
+                query = query.where(
+                    later.herd.not_in(Herd.select(Herd.id).where(Herd.membership == buyer.membership_id))
+                )
+        return query.exists()
+
+    named = [
+        proof.id
+        for proof in proofs
+        if moved_on(proof.herd_tracking_id)
+        and (proof.second_herd_tracking_id is None or moved_on(proof.second_herd_tracking_id))
+    ]
     if not named:
         return 0
     with DB_PROXY.atomic():
         paths = _null_originals(
-            (InboxDocument.doc_type == "bevis")
-            & InboxDocument.herd_tracking_id.in_(named)
-            & InboxDocument.item.in_(_purgeable())
+            (InboxDocument.doc_type == "bevis") & InboxDocument.id.in_(named) & InboxDocument.item.in_(_purgeable())
         )
     return remove_originals(paths)
 
@@ -512,7 +526,8 @@ def _erase_sent(sent, replies, user_id):
     ).execute()
     gone, more = _delete_rows(InboxItem.id.in_(ids), erasure=True)
     kept = [item_id for item_id in ids if item_id not in gone]
-    InboxItem.update(sender_address=None).where(InboxItem.id.in_(kept)).execute()
+    # the hash too: a later reply in the thread would point at the erased person's item (#578)
+    InboxItem.update(sender_address=None, message_id_hash=None).where(InboxItem.id.in_(kept)).execute()
     for item_id in kept:
         forget_recipient("inbox_sender", item_id)
     return more
@@ -541,7 +556,22 @@ def erase_buyer_from_document(document_id):
     return paths
 
 
-def erase_buyer_from_inbox(herd_tracking_id, whole_items=False):
+def holds_buyer(document, leaving=()):
+    """
+    A sale on the proof (either place, as the corrections made it, _current_sale) still holds its buyer: a member, or
+    a contact not among `leaving` (the contact ids deleted in the same call). Then the photo stays (#507).
+    """
+    for link in (document.herd_tracking_id, document.second_herd_tracking_id):
+        sale = _current_sale(HerdTracking.get_or_none(HerdTracking.id == link)) if link else None
+        if sale is not None and (
+            sale.buyer_member_id is not None
+            or (sale.holder_contact_id is not None and sale.holder_contact_id not in leaving)
+        ):
+            return True
+    return False
+
+
+def erase_buyer_from_inbox(herd_tracking_id, whole_items=False, leaving=()):
     """
     A buyer outside the association is deleted (utils.herd_tracking.delete_buyer_contacts): the documents linked to
     the sale (herd_tracking_id, any type) lose what shows the buyer, as for a member in erase_person_from_inbox. On
@@ -549,12 +579,16 @@ def erase_buyer_from_inbox(herd_tracking_id, whole_items=False):
     linked or not. The original goes (a certificate keeps only its masked copy), with the model's reading and
     proposal, and the items lose their text. A buyer has no member row, so buyer_member never names one. In the
     caller's transaction; returns the paths for remove_originals after the commit. Nothing to do once the originals
-    are purged.
+    are purged. Automatically (not `whole_items`) a proof of two rabbits (#507) keeps its photo while the other
+    rabbit's sale still has a buyer: a member, or a contact not among `leaving`, the contact ids deleted in the
+    same call.
     """
     sale = HerdTracking.get_or_none(HerdTracking.id == herd_tracking_id)
     if sale is None:
         return []
-    shown = InboxDocument.herd_tracking_id == herd_tracking_id
+    shown = (InboxDocument.herd_tracking_id == herd_tracking_id) | (
+        InboxDocument.second_herd_tracking_id == herd_tracking_id
+    )
     if whole_items:
         items = InboxDocument.select(InboxDocument.item).where(shown)
         buyer = sale.holder_contact
@@ -570,7 +604,7 @@ def erase_buyer_from_inbox(herd_tracking_id, whole_items=False):
                     and address_hash(sender) == buyer.erased_email_hash
                 )
             if matches:
-                InboxItem.update(sender_address=None).where(InboxItem.id == item.id).execute()
+                InboxItem.update(sender_address=None, message_id_hash=None).where(InboxItem.id == item.id).execute()
                 forget_recipient("inbox_sender", item.id)
         shown |= (
             InboxDocument.item.in_(items)
@@ -584,6 +618,14 @@ def erase_buyer_from_inbox(herd_tracking_id, whole_items=False):
     else:
         # Automatic cleanup of a sale's documents must leave the report's originals available.
         shown &= InboxDocument.item.in_(_purgeable())
+        both = (
+            shown & InboxDocument.herd_tracking_id.is_null(False) & InboxDocument.second_herd_tracking_id.is_null(False)
+        )
+        for proof in InboxDocument.select(
+            InboxDocument.id, InboxDocument.herd_tracking_id, InboxDocument.second_herd_tracking_id
+        ).where(both):
+            if holds_buyer(proof, leaving):
+                shown &= InboxDocument.id != proof.id
     paths = _null_originals(shown)
     _clear_text(InboxDocument.select(InboxDocument.item).where(shown))
     return paths

@@ -120,10 +120,18 @@ export function HerdHistorySection({
                   {row.confirmed === false && (
                     <span className="sb-badge sb-badge-lera">ej bekräftad</span>
                   )}
-                  {row.buyer && (
+                  {row.buyer && "member" in row.buyer ? (
                     <span className="sb-meta" data-tyck-till="dolj">
-                      Köpare: {row.buyer.name}, {row.buyer.town}
+                      {row.buyer.name
+                        ? `Köpt av medlemmen ${row.buyer.name}`
+                        : "Köpt av en medlem"}
                     </span>
+                  ) : (
+                    row.buyer && (
+                      <span className="sb-meta" data-tyck-till="dolj">
+                        Köpare: {row.buyer.name}, {row.buyer.town}
+                      </span>
+                    )
                   )}
                   {row.no_proof_reason && (
                     <span className="sb-meta">

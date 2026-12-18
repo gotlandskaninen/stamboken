@@ -1,8 +1,13 @@
-"""Undo a registration (#429): what the registration box shows, and the undo itself. See ADR-0017, ADR-0019."""
+"""
+Undo a registration (#429): what the registration box shows, and the undo itself. See ADR-0017, ADR-0019. And the
+genebank manager's correction of a registered rabbit's number (#484).
+"""
 
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
+from utils.data_access import _visible
 from utils.database import Individual, User
+from utils.individual_correction import correct
 from utils.individual_number_v2 import RosterActionError
 from utils.registration import invalidate_herd_cache
 from utils.registration_undo import correct_registration, registration_status, undo_registration
@@ -62,3 +67,36 @@ def post_correct_registration(id):
     invalidate_herd_cache(rabbit)
     certificate = str(rabbit.digital_certificate) if rabbit.digital_certificate is not None else rabbit.certificate
     return jsonify(registration_response(registered, certificate, None)), 200
+
+
+@registration_undo_v2_bp.route("/v2/individual/<int:id>/nummer", methods=["GET"])
+@json_login_required
+def get_number(id):
+    """
+    GET /api/v2/individual/<id>/nummer: the rabbit's number now (#484). A link that names a rabbit by id, as "Tillbaka
+    till" after Numrera om and the parents of a + Ny kull filled in, shows the number it has when it is followed.
+    """
+    individual = Individual.get_or_none(Individual.id == id)
+    if individual is None or not _visible(individual, User.get_by_id(current_user.id)):  # as the rabbit's page
+        return problem(404, "Not Found", "Kaninen finns inte.")
+    return jsonify({"id": individual.id, "number": individual.number, "name": individual.name}), 200
+
+
+@registration_undo_v2_bp.route("/v2/individual/<int:id>/correction", methods=["POST"])
+@json_login_required
+def post_correction(id):
+    """
+    POST /api/v2/individual/<id>/correction {"kind", "position"?, "ear"?, "reason"?, "confirm", "expected"?}: the
+    choices, the preview (the save, rolled back) or, with confirm, the save of the plan whose hash is `expected` (#484).
+    """
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not isinstance(body.get("confirm", False), bool):
+        return problem(400, "Bad Request", "Ange vad som ska rättas.")
+    confirm = body.get("confirm", False)
+    try:
+        answer = correct(User.get_by_id(current_user.id), id, body, confirm=confirm)
+    except RosterActionError as exc:
+        return problem(exc.status, exc.title, exc.detail, **exc.extra)
+    if confirm:  # after the commit only: the preview rebuilds no cache
+        invalidate_herd_cache(Individual.get_by_id(id))
+    return jsonify(answer), 200
