@@ -2,6 +2,7 @@
 
 import utils.data_checks as data_checks
 import utils.database as db
+from utils.individual_commands import looks_like_date
 
 from tests.database_test import DatabaseTest
 
@@ -12,6 +13,11 @@ class TestCertificateDates(DatabaseTest):
         for rabbit, certificate in zip(rabbits, ("2025-03-08", " 20240229 ", "20251340", "500001"), strict=True):
             db.Individual.update(certificate=certificate).where(db.Individual.id == rabbit.id).execute()
         self.assertEqual(data_checks.certificate_dates(), sorted([rabbits[0].number, rabbits[1].number]))
+
+    def test_the_write_check_and_the_night_agree_on_the_digits(self):
+        """ASCII digits in both, as the night's [0-9]: a date the write refuses is one the night finds."""
+        values = ("２０２５-０３-０８", "２０２５０３０８", "2025-03-08", "20250308")
+        self.assertEqual([looks_like_date(value) for value in values], [False, False, True, True])
 
     def test_the_night_logs_them_and_says_nothing_when_none(self):
         with self.assertNoLogs("utils.data_checks", level="WARNING"):

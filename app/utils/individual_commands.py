@@ -124,9 +124,9 @@ def looks_like_date(certificate) -> bool:
     number's box); a new one is refused on every path, and the nightly check (utils.data_checks) finds the old.
     """
     text = str(certificate).strip() if certificate is not None else ""
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+    if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", text):  # ASCII, as the nightly check's SQL
         return True
-    if not re.fullmatch(r"\d{8}", text):
+    if not re.fullmatch(r"[0-9]{8}", text):
         return False
     try:
         datetime.strptime(text, "%Y%m%d")

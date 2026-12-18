@@ -767,6 +767,14 @@ def _refuse_released_retry(key, may, scope, *, litter_id=None, litter=None):
         raise RosterActionError(409, "registration_key_reused", detail)
 
 
+def _a_retry(key):
+    """A known registration_key: _known_key answers it with its rabbit, or refuses other particulars (#607)."""
+    try:
+        return Individual.select().where(Individual.registration_key == str(uuid.UUID(key))).exists()
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
 def _known_key(key, herd, in_litter, call, actor, may, bunny_id=None):
     """
     The rabbit a retry's `key` already registered (#426), or None for an unknown key. A key of another herd or
@@ -926,7 +934,7 @@ def register_rabbit(
         paper_certificate = paper_certificate.strip() if paper_certificate is not None else None
         # a correction resends the rabbit's own, released by then: correction_from has it
         kept = correcting and paper_certificate == str(correction_from.get("certificate") or "").strip()
-        if looks_like_date(paper_certificate) and not kept:  # #607: a new one; the nightly check finds the old
+        if looks_like_date(paper_certificate) and not kept and not _a_retry(registration_key):  # #607: a new one
             raise RosterActionError(400, "Bad Request", NOT_A_CERTIFICATE, field="paper_certificate")
     else:
         paper_certificate = None
