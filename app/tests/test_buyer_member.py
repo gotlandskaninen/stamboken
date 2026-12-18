@@ -9,6 +9,7 @@ isort:skip_file
 
 import json
 import os
+import threading
 from datetime import date
 from unittest import mock
 
@@ -18,8 +19,10 @@ import utils.inbox as inbox  # noqa: E402
 import utils.matrikel as matrikel  # noqa: E402
 from utils.herd_tracking import herd_tracking_history  # noqa: E402
 
+from tests.database_test import _USE_POSTGRES  # noqa: E402
 from tests.test_buyer_contact import SALE_DATE, BuyerBase  # noqa: E402
 from tests.test_inbox_proof_two_rabbits import BUYER, TwoRabbits  # noqa: E402
+from tests.test_purchase_notice import in_thread, lock_waiter, run_all, until  # noqa: E402
 
 LOOKUP = "/api/v2/kopare/medlem"
 
@@ -296,6 +299,40 @@ class TestErasureFindsEveryPhotoOfTheSale(MemberBuyer):  # an earlier photo of a
         self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
         matrikel.anonymize_person(self.berit, self.admin)
         self.assertIsNotNone(self.doc().original_path)
+
+
+class TestSaleAndErasureAtOnce(MemberBuyer):  # the sale reads the member under a lock the erasure waits for
+    def test_a_member_erased_while_the_sale_is_written_is_not_its_buyer_after_both(self):
+        if not _USE_POSTGRES:
+            self.skipTest("locks need PostgreSQL")
+        checked, erased, results = threading.Event(), threading.Event(), {}
+        check, gx1 = herd_tracking.check_member_buyer, db.Herd.get(db.Herd.herd == "GX1")
+
+        def then_the_erasure(*args, **kwargs):
+            member = check(*args, **kwargs)
+            if threading.current_thread() is sale:
+                checked.set()  # the erasure starts now: it waits for the sale, or (unlocked) ends first
+                self.assertTrue(until(lambda: lock_waiter() or erased.is_set(), timeout=10))
+            return member
+
+        def sell():
+            row = herd_tracking.record_herd_tracking(
+                self.first.id, gx1, date.today().isoformat(), "TRANSFER", self.manager, buyer={"member": self.berit.id}
+            )
+            return row.id
+
+        def erase():
+            self.assertTrue(checked.wait(10))
+            matrikel.anonymize_person(db.Member.get_by_id(self.berit.id), self.admin)
+            erased.set()
+
+        sale = in_thread(results, "sale", sell)
+        with mock.patch.object(herd_tracking, "check_member_buyer", side_effect=then_the_erasure):
+            done = run_all(sale, in_thread(results, "erase", erase))
+        self.assertTrue(done, "the sale or the erasure hung")
+        self.assertIsInstance(results["sale"], int, results)
+        row = db.HerdTracking.get_by_id(results["sale"])
+        self.assertEqual((row.buyer_member_id, row.buyer_removed), (None, True))
 
 
 class TestMemberFromTheSellDialogAndTheCorrection(BuyerBase):

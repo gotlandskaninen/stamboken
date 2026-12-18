@@ -639,7 +639,6 @@ def record_herd_tracking(
     if member_id is not None:
         if holder_contact is not None:
             raise HerdTrackingInvalid("Köparen är antingen en medlem eller en köpare med kontaktuppgifter.")
-        check_member_buyer(member_id, target, herd_ok=buyer_stored)
         buyer = None
     contact_fields = None
     if buyer is not None:
@@ -657,6 +656,8 @@ def record_herd_tracking(
         done = _operation_rows([individual_id], op)
         if done:
             return next((r for r in done if r.operation_id == op), done[0])
+        if member_id is not None:  # under the transaction: the member's lock is held until the sale is written
+            check_member_buyer(member_id, target, herd_ok=buyer_stored)
         _reject_buyer_name([notes], [individual_id], [contact_fields["name"]] if contact_fields else ())
         before = _active_rows(individual_id)
         existing_birth = next((r for r in before if r.kind == "BIRTH"), None)
@@ -1140,7 +1141,7 @@ def _decouples_birth(individual, after):
     )
 
 
-def _parse_events(events, individual, buyer_stored=False):
+def _parse_events(events, individual):
     parsed, previous = [], None
     genebank_id = individual.origin_herd.genebank_id
     for number, event in enumerate(events or [], 1):
@@ -1175,9 +1176,7 @@ def _parse_events(events, individual, buyer_stored=False):
         buyer = event.get("buyer")
         if buyer is not None and (kind != "TRANSFER" or herd.herd not in OUTSIDE_GENEBANK_HERDS):
             raise HerdTrackingInvalid(f"Händelse {number}: en köpare hör bara till en försäljning utanför genbanken.")
-        member_id = member_buyer_id(buyer)
-        if member_id is not None:
-            check_member_buyer(member_id, herd, herd_ok=buyer_stored)
+        member_id = member_buyer_id(buyer)  # checked under correct_herd_tracking's transaction
         fields = buyer_contact_fields(buyer, when) if buyer is not None and member_id is None else None
         parsed.append(
             {
@@ -1287,7 +1286,7 @@ def correct_herd_tracking(
     ind = Individual.get_by_id(ind_id)
     if not is_manager_of(user, ind.origin_herd.genebank_id):
         raise HerdTrackingForbidden("Bara genbanksansvarig eller administratör kan korrigera besättningshistoriken.")
-    parsed = _parse_events(events, ind, buyer_stored)
+    parsed = _parse_events(events, ind)
     void_ids = sorted({int(v) for v in (void_ids or [])})
     if not parsed and not void_ids:
         raise HerdTrackingInvalid("Ange minst en händelse eller en rad att ångra.")
@@ -1308,6 +1307,9 @@ def correct_herd_tracking(
         if missing:
             raise HerdTrackingConflict("Raderna finns inte eller är redan ångrade.", rows=[{"id": v} for v in missing])
         kept = [r for r in before if r.id not in void_ids]
+        for event in parsed:  # a member named here, read under its lock (check_member_buyer)
+            if event["member"] is not None:
+                check_member_buyer(event["member"], event["herd"], herd_ok=buyer_stored)
         _reject_buyer_name(
             [cleaned, *(e["notes"] for e in parsed)], [ind_id], [e["buyer"]["name"] for e in parsed if e["buyer"]]
         )
@@ -1830,10 +1832,13 @@ def check_member_buyer(member_id, target, herd_ok=False):
     """
     The active member a sale into GX1/MX1 (`target`) names as its buyer (#507); 400 otherwise. A membership with an
     active herd in the rabbit's genebank is no such buyer: the sale goes to that herd. `herd_ok`: a buyer stored
-    before (the first rabbit's of a proof) stays the buyer it was, herd or not.
+    before (the first rabbit's of a proof) stays the buyer it was, herd or not. The member's row is read under a
+    share lock, which anonymize_person's update waits for: in the caller's transaction, an erasure either comes
+    first and is seen here, or comes after the sale and finds it (forget_member_buyer).
     """
     if target.herd not in OUTSIDE_GENEBANK_HERDS:
         raise HerdTrackingInvalid("Köparen som medlem registreras bara vid försäljning utanför genbanken.")
+    Member.select(Member.id).where(Member.id == member_id).for_update("FOR SHARE").first()
     member = (
         Member.select(Member, Membership)
         .join(Membership)
