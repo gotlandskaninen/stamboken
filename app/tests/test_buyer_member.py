@@ -269,6 +269,35 @@ class TestHistoryAndErasure(MemberBuyer):
         self.assertIsNone(self.buyer_for(self.manager))
 
 
+class TestErasureFindsEveryPhotoOfTheSale(MemberBuyer):  # an earlier photo of a sale shows its member too
+    def named_later(self, row):
+        # a later proof names the member: the sale gets it, the earlier photo keeps no buyer_member of its own
+        herd_tracking.attach_buyer(db.HerdTracking.get_by_id(row.id), {"member": self.berit.id}, self.manager)
+        self.assertIsNone(self.doc().buyer_member_id)
+        self.assertIsNotNone(self.doc().original_path)
+
+    def test_a_photo_linked_while_the_buyer_was_a_contact_goes_with_the_member(self):
+        row = self.registered(self.first, "GX1", buyer=BUYER)
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)  # the proof keeps the contact
+        self.named_later(row)
+        matrikel.anonymize_person(self.berit, self.admin)
+        self.assertIsNone(self.doc().original_path)
+
+    def test_a_photo_of_a_sale_linked_without_a_buyer_goes_with_the_member(self):
+        row = self.registered(self.first, "GX1", no_proof_reason="framgar_inte", buyer={"not_recorded": True})
+        db.HerdTracking.update(buyer_removed=False).where(db.HerdTracking.id == row.id).execute()
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        self.named_later(row)
+        matrikel.anonymize_person(self.berit, self.admin)
+        self.assertIsNone(self.doc().original_path)
+
+    def test_a_photo_of_another_buyers_sale_stays(self):
+        self.registered(self.first, "GX1", buyer=BUYER)
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        matrikel.anonymize_person(self.berit, self.admin)
+        self.assertIsNotNone(self.doc().original_path)
+
+
 class TestMemberFromTheSellDialogAndTheCorrection(BuyerBase):
     """The seller's own sell dialog (the case of #507: the seller registered the sale) and a manager's correction."""
 

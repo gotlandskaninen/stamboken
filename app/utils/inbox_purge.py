@@ -478,7 +478,7 @@ def run(now):
             logger.exception("Inbox purge %s failed", rule.__name__)
 
 
-def erase_person_from_inbox(member, user_id=None):
+def erase_person_from_inbox(member, user_id=None, bought=()):
     """
     Erasure of a member (anonymize_person): every document recorded as showing the member as seller or buyer
     loses its original, so that only the masked copy without the seller and buyer block is left where there is
@@ -486,9 +486,13 @@ def erase_person_from_inbox(member, user_id=None):
     or uploaded by their account (`user_id`, read before the account is detached). Such an item that put nothing
     on a rabbit is deleted with its files; one that did loses its originals, its text and its sender's address,
     and the mails queued to its sender are cancelled. In the caller's transaction; the caller passes the returned
-    paths to remove_originals after the commit.
+    paths to remove_originals after the commit. `bought`: the ids of the sales to the member (#507,
+    herd_tracking.forget_member_buyer); a document linked to one shows them, also one linked before a proof named them.
     """
     shown = (InboxDocument.seller_member == member.id) | (InboxDocument.buyer_member == member.id)
+    if bought:
+        bought = list(bought)
+        shown |= InboxDocument.herd_tracking_id.in_(bought) | InboxDocument.second_herd_tracking_id.in_(bought)
     paths = _null_originals(shown)
     _clear_text(InboxDocument.select(InboxDocument.item).where(shown))
     sent = InboxItem.member == member.id

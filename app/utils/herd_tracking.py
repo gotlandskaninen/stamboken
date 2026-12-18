@@ -1794,9 +1794,11 @@ def forget_member_buyer(member_id):
     """
     WHITELISTED in-place UPDATE #6: an anonymized member (utils.matrikel.anonymize_person) is no longer the buyer of
     the sales that named them (#507): the link goes and the sale reads as one whose buyer was removed, so no one is
-    asked about the member again.
+    asked about the member again. Returns the ids of those sales (voided ones too): the photos linked to them
+    show the member (inbox_purge.erase_person_from_inbox).
     """
-    HerdTracking.update(buyer_member=None, buyer_removed=True).where(HerdTracking.buyer_member == member_id).execute()
+    query = HerdTracking.update(buyer_member=None, buyer_removed=True).where(HerdTracking.buyer_member == member_id)
+    return [sale_id for (sale_id,) in query.returning(HerdTracking.id).tuples()]
 
 
 def member_buyer_id(buyer):
