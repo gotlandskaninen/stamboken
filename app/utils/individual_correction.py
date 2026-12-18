@@ -846,7 +846,9 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
     creating = how in ("new", "mating")
     size = _count(body, "litter_size", SIZE_RANGE, high=MAX_SIZE) if creating else None
     born_count = size if creating else target.litter_size  # alive at 6 weeks is never more than born
-    size6w = _count(body, "litter_size6w", LITTER_SIZE6W_ABOVE_BORN, low=0, high=born_count or 9)
+    # a count the litter has is never written here: the one sent is not read, and the plan shows the litter's
+    asks6w = creating or target.litter_size6w is None
+    size6w = _count(body, "litter_size6w", LITTER_SIZE6W_ABOVE_BORN, low=0, high=born_count or 9) if asks6w else None
     if how == "existing" and target.litter_size6w is None and size6w is not None:  # its kits alive then, at least
         alive = rabbit.death_date is None or rabbit.death_date >= target.birth_date + timedelta(weeks=6)
         if alive and size6w < (least := kits_alive_at_6_weeks(target) + 1):  # and the rabbit (MOVE_ALIVE_6W)

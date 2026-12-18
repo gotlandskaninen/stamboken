@@ -880,6 +880,22 @@ class TestWrongLitter(FamilyTest):
         self.assertEqual(saved.status_code, 200, saved.get_json())
         self.assertEqual(db.Breeding.get_by_id(target.id).litter_size6w, 2)
 
+    def test_counts_saved_meanwhile_give_the_new_plan_not_a_bad_request(self):
+        """Granskning 3.3: uppfödaren sparar 3 födda och 2 vid 6 veckor; användarens 4 prövas inte mot dem."""
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        db.Breeding.update(litter_size6w=None).where(db.Breeding.id == target.id).execute()
+        body = self._family(self.doe, self.buck, "2025-06-20", litter_size6w=4, position=1)
+        plan = self._preview(self.rabbit, **body)["plan"]
+        db.Breeding.update(litter_size=3, litter_size6w=2).where(db.Breeding.id == target.id).execute()
+        changed = self._post(self.rabbit, confirm=True, expected=plan["expected"], reason=REASON, **body)
+        self.assertEqual((changed.status_code, changed.get_json()["title"]), (409, "changed"), changed.get_json())
+        fresh = changed.get_json()["answer"]["plan"]
+        self.assertEqual(fresh["counts"], {"litter_size": 3, "litter_size6w": 2, "written": False})
+        self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, self.first.id)
+        saved = self._post(self.rabbit, confirm=True, expected=fresh["expected"], reason=REASON, **body)
+        self.assertEqual(saved.status_code, 200, saved.get_json())
+        self.assertEqual(db.Breeding.get_by_id(target.id).litter_size6w, 2)
+
     def test_a_rabbit_bearing_another_litters_number_leaves_its_open_rows_their_numbers(self):
         """T12: kaninen bär ett nummer i kull 2; när den flyttar behåller kull 2:s öppna rader sina nummer."""
         second = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
