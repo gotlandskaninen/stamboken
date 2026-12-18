@@ -31,7 +31,7 @@ from utils.arsrapport import Access, ArsrapportError
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
-from tests.concurrency import in_thread, lock_waiter, run_all, until
+from tests.concurrency import WAIT, in_thread, lock_waiter, run_all, until
 from tests.database_test import _USE_POSTGRES
 from tests.ht_helpers import ht_row
 from tests.inbox_fixtures import InboxTest, encoded, photo
@@ -462,7 +462,7 @@ class PurchaseNoticeTest(ArsrapportTest):
             approving.start()
             locked.wait(10)
             done = run_all(in_thread(results, "notice", report))
-            approving.join(timeout=30)
+            approving.join(timeout=2 * WAIT)
         self.assertTrue(done and not approving.is_alive(), "hung threads")
         self.assertEqual(results, {"approve": "ok", "notice": (409, f"{self.a.number} står redan i din besättning.")})
         self.assertEqual([item.state for item in notices()], [])

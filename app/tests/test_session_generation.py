@@ -14,7 +14,7 @@ import utils.database as db
 import utils.settings as settings
 from herdbook import APP, limiter
 
-from tests.concurrency import lock_waiter, until
+from tests.concurrency import WAIT, lock_waiter, until
 from tests.database_test import DatabaseTest
 from tests.google_login import ID_TOKEN, redirect_login, token_login
 
@@ -355,7 +355,7 @@ class TestLostMarkAndRaces(SessionTest):
         def hold(user_uuid):
             real(user_uuid)
             swapped.set()
-            release.wait(10)
+            release.wait(2 * WAIT)
 
         def change():
             try:
@@ -503,7 +503,7 @@ class TestLostMarkAndRaces(SessionTest):
                 with db.DATABASE.atomic():
                     db.User.select().where(db.User.id == self.viewer.id).for_update().get()
                     held.set()
-                    release.wait(10)
+                    release.wait(2 * WAIT)
             finally:
                 db.DATABASE.close()
 

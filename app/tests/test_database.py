@@ -21,7 +21,7 @@ import utils.data_access as da
 import utils.database as db
 
 # pylint: disable=import-error
-from tests.concurrency import advisory_locks
+from tests.concurrency import WAIT, advisory_locks
 from tests.database_test import DatabaseTest, rewind_migrations
 from tests.ht_helpers import herd_members
 
@@ -1456,7 +1456,7 @@ class TestDatabaseMigration(DatabaseTest):
         with db.DATABASE.atomic():
             db.Membership.select().where(db.Membership.id == membership.id).for_update().get()
             thread.start()
-            deadline = time.time() + 10
+            deadline = time.time() + WAIT
             while not waited and thread.is_alive() and time.time() < deadline:
                 waited = db.DATABASE.execute_sql(waiting_sql).fetchone()[0] > 0
                 time.sleep(0.05)

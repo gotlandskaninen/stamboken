@@ -18,7 +18,7 @@ from herdbook import APP, limiter  # noqa: E402
 from utils.genetics_service import fetch_pedigree_rows  # noqa: E402
 from utils.individual_number_v2 import provisional_number  # noqa: E402
 
-from tests.concurrency import lock_waiter, until  # noqa: E402
+from tests.concurrency import WAIT, lock_waiter, until  # noqa: E402
 from tests.database_test import _USE_POSTGRES, DatabaseTest  # noqa: E402
 from tests.paper_photo import use_photo_client  # noqa: E402
 from tests.test_certificates_v2_api import CertV2Mixin  # noqa: E402
@@ -1469,7 +1469,7 @@ class TestUnpromoteVsMatingInterleaving(DatabaseTest):
     def _pause(entered, release, original):
         def paused(*args, **kwargs):
             entered.set()
-            release.wait(15)
+            release.wait(2 * WAIT)
             return original(*args, **kwargs)
 
         return paused

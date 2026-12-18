@@ -20,7 +20,7 @@ from utils.individual_number_v2 import (
     renumber_litters,  # noqa: E402
 )
 
-from tests.concurrency import in_thread, lock_waiter, run_all, until  # noqa: E402
+from tests.concurrency import WAIT, in_thread, lock_waiter, run_all, until  # noqa: E402
 from tests.ht_helpers import ht_row  # noqa: E402
 from tests.test_registration_undo_api import UndoTest  # noqa: E402
 
@@ -231,7 +231,7 @@ class TestExplanation(ExplanationTest):
             with db.DATABASE.atomic():
                 lock_herd_years({(self.herds[0].id, 2025)})
                 holding.set()
-                release.wait(10)
+                release.wait(2 * WAIT)
             return "held"
 
         holder = in_thread(results, "holder", hold)

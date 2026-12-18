@@ -20,7 +20,7 @@ from utils.registration import KEY_REUSED  # noqa: E402
 from utils.registration_undo import tombstone, undo_registration  # noqa: E402
 from utils.sex_request import KIND  # noqa: E402
 
-from tests.concurrency import in_thread, lock_waiter, run_all, until  # noqa: E402
+from tests.concurrency import WAIT, in_thread, lock_waiter, run_all, until  # noqa: E402
 from tests.database_test import _USE_POSTGRES, DatabaseTest  # noqa: E402
 from tests.ht_helpers import ht_row  # noqa: E402
 from tests.test_certificates_v2_api import CertV2Mixin  # noqa: E402
@@ -472,8 +472,8 @@ class TestConcurrency(UndoTest):
             starting.start()
             self.assertTrue(first.wait(20))
             done = run_all(in_thread(results, "b", undo))
-            starting.join(timeout=30)
-        self.assertTrue(done, "hung threads")
+            starting.join(timeout=2 * WAIT)
+        self.assertTrue(done and not starting.is_alive(), "hung threads")
         outcomes = sorted(value[0] for value in results.values() if isinstance(value, tuple))
         self.assertEqual(outcomes, [200, 409], results)
         self.assertIn((409, "already_undone"), results.values())

@@ -22,7 +22,7 @@ import utils.report_code as report_code
 import utils.settings as settings
 from utils.arsrapport import STOCKHOLM
 
-from tests.concurrency import in_thread, lock_waiter, until
+from tests.concurrency import WAIT, in_thread, lock_waiter, until
 from tests.test_arsrapport_remind import ReminderTest
 
 ENTERED = datetime(2026, 1, 12, 10, 0, tzinfo=STOCKHOLM)
@@ -150,7 +150,7 @@ class TestMissingQuestion(MissingTest):
         def slow_revoke(code, *, now):
             real(code, now=now)
             entered.set()
-            release.wait(timeout=10)
+            release.wait(timeout=2 * WAIT)
 
         results = {}
         with mock.patch.object(report_code, "revoke", slow_revoke):

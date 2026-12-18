@@ -6,7 +6,6 @@ isort:skip_file
 """
 
 import threading
-import time
 from datetime import date, timedelta
 from unittest import mock
 
@@ -26,6 +25,7 @@ from utils.individual_number_v2 import number_from_certificate
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
+from tests.concurrency import until
 from tests.ht_helpers import ht_row, make_individual
 from tests.paper_photo import use_photo_client
 
@@ -448,10 +448,7 @@ class TestRegisterLitter(LitterTest):
                 self.assertTrue(locked.wait(10), "A never took the lock")
                 threads.append(threading.Thread(target=run, args=("b", second)))
                 threads[1].start()
-                for _ in range(100):  # bounded: B must be in a lock wait before A is let go
-                    if self.waits_for_a(pids) or "b" in outcomes:
-                        break
-                    time.sleep(0.1)
+                until(lambda: self.waits_for_a(pids) or "b" in outcomes)  # B must be in a lock wait before A goes
                 blocked = self.waits_for_a(pids) and "b" not in outcomes
         finally:
             release.set()

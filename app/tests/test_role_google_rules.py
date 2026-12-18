@@ -19,7 +19,7 @@ from extensions import session_redis
 from flask import url_for
 from herdbook import APP, limiter
 
-from tests.concurrency import lock_waiter, until
+from tests.concurrency import WAIT, lock_waiter, until
 from tests.database_test import DatabaseTest
 from tests.google_login import ID_TOKEN, google_session, redirect_login
 
@@ -217,7 +217,7 @@ class TestGoogleIdentity(RoleRulesTest):
                 with db.DATABASE.atomic():
                     db.Authenticators.create(user=other.id, auth="google", auth_data="sub-krock")
                     inserted.set()
-                    commit.wait(10)
+                    commit.wait(2 * WAIT)
             finally:
                 db.DATABASE.close()
 
