@@ -2258,7 +2258,7 @@ standard 12.
 När en person anonymiseras i matrikeln (`anonymize_person`) raderas originalen till de dokument där
 personen är sparad som säljare eller köpare, och texten i deras poster. Det gäller också varje dokument som är
 kopplat till en försäljning till personen som medlem (#507), på plats 1 eller 2, även ett som kopplades innan ett
-senare bevis angav medlemmen som köpare. När ett intyg sparas är
+senare bevis angav medlemmen som köpare, och ett som pekar på en rad som en rättelse sedan ersatte. När ett intyg sparas är
 säljaren innehavaren av kaninens ursprungsbesättning (intyget är uppfödarens) och köparen innehavaren
 av besättningen kaninen står i nu, om det är en annan av föreningens. Vid en försäljning är säljaren
 innehavaren av säljarens besättning och köparen innehavaren av köparens besättning vid en försäljning
