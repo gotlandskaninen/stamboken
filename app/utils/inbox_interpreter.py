@@ -393,6 +393,9 @@ def interpret_next():
         proposal = build_proposal(raw, item.genebank_id, item.herd_id, registered)
         _finish(document, "klar", interpretation=raw, proposal=proposal)
         read_at = document.interpreted_at
+        from utils.inbox import follow_rabbit  # pylint: disable=import-outside-toplevel  # it imports us
+
+        follow_rabbit(item)  # its genebank by the rabbit's letter, the proposals with it (#506)
         if not _sale_wanted(document, item.id):
             return document_id
     # The seller and buyer (rule 5 b) after the rabbit's reading is stored: a run that dies here loses nothing.

@@ -10,6 +10,7 @@ reads its date rules from it when it runs).
 """
 
 import logging
+import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -116,6 +117,26 @@ class Stage(IntEnum):
 
 RAW_UNTIL = Stage.HERD  # unexpected errors up to here are not mapped (today they come before the try)
 MISSING = object()  # a key the form does not have
+
+
+NOT_A_CERTIFICATE = "Ser inte ut som ett intygsnummer."
+
+
+def looks_like_date(certificate) -> bool:
+    """
+    #607: a certificate number that is a date, NNNN-NN-NN or eight digits that make one (a date typed in the
+    number's box); a new one is refused on every path, and the nightly check (utils.data_checks) finds the old.
+    """
+    text = str(certificate).strip() if certificate is not None else ""
+    if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", text):  # ASCII, as the nightly check's SQL
+        return True
+    if not re.fullmatch(r"[0-9]{8}", text):
+        return False
+    try:
+        datetime.strptime(text, "%Y%m%d")
+    except ValueError:
+        return False
+    return True
 
 
 class IndividualRefused(Exception):
@@ -950,6 +971,8 @@ class AssignPaperCertificate(PolicyCommand):
         # A blank number is stored as NULL (apply), so it is never taken.
         if value is None or value == "" or value == ctx.stored.certificate:
             return
+        if looks_like_date(value):  # #607: before the lookup, which would find another date's rabbit
+            raise IndividualRefused(NOT_A_CERTIFICATE)
         if Individual.select().where(Individual.certificate == value).exists():
             logger.warning(
                 f"User: {ctx.user.id} trying to change {ctx.stored.id}:{ctx.stored.number} "

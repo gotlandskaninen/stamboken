@@ -188,9 +188,9 @@ def _littermate_doubt(rabbit, name):
 
 def _genebank_of_letter(raw):
     """
-    The genebank whose herds begin with the letter read before the rabbit's herd number, or None. Only for an item
-    without a genebank (a mail whose sender's genebank is not known from the member register), and only to search:
-    the item's own genebank, which decides who may take it, is never set from what the model read.
+    The genebank whose herds begin with the letter read before the rabbit's herd number, or None. To search for an
+    item without a genebank (a mail whose sender's genebank is not known from the member register), and to move an
+    item to its rabbit's genebank once every certificate in it names the same (inbox.follow_rabbit, #506).
     """
     letter = _text(raw.get("genbanksnr"))[:1].upper()
     if not letter.isalpha():
@@ -494,7 +494,12 @@ def _certificate(registry, raw, struck, rabbit, fields, checks):
         fields["paper_certificate"] = _field(DEVIATES, read=text)
         named = registry._rabbits(Individual.id == holder.id).exists()  # pylint: disable=protected-access
         checks.append(
-            _check(False, f"Intygsnumret {number} finns redan på {holder.number}." if named else f"Intygsnumret {number} används redan.")
+            _check(
+                False,
+                f"Intygsnumret {number} finns redan på {holder.number}."
+                if named
+                else f"Intygsnumret {number} används redan.",
+            )
         )
 
 

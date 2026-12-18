@@ -9,6 +9,7 @@ table through `BoughtGrant`, dated the herd's start date, never before the purch
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from utils.arsrapport import lock_report
 from utils.database import (
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
@@ -156,7 +157,15 @@ def move_waiting(user, numbers):
         raise IndividualRefused(NOT_WAITING)
     moves = sorted((todo[n] for n in set(numbers)), key=lambda w: w["individual_id"])
     with DB_PROXY.atomic():
+        # The reports a move can fall in, locked as Skicka locks them, before the rabbits; the date is read again
+        # under them, so a report sent meanwhile dates the move today.
+        first_year = min(w["bought_on"].year for w in moves)  # a move is never dated before the purchase
+        rounds = list(YearlyReportRound.select().where(YearlyReportRound.report_year >= first_year))
+        for herd in sorted({w["target"].id: w["target"] for w in moves}.values(), key=lambda h: h.id):
+            for round_ in sorted(rounds, key=lambda r: r.id):
+                lock_report(round_, herd)
         for w in moves:
+            w["move_date"] = move_date(w["target"], w["bought_on"])
             try:
                 record_sale(
                     user,

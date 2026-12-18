@@ -396,7 +396,7 @@ def check_invariants(individual, rows, buyer_keys=None):
     for extra in births[1:]:
         found.add(Violation("I1", extra.id, "Kaninen har mer än en aktiv födelserad."))
     birth_date = coerce_date(births[0].herd_tracking_date) if births else None
-    holder, holder_contact = individual.origin_herd_id, None
+    holder, holder_contact, holder_member = individual.origin_herd_id, None, None
     for row in ordered:
         day = coerce_date(row.herd_tracking_date)
         if birth_date and day < birth_date:
@@ -406,11 +406,11 @@ def check_invariants(individual, rows, buyer_keys=None):
         if (
             row.kind in ("TRANSFER", "CORRECTION")
             and row.herd_id == holder
-            and not _outside_resale(row, holder_contact, buyer_keys)
+            and not _outside_resale(row, holder_contact, buyer_keys, holder_member)
         ):
             found.add(Violation("I4", row.id, "En flytt måste gå till en annan besättning än den som har kaninen."))
         if row.kind in HOLDER_CHANGING_KINDS:
-            holder, holder_contact = row.herd_id, row.holder_contact_id
+            holder, holder_contact, holder_member = row.herd_id, row.holder_contact_id, row.buyer_member_id
     return found
 
 
@@ -441,18 +441,18 @@ def _buyer_keys(rows):
     return keys
 
 
-def _outside_resale(row, previous_contact, buyer_keys=None):
+def _outside_resale(row, previous_contact, buyer_keys=None, previous_member=None):
     """
     ADR-0016's one exception to I4: a TRANSFER (or a CORRECTION that carries one's buyer) within GX1/MX1 holding a
-    new buyer, another person (name and town) than the one before it. A buyer erased later turns the row into a
-    violation the delta check tolerates.
+    new buyer, another person (name and town, or another member, #507) than the one before it. A buyer erased later
+    turns the row into a violation the delta check tolerates.
     """
     return (
         row.kind in ("TRANSFER", "CORRECTION")
         and row.herd_id is not None
         and row.herd.herd in OUTSIDE_GENEBANK_HERDS
         and (
-            row.buyer_member_id is not None  # a member (#507): another buyer than the one before, as far as known
+            (row.buyer_member_id is not None and row.buyer_member_id != previous_member)
             or (
                 row.holder_contact_id is not None
                 and row.holder_contact_id != previous_contact
@@ -540,6 +540,12 @@ def removed_sale_buyers(herd_id, genebank_id, rabbits, current_ops=()):
         AuditLog.new_data["holder_contact_id"].is_null(),
         AuditLog.old_data["holder_contact_id"].in_(deleted),
     )
+    erased_member = history.where(  # an anonymized member buyer (#507, forget_member_buyer)
+        AuditLog.operation == "UPDATE",
+        AuditLog.new_data["buyer_member_id"].is_null(),
+        AuditLog.old_data["buyer_member_id"].is_null(False),
+        AuditLog.new_data["buyer_removed"] == "true",
+    )
     born_removed = history.where(AuditLog.operation == "INSERT", AuditLog.new_data["buyer_removed"] == "true")
     voided = (
         history.where(AuditLog.changed_fields.contains("voided_at"), AuditLog.new_data["voided_at"].is_null(False))
@@ -558,13 +564,13 @@ def removed_sale_buyers(herd_id, genebank_id, rabbits, current_ops=()):
             HerdTracking.operation_id,
             HerdTracking.voided_at,
             own_sale.alias("from_report"),
-            fn.EXISTS(erased_contact).alias("erased"),
+            (fn.EXISTS(erased_contact) | fn.EXISTS(erased_member)).alias("erased"),
             born_removed.alias("removed_transaction"),
             voided.alias("void_transaction"),
         )
         .where(
             # an erasure on request counts on a voided sale too: Ångra of a direct sale, or one undone elsewhere
-            ht_not_voided() | own_sale | fn.EXISTS(erased_contact),
+            ht_not_voided() | own_sale | fn.EXISTS(erased_contact) | fn.EXISTS(erased_member),
             ~fn.EXISTS(bought_back),
         )
         .order_by(HerdTracking.id)
@@ -639,7 +645,6 @@ def record_herd_tracking(
     if member_id is not None:
         if holder_contact is not None:
             raise HerdTrackingInvalid("Köparen är antingen en medlem eller en köpare med kontaktuppgifter.")
-        check_member_buyer(member_id, target, herd_ok=buyer_stored)
         buyer = None
     contact_fields = None
     if buyer is not None:
@@ -657,6 +662,8 @@ def record_herd_tracking(
         done = _operation_rows([individual_id], op)
         if done:
             return next((r for r in done if r.operation_id == op), done[0])
+        if member_id is not None:  # under the transaction: the member's lock is held until the sale is written
+            check_member_buyer(member_id, target, herd_ok=buyer_stored)
         _reject_buyer_name([notes], [individual_id], [contact_fields["name"]] if contact_fields else ())
         before = _active_rows(individual_id)
         existing_birth = next((r for r in before if r.kind == "BIRTH"), None)
@@ -938,16 +945,21 @@ def sale_months(individual):
     rows: a stored from_herd can name a row voided since. A move between genebanks (an admin's register fix), a row
     without a receiving herd and a migrated row repeating the holder are no change of holder.
     """
-    months, holder = [], individual.origin_herd
+    months, holder, member = [], individual.origin_herd, None
     for r in _active_rows(individual.id):
         if r.herd_id is None or r.kind not in HOLDER_CHANGING_KINDS:
             continue
-        # ADR-0016's resale: a row within the GX1/MX1 holder that holds a buyer, or held one erased since.
+        # ADR-0016's resale: a row within the GX1/MX1 holder that holds a buyer, or held one erased since; a member
+        # is a new buyer when it is another than the one before (#507, I4)
         resale = (
             holder is not None
             and r.herd_id == holder.id
             and r.herd.herd in OUTSIDE_GENEBANK_HERDS
-            and (r.holder_contact_id is not None or r.buyer_removed)
+            and (
+                r.holder_contact_id is not None
+                or r.buyer_removed
+                or (r.buyer_member_id is not None and r.buyer_member_id != member)
+            )
         )
         if (
             r.kind in ("TRANSFER", "CORRECTION")
@@ -956,7 +968,7 @@ def sale_months(individual):
             and r.herd.genebank_id == holder.genebank_id
         ):
             months.append(coerce_date(r.herd_tracking_date).strftime("%Y-%m"))
-        holder = r.herd
+        holder, member = r.herd, r.buyer_member_id
     return months
 
 
@@ -1175,9 +1187,7 @@ def _parse_events(events, individual):
         buyer = event.get("buyer")
         if buyer is not None and (kind != "TRANSFER" or herd.herd not in OUTSIDE_GENEBANK_HERDS):
             raise HerdTrackingInvalid(f"Händelse {number}: en köpare hör bara till en försäljning utanför genbanken.")
-        member_id = member_buyer_id(buyer)
-        if member_id is not None:
-            check_member_buyer(member_id, herd)
+        member_id = member_buyer_id(buyer)  # checked under correct_herd_tracking's transaction
         fields = buyer_contact_fields(buyer, when) if buyer is not None and member_id is None else None
         parsed.append(
             {
@@ -1272,13 +1282,16 @@ def _refuse_buyerless_sales_outside(parsed, pairs):
             raise HerdTrackingInvalid(f"Händelse {index + 1}: en försäljning utanför föreningen: {hint}.")
 
 
-def correct_herd_tracking(individual, user, operation_id, void_ids, events, reason=None, notify=False):
+def correct_herd_tracking(
+    individual, user, operation_id, void_ids, events, reason=None, notify=False, buyer_stored=False
+):
     """
     Privileged correction: void `void_ids` and write `events` in the given
     order WITHOUT the "date >= latest" rule; refuses a date that has other active
     non-BIRTH rows not voided here; checks I1–I5 as a delta. `reason` (the void
     reason) is required when `void_ids` is non-empty. Idempotent per (individual,
-    operation_id): a replay returns the rows the first call wrote.
+    operation_id): a replay returns the rows the first call wrote. `buyer_stored`:
+    the events' member buyer was taken from a sale stored before (check_member_buyer's herd_ok).
     """
     ind_id = individual.id if isinstance(individual, Individual) else int(individual)
     ind = Individual.get_by_id(ind_id)
@@ -1305,6 +1318,9 @@ def correct_herd_tracking(individual, user, operation_id, void_ids, events, reas
         if missing:
             raise HerdTrackingConflict("Raderna finns inte eller är redan ångrade.", rows=[{"id": v} for v in missing])
         kept = [r for r in before if r.id not in void_ids]
+        for event in parsed:  # a member named here, read under its lock (check_member_buyer)
+            if event["member"] is not None:
+                check_member_buyer(event["member"], event["herd"], herd_ok=buyer_stored)
         _reject_buyer_name(
             [cleaned, *(e["notes"] for e in parsed)], [ind_id], [e["buyer"]["name"] for e in parsed if e["buyer"]]
         )
@@ -1345,6 +1361,13 @@ def correct_herd_tracking(individual, user, operation_id, void_ids, events, reas
             and not parsed[i]["member"]
             and r.buyer_member_id
         }
+        for member_id in sorted(set(carried_member.values())):
+            lock_member(member_id)
+        erased = HerdTracking.select().where(  # after `before` was read (forget_member_buyer)
+            HerdTracking.id.in_([pairs[i].id for i in carried_member]), HerdTracking.buyer_member.is_null(True)
+        )
+        if carried_member and erased.exists():
+            raise HerdTrackingConflict(BUYER_GONE)
         lock_buyer_addresses(e["buyer"]["email"] for e in parsed if e["buyer"])
         voided = _void_rows([by_id[v] for v in void_ids], user, cleaned, op)
         written, current = [], list(kept)
@@ -1456,16 +1479,17 @@ def buyer_of_sale(row):
     }
 
 
-def attach_buyer(row, buyer, user):
+def attach_buyer(row, buyer, user, stored=False):
     """
     WHITELISTED in-place UPDATE #3: a proof shows the buyer outside the association of a sale registered without
     one (the legacy form): a BuyerContact is made, five years from the sale's date, and set on the row. The audit
     trigger records the id on the row. Never on a row that has a buyer or that is not a sale into GX1/MX1. Once
-    the five years have passed: None, and the row is marked buyer_removed instead.
+    the five years have passed: None, and the row is marked buyer_removed instead. `stored`: a member buyer
+    taken from another sale (the proof's first rabbit's), read as it was (check_member_buyer's herd_ok).
     """
     member_id = member_buyer_id(buyer)
     if member_id is not None:
-        return _attach_member(row, member_id, user)
+        return _attach_member(row, member_id, user, stored)
     fields = buyer_contact_fields(buyer, row.herd_tracking_date, new_sale=True)
     if fields is None:
         raise HerdTrackingInvalid("Det finns ingen köpare att lägga till.")
@@ -1487,7 +1511,7 @@ def attach_buyer(row, buyer, user):
     return contact
 
 
-def _attach_member(row, member_id, user):
+def _attach_member(row, member_id, user, stored=False):
     """
     WHITELISTED in-place UPDATE #5: a proof names a member as the buyer of a sale into GX1/MX1 (#507): the row gets
     buyer_member. A sale that holds a buyer's contact keeps no contact then, and only a reader of the matrikel may
@@ -1502,7 +1526,10 @@ def _attach_member(row, member_id, user):
         raise HerdTrackingConflict("Försäljningen har redan en köpare. Genbanksansvarig ändrar den.")
     if row.buyer_removed:
         raise HerdTrackingConflict(BUYER_REMOVED)
-    member = check_member_buyer(member_id, row.herd)
+    member = check_member_buyer(member_id, row.herd, herd_ok=stored)
+    before = _active_rows(row.individual_id)  # the swapped row may not repeat the holder's member (I4)
+    swapped = HerdTracking(**{**row.__data__, "buyer_member": member_id, "holder_contact": None})
+    _assert_no_new_violations(row.individual, before, [swapped if r.id == row.id else r for r in before])
     contact_id = row.holder_contact_id
     if contact_id is not None:
         if not reads_matrikel(user):
@@ -1790,9 +1817,11 @@ def forget_member_buyer(member_id):
     """
     WHITELISTED in-place UPDATE #6: an anonymized member (utils.matrikel.anonymize_person) is no longer the buyer of
     the sales that named them (#507): the link goes and the sale reads as one whose buyer was removed, so no one is
-    asked about the member again.
+    asked about the member again. Returns the ids of those sales (voided ones too): the photos linked to them
+    show the member (inbox_purge.erase_person_from_inbox).
     """
-    HerdTracking.update(buyer_member=None, buyer_removed=True).where(HerdTracking.buyer_member == member_id).execute()
+    query = HerdTracking.update(buyer_member=None, buyer_removed=True).where(HerdTracking.buyer_member == member_id)
+    return [sale_id for (sale_id,) in query.returning(HerdTracking.id).tuples()]
 
 
 def member_buyer_id(buyer):
@@ -1820,14 +1849,25 @@ def active_herd_in(membership_id, genebank_id):
     )
 
 
+def lock_member(member_id):
+    """
+    The member's row under a share lock, in the caller's transaction: anonymize_person's update of it waits, so an
+    erasure either came first and is seen after this, or comes after the caller's commit and finds what it wrote.
+    """
+    Member.select(Member.id).where(Member.id == member_id).for_update("FOR SHARE").first()
+
+
 def check_member_buyer(member_id, target, herd_ok=False):
     """
     The active member a sale into GX1/MX1 (`target`) names as its buyer (#507); 400 otherwise. A membership with an
     active herd in the rabbit's genebank is no such buyer: the sale goes to that herd. `herd_ok`: a buyer stored
-    before (the first rabbit's of a proof) stays the buyer it was, herd or not.
+    before (the first rabbit's of a proof) stays the buyer it was, herd or not. The member's row is read under a
+    share lock, which anonymize_person's update waits for: in the caller's transaction, an erasure either comes
+    first and is seen here, or comes after the sale and finds it (forget_member_buyer).
     """
     if target.herd not in OUTSIDE_GENEBANK_HERDS:
         raise HerdTrackingInvalid("Köparen som medlem registreras bara vid försäljning utanför genbanken.")
+    lock_member(member_id)
     member = (
         Member.select(Member, Membership)
         .join(Membership)
@@ -1995,14 +2035,20 @@ def _reject_buyer_name(texts, individual_ids, names=()):
 def sold_on(sale, later):
     """
     SQL: `later` (an alias of HerdTracking) is an active row after `sale` that gives the rabbit another holder: a
-    TRANSFER or CORRECTION to another herd, or to another buyer outside the association.
+    TRANSFER or CORRECTION to another herd, or to another buyer outside the association (the same member is none).
     """
     return (
         later.voided_at.is_null(True)
         & later.kind.in_(("TRANSFER", "CORRECTION"))
         & (
             (later.herd != sale.herd)
-            | later.holder_contact.is_null(True)
+            | (
+                later.holder_contact.is_null(True)
+                & (
+                    later.buyer_member.is_null(True)
+                    | Expression(later.buyer_member, "IS DISTINCT FROM", sale.buyer_member)
+                )
+            )
             # IS DISTINCT FROM: a buyerless sale (NULL) followed by a resale with a buyer is sold on too.
             | Expression(later.holder_contact, "IS DISTINCT FROM", sale.holder_contact)
         )

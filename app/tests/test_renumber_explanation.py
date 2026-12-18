@@ -20,8 +20,8 @@ from utils.individual_number_v2 import (
     renumber_litters,  # noqa: E402
 )
 
+from tests.concurrency import WAIT, in_thread, lock_waiter, run_all, until  # noqa: E402
 from tests.ht_helpers import ht_row  # noqa: E402
-from tests.test_purchase_notice import in_thread, lock_waiter, run_all, until  # noqa: E402
 from tests.test_registration_undo_api import UndoTest  # noqa: E402
 
 URL = "/api/v2/breeding/renumber-explanation"
@@ -231,18 +231,20 @@ class TestExplanation(ExplanationTest):
             with db.DATABASE.atomic():
                 lock_herd_years({(self.herds[0].id, 2025)})
                 holding.set()
-                release.wait(10)
+                release.wait(2 * WAIT)
             return "held"
 
         holder = in_thread(results, "holder", hold)
         holder.start()
-        self.assertTrue(until(holding.is_set))
-        response = self.manager_client.get(
-            URL, query_string={"herd": "G1", "birth_date": "2025-04-12", "mother": self.mother.id}
-        )
-        release.set()
-        self.assertTrue(run_all())
-        holder.join(10)
+        try:
+            self.assertTrue(until(holding.is_set))
+            response = self.manager_client.get(
+                URL, query_string={"herd": "G1", "birth_date": "2025-04-12", "mother": self.mother.id}
+            )
+        finally:
+            release.set()
+            holder.join(2 * WAIT)
+        self.assertFalse(holder.is_alive(), "the holder never let go")
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "busy"), response.get_json())
 
     def test_a_birth_from_a_stale_link_is_refused_when_the_matings_parents_changed(self):
@@ -277,13 +279,13 @@ class TestExplanation(ExplanationTest):
             with db.DATABASE.atomic():
                 db.lock_individuals([self.mother.id])
                 holding.set()
-                if not until(lock_waiter, timeout=10):  # the birth waits for the doe
+                if not until(lock_waiter):  # the birth waits for the doe
                     return "no waiter"
                 db.Individual.update(death_date=date(2025, 4, 1)).where(db.Individual.id == self.mother.id).execute()
             return "died"
 
         def birth():
-            holding.wait(10)
+            holding.wait(WAIT)
             response = self.manager_client.post(f"/api/v2/breeding/{mating.id}/birth", json=body)
             return response.status_code, response.get_json()
 

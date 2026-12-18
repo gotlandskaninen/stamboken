@@ -270,6 +270,33 @@ class TestMove(BoughtBase):
             herd=self.herd, report_date=date.today(), data="{}", round=round_, status="submitted", source="login"
         )
 
+    def test_a_report_submitted_while_the_move_waits_dates_it_today(self):
+        self.buy(self.first)
+        self.ready()
+        listed = bought_rabbits.waiting
+
+        def then_submitted(user):  # the herd's report is sent between the list and the move's locks
+            found = listed(user)
+            self.assertEqual(found[0]["move_date"], self.herd.start_date)
+            self.report(self.herd.start_date.year)
+            return found
+
+        self.login("berit")
+        with mock.patch.object(bought_rabbits, "waiting", side_effect=then_submitted):
+            self.assertEqual(self.move("G1-2111").status_code, 200)
+        self.assertEqual(self.moved_on(self.first), date.today())
+
+    def test_the_move_locks_the_reports_from_the_year_of_the_purchase(self):
+        today = date.today()
+        self.buy(self.first, when=date(today.year - 1, 12, 1))
+        self.ready(start_date=date(today.year - 1, 12, 20))
+        self.report(today.year - 1)  # sent: the list dates the move today, but a withdrawal would bring that year back
+        locked = []
+        self.login("berit")
+        with mock.patch.object(bought_rabbits, "lock_report", side_effect=lambda r, h: locked.append(r.report_year)):
+            self.assertEqual(self.move("G1-2111").status_code, 200)
+        self.assertIn(today.year - 1, locked)
+
     def test_the_report_checked_is_the_one_of_the_move_dates_year(self):
         today = date.today()
         bought = date(today.year, 1, 1)
