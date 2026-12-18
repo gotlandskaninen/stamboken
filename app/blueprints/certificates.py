@@ -423,7 +423,7 @@ def correct_certificate(i_number):
                 refusal = CANNOT_COMPARE
             elif not compared["correctable"]:
                 refusal = NOTHING_TO_CORRECT
-            elif compared["changes"] != body.get("changes"):
+            elif compared["changes"] != body.get("changes") or compared["register"] != body.get("register"):
                 refusal = CHANGES_MOVED
             else:
                 refusal = None

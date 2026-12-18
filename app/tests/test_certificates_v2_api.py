@@ -763,7 +763,12 @@ class TestCertificateV2Correct(CertV2Mixin, FlaskTest):
                 user,
                 "post",
                 f"/api/v2/certificates/correct/{rabbit.number}",
-                {"verification_token": token, "changes": shown.get("changes"), "version": shown.get("version")},
+                {
+                    "verification_token": token,
+                    "changes": shown.get("changes"),
+                    "version": shown.get("version"),
+                    "register": shown.get("register"),
+                },
             )
         return response, render.call_args.args[0] if render.called else None
 
@@ -915,13 +920,17 @@ class TestCertificateV2Correct(CertV2Mixin, FlaskTest):
         }
         for user, shown in ((self.manager, expected), (self.admin, expected), (self.owner, None)):
             with self.subTest(user=user.email):
-                self.assertEqual(self._page(user)["certificate_changes"], shown)
+                page = self._page(user)["certificate_changes"]
+                if shown:  # the register's fingerprint, a 16-digit hex
+                    self.assertRegex(page.pop("register"), r"^[0-9a-f]{16}$")
+                self.assertEqual(page, shown)
 
     def test_nothing_to_correct_when_the_certificate_matches_the_register(self):
         """#593: no button, and the server refuses a correction that changes nothing (409)."""
         self._rename(self.rabbit.name)
+        shown = self._page(self.manager)["certificate_changes"]
         self.assertEqual(
-            self._page(self.manager)["certificate_changes"], {"changes": [], "correctable": False, "version": 0}
+            {**shown, "register": None}, {"changes": [], "correctable": False, "version": 0, "register": None}
         )
         response, data = self._correct(self.manager)
         self.assertEqual(response.status_code, 409, response.get_json())
@@ -940,6 +949,10 @@ class TestCertificateV2Correct(CertV2Mixin, FlaskTest):
         self.assertIsNone(data)
         response, _ = self._correct(self.manager, shown={**shown, "changes": []})
         self.assertEqual(response.get_json()["detail"], certificates.CHANGES_MOVED)
+        # Codex round 3: the same changes, but a register that moved where the comparison cannot see it.
+        now = self._page(self.manager)["certificate_changes"]
+        response, _ = self._correct(self.manager, shown={**now, "register": "0" * 16})
+        self.assertEqual(response.get_json()["detail"], certificates.CHANGES_MOVED)
         self.assertEqual(str(self._current().verification_token), self.first)
 
     def test_a_certificate_that_cannot_be_read_is_not_corrected_here(self):
@@ -952,7 +965,7 @@ class TestCertificateV2Correct(CertV2Mixin, FlaskTest):
                 with open(path, "wb") as pdf:
                     pdf.write(content)
                 shown = self._page(self.manager)["certificate_changes"]
-                self.assertEqual(shown, {"changes": None, "correctable": False, "version": 0})
+                self.assertEqual(shown, {"changes": None, "correctable": False, "version": 0, "register": None})
                 response, data = self._correct(self.manager, shown={**shown, "changes": []})
                 self.assertEqual(response.status_code, 409, response.get_json())
                 self.assertEqual(response.get_json()["detail"], certificates.CANNOT_COMPARE)
@@ -1030,15 +1043,19 @@ class TestCertificateV2Correct(CertV2Mixin, FlaskTest):
         with patch.object(certificates, "log_correction"):
             self.assertEqual(self._correct(self.manager)[0].status_code, 200)
         self.assertFalse(self._logged("CorrectCertificate").exists())
-        self.assertEqual(self._page(self.manager)["certificate_correction"]["reason_required"], False)
-        self.assertEqual(self._page(self.admin)["certificate_correction"]["reason_required"], True)
-        response = self._undo(self.manager)
+        # Codex round 3: the log names a person, not an account, so no one undoes it without a reason.
+        for user in (self.manager, self.admin):
+            self.assertEqual(self._page(user)["certificate_correction"]["reason_required"], True)
+        self.assertEqual(self._undo(self.manager).status_code, 400)
+        version = self._page(self.manager)["certificate_changes"]["version"]
+        response = self._undo(self.manager, reason="Fel kanin")
         self.assertEqual(response.status_code, 200, response.get_json())
         self.assertEqual(str(self._current().verification_token), self.first)
-        (logged,) = self._logged("CorrectCertificate")
+        self.assertFalse(self._logged("CorrectCertificate").exists())
         (undo,) = self._logged("Undo")
-        self.assertEqual((logged.actor_id, undo.undoes), (self.manager.id, logged.operation_id))
+        self.assertEqual((undo.actor_id, undo.undoes, undo.reason), (self.manager.id, None, "Fel kanin"))
         self.assertIsNone(self._page(self.manager)["certificate_correction"])
+        self.assertNotEqual(self._page(self.manager)["certificate_changes"]["version"], version)
 
     def test_the_test_environment_neither_shows_nor_corrects(self):
         """Codex round 1: it shows no stored certificate, so not what one says (drift #117 p3)."""

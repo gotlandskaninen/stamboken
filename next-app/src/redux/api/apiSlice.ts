@@ -160,6 +160,8 @@ export interface Individual extends LimitedIndividual {
     correctable: boolean;
     /** Changes with each correction and undo: sent back, so a tab from before an undo does not correct again. */
     version: number;
+    /** What the register would print, as one value: sent back, so nothing changed since the page is signed unseen. */
+    register: string | null;
   } | null;
   /** The correction that made the current certificate, while it can be undone (#593). */
   certificate_correction?: {

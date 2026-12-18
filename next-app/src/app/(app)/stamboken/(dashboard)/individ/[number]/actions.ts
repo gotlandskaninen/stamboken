@@ -283,10 +283,11 @@ export async function correctCertificate(
   token: string, // the certificate the page showed: a renumber or a second click replaces nothing
   changes: CertificateChange[],
   version: number,
+  register: string | null, // the fingerprint of what the register would print, as the page was shown
   expectedMode: Mode,
 ): Promise<ActionResult> {
   const url = `/v2/certificates/correct/${encodeURIComponent(number)}`;
-  const body = { verification_token: token, changes, version };
+  const body = { verification_token: token, changes, version, register };
   const result = await sexAction(number, "", body, "correctCertificate", {
     url,
     expectedMode,

@@ -10,6 +10,8 @@ pedigree.html does. A test renders the template and reads it back, so the two ca
 dates are not data in the register and are not compared.
 """
 
+import hashlib
+import json
 import logging
 import os
 import re
@@ -293,25 +295,39 @@ def correction_version(individual):
         command.select(fn.MAX(command.id))
         .where(
             command.individual == individual.id,
-            (command.command == CORRECTED) | ((command.command == "Undo") & command.undoes.in_(corrections)),
+            (command.command == CORRECTED)
+            | ((command.command == "Undo") & command.undoes.in_(corrections))
+            # the undo of a correction that is only in the audit log names none, but carries the certificates
+            | ((command.command == "Undo") & command.undoes.is_null() & command.after.has_key("certificate")),
         )
         .scalar()
     )
     return newest or 0
 
 
+def register_fingerprint(values):
+    """
+    What the register would print (`printed`), as one short value. The page sends it back with the changes, so that a
+    change the comparison cannot see, such as a space removed where the certificate broke the line, is not signed
+    unseen when it comes between the page and the save.
+    """
+    return hashlib.sha256(json.dumps(values, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
 def compare(individual, cert, data):
     """
     How the certificate `cert` differs from `data` (register_data): {"changes": [...] or None when it cannot be read,
-    "correctable": bool, "version": correction_version}.
+    "correctable": bool, "version": correction_version, "register": register_fingerprint or None}.
     """
+    version = correction_version(individual)
     pdf = _current_pdf(cert)
     old = read_printed(pdf) if pdf else None
     if old is None or data is None:
-        return {"changes": None, "correctable": False, "version": correction_version(individual)}
-    changes = changes_between(old[0], printed(data), old[1])
+        return {"changes": None, "correctable": False, "version": version, "register": None}
+    new = printed(data)
+    changes = changes_between(old[0], new, old[1])
     correctable = any(change["counts"] for change in changes)
-    return {"changes": changes, "correctable": correctable, "version": correction_version(individual)}
+    return {"changes": changes, "correctable": correctable, "version": version, "register": register_fingerprint(new)}
 
 
 def certificate_changes(individual, user_id):
@@ -367,7 +383,8 @@ def open_correction(individual, cert=None):
 def _audited_correction(individual, cert):
     """
     A correction from before #593 is only in the audit log ("rattat", #375): the same entry, unsaved, so that it can
-    be undone. None when there is none, or its corrector is no longer a user.
+    be undone. Its corrector is a name in the log, not an account, so it has no actor and its undo always needs a
+    reason. None when there is none.
     """
     rows = db.AuditLog.select().where(
         db.AuditLog.table_name == db.DigitalCertificateV2._meta.table_name,
@@ -375,13 +392,11 @@ def _audited_correction(individual, cert):
         db.AuditLog.operation == "INSERT",
     )
     row = next((row for row in rows if (row.new_data or {}).get("action") == "rattat"), None)
-    actor = row and db.User.get_or_none((db.User.username == row.changed_by) | (db.User.email == row.changed_by))
-    if actor is None:
+    if row is None:
         return None
     return db.IndividualCommand(
         command=CORRECTED,
         individual=individual,
-        actor=actor.id,
         created_at=cert.issued_at.astimezone(),  # naive local time, as the row was written
         before={"certificate": row.new_data["replaces"]},
         after={"certificate": cert.id},
@@ -409,9 +424,6 @@ def undo_correction(individual, user, shown, version, reason):
     previous = db.DigitalCertificateV2.get_or_none(db.DigitalCertificateV2.id == entry.before["certificate"])
     if previous is None or previous.individual_id != individual.id or _current_pdf(previous) is None:
         raise CorrectionRefused(409, PREVIOUS_GONE)  # the working certificate stays current
-    if entry.operation_id is None:  # from the audit log: into the command log, for the undo to name it
-        entry.operation_id, entry.request_id = uuid.uuid4(), uuid.uuid4()
-        entry.save(force_insert=True)
     before = individual.cert_state()
     db.DigitalCertificateV2.reinstate(previous)
     check(before, Event.REINSTATE, individual.cert_state())

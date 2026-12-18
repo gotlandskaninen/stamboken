@@ -207,6 +207,7 @@ describe("Rätta intyget (#375, #593)", () => {
     ],
     correctable: true,
     version: 12,
+    register: "a1b2c3d4e5f60718",
   };
   const corrector = {
     can_correct_certificate: true,
@@ -217,12 +218,13 @@ describe("Rätta intyget (#375, #593)", () => {
     for (const certificate_changes of [
       undefined,
       null,
-      { changes: [], correctable: false, version: 0 },
+      { changes: [], correctable: false, version: 0, register: null },
       // What a reissued v1 certificate never printed is no reason to correct.
       {
         changes: [{ label: "Benring", from: "—", to: "AB12", counts: false }],
         correctable: false,
         version: 0,
+        register: null,
       },
     ]) {
       renderFor({ can_correct_certificate: true, certificate_changes });
@@ -258,6 +260,7 @@ describe("Rätta intyget (#375, #593)", () => {
       TOKEN,
       CHANGES.changes,
       12,
+      "a1b2c3d4e5f60718",
       "prod",
     );
     expect(onUpdated).toHaveBeenCalled();
@@ -296,7 +299,12 @@ describe("Rätta intyget (#375, #593)", () => {
   it("ett intyg som inte kan läsas jämförs inte och rättas inte här", () => {
     renderFor({
       can_correct_certificate: true,
-      certificate_changes: { changes: null, correctable: false, version: 0 },
+      certificate_changes: {
+        changes: null,
+        correctable: false,
+        version: 0,
+        register: null,
+      },
     });
     screen.getByText(/Intyget kan inte jämföras med registret/);
     expect(button()).toBeNull();
@@ -328,7 +336,12 @@ describe("Ångra rättelsen (#593)", () => {
     screen.queryByRole("button", { name });
   const corrected = (reason_required: boolean) => ({
     can_correct_certificate: true,
-    certificate_changes: { changes: [], correctable: false, version: 12 },
+    certificate_changes: {
+      changes: [],
+      correctable: false,
+      version: 12,
+      register: null,
+    },
     certificate_correction: {
       corrected_at: "2026-12-17T10:00:00+00:00",
       reason_required,
@@ -416,6 +429,45 @@ describe("Ångra rättelsen (#593)", () => {
     fireEvent.click(button()!);
     await waitFor(() => expect(showSnackbar).toHaveBeenCalled());
     expect(screen.queryByLabelText("Anledning")).toBeNull();
+  });
+
+  it("ångrar rättelsen som visades när formuläret öppnades, också om sidan laddas om", async () => {
+    undoCertificateCorrection.mockResolvedValue({ success: true });
+    const { rerender } = renderFor(corrected(false));
+    fireEvent.click(button()!);
+    // Meanwhile another correction and its undo: the page now shows the one before.
+    rerender(
+      <ModeProvider mode="prod">
+        <DigitalCertificate
+          individual={
+            {
+              id: 7,
+              number: "G1274-2301",
+              digital_certificate: "4711",
+              can_view_certificate: true,
+              current_certificate: { ...V2, verification_token: "other" },
+              ...corrected(false),
+              certificate_changes: {
+                changes: [],
+                correctable: false,
+                version: 14,
+                register: null,
+              },
+            } as unknown as Individual
+          }
+        />
+      </ModeProvider>,
+    );
+    fireEvent.click(button()!);
+    await waitFor(() =>
+      expect(undoCertificateCorrection).toHaveBeenCalledWith(
+        "G1274-2301",
+        TOKEN,
+        12,
+        null,
+        "prod",
+      ),
+    );
   });
 
   it("bara för den som får rätta, och inte i testmiljön", () => {

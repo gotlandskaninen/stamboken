@@ -68,6 +68,10 @@ export function DigitalCertificate({
   const [reason, setReason] = useState("");
   // The page may be older than the 7 days: when the server asks for a reason, the form asks for one too.
   const [askReason, setAskReason] = useState(false);
+  const [undoShown, setUndoShown] = useState<{
+    token: string;
+    version: number;
+  } | null>(null);
   // A current PDF can outlive its number (ADR-0019, migrate_37_to_38): still show it.
   const certified = !!(individual.digital_certificate || current);
   // A blank paper number (legacy stores "") counts as none, as at the API.
@@ -345,6 +349,7 @@ export function DigitalCertificate({
                     current.verification_token,
                     compared.changes!,
                     compared.version,
+                    compared.register,
                     mode,
                   ),
                 "individual.certificate.corrected",
@@ -420,8 +425,8 @@ export function DigitalCertificate({
                 () =>
                   undoCertificateCorrection(
                     individual.number!,
-                    current.verification_token,
-                    compared?.version ?? 0,
+                    undoShown!.token,
+                    undoShown!.version,
                     needsReason ? reason.trim() : null,
                     mode,
                   ),
@@ -478,7 +483,14 @@ export function DigitalCertificate({
             <button
               type="button"
               className="sb-btn sb-btn-secondary sb-btn-sm"
-              onClick={() => setStep("undo")}
+              onClick={() => {
+                // The correction she confirms is the one shown now, also if the page refreshes meanwhile.
+                setUndoShown({
+                  token: current.verification_token,
+                  version: compared?.version ?? 0,
+                });
+                setStep("undo");
+              }}
               disabled={isPending || isEditing}
             >
               {t("individual.certificate.undoCorrection")}

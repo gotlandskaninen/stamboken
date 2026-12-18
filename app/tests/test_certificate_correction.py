@@ -8,7 +8,14 @@ does not follow fails here.
 import unittest
 
 import fitz
-from utils.certificate_correction import changes_between, fields_in, printed, read_printed, spans_of
+from utils.certificate_correction import (
+    changes_between,
+    fields_in,
+    printed,
+    read_printed,
+    register_fingerprint,
+    spans_of,
+)
 from utils.certificates_v2 import CertificateGeneratorV2
 
 BASE = dict(
@@ -145,6 +152,20 @@ class TestReadPrinted(unittest.TestCase):
         self.assertEqual(changes_between(read, printed({**BASE, "name": "Sol Vind", **long_word})), [])
         changes = changes_between(read, printed({**BASE, "name": "SolVind", **long_word}))
         self.assertEqual(triples(changes), [("Namn", "Sol Vind", "SolVind")])
+
+    def test_a_space_at_a_line_break_is_not_seen_but_moves_the_fingerprint(self):
+        """
+        Codex round 3: where the PDF broke a line there may have been a space or none, so taking one away there is no
+        change in the list. The register's fingerprint still moves, so the server refuses what the page did not show.
+        """
+        notes = "mycket lång text " * 12
+        _, pdf = render(notes=notes)
+        read, _ = read_printed(pdf)
+        first_line = read["Övriga upplysningar"].split("\n")[0]
+        joined = notes.replace(first_line + " ", first_line, 1)
+        before, after = printed({**BASE, "notes": notes}), printed({**BASE, "notes": joined})
+        self.assertEqual((changes_between(read, before), changes_between(read, after)), ([], []))
+        self.assertNotEqual(register_fingerprint(before), register_fingerprint(after))
 
     def test_a_superscript_is_not_its_digit(self):
         """Codex round 2: "A2" on the certificate and "A²" in the register differ."""

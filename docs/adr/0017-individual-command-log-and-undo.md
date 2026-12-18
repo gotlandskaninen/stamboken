@@ -185,7 +185,9 @@ det nya i `after`. Raden innehåller bara id:n.
 
 * Rättelsen kräver att intyget skiljer sig från registret. Skillnaden läses ur intygets egen
   PDF och jämförs fält för fält med det som ett nytt intyg skulle skriva ut. Utan skillnad
-  svarar servern 409, och likaså om skillnaden har ändrats sedan sidan visades.
+  svarar servern 409, och likaså om skillnaden har ändrats sedan sidan visades. Sidan
+  skickar också ett fingeravtryck av alla jämförda värden i registret, så att en ändring
+  som jämförelsen inte ser (ett mellanslag där intyget bröt raden) inte signeras osedd.
 * `undo_correction` (`POST .../correct/<nummer>/undo`) gör det ersatta intyget gällande
   igen (händelsen `REINSTATE` i
   [ADR-0019](0019-explicit-state-machines.md)) och skriver en rad `Undo` med `undoes`
@@ -200,8 +202,9 @@ det nya i `after`. Raden innehåller bara id:n.
   när den ångrar.
 * Saknas filen för det ersatta intyget, eller stämmer dess kontrollsumma inte, nekas
   ångringen med 409, och det nuvarande intyget fortsätter gälla.
-* En rättelse från före #593 finns bara i audit-loggen (`rattat`). Den ångras på samma
-  sätt, och dess rad `CorrectCertificate` skrivs i samband med ångringen.
+* En rättelse från före #593 finns bara i audit-loggen (`rattat`). Loggen har rättarens
+  namn men inget konto, så ångringen kräver alltid ett skäl. Raden `Undo` får då inget
+  `undoes`, men samma intygs-id:n i `before` och `after`.
 * `Undo` i den generella vägen (`POST /api/v2/individual-commands/<id>/undo`) nekar
   `CorrectCertificate` med 400, eftersom raden inte finns i `UNDOABLE`.
 
