@@ -142,6 +142,7 @@ WAITING_KIT = "vantande_unge"
 WAITING_FOR_LITTER = "vantar_kull"
 MISSING_PARENT = "foralder"  # ref_data's key on a report's missing-parent text item (#551): number, year, reason
 HELP = "hjalp"  # ref_data's key on a report's "Få hjälp" question (#473): year, page
+REGISTRATION_HELP = "registreringshjalp"  # "Få hjälp" at registration (#484): the litter's mother, father, born
 PURPOSES = ("kop", "inskick")
 HELD_RABBIT = "kanin"  # PURPOSE of a photo for "Lägg till kanin", held until Spara registers the rabbit (not sent)
 # An item left "ofullstandig" is deleted this long after its retention_start (utils/inbox_purge.py),
@@ -1096,7 +1097,10 @@ def update_document(item, document, user, changes):
     if document.public_path and COPY_FIELDS & set(changes):
         raise InboxError(409, "Kopian är gjord. Vridning och maskning ändras med …/maskning, och typen inte alls.")
     if changes.get("doc_type", document.doc_type) != document.doc_type and (
-        document.individual_id or document.herd_tracking_id or document.purge_after  # a typed-in form's page (#306)
+        document.individual_id
+        or document.herd_tracking_id
+        or document.second_herd_tracking_id
+        or document.purge_after  # a typed-in form's page (#306)
     ):
         raise InboxError(409, "Något är redan sparat från dokumentet, så typen kan inte ändras.")
     if "doc_type" in changes and changes["doc_type"] not in DOC_TYPES:
@@ -1137,6 +1141,7 @@ def update_document(item, document, user, changes):
         changes.get("dismissed") is False
         and document.public_path is None
         and document.herd_tracking_id is None
+        and document.second_herd_tracking_id is None
         and not sold_through_request(document)
     ):
         document.done_at = None
@@ -1420,6 +1425,60 @@ def checked_at(individual):
     return copy.verified_at if same else None
 
 
+NOT_YOUR_RABBIT = "Bara den som har kaninen och uppfödaren kan ladda upp kaninens intyg."
+RABBIT_RENUMBERED = "Numret gäller en annan kanin sedan sidan laddades. Ladda om sidan."
+NO_PAPER_CERTIFICATE = "Kaninen har inget pappersintyg i Stamboken."
+ALREADY_CHECKED = "Kaninens pappersintyg är redan kontrollerat."
+PHOTO_WAITING = "Ett foto av kaninens intyg väntar redan på kontroll."
+
+
+def photo_herd(user, individual):
+    """
+    The herd through which `user` sends a photo of the rabbit's paper certificate from its page (#532): the one it
+    is in now, or its herd of origin. Whoever has the paper, the one who keeps the rabbit or its breeder (Jonas
+    2026-12-17); None for anyone else, staff too, who have the queue.
+    """
+    for herd in (held_in(individual), individual.origin_herd):
+        if user.owns_herd_of(herd):
+            return herd
+    return None
+
+
+def photo_waiting(individual_id):
+    """A photo of the rabbit's paper certificate saved on it that the queue has not finished (no copy yet)."""
+    return (
+        InboxDocument.select()
+        .join(InboxItem)
+        .where(
+            (InboxDocument.individual == individual_id)
+            & (InboxDocument.doc_type == "intyg")
+            & InboxDocument.done_at.is_null()
+            & InboxDocument.original_path.is_null(False)  # erased or purged: it can never be copied
+            & InboxItem.state.not_in(CLOSED_STATES)
+        )
+        .exists()
+    )
+
+
+def paper_photo_refusal(individual):
+    """Why no photo of the rabbit's paper certificate is sent from its page now (#532), or None."""
+    if not individual.certificate or individual.digital_certificate:
+        return NO_PAPER_CERTIFICATE
+    if checked_at(individual):
+        return ALREADY_CHECKED
+    if photo_waiting(individual.id):
+        return PHOTO_WAITING
+    return None
+
+
+def paper_photo_state(user, individual):
+    """The rabbit page's Ladda upp intyg for `user`: "ladda_upp", "vantar" (one waits for the queue) or None."""
+    if photo_herd(user, individual) is None:
+        return None
+    why = paper_photo_refusal(individual)
+    return "ladda_upp" if why is None else "vantar" if why == PHOTO_WAITING else None
+
+
 def paper_certificate(individual):
     """The rabbit's paper certificate: the newest copy made from an "intyg" document for it, or None."""
     return (
@@ -1481,10 +1540,20 @@ def documents_json(documents, report=False, user=None):
     """The documents as the API answers them; with `user`, the proposal as that user may see it (_proposal_shown)."""
     rabbits = {}
     individual_ids = {d.individual_id for d in documents if d.individual_id}
-    if individual_ids:
-        rabbits = {r.id: r for r in Individual.select().where(Individual.id.in_(individual_ids))}
+    second_ids = {d.second_individual_id for d in documents if d.second_individual_id}
+    if individual_ids | second_ids:
+        rabbits = {r.id: r for r in Individual.select().where(Individual.id.in_(individual_ids | second_ids))}
     # The genebank the copy is decided in (confirm_mask, remove_copy): the rabbit's now, not the item's.
-    genebanks = {i: held_in(r).genebank_id for i, r in rabbits.items()}
+    genebanks = {i: held_in(r).genebank_id for i, r in rabbits.items() if i in individual_ids}
+    # The first sale of a proof, so that "En kanin till" takes its herd and date (#507).
+    first_sales = {}
+    sale_ids = {d.herd_tracking_id for d in documents if d.herd_tracking_id}
+    if sale_ids:
+        from utils.inbox_purge import _current_sale  # pylint: disable=import-outside-toplevel,protected-access
+
+        for row in HerdTracking.select().where(HerdTracking.id.in_(sale_ids)):
+            if current := _current_sale(row):  # the row a correction made of it; none once undone
+                first_sales[row.id] = {"herd": current.herd.herd, "date": str(current.herd_tracking_date)[:10]}
     same = {}  # the same image (sha256) anywhere in the queue: a duplicate warning
     shas = {d.sha256 for d in documents}
     if shas:
@@ -1526,6 +1595,9 @@ def documents_json(documents, report=False, user=None):
             "individual": rabbits[d.individual_id].number if d.individual_id in rabbits else None,
             "individual_genebank_id": genebanks.get(d.individual_id),
             "herd_tracking_id": d.herd_tracking_id,
+            "first_sale": first_sales.get(d.herd_tracking_id),
+            "second_individual": rabbits[d.second_individual_id].number if d.second_individual_id in rabbits else None,
+            "second_herd_tracking_id": d.second_herd_tracking_id,
             "has_original": d.original_path is not None,
             "has_copy": d.public_path is not None,
             "verified_at": _iso(d.verified_at),
@@ -1614,7 +1686,34 @@ def check_report_photo(item, document, user, outcome, seen_correction=None, seen
     if document.individual.voided:
         raise InboxError(409, "Registreringen är ångrad. Fotot kan inte kontrolleras mot kaninen.")
     _require_current_comparison(item, document, seen_correction, seen_individual_id)
+    if outcome == "rattat" and from_rabbit_page(item)[1]:
+        # #532: saved as the registry stood when the photo came; corrected to the photo, the registry is the paper now
+        rabbit = document.individual
+        corrected = (rabbit.certificate, rabbit.number.upper())
+        if corrected != (document.saved_certificate, document.saved_number):
+            # An earlier check's badge was of the old numbers: it comes again only with this photo's masking
+            document.saved_certificate, document.saved_number = corrected
+            document.verified_at = document.verified_by = None
+            document.save(
+                only=[
+                    InboxDocument.saved_certificate,
+                    InboxDocument.saved_number,
+                    InboxDocument.verified_at,
+                    InboxDocument.verified_by,
+                ]
+            )
     log_event(item, user, "kontrollerad", document=document.id, outcome=outcome)
+
+
+def from_rabbit_page(item):
+    """A photo sent from the page of a rabbit already in Stamboken (#532), not one a rabbit was registered from."""
+    first = (
+        InboxEvent.select(InboxEvent.detail)
+        .where((InboxEvent.item == item.id) & (InboxEvent.kind == "sparad"))
+        .order_by(InboxEvent.id)
+        .first()
+    )
+    return first, first is not None and first.detail.get("action") == "pappersintyg"
 
 
 def registered_rabbit(item):
@@ -1627,7 +1726,10 @@ def registered_rabbit(item):
         return None
     litter = rabbit.breeding
     mother, father = (litter.mother, litter.father) if litter else (None, None)
+    first, existing = from_rabbit_page(item)
     return {
+        "existing": existing,  # sent from the page of a rabbit already in Stamboken (#532)
+        "attested": first is not None and first.detail.get("attested") is True,  # the member's tick
         "paper_number": rabbit.number,
         "paper_certificate": rabbit.certificate,
         "name": rabbit.name,
@@ -2301,17 +2403,18 @@ class DocumentRegistrationGrant(InboxGrant):
         return super().roles(user, individual)
 
 
-def require_saving(item, document, user, *, report_photo_ok=False):
+def require_saving(item, document, user, *, report_photo_ok=False, second_rabbit=False):
     """
     Writes on rabbits through the item: its handler, in "tagen", and never an item that points elsewhere. A report
-    photo is the queue's own, so a sale it shows may be saved (`report_photo_ok`, #515).
+    photo is the queue's own, so a sale it shows may be saved (`report_photo_ok`, #515). A proof that is done may
+    still take its second rabbit (`second_rabbit`, #507): the item must be open again, as for any write.
     """
     if item.ref_type is not None and not (report_photo_ok and bound_report_photo(item, document)):
         raise InboxError(409, f"Posten gäller {item.ref_type} {item.ref_id} och avgörs där, inte i kön.")
     require_handler(item, user)
     if item.state != "tagen":
         raise InboxError(409, "Posten väntar. Gör den till tagen igen för att spara.")
-    if document.done_at is not None:
+    if document.done_at is not None and not second_rabbit:
         raise InboxError(409, "Dokumentet är redan klart.")
 
 
@@ -2399,6 +2502,7 @@ def saved_items():
         InboxDocument.public_path.is_null(False)
         | InboxDocument.individual.is_null(False)
         | InboxDocument.herd_tracking_id.is_null(False)
+        | InboxDocument.second_herd_tracking_id.is_null(False)
         | InboxDocument.id.in_(traced)
     )
 
@@ -2499,16 +2603,17 @@ def saved(item, document, user, individual, action, paper_number=None, attested=
     log_event(item, user, "sparad", document=document.id, action=action, individual=individual.number, **extra)
 
 
-def bind_report_photo(item, document, user, individual, paper_number=None, attested=False):
+def bind_report_photo(item, document, user, individual, paper_number=None, attested=False, action="ny_kanin"):
     """
-    A report photo (or the registration dialog's, with `attested`: the member ticked that the data matches the paper)
+    A report photo (or the registration dialog's, with `attested`: the member ticked that the data matches the paper;
+    or the rabbit page's, `action` "pappersintyg", #532)
     bound to the rabbit registered from it (4b, G5), under the item's lock and in the registration's
     transaction: a reading already made is set beside the rabbit again from what was read (no new reading), and only
     now do the queue's workers hear of it; a photo never bound may be scrapped, which asks for a new upload.
     """
     InboxItem.update(ref_id=individual.id, ref_data=None).where(InboxItem.id == item.id).execute()
     item.ref_id, item.ref_data = individual.id, None  # held for a purchase no longer: a rabbit's photo is read
-    saved(item, document, user, individual, "ny_kanin", paper_number, attested)
+    saved(item, document, user, individual, action, paper_number, attested)
     if document.interpretation_status == "av":  # uploaded for a purchase notice (unread): a rabbit's photo is read (G5)
         document.interpretation_status = interpreter.initial_status(document.quality)
         document.save()
@@ -2533,12 +2638,21 @@ def bound_rabbit(document):
 def require_same_rabbit(document, individual=None):
     """
     One document, one rabbit: whatever is saved through a document concerns the rabbit of its first save (a new
-    rabbit, `individual` None, never one already bound), and a document carries at most one sale.
+    rabbit, `individual` None, never one already bound), and a document carries at most one sale. A proof (bevis)
+    whose first rabbit is sold takes a second one (#507), never a third.
     """
     bound = bound_rabbit(document)
-    if bound is not None and (individual is None or individual.id != bound):
-        number = Individual.get_by_id(bound).number
-        raise InboxError(409, f"Dokumentet gäller {number}. Det som sparas genom det måste gälla samma kanin.")
+    if bound is None or (individual is not None and individual.id in (bound, document.second_individual_id)):
+        return
+    if (
+        individual is not None
+        and document.doc_type == "bevis"
+        and document.herd_tracking_id is not None
+        and document.second_herd_tracking_id is None
+    ):
+        return
+    number = Individual.get_by_id(bound).number
+    raise InboxError(409, f"Dokumentet gäller {number}. Det som sparas genom det måste gälla samma kanin.")
 
 
 def active_sales(individual_id):
@@ -2551,6 +2665,7 @@ def active_sales(individual_id):
             HerdTracking.herd_tracking_date,
             HerdTracking.kind,
             HerdTracking.holder_contact,
+            HerdTracking.buyer_member,
             HerdTracking.buyer_removed,
             Herd.herd,
         )
@@ -2567,9 +2682,9 @@ def active_sales(individual_id):
             "herd": herd,
             "date": _iso(day),
             "kind": kind,
-            "buyer": "present" if contact is not None else "removed" if removed else "none",
+            "buyer": "present" if contact is not None else "member" if member else "removed" if removed else "none",
         }
-        for day, kind, contact, removed, herd in rows.tuples()
+        for day, kind, contact, member, removed, herd in rows.tuples()
     ]
 
 
@@ -2602,34 +2717,70 @@ def proven_sale(item, document, individual, herd, date):  # pylint: disable=unus
     return rows[0] if rows else None
 
 
-def transferred(item, document, user, individual, row, *, linked=False):
+def transferred(item, document, user, individual, row, *, linked=False, second=False, close=True):
     """
     A sale registered from a document (or, `linked`, a proof of one registered before): the sale is the
-    document's (herd_tracking_id) whatever its type, and a proof (bevis) is done with it. The item lacks a proof
+    document's (herd_tracking_id) whatever its type, and a proof (bevis) is done with it. A proof of two rabbits
+    (#507) keeps the second one's in the `second` place. The item lacks a proof
     ("bevis saknas") while a sale from another type of document has no proof on the item. The document shows the
-    sale's seller and, for a sale to a member, its buyer.
+    sale's seller and, for a sale to a member, its buyer. `close`: False while another rabbit of the proof follows.
     """
-    document.seller_member = herd_holder(row.from_herd_id or individual.origin_herd_id) or document.seller_member
+    seller_herd = row.from_herd_id or individual.origin_herd_id
     if row.herd.herd not in OUTSIDE_GENEBANK_HERDS:
-        document.buyer_member = herd_holder(row.herd_id) or document.buyer_member
+        buyer = herd_holder(row.herd_id)
+    else:  # a member without a herd there (#507): the photo shows them
+        buyer = row.buyer_member
+    if second and document.herd_tracking_id is not None:  # a proof has one seller and one buyer
+        from utils.inbox_purge import _current_sale  # pylint: disable=import-outside-toplevel,protected-access
+
+        first = _current_sale(HerdTracking.get_by_id(document.herd_tracking_id))
+        if first is not None and (first.from_herd_id or first.individual.origin_herd_id) != seller_herd:
+            raise InboxError(409, "Kanin 2 såldes från en annan besättning än kanin 1. Ett bevis har en säljare.")
+        if buyer is not None and document.buyer_member_id not in (None, buyer.id):
+            raise InboxError(409, "Kaninerna på beviset har olika köpare.")
+        if first is not None and (
+            (first.buyer_member_id and row.holder_contact_id) or (first.holder_contact_id and row.buyer_member_id)
+        ):
+            raise InboxError(
+                409,
+                "Den ena kaninens försäljning har köparens kontaktuppgifter och den andra en medlem. "
+                "Den som läser matrikeln kan byta kontaktuppgifterna mot medlemmen.",
+            )
+    document.seller_member = (
+        document.seller_member
+        if second and document.seller_member_id
+        else (herd_holder(seller_herd) or document.seller_member)
+    )
+    document.buyer_member = (
+        document.buyer_member if second and document.buyer_member_id else (buyer or document.buyer_member)
+    )
     proof = document.doc_type == "bevis"
-    document.herd_tracking_id = row.id
+    if second:
+        document.second_individual, document.second_herd_tracking_id = individual, row.id
+    else:
+        document.herd_tracking_id = row.id
+        if proof:
+            document.individual = individual
     if proof:
-        document.individual, document.done_at = individual, now()
+        document.done_at = document.done_at or now()
     drop_sale_reading(document)
     document.save()
-    proven = item.documents.select(InboxDocument.herd_tracking_id).where(
-        (InboxDocument.doc_type == "bevis") & InboxDocument.herd_tracking_id.is_null(False)
+    bevis = item.documents.where(InboxDocument.doc_type == "bevis")
+    proven = bevis.select(InboxDocument.herd_tracking_id).where(InboxDocument.herd_tracking_id.is_null(False))
+    proven_second = bevis.select(InboxDocument.second_herd_tracking_id).where(
+        InboxDocument.second_herd_tracking_id.is_null(False)
     )
     item.missing_proof = item.documents.where(
         (InboxDocument.doc_type != "bevis")
         & InboxDocument.herd_tracking_id.is_null(False)
         & InboxDocument.herd_tracking_id.not_in(proven)
+        & InboxDocument.herd_tracking_id.not_in(proven_second)
     ).exists()
     item.save()
     detail = {"document": document.id, "individual": individual.number, "herd": row.herd.herd}
     log_event(item, user, "sparad", action="bevis" if linked else "overlatelse", missing_proof=not proof, **detail)
-    close_if_done(item, user)
+    if close:
+        close_if_done(item, user)
 
 
 def _registered(numbers):

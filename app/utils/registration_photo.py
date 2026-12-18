@@ -58,6 +58,27 @@ def _note(body):
         raise RosterActionError(400, "Bad Request", detail, field="photo_note") from None
 
 
+TICK_OR_NOTE = "Kryssa i att uppgifterna stämmer med pappersintyget, eller skriv vad som inte stämmer."
+
+
+def rabbit_photo_answer(form):
+    """
+    The rabbit page's tick and note beside its photo (#532), as (attested, note): the member confirms that the
+    registry's rows match the paper, or writes what does not (Jonas 2026-12-17), or both.
+    """
+    attested = form.get("attested")
+    if attested not in (None, "true"):
+        raise RosterActionError(400, "Bad Request", TICK_OR_NOTE, field="attested")
+    try:
+        note = transcription.clean({transcription.NOTE: form.get("note")})
+    except transcription.TranscriptionError:
+        detail = f"Skriv det som inte stämmer med högst {transcription.MAX_NOTE} tecken."
+        raise RosterActionError(400, "Bad Request", detail, field="note") from None
+    if attested is None and note is None:
+        raise RosterActionError(400, "Bad Request", TICK_OR_NOTE, field="attested")
+    return attested == "true", note
+
+
 def _photo_error(status, detail, field="photo"):
     return RosterActionError(
         status, {400: "Bad Request", 403: "Forbidden", 409: "Conflict"}[status], detail, field=field

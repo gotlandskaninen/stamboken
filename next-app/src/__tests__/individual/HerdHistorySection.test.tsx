@@ -268,4 +268,30 @@ describe("HerdHistorySection", () => {
     fireEvent.click(screen.getByLabelText("Visa ångrade"));
     expect(screen.getAllByTestId("ht-row")).toHaveLength(1);
   });
+
+  it("shows a buyer who is a member by name, or as a member only (#507)", () => {
+    const sale = (buyer: HerdTrackingRow["buyer"]) =>
+      history({
+        rows: [
+          row({
+            id: 4,
+            date: "2025-09-30",
+            kind: "TRANSFER",
+            herd: herd("GX1", "Utanför", true),
+            buyer,
+          }),
+        ],
+      });
+    const { unmount } = render(
+      <HerdHistorySection
+        history={sale({ member: true, name: "Anna Testsson" })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Visa allt" }));
+    expect(screen.getByText("Köpt av medlemmen Anna Testsson")).toBeDefined();
+    unmount();
+    render(<HerdHistorySection history={sale({ member: true, name: null })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Visa allt" }));
+    expect(screen.getByText("Köpt av en medlem")).toBeDefined();
+  });
 });

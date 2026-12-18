@@ -35,6 +35,7 @@ from utils.database import (
     InboxDocument,
     Individual,
     IndividualCommand,
+    IndividualFormerNumber,
     SaleProposal,
     SaleRequest,
     User,
@@ -53,7 +54,15 @@ from utils.herd_tracking import (
 )
 from utils.inbox import lock_item, note_registration_undone, parent_registered, registration_items
 from utils.individual_commands import UNDO_WINDOW, _herd_roles, actor_role, assign_certificate_number, state_for
-from utils.individual_number_v2 import RosterActionError, litter_year, lock_herd_years, parse_number
+from utils.individual_correction import CORRECTED, corrected_since
+from utils.individual_number_v2 import (
+    ReleasedRabbit,
+    RosterActionError,
+    litter_year,
+    lock_herd_years,
+    parse_number,
+    released_place,
+)
 from utils.individual_policy import EDITORS, HOLDERS, Role, allowed
 from utils.registration import DIGITAL_FORBIDDEN, Registered, may_register, register_rabbit, registration_args
 from utils.registration_post import POST_COMMANDS, litter_values, posts_of, tombstone
@@ -207,6 +216,8 @@ def undo_block(individual, posts, shown_number=None):
     row = last["row"]
     if individual.voided and individual.number == tombstone(individual.id):
         return "already_undone", UNDONE
+    if corrected_since(individual.id, posts[-1].id):  # its number was corrected by the genebank (#484)
+        return "corrected", CORRECTED
     if (
         individual.voided
         or individual.number != last["number"]
@@ -316,7 +327,9 @@ def registration_status(user, individual, grant=None, item=None):
         status["until"] = (start + UNDO_WINDOW).isoformat()
     window = holder and _window_open(posts)
     status["needs_reason"] = bool(posts) and editor and not window
-    block = ("window_closed", TOO_OLD) if posts and not editor and not window else undo_block(individual, posts)
+    # the correction's answer also once the window has closed (#484): undo_block reads it first
+    late = posts and not editor and not window and not corrected_since(individual.id, posts[-1].id)
+    block = ("window_closed", TOO_OLD) if late else undo_block(individual, posts)
     if block is not None:
         status["blocked"] = {"title": block[0], "detail": block[1]}
         return status
@@ -531,6 +544,8 @@ def correct_registration(
                 return None
 
             active = individual.is_active
+            left = Bunny.get_or_none(Bunny.individual == individual.id)
+            released = ReleasedRabbit(place=released_place(individual))  # the places as the preview counted them
             release_rabbit(individual, posts[-1], user)
             individual.is_active = active
             registered = register_rabbit(
@@ -546,8 +561,16 @@ def correct_registration(
                 reason=note,
                 created=after_registration,
                 source={"kind": "inkorg", "item": item.id} if item is not None else None,
+                released=released,
                 **args,
             )
+            if left is not None and Bunny.select().where(Bunny.id == left.id, Bunny.individual.is_null()).exists():
+                # The row it left keeps its number (#556), so the place is not a former one; the old number stays in
+                # the history for the lookup and the search (#484)
+                F = IndividualFormerNumber
+                F.update(breeding_id=None, position=None).where(
+                    F.individual == individual.id, F.tx == fn.current_setting("herdbook.former_number_tx", True)
+                ).execute()
             if args["certificate_type"] == "digital":
                 registered = registered._replace(individual=_sign_correction(registered.individual, user))
             rabbit = registered.individual

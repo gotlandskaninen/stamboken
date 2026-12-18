@@ -17,7 +17,11 @@ import {
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import type { NumberCheck } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
+import type {
+  NumberCheck,
+  RenumberLitterRef,
+} from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
+import { RenumberExplanation } from "@/components/herd/RenumberExplanation";
 
 // The form of an individual number (G1274-2512): checked against Stamboken once typed
 export const PAPER_NUMBER = /^[A-Za-z]+\d+-\d{4,}$/;
@@ -28,6 +32,12 @@ interface NumberConflictDialogProps {
   onUseStambokenNumber: () => void;
   onClose: () => void;
   isSaving: boolean;
+  /** The litter being registered: with it a litter number conflict shows the renumber explanation (#484) */
+  litter?: RenumberLitterRef;
+  /** A genebank helper registering through an inbox item */
+  inbox?: boolean;
+  /** Where Kullar och parningar returns to (individ:<id>, or a /stamboken/ path); this page when absent */
+  tillbaka?: string;
 }
 
 /**
@@ -41,6 +51,9 @@ export function NumberConflictDialog({
   onUseStambokenNumber,
   onClose,
   isSaving,
+  litter: litterRef,
+  inbox,
+  tillbaka,
 }: NumberConflictDialogProps) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -101,21 +114,33 @@ export function NumberConflictDialog({
                     : c.kind === "position" && c.holder?.free
                       ? "positionFree"
                       : c.kind;
+              const why = t(`numberConflict.why.${kind}`, {
+                paper: c.paper,
+                stamboken: c.stamboken,
+                holder,
+                litter,
+                litterNumber: c.holder?.litter_number ?? "?",
+                kit:
+                  c.holder?.label ||
+                  // mid-sentence: "hör till unge 4"
+                  t("litterRoster.kitName", {
+                    position: c.holder?.row,
+                  }).toLowerCase(),
+              });
               return (
                 <Typography component="li" variant="body2" key={i}>
-                  {t(`numberConflict.why.${kind}`, {
-                    paper: c.paper,
-                    stamboken: c.stamboken,
-                    holder,
-                    litter,
-                    litterNumber: c.holder?.litter_number ?? "?",
-                    kit:
-                      c.holder?.label ||
-                      // mid-sentence: "hör till unge 4"
-                      t("litterRoster.kitName", {
-                        position: c.holder?.row,
-                      }).toLowerCase(),
-                  })}
+                  {litterRef &&
+                  (c.kind === "litter_order" ||
+                    c.kind === "litter_number_taken") ? (
+                    <RenumberExplanation
+                      litter={litterRef}
+                      inbox={inbox}
+                      tillbaka={tillbaka}
+                      fallback={why}
+                    />
+                  ) : (
+                    why
+                  )}
                 </Typography>
               );
             })}

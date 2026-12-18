@@ -118,7 +118,9 @@ describe("SalePanel with a buyer outside the association", () => {
     );
     expect(screen.queryByLabelText(/Köparens namn/)).toBeNull();
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
     expect(screen.getAllByRole("radio")).toHaveLength(3);
     gotBevis();
@@ -142,7 +144,9 @@ describe("SalePanel with a buyer outside the association", () => {
   it("asks before 2026 whether the buyer has e-mail, and only then for the fields", () => {
     panel(found(), false, EPOST_DATE);
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
     expect(screen.getByText(EPOST_QUESTION)).toBeInTheDocument();
     expect(screen.queryByLabelText(/Köparens namn/)).toBeNull();
@@ -155,7 +159,9 @@ describe("SalePanel with a buyer outside the association", () => {
   it("needs the address from a helper, as the API does (#111)", async () => {
     panel(found(), true, BEVIS_DATE);
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
     gotBevis();
     type(/Köparens namn/, "Anna Köpare");
@@ -170,7 +176,9 @@ describe("SalePanel with a buyer outside the association", () => {
     registerSale.mockResolvedValue({ ok: true, data: { document: doc } });
     panel(found(), false, BEVIS_DATE);
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
     gotBevis();
     expect(save().disabled).toBe(true);
@@ -204,7 +212,9 @@ describe("SalePanel with a buyer outside the association", () => {
     registerSale.mockResolvedValue({ ok: true, data: { document: doc } });
     panel(found(), false, BEVIS_DATE);
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
     typeEpostBuyer();
     expect(
@@ -222,7 +232,9 @@ describe("SalePanel with a buyer outside the association", () => {
     registerSale.mockResolvedValue({ ok: true, data: { document: doc } });
     panel();
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
     typeEpostBuyer();
     await waitFor(() => expect(save().disabled).toBe(false));
@@ -241,7 +253,9 @@ describe("SalePanel with a buyer outside the association", () => {
     registerSale.mockResolvedValue({ ok: true, data: { document: doc } });
     panel(registered);
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
     await waitFor(() => expect(screen.queryByText(QUESTION)).toBeNull());
     expect(rabbitSales).toHaveBeenCalledWith(12, "G9001-2511");
@@ -263,7 +277,9 @@ describe("SalePanel with a buyer outside the association", () => {
       },
     );
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
     await waitFor(() => expect(screen.queryByText(QUESTION)).toBeNull());
     rabbitSales.mockClear();
@@ -278,7 +294,9 @@ describe("SalePanel with a buyer outside the association", () => {
   it("asks for the buyer when the rabbit's sale is another one", async () => {
     panel(found({ ...sale, date: "2026-10-04" }));
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
     await waitFor(() => expect(rabbitSales).toHaveBeenCalled());
     expect(screen.getByText(QUESTION)).toBeInTheDocument();
@@ -288,7 +306,9 @@ describe("SalePanel with a buyer outside the association", () => {
     registerSale.mockResolvedValue({ ok: true, data: { document: doc } });
     panel(found({ ...sale, buyer: "none" })); // the legacy form registered it without one
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
     await waitFor(() => expect(rabbitSales).toHaveBeenCalled());
     typeEpostBuyer();
@@ -306,7 +326,9 @@ describe("SalePanel with a buyer outside the association", () => {
     registerSale.mockResolvedValue({ ok: true, data: { document: doc } });
     panel(found({ ...sale, buyer: "removed" })); // erased or purged: never asked for again
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
     await waitFor(() => expect(screen.queryByText(QUESTION)).toBeNull());
     fireEvent.click(save());
@@ -317,7 +339,9 @@ describe("SalePanel with a buyer outside the association", () => {
   it("says so and saves nothing when the rabbit's sales cannot be read", async () => {
     panel({ ok: false, problem: { status: 404, title: "", detail: "" } });
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
     expect(
       await screen.findByText(/Kunde inte läsa kaninens försäljningar/),
@@ -403,7 +427,9 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
     expect(screen.getByText(/ursprungsbesättning G9001/)).toBeInTheDocument();
     expect(value(/Säljdatum/)).toBe("");
     expect(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     ).not.toBeChecked();
     expect(screen.queryByLabelText(/Köparens namn/)).toBeNull();
   });
@@ -414,7 +440,9 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
     fireEvent.click(fillButton());
     expect(value(/Säljdatum/)).toBe("2025-06-01");
     expect(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     ).toBeChecked();
     expect(screen.getByRole("radio", { name: "Ja" })).toBeChecked(); // before 2026: "Har köparen e-post?"
     expect(value(/Köparens namn/)).toBe("Köpa Testsson");
@@ -477,7 +505,9 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
       },
     );
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
     gotBevis();
     fireEvent.click(screen.getByRole("checkbox", { name: CONSENT }));
@@ -537,7 +567,7 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
       expect(value(/Säljdatum/)).toBe("");
       expect(
         screen.getByRole("checkbox", {
-          name: "Köparen är utanför föreningen",
+          name: "Köparen har ingen besättning i genbanken",
         }),
       ).not.toBeChecked();
       expect(screen.queryByDisplayValue("Köpa Testsson")).toBeNull();
@@ -564,7 +594,9 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
       },
     );
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
     typeEpostBuyer(); // Anna Köpare, by hand
     fireEvent.click(fillButton());
@@ -573,7 +605,9 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
     }) as HTMLButtonElement;
     expect(saveButton.disabled).toBe(true); // a herd or a buyer outside must be chosen
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
     expect(screen.queryByDisplayValue("Anna Köpare")).toBeNull();
     expect(screen.queryByDisplayValue("anna@example.org")).toBeNull();
@@ -598,7 +632,9 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
     fireEvent.click(fillButton());
     expect(value(/Säljdatum/)).toBe("2025-06-01");
     expect(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     ).not.toBeChecked();
     expect(value(/Köparens besättning/)).toBe("");
     expect(screen.getByRole("status")).toHaveTextContent(
@@ -628,7 +664,9 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
     fireEvent.click(fillButton());
     expect(value(/Köparens besättning/)).toBe("G9002");
     expect(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     ).not.toBeChecked();
   });
 

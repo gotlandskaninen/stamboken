@@ -330,6 +330,7 @@ Relaterade beslut: [ADR-0014](0014-authorization-model.md)
 | 2026-11-25 | Jonas Hagberg | Pappret heter försäljningsbevis i stället för överlåtelsebevis, samma ord som Sälj och Försäljning i Stamboken (arbetsgruppen 2026-11-24/25) |
 | 2026-11-26 | Jonas Hagberg | Tillägg: försäljning utan försäljningsbevis till och med 2027, e-post bara för informationsmejlet eller ingen köpare (#273, förslag 5 b och 6) |
 | 2026-11-26 | Jonas Hagberg | Tillägg: årsrapportens försäljning registreras direkt, som Sälj, med Ångra i 7 dagar |
+| 2026-12-17 | Jonas Hagberg | Tillägg: GX1/MX1 rymmer också en medlem utan besättning i genbanken (#507) |
 
 ## Tillägg 2026-12-11: namn och postadress tills kaninen är åtta år (#338)
 
@@ -344,3 +345,11 @@ gäller fem år. Det ersätter "fem år" ovan.
   den först, så att ett födelsedatum som läggs till eller rättas efteråt
   gäller.
 * Död kanin och begäran om radering tar bort uppgifterna tidigare, som förut.
+
+## Tillägg 2026-12-17: en medlem utan besättning i genbanken som köpare (#507)
+
+GX1/MX1 rymmer nu också en medlem utan besättning i kaninens genbank. Försäljningen pekar på medlemmen
+(`herd_tracking.buyer_member`) i stället för på kontaktuppgifter: ingen `buyer_contact`, inget köparmejl.
+Medlemmen följer medlemsregistrets regler. Anonymiseras personen nollas kopplingen och försäljningen läses som en
+vars köpare är borttagen. Har medlemskapet en aktiv besättning i genbanken får den inte väljas som medlem: kaninen
+säljs till besättningen. Den som läser matrikeln kan byta en sparad kontakt mot medlemmen; kontakten raderas då.

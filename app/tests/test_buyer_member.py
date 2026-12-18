@@ -1,0 +1,299 @@
+"""A buyer who is a member without a herd in the rabbit's genebank (#507): a sale into GX1/MX1 with
+{"member": id} stores no contact, only herd_tracking.buyer_member. The lookup that finds the member, the history's
+view of it, the matrikel reader's swap of a stored contact for the member (D) and the erasure of the member.
+
+Synthetic data only.
+
+isort:skip_file
+"""
+
+import json
+import os
+from datetime import date
+from unittest import mock
+
+import utils.database as db  # noqa: E402
+import utils.herd_tracking as herd_tracking  # noqa: E402
+import utils.inbox as inbox  # noqa: E402
+import utils.matrikel as matrikel  # noqa: E402
+from utils.herd_tracking import herd_tracking_history  # noqa: E402
+
+from tests.test_buyer_contact import SALE_DATE, BuyerBase  # noqa: E402
+from tests.test_inbox_proof_two_rabbits import BUYER, TwoRabbits  # noqa: E402
+
+LOOKUP = "/api/v2/kopare/medlem"
+
+
+class MemberBuyer(TwoRabbits):
+    def setUp(self):
+        super().setUp()
+        self.household = db.Membership.create(member_number=5001, membership_status="active")
+        self.berit = self.person("Berit", "Exempel")
+        self.cecil = self.person("Cecil", "Exempel", role="familjemedlem")
+
+    def person(self, first, last, membership=None, **extra):
+        extra = {"role": "huvudmedlem", **extra}
+        return db.Member.create(first_name=first, last_name=last, membership=membership or self.household, **extra)
+
+    def sell_to(self, member, herd="GX1", **body):
+        return self.sell(herd, buyer={"member": member.id}, **body)
+
+    def sold_row(self, rabbit=None):
+        return self.moves(rabbit or self.first)[-1]
+
+
+class TestMemberAsBuyer(MemberBuyer):
+    def test_a_sale_to_gx1_keeps_the_member_and_no_contact_and_sends_no_mail(self):  # 9
+        with mock.patch.object(herd_tracking, "queue_buyer_mails") as mails:
+            resp = self.sell_to(self.berit)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        row = self.sold_row()
+        self.assertEqual((row.buyer_member_id, row.holder_contact_id), (self.berit.id, None))
+        self.assertIsNone(row.no_proof_reason)
+        self.assertFalse(row.buyer_removed)
+        self.assertEqual(db.BuyerContact.select().count(), 0)
+        mails.assert_not_called()
+        self.assertEqual(self.doc().buyer_member_id, self.berit.id)  # so an erasure of the member finds the photo
+
+    def test_a_member_is_a_buyer_of_gx1_and_mx1_only(self):
+        resp = self.sell_to(self.berit, "G2")
+        self.assertEqual(resp.status_code, 400, resp.get_json())
+        self.assertEqual(self.moves(self.first), [])
+
+    def test_the_object_has_the_member_key_only(self):
+        resp = self.sell("GX1", buyer={"member": self.berit.id, "name": "Berit"})
+        self.assertEqual(resp.status_code, 400, resp.get_json())
+        self.assertEqual(self.sell("GX1", buyer={"member": "x"}).status_code, 400)
+        self.assertEqual(self.moves(self.first), [])
+
+    def test_an_unknown_ended_or_inactive_member_is_refused(self):  # 10
+        gone = self.person("Dora", "Exempel", end_date=date.today())
+        other = db.Membership.create(member_number=5002, membership_status="inactive")
+        inactive = self.person("Erik", "Exempel", membership=other)
+        for member_id in (999999, gone.id, inactive.id):
+            resp = self.sell("GX1", buyer={"member": member_id})
+            self.assertEqual(resp.status_code, 400, resp.get_json())
+        self.assertEqual(self.moves(self.first), [])
+
+    def test_a_member_with_a_herd_in_the_rabbits_genebank_is_refused_without_its_code(self):  # 10
+        db.Herd.update(membership=self.household, is_active=True).where(db.Herd.herd == "G2").execute()
+        resp = self.sell_to(self.berit)
+        self.assertEqual(resp.status_code, 400, resp.get_json())
+        self.assertEqual(
+            "Köparen har en besättning i genbanken. Välj den besättningen i stället.", resp.get_json()["detail"]
+        )
+        self.assertNotIn("G2", resp.get_json()["detail"])
+        self.assertEqual(self.moves(self.first), [])
+
+    def test_a_herd_in_the_other_genebank_or_an_inactive_herd_is_fine(self):  # 10
+        db.Herd.update(membership=self.household, is_active=True).where(db.Herd.herd == "M3").execute()
+        db.Herd.update(membership=self.household, is_active=False).where(db.Herd.herd == "G2").execute()
+        resp = self.sell_to(self.berit)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+
+    def test_a_second_rabbit_gets_the_first_ones_member(self):  # "en kanin till"
+        self.assertEqual(self.sell_to(self.berit).status_code, 200)
+        item = db.InboxItem.get_by_id(self.item.id)  # the item is closed: opened again first
+        inbox.change_state(item, self.manager, "tagen")
+        inbox.take(item, self.helper, over=True)
+        resp = self.sell("GX1", individual="G1-2112", buyer=None)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(self.sold_row(self.second).buyer_member_id, self.berit.id)
+        self.assertIsNone(self.sold_row(self.second).holder_contact_id)
+
+    def test_both_rabbits_of_a_proof_go_to_the_member(self):
+        resp = self.sell_to(self.berit, second_individual="G1-2112")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        for rabbit in (self.first, self.second):
+            self.assertEqual(self.sold_row(rabbit).buyer_member_id, self.berit.id)
+
+    def test_the_queue_says_the_buyer_is_a_member(self):
+        self.sell_to(self.berit)
+        self.assertEqual(inbox.active_sales(self.first.id)[-1]["buyer"], "member")
+
+
+class TestSwapContactForMember(MemberBuyer):  # D
+    def registered_with_contact(self):
+        return self.registered(self.first, "GX1", buyer=BUYER)
+
+    def test_a_genebank_helper_may_not(self):
+        self.registered_with_contact()
+        resp = self.sell_to(self.berit)  # logged in as the helper
+        self.assertEqual(resp.status_code, 403, resp.get_json())
+        self.assertEqual(db.BuyerContact.select().count(), 1)
+        self.assertIsNone(self.sold_row().buyer_member_id)
+
+    def test_the_manager_swaps_it_and_the_photo_stays(self):
+        row = self.registered_with_contact()
+        contact_id = row.holder_contact_id
+        inbox.take(db.InboxItem.get_by_id(self.item.id), self.manager, over=True)
+        self.login("man")
+        resp = self.sell_to(self.berit)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        row = db.HerdTracking.get_by_id(row.id)
+        self.assertEqual((row.buyer_member_id, row.holder_contact_id, row.buyer_removed), (self.berit.id, None, False))
+        self.assertEqual(db.BuyerContact.select().count(), 0)
+        doc = self.doc()
+        self.assertEqual(doc.herd_tracking_id, row.id)
+        self.assertEqual(doc.buyer_member_id, self.berit.id)
+        self.assertTrue(os.path.exists(self.stored(doc)))
+        log = db.AuditLog.select().where(
+            (db.AuditLog.table_name == "buyer_contact") & (db.AuditLog.record_id == str(contact_id))
+        )
+        self.assertIn("bytt_mot_medlem", [entry.new_data and entry.new_data.get("action") for entry in log])
+
+    def test_the_case_of_507_both_registered_with_contacts_link_and_keep_their_buyer(self):
+        first, second = (self.registered(r, "GX1", buyer=BUYER) for r in (self.first, self.second))
+        resp = self.sell("GX1", second_individual="G1-2112")  # the one buyer the form sends is not stored again
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        doc = self.doc()
+        self.assertEqual((doc.herd_tracking_id, doc.second_herd_tracking_id), (first.id, second.id))
+        self.assertEqual(db.BuyerContact.select().count(), 2)
+
+    def test_the_case_of_507_the_manager_swaps_both_contacts_for_the_member(self):
+        rows = [self.registered(r, "GX1", buyer=BUYER) for r in (self.first, self.second)]
+        inbox.take(db.InboxItem.get_by_id(self.item.id), self.manager, over=True)
+        self.login("man")
+        resp = self.sell_to(self.berit, second_individual="G1-2112")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        for row in rows:
+            row = db.HerdTracking.get_by_id(row.id)
+            self.assertEqual((row.buyer_member_id, row.holder_contact_id), (self.berit.id, None))
+        self.assertEqual(db.BuyerContact.select().count(), 0)
+        self.assertTrue(os.path.exists(self.stored(self.doc())))
+
+    def test_a_sale_registered_without_a_buyer_gets_the_member_from_anyone_with_access(self):
+        self.registered(self.first, "GX1", no_proof_reason="framgar_inte", buyer={"not_recorded": True})
+        row = self.sold_row()
+        db.HerdTracking.update(buyer_removed=False).where(db.HerdTracking.id == row.id).execute()
+        resp = self.sell_to(self.berit)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(self.sold_row().buyer_member_id, self.berit.id)
+
+
+class TestLookup(MemberBuyer):
+    def hits(self, resp):
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        return resp.get_json()["items"]
+
+    def test_others_need_the_number_and_the_exact_surname_and_see_first_name_and_initial(self):  # 12
+        items = self.hits(self.client.get(f"{LOOKUP}?nummer=5001&efternamn=%20exempel%20"))
+        self.assertEqual(sorted(i["name"] for i in items), ["Berit E.", "Cecil E."])  # a household: pick one
+        self.assertEqual({i["member_id"] for i in items}, {self.berit.id, self.cecil.id})
+        for item in items:
+            self.assertEqual(set(item), {"member_id", "name", "herds"})
+
+    def test_others_get_no_search_and_a_wrong_surname_is_a_neutral_404(self):  # 12
+        self.assertEqual(self.client.get(f"{LOOKUP}?search=berit").status_code, 403)
+        miss = self.client.get(f"{LOOKUP}?nummer=5001&efternamn=exem")
+        self.assertEqual(miss.status_code, 404)
+        self.assertEqual(self.client.get(f"{LOOKUP}?nummer=1&efternamn=exempel").status_code, 404)
+
+    def test_the_lookup_by_number_is_limited_per_hour_for_a_seller_but_not_for_the_queue(self):
+        from herdbook import limiter  # pylint: disable=import-outside-toplevel
+
+        limiter.reset()
+        limiter.enabled = True
+        self.addCleanup(limiter.reset)
+        self.addCleanup(setattr, limiter, "enabled", False)
+        url = f"{LOOKUP}?nummer=1&efternamn=exempel"
+        self.login("owner")  # a seller: neither reads the matrikel nor works the queue
+        self.assertEqual([self.client.get(url).status_code for _ in range(30)], [404] * 30)
+        self.assertEqual(self.client.get(url).status_code, 429)
+        for worker in ("hjalp", "man"):  # a genebank helper enters proofs in bulk; a manager reads the matrikel
+            self.login(worker)
+            self.assertEqual([self.client.get(url).status_code for _ in range(31)], [404] * 31)
+
+    def test_an_ended_person_or_an_inactive_membership_is_not_found(self):
+        db.Member.update(end_date=date.today()).where(db.Member.id == self.cecil.id).execute()
+        items = self.hits(self.client.get(f"{LOOKUP}?nummer=5001&efternamn=exempel"))
+        self.assertEqual([i["name"] for i in items], ["Berit E."])
+        db.Membership.update(membership_status="inactive").where(db.Membership.id == self.household.id).execute()
+        self.assertEqual(self.client.get(f"{LOOKUP}?nummer=5001&efternamn=exempel").status_code, 404)
+
+    def test_the_answer_says_which_herd_is_in_the_rabbits_genebank(self):
+        db.Herd.update(membership=self.household, is_active=True).where(db.Herd.herd == "G2").execute()
+        gotland = self.genebanks[0].id
+        (item, *_) = self.hits(self.client.get(f"{LOOKUP}?nummer=5001&efternamn=exempel&genebank={gotland}"))
+        self.assertEqual(item["herds"], [{"genebank_id": gotland, "herd": "G2"}])
+
+    def test_a_matrikel_reader_searches_freely_and_gets_full_names(self):  # 12
+        self.login("man")
+        items = self.hits(self.client.get(f"{LOOKUP}?search=berit"))
+        self.assertEqual(len(items), 1)
+        self.assertEqual(
+            {k: items[0][k] for k in ("member_id", "first_name", "last_name", "member_number")},
+            {"member_id": self.berit.id, "first_name": "Berit", "last_name": "Exempel", "member_number": 5001},
+        )
+        self.assertEqual(len(self.hits(self.client.get(f"{LOOKUP}?nummer=5001&efternamn=exempel"))), 2)
+
+    def test_every_lookup_is_logged_with_the_hits_and_never_the_words(self):
+        self.client.get(f"{LOOKUP}?nummer=5001&efternamn=exempel")
+        self.login("man")
+        self.client.get(f"{LOOKUP}?search=berit")
+        logged = list(db.AuditLog.select().where(db.AuditLog.new_data["action"] == "kopare_medlem_uppslag"))
+        self.assertEqual(len(logged), 2)
+        for entry in logged:
+            self.assertIn(self.berit.id, entry.new_data["member_ids"])
+            text = json.dumps(entry.new_data).lower()
+            self.assertNotIn("berit", text)
+            self.assertNotIn("exempel", text)
+
+
+class TestHistoryAndErasure(MemberBuyer):
+    def setUp(self):
+        super().setUp()
+        self.sell_to(self.berit)
+        self.rabbit = db.Individual.get_by_id(self.first.id)
+
+    def buyer_for(self, user):
+        rows = herd_tracking_history(self.rabbit, user)["rows"]
+        return next(r for r in rows if r["kind"] == "TRANSFER")["buyer"]
+
+    def test_the_matrikel_reader_and_the_members_own_account_see_the_name_others_a_member(self):  # 13
+        account = self.user("berit")
+        db.Member.update(user=account.id).where(db.Member.id == self.berit.id).execute()
+        household = self.user("cecilkonto")
+        db.Member.update(user=household.id).where(db.Member.id == self.cecil.id).execute()
+        self.assertEqual(self.buyer_for(self.manager), {"member": True, "name": "Berit Exempel"})
+        self.assertEqual(self.buyer_for(account), {"member": True, "name": "Berit Exempel"})
+        self.assertEqual(self.buyer_for(household), {"member": True, "name": "Berit Exempel"})  # same membership
+        self.assertEqual(self.buyer_for(self.helper), {"member": True, "name": None})
+        self.assertEqual(self.buyer_for(self.owner), {"member": True, "name": None})
+
+    def test_an_erased_member_leaves_the_sale_as_one_whose_buyer_was_removed(self):
+        matrikel.anonymize_person(self.berit, self.admin)
+        row = self.sold_row()
+        self.assertIsNone(row.buyer_member_id)
+        self.assertTrue(row.buyer_removed)
+        self.assertIsNone(self.buyer_for(self.manager))
+
+
+class TestMemberFromTheSellDialogAndTheCorrection(BuyerBase):
+    """The seller's own sell dialog (the case of #507: the seller registered the sale) and a manager's correction."""
+
+    def setUp(self):
+        super().setUp()
+        household = db.Membership.create(member_number=5101, membership_status="active")
+        self.buyer = db.Member.create(first_name="Berit", last_name="Exempel", membership=household)
+
+    def test_the_seller_sells_to_a_member_and_no_contact_is_stored(self):
+        response = self._sell(buyer={"member": self.buyer.id})
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        row = self._latest()
+        self.assertEqual((row.buyer_member_id, row.holder_contact_id), (self.buyer.id, None))
+        self.assertEqual(db.BuyerContact.select().count(), 0)
+
+    def test_a_correction_names_the_member(self):
+        event = {"kind": "TRANSFER", "date": SALE_DATE, "herd": "GX1", "buyer": {"member": self.buyer.id}}
+        (written,) = herd_tracking.correct_herd_tracking(self.rabbit, self.manager, None, [], [event])
+        self.assertEqual((written.buyer_member_id, written.holder_contact_id), (self.buyer.id, None))
+
+
+class TestSchema(BuyerBase):
+    def test_a_fresh_database_has_the_buyer_member_foreign_key_that_nulls(self):
+        rows = db.DATABASE.execute_sql(
+            "SELECT confdeltype FROM pg_constraint WHERE conname = 'herd_tracking_buyer_member_id_fkey' "
+            "AND conrelid = 'herd_tracking'::regclass"
+        ).fetchall()
+        self.assertEqual(rows, [("n",)])

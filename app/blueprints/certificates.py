@@ -658,6 +658,8 @@ def verify_certificate_get(token):
             "certificate_type": cert.certificate_type,
             "individual_name": None if individual.voided else individual.name,
             "individual_number": None if individual.voided else individual.number,
+            # the number on the certificate in hand, when the rabbit has another today (#484)
+            "former_number": None if individual.voided else da.certificate_number(cert),
             "genebank": individual.origin_herd.genebank.name if individual.origin_herd else "",
             "digital_certificate": individual.digital_certificate,
             "attested_by": _attested_by(cert, may_name=may_name),

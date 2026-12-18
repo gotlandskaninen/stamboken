@@ -75,17 +75,35 @@ export function ReportPhotoCheck({
   return (
     <div className={styles.card}>
       <h2 className={styles.cardTitle}>Intyget mot registreringen</h2>
-      <p className={styles.muted}>
-        Uppfödaren registrerade{" "}
-        <Link href={`/stamboken/individ/${encodeURIComponent(number)}`}>
-          {number}
-        </Link>{" "}
-        från fotot av intyget. Jämför fotot och tolkningen med det som
-        registrerades.
-      </p>
+      {registered.existing ? (
+        // #532: sent from the page of a rabbit already in Stamboken, by the one who keeps it or its breeder
+        <p className={styles.muted}>
+          Medlemmen laddade upp fotot av intyget från sidan för{" "}
+          <Link href={`/stamboken/individ/${encodeURIComponent(number)}`}>
+            {number}
+          </Link>
+          .{" "}
+          {registered.attested
+            ? "Medlemmen har kryssat i att raderna i Stamboken stämmer med pappersintyget. "
+            : ""}
+          Jämför fotot och tolkningen med det som är registrerat.
+        </p>
+      ) : (
+        <p className={styles.muted}>
+          Uppfödaren registrerade{" "}
+          <Link href={`/stamboken/individ/${encodeURIComponent(number)}`}>
+            {number}
+          </Link>{" "}
+          från fotot av intyget. Jämför fotot och tolkningen med det som
+          registrerades.
+        </p>
+      )}
       {typeof note === "string" && note && (
         <div className={styles.note}>
-          <p>Uppfödaren skriver att något inte stämmer:</p>
+          <p>
+            {registered.existing ? "Medlemmen" : "Uppfödaren"} skriver att något
+            inte stämmer:
+          </p>
           <blockquote className={styles.senderNote} data-tyck-till="dolj">
             {note}
           </blockquote>

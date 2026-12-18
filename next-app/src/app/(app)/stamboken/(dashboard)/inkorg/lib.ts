@@ -84,6 +84,11 @@ export interface InboxDocument {
   individual_id?: number | null;
   /** The sale registered from the document (for a proof: the sale it shows). */
   herd_tracking_id?: number | null;
+  /** #507: a proof shows up to two rabbits, one buyer and one date; the second rabbit and its sale. */
+  second_individual?: string | null;
+  second_herd_tracking_id?: number | null;
+  /** The herd and date of the proof's first sale, which "Beviset visar en kanin till" repeats; null before a sale. */
+  first_sale?: { herd: string; date: string } | null;
   has_original?: boolean;
   has_copy: boolean;
   /** The copy was checked against the registry (the rabbit's badge), or null. */
@@ -325,7 +330,14 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   /** The item waits for its sale requests: its handler may ask for the next certificate meanwhile (#450). */
   waits_for_sales?: boolean;
   /** A report photo (kontroll, individual): the rabbit as the member registered it, keyed as CertForm; else null. */
-  registered?: Partial<Record<keyof CertForm, string | number | null>> | null;
+  registered?:
+    | (Partial<Record<keyof CertForm, string | number | null>> & {
+        /** Sent from the page of a rabbit already in Stamboken (#532), not registered from the photo. */
+        existing?: boolean;
+        /** The member ticked that the registry's rows match the paper. */
+        attested?: boolean;
+      })
+    | null;
   /** A sale proposal's round year, or that of the proposal a purchase notice matches. Null for other items. */
   report_year?: number | null;
   /** A sex-change request (ref_type "kon", #368); null for other items. */
@@ -955,6 +967,8 @@ export type SaleForm = {
   herd: string;
   outside: boolean;
   date: string;
+  /** The proof's second rabbit (#507): undefined until "+ Kanin 2 på samma bevis" adds its field. */
+  second_individual?: string;
 };
 
 /** GX1 or MX1: the genebank's herd for rabbits sold outside the association. */
@@ -974,6 +988,9 @@ export function buildSalePayload(form: SaleForm) {
       ? (outsideHerd(individual) ?? "")
       : number(form.herd.trim().split(/\s/)[0]),
     date: form.date,
+    ...(form.second_individual?.trim()
+      ? { second_individual: number(form.second_individual) }
+      : {}),
   };
 }
 
@@ -1033,6 +1050,7 @@ const FIELD_KEYS: string[] = [
   "herd",
   "date",
   "outside",
+  "second_individual",
 ];
 
 export function problemField(problem: Problem): FieldKey | null {

@@ -14,9 +14,10 @@ import secrets
 from datetime import date
 
 import utils.settings as settings
+from extensions import limiter
 from flask import Blueprint, Response, jsonify, request, session
 from flask_login import current_user
-from peewee import IntegrityError
+from peewee import IntegrityError, fn
 from utils.csv_safe import csv_safe
 from utils.data_access import session_holds
 from utils.database import (
@@ -32,6 +33,8 @@ from utils.database import (
     snapshot_read,
 )
 from utils.herd_contact import on_membership_active
+from utils.herd_tracking import reads_matrikel
+from utils.inbox import works_in_queue
 from utils.login_code import (
     AddressTaken,
     CodeLoginClosed,
@@ -66,7 +69,7 @@ from utils.members import (
     stored_consent,
 )
 from utils.membership_lifecycle import Status, TransitionRefused
-from utils.search import every_word, search_words, words_or_number
+from utils.search import as_number, every_word, search_words, words_or_number
 
 from blueprints.common import (
     DEMO_EXPORT_REFUSED,
@@ -248,6 +251,71 @@ def _id_arg(name: str):
     if not (raw.isascii() and raw.isdigit() and 1 <= int(raw) <= 2_147_483_647):
         raise ValueError(f"{name} måste vara ett positivt heltal")
     return int(raw)
+
+
+# [Next.js] Find the member who buys a rabbit without a herd in its genebank (#507). A reader of the matrikel
+# searches freely; anyone else gives the member number and the exact surname and sees first name and initial only.
+@members_bp.route("/v2/kopare/medlem", methods=["GET"])
+@json_login_required
+# A queue worker enters proofs in bulk, as for uploads (blueprints.inbox): only others are limited.
+@limiter.limit(
+    "30 per hour",
+    key_func=lambda: str(current_user.id),
+    exempt_when=lambda: reads_matrikel(current_user) or works_in_queue(current_user),
+)
+def lookup_buyer_member():
+    reader = bool(current_user.is_admin or current_user.is_matrikel_admin or current_user.is_manager)
+    try:
+        genebank_id = _id_arg("genebank")
+    except ValueError as e:
+        return problem(400, "Ogiltig frågeparameter", str(e))
+    search = search_words(request.args.get("search", ""))
+    number = as_number(request.args.get("nummer", "").strip())
+    surname = request.args.get("efternamn", "").strip()
+    if search and not reader:
+        return problem(403, "Åtkomst nekad", "Ange medlemsnumret och efternamnet.")
+    if not search and (number is None or not surname):
+        return problem(400, "Ogiltig begäran", "Ange medlemsnumret och efternamnet.")
+    people = (
+        Member.select(Member, Membership)
+        .join(Membership)
+        .where(Member.end_date.is_null(True), Membership.membership_status == "active")
+    )
+    if search:
+        people = people.where(
+            words_or_number(
+                search, lambda ws: every_word(ws, Member.first_name, Member.last_name), Membership.member_number
+            )
+        )
+    else:
+        people = people.where(
+            Membership.member_number == number, fn.lower(fn.trim(Member.last_name)) == surname.lower()
+        )
+    people = list(people.order_by(Membership.member_number, Member.id).limit(20))
+    # who was looked up, never the words typed (the log lives for years)
+    log_export(Member, "kopare_medlem_uppslag", member_ids=[p.id for p in people])
+    if not people and not search:
+        return problem(404, "Hittades inte", "Ingen medlem hittades med de uppgifterna.")
+    herds = Herd.select().where(Herd.membership.in_({p.membership_id for p in people}), Herd.is_active)
+    if genebank_id is not None:
+        herds = herds.where(Herd.genebank == genebank_id)
+    by_membership: dict[int, list[dict]] = {}
+    for herd in herds.order_by(Herd.herd):
+        by_membership.setdefault(herd.membership_id, []).append({"genebank_id": herd.genebank_id, "herd": herd.herd})
+    items = []
+    for person in people:
+        item = {"member_id": person.id, "herds": by_membership.get(person.membership_id, [])}
+        if reader:
+            item.update(
+                name=f"{person.first_name} {person.last_name}".strip(),
+                first_name=person.first_name,
+                last_name=person.last_name,
+                member_number=person.membership.member_number,
+            )
+        else:
+            item["name"] = f"{person.first_name.strip()} {person.last_name.strip()[:1]}."
+        items.append(item)
+    return jsonify({"items": items})
 
 
 @members_bp.route("/v2/members/audit", methods=["GET"])

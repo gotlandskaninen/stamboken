@@ -107,6 +107,12 @@ export interface CertificateChange {
   counts: boolean;
 }
 
+export interface FormerNumber {
+  number: string;
+  other_rabbit: boolean;
+  other_number: string | null;
+}
+
 export interface Individual extends LimitedIndividual {
   herd: HerdNameID | string;
   origin_herd?: HerdNameID;
@@ -116,6 +122,11 @@ export interface Individual extends LimitedIndividual {
   digital_certificate?: string | null;
   /** When the queue's handler found the paper certificate's photo and the registry in agreement (v2 GET only). */
   paper_certificate_checked?: string | null;
+  /** Ladda upp intyg (#532) for the one who keeps the rabbit or bred it: "vantar" while the queue has a photo. */
+  paper_certificate_photo?: "ladda_upp" | "vantar" | null;
+  /** The numbers it had before today's, oldest first (v2 GET only, #484). other_number: another rabbit's number
+   * today when it has or had this one and the reader may see it. */
+  former_numbers?: FormerNumber[];
   birth_date: string | null;
   mother: LimitedIndividual | null;
   father: LimitedIndividual | null;

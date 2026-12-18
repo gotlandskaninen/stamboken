@@ -271,7 +271,10 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
       const paperNumber: string = (await suggestion.json()).suggested;
 
       await desk.getByLabel("Individnummer på pappret").fill(paperNumber);
-      await desk.getByLabel(/^Intygsnummer/).fill(`E2E-${Date.now() % 1e10}`);
+      // A paper certificate's number is digits (#600); 9xxxxxx is above the seed's digital numbers.
+      await desk
+        .getByLabel(/^Intygsnummer/)
+        .fill(`9${String(Date.now() % 1e6).padStart(6, "0")}`);
       await desk.getByLabel(/^Namn/).fill("Testa Intyg");
       // The reconciliation table: Kön and Färg are lists, Mor and Far have their parents under them.
       await desk.getByLabel("Kön", { exact: true }).selectOption("female");

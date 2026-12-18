@@ -56,15 +56,20 @@ import {
   RegistrationBox,
   type RegistrationStatus,
 } from "@/components/individual/RegistrationBox";
+import { CorrectNumberDialog } from "@/components/individual/CorrectNumberDialog";
 import { NotesSection } from "@/components/individual/NotesSection";
 import { PaperCertificate } from "@/components/individual/PaperCertificate";
+import { PaperCertificatePhoto } from "@/components/individual/PaperCertificatePhoto";
 import { DigitalCertificate } from "@/components/individual/DigitalCertificate";
 import { EditSaveBar } from "@/components/individual/EditSaveBar";
 import { ReportDeathDialog } from "@/components/individual/ReportDeathDialog";
 import { SexRequestPanel } from "@/components/individual/SexRequestPanel";
 import { SellRabbitDialog } from "@/components/individual/SellRabbitDialog";
 import { SalesCertificateDialog } from "@/components/individual/SalesCertificateDialog";
-import type { SaleBuyer } from "@/components/individual/BuyerFields";
+import {
+  readsMatrikel,
+  type SaleBuyer,
+} from "@/components/individual/BuyerFields";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import {
   saveFormData,
@@ -110,6 +115,7 @@ export function CardActions({
   onUndoSale,
   onUndoRegistration,
   onCorrectRegistration,
+  onCorrectNumber,
   deathReportHref,
 }: {
   canEdit: boolean;
@@ -126,6 +132,8 @@ export function CardActions({
   onUndoSale: (() => void) | null;
   onUndoRegistration?: () => void;
   onCorrectRegistration?: () => void;
+  /** Genebank manager or admin (#484): "Rätta nummer, kull eller föräldrar" */
+  onCorrectNumber?: () => void;
   /** The report that wrote the death: changed there, not undone here. */
   deathReportHref?: string | null;
 }) {
@@ -144,6 +152,7 @@ export function CardActions({
         onCorrectRegistration,
         CorrectIcon,
       ],
+      ["individual.correction.menu", onCorrectNumber, CorrectIcon],
     ] as const
   ).map(
     ([label, action, Icon]) =>
@@ -346,6 +355,8 @@ interface Props {
   withoutPhoto?: WithoutPhotoNote | null;
   hasPaperCertificate?: boolean;
   geneticsSlot?: React.ReactNode;
+  /** The old number the page was opened with, while it still leads to this rabbit (#484) */
+  renamedFrom?: string | null;
 }
 
 export function IndividualDetail({
@@ -357,6 +368,7 @@ export function IndividualDetail({
   withoutPhoto = null,
   hasPaperCertificate = false,
   geneticsSlot,
+  renamedFrom = null,
 }: Props) {
   const searchParams = useSearchParams();
   const user = useUser();
@@ -371,6 +383,9 @@ export function IndividualDetail({
   const undoableSale = latestUndoableSale(history);
   const [undoOpen, setUndoOpen] = React.useState(false);
   const mayUndo = registration?.blocked === null && registration.can_undo;
+  const [correctNumberOpen, setCorrectNumberOpen] = React.useState(false);
+  const mayCorrectNumber =
+    !!user.is_admin || !!user.is_manager?.includes(individual.genebank_id);
   const mayCorrect =
     registration?.blocked === null &&
     registration.can_correct &&
@@ -525,6 +540,12 @@ export function IndividualDetail({
           hane: individual.sex === "male" ? [individual.number] : [],
         })}`
       : null;
+
+  // #507: the buyer may be a member without a herd in the rabbit's genebank.
+  const memberLookup = {
+    genebankId: individual.genebank_id,
+    reader: readsMatrikel(user),
+  };
 
   // Permission: current herd owner, genebank manager, or admin
   const canEdit =
@@ -853,6 +874,12 @@ export function IndividualDetail({
       />
 
       <div className="sb-page">
+        {renamedFrom && (
+          <p role="status" style={{ margin: "0 0 var(--sb-s-4)" }}>
+            {renamedFrom} är nu {individual.number}.
+          </p>
+        )}
+
         {justSold && undoableSale && (
           <div
             role="status"
@@ -921,20 +948,28 @@ export function IndividualDetail({
               individual={individual}
               geneticsSlot={geneticsSlot}
               certificateSlot={
-                <DigitalCertificate
-                  individual={individual}
-                  isEditing={isEditing}
-                  onUpdated={() => {
-                    setResexed(null);
-                    setRenamed(false); // the new certificate has the new name too
-                  }}
-                />
+                <>
+                  <DigitalCertificate
+                    individual={individual}
+                    isEditing={isEditing}
+                    onUpdated={() => {
+                      setResexed(null);
+                      setRenamed(false); // the new certificate has the new name too
+                    }}
+                  />
+                  <PaperCertificatePhoto
+                    key={individual.id} // a number passed to another rabbit leaves no photo or tick behind
+                    individual={individual}
+                    isEditing={isEditing}
+                  />
+                </>
               }
               actions={
                 canEdit ||
                 testMateHref ||
                 undoableSale ||
                 mayUndo ||
+                mayCorrectNumber ||
                 mayCorrect ? (
                   <CardActions
                     canEdit={!!canEdit}
@@ -944,6 +979,11 @@ export function IndividualDetail({
                     }
                     onCorrectRegistration={
                       mayCorrect ? openRegistration : undefined
+                    }
+                    onCorrectNumber={
+                      mayCorrectNumber
+                        ? () => setCorrectNumberOpen(true)
+                        : undefined
                     }
                     onToggleEdit={handleToggleEdit}
                     isAlive={individual.alive}
@@ -1130,6 +1170,7 @@ export function IndividualDetail({
           busy={isPending}
           error={correctionError}
           conflictRowIds={correctionConflict}
+          memberLookup={memberLookup}
           onClose={() => setCorrectionOpen(false)}
           onConfirm={handleCorrection}
         />
@@ -1155,10 +1196,22 @@ export function IndividualDetail({
         }
         isSaving={isPending}
         error={sellError}
+        memberLookup={memberLookup}
         onPrintCertificate={
           canPrintCertificate ? () => setCertificateOpen(true) : undefined
         }
       />
+      {/* Mounted only while open: it asks the server about the litter when it opens */}
+      {correctNumberOpen && (
+        <CorrectNumberDialog
+          rabbit={{
+            id: individual.id as number,
+            number: individual.number || "",
+            name: individual.name ?? null,
+          }}
+          onClose={() => setCorrectNumberOpen(false)}
+        />
+      )}
       {/* Mounted only while open: it loads the herd's rabbits, which the page has no other use for */}
       {certificateOpen && canPrintCertificate && (
         <SalesCertificateDialog
