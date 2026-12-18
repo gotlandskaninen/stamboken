@@ -801,11 +801,13 @@ def not_a_sex_request(item):
         raise InboxError(409, DECIDED_ELSEWHERE[item.ref_type])
 
 
-def change_state(item, user, state, *, note=None, duplicate_of=None):
+def change_state(item, user, state, *, note=None, duplicate_of=None, without_sale=None):
     """
     POST …/lage, by TRANSITIONS, and "klar" for a message or an item without documents (MESSAGE_DONE_FROM), or one of
     the queue's own (no ref_type) with none left, as when an answered sale request made the last one done while the
-    item waited for something else (#374). Another feature's item closes by its own decision.
+    item waited for something else (#374). Another feature's item closes by its own decision. "Klar utan försäljning"
+    (`without_sale`: the numbers of the bought rabbits the handler saw lacking their sale, all of them) closes it
+    although they lack it (#602), as the handler decided: a request withdrawn, a rabbit not bought after all.
     """
     not_a_sex_request(item)
     documents = item.documents.where(InboxDocument.done_at.is_null(True)) if item.ref_type is None else item.documents
@@ -843,6 +845,14 @@ def change_state(item, user, state, *, note=None, duplicate_of=None):
         raise InboxError(409, "Gör klart eller avfärda dokumenten först.")
     if state in CLOSED_STATES and sales_waiting(item):  # Skräp and Dubblett too: the seller's yes would still sell
         raise InboxError(409, SALES_WAITING)
+    if state == "klar" and (missing := sales_missing(item)):  # Skräp and Dubblett say nothing was bought
+        _, rabbit, holder = missing[0]
+        if without_sale is None:
+            raise InboxError(409, SALE_MISSING.format(number=rabbit.number, holder=holder.herd, herd=item.herd.herd))
+        numbers = [rabbit.number for _, rabbit, _ in missing]
+        if without_sale != numbers:  # the handler confirmed these, and no other: one bought meanwhile is asked again
+            raise InboxError(409, SALES_MISSING_CHANGED)
+        detail["without_sale"] = numbers
     item.duplicate_of = None
     if state == "dubblett":
         other = InboxItem.get_or_none(InboxItem.id == duplicate_of) if isinstance(duplicate_of, int) else None
@@ -896,6 +906,23 @@ def release_sender(item, *, force=False):
 SALES_WAITING = "En försäljningsbegäran från posten väntar på svar. Posten stängs när den är besvarad."
 
 
+SALE_MISSING = "{number} står i {holder}. Registrera försäljningen till {herd} innan ärendet blir klart."
+SALES_MISSING_CHANGED = "Kaninerna som saknar försäljning har ändrats. Ladda om sidan."
+
+
+def sales_missing(item):
+    """The bought rabbits of the item's own certificates without their sale (sale_request.sales_missing, #602)."""
+    from utils.sale_request import sales_missing as missing  # pylint: disable=import-outside-toplevel  # it imports us
+
+    return missing(item) if item.ref_type is None else []
+
+
+def sale_missing(item):
+    """The first of sales_missing, or None."""
+    missing = sales_missing(item)
+    return missing[0] if missing else None
+
+
 def sales_waiting(item):
     """A sale request made from the item waits: its answer closes the item (sale_request._ended), nothing else."""
     return SaleRequest.select().where(SaleRequest.inbox_item_id == item.id, SaleRequest.state == "vantar").exists()
@@ -936,11 +963,12 @@ def sold_through_request(document):
 def close_if_done(item, user):
     """
     The last document done or dismissed closes the item ("klar") and tells the uploader, or the mail's sender; not
-    while a sale request made from it waits (its answer closes it, sale_request._ended).
+    while a sale request made from it waits (its answer closes it, sale_request._ended), nor while a bought rabbit
+    lacks its sale (#602).
     """
     if item.state in CLOSED_STATES or item.documents.where(InboxDocument.done_at.is_null(True)).exists():
         return
-    if sales_waiting(item):
+    if sales_waiting(item) or sale_missing(item):
         return
     if not item.documents.exists():
         return
@@ -948,8 +976,45 @@ def close_if_done(item, user):
     _set_state(item, "klar")
     item.save()
     log_event(item, user, "lage", **{"from": previous, "to": "klar"})
-    tell_closed(item)
+    if not told_by_answers(item):
+        tell_closed(item)
     release_sender(item)
+
+
+def answers_and_saves(item):
+    """
+    ({document: (event id, detail)} of its latest sale request answer, {document: event id} of its latest save): an
+    answer counts for a document until the document is saved again (#602).
+    """
+    answers, saved = {}, {}
+    for event in item.events.where(InboxEvent.kind.in_((SALE_REQUEST_ENDED, "sparad"))).order_by(InboxEvent.id):
+        detail = event.detail or {}
+        if event.kind == "sparad":
+            saved[detail.get("document")] = event.id
+        else:
+            answers[detail.get("document")] = (event.id, detail)
+    return answers, saved
+
+
+def told_by_answers(item):
+    """
+    #602: every document of the item is dismissed, or its latest sale request answer since it was last saved mailed
+    the sender (forsaljning.svar, `told`): the item closing tells the sender nothing new, whether the answer or a
+    copy closes it.
+    """
+    answers, saved = answers_and_saves(item)
+    told = {d for d, (at, detail) in answers.items() if detail.get("told") is True and at > saved.get(d, 0)}
+    return bool(told) and all(document.id in told or _dismissed(document) for document in item.documents)
+
+
+def _dismissed(document):
+    """Done with nothing on it: no copy, rabbit or sale."""
+    return (
+        document.done_at is not None
+        and not document.public_path
+        and document.individual_id is None
+        and document.herd_tracking_id is None
+    )
 
 
 def tell_closed(item):

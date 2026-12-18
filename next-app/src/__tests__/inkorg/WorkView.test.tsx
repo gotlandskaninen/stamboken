@@ -321,6 +321,251 @@ describe("WorkView: mail", () => {
   });
 });
 
+describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
+  it("links every document's rabbit, also on a closed item", () => {
+    render(
+      view(
+        item({
+          state: "klar",
+          closed_at: "2026-11-15T08:00:00+00:00",
+          documents: [
+            doc({ id: 31, status: "klar", individual: "G9001-2512" }),
+            doc({ id: 32, status: "klar", individual: "G9002-2501" }),
+            doc({ id: 33, status: "avfardad", individual: null }),
+          ],
+        }),
+      ),
+    );
+    const rabbits = screen.getByText("Kaniner").nextElementSibling!;
+    expect(
+      within(rabbits as HTMLElement)
+        .getAllByRole("link")
+        .map((a) => a.getAttribute("href")),
+    ).toEqual([
+      "/stamboken/individ/G9001-2512",
+      "/stamboken/individ/G9002-2501",
+    ]);
+  });
+
+  it("says what the item waits for, under Läge, and offers Klar only without the sale, after a question", async () => {
+    render(
+      view(
+        item({
+          documents: [
+            doc({ id: 31, status: "klar", individual: "G9002-2501" }),
+            doc({ id: 32, status: "klar", individual: "G9001-2512" }),
+          ],
+          documents_done: 2,
+          sale_missing: {
+            document: 31,
+            number: "G9002-2501",
+            herd: "G9002",
+            rabbits: [{ document: 31, number: "G9002-2501", herd: "G9002" }],
+          },
+        }),
+      ),
+    );
+    expect(
+      screen.getByText(
+        /G9002-2501 står i G9002\. Registrera försäljningen till G9001 innan ärendet blir/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Klar" })).toBeNull();
+    actions.changeState.mockResolvedValue({ ok: true, data: item() });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Klar utan försäljning" }),
+    );
+    expect(actions.changeState).not.toHaveBeenCalled(); // asked first
+    expect(
+      screen.getByText(
+        "G9002-2501 står kvar i G9002. Ärendet blir klart utan att försäljningen till G9001 registreras.",
+      ),
+    ).toBeInTheDocument();
+    const confirm = screen.getAllByRole("button", {
+      name: "Klar utan försäljning",
+    });
+    fireEvent.click(confirm[confirm.length - 1]);
+    await waitFor(() =>
+      expect(actions.changeState).toHaveBeenCalledWith(12, "klar", "prod", {
+        without_sale: ["G9002-2501"],
+      }),
+    );
+  });
+
+  it("Klar utan försäljning names every bought rabbit and sends them all", async () => {
+    // Codex and Opus 2026-12-18: the second rabbit went unnamed
+    render(
+      view(
+        item({
+          documents: [
+            doc({ id: 31, status: "klar", individual: "G9002-2501" }),
+            doc({ id: 32, status: "klar", individual: "G9003-2502" }),
+          ],
+          documents_done: 2,
+          sale_missing: {
+            document: 31,
+            number: "G9002-2501",
+            herd: "G9002",
+            rabbits: [
+              { document: 31, number: "G9002-2501", herd: "G9002" },
+              { document: 32, number: "G9003-2502", herd: "G9003" },
+            ],
+          },
+        }),
+      ),
+    );
+    actions.changeState.mockResolvedValue({ ok: true, data: item() });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Klar utan försäljning" }),
+    );
+    expect(
+      screen.getByText(
+        "G9002-2501 i G9002 och G9003-2502 i G9003 står kvar där. Ärendet blir klart utan att försäljningarna till G9001 registreras.",
+      ),
+    ).toBeInTheDocument();
+    const confirm = screen.getAllByRole("button", {
+      name: "Klar utan försäljning",
+    });
+    fireEvent.click(confirm[confirm.length - 1]);
+    await waitFor(() =>
+      expect(actions.changeState).toHaveBeenCalledWith(12, "klar", "prod", {
+        without_sale: ["G9002-2501", "G9003-2502"],
+      }),
+    );
+  });
+
+  it("lists the rabbit of a document that carries only its sale", () => {
+    // Opus 2026-12-18: a digital certificate's approved sale saves no rabbit on the document
+    render(
+      view(
+        item({
+          documents: [
+            doc({
+              id: 31,
+              status: "avfardad",
+              individual: null,
+              sold_individual: "G9002-2501",
+            }),
+          ],
+        }),
+      ),
+    );
+    expect(screen.getByRole("link", { name: "G9002-2501" })).toHaveAttribute(
+      "href",
+      "/stamboken/individ/G9002-2501",
+    );
+  });
+
+  it("closed without the sale on purpose: the history says so, and no line asks for it", () => {
+    render(
+      view(
+        item({
+          state: "klar",
+          closed_at: "2026-11-15T08:00:00+00:00",
+          documents: [
+            doc({ id: 31, status: "klar", individual: "G9002-2501" }),
+          ],
+          sale_missing: {
+            document: 31,
+            number: "G9002-2501",
+            herd: "G9002",
+            rabbits: [{ document: 31, number: "G9002-2501", herd: "G9002" }],
+          },
+          events: [
+            {
+              id: 1,
+              at: "2026-11-15T08:00:00+00:00",
+              kind: "lage",
+              user: me,
+              detail: {
+                from: "tagen",
+                to: "klar",
+                without_sale: ["G9002-2501"],
+              },
+            },
+          ],
+        }),
+        boss,
+      ),
+    );
+    expect(screen.queryByText(/står i G9002/)).toBeNull();
+    expect(
+      screen.getByText(
+        /Nytt läge: Tagen → Klar, utan försäljning av G9002-2501/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("a rabbit the decision did not name still asks for its sale on the closed item", () => {
+    // Codex 2026-12-18: closed without G9002-2501's sale, G9003-2502's voided since
+    render(
+      view(
+        item({
+          state: "klar",
+          closed_at: "2026-11-15T08:00:00+00:00",
+          documents: [
+            doc({ id: 31, status: "klar", individual: "G9002-2501" }),
+            doc({ id: 32, status: "klar", individual: "G9003-2502" }),
+          ],
+          sale_missing: {
+            document: 31,
+            number: "G9002-2501",
+            herd: "G9002",
+            rabbits: [
+              { document: 31, number: "G9002-2501", herd: "G9002" },
+              { document: 32, number: "G9003-2502", herd: "G9003" },
+            ],
+          },
+          events: [
+            {
+              id: 1,
+              at: "2026-11-15T08:00:00+00:00",
+              kind: "lage",
+              user: me,
+              detail: {
+                from: "tagen",
+                to: "klar",
+                without_sale: ["G9002-2501"],
+              },
+            },
+          ],
+        }),
+        boss,
+      ),
+    );
+    expect(screen.queryByText(/G9002-2501 står i G9002/)).toBeNull();
+    expect(
+      screen.getByText(
+        /G9003-2502 står i G9003\. Försäljningen till G9001 är inte registrerad/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("on an item closed without the sale, says to open it again; not on Skräp", () => {
+    const closed = (state: "klar" | "skrap") =>
+      item({
+        state,
+        closed_at: "2026-11-15T08:00:00+00:00",
+        documents: [doc({ id: 31, status: "klar", individual: "G9002-2501" })],
+        sale_missing: {
+          document: 31,
+          number: "G9002-2501",
+          herd: "G9002",
+          rabbits: [{ document: 31, number: "G9002-2501", herd: "G9002" }],
+        },
+      });
+    render(view(closed("klar"), boss));
+    expect(
+      screen.getByText(
+        /Försäljningen till G9001 är inte registrerad\. Öppna ärendet igen och registrera den\./,
+      ),
+    ).toBeInTheDocument();
+    cleanup();
+    render(view(closed("skrap"), boss));
+    expect(screen.queryByText(/står i G9002/)).toBeNull();
+  });
+});
+
 describe("WorkView: masking", () => {
   it("copies a new certificate whole, and masks one whose format is old or not set (Jonas 2026-12-08)", async () => {
     const { unmount } = render(
@@ -1393,7 +1638,10 @@ describe("WorkView on a report photo", () => {
       "✗ Namnet på intyget är inte registrets för G9001-2511 (Kulla).",
     );
     expect(checks).toHaveTextContent("✓ Intygsnumret är kaninens.");
-    expect(screen.getByRole("link", { name: "G9001-2511" })).toBeVisible();
+    // the reading's link, and the item's row Kanin (#602)
+    const links = screen.getAllByRole("link", { name: "G9001-2511" });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toBeVisible();
     expect(screen.queryByText("Dölj säljare och köpare")).toBeNull();
   });
 

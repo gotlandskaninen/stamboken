@@ -124,11 +124,22 @@ const EVENT_LABEL: Record<string, string> = {
   saljaren_svarade: "Säljaren svarade", // #542: a no, or a later event, sends it here
 };
 
+/** #602: the confirmation names every bought rabbit whose sale is left out. */
+function withoutSaleText(
+  rabbits: { number: string; herd: string }[],
+  herd: string | null | undefined,
+): string {
+  const where = rabbits.map((r) => `${r.number} i ${r.herd}`).join(" och ");
+  return rabbits.length === 1
+    ? `${rabbits[0].number} står kvar i ${rabbits[0].herd}. Ärendet blir klart utan att försäljningen till ${herd} registreras.`
+    : `${where} står kvar där. Ärendet blir klart utan att försäljningarna till ${herd} registreras.`;
+}
+
 function eventText(e: InboxEvent): string {
   const d = (e.detail ?? {}) as Record<string, string>;
   const label = EVENT_LABEL[e.kind] ?? e.kind;
   if (e.kind === "lage")
-    return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.note ? ` (${d.note})` : ""}`;
+    return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.without_sale ? `, utan försäljning av ${[d.without_sale].flat().join(" och ")}` : ""}${d.note ? ` (${d.note})` : ""}`;
   if (e.kind === "sparad")
     // attested (#463): the breeder ticked in the registration dialog that the data matches the paper; from the
     // rabbit's page (#532, "pappersintyg") the member ticked that the registry's rows match it
@@ -216,6 +227,7 @@ const ASK: Partial<Record<ItemAction, string>> = {
   ofullstandig: "Vad saknas?",
   dubblett: "Dubblett av ärende nummer",
   skrap: "",
+  klar_utan_forsaljning: "",
 };
 
 export function WorkView({
@@ -266,6 +278,27 @@ export function WorkView({
   // Köpt kanin: also while the item waits for its requests, for the next certificate (#450).
   const requesting = saving || (editable && !!item.waits_for_sales);
   const allActions = noRole ? [] : itemActions(item, user);
+  // #602: "Klar utan försäljning" was the handler's decision: the closed item does not ask for the sale again
+  // #602: "Klar utan försäljning" was the handler's decision for the rabbits it named, and no other (Codex
+  // 2026-12-18): the closed item asks for those no more; an old event names one rabbit as a string
+  const excused =
+    item.state === "klar"
+      ? [
+          item.events.filter((e) => e.kind === "lage").at(-1)?.detail
+            ?.without_sale ?? [],
+        ].flat()
+      : [];
+  const missing = (item.sale_missing?.rabbits ?? []).find(
+    (r) => !excused.includes(r.number),
+  );
+  const rabbits = [
+    ...new Set(
+      item.documents.flatMap((d) => {
+        const rabbit = d.individual ?? d.sold_individual;
+        return rabbit ? [rabbit] : [];
+      }),
+    ),
+  ];
   const actions = allActions.filter((a) => a !== "tilldela");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -604,6 +637,14 @@ export function WorkView({
         return run(() =>
           changeState(id, "dubblett", mode, { duplicate_of: Number(answer) }),
         );
+      case "klar_utan_forsaljning":
+        return run(() =>
+          changeState(id, "klar", mode, {
+            without_sale: (item.sale_missing?.rabbits ?? []).map(
+              (r) => r.number,
+            ),
+          }),
+        );
       default:
         return run(() => changeState(id, action, mode));
     }
@@ -677,6 +718,24 @@ export function WorkView({
           <dl className={styles.facts}>
             <dt>Läge</dt>
             <dd>{STATE_LABEL[item.state] ?? item.state}</dd>
+            {missing && item.state !== "skrap" && item.state !== "dubblett" && (
+              // #602: the item waits for the bought rabbit's sale, where the handler looks for Klar
+              <dd className={styles.saleMissing}>
+                {missing.number} står i {missing.herd}.{" "}
+                {item.state === "klar"
+                  ? `Försäljningen till ${item.herd} är inte registrerad. Öppna ärendet igen och registrera den.`
+                  : `Registrera försäljningen till ${item.herd} innan ärendet blir klart.`}{" "}
+                {missing.document !== selectedId && (
+                  <button
+                    type="button"
+                    className="sb-btn sb-btn-secondary sb-btn-sm"
+                    onClick={() => setSelectedId(missing.document)}
+                  >
+                    Visa intyget
+                  </button>
+                )}
+              </dd>
+            )}
             <dt>Handläggare</dt>
             <dd>
               {item.assigned_to ? (
@@ -723,6 +782,22 @@ export function WorkView({
             <dd>
               {formatTime(item.received_at)} ({waited(item.received_at)})
             </dd>
+            {rabbits.length > 0 && (
+              // #602: every rabbit the item's documents are bound to, also when it is closed
+              <>
+                <dt>{rabbits.length > 1 ? "Kaniner" : "Kanin"}</dt>
+                <dd>
+                  {rabbits.map((number, i) => (
+                    <span key={number}>
+                      {i > 0 && ", "}
+                      <Link href={`/stamboken/individ/${number}`}>
+                        {number}
+                      </Link>
+                    </span>
+                  ))}
+                </dd>
+              </>
+            )}
             {item.missing_proof && (
               <>
                 <dt>Bevis</dt>
@@ -778,7 +853,12 @@ export function WorkView({
                         </label>
                       ) : (
                         <p className={styles.muted}>
-                          Ärendet stängs utan att något sparas.
+                          {a === "klar_utan_forsaljning" && item.sale_missing
+                            ? withoutSaleText(
+                                item.sale_missing.rabbits,
+                                item.herd,
+                              )
+                            : "Ärendet stängs utan att något sparas."}
                         </p>
                       )}
                       <div className={styles.row}>
