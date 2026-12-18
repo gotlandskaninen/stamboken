@@ -2478,11 +2478,13 @@ def _sender_herds(item):
 
 
 def _choosable_herds(item):
-    """The sender's herds, and once the item was moved (#506) only those of its genebank: a herd never moves it back."""
-    herds = _sender_herds(item)
+    """
+    The sender's herds; once the item was moved (#506), those its holder has in its genebank (_holder_herds: never an
+    uploading keeper's own), as a herd never moves it back.
+    """
     if item.events.where(InboxEvent.kind == "flyttad").exists():
-        return [h for h in herds if h.genebank_id == item.genebank_id]
-    return herds
+        return [h for h in _holder_herds(item) if h.genebank_id == item.genebank_id]
+    return _sender_herds(item)
 
 
 def saved_items():
@@ -2584,6 +2586,7 @@ def _rebuild_proposals(item):
 
 
 MOVE_SAVED = "Något är redan sparat genom ärendet, så det kan inte flyttas."
+QUEUE_NOTICES = ("ny_post", "svar", "lamnad")  # to those who work the genebank, not to a person: they follow a move
 MOVE_WAITING = "Ärendet väntar på svar. Arbeta vidare med det innan du flyttar det."
 MOVE_OTHER = "Ärendet kan inte flyttas."
 
@@ -2645,60 +2648,88 @@ def _move(item, genebank_id, user, **detail):
     litters there, and buy into it); without its handler unless she works there; its readings compared with that
     genebank's rabbits; its notices and unsent mail with those who work it now.
     """
-    before = item.genebank_id
+    before, herd_before = item.genebank_id, item.herd.herd if item.herd_id else None
     herds = [h for h in _holder_herds(item) if h.genebank_id == genebank_id]
     item.genebank, item.herd = genebank_id, herds[0].id if len(herds) == 1 else None
     if item.assigned_to_id is not None and not can_handle(item.assigned_to, genebank_id):
         item.assigned_to, item.assigned_at = None, None
         _set_state(item, "ny")
     item.save()
-    log_event(item, user, "flyttad", **{"from": before and _breed(before), "to": _breed(genebank_id), **detail})
+    # `herd`: whose it was, for _holder_herds once the move took it away
+    moved = {
+        "from": before and _breed(before),
+        "to": _breed(genebank_id),
+        **({"herd": herd_before} if herd_before else {}),
+    }
+    log_event(item, user, "flyttad", **moved, **detail)
     _rebuild_proposals(item)
     workers = {w.id: w for w in queue_workers(genebank_id)}
-    unread = Notice.select().where(Notice.item == item.id, Notice.kind == "ny_post", Notice.read_at.is_null())
-    for notice in unread:
+    unread = Notice.item == item.id, Notice.read_at.is_null()
+    for notice in Notice.select().where(*unread, Notice.kind.in_(QUEUE_NOTICES)):
         if notice.user_id not in workers:
             notice.delete_instance()
-    told = {n.user_id for n in Notice.select(Notice.user).where(Notice.item == item.id, Notice.kind == "ny_post")}
+    told = {n.user_id for n in Notice.select(Notice.user).where(*unread, Notice.kind == "ny_post")}
     for worker in workers.values():
         if worker.id not in told | {user and user.id, item.sender_user_id}:
             notify(worker, "ny_post", item)
-    MailMessage.update(genebank=genebank_id, herd=item.herd_id).where(
-        MailMessage.ref_type == "inbox_item", MailMessage.ref_id == item.id, MailMessage.status == "queued"
-    ).execute()
+    queued = (MailMessage.ref_type == "inbox_item") & (MailMessage.ref_id == item.id) & (MailMessage.status == "queued")
+    MailMessage.update(genebank=genebank_id).where(queued).execute()
+    # a question keeps the herd it asked about (questions_sent); the rest name the item's
+    MailMessage.update(herd=item.herd_id).where(queued & (MailMessage.kind != "inlasning.fraga")).execute()
 
 
 def _holder_herds(item):
-    """The herds of whoever holds the item's herd (not of an uploading keeper), or of its sender when it has none."""
+    """
+    The herds of whoever holds the item's herd, or held the one a move took away (#506): never an uploading keeper's
+    own. Of its sender when it never had one.
+    """
     if item.sender_authenticated is False:
         return []
-    if item.herd_id is None:
+    if item.herd_id is not None:
+        membership = Herd.select(Herd.membership).where(Herd.id == item.herd_id).scalar()
+    elif number := _herd_before_move(item):
+        membership = Herd.select(Herd.membership).where(Herd.herd == number).scalar()
+    else:
         return _sender_herds(item)
-    membership = Herd.select(Herd.membership).where(Herd.id == item.herd_id).scalar()
     if membership is None:
         return []
-    return list(Herd.select(Herd.id, Herd.herd, Herd.genebank).where(Herd.membership == membership))
+    return list(Herd.select(Herd.id, Herd.herd, Herd.genebank).where(Herd.membership == membership).order_by(Herd.herd))
 
 
-def follow_rabbit(item):
+def _herd_before_move(item):
+    """The herd the item had when a move first took it away (#506), or None."""
+    for event in item.events.where(InboxEvent.kind == "flyttad").order_by(InboxEvent.id):
+        if herd := (event.detail or {}).get("herd"):
+            return herd
+    return None
+
+
+def follow_rabbit(item, certificates=None):
     """
     #506 (Jonas 2026-12-17): an item comes in for its sender's herd's genebank, but the herd number on its
     certificates decides. While it is new, no one has it and nothing is saved, and once every certificate is read
-    (by the sender, by the interpreter or both), if every letter read before a herd number names the same other
-    genebank, it moves there, once. Mixed letters, a reading still waiting, an item moved before: it stays.
+    (by the sender, by the interpreter or both), if every one names a herd and every letter read before a herd number
+    names the same other genebank, it moves there, once. One without a number is the sender's herd's; mixed letters,
+    a reading still waiting, an item moved before: it stays. `certificates`: each one's documents (the upload's: a
+    PDF of several pages is one, its sender's reading on its first page); else each document is one.
     """
     if item.kind not in ("upload", "mail") or item.state != "ny" or item.assigned_to_id is not None:
         return
     if _move_refusal(item) or item.events.where(InboxEvent.kind == "flyttad").exists():
         return
     letters = set()
-    for document in item.documents:
-        read = document.interpretation_status == "klar"
-        if not (read or document.transcription):  # waiting, failed, too small or off: not read
+    for pages in certificates or [[document] for document in item.documents]:
+        if not any(page.transcription for page in pages) and any(p.interpretation_status != "klar" for p in pages):
+            return  # waiting, failed, too small or off: not read
+        named = set()
+        for page in pages:
+            read = page.interpretation_status == "klar"
+            for reading in (page.transcription, page.interpretation if read else None):
+                if match := _LETTERED.match(str((reading or {}).get("genbanksnr") or "")):
+                    named.add(match[1].upper())
+        if not named:  # the sender's herd's, or its reading by the interpreter is still to come
             return
-        for reading in (document.transcription, document.interpretation if read else None):
-            if match := _LETTERED.match(str((reading or {}).get("genbanksnr") or "")):
-                letters.add(match[1].upper())
+        letters |= named
     if len(letters) != 1:
         return
     (letter,) = letters

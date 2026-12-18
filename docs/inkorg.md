@@ -802,15 +802,22 @@ regel som för besättningen ovan) och ingen försäljningsbegäran från den v�
 eller `ref_data` satt) flyttas aldrig: den hör till där den skickades. Efter flytten:
 
 - posten får den enda besättningen i den nya genbanken som innehavaren av postens besättning har
-  (avsändaren, när posten saknar besättning), och annars ingen. En besättning i en annan genbank än
-  postens skulle visa sina kullar i förslagen och bli köpare vid Köpt kanin. Efter en flytt erbjuder
-  `herd_choices` och `…/besattning` bara besättningar i postens genbank, så ett val flyttar aldrig
-  tillbaka posten;
+  (avsändaren, när posten aldrig har haft någon), och annars ingen. En besättning i en annan genbank än
+  postens skulle visa sina kullar i förslagen och bli köpare vid Köpt kanin. Händelsen `flyttad` sparar
+  besättningen posten hade (`herd`), så att dess innehavare gäller också när posten flyttas igen,
+  aldrig en uppladdande skötares egna besättningar. Efter en flytt erbjuder `herd_choices` och
+  `…/besattning` bara innehavarens besättningar i postens genbank, så ett val flyttar aldrig tillbaka
+  posten;
 - en handläggare som inte arbetar i den nya genbanken har inte längre posten, och den blir `ny`;
 - förslagen på postens tolkade och avskrivna dokument byggs om mot den nya genbanken;
-- olästa notiser `ny_post` tas bort för den som inte arbetar i den nya genbanken, och de som arbetar
-  där får en, utom den som flyttade och avsändaren;
-- mejl till posten som ännu inte har skickats får den nya genbanken (filtret på Utskick).
+- olästa notiser till genbankens handläggare (`ny_post`, `svar` och `lamnad`) tas bort för den som
+  inte arbetar i den nya genbanken. De som arbetar där får en `ny_post` om de inte redan har en oläst,
+  utom den som flyttade och avsändaren. Notiser till en person, till exempel avsändaren, ligger kvar;
+- mejl till posten som ännu inte har skickats får den nya genbanken (filtret på Utskick) och postens
+  nya besättning. En fråga till en uppfödare (`inlasning.fraga`) behåller besättningen den gäller.
+
+Detaljsvaret (`GET …/{id}`) läses under postens lås, som en flytt också tar, så att genbanken och
+förslagen alltid hör ihop.
 
 Detaljsvaret har `genebank` (genbankens namn med gemener) och `move_to`, de genbanker anroparen får
 flytta posten till: `[{"id": 2, "name": "mellerudskanin", "loses": true}]`. `loses` är sant när
@@ -828,8 +835,10 @@ det.`) eller redan ligger i genbanken.
 
 En uppladdad eller mejlad post i läget `ny`, utan handläggare och utan något sparat, flyttas när
 varje intyg i den är läst, av avsändaren (avskriften vid uppladdningen) eller av tolkningen (ett
-intyg som tolkningen inte kunde läsa räknas inte som läst), och samma bokstav står före varje
-besättningsnummer (`genbanksnr`, en bokstav följd av siffror) och pekar ut en annan genbank. Det prövas när avskriften sparas vid uppladdningen, före kvittot, och när tolkningen
+intyg som tolkningen inte kunde läsa räknas inte som läst), varje intyg har ett besättningsnummer
+(`genbanksnr`, en bokstav följd av siffror), och samma bokstav står före alla och pekar ut en annan
+genbank. Ett intyg utan nummer hör till avsändarens besättning, så det flyttar inget. Vid
+uppladdningen är en PDF med flera sidor ett intyg, med avskriften på första sidan. Det prövas när avskriften sparas vid uppladdningen, före kvittot, och när tolkningen
 av ett dokument är klar. Blandade bokstäver, ett intyg som inte är läst än eller ett namn i stället
 för ett nummer flyttar inget, och en post som har flyttats en gång flyttas aldrig av sig själv igen.
 

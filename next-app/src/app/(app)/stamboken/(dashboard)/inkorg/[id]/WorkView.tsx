@@ -713,10 +713,10 @@ export function WorkView({
             <dt>Genbank</dt>
             <dd>
               {item.genebank ?? "–"}
-              {!noRole &&
-                item.move_to?.map((target) => (
-                  <MoveItem key={target.id} itemId={item.id} target={target} />
-                ))}
+              {/* the server's: also one who works only the other genebank */}
+              {item.move_to?.map((target) => (
+                <MoveItem key={target.id} itemId={item.id} target={target} />
+              ))}
             </dd>
             <dt>Inkommet</dt>
             <dd>

@@ -2282,3 +2282,15 @@ describe("the registration on a finished certificate", () => {
     },
   );
 });
+
+describe("WorkView: Flytta till (#506)", () => {
+  it("offers the server's moves also to a helper of the other genebank only", () => {
+    const move_to = [{ id: 2, name: "mellerud", loses: false }];
+    render(
+      view(item({ state: "ny", assigned_to: null, move_to }), helper, true),
+    );
+    expect(
+      screen.getByRole("button", { name: "Flytta till mellerud" }),
+    ).toBeInTheDocument();
+  });
+});

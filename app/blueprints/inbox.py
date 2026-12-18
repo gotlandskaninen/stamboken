@@ -344,9 +344,10 @@ def upload():
                 **({"transcribed": len(transcribed)} if transcribed else {}),
             )
             # one reading per file, kept on its first page (a PDF of several pages is one certificate)
-            first = {}
+            pages = {}
             for result, document in zip(results, documents, strict=True):
-                first.setdefault(result["file"], document)
+                pages.setdefault(result["file"], []).append(document)
+            first = {index: file_pages[0] for index, file_pages in pages.items()}
             for index, reading in transcribed.items():
                 if index not in first:  # a PDF with no page made no document
                     continue
@@ -356,7 +357,7 @@ def upload():
             if take:
                 inbox.take(item, current_user, over=False)
             else:
-                inbox.follow_rabbit(item)  # by the sender's own reading, before the receipt names the genebank
+                inbox.follow_rabbit(item, list(pages.values()))  # by the sender's reading, before the receipt
                 inbox.receipt(item, len(documents))
     except _Refused as refused:
         inbox.remove_files(path for path, _, _ in stored)
@@ -554,7 +555,11 @@ def item_detail(item_id):
                 sale_request.settle_item(item)
     except inbox.InboxError as exc:  # the purge took it meanwhile
         return problem(exc.status, exc.title, exc.detail)
-    item = InboxItem.get_by_id(item.id)
+    return _locked(item.id, _shown)
+
+
+def _shown(item):
+    """The item's detail, read under its lock as a move takes it (#506): its genebank and proposals are one."""
     detail = inbox.item_detail(item, current_user)
     if item.ref_type == sale_request.KIND:  # why it came: in sale_request, for those who work its genebank only
         detail["ref_data"] = None
