@@ -568,6 +568,7 @@ WHOLE_UNNUMBERED = (
     "Kullen saknar kullnummer, så kaninernas nummer kan inte flyttas till {year}. Ge kullen ett nummer först, och "
     "rätta sedan datumet här."
 )
+PARENT_BORN_AFTER = "{number} är {role} i en kull {event} {day}. En förälder kan inte vara född efter sin kull."
 LEFT_EMPTY = (
     "Kullen som kaninen lämnar, född {date}, har inga kaniner kvar. Skapades den av misstag kan du ta bort den under "
     "Kullar och parningar."
@@ -830,6 +831,8 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
         if confirm:
             _refuse(422, "choose", CHOOSE, field="litter_id", answer=answer)
         raise _Preview(answer)
+    if born != getattr(old, "birth_date", None) and (text := _parent_born_after([rabbit], born)):
+        _refuse(422, "Unprocessable Entity", text, errors=[text])
     if how == "existing" and target.litter_number is None and not_numbered_alone(target):
         _refuse(409, "no_litter_number", MOVE_UNNUMBERED, litter=_about(target))
     creating = how in ("new", "mating")
@@ -1000,6 +1003,20 @@ def _shown_wrong(kits, after, parents):
     return "parents" if parents else "date"
 
 
+def _parent_born_after(rabbits, born):
+    """
+    Why `rabbits` cannot be born on `born`: one is the mother or father of a litter mated or born before it (a parent
+    born after its own litter, which update_breeding checks only for the litter's own parents). None when none is.
+    """
+    ids = [rabbit.id for rabbit in rabbits]
+    for litter in Breeding.select().where(Breeding.mother.in_(ids) | Breeding.father.in_(ids)).order_by(Breeding.id):
+        for event, day in (("parad", litter.breed_date), ("född", litter.birth_date)):
+            if day is not None and day < born:
+                role, parent = ("mor", litter.mother) if litter.mother_id in ids else ("far", litter.father)
+                return PARENT_BORN_AFTER.format(number=parent.number, role=role, event=event, day=day.isoformat())
+    return None
+
+
 def _out_of_order(herd, year):
     """
     The pairs of `herd`'s numbered litters of `year` whose numbers are not in their birth order (a gap is allowed):
@@ -1057,6 +1074,8 @@ def _whole(user, rabbit, family, body, confirm):
     )
     if (other := twin.first()) is not None:
         _refuse(409, "twin", TWIN.format(number=other.litter_number or "utan nummer"))
+    if born != litter.birth_date and (text := _parent_born_after(every, born)):
+        _refuse(422, "Unprocessable Entity", text, errors=[text])
     if litter.litter_number is None and born.year != litter.birth_date.year:  # the year digits only: another series
         _refuse(409, "no_litter_number", WHOLE_UNNUMBERED.format(year=born.year), litter=_about(litter))
     kits = list(Individual.select().where(Individual.breeding == litter.id, not_voided()).order_by(Individual.id))

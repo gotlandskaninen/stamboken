@@ -38,6 +38,8 @@ from tests.ht_helpers import ht_row  # noqa: E402
 from tests.test_individual_correction import REASON, CorrectionTest  # noqa: E402
 from tests.test_purchase_notice import in_thread, lock_waiter, run_all, until  # noqa: E402
 
+BORN_AFTER = "En förälder kan inte vara född efter sin kull."
+
 
 def _audit_of(table, record_id, field):
     """The latest audit row of `table`/`record_id` that changed `field`."""
@@ -616,6 +618,14 @@ class TestWrongLitter(FamilyTest):
         self.assertNotIn("Hemlig", json.dumps(answer))
         self.assertNotIn(f'"id": {hidden.id}', json.dumps(answer))
 
+    def test_a_rabbit_that_is_a_parent_is_not_moved_to_a_date_after_its_own_litter(self):
+        """Granskning 4: kaninen är mor i en kull född 20 juli; en kull född 1 augusti kan inte vara dess."""
+        db.Individual.update(sex="female").where(db.Individual.id == self.rabbit.id).execute()
+        self._litter(date(2025, 7, 20), 2, mother=self.rabbit, father=self.individuals[0])
+        self._litter(date(2025, 8, 1), 3, mother=self.doe, father=self.buck)
+        refused = self._refused(self._family(self.doe, self.buck, "2025-08-01"), 422, "Unprocessable Entity")
+        self.assertEqual(refused["detail"], "G1-2511 är mor i en kull född 2025-07-20. " + BORN_AFTER)
+
     def test_a_litter_of_the_same_parents_born_another_day_unchecks_the_paper(self):
         """Granskning F14: pappret visar kullens födelsedatum och kaninens nummer, så markeringen tas bort."""
         self._litter(date(2025, 8, 1), 2, mother=self.parents[0], father=self.buck)
@@ -929,6 +939,21 @@ class TestWholeLitter(FamilyTest):
         self._refused(self._whole(birth_date="2025-06-15"), 409, "renumber_needed", rabbit=kit)
         self._saved(kit, **self._whole(birth_date="2025-09-15"))
         self.assertEqual(db.Breeding.get_by_id(fourth.id).birth_date, date(2025, 9, 15))
+
+    def test_a_kit_that_is_a_parent_keeps_the_litter_born_before_its_own_litter(self):
+        """Granskning 4: ungen G1-2511 är mor i en kull parad 1 november; kullen kan inte flyttas till 15 november."""
+        db.Individual.update(sex="female").where(db.Individual.id == self.rabbit.id).execute()
+        db.Breeding.create(
+            breeding_herd_id=self.herds[0],
+            mother=self.rabbit,
+            father=self.individuals[0],
+            breed_date=date(2025, 11, 1),
+            birth_date=date(2025, 12, 1),
+            litter_number=2,
+        )
+        refused = self._refused(self._whole(birth_date="2025-11-15"), 422, "Unprocessable Entity")
+        self.assertEqual(refused["detail"], "G1-2511 är mor i en kull parad 2025-11-01. " + BORN_AFTER)
+        self._saved(self.rabbit, **self._whole(birth_date="2025-06-15"))
 
     def test_an_unnumbered_litter_with_rabbits_keeps_its_year_until_it_has_a_number(self):
         """Granskning F6: årssiffrorna skulle flytta kaninerna in i en annan kulls serie; först ett nummer."""
