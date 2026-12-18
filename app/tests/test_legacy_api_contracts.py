@@ -640,31 +640,40 @@ class TestIndividualContracts(FlaskTest):
 
     def test_an_origin_manager_who_owns_the_herd_changes_the_origin_with_its_number(self):
         """#484 §6: the genebank manager of the origin herd who owns the herd in the other genebank the rabbit is in
-        now (manager_origin and owner, not manager_current) changes the origin herd in the old form. The number the
-        form sends with it is the origin change's, so it passes although such a user may not rename."""
-        litter = db.Breeding.create(
-            breed_date=datetime(2025, 1, 30),
-            birth_date=datetime(2025, 3, 1),
-            mother=self.parents[0],
-            father=self.parents[1],
-            litter_size=1,
-            litter_size6w=1,
-            breeding_herd_id=self.herds[0],
-        )
-        kit = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number="G1-2511")
-        ht_row("BIRTH", herd=self.herds[0], individual=kit, herd_tracking_date=datetime(2025, 3, 1))
-        ht_row("TRANSFER", herd=self.herds[2], individual=kit, herd_tracking_date=datetime(2025, 6, 1))
+        now (manager_origin and owner, not manager_current) changes the origin herd in the old form. On a rabbit
+        without a certificate the number the form sends with it is the origin change's, so it passes although such a
+        user may not rename. On a certified one the number policy decides, as before: no."""
         both = da.register_user("both@example.com", "pass")
         both.add_role("manager", self.genebanks[0].id)
         both.add_role("owner", self.herds[2].id)
-        body = {"id": kit.id, "number": "G2-2511", "herd": "M3", "breeding": litter.id, "origin_herd": {"herd": "G2"}}
-        # below the route, which answers 410 for it: any other number is still no right of theirs
-        renamed = da.update_individual({**body, "number": "G2-2519"}, both.uuid, legacy=True)
-        self.assertEqual(renamed, {"status": "error", "message": "Bara managers kan uppdatera number"})
-        response = self.client_as(both).patch("/api/individual", json=body)
-        self.assertEqual(response.get_json()["status"], "success", response.get_json())
-        stored = db.Individual.get_by_id(kit.id)
-        self.assertEqual((stored.number, stored.origin_herd_id), ("G2-2511", self.herds[1].id))
+        for day, (certificate, number) in enumerate(((None, "G2-2511"), ("P1", "G1-2511")), start=1):
+            with self.subTest(certificate=certificate):
+                litter = db.Breeding.create(  # litters are one per parents and birth date
+                    breed_date=datetime(2025, 1, day),
+                    birth_date=datetime(2025, 2, day),
+                    mother=self.parents[0],
+                    father=self.parents[1],
+                    litter_size=1,
+                    litter_size6w=1,
+                    breeding_herd_id=self.herds[0],
+                )
+                kit = db.Individual.create(
+                    origin_herd=self.herds[0], breeding=litter, number="G1-2511", certificate=certificate
+                )
+                ht_row("BIRTH", herd=self.herds[0], individual=kit, herd_tracking_date=datetime(2025, 2, day))
+                ht_row("TRANSFER", herd=self.herds[2], individual=kit, herd_tracking_date=datetime(2025, 6, 1))
+                body = {"id": kit.id, "number": "G2-2511", "herd": "M3", "breeding": litter.id}
+                body["origin_herd"] = {"herd": "G2"}
+                # below the route, which answers 410 for it: any other number is still no right of theirs
+                renamed = da.update_individual({**body, "number": "G2-2519"}, both.uuid, legacy=True)
+                self.assertEqual(renamed, {"status": "error", "message": "Bara managers kan uppdatera number"})
+                answer = self.client_as(both).patch("/api/individual", json=body).get_json()
+                if certificate:
+                    self.assertEqual(answer, {"status": "error", "message": "Bara managers kan uppdatera number"})
+                else:
+                    self.assertEqual(answer["status"], "success", answer)
+                self.assertEqual(db.Individual.get_by_id(kit.id).number, number)
+                db.Individual.update(number=f"X{kit.id}").where(db.Individual.id == kit.id).execute()  # for the next
 
     def test_the_number_spaces_are_read_once_before_the_locks(self):
         """#484 §6: the old PATCH reads the herd-years a litter could move between once, before it locks the litter,
