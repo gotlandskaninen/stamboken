@@ -100,6 +100,7 @@ from utils.individual_commands import IndividualRefused, execute, purge_command_
 from utils.individual_commands import known_color, known_litter, known_origin_herd, known_parent  # isort:skip
 from utils.individual_commands import certified, lock_mother_litters, origin_move_herd_years  # isort:skip
 from utils.individual_commands import count_floor_refusal  # isort:skip
+from utils.individual_commands import NOT_A_CERTIFICATE, looks_like_date  # isort:skip
 from utils.individual_commands import litter_birth_herd, mother_outside_herd_at_birth, unknown_birth_herd  # isort:skip
 from utils.individual_legacy import translate  # isort:skip
 from utils import settings  # isort:skip
@@ -2445,6 +2446,8 @@ def add_individual(form, user_uuid):
                 "message": "Individual number already exists",
             }
         if form.get("certificate", None) is not None:
+            if looks_like_date(form["certificate"]):  # #607
+                return {"status": "error", "message": NOT_A_CERTIFICATE}
             if Individual.select().where(Individual.certificate == form["certificate"]).exists():
                 return {
                     "status": "error",

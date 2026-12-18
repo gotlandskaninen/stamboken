@@ -10,7 +10,6 @@ isort:skip_file
 import io
 import os
 import threading
-import time
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from unittest import mock
@@ -32,6 +31,7 @@ from utils.arsrapport import Access, ArsrapportError
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
+from tests.concurrency import WAIT, in_thread, lock_waiter, run_all, until
 from tests.database_test import _USE_POSTGRES
 from tests.ht_helpers import ht_row
 from tests.inbox_fixtures import InboxTest, encoded, photo
@@ -41,51 +41,6 @@ DAY0 = date(2026, 1, 10)
 
 def notices():
     return list(db.InboxItem.select().where(db.InboxItem.ref_type == "kopanmalan").order_by(db.InboxItem.id))
-
-
-def until(condition, timeout=5):
-    """Polls `condition` until it holds; False after `timeout` seconds."""
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        if condition():
-            return True
-        time.sleep(0.05)
-    return False
-
-
-def lock_waiter():
-    """
-    A session of this database waits for a lock (pg_locks): the other thread is blocked where the test expects it.
-    Another xdist worker's database does not count.
-    """
-    (count,) = db.DB_PROXY.execute_sql(
-        "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid "
-        "WHERE NOT l.granted AND a.datname = current_database()"
-    ).fetchone()
-    return count > 0
-
-
-def in_thread(results, key, work):
-    """Runs `work` on its own connection; its result, or the exception's repr, goes to results[key]."""
-
-    def run():
-        try:
-            with APP.app_context():
-                results[key] = work()
-        except Exception as exc:  # noqa: BLE001  # the test reports any failure, a deadlock included
-            results[key] = repr(exc)
-        finally:
-            db.DB_PROXY.close()
-
-    return threading.Thread(target=run)
-
-
-def run_all(*threads):
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=30)
-    return not any(thread.is_alive() for thread in threads)
 
 
 class PurchaseNoticeTest(ArsrapportTest):
@@ -455,7 +410,7 @@ class PurchaseNoticeTest(ArsrapportTest):
             return "ok"
 
         def look():
-            voided.wait(10)
+            voided.wait(WAIT)
             client = APP.test_client(use_cookies=True)
             client.post("/api/login", json={"username": "man", "password": "pass"})
             return client.get(f"/api/v2/inkorg/{item_id}").status_code
@@ -505,9 +460,9 @@ class PurchaseNoticeTest(ArsrapportTest):
         with mock.patch.object(arsrapport, "_lock_items", side_effect=items_after_the_notice_waits):
             approving = in_thread(results, "approve", approve)
             approving.start()
-            locked.wait(10)
+            locked.wait(WAIT)
             done = run_all(in_thread(results, "notice", report))
-            approving.join(timeout=30)
+            approving.join(timeout=2 * WAIT)
         self.assertTrue(done and not approving.is_alive(), "hung threads")
         self.assertEqual(results, {"approve": "ok", "notice": (409, f"{self.a.number} står redan i din besättning.")})
         self.assertEqual([item.state for item in notices()], [])
@@ -562,7 +517,7 @@ class PurchaseNoticeTest(ArsrapportTest):
             return arsrapport.save_round(2025, db.User.get_by_id(self.admin.id), deadline=day, end_date=day).end_date
 
         def report():
-            moved.wait(10)
+            moved.wait(WAIT)
             try:
                 purchase_notice.report_purchase(
                     self.h,
