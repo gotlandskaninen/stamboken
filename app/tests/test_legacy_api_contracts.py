@@ -613,6 +613,34 @@ class TestIndividualContracts(FlaskTest):
         stored = db.Individual.get_by_id(kit.id)
         self.assertEqual((stored.number, stored.origin_herd_id), ("G2-2511", self.herds[1].id))
 
+    def test_an_origin_manager_who_owns_the_herd_changes_the_origin_with_its_number(self):
+        """#484 §6: the genebank manager of the origin herd who owns the herd in the other genebank the rabbit is in
+        now (manager_origin and owner, not manager_current) changes the origin herd in the old form. The number the
+        form sends with it is the origin change's, so it passes although such a user may not rename."""
+        litter = db.Breeding.create(
+            breed_date=datetime(2025, 1, 30),
+            birth_date=datetime(2025, 3, 1),
+            mother=self.parents[0],
+            father=self.parents[1],
+            litter_size=1,
+            litter_size6w=1,
+            breeding_herd_id=self.herds[0],
+        )
+        kit = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number="G1-2511")
+        ht_row("BIRTH", herd=self.herds[0], individual=kit, herd_tracking_date=datetime(2025, 3, 1))
+        ht_row("TRANSFER", herd=self.herds[2], individual=kit, herd_tracking_date=datetime(2025, 6, 1))
+        both = da.register_user("both@example.com", "pass")
+        both.add_role("manager", self.genebanks[0].id)
+        both.add_role("owner", self.herds[2].id)
+        body = {"id": kit.id, "number": "G2-2511", "herd": "M3", "breeding": litter.id, "origin_herd": {"herd": "G2"}}
+        # below the route, which answers 410 for it: any other number is still no right of theirs
+        renamed = da.update_individual({**body, "number": "G2-2519"}, both.uuid, legacy=True)
+        self.assertEqual(renamed, {"status": "error", "message": "Bara managers kan uppdatera number"})
+        response = self.client_as(both).patch("/api/individual", json=body)
+        self.assertEqual(response.get_json()["status"], "success", response.get_json())
+        stored = db.Individual.get_by_id(kit.id)
+        self.assertEqual((stored.number, stored.origin_herd_id), ("G2-2511", self.herds[1].id))
+
     def test_patch_cannot_move_individual_into_foreign_litter(self):
         """A litter is the correction's (#484 §6, 410); the alias keys are simply not written."""
         ind = self.individuals[3]  # G1-2112, litter breeding[0] (herd G1)

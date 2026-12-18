@@ -580,6 +580,7 @@ from blueprints.common import check_genebank_manager_access, contact_problem, ma
 from utils.database import GENEBANK_MIXED_CODE, GenebankMixed  # noqa: E402
 from utils.herd_tracking import HerdTrackingError  # noqa: E402
 from utils.individual_correction import CorrectionGrant  # noqa: E402
+from utils.individual_legacy import follows_origin  # noqa: E402
 
 register_blueprints(APP)
 
@@ -2175,9 +2176,8 @@ def _number_by_correction(form, user_uuid):
         return None
     rabbit = db.Individual.get_by_id(rabbit_id)
     origin = form["origin_herd"].get("herd") if isinstance(form.get("origin_herd"), dict) else None
-    suffix = rabbit.number.split("-")[1] if "-" in rabbit.number else None
-    follows_origin = origin not in (None, rabbit.origin_herd.herd) and form.get("number") == f"{origin}-{suffix}"
-    renamed = form.get("number") and form["number"] != rabbit.number and not follows_origin
+    renamed = form.get("number") and form["number"] != rabbit.number
+    renamed = renamed and not follows_origin(form["number"], rabbit, origin)
     if rabbit.voided or not (renamed or breeding not in (None, rabbit.breeding_id)):
         return None
     return NUMBER_IN_NEW_STAMBOKEN if CorrectionGrant().roles(user, rabbit) else NUMBER_BY_GENEBANK_MANAGER

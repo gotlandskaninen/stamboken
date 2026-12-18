@@ -185,9 +185,20 @@ class LegacyHerdEvent(Command):
             )
 
 
-def _rename(form, stored):
+def follows_origin(number, stored, origin_code):
+    """
+    The number individual_edit.tsx sends with a new origin herd: that herd before the stored number's suffix
+    (#484 §6). It belongs to the origin-herd change, not to a rename.
+    """
+    suffix = stored.number.split("-")[1] if "-" in stored.number else None
+    return origin_code not in (None, stored.origin_herd.herd) and number == f"{origin_code}-{suffix}"
+
+
+def _rename(form, stored, origin_change):
     number = form.get("number")
-    return RenameIndividual(number) if number and number != stored.number else None  # IR-49: falsy renames nothing
+    if not number or number == stored.number:  # IR-49: falsy renames nothing
+        return None
+    return RenameIndividual(number, follows_origin(number, stored, origin_change and origin_change.herd_code))
 
 
 def _paper_certificate(form, stored):
@@ -253,11 +264,12 @@ def translate(
     gets today's lookup; only the writes skip null (IR-10, IR-40–IR-43).
     """
     stored = ctx.stored
+    origin_change = _origin_herd(form, stored, genebank_change_reason)
     commands = (
         LegacyFormChecks(form, issue_digital),
-        _rename(form, stored),
+        _rename(form, stored, origin_change),
         _paper_certificate(form, stored),
-        _origin_herd(form, stored, genebank_change_reason),
+        origin_change,
         _litter(form, stored),
         IssueDigitalCertificate() if issue_digital else None,
         _fields(RecordDeath, form, stored),

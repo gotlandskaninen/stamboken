@@ -1018,11 +1018,17 @@ class RenameIndividual(PolicyCommand):
     """A new number; its certificate and photo follow once the transaction commits (IR-15, IR-23)."""
 
     number: str
+    # the old form's number under a new origin herd: part of that change, so it is the origin change's to allow
+    follows_origin: bool = False
     apply_rank = 50
     policy_stage = Stage.MANAGER_ONLY
 
     def denied(self):
         return IndividualRefused("Bara managers kan uppdatera number")
+
+    def authorize(self, ctx):
+        if not (self.follows_origin and allowed("ChangeOriginHerd", ctx.roles, ctx.state)):
+            super().authorize(ctx)
 
     def logged_columns(self):
         return frozenset({"number"})
