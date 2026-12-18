@@ -327,6 +327,19 @@ class TestErasureFindsEveryPhotoOfTheSale(MemberBuyer):  # an earlier photo of a
         matrikel.anonymize_person(self.berit, self.admin)
         self.assertIsNone(self.doc().original_path)
 
+    def test_a_photo_of_an_undone_correction_goes_with_a_member_named_after_the_undo(self):
+        row = self.registered(self.first, "GX1", buyer=BUYER)
+        event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
+        op = uuid.uuid4()
+        (new,) = herd_tracking.correct_herd_tracking(self.first, self.manager, op, [row.id], [event], "Fel datum")
+        db.InboxDocument.update(herd_tracking_id=new.id, individual=self.first).where(
+            db.InboxDocument.id == self.doc_id
+        ).execute()  # the photo of the corrected sale
+        herd_tracking.undo_herd_tracking_operation(op, self.manager, "Ångra rättelsen")
+        self.named_later(row)  # the restored sale gets the member
+        matrikel.anonymize_person(self.berit, self.admin)
+        self.assertIsNone(self.doc().original_path)
+
     def test_a_photo_of_another_buyers_sale_stays(self):
         self.registered(self.first, "GX1", buyer=BUYER)
         self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
