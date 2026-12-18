@@ -178,6 +178,14 @@ class TestMoveToLitter(CorrectionTest):
             execute(self.manager, second.id, lambda ctx: [MoveToLitter(target.id)], target_breeding=target.id)
         self.assertEqual(str(refused.exception), MOVE_FULL.format(born=9, kits=9))
 
+    def test_ten_born_with_ten_open_rows_takes_the_rabbit_on_a_row(self):
+        """Granskning 6: tio födda och tio öppna rader; kaninen tar en rad, men en ny plats ryms inte."""
+        target = self._target(litter_size=10)
+        rows = [db.Bunny.create(breeding=target, slot_order=n) for n in range(1, 11)]
+        self._refused(target, MOVE_FULL.format(born=10, kits=10))
+        self._move(target, rows[0])
+        self.assertEqual(db.Bunny.get_by_id(rows[0].id).individual_id, self.rabbit.id)
+
     def test_a_litter_without_a_number_but_with_rabbits_is_refused(self):
         target = self._target(litter_number=None)
         self._kit(target, "G1-2591")

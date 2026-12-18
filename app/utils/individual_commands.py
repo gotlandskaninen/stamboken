@@ -1091,7 +1091,9 @@ class MoveToLitter(PolicyCommand):
             if Bunny.select().where((Bunny.individual == rabbit.id) & (Bunny.breeding != rabbit.breeding_id)).exists():
                 return MOVE_ROW_ELSEWHERE
         kits = kits_in_litter(litter.id) + (self.row_id is None)  # a taken row was a kit already
-        born = min(litter.litter_size or HARD_CEILING, HARD_CEILING)
+        # the kullista may list more kits than 9 (add_bunnies caps at the count born); registration_closed below
+        # keeps the 9 registered places
+        born = litter.litter_size or HARD_CEILING
         if kits > born:
             return MOVE_FULL.format(born=born, kits=kits - 1)
         # its places, voided ones too; the number the correction gave the rabbit first is no other's place
