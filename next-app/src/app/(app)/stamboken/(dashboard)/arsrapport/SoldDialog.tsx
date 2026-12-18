@@ -66,6 +66,8 @@ interface Props {
   // Registered at once (Jonas 2026-11-26): ticked as in Sälj, then `onRegister`, whose error stays in the dialog.
   onRegister?: (s: SaldState) => Promise<React.ReactNode>;
   undoable?: boolean; // the seller may Ångra it for 7 days, as on the rabbit page
+  /** Signed in: the buyer may be a member without a herd (#507). Absent on the link page, whose lookup needs a login. */
+  memberLookup?: { reader: boolean };
   guardTyping?: boolean; // the link page: a buyer typed here lives only in memory, so the tab asks before it closes
   onSave: (s: SaldState) => void;
   onClose: () => void;
@@ -191,6 +193,7 @@ function Body({
   onRegister,
   undoable,
   guardTyping,
+  memberLookup,
   onSave,
   onClose,
 }: Props) {
@@ -236,13 +239,14 @@ function Body({
   // the draft, or a changed one, needs the buyer again, as Skicka does.
   const stored = outside && storedSale(chosen, submitted);
   const [tried, setTried] = React.useState(false);
-  const typed = [
-    buyer.name,
-    buyer.town,
-    buyer.postal_address,
-    buyer.email,
-    buyer.phone,
-  ].some((v) => v.trim());
+  const typed =
+    [
+      buyer.name,
+      buyer.town,
+      buyer.postal_address,
+      buyer.email,
+      buyer.phone,
+    ].some((v) => v.trim()) || !!buyer.member;
   useLeaveWarning(!!guardTyping && outside && typed);
   const correction =
     rabbit?.registered_buyer_date &&
@@ -262,15 +266,21 @@ function Body({
         ? "Välj en besättning i genbanken, eller Utanför genbanken."
         : null,
     mode:
-      buyerWanted && !mode
-        ? ar < 2027
-          ? "Välj om köparen har e-post."
-          : "Välj om köparen fick försäljningsbeviset."
-        : null,
+      buyerWanted && mode === "medlem"
+        ? "Välj en medlem som saknar besättning i genbanken."
+        : buyerWanted && !mode
+          ? ar < 2027
+            ? "Välj om köparen har e-post."
+            : "Välj om köparen fick försäljningsbeviset."
+          : null,
     name:
-      buyerWanted && mode && !buyer.name.trim() ? "Skriv köparens namn." : null,
+      buyerWanted && mode && mode !== "medlem" && !buyer.name.trim()
+        ? "Skriv köparens namn."
+        : null,
     town:
-      buyerWanted && mode && !buyer.town.trim() ? "Skriv köparens ort." : null,
+      buyerWanted && mode && mode !== "medlem" && !buyer.town.trim()
+        ? "Skriv köparens ort."
+        : null,
     postal_address:
       buyerWanted &&
       (needsAddress || mode === "epost") &&
@@ -418,6 +428,9 @@ function Body({
               value={buyer}
               year={ar}
               inReport
+              memberLookup={
+                memberLookup && { genebankId, reader: memberLookup.reader }
+              }
               allowUnknownReason={isPaper}
               addressRequired={needsAddress}
               onChange={setBuyer}

@@ -45,16 +45,21 @@ from utils.database import (
     User,
     coerce_date,
     current_holder_row,
+    lock_breedings,
+    lock_individuals,
     not_voided,
 )
 from utils.herd_tracking import (
     HerdTrackingError,
     attach_buyer,
     buyer_contact_fields,
+    buyer_of_sale,
     correct_herd_tracking,
     is_manager_of,
     is_not_recorded,
+    member_buyer_id,
     no_proof_reason_of,
+    reads_matrikel,
     set_no_proof_reason,
 )
 from utils.individual_commands import (
@@ -1450,7 +1455,117 @@ def _written(body, result, before, grant, user):
     ]
 
 
+def _sell_rabbit(
+    item, document, user, grant, individual, herd, date, when, buyer, inherited=None, shared=False, no_buyer=None
+):
+    """
+    One rabbit's sale shown by a document, in the caller's transaction: (its row, the sale it linked to or None).
+    `inherited`: the buyer the proof's first rabbit has (#507); a new sale to GX1/MX1 takes it, and a sale linked
+    without a buyer gets it. `shared`: the one buyer of a proof's two rabbits, which a sale that has its buyer
+    already keeps (only a member replaces a stored contact, as for one rabbit). Raises what transfer answers.
+    """
+    lock_individual_for_edit(individual.id)
+    latest = current_holder_row(individual.id)
+    proven = inbox.proven_sale(item, document, individual, herd, when)
+    reason_before = proven.no_proof_reason if proven is not None else None
+    if (
+        shared
+        and proven is not None
+        and (
+            proven.buyer_member_id
+            or proven.buyer_removed
+            # a member swaps a contact, and only for a reader of the matrikel
+            or (proven.holder_contact_id and (member_buyer_id(buyer) is None or not reads_matrikel(user)))
+        )
+    ):
+        buyer = None
+    address_optional = False
+    if inherited is not None and herd in OUTSIDE_GENEBANK_HERDS:
+        if proven is None or (
+            buyer is None
+            and proven.holder_contact_id is None
+            and proven.buyer_member_id is None
+            and not proven.buyer_removed
+        ):
+            buyer, address_optional = inherited, True  # the first sale's contact, as it was accepted
+    placeholder = False
+    if document.doc_type == "bevis" and isinstance(buyer, dict):
+        # the proof is at hand, so the seller is not asked why there is none (#501)
+        if (buyer.get("notice_only") or is_not_recorded(buyer)) and not buyer.get("no_proof_reason"):
+            buyer = {**buyer, "no_proof_reason": "framgar_inte"}  # only to pass the check, cleared below
+            placeholder = True
+    if proven is not None:  # the proof of a sale registered before: nothing to write but its buyer
+        seller = proven.from_herd or individual.origin_herd
+        if not (is_manager_of(user, seller.genebank_id) or grant.allows(user, seller)):
+            raise inbox.InboxError(403, "Du får inte koppla ett bevis till kaninens försäljning.")
+        # A sale registered without its buyer gets the one the proof shows; past its five years, none.
+        if is_not_recorded(buyer):  # såld utanför genbanken (#273): nothing is kept, the proof is cleared
+            if (
+                proven.herd.herd not in OUTSIDE_GENEBANK_HERDS
+                or proven.holder_contact_id is not None
+                or proven.buyer_member_id is not None
+            ):
+                # read under the rabbit's lock: another handler may have added the buyer meanwhile
+                raise inbox.InboxError(409, "Försäljningen har redan en köpare. Ladda om sidan.")
+            # the proof is here, so a reason is not asked for; one given is kept only if the seller gave none
+            buyer_contact_fields(
+                {**buyer, "no_proof_reason": buyer.get("no_proof_reason") or "framgar_inte"},
+                proven.herd_tracking_date,
+            )
+            proven.buyer_removed = True
+            if proven.no_proof_reason is None and no_proof_reason_of(buyer):
+                set_no_proof_reason(proven, no_proof_reason_of(buyer))
+        elif buyer is not None and attach_buyer(proven, buyer, user) is None:
+            proven.buyer_removed = True  # so the proof is cleared below
+        row = proven
+    elif herd in OUTSIDE_GENEBANK_HERDS and buyer is None:
+        # A new sale outside the association needs its buyer (ADR-0016); a proof of one registered does not.
+        raise inbox.InboxError(400, no_buyer or "Ange köparens namn och ort för en försäljning utanför föreningen.")
+    elif (
+        latest
+        and when < coerce_date(latest.herd_tracking_date)
+        and is_manager_of(user, individual.current_herd.genebank_id)
+    ):
+        # A correction: before the rabbit's latest row, a manager's or an admin's (ADR-0017 level 2).
+        operation = uuid.uuid4()
+        event = {"kind": "TRANSFER", "date": date, "herd": herd}
+        (row,) = correct_herd_tracking(
+            individual,
+            user,
+            operation,
+            [],
+            [event if buyer is None else {**event, "buyer": buyer}],
+            notify=True,
+        )
+        grant.trace(operation)
+    else:
+        stored = da.get_individual(individual.number, user.uuid)
+        if stored is None:
+            raise inbox.InboxError(404, "Kaninen finns inte i Stamboken.")
+        if error := _validate_sale(stored, {"selling_date": date, "herd": herd}, user, buyer):
+            raise _Refused(problem(400, "Ogiltig försäljning", error))
+        record_sale(  # an inherited buyer was accepted with the first sale: read as it was, address or herd
+            user,
+            individual.id,
+            herd,
+            date,
+            buyer=buyer,
+            grant=grant,
+            notify=True,
+            address_optional=address_optional,
+            buyer_stored=address_optional,
+        )
+        row = current_holder_row(individual.id)
+    if placeholder:  # the bevis exists: the placeholder never replaces what the sale had
+        now = HerdTracking.select(HerdTracking.no_proof_reason).where(HerdTracking.id == row.id).scalar()
+        if now != reason_before and now == "framgar_inte":
+            set_no_proof_reason(row, reason_before)
+    return row, proven
+
+
 # [Next.js] Register a sale shown by a document; without a proof (bevis) the item is marked "bevis saknas".
+# A proof shows up to two rabbits with one buyer and date (#507): `second_individual`, or later `individual` as the
+# second one on a proof whose first rabbit is sold ("En kanin till").
 @inbox_bp.route("/inkorg/<int:item_id>/dokument/<int:document_id>/overlat", methods=["POST"])
 @json_login_required
 @_queue_worker
@@ -1458,6 +1573,7 @@ def transfer(item_id, document_id):
     body, user = _body(), User.get_by_id(current_user.id)
     herd, date = body.get("herd"), body.get("date")
     buyer = body.get("buyer")  # the buyer outside the association, on a sale to GX1/MX1 (ADR-0016)
+    second_number = body.get("second_individual")
     try:
         when = datetime.date.fromisoformat(date) if isinstance(date, str) else None
     except ValueError:
@@ -1466,91 +1582,115 @@ def transfer(item_id, document_id):
     if bad or when is None:
         detail = "Ange köparens besättning (herd) och datum (date, ÅÅÅÅ-MM-DD)."
         return problem(400, "Ogiltig begäran", detail, field=bad or "date")
+    if second_number is not None and not isinstance(second_number, str):
+        return problem(
+            400, "Ogiltig begäran", "Ange den andra kaninens nummer (second_individual).", field="second_individual"
+        )
     paths = []
     try:
         with DB_PROXY.atomic():
             item = inbox.lock_item(item_id)
             document = inbox.document_of(item, document_id)
-            inbox.require_saving(item, document, user, report_photo_ok=True)
-            placeholder = False
-            if document.doc_type == "bevis" and isinstance(buyer, dict):
-                # the proof is at hand, so the seller is not asked why there is none (#501)
-                if (buyer.get("notice_only") or is_not_recorded(buyer)) and not buyer.get("no_proof_reason"):
-                    buyer = {**buyer, "no_proof_reason": "framgar_inte"}  # only to pass the check, cleared below
-                    placeholder = True
+            first_sold = document.doc_type == "bevis" and document.herd_tracking_id is not None
+            inbox.require_saving(
+                item,
+                document,
+                user,
+                report_photo_ok=True,
+                second_rabbit=first_sold and document.second_herd_tracking_id is None,
+            )
             # A buyer the form filled from the photo (rule 5 b): only while that reading is still the document's.
             if body.get("from_photo") is True and "sale" not in (document.proposal or {}):
                 raise inbox.InboxError(409, "Läsningen har ändrats, fyll i köparen igen.")
-            individual = _live_individual(body.get("individual"))
-            inbox.require_same_rabbit(document, individual)
-            if document.herd_tracking_id is not None or inbox.sold_through_request(document):  # or by its request
+            rabbits = [_live_individual(body.get("individual"))]
+            if second_number is not None:
+                if document.doc_type != "bevis":
+                    raise inbox.InboxError(400, "Bara ett försäljningsbevis kan visa två kaniner.")
+                rabbits.append(_live_individual(second_number))
+                if rabbits[0].id == rabbits[1].id:
+                    raise inbox.InboxError(400, "Välj två olika kaniner.")
+            inherited, rows = None, []
+            for individual in rabbits:
+                inbox.require_same_rabbit(document, individual)
+            bound = inbox.bound_rabbit(document)
+            further = first_sold and rabbits[0].id != bound  # "En kanin till": the proof's second place
+            # The global order: every Breeding row before any Individual row, each in one call, ascending id. The
+            # first rabbit too for "en kanin till": its sale is read below, and a correction of it takes its lock.
+            ids = sorted({rabbit.id for rabbit in rabbits} | ({bound} if further and bound else set()))
+
+            def litters():
+                rows = Individual.select(Individual.breeding).where(Individual.id.in_(ids)).tuples()
+                return {b for (b,) in rows if b}
+
+            locked = litters()
+            lock_breedings(locked)
+            lock_individuals(ids)
+            if not litters() <= locked:  # moved to another litter meanwhile (lock_individual_for_edit's check)
+                raise inbox.InboxError(409, "Kaninen ändrades samtidigt. Försök igen.")
+            no_buyer = None
+            if further:
+                if second_number is not None or document.second_herd_tracking_id is not None:
+                    raise inbox.InboxError(409, inbox.SOLD_THROUGH)
+                first = inbox_purge._current_sale(  # pylint: disable=protected-access
+                    HerdTracking.get_by_id(document.herd_tracking_id)
+                )  # the row a correction made of it
+                if first is None:
+                    raise inbox.InboxError(409, "Den första försäljningen är ångrad eller ändrad. Ladda om sidan.")
+                first_date = coerce_date(first.herd_tracking_date)
+                if herd != first.herd.herd or when != first_date:
+                    raise inbox.InboxError(
+                        409, f"Beviset gäller försäljningen till {first.herd.herd} den {first_date}."
+                    )
+                inherited = buyer_of_sale(first)
+                if inherited is None:  # sold outside without a buyer, or one erased since: never a guess for the second
+                    no_buyer = (
+                        "Den första kaninens köpare finns inte i Stamboken. Sälj kanin 2 på kaninens sida med "
+                        "köparen, och koppla sedan beviset med Beviset visar en kanin till."
+                    )
+            elif document.done_at is not None:
+                raise inbox.InboxError(409, "Dokumentet är redan klart.")
+            elif document.herd_tracking_id is not None or inbox.sold_through_request(document):  # or by its request
                 raise inbox.InboxError(409, inbox.SOLD_THROUGH)
             if inbox.waiting_buyer(document) not in (None, Herd.get(Herd.herd == herd).id):  # its own: it settles
                 raise inbox.InboxError(409, inbox.WAITING_ELSEWHERE)
             grant = inbox.InboxGrant(item, user, document)
-            lock_individual_for_edit(individual.id)
-            latest = current_holder_row(individual.id)
-            proven = inbox.proven_sale(item, document, individual, herd, when)
-            reason_before = proven.no_proof_reason if proven is not None else None
-            if proven is not None:  # the proof of a sale registered before: nothing to write but its buyer
-                seller = proven.from_herd or individual.origin_herd
-                if not (is_manager_of(user, seller.genebank_id) or grant.allows(user, seller)):
-                    raise inbox.InboxError(403, "Du får inte koppla ett bevis till kaninens försäljning.")
-                # A sale registered without its buyer gets the one the proof shows; past its five years, none.
-                if is_not_recorded(buyer):  # såld utanför genbanken (#273): nothing is kept, the proof is cleared
-                    if proven.herd.herd not in OUTSIDE_GENEBANK_HERDS or proven.holder_contact_id is not None:
-                        # read under the rabbit's lock: another handler may have added the buyer meanwhile
-                        raise inbox.InboxError(409, "Försäljningen har redan en köpare. Ladda om sidan.")
-                    # the proof is here, so a reason is not asked for; one given is kept only if the seller gave none
-                    buyer_contact_fields(
-                        {**buyer, "no_proof_reason": buyer.get("no_proof_reason") or "framgar_inte"},
-                        proven.herd_tracking_date,
-                    )
-                    proven.buyer_removed = True
-                    if proven.no_proof_reason is None and no_proof_reason_of(buyer):
-                        set_no_proof_reason(proven, no_proof_reason_of(buyer))
-                elif buyer is not None and attach_buyer(proven, buyer, user) is None:
-                    proven.buyer_removed = True  # so the proof is cleared below
-                row = proven
-            elif herd in OUTSIDE_GENEBANK_HERDS and buyer is None:
-                # A new sale outside the association needs its buyer (ADR-0016); a proof of one registered does not.
-                raise inbox.InboxError(400, "Ange köparens namn och ort för en försäljning utanför föreningen.")
-            elif (
-                latest
-                and when < coerce_date(latest.herd_tracking_date)
-                and is_manager_of(user, individual.current_herd.genebank_id)
-            ):
-                # A correction: before the rabbit's latest row, a manager's or an admin's (ADR-0017 level 2).
-                operation = uuid.uuid4()
-                event = {"kind": "TRANSFER", "date": date, "herd": herd}
-                (row,) = correct_herd_tracking(
-                    individual,
+            removed = False
+            for place, individual in enumerate(rabbits):
+                row, proven = _sell_rabbit(
+                    item,
+                    document,
                     user,
-                    operation,
-                    [],
-                    [event if buyer is None else {**event, "buyer": buyer}],
-                    notify=True,
+                    grant,
+                    individual,
+                    herd,
+                    date,
+                    when,
+                    buyer,
+                    inherited,
+                    len(rabbits) > 1,
+                    no_buyer=no_buyer,
                 )
-                grant.trace(operation)
-            else:
-                stored = da.get_individual(individual.number, user.uuid)
-                if stored is None:
-                    raise inbox.InboxError(404, "Kaninen finns inte i Stamboken.")
-                if error := _validate_sale(stored, {"selling_date": date, "herd": herd}, user, buyer):
-                    raise _Refused(problem(400, "Ogiltig försäljning", error))
-                record_sale(user, individual.id, herd, date, buyer=buyer, grant=grant, notify=True)
-                row = current_holder_row(individual.id)
-            if placeholder:  # the bevis exists: the placeholder never replaces what the sale had
-                now = HerdTracking.select(HerdTracking.no_proof_reason).where(HerdTracking.id == row.id).scalar()
-                if now != reason_before and now == "framgar_inte":
-                    set_no_proof_reason(row, reason_before)
-            inbox.transferred(item, document, user, individual, row, linked=proven is not None)
-            if proven is not None and proven.buyer_removed:  # the proof shows a buyer that was erased or purged
-                paths = inbox_purge.erase_buyer_from_document(document.id)  # its other documents went with the buyer
+                last = place == len(rabbits) - 1
+                inbox.transferred(
+                    item,
+                    document,
+                    user,
+                    individual,
+                    row,
+                    linked=proven is not None,
+                    second=further or place == 1,
+                    close=last,
+                )
+                removed = removed or (proven is not None and proven.buyer_removed)
+                rows.append(row)
+            # The proof shows a buyer that was erased or purged: it goes, unless the other rabbit's sale still holds
+            # its buyer (inbox_purge.erase_buyer_from_inbox, #507).
+            if removed and not inbox_purge.holds_buyer(inbox.document_of(item, document_id)):
+                paths += inbox_purge.erase_buyer_from_document(document.id)  # its other documents went with it
                 document = inbox.document_of(item, document_id)
             answer = {
-                "individual": Individual.get_by_id(individual.id).as_dict(),
-                "herd_tracking_id": row.id,
+                "individual": Individual.get_by_id(rabbits[0].id).as_dict(),
+                "herd_tracking_id": rows[0].id,
                 "item": inbox.items_json([item])[0],
                 "document": inbox.documents_json([document], user=current_user)[0],
             }
@@ -1561,7 +1701,8 @@ def transfer(item_id, document_id):
     except (IndividualRefused, HerdTrackingError) as exc:
         return _placed(_command_problem(exc))
     inbox_purge.remove_originals(paths)
-    _invalidate(individual)
+    for rabbit in rabbits:
+        _invalidate(rabbit)
     return jsonify(answer), 200
 
 

@@ -113,8 +113,10 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/AskBreeder", () => ({
     </div>
   ),
 }));
+const oneMoreRabbit = vi.hoisted(() => vi.fn((_props: object) => null));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/SalePanel", () => ({
   SalePanel: () => null,
+  OneMoreRabbit: oneMoreRabbit,
 }));
 const certificateForm = vi.hoisted(() => vi.fn((_props: object) => null));
 vi.mock(
@@ -2281,6 +2283,31 @@ describe("the registration on a finished certificate", () => {
         expect(screen.queryByRole("button", { name })).toBeNull();
     },
   );
+});
+
+describe("WorkView: a done proof with one rabbit (#507)", () => {
+  const proof = doc({
+    doc_type: "bevis",
+    status: "klar",
+    individual: "G1-2111",
+    herd_tracking_id: 5,
+    first_sale: { herd: "G2", date: "2026-12-16" },
+  });
+
+  it("offers one more rabbit in the done view while the handler may save", () => {
+    oneMoreRabbit.mockClear();
+    render(view(item({ documents: [proof] })));
+    expect(oneMoreRabbit).toHaveBeenCalledWith(
+      expect.objectContaining({ doc: proof }),
+      undefined,
+    );
+  });
+
+  it("does not while someone else holds the item", () => {
+    oneMoreRabbit.mockClear();
+    render(view(item({ assigned_to: other, documents: [proof] })));
+    expect(oneMoreRabbit).not.toHaveBeenCalled();
+  });
 });
 
 describe("WorkView: Flytta till (#506)", () => {

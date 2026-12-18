@@ -33,6 +33,7 @@ class TestHerdTrackingMigration(DatabaseTest):
         super().setUp()
         # Re-applying the idempotent helpers restores the final schema for later tests (cleanups run last first:
         # migration 44 puts the FK back on the holder_contact_id that v30 re-adds, and 50 the void CHECK).
+        self.addCleanup(db._add_herd_tracking_buyer_member)  # migration 78, after holder_contact_id is back
         self.addCleanup(db._create_arsrapport_schema)
         self.addCleanup(db._create_buyer_contact_guards)
         self.addCleanup(db._apply_herd_tracking_v30)
@@ -185,6 +186,7 @@ class TestHerdTrackingMigration(DatabaseTest):
         db._apply_herd_tracking_v30()
         db._create_buyer_contact_guards()  # migration 44
         db._create_arsrapport_schema()  # migration 51
+        db._add_herd_tracking_buyer_member()  # migration 78: its CHECK went with holder_contact_id
         self.assertEqual(self._snapshot(), bootstrapped)
 
     def test_helper_is_idempotent_on_final_schema(self):
