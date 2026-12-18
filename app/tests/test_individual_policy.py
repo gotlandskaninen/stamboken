@@ -65,7 +65,18 @@ class TestIndividualPolicy(unittest.TestCase):
         for command in ("AssignPaperCertificate", "RenameIndividual", "MoveToLitter"):
             with self.subTest(command=command):
                 self.assertIs(allowed(command, owner, State(True, False)), False)
-                self.assertIs(allowed(command, owner, State(False, False)), True)
+        self.assertIs(allowed("AssignPaperCertificate", owner, State(False, False)), True)
+
+    def test_holders_leave_number_and_litter_to_the_correction(self):
+        """#484 §6: the owner, the caretaker and the inbox handler change neither number nor litter, with or
+        without a certificate; the genebank manager and the admin do, and the correction's grant."""
+        for command in ("RenameIndividual", "MoveToLitter"):
+            for state in STATES:
+                with self.subTest(command=command, state=str(state)):
+                    for role in (Role.OWNER, Role.CARETAKER, Role.HANDLAGGARE):
+                        self.assertIs(allowed(command, frozenset({role}), state), False)
+                    for role in (Role.ADMIN, Role.MANAGER_CURRENT, Role.CORRECTOR):
+                        self.assertIs(allowed(command, frozenset({role}), state), True)
 
     def test_outside_genebank_only_editors(self):
         for state in (State(False, True), State(True, True)):
