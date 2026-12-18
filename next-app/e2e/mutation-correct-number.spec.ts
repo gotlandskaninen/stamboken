@@ -103,10 +103,19 @@ async function registeredRabbit(
   return rabbit;
 }
 
+/** Opens the correction from the rabbit menu; a click before React has hydrated the button is lost. */
+async function openCorrection(page: Page): Promise<void> {
+  const item = page.getByRole("menuitem", { name: MENU });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Fler åtgärder" }).click();
+    await expect(item).toBeVisible({ timeout: 2000 });
+  }).toPass();
+  await item.click();
+}
+
 /** Opens the correction, picks the tile `tile`, saves with a reason and returns the new number. */
 async function correct(page: Page, tile: RegExp): Promise<string> {
-  await page.getByRole("button", { name: "Fler åtgärder" }).click();
-  await page.getByRole("menuitem", { name: MENU }).click();
+  await openCorrection(page);
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: /Fel plats i kullen/ }).click();
   await dialog.getByRole("radio", { name: tile }).first().check();
@@ -167,8 +176,7 @@ async function moveToLitter(
   mother: Parent,
   tile?: RegExp,
 ): Promise<string> {
-  await page.getByRole("button", { name: "Fler åtgärder" }).click();
-  await page.getByRole("menuitem", { name: MENU }).click();
+  await openCorrection(page);
   const dialog = page.getByRole("dialog");
   await dialog
     .getByRole("button", { name: /Kaninen ligger i fel kull/ })
