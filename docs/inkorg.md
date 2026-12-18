@@ -812,7 +812,7 @@ eller `ref_data` satt) flyttas aldrig: den hör till där den skickades. Efter f
 - posten får den enda besättningen i den nya genbanken som innehavaren av postens besättning har
   (avsändaren, när posten aldrig har haft någon), och annars ingen. En besättning i en annan genbank än
   postens skulle visa sina kullar i förslagen och bli köpare vid Köpt kanin. Händelsen `flyttad` sparar
-  besättningen posten hade (`herd`), så att dess innehavare gäller också när posten flyttas igen,
+  id:t för besättningen posten hade (`herd_id`, eftersom koden bara är unik inom en genbank), så att dess innehavare gäller också när posten flyttas igen,
   aldrig en uppladdande skötares egna besättningar. Efter en flytt erbjuder `herd_choices` och
   `…/besattning` bara innehavarens besättningar i postens genbank, så ett val flyttar aldrig tillbaka
   posten;
@@ -844,7 +844,7 @@ det.`) eller redan ligger i genbanken.
 En uppladdad eller mejlad post i läget `ny`, utan handläggare och utan något sparat, flyttas när
 varje intyg i den är läst, av avsändaren (avskriften vid uppladdningen) eller av tolkningen (ett
 intyg som tolkningen inte kunde läsa räknas inte som läst), varje intyg har ett besättningsnummer
-(`genbanksnr`, en bokstav följd av siffror), och samma bokstav står före alla och pekar ut en annan
+(`genbanksnr`, hela fältet en bokstav följd av siffror, eller ett helt individnummer), och samma bokstav står före alla och pekar ut en annan
 genbank. Ett intyg utan nummer hör till avsändarens besättning, så det flyttar inget. Vid
 uppladdningen är en PDF med flera sidor ett intyg, med avskriften på första sidan. Det prövas när avskriften sparas vid uppladdningen, före kvittot, och när tolkningen
 av ett dokument är klar. Blandade bokstäver, ett intyg som inte är läst än eller ett namn i stället

@@ -2667,24 +2667,25 @@ def _move(item, genebank_id, user, **detail):
     litters there, and buy into it); without its handler unless she works there; its readings compared with that
     genebank's rabbits; its notices and unsent mail with those who work it now.
     """
-    before, herd_before = item.genebank_id, item.herd.herd if item.herd_id else None
+    before, herd_before = item.genebank_id, item.herd_id
     herds = [h for h in _holder_herds(item) if h.genebank_id == genebank_id]
     item.genebank, item.herd = genebank_id, herds[0].id if len(herds) == 1 else None
     if item.assigned_to_id is not None and not can_handle(item.assigned_to, genebank_id):
         item.assigned_to, item.assigned_at = None, None
         _set_state(item, "ny")
     item.save()
-    # `herd`: whose it was, for _holder_herds once the move took it away
+    # `herd_id`: whose it was, for _holder_herds once the move took it away (a code is unique within its genebank)
     moved = {
         "from": before and _breed(before),
         "to": _breed(genebank_id),
-        **({"herd": herd_before} if herd_before else {}),
+        **({"herd_id": herd_before} if herd_before else {}),
     }
     log_event(item, user, "flyttad", **moved, **detail)
     _rebuild_proposals(item)
     workers = {w.id: w for w in queue_workers(genebank_id)}
     unread = Notice.item == item.id, Notice.read_at.is_null()
-    for notice in Notice.select().where(*unread, Notice.kind.in_(QUEUE_NOTICES)):
+    # by user, as the digest (queue_digests) marks them: never the other's order, which could deadlock
+    for notice in Notice.select().where(*unread, Notice.kind.in_(QUEUE_NOTICES)).order_by(Notice.user, Notice.id):
         if notice.user_id not in workers:
             notice.delete_instance()
     told = {n.user_id for n in Notice.select(Notice.user).where(*unread, Notice.kind == "ny_post")}
@@ -2706,8 +2707,8 @@ def _holder_herds(item):
         return []
     if item.herd_id is not None:
         membership = Herd.select(Herd.membership).where(Herd.id == item.herd_id).scalar()
-    elif number := _herd_before_move(item):
-        membership = Herd.select(Herd.membership).where(Herd.herd == number).scalar()
+    elif herd_id := _herd_before_move(item):
+        membership = Herd.select(Herd.membership).where(Herd.id == herd_id).scalar()
     else:
         return _sender_herds(item)
     if membership is None:
@@ -2718,9 +2719,21 @@ def _holder_herds(item):
 def _herd_before_move(item):
     """The herd the item had when a move first took it away (#506), or None."""
     for event in item.events.where(InboxEvent.kind == "flyttad").order_by(InboxEvent.id):
-        if herd := (event.detail or {}).get("herd"):
-            return herd
+        if herd_id := (event.detail or {}).get("herd_id"):
+            return herd_id
     return None
+
+
+_HERD_READ = re.compile(r"\s*([A-Za-z])\s*\d+\s*")
+
+
+def _named_letter(read):
+    """The letter of a herd number or an individual number read whole on a certificate, else None (#506)."""
+    text = str(read or "")
+    if match := _HERD_READ.fullmatch(text):
+        return match[1].upper()
+    parsed = parse_number(text)
+    return parsed[0][:1] if parsed else None
 
 
 def follow_rabbit(item, certificates=None):
@@ -2744,8 +2757,8 @@ def follow_rabbit(item, certificates=None):
         for page in pages:
             read = page.interpretation_status == "klar"
             for reading in (page.transcription, page.interpretation if read else None):
-                if match := _LETTERED.match(str((reading or {}).get("genbanksnr") or "")):
-                    named.add(match[1].upper())
+                if letter := _named_letter((reading or {}).get("genbanksnr")):
+                    named.add(letter)
         if not named:  # the sender's herd's, or its reading by the interpreter is still to come
             return
         letters |= named

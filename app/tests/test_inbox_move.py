@@ -49,7 +49,8 @@ class TestMoveByHand(MoveTest):
         self.assertEqual((item.genebank_id, item.state, item.assigned_to_id), (self.mellerud.id, "ny", None))
         self.assertIsNone(item.herd_id)  # its holder has no herd in Mellerud: Gotland's litters are no help there
         self.assertEqual(
-            self.moved(item), [{"from": "gotland", "to": "mellerud", "herd": "G1", "user": self.manager.id}]
+            self.moved(item),
+            [{"from": "gotland", "to": "mellerud", "herd_id": self.herds[0].id, "user": self.manager.id}],
         )
 
     def test_one_who_works_both_keeps_it(self):
@@ -275,7 +276,7 @@ class TestFollowTheRabbit(InterpretationTest, MoveTest):
         interpreter.interpret_next()
         item = self.reload(item)
         self.assertEqual(item.genebank_id, self.mellerud.id)
-        moved = [{"from": "gotland", "to": "mellerud", "herd": "G1", "letter": "M", "user": None}]
+        moved = [{"from": "gotland", "to": "mellerud", "herd_id": self.herds[0].id, "letter": "M", "user": None}]
         self.assertEqual(self.moved(item), moved)
         self.assertEqual(self.doc(document).proposal, build_proposal(READ_M, self.mellerud.id, item.herd_id))
 
@@ -316,10 +317,25 @@ class TestFollowTheRabbit(InterpretationTest, MoveTest):
         self.assertEqual(self.reload(item).genebank_id, self.gotland.id)
 
     def test_only_a_herd_number_names_the_genebank(self):
-        self.answer = {**READ_M, "genbanksnr": "Mira"}
-        item, _ = self.uploaded()
-        interpreter.interpret_next()
-        self.assertEqual(self.reload(item).genebank_id, self.gotland.id)
+        for read in ("Mira", "M3 / G1", "M2x"):  # Codex: a number read whole, or none
+            with self.subTest(read=read):
+                self.answer = {**READ_M, "genbanksnr": read}
+                item, _ = self.uploaded()
+                interpreter.interpret_next()
+                self.assertEqual(self.reload(item).genebank_id, self.gotland.id)
+
+    def test_the_holder_is_found_by_its_herd_not_its_code(self):
+        """Codex: a herd code is unique within its genebank only; the move keeps the herd's id."""
+        holder = db.Membership.create(member_number=954)
+        db.Herd.update(membership=holder).where(db.Herd.id == self.herds[2].id).execute()  # M3
+        other = db.Membership.create(member_number=955)
+        db.Herd.create(genebank=self.gotland, herd="M3", herd_name="Samma kod", membership=other)
+        db.Herd.create(genebank=self.gotland, herd="G7", herd_name="Den andres", membership=other)
+        item = self.item(herd=2)  # for M3 of Mellerud
+        self.login("admin")
+        self.assertEqual(self.move(item, self.gotland).status_code, 200)  # its holder has none there
+        self.assertEqual(self.move(item, self.mellerud).status_code, 200)
+        self.assertEqual(self.reload(item).herd_id, self.herds[2].id)
 
     def test_an_item_someone_has_or_moved_back_stays(self):
         self.answer = READ_M
