@@ -1268,6 +1268,39 @@ class TestBreedingContracts(FlaskTest):
             ("2025-01-29", "2025-03-02", self.herds[1].id),
         )
 
+    def test_a_kit_number_follows_the_herd_whole_or_the_litter_stays(self):
+        """#484 §6: the old app's herd change, open again, gives every kit the new herd before its whole suffix. A
+        kit number without one cannot follow: the old app gets an error, and neither the litter nor a kit changes."""
+        whole = self._born_litter("G1-2511-X")
+        response = self._patch_litter(self.manager, whole.id, breeding_herd="G2")
+        self.assertEqual(response.get_json()["status"], "success", response.get_json())
+        self.assertEqual(db.Individual.get(db.Individual.breeding == whole.id).number, "G2-2511-X")
+        cut = db.Breeding.create(  # another date: litters are one per parents and birth date
+            breed_date=datetime(2025, 1, 31),
+            birth_date=datetime(2025, 3, 2),
+            mother=self.parents[0],
+            father=self.parents[1],
+            litter_size=2,
+            breeding_herd_id=self.herds[0],
+        )
+        for number in ("G1-2521", "G1"):
+            kit = db.Individual.create(origin_herd=self.herds[0], breeding=cut, number=number)
+            ht_row("BIRTH", herd=self.herds[0], individual=kit, herd_tracking_date=datetime(2025, 3, 2))
+        before = self._untouched()
+        response = self._patch_litter(self.manager, cut.id, breeding_herd="G2")
+        self.assertEqual(
+            (response.status_code, response.get_json()),
+            (
+                200,
+                {
+                    "status": "error",
+                    "message": "Kullen kan inte flyttas: individnumret G1 har inget nummer efter besättningen. "
+                    "Inget har ändrats.",
+                },
+            ),
+        )
+        self.assertEqual(self._untouched(), before)
+
     def test_a_litter_without_registered_rabbits_changes_as_before(self):
         """#484 §6: the genebank manager changes the birth date and the herd of a litter without registered rabbits
         in the old app as before."""

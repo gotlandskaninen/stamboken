@@ -99,6 +99,7 @@ from utils.individual_commands import update_bodyfat, update_weights  # isort:sk
 from utils.individual_commands import IndividualRefused, execute, purge_command_free_text  # isort:skip
 from utils.individual_commands import known_color, known_litter, known_origin_herd, known_parent  # isort:skip
 from utils.individual_commands import certified, lock_mother_litters, origin_move_herd_years  # isort:skip
+from utils.individual_commands import number_suffix  # isort:skip
 from utils.individual_commands import count_floor_refusal  # isort:skip
 from utils.individual_commands import NOT_A_CERTIFICATE, looks_like_date  # isort:skip
 from utils.individual_commands import litter_birth_herd, mother_outside_herd_at_birth, unknown_birth_herd  # isort:skip
@@ -2228,7 +2229,7 @@ def update_origin_herd_ind(individual, new_herd, user):
     old_number = individual.number
     with DATABASE.atomic():
         individual.origin_herd = new_herd
-        individual.number = new_herd.herd + "-" + individual.number.split("-")[1]
+        individual.number = f"{new_herd.herd}-{number_suffix(individual.number)}"  # update_breeding checked it
         individual.save()
         replace_birth_row(individual, user, herd=new_herd, reason=BIRTH_HERD_CHANGED_REASON)
         if individual.number != old_number:
@@ -4205,6 +4206,14 @@ def update_breeding(
                 and kits.clone().where(not_voided()).exists()
             ):
                 return reason_problem(REASON_NEEDED)
+            if herd_changed:  # every kit's number follows the herd with its whole suffix, or nothing is written
+                for kit in kits.clone():
+                    if not number_suffix(kit.number):
+                        return {
+                            "status": "error",
+                            "message": f"Kullen kan inte flyttas: individnumret {kit.number} har inget nummer efter "
+                            "besättningen. Inget har ändrats.",
+                        }
             set_audit_reason(reason)
             if herd_changed:
                 stored.breeding_herd_id = new_herd
