@@ -1029,17 +1029,25 @@ MOVE_AFTER_DEATH = "Kullen är född {born}, efter att kaninen dog {death}."
 MOVE_UNNUMBERED = (
     "Kullen saknar kullnummer men har registrerade kaniner. Ge kullen ett nummer under Kullar och parningar först."
 )
-MOVE_FULL = (
-    "Kullen är full: {born} födda, och {kits} finns redan i kullistan ({held}). Rätta antal födda under Kullar och "
-    "parningar först, om kaninen hör till kullen."
-)
+MOVE_FULL = "Kullen är full: {born} födda, och {kits} finns redan i kullistan ({held}). {then}"
+FULL_FIX_BORN = "Rätta antal födda under Kullar och parningar först, om kaninen hör till kullen."
+FULL_TAKE_ROW = "Välj en öppen rad, så behöver antal födda inte ändras."
 
 
-def move_full(born, registered, rows):
-    """MOVE_FULL with the kits counted as the dialog's heading counts them: registered rabbits, then open rows."""
-    held = [f"{registered} registrerad kanin" if registered == 1 else f"{registered} registrerade kaniner"]
-    held += [f"{rows} öppen rad" if rows == 1 else f"{rows} öppna rader"]
-    return MOVE_FULL.format(born=born, kits=registered + rows, held=" och ".join(h for h in held if h[0] != "0"))
+def move_full(born, registered, open_rows, other, row=False):
+    """
+    MOVE_FULL with the kits counted as the dialog's heading counts them: registered rabbits, the open rows (Obestämd)
+    and the kullista's other kits, that are not registered. `row`: an open row can be chosen, the way in.
+    """
+    held = [
+        f"{registered} registrerad kanin" if registered == 1 else f"{registered} registrerade kaniner",
+        f"{open_rows} öppen rad" if open_rows == 1 else f"{open_rows} öppna rader",
+        f"{other} unge som inte registreras" if other == 1 else f"{other} ungar som inte registreras",
+    ]
+    held = [h for h in held if not h.startswith("0 ")]
+    named = " och ".join([", ".join(held[:-1]), held[-1]] if len(held) > 1 else held)
+    kits = registered + open_rows + other
+    return MOVE_FULL.format(born=born, kits=kits, held=named, then=FULL_TAKE_ROW if row else FULL_FIX_BORN)
 
 
 MOVE_NO_PLACE = "Kullen har ingen plats kvar: alla platser är tagna av kaniner som är eller har varit registrerade."
@@ -1094,10 +1102,11 @@ class MoveToLitter(PolicyCommand):
         if (text := self.refusal(ctx.stored, litter, death=_saved_death(ctx))) is not None:
             raise IndividualRefused(text)
 
-    def refusal(self, rabbit, litter, death=MISSING):
+    def refusal(self, rabbit, litter, death=MISSING, open_row=False):
         """
         Why `rabbit` may not move into `litter`, or None (#484 §4): the correction's places are asked the same.
         `death`: the death date the request saves, when it writes one (the old app's form, with the move).
+        `open_row`: an open row of the litter can be chosen instead, which a full litter's text points to.
         """
         death = rabbit.death_date if death is MISSING else death
         if litter.birth_date is None:
@@ -1116,13 +1125,13 @@ class MoveToLitter(PolicyCommand):
             # rabbit has one row (unique)
             if Bunny.select().where((Bunny.individual == rabbit.id) & (Bunny.breeding != rabbit.breeding_id)).exists():
                 return MOVE_ROW_ELSEWHERE
-        registered, rows = kits_held(litter.id)
-        kits = registered + rows + (self.row_id is None)  # a taken row was a kit already
+        registered, open_rows, other = kits_held(litter.id)
+        kits = registered + open_rows + other + (self.row_id is None)  # a taken row was a kit already
         # the kullista may list more kits than 9 (add_bunnies caps at the count born); registration_closed below
         # keeps the 9 registered places
         born = litter.litter_size or HARD_CEILING
         if kits > born:
-            return move_full(born, registered, rows)
+            return move_full(born, registered, open_rows, other, row=open_row)
         # its places, voided ones too; the number the correction gave the rabbit first is no other's place
         if registration_closed(litter.breeding_herd_id.herd, litter, ReleasedRabbit(id=rabbit.id)) is not None:
             return MOVE_NO_PLACE
@@ -1614,9 +1623,11 @@ class RegisterLitter(PolicyCommand):
 
 
 def kits_held(litter_id):
-    """A litter's registered rabbits and the roster's rows without one, each counted."""
+    """A litter's registered rabbits, the roster's open rows (Obestämd) and its other rows without a rabbit."""
     registered = Individual.select().where((Individual.breeding == litter_id) & not_voided()).count()
-    return registered, Bunny.select().where((Bunny.breeding == litter_id) & Bunny.individual.is_null(True)).count()
+    rows = Bunny.select().where((Bunny.breeding == litter_id) & Bunny.individual.is_null(True))
+    open_rows = rows.where(Bunny.fate == "undecided").count()
+    return registered, open_rows, rows.count() - open_rows
 
 
 def kits_in_litter(litter_id):

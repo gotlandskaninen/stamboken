@@ -924,6 +924,8 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
                 place["choosable"] = (
                     row is not None and leaves_open and MoveToLitter(target.id, row.id).refusal(rabbit, target) is None
                 )
+        if room is not None and any(p.get("row") and p["choosable"] for p in found):  # an open row is the way in
+            room = MoveToLitter(target.id).refusal(rabbit, target, open_row=True)
         if room is not None and not any(p["choosable"] for p in found):
             _refuse(409, "refused", room)
         answer["notes"] = [room] if room else []
