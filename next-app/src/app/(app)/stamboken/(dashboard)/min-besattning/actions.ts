@@ -1260,6 +1260,8 @@ export type RenumberExplanation =
       father: string | null;
       manager: boolean;
       may_renumber: boolean;
+      /** Why not, when a rabbit of a genebank the user does not manage gets a new number: the admin does it */
+      renumber_info?: string;
       link: // include: a litter without a number that Numrera om takes along (#484 step 5)
       | { herd: string; year: number; renumber: true; include?: number }
         // Hela kullen: the litter's new date is changed in its card first, then Numrera om

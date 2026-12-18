@@ -119,6 +119,19 @@ describe("RenumberExplanation", () => {
     expect(screen.getByText("Det gamla felet")).toBeTruthy();
   });
 
+  it("says the admin renumbers, without the link, when a rabbit of another genebank gets a new number", async () => {
+    const why =
+      "Omnumreringen ger nya nummer åt kaniner i en genbank där du inte är genbanksansvarig. Kontakta administratören.";
+    actions.getRenumberExplanation.mockResolvedValue(
+      blocked({ may_renumber: false, renumber_info: why }),
+    );
+    show();
+    expect(await screen.findByText(why)).toBeTruthy();
+    expect(screen.queryByText("Gör så här")).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Få hjälp" })).toBeNull();
+  });
+
   it("lists what changes, rabbit by rabbit, and the taken numbers", async () => {
     actions.getRenumberExplanation.mockResolvedValue(
       blocked({ taken: ["G1-2631"] }),

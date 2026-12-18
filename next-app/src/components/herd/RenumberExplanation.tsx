@@ -153,7 +153,7 @@ export function RenumberExplanation({
   const back = safeBack(
     tillbaka ?? `${window.location.pathname}${window.location.search}`,
   );
-  const mayAct = data.manager || data.may_renumber;
+  const mayAct = !data.renumber_info && (data.manager || data.may_renumber);
   const renumber = "renumber" in data.link;
   return (
     <section aria-label={data.title}>
@@ -232,6 +232,8 @@ export function RenumberExplanation({
             Öppna Kullar och parningar för {data.link.herd}
           </a>
         </>
+      ) : data.renumber_info ? (
+        <p>{data.renumber_info}</p>
       ) : inbox ? (
         <p>
           Det gör genbanksansvarig, eftersom hjälpare inte numrerar om. Lämna

@@ -17,6 +17,7 @@ from utils.individual_commands import litter_birth_herd, open_mating, unknown_bi
 from utils.individual_correction import BUSY, _busy
 from utils.individual_number_v2 import (
     MAX_LITTER_NUMBER,
+    RENUMBER_OTHER_GENEBANK,
     IndividualNumberConflict,
     IndividualRenumberNotAllowed,
     LitterMoveRefused,
@@ -29,6 +30,7 @@ from utils.individual_number_v2 import (
     first_litter_choice,
     litter_number_range,
     litter_year,
+    may_change,
     new_litter_number,
     parse_number,
     registration_blocked,
@@ -46,9 +48,6 @@ from .individual_v2_create import litter_parent
 breeding_v2_bp = Blueprint("breeding_v2", __name__, url_prefix="/api")
 
 _RENUMBER_MANAGER_REQUIRED = "Omnumrering berör registrerade individer och kräver genbanksansvarig eller administratör"
-_RENUMBER_OTHER_GENEBANK = (
-    "Omnumreringen ger nya nummer åt kaniner i en genbank där du inte är genbanksansvarig. Kontakta administratören."
-)
 _ASSETS_NOT_MOVED = "Intyg eller foto kunde inte flyttas till det nya numret, så ingenting numrerades om. Försök igen."
 
 
@@ -115,25 +114,10 @@ def _may_renumber(herd, order, year, include=None):
     Whether this user may confirm the list (#490): the renumber's own gates, so the dialog can say so before;
     `renumber_info` when a rabbit of a genebank the user does not manage stops it, for a manager too.
     """
-    if not _may_change(herd, renumber_litters(herd.herd, year, include=include)["changes"]):
-        return {"may_renumber": False, "renumber_info": _RENUMBER_OTHER_GENEBANK}
+    if not may_change(current_user, herd, renumber_litters(herd.herd, year, include=include)["changes"]):
+        return {"may_renumber": False, "renumber_info": RENUMBER_OTHER_GENEBANK}
     may = check_genebank_access(herd.genebank_id) is None or not any(c["rabbits"] for c in order["conflicts"])
     return {"may_renumber": may}
-
-
-def _may_change(herd, changes):
-    """
-    Whether this user may give every rabbit in `changes` its new number: one of the herd's genebank, or one of a
-    genebank the user manages (a kit of the other genebank in an old mixed litter).
-    """
-    ids = [rabbit["individual_id"] for change in changes for rabbit in change["individuals"]]
-    others = (
-        Herd.select(Herd.genebank)
-        .join(Individual, on=Individual.origin_herd == Herd.id)
-        .where(Individual.id.in_(ids), Herd.genebank != herd.genebank_id)
-        .distinct()
-    )
-    return all(check_genebank_access(other.genebank_id) is None for other in others)
 
 
 @breeding_v2_bp.route("/v2/breeding/renumber-explanation", methods=["GET"])
@@ -258,8 +242,8 @@ def renumber():
             return problem(409, "Conflict", str(exc))
         if owner_only and preview["affected_individuals"]:
             return problem(403, "Forbidden", _RENUMBER_MANAGER_REQUIRED)
-        if not _may_change(herd, preview["changes"]):
-            return problem(403, "Forbidden", _RENUMBER_OTHER_GENEBANK)
+        if not may_change(current_user, herd, preview["changes"]):
+            return problem(403, "Forbidden", RENUMBER_OTHER_GENEBANK)
         return jsonify(preview), 200
 
     # The renumber decision must hold UNDER the lock. A promote could land a live
@@ -274,10 +258,10 @@ def renumber():
             allow_individual_changes=not owner_only,
             expected=expected,
             include=include,
-            may_change=lambda changes: _may_change(herd, changes),
+            may_change=lambda changes: may_change(current_user, herd, changes),
         )
     except IndividualRenumberNotAllowed as exc:
-        return problem(403, "Forbidden", _RENUMBER_OTHER_GENEBANK if exc.args else _RENUMBER_MANAGER_REQUIRED)
+        return problem(403, "Forbidden", RENUMBER_OTHER_GENEBANK if exc.args else _RENUMBER_MANAGER_REQUIRED)
     except RenumberChanged:
         return problem(409, "renumber_changed", "Kullnumren har ändrats sedan listan visades. Se den nya listan.")
     except IndividualNumberConflict as exc:

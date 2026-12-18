@@ -34,6 +34,27 @@ from utils.database import (
 )
 from utils.herd_tracking import record_herd_tracking
 
+RENUMBER_OTHER_GENEBANK = (
+    "Omnumreringen ger nya nummer åt kaniner i en genbank där du inte är genbanksansvarig. Kontakta administratören."
+)
+
+
+def may_change(user, herd, changes):
+    """
+    Whether `user` may give every rabbit in `changes` (renumber_litters') its new number: one of the herd's genebank,
+    or one of a genebank the user manages (a kit of the other genebank in an old mixed litter).
+    """
+    if user.is_admin:
+        return True
+    ids = [rabbit["individual_id"] for change in changes for rabbit in change["individuals"]]
+    others = (
+        Herd.select(Herd.genebank)
+        .join(Individual, on=Individual.origin_herd == Herd.id)
+        .where(Individual.id.in_(ids), Herd.genebank != herd.genebank_id)
+        .distinct()
+    )
+    return all(other.genebank_id in (user.is_manager or []) for other in others)
+
 
 class IndividualRenumberNotAllowed(Exception):
     """Raised inside the renumber lock when a renumber would change a LIVE (registered)
@@ -827,7 +848,7 @@ def renumber_explanation(
                 taken = []
             except IndividualNumberConflict as exc:
                 taken = exc.conflicts
-            raise _RolledBack(_explanation(user, herd, own, order, taken))
+            raise _RolledBack(_explanation(user, herd, own, order, taken, may_change(user, herd, changes)))
     except _RolledBack as done:
         answer = done.args[0]
     if litter is not None:  # it exists: the button leads straight to Numrera om, with it when it has no number
@@ -840,7 +861,7 @@ def renumber_explanation(
     return answer
 
 
-def _explanation(user, herd, own, order, taken):
+def _explanation(user, herd, own, order, taken, allowed):
     """The explanation's parts, read inside renumber_explanation's savepoint."""
     year = own.birth_date.year
     mine = next((c for c in order["conflicts"] if c["breeding_id"] == own.id), None)
@@ -885,7 +906,9 @@ def _explanation(user, herd, own, order, taken):
         "mother": own.mother.number if own.mother_id else None,
         "father": own.father.number if own.father_id else None,
         "manager": manager,
-        "may_renumber": manager or (bool(user.owns_herd_of(herd)) and not registered),
+        # allowed: Numrera om's check of every rabbit's genebank (may_change); else the admin does it
+        "may_renumber": allowed and (manager or (bool(user.owns_herd_of(herd)) and not registered)),
+        **({} if allowed else {"renumber_info": RENUMBER_OTHER_GENEBANK}),
         "link": {"herd": herd.herd, "year": year},
     }
 

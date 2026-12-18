@@ -455,6 +455,9 @@ class TestRenumberTakesAnUnnumberedLitter(ExplanationTest):
         self.assertFalse(order["may_renumber"])
         self.assertIn("en genbank där du inte är genbanksansvarig", order["renumber_info"])
         self.assertNotIn("renumber_info", self._order())  # the year without the litter: nothing stops it
+        explained = self._explain(breeding_id=self.unnumbered.id)  # the correction's explanation says the same
+        self.assertEqual((explained["manager"], explained["may_renumber"]), (True, False))
+        self.assertEqual(explained["renumber_info"], order["renumber_info"])
         preview = self._renumber(include=self.unnumbered.id, confirm=False)
         self.assertEqual(preview.status_code, 403, preview.get_json())
         refused = self._renumber(include=self.unnumbered.id, expected=order["digest"])
