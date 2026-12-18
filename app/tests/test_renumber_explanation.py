@@ -453,6 +453,8 @@ class TestRenumberTakesAnUnnumberedLitter(ExplanationTest):
             ht_row("BIRTH", herd=self.herds[2], individual=other, herd_tracking_date=self.unnumbered.birth_date)
         order = self._order(include=self.unnumbered.id)
         self.assertFalse(order["may_renumber"])
+        self.assertIn("en genbank där du inte är genbanksansvarig", order["renumber_info"])
+        self.assertNotIn("renumber_info", self._order())  # the year without the litter: nothing stops it
         preview = self._renumber(include=self.unnumbered.id, confirm=False)
         self.assertEqual(preview.status_code, 403, preview.get_json())
         refused = self._renumber(include=self.unnumbered.id, expected=order["digest"])

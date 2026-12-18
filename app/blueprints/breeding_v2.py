@@ -94,7 +94,7 @@ def check_order():
         if year is None or not registration_blocked(herd_id, year, litter):
             return jsonify({"consistent": True, "conflicts": [], "year": year}), 200
         result = explain_renumber(herd, year, check_litter_order(herd, year))
-        return jsonify({**result, "year": year, "may_renumber": _may_renumber(herd, result, year)}), 200
+        return jsonify({**result, "year": year, **_may_renumber(herd, result, year)}), 200
 
     # allow_gaps=1, before a registration: the rule promotion applies, where a paper certificate's number may skip
     allow_gaps = request.args.get("allow_gaps") == "1"
@@ -107,14 +107,18 @@ def check_order():
         may = _may_renumber(herd, whole, year, include)
     except LitterMoveRefused as exc:
         return problem(409, "Conflict", str(exc))
-    return jsonify({**result, "may_renumber": may}), 200
+    return jsonify({**result, **may}), 200
 
 
 def _may_renumber(herd, order, year, include=None):
-    """Whether this user may confirm the list (#490): the renumber's own gates, so the dialog can say so before."""
+    """
+    Whether this user may confirm the list (#490): the renumber's own gates, so the dialog can say so before;
+    `renumber_info` when a rabbit of a genebank the user does not manage stops it, for a manager too.
+    """
     if not _may_change(herd, renumber_litters(herd.herd, year, include=include)["changes"]):
-        return False
-    return check_genebank_access(herd.genebank_id) is None or not any(c["rabbits"] for c in order["conflicts"])
+        return {"may_renumber": False, "renumber_info": _RENUMBER_OTHER_GENEBANK}
+    may = check_genebank_access(herd.genebank_id) is None or not any(c["rabbits"] for c in order["conflicts"])
+    return {"may_renumber": may}
 
 
 def _may_change(herd, changes):

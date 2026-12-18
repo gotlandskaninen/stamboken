@@ -722,6 +722,8 @@ export interface LitterOrderResult {
   year?: number;
   // whether this user may confirm the renumber (missing: yes)
   may_renumber?: boolean;
+  // why not, when a rabbit of a genebank the user does not manage gets a new number (else: a manager may)
+  renumber_info?: string;
 }
 
 // `allowGaps`: before a registration, the rule promotion applies, where a paper certificate's litter number may skip

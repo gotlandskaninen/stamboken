@@ -204,6 +204,7 @@ export function BreedingList({
       mode: "register" | "delete" | "year";
       deletedNumber?: number;
       mayRenumber: boolean;
+      renumberInfo?: string;
       // null when the conflict was detected right after a birth registration —
       // there is no pending rabbit registration to resume after renumbering.
       pendingBreedingId: number | null;
@@ -274,6 +275,7 @@ export function BreedingList({
           conflicts: result.data.conflicts,
           mode: "register",
           mayRenumber: result.data.may_renumber ?? true,
+          renumberInfo: result.data.renumber_info,
           pendingBreedingId: b.id,
           breedingId: b.id,
           year: result.data.year ?? year,
@@ -369,6 +371,7 @@ export function BreedingList({
           ...data,
           conflicts: fresh.data.conflicts,
           mayRenumber: fresh.data.may_renumber ?? true,
+          renumberInfo: fresh.data.renumber_info,
           year: fresh.data.year ?? data.year,
           digest: fresh.data.digest,
         },
@@ -434,6 +437,7 @@ export function BreedingList({
         mode,
         deletedNumber,
         mayRenumber: result.data.may_renumber ?? true,
+        renumberInfo: result.data.renumber_info,
         pendingBreedingId: null,
         breedingId: null,
         year,
@@ -570,6 +574,7 @@ export function BreedingList({
               // no registration waits on it: the year's own wording, not "… och registrera"
               mode: "year",
               mayRenumber: check.data.may_renumber ?? true,
+              renumberInfo: check.data.renumber_info,
               pendingBreedingId: null,
               breedingId,
               year: check.data.year ?? yyyy,
@@ -1543,6 +1548,7 @@ export function BreedingList({
           herd={herdId}
           deletedNumber={renumber.data.deletedNumber}
           mayRenumber={renumber.data.mayRenumber}
+          renumberInfo={renumber.data.renumberInfo}
           open
           onConfirm={handleRenumberConfirm}
           onClose={() =>
