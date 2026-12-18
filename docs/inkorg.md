@@ -398,7 +398,8 @@ dokumentet. Andra poster har inte nyckeln.
   försäljningen, annars `null`. "Beviset visar en kanin till" skickar kanin 2 med den herd och det datumet.
   Är försäljningen rättad är det raden rättelsen gav; är den ångrad är det `null`, och "en kanin till" svarar 409
   ("Den första försäljningen är ångrad"). Kanin 2 måste säljas från samma besättning som kanin 1 och till samma
-  köpare, annars 409; en kontakt på den ena och en medlem på den andra är också 409, eftersom bara den som läser
+  köpare, annars 409. Två köpare med kontaktuppgifter jämförs på namn och ort, utan hänsyn till versaler; en
+  kontakt på den ena och en medlem på den andra är också 409, eftersom bara den som läser
   matrikeln byter kontakten mot medlemmen. Kanin 2 ärver kanin 1:s köpare, en medlem också om medlemmen har fått en
   besättning sedan dess. Saknar kanin 1 lagrad köpare (såld utanför genbanken, eller köparen raderad) gissas ingen:
   400, och kanin 2 säljs på kaninens sida med köparen innan beviset kopplas.
@@ -2255,7 +2256,9 @@ standard 12.
 ### En person raderas
 
 När en person anonymiseras i matrikeln (`anonymize_person`) raderas originalen till de dokument där
-personen är sparad som säljare eller köpare, och texten i deras poster. När ett intyg sparas är
+personen är sparad som säljare eller köpare, och texten i deras poster. Det gäller också varje dokument som är
+kopplat till en försäljning till personen som medlem (#507), på plats 1 eller 2, även ett som kopplades innan ett
+senare bevis angav medlemmen som köpare. När ett intyg sparas är
 säljaren innehavaren av kaninens ursprungsbesättning (intyget är uppfödarens) och köparen innehavaren
 av besättningen kaninen står i nu, om det är en annan av föreningens. Vid en försäljning är säljaren
 innehavaren av säljarens besättning och köparen innehavaren av köparens besättning vid en försäljning
