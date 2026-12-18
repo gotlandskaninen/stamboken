@@ -1952,6 +1952,8 @@ Under **Registreringen** står det "Kaninen är rättad av genbanksansvarig."
      Stamboken." Passar flera kullar väljer du en under **Vilken kull?**.
    - Har modern en parning utan födsel får parningen födseln, och finns ingen kull skapas
      den. Skriv då **Antal födda**; **Antal vid 6 veckor (om du vet)** är frivilligt.
+     Ändrar du sedan mor, far, datum eller kull töms antalen, och du skriver dem för den
+     nya kullen.
    - Har modern en annan kull för nära i tid sparas inget. Är fadern densamma visar
      dialogen **Använd** och den kullens datum. Är fadern en annan rättar du den kullen
      med **Hela kullen har fel uppgifter** från en av dess kaniner.
@@ -1963,8 +1965,9 @@ Under **Registreringen** står det "Kaninen är rättad av genbanksansvarig."
    raden eller de andra öppna raderna i kullen kaninen lämnar få andra nummer går en öppen
    rad inte att välja, och dialogen säger varför: välj då en ledig plats, så följer raden
    med kaninen. Är kullen full går bara de öppna raderna att välja. Klicka **Fortsätt**.
-4. **Kontrollera och spara** visar kullen, födelsedatum, mor, far och det nya numret. Skriv
-   **Anledning** och klicka **Flytta till kull** och numret.
+4. **Kontrollera och spara** visar kullen, födelsedatum, mor, far och det nya numret, och
+   antalen du skrev för en ny kull. Skriv **Anledning** och klicka **Flytta till kull** och
+   numret.
 
 Kvittot säger vilken kull kaninen ligger i nu. Har kullen kaninen lämnade inga kaniner kvar
 står det under **Gör nu så här**; en kull som skapades av misstag tar du bort under

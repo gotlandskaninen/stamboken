@@ -662,6 +662,64 @@ describe("Fel kull and Hela kullen (#484 step 5)", () => {
     expect(born.value).toBe("2025-07-01");
   });
 
+  it("forgets the counts of one new litter when the search changes, and shows them before Spara", async () => {
+    user.value = { is_manager: [1] };
+    const target = {
+      id: null,
+      litter_number: 3,
+      birth_date: "2025-08-01",
+      litter_size: null,
+      kits: 0,
+      mating_date: null,
+    };
+    const asked: CorrectionAnswer = {
+      ...moved,
+      how: "new",
+      target,
+      places: undefined,
+      suggested: undefined,
+      missing: ["litter_size", "litter_size6w"],
+    };
+    const created: CorrectionAnswer = {
+      ...moved,
+      how: "new",
+      target: { ...target, litter_size: 5 },
+    };
+    correct
+      .mockResolvedValueOnce(ok(answer)) // probe
+      .mockResolvedValueOnce(ok(asked)) // Hitta kullen: how many were born?
+      .mockResolvedValueOnce(ok(created)) // Hitta kullen, with the counts
+      .mockResolvedValueOnce(ok({ ...created, plan: movePlan as never }))
+      .mockResolvedValueOnce(ok(asked)); // another date: another new litter
+    openMenu();
+    const born = await toForm("Kaninen ligger i fel kull");
+    fireEvent.change(born, { target: { value: "2025-08-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hitta kullen" }));
+    fireEvent.change(await screen.findByLabelText("Antal födda"), {
+      target: { value: "5" },
+    });
+    fireEvent.change(screen.getByLabelText("Antal vid 6 veckor"), {
+      target: { value: "4" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Hitta kullen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Fortsätt" }));
+    await screen.findByText("G1-2511 blir G1-2521");
+    expect(screen.getByText("Antal födda").nextSibling?.textContent).toBe("5");
+    expect(
+      screen.getByText("Antal vid 6 veckor").nextSibling?.textContent,
+    ).toBe("4");
+    fireEvent.click(screen.getByRole("button", { name: "Tillbaka" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Tillbaka" }));
+    const again = (await screen.findByLabelText("Född")) as HTMLInputElement;
+    fireEvent.change(again, { target: { value: "2025-08-03" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hitta kullen" }));
+    expect(
+      (await screen.findByLabelText<HTMLInputElement>("Antal födda")).value,
+    ).toBe("");
+    expect(correct.mock.calls[4][1]).not.toHaveProperty("litter_size");
+    expect(correct.mock.calls[4][1]).not.toHaveProperty("litter_size6w");
+  });
+
   it("corrects the whole litter's mother and says how many rabbits it applies to", async () => {
     user.value = { is_manager: [1] };
     const whole = {

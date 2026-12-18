@@ -112,6 +112,13 @@ export function useFamilyCorrection({
     setChanged(null);
   };
 
+  /** Another search or another litter: the answer and the counts given for the old one no longer hold */
+  const research = () => {
+    setAnswer(null);
+    setLitterId(null);
+    setSize("");
+    setSize6w("");
+  };
   const count = (v: string) => (/^\d+$/.test(v) ? Number(v) : undefined);
   const body = (extra: Partial<CorrectionBody> = {}): CorrectionBody => ({
     kind,
@@ -251,6 +258,7 @@ export function useFamilyCorrection({
       message={message}
       onUseDate={(d) => {
         setBorn(d);
+        research();
         setProblem(null);
       }}
       onNumber={(l) => setNumbering(l)}
@@ -299,8 +307,7 @@ export function useFamilyCorrection({
           value={mother}
           onChange={(v) => {
             setMother(v?.number ?? null);
-            setAnswer(null);
-            setLitterId(null);
+            research();
           }}
           helperText={t(`${K}parentHint`)}
         />
@@ -313,8 +320,7 @@ export function useFamilyCorrection({
           value={father}
           onChange={(v) => {
             setFather(v?.number ?? null);
-            setAnswer(null);
-            setLitterId(null);
+            research();
           }}
           helperText={t(`${K}parentHint`)}
         />
@@ -324,8 +330,7 @@ export function useFamilyCorrection({
           value={born}
           onChange={(e) => {
             setBorn(e.target.value);
-            setAnswer(null);
-            setLitterId(null);
+            research();
           }}
           slotProps={{ inputLabel: { shrink: true } }}
           sx={{ maxWidth: 220 }}
@@ -337,7 +342,11 @@ export function useFamilyCorrection({
             </Typography>
             <RadioGroup
               value={litterId == null ? "" : String(litterId)}
-              onChange={(e) => setLitterId(Number(e.target.value))}
+              onChange={(e) => {
+                setLitterId(Number(e.target.value));
+                setSize("");
+                setSize6w("");
+              }}
             >
               {choose.map((l) => (
                 <FormControlLabel
@@ -551,6 +560,18 @@ export function useFamilyCorrection({
             <dd>{person(family?.mother?.number ?? null)}</dd>
             <dt>{t(`${K}father`)}</dt>
             <dd>{person(family?.father?.number ?? null)}</dd>
+            {count(size) != null && (
+              <>
+                <dt>{t(`${K}size`)}</dt>
+                <dd>{size}</dd>
+              </>
+            )}
+            {count(size6w) != null && (
+              <>
+                <dt>{t(`${K}size6w`)}</dt>
+                <dd>{size6w}</dd>
+              </>
+            )}
           </Box>
           {plan.rabbit && (
             <Typography sx={{ mt: 1 }}>
