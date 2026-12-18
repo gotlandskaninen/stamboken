@@ -1,7 +1,7 @@
 # Every API call the legacy frontend makes: method, URL template (<x> is a
 # dynamic segment, query strings dropped) and the call site.
 # Read by hand from gotlandskaninen/stamboken-legacy at
-# 565b0117070601c72e75d7e26a8723112ec2c883, the head of stamboken-legacy PR #14
+# ad0d5ef21c1036037f78a256660bb2e84d1ab824, the head of stamboken-legacy PR #14
 # (production). The pin in .github/workflows/build-and-publish.yml
 # (build-legacy-prod) moves to its merge commit when #14 is merged. The URLs are
 # assembled from parts, so each call site was read, not just grepped.
@@ -32,7 +32,7 @@ PATCH	/api/breeding	frontend/src/breeding_context.tsx:152
 GET	/api/breeding/id/<x>	frontend/src/breeding_dialog.tsx:45
 GET	/api/individual/<x>	frontend/src/breeding_form.tsx:177
 POST	/api/individual	frontend/src/breeding_form.tsx:341
-GET	/api/breeding/<x>	frontend/src/breeding_form.tsx:506
+GET	/api/breeding/<x>	frontend/src/breeding_form.tsx:504
 GET	/api/breeding/<x>	frontend/src/breeding_list.tsx:93
 POST	/api/certificates/verify/<x>	frontend/src/certificate_verification.tsx:92
 GET	/api/certificates/preview/<x>	frontend/src/certificate_verification.tsx:137
@@ -54,7 +54,7 @@ POST	/api/individual	frontend/src/individual_add.tsx:624
 POST	/api/checkindnumber	frontend/src/individual_add.tsx:702
 POST	/api/checkintyg	frontend/src/individual_add.tsx:741
 POST	/api/breeding/<x>	frontend/src/individual_breeding_form.tsx:137
-POST	/api/breeding/<x>	frontend/src/individual_breeding_form.tsx:335
+POST	/api/breeding/<x>	frontend/src/individual_breeding_form.tsx:333
 GET	/api/individual/<x>	frontend/src/individual_certificate.tsx:133
 POST	/api/certificates/preview/<x>	frontend/src/individual_certificate.tsx:250
 POST	/api/certificates/issue/<x>	frontend/src/individual_certificate.tsx:279
