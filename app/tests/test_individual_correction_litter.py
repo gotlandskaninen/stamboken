@@ -664,6 +664,19 @@ class TestWrongLitter(FamilyTest):
         refused = self._refused(self._family(self.doe, self.buck, "2025-06-01", litter_size6w=2), 409, "Conflict")
         self.assertIn(f"numret VOID-{voided.id} går inte att läsa som kull och plats", refused["detail"])
 
+    def test_a_rabbit_without_a_litter_is_read_and_moved_into_one(self):
+        """Granskning 9: kaninens sida läser en kanin utan kull, och Fel kull flyttar den in i kullen."""
+        alone = db.Individual.create(origin_herd=self.herds[0], number="G1-2591", sex="female")
+        ht_row("BIRTH", herd=self.herds[0], individual=alone, herd_tracking_date=date(2025, 6, 20))
+        page = self.manager_client.get(f"/api/v2/individual/{alone.number}")
+        self.assertEqual(page.status_code, 200, page.get_data(as_text=True))
+        read = page.get_json()
+        self.assertEqual((read["birth_date"], read["litter_size"], read["mother"]["id"]), (None, None, None))
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        self._saved(alone, **self._family(self.doe, self.buck, "2025-06-20"), position=1)
+        moved = db.Individual.get_by_id(alone.id)
+        self.assertEqual((moved.breeding_id, moved.number), (target.id, "G1-2521"))
+
     def test_a_count_born_out_of_range_is_a_bad_request(self):
         """Granskning F11: ett antal födda över 30 är 400, inte ett 500 från databasen."""
         for size in (31, 10**10):

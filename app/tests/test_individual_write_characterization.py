@@ -299,12 +299,12 @@ class TestLegacyIndividualWriteCharacterization(FlaskTest):
         self._assert_patch(self.owner, self._body(ind, notes="ny"), error(GENERIC_FAILURE))
         self.assertEqual(db.Individual.get_by_id(ind.id).notes, "orörd")
 
-    def test_v2_rabbit_without_litter_fails_before_the_update(self):
+    def test_v2_rabbit_without_litter_is_read_and_then_fails_as_legacy(self):
+        """#484: as_dict reads a rabbit without a litter, so v2 reaches update_individual, which refuses it as above."""
         ind = db.Individual.create(origin_herd=self.herds[0], number="G1-2120", notes="orörd")
         ht_row("BIRTH", herd=self.herds[0], individual=ind, herd_tracking_date=datetime(2021, 2, 1))
-        # v2 never reaches update_individual: its get_individual -> as_dict reads breeding.birth_date.
-        with self.assertRaises(AttributeError):
-            self._client(self.owner).patch(f"/api/individual/{ind.number}", json={"notes": "ny"})
+        response = self._client(self.owner).patch(f"/api/individual/{ind.number}", json={"notes": "ny"})
+        self.assertEqual((response.status_code, response.get_json()["title"]), (400, "Update failed"))
         self.assertEqual(db.Individual.get_by_id(ind.id).notes, "orörd")
 
     def test_move_from_litter_without_birth_date(self):
