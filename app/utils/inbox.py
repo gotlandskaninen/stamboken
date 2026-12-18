@@ -47,7 +47,7 @@ from utils.database import (
     YearlyReportSubmission,
     not_voided,
 )
-from utils.herd_tracking import HerdTrackingError
+from utils.herd_tracking import HerdTrackingError, _buyer_key
 from utils.inbox_paper import MAX_STRAIGHTEN, turned
 from utils.inbox_proposal import HERD_NUMBER, SALE_READING, build_proposal, sale_part
 from utils.individual_commands import litter_birth_herd, lock_individual_for_edit
@@ -2725,6 +2725,7 @@ def transferred(item, document, user, individual, row, *, linked=False, second=F
     ("bevis saknas") while a sale from another type of document has no proof on the item. The document shows the
     sale's seller and, for a sale to a member, its buyer. `close`: False while another rabbit of the proof follows.
     """
+    row = HerdTracking.get_by_id(row.id)  # as saved: attach_buyer writes a contact to the database only
     seller_herd = row.from_herd_id or individual.origin_herd_id
     if row.herd.herd not in OUTSIDE_GENEBANK_HERDS:
         buyer = herd_holder(row.herd_id)
@@ -2736,8 +2737,18 @@ def transferred(item, document, user, individual, row, *, linked=False, second=F
         first = _current_sale(HerdTracking.get_by_id(document.herd_tracking_id))
         if first is not None and (first.from_herd_id or first.individual.origin_herd_id) != seller_herd:
             raise InboxError(409, "Kanin 2 såldes från en annan besättning än kanin 1. Ett bevis har en säljare.")
-        if buyer is not None and document.buyer_member_id not in (None, buyer.id):
-            raise InboxError(409, "Kaninerna på beviset har olika köpare.")
+        members = (first.buyer_member_id, row.buyer_member_id) if first is not None else (None, None)
+        contacts = (first.holder_contact_id, row.holder_contact_id) if first is not None else (None, None)
+        if (
+            (buyer is not None and document.buyer_member_id not in (None, buyer.id))
+            or (all(members) and members[0] != members[1])
+            or (all(contacts) and _buyer_key(contacts[0]) != _buyer_key(contacts[1]))  # name and town, any case
+        ):
+            raise InboxError(
+                409,
+                "Kaninerna på beviset har olika köpare. Är det samma köpare, rättar genbanksansvarig namnet "
+                "eller orten på den ena försäljningen.",
+            )
         if first is not None and (
             (first.buyer_member_id and row.holder_contact_id) or (first.holder_contact_id and row.buyer_member_id)
         ):
