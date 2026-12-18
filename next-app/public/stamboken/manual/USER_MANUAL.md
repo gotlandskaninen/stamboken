@@ -1521,7 +1521,8 @@ redovisas. Är kaninlistan tom kan du ändå skicka in rapporten i tid.
 Avslutar du besättningen kryssar du **Jag avslutar min besättning**; då behöver
 kaninerna inget val. Är du huvudmedlem, och har medlemskapet ingen annan aktiv besättning,
 väljer du också vad som händer med medlemskapet.
-Vill du lämna föreningen, kryssar du också **Jag vill även avsluta mitt medlemskap**.
+Vill du lämna föreningen, kryssar du också **Jag vill även avsluta mitt medlemskap**. Har
+medlemskapet en annan aktiv besättning visas inte valet; meddela då genbanksansvarig.
 
 Under listan kan delen **Äldre kaniner** stå. Där finns kaniner som står i din besättning
 i Stamboken men inte har rapporterats sedan året före, och som är högst 8 år den 31

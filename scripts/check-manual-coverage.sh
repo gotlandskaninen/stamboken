@@ -19,7 +19,7 @@ missing=0
 # check <dokument[:dokument…]> <page.tsx-filer…>: avsnittet får stå i vilket
 # som helst av dokumenten.
 check() {
-	local docs="$1" total=0 page route doc found
+	local docs="$1" total=0 page route doc found list
 	shift
 	for page in "$@"; do
 		route="${page#"$APP"}"
@@ -27,7 +27,8 @@ check() {
 		route="$(sed -E 's#/\([^/]*\)##g' <<<"$route")"
 		total=$((total + 1))
 		found=0
-		for doc in ${docs//:/ }; do
+		IFS=: read -ra list <<<"$docs"
+		for doc in "${list[@]}"; do
 			grep -qF -- "<!-- route: $route -->" "$doc" && found=1
 		done
 		if [ "$found" -eq 0 ]; then
@@ -39,7 +40,7 @@ check() {
 }
 
 # Handbokens egen sida behöver inget avsnitt.
-mapfile -t manual_pages < <(find "$APP/stamboken" "$APP/(auth)/auth" -name page.tsx -not -path "*/handbok/*" | sort)
+mapfile -t manual_pages < <(find "$APP/stamboken" "$APP/(auth)/auth" -name page.tsx -not -path "$APP/stamboken/(dashboard)/handbok/page.tsx" | sort)
 check "$MANUAL:$HANDBOOK" "${manual_pages[@]}"
 # The guide page itself needs no section.
 mapfile -t guide_pages < <(find "$APP/medlem" -name page.tsx -not -path "*/medlem/guide/*" | sort)

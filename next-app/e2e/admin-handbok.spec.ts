@@ -55,29 +55,33 @@ test("the handbook is not horizontally scrollable at 375 px", async ({
   ).toBeLessThanOrEqual(375);
 });
 
-test.describe("a genbankshjälpare", () => {
-  // The request fixture inherits the project's admin session; sign it out.
-  test.use({ storageState: { cookies: [], origins: [] } });
+for (const role of ["helper", "manager"] as const) {
+  test.describe(`a queue worker (${role})`, () => {
+    // The request fixture inherits the project's admin session; sign it out.
+    test.use({ storageState: { cookies: [], origins: [] } });
 
-  test("reads the handbook and its pictures", async ({
-    page,
-    context,
-    request,
-  }, testInfo) => {
-    await context.clearCookies();
-    await loginAndSaveState(
+    test("reads the handbook and its pictures", async ({
       page,
       context,
-      "helper",
-      testInfo.outputPath("helper.json"),
-    );
-    const res = await page.goto("/stamboken/handbok");
-    expect(res?.status()).toBe(200);
-    expect((await page.request.get(PICTURE)).status()).toBe(200);
-    // A request without the helper's cookie is turned away.
-    expect((await request.get(PICTURE)).status()).toBe(404);
+      request,
+    }, testInfo) => {
+      await context.clearCookies();
+      await loginAndSaveState(
+        page,
+        context,
+        role,
+        testInfo.outputPath(`${role}.json`),
+      );
+      await page.goto("/stamboken/handbok");
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Handbok" }),
+      ).toBeVisible();
+      expect((await page.request.get(PICTURE)).status()).toBe(200);
+      // A request without the role's cookie is turned away.
+      expect((await request.get(PICTURE)).status()).toBe(404);
+    });
   });
-});
+}
 
 test.describe("a breeder", () => {
   test.use({ storageState: "e2e/.auth/gk-owner.json" });
