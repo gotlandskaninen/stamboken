@@ -965,8 +965,21 @@ def close_if_done(item, user):
     _set_state(item, "klar")
     item.save()
     log_event(item, user, "lage", **{"from": previous, "to": "klar"})
-    tell_closed(item)
+    if not told_by_answers(item):
+        tell_closed(item)
     release_sender(item)
+
+
+def told_by_answers(item):
+    """
+    #602: every document of the item is a bought rabbit's whose sale's answer mailed the sender (forsaljning.svar):
+    its copy closing the item tells the sender nothing new, as the answer closing it would not have.
+    """
+    told = {
+        (e.detail or {}).get("document")
+        for e in item.events.where((InboxEvent.kind == SALE_REQUEST_ENDED) & InboxEvent.detail.contains({"told": True}))
+    }
+    return all(document.id in told for document in item.documents)
 
 
 def tell_closed(item):

@@ -146,8 +146,8 @@ genbank, och knappen Klar visas inte då.
 | `tagen` | den sista föräldern posten väntar på sparas (var som helst i Stamboken) | `vantar_foralder` | systemet |
 | `tagen` | ett svar från avsändaren läses in (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)) | `vantar_uppfodare`, `ofullstandig` | systemet |
 | `vantar_uppfodare` | `…/fraga-besattning`, `…/svara`, `…/fraga-genbanksansvarig`, `…/forsaljningsbegaran` | `tagen` | handläggaren |
-| `klar` | säljaren, eller genbanksansvarig i säljarens ställe, godkänner eller avvisar postens försäljningsbegäran och inget annat dokument återstår, eller en vanlig försäljning till postens besättning stäms av | `vantar_uppfodare` | systemet |
-| `tagen` | köparen eller postens handläggare drar tillbaka postens försäljningsbegäran, eller säljaren svarar och ett annat dokument återstår; inte medan en annan av postens begäranden väntar | `vantar_uppfodare` | systemet |
+| `klar` | säljaren, eller genbanksansvarig i säljarens ställe, godkänner eller avvisar postens försäljningsbegäran och inget annat dokument återstår (ett godkänt pappersintygs kopia återstår, #602), eller en vanlig försäljning till postens besättning stäms av | `vantar_uppfodare` | systemet |
+| `tagen` | köparen eller postens handläggare drar tillbaka postens försäljningsbegäran, eller säljaren svarar och ett dokument återstår, också det godkända pappersintygets kopia; inte medan en annan av postens begäranden väntar | `vantar_uppfodare` | systemet |
 | `klar` | försäljningsbegäran som posten gäller tar slut (en post med `ref_type` `forsaljningsbegaran`, se [Hos genbanksansvarig](#hos-genbanksansvarig)) | `ny` | systemet |
 | `vantar_foralder` | `…/lage`; något dokument måste ha `waiting_for` | `tagen` | handläggaren |
 | `hos_genbanksansvarig` | `…/lage`; handläggaren tas bort | `tagen` | handläggaren |
@@ -1707,7 +1707,12 @@ intyget som andra skrivningar genom posten ("inlagd från foto av"), så posten 
 
 När begäran tar slut får posten händelsen `forsaljning_slut` (`{"request": 5, "state": "avvisad", "note": "…"}`),
 också när den inte längre väntar, så att Ångra inte lägger tillbaka en väntan som är över. Ett svar gör
-dokumentet klart och tar bort försäljningen som lästes av fotot. Händelsen får `document`, också när
+dokumentet klart och tar bort försäljningen som lästes av fotot. Ett godkännande på en öppen post gör i stället
+pappersintygets foto till kaninens (`individual`), som **Pappersintyg på en kanin som finns**, och kopian
+återstår: posten stängs först när maskningen är bekräftad (#602). Fotot sparas som med `…/spara`, med händelsen
+`sparad` (`action` `pappersintyg`), och `saved_number` är numret formuläret sökte med när det är kaninens. Nådde
+svaret avsändaren (`forsaljning.svar`, händelsen får `"told": true`) får hen inget `inlasning.klar` när kopian
+stänger posten, om alla postens dokument besvarades så. Ett digitalt intyg får ingen kopia och blir klart som förut. Händelsen får `document`, också när
 dokumentet redan var avfärdat. Vid en direkt registrering har händelsen `"direct": true` och anteckningen
 "Genbanksansvarig registrerade försäljningen direkt.", eftersom ingen begäran skickades (Jonas 2026-12-08). Ett sparat
 intyg vars kopia inte är gjord behåller sitt steg. En post som väntar på sina begäranden fortsätter vänta så
@@ -1715,7 +1720,7 @@ länge någon av dem väntar (#450). Annars flyttas posten bara medan den vänta
 ingen senare fråga har skickats, eller när handläggaren har den (`tagen`) och inget dokument återstår. Ingen av
 dem stänger posten medan en annan av postens begäranden väntar, och inte heller det sista dokumentet som blir
 klart på annat sätt (en bekräftad maskning, ett avfärdat foto). Ett godkännande skriver säljarens och köparens
-huvudmedlem på dokumentet, också på ett avfärdat, som när en försäljning sparas från det, så att radering av någon av dem hittar fotot. Svarar säljaren stängs posten (`klar`), och svaret går till avsändaren med
+huvudmedlem på dokumentet, också på ett avfärdat, som när en försäljning sparas från det, så att radering av någon av dem hittar fotot. Svarar säljaren stängs posten (`klar`), utom när ett godkänt pappersintygs kopia återstår, och svaret går till avsändaren med
 `forsaljning.svar`, inte `inlasning.klar`. Avsändaren får inget eget mejl när huvudmedlemmens mejl redan
 har nått hen, via samma konto, medlem eller adress. Har posten fler dokument som inte är klara, eller drar
 köparen eller handläggaren tillbaka begäran, blir posten i stället `tagen` igen. Handläggaren får notisen

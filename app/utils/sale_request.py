@@ -690,10 +690,11 @@ def _ended(request, state, user, told, note):
 
     The item it was made from (unless purged) gets the end in its history, also when it no longer waits: Ångra then no
     longer puts back a wait that is over. An answer makes the request's document done, with the sale read off it gone,
-    unless it was saved and its copy is still to be made. An item that waited for its requests (no question since)
-    waits while one of them does. Otherwise it closes ("klar") once no document is left and none of its requests
-    waits, when it waited or its handler has it ("tagen"); it goes back to its handler ("tagen") when it waited and
-    the request was taken back or a document is left.
+    unless it was saved and its copy is still to be made. An approval on an open item puts a paper certificate's photo
+    on the rabbit instead, and its copy is then still to be made (#602). An item that waited for its requests (no
+    question since) waits while one of them does. Otherwise it closes ("klar") once no document is left and none of its
+    requests waits, when it waited or its handler has it ("tagen"); it goes back to its handler ("tagen") when it waited
+    and the request was taken back or a document is left.
     Otherwise its handler gets a notice. A sender the answer's mail did not tell (an ordinary sale settled it, or the
     sender has no address) gets inlasning.klar.
     """
@@ -714,7 +715,13 @@ def _ended(request, state, user, told, note):
     note = DIRECT if direct else note
     done = {"direct": True} if direct else {}
     if state != "atertagen" and document:  # one dismissed meanwhile too: the answer is its (sold_through_request)
-        if document.done_at is None and document.individual_id is None:
+        if document.done_at is None and document.individual_id is None and _copy_follows(item, document, state):
+            # #602: the bought rabbit's photo goes to it, and its masked copy follows, as for a paper on a rabbit
+            # that exists ("Pappersintyg på en kanin som finns"): the request was for this rabbit, read off this paper
+            inbox.saved(item, document, user, request.individual, "pappersintyg", _paper_number(sent, request))
+            inbox.drop_sale_reading(document)
+            done["told"] = bool(told)  # the answer's mail told the sender: the copy closing the item does not again
+        elif document.done_at is None and document.individual_id is None:
             document.done_at = inbox.now()
             inbox.drop_sale_reading(document)
         if state == "godkand":  # the photo names them: erasing either finds it (inbox_purge), as inbox.transferred
@@ -755,6 +762,27 @@ def _ended(request, state, user, told, note):
     if not told:
         inbox.tell_closed(item)
     inbox.release_sender(item)
+
+
+def _paper_number(sent, request):
+    """The number the form searched the rabbit by, when it is the rabbit's own: what the paper shows (inbox.saved)."""
+    shown, rabbit = (sent.detail or {}).get("number"), request.individual.number
+    if not isinstance(shown, str):
+        return None
+    return rabbit if re.sub(r"[^0-9A-Z]", "", shown.upper()) == re.sub(r"[^0-9A-Z]", "", rabbit.upper()) else None
+
+
+def _copy_follows(item, document, state):
+    """
+    An approved sale from a paper certificate on an open item: its copy goes on the rabbit. A digital one's never does,
+    and a closed item has no handler to make it.
+    """
+    return (
+        state == "godkand"
+        and item.state in inbox.OPEN_STATES
+        and document.doc_type == "intyg"
+        and document.cert_format not in inbox.DIGITAL_FORMATS
+    )
 
 
 def _member_account(member_id):

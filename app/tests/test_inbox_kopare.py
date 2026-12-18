@@ -9,6 +9,7 @@ from datetime import date
 
 import utils.database as db
 import utils.inbox as inbox
+import utils.sale_request as sale_request
 from blueprints.inbox import AFTER_SAVE_SOLD as COPY
 
 from tests.ht_helpers import ht_row
@@ -200,6 +201,58 @@ class TestTheItemWaitsForTheSale(BuyerTest):
         saved = self.save()
         self.assertEqual(saved.status_code, 201, saved.get_json())
         self.assertEqual(self.masked().state, "klar")
+
+
+class TestTheCopyOfABoughtRabbit(BuyerTest):
+    """The certificate of a rabbit in Stamboken, bought: its sale registered from "Köpt kanin", then its copy."""
+
+    def setUp(self):
+        super().setUp()
+        reading = {"fields": {"individual": {"value": "G9001-2211", "source": "läst"}}, "checks": []}
+        db.InboxDocument.update(interpretation_status="klar", proposal=reading).where(
+            db.InboxDocument.id == self.document.id
+        ).execute()
+
+    def test_the_photo_goes_to_the_rabbit_and_its_copy_closes_the_item(self):
+        self.decide(number="G9001-2211")
+        document = db.InboxDocument.get_by_id(self.document.id)
+        self.assertEqual((document.individual_id, document.done_at), (self.mother.id, None))
+        self.assertEqual((document.saved_certificate, document.saved_number), (self.mother.certificate, "G9001-2211"))
+        saved = self.queue_item.events.where(db.InboxEvent.kind == "sparad").get()
+        self.assertEqual((saved.detail["action"], saved.detail["individual"]), ("pappersintyg", "G9001-2211"))
+        self.assertEqual(db.InboxItem.get_by_id(self.queue_item.id).state, "tagen")  # the copy is left
+        self.assertEqual(self.masked().state, "klar")
+        ended = self.queue_item.events.where(db.InboxEvent.kind == inbox.SALE_REQUEST_ENDED).get()
+        self.assertFalse(ended.detail["told"])  # this sender has no address: the copy's closing mail is the one
+        closed = db.MailMessage.select().where(
+            (db.MailMessage.kind == "inlasning.klar") & (db.MailMessage.ref_id == self.queue_item.id)
+        )
+        self.assertEqual(closed.count(), 1)
+
+    def test_the_certificate_sells_no_other_rabbit(self):
+        self.decide(number="G9001-2211")
+        body = {"document": self.document.id, "number": "G9001-2212", "seller": "G9001", "buyer": "G1"}
+        again = self.post(f"/{self.queue_item.id}/forsaljningsbegaran", sale_date=SALE_DATE, decide=True, **body)
+        self.assertEqual(again.status_code, 409, again.get_json())
+
+    def test_an_item_closed_before_the_answer_keeps_no_photo(self):
+        body = {"document": self.document.id, "number": "G9001-2211", "seller": "G9001", "buyer": "G1"}
+        sent = self.post(f"/{self.queue_item.id}/forsaljningsbegaran", sale_date=SALE_DATE, **body)
+        self.assertEqual(sent.status_code, 201, sent.get_json())
+        db.InboxItem.update(state="skrap").where(db.InboxItem.id == self.queue_item.id).execute()
+        request = db.SaleRequest.get(db.SaleRequest.inbox_item_id == self.queue_item.id)
+        sale_request.approve(self.manager, request.id, as_manager=True)
+        document = db.InboxDocument.get_by_id(self.document.id)
+        self.assertIsNone(document.individual_id)
+        self.assertIsNotNone(document.done_at)
+
+    def test_a_digital_certificate_has_no_copy(self):
+        db.InboxDocument.update(cert_format="digitalt_v2").where(db.InboxDocument.id == self.document.id).execute()
+        self.decide(number="G9001-2211")
+        document = db.InboxDocument.get_by_id(self.document.id)
+        self.assertIsNone(document.individual_id)
+        self.assertIsNotNone(document.done_at)
+        self.assertEqual(db.InboxItem.get_by_id(self.queue_item.id).state, "klar")
 
 
 class TestReopen(BuyerTest):
