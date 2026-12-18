@@ -1,7 +1,7 @@
 # Every API call the legacy frontend makes: method, URL template (<x> is a
 # dynamic segment, query strings dropped) and the call site.
 # Read by hand from gotlandskaninen/stamboken-legacy at
-# ad0d5ef21c1036037f78a256660bb2e84d1ab824, the head of stamboken-legacy PR #14
+# 7fcd22df0e6a9b87d418d2386eda820e6180ca93, the head of stamboken-legacy PR #14
 # (production). The pin in .github/workflows/build-and-publish.yml
 # (build-legacy-prod) moves to its merge commit when #14 is merged. The URLs are
 # assembled from parts, so each call site was read, not just grepped.
