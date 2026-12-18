@@ -158,6 +158,14 @@ def _former_holder(litter_id, position, rabbit):
     }
 
 
+def _hide_unseen(found, user):
+    """A place taken by a rabbit the reader may not see (or held nowhere known) is blocked, without its details."""
+    for place in found:
+        if place["kind"] == "sibling" and not _visible(Individual.get_by_id(place["sibling"]["id"]), user):
+            place["kind"] = "blocked"
+            del place["sibling"]
+
+
 def places(litter, rabbit, released=NO_RELEASE):
     """
     The litter's places 1–9 and what holds each (§3's table): the rabbit's own, a sibling's, a row of the kullista
@@ -251,14 +259,12 @@ def _answer(user, rabbit, kind, position):
     if kind == "follow" and own is not None:
         _refuse(409, "number_follows", "Numret följer redan kullen. Välj Fel plats i kullen.")
     found, order = places(litter, rabbit)
+    _hide_unseen(found, user)
     choosable = ("sibling", "former", "free") if kind == "place" else ("former", "free")
     for place in found:
-        if place["kind"] == "sibling" and not _visible(kit := Individual.get_by_id(place["sibling"]["id"]), user):
-            place["kind"] = "blocked"  # taken, by a rabbit the reader may not see (or held nowhere known)
-            del place["sibling"]
         place["choosable"] = place["kind"] in choosable
         if place["kind"] == "sibling" and place["choosable"]:  # an old mixed litter: its own genebank corrects it
-            place["choosable"] = _may_correct(user, kit)
+            place["choosable"] = _may_correct(user, Individual.get_by_id(place["sibling"]["id"]))
     answer = {
         "kind": kind,
         "rabbit": {"id": rabbit.id, "number": rabbit.number, "name": rabbit.name},
@@ -887,6 +893,7 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
         mine = _litter_position(rabbit.number, herd.herd, target)
         released = ReleasedRabbit(id=rabbit.id, place=(target.id, mine) if mine is not None else None)
         found, order = places(target, rabbit, released)
+        _hide_unseen(found, user)
         state = _get_litter_state(herd.herd, target, released)
         rows = {p: Bunny.get_by_id(b) for b, p in row_positions(target, state, released).items() if p is not None}
         # as MoveToLitter checks it: a new kit for a free place, an open row taken, and the row it leaves (§4)

@@ -3,6 +3,7 @@
 isort:skip_file
 """
 
+import json
 import os
 import tempfile
 import threading
@@ -602,6 +603,18 @@ class TestWrongLitter(FamilyTest):
         self.assertEqual((saved.status_code, saved.get_json()["title"]), (409, "changed"), saved.get_json())
         self.assertEqual([db.Bunny.get_by_id(row.id).individual_id for row in (first, second)], [None, None])
         self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, self.first.id)
+
+    def test_a_sibling_the_reader_may_not_see_is_a_blocked_place_without_its_details(self):
+        """Granskning 3: som Fel plats; syskonets id, namn och nummer syns inte för den som inte får se det."""
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        with db.DATABASE.atomic():  # a kit of the other genebank in an old mixed litter
+            db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
+            hidden = db.Individual.create(origin_herd=self.herds[2], breeding=target, number="G1-2521", name="Hemlig")
+        answer = self._preview(self.rabbit, **self._family(self.doe, self.buck, "2025-06-20"))
+        place = answer["places"][0]
+        self.assertEqual(place, {"position": 1, "number": "G1-2521", "kind": "blocked", "choosable": False})
+        self.assertNotIn("Hemlig", json.dumps(answer))
+        self.assertNotIn(f'"id": {hidden.id}', json.dumps(answer))
 
     def test_a_litter_of_the_same_parents_born_another_day_unchecks_the_paper(self):
         """Granskning F14: pappret visar kullens födelsedatum och kaninens nummer, så markeringen tas bort."""
