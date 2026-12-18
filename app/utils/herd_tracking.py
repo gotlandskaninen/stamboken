@@ -540,6 +540,12 @@ def removed_sale_buyers(herd_id, genebank_id, rabbits, current_ops=()):
         AuditLog.new_data["holder_contact_id"].is_null(),
         AuditLog.old_data["holder_contact_id"].in_(deleted),
     )
+    erased_member = history.where(  # an anonymized member buyer (#507, forget_member_buyer)
+        AuditLog.operation == "UPDATE",
+        AuditLog.new_data["buyer_member_id"].is_null(),
+        AuditLog.old_data["buyer_member_id"].is_null(False),
+        AuditLog.new_data["buyer_removed"] == "true",
+    )
     born_removed = history.where(AuditLog.operation == "INSERT", AuditLog.new_data["buyer_removed"] == "true")
     voided = (
         history.where(AuditLog.changed_fields.contains("voided_at"), AuditLog.new_data["voided_at"].is_null(False))
@@ -558,13 +564,13 @@ def removed_sale_buyers(herd_id, genebank_id, rabbits, current_ops=()):
             HerdTracking.operation_id,
             HerdTracking.voided_at,
             own_sale.alias("from_report"),
-            fn.EXISTS(erased_contact).alias("erased"),
+            (fn.EXISTS(erased_contact) | fn.EXISTS(erased_member)).alias("erased"),
             born_removed.alias("removed_transaction"),
             voided.alias("void_transaction"),
         )
         .where(
             # an erasure on request counts on a voided sale too: Ångra of a direct sale, or one undone elsewhere
-            ht_not_voided() | own_sale | fn.EXISTS(erased_contact),
+            ht_not_voided() | own_sale | fn.EXISTS(erased_contact) | fn.EXISTS(erased_member),
             ~fn.EXISTS(bought_back),
         )
         .order_by(HerdTracking.id)
@@ -939,16 +945,21 @@ def sale_months(individual):
     rows: a stored from_herd can name a row voided since. A move between genebanks (an admin's register fix), a row
     without a receiving herd and a migrated row repeating the holder are no change of holder.
     """
-    months, holder = [], individual.origin_herd
+    months, holder, member = [], individual.origin_herd, None
     for r in _active_rows(individual.id):
         if r.herd_id is None or r.kind not in HOLDER_CHANGING_KINDS:
             continue
-        # ADR-0016's resale: a row within the GX1/MX1 holder that holds a buyer, or held one erased since.
+        # ADR-0016's resale: a row within the GX1/MX1 holder that holds a buyer, or held one erased since; a member
+        # is a new buyer when it is another than the one before (#507, I4)
         resale = (
             holder is not None
             and r.herd_id == holder.id
             and r.herd.herd in OUTSIDE_GENEBANK_HERDS
-            and (r.holder_contact_id is not None or r.buyer_removed)
+            and (
+                r.holder_contact_id is not None
+                or r.buyer_removed
+                or (r.buyer_member_id is not None and r.buyer_member_id != member)
+            )
         )
         if (
             r.kind in ("TRANSFER", "CORRECTION")
@@ -957,7 +968,7 @@ def sale_months(individual):
             and r.herd.genebank_id == holder.genebank_id
         ):
             months.append(coerce_date(r.herd_tracking_date).strftime("%Y-%m"))
-        holder = r.herd
+        holder, member = r.herd, r.buyer_member_id
     return months
 
 
@@ -1509,6 +1520,9 @@ def _attach_member(row, member_id, user, stored=False):
     if row.buyer_removed:
         raise HerdTrackingConflict(BUYER_REMOVED)
     member = check_member_buyer(member_id, row.herd, herd_ok=stored)
+    before = _active_rows(row.individual_id)  # the swapped row may not repeat the holder's member (I4)
+    swapped = HerdTracking(**{**row.__data__, "buyer_member": member_id, "holder_contact": None})
+    _assert_no_new_violations(row.individual, before, [swapped if r.id == row.id else r for r in before])
     contact_id = row.holder_contact_id
     if contact_id is not None:
         if not reads_matrikel(user):

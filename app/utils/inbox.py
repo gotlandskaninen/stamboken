@@ -2725,6 +2725,7 @@ def transferred(item, document, user, individual, row, *, linked=False, second=F
     ("bevis saknas") while a sale from another type of document has no proof on the item. The document shows the
     sale's seller and, for a sale to a member, its buyer. `close`: False while another rabbit of the proof follows.
     """
+    row = HerdTracking.get_by_id(row.id)  # as saved: attach_buyer writes a contact to the database only
     seller_herd = row.from_herd_id or individual.origin_herd_id
     if row.herd.herd not in OUTSIDE_GENEBANK_HERDS:
         buyer = herd_holder(row.herd_id)
@@ -2736,11 +2737,12 @@ def transferred(item, document, user, individual, row, *, linked=False, second=F
         first = _current_sale(HerdTracking.get_by_id(document.herd_tracking_id))
         if first is not None and (first.from_herd_id or first.individual.origin_herd_id) != seller_herd:
             raise InboxError(409, "Kanin 2 såldes från en annan besättning än kanin 1. Ett bevis har en säljare.")
-        if (buyer is not None and document.buyer_member_id not in (None, buyer.id)) or (
-            first is not None
-            and first.holder_contact_id
-            and row.holder_contact_id
-            and _buyer_key(first.holder_contact_id) != _buyer_key(row.holder_contact_id)  # name and town, any case
+        members = (first.buyer_member_id, row.buyer_member_id) if first is not None else (None, None)
+        contacts = (first.holder_contact_id, row.holder_contact_id) if first is not None else (None, None)
+        if (
+            (buyer is not None and document.buyer_member_id not in (None, buyer.id))
+            or (all(members) and members[0] != members[1])
+            or (all(contacts) and _buyer_key(contacts[0]) != _buyer_key(contacts[1]))  # name and town, any case
         ):
             raise InboxError(
                 409,

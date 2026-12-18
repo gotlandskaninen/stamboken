@@ -484,6 +484,24 @@ def run(now):
             logger.exception("Inbox purge %s failed", rule.__name__)
 
 
+def _with_replaced(sale_ids):
+    """The sales and every row a correction replaced with one of them: _current_sale backwards."""
+    found, todo = set(sale_ids), list(sale_ids)
+    while todo:
+        later = HerdTracking.get_by_id(todo.pop())
+        earlier = HerdTracking.select(HerdTracking.id).where(
+            (HerdTracking.voided_operation_id == later.operation_id)
+            & (HerdTracking.individual == later.individual_id)
+            & (HerdTracking.herd == later.herd_id)
+            & HerdTracking.kind.in_(("TRANSFER", "CORRECTION"))
+        )
+        for (row_id,) in earlier.tuples():
+            if row_id not in found:
+                found.add(row_id)
+                todo.append(row_id)
+    return found
+
+
 def erase_person_from_inbox(member, user_id=None, bought=()):
     """
     Erasure of a member (anonymize_person): every document recorded as showing the member as seller or buyer
@@ -497,7 +515,7 @@ def erase_person_from_inbox(member, user_id=None, bought=()):
     """
     shown = (InboxDocument.seller_member == member.id) | (InboxDocument.buyer_member == member.id)
     if bought:
-        bought = list(bought)
+        bought = list(_with_replaced(bought))
         shown |= InboxDocument.herd_tracking_id.in_(bought) | InboxDocument.second_herd_tracking_id.in_(bought)
     paths = _null_originals(shown)
     _clear_text(InboxDocument.select(InboxDocument.item).where(shown))

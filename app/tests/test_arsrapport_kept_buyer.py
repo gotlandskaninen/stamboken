@@ -22,6 +22,7 @@ import utils.database as db
 import utils.herd_tracking as herd_tracking
 import utils.individual_commands as individual_commands
 import utils.mail as mail
+import utils.matrikel as matrikel
 import utils.report_code as report_code
 import utils.settings as settings
 from herdbook import APP
@@ -652,6 +653,14 @@ class KeptBuyerTest(ArsrapportTest):
         self.ok(self.sold_to({"member": member.id}, vikt=2.9, revision=1))
         (new,) = sales(self.a, active=True)
         self.assertEqual(new.buyer_member_id, member.id)
+
+    def test_an_erased_member_buyer_is_not_typed_in_again(self):  # anonymized: the report refuses a new buyer
+        member = self.buyer_member()
+        self.ok(self.sold_to({"member": member.id}))
+        matrikel.anonymize_person(member, self.admin)
+        response = self.skicka(self.sold_to(OTHER, vikt=2.9, revision=1))
+        self.assertEqual(response.status_code, 422, response.get_data(as_text=True))
+        self.assertEqual([r["message"] for r in response.json["refusals"]], [herd_tracking.BUYER_REMOVED])
 
     def test_the_link_report_cannot_name_a_member(self):  # #507: only a logged-in report offers the choice
         member = self.buyer_member()

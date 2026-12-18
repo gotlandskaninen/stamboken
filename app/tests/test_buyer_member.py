@@ -10,7 +10,7 @@ isort:skip_file
 import json
 import os
 import threading
-from datetime import date
+from datetime import date, timedelta
 from unittest import mock
 
 import utils.database as db  # noqa: E402
@@ -144,6 +144,16 @@ class TestSwapContactForMember(MemberBuyer):  # D
             (db.AuditLog.table_name == "buyer_contact") & (db.AuditLog.record_id == str(contact_id))
         )
         self.assertIn("bytt_mot_medlem", [entry.new_data and entry.new_data.get("action") for entry in log])
+
+    def test_a_swap_to_the_member_who_had_the_rabbit_just_before_is_refused(self):  # I4 on the swapped row
+        gx1 = db.Herd.get(db.Herd.herd == "GX1")
+        self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        later = (date.today() + timedelta(days=1)).isoformat()
+        resale = herd_tracking.record_herd_tracking(self.first, gx1, later, "TRANSFER", self.manager, buyer=BUYER)
+        with self.assertRaises(herd_tracking.HerdTrackingConflict):
+            herd_tracking.attach_buyer(resale, {"member": self.berit.id}, self.manager)
+        row = db.HerdTracking.get_by_id(resale.id)
+        self.assertEqual((row.buyer_member_id, row.holder_contact_id is None), (None, False))
 
     def test_the_case_of_507_both_registered_with_contacts_link_and_keep_their_buyer(self):
         first, second = (self.registered(r, "GX1", buyer=BUYER) for r in (self.first, self.second))
@@ -291,6 +301,15 @@ class TestErasureFindsEveryPhotoOfTheSale(MemberBuyer):  # an earlier photo of a
         db.HerdTracking.update(buyer_removed=False).where(db.HerdTracking.id == row.id).execute()
         self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
         self.named_later(row)
+        matrikel.anonymize_person(self.berit, self.admin)
+        self.assertIsNone(self.doc().original_path)
+
+    def test_a_photo_of_a_sale_corrected_before_the_member_was_named_goes_with_the_member(self):
+        row = self.registered(self.first, "GX1", buyer=BUYER)
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
+        (new,) = herd_tracking.correct_herd_tracking(self.first, self.manager, None, [row.id], [event], "Fel datum")
+        self.named_later(new)  # the corrected sale, which carried the contact, gets the member
         matrikel.anonymize_person(self.berit, self.admin)
         self.assertIsNone(self.doc().original_path)
 

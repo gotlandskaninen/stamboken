@@ -592,3 +592,36 @@ class TestPurgeReadsTheProofUnderItsLock(TwoRabbits):
             purge.purge_sold_proofs(NOW)
         self.assertTrue(linked)
         self.assertIsNotNone(self.doc().original_path)
+
+
+class TestTheBuyersAsSaved(Fixes):  # the two sales are compared as they stand once the buyer is added
+    def test_one_more_rabbit_typed_with_another_contact_is_409(self):
+        self.registered(self.first, "GX1", buyer=BUYER)
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        two = self.registered(self.second, "GX1")  # without a buyer
+        self.reopened()
+        resp = self.sell("GX1", individual="G1-2112", buyer={**BUYER, "name": "Annan Köpare"})
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIsNone(db.HerdTracking.get_by_id(two.id).holder_contact_id)
+
+    def test_one_more_rabbit_to_another_member_than_the_one_named_later_is_409(self):
+        row = self.registered(self.first, "GX1", buyer=BUYER)
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        herd_tracking.attach_buyer(db.HerdTracking.get_by_id(row.id), {"member": self.berit.id}, self.manager)
+        self.registered(self.second, "GX1", buyer={"member": self.dora.id})
+        self.reopened()
+        resp = self.sell("GX1", individual="G1-2112", buyer=None)
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIsNone(self.doc().second_herd_tracking_id)
+
+
+class TestSaleMonthsBetweenMembers(Fixes):  # the certificate check lists a resale from one member to another
+    def test_a_resale_to_another_member_is_a_change_of_holder(self):
+        self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        later = date.today() + timedelta(days=40)
+        gx1 = db.Herd.get(db.Herd.herd == "GX1")
+        record_herd_tracking(
+            self.first, gx1, later.isoformat(), "TRANSFER", self.manager, buyer={"member": self.dora.id}
+        )
+        months = herd_tracking.sale_months(db.Individual.get_by_id(self.first.id))
+        self.assertEqual(months, [date.today().strftime("%Y-%m"), later.strftime("%Y-%m")])
