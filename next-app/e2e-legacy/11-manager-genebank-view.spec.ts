@@ -64,7 +64,9 @@ test.describe("Manager Genebank View", () => {
 
     // The date picker's label is not tied to its input, so find the input in the birth section's box.
     const birthDate = page
-      .locator("div.formBox", { has: page.getByText("Födelsedatum", { exact: true }) })
+      .locator("div.formBox", {
+        has: page.getByText("Födelsedatum", { exact: true }),
+      })
       .getByRole("textbox")
       .first();
     await expect(birthDate).toHaveValue("2023-05-15");
