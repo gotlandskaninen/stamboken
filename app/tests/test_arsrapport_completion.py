@@ -21,7 +21,7 @@ import utils.settings as settings
 from herdbook import APP
 
 from tests.arsrapport_fixtures import ArsrapportTest
-from tests.test_purchase_notice import in_thread, run_all
+from tests.concurrency import in_thread, run_all
 
 DAY0 = date(2026, 1, 10)
 PATH = "/besattning/G9001/2025"

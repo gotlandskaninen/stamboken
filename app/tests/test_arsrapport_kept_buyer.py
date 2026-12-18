@@ -9,7 +9,6 @@ isort:skip_file
 import json
 import re
 import threading
-import time
 from datetime import date, datetime, timedelta
 from unittest import mock
 
@@ -31,6 +30,7 @@ from utils.individual_commands import record_sale
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
+from tests.concurrency import lock_waiter, until
 from tests.database_test import _USE_POSTGRES
 from tests.test_arsrapport_pdf import text_of
 from tests.test_mail_queue import FakeRelay
@@ -733,7 +733,7 @@ class KeptBuyerTest(ArsrapportTest):
             if threading.current_thread().name == "first" and not paused:
                 paused.append(True)
                 barrier.wait()
-                time.sleep(0.5)  # `second` meets the locks `first` holds
+                until(lambda: "second" in results or lock_waiter())  # `second` meets the locks `first` holds
             return value
 
         def run(key, call):

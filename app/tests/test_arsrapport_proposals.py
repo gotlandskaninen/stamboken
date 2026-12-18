@@ -8,7 +8,6 @@ isort:skip_file
 """
 
 import threading
-import time
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from unittest import mock
@@ -26,6 +25,7 @@ from utils.arsrapport_pdf import receipt_pdf
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
+from tests.concurrency import lock_waiter, until
 from tests.database_test import _USE_POSTGRES
 from tests.test_arsrapport_pdf import text_of
 
@@ -528,7 +528,7 @@ class ProposalsTest(ArsrapportTest):
         def held_items_then_rabbits(ids, items):
             # the report path holds its items; the queue now takes what it can before the report goes on
             barrier.wait()
-            time.sleep(0.5)
+            until(lambda: "queue" in results or lock_waiter())
             return original(ids, items)
 
         def report_path():

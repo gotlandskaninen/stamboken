@@ -6,7 +6,6 @@ import configparser
 import json
 import os
 import threading
-import time
 import unittest
 from unittest import mock
 from urllib.parse import urlparse
@@ -20,6 +19,7 @@ from extensions import session_redis
 from flask import url_for
 from herdbook import APP, limiter
 
+from tests.concurrency import lock_waiter, until
 from tests.database_test import DatabaseTest
 from tests.google_login import ID_TOKEN, google_session, redirect_login
 
@@ -29,10 +29,6 @@ DOMAIN_ADDRESS = ID_TOKEN["email"]
 OUTSIDE_ADDRESS = "medlem@example.org"
 LEGACY = "https://stamboken.gotlandskaninen.se"
 NEW = "https://gotlandskaninen.se"
-# This database only: under xdist, other workers' databases share the server.
-WAITING_FOR_A_LOCK = (
-    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
-)
 
 
 def google_link(client, sub, email, hd=ID_TOKEN["hd"]):
@@ -237,7 +233,7 @@ class TestGoogleIdentity(RoleRulesTest):
         switcher = threading.Thread(target=switch)
         switcher.start()
         try:
-            self.assertTrue(self._wait_for_lock_waiter(), "the switch never waited on the unique index")
+            self.assertTrue(until(lock_waiter), "the switch never waited on the unique index")
         finally:
             commit.set()
             taker.join(10)
@@ -245,15 +241,6 @@ class TestGoogleIdentity(RoleRulesTest):
         self.assertEqual(linked, [None])
         self.assertEqual(self.identities(self.member), ["sub-medlem"])
         self.assertEqual(self.identities(other), ["sub-krock"])
-
-    def _wait_for_lock_waiter(self, timeout=10):
-        """Poll until a session of this database waits for a lock, as test_database's migration-lock test does."""
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            if db.DATABASE.execute_sql(WAITING_FOR_A_LOCK).fetchone()[0]:
-                return True
-            time.sleep(0.05)
-        return False
 
     def test_a_role_account_with_only_a_password_adds_its_first_google_identity(self):
         """From a session that is no Google session, as a password session was before the role rule refused it."""

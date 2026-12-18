@@ -25,8 +25,8 @@ from herdbook import APP
 from utils.arsrapport import STOCKHOLM, ArsrapportError
 
 from tests.arsrapport_fixtures import ArsrapportTest
+from tests.concurrency import in_thread, run_all
 from tests.test_mail_queue import FakeRelay, _refused
-from tests.test_purchase_notice import in_thread, run_all
 
 INVITED = datetime(2025, 12, 31, 8, 0, tzinfo=STOCKHOLM)
 SLOT1 = datetime(2026, 1, 20, 7, 0, tzinfo=STOCKHOLM)  # deadline 2026-01-31 − 11 days

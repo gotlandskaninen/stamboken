@@ -20,8 +20,8 @@ from utils.individual_number_v2 import (
     renumber_litters,  # noqa: E402
 )
 
+from tests.concurrency import in_thread, lock_waiter, run_all, until  # noqa: E402
 from tests.ht_helpers import ht_row  # noqa: E402
-from tests.test_purchase_notice import in_thread, lock_waiter, run_all, until  # noqa: E402
 from tests.test_registration_undo_api import UndoTest  # noqa: E402
 
 URL = "/api/v2/breeding/renumber-explanation"
@@ -277,7 +277,7 @@ class TestExplanation(ExplanationTest):
             with db.DATABASE.atomic():
                 db.lock_individuals([self.mother.id])
                 holding.set()
-                if not until(lock_waiter, timeout=10):  # the birth waits for the doe
+                if not until(lock_waiter):  # the birth waits for the doe
                     return "no waiter"
                 db.Individual.update(death_date=date(2025, 4, 1)).where(db.Individual.id == self.mother.id).execute()
             return "died"

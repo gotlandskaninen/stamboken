@@ -21,6 +21,7 @@ import utils.data_access as da
 import utils.database as db
 
 # pylint: disable=import-error
+from tests.concurrency import advisory_locks
 from tests.database_test import DatabaseTest, rewind_migrations
 from tests.ht_helpers import herd_members
 
@@ -2265,11 +2266,7 @@ class TestDatabaseMigration(DatabaseTest):
         ).scalar()
 
     def _migration_lock_count(self, granted):
-        (count,) = db.DATABASE.execute_sql(
-            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = %s AND granted = %s",
-            (db.MIGRATION_LOCK_KEY, granted),
-        ).fetchone()
-        return count
+        return advisory_locks(db.MIGRATION_LOCK_KEY, granted)
 
     def _wait_for_migration_lock_waiter(self, timeout=30):
         """Poll pg_locks until a session is queued on the migration lock."""

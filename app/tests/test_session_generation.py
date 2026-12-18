@@ -5,7 +5,6 @@ production changes one."""
 import base64
 import os
 import threading
-import time
 from unittest import mock
 
 import herdbook
@@ -15,15 +14,11 @@ import utils.database as db
 import utils.settings as settings
 from herdbook import APP, limiter
 
+from tests.concurrency import lock_waiter, until
 from tests.database_test import DatabaseTest
 from tests.google_login import ID_TOKEN, redirect_login, token_login
 
 limiter.enabled = False
-
-# This database only: under xdist, other workers' databases share the server.
-WAITING_FOR_A_LOCK = (
-    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
-)
 
 
 def as_demo(on=True):
@@ -382,7 +377,7 @@ class TestLostMarkAndRaces(SessionTest):
         waiter = threading.Thread(target=login)
         waiter.start()
         try:
-            self.assertTrue(self._wait_for_lock_waiter(), "the login never waited on the account's row")
+            self.assertTrue(until(lock_waiter), "the login never waited on the account's row")
             self.assertFalse(done.is_set())
         finally:
             release.set()
@@ -524,7 +519,7 @@ class TestLostMarkAndRaces(SessionTest):
         logout = threading.Thread(target=logout_everywhere)
         logout.start()
         try:
-            self.assertTrue(self._wait_for_lock_waiter(), "Logga ut överallt never waited for the account's row")
+            self.assertTrue(until(lock_waiter), "Logga ut överallt never waited for the account's row")
             self.assertEqual(self.mark(), before)
         finally:
             release.set()
@@ -535,15 +530,6 @@ class TestLostMarkAndRaces(SessionTest):
 
     def admin_client(self):
         return self.login("admin")
-
-    def _wait_for_lock_waiter(self, timeout=10):
-        """Poll until a session of this database waits for a lock, as test_database's migration-lock test does."""
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            if db.DATABASE.execute_sql(WAITING_FOR_A_LOCK).fetchone()[0]:
-                return True
-            time.sleep(0.05)
-        return False
 
 
 class TestMassLogoutCommand(SessionTest):

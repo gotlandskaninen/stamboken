@@ -20,11 +20,11 @@ from utils.registration import KEY_REUSED  # noqa: E402
 from utils.registration_undo import tombstone, undo_registration  # noqa: E402
 from utils.sex_request import KIND  # noqa: E402
 
+from tests.concurrency import in_thread, lock_waiter, run_all, until  # noqa: E402
 from tests.database_test import _USE_POSTGRES, DatabaseTest  # noqa: E402
 from tests.ht_helpers import ht_row  # noqa: E402
 from tests.test_certificates_v2_api import CertV2Mixin  # noqa: E402
 from tests.test_individual_v2_shortcut import URL, ShortcutMixin  # noqa: E402
-from tests.test_purchase_notice import in_thread, lock_waiter, run_all, until  # noqa: E402
 
 KEY = "00000000-0000-4000-8000-0000000000{:02d}"
 

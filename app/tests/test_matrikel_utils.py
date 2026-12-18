@@ -15,6 +15,7 @@ import utils.data_access as da
 import utils.database as db
 from utils import matrikel
 
+from tests.concurrency import lock_waiter, until
 from tests.database_test import _USE_POSTGRES, DatabaseTest
 
 
@@ -54,7 +55,7 @@ class TestAllocateMemberNumber(MatrikelUtilsTest):
 
         Each thread owns its own peewee connection (connection state is
         thread-local). The first transaction takes the FOR UPDATE lock and
-        holds it while sleeping; the second must wait on the lock instead
+        holds it until the second waits for it; the second must wait on the lock instead
         of reading the same counter value. Without FOR UPDATE both would
         read 0 and both would return 1.
         """
@@ -67,7 +68,7 @@ class TestAllocateMemberNumber(MatrikelUtilsTest):
                 barrier.wait(timeout=10)
                 with db.DB_PROXY.atomic():
                     number = matrikel.allocate_member_number()
-                    time.sleep(0.2)  # hold the row lock across the overlap window
+                    until(lambda: results or lock_waiter())  # the first holds the row lock until the second waits
                     results.append(number)
             except Exception as exc:
                 errors.append(exc)

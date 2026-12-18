@@ -22,12 +22,12 @@ from utils.certificates_v2 import SigningUnavailableError  # noqa: E402
 from utils.individual_number_v2 import row_positions  # noqa: E402
 from utils.registration_post import litter_values  # noqa: E402
 
+from tests.concurrency import in_thread, lock_waiter, run_all, until  # noqa: E402
 from tests.database_test import _USE_POSTGRES  # noqa: E402
 from tests.inbox_fixtures import QUALITY  # noqa: E402
 from tests.test_certificates_v2_api import CertV2Mixin  # noqa: E402
 from tests.test_inbox_grant import NEW_RABBIT, GrantTest  # noqa: E402
 from tests.test_individual_v2_shortcut import URL  # noqa: E402
-from tests.test_purchase_notice import in_thread, lock_waiter, run_all, until  # noqa: E402
 from tests.test_registration_undo_api import KEY, UndoTest  # noqa: E402
 from tests.test_renumber_assets import FakeS3  # noqa: E402
 from tests.test_uploads import _make_jpeg  # noqa: E402
@@ -591,7 +591,7 @@ class TestConcurrentCorrection(CorrectionTest):
             if threading.current_thread() is ordinary and not locked_year.is_set():
                 locked_year.set()
                 # The ordinary registration has the advisory lock, but has yet to lock either litter's row.
-                self.assertTrue(until(lock_waiter, timeout=10), "correction never waited on the held herd-year")
+                self.assertTrue(until(lock_waiter), "correction never waited on the held herd-year")
             return litters(*args, **kwargs)
 
         def register():

@@ -13,11 +13,11 @@ import utils.purchase_notice as purchase_notice
 from herdbook import APP
 from peewee import IntegrityError
 
+from tests.concurrency import in_thread, lock_waiter, until
 from tests.database_test import DatabaseTest, rewind_migrations
 from tests.ht_helpers import _void, ht_row
 from tests.inbox_fixtures import QUALITY, encoded, photo
 from tests.test_arsrapport_kopbegaran import BASE, ReportRequestTest
-from tests.test_purchase_notice import in_thread, lock_waiter, until
 
 WRONG_HERD = "Modern stod inte i G9001 på födelsedagen {}. Registrera först köpet av modern, med rätt datum."
 SALE_DATE_CASE = (

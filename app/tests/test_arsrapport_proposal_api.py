@@ -9,7 +9,6 @@ isort:skip_file
 
 import json
 import threading
-import time
 from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
@@ -24,6 +23,7 @@ from utils.arsrapport import ArsrapportError
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
+from tests.concurrency import lock_waiter, until
 from tests.database_test import _USE_POSTGRES
 from tests.ht_helpers import ht_row
 
@@ -443,7 +443,7 @@ class ProposalApiTest(ArsrapportTest):
             # the buyer's Skicka has read its list and written: it holds its report until it commits
             if kind == "arsrapport.kvitto":
                 sent.set()
-                time.sleep(1)
+                until(lambda: "approve" in results or lock_waiter())
             return original(kind, *args, **kwargs)
 
         def buyer_submits():

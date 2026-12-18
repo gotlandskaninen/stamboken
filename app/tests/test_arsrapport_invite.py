@@ -24,10 +24,10 @@ import utils.settings as settings
 from herdbook import APP
 
 from tests.arsrapport_fixtures import ArsrapportTest
+from tests.concurrency import in_thread, lock_waiter, run_all, until
 from tests.database_test import _USE_POSTGRES
 from tests.ht_helpers import count_queries
 from tests.test_mail_queue import FakeRelay, _refused
-from tests.test_purchase_notice import in_thread, lock_waiter, run_all, until
 
 NOW = datetime(2026, 1, 5, 7, 0, tzinfo=timezone.utc)
 

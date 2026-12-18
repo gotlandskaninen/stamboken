@@ -22,8 +22,8 @@ import utils.report_code as report_code
 import utils.settings as settings
 from utils.arsrapport import STOCKHOLM
 
+from tests.concurrency import in_thread, lock_waiter, until
 from tests.test_arsrapport_remind import ReminderTest
-from tests.test_purchase_notice import in_thread, lock_waiter, until
 
 ENTERED = datetime(2026, 1, 12, 10, 0, tzinfo=STOCKHOLM)
 
