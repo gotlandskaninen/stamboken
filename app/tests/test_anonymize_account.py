@@ -10,7 +10,6 @@ import io
 import os
 import tempfile
 import threading
-import time
 import unittest
 import uuid
 from datetime import date, datetime, timezone
@@ -23,6 +22,7 @@ import utils.mail as mail
 import utils.matrikel as matrikel
 from herdbook import APP, limiter
 
+from tests.concurrency import WAIT, join_started, lock_waiter, until
 from tests.database_test import DatabaseTest
 
 _USE_POSTGRES = bool(os.getenv("POSTGRES_HOST")) and bool(os.getenv("POSTGRES_DB"))
@@ -308,7 +308,8 @@ class TestAnonymizeEmptiesTheAccount(DatabaseTest):
                 with db.DB_PROXY.atomic():
                     db.IndividualCommand.select().where(db.IndividualCommand.id == entry.id).for_update().get()
                     locked.set()
-                    time.sleep(1)
+                    if not until(lock_waiter):
+                        errors.append("the job never waited for the entry")
                     db.Herd.update(herd_name="Ny").where(db.Herd.id == self.herds[1].id).execute()
             except Exception as exc:  # pylint: disable=broad-exception-caught
                 errors.append(repr(exc))
@@ -317,9 +318,11 @@ class TestAnonymizeEmptiesTheAccount(DatabaseTest):
 
         undoer = threading.Thread(target=undo_shape)
         undoer.start()
-        self.assertTrue(locked.wait(10))
-        self.assertEqual(matrikel.anonymize_ended_persons(NOW), (2, 0, []))
-        undoer.join(15)
+        try:
+            self.assertTrue(locked.wait(WAIT))
+            self.assertEqual(matrikel.anonymize_ended_persons(NOW), (2, 0, []))
+        finally:
+            join_started(undoer)
         self.assertEqual(errors, [])
         self.assertIsNone(db.IndividualCommand.get_by_id(entry.id).reason)
 
@@ -439,7 +442,7 @@ class TestAnonymizeEmptiesTheAccount(DatabaseTest):
 
         def reset_when_locked():
             try:
-                self.assertTrue(locked.wait(10))
+                self.assertTrue(locked.wait(WAIT))
                 form = {"password": "nytt-losen", "newpassword": "nytt-losen"}  # as the admin reset sends it
                 results.append(da.change_password(self.admin, user.id, form))
             finally:
@@ -450,13 +453,15 @@ class TestAnonymizeEmptiesTheAccount(DatabaseTest):
         def erase_then_pause(account):  # the account's row is locked from here to the commit
             real_erase(account)
             locked.set()
-            time.sleep(1)
+            self.assertTrue(until(lock_waiter), "the reset never waited for the erasure")
 
         resetter = threading.Thread(target=reset_when_locked)
         resetter.start()
-        with mock.patch.object(matrikel, "erase_account", side_effect=erase_then_pause):
-            matrikel.anonymize_person(person, self.admin)
-        resetter.join(15)
+        try:
+            with mock.patch.object(matrikel, "erase_account", side_effect=erase_then_pause):
+                matrikel.anonymize_person(person, self.admin)
+        finally:
+            join_started(resetter)  # an early failure leaves it at locked.wait, which writes nothing
         self.assertEqual(results, [None])
         self._assert_emptied(user, "v")
 

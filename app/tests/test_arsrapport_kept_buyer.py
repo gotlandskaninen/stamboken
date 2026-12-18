@@ -9,7 +9,6 @@ isort:skip_file
 import json
 import re
 import threading
-import time
 from datetime import date, datetime, timedelta
 from unittest import mock
 
@@ -31,6 +30,7 @@ from utils.individual_commands import record_sale
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
+from tests.concurrency import WAIT, lock_waiter, until
 from tests.database_test import _USE_POSTGRES
 from tests.test_arsrapport_pdf import text_of
 from tests.test_mail_queue import FakeRelay
@@ -726,14 +726,14 @@ class KeptBuyerTest(ArsrapportTest):
         """
         if not _USE_POSTGRES:
             self.skipTest("row locks need PostgreSQL")
-        barrier, results, original, paused = threading.Barrier(2, timeout=10), {}, getattr(target, name), []
+        barrier, results, original, paused = threading.Barrier(2, timeout=WAIT), {}, getattr(target, name), []
 
         def held(*args, **kwargs):
             value = original(*args, **kwargs)
             if threading.current_thread().name == "first" and not paused:
                 paused.append(True)
                 barrier.wait()
-                time.sleep(0.5)  # `second` meets the locks `first` holds
+                until(lambda: "second" in results or lock_waiter())  # `second` meets the locks `first` holds
             return value
 
         def run(key, call):
@@ -754,7 +754,7 @@ class KeptBuyerTest(ArsrapportTest):
             for thread in threads:
                 thread.start()
             for thread in threads:
-                thread.join(timeout=30)
+                thread.join(timeout=2 * WAIT)
         self.assertFalse(any(thread.is_alive() for thread in threads), "hung threads")
         return results
 

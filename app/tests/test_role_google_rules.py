@@ -6,7 +6,6 @@ import configparser
 import json
 import os
 import threading
-import time
 import unittest
 from unittest import mock
 from urllib.parse import urlparse
@@ -20,6 +19,7 @@ from extensions import session_redis
 from flask import url_for
 from herdbook import APP, limiter
 
+from tests.concurrency import WAIT, join_started, lock_waiter, until
 from tests.database_test import DatabaseTest
 from tests.google_login import ID_TOKEN, google_session, redirect_login
 
@@ -29,10 +29,6 @@ DOMAIN_ADDRESS = ID_TOKEN["email"]
 OUTSIDE_ADDRESS = "medlem@example.org"
 LEGACY = "https://stamboken.gotlandskaninen.se"
 NEW = "https://gotlandskaninen.se"
-# This database only: under xdist, other workers' databases share the server.
-WAITING_FOR_A_LOCK = (
-    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
-)
 
 
 def google_link(client, sub, email, hd=ID_TOKEN["hd"]):
@@ -156,7 +152,7 @@ class TestRoleNeedsGoogle(RoleRulesTest):
             return bool(da.unlink_account(self.member, "google"))
 
         def at_once():
-            barrier = threading.Barrier(2, timeout=10)
+            barrier = threading.Barrier(2, timeout=WAIT)
             done = []
 
             def run(call):
@@ -170,7 +166,7 @@ class TestRoleNeedsGoogle(RoleRulesTest):
             for thread in threads:
                 thread.start()
             for thread in threads:
-                thread.join(15)
+                thread.join(2 * WAIT)
             return done
 
         for name, run in (
@@ -221,7 +217,7 @@ class TestGoogleIdentity(RoleRulesTest):
                 with db.DATABASE.atomic():
                     db.Authenticators.create(user=other.id, auth="google", auth_data="sub-krock")
                     inserted.set()
-                    commit.wait(10)
+                    commit.wait(2 * WAIT)
             finally:
                 db.DATABASE.close()
 
@@ -231,29 +227,18 @@ class TestGoogleIdentity(RoleRulesTest):
             finally:
                 db.DATABASE.close()
 
-        taker = threading.Thread(target=take)
+        taker, switcher = threading.Thread(target=take), threading.Thread(target=switch)
         taker.start()
-        self.assertTrue(inserted.wait(10))
-        switcher = threading.Thread(target=switch)
-        switcher.start()
         try:
-            self.assertTrue(self._wait_for_lock_waiter(), "the switch never waited on the unique index")
+            self.assertTrue(inserted.wait(WAIT))
+            switcher.start()
+            self.assertTrue(until(lock_waiter), "the switch never waited on the unique index")
         finally:
             commit.set()
-            taker.join(10)
-            switcher.join(10)
+            join_started(taker, switcher)
         self.assertEqual(linked, [None])
         self.assertEqual(self.identities(self.member), ["sub-medlem"])
         self.assertEqual(self.identities(other), ["sub-krock"])
-
-    def _wait_for_lock_waiter(self, timeout=10):
-        """Poll until a session of this database waits for a lock, as test_database's migration-lock test does."""
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            if db.DATABASE.execute_sql(WAITING_FOR_A_LOCK).fetchone()[0]:
-                return True
-            time.sleep(0.05)
-        return False
 
     def test_a_role_account_with_only_a_password_adds_its_first_google_identity(self):
         """From a session that is no Google session, as a password session was before the role rule refused it."""

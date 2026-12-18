@@ -6,7 +6,6 @@ isort:skip_file
 import itertools
 import os
 import threading
-import time
 import unittest
 from datetime import date, timedelta
 from unittest import mock
@@ -19,6 +18,7 @@ from herdbook import APP, limiter  # noqa: E402
 from utils.genetics_service import fetch_pedigree_rows  # noqa: E402
 from utils.individual_number_v2 import provisional_number  # noqa: E402
 
+from tests.concurrency import WAIT, join_started, lock_waiter, until  # noqa: E402
 from tests.database_test import _USE_POSTGRES, DatabaseTest  # noqa: E402
 from tests.paper_photo import use_photo_client  # noqa: E402
 from tests.test_certificates_v2_api import CertV2Mixin  # noqa: E402
@@ -1469,33 +1469,28 @@ class TestUnpromoteVsMatingInterleaving(DatabaseTest):
     def _pause(entered, release, original):
         def paused(*args, **kwargs):
             entered.set()
-            release.wait(15)
+            release.wait(2 * WAIT)
             return original(*args, **kwargs)
 
         return paused
 
     def _wait_for_lock_wait(self, thread):
         """Poll until another backend waits on a lock (no sleep-based guess); False if `thread` ended first."""
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline and thread.is_alive():
-            waiting = db.DATABASE.execute_sql(
-                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
-            ).fetchone()[0]
-            if waiting:
-                return True
-            time.sleep(0.05)
-        return False
+        return until(lambda: not thread.is_alive() or lock_waiter()) and thread.is_alive()
 
     def _run(self, first, second, entered, release):
-        holder = threading.Thread(target=first)
+        holder, waiter = threading.Thread(target=first), threading.Thread(target=second)
         holder.start()
-        self.assertTrue(entered.wait(10), "the first writer never reached its pause point")
-        waiter = threading.Thread(target=second)
-        waiter.start()
-        self.assertTrue(self._wait_for_lock_wait(waiter), "the second writer must queue behind the first one's lock")
-        release.set()
+        try:
+            self.assertTrue(entered.wait(WAIT), "the first writer never reached its pause point")
+            waiter.start()
+            self.assertTrue(
+                self._wait_for_lock_wait(waiter), "the second writer must queue behind the first one's lock"
+            )
+        finally:
+            release.set()
+            join_started(holder, waiter)
         for thread in (holder, waiter):
-            thread.join(20)
             self.assertFalse(thread.is_alive(), "a writer is still blocked — lock never released")
 
     def test_mating_first_then_unpromote_refuses(self):

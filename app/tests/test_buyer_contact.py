@@ -38,12 +38,12 @@ from utils.herd_tracking import (  # noqa: E402
 )
 from utils.individual_commands import RecordAttestation, Undo, execute, record_sale  # noqa: E402
 
+from tests.concurrency import WAIT, in_thread, lock_waiter, run_all, until
 from tests.database_test import _USE_POSTGRES, DatabaseTest, rewind_migrations  # noqa: E402
 from tests.test_herd_tracking_locks import capture_sql
 from tests.test_inbox_erasure import ErasureTest
 from tests.test_inbox_purge import NOW as PURGE_NOW  # noqa: E402
 from tests.test_inbox_purge import PurgeTest
-from tests.test_purchase_notice import in_thread, lock_waiter, run_all, until
 
 limiter.enabled = False
 
@@ -1140,7 +1140,7 @@ class TestQueueDocuments(PurgeTest):
             return value
 
         def queue():  # the queue's own order: its item, then the rabbit
-            held.wait(10)
+            held.wait(WAIT)
             db.InboxDocument.update(herd_tracking_id=self.sale.id).where(db.InboxDocument.id == late.id).execute()
             with db.DB_PROXY.atomic():
                 inbox.lock_item(late.item_id)
