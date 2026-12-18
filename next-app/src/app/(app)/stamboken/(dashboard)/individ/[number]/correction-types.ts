@@ -20,7 +20,13 @@ export interface CorrectionPlace {
   kind: "own" | "sibling" | "row" | "blocked" | "former" | "free";
   choosable: boolean;
   sibling?: CorrectionPerson;
-  former?: { own: boolean; number: string; name: string | null; until: string };
+  /** number and name null: a rabbit the reader may not see held it */
+  former?: {
+    own: boolean;
+    number: string | null;
+    name: string | null;
+    until: string;
+  };
 }
 
 export interface CorrectionPlan {

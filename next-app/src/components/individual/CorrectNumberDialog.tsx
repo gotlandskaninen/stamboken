@@ -319,7 +319,7 @@ export function CorrectNumberDialog({
         return p.former?.own
           ? t(`${K}tile.formerOwn`)
           : t(`${K}tile.former`, {
-              name: p.former?.name || p.former?.number,
+              name: p.former?.name || p.former?.number || t(`${K}otherRabbit`),
             });
       default:
         return t(`${K}tile.${p.kind}`);
@@ -334,12 +334,15 @@ export function CorrectNumberDialog({
         b: chosen.sibling?.name || chosen.sibling?.number,
       });
     if (chosen.kind === "former" && chosen.former && !chosen.former.own)
-      return t(`${K}formerNote`, {
-        name: chosen.former.name || chosen.former.number,
-        number: chosen.number,
-        until: chosen.former.until,
-        me,
-      });
+      return t(
+        `${K}${chosen.former.number ? "formerNote" : "formerNoteOther"}`,
+        {
+          name: chosen.former.name || chosen.former.number,
+          number: chosen.number,
+          until: chosen.former.until,
+          me,
+        },
+      );
     return null;
   };
 

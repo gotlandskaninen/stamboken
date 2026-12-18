@@ -156,15 +156,23 @@ def _former_holder(litter_id, position, rabbit):
         "number": holder.number,
         "name": holder.name,
         "until": row.until.date().isoformat(),
+        "id": holder.id,  # for _hide_unseen, which takes it out
     }
 
 
 def _hide_unseen(found, user):
-    """A place taken by a rabbit the reader may not see (or held nowhere known) is blocked, without its details."""
+    """
+    A place taken by a rabbit the reader may not see (or held nowhere known) is blocked, without its details; a
+    former place such a rabbit held stays as it is, without who held it.
+    """
     for place in found:
         if place["kind"] == "sibling" and not _visible(Individual.get_by_id(place["sibling"]["id"]), user):
             place["kind"] = "blocked"
             del place["sibling"]
+        if (former := place.get("former")) is not None:
+            holder = Individual.get_by_id(former.pop("id"))
+            if not former["own"] and not _visible(holder, user):
+                former.update(number=None, name=None)
 
 
 def places(litter, rabbit, released=NO_RELEASE):

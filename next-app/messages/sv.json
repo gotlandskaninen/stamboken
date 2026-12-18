@@ -362,6 +362,8 @@
       "newNumber": "Nytt nummer: {{number}}",
       "swapNote": "{{a}} och {{b}} byter nummer med varandra.",
       "formerNote": "{{name}} hade {{number}} till {{until}}. Ett gammalt intyg med det numret leder sedan till {{me}}.",
+      "formerNoteOther": "En annan kanin hade {{number}} till {{until}}. Ett gammalt intyg med det numret leder sedan till {{me}}.",
+      "otherRabbit": "en annan kanin",
       "reviewTitle": "Kontrollera och spara",
       "preview": "Så här blir det",
       "alsoNew": "Får också nytt nummer",

@@ -626,6 +626,26 @@ class TestWrongLitter(FamilyTest):
         refused = self._refused(self._family(self.doe, self.buck, "2025-08-01"), 422, "Unprocessable Entity")
         self.assertEqual(refused["detail"], "G1-2511 är mor i en kull född 2025-07-20. " + BORN_AFTER)
 
+    def test_a_former_place_of_a_rabbit_the_reader_may_not_see_does_not_name_it(self):
+        """Granskning 2.3: platsen kan väljas, men vem som hade den syns inte när läsaren inte får se kaninen."""
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        with db.DATABASE.atomic():  # a kit of the other genebank in an old mixed litter, that had place 1
+            db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
+            hidden = db.Individual.create(origin_herd=self.herds[2], breeding=target, number="G1-2528", name="Hemlig")
+            db.IndividualFormerNumber.create(
+                individual=hidden, number="G1-2521", breeding_id=target.id, position=1, tx="t", until=datetime.now()
+            )
+        answer = self._preview(self.rabbit, **self._family(self.doe, self.buck, "2025-06-20"))
+        place = answer["places"][0]
+        self.assertEqual((place["kind"], place["choosable"]), ("former", True))
+        self.assertEqual(
+            {**place["former"], "until": None}, {"own": False, "number": None, "name": None, "until": None}
+        )
+        self.assertNotIn("Hemlig", json.dumps(answer))
+        self.assertNotIn(f'"id": {hidden.id}', json.dumps(answer))
+        self._saved(self.rabbit, **self._family(self.doe, self.buck, "2025-06-20"), position=1)
+        self.assertEqual(self._number(self.rabbit), "G1-2521")
+
     def test_a_litter_of_the_same_parents_born_another_day_unchecks_the_paper(self):
         """Granskning F14: pappret visar kullens födelsedatum och kaninens nummer, så markeringen tas bort."""
         self._litter(date(2025, 8, 1), 2, mother=self.parents[0], father=self.buck)

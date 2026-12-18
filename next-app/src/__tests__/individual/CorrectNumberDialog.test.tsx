@@ -209,6 +209,31 @@ describe("Rätta nummer, kull eller föräldrar", () => {
     expect(correct.mock.calls[1][1]).toMatchObject({ kind: "follow" });
   });
 
+  it("names a former place's holder the reader may not see as en annan kanin", async () => {
+    user.value = { is_admin: true };
+    const hidden: CorrectionPlace = {
+      position: 3,
+      number: "G1-2513",
+      kind: "former",
+      choosable: true,
+      former: { own: false, number: null, name: null, until: "2025-06-01" },
+    };
+    correct.mockResolvedValueOnce(
+      ok({ ...answer, places: [places[0], places[1], hidden] }),
+    );
+    openMenu();
+    await openDialog();
+    fireEvent.click(await screen.findByText("Fel plats i kullen"));
+    fireEvent.click(
+      await screen.findByRole("radio", { name: /tidigare en annan kanin/ }),
+    );
+    expect(
+      screen.getByText(
+        "En annan kanin hade G1-2513 till 2025-06-01. Ett gammalt intyg med det numret leder sedan till Vide.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("shows the swap and calls it Byt nummer; Anledning is required", async () => {
     user.value = { is_admin: true };
     correct
