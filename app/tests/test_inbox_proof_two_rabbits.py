@@ -545,3 +545,27 @@ class TestInheritedMemberWithAHerdSince(Fixes):  # the first sale's member stays
         self.assertEqual(resp.status_code, 200, resp.get_json())
         (sale,) = [m for m in self.moves(self.second) if m.herd.herd == "GX1" and m.voided_at is None]
         self.assertEqual(sale.buyer_member_id, self.berit.id)
+
+
+class TestTheSameMemberAgain(Fixes):  # within GX1/MX1 a resale needs another buyer, a member as a contact
+    def sale(self, member, days=1):
+        day = (date.today() + timedelta(days=days)).isoformat()
+        gx1 = db.Herd.get(db.Herd.herd == "GX1")
+        return record_herd_tracking(self.first, gx1, day, "TRANSFER", self.manager, buyer={"member": member.id})
+
+    def test_a_sale_in_gx1_to_the_member_who_has_the_rabbit_is_refused(self):
+        self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        with self.assertRaises(herd_tracking.HerdTrackingConflict):
+            self.sale(self.berit)
+        self.assertEqual(self.sale(self.dora).buyer_member_id, self.dora.id)  # another member is a resale
+
+    def test_the_purge_keeps_the_proof_while_the_same_member_has_the_rabbit(self):
+        self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        again = self.sale(self.dora)
+        db.HerdTracking.update(buyer_member=self.berit.id).where(db.HerdTracking.id == again.id).execute()  # old data
+        purge.purge_sold_proofs(NOW)
+        self.assertIsNotNone(self.doc().original_path)
+        db.HerdTracking.update(buyer_member=self.dora.id).where(db.HerdTracking.id == again.id).execute()
+        purge.purge_sold_proofs(NOW)
+        self.assertIsNone(self.doc().original_path)

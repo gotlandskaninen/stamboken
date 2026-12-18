@@ -396,7 +396,7 @@ def check_invariants(individual, rows, buyer_keys=None):
     for extra in births[1:]:
         found.add(Violation("I1", extra.id, "Kaninen har mer än en aktiv födelserad."))
     birth_date = coerce_date(births[0].herd_tracking_date) if births else None
-    holder, holder_contact = individual.origin_herd_id, None
+    holder, holder_contact, holder_member = individual.origin_herd_id, None, None
     for row in ordered:
         day = coerce_date(row.herd_tracking_date)
         if birth_date and day < birth_date:
@@ -406,11 +406,11 @@ def check_invariants(individual, rows, buyer_keys=None):
         if (
             row.kind in ("TRANSFER", "CORRECTION")
             and row.herd_id == holder
-            and not _outside_resale(row, holder_contact, buyer_keys)
+            and not _outside_resale(row, holder_contact, buyer_keys, holder_member)
         ):
             found.add(Violation("I4", row.id, "En flytt måste gå till en annan besättning än den som har kaninen."))
         if row.kind in HOLDER_CHANGING_KINDS:
-            holder, holder_contact = row.herd_id, row.holder_contact_id
+            holder, holder_contact, holder_member = row.herd_id, row.holder_contact_id, row.buyer_member_id
     return found
 
 
@@ -441,18 +441,18 @@ def _buyer_keys(rows):
     return keys
 
 
-def _outside_resale(row, previous_contact, buyer_keys=None):
+def _outside_resale(row, previous_contact, buyer_keys=None, previous_member=None):
     """
     ADR-0016's one exception to I4: a TRANSFER (or a CORRECTION that carries one's buyer) within GX1/MX1 holding a
-    new buyer, another person (name and town) than the one before it. A buyer erased later turns the row into a
-    violation the delta check tolerates.
+    new buyer, another person (name and town, or another member, #507) than the one before it. A buyer erased later
+    turns the row into a violation the delta check tolerates.
     """
     return (
         row.kind in ("TRANSFER", "CORRECTION")
         and row.herd_id is not None
         and row.herd.herd in OUTSIDE_GENEBANK_HERDS
         and (
-            row.buyer_member_id is not None  # a member (#507): another buyer than the one before, as far as known
+            (row.buyer_member_id is not None and row.buyer_member_id != previous_member)
             or (
                 row.holder_contact_id is not None
                 and row.holder_contact_id != previous_contact
@@ -1999,14 +1999,20 @@ def _reject_buyer_name(texts, individual_ids, names=()):
 def sold_on(sale, later):
     """
     SQL: `later` (an alias of HerdTracking) is an active row after `sale` that gives the rabbit another holder: a
-    TRANSFER or CORRECTION to another herd, or to another buyer outside the association.
+    TRANSFER or CORRECTION to another herd, or to another buyer outside the association (the same member is none).
     """
     return (
         later.voided_at.is_null(True)
         & later.kind.in_(("TRANSFER", "CORRECTION"))
         & (
             (later.herd != sale.herd)
-            | later.holder_contact.is_null(True)
+            | (
+                later.holder_contact.is_null(True)
+                & (
+                    later.buyer_member.is_null(True)
+                    | Expression(later.buyer_member, "IS DISTINCT FROM", sale.buyer_member)
+                )
+            )
             # IS DISTINCT FROM: a buyerless sale (NULL) followed by a resale with a buyer is sold on too.
             | Expression(later.holder_contact, "IS DISTINCT FROM", sale.holder_contact)
         )
