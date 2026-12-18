@@ -538,6 +538,33 @@ describe("Fel kull and Hela kullen (#484 step 5)", () => {
     ).toBe(true);
   });
 
+  it("sends the row the place showed, and chooses again when another kit is there now", async () => {
+    user.value = { is_manager: [1] };
+    const [free, row, dead] = moved.places!;
+    const shown = { ...moved, places: [free, { ...row, row: 41 }, dead] };
+    const fresh = {
+      ...moved,
+      places: [free, { ...row, row: 42 }, dead],
+      suggested: 1,
+    };
+    correct
+      .mockResolvedValueOnce(ok(answer))
+      .mockResolvedValueOnce(ok(shown))
+      .mockResolvedValueOnce(problem("changed", { answer: fresh }));
+    openMenu();
+    const born = await toForm("Kaninen ligger i fel kull");
+    fireEvent.change(born, { target: { value: "2025-06-20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hitta kullen" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /^2/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+    expect(await screen.findByText(/detail changed/)).toBeTruthy();
+    expect(correct.mock.calls[2][1]).toMatchObject({ position: 2, row: 41 });
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: /^1/ }).checked,
+    ).toBe(true);
+    expect(screen.queryByText("Så här blir det")).toBeNull();
+  });
+
   it("shows the renumber the litter needs from the answer, and saves nothing", async () => {
     user.value = { is_admin: true };
     correct.mockResolvedValueOnce(ok(answer)).mockResolvedValueOnce(

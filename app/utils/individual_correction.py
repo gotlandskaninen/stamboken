@@ -913,6 +913,8 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
         leaves_open = _row_left_open(rabbit, old)
         for place in found:
             row = rows.get(place["position"]) if place["kind"] == "row" else None
+            if row is not None:  # which kit of the kullista: Fortsätt and Spara name it back
+                place["row"] = row.id
             if place["kind"] in ("free", "former"):
                 place["choosable"] = room is None
             else:
@@ -935,6 +937,8 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
             if confirm and place is not None:  # the plan saved was made for it: it changed since
                 _refuse(409, "changed", CHANGED, answer=answer)
             _refuse(422, "place_not_choosable", _not_choosable(place, "follow"), field="position")
+        if body.get("row") != place.get("row"):  # another kit of the kullista at the place since it was chosen
+            _refuse(409, "changed", CHANGED, answer=answer)
         row = rows.get(position) if place["kind"] == "row" else None
         todo = _todo([rabbit], rabbit.origin_herd)
         kits = Individual.select().where(Individual.breeding == getattr(old, "id", None), not_voided())

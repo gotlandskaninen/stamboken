@@ -142,12 +142,26 @@ export function useFamilyCorrection({
     setChanged(null);
     const r = await call(body(extra));
     setBusy(false);
+    if (
+      !r.success &&
+      r.problem.title === "changed" &&
+      r.problem.answer?.places
+    ) {
+      // another kit of the kullista at the chosen place: the places as they are now, chosen again
+      setAnswer(r.problem.answer);
+      setPos(r.problem.answer.suggested ?? null);
+      setChanged(r.problem.detail);
+      return null;
+    }
     if (!r.success) {
       setProblem(r.problem);
       return null;
     }
     return r.data;
   };
+  /** The kullista row the chosen place showed: another kit there since is a 409 */
+  const rowAt = (p: number | null) =>
+    answer?.places?.find((x) => x.position === p)?.row;
 
   // Hitta kullen (Fel kull) or Fortsätt (Hela kullen)
   const find = async () => {
@@ -165,7 +179,7 @@ export function useFamilyCorrection({
 
   const toReview = async () => {
     if (pos === null) return;
-    const a = await ask({ position: pos });
+    const a = await ask({ position: pos, row: rowAt(pos) });
     if (!a?.plan) return;
     setAnswer(a);
     setPlan(a.plan as FamilyPlan);
@@ -183,7 +197,9 @@ export function useFamilyCorrection({
     setProblem(null);
     const r = await call(
       body({
-        ...(kind === "litter" && pos != null ? { position: pos } : {}),
+        ...(kind === "litter" && pos != null
+          ? { position: pos, row: rowAt(pos) }
+          : {}),
         reason: reason.trim() || undefined,
         confirm: true,
         expected: plan.expected,

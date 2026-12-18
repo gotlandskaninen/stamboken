@@ -20,6 +20,8 @@ export interface CorrectionPlace {
   kind: "own" | "sibling" | "row" | "blocked" | "former" | "free";
   choosable: boolean;
   sibling?: CorrectionPerson;
+  /** Fel kull: the kullista row at a row place, sent back with the position */
+  row?: number;
   /** number and name null: a rabbit the reader may not see held it */
   former?: {
     own: boolean;
@@ -118,6 +120,8 @@ export interface CorrectionProblem {
 export interface CorrectionBody {
   kind: CorrectionKind;
   position?: number;
+  /** Fel kull: the row the chosen place showed (CorrectionPlace.row) */
+  row?: number;
   ear?: string;
   /** litter and parents: by individual number, null for unknown; left out: as the litter has it */
   mother?: string | null;

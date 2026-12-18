@@ -587,8 +587,8 @@ class TestWrongLitter(FamilyTest):
         answer = self._preview(self.rabbit, **self._family(self.doe, self.buck, "2025-06-20"))
         kinds = {p["position"]: (p["kind"], p["choosable"]) for p in answer["places"]}
         self.assertEqual((kinds[1], kinds[2]), (("row", False), ("row", True)))
-        self.assertEqual(answer["suggested"], 2)
-        self._saved(self.rabbit, **self._family(self.doe, self.buck, "2025-06-20"), position=2)
+        self.assertEqual((answer["suggested"], answer["places"][1]["row"]), (2, taken.id))
+        self._saved(self.rabbit, **self._family(self.doe, self.buck, "2025-06-20"), position=2, row=taken.id)
         self.assertEqual(db.Bunny.get_by_id(taken.id).individual_id, self.rabbit.id)
         self.assertEqual(self._number(self.rabbit), "G1-2522")
         self.assertEqual(sorted(row_numbers(db.Breeding.get_by_id(self.first.id)).values()), ["G1-2511", *before])
@@ -597,7 +597,7 @@ class TestWrongLitter(FamilyTest):
         """Granskning 1: raderna byter ordning i kullistan före Spara; platserna ser likadana ut."""
         target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
         first, second = (db.Bunny.create(breeding=target, slot_order=slot) for slot in (1, 2))
-        body = self._family(self.doe, self.buck, "2025-06-20", position=1)
+        body = self._family(self.doe, self.buck, "2025-06-20", position=1, row=first.id)
         plan = self._preview(self.rabbit, **body)["plan"]
         db.Bunny.update(slot_order=3).where(db.Bunny.id == first.id).execute()
         db.Bunny.update(slot_order=1).where(db.Bunny.id == second.id).execute()
@@ -605,6 +605,23 @@ class TestWrongLitter(FamilyTest):
         self.assertEqual((saved.status_code, saved.get_json()["title"]), (409, "changed"), saved.get_json())
         self.assertEqual([db.Bunny.get_by_id(row.id).individual_id for row in (first, second)], [None, None])
         self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, self.first.id)
+
+    def test_two_open_rows_swapped_between_hitta_kullen_and_fortsatt_ask_for_a_new_choice(self):
+        """Granskning 2.2: Fortsätt skickar raden som platsen visade; en annan unge där ger 409 med platserna nu."""
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        first, second = (db.Bunny.create(breeding=target, slot_order=slot) for slot in (1, 2))
+        family = self._family(self.doe, self.buck, "2025-06-20")
+        shown = self._preview(self.rabbit, **family)["places"][0]
+        self.assertEqual((shown["kind"], shown["row"]), ("row", first.id))
+        db.Bunny.update(slot_order=3).where(db.Bunny.id == first.id).execute()
+        db.Bunny.update(slot_order=1).where(db.Bunny.id == second.id).execute()
+        refused = self._post(self.rabbit, confirm=False, position=1, row=shown["row"], **family)
+        self.assertEqual((refused.status_code, refused.get_json()["title"]), (409, "changed"), refused.get_json())
+        answer = refused.get_json()["answer"]
+        self.assertEqual((answer["places"][0]["row"], "plan" in answer), (second.id, False))
+        self.assertEqual([db.Bunny.get_by_id(row.id).individual_id for row in (first, second)], [None, None])
+        self._saved(self.rabbit, **family, position=1, row=second.id)
+        self.assertEqual(db.Bunny.get_by_id(second.id).individual_id, self.rabbit.id)
 
     def test_a_sibling_the_reader_may_not_see_is_a_blocked_place_without_its_details(self):
         """Granskning 3: som Fel plats; syskonets id, namn och nummer syns inte för den som inte får se det."""
@@ -830,7 +847,7 @@ class TestWrongLitter(FamilyTest):
 
     def test_a_rabbit_bearing_a_place_of_the_target_takes_an_open_row_and_the_other_keeps_its_number(self):
         target, moved, rows, before = self._bearing_a_place_of_the_target(own_row=True)
-        self._saved(moved, **self._family(self.doe, self.buck, "2025-06-20"), position=3)
+        self._saved(moved, **self._family(self.doe, self.buck, "2025-06-20"), position=3, row=rows[0].id)
         self.assertEqual((self._number(moved), db.Bunny.get_by_id(rows[0].id).individual_id), ("G1-2523", moved.id))
         self.assertEqual(row_numbers(db.Breeding.get_by_id(target.id)), {rows[1].id: "G1-2524"})
 
