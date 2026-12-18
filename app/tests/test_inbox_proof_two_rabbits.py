@@ -488,3 +488,29 @@ class TestHelperPicksAMemberOnAProofWithAContact(Fixes):
         self.assertEqual((first.buyer_member_id, first.holder_contact_id is not None), (None, True))
         self.assertEqual(self.moves(self.second), [])
         self.assertIsNone(self.doc().herd_tracking_id)
+
+
+class TestTwoContactBuyers(Fixes):  # a proof has one buyer: two contacts are compared by name and town
+    def test_two_sales_to_different_contacts_are_409_and_link_nothing(self):
+        self.registered(self.first, "GX1", buyer=BUYER)
+        self.registered(self.second, "GX1", buyer={**BUYER, "name": "Annan Köpare"})
+        resp = self.sell("GX1", second_individual="G1-2112", buyer=None)
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIn("Kaninerna på beviset har olika köpare.", resp.get_json()["detail"])
+        self.assertIsNone(self.doc().herd_tracking_id)
+
+    def test_one_more_rabbit_sold_to_another_contact_is_409(self):
+        self.registered(self.first, "GX1", buyer=BUYER)
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        self.registered(self.second, "GX1", buyer={**BUYER, "town": "Slite"})
+        self.reopened()
+        resp = self.sell("GX1", individual="G1-2112", buyer=None)
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIsNone(self.doc().second_herd_tracking_id)
+
+    def test_the_same_buyer_in_another_case_links_both(self):
+        self.registered(self.first, "GX1", buyer=BUYER)
+        self.registered(self.second, "GX1", buyer={**BUYER, "name": "KÖPARE TEST", "town": "visby"})
+        resp = self.sell("GX1", second_individual="G1-2112", buyer=None)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertIsNotNone(self.doc().second_herd_tracking_id)

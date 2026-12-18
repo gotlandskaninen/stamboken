@@ -47,7 +47,7 @@ from utils.database import (
     YearlyReportSubmission,
     not_voided,
 )
-from utils.herd_tracking import HerdTrackingError
+from utils.herd_tracking import HerdTrackingError, _buyer_key
 from utils.inbox_paper import MAX_STRAIGHTEN, turned
 from utils.inbox_proposal import HERD_NUMBER, SALE_READING, build_proposal, sale_part
 from utils.individual_commands import litter_birth_herd, lock_individual_for_edit
@@ -2736,8 +2736,17 @@ def transferred(item, document, user, individual, row, *, linked=False, second=F
         first = _current_sale(HerdTracking.get_by_id(document.herd_tracking_id))
         if first is not None and (first.from_herd_id or first.individual.origin_herd_id) != seller_herd:
             raise InboxError(409, "Kanin 2 såldes från en annan besättning än kanin 1. Ett bevis har en säljare.")
-        if buyer is not None and document.buyer_member_id not in (None, buyer.id):
-            raise InboxError(409, "Kaninerna på beviset har olika köpare.")
+        if (buyer is not None and document.buyer_member_id not in (None, buyer.id)) or (
+            first is not None
+            and first.holder_contact_id
+            and row.holder_contact_id
+            and _buyer_key(first.holder_contact_id) != _buyer_key(row.holder_contact_id)  # name and town, any case
+        ):
+            raise InboxError(
+                409,
+                "Kaninerna på beviset har olika köpare. Är det samma köpare, rättar genbanksansvarig namnet "
+                "eller orten på den ena försäljningen.",
+            )
         if first is not None and (
             (first.buyer_member_id and row.holder_contact_id) or (first.holder_contact_id and row.buyer_member_id)
         ):
