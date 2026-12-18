@@ -159,7 +159,7 @@ def move_waiting(user, numbers):
     with DB_PROXY.atomic():
         # The reports a move can fall in, locked as Skicka locks them, before the rabbits; the date is read again
         # under them, so a report sent meanwhile dates the move today.
-        first_year = min(w["move_date"].year for w in moves)
+        first_year = min(w["bought_on"].year for w in moves)  # a move is never dated before the purchase
         rounds = list(YearlyReportRound.select().where(YearlyReportRound.report_year >= first_year))
         for herd in sorted({w["target"].id: w["target"] for w in moves}.values(), key=lambda h: h.id):
             for round_ in sorted(rounds, key=lambda r: r.id):

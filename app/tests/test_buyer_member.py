@@ -354,6 +354,68 @@ class TestSaleAndErasureAtOnce(MemberBuyer):  # the sale reads the member under 
         self.assertEqual((row.buyer_member_id, row.buyer_removed), (None, True))
 
 
+class TestCorrectionOrProofAndErasureAtOnce(MemberBuyer):  # a member read before an erasure is read again
+    def setUp(self):
+        super().setUp()
+        if not _USE_POSTGRES:
+            self.skipTest("locks need PostgreSQL")
+
+    def erase(self):
+        return matrikel.anonymize_person(db.Member.get_by_id(self.berit.id), self.admin)
+
+    def test_a_correction_that_carries_a_member_erased_meanwhile_is_a_conflict(self):
+        row = self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        read, erased, results = threading.Event(), threading.Event(), {}
+        pairs = herd_tracking._outside_pairs  # pylint: disable=protected-access
+
+        def then_the_erasure(*args, **kwargs):
+            found = pairs(*args, **kwargs)
+            if threading.current_thread() is correction:
+                read.set()
+                self.assertTrue(until(lambda: lock_waiter() or erased.is_set(), timeout=10))
+            return found
+
+        def correct():
+            event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
+            try:
+                herd_tracking.correct_herd_tracking(self.first.id, self.manager, None, [row.id], [event], "Fel datum")
+            except herd_tracking.HerdTrackingConflict as exc:
+                return str(exc)
+            return "skriven"
+
+        def erase():
+            self.assertTrue(read.wait(10))
+            self.erase()
+            erased.set()
+
+        correction = in_thread(results, "correct", correct)
+        with mock.patch.object(herd_tracking, "_outside_pairs", side_effect=then_the_erasure):
+            done = run_all(correction, in_thread(results, "erase", erase))
+        self.assertTrue(done, "the correction or the erasure hung")
+        named = db.HerdTracking.select().where(
+            (db.HerdTracking.buyer_member == self.berit.id) & db.HerdTracking.voided_at.is_null(True)
+        )
+        self.assertFalse(named.exists(), results)
+        self.assertEqual(results["correct"], herd_tracking.BUYER_GONE)
+
+    def test_a_proof_linked_while_its_member_is_erased_keeps_no_photo(self):
+        self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        proven, results = inbox.proven_sale, {}
+
+        def then_the_erasure(*args, **kwargs):
+            found = proven(*args, **kwargs)
+            if "erase" not in results:  # the erasure ends between the read and the link
+                self.assertTrue(run_all(in_thread(results, "erase", self.erase)))
+            return found
+
+        with mock.patch.object(inbox, "proven_sale", side_effect=then_the_erasure):
+            resp = self.sell("GX1", buyer=None)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertNotIsInstance(results["erase"], str, results)
+        doc = self.doc()
+        self.assertEqual((doc.buyer_member_id, doc.original_path), (None, None))
+
+
 class TestMemberFromTheSellDialogAndTheCorrection(BuyerBase):
     """The seller's own sell dialog (the case of #507: the seller registered the sale) and a manager's correction."""
 

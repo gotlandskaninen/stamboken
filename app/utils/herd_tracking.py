@@ -1361,6 +1361,13 @@ def correct_herd_tracking(
             and not parsed[i]["member"]
             and r.buyer_member_id
         }
+        for member_id in sorted(set(carried_member.values())):
+            lock_member(member_id)
+        erased = HerdTracking.select().where(  # after `before` was read (forget_member_buyer)
+            HerdTracking.id.in_([pairs[i].id for i in carried_member]), HerdTracking.buyer_member.is_null(True)
+        )
+        if carried_member and erased.exists():
+            raise HerdTrackingConflict(BUYER_GONE)
         lock_buyer_addresses(e["buyer"]["email"] for e in parsed if e["buyer"])
         voided = _void_rows([by_id[v] for v in void_ids], user, cleaned, op)
         written, current = [], list(kept)
@@ -1842,6 +1849,14 @@ def active_herd_in(membership_id, genebank_id):
     )
 
 
+def lock_member(member_id):
+    """
+    The member's row under a share lock, in the caller's transaction: anonymize_person's update of it waits, so an
+    erasure either came first and is seen after this, or comes after the caller's commit and finds what it wrote.
+    """
+    Member.select(Member.id).where(Member.id == member_id).for_update("FOR SHARE").first()
+
+
 def check_member_buyer(member_id, target, herd_ok=False):
     """
     The active member a sale into GX1/MX1 (`target`) names as its buyer (#507); 400 otherwise. A membership with an
@@ -1852,7 +1867,7 @@ def check_member_buyer(member_id, target, herd_ok=False):
     """
     if target.herd not in OUTSIDE_GENEBANK_HERDS:
         raise HerdTrackingInvalid("Köparen som medlem registreras bara vid försäljning utanför genbanken.")
-    Member.select(Member.id).where(Member.id == member_id).for_update("FOR SHARE").first()
+    lock_member(member_id)
     member = (
         Member.select(Member, Membership)
         .join(Membership)
