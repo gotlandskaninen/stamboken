@@ -119,6 +119,7 @@ def waiting(user):
                 "herd": herd.herd,
                 "move_date": move_date(herd, bought_on),
                 "target": herd,
+                "sale_id": row.id,
             }
         )
     return found
@@ -128,14 +129,16 @@ class BoughtGrant:
     """
     BUYER_MEMBER on a rabbit that waits in GX1/MX1 for the user's membership (individual_commands.Grant). It takes
     the rabbit to one herd only: `record` runs after the commands, in their transaction, and refuses anything else.
+    `sale_id`: the purchase the move was dated from; read under the rabbit's lock, a corrected one is no longer it.
     """
 
-    def __init__(self, herd_id):
-        self.herd_id = herd_id
+    def __init__(self, herd_id, sale_id=None):
+        self.herd_id, self.sale_id = herd_id, sale_id
 
     def roles(self, user, individual):
         hit = _waiting_sale(individual.id, user_membership_ids(user))
-        return frozenset({Role.BUYER_MEMBER}) if hit is not None and hit[1].id == self.herd_id else frozenset()
+        ok = hit is not None and hit[1].id == self.herd_id and self.sale_id in (None, hit[0].id)
+        return frozenset({Role.BUYER_MEMBER}) if ok else frozenset()
 
     def roles_in(self, user, herd):
         return frozenset()
@@ -172,7 +175,7 @@ def move_waiting(user, numbers):
                     w["individual_id"],
                     w["target"].herd,
                     w["move_date"].isoformat(),
-                    grant=BoughtGrant(w["target"].id),
+                    grant=BoughtGrant(w["target"].id, w["sale_id"]),
                 )
             except IndividualRefused as refused:
                 if str(refused) == "Forbidden":
