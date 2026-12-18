@@ -914,6 +914,7 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
         # as MoveToLitter checks it: a new kit for a free place, an open row taken, and the row it leaves (§4)
         room = MoveToLitter(target.id).refusal(rabbit, target)
         leaves_open = _row_left_open(rabbit, old)
+        blocked = []  # why an open row cannot be taken: the 6-week count, say, which more born would not mend
         for place in found:
             row = rows.get(place["position"]) if place["kind"] == "row" else None
             if row is not None:  # which kit of the kullista, and its fate: Fortsätt and Spara name them back
@@ -921,9 +922,10 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
             if place["kind"] in ("free", "former"):
                 place["choosable"] = room is None
             else:
-                place["choosable"] = (
-                    row is not None and leaves_open and MoveToLitter(target.id, row.id).refusal(rabbit, target) is None
-                )
+                why = MoveToLitter(target.id, row.id).refusal(rabbit, target) if row is not None else None
+                place["choosable"] = row is not None and leaves_open and why is None
+                if why is not None and row.fate == "undecided":
+                    blocked.append(why)
         if room is not None and any(p.get("row") and p["choosable"] for p in found):  # an open row is the way in
             room = MoveToLitter(target.id).refusal(rabbit, target, open_row=True)
         answer["notes"] = [room] if room else []
@@ -938,8 +940,8 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
         if place is not None and (confirm or body.get("row") is not None):
             if not place["choosable"] or body.get("row") != place.get("row"):
                 _refuse(409, "changed", CHANGED, answer=answer)
-        if room is not None and not free:
-            _refuse(409, "refused", room)
+        if room is not None and not free:  # the open row's own reason first: it is the way in once that is mended
+            _refuse(409, "refused", blocked[0] if blocked else room)
         if position is None:
             raise _Preview(answer)
         if place is None or not place["choosable"]:

@@ -669,6 +669,15 @@ class TestWrongLitter(FamilyTest):
         self.assertEqual(db.Bunny.get_by_id(row.id).fate, "sold_unregistered")
         self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, self.first.id)
 
+    def test_a_full_litter_whose_open_row_is_blocked_by_the_6_week_count_says_so(self):
+        """Granskning 4.2: 2 födda, 1 vid 6 veckor, en levande kanin; den öppna raden stoppas av antalet då."""
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck, litter_size=2)
+        db.Breeding.update(litter_size6w=1).where(db.Breeding.id == target.id).execute()
+        self._kit(target, "G1-2521")
+        db.Bunny.create(breeding=target, slot_order=1)
+        refused = self._refused(self._family(self.doe, self.buck, "2025-06-20"), 409, "refused")
+        self.assertEqual(refused["detail"], MOVE_ALIVE_6W.format(alive=1))
+
     def test_a_sibling_the_reader_may_not_see_is_a_blocked_place_without_its_details(self):
         """Granskning 3: som Fel plats; syskonets id, namn och nummer syns inte för den som inte får se det."""
         target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
