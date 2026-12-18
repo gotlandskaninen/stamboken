@@ -223,6 +223,13 @@ export function useFamilyCorrection({
       setPlan(null);
       setChanged(p.detail);
       setPhase("tiles");
+    } else if (p.title === "changed" && p.answer?.missing) {
+      // the litter changed so that the 6-week count written no longer fits: a new one, then Hitta kullen again
+      setAnswer(p.answer);
+      setSize6w("");
+      setPlan(null);
+      setChanged(p.detail);
+      setPhase("form");
     } else if (p.field === "reason") setReasonError(p.detail);
     else setProblem(p);
   };
@@ -395,6 +402,7 @@ export function useFamilyCorrection({
                   })}
           </Alert>
         )}
+        {changedNote}
         {missing.includes("litter_size") && (
           <TextField
             label={t(`${K}size`)}

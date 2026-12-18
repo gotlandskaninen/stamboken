@@ -846,19 +846,6 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
     creating = how in ("new", "mating")
     size = _count(body, "litter_size", SIZE_RANGE, high=MAX_SIZE) if creating else None
     born_count = size if creating else target.litter_size  # alive at 6 weeks is never more than born
-    # a count the litter has is never written here: the one sent is not read, and the plan shows the litter's
-    asks6w = creating or target.litter_size6w is None
-    size6w = _count(body, "litter_size6w", LITTER_SIZE6W_ABOVE_BORN, low=0, high=born_count or 9) if asks6w else None
-    if how == "existing" and target.litter_size6w is None and size6w is not None:  # its kits alive then, at least
-        alive = rabbit.death_date is None or rabbit.death_date >= target.birth_date + timedelta(weeks=6)
-        if alive and size6w < (least := kits_alive_at_6_weeks(target) + 1):  # and the rabbit (MOVE_ALIVE_6W)
-            _refuse(422, "Unprocessable Entity", ALIVE_WITH_RABBIT.format(least=least), field="litter_size6w")
-        if text := count_floor_refusal(target, alive_6w=size6w):
-            _refuse(422, "Unprocessable Entity", text, field="litter_size6w")
-    _renumber_needed(user, herd, how, target, family, size)
-    missing = ["litter_size"] if creating and size is None else []
-    if how == "existing" and target.litter_size6w is None and size6w is None:
-        missing.append("litter_size6w")
     answer["target"] = {
         "id": target.id if how == "existing" else None,
         "litter_number": target.litter_number if how == "existing" else None,
@@ -869,6 +856,28 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
         else 0,
         "mating_date": target.breed_date.isoformat() if how == "mating" else None,
     }
+    # a count the litter has is never written here: the one sent is not read, and the plan shows the litter's
+    asks6w = creating or target.litter_size6w is None
+    try:
+        size6w = (
+            _count(body, "litter_size6w", LITTER_SIZE6W_ABOVE_BORN, low=0, high=born_count or 9) if asks6w else None
+        )
+        if how == "existing" and target.litter_size6w is None and size6w is not None:  # its kits alive then, at least
+            alive = rabbit.death_date is None or rabbit.death_date >= target.birth_date + timedelta(weeks=6)
+            if alive and size6w < (least := kits_alive_at_6_weeks(target) + 1):  # and the rabbit (MOVE_ALIVE_6W)
+                _refuse(422, "Unprocessable Entity", ALIVE_WITH_RABBIT.format(least=least), field="litter_size6w")
+            if text := count_floor_refusal(target, alive_6w=size6w):
+                _refuse(422, "Unprocessable Entity", text, field="litter_size6w")
+    except RosterActionError as exc:
+        # Spara with the count its plan was made for: the litter changed since (its count born, say), so a new count
+        if not (confirm and how == "existing" and exc.extra.get("field") == "litter_size6w"):
+            raise
+        answer["missing"] = ["litter_size6w"]
+        _refuse(409, "changed", f"{CHANGED} {exc.detail}", field="litter_size6w", answer=answer)
+    _renumber_needed(user, herd, how, target, family, size)
+    missing = ["litter_size"] if creating and size is None else []
+    if how == "existing" and target.litter_size6w is None and size6w is None:
+        missing.append("litter_size6w")
     if missing:
         answer["missing"] = missing
         if confirm:

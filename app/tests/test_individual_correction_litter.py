@@ -962,6 +962,24 @@ class TestWrongLitter(FamilyTest):
         self.assertEqual(saved.status_code, 200, saved.get_json())
         self.assertEqual(db.Breeding.get_by_id(target.id).litter_size6w, 2)
 
+    def test_a_count_born_lowered_after_the_preview_asks_for_a_new_6_week_count(self):
+        """Granskning 4.3: 4 vid 6 veckor passade 5 födda; uppfödaren sparar 3 födda, och Spara ber om nytt antal."""
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        db.Breeding.update(litter_size6w=None).where(db.Breeding.id == target.id).execute()
+        body = self._family(self.doe, self.buck, "2025-06-20", litter_size6w=4, position=1)
+        plan = self._preview(self.rabbit, **body)["plan"]
+        db.Breeding.update(litter_size=3).where(db.Breeding.id == target.id).execute()
+        changed = self._post(self.rabbit, confirm=True, expected=plan["expected"], reason=REASON, **body)
+        self.assertEqual((changed.status_code, changed.get_json()["title"]), (409, "changed"), changed.get_json())
+        problem = changed.get_json()
+        self.assertEqual((problem["field"], problem["answer"]["missing"]), ("litter_size6w", ["litter_size6w"]))
+        self.assertEqual(problem["answer"]["target"]["litter_size"], 3)
+        self.assertIn("Antal levande vid 6 veckor kan inte vara fler än antal födda.", problem["detail"])
+        self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, self.first.id)
+        self._refused(body, 400, "Bad Request")  # a new preview with the old count is still checked
+        self._saved(self.rabbit, **{**body, "litter_size6w": 2})
+        self.assertEqual(db.Breeding.get_by_id(target.id).litter_size6w, 2)
+
     def test_a_rabbit_bearing_another_litters_number_leaves_its_open_rows_their_numbers(self):
         """T12: kaninen bär ett nummer i kull 2; när den flyttar behåller kull 2:s öppna rader sina nummer."""
         second = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)

@@ -714,6 +714,49 @@ describe("Fel kull and Hela kullen (#484 step 5)", () => {
     expect(born.value).toBe("2025-07-01");
   });
 
+  it("asks for a new 6-week count when the litter's count born was lowered before Spara", async () => {
+    user.value = { is_manager: [1] };
+    const asked: CorrectionAnswer = {
+      ...moved,
+      places: undefined,
+      suggested: undefined,
+      missing: ["litter_size6w"],
+    };
+    correct
+      .mockResolvedValueOnce(ok(answer)) // probe
+      .mockResolvedValueOnce(ok(asked)) // Hitta kullen: how many at 6 weeks?
+      .mockResolvedValueOnce(ok(moved)) // Hitta kullen, with 4
+      .mockResolvedValueOnce(ok({ ...moved, plan: movePlan as never }))
+      .mockResolvedValueOnce(
+        problem("changed", {
+          field: "litter_size6w",
+          answer: { ...asked, target: { ...moved.target!, litter_size: 3 } },
+        }),
+      );
+    openMenu();
+    const born = await toForm("Kaninen ligger i fel kull");
+    fireEvent.change(born, { target: { value: "2025-06-20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hitta kullen" }));
+    fireEvent.change(await screen.findByLabelText("Antal vid 6 veckor"), {
+      target: { value: "4" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Hitta kullen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Fortsätt" }));
+    fireEvent.change(await screen.findByLabelText(/Anledning/), {
+      target: { value: "Fel kull på pappret" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Flytta till kull 2" }));
+    expect(await screen.findByText(/detail changed/)).toBeTruthy();
+    expect(
+      screen.getByLabelText<HTMLInputElement>("Antal vid 6 veckor").value,
+    ).toBe("");
+    expect(
+      screen.getByText(
+        "Kull 2 finns, född 2025-06-20. 3 födda, 1 kanin i Stamboken.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("forgets the counts of one new litter when the search changes, and shows the plan's before Spara", async () => {
     user.value = { is_manager: [1] };
     const target = {

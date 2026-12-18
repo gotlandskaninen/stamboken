@@ -1967,8 +1967,10 @@ Under **Registreringen** står det "Kaninen är rättad av genbanksansvarig."
    med kaninen. Är kullen full går bara de öppna raderna att välja. Klicka **Fortsätt**.
 4. **Kontrollera och spara** visar kullen, födelsedatum, mor, far och det nya numret, och
    kullens **Antal födda** och **Antal vid 6 veckor** som de blir när du sparar. Har någon
-   sparat ett annat antal under tiden sparas inget, och dialogen visar det nya antalet. Skriv
-   **Anledning** och klicka **Flytta till kull** och numret.
+   sparat ett annat antal under tiden sparas inget, och dialogen visar det nya antalet. Passar
+   antalet vid 6 veckor du skrev inte längre, till exempel för att antal födda har sänkts, går
+   dialogen tillbaka och ber om ett nytt antal. Skriv **Anledning** och klicka **Flytta till
+   kull** och numret.
 
 Kvittot säger vilken kull kaninen ligger i nu. Har kullen kaninen lämnade inga kaniner kvar
 står det under **Gör nu så här**; en kull som skapades av misstag tar du bort under
