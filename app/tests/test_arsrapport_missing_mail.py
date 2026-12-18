@@ -165,8 +165,9 @@ class TestMissingQuestion(MissingTest):
                 self.assertTrue(until(lock_waiter))  # Å22 waits for the code row, holding the report's lock
             finally:
                 release.set()
-            link.join(timeout=30)
-            ask.join(timeout=30)
+                for thread in (link, ask):
+                    if thread.ident is not None:  # started
+                        thread.join(timeout=2 * WAIT)
         self.assertFalse(link.is_alive() or ask.is_alive())
         self.assertIsInstance(results["link"], int, results)
         self.assertIsInstance(results["ask"], int, results)

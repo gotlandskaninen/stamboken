@@ -166,7 +166,7 @@ class TestRoleNeedsGoogle(RoleRulesTest):
             for thread in threads:
                 thread.start()
             for thread in threads:
-                thread.join(15)
+                thread.join(2 * WAIT)
             return done
 
         for name, run in (

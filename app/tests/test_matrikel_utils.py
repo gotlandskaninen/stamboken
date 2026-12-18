@@ -112,8 +112,8 @@ class TestCreateGrantConcurrency(MatrikelUtilsTest):
         def read_then_hold(*args, **kwargs):  # the first call holds what it read until the other one waits
             value = read(*args, **kwargs)
             if not paused:
-                paused.append(True)
-                until(lambda: done or lock_waiter())
+                paused.append(None)
+                paused[0] = until(lock_waiter)  # without the lock nobody waits: the test fails here
             return value
 
         def worker():
@@ -141,7 +141,10 @@ class TestCreateGrantConcurrency(MatrikelUtilsTest):
             for thread in threads:
                 thread.join(timeout=2 * WAIT)
 
+        self.assertFalse(any(thread.is_alive() for thread in threads), "hung threads")
         self.assertEqual(errors, [])
+        self.assertEqual(paused, [True], "the second create_grant never waited for the first one's lock")
+        self.assertEqual(done, [True, True])
         grants = db.HerdAccessGrant.select().where(
             db.HerdAccessGrant.member == person.id,
             db.HerdAccessGrant.herd == herd.id,

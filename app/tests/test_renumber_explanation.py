@@ -236,13 +236,15 @@ class TestExplanation(ExplanationTest):
 
         holder = in_thread(results, "holder", hold)
         holder.start()
-        self.assertTrue(until(holding.is_set))
-        response = self.manager_client.get(
-            URL, query_string={"herd": "G1", "birth_date": "2025-04-12", "mother": self.mother.id}
-        )
-        release.set()
-        self.assertTrue(run_all())
-        holder.join(10)
+        try:
+            self.assertTrue(until(holding.is_set))
+            response = self.manager_client.get(
+                URL, query_string={"herd": "G1", "birth_date": "2025-04-12", "mother": self.mother.id}
+            )
+        finally:
+            release.set()
+            holder.join(2 * WAIT)
+        self.assertFalse(holder.is_alive(), "the holder never let go")
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "busy"), response.get_json())
 
     def test_a_birth_from_a_stale_link_is_refused_when_the_matings_parents_changed(self):

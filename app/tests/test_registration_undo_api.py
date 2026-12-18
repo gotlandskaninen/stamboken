@@ -470,7 +470,7 @@ class TestConcurrency(UndoTest):
         with mock.patch.object(registration_undo, "release_rabbit", side_effect=held_until_the_other_waits):
             starting = in_thread(results, "a", undo)
             starting.start()
-            self.assertTrue(first.wait(20))
+            self.assertTrue(first.wait(WAIT))
             done = run_all(in_thread(results, "b", undo))
             starting.join(timeout=2 * WAIT)
         self.assertTrue(done and not starting.is_alive(), "hung threads")

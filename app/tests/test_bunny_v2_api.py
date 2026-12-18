@@ -1479,19 +1479,20 @@ class TestUnpromoteVsMatingInterleaving(DatabaseTest):
         return until(lambda: not thread.is_alive() or lock_waiter()) and thread.is_alive()
 
     def _run(self, first, second, entered, release):
-        holder = threading.Thread(target=first)
+        holder, waiter = threading.Thread(target=first), threading.Thread(target=second)
         holder.start()
         try:
             self.assertTrue(entered.wait(WAIT), "the first writer never reached its pause point")
-            waiter = threading.Thread(target=second)
             waiter.start()
             self.assertTrue(
                 self._wait_for_lock_wait(waiter), "the second writer must queue behind the first one's lock"
             )
         finally:
             release.set()
+            for thread in (holder, waiter):
+                if thread.ident is not None:  # started
+                    thread.join(2 * WAIT)
         for thread in (holder, waiter):
-            thread.join(20)
             self.assertFalse(thread.is_alive(), "a writer is still blocked — lock never released")
 
     def test_mating_first_then_unpromote_refuses(self):

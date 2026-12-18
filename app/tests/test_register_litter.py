@@ -421,7 +421,7 @@ class TestRegisterLitter(LitterTest):
             if not held:  # only A
                 held.append(True)
                 locked.set()
-                release.wait(30)
+                release.wait()  # the test's finally sets it once it has looked
 
         def run(key, work):
             try:
