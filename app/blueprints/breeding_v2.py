@@ -46,6 +46,9 @@ from .individual_v2_create import litter_parent
 breeding_v2_bp = Blueprint("breeding_v2", __name__, url_prefix="/api")
 
 _RENUMBER_MANAGER_REQUIRED = "Omnumrering berör registrerade individer och kräver genbanksansvarig eller administratör"
+_RENUMBER_OTHER_GENEBANK = (
+    "Omnumreringen ger nya nummer åt kaniner i en genbank där du inte är genbanksansvarig. Kontakta administratören."
+)
 _ASSETS_NOT_MOVED = "Intyg eller foto kunde inte flyttas till det nya numret, så ingenting numrerades om. Försök igen."
 
 
@@ -91,7 +94,7 @@ def check_order():
         if year is None or not registration_blocked(herd_id, year, litter):
             return jsonify({"consistent": True, "conflicts": [], "year": year}), 200
         result = explain_renumber(herd, year, check_litter_order(herd, year))
-        return jsonify({**result, "year": year, "may_renumber": _may_renumber(herd, result)}), 200
+        return jsonify({**result, "year": year, "may_renumber": _may_renumber(herd, result, year)}), 200
 
     # allow_gaps=1, before a registration: the rule promotion applies, where a paper certificate's number may skip
     allow_gaps = request.args.get("allow_gaps") == "1"
@@ -101,14 +104,32 @@ def check_order():
         result = explain_renumber(herd, year, check_litter_order(herd, year, allow_gaps=allow_gaps, include=include))
         # The confirm renumbers the whole year, so whether this user may is read from the whole list
         whole = explain_renumber(herd, year, check_litter_order(herd, year, include=include)) if allow_gaps else result
+        may = _may_renumber(herd, whole, year, include)
     except LitterMoveRefused as exc:
         return problem(409, "Conflict", str(exc))
-    return jsonify({**result, "may_renumber": _may_renumber(herd, whole)}), 200
+    return jsonify({**result, "may_renumber": may}), 200
 
 
-def _may_renumber(herd, order):
-    """Whether this user may confirm the list (#490): the renumber's own gate, so the dialog can say so before."""
+def _may_renumber(herd, order, year, include=None):
+    """Whether this user may confirm the list (#490): the renumber's own gates, so the dialog can say so before."""
+    if not _may_change(herd, renumber_litters(herd.herd, year, include=include)["changes"]):
+        return False
     return check_genebank_access(herd.genebank_id) is None or not any(c["rabbits"] for c in order["conflicts"])
+
+
+def _may_change(herd, changes):
+    """
+    Whether this user may give every rabbit in `changes` its new number: one of the herd's genebank, or one of a
+    genebank the user manages (a kit of the other genebank in an old mixed litter).
+    """
+    ids = [rabbit["individual_id"] for change in changes for rabbit in change["individuals"]]
+    others = (
+        Herd.select(Herd.genebank)
+        .join(Individual, on=Individual.origin_herd == Herd.id)
+        .where(Individual.id.in_(ids), Herd.genebank != herd.genebank_id)
+        .distinct()
+    )
+    return all(check_genebank_access(other.genebank_id) is None for other in others)
 
 
 @breeding_v2_bp.route("/v2/breeding/renumber-explanation", methods=["GET"])
@@ -233,6 +254,8 @@ def renumber():
             return problem(409, "Conflict", str(exc))
         if owner_only and preview["affected_individuals"]:
             return problem(403, "Forbidden", _RENUMBER_MANAGER_REQUIRED)
+        if not _may_change(herd, preview["changes"]):
+            return problem(403, "Forbidden", _RENUMBER_OTHER_GENEBANK)
         return jsonify(preview), 200
 
     # The renumber decision must hold UNDER the lock. A promote could land a live
@@ -241,10 +264,16 @@ def renumber():
     # aborts (rolls back) and raises if a live Individual would actually change.
     try:
         result = renumber_litters(
-            herd_id, year, confirm=True, allow_individual_changes=not owner_only, expected=expected, include=include
+            herd_id,
+            year,
+            confirm=True,
+            allow_individual_changes=not owner_only,
+            expected=expected,
+            include=include,
+            may_change=lambda changes: _may_change(herd, changes),
         )
-    except IndividualRenumberNotAllowed:
-        return problem(403, "Forbidden", _RENUMBER_MANAGER_REQUIRED)
+    except IndividualRenumberNotAllowed as exc:
+        return problem(403, "Forbidden", _RENUMBER_OTHER_GENEBANK if exc.args else _RENUMBER_MANAGER_REQUIRED)
     except RenumberChanged:
         return problem(409, "renumber_changed", "Kullnumren har ändrats sedan listan visades. Se den nya listan.")
     except IndividualNumberConflict as exc:

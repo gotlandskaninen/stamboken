@@ -444,3 +444,31 @@ class TestRenumberTakesAnUnnumberedLitter(ExplanationTest):
         )
         info = self.manager_client.get(f"/api/v2/breeding/{self.unnumbered.id}/litter-number").get_json()
         self.assertEqual((info["herd"], info["birth_date"], info["low"], info["high"]), ("G1", "2025-04-12", 2, 1))
+
+    def test_a_rabbit_of_a_genebank_the_manager_does_not_manage_is_not_renumbered(self):
+        """Granskning 2: i en gammal blandad kull numrerar G:s ansvarige inte om kaninen av den andra genbanken."""
+        with db.DATABASE.atomic():  # as migration 71→72 left them: the guard is off for this one row
+            db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
+            other = db.Individual.create(origin_herd=self.herds[2], breeding=self.unnumbered, number="G1-2582")
+            ht_row("BIRTH", herd=self.herds[2], individual=other, herd_tracking_date=self.unnumbered.birth_date)
+        order = self._order(include=self.unnumbered.id)
+        self.assertFalse(order["may_renumber"])
+        preview = self._renumber(include=self.unnumbered.id, confirm=False)
+        self.assertEqual(preview.status_code, 403, preview.get_json())
+        refused = self._renumber(include=self.unnumbered.id, expected=order["digest"])
+        self.assertEqual(refused.status_code, 403, refused.get_json())
+        numbers = [db.Individual.get_by_id(kit.id).number for kit in (self.rabbit, other, *self.kits)]
+        self.assertEqual(numbers, ["G1-2581", "G1-2582", "G1-2521", "G1-2522"])
+        self.assertIsNone(db.Breeding.get_by_id(self.unnumbered.id).litter_number)
+        admin = self._client("admin").post(
+            "/api/v2/breeding/renumber",
+            json={
+                "herd_id": "G1",
+                "year": 2025,
+                "confirm": True,
+                "include": self.unnumbered.id,
+                "expected": order["digest"],
+            },
+        )
+        self.assertEqual(admin.status_code, 200, admin.get_json())
+        self.assertEqual(db.Individual.get_by_id(other.id).number, "G1-2522")

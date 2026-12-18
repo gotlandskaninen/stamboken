@@ -1051,6 +1051,7 @@ def renumber_litters(
     allow_individual_changes: bool = True,
     expected: str | None = None,
     include: int | None = None,
+    may_change=None,
 ) -> dict:
     """Renumber all litters for a herd/year to match chronological birth_date order; a litter born without a
     number and with no rabbit yet gets one too, and `include`, one without a number that has rabbits (_renumbered).
@@ -1140,6 +1141,9 @@ def renumber_litters(
         # individual into a renumbered litter since any unlocked preview.
         if affected_live and not allow_individual_changes:
             raise IndividualRenumberNotAllowed()
+        # `may_change(changes)`: the caller's right to every rabbit that gets a new number, asked under the lock
+        if may_change is not None and not may_change(changes):
+            raise IndividualRenumberNotAllowed("other_genebank")
 
         if changes:
             _check_number_conflicts(changes)
