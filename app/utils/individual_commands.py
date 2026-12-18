@@ -434,6 +434,11 @@ def _log_changes(ctx, commands, saved):
         IndividualCommand.insert_many(ctx.log_rows).execute()
 
 
+def number_suffix(number):
+    """All of a rabbit number after its herd and first hyphen ("" when there is none): what follows a new herd."""
+    return number.partition("-")[2]
+
+
 def canonical_breeding_id(value):
     """
     The target breeding id as an int (None stays None). Values the ORM would coerce silently

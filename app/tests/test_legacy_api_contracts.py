@@ -613,6 +613,31 @@ class TestIndividualContracts(FlaskTest):
         stored = db.Individual.get_by_id(kit.id)
         self.assertEqual((stored.number, stored.origin_herd_id), ("G2-2511", self.herds[1].id))
 
+    def test_a_number_that_cuts_the_suffix_is_no_origin_number(self):
+        """#484 §6: the origin herd's number is the new herd before the whole stored suffix. A number that drops part
+        of it, or a stored number without one, is a rename, and the old app's PATCH answers 410 for it."""
+        for day, (stored_number, sent) in enumerate((("G1-2511-X", "G2-2511"), ("G1", "G2-None")), start=1):
+            with self.subTest(stored=stored_number):
+                litter = db.Breeding.create(  # litters are one per parents and birth date
+                    breed_date=datetime(2025, 1, day),
+                    birth_date=datetime(2025, 2, day),
+                    mother=self.parents[0],
+                    father=self.parents[1],
+                    litter_size=1,
+                    litter_size6w=1,
+                    breeding_herd_id=self.herds[0],
+                )
+                kit = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number=stored_number)
+                ht_row("BIRTH", herd=self.herds[0], individual=kit, herd_tracking_date=datetime(2025, 2, day))
+                body = {"id": kit.id, "number": sent, "herd": "G1", "breeding": litter.id}
+                body["origin_herd"] = {"herd": "G2"}
+                response = self.client_as(self.manager).patch("/api/individual", json=body)
+                self.assertEqual(
+                    (response.status_code, response.get_json()), (410, {"status": "error", "message": self.NUMBER_GONE})
+                )
+                stored = db.Individual.get_by_id(kit.id)
+                self.assertEqual((stored.number, stored.origin_herd_id), (stored_number, self.herds[0].id))
+
     def test_an_origin_manager_who_owns_the_herd_changes_the_origin_with_its_number(self):
         """#484 §6: the genebank manager of the origin herd who owns the herd in the other genebank the rabbit is in
         now (manager_origin and owner, not manager_current) changes the origin herd in the old form. The number the

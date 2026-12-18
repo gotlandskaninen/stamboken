@@ -32,6 +32,7 @@ from utils.individual_commands import (
     known_litter,
     known_origin_herd,
     known_parent,
+    number_suffix,
 )
 from utils.individual_policy import COMMAND_FIELDS, Role
 
@@ -187,11 +188,11 @@ class LegacyHerdEvent(Command):
 
 def follows_origin(number, stored, origin_code):
     """
-    The number individual_edit.tsx sends with a new origin herd: that herd before the stored number's suffix
-    (#484 §6). It belongs to the origin-herd change, not to a rename.
+    The number individual_edit.tsx sends with a new origin herd: that herd before the stored number's whole suffix,
+    all after its first hyphen (#484 §6). It belongs to the origin-herd change, not to a rename.
     """
-    suffix = stored.number.split("-")[1] if "-" in stored.number else None
-    return origin_code not in (None, stored.origin_herd.herd) and number == f"{origin_code}-{suffix}"
+    suffix = number_suffix(stored.number)
+    return bool(suffix) and origin_code not in (None, stored.origin_herd.herd) and number == f"{origin_code}-{suffix}"
 
 
 def _rename(form, stored, origin_change):
