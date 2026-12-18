@@ -286,6 +286,33 @@ class TestSoldProofs(PurgeTest):
         self.assertIn(PHONE, self.text(item))  # the item's text waits for the item's year
         self.assertIdempotent(purge.purge_sold_proofs)
 
+    def test_a_member_taking_the_rabbit_home_is_no_resale_but_selling_on_is(self):  # #507
+        rabbit = db.Individual.get(db.Individual.number == "G1-2111")
+        g1, g2 = self.herds[0], self.herds[1]
+        gx1 = db.Herd.create(genebank=g1.genebank, herd="GX1", herd_name="Utanför genbanken")
+        household = db.Membership.create(member_number=5001, membership_status="active")
+        member = db.Member.create(first_name="Berit", last_name="Exempel", membership=household, role="huvudmedlem")
+        db.Herd.update(membership=household, is_active=True).where(db.Herd.id == g2.id).execute()
+        sale = ht_row(
+            "TRANSFER",
+            herd=gx1,
+            from_herd=g1,
+            individual=rabbit,
+            herd_tracking_date=date(2027, 3, 1),
+            buyer_member=member,
+        )
+        item = self.make(NOW - timedelta(days=30), doc_type="bevis")
+        db.InboxDocument.update(herd_tracking_id=sale.id, individual=rabbit, done_at=NOW).execute()
+        path = self.document(item).original_path
+        ht_row("TRANSFER", herd=g2, from_herd=gx1, individual=rabbit, herd_tracking_date=date(2027, 4, 1))
+        purge.purge_sold_proofs(NOW)
+        self.assertEqual(self.document(item).original_path, path)
+        self.assertTrue(self.exists(path))
+
+        ht_row("TRANSFER", herd=g1, from_herd=g2, individual=rabbit, herd_tracking_date=date(2027, 6, 1))
+        purge.purge_sold_proofs(NOW)
+        self.assertIsNone(self.document(item).original_path)
+
 
 class TestDeletedItems(PurgeTest):
     @mock.patch.object(inbox, "now", return_value=NOW)

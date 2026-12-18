@@ -25,6 +25,7 @@ import {
   buyerPayload,
   saleYear,
   type BuyerDraft,
+  type MemberLookupAccess,
   type SaleBuyer,
 } from "./BuyerFields";
 import { StockholmTodayActionBar } from "./SaleDatePicker";
@@ -64,6 +65,8 @@ interface SellRabbitDialogProps {
   initial?: { herd?: string | null; date?: string | null };
   /** Opens the pre-filled sales certificate (#340); without it the dialog does not mention the certificate. */
   onPrintCertificate?: () => void;
+  /** The buyer may be a member without a herd in the genebank (#507): who may search, and where. */
+  memberLookup?: MemberLookupAccess;
 }
 
 const herdText = (herd: string, name?: string | null) =>
@@ -107,6 +110,7 @@ function SellRabbitDialogContent({
   error,
   initial,
   onPrintCertificate,
+  memberLookup,
 }: SellRabbitDialogProps) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -396,6 +400,7 @@ function SellRabbitDialogContent({
               onChange={setBuyer}
               year={year}
               addressRequired={addressRequired}
+              memberLookup={memberLookup}
             />
           </Box>
         )}

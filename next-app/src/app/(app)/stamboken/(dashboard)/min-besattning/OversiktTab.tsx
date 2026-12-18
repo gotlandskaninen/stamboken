@@ -16,6 +16,7 @@ import {
   type TabValue,
 } from "./min-besattning-ui";
 import BesattningCard from "./BesattningCard";
+import { BoughtRabbitsCard } from "./BoughtRabbitsCard";
 import KontaktCard from "./KontaktCard";
 import { fmtDate, type MyReport } from "../arsrapport/lib";
 import OnboardingChecklist from "./OnboardingChecklist";
@@ -204,6 +205,7 @@ export default function OversiktTab({
 
   return (
     <div>
+      <BoughtRabbitsCard />
       <OnboardingChecklist
         herd={herd}
         breedings={breedings}

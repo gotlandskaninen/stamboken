@@ -445,6 +445,8 @@ export async function registerSale(
     individual: string;
     herd: string;
     date: string;
+    /** The proof's second rabbit (#507): both are saved with the same buyer and date, or neither. */
+    second_individual?: string;
     buyer?: SaleBuyer;
     /** Filled from the photo's reading (rule 5 b): refused once the document no longer has it. */
     from_photo?: true;
@@ -528,7 +530,7 @@ export type RegistrySale = {
   herd: string;
   date: string | null;
   kind: string;
-  buyer: "present" | "none" | "removed";
+  buyer: "present" | "none" | "removed" | "member";
 };
 
 /** The rabbit's active sales, read through the queue item (helpers too); an error when it cannot be read. */

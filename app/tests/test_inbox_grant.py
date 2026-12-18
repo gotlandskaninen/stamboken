@@ -36,7 +36,7 @@ NEW_RABBIT = {
     "litter_size6w": 4,
     "sex": "female",
     "color": "bleighe",
-    "paper_certificate": "SC-1",
+    "paper_certificate": "610001",
     "paper_number": "G1-2511",
 }
 
@@ -50,7 +50,7 @@ class GrantTest(InboxTest):
     def rabbit(self, number):
         return db.Individual.get(db.Individual.number == number)
 
-    def certify(self, user, item, document, number="G1-2112", certificate="P-77"):
+    def certify(self, user, item, document, number="G1-2112", certificate="60077"):
         grant = inbox.InboxGrant(item, user, document)
         with db.DB_PROXY.atomic():
             inbox.lock_item(item.id)
@@ -82,7 +82,7 @@ class TestExecuteWithGrant(GrantTest):
             roles_for(self.helper, self.rabbit("G1-2112"), inbox.InboxGrant(item, self.helper)), {Role.HANDLAGGARE}
         )
         self.certify(self.helper, item, document)
-        self.assertEqual(self.rabbit("G1-2112").certificate, "P-77")
+        self.assertEqual(self.rabbit("G1-2112").certificate, "60077")
         command = db.IndividualCommand.get(db.IndividualCommand.command == "AssignPaperCertificate")
         trace = db.InboxOperation.get()
         self.assertEqual((command.actor_id, trace.operation_id), (self.helper.id, command.operation_id))
@@ -169,7 +169,7 @@ class TestSaveEndpoint(GrantTest):
         resp = self.save(item, document, **NEW_RABBIT)
         self.assertEqual(resp.status_code, 201, resp.get_json())
         body = resp.get_json()
-        self.assertEqual((body["individual"]["number"], body["individual"]["certificate"]), ("G1-2511", "SC-1"))
+        self.assertEqual((body["individual"]["number"], body["individual"]["certificate"]), ("G1-2511", "610001"))
         self.assertTrue(body["breeding"]["created"])
         self.assertEqual((body["document"]["individual"], body["document"]["status"]), ("G1-2511", "sparad"))
         birth = db.HerdTracking.get(
@@ -272,15 +272,15 @@ class TestSaveEndpoint(GrantTest):
         body = {
             "action": "pappersintyg",
             "individual": "G1-2112",
-            "paper_certificate": "P-9",
+            "paper_certificate": "60009",
             "paper_number": "G1-2112",
         }
         resp = self.save(item, document, **body)
         self.assertEqual(resp.status_code, 200, resp.get_json())
-        self.assertEqual(self.rabbit("G1-2112").certificate, "P-9")
+        self.assertEqual(self.rabbit("G1-2112").certificate, "60009")
         item2, document2 = self.taken(self.helper)
         # Already certified: a manager's change.
-        certified = {**body, "individual": "G1-2111", "paper_certificate": "P-10", "paper_number": "G1-2111"}
+        certified = {**body, "individual": "G1-2111", "paper_certificate": "60010", "paper_number": "G1-2111"}
         self.assertEqual(self.save(item2, document2, **certified).status_code, 403)
 
     def test_a_photo_of_the_certificate_the_rabbit_has_is_linked_and_writes_nothing(self):
@@ -376,7 +376,7 @@ class TestSaveEndpoint(GrantTest):
         body = {
             "action": "pappersintyg",
             "individual": "G1-2111",
-            "paper_certificate": "P-9",
+            "paper_certificate": "60009",
             "paper_number": "G1-2112",
         }
         resp = self.save(item, document, **body)
@@ -391,7 +391,7 @@ class TestSaveEndpoint(GrantTest):
         body = {
             "action": "pappersintyg",
             "individual": "G1-2112",
-            "paper_certificate": "P-9",
+            "paper_certificate": "60009",
             "paper_number": "G1-2113",
         }
         resp = self.save(item, document, **body)
@@ -453,7 +453,7 @@ class TestSaveEndpoint(GrantTest):
         body = {
             "action": "pappersintyg",
             "individual": "G1-2112",
-            "paper_certificate": "P-9",
+            "paper_certificate": "60009",
             "paper_number": "G1-2113",
         }
         for resolution in (None, {"expected_number": "G1-2112", "choice": "use_stamboken_number"}):
@@ -479,7 +479,7 @@ class TestSaveEndpoint(GrantTest):
                 resp = self.save(item, document, **body)
                 self.assertGreaterEqual(resp.status_code, 400)
                 self.assertEqual(resp.get_json().get("field"), field, resp.get_json())
-        resp = self.save(item, document, action="pappersintyg", individual="G1-9999", paper_certificate="P-1")
+        resp = self.save(item, document, action="pappersintyg", individual="G1-9999", paper_certificate="60001")
         self.assertEqual(resp.get_json().get("field"), "individual", resp.get_json())
         resp = self.save(item, document, action="okand")
         self.assertNotIn("field", resp.get_json())
@@ -699,7 +699,7 @@ class TestTransferEndpoint(GrantTest):
                     document,
                     action="pappersintyg",
                     individual="G1-2112",
-                    paper_certificate="P-5",
+                    paper_certificate="60005",
                     paper_number="G1-2112",
                 ),
             ),
@@ -713,7 +713,7 @@ class TestTransferEndpoint(GrantTest):
         body = {
             "action": "pappersintyg",
             "individual": "G1-2112",
-            "paper_certificate": "P-6",
+            "paper_certificate": "60006",
             "paper_number": "G1-2112",
         }
         self.assertEqual(self.save(item, document, **body).status_code, 200)

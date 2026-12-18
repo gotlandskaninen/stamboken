@@ -59,7 +59,7 @@ class TestNothingIsKept(TrialTest):
                 "action": "pappersintyg",
                 "individual": "G9001-2411",
                 "paper_number": "G9001-2411",
-                "paper_certificate": "SYN-801",
+                "paper_certificate": "620801",
             },
             "a link": {
                 "action": "pappersintyg",
@@ -108,7 +108,7 @@ class TestTheTrialSaysWhatSparaWrites(TrialTest):
             {
                 "refused": False,
                 "plan": [
-                    "Kaninen registreras som G9001-2511 med pappersintyg SYN-501.",
+                    "Kaninen registreras som G9001-2511 med pappersintyg 50501.",
                     HAND_TYPED,
                     f"En ny kull skapas, kull 1 år 2025 i G9001: {PARENTS}. Parningsdatum blir 2025-04-09.",
                     "Kullen har sedan 5 födda och 4 levande efter 6 veckor.",
@@ -159,7 +159,7 @@ class TestTheTrialSaysWhatSparaWrites(TrialTest):
         litter = self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)[0]
         db.Breeding.update(litter_size6w=1).where(db.Breeding.id == litter.id).execute()
         db.Individual.create(
-            origin_herd=self.h["G9001"], breeding=litter, number="G9001-2512", sex="male", certificate="SYN-900"
+            origin_herd=self.h["G9001"], breeding=litter, number="G9001-2512", sex="male", certificate="620900"
         )
         trial = self.trial(self.body(litter_size6w=1))
         self.assertEqual((trial["plan"], trial["refused"]), ([], True))
@@ -214,7 +214,7 @@ class TestAPaperCertificate(TrialTest):
     def setUp(self):
         super().setUp()
         rabbits = [
-            ("G9001-2411", "female", "Elsa", {"certificate": "SYN-777"}),
+            ("G9001-2411", "female", "Elsa", {"certificate": "620777"}),
             ("G9001-2412", "male", "Ebbe", {"certificate": None}),
             ("G9001-2413", "male", "Edvin", {"certificate": None, "digital_certificate": 9001}),
         ]
@@ -231,13 +231,13 @@ class TestAPaperCertificate(TrialTest):
 
     def test_each_kind_of_certificate(self):
         cases = (
-            ("G9001-2412", "SYN-801", "G9001-2412 får pappersintyget SYN-801."),
-            ("G9001-2413", "SYN-802", "G9001-2413 får pappersintyget SYN-802, som ersätter det digitala intyget."),
-            ("G9001-2411", "SYN-803", "G9001-2411 har intyg SYN-777 i Stamboken. Det ersätts av SYN-803."),
+            ("G9001-2412", "620801", "G9001-2412 får pappersintyget 620801."),
+            ("G9001-2413", "620802", "G9001-2413 får pappersintyget 620802, som ersätter det digitala intyget."),
+            ("G9001-2411", "620803", "G9001-2411 har intyg 620777 i Stamboken. Det ersätts av 620803."),
             (
                 "G9001-2411",
-                "SYN-777",
-                "G9001-2411 har redan intyget SYN-777. Inget ändras på kaninen, men fotot kopplas till den.",
+                "620777",
+                "G9001-2411 har redan intyget 620777. Inget ändras på kaninen, men fotot kopplas till den.",
             ),
         )
         for number, certificate, line in cases:
@@ -246,12 +246,12 @@ class TestAPaperCertificate(TrialTest):
 
     def test_what_the_save_refuses(self):
         # Another rabbit's number on the paper: the save refuses, and no dialog opens for a rabbit in Stamboken.
-        trial = self.plan("G9001-2412", "SYN-801", paper="G9001-2419")
+        trial = self.plan("G9001-2412", "620801", paper="G9001-2419")
         self.assertEqual((trial["refused"], trial["plan"]), (True, []))
         # A number another rabbit holds, and a helper replacing a certificate.
-        self.assertTrue(self.plan("G9001-2412", "SYN-777")["refused"])
+        self.assertTrue(self.plan("G9001-2412", "620777")["refused"])
         db.InboxItem.update(assigned_to=self.helper).where(db.InboxItem.id == self.queue_item.id).execute()
         self.login("hjalp")
-        trial = self.plan("G9001-2411", "SYN-803")
+        trial = self.plan("G9001-2411", "620803")
         self.assertTrue(trial["refused"], trial)
         self.assertTrue(trial["problem"]["detail"], trial)

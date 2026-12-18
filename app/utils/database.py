@@ -126,8 +126,9 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # trigger that keeps the genebanks apart in a litter (72), and a report litter awaiting its mother's transfer,
 # pending_litter (73), also for a mother known only by her purchase photos (74), and why a change was made,
 # audit_log.reason (75) + the hash of a mailed item's Message-ID, inbox_item.message_id_hash (76) + the numbers a
-# rabbit had, individual_former_number (77).
-CURRENT_SCHEMA_VERSION = 77
+# rabbit had, individual_former_number (77) + a buyer who is a member without a herd in the genebank,
+# herd_tracking.buyer_member, and a proof's second rabbit, inbox_document.second_individual (78).
+CURRENT_SCHEMA_VERSION = 78
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -2031,6 +2032,11 @@ class HerdTracking(BaseModel):
     holder_contact = ForeignKeyField(
         BuyerContact, null=True, on_delete="SET NULL", column_name="holder_contact_id", backref="+"
     )
+    # The buyer is a member with no herd in the rabbit's genebank (#507): no contact is stored. Erasing the member
+    # nulls the link (_create_buyer_member_guard keeps it apart from holder_contact; index is partial, made there).
+    buyer_member = DeferredForeignKey(
+        "Member", null=True, on_delete="SET NULL", column_name="buyer_member_id", backref="+", index=False
+    )
     # The sale's buyer was removed (erasure, purge, void): never asked for or registered again. No personal data.
     buyer_removed = BooleanField(default=False, constraints=[SQL("DEFAULT false")])
     # Why a sale outside the association has no försäljningsbevis (#501): a key of herd_tracking.NO_PROOF_REASONS.
@@ -2715,6 +2721,11 @@ class InboxDocument(BaseModel):
     # The sale a proof (bevis) belongs to. No FK: herd_tracking rows are never deleted, and one would stop
     # TRUNCATE herd_tracking, as for its reserved link transfer_id (holder_contact_id is a real FK, to buyer_contact).
     herd_tracking_id = IntegerField(null=True)
+    # A proof (bevis) shows up to two rabbits with one buyer and one date (#507): the second one, and its sale.
+    second_individual = ForeignKeyField(
+        Individual, null=True, on_delete="SET NULL", column_name="second_individual_id", backref="+"
+    )
+    second_herd_tracking_id = IntegerField(null=True)  # no FK, as herd_tracking_id
     purge_after = TimestampTZField(null=True)
     done_at = TimestampTZField(null=True)
     # The members the photo shows, recorded when it is saved through the queue, so an erasure finds it.
@@ -3226,6 +3237,7 @@ def init():
     _create_genebank_guard()  # migrate_71_to_72
     _create_pending_mother_trigger()  # migrate_73_to_74
     _create_former_number_triggers()  # migrate_76_to_77
+    _create_buyer_member_guard()  # migrate_77_to_78
 
 
 def verify(try_init=True):
@@ -6085,6 +6097,57 @@ def migrate_76_to_77():
         ).execute()
 
 
+def _create_buyer_member_guard():
+    """herd_tracking.buyer_member_id: a buyer is a member or a contact, never both; partial index. Idempotent."""
+    if isinstance(DATABASE, SqliteDatabase):
+        return
+    DATABASE.execute_sql(
+        """DO $$ BEGIN
+               ALTER TABLE "herd_tracking" ADD CONSTRAINT "herd_tracking_buyer_member_xor_contact"
+                   CHECK (buyer_member_id IS NULL OR holder_contact_id IS NULL);
+           EXCEPTION WHEN duplicate_object THEN NULL;
+           END $$;"""
+    )
+    DATABASE.execute_sql(  # a deferred FK is not in CREATE TABLE; the migration's inline REFERENCES gets this name
+        """DO $$ BEGIN
+               IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'herd_tracking_buyer_member_id_fkey'
+                              AND conrelid = 'herd_tracking'::regclass) THEN
+                   ALTER TABLE herd_tracking ADD CONSTRAINT herd_tracking_buyer_member_id_fkey
+                       FOREIGN KEY (buyer_member_id) REFERENCES member (member_id) ON DELETE SET NULL;
+               END IF;
+           EXCEPTION WHEN duplicate_object THEN NULL;
+           END $$;"""
+    )
+    DATABASE.execute_sql(
+        'CREATE INDEX IF NOT EXISTS "herdtracking_buyer_member_id" ON "herd_tracking" ("buyer_member_id") '
+        "WHERE buyer_member_id IS NOT NULL"
+    )
+
+
+def _add_herd_tracking_buyer_member():
+    """herd_tracking.buyer_member_id with its guard and index (migration 78). Idempotent."""
+    DATABASE.execute_sql(
+        'ALTER TABLE "herd_tracking" ADD COLUMN IF NOT EXISTS "buyer_member_id" INTEGER '
+        'REFERENCES "member" ("member_id") ON DELETE SET NULL'
+    )
+    _create_buyer_member_guard()
+
+
+def migrate_77_to_78():
+    """herd_tracking.buyer_member_id and inbox_document's second rabbit (#507)."""
+    with DATABASE.atomic():
+        _add_herd_tracking_buyer_member()
+        DATABASE.execute_sql(
+            'ALTER TABLE "inbox_document" ADD COLUMN IF NOT EXISTS "second_individual_id" INTEGER '
+            'REFERENCES "individual" ("individual_id") ON DELETE SET NULL'
+        )
+        DATABASE.execute_sql('ALTER TABLE "inbox_document" ADD COLUMN IF NOT EXISTS "second_herd_tracking_id" INTEGER')
+        _create_field_indexes(InboxDocument, "second_individual")
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=78, comment="herd_tracking.buyer_member; inbox_document second rabbit", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -6633,6 +6696,7 @@ MIGRATIONS = {
     (74, 75): migrate_74_to_75,  # audit_log reason
     (75, 76): migrate_75_to_76,  # inbox_item.message_id_hash
     (76, 77): migrate_76_to_77,  # individual_former_number
+    (77, 78): migrate_77_to_78,  # herd_tracking.buyer_member, inbox_document second rabbit
 }
 
 

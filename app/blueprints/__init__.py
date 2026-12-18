@@ -8,6 +8,7 @@ from .admin import admin_bp
 from .arsrapport import arsrapport_bp
 from .audit import audit_bp
 from .blanketter import blanketter_bp
+from .bought_rabbits import bought_rabbits_bp
 from .breeding import breeding_bp
 from .breeding_v2 import breeding_v2_bp
 from .bunny_v2 import bunny_v2_bp
@@ -42,6 +43,7 @@ def register_blueprints(app):
     app.register_blueprint(arsrapport_bp)
     app.register_blueprint(audit_bp)
     app.register_blueprint(blanketter_bp)
+    app.register_blueprint(bought_rabbits_bp)
     app.register_blueprint(breeding_bp)
     app.register_blueprint(breeding_v2_bp)
     app.register_blueprint(bunny_v2_bp)

@@ -404,6 +404,14 @@ dokumentet. Andra poster har inte nyckeln.
 - `individual`: kaninens nummer när dokumentet är sparat, annars `null`.
 - `herd_tracking_id`: raden i besättningshistoriken för försäljningen som registrerats genom
   dokumentet (för ett bevis: försäljningen det visar).
+- `first_sale`: för ett dokument med `herd_tracking_id`, `{"herd": "<kod>", "date": "ÅÅÅÅ-MM-DD"}` för den
+  försäljningen, annars `null`. "Beviset visar en kanin till" skickar kanin 2 med den herd och det datumet.
+  Är försäljningen rättad är det raden rättelsen gav; är den ångrad är det `null`, och "en kanin till" svarar 409
+  ("Den första försäljningen är ångrad"). Kanin 2 måste säljas från samma besättning som kanin 1 och till samma
+  köpare, annars 409; en kontakt på den ena och en medlem på den andra är också 409, eftersom bara den som läser
+  matrikeln byter kontakten mot medlemmen. Kanin 2 ärver kanin 1:s köpare, en medlem också om medlemmen har fått en
+  besättning sedan dess. Saknar kanin 1 lagrad köpare (såld utanför genbanken, eller köparen raderad) gissas ingen:
+  400, och kanin 2 säljs på kaninens sida med köparen innan beviset kopplas.
 - `has_original`: originalet finns. `false` när det är gallrat eller raderat på begäran (se
   [Gallring](#gallring)); `…/original` svarar då 404.
 - `has_copy`: kopian finns.
@@ -1037,20 +1045,37 @@ betyder nämligen inte alltid "lika" (Jonas 2026-11-30: "stämmer med vad då?")
   ett pappersintyg kräver samma skrivsätt. `"numret är redan använt"`: en makulerad kanin har haft
   numret och håller platsen. `registry` är då numret Stamboken ger i stället, eller
   `"används redan"`. Att ångra själva registreringen frigör numret så att det kan ges ut igen.
-- `"ledigt"`, `"används redan"`, `"ersätter det digitala"`, `"digitalt intyg"` och `"för långt"` för intygsnumret, och
+- `"hör till en annan genbank"`: ett inskrivet nummer, till exempel en förälder, vars bokstav är den andra genbankens.
+  Det söks inte där, och raden säger aldrig `"finns inte"` (#600).
+- `"ledigt"`, `"används redan"`, `"ersätter det digitala"`, `"digitalt intyg"`, `"för långt"` och
+  `"ser inte ut som ett intygsnummer"` för intygsnumret, och
   `"finns i färglistan"`, `"finns inte i färglistan"` och `"stavas annorlunda i färglistan"` för en ny
   kanins färg. `"kullen finns i registret"` står vid en ny kanins födelsedatum när mor och far har en
   kull född den dagen.
 
 Bara det inskrivna slås upp, aldrig det tolkningen läste: en förälder som bara är läst väljer aldrig
-en kull. Ett nummer slås upp med bokstaven som den skrivits. Allt söks i postens genbank. En post utan
-genbank söker i den genbank vars besättningar börjar med bokstaven i det inskrivna numret
-(`individual`, annars `paper_number`), men bara om anroparen arbetar i den genbanken (läsrätt räcker
-inte); annars jämförs inget och kontrollen säger det. En kanin eller kull nämns bara för den som får läsa den, som i
+en kull. Ett nummer slås upp med bokstaven som den skrivits. Allt söks i den genbank vars besättningar
+börjar med bokstaven i kaninens eget inskrivna nummer (`individual`, annars `paper_number`); pekar
+bokstaven inte ut någon, i postens genbank (#600: kaninen avgör genbanken). En annan genbank än postens
+söks bara om anroparen arbetar i den (läsrätt räcker inte):
+
+- Arbetar anroparen i den jämförs allt som vanligt, och en kontroll säger att kaninen hör till den andra
+  genbanken och att posten bör flyttas dit.
+- Annars söks inget. Raderna är desamma oavsett om numret finns, `individual` står som
+  `"en kanin i en annan genbank"`, och den enda kontrollen säger vilken genbank numret hör till och att
+  posten bör flyttas dit.
+- En post utan genbank och ett nummer utan bokstav, eller en genbank anroparen inte arbetar i: inget
+  jämförs, och kontrollen säger det. En kanin eller kull nämns bara för den som får läsa den, som i
 `GET /api/v2/individual/{nummer}`: kaninens besättning är i en av anroparens genbanker. En annan står
 som `"en kanin i en annan genbank"` och jämförs inte. `stammer` betyder det `…/spara` tar emot: ett
 intygsnummer jämförs som det skrivits, bara utan mellanslag först och sist, och är det längre än 20
-tecken skiljer det sig. En färg stämmer bara med genbankens stavning.
+tecken skiljer det sig. Ett pappersintygs nummer är 1–7 siffror, eventuellt följda av högst tre bokstäver (så
+ser registrets nummer ut, prod 2026-12-17). Något annat, till exempel ett datum som tolkningen läst in i
+rutan, skiljer sig med `"ser inte ut som ett intygsnummer"`, och `…/spara` och `…/provspara` svarar 400
+med texten "Ser inte ut som ett intygsnummer." och `field: "paper_certificate"`. Kaninens eget intygsnummer
+stämmer också i en äldre form och kopplas som förut. Gamla registrets platshållare (`SAKNAS-…`,
+`FOUNDER-…`, `F`) är inget intyg: raden visar `"intyg saknas"`, ett ledigt nummer stämmer, och en kontroll
+säger att platshållaren ersätts. En färg stämmer bara med genbankens stavning.
 
 - `pappersintyg`: finns `individual` i genbanken kommer varje rads `registry` från den kaninen:
   numret, intygsnumret, namnet, könet, färgen, kullens födelsedatum och antal, mor och far, och deras
@@ -1314,6 +1339,45 @@ arbetar i kön och får läsa kaninen; 404 annars.
 {"sales": [{"herd": "GX1", "date": "2026-10-03", "kind": "TRANSFER", "buyer": "present"}]}
 ```
 
+`buyer` är också `member` när köparen är en medlem utan besättning i genbanken (#507).
+
+### `GET /api/v2/kopare/medlem`
+
+Hittar medlemmen som köper en kanin utan besättning i genbanken (#507). Varje uppslag loggas i `audit_log`
+(`kopare_medlem_uppslag`, träffarnas `member_id`, aldrig sökorden). Bara aktiva personer i aktiva medlemskap.
+
+- Den som läser matrikeln: `?search=` med samma ordsökning som medlemslistan. Svaret har `member_id`, `name`,
+  `first_name`, `last_name`, `member_number` och `herds`.
+- Alla andra inloggade: `?nummer=<medlemsnummer>&efternamn=<text>`, exakt efternamn (trimmat, skiftlägesokänsligt),
+  högst 30 uppslag per timme och användare (den som arbetar i kön är undantagen). Svaret har bara `member_id`, `name` ("Förnamn E.") och `herds`. Två personer i samma hushåll kan matcha; användaren
+  väljer. Ingen träff: 404. `?search=` ger 403.
+- `?genebank=<id>` begränsar `herds` till den genbanken; `herds` är medlemskapets aktiva besättningar
+  (`{"genebank_id", "herd"}`), så svaret säger direkt om medlemmen har besättning i kaninens genbank.
+
+En försäljning till en medlem visas i kaninens historik som `"buyer": {"member": true, "name": "Förnamn Efternamn"}`
+för den som läser matrikeln och för medlemskapets egna konton, annars `"name": null`.
+
+### `GET` och `POST /api/v2/kopta-kaniner`
+
+Kaniner som en medlem har köpt och som väntar i GX1/MX1 tills medlemmens besättning tar emot dem (#507). Inloggad
+användare. En kanin räknas när dess senaste aktiva rad är en försäljning till GX1/MX1 med `buyer_member`, köparen är en
+aktiv person i ett aktivt medlemskap som användaren själv är aktiv i (familjemedlemmar räknas), och medlemskapet har en
+aktiv besättning i kaninens genbank. Kaniner utan besättning i genbanken ingår inte, och inte heller kaniner utan
+intyg (de får bara finnas utanför genbanken), döda kaniner eller ogiltigförklarade.
+
+`GET` svarar:
+
+```json
+{"rabbits": [{"number": "G1-2111", "name": "Pelle", "genebank": "Gotland", "bought_on": "2026-12-07",
+              "herd": "G2", "move_date": "2026-12-10"}]}
+```
+
+`POST {"individuals": ["G1-2111", ...]}` flyttar kaninerna till `herd` som en `TRANSFER`, alla eller ingen. En kanin som
+inte finns i användarens lista ger 409. `move_date` är besättningens `start_date`, dock aldrig före köpdagen och aldrig
+efter dagens datum (Europe/Stockholm). Saknas `start_date`, eller är besättningens årsrapport inlämnad för det år som
+datumet hamnar i, är datumet dagens. Svaret är `{"moved": [...]}` med samma objekt som `GET`. Behörigheten är rollen
+`buyer_member` i policytabellen: bara `TransferIndividual` från GX1/MX1, och bara till medlemskapets egen besättning.
+
 ### Ångra eller rätta en registrering från ett dokument
 
 Handläggaren som registrerade kaninen från dokumentet kan ångra eller rätta den inom sju dagar om
@@ -1354,7 +1418,7 @@ En köpare utanför föreningen:
 | `individual` | kaninens nummer |
 | `herd` | köparens besättningsnummer. En köpare utanför föreningen: genbankens besättning för kaniner sålda utanför genbanken, `GX1` (gotlandskanin) eller `MX1` (mellerudskanin). |
 | `date` | försäljningsdatumet |
-| `buyer` | valfritt, bara till GX1/MX1: köparen utanför föreningen ([ADR-0016](adr/0016-agarbyte-flytt-dag-0-och-berattigat-intresse.md)). `name` och `town` krävs, och `postal_address` när den som registrerar varken är genbanksansvarig eller admin; `email` och `phone` bara med `contact_consent` eller `membership_optin`. Annars 400. Med `buyer` går också GX1 till GX1, för genbanksansvarig och admin. När beviset kopplas till en försäljning som redan finns sätts köparen på den bara om försäljningen saknar köpare (registrerad i gamla appen); har den redan en köpare blir svaret 409 |
+| `buyer` | valfritt, bara till GX1/MX1: köparen utanför föreningen ([ADR-0016](adr/0016-agarbyte-flytt-dag-0-och-berattigat-intresse.md)). `name` och `town` krävs, och `postal_address` när den som registrerar varken är genbanksansvarig eller admin; `email` och `phone` bara med `contact_consent` eller `membership_optin`. Annars 400. Med `buyer` går också GX1 till GX1, för genbanksansvarig och admin. När beviset kopplas till en försäljning som redan finns sätts köparen på den bara om försäljningen saknar köpare (registrerad i gamla appen); har den redan en köpare blir svaret 409. Köparen kan också vara en medlem utan besättning i kaninens genbank (#507): `{"member": <member_id>}`, bara den nyckeln. Inga kontaktuppgifter sparas, inget köparmejl skickas och ingen orsak till att beviset saknas krävs; försäljningen får `herd_tracking.buyer_member`. 400 om medlemmen inte finns eller inte är aktiv (`Member.end_date` tom och medlemskapet `active`), eller om medlemskapet har en aktiv besättning i kaninens genbank ("Köparen har en besättning i genbanken. Välj den besättningen i stället."; koden nämns inte). Kopplas beviset till en försäljning som redan har köparens kontaktuppgifter byts de mot medlemmen, men bara av den som läser matrikeln (admin, matrikeladmin, genbanksansvarig; annars 403): kontakten raderas, köparen räknas inte som borttagen, och beviset och fotot ligger kvar. "Beviset visar en kanin till" kopierar medlemmen. Medlemmen hittas med `GET /api/v2/kopare/medlem` |
 | `from_photo` | valfritt, `true` när panelen fylldes i från fotots läsning ([Säljare och köpare](#tolkning)). Har dokumentet inte längre någon `sale` blir svaret 409 "Läsningen har ändrats, fyll i köparen igen." Utan fältet prövas inget |
 
 **Vem:** handläggaren, med samma krav på posten som för `…/spara` men för alla dokumenttyper.
@@ -2201,6 +2265,9 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
   kopia, en registrering, en försäljning, eller någon skrivning som har en rad i `inbox_operation`)
   raderas aldrig, så att spåret "inlagd från foto av" behåller sitt dokument. När en sådan post skulle
   ha raderats gallras i stället alla dess original och dess text.
+- Ett bevis med två kaniner (#507) behåller fotot när bara den ena kaninens köpare tas bort (försäljningen ångras,
+  kaninen dör, gallring) och den andra försäljningen ännu har en köpare. Raderas båda köparna i samma anrop, eller
+  köparen begär radering, tas fotot bort.
 - Originalen till andra dokumenttyper (`arsblankett`, `annat`) gallras bara med sin post.
 - En post med en inmatad årsblankett (en `arsblankett` med `purge_after` och sitt original kvar) raderas inte av nattjobbet, inte
   heller i läget `skrap` eller `ofullstandig`. Den gallras som en post där något lagts på en kanin: dess
