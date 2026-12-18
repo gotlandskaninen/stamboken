@@ -493,6 +493,27 @@ class TestTheNightAfterAnErasure(MemberBuyer):  # what was saved in the same mom
         purge.purge_erased_members(NOW)
         self.assertIsNotNone(db.HerdTracking.get_by_id(new.id).holder_contact_id)
 
+    def test_a_buyer_from_before_the_erasure_stays_after_a_later_date_correction(self):
+        row = self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
+        (new,) = herd_tracking.correct_herd_tracking(
+            self.first, self.manager, None, [row.id], [{**event, "buyer": BUYER}], "Fel datum"
+        )
+        matrikel.anonymize_person(self.berit, self.admin)
+        event = {**event, "date": (date.today() - timedelta(days=2)).isoformat()}  # the contact goes along
+        (later,) = herd_tracking.correct_herd_tracking(self.first, self.manager, None, [new.id], [event], "Fel datum")
+        purge.purge_erased_members(NOW)
+        self.assertIsNotNone(db.HerdTracking.get_by_id(later.id).holder_contact_id)
+
+    def test_a_photo_linked_to_a_date_correction_after_the_erasure_goes(self):
+        row = self.erased_sale()
+        event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
+        (new,) = herd_tracking.correct_herd_tracking(self.first, self.manager, None, [row.id], [event], "Fel datum")
+        other = self.registered(self.second, "GX1", buyer=BUYER)  # the other rabbit keeps its contact
+        self.linked(new, second_individual=self.second, second_herd_tracking_id=other.id)
+        purge.purge_erased_members(NOW)
+        self.assertIsNone(self.doc().original_path)
+
     def test_nothing_to_clear_is_a_quiet_night(self):
         self.erased_sale()
         self.assertEqual(purge.purge_erased_members(NOW), 0)
