@@ -6,7 +6,7 @@ from unittest import mock
 
 import utils.data_access as da
 import utils.database as db
-from herdbook import APP
+from herdbook import APP, limiter
 from utils import genetics_service
 from utils.herd_tracking import HerdTrackingConflict, HerdTrackingForbidden, HerdTrackingNotFound, replace_birth_row
 
@@ -155,6 +155,7 @@ class TestBreedingEditIsAtomic(DatabaseTest):
             self.kits.append(kit)
         # The SECOND kit has a report in the old herd: its BIRTH cannot move (I2).
         ht_row("ATTESTATION", individual=self.kits[1], herd=self.g1, herd_tracking_date=date(2026, 6, 1))
+        limiter.reset()  # a login per test, and the file has more than the five a minute login allows
         self.client.post("/api/login", json={"username": "admin", "password": "pass"})
 
     def _assert_nothing_changed(self):
@@ -187,7 +188,11 @@ class TestBreedingEditIsAtomic(DatabaseTest):
         self._assert_nothing_changed()
 
     def test_legacy_breeding_refusal_is_an_error_dict_not_a_500(self):
-        response = self.client.patch("/api/breeding", json={"id": self.breeding.id, "breeding_herd": "G2"})
+        """As the owner: for anyone who neither owns nor keeps the litter the old app's date change is 410 (#484 §6)."""
+        self.client = APP.test_client(use_cookies=True)
+        self.client.post("/api/login", json={"username": "owner", "password": "pass"})
+        body = {"id": self.breeding.id, "breed_date": "2026-06-01", "birth_date": "2026-07-01"}
+        response = self.client.patch("/api/breeding", json=body)
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         self.assertEqual(response.get_json()["status"], "error")
         self._assert_nothing_changed()
@@ -202,6 +207,7 @@ class TestUnchangedOriginHerd(DatabaseTest):
         self.client = APP.test_client(use_cookies=True)
         super().setUp()
         self.g1, self.g2 = self.herds[0], self.herds[1]
+        limiter.reset()  # a login per test, and the file has more than the five a minute login allows
         self.client.post("/api/login", json={"username": "admin", "password": "pass"})
 
     def _litter(self, numbers):

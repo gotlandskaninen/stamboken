@@ -19,7 +19,7 @@ Driften av mejlläsningen står i [inkorg-gmail.md](inkorg-gmail.md).
 7. [Ladda upp](#ladda-upp)
 8. [Kön](#kön)
 9. [Ta, ta över och tilldela](#ta-ta-över-och-tilldela)
-10. [Välja besättning](#välja-besättning) och [Byta läge](#byta-läge)
+10. [Välja besättning](#välja-besättning), [Flytta till rätt genbank](#flytta-till-rätt-genbank) och [Byta läge](#byta-läge)
 11. [Dokument](#dokument)
 12. [Avstämning](#avstämning)
 13. [Spara det intyget visar](#spara-det-intyget-visar)
@@ -122,6 +122,20 @@ bort.
 
 `klar`, `dubblett` och `skrap` är stängda (`closed_at` är satt). Öppna lägen är de övriga sex.
 
+**En köpt kanin håller posten öppen (#602).** Ett intyg vars kanin står i en annan besättning än postens,
+och som postens besättning aldrig har haft, är ett köp. Posten blir inte `klar`, varken av sig själv eller
+med `…/lage`, förrän kaninen står i postens besättning, eller en försäljningsbegäran från intyget har fått svar
+efter att intyget senast sparades. Det som avgör är var kaninen står nu: en makulerad försäljning räknas inte, och
+ett gammalt nej gäller inte en kanin som intyget har sparats som sedan dess. Kaninen är den som intyget sparades,
+såldes eller begärdes som, annars den som tolkningen läste. `skrap` och `dubblett` går som
+förut, och handläggaren kan välja "Klar utan försäljning" (`…/lage` med `without_sale`), till exempel när en
+begäran har dragits tillbaka för att köpet inte blev av. En kanin som har lämnat postens besättning är såld vidare, inte köpt, och håller inte posten.
+Ett avfärdat intyg håller den inte heller. `GET /api/v2/inkorg/{id}` ger `sale_missing`
+(`{"document": 31, "number": "G2-2501", "herd": "G2", "rabbits": [{"number": "G2-2501", "herd": "G2"}]}`, där
+`rabbits` är alla köpta kaniner som saknar försäljning, annars `null`) till den som arbetar i postens
+genbank, och knappen Klar visas inte då. Varje dokument får där också `sold_individual`: kaninen som såldes eller
+begärdes genom ett dokument som inte är sparat som någon kanin, till exempel ett digitalt intyg.
+
 Övergångarna:
 
 | Till | Hur | Från | Vem |
@@ -136,15 +150,15 @@ bort.
 | `tagen` | den sista föräldern posten väntar på sparas (var som helst i Stamboken) | `vantar_foralder` | systemet |
 | `tagen` | ett svar från avsändaren läses in (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)) | `vantar_uppfodare`, `ofullstandig` | systemet |
 | `vantar_uppfodare` | `…/fraga-besattning`, `…/svara`, `…/fraga-genbanksansvarig`, `…/forsaljningsbegaran` | `tagen` | handläggaren |
-| `klar` | säljaren, eller genbanksansvarig i säljarens ställe, godkänner eller avvisar postens försäljningsbegäran och inget annat dokument återstår, eller en vanlig försäljning till postens besättning stäms av | `vantar_uppfodare` | systemet |
-| `tagen` | köparen eller postens handläggare drar tillbaka postens försäljningsbegäran, eller säljaren svarar och ett annat dokument återstår; inte medan en annan av postens begäranden väntar | `vantar_uppfodare` | systemet |
+| `klar` | säljaren, eller genbanksansvarig i säljarens ställe, godkänner eller avvisar postens försäljningsbegäran och inget annat dokument återstår (ett godkänt pappersintygs kopia återstår, #602), eller en vanlig försäljning till postens besättning stäms av | `vantar_uppfodare` | systemet |
+| `tagen` | köparen eller postens handläggare drar tillbaka postens försäljningsbegäran, eller säljaren svarar och ett dokument återstår, också det godkända pappersintygets kopia; inte medan en annan av postens begäranden väntar | `vantar_uppfodare` | systemet |
 | `klar` | försäljningsbegäran som posten gäller tar slut (en post med `ref_type` `forsaljningsbegaran`, se [Hos genbanksansvarig](#hos-genbanksansvarig)) | `ny` | systemet |
 | `vantar_foralder` | `…/lage`; något dokument måste ha `waiting_for` | `tagen` | handläggaren |
 | `hos_genbanksansvarig` | `…/lage`; handläggaren tas bort | `tagen` | handläggaren |
 | `ofullstandig` | `…/lage` med `note` (vad som saknas) | `tagen` | handläggaren |
 | `dubblett` | `…/lage` med `duplicate_of` | `tagen`, `vantar_uppfodare`, `vantar_foralder`, `ofullstandig` | handläggaren |
 | `skrap` | `…/lage` | `tagen`, `vantar_uppfodare`, `vantar_foralder`, `ofullstandig` | handläggaren |
-| `klar` | det sista dokumentet blir klart eller avfärdat | alla öppna lägen | systemet |
+| `klar` | det sista dokumentet blir klart eller avfärdat, och ingen köpt kanin saknar sin försäljning (se nedan) | alla öppna lägen | systemet |
 | `klar` | `…/lage`, bara för `kind: "meddelande"` och för en post där inget dokument återstår: utan dokument (till exempel ett mejl vars bilagor inte sparades), oavsett typ ("besvarat"), eller en post utan `ref_type` med alla dokument klara eller avfärdade, som när en besvarad försäljningsbegäran gjorde det sista klart medan posten väntade på något annat (en post för en annan funktion stängs av dess eget beslut); dokument som kommit med ett svar måste vara klara eller avfärdade | `tagen`, `vantar_uppfodare`, `vantar_foralder`, `ofullstandig` | handläggaren |
 
 Allt annat nekas med 409. `ny` och `vantar_uppfodare` kan inte sättas med `…/lage` (400), och inte heller
@@ -398,7 +412,8 @@ dokumentet. Andra poster har inte nyckeln.
   försäljningen, annars `null`. "Beviset visar en kanin till" skickar kanin 2 med den herd och det datumet.
   Är försäljningen rättad är det raden rättelsen gav; är den ångrad är det `null`, och "en kanin till" svarar 409
   ("Den första försäljningen är ångrad"). Kanin 2 måste säljas från samma besättning som kanin 1 och till samma
-  köpare, annars 409; en kontakt på den ena och en medlem på den andra är också 409, eftersom bara den som läser
+  köpare, annars 409. Två köpare med kontaktuppgifter jämförs på namn och ort, utan hänsyn till versaler; en
+  kontakt på den ena och en medlem på den andra är också 409, eftersom bara den som läser
   matrikeln byter kontakten mot medlemmen. Kanin 2 ärver kanin 1:s köpare, en medlem också om medlemmen har fått en
   besättning sedan dess. Saknar kanin 1 lagrad köpare (såld utanför genbanken, eller köparen raderad) gissas ingen:
   400, och kanin 2 säljs på kaninens sida med köparen innan beviset kopplas.
@@ -459,6 +474,7 @@ dokument går inte att öppna igen.
 | `original_raderat` | `{"document": 31}`; originalet raderades på begäran (`…/radera-original`) |
 | `kopia_borttagen` | `{"document": 31, "format": "digitalt_v2"}`; den maskade kopian togs bort (`…/kopia`); `format` bara när ett digitalt format skickades med |
 | `besattning` | `{"herd": "G1"}`; handläggaren valde besättning åt en post som saknade (`…/besattning`) |
+| `flyttad` | `{"from": "gotlandskanin", "to": "mellerudskanin"}`; posten flyttades till en annan genbank (`…/genbank`). Utan `user` och med `"letter": "M"` flyttades den av sig själv efter numret på intygen (se [Flytta till rätt genbank](#flytta-till-rätt-genbank)). `from` är null för en post som saknade genbank |
 | `matrikel_andrad` | `{"falt": ["konto", "epost"], "hoppade": ["telefon"], "submission_id": 12}`; en årsblankett ändrade uppgifter i matrikeln (`falt`) eller hoppade över dem, eftersom matrikeln ändrats efter blankettens datum (`hoppade`). Bara fältnamnen, aldrig värdena |
 
 När postens text gallras försvinner `text`, `subject`, `note`, `not_saved`, `not_saved_reasons`,
@@ -790,6 +806,65 @@ som pågår när besättningen väljs kontrolleras mot den nya besättningen.
 besättningens genbank; 409 när anroparen inte är handläggare, posten inte är `tagen`, eller
 besättningen inte får väljas (se ovan).
 
+## Flytta till rätt genbank
+
+Kaninens nummer på intyget avgör vilken genbank en post hör till, inte avsändarens besättning
+(#506, Jonas 2026-12-17). En post flyttas för hand eller, en gång, av sig själv.
+
+### `POST /api/v2/inkorg/{id}/genbank`
+
+**Vem:** den som arbetar i postens genbank eller i den nya (admin, genbanksansvarig eller hjälpare).
+En post i läget `tagen` flyttar bara handläggaren.
+
+```json
+{"genebank_id": 2}
+```
+
+Bara en post i läget `ny` eller `tagen` flyttas, och bara så länge inget är sparat genom den (samma
+regel som för besättningen ovan) och ingen försäljningsbegäran från den väntar på svar. En förfrågan eller fråga från en annan del av Stamboken (`ref_type`
+eller `ref_data` satt) flyttas aldrig: den hör till där den skickades. Efter flytten:
+
+- posten får den enda besättningen i den nya genbanken som innehavaren av postens besättning har
+  (avsändaren, när posten aldrig har haft någon), och annars ingen. En besättning i en annan genbank än
+  postens skulle visa sina kullar i förslagen och bli köpare vid Köpt kanin. Händelsen `flyttad` sparar
+  id:t för besättningen posten hade (`herd_id`, eftersom koden bara är unik inom en genbank), så att dess innehavare gäller också när posten flyttas igen,
+  aldrig en uppladdande skötares egna besättningar. Efter en flytt erbjuder `herd_choices` och
+  `…/besattning` bara innehavarens besättningar i postens genbank, så ett val flyttar aldrig tillbaka
+  posten;
+- en handläggare som inte arbetar i den nya genbanken har inte längre posten, och den blir `ny`;
+- förslagen på postens tolkade och avskrivna dokument byggs om mot den nya genbanken;
+- olästa notiser till genbankens handläggare (`ny_post`, `svar` och `lamnad`) tas bort för den som
+  inte arbetar i den nya genbanken. De som arbetar där får en `ny_post` om de inte redan har en oläst,
+  utom den som flyttade och avsändaren. Notiser till en person, till exempel avsändaren, ligger kvar;
+- mejl till posten som ännu inte har skickats får den nya genbanken (filtret på Utskick) och postens
+  nya besättning. En fråga till en uppfödare (`inlasning.fraga`) behåller besättningen den gäller.
+
+Detaljsvaret (`GET …/{id}`) läses under postens lås, som en flytt också tar, så att genbanken och
+förslagen alltid hör ihop.
+
+Detaljsvaret har `genebank` (genbankens namn med gemener) och `move_to`, de genbanker anroparen får
+flytta posten till: `[{"id": 2, "name": "mellerudskanin", "loses": true}]`. `loses` är sant när
+anroparen har posten och inte arbetar i den nya genbanken. Listan är tom när posten inte får flyttas.
+
+**Svar 200:** posten i listform.
+
+**Fel:** 400 utan en genbank som finns; 403 när anroparen arbetar i ingen av genbankerna; 409 när
+posten är stängd (`Posten är stängd.`), är en förfrågan (`Ärendet kan inte flyttas.`), väntar (`Ärendet
+väntar på svar. Arbeta vidare med det innan du flyttar det.`), har något sparat (`Något är redan sparat
+genom ärendet, så det kan inte flyttas.`), har en annan handläggare (`<namn> har ärendet och kan flytta
+det.`) eller redan ligger i genbanken.
+
+### Av sig själv
+
+En uppladdad eller mejlad post i läget `ny`, utan handläggare och utan något sparat, flyttas när
+varje intyg i den är läst, av avsändaren (avskriften vid uppladdningen) eller av tolkningen (ett
+intyg som tolkningen inte kunde läsa räknas inte som läst), varje intyg har ett besättningsnummer
+(`genbanksnr`, hela fältet en bokstav följd av siffror, eller ett helt individnummer), och samma bokstav står före alla och pekar ut en annan
+genbank. Ett intyg utan nummer hör till avsändarens besättning, så det flyttar inget. Vid
+uppladdningen är en PDF med flera sidor ett intyg, med avskriften på första sidan. Det prövas när avskriften sparas vid uppladdningen, före kvittot, och när tolkningen
+av ett dokument är klar. Blandade bokstäver, ett intyg som inte är läst än eller ett namn i stället
+för ett nummer flyttar inget, och en post som har flyttats en gång flyttas aldrig av sig själv igen.
+
 ## Byta läge
 
 ### `POST /api/v2/inkorg/{id}/lage`
@@ -803,6 +878,7 @@ besättningen inte får väljas (se ovan).
 | `state` | `tagen`, `vantar_foralder`, `hos_genbanksansvarig`, `ofullstandig`, `dubblett`, `skrap`, eller `klar` för ett meddelande eller en post där inget dokument återstår |
 | `note` | text, högst 2000 tecken; krävs för `ofullstandig`, valfri annars; sparas i händelsen |
 | `duplicate_of` | krävs för `dubblett`: id för den andra posten |
+| `without_sale` | med `klar`: "Klar utan försäljning", posten blir klar fast köpta kaniner saknar sin försäljning (#602). Värdet är numren på alla kaniner som `sale_missing.rabbits` visade, i samma ordning. Saknas någon, eller har en tillkommit, svarar servern 409 "Kaninerna som saknar försäljning har ändrats. Ladda om sidan." Händelsen `lage` får `without_sale` med numren. |
 
 Reglerna står i [Lägen](#lägen). Vid `hos_genbanksansvarig` tas handläggaren bort och
 genbanksansvariga i postens genbank får notisen `lamnad`. Vid `ofullstandig` köas mejlet
@@ -817,7 +893,8 @@ dokumentet blir klart (`inlasning.klar`). Öppnar genbanksansvarig eller admin e
 någon annan än genbanksansvarig eller admin öppnar en stängd post; 409 när anroparen inte är
 handläggare, övergången inte finns eller ett meddelande har dokument som inte är klara (`Gör klart
 eller avfärda dokumenten först.`), `klar`, `skrap` eller `dubblett` medan en försäljningsbegäran från posten
-väntar, eller `vantar_foralder` när varje nummer i `waiting_for` redan finns i
+väntar, `klar` när en köpt kanin saknar sin försäljning (`G2-2501 står i G2. Registrera försäljningen till G1
+innan ärendet blir klart.`, se [Lägen](#lägen)), eller `vantar_foralder` när varje nummer i `waiting_for` redan finns i
 Stamboken (numren tas då bort, se [Dokument](#dokument)).
 
 ## Dokument
@@ -1048,10 +1125,10 @@ bokstaven inte ut någon, i postens genbank (#600: kaninen avgör genbanken). En
 söks bara om anroparen arbetar i den (läsrätt räcker inte):
 
 - Arbetar anroparen i den jämförs allt som vanligt, och en kontroll säger att kaninen hör till den andra
-  genbanken och att posten bör flyttas dit.
+  genbanken och att posten ska flyttas dit (se [Flytta till rätt genbank](#flytta-till-rätt-genbank)).
 - Annars söks inget. Raderna är desamma oavsett om numret finns, `individual` står som
   `"en kanin i en annan genbank"`, och den enda kontrollen säger vilken genbank numret hör till och att
-  posten bör flyttas dit.
+  posten ska flyttas dit.
 - En post utan genbank och ett nummer utan bokstav, eller en genbank anroparen inte arbetar i: inget
   jämförs, och kontrollen säger det. En kanin eller kull nämns bara för den som får läsa den, som i
 `GET /api/v2/individual/{nummer}`: kaninens besättning är i en av anroparens genbanker. En annan står
@@ -1142,7 +1219,7 @@ byggs om.
     "Kaninen registreras som G1-2512 med pappersintyg 1234.",
     "En ny kull skapas, kull 1 år 2025 i G1: mor G1-1911, far G2-1711, född 2025-05-10. Parningsdatum blir 2025-04-09.",
     "Kullen har sedan 5 födda och 4 levande efter 6 veckor.",
-    "Efter Spara stannar du på intyget: gör kopian till kaninen, och registrera försäljningen om intyget visar en."
+    "Efter Spara visas fotot igen: dölj säljare och köpare och bekräfta maskningen, så läggs en kopia av intyget på kaninens sida. Visar intyget en försäljning registrerar du den också där."
   ],
   "refused": false
 }
@@ -1150,9 +1227,13 @@ byggs om.
 
 - **`ny_kanin`:**
   - vilket nummer och intyg kaninen får;
+  - om individnumret på pappret är inskrivet för hand, alltså inte det bildtolkningen läste: `Numret G1-2511 är
+    inskrivet för hand. Kontrollera det mot intyget.`, och med en tolkning vad den läste eller att den inte
+    läste något (#602). Stambokens nummer som valts i nummerrutan räknas inte;
   - om den läggs i en kull som finns, eller om en ny kull skapas, med besättning, kullnummer och
     parningsdatum;
-  - kullens antal efter sparandet.
+  - kullens antal efter sparandet;
+  - med `sale`: `Försäljningen till G1 registreras med datum 2025-08-01.`
 - **`pappersintyg`:** om kaninen får intyget, om det ersätter ett digitalt eller ett annat pappersintyg,
   eller om inget ändras och fotot bara kopplas.
 - **Avvisar sparandet** är `refused` `true` och `plan` tom, och `problem` är sparandets eget besked
@@ -1225,6 +1306,22 @@ Valfria fält i övrigt: `breeding_id` (en känd kull, i stället för `mother`,
 kullen), `color_note`, `eye_color`, `claw_color`, `belly_color`, `hair_notes`, `rex` (boolean, standard false) och `resolution`.
 
 Kullen skapas i moderns besättning, och kaninen föds där. Kaninen måste vara minst 42 dagar.
+
+**Försäljningen med kaninen (#602).** Har köparen skickat in intyget, står kaninen efter sparandet i
+uppfödarens besättning. Med `"sale": {"date": "2025-08-01", "buyer": "G1"}` registreras försäljningen till
+postens besättning i samma anrop, med samma regler som `…/overlat` och utan köparens kontaktuppgifter.
+Besättningen väljs av servern; `buyer` är den som formuläret visade, och är det inte längre postens svarar
+servern 409 "Ärendets besättning har ändrats. Ladda om sidan." Avvisas försäljningen sparas ingenting, inte
+heller kaninen: 400 med `field: "sale"` (datum som saknas eller är fel, `buyer` som saknas, en post utan besättning, en post där intyget inte ger en försäljning, alltså
+en post med `ref_type` eller en årsblankett, eller försäljningens egna regler, till exempel tidigast 43 dagar
+efter födseln). Posten får händelserna `sparad` med `ny_kanin` och `overlatelse`, och `missing_proof` som vid
+`…/overlat`. Eftersom kaninen då är såld går registreringen inte att ångra eller rätta från dokumentet
+("Kaninen är såld. Registreringen kan inte ångras."): "När du sparar" visar allt före klicket.
+Formuläret visar fältet Säljdatum när numrets besättning inte är postens. Datumet som bildtolkningen läste
+fylls inte i av sig självt, utan knappen "Använd datumet på fotot: …" fyller i det. Läste den inget datum står
+"Står inget säljdatum på intyget? Fråga uppfödaren och den som skickade in innan du sparar." Spara heter då
+"Spara kaninen och försäljningen". En kanin vars uppfödarbesättning (`origin_herd`) är postens är aldrig köpt,
+också när den saknar en rad för födseln.
 
 **Svar 201:** svaret från `POST /api/v2/individual` och dessutom posten och dokumentet:
 
@@ -1743,7 +1840,16 @@ intyget som andra skrivningar genom posten ("inlagd från foto av"), så posten 
 
 När begäran tar slut får posten händelsen `forsaljning_slut` (`{"request": 5, "state": "avvisad", "note": "…"}`),
 också när den inte längre väntar, så att Ångra inte lägger tillbaka en väntan som är över. Ett svar gör
-dokumentet klart och tar bort försäljningen som lästes av fotot. Händelsen får `document`, också när
+dokumentet klart och tar bort försäljningen som lästes av fotot. Ett godkännande på en öppen post gör i stället
+pappersintygets foto till kaninens (`individual`), som **Pappersintyg på en kanin som finns**, och kopian
+återstår: posten stängs först när maskningen är bekräftad (#602). Fotot sparas som med `…/spara`, med händelsen
+`sparad` (`action` `pappersintyg`) utan användare, eftersom Stamboken sparade det. `saved_number` är kaninens
+nummer bara när tolkningen läste samma nummer på pappret, annars `null`, så att kopian inte märks som kontrollerad
+mot registrets eget nummer. Varje svar får `told` i händelsen: om `forsaljning.svar` nådde avsändaren. Har alla
+postens dokument ett sådant svar, eller är avfärdade, får avsändaren inget `inlasning.klar` när kopian stänger
+posten. Ett digitalt intyg får ingen kopia och blir klart som förut, också när formatet inte är angivet men
+intygsnumret på fotot eller numret handläggaren sökte med är ett digitalt intygs (händelsen `forsaljning` sparar det
+sökta numret som `searched`). Är originalet raderat görs ingen kopia, och dokumentet blir klart. Händelsen får `document`, också när
 dokumentet redan var avfärdat. Vid en direkt registrering har händelsen `"direct": true` och anteckningen
 "Genbanksansvarig registrerade försäljningen direkt.", eftersom ingen begäran skickades (Jonas 2026-12-08). Ett sparat
 intyg vars kopia inte är gjord behåller sitt steg. En post som väntar på sina begäranden fortsätter vänta så
@@ -1751,7 +1857,7 @@ länge någon av dem väntar (#450). Annars flyttas posten bara medan den vänta
 ingen senare fråga har skickats, eller när handläggaren har den (`tagen`) och inget dokument återstår. Ingen av
 dem stänger posten medan en annan av postens begäranden väntar, och inte heller det sista dokumentet som blir
 klart på annat sätt (en bekräftad maskning, ett avfärdat foto). Ett godkännande skriver säljarens och köparens
-huvudmedlem på dokumentet, också på ett avfärdat, som när en försäljning sparas från det, så att radering av någon av dem hittar fotot. Svarar säljaren stängs posten (`klar`), och svaret går till avsändaren med
+huvudmedlem på dokumentet, också på ett avfärdat, som när en försäljning sparas från det, så att radering av någon av dem hittar fotot. Svarar säljaren stängs posten (`klar`), utom när ett godkänt pappersintygs kopia återstår, och svaret går till avsändaren med
 `forsaljning.svar`, inte `inlasning.klar`. Avsändaren får inget eget mejl när huvudmedlemmens mejl redan
 har nått hen, via samma konto, medlem eller adress. Har posten fler dokument som inte är klara, eller drar
 köparen eller handläggaren tillbaka begäran, blir posten i stället `tagen` igen. Handläggaren får notisen
@@ -2079,10 +2185,11 @@ så hur säkert ett fält är avgörs av kontrollerna mot registret, aldrig av m
 2. Bara postens genbank söks: kaniner byter aldrig genbank. Ett mejl vars avsändare matrikeln inte
    ger en genbank (adressen finns inte där, eller medlemskapet har besättningar i båda genbankerna
    eller ingen) har ingen genbank; då söks den genbank vars besättningar börjar med bokstaven som
-   lästes före kaninens besättningsnummer (G eller M). Det gäller bara sökningen: postens genbank,
-   som avgör vem som får ta posten, sätts aldrig från det modellen läste. Börjar individnumret på
-   intyget med en annan bokstav än genbankens nummer säger en kontroll det: antingen är bokstaven
-   fel läst eller posten i fel genbank, och det ser handläggaren på fotot.
+   lästes före kaninens besättningsnummer (G eller M). Postens genbank, som avgör vem som får ta
+   posten, sätts från det lästa bara när alla intyg i en ny post pekar ut samma andra genbank (se
+   [Flytta till rätt genbank](#flytta-till-rätt-genbank)). Börjar individnumret på intyget med en
+   annan bokstav än genbankens nummer säger en kontroll det: antingen är bokstaven fel läst eller
+   posten i fel genbank, och det ser handläggaren på fotot.
 3. En förälder är bekräftad när numret finns och förälderns egna föräldrar i registret stämmer
    med intyget, minst en av dem och ingen emot. Fel kön eller ett annat namn i registret gör
    föräldern osäker. Kullsyskon har samma föräldrar och födelsedatum, och en felläst siffra landar
@@ -2216,6 +2323,7 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
 | Originalet till ett intyg eller bevis (`doc_type` `intyg`, `bevis`) | `INLASNING_ORIGINAL_MANADER` månader (standard 12) efter postens gallringsstart (se nedan), i alla lägen |
 | Originalet till ett dokument med `purge_after` satt, utom en årsblankett | när tidpunkten har passerat, också före månaderna. Tolkningen och förslaget går med originalet. Årsrapporten sätter den på varje sida av en årsblankett när blanketten matas in, eftersom fotot visar bankkonto och underskrift, men fotot av en inmatad årsblankett sparas tills styrelsen har beslutat hur länge (#568) |
 | Bevisets original | också när kaninen sålts vidare: en senare `TRANSFER` från köparens besättning som inte är makulerad. Försäljningens rad i besättningshistoriken står kvar |
+| Det som en anonymisering inte såg (`purge_erased_members`): en anonymiserad medlem som köpare och foton som visar medlemmen eller hör till en försäljning till medlemmen | varje natt, se [En person raderas](#en-person-raderas) |
 | Postens `message` samt `text`, `subject`, `note`, `not_saved`, `not_saved_reasons`, `sender_member`, `sender_user` och `uploader` i händelserna | samtidigt som originalen, för en post som har dokument. Händelserna står kvar med typ, tid och person |
 | Händelsen `oppnad` | 13 månader efter händelsen |
 | En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor, ett avgjort byte av kön (med avslagets skäl) och en avslutad försäljningsbegäran hos genbanksansvarig | 13 månader efter stängningen |
@@ -2255,7 +2363,10 @@ standard 12.
 ### En person raderas
 
 När en person anonymiseras i matrikeln (`anonymize_person`) raderas originalen till de dokument där
-personen är sparad som säljare eller köpare, och texten i deras poster. När ett intyg sparas är
+personen är sparad som säljare eller köpare, och texten i deras poster. Det gäller också varje dokument som är
+kopplat till en försäljning till personen som medlem (#507), på plats 1 eller 2, även ett som kopplades innan ett
+senare bevis angav medlemmen som köpare, och ett som pekar på en rad som en rättelse sedan ersatte eller som en
+ångring återställde, men inte en rad med en annan medlem som köpare. När ett intyg sparas är
 säljaren innehavaren av kaninens ursprungsbesättning (intyget är uppfödarens) och köparen innehavaren
 av besättningen kaninen står i nu, om det är en annan av föreningens. Vid en försäljning är säljaren
 innehavaren av säljarens besättning och köparen innehavaren av köparens besättning vid en försäljning
@@ -2263,6 +2374,10 @@ till en medlem; de står kvar om intyget sparas efter försäljningen genom samm
 matas in sparas besättningens innehavare som säljare på blankettens sidor, om ingen redan står där. Innehavaren är medlemskapets
 huvudmedlem i matrikeln. Finns en kopia är den det enda som blir kvar, med säljar- och köparblocket
 täckt.
+
+Nattjobbet gör om det som anonymiseringen inte såg, när en försäljning eller ett bevis sparades i samma stund
+(`purge_erased_members`, #507). En försäljning som har en anonymiserad medlem som köpare förlorar medlemmen, och
+foton som visar medlemmen raderas som ovan. Köpare med kontaktuppgifter rör regeln inte.
 
 Det personen själv har skickat in raderas också: poster där personen är den matchade avsändaren av ett
 mejl eller den som skickade (`member`, också foton och köpanmälningar som skickats genom

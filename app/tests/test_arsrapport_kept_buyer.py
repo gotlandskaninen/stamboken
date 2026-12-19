@@ -9,7 +9,6 @@ isort:skip_file
 import json
 import re
 import threading
-import time
 from datetime import date, datetime, timedelta
 from unittest import mock
 
@@ -22,6 +21,7 @@ import utils.database as db
 import utils.herd_tracking as herd_tracking
 import utils.individual_commands as individual_commands
 import utils.mail as mail
+import utils.matrikel as matrikel
 import utils.report_code as report_code
 import utils.settings as settings
 from herdbook import APP
@@ -31,6 +31,7 @@ from utils.individual_commands import record_sale
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
+from tests.concurrency import WAIT, lock_waiter, until
 from tests.database_test import _USE_POSTGRES
 from tests.test_arsrapport_pdf import text_of
 from tests.test_mail_queue import FakeRelay
@@ -633,6 +634,45 @@ class KeptBuyerTest(ArsrapportTest):
         (new,) = sales(self.a, active=True)
         self.assertEqual((new.buyer_member_id, new.holder_contact_id), (member.id, None))
 
+    def sold_to(self, kopare, vikt=2.8, revision=None):
+        return self.body(
+            self.sald(self.a, "utanfor", 2025, 10, 10, kopare=kopare), self.kvar(self.b, vikt=vikt), revision=revision
+        )
+
+    def test_andra_swaps_the_contact_for_a_member(self):  # the contact is not carried to a member's sale
+        member = self.buyer_member()
+        self.ok(self.sold_to(BUYER))
+        self.ok(self.sold_to({"member": member.id}, revision=1))
+        (new,) = sales(self.a, active=True)
+        self.assertEqual((new.buyer_member_id, new.holder_contact_id), (member.id, None))
+
+    def test_andra_keeps_a_member_who_got_a_herd_since(self):  # the sale was to the member: it stays theirs
+        member = self.buyer_member()
+        self.ok(self.sold_to({"member": member.id}))
+        db.Herd.update(membership=member.membership_id).where(db.Herd.id == self.g9002.id).execute()
+        self.ok(self.sold_to({"member": member.id}, vikt=2.9, revision=1))
+        (new,) = sales(self.a, active=True)
+        self.assertEqual(new.buyer_member_id, member.id)
+
+    def test_an_erased_member_buyer_is_not_typed_in_again(self):  # anonymized: the report refuses a new buyer
+        member = self.buyer_member()
+        self.ok(self.sold_to({"member": member.id}))
+        matrikel.anonymize_person(member, self.admin)
+        response = self.skicka(self.sold_to(OTHER, vikt=2.9, revision=1))
+        self.assertEqual(response.status_code, 422, response.get_data(as_text=True))
+        self.assertEqual([r["message"] for r in response.json["refusals"]], [herd_tracking.BUYER_REMOVED])
+
+    def test_an_erased_member_on_a_corrected_sale_is_known_on_its_date(self):  # a CORRECTION row too
+        member = self.buyer_member()
+        self.ok(self.sold_to({"member": member.id}))
+        (sale,) = sales(self.a, active=True)
+        event = {"kind": "CORRECTION", "date": "2025-10-11", "herd": "GX1"}
+        manager = db.User.get_by_id(self.manager.id)
+        herd_tracking.correct_herd_tracking(self.a, manager, None, [sale.id], [event], "Fel datum")
+        matrikel.anonymize_person(member, self.admin)
+        _, dates = herd_tracking.removed_sale_buyers(self.h.id, self.gotland.id, [self.a.id])
+        self.assertIn(date(2025, 10, 11), {db.coerce_date(d) for d in dates.get(self.a.id, ())})
+
     def test_the_link_report_cannot_name_a_member(self):  # #507: only a logged-in report offers the choice
         member = self.buyer_member()
         self.sold_and_withdrawn()
@@ -726,14 +766,14 @@ class KeptBuyerTest(ArsrapportTest):
         """
         if not _USE_POSTGRES:
             self.skipTest("row locks need PostgreSQL")
-        barrier, results, original, paused = threading.Barrier(2, timeout=10), {}, getattr(target, name), []
+        barrier, results, original, paused = threading.Barrier(2, timeout=WAIT), {}, getattr(target, name), []
 
         def held(*args, **kwargs):
             value = original(*args, **kwargs)
             if threading.current_thread().name == "first" and not paused:
                 paused.append(True)
                 barrier.wait()
-                time.sleep(0.5)  # `second` meets the locks `first` holds
+                until(lambda: "second" in results or lock_waiter())  # `second` meets the locks `first` holds
             return value
 
         def run(key, call):
@@ -754,7 +794,7 @@ class KeptBuyerTest(ArsrapportTest):
             for thread in threads:
                 thread.start()
             for thread in threads:
-                thread.join(timeout=30)
+                thread.join(timeout=2 * WAIT)
         self.assertFalse(any(thread.is_alive() for thread in threads), "hung threads")
         return results
 

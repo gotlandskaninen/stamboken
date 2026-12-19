@@ -12,6 +12,7 @@ os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), 
 import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
 from herdbook import APP, limiter  # noqa: E402
+from utils.individual_commands import NOT_A_CERTIFICATE  # noqa: E402
 
 from tests.database_test import DatabaseTest  # noqa: E402
 from tests.ht_helpers import ht_row  # noqa: E402
@@ -312,6 +313,28 @@ class TestChecks(RegistrationTest):
         response = self.client.post(URL, json=self._body(litter, paper_certificate="  SPC-1  "))
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertEqual(response.get_json()["individual"]["certificate"], "SPC-1")
+
+    def test_a_date_is_no_paper_certificate_number(self):
+        litter = self._litter()
+        self._login()
+        data = self._refused(
+            self._body(litter, paper_certificate="2025-03-08"), 400, "Bad Request", "paper_certificate"
+        )
+        self.assertEqual(data["detail"], "Ser inte ut som ett intygsnummer.")
+
+    def test_the_retry_of_a_registration_saved_with_a_date_gets_its_rabbit(self):
+        """#607: saved before the rule, its answer lost: the retry with its key is answered as before."""
+        litter = self._litter()
+        self._login()
+        key = "00000000-0000-4000-8000-000000000607"
+        first = self.client.post(URL, json=self._body(litter, registration_key=key))
+        self.assertEqual(first.status_code, 201, first.get_json())
+        rabbit = db.Individual.get(db.Individual.registration_key == key)
+        db.Individual.update(certificate="2025-03-08").where(db.Individual.id == rabbit.id).execute()
+        retry = self.client.post(URL, json=self._body(litter, registration_key=key, paper_certificate="2025-03-08"))
+        self.assertEqual((retry.status_code, retry.get_json()["individual"]["id"]), (200, rabbit.id), retry.get_json())
+        other = self._body(litter, registration_key=key.replace("607", "608"), paper_certificate="2025-03-08")
+        self.assertEqual(self._refused(other, 400, "Bad Request", "paper_certificate")["detail"], NOT_A_CERTIFICATE)
 
     def test_alive_at_six_weeks_cannot_exceed_the_born(self):
         litter = self._litter(litter_size=3, litter_size6w=4)  # stored: four alive of three born

@@ -729,6 +729,134 @@ describe("CertificateForm's table for a new rabbit", () => {
   });
 });
 
+// #602: a buyer's certificate of a rabbit born in another herd saves its sale with it.
+describe("CertificateForm sells a bought new rabbit in the same save", () => {
+  const buyerForm = (d: InboxDocument, buyer: string, onSaved = vi.fn()) => (
+    <CertificateForm
+      itemId={12}
+      doc={d}
+      colors={["viltgrå"]}
+      canSave
+      buyer={buyer}
+      onSaved={onSaved}
+      onSkip={() => undefined}
+    />
+  );
+  const fillRest = () => {
+    type("Intygsnummer", "P-1");
+    type("Far", "g9002-2311");
+    type("Födelsedatum", "2025-05-10");
+    fillPaper();
+  };
+  const saleDate = () =>
+    screen.getByLabelText(/Säljdatum/, { selector: "input" });
+
+  it("asks for the sale date and sends the sale with the rabbit", async () => {
+    vi.mocked(saveCertificate).mockResolvedValue({
+      ok: true,
+      data: { item: {} as never, document: doc() },
+    });
+    render(buyerForm(doc(), "G1"));
+    fillRest();
+    expect(
+      screen.getByRole("group", { name: "Försäljningen till G1" }),
+    ).toHaveTextContent("Kaninen är född i G9001.");
+    const save = screen.getByRole("button", {
+      name: "Spara kaninen och försäljningen",
+    });
+    expect(save).toBeDisabled();
+    expect(screen.getByText(/Kvar att fylla i: säljdatum\./)).toBeTruthy();
+    fireEvent.change(saleDate(), { target: { value: "2025-08-01" } });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() => expect(saveCertificate).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(saveCertificate).mock.calls[0][2]).toMatchObject({
+      action: "ny_kanin",
+      paper_number: "G9001-2511",
+      sale: { date: "2025-08-01", buyer: "G1" },
+    });
+  });
+
+  it("reads the herd of birth as the save sends the number: spaces and dashes too", () => {
+    // Codex 2026-12-18: "g9001 2511" saved the same rabbit without its sale
+    render(buyerForm(doc(), "G1"));
+    for (const typed of ["g9001 2511", "G9001–2511", "G9001 - 2511"]) {
+      type("Individnummer på pappret", typed);
+      expect(
+        screen.getByRole("group", { name: "Försäljningen till G1" }),
+      ).toHaveTextContent("Kaninen är född i G9001.");
+    }
+  });
+
+  it("offers the date the photo shows", () => {
+    const sold = doc({
+      proposal: {
+        ...PROPOSAL,
+        sale: {
+          buyer_herd: null,
+          buyer: null,
+          date: "2025-07-15",
+          seller_herd: null,
+          checks: [],
+        },
+      },
+    });
+    render(buyerForm(sold, "G1"));
+    expect(saleDate()).toHaveValue(""); // offered, never filled by itself (Opus 2026-12-18)
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Använd datumet på fotot: 2025-07-15",
+      }),
+    );
+    expect(saleDate()).toHaveValue("2025-07-15");
+  });
+
+  it("without a date on the photo, says to ask the breeder and the sender", () => {
+    render(buyerForm(doc(), "G1"));
+    expect(
+      screen.getByText(/Står inget säljdatum på intyget\? Fråga uppfödaren/),
+    ).toBeInTheDocument();
+  });
+
+  it("sells nothing to the herd the rabbit is born in, nor for a rabbit in Stamboken", () => {
+    render(buyerForm(doc(), "G9001"));
+    expect(
+      screen.queryByRole("group", { name: /Försäljningen till/ }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Spara och nästa" }),
+    ).toBeTruthy();
+    cleanup();
+    render(buyerForm(doc(), "G1"));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Pappersintyg på en kanin som finns",
+      }),
+    );
+    expect(
+      screen.queryByRole("group", { name: /Försäljningen till/ }),
+    ).toBeNull();
+  });
+
+  it("sells nothing where the item buys nothing (a yearly form, another feature's item)", () => {
+    render(
+      <CertificateForm
+        itemId={12}
+        doc={doc()}
+        colors={["viltgrå"]}
+        canSave
+        buyer="G1"
+        canBuy={false}
+        onSaved={vi.fn()}
+        onSkip={() => undefined}
+      />,
+    );
+    expect(
+      screen.queryByRole("group", { name: /Försäljningen till/ }),
+    ).toBeNull();
+  });
+});
+
 // The form moved to RegisterFromCertificate (4b), and its fields to the table:
 // the queue's save is unchanged.
 describe("CertificateForm saves as before the move", () => {

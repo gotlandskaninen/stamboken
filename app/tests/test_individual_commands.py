@@ -28,6 +28,7 @@ from utils.herd_tracking import (  # noqa: E402
     HerdTrackingInvalid,
 )
 from utils.individual_commands import (  # noqa: E402
+    MOVE_ALIVE_6W,
     AssignPaperCertificate,
     ChangeOriginHerd,
     ChangeSex,
@@ -801,6 +802,20 @@ class TestAssignPaperCertificate(IndividualTest):
         self._run(self._name(self.manager), AssignPaperCertificate("P1"))
         self.assertEqual(self._certs(), ("P1", None))
 
+    def test_a_date_is_no_certificate_number(self):
+        """#607: a new number shaped as a date is refused on every path; one stored and a blank are left alone."""
+        for value in ("2025-03-08", " 2025-13-40 ", "20250308", 20250308):
+            with self.subTest(value=value):
+                refusal = self._refusal(self.manager, AssignPaperCertificate(value), ind=self.individuals[0])
+                self.assertEqual(refusal.envelope, error("Ser inte ut som ett intygsnummer."))
+                self.assertEqual(self._certs(self.individuals[0]), ("12", None))
+        self._run(self.manager, AssignPaperCertificate("20251340"), ind=self.individuals[0])  # 8 digits, no date
+        self.assertEqual(self._certs(self.individuals[0]), ("20251340", None))
+        db.Individual.update(certificate="2025-03-08").where(db.Individual.id == self.individuals[0].id).execute()
+        self._run(self.manager, AssignPaperCertificate("2025-03-08"), ind=self.individuals[0])  # stored: no change
+        self._run(self.manager, AssignPaperCertificate(""), ind=self.individuals[0])  # clears it
+        self.assertEqual(self._certs(self.individuals[0]), (None, None))
+
     def test_duplicate_certificate(self):
         refusal = self._refusal(self.owner, AssignPaperCertificate("13"))
         self.assertEqual(refusal.envelope, error("Individual certificate already exists"))
@@ -843,10 +858,11 @@ class TestAssignPaperCertificate(IndividualTest):
         self.assertEqual(self._certs(), (None, 100001))
 
     def test_quota_uses_litter_after_move_into_full_litter(self):
+        """MoveToLitter counts the litter's rabbits alive at 6 weeks itself (#484 §4), before the quota does."""
         full = self._roster_litter(1, alive=1, certified=1)
         commands = [MoveToLitter(full.id), AssignPaperCertificate("P2")]
-        refusal = self._refusal(self.owner, *commands, target_breeding=full.id)
-        self.assertEqual(refusal.envelope, error("certificate_quota_exceeded"))
+        refusal = self._refusal(self.manager, *commands, target_breeding=full.id)
+        self.assertEqual(refusal.envelope, error(MOVE_ALIVE_6W.format(alive=1)))
         self.assertEqual(self._stored().breeding_id, self.breeding[0].id)
 
     def test_quota_uses_litter_after_move_out_of_full_litter(self):
@@ -864,7 +880,7 @@ class TestAssignPaperCertificate(IndividualTest):
         )
         # With the number of the litter it moves into: a first certificate needs a matching number.
         commands = [MoveToLitter(roomy.id), RenameIndividual("G1-2521"), AssignPaperCertificate("P2")]
-        self._run(self.owner, *commands, ind=kit, target_breeding=roomy.id)
+        self._run(self.manager, *commands, ind=kit, target_breeding=roomy.id)
         self.assertEqual((self._certs(kit), self._stored(kit).breeding_id), (("P2", None), roomy.id))
 
     def test_lock_target_without_a_move_keeps_the_stored_litter(self):
@@ -880,13 +896,12 @@ class TestRenameIndividual(IndividualTest):
     def _number(self, ind=None):
         return self._stored(ind).number
 
-    def test_owner_renames_uncertified(self):
-        self._run(self._name(self.owner), RenameIndividual("G1-2119"))
-        self.assertEqual(self._number(), "G1-2119")
-
-    def test_caretaker_renames_uncertified(self):
-        self._run(self._caretaker(), RenameIndividual("G1-2119"))
-        self.assertEqual(self._number(), "G1-2119")
+    def test_holders_refused_also_uncertified(self):
+        """#484 §6: the number is the correction's, also on a rabbit without a certificate."""
+        for user in (self._name(self.owner), self._caretaker()):
+            with self.subTest(user=user.email):
+                self.assertEqual(self._refusal(user, RenameIndividual("G1-2119")).envelope, self.MANAGERS_ONLY)
+                self.assertEqual(self._number(), "G1-2112")
 
     def test_owner_refused_on_certified(self):
         """A certified rabbit's number is a manager's change."""
@@ -964,16 +979,20 @@ class TestMoveToLitter(IndividualTest):
     def _breeding(self, ind=None):
         return self._stored(ind).breeding_id
 
-    def test_owner_moves_within_own_herd(self):
+    def test_manager_moves_within_the_herd(self):
         litter = self._litter()
-        self._move(self.owner, litter)
+        self._move(self.manager, litter)
         self.assertEqual((self._breeding(), self._stored().number), (litter.id, "G1-2112"))
         self.assertEqual(self._births(), [("G1", "2021-02-01")])
 
-    def test_caretaker_moves_uncertified(self):
+    def test_holders_refused_also_uncertified(self):
+        """#484 §6: the litter is the correction's, also for a rabbit without a certificate."""
         litter = self._litter()
-        self._move(self._caretaker(), litter)
-        self.assertEqual(self._breeding(), litter.id)
+        for user in (self.owner, self._caretaker()):
+            with self.subTest(user=user.email):
+                refusal = self._refusal(user, MoveToLitter(litter.id), target_breeding=litter.id)
+                self.assertEqual(refusal.envelope, self.MANAGERS_ONLY)
+                self.assertEqual(self._breeding(), self.breeding[0].id)
 
     def test_owner_refused_on_certified(self):
         """IR-19: a certified rabbit's litter is a manager's change."""
@@ -1022,12 +1041,12 @@ class TestMoveToLitter(IndividualTest):
         self.assertEqual(db.Bunny.get_by_id(row.id).breeding_id, third.id)
 
     def test_unknown_litter(self):
-        refusal = self._refusal(self.owner, MoveToLitter(9999), target_breeding=9999)
+        refusal = self._refusal(self.manager, MoveToLitter(9999), target_breeding=9999)
         self.assertEqual(refusal.envelope, error("Unknown breeding event: '9999''"))
 
     def test_target_breeding_is_the_litter_moved_to(self):
         """The caller locks the litter it moves to: execute's target_breeding is the command's."""
-        self._refusal(self.owner, MoveToLitter(self._litter().id), error=AssertionError)
+        self._refusal(self.manager, MoveToLitter(self._litter().id), error=AssertionError)
         self.assertEqual(self._breeding(), self.breeding[0].id)
 
     def test_refused_into_foreign_genebank(self):
@@ -1036,22 +1055,22 @@ class TestMoveToLitter(IndividualTest):
         self.assertEqual(refusal.envelope, FORBIDDEN)
 
     def test_refused_into_other_owners_litter(self):
-        """IR-24: into a herd the user may edit (G2 is not the owner's)."""
+        """IR-24 (into a herd the user may edit) no longer reaches the owner: the litter is a manager's (#484 §6)."""
         refusal = self._refusal(self.owner, MoveToLitter(self.breeding[2].id), target_breeding=self.breeding[2].id)
-        self.assertEqual(refusal.envelope, FORBIDDEN)
+        self.assertEqual(refusal.envelope, self.MANAGERS_ONLY)
         self.assertEqual(self._breeding(), self.breeding[0].id)
 
     def test_cycle_refused(self):
         """IR-25: the rabbit's own litter as a mother."""
         litter = self._litter(mother=self.ind)
-        refusal = self._refusal(self.owner, MoveToLitter(litter.id), target_breeding=litter.id)
+        refusal = self._refusal(self.manager, MoveToLitter(litter.id), target_breeding=litter.id)
         self.assertEqual(refusal.envelope, dict(CYCLE_PROBLEM))
         self.assertEqual(self._breeding(), self.breeding[0].id)
 
     def test_birth_year_change_renumbers(self):
         """IR-26: the BIRTH row moves to the litter's birth date, and the number gets its year."""
         litter = self._litter(birth=datetime(2022, 2, 1))
-        self._move(self.owner, litter)
+        self._move(self.manager, litter)
         self.assertEqual((self._breeding(), self._stored().number), (litter.id, "G1-2212"))
         self.assertEqual(self._births(), [("G1", "2022-02-01")])
 
@@ -1209,6 +1228,7 @@ class TestChangeOriginHerd(IndividualTest):
         """Counted in the litter after the request: from a litter of two into one with a single kit, accepted
         as today; that litter then has two kits and keeps its herd."""
         target = self._litter()
+        db.Breeding.update(litter_number=3).where(db.Breeding.id == target.id).execute()  # with rabbits: a number
         db.Individual.create(origin_herd=self.herds[0], breeding=target, number="G1-2131")
         self._change(self.manager, "G2", MoveToLitter(target.id), ind=self.ind, target_breeding=target.id)
         self.assertEqual((self._origin(self.ind), self._stored().breeding_id), ("G2", target.id))
@@ -1342,9 +1362,10 @@ class TestLegacyAdapter(IndividualTest, FlaskTest):
         self.assertEqual(commands[1].changes, {"color": "bleighe", "is_active": False})
 
     def test_typed_refusal_in_raw_stage_is_an_envelope(self):
-        """A refusal in a stage up to HERD is an envelope (200); only unexpected errors there go on raw."""
-        response = self._client(self.owner).patch("/api/individual", json=self._body(number="G2-2011"))
-        self.assertEqual((response.status_code, response.get_json()), (200, error("Individual number already exists")))
+        """A refusal in a stage up to HERD is an envelope; only unexpected errors there go on raw. The old app's route
+        closes a changed number before it (#484 §6), so the adapter is called directly."""
+        result = da.update_individual(self._body(number="G2-2011"), self.owner.uuid, legacy=True)
+        self.assertEqual(result, error("Individual number already exists"))
 
     def test_raw_errors_keep_their_http_status(self):
         """IR-08, IR-27: errors of today's checks before the lock go on raw, so legacy answers 500 and v2 400."""
@@ -1355,10 +1376,11 @@ class TestLegacyAdapter(IndividualTest, FlaskTest):
         self.assertEqual((v2.status_code, v2.get_json()["title"]), (400, "Update failed"))
 
     def test_id_of_one_number_of_another_is_a_duplicate(self):
-        """IR-15 before IR-06: another rabbit's number is a taken number, and neither rabbit changes."""
+        """IR-15 before IR-06: another rabbit's number is a taken number, and neither rabbit changes. The old app's
+        route closes a changed number before it (#484 §6), so the adapter is called directly."""
         other = self.individuals[0]
-        response = self._client(self.owner).patch("/api/individual", json=self._body(number=other.number))
-        self.assertEqual((response.status_code, response.get_json()), (200, error("Individual number already exists")))
+        result = da.update_individual(self._body(number=other.number), self.owner.uuid, legacy=True)
+        self.assertEqual(result, error("Individual number already exists"))
         self.assertEqual((self._stored().number, self._stored(other).number), ("G1-2112", "G1-2111"))
 
     def test_legacy_patch_never_changes_rex(self):
@@ -1366,6 +1388,14 @@ class TestLegacyAdapter(IndividualTest, FlaskTest):
         response = self._client(self.owner).patch("/api/individual", json=self._body(notes="ny", rex=False))
         self.assertEqual((response.status_code, response.get_json()["status"]), (200, "success"))
         self.assertEqual((self._stored().notes, self._stored().rex), ("ny", True))
+
+    def test_the_old_app_is_told_a_date_is_no_certificate_number_in_its_own_form(self):
+        """#607, ADR-0006: 200 with the old envelope; the old app shows its message after "Något gick fel"."""
+        ind = self.individuals[0]
+        response = self._client(self.manager).patch("/api/individual", json=self._body(ind, certificate="2025-03-08"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), error("Ser inte ut som ett intygsnummer."))
+        self.assertEqual(self._certs(ind), ("12", None))
 
     def test_numeric_certificate_echo_is_a_collision(self):
         """IR-49: 12 for the stored "12" is no AssignPaperCertificate, but LegacyFormChecks compares it raw."""
@@ -1418,20 +1448,21 @@ class TestLegacyAdapter(IndividualTest, FlaskTest):
         logged the field lines (here `notes`) before update_individual refused the cycle; the commands log in
         apply, which a refusal never reaches.
         """
-        litter = db.Breeding.create(
+        litter = db.Breeding.create(  # numbered, with room: MoveToLitter's own checks pass (#484 §4)
             breed_date=datetime(2022, 1, 1),
             birth_date=datetime(2022, 2, 1),
             mother=self.ind,
             father=self.parents[1],
-            litter_size=1,
-            litter_size6w=1,
+            litter_number=1,
+            litter_size=2,
+            litter_size6w=2,
             breeding_herd_id=self.herds[0],
         )
         db.Individual.create(origin_herd=self.herds[0], breeding=litter, number="G1-2301")
         notes = self._stored().notes
-        client = self._client(self._name(self.owner))
-        response = client.patch("/api/individual", json=self._body(notes="ny", breeding=litter.id))
-        self.assertEqual((response.get_json(), self._stored().notes), (dict(CYCLE_PROBLEM), notes))
+        # the genebank manager below the old app's route, which closes a changed litter (#484 §6)
+        result = da.update_individual(self._body(notes="ny", breeding=litter.id), self._name(self.manager).uuid)
+        self.assertEqual((result, self._stored().notes), (dict(CYCLE_PROBLEM), notes))
 
 
 class TestFormToIndividual(IndividualTest):

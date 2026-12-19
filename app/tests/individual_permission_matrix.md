@@ -192,16 +192,13 @@ Fält: `number`
 | admin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | manager_current | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | manager_origin | – | – | – | – | – | – | – | – |
-| owner | ✓ | – | ✓ | – | – | – | – | – |
-| caretaker | ✓ | – | ✓ | – | – | – | – | – |
+| owner | – | – | – | – | – | – | – | – |
+| caretaker | – | – | – | – | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
-| handlaggare | ✓ | – | ✓ | – | – | – | – | – |
+| handlaggare | – | – | – | – | – | – | – | – |
 | buyer_member | – | – | – | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
 | corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| owner + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
-| caretaker + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
-| handlaggare + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
 
 ## MoveToLitter
 
@@ -212,19 +209,13 @@ Fält: `breeding`
 | admin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | manager_current | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | manager_origin | – | – | – | – | – | – | – | – |
-| owner | ✓ | – | ✓ | – | – | – | – | – |
-| caretaker | ✓ | – | ✓ | – | – | – | – | – |
+| owner | – | – | – | – | – | – | – | – |
+| caretaker | – | – | – | – | – | – | – | – |
 | actor | – | – | – | – | – | – | – | – |
-| handlaggare | ✓ | – | ✓ | – | – | – | – | – |
+| handlaggare | – | – | – | – | – | – | – | – |
 | buyer_member | – | – | – | – | – | – | – | – |
 | rapport | – | – | – | – | – | – | – | – |
-| corrector | – | – | – | – | – | – | – | – |
-| owner + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
-| owner + corrector | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
-| caretaker + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
-| caretaker + corrector | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
-| handlaggare + buyer_member | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
-| handlaggare + corrector | ✓ | – | ✓ | – | ✓ | – | ✓ | – |
+| corrector | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## ChangeOriginHerd
 

@@ -448,6 +448,22 @@ class TestSaleRequestFromItem(SaleRequestCase):
     def take(self):
         inbox.take(self.reload(self.queue_item), self.helper, over=False)
 
+    def copied(self, document_id=None):
+        """
+        #602: an approval puts a paper certificate's photo on the rabbit, and the item closes once its copy is made,
+        as …/maskning leaves it.
+        """
+        document_id = document_id or self.document_id
+        self.assertIsNotNone(db.InboxDocument.get_by_id(document_id).individual_id)
+        db.InboxDocument.update(done_at=datetime.now(timezone.utc), public_path="inkorg/kopia/test.jpg").where(
+            db.InboxDocument.id == document_id
+        ).execute()
+        inbox.close_if_done(self.reload(self.queue_item), self.helper)
+
+    def digital(self):
+        """A digital certificate has no copy: the answer makes it done, as before #602."""
+        db.InboxDocument.update(cert_format="digitalt_v2").where(db.InboxDocument.id == self.document_id).execute()
+
     def from_item(
         self, seller="G2", sale_date="2026-06-01", user=None, document=None, buyer="G1", number=None, **extra
     ):
@@ -631,7 +647,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
                 db.InboxItem.update(state="tagen", assigned_to=None).where(
                     db.InboxItem.id == self.queue_item.id
                 ).execute()
-                db.InboxDocument.update(done_at=None).execute()
+                db.InboxDocument.update(done_at=None, individual=None, public_path=None).execute()
                 self.void(db.HerdTracking.individual == self.rabbit.id, db.HerdTracking.kind == "TRANSFER")
                 self.take()
                 request_id = self.from_item().get_json()["id"]
@@ -639,6 +655,9 @@ class TestSaleRequestFromItem(SaleRequestCase):
                 if action == "avvisa":  # the seller's no waits for genbanksansvarig (#542)
                     response = self.answer(request_id, action, user=self.manager, **body)
                 self.assertEqual(response.status_code, 200, response.get_json())
+                if action == "godkann":  # the copy is left (#602)
+                    self.assertEqual(self.state(), "tagen")
+                    self.copied()
                 self.assertEqual(self.state(), "klar")
                 last = self.reload(self.queue_item).events.order_by(db.InboxEvent.id.desc()).get()
                 self.assertEqual((last.kind, last.detail["to"]), ("lage", "klar"))
@@ -658,7 +677,10 @@ class TestSaleRequestFromItem(SaleRequestCase):
         request_id = self.from_item().get_json()["id"]
         ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
         self.detail()
-        self.assertEqual((db.SaleRequest.get_by_id(request_id).state, self.state()), ("godkand", "klar"))
+        self.assertEqual((db.SaleRequest.get_by_id(request_id).state, self.state()), ("godkand", "tagen"))
+        self.assertIn((self.helper.id, None), self.notices("svar"))  # the copy is left: its handler hears (#602)
+        self.copied()
+        self.assertEqual(self.state(), "klar")
 
     def test_an_item_taken_back_meanwhile_hears_the_answer(self):
         self.second_document()
@@ -708,6 +730,8 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.from_item()
         ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
         self.detail()
+        self.assertEqual(self.mails("inlasning.klar"), [])  # the copy is left (#602)
+        self.copied()
         self.assertEqual(self.state(), "klar")
         self.assertEqual(len(self.mails("inlasning.klar")), 1)
 
@@ -807,7 +831,9 @@ class TestSaleRequestFromItem(SaleRequestCase):
         ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
         self.as_(self.owner)
         self.assertEqual(self.client.get(URL, query_string={"herd": "G1"}).status_code, 200)
-        self.assertEqual((db.SaleRequest.get_by_id(request_id).state, self.state()), ("godkand", "klar"))
+        self.assertEqual((db.SaleRequest.get_by_id(request_id).state, self.state()), ("godkand", "tagen"))
+        self.copied()
+        self.assertEqual(self.state(), "klar")
 
     def second_document(self):
         (other,) = self.rabbits(self.seller_herd, 1, born=date(2025, 5, 1))
@@ -896,7 +922,9 @@ class TestSaleRequestFromItem(SaleRequestCase):
         escalation = db.InboxItem.get(db.InboxItem.ref_type == sale_request.KIND)
         response = self.answer(response.get_json()["id"], "godkann", user=self.manager)
         self.assertEqual(response.status_code, 200, response.get_json())
-        self.assertEqual((self.state(), self.reload(escalation).state, self.holder()), ("klar", "klar", "G1"))
+        self.assertEqual((self.state(), self.reload(escalation).state, self.holder()), ("tagen", "klar", "G1"))
+        self.copied()
+        self.assertEqual(self.state(), "klar")
 
     def test_the_sender_is_not_told_why_the_seller_cannot_be_asked(self):
         db.Member.update(email=None).where(db.Member.membership == self.seller_herd.membership_id).execute()
@@ -908,6 +936,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
             self.assertNotIn(detail, text)
 
     def test_the_handler_closes_an_item_whose_documents_an_answer_made_done(self):
+        self.digital()
         self.take()
         request_id = self.from_item().get_json()["id"]
         db.InboxItem.update(state="vantar_foralder").where(db.InboxItem.id == self.queue_item.id).execute()
@@ -948,6 +977,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
 
     def test_genbanksansvarig_registers_a_sale_nobody_could_be_asked_about(self):
         # #450: the request would go to genbanksansvarig, who has the item: the sale is registered at once.
+        self.digital()  # a paper one's copy is left (#602, test_inbox_kopare)
         self.outside()
         inbox.take(self.reload(self.queue_item), self.manager, over=False)
         self.assertTrue(self.detail(self.manager)["documents"][0]["held_elsewhere"]["decides"])
@@ -1096,6 +1126,8 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertEqual(self.state(), "tagen")
         self.assertEqual(self.refuse(first).status_code, 200)
+        self.assertEqual(self.state(), "tagen")  # the second's copy is left (#602)
+        self.copied(second.id)
         self.assertEqual(self.state(), "klar")
 
     def test_the_handler_asks_for_the_next_certificate_while_the_item_waits(self):
@@ -1110,6 +1142,8 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(self.refuse(first).status_code, 200)
         self.assertEqual(self.state(), "vantar_uppfodare")  # it waits for the other
         self.assertEqual(self.answer(later, "godkann").status_code, 200)
+        self.assertEqual(self.state(), "tagen")  # the second's copy is left (#602)
+        self.copied(second.id)
         self.assertEqual(self.state(), "klar")
 
     def test_a_question_waited_for_stops_new_requests(self):
@@ -1131,7 +1165,9 @@ class TestSaleRequestFromItem(SaleRequestCase):
         )  # not the seller's request
         self.assertEqual(set(mails[0]), {"kind", "at", "status", "to", "sale"})  # never to whom
         [document] = self.detail()["documents"]
-        self.assertEqual((document["status"], document["sale_ended"]), ("avfardad", "godkand"))
+        self.assertEqual(document["status"], "sparad")  # the copy is left (#602)
+        self.copied()
+        self.assertEqual(self.mails("inlasning.klar"), [])  # forsaljning.svar told the sender: one mail
 
     def direct_with_another_left(self):
         """The first certificate's rabbit held in GX1 and registered directly; the second keeps the item open."""
@@ -1164,6 +1200,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
 
     def test_a_document_whose_sale_was_approved_stays_done(self):
         # Codex 2026-12-06, round 2: reopened, it could have sold another rabbit on the same certificate.
+        self.digital()  # a paper one is the rabbit's: test_inbox_kopare
         other, _ = self.direct_with_another_left()
         self.as_(self.manager)
         url = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}"

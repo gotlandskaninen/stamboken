@@ -76,7 +76,8 @@ POLICY: tuple[Allow, ...] = (
     *[Allow("TransferIndividual", r) for r in EDITORS],
     *[Allow("TransferIndividual", r, outside_genebank=False) for r in HOLDERS],  # #326: a caretaker sells too
     *[Allow(c, r) for c in CERT_GUARDED for r in EDITORS],
-    *[Allow(c, r, certified=False) for c in CERT_GUARDED for r in HOLDERS],
+    # A paper certificate on a rabbit without one; the number and the litter are the correction's (#484 §6).
+    *[Allow("AssignPaperCertificate", r, certified=False) for r in HOLDERS],
     # #368 (Jonas 2026-12-04): the breeder corrects the sex they attested; a buyer asks the genebank's manager.
     *[Allow("ChangeSex", r) for r in EDITORS],
     *[Allow("ChangeSex", r, certified=False) for r in HOLDERS],
@@ -103,8 +104,8 @@ POLICY: tuple[Allow, ...] = (
     # Undoing or correcting a registration (#429). The window, the reason and the handler's own registration are
     # asked by registration_undo, which knows the post.
     *[Allow(c, r) for c in REGISTRATION_COMMANDS for r in (*EDITORS, *HOLDERS)],
-    # The correction of a registered rabbit (#484): its number, and the note when it is tattooed wrong.
-    *[Allow(c, Role.CORRECTOR) for c in ("Entry", "RenameIndividual", "EditDescription")],
+    # The correction of a registered rabbit (#484): its number, its litter, and the note when it is tattooed wrong.
+    *[Allow(c, Role.CORRECTOR) for c in ("Entry", "RenameIndividual", "MoveToLitter", "EditDescription")],
 )
 # The inbox handler (utils.inbox.InboxGrant) may do what the owner may. That leaves out the corrections, which
 # are a manager's or an admin's (ADR-0017 level 2), and any rabbit in GX1/MX1, which Entry keeps out. A registration

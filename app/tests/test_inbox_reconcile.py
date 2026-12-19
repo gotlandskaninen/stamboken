@@ -290,7 +290,7 @@ class TestGenebankScope(ReconcileTest):
         self.assertEqual(self.near(answer, "father"), [])
         self.assertEqual(
             self.texts(answer),
-            ["G9001-2511 hör till gotland, där du inte arbetar. Ärendet bör flyttas dit, så stäms det av där."],
+            ["G9001-2511 hör till gotland, där du inte arbetar. Flytta ärendet dit vid Genbank, så stäms det av där."],
         )
 
     def test_a_certificate_in_another_genebank_is_not_named(self):
@@ -314,8 +314,8 @@ class TestGenebankScope(ReconcileTest):
         self.assertEqual(self.texts(answer), [NOT_SEARCHED])
 
 
-MOVE = "{} hör till mellerud, men ärendet ligger hos gotland. Ärendet bör flyttas till mellerud."
-NOT_WORKED = "{} hör till mellerud, där du inte arbetar. Ärendet bör flyttas dit, så stäms det av där."
+MOVE = "{} hör till mellerud, men ärendet ligger hos gotland. Flytta det dit vid Genbank."
+NOT_WORKED = "{} hör till mellerud, där du inte arbetar. Flytta ärendet dit vid Genbank, så stäms det av där."
 
 
 class TestTheNumbersGenebank(ReconcileTest):

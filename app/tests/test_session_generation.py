@@ -5,7 +5,6 @@ production changes one."""
 import base64
 import os
 import threading
-import time
 from unittest import mock
 
 import herdbook
@@ -15,15 +14,11 @@ import utils.database as db
 import utils.settings as settings
 from herdbook import APP, limiter
 
+from tests.concurrency import WAIT, join_started, lock_waiter, until
 from tests.database_test import DatabaseTest
 from tests.google_login import ID_TOKEN, redirect_login, token_login
 
 limiter.enabled = False
-
-# This database only: under xdist, other workers' databases share the server.
-WAITING_FOR_A_LOCK = (
-    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
-)
 
 
 def as_demo(on=True):
@@ -360,7 +355,7 @@ class TestLostMarkAndRaces(SessionTest):
         def hold(user_uuid):
             real(user_uuid)
             swapped.set()
-            release.wait(10)
+            release.wait(2 * WAIT)
 
         def change():
             try:
@@ -376,18 +371,16 @@ class TestLostMarkAndRaces(SessionTest):
                 done.set()
                 db.DATABASE.close()
 
-        changer = threading.Thread(target=change)
+        changer, waiter = threading.Thread(target=change), threading.Thread(target=login)
         changer.start()
-        self.assertTrue(swapped.wait(10), "the change never replaced the mark")
-        waiter = threading.Thread(target=login)
-        waiter.start()
         try:
-            self.assertTrue(self._wait_for_lock_waiter(), "the login never waited on the account's row")
+            self.assertTrue(swapped.wait(WAIT), "the change never replaced the mark")
+            waiter.start()
+            self.assertTrue(until(lock_waiter), "the login never waited on the account's row")
             self.assertFalse(done.is_set())
         finally:
             release.set()
-            changer.join(10)
-            waiter.join(10)
+            join_started(changer, waiter)
         self.assertFalse(self.signed_in(results["client"]))
         self.assertTrue(self.signed_in(self.login(password="ny")))
 
@@ -508,7 +501,7 @@ class TestLostMarkAndRaces(SessionTest):
                 with db.DATABASE.atomic():
                     db.User.select().where(db.User.id == self.viewer.id).for_update().get()
                     held.set()
-                    release.wait(10)
+                    release.wait(2 * WAIT)
             finally:
                 db.DATABASE.close()
 
@@ -518,32 +511,21 @@ class TestLostMarkAndRaces(SessionTest):
             finally:
                 db.DATABASE.close()
 
-        holder = threading.Thread(target=hold)
+        holder, logout = threading.Thread(target=hold), threading.Thread(target=logout_everywhere)
         holder.start()
-        self.assertTrue(held.wait(10))
-        logout = threading.Thread(target=logout_everywhere)
-        logout.start()
         try:
-            self.assertTrue(self._wait_for_lock_waiter(), "Logga ut överallt never waited for the account's row")
+            self.assertTrue(held.wait(WAIT))
+            logout.start()
+            self.assertTrue(until(lock_waiter), "Logga ut överallt never waited for the account's row")
             self.assertEqual(self.mark(), before)
         finally:
             release.set()
-            holder.join(10)
-            logout.join(10)
+            join_started(holder, logout)
         self.assertEqual(answers, [204])
         self.assertNotEqual(self.mark(), before)
 
     def admin_client(self):
         return self.login("admin")
-
-    def _wait_for_lock_waiter(self, timeout=10):
-        """Poll until a session of this database waits for a lock, as test_database's migration-lock test does."""
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            if db.DATABASE.execute_sql(WAITING_FOR_A_LOCK).fetchone()[0]:
-                return True
-            time.sleep(0.05)
-        return False
 
 
 class TestMassLogoutCommand(SessionTest):

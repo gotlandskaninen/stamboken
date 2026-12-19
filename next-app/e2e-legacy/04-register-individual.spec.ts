@@ -1,7 +1,10 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Register Individual", () => {
-  test("owner registers a new rabbit via the form", async ({ page }) => {
+  // #484 (ADR-0020): POST /api/individual answers 410; the form is replaced by a note.
+  test("owner is sent to the new Stamboken to register a rabbit", async ({
+    page,
+  }) => {
     await page.goto("/owner");
     await page.waitForLoadState("networkidle");
 
@@ -14,33 +17,8 @@ test.describe("Register Individual", () => {
     await addButton.click();
     await page.waitForLoadState("networkidle");
 
-    // Form title "Lägg till en ny kanin" must appear
-    await expect(page.locator("body")).toContainText(/Lägg till en ny kanin/i);
-
-    // Fill sex — select "Hona" (female)
-    const sexSelect = page.getByLabel(/Kön/i);
-    await expect(sexSelect).toBeVisible({ timeout: 5000 });
-    await sexSelect.click();
-    await page.getByRole("option", { name: /Hona/i }).click();
-
-    // Fill birth date
-    const birthDate = page.getByLabel(/Födelsedatum/i);
-    if (await birthDate.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await birthDate.fill("2024-01-15");
-    }
-
-    // Submit the form — "Skapa" button
-    const submitButton = page.locator("button").filter({ hasText: /Skapa/i });
-    await expect(submitButton).toBeVisible({ timeout: 5000 });
-    await submitButton.click();
-
-    // Wait for response — should see success or validation error
-    // Success: "Kaninen har lagts till!" or error message with specific field
-    await page.waitForLoadState("networkidle");
     const body = page.locator("body");
-    // The form either succeeds or shows a validation error — either confirms the form works
-    await expect(body).toContainText(
-      /Kaninen har lagts till|Individnummer|krävs|saknas|error/i,
-    );
+    await expect(body).toContainText(/Kaniner registreras nu i nya Stamboken/i);
+    await expect(body).not.toContainText(/Lägg till en ny kanin/i);
   });
 });

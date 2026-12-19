@@ -37,6 +37,8 @@ interface LitterNumberConflictDialogProps {
   deletedNumber?: number;
   /** false: this user may not confirm, only ask the genebank manager */
   mayRenumber?: boolean;
+  /** The server's why, when it is not that a genebank manager is needed */
+  renumberInfo?: string;
   /** renumbered: the dialog lists what to do now with the rabbits that moved */
   done?: boolean;
   /** Shown when renumbered: the way back to what the user came from (#484) */
@@ -62,6 +64,7 @@ export function LitterNumberConflictDialog({
   herd = "",
   deletedNumber,
   mayRenumber = true,
+  renumberInfo,
   done = false,
   backLink,
 }: LitterNumberConflictDialogProps) {
@@ -263,7 +266,7 @@ export function LitterNumberConflictDialog({
             </Alert>
             {!mayRenumber && (
               <Alert severity="info" sx={{ mb: 2 }}>
-                {t(`${FLOW}managerInfo`)}
+                {renumberInfo ?? t(`${FLOW}managerInfo`)}
               </Alert>
             )}
 

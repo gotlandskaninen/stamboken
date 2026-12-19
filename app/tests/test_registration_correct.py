@@ -22,12 +22,12 @@ from utils.certificates_v2 import SigningUnavailableError  # noqa: E402
 from utils.individual_number_v2 import row_positions  # noqa: E402
 from utils.registration_post import litter_values  # noqa: E402
 
+from tests.concurrency import WAIT, in_thread, lock_waiter, run_all, until  # noqa: E402
 from tests.database_test import _USE_POSTGRES  # noqa: E402
 from tests.inbox_fixtures import QUALITY  # noqa: E402
 from tests.test_certificates_v2_api import CertV2Mixin  # noqa: E402
 from tests.test_inbox_grant import NEW_RABBIT, GrantTest  # noqa: E402
 from tests.test_individual_v2_shortcut import URL  # noqa: E402
-from tests.test_purchase_notice import in_thread, lock_waiter, run_all, until  # noqa: E402
 from tests.test_registration_undo_api import KEY, UndoTest  # noqa: E402
 from tests.test_renumber_assets import FakeS3  # noqa: E402
 from tests.test_uploads import _make_jpeg  # noqa: E402
@@ -193,6 +193,16 @@ class TestCorrection(CorrectionTest):
             (rabbit.id, rabbit.number, "Ny", original_date),
         )
         self.assertEqual(litter_values(saved.breeding), before)
+
+    def test_a_rabbits_own_date_shaped_certificate_does_not_block_its_correction(self):
+        """#607: an old date stays as it is (the nightly check finds it); only a new one is refused."""
+        rabbit = self._register()
+        db.Individual.update(certificate="2025-03-08").where(db.Individual.id == rabbit.id).execute()
+        self.assertEqual(self._saved(rabbit, name="Ny").certificate, "2025-03-08")
+        refused = self._correct(rabbit, paper_certificate="2025-03-09")
+        self.assertEqual(
+            (refused.status_code, refused.get_json()["detail"]), (400, "Ser inte ut som ett intygsnummer.")
+        )
 
     def test_name_only_keeps_the_chosen_position_when_the_position_on_the_paper_has_become_free(self):
         litter = self._litter(date(2025, 5, 10), 1)
@@ -591,7 +601,7 @@ class TestConcurrentCorrection(CorrectionTest):
             if threading.current_thread() is ordinary and not locked_year.is_set():
                 locked_year.set()
                 # The ordinary registration has the advisory lock, but has yet to lock either litter's row.
-                self.assertTrue(until(lock_waiter, timeout=10), "correction never waited on the held herd-year")
+                self.assertTrue(until(lock_waiter), "correction never waited on the held herd-year")
             return litters(*args, **kwargs)
 
         def register():
@@ -599,7 +609,7 @@ class TestConcurrentCorrection(CorrectionTest):
             return response.status_code, response.get_json()
 
         def move():
-            self.assertTrue(locked_year.wait(10))
+            self.assertTrue(locked_year.wait(WAIT))
             response = self._correct(rabbit, shown=shown, client=mover, breeding_id=target.id, paper_number="G1-2521")
             return response.status_code, response.get_json()
 

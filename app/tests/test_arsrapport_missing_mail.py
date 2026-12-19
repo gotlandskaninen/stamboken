@@ -22,8 +22,8 @@ import utils.report_code as report_code
 import utils.settings as settings
 from utils.arsrapport import STOCKHOLM
 
+from tests.concurrency import WAIT, in_thread, join_started, lock_waiter, until
 from tests.test_arsrapport_remind import ReminderTest
-from tests.test_purchase_notice import in_thread, lock_waiter, until
 
 ENTERED = datetime(2026, 1, 12, 10, 0, tzinfo=STOCKHOLM)
 
@@ -150,7 +150,7 @@ class TestMissingQuestion(MissingTest):
         def slow_revoke(code, *, now):
             real(code, now=now)
             entered.set()
-            release.wait(timeout=10)
+            release.wait(timeout=2 * WAIT)
 
         results = {}
         with mock.patch.object(report_code, "revoke", slow_revoke):
@@ -158,13 +158,14 @@ class TestMissingQuestion(MissingTest):
                 results, "link", lambda: invite.new_link(self.h, self.round_, self.manager, now=self.now).id
             )
             link.start()
-            self.assertTrue(entered.wait(timeout=10))
             ask = in_thread(results, "ask", lambda: remind.send_missing_questions(self.now))
-            ask.start()
-            self.assertTrue(until(lock_waiter))  # Å22 waits for the code row, holding the report's lock
-            release.set()
-            link.join(timeout=30)
-            ask.join(timeout=30)
+            try:
+                self.assertTrue(entered.wait(timeout=WAIT))
+                ask.start()
+                self.assertTrue(until(lock_waiter))  # Å22 waits for the code row, holding the report's lock
+            finally:
+                release.set()
+                join_started(link, ask)
         self.assertFalse(link.is_alive() or ask.is_alive())
         self.assertIsInstance(results["link"], int, results)
         self.assertIsInstance(results["ask"], int, results)

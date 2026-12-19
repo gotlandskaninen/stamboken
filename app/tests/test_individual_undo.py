@@ -221,9 +221,9 @@ class TestUndo(UndoTest):
         self.assertTrue(self._stored().has_photo)
 
     def test_rename_not_undoable_400(self):
-        op = self._op(self.owner, RenameIndividual("G1-2119"))
+        op = self._op(self.manager, RenameIndividual("G1-2119"))  # the number is a manager's (#484 §6)
         self.assertEqual(self._log()[-1].command, "RenameIndividual")
-        self.assertEqual(self._refused(HerdTrackingInvalid, self.owner, op).status, 400)
+        self.assertEqual(self._refused(HerdTrackingInvalid, self.manager, op).status, 400)
 
     def test_undo_of_undo_400(self):
         op = self._op(self.owner, EditDescription({"notes": "ny"}))

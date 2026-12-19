@@ -460,6 +460,30 @@
   color: var(--sb-danger);
 }
 /* What Spara will write: read before the click. */
+/* #602: the item waits for a bought rabbit's sale, under Läge. */
+.saleMissing {
+  color: var(--sb-ink);
+  background: var(--sb-warning-soft);
+  border-radius: var(--sb-r-3);
+  padding: 6px 8px;
+}
+/* #602: the sale saved with a bought rabbit, above "När du sparar". */
+.saleWith {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  border: 1px solid var(--sb-line);
+  border-radius: var(--sb-r-3);
+  background: var(--sb-card);
+  padding: 8px 12px 12px;
+}
+.saleWith legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+.saleWith p {
+  margin: 0;
+}
 .plan {
   border: 1px solid var(--sb-line);
   border-left: 3px solid var(--sb-skog);

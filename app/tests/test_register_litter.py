@@ -6,7 +6,6 @@ isort:skip_file
 """
 
 import threading
-import time
 from datetime import date, timedelta
 from unittest import mock
 
@@ -26,6 +25,7 @@ from utils.individual_number_v2 import number_from_certificate
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
+from tests.concurrency import WAIT, until
 from tests.ht_helpers import ht_row, make_individual
 from tests.paper_photo import use_photo_client
 
@@ -421,7 +421,7 @@ class TestRegisterLitter(LitterTest):
             if not held:  # only A
                 held.append(True)
                 locked.set()
-                release.wait(30)
+                release.wait()  # the test's finally sets it once it has looked
 
         def run(key, work):
             try:
@@ -445,13 +445,13 @@ class TestRegisterLitter(LitterTest):
             ):
                 threads.append(threading.Thread(target=run, args=("a", first or self.add)))
                 threads[0].start()
-                self.assertTrue(locked.wait(10), "A never took the lock")
+                self.assertTrue(locked.wait(WAIT), "A never took the lock")
                 threads.append(threading.Thread(target=run, args=("b", second)))
                 threads[1].start()
-                for _ in range(100):  # bounded: B must be in a lock wait before A is let go
-                    if self.waits_for_a(pids) or "b" in outcomes:
-                        break
-                    time.sleep(0.1)
+                # B must be in a lock wait, or done, before A goes: a B still on its way proves neither
+                self.assertTrue(
+                    until(lambda: self.waits_for_a(pids) or "b" in outcomes), "B neither waited for A nor finished"
+                )
                 blocked = self.waits_for_a(pids) and "b" not in outcomes
         finally:
             release.set()

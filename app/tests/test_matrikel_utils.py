@@ -7,14 +7,15 @@ test_member_application_api.py).
 """
 
 import threading
-import time
 import unittest
 from datetime import date
+from unittest import mock
 
 import utils.data_access as da
 import utils.database as db
 from utils import matrikel
 
+from tests.concurrency import WAIT, lock_waiter, until
 from tests.database_test import _USE_POSTGRES, DatabaseTest
 
 
@@ -54,20 +55,22 @@ class TestAllocateMemberNumber(MatrikelUtilsTest):
 
         Each thread owns its own peewee connection (connection state is
         thread-local). The first transaction takes the FOR UPDATE lock and
-        holds it while sleeping; the second must wait on the lock instead
+        holds it until the second waits for it; the second must wait on the lock instead
         of reading the same counter value. Without FOR UPDATE both would
         read 0 and both would return 1.
         """
         results = []
         errors = []
+        held = []  # whether the first transaction saw the second one wait for its lock
         barrier = threading.Barrier(2)
 
         def worker():
             try:
-                barrier.wait(timeout=10)
+                barrier.wait(timeout=WAIT)
                 with db.DB_PROXY.atomic():
                     number = matrikel.allocate_member_number()
-                    time.sleep(0.2)  # hold the row lock across the overlap window
+                    if not held:  # the first holds the row lock until the second waits
+                        held.append(until(lock_waiter))
                     results.append(number)
             except Exception as exc:
                 errors.append(exc)
@@ -81,9 +84,10 @@ class TestAllocateMemberNumber(MatrikelUtilsTest):
         for thread in threads:
             thread.start()
         for thread in threads:
-            thread.join(timeout=15)
+            thread.join(timeout=2 * WAIT)
 
         self.assertEqual(errors, [])
+        self.assertEqual(held, [True], "the second allocation never waited for the first one's lock")
         self.assertEqual(sorted(results), [1, 2])
         self.assertEqual(db.MemberNumberCounter.select().first().value, 2)
 
@@ -104,19 +108,27 @@ class TestCreateGrantConcurrency(MatrikelUtilsTest):
         )
         herd = self.herds[0]
         admin_id = self.admin.id
-        errors = []
+        errors, done, paused = [], [], []
         barrier = threading.Barrier(2)
+        read = db.HerdAccessGrant.get_or_none
+
+        def read_then_hold(*args, **kwargs):  # the first call holds what it read until the other one waits
+            value = read(*args, **kwargs)
+            if not paused:
+                paused.append(None)
+                paused[0] = until(lock_waiter)  # without the lock nobody waits: the test fails here
+            return value
 
         def worker():
             try:
-                barrier.wait(timeout=10)
+                barrier.wait(timeout=WAIT)
                 matrikel.create_grant(
                     db.Member.get_by_id(person.id),
                     herd,
                     None,
                     db.User.get_by_id(admin_id),
                 )
-                time.sleep(0.1)
+                done.append(True)
             except Exception as exc:
                 errors.append(exc)
             finally:
@@ -126,12 +138,16 @@ class TestCreateGrantConcurrency(MatrikelUtilsTest):
                     pass
 
         threads = [threading.Thread(target=worker) for _ in range(2)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join(timeout=15)
+        with mock.patch.object(db.HerdAccessGrant, "get_or_none", side_effect=read_then_hold):
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=2 * WAIT)
 
+        self.assertFalse(any(thread.is_alive() for thread in threads), "hung threads")
         self.assertEqual(errors, [])
+        self.assertEqual(paused, [True], "the second create_grant never waited for the first one's lock")
+        self.assertEqual(done, [True, True])
         grants = db.HerdAccessGrant.select().where(
             db.HerdAccessGrant.member == person.id,
             db.HerdAccessGrant.herd == herd.id,
