@@ -1323,16 +1323,27 @@ class TestSaleRequestFromItem(SaleRequestCase):
     def test_a_differing_row_not_kept_sends_no_request(self):
         """#617: the name typed is not the rabbit's, and the handler has not said which stands."""
         self.take()
-        resp = self.from_item(compared={"name": "Annat"}, registry_kept=[])
+        resp = self.from_item(compared={"name": "Annat"}, registry_kept={})
         self.assertEqual(resp.status_code, 409, resp.get_json())
         self.assertIn("Raden Namn skiljer från Stamboken", resp.get_json()["detail"])
         self.assertEqual(db.SaleRequest.select().count(), 0)
-        for bad in ({"compared": {"nope": "x"}}, {"compared": {"name": "A"}, "registry_kept": ["nope"]}):
+        for bad in ({"compared": {"nope": "x"}}, {"compared": {"name": "A"}, "registry_kept": {"nope": "x"}}):
             self.assertEqual(self.from_item(**bad).status_code, 400)
+
+    def test_the_rabbit_found_is_the_one_compared_whatever_text_names_it(self):
+        """#617: a certificate number or another spelling of the number names the same rabbit as the server found."""
+        self.take()
+        db.Individual.update(digital_certificate=100533).where(db.Individual.id == self.rabbit.id).execute()
+        for text in ("100533", self.rabbit.number.replace("-", " ").lower()):
+            with self.subTest(text):
+                resp = self.from_item(number=text, compared={"name": "Annat"}, registry_kept={})
+                self.assertEqual(resp.status_code, 409, resp.get_json())
+                self.assertIn("Raden Namn skiljer från Stamboken", resp.get_json()["detail"])
+        self.assertEqual(db.SaleRequest.select().count(), 0)
 
     def test_a_kept_row_sends_it_and_is_recorded(self):
         self.take()
-        resp = self.from_item(compared={"name": "Annat"}, registry_kept=["name"])
+        resp = self.from_item(compared={"name": "Annat"}, registry_kept={"name": "Kanel"})
         self.assertEqual(resp.status_code, 201, resp.get_json())
         event = db.InboxEvent.get(db.InboxEvent.kind == sale_request.SENT, db.InboxEvent.item == self.queue_item.id)
         self.assertEqual(event.detail["registry_kept"], ["name"])

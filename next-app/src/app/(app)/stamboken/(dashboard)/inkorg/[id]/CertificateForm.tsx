@@ -163,7 +163,11 @@ interface CertificateFormProps {
   /** Whether the item may ask for a sale at all (sale_request._askable): no Köpt kanin otherwise. */
   canBuy?: boolean;
   /** #617: the question to the breeder about rows that differ, as a form; left out when this handler may not ask. */
-  askBreeder?: (text: string, onDone: () => void) => ReactNode;
+  askBreeder?: (
+    text: string,
+    herd: string | null,
+    onDone: () => void,
+  ) => ReactNode;
   onSaved: (document: InboxDocument) => void;
   onSkip: () => void;
 }
@@ -344,23 +348,29 @@ function NewCertificateForm({
   // #617: the buying view shows the same table, of a rabbit that exists
   const effective: SaveMode = buying ? "pappersintyg" : mode;
   const shown = answer?.version === version ? answer.result : null;
+  // The last answer to arrive, of any version, keeps the box and the question to the breeder from unmounting while
+  // the next one is awaited; nothing is saved or sent on it (`waiting`).
+  const last = answer?.result ?? null;
+  const waiting = effective === "pappersintyg" && !shown;
   // The rows where the paper differs from the registry: a choice kept holds only for the two values it was made for.
   const [kept, setKept] = useState<string[]>([]);
   const [asking, setAsking] = useState(false);
   const differs =
     effective === "pappersintyg"
-      ? differingRows(shown, { ...form, ...grandparents })
+      ? differingRows(last, { ...form, ...grandparents })
       : [];
   const locked = differs.filter((r) => !kept.includes(r.id));
   const keptNow = differs.filter((r) => kept.includes(r.id));
-  const keptKeys = keptNow.map((r) => r.key).join(",");
+  // The rows kept, with the registry value seen: a value changed since is refused by the API.
+  const keptRows = Object.fromEntries(keptNow.map((r) => [r.key, r.raw]));
+  const keptKeys = JSON.stringify(keptRows);
   const skiljerBody = (values: Record<string, string>) =>
     effective === "pappersintyg"
       ? {
           compared: Object.fromEntries(
             DATA_ROWS.map((key) => [key, (values[key] ?? "").trim()]),
           ),
-          registry_kept: keptKeys ? keptKeys.split(",") : [],
+          registry_kept: keptRows,
         }
       : {};
   const draft = `Hej! Vi lägger in pappersintyget för ${form.individual.trim()} i Stamboken. Intyget och Stamboken skiljer sig åt:\n${differs
@@ -370,6 +380,9 @@ function NewCertificateForm({
     .join(
       "\n",
     )}\nVilket är rätt? Är det intyget som är fel, rätta det gärna. Är det Stamboken, svara med det rätta så rättar vi där.`;
+  // as the compared rabbit's herd: the breeder is the holder of the herd in its number
+  const comparedHerd = (normalNumber(form.individual) ?? "").split("-")[0];
+  const breederHerd = /^[A-Z]+\d+$/.test(comparedHerd) ? comparedHerd : null;
   const blockedBy = locked.length
     ? `Vad som gäller för ${locked.map((r) => r.label.toLowerCase()).join(" och ")}`
     : null;
@@ -380,7 +393,7 @@ function NewCertificateForm({
   ];
   // With nothing left to fill in, the same recompute also runs the save and
   // rolls it back (…/provspara), so "När du sparar" says what Spara writes.
-  const complete = canSave && lacking.length === 0;
+  const complete = canSave && lacking.length === 0 && !waiting;
 
   const [failed, setFailed] = useState(false);
   const typed = useRef({
@@ -581,6 +594,7 @@ function NewCertificateForm({
       onAsk={() => setAsking(true)}
       onKeep={() => {
         setKept((k) => [...k, ...locked.map((r) => r.id)]);
+        setAsking(false); // the question is for rows still to decide
       }}
       onUndo={() => {
         setKept((k) => k.filter((id) => !keptNow.some((r) => r.id === id)));
@@ -590,7 +604,7 @@ function NewCertificateForm({
   // the question to the breeder is a form: beside the one with Spara, not in it
   const askForm =
     asking && locked.length > 0
-      ? askBreeder?.(draft, () => setAsking(false))
+      ? askBreeder?.(draft, breederHerd, () => setAsking(false))
       : null;
   const saleRead = String(
     readOf("individual") ?? readOf("paper_certificate") ?? "",
@@ -618,16 +632,20 @@ function NewCertificateForm({
           colors={colors}
           errors={{}}
           onExisting={() => {}}
+          fixed={["individual"]}
         />
         {skiljer}
         {askForm}
         <SaleRequestFromItem
           blocked={blockedBy}
+          waiting={waiting}
+          onRefused={() => setVersion((v) => v + 1)}
           extra={skiljerBody({ ...form, ...grandparents })}
           onFound={(number) => {
-            if (number && number !== form.individual) {
+            // the table compares the rabbit the sale is for, or none
+            if ((number ?? "") !== form.individual) {
               setVersion((v) => v + 1);
-              setForm((f) => ({ ...f, individual: number }));
+              setForm((f) => ({ ...f, individual: number ?? "" }));
             }
           }}
           key={JSON.stringify([buyer, doc.held_elsewhere, saleRead])} // a refresh or a later reading starts over
@@ -660,7 +678,7 @@ function NewCertificateForm({
         rex={rex}
         colors={colors}
         lookup={noLookup}
-        canSave={canSave && lacking.length === 0}
+        canSave={canSave && lacking.length === 0 && !waiting}
         submitLabel={
           sellTo ? "Spara kaninen och försäljningen" : "Spara och nästa"
         }

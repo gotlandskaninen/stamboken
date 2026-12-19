@@ -1228,6 +1228,8 @@ def _save(item_id, document_id, body, user):
     kept = []
     if action == "pappersintyg":  # before anything is written; an older body has no `compared`
         kept = inbox_reconcile.kept_rows(item, document, body.get("compared"), body.get("registry_kept"), number, user)
+    if "litter_size" in kept:  # the registry's born count stands: _confirm_counts must not hold the paper's to it
+        body = {**body, "litter_size": None}
     if action == "ny_kanin":
         inbox.require_same_rabbit(document)  # a rabbit sold through the document is not a new one
         result = _register_new(body, user, grant, item)

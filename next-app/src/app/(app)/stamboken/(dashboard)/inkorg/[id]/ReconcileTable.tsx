@@ -64,6 +64,8 @@ export interface Differing {
   registry: string;
   /** The row and its two values: a kept choice holds only for these. */
   id: string;
+  /** The registry's value as the API gave it: sent with a kept choice, so that a changed one is noticed. */
+  raw: string;
 }
 
 export function differingRows(
@@ -81,6 +83,7 @@ export function differingRows(
         typed: shown(key, typed),
         registry,
         id: `${key}|${typed}|${registry}`,
+        raw: String(answer.rows[key]?.registry ?? ""),
       };
     },
   );
@@ -193,6 +196,7 @@ export function ReconcileTable({
   colors,
   errors,
   onExisting,
+  fixed = [],
 }: {
   mode: SaveMode;
   values: CertForm & Grandparents;
@@ -205,6 +209,8 @@ export function ReconcileTable({
   errors: Partial<Record<keyof CertForm, string>>;
   /** Pappersintyg på en kanin som finns, for the rabbit with this number. */
   onExisting: (number: string) => void;
+  /** Rows shown but not typed into: Köpt kanin compares the rabbit the sale is for. */
+  fixed?: RowKey[];
 }) {
   const id = useId();
 
@@ -215,6 +221,7 @@ export function ReconcileTable({
       className: styles.reconcileInput,
       value: values[key],
       required: REQUIRED[mode].includes(key),
+      readOnly: fixed.includes(key),
       // Compared only, never saved: owned by no form, so it never stops Spara.
       form: saved(mode, key) ? undefined : `${id}-compared`,
       // false, not unset, until an error: Firefox and Safari read an empty required field as invalid from the start.

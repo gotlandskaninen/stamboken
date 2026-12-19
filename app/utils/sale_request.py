@@ -402,7 +402,7 @@ def create_for_item(
     if sent is not None and (sent.individual_id, sent.to_herd_id) != (rabbit.id, herd.id):
         raise SaleRequestError(409, SENT_ALREADY)  # the same rabbit and buyer: _create's older requests give way
     try:  # #617: a row of the table that differs needs the handler's word, as in …/spara
-        kept = inbox_reconcile.kept_rows(item, document, compared, registry_kept, number, user)
+        kept = inbox_reconcile.kept_rows(item, document, compared, registry_kept, rabbit.number, user)
     except inbox.InboxError as exc:
         raise SaleRequestError(exc.status, exc.detail) from None
     _seller_for(rabbit, item)

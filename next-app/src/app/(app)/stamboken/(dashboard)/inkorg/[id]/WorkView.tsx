@@ -1828,11 +1828,12 @@ export function WorkView({
               canRetract={editable}
               askBreeder={
                 mayAsk
-                  ? (text, onDone) => (
+                  ? (text, herd, onDone) => (
                       <AskBreeder
                         itemId={item.id}
                         replyTo={item.reply_to ?? null}
-                        breederHerd={doc.breeder_herd ?? null}
+                        // the breeder of the rabbit compared, not of the one the reading saw
+                        breederHerd={herd ?? doc.breeder_herd ?? null}
                         managers={item.can_ask_managers === true}
                         documentId={!masking && !unsavedAngle ? doc.id : null}
                         crop={

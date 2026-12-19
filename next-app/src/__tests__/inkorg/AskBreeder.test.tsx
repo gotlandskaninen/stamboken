@@ -227,10 +227,10 @@ describe("Välj besättning", () => {
 });
 
 describe("a drafted question (#617)", () => {
-  it("opens to the breeder with the text and the frame on, and tells when it closes", async () => {
+  it("opens to the breeder with the text, leaves the frame to the handler, and takes it off when it goes", () => {
     const onFrame = vi.fn();
     const onClose = vi.fn();
-    render(
+    const { unmount } = render(
       <AskBreeder
         {...props("Test Avsändare", "G9001")}
         onFrame={onFrame}
@@ -238,13 +238,24 @@ describe("a drafted question (#617)", () => {
         onClose={onClose}
       />,
     );
-    expect(onFrame).toHaveBeenCalledTimes(1);
-    expect(onFrame).toHaveBeenCalledWith(true);
+    expect(onFrame).not.toHaveBeenCalled();
     expect(screen.getByRole("textbox", { name: /Frågan går/ })).toHaveValue(
       "Hej!\n- Farfar: på intyget A, i Stamboken B",
     );
     expect(screen.getByLabelText("Besättning")).toHaveValue("G9001");
     fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
     expect(onClose).toHaveBeenCalledTimes(1);
+    onFrame.mockClear();
+    unmount(); // closed by its caller: no frame is left on the photo
+    expect(onFrame).toHaveBeenLastCalledWith(false);
+  });
+
+  it("follows the herd it is given", () => {
+    const { rerender } = render(
+      <AskBreeder {...props(null, "G9001")} draft="Hej!" />,
+    );
+    expect(screen.getByLabelText("Besättning")).toHaveValue("G9001");
+    rerender(<AskBreeder {...props(null, "G9002")} draft="Hej!" />);
+    expect(screen.getByLabelText("Besättning")).toHaveValue("G9002");
   });
 });

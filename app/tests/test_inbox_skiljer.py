@@ -18,6 +18,7 @@ PAPER = {
 }
 WRONG = {"farfar": "G9004-2011"}  # the registry has G9003-2011
 RIGHT = {"farfar": "G9003-2011"}
+KEPT = {"farfar": "G9003-2011"}  # the registry value the handler saw
 
 
 class TestSave(ReconcileTest):
@@ -33,7 +34,7 @@ class TestSave(ReconcileTest):
         return db.InboxEvent.get(db.InboxEvent.kind == "sparad", db.InboxEvent.item == self.queue_item.id).detail
 
     def test_a_differing_row_not_kept_is_refused_and_nothing_is_saved(self):
-        resp = self.save(compared=WRONG, registry_kept=[])
+        resp = self.save(compared=WRONG, registry_kept={})
         self.assertEqual(resp.status_code, 409, resp.get_json())
         self.assertEqual(
             resp.get_json()["detail"],
@@ -42,7 +43,7 @@ class TestSave(ReconcileTest):
         self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).individual)
 
     def test_a_kept_row_saves_and_is_recorded(self):
-        resp = self.save(compared=WRONG, registry_kept=["farfar"])
+        resp = self.save(compared=WRONG, registry_kept=KEPT)
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertEqual(self.sparad()["registry_kept"], ["farfar"])
 
@@ -53,8 +54,8 @@ class TestSave(ReconcileTest):
 
     def test_an_unknown_kept_key_or_a_bad_compared_is_a_400(self):
         for extra in (
-            {"compared": WRONG, "registry_kept": ["nope"]},
-            {"compared": WRONG, "registry_kept": "farfar"},
+            {"compared": WRONG, "registry_kept": {"nope": "x"}},
+            {"compared": WRONG, "registry_kept": ["farfar"]},
             {"compared": {"nope": "x"}},
             {"compared": {"farfar": 5}},
             {"compared": {"paper_number": "x"}},
@@ -63,6 +64,24 @@ class TestSave(ReconcileTest):
                 self.assertEqual(self.save(**extra).status_code, 400)
 
     def test_compared_matching_the_registry_saves_without_the_field(self):
-        resp = self.save(compared=RIGHT, registry_kept=["farfar"])  # kept but nothing differs: not recorded
+        resp = self.save(compared=RIGHT, registry_kept=KEPT)  # kept but nothing differs: not recorded
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertNotIn("registry_kept", self.sparad())
+
+    def test_a_choice_made_on_an_old_registry_value_is_refused(self):
+        resp = self.save(compared=WRONG, registry_kept={"farfar": "G9003-1999"})
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertEqual(resp.get_json()["detail"], "Stamboken har ändrats för Farfar sedan du valde. Ladda om sidan.")
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).individual)
+
+    def test_a_kept_born_count_does_not_stop_the_save(self):
+        # a first certificate on a litter with a born count and no count at six weeks: the paper's 3 differs from 1
+        db.Individual.update(certificate=None).where(db.Individual.number == "G9001-2411").execute()
+        litter = db.Individual.get(db.Individual.number == "G9001-2411").breeding_id
+        db.Breeding.update(litter_size6w=None).where(db.Breeding.id == litter).execute()
+        body = {"litter_size": 3, "litter_size6w": 1}
+        refused = self.save(**body, compared={"litter_size": "3"}, registry_kept={})
+        self.assertEqual(refused.status_code, 409, refused.get_json())
+        saved = self.save(**body, compared={"litter_size": "3"}, registry_kept={"litter_size": 1})
+        self.assertEqual(saved.status_code, 200, saved.get_json())
+        self.assertEqual(db.Breeding.get_by_id(litter).litter_size, 1)

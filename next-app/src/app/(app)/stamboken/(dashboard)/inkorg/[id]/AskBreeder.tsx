@@ -17,8 +17,8 @@ import styles from "../inkorg.module.css";
  * draws it with the photo's rectangle editor) and its part of the photo goes
  * along. `crop` is the frame in the document's saved rotation, as the API
  * takes it, and `turn` that rotation and the straighten it was drawn in.
- * With `draft` (#617) the form starts open to the breeder, the text filled in and the frame on; `onClose` is told
- * when it is closed, by Avbryt or a sent question.
+ * With `draft` (#617) the form starts open to the breeder with the text filled in; `onClose` is told when it
+ * is closed, by Avbryt or a sent question.
  */
 export function AskBreeder({
   itemId,
@@ -51,10 +51,14 @@ export function AskBreeder({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
-  useEffect(() => {
-    if (draft) onFrame(true); // once: the frame is on from the start
+  // A form closed by its caller (a choice made, the lock gone) leaves no frame on the photo.
+  useEffect(
+    () => () => {
+      if (draft) onFrame(false);
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    [],
+  );
   const close = () => {
     setTo(null);
     setText("");

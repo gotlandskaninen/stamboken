@@ -701,26 +701,42 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
     return {"registry": holder.number, "status": DIFFERS, "note": USED}
 
 
-def differing(item, document, compared, number, user):
-    """The data rows (DATA_ROWS, in the table's order) that what was typed makes differ from the registry (#617)."""
+def _differing(item, document, compared, number, user):
+    """{row key: the registry's value} of the data rows that what was typed makes differ, in the table's order."""
     typed = {"mode": "pappersintyg", "individual": number, **compared}
     rows = reconcile(item, document, typed, user)["rows"]
-    return [key for key in DATA_ROWS if rows.get(key, {}).get("status") == DIFFERS]
+    return {key: rows[key].get("registry") for key in DATA_ROWS if rows.get(key, {}).get("status") == DIFFERS}
+
+
+def differing(item, document, compared, number, user):
+    """The data rows (DATA_ROWS, in the table's order) that what was typed makes differ from the registry (#617)."""
+    return list(_differing(item, document, compared, number, user))
+
+
+def _names(keys):
+    return " och ".join(LABELS[k] for k in keys)
 
 
 def kept_rows(item, document, compared, kept, number, user):
     """
     The rows the handler let the registry stand for (#617), those that differ, for the event: [] when the body has no
-    `compared` (an older one). Raises InboxError 400 for a body of the wrong shape, 409 for a differing row not kept.
+    `compared` (an older one). `kept` is {row: the registry's value the handler saw}: a value changed since is a 409,
+    as is a differing row not kept. Raises InboxError 400 for a body of the wrong shape.
     """
     if compared is None:
         return []
     ok = isinstance(compared, dict) and all(k in DATA_ROWS and isinstance(v, str) for k, v in compared.items())
-    kept = [] if kept is None else kept
-    if not ok or not isinstance(kept, list) or any(k not in DATA_ROWS for k in kept):
+    kept = {} if kept is None else kept
+    shaped = isinstance(kept, dict) and all(k in DATA_ROWS and isinstance(v, (str, int)) for k, v in kept.items())
+    if not ok or not shaped:
         raise InboxError(400, "compared och registry_kept ska vara rader i avstämningen.")
-    rows = differing(item, document, compared, number, user)
-    if missing := [LABELS[k] for k in rows if k not in kept]:
-        which = f"Raden {missing[0]}" if len(missing) == 1 else f"Raderna {' och '.join(missing)}"
-        raise InboxError(409, f"{which} skiljer från Stamboken. Välj vad som gäller, eller fråga uppfödaren.")
-    return rows
+    rows = _differing(item, document, compared, number, user)
+    if missing := [k for k in rows if k not in kept]:
+        raise InboxError(
+            409,
+            f"{'Raden' if len(missing) == 1 else 'Raderna'} {_names(missing)} skiljer från Stamboken. "
+            "Välj vad som gäller, eller fråga uppfödaren.",
+        )
+    if changed := [k for k, registry in rows.items() if str(kept[k]) != str("" if registry is None else registry)]:
+        raise InboxError(409, f"Stamboken har ändrats för {_names(changed)} sedan du valde. Ladda om sidan.")
+    return list(rows)

@@ -87,8 +87,10 @@ export function SaleRequestFromItem({
   canRetract = canAsk,
   search: searchable = true,
   blocked = null,
+  waiting = false,
   extra,
   onFound,
+  onRefused,
 }: {
   itemId: number;
   documentId: number;
@@ -103,6 +105,10 @@ export function SaleRequestFromItem({
   search?: boolean;
   /** #617: why sending waits (a row of the table to decide), shown by the button. */
   blocked?: string | null;
+  /** #617: the table's answer for the values now is not in yet: nothing is sent, and no reason is given. */
+  waiting?: boolean;
+  /** The request or registration was refused: the table beside it is asked again. */
+  onRefused?: () => void;
   /** #617: the table's `compared` and `registry_kept`, sent with the request. */
   extra?: Record<string, unknown>;
   /** The rabbit the box found, so that the table beside it compares with that one. */
@@ -272,6 +278,7 @@ export function SaleRequestFromItem({
       );
       if (!res.ok) {
         setError(res.problem.detail);
+        onRefused?.();
         // The register changed meanwhile (the seller can be asked now, the rabbit moved): show it as it is.
         if (res.problem.status !== 409) return;
         const again = await findSaleRabbit(itemId, found.number, env);
@@ -304,7 +311,7 @@ export function SaleRequestFromItem({
       tabIndex={-1}
       onSubmit={(e) => {
         e.preventDefault();
-        if (found && !blocked) send();
+        if (found && !blocked && !waiting) send();
         else search();
       }}
     >
@@ -365,7 +372,7 @@ export function SaleRequestFromItem({
           <button
             type="submit"
             className="sb-btn"
-            disabled={pending || !date || !!blocked}
+            disabled={pending || !date || !!blocked || waiting}
           >
             {found.decides
               ? "Registrera försäljningen"
