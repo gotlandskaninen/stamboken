@@ -625,3 +625,16 @@ class TestSaleMonthsBetweenMembers(Fixes):  # the certificate check lists a resa
         )
         months = herd_tracking.sale_months(db.Individual.get_by_id(self.first.id))
         self.assertEqual(months, [date.today().strftime("%Y-%m"), later.strftime("%Y-%m")])
+
+
+class TestOneMoreRabbitAfterABuyerCorrection(Fixes):  # the proof's member was corrected to another
+    def test_rabbit_2_takes_the_corrected_member(self):
+        row = self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)  # the document names berit
+        event = {"kind": "TRANSFER", "date": TODAY, "herd": "GX1", "buyer": {"member": self.dora.id}}
+        herd_tracking.correct_herd_tracking(self.first, self.manager, None, [row.id], [event], "Fel köpare")
+        self.reopened()
+        resp = self.sell("GX1", individual="G1-2112", buyer=None)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        (move,) = self.moves(self.second)
+        self.assertEqual(move.buyer_member_id, self.dora.id)
