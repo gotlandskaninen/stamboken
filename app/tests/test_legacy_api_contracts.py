@@ -51,6 +51,12 @@ class FlaskTest(DatabaseTest):
         """Helper to login a user."""
         context.post("/api/login", json={"username": user.email, "password": "pass"})
 
+    def client_as(self, user):
+        """A client of its own for `user`: logging in again on self.app keeps the first user's session."""
+        client = APP.test_client(use_cookies=True)
+        self.login(client, user)
+        return client
+
 
 # ============================================================================
 # Auth group
@@ -420,21 +426,22 @@ class TestIndividualContracts(FlaskTest):
             for key in ("name", "sex", "origin_herd", "breeding", "id", "herd_tracking", "inbreeding"):
                 self.assertIn(key, data, f"Missing key: {key}")
 
-    def test_post_individual_returns_status(self):
-        with self.app as ctx:
-            self.login(ctx, self.admin)
-            response = ctx.post(
-                "/api/individual",
-                json={
-                    "number": "G1-9901",
-                    "name": "Testkanin",
-                    "sex": "male",
-                    "herd": self.herds[0].herd,
-                },
-            )
-            self.assertEqual(response.status_code, 200)
-            data = response.get_json()
-            self.assertIn("status", data)
+    def test_post_is_gone(self):
+        """#484 §6 (ADR-0020): creating a rabbit answers 410 for everyone and stores nothing. Rabbits are registered
+        in the new Stamboken."""
+        gone = {
+            "status": "error",
+            "message": "Kaniner registreras nu i nya Stamboken: Registrera i kullistan under Kullar och parningar.",
+        }
+        body = {"number": "G1-9901", "name": "Testkanin", "sex": "male", "herd": "G1", "birth_date": "2021-02-01"}
+        count = db.Individual.select().count()
+        for user in (self.admin, self.manager, self.owner, self.viewer):
+            client = self.client_as(user)
+            for form in (body, {**body, "breeding": self.breeding[0].id, "number": None}):
+                with self.subTest(user=user.email, form=form):
+                    response = client.post("/api/individual", json=form)
+                    self.assertEqual((response.status_code, response.get_json()), (410, gone))
+        self.assertEqual(db.Individual.select().count(), count)
 
     def test_patch_individual_success(self):
         with self.app as ctx:
@@ -541,45 +548,162 @@ class TestIndividualContracts(FlaskTest):
         self.assertEqual(response.get_json(), plain.get_json())
         self.assertEqual(db.Individual.get_by_id(ind.id).certificate, "12")
 
-    def test_owner_cannot_rename_certified_individual(self):
-        """Renaming a certified rabbit is manager-only, like its other identity fields."""
-        ind = self.individuals[0]  # G1-2111, paper certificate "12" (no digital, so no S3 move)
-        response = self._patch_as(self.owner, {"id": ind.id, "number": "G2-2611", "herd": "G1"})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json(), {"status": "error", "message": "Bara managers kan uppdatera number"})
-        self.assertEqual(db.Individual.get_by_id(ind.id).number, "G1-2111")
+    NUMBER_GONE = (
+        "Nummer och kull rättas nu i nya Stamboken: Rätta nummer, kull eller föräldrar i menyn ⋮ på kaninens sida."
+    )
+    NUMBER_ASK = "Nummer och kull rättas nu av genbanksansvarig i nya Stamboken. Be genbanksansvarig rätta kaninen."
 
-    def test_owner_cannot_move_certified_individual_to_another_litter(self):
-        """A litter of another birth year renames the rabbit, so a certified rabbit's litter is manager-only."""
-        ind = self.individuals[0]  # G1-2111, paper certificate "12", litter born 2021
-        later = db.Breeding.create(
-            birth_date=datetime(2022, 2, 1),
+    def _untouched(self):
+        """What a closed write leaves alone: the rabbits' numbers and litters, the litters, and the audit, command and
+        herd logs."""
+        return (
+            list(db.Individual.select(db.Individual.id, db.Individual.number, db.Individual.breeding).tuples()),
+            list(db.Breeding.select().order_by(db.Breeding.id).tuples()),
+            db.AuditLog.select().where(db.AuditLog.table_name.in_(("individual", "breeding", "herd_tracking"))).count(),
+            db.IndividualCommand.select().count(),
+            db.HerdTracking.select().count(),
+        )
+
+    def test_a_changed_number_or_litter_is_gone(self):
+        """#484 T17: the old app's PATCH answers 410 for a changed number or litter, and writes nothing. The genebank
+        manager and the admin are sent to the correction, the owner to the genebank manager. A user who may not edit
+        the rabbit gets today's answer, so the 410 tells nothing about it. Echoed values pass."""
+        ind = self.individuals[3]  # G1-2112, no certificate, litter breeding[0], the owner's herd
+        body = {"id": ind.id, "number": ind.number, "herd": "G1", "breeding": ind.breeding_id}
+        before = self._untouched()
+        for user, text in (
+            (self.owner, self.NUMBER_ASK),
+            (self.manager, self.NUMBER_GONE),
+            (self.admin, self.NUMBER_GONE),
+        ):
+            for change in (
+                {"number": "G1-2119"},
+                {"breeding": self.breeding[4].id},
+                {"breeding": str(self.breeding[4].id)},
+            ):
+                with self.subTest(user=user.email, change=change):
+                    response = self.client_as(user).patch("/api/individual", json={**body, **change})
+                    self.assertEqual(
+                        (response.status_code, response.get_json()), (410, {"status": "error", "message": text})
+                    )
+        viewer = self.client_as(self.viewer).patch("/api/individual", json={**body, "number": "G1-2119"})
+        self.assertEqual((viewer.status_code, viewer.get_json()), (200, {"status": "error", "message": "Forbidden"}))
+        self.assertEqual(self._untouched(), before)
+        echo = self.client_as(self.owner).patch("/api/individual", json={**body, "name": "Ekot"})
+        self.assertEqual(echo.get_json()["status"], "success", echo.get_json())
+        self.assertEqual(db.Individual.get_by_id(ind.id).name, "Ekot")
+
+    def test_the_origin_herd_change_keeps_its_number(self):
+        """#484 §6: the origin herd stays open. individual_edit.tsx sends the stored number under the new herd with
+        it, and that number is no correction."""
+        litter = db.Breeding.create(
+            breed_date=datetime(2025, 1, 30),
+            birth_date=datetime(2025, 3, 1),
             mother=self.parents[0],
             father=self.parents[1],
+            litter_size=1,
+            litter_size6w=1,
             breeding_herd_id=self.herds[0],
         )
-        response = self._patch_as(self.owner, {"id": ind.id, "number": ind.number, "herd": "G1", "breeding": later.id})
-        self.assertEqual(response.get_json(), {"status": "error", "message": "Bara managers kan uppdatera breeding"})
-        stored = db.Individual.get_by_id(ind.id)
-        self.assertEqual((stored.number, stored.breeding_id), ("G1-2111", self.breeding[0].id))
+        kit = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number="G1-2511")
+        ht_row("BIRTH", herd=self.herds[0], individual=kit, herd_tracking_date=datetime(2025, 3, 1))
+        body = {"id": kit.id, "number": "G2-2511", "herd": "G1", "breeding": litter.id, "origin_herd": {"herd": "G2"}}
+        response = self.client_as(self.manager).patch("/api/individual", json=body)
+        self.assertEqual(response.get_json()["status"], "success", response.get_json())
+        stored = db.Individual.get_by_id(kit.id)
+        self.assertEqual((stored.number, stored.origin_herd_id), ("G2-2511", self.herds[1].id))
 
-    def test_rename_still_allowed_for_manager_and_uncertified(self):
-        """Keeps the legitimate renames: a manager on a certified rabbit, an owner on an uncertified one."""
-        for user, ind, number in (
-            (self.manager, self.individuals[0], "G1-2118"),
-            (self.owner, self.individuals[3], "G1-2119"),
-        ):
-            response = self._patch_as(user, {"id": ind.id, "number": number, "herd": "G1"})
-            self.assertEqual(response.get_json()["status"], "success", response.get_json())
-            self.assertEqual(db.Individual.get_by_id(ind.id).number, number)
+    def test_a_number_that_cuts_the_suffix_is_no_origin_number(self):
+        """#484 §6: the origin herd's number is the new herd before the whole stored suffix. A number that drops part
+        of it, or a stored number without one, is a rename, and the old app's PATCH answers 410 for it."""
+        for day, (stored_number, sent) in enumerate((("G1-2511-X", "G2-2511"), ("G1", "G2-None")), start=1):
+            with self.subTest(stored=stored_number):
+                litter = db.Breeding.create(  # litters are one per parents and birth date
+                    breed_date=datetime(2025, 1, day),
+                    birth_date=datetime(2025, 2, day),
+                    mother=self.parents[0],
+                    father=self.parents[1],
+                    litter_size=1,
+                    litter_size6w=1,
+                    breeding_herd_id=self.herds[0],
+                )
+                kit = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number=stored_number)
+                ht_row("BIRTH", herd=self.herds[0], individual=kit, herd_tracking_date=datetime(2025, 2, day))
+                body = {"id": kit.id, "number": sent, "herd": "G1", "breeding": litter.id}
+                body["origin_herd"] = {"herd": "G2"}
+                response = self.client_as(self.manager).patch("/api/individual", json=body)
+                self.assertEqual(
+                    (response.status_code, response.get_json()), (410, {"status": "error", "message": self.NUMBER_GONE})
+                )
+                stored = db.Individual.get_by_id(kit.id)
+                self.assertEqual((stored.number, stored.origin_herd_id), (stored_number, self.herds[0].id))
+
+    def test_an_origin_manager_who_owns_the_herd_changes_the_origin_with_its_number(self):
+        """#484 §6: the genebank manager of the origin herd who owns the herd in the other genebank the rabbit is in
+        now (manager_origin and owner, not manager_current) changes the origin herd in the old form. On a rabbit
+        without a certificate the number the form sends with it is the origin change's, so it passes although such a
+        user may not rename. On a certified one the number policy decides, as before: no."""
+        both = da.register_user("both@example.com", "pass")
+        both.add_role("manager", self.genebanks[0].id)
+        both.add_role("owner", self.herds[2].id)
+        for day, (certificate, number) in enumerate(((None, "G2-2511"), ("P1", "G1-2511")), start=1):
+            with self.subTest(certificate=certificate):
+                litter = db.Breeding.create(  # litters are one per parents and birth date
+                    breed_date=datetime(2025, 1, day),
+                    birth_date=datetime(2025, 2, day),
+                    mother=self.parents[0],
+                    father=self.parents[1],
+                    litter_size=1,
+                    litter_size6w=1,
+                    breeding_herd_id=self.herds[0],
+                )
+                kit = db.Individual.create(
+                    origin_herd=self.herds[0], breeding=litter, number="G1-2511", certificate=certificate
+                )
+                ht_row("BIRTH", herd=self.herds[0], individual=kit, herd_tracking_date=datetime(2025, 2, day))
+                ht_row("TRANSFER", herd=self.herds[2], individual=kit, herd_tracking_date=datetime(2025, 6, 1))
+                body = {"id": kit.id, "number": "G2-2511", "herd": "M3", "breeding": litter.id}
+                body["origin_herd"] = {"herd": "G2"}
+                # below the route, which answers 410 for it: any other number is still no right of theirs
+                renamed = da.update_individual({**body, "number": "G2-2519"}, both.uuid, legacy=True)
+                self.assertEqual(renamed, {"status": "error", "message": "Bara managers kan uppdatera number"})
+                answer = self.client_as(both).patch("/api/individual", json=body).get_json()
+                if certificate:
+                    self.assertEqual(answer, {"status": "error", "message": "Bara managers kan uppdatera number"})
+                else:
+                    self.assertEqual(answer["status"], "success", answer)
+                self.assertEqual(db.Individual.get_by_id(kit.id).number, number)
+                db.Individual.update(number=f"X{kit.id}").where(db.Individual.id == kit.id).execute()  # for the next
+
+    def test_the_number_spaces_are_read_once_before_the_locks(self):
+        """#484 §6: the old PATCH reads the herd-years a litter could move between once, before it locks the litter,
+        and update_individual takes them: a second read could lock other herd-years after the litter, against
+        update_breeding's order."""
+        ind = self.individuals[3]
+        body = {"id": ind.id, "number": ind.number, "herd": "G1", "breeding": ind.breeding_id, "name": "Ett"}
+        with mock.patch.object(da, "origin_move_herd_years", wraps=da.origin_move_herd_years) as read:
+            response = self.client_as(self.owner).patch("/api/individual", json=body)
+        self.assertEqual(response.get_json()["status"], "success", response.get_json())
+        self.assertEqual(read.call_count, 1)
+
+    def test_an_id_as_text_reads_the_herd_years_once(self):
+        """#484 §6: an id sent as a numeric string is not found under the lock, as before, and nothing changes. The
+        herd-years the first lock took are passed on all the same, so update_individual never locks others after the
+        litter."""
+        ind = self.individuals[3]
+        body = {"id": str(ind.id), "number": "G1-2119", "herd": "G1", "breeding": ind.breeding_id}
+        with mock.patch.object(da, "origin_move_herd_years", wraps=da.origin_move_herd_years) as read:
+            response = self.client_as(self.admin).patch("/api/individual", json=body)
+        self.assertEqual(response.get_json(), {"status": "error", "message": "Individual not found"})
+        self.assertEqual(read.call_count, 1)
+        self.assertEqual(db.Individual.get_by_id(ind.id).number, "G1-2112")
 
     def test_patch_cannot_move_individual_into_foreign_litter(self):
-        """Legacy gets the route's "Forbidden" envelope; the alias keys are simply not written."""
+        """A litter is the correction's (#484 §6, 410); the alias keys are simply not written."""
         ind = self.individuals[3]  # G1-2112, litter breeding[0] (herd G1)
         base = {"id": ind.id, "number": ind.number, "herd": "G1"}
         refused = self._patch_as(self.owner, {**base, "breeding": self.breeding[1].id})
-        self.assertEqual(refused.status_code, 200)
-        self.assertEqual(refused.get_json(), {"status": "error", "message": "Forbidden"})
+        self.assertEqual((refused.status_code, refused.get_json()["message"]), (410, self.NUMBER_ASK))
         for alias in ({"breeding_id": self.breeding[1].id}, {"origin_herd_id": self.herds[2].id}):
             self._patch_as(self.owner, {**base, **alias})
         stored = db.Individual.get_by_id(ind.id)
@@ -606,41 +730,10 @@ class TestIndividualContracts(FlaskTest):
             (200, {"status": "error", "message": "Individual not found"}, None),
         )
 
-    def test_post_paper_certificate_takes_a_litter_slot(self):
-        """Legacy create stored a paper certificate without the
-        first-certificate rules. A roster litter with litter_size6w=1 and one certified kit took a
-        second one."""
-        litter = db.Breeding.create(
-            breeding_herd_id=self.herds[0],
-            birth_date=datetime(2025, 3, 25),
-            litter_number=1,
-            litter_size=2,
-            litter_size6w=1,
-            mother=self.parents[0],
-            father=self.parents[1],
-        )
-        db.Individual.create(origin_herd=self.herds[0], breeding=litter, number="G1-2511", certificate="P1")
-        body = {
-            "herd": "G1",
-            "origin_herd": {"herd": "G1"},
-            "birth_date": "2025-03-25",
-            "breeding": litter.id,
-            "number": "G1-2512",
-            "certificate": "P2",
-        }
-        with self.app as ctx:
-            self.login(ctx, self.owner)
-            response = ctx.post("/api/individual", json=body)
-        self.assertEqual(
-            (response.status_code, response.get_json()),
-            (200, {"status": "error", "message": "certificate_quota_exceeded"}),
-        )
-        self.assertFalse(db.Individual.select().where(db.Individual.number == "G1-2512").exists())
-
     def test_non_text_paper_number_takes_the_first_certificate_rules(self):
-        """JSON 0 or false passed the first-certificate checks as "no certificate"
-        and was stored as "0" or "False", which every route then treats as a paper certificate. Here the
-        roster litter has no litter_size6w, so a first certificate is refused on create and on PATCH."""
+        """JSON 0 passed the first-certificate checks as "no certificate"
+        and was stored as "0", which every route then treats as a paper certificate. Here the
+        roster litter has no litter_size6w, so a first certificate is refused on PATCH."""
         litter = db.Breeding.create(
             breeding_herd_id=self.herds[0],
             birth_date=datetime(2025, 3, 25),
@@ -650,66 +743,9 @@ class TestIndividualContracts(FlaskTest):
             father=self.parents[1],
         )
         kit = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number="G1-2511")
-        body = {"herd": "G1", "origin_herd": {"herd": "G1"}, "birth_date": "2025-03-25", "breeding": litter.id}
-        with self.app as ctx:
-            self.login(ctx, self.owner)
-            created = ctx.post("/api/individual", json={**body, "number": "G1-2512", "certificate": False})
-            patched = ctx.patch(
-                "/api/individual", json={"id": kit.id, "number": kit.number, "herd": "G1", "certificate": 0}
-            )
-        refused = {"status": "error", "message": "litter_size6w_required"}
-        self.assertEqual((created.get_json(), patched.get_json()), (refused, refused))
-        self.assertFalse(db.Individual.select().where(db.Individual.number == "G1-2512").exists())
+        patched = self._patch_as(self.owner, {"id": kit.id, "number": kit.number, "herd": "G1", "certificate": 0})
+        self.assertEqual(patched.get_json(), {"status": "error", "message": "litter_size6w_required"})
         self.assertIsNone(db.Individual.get_by_id(kit.id).certificate)
-
-    def test_post_does_not_adopt_a_rabbit_created_after_the_number_check(self):
-        """form_to_individual looks the number up again. A rabbit
-        promoted and unpromoted with that number after the duplicate check was updated in place, and a POST
-        without a litter put a paper certificate on the voided row without any litter rule."""
-        real = da.form_to_individual
-        created = []
-
-        def promoted_and_unpromoted_meanwhile(form, *args, **kwargs):
-            created.append(
-                db.Individual.create(
-                    origin_herd=self.herds[0], breeding=self.breeding[0], number=form["number"], voided=True
-                )
-            )
-            return real(form, *args, **kwargs)
-
-        body = {"herd": "G1", "origin_herd": {"herd": "G1"}, "birth_date": "2021-02-01", "number": "G1-2193"}
-        with self.app as ctx:
-            self.login(ctx, self.owner)
-            with mock.patch.object(da, "form_to_individual", side_effect=promoted_and_unpromoted_meanwhile):
-                response = ctx.post("/api/individual", json={**body, "certificate": "P-ADOPT"})
-        self.assertEqual(
-            (response.get_json(), db.Individual.get_by_id(created[0].id).certificate),
-            ({"status": "error", "message": "Individual number already exists"}, None),
-        )
-
-    def test_post_cannot_create_individual_in_other_genebank_litter(self):
-        """On create: a new Gotland rabbit cannot join a Mellerud litter or be born in a Mellerud herd
-        (same envelope as other refusals).
-
-        A fractional id is refused too: the ORM would truncate 2.5 to litter 2 after the check.
-        """
-        body = {"herd": "G1", "origin_herd": {"herd": "G1"}, "birth_date": "2021-02-01"}
-        foreign, own_litter = self.breeding[1].id, self.breeding[0].id
-        with self.app as ctx:
-            self.login(ctx, self.owner)
-            refused = ctx.post("/api/individual", json={**body, "number": "G1-2198", "breeding": foreign})
-            fractional = ctx.post("/api/individual", json={**body, "number": "G1-2196", "breeding": foreign + 0.5})
-            origin = ctx.post(
-                "/api/individual",
-                json={**body, "number": "G1-2195", "breeding": own_litter, "origin_herd": {"herd": "M3"}},
-            )
-            own = ctx.post("/api/individual", json={**body, "number": "G1-2197", "breeding": own_litter})
-        self.assertEqual(refused.get_json(), {"status": "error", "message": "Forbidden"})
-        self.assertEqual(fractional.get_json()["status"], "error", fractional.get_json())
-        self.assertEqual(origin.get_json(), {"status": "error", "message": "Forbidden"})
-        created = db.Individual.select().where(db.Individual.number.in_(["G1-2198", "G1-2196", "G1-2195"]))
-        self.assertFalse(created.exists())
-        self.assertEqual(own.get_json()["status"], "success", own.get_json())
 
     def test_patch_cannot_set_digital_certificate(self):
         """A digital number comes only from issuance; a PATCH value is refused with the error envelope."""
@@ -1134,6 +1170,166 @@ class TestBreedingContracts(FlaskTest):
                             "2021-02-01",
                         ),
                     )
+
+    PARENTS_GONE = (
+        "Kullen har registrerade kaniner, så mor och far rättas nu i nya Stamboken: "
+        "Rätta nummer, kull eller föräldrar i menyn ⋮ på en av kaninernas sida."
+    )
+    PARENTS_ASK = (
+        "Kullen har registrerade kaniner, så mor och far rättas nu av genbanksansvarig i nya Stamboken. "
+        "Be genbanksansvarig rätta kullen."
+    )
+    DATE_GONE = (
+        "Kullen har registrerade kaniner, så födelsedatum ändras nu i nya Stamboken: "
+        "Kullar och parningar på besättningens sida, där du anger en anledning."
+    )
+
+    def _untouched(self):
+        """What a closed write leaves alone: the litters, the rabbits' numbers, and the audit, command and herd logs."""
+        return (
+            list(db.Breeding.select().order_by(db.Breeding.id).tuples()),
+            list(db.Individual.select(db.Individual.id, db.Individual.number).tuples()),
+            db.AuditLog.select().where(db.AuditLog.table_name.in_(("individual", "breeding", "herd_tracking"))).count(),
+            db.IndividualCommand.select().count(),
+            db.HerdTracking.select().count(),
+        )
+
+    def _patch_litter(self, user, litter_id, **changes):
+        client = self.client_as(user)
+        return client.patch("/api/breeding", json=self._legacy_breeding_payload(client, litter_id, **changes))
+
+    def _born_litter(self, number):
+        """A litter of G1 born 2025-03-01, with one registered rabbit without a certificate."""
+        litter = db.Breeding.create(
+            breed_date=datetime(2025, 1, 30),
+            birth_date=datetime(2025, 3, 1),
+            mother=self.parents[0],
+            father=self.parents[1],
+            litter_size=2,
+            litter_size6w=2,
+            breeding_herd_id=self.herds[0],
+        )
+        kit = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number=number)
+        ht_row("BIRTH", herd=self.herds[0], individual=kit, herd_tracking_date=datetime(2025, 3, 1))
+        return litter
+
+    def test_parents_of_a_litter_with_registered_rabbits_are_gone(self):
+        """#484 T17: a changed mother or father on a litter with a registered rabbit answers 410 and writes nothing,
+        for the owner, the genebank manager and the admin. The echo passes."""
+        litter = self.breeding[0]  # G1: G1-2111 with a certificate, G1-2112 without
+        before = self._untouched()
+        for user, text in (
+            (self.owner, self.PARENTS_ASK),
+            (self.manager, self.PARENTS_GONE),
+            (self.admin, self.PARENTS_GONE),
+        ):
+            for change in ({"mother": self.individuals[0].number}, {"father": self.individuals[1].number}):
+                with self.subTest(user=user.email, change=change):
+                    response = self._patch_litter(user, litter.id, **change)
+                    self.assertEqual(
+                        (response.status_code, response.get_json()), (410, {"status": "error", "message": text})
+                    )
+        self.assertEqual(self._untouched(), before)
+        echo = self._patch_litter(self.owner, litter.id, breed_notes="Ekot")
+        self.assertEqual(echo.get_json()["status"], "success", echo.get_json())
+
+    def test_an_open_mating_changes_its_parents_as_before(self):
+        """#484 T17: a mating without registered rabbits is corrected in the old app as before."""
+        mating = db.Breeding.create(
+            breed_date=datetime(2025, 1, 30),
+            mother=self.parents[0],
+            father=self.individuals[1],
+            breeding_herd_id=self.herds[0],
+        )
+        response = self._patch_litter(self.owner, mating.id, father=self.parents[1].number)
+        self.assertEqual(response.get_json()["status"], "success", response.get_json())
+        self.assertEqual(db.Breeding.get_by_id(mating.id).father_id, self.parents[1].id)
+
+    def test_birth_date_of_a_litter_with_registered_rabbits(self):
+        """#484 T17: one who neither owns nor keeps the litter (the genebank manager, the admin) gets 410 for a changed
+        birth date, and nothing is written; the old app cannot send the reason. The owner changes the date of rabbits
+        without a certificate as before. The mating date and the herd stay open: the new app's litter form has no
+        herd field (ADR-0020 rule 1)."""
+        litter = self._born_litter("G1-2511")
+        before = self._untouched()
+        for user in (self.manager, self.admin):
+            for change in (
+                {"birth_date": "2025-03-02"},
+                {"birth_date": "2025-03-02", "breeding_herd": "G2"},
+                {"birth_date": "2025-03-02", "reason": "Fel dag"},
+            ):
+                with self.subTest(user=user.email, change=change):
+                    response = self._patch_litter(user, litter.id, **change)
+                    self.assertEqual(
+                        (response.status_code, response.get_json()),
+                        (410, {"status": "error", "message": self.DATE_GONE}),
+                    )
+        self.assertEqual(self._untouched(), before)
+        # The form sends the date and the herd back with every save: unchanged, they pass for the manager too.
+        for change in ({"breed_notes": "Ekot"}, {"breed_date": "2025-01-29"}):
+            with self.subTest(change=change):
+                response = self._patch_litter(self.manager, litter.id, **change)
+                self.assertEqual(response.get_json()["status"], "success", response.get_json())
+        owner = self._patch_litter(self.owner, litter.id, birth_date="2025-03-02")
+        self.assertEqual(owner.get_json()["status"], "success", owner.get_json())
+        herd = self._patch_litter(self.manager, litter.id, breeding_herd="G2")
+        self.assertEqual(herd.get_json()["status"], "success", herd.get_json())
+        stored = db.Breeding.get_by_id(litter.id)
+        self.assertEqual(
+            (str(stored.breed_date), str(stored.birth_date), stored.breeding_herd_id_id),
+            ("2025-01-29", "2025-03-02", self.herds[1].id),
+        )
+
+    def test_a_kit_number_follows_the_herd_whole_or_the_litter_stays(self):
+        """#484 §6: the old app's herd change, open again, gives every kit the new herd before its whole suffix. A
+        kit number without one cannot follow: the old app gets an error, and neither the litter nor a kit changes."""
+        whole = self._born_litter("G1-2511-X")
+        response = self._patch_litter(self.manager, whole.id, breeding_herd="G2")
+        self.assertEqual(response.get_json()["status"], "success", response.get_json())
+        self.assertEqual(db.Individual.get(db.Individual.breeding == whole.id).number, "G2-2511-X")
+        cut = db.Breeding.create(  # another date: litters are one per parents and birth date
+            breed_date=datetime(2025, 1, 31),
+            birth_date=datetime(2025, 3, 2),
+            mother=self.parents[0],
+            father=self.parents[1],
+            litter_size=2,
+            breeding_herd_id=self.herds[0],
+        )
+        for number in ("G1-2521", "G1"):
+            kit = db.Individual.create(origin_herd=self.herds[0], breeding=cut, number=number)
+            ht_row("BIRTH", herd=self.herds[0], individual=kit, herd_tracking_date=datetime(2025, 3, 2))
+        before = self._untouched()
+        response = self._patch_litter(self.manager, cut.id, breeding_herd="G2")
+        self.assertEqual(
+            (response.status_code, response.get_json()),
+            (
+                200,
+                {
+                    "status": "error",
+                    "message": "Kullen kan inte flyttas: individnumret G1 har inget nummer efter besättningen. "
+                    "Inget har ändrats.",
+                },
+            ),
+        )
+        self.assertEqual(self._untouched(), before)
+
+    def test_a_litter_without_registered_rabbits_changes_as_before(self):
+        """#484 §6: the genebank manager changes the birth date and the herd of a litter without registered rabbits
+        in the old app as before."""
+        litter = db.Breeding.create(
+            breed_date=datetime(2025, 1, 30),
+            birth_date=datetime(2025, 3, 1),
+            mother=self.parents[0],
+            father=self.parents[1],
+            litter_size=2,
+            breeding_herd_id=self.herds[0],
+        )
+        for change in ({"birth_date": "2025-03-02"}, {"breeding_herd": "G2"}):
+            with self.subTest(change=change):
+                response = self._patch_litter(self.manager, litter.id, **change)
+                self.assertEqual(response.get_json()["status"], "success", response.get_json())
+        stored = db.Breeding.get_by_id(litter.id)
+        self.assertEqual((str(stored.birth_date), stored.breeding_herd_id_id), ("2025-03-02", self.herds[1].id))
 
     def test_delete_breeding_authenticated(self):
         with self.app as ctx:
