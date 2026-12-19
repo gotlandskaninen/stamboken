@@ -74,6 +74,12 @@ class TestSave(ReconcileTest):
         self.assertEqual(resp.get_json()["detail"], "Stamboken har ändrats för Farfar sedan du valde. Ladda om sidan.")
         self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).individual)
 
+    def test_a_kept_row_whose_registry_value_changed_is_refused_also_when_it_no_longer_differs(self):
+        # Codex 2026-12-19: a count made preliminary since compares with nothing, but the handler kept another value
+        resp = self.save(compared=RIGHT, registry_kept={"farfar": "G9003-1999"})
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).individual)
+
     def test_a_kept_born_count_does_not_stop_the_save(self):
         # a first certificate on a litter with a born count and no count at six weeks: the paper's 3 differs from 1
         db.Individual.update(certificate=None).where(db.Individual.number == "G9001-2411").execute()

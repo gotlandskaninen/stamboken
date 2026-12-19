@@ -354,7 +354,8 @@ function NewCertificateForm({
   const waiting = effective === "pappersintyg" && !shown;
   // The rows where the paper differs from the registry: a choice kept holds only for the two values it was made for.
   const [kept, setKept] = useState<string[]>([]);
-  const [asking, setAsking] = useState(false);
+  // the rabbit the open question is about: another one compared closes it (Codex 2026-12-19)
+  const [asking, setAsking] = useState<string | null>(null);
   const differs =
     effective === "pappersintyg"
       ? differingRows(last, { ...form, ...grandparents })
@@ -590,11 +591,11 @@ function NewCertificateForm({
       locked={locked}
       kept={keptNow}
       canAsk={!!askBreeder}
-      asking={asking}
-      onAsk={() => setAsking(true)}
+      asking={asking === form.individual.trim()}
+      onAsk={() => setAsking(form.individual.trim())}
       onKeep={() => {
         setKept((k) => [...k, ...locked.map((r) => r.id)]);
-        setAsking(false); // the question is for rows still to decide
+        setAsking(null); // the question is for rows still to decide
       }}
       onUndo={() => {
         setKept((k) => k.filter((id) => !keptNow.some((r) => r.id === id)));
@@ -603,8 +604,8 @@ function NewCertificateForm({
   );
   // the question to the breeder is a form: beside the one with Spara, not in it
   const askForm =
-    asking && locked.length > 0
-      ? askBreeder?.(draft, breederHerd, () => setAsking(false))
+    asking === form.individual.trim() && locked.length > 0
+      ? askBreeder?.(draft, breederHerd, () => setAsking(null))
       : null;
   const saleRead = String(
     readOf("individual") ?? readOf("paper_certificate") ?? "",

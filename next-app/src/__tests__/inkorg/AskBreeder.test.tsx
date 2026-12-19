@@ -227,7 +227,7 @@ describe("Välj besättning", () => {
 });
 
 describe("a drafted question (#617)", () => {
-  it("opens to the breeder with the text, leaves the frame to the handler, and takes it off when it goes", () => {
+  it("opens to the breeder with the text and no attachment, leaves the frame to the handler, and takes it off when it goes", () => {
     const onFrame = vi.fn();
     const onClose = vi.fn();
     const { unmount } = render(
@@ -238,7 +238,9 @@ describe("a drafted question (#617)", () => {
         onClose={onClose}
       />,
     );
-    expect(onFrame).not.toHaveBeenCalled();
+    // starts without an attachment, also one another form had on (Codex 2026-12-19): never turned on by itself
+    expect(onFrame).toHaveBeenCalledTimes(1);
+    expect(onFrame).toHaveBeenLastCalledWith(false);
     expect(screen.getByRole("textbox", { name: /Frågan går/ })).toHaveValue(
       "Hej!\n- Farfar: på intyget A, i Stamboken B",
     );

@@ -2294,10 +2294,45 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       }),
     );
     expect(screen.getByTestId("ask")).toHaveTextContent("G9001");
+    // another rabbit compared closes the question about the first (Codex 2026-12-19); asked again, it goes to its herd
     type("Individnummer i Stamboken", "g9002 2511");
+    expect(screen.queryByTestId("ask")).toBeNull();
+    await wait(250);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Intyget kan vara fel: fråga uppfödaren",
+      }),
+    );
     expect(screen.getByTestId("ask")).toHaveTextContent("G9002");
     type("Individnummer i Stamboken", "Elsa");
+    await wait(250);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Intyget kan vara fel: fråga uppfödaren",
+      }),
+    );
     expect(screen.getByTestId("ask")).toHaveTextContent("ingen");
+  });
+
+  it("a choice is for the rabbit it was made for: another with the same difference is asked again", async () => {
+    await shownWith({});
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Fotot lästes fel, Stamboken stämmer",
+      }),
+    );
+    expect(
+      screen.queryByRole("button", {
+        name: "Fotot lästes fel, Stamboken stämmer",
+      }),
+    ).toBeNull();
+    type("Individnummer i Stamboken", "G9002-2511");
+    await wait(250);
+    expect(
+      screen.getByRole("button", {
+        name: "Fotot lästes fel, Stamboken stämmer",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("in Köpt kanin compares the rabbit the request is for, which cannot be typed over", async () => {

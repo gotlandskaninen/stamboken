@@ -82,7 +82,8 @@ export function differingRows(
         label: labelOf(key),
         typed: shown(key, typed),
         registry,
-        id: `${key}|${typed}|${registry}`,
+        // a choice is for this rabbit's row: another rabbit with the same difference is asked again (Codex 2026-12-19)
+        id: `${values.individual.trim()}|${key}|${typed}|${registry}`,
         raw: String(answer.rows[key]?.registry ?? ""),
       };
     },

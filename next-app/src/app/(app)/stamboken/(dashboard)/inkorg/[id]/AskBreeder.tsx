@@ -53,8 +53,11 @@ export function AskBreeder({
 
   // A form closed by its caller (a choice made, the lock gone) leaves no frame on the photo.
   useEffect(
-    () => () => {
-      if (draft) onFrame(false);
+    () => {
+      if (draft) onFrame(false); // a new question starts without the other form's part of the photo
+      return () => {
+        if (draft) onFrame(false);
+      };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],

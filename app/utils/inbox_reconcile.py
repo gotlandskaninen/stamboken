@@ -701,16 +701,17 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
     return {"registry": holder.number, "status": DIFFERS, "note": USED}
 
 
-def _differing(item, document, compared, number, user):
-    """{row key: the registry's value} of the data rows that what was typed makes differ, in the table's order."""
+def _data_rows(item, document, compared, number, user):
+    """The data rows of the table for what was typed (#617): {row key: {registry, status, …}}."""
     typed = {"mode": "pappersintyg", "individual": number, **compared}
     rows = reconcile(item, document, typed, user)["rows"]
-    return {key: rows[key].get("registry") for key in DATA_ROWS if rows.get(key, {}).get("status") == DIFFERS}
+    return {key: rows.get(key, {}) for key in DATA_ROWS}
 
 
 def differing(item, document, compared, number, user):
     """The data rows (DATA_ROWS, in the table's order) that what was typed makes differ from the registry (#617)."""
-    return list(_differing(item, document, compared, number, user))
+    rows = _data_rows(item, document, compared, number, user)
+    return [key for key, row in rows.items() if row.get("status") == DIFFERS]
 
 
 def _names(keys):
@@ -730,13 +731,17 @@ def kept_rows(item, document, compared, kept, number, user):
     shaped = isinstance(kept, dict) and all(k in DATA_ROWS and isinstance(v, (str, int)) for k, v in kept.items())
     if not ok or not shaped:
         raise InboxError(400, "compared och registry_kept ska vara rader i avstämningen.")
-    rows = _differing(item, document, compared, number, user)
-    if missing := [k for k in rows if k not in kept]:
+    rows = _data_rows(item, document, compared, number, user)
+    differs = [key for key, row in rows.items() if row.get("status") == DIFFERS]
+    if missing := [k for k in differs if k not in kept]:
         raise InboxError(
             409,
             f"{'Raden' if len(missing) == 1 else 'Raderna'} {_names(missing)} skiljer från Stamboken. "
             "Välj vad som gäller, eller fråga uppfödaren.",
         )
-    if changed := [k for k, registry in rows.items() if str(kept[k]) != str("" if registry is None else registry)]:
+    # every row kept, also one that no longer differs: a count made preliminary since must not let the paper's
+    # stand unseen (Codex 2026-12-19)
+    seen = {k: rows[k].get("registry") for k in kept}
+    if changed := [k for k in DATA_ROWS if k in kept and str(kept[k]) != str("" if seen[k] is None else seen[k])]:
         raise InboxError(409, f"Stamboken har ändrats för {_names(changed)} sedan du valde. Ladda om sidan.")
-    return list(rows)
+    return differs
