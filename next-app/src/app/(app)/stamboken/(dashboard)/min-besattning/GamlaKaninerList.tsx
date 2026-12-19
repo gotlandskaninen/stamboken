@@ -393,7 +393,10 @@ export function GamlaKaninerList({
                   </p>
                 )}
               </div>
-              <Link href={`/stamboken/individ/${encodeURIComponent(r.number)}`}>
+              <Link
+                className="sb-link sb-link-tap"
+                href={`/stamboken/individ/${encodeURIComponent(r.number)}`}
+              >
                 Kaninens sida
               </Link>
             </li>
