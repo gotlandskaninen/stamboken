@@ -197,7 +197,9 @@ class AttesterGone(Exception):
     """A correction keeps the attester's name, and her account has none (erased): nothing is signed (#375)."""
 
 
-def generate_and_store(individual, user, ind_data, user_id, replaces_v1=False, blank=(), correction=False):
+def generate_and_store(
+    individual, user, ind_data, user_id, replaces_v1=False, blank=(), correction=False, cert_data=None
+):
     """Generate, sign, and store a v2 certificate.
 
     Order of operations (failure-safe):
@@ -216,6 +218,7 @@ def generate_and_store(individual, user, ind_data, user_id, replaces_v1=False, b
     `blank` names template fields printed empty: the v1 reissue leaves out what the v1 certificate never attested.
     `correction`: `user` corrects the current certificate (#375). Its attester stays the attester, and the new
     certificate names `user` on a "Rättat av" line of her own.
+    `cert_data`: build_cert_data's result to print instead of `ind_data`, as a correction compared it (#593).
 
     Returns (cert_row, signed_pdf).
     Raises SigningUnavailableError if signing credentials are missing.
@@ -224,7 +227,7 @@ def generate_and_store(individual, user, ind_data, user_id, replaces_v1=False, b
     token = uuid.uuid4()
     qr_url = f"{service_settings.host}/stamboken/verifiera/{token}"
 
-    cert_data = build_cert_data(individual, ind_data, user_id)
+    cert_data = dict(cert_data) if cert_data else build_cert_data(individual, ind_data, user_id)
     cert_data.update(dict.fromkeys(blank))  # None: rex then falls back to the hair notes, as v1 printed them
 
     # Re-issue: reference the certificate this one replaces (printed as
@@ -279,13 +282,16 @@ def generate_and_store(individual, user, ind_data, user_id, replaces_v1=False, b
     return cert_row, signed_pdf
 
 
-def store_correction(individual, user, user_id) -> db.DigitalCertificateV2:
-    """Replace the current PDF under the caller's lock, keeping its attester and recording who corrected it."""
+def store_correction(individual, user, user_id, cert_data=None) -> db.DigitalCertificateV2:
+    """
+    Replace the current PDF under the caller's lock, keeping its attester and recording who corrected it. `cert_data`:
+    what the page's comparison showed her, printed as it is (#593); else the register now.
+    """
     replaced = current_row(individual)
-    data = da.get_individual(individual.number, user_id)
-    if data is None:
+    data = None if cert_data else da.get_individual(individual.number, user_id)
+    if data is None and not cert_data:
         raise db.Individual.DoesNotExist()
-    cert_row, _ = generate_and_store(individual, user, data, user_id, correction=True)
+    cert_row, _ = generate_and_store(individual, user, data, user_id, correction=True, cert_data=cert_data)
     db.AuditLog.create(
         table_name=db.DigitalCertificateV2._meta.table_name,
         record_id=str(cert_row.id),

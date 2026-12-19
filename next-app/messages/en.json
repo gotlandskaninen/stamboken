@@ -541,7 +541,20 @@
       "issued": "Issued {{date}}",
       "correct": "Correct the certificate",
       "corrected": "The certificate has been corrected.",
-      "correctNote": "Correct the certificate when the breeder cannot or may not do it. The breeder remains the attester, and the new certificate gets a Corrected by line with your name."
+      "correctNote": "A new certificate is issued with the data as it is now. The breeder remains the attester, and the certificate gets a Corrected by line with your name. You can undo the correction afterwards.",
+      "changed": "The register has changed since the certificate was issued.",
+      "changesHeading": "This changes on the certificate",
+      "notPrinted": "(missing)",
+      "becomes": "becomes",
+      "saveCorrection": "Save corrected certificate",
+      "saving": "Saving…",
+      "cannotCompare": "The certificate cannot be compared with the register, so it cannot be corrected here. Contact the administrator.",
+      "correctionOpen": "The certificate has been corrected. If the correction was wrong, you can undo it.",
+      "undoCorrection": "Undo the correction",
+      "undoNote": "The previous certificate becomes valid again, and the Corrected by line disappears.",
+      "reason": "Reason",
+      "reasonHelp": "Required when someone else corrected the certificate or more than 7 days have passed.",
+      "undone": "The correction has been undone."
     },
     "sexRequest": {
       "asks": "{{sender}} asks to change the sex from {{before}} to {{after}} (case {{item}}, {{date}}).",

@@ -98,6 +98,15 @@ export interface HerdTrackingEntry {
   kind: "BIRTH" | "TRANSFER" | "ATTESTATION" | "CORRECTION";
 }
 
+/** A field of the digital certificate that the register has changed (#593); null is not printed. */
+export interface CertificateChange {
+  label: string;
+  from: string | null;
+  to: string | null;
+  /** False for what a reissued v1 certificate never printed: listed, but no reason to correct. */
+  counts: boolean;
+}
+
 export interface FormerNumber {
   number: string;
   other_rabbit: boolean;
@@ -144,6 +153,21 @@ export interface Individual extends LimitedIndividual {
   can_issue_certificate?: boolean;
   /** May correct the digital certificate as genebank manager or admin; the breeder stays the attester (#375). */
   can_correct_certificate?: boolean;
+  /** For her who may correct (#593): how the current certificate differs from the register; `changes` is null when
+   * the certificate cannot be read, and only a `correctable` difference offers a correction. */
+  certificate_changes?: {
+    changes: CertificateChange[] | null;
+    correctable: boolean;
+    /** Changes with each correction and undo: sent back, so a tab from before an undo does not correct again. */
+    version: number;
+    /** What the register would print, as one value: sent back, so nothing changed since the page is signed unseen. */
+    register: string | null;
+  } | null;
+  /** The correction that made the current certificate, while it can be undone (#593). */
+  certificate_correction?: {
+    corrected_at: string;
+    reason_required: boolean;
+  } | null;
   /** Why the breeder cannot issue the first certificate: "sold" (#398). */
   certificate_blocked?: "sold" | null;
   /** The open request to change the sex; `sender` is given to a sex_editor only. */
