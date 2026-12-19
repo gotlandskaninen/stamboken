@@ -7,7 +7,7 @@ import json
 import os
 import tempfile
 import threading
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -90,7 +90,15 @@ class TestPlaces(CorrectionTest):
         self.assertEqual((refused.status_code, refused.get_json()["title"]), (409, "no_litter_number"))
         self.assertEqual(
             refused.get_json()["litter"],
-            {"id": litter.id, "herd": "G1", "litter_number": None, "birth_date": "2025-05-10", "year": 2025},
+            {
+                "id": litter.id,
+                "herd": "G1",
+                "litter_number": None,
+                "birth_date": "2025-05-10",
+                "year": 2025,
+                "mother": None,
+                "father": None,
+            },
         )
 
     def test_a_free_place_keeps_the_rows_numbers_and_the_left_place_is_given_out_last(self):
@@ -159,6 +167,24 @@ class TestSwap(CorrectionTest):
         self.assertEqual(self._number(rabbit), "G1-2511")
         self.assertEqual(db.IndividualFormerNumber.select().count(), 0)
         self.assertEqual(db.IndividualCommand.select().count(), 0)
+
+    def test_a_new_number_unchecks_the_paper_of_both_rabbits(self):
+        """Som #556: pappret visar ett nummer som inte längre är kaninens, så markeringen tas bort."""
+        litter = self._litter(date(2025, 5, 10), 1)
+        rabbit, sibling = self._kit(litter, "G1-2511"), self._kit(litter, "G1-2512")
+        checked = [
+            db.InboxDocument.create(
+                item=db.InboxItem.create(kind="upload"),
+                mime="image/jpeg",
+                sha256="0" * 64,
+                individual=kit,
+                verified_at=datetime.now(timezone.utc),
+            )
+            for kit in (rabbit, sibling)
+        ]
+        self._saved(rabbit, kind="place", position=2)
+        self.assertEqual(self._number(rabbit), "G1-2512")
+        self.assertEqual([db.InboxDocument.get_by_id(d.id).verified_at for d in checked], [None, None])
 
     def test_no_swap_for_a_number_of_another_litter_or_an_unreadable_one(self):
         """T6: nej, med hänvisning till Numret följer inte kullen."""
@@ -353,9 +379,9 @@ class TestRights(CorrectionTest):
         self.assertEqual(refused.status_code, 403)
         self.assertEqual((years.call_count, rabbits.call_count), (0, 0))
 
-    def test_the_corrector_moves_no_rabbit_to_another_litter_in_step_4(self):
-        """Granskning: Fel kull hör till steg 5, som ger rollen MoveToLitter igen."""
-        self.assertFalse(any(allowed("MoveToLitter", frozenset({Role.CORRECTOR}), state) for state in STATES))
+    def test_the_corrector_moves_a_rabbit_to_another_litter_in_step_5(self):
+        """Fel kull (steg 5) ger rollen MoveToLitter igen, i varje läge."""
+        self.assertTrue(all(allowed("MoveToLitter", frozenset({Role.CORRECTOR}), state) for state in STATES))
 
 
 class TestPreview(CorrectionTest):

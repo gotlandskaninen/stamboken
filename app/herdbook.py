@@ -87,6 +87,7 @@ from utils.gmail import Gmail  # isort:skip
 from utils import inbox_purge  # isort:skip
 from utils import buyer_contact  # isort:skip
 from utils import sale_request  # isort:skip
+from utils import data_checks  # isort:skip
 from utils import tyck_till  # isort:skip
 from utils.inbox_interpreter import interpret_next  # isort:skip
 from utils.members import try_auto_link_member  # isort:skip
@@ -340,6 +341,16 @@ def _purge_tyck_till():
         tyck_till.purge(datetime.datetime.now(datetime.timezone.utc))
     except Exception:  # pylint: disable=broad-except
         APP.logger.exception("The Tyck till purge failed")
+    finally:
+        genetics.ps._close_db_connection()  # pylint: disable=protected-access
+
+
+def _data_checks():
+    """Nightly leader job (#15, #607): the checks of the data already stored, built as _purge_tyck_till."""
+    try:
+        data_checks.run()
+    except Exception:  # pylint: disable=broad-except
+        APP.logger.exception("The data checks failed")
     finally:
         genetics.ps._close_db_connection()  # pylint: disable=protected-access
 
@@ -3253,6 +3264,18 @@ def initialize_app():
             hour=3,
             minute=55,
             id="tyck_till_purge",
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=3600,
+        )
+
+        # The checks of the data already stored (#15, #607): findings as warnings in the log.
+        scheduler.add_job(
+            _data_checks,
+            "cron",
+            hour=4,
+            minute=15,
+            id="data_checks",
             max_instances=1,
             coalesce=True,
             misfire_grace_time=3600,

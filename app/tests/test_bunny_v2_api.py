@@ -1398,9 +1398,11 @@ class TestBunnyUnpromote(DatabaseTest):
             db.Breeding.select().where(db.Breeding.mother == doe_id).exists(),
             f"a litter names the unpromoted doe: { {k: r.status_code for k, r in observed.items()} }",
         )
-        for key in ("v2_register", "v2_update"):
-            self.assertEqual(observed[key].status_code, 400, key)
-            self.assertEqual(observed[key].get_json()["detail"], "Unknown mother", key)
+        self.assertEqual(observed["v2_register"].status_code, 400)
+        self.assertEqual(observed["v2_register"].get_json()["detail"], "Unknown mother")
+        # the litter has registered rabbits: its parents are the correction's (#484 §6)
+        self.assertEqual(observed["v2_update"].status_code, 409)
+        self.assertEqual(observed["v2_update"].get_json()["detail"], da.PARENTS_BY_CORRECTION)
         for key in ("legacy_register", "legacy_update"):  # the legacy HTTP 200 error envelope (ADR-0006)
             self.assertEqual(observed[key].status_code, 200, key)
             self.assertEqual(observed[key].get_json(), {"status": "error", "message": "Unknown mother"}, key)

@@ -10,6 +10,7 @@ reads its date rules from it when it runs).
 """
 
 import logging
+import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -34,6 +35,7 @@ from utils.database import (
     HerdTracking,
     Individual,
     IndividualCommand,
+    IndividualFormerNumber,
     User,
     Weight,
     audit_reason,
@@ -66,9 +68,11 @@ from utils.herd_tracking import (
     void_herd_tracking,
 )
 from utils.individual_number_v2 import (
+    HARD_CEILING,
     LITTER_SIZE6W_ABOVE_BORN,
     IndividualNumberConflict,
     LitterMoveRefused,
+    ReleasedRabbit,
     RosterAliveExceeds6w,
     conflict_extensions,
     kept_litter_number,
@@ -77,6 +81,7 @@ from utils.individual_number_v2 import (
     lock_herd_year,
     number_check,
     parse_number,
+    registration_closed,
     save_moved_litter,
     validate_first_certificate,
 )
@@ -112,6 +117,26 @@ class Stage(IntEnum):
 
 RAW_UNTIL = Stage.HERD  # unexpected errors up to here are not mapped (today they come before the try)
 MISSING = object()  # a key the form does not have
+
+
+NOT_A_CERTIFICATE = "Ser inte ut som ett intygsnummer."
+
+
+def looks_like_date(certificate) -> bool:
+    """
+    #607: a certificate number that is a date, NNNN-NN-NN or eight digits that make one (a date typed in the
+    number's box); a new one is refused on every path, and the nightly check (utils.data_checks) finds the old.
+    """
+    text = str(certificate).strip() if certificate is not None else ""
+    if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", text):  # ASCII, as the nightly check's SQL
+        return True
+    if not re.fullmatch(r"[0-9]{8}", text):
+        return False
+    try:
+        datetime.strptime(text, "%Y%m%d")
+    except ValueError:
+        return False
+    return True
 
 
 class IndividualRefused(Exception):
@@ -153,6 +178,7 @@ class WriteContext:
     granted: frozenset[Role] = frozenset()  # the roles a Grant added to `roles`
     grant: "Grant | None" = None
     herd_years: tuple = ()  # the (herd id, year) pairs execute locked first (origin_move_herd_years)
+    commands: tuple = ()  # every command of the request, set before any check runs
 
     def record(self, command, before, after, *, undoes=None, reason=None) -> uuid.UUID:
         """A command log row (ADR-0017); its operation_id now, the row with the others at the end of execute."""
@@ -344,6 +370,7 @@ def execute(
             herd_years=herd_years,
         )
         commands = translate(ctx)
+        ctx.commands = tuple(commands)
         if not any(isinstance(command, MoveToLitter) for command in commands):
             ctx.breeding_after = individual.breeding_id  # a lock target alone moves nothing (the quota's litter)
         for stage in Stage:
@@ -676,6 +703,17 @@ class RecordDeath(_FormFields):
             _guard_report_death(ctx)
 
 
+def _saved_death(ctx):
+    """The death date the request saves: RecordDeath's or ClearFields' in it (checked at Stage.DATES), else stored."""
+    death = ctx.stored.death_date
+    for command in ctx.commands:
+        if isinstance(command, RecordDeath) and "death_date" in command.changes:
+            death = _form_date(command.changes["death_date"])
+        elif isinstance(command, ClearFields) and "death_date" in command.fields:
+            death = None
+    return death
+
+
 @dataclass(frozen=True)
 class ClearFields(PolicyCommand):
     """v2's undo of a death or castration: nulls in an UPDATE of their own, without a CSV line (IR-51)."""
@@ -933,6 +971,8 @@ class AssignPaperCertificate(PolicyCommand):
         # A blank number is stored as NULL (apply), so it is never taken.
         if value is None or value == "" or value == ctx.stored.certificate:
             return
+        if looks_like_date(value):  # #607: before the lookup, which would find another date's rabbit
+            raise IndividualRefused(NOT_A_CERTIFICATE)
         if Individual.select().where(Individual.certificate == value).exists():
             logger.warning(
                 f"User: {ctx.user.id} trying to change {ctx.stored.id}:{ctx.stored.number} "
@@ -1007,11 +1047,55 @@ class RenameIndividual(PolicyCommand):
         _verify_number(ctx, None)
 
 
+MOVE_NOT_BORN = "Kullen har ingen födsel registrerad. Registrera födseln under Kullar och parningar först."
+MOVE_AFTER_DEATH = "Kullen är född {born}, efter att kaninen dog {death}."
+MOVE_UNNUMBERED = (
+    "Kullen saknar kullnummer men har registrerade kaniner. Ge kullen ett nummer under Kullar och parningar först."
+)
+MOVE_FULL = "Kullen är full: {born} födda, och {kits} finns redan i kullistan ({held}). {then}"
+FULL_FIX_BORN = "Rätta antal födda under Kullar och parningar först, om kaninen hör till kullen."
+FULL_TAKE_ROW = "Välj en öppen rad, så behöver antal födda inte ändras."
+
+
+def move_full(born, registered, open_rows, other, row=False):
+    """
+    MOVE_FULL with the kits counted as the dialog's heading counts them: registered rabbits, the open rows (Obestämd)
+    and the kullista's other kits, that are not registered. `row`: an open row can be chosen, the way in.
+    """
+    held = [
+        f"{registered} registrerad kanin" if registered == 1 else f"{registered} registrerade kaniner",
+        f"{open_rows} öppen rad" if open_rows == 1 else f"{open_rows} öppna rader",
+        f"{other} unge som inte registreras" if other == 1 else f"{other} ungar som inte registreras",
+    ]
+    held = [h for h in held if not h.startswith("0 ")]
+    named = " och ".join([", ".join(held[:-1]), held[-1]] if len(held) > 1 else held)
+    kits = registered + open_rows + other
+    return MOVE_FULL.format(born=born, kits=kits, held=named, then=FULL_TAKE_ROW if row else FULL_FIX_BORN)
+
+
+MOVE_NO_PLACE = "Kullen har ingen plats kvar: alla platser är tagna av kaniner som är eller har varit registrerade."
+MOVE_ROW_ELSEWHERE = (
+    "Kaninens rad står i kullistan för en annan kull än den den ligger i, så den kan inte ta en öppen rad. Välj en "
+    "ledig plats."
+)
+MOVE_ALIVE_6W = (
+    "Kullen hade {alive} levande vid 6 veckor, och så många finns redan i Stamboken. Rätta antalet under Kullar och "
+    "parningar först, om kaninen hör till kullen."
+)
+
+
 @dataclass(frozen=True)
 class MoveToLitter(PolicyCommand):
-    """Into another litter of the rabbit's genebank; the birth date and its year digits follow (IR-24–IR-26)."""
+    """
+    Into another litter of the rabbit's genebank; the birth date and its year digits follow (IR-24–IR-26). Checked
+    under the litter's lock, for every way in (#484 §4): born before the rabbit died, a number when it has rabbits,
+    room for one more kit and one more place, counted apart (a voided rabbit's open row once in each), and room at 6
+    weeks. The rabbit brings its kullista row, or takes the open `row_id` of the litter; the row it leaves is then
+    open and keeps its number.
+    """
 
     breeding_id: int
+    row_id: int | None = None
     apply_rank = 30
     policy_stage = Stage.MANAGER_ONLY
 
@@ -1034,6 +1118,50 @@ class MoveToLitter(PolicyCommand):
         # the litter's parents against the rabbit's origin (the rabbit against the litter's herd is the test above)
         if text := genebank_refusal(ctx.stored.origin_herd, litter.mother, litter.father):
             raise IndividualRefused(envelope=genebank_mixed(text))
+        if ctx.stored.breeding_id != self.breeding_id:
+            self._room(ctx, litter)
+
+    def _room(self, ctx, litter):
+        if (text := self.refusal(ctx.stored, litter, death=_saved_death(ctx))) is not None:
+            raise IndividualRefused(text)
+
+    def refusal(self, rabbit, litter, death=MISSING, open_row=False):
+        """
+        Why `rabbit` may not move into `litter`, or None (#484 §4): the correction's places are asked the same.
+        `death`: the death date the request saves, when it writes one (the old app's form, with the move).
+        `open_row`: an open row of the litter can be chosen instead, which a full litter's text points to.
+        """
+        death = rabbit.death_date if death is MISSING else death
+        if litter.birth_date is None:
+            return MOVE_NOT_BORN
+        if death is not None and litter.birth_date > death:
+            return MOVE_AFTER_DEATH.format(born=sv_date(litter.birth_date), death=sv_date(death))
+        others = Individual.select().where((Individual.breeding == litter.id) & not_voided())
+        if litter.litter_number is None and others.exists():
+            return MOVE_UNNUMBERED
+        if self.row_id is not None:
+            row = Bunny.get_or_none(Bunny.id == self.row_id)
+            # open as the kullista's registration takes it (_named_row): no rabbit, and Obestämd as its fate
+            if row is None or row.breeding_id != litter.id or row.individual_id is not None or row.fate != "undecided":
+                return LITTER_CHANGED
+            # _take_row opens its own row only in the litter it leaves: one in a third litter is not locked, and a
+            # rabbit has one row (unique)
+            if Bunny.select().where((Bunny.individual == rabbit.id) & (Bunny.breeding != rabbit.breeding_id)).exists():
+                return MOVE_ROW_ELSEWHERE
+        registered, open_rows, other = kits_held(litter.id)
+        kits = registered + open_rows + other + (self.row_id is None)  # a taken row was a kit already
+        # the kullista may list more kits than 9 (add_bunnies caps at the count born); registration_closed below
+        # keeps the 9 registered places
+        born = litter.litter_size or HARD_CEILING
+        if kits > born:
+            return move_full(born, registered, open_rows, other, row=open_row)
+        # its places, voided ones too; the number the correction gave the rabbit first is no other's place
+        if registration_closed(litter.breeding_herd_id.herd, litter, ReleasedRabbit(id=rabbit.id)) is not None:
+            return MOVE_NO_PLACE
+        alive = death is None or death >= litter.birth_date + timedelta(weeks=6)
+        if alive and litter.litter_size6w is not None and kits_alive_at_6_weeks(litter) >= litter.litter_size6w:
+            return MOVE_ALIVE_6W.format(alive=litter.litter_size6w)
+        return None
 
     def check_cycle(self, ctx):
         litter = Breeding.get_by_id(self.breeding_id)
@@ -1044,17 +1172,43 @@ class MoveToLitter(PolicyCommand):
         ctx.individual.breeding = self.breeding_id
 
     def after_save(self, ctx):
-        old, new = ctx.stored.breeding.birth_date, ctx.individual.breeding.birth_date
-        if old != new:
-            update_birth_date_herd_tracking(ctx.individual, ctx.user, new_date=new, old_date=old)
+        ind, new = ctx.individual, Breeding.get_by_id(self.breeding_id).birth_date
+        old = ctx.stored.breeding.birth_date if ctx.stored.breeding_id is not None else None
+        if old is None:  # no litter, or a mating without a birth (#484): its birth row follows the litter
+            birth = HerdTracking.get_or_none(
+                (HerdTracking.individual == ind.id) & (HerdTracking.kind == "BIRTH") & ht_not_voided()
+            )
+            if birth is None:  # none at all: one in its origin herd, checked as any new row
+                record_herd_tracking(ind, ind.origin_herd, new, "BIRTH", ctx.user)
+            elif birth.herd_tracking_date != new:
+                update_birth_date_herd_tracking(ind, ctx.user, new_date=new, old_date=birth.herd_tracking_date)
+        elif old != new:
+            update_birth_date_herd_tracking(ind, ctx.user, new_date=new, old_date=old)
         if ctx.stored.breeding_id == self.breeding_id:
             return  # no move: the roster keeps its order
+        if self.row_id is not None:
+            self._take_row(ctx)
+            return
         # The roster row follows the rabbit, last in the new litter: left behind it would hold a place there
         last = Bunny.select(fn.MAX(Bunny.slot_order)).where(Bunny.breeding == self.breeding_id).scalar() or 0
         # Only from the litter it leaves (locked by execute), never a row left in a third litter earlier
         Bunny.update(breeding=self.breeding_id, slot_order=last + 1).where(
-            (Bunny.individual == ctx.individual.id) & (Bunny.breeding == ctx.stored.breeding_id)
+            (Bunny.individual == ind.id) & (Bunny.breeding == ctx.stored.breeding_id)
         ).execute()
+
+    def _take_row(self, ctx):
+        """The open row it takes; its own row stays open in the litter it left, with its number (#556, #484 §3)."""
+        ind = ctx.individual
+        own = (Bunny.individual == ind.id) & (Bunny.breeding == ctx.stored.breeding_id)  # never a third litter's row
+        left = Bunny.update(individual=None, fate="undecided").where(own).execute()
+        Bunny.update(individual=ind.id, fate="registered").where(Bunny.id == self.row_id).execute()
+        if left:  # so the place is no former one: the history row this transaction wrote gets no litter
+            F = IndividualFormerNumber
+            F.update(breeding_id=None, position=None).where(
+                F.individual == ind.id,
+                F.tx == fn.current_setting("herdbook.former_number_tx", True),
+                F.breeding_id == ctx.stored.breeding_id,  # a place in the litter it joins stays a former one
+            ).execute()
 
 
 @dataclass(frozen=True)
@@ -1388,8 +1542,11 @@ def check_litter_breeding_dates(mother, father, birth_date, litter_size, mating,
     if errors:
         message = " ".join(errors)
         if any(isinstance(error, data_access.ParentDeathMessage) for error in errors):
-            raise IndividualRefused(envelope={"status": "error", "message": message, "code": "parent_death"})
-        raise IndividualRefused(message)
+            refused = IndividualRefused(envelope={"status": "error", "message": message, "code": "parent_death"})
+        else:
+            refused = IndividualRefused(message)
+        refused.errors = [str(error) for error in errors]  # each for itself, where a caller lists them (#484)
+        raise refused
 
 
 @dataclass(frozen=True)
@@ -1488,10 +1645,17 @@ class RegisterLitter(PolicyCommand):
         ctx.record(type(self).__name__, None, {**after, "litter_size": self.litter_size, "preliminary": preliminary})
 
 
+def kits_held(litter_id):
+    """A litter's registered rabbits, the roster's open rows (Obestämd) and its other rows without a rabbit."""
+    registered = Individual.select().where((Individual.breeding == litter_id) & not_voided()).count()
+    rows = Bunny.select().where((Bunny.breeding == litter_id) & Bunny.individual.is_null(True))
+    open_rows = rows.where(Bunny.fate == "undecided").count()
+    return registered, open_rows, rows.count() - open_rows
+
+
 def kits_in_litter(litter_id):
     """The floor of a litter's count born: its registered rabbits and the roster's rows without one."""
-    registered = Individual.select().where((Individual.breeding == litter_id) & not_voided()).count()
-    return registered + Bunny.select().where((Bunny.breeding == litter_id) & Bunny.individual.is_null(True)).count()
+    return sum(kits_held(litter_id))
 
 
 def kits_alive_at_6_weeks(litter):

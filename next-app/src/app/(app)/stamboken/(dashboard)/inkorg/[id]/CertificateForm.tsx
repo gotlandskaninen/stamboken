@@ -44,6 +44,7 @@ import {
 } from "../lib";
 import { missingRows, ReconcileTable } from "./ReconcileTable";
 import { SaleRequestFromItem } from "./SaleRequestFromItem";
+import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 
 import styles from "../inkorg.module.css";
 
@@ -248,6 +249,10 @@ function NewCertificateForm({
     initialGrandparents(latest),
   );
   const [rex, setRex] = useState(false);
+  // #602: the sale to the item's herd, saved with a new rabbit born in another herd; the photo's date if read.
+  // the date read off the photo is offered, never filled by itself: the handler fills the sale with a click
+  const [saleDate, setSaleDate] = useState("");
+  const readSaleDate = latest?.sale?.date ?? null;
   // "Köpt kanin" (#374): first when the rabbit is in another herd, or the photo is of a digital certificate
   // (as PR #446 reads the formats: the rabbit is registered, so most likely bought), until the handler chooses or
   // types; a reading that comes later counts too.
@@ -301,7 +306,24 @@ function NewCertificateForm({
   // No list to choose from: the fetch failed, or an item without a genebank has no number to tell it yet.
   const noList = mode === "ny_kanin" && colors.length === 0;
   const unfetched = colorsByLetter === undefined || colorsByLetter === null;
-  const lacking = missingRows(mode, { ...form, ...grandparents }, colors);
+  // #602: a new rabbit whose number is another herd's, sent in for the item's herd (its buyer), is sold to it in the
+  // same save.
+  // as the save sends it: "g9001 2511" and "G9001–2511" are G9001-2511 (Codex 2026-12-18)
+  const bornIn = (normalNumber(form.paper_number) ?? "").split("-")[0];
+  const sellTo =
+    mode === "ny_kanin" &&
+    canBuy &&
+    buyer &&
+    /^[A-Z]+\d+$/.test(bornIn) &&
+    bornIn !== buyer.toUpperCase()
+      ? buyer
+      : null;
+  const withSale = (payload: Record<string, unknown>) =>
+    sellTo ? { ...payload, sale: { date: saleDate, buyer: sellTo } } : payload;
+  const lacking = [
+    ...missingRows(mode, { ...form, ...grandparents }, colors),
+    ...(sellTo && !saleDate ? ["Säljdatum"] : []),
+  ];
   // With nothing left to fill in, the same recompute also runs the save and
   // rolls it back (…/provspara), so "När du sparar" says what Spara writes.
   const complete = canSave && lacking.length === 0;
@@ -363,12 +385,26 @@ function NewCertificateForm({
       version,
       values: { mode, ...form, ...grandparents },
       payload: complete
-        ? asMatched(buildSavePayload(mode, form, undefined, rex))
+        ? {
+            ...asMatched(buildSavePayload(mode, form, undefined, rex)),
+            ...(sellTo ? { sale: { date: saleDate, buyer: sellTo } } : {}),
+          }
         : null,
     };
     const timer = setTimeout(ask, RECOMPUTE_MS);
     return () => clearTimeout(timer);
-  }, [version, mode, form, grandparents, latest, ask, complete, rex]);
+  }, [
+    version,
+    mode,
+    form,
+    grandparents,
+    latest,
+    ask,
+    complete,
+    rex,
+    sellTo,
+    saleDate,
+  ]);
   const shown = answer?.version === version ? answer.result : null;
   const trial = answer?.version === version ? answer.trial : undefined;
 
@@ -527,13 +563,20 @@ function NewCertificateForm({
       colors={colors}
       lookup={noLookup}
       canSave={canSave && lacking.length === 0}
-      submitLabel="Spara och nästa"
+      submitLabel={
+        sellTo ? "Spara kaninen och försäljningen" : "Spara och nästa"
+      }
       conflictHint="Stämmer pappret? Lämna ärendet till genbanksansvarig."
       onSave={async (payload) => {
         saving.current = true;
         let res;
         try {
-          res = await saveCertificate(itemId, doc.id, asMatched(payload), env);
+          res = await saveCertificate(
+            itemId,
+            doc.id,
+            withSale(asMatched(payload)),
+            env,
+          );
         } finally {
           saving.current = false;
         }
@@ -572,6 +615,41 @@ function NewCertificateForm({
       )}
       afterFields={
         <>
+          {sellTo && (
+            <fieldset className={styles.saleWith}>
+              <legend>Försäljningen till {sellTo}</legend>
+              <p className={styles.muted}>
+                Kaninen är född i {bornIn}. {sellTo} skickade in intyget, så
+                försäljningen till {sellTo} sparas tillsammans med kaninen.
+              </p>
+              <SaleDatePicker
+                value={saleDate}
+                onChange={(date) => {
+                  setVersion((v) => v + 1);
+                  setSaleDate(date);
+                }}
+              />
+              {readSaleDate && readSaleDate !== saleDate ? (
+                <button
+                  type="button"
+                  className="sb-btn sb-btn-secondary sb-btn-sm"
+                  onClick={() => {
+                    setVersion((v) => v + 1);
+                    setSaleDate(readSaleDate);
+                  }}
+                >
+                  Använd datumet på fotot: {readSaleDate}
+                </button>
+              ) : (
+                !readSaleDate && (
+                  <p className={styles.muted}>
+                    Står inget säljdatum på intyget? Fråga uppfödaren och den
+                    som skickade in innan du sparar.
+                  </p>
+                )
+              )}
+            </fieldset>
+          )}
           {failed && (
             <p className={styles.muted} role="status">
               Kontrollerna kunde inte räknas om just nu.

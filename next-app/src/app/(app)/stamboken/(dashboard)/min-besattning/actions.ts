@@ -134,12 +134,17 @@ export async function updateBreeding(
 /** What "Lås upp kullnumret" shows (#490): the numbers that keep the year in birth order, and who may change it. */
 export interface LitterNumberInfo {
   litter_number: number | null;
+  /** where the litter is, for Numrera om's explanation when no number fits (#484 step 5) */
+  herd?: string;
+  birth_date?: string | null;
   low: number;
   high: number | null;
   registered: number;
   /** The registered rabbits whose numbers follow the litter: one moved in keeps its own. */
   renumbered: number;
   may_change: boolean;
+  /** Why not, when a rabbit of a genebank the user does not manage follows the litter: the admin does it */
+  renumber_info?: string;
 }
 
 export async function getLitterNumber(
@@ -719,6 +724,8 @@ export interface LitterOrderResult {
   year?: number;
   // whether this user may confirm the renumber (missing: yes)
   may_renumber?: boolean;
+  // why not, when a rabbit of a genebank the user does not manage gets a new number (else: a manager may)
+  renumber_info?: string;
 }
 
 // `allowGaps`: before a registration, the rule promotion applies, where a paper certificate's litter number may skip
@@ -732,10 +739,11 @@ export async function checkLitterOrder(
   year: number,
   allowGaps = false,
   breedingId?: number,
+  include?: number,
 ): Promise<ActionResult<LitterOrderResult>> {
   try {
     const result = await fetchApi<LitterOrderResult>(
-      `/v2/breeding/check-order?herd=${encodeURIComponent(herd)}&year=${year}${allowGaps ? "&allow_gaps=1" : ""}${breedingId != null ? `&breeding_id=${breedingId}` : ""}`,
+      `/v2/breeding/check-order?herd=${encodeURIComponent(herd)}&year=${year}${allowGaps ? "&allow_gaps=1" : ""}${breedingId != null ? `&breeding_id=${breedingId}` : ""}${include != null ? `&include=${include}` : ""}`,
     );
     return { success: true, data: result };
   } catch (e) {
@@ -755,20 +763,28 @@ export type RenumberActionResult =
       errorTitle?: string;
     };
 
-/** `expected`: the digest of the check-order list the dialog showed; another list is a 409 renumber_changed. */
+/** `expected`: the digest of the check-order list the dialog showed; another list is a 409 renumber_changed.
+ *  `include`: a litter without a number that has rabbits, numbered too (#484 step 5). */
 export async function renumberLitters(
   herdId: string,
   year: number,
   confirm: boolean,
   env: Mode,
   expected?: string,
+  include?: number,
 ): Promise<RenumberActionResult> {
   try {
     const result = await fetchApi<{ changes: Record<string, unknown>[] }>(
       "/v2/breeding/renumber",
       {
         method: "POST",
-        body: JSON.stringify({ herd_id: herdId, year, confirm, expected }),
+        body: JSON.stringify({
+          herd_id: herdId,
+          year,
+          confirm,
+          expected,
+          include,
+        }),
         expectedMode: env,
       },
     );
@@ -1246,8 +1262,18 @@ export type RenumberExplanation =
       father: string | null;
       manager: boolean;
       may_renumber: boolean;
-      link:
-        | { herd: string; year: number; renumber: true }
+      /** Why not, when a rabbit of a genebank the user does not manage gets a new number: the admin does it */
+      renumber_info?: string;
+      link: // include: a litter without a number that Numrera om takes along (#484 step 5)
+      | { herd: string; year: number; renumber: true; include?: number }
+        // Hela kullen: the litter's new date is changed in its card first, then Numrera om
+        | {
+            herd: string;
+            year: number;
+            breeding: number;
+            from_date: string;
+            birth_date: string;
+          }
         | {
             herd: string;
             year: number;

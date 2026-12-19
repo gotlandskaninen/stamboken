@@ -225,9 +225,7 @@ def reconcile(item, document, body, user):
     if moved:
         theirs, ours = _breed(named), _breed(item.genebank_id)
         checks.append(
-            _check(
-                False, f"{shown} hör till {theirs}, men ärendet ligger hos {ours}. Ärendet bör flyttas till {theirs}."
-            )
+            _check(False, f"{shown} hör till {theirs}, men ärendet ligger hos {ours}. Flytta det dit vid Genbank.")
         )
 
     # The registry's side: the rabbit and its litter, or for a new rabbit the parents typed and their litter. Only
@@ -606,7 +604,9 @@ def not_worked(item, number, user):
     named = _genebank_of_letter({"genbanksnr": shown}) if shown else None
     if named is None or named == item.genebank_id or can_handle(user, named):
         return None
-    return f"{shown} hör till {_breed(named)}, där du inte arbetar. Ärendet bör flyttas dit, så stäms det av där."
+    return (
+        f"{shown} hör till {_breed(named)}, där du inte arbetar. Flytta ärendet dit vid Genbank, så stäms det av där."
+    )
 
 
 def placeholder(certificate):

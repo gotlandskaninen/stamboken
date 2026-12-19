@@ -425,6 +425,10 @@ class TestDataAccess(DatabaseTest):
                 "selling_date": None,
             },
         }
+        self.assertEqual(  # #607: in the old app's form
+            da.add_individual({**forms["valid"], "certificate": "20250308"}, self.admin.uuid),
+            {"status": "error", "message": "Ser inte ut som ett intygsnummer."},
+        )
         self.assertEqual(
             da.add_individual(forms["valid"], NONEXISTENT_UUID),
             {"status": "error", "message": "Not logged in"},

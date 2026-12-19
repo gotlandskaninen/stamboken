@@ -16,6 +16,7 @@ import {
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
+import { RenumberExplanation } from "@/components/herd/RenumberExplanation";
 import {
   changeLitterNumber,
   getLitterNumber,
@@ -30,6 +31,9 @@ interface LitterNumberUnlockDialogProps {
   position: number | null;
   onChanged: () => void;
   onClose: () => void;
+  /** When Numrera om must take the litter along: where Kullar och parningar returns to, and the step after it */
+  tillbaka?: string;
+  then?: string;
 }
 
 /**
@@ -43,6 +47,8 @@ export function LitterNumberUnlockDialog({
   position,
   onChanged,
   onClose,
+  tillbaka,
+  then,
 }: LitterNumberUnlockDialogProps) {
   const { t } = useTranslation();
   const env = useMode();
@@ -79,7 +85,7 @@ export function LitterNumberUnlockDialog({
   const changes = fits && wanted !== info.litter_number;
   // no number fits: say why instead of a field and a button that can never be used
   const none = info != null && info.high != null && info.low > info.high;
-  // Numrera om leaves out an unnumbered litter with rabbits, so it cannot help this one (#484 step 5)
+  // born between two litters whose numbers follow each other: Numrera om takes it along (#484 step 5)
   const between =
     none &&
     info.litter_number == null &&
@@ -129,7 +135,9 @@ export function LitterNumberUnlockDialog({
           </DialogContentText>
           {!info && !error && <CircularProgress size={24} />}
           {info && !info.may_change && (
-            <Alert severity="info">{t("addRabbit.litterUnlockManager")}</Alert>
+            <Alert severity="info">
+              {info.renumber_info ?? t("addRabbit.litterUnlockManager")}
+            </Alert>
           )}
           {info?.may_change && none && (
             <Alert severity="info">
@@ -142,6 +150,18 @@ export function LitterNumberUnlockDialog({
                       after: info.low,
                     })}
             </Alert>
+          )}
+          {info?.may_change && between && info.herd && info.birth_date && (
+            // which rabbits get new numbers, and the way to Numrera om with this litter
+            <RenumberExplanation
+              litter={{
+                herd: info.herd,
+                birthDate: info.birth_date,
+                breedingId,
+              }}
+              tillbaka={tillbaka}
+              then={then}
+            />
           )}
           {info?.may_change && !none && (
             <>

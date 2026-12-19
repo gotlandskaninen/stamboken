@@ -18,11 +18,15 @@ type Blocked = Extract<Explanation, { blocked: true }>;
 const safeBack = (v: string | undefined) =>
   v && /^individ:\d+$/.test(v) ? v : stambokenPath(v);
 
-/** Kullar och parningar with the litter filled in, or Numrera om opened (#484 step 4). */
+/** Kullar och parningar with the litter filled in, or Numrera om opened, with a litter without a number (#484). */
 export function renumberHref(link: Blocked["link"], back: string | null) {
   const q = new URLSearchParams({ herd: link.herd, tab: "breeding" });
-  if ("renumber" in link) q.set("numrera_om", String(link.year));
-  else {
+  if ("breeding" in link) {
+    q.set("breeding", String(link.breeding)); // its card opened, where the date is changed
+  } else if ("renumber" in link) {
+    q.set("numrera_om", String(link.year));
+    if (link.include != null) q.set("med", String(link.include));
+  } else {
     q.set("ny_kull", "1");
     if (link.mother != null) q.set("mor", String(link.mother)); // an unknown parent is left out
     if (link.father != null) q.set("far", String(link.father));
@@ -94,6 +98,8 @@ export function RenumberExplanation({
   inbox = false,
   tillbaka,
   fallback = null,
+  initial,
+  then = "Kom tillbaka hit och registrera kaninen.",
 }: {
   litter: RenumberLitterRef;
   /** A genebank helper registering through an inbox item */
@@ -101,6 +107,10 @@ export function RenumberExplanation({
   /** Where Kullar och parningar returns to; the page the user is on when absent */
   tillbaka?: string;
   fallback?: React.ReactNode;
+  /** The explanation an answer brought along (the correction's 409): shown as it is, not fetched */
+  initial?: Blocked;
+  /** The last step, after the renumber */
+  then?: string;
 }) {
   const [answer, setAnswer] = React.useState<{
     key: string;
@@ -118,6 +128,7 @@ export function RenumberExplanation({
     litterSize,
   ]);
   React.useEffect(() => {
+    if (initial) return;
     let current = true;
     getRenumberExplanation({
       herd,
@@ -135,14 +146,14 @@ export function RenumberExplanation({
     return () => {
       current = false;
     };
-  }, [herd, birthDate, breedingId, mother, father, litterSize, key]);
+  }, [herd, birthDate, breedingId, mother, father, litterSize, key, initial]);
 
-  const data = answer?.key === key ? answer.data : null;
+  const data = initial ?? (answer?.key === key ? answer.data : null);
   if (!data) return <>{fallback}</>;
   const back = safeBack(
     tillbaka ?? `${window.location.pathname}${window.location.search}`,
   );
-  const mayAct = data.manager || data.may_renumber;
+  const mayAct = !data.renumber_info && (data.manager || data.may_renumber);
   const renumber = "renumber" in data.link;
   return (
     <section aria-label={data.title}>
@@ -156,15 +167,20 @@ export function RenumberExplanation({
             {l.current_litter_number != null
               ? `Kull ${l.current_litter_number}`
               : "Kullen utan nummer"}
-            , född {l.birth_date}, blir kull {l.suggested_litter_number}:
+            , född {l.birth_date}, blir kull {l.suggested_litter_number}
+            {l.rabbits.length > 0
+              ? ":"
+              : ". Den har inga registrerade kaniner."}
           </p>
-          <ul style={{ margin: "4px 0 0", paddingLeft: 20 }}>
-            {l.rabbits.map((r) => (
-              <li key={r.number}>
-                {r.number} blir {r.new_number}
-              </li>
-            ))}
-          </ul>
+          {l.rabbits.length > 0 && (
+            <ul style={{ margin: "4px 0 0", paddingLeft: 20 }}>
+              {l.rabbits.map((r) => (
+                <li key={r.number}>
+                  {r.number} blir {r.new_number}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       ))}
       <p style={{ margin: "8px 0" }}>{data.summary}</p>
@@ -178,7 +194,18 @@ export function RenumberExplanation({
         <>
           <h4 style={{ margin: "12px 0 4px" }}>Gör så här</h4>
           <ol style={{ margin: "0 0 12px", paddingLeft: 20 }}>
-            {renumber ? (
+            {"breeding" in data.link ? (
+              <>
+                <li>
+                  Öppna kullen född {data.link.from_date} under Kullar och
+                  parningar och ändra födelsedatum till {data.link.birth_date}.
+                </li>
+                <li>
+                  Välj sedan Numrera om för {data.link.year}, som visar hela
+                  listan innan något sparas.
+                </li>
+              </>
+            ) : renumber ? (
               <li>
                 Öppna Kullar och parningar och välj Numrera om för{" "}
                 {data.link.year}, som visar hela listan innan något sparas.
@@ -194,7 +221,7 @@ export function RenumberExplanation({
                 </li>
               </>
             )}
-            <li>Kom tillbaka hit och registrera kaninen.</li>
+            <li>{then}</li>
           </ol>
           {/* A full load: the page may be the one under this dialog, which a client navigation would leave open */}
           <a
@@ -205,6 +232,8 @@ export function RenumberExplanation({
             Öppna Kullar och parningar för {data.link.herd}
           </a>
         </>
+      ) : data.renumber_info ? (
+        <p>{data.renumber_info}</p>
       ) : inbox ? (
         <p>
           Det gör genbanksansvarig, eftersom hjälpare inte numrerar om. Lämna

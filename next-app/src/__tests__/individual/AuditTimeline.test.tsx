@@ -105,6 +105,34 @@ describe("AuditTimeline", () => {
     expect(screen.queryByText("Registrerad utan foto")).toBeNull();
   });
 
+  it("names the rabbit's litter and number fields as the page does (#484)", () => {
+    render(
+      <AuditTimeline
+        tableName="individual"
+        recordId={1}
+        entries={[
+          {
+            ...entry("public"),
+            table_name: "individual",
+            changed_fields: ["breeding_id", "number"],
+            old_data: {
+              breeding_id: "kull 1 född 2025-05-10",
+              number: "G1-2511",
+            },
+            new_data: {
+              breeding_id: "kull 2 född 2025-06-20",
+              number: "G1-2521",
+            },
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText("Kull")).toBeTruthy();
+    expect(screen.getByText("Nummer")).toBeTruthy();
+    expect(screen.queryByText("breeding_id")).toBeNull();
+    expect(screen.getByText('"kull 2 född 2025-06-20"')).toBeTruthy();
+  });
+
   it("marks history imported from the old Stamboken and hides undo/restore", () => {
     render(
       <AuditTimeline
