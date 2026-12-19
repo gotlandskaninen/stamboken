@@ -163,6 +163,11 @@ jobs:
           pnpm exec playwright test --config playwright.manual-screenshots.config.ts --project=manual --update-snapshots=all --reporter=line --output=test-results/manual
         working-directory: next-app
 
+      - name: Take the handbook's screenshots
+        if: ${{ !cancelled() }}
+        run: pnpm exec playwright test --config playwright.manual-screenshots.config.ts --project=handbok --update-snapshots=all --reporter=line --output=test-results/handbok
+        working-directory: next-app
+
       - name: Take the matrikel guide's screenshots
         if: ${{ !cancelled() }}
         run: pnpm exec playwright test --config playwright.manual-screenshots.config.ts --project=guide --update-snapshots=all --reporter=line --output=test-results/guide
@@ -178,7 +183,7 @@ jobs:
       - name: List changed images
         if: ${{ !cancelled() }}
         run: |
-          dirs=(next-app/public/stamboken/manual next-app/content/matrikel-guide)
+          dirs=(next-app/public/stamboken/manual next-app/content/handbok next-app/content/matrikel-guide)
           mapfile -t changed < <(git -c core.quotePath=false status --porcelain --untracked-files=all -- "${dirs[@]}" | awk '/\.png$/ {print $2}')
           {
             echo "## Skärmbilder som ändrats (${#changed[@]})"
