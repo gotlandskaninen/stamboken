@@ -509,7 +509,10 @@
       "confirmButton": "Bekräfta dödsrapportering",
       "reported": "{{name}} har rapporterats som död.",
       "undone": "Dödsrapporteringen har ångrats.",
-      "error": "Kunde inte spara dödsrapportering."
+      "error": "Kunde inte spara dödsrapportering.",
+      "dateUnknown": "Datum okänt",
+      "yearIfKnown": "År, om du vet det",
+      "yearInvalid": "Skriv ett år med fyra siffror, eller lämna fältet tomt."
     },
     "sell": {
       "badge": "Försäljning",
