@@ -36,22 +36,21 @@ const parseYear = (s: string) => yearOf(s, thisYear());
 const plural = (n: number, one: string, many: string) =>
   n === 1 ? `1 kanin ${one}` : `${n} kaniner ${many}`;
 
-/** The receipt for the rabbits `saved` by `choice`; only those with a certificate are on the report's list. */
+/** The receipt for `n` rabbits saved by `choice`; for Lever, `onReport` of them are on the report's list. */
 function receipt(
   choice: OldChoice["val"],
-  saved: OldRabbit[],
+  n: number,
+  onReport: number,
   year: number,
 ): string {
-  const n = saved.length;
   if (choice === "lever") {
-    const without = saved.filter((r) => !r.certificate).length;
-    const onReport =
-      without === 0
+    const report =
+      onReport === n
         ? ` ${n === 1 ? "Den" : "De"} kommer med i årsrapporten för ${year}.`
-        : without === n
-          ? " Kaniner utan intyg kommer inte med i årsrapporten."
-          : ` ${n - without} av dem kommer med i årsrapporten för ${year}. Kaniner utan intyg kommer inte med.`;
-    return `${plural(n, "är sparad som levande", "är sparade som levande")}.${onReport}`;
+        : onReport === 0
+          ? ` ${n === 1 ? "Den" : "De"} kommer inte med i årsrapporten för ${year}, som bara tar kaniner med intyg.`
+          : ` ${onReport} av dem kommer med i årsrapporten för ${year}, som bara tar kaniner med intyg.`;
+    return `${plural(n, "är sparad som levande", "är sparade som levande")}.${report}`;
   }
   if (choice === "dod")
     return `${plural(n, "är markerad som död", "är markerade som döda")}.`;
@@ -197,12 +196,12 @@ function SaleDialog({
             ))}
           </TextField>
           <TextField
-            label="Dag, om du vet den"
+            label="Dag"
             value={day}
             onChange={(e) => setDay(e.target.value)}
             inputMode="numeric"
             error={badDay}
-            helperText={badDay ? "Skriv en dag, 1–31." : " "}
+            helperText={badDay ? "Skriv en dag, 1–31." : "Om du vet den"}
             size="small"
             sx={{ flex: "1 1 120px" }}
           />
@@ -273,19 +272,20 @@ export function GamlaKaninerList({
   onSaved: () => void;
 }) {
   const env = useMode();
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  // by id: a renumbering may give a chosen rabbit's number to another one on the next load
+  const [selected, setSelected] = useState<Set<number>>(new Set());
   const [dialog, setDialog] = useState<"dod" | "sald" | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Record<number, string>>({});
   const [done, setDone] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
-  const chosen = rabbits.filter((r) => selected.has(r.number));
+  const chosen = rabbits.filter((r) => selected.has(r.id));
   const all = rabbits.length > 0 && chosen.length === rabbits.length;
-  const toggle = (number: string) =>
+  const toggle = (id: number) =>
     setSelected((s) => {
       const next = new Set(s);
-      if (!next.delete(number)) next.add(number);
+      if (!next.delete(id)) next.add(id);
       return next;
     });
 
@@ -304,16 +304,19 @@ export function GamlaKaninerList({
         setFailure(res.error);
         return;
       }
-      const refused = Object.fromEntries(
-        res.results.filter((r) => r.error).map((r) => [r.number, r.error!]),
-      );
-      const saved = chosen.filter((r) => !(r.number in refused));
-      setErrors(refused);
-      setSelected(new Set(Object.keys(refused)));
-      if (saved.length > 0) setDone(receipt(choice.val, saved, year));
-      if (Object.keys(refused).length > 0)
+      // the results come in the order sent
+      const answered = chosen.map((r, i) => ({ id: r.id, ...res.results[i] }));
+      const refused = answered.filter((r) => r.error);
+      const saved = answered.filter((r) => !r.error);
+      setErrors(Object.fromEntries(refused.map((r) => [r.id, r.error!])));
+      setSelected(new Set(refused.map((r) => r.id)));
+      if (saved.length > 0) {
+        const onReport = saved.filter((r) => r.rapport).length;
+        setDone(receipt(choice.val, saved.length, onReport, year));
+      }
+      if (refused.length > 0)
         setFailure(
-          `${plural(Object.keys(refused).length, "kunde inte sparas", "kunde inte sparas")}. Skälet står vid kaninen.`,
+          `${plural(refused.length, "kunde inte sparas", "kunde inte sparas")}. Skälet står vid kaninen.`,
         );
       if (saved.length > 0) onSaved();
     });
@@ -351,9 +354,7 @@ export function GamlaKaninerList({
             type="checkbox"
             checked={all}
             onChange={() =>
-              setSelected(
-                all ? new Set() : new Set(rabbits.map((r) => r.number)),
-              )
+              setSelected(all ? new Set() : new Set(rabbits.map((r) => r.id)))
             }
           />
           Markera alla ({rabbits.length})
@@ -366,11 +367,11 @@ export function GamlaKaninerList({
           aria-label="Gamla kaniner att se över"
         >
           {rabbits.map((r) => (
-            <li key={r.number} className={styles["mb-old-row"]}>
+            <li key={r.id} className={styles["mb-old-row"]}>
               <input
                 type="checkbox"
-                checked={selected.has(r.number)}
-                onChange={() => toggle(r.number)}
+                checked={selected.has(r.id)}
+                onChange={() => toggle(r.id)}
                 aria-label={`Välj ${r.number}`}
               />
               <div>
@@ -386,9 +387,9 @@ export function GamlaKaninerList({
                   <span>senast i Stamboken {r.seen ?? "okänt"}</span>
                   {!r.certificate && <span>utan intyg</span>}
                 </div>
-                {errors[r.number] && (
+                {errors[r.id] && (
                   <p role="alert" className={styles["mb-old-error"]}>
-                    {errors[r.number]}
+                    {errors[r.id]}
                   </p>
                 )}
               </div>

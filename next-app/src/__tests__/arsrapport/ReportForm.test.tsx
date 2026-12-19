@@ -734,9 +734,12 @@ describe("ReportForm", () => {
   it("leads a Gotland member to the old rabbits in Min besättning, not a link without an account (#420)", () => {
     const LINK = "Se över dem under Min besättning";
     render(<ReportForm env="demo" view={view()} actions={actions()} />);
-    expect(screen.getByRole("link", { name: LINK }).getAttribute("href")).toBe(
+    const toList = screen.getByRole("link", { name: LINK });
+    expect(toList.getAttribute("href")).toBe(
       "/stamboken/min-besattning?herd=G9001&tab=individuals&filter=gamla",
     );
+    // a typed buyer lives only in this page's memory until Skicka: the list opens beside it (Codex round 2)
+    expect(toList.getAttribute("target")).toBe("_blank");
     cleanup();
     render(<ReportForm link env="demo" view={view()} actions={actions()} />);
     expect(screen.queryByRole("link", { name: LINK })).toBeNull();

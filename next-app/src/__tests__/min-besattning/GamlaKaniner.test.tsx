@@ -91,7 +91,11 @@ describe("Gamla kaniner att se över (#420)", () => {
     const onSaved = vi.fn();
     settleOldRabbits.mockResolvedValue({
       success: true,
-      results: [{ number: "G9001-1501" }, { number: "G9001-1502" }],
+      // the server says which the report's list now shows: the second has no certificate
+      results: [
+        { number: "G9001-1501", rapport: true },
+        { number: "G9001-1502", rapport: false },
+      ],
     });
     list(onSaved);
     fireEvent.click(screen.getByRole("checkbox", { name: "Markera alla (2)" }));
@@ -107,9 +111,8 @@ describe("Gamla kaniner att se över (#420)", () => {
       { val: "lever" },
       "prod",
     );
-    // the second has no certificate, so it is not on the report's list
     expect(screen.getByRole("status")).toHaveTextContent(
-      "2 kaniner är sparade som levande. 1 av dem kommer med i årsrapporten för 2026. Kaniner utan intyg kommer inte med.",
+      "2 kaniner är sparade som levande. 1 av dem kommer med i årsrapporten för 2026, som bara tar kaniner med intyg.",
     );
     expect(onSaved).toHaveBeenCalled();
   });
@@ -213,10 +216,10 @@ describe("Gamla kaniner att se över (#420)", () => {
     );
   });
 
-  it("promises the report only for a rabbit with a certificate", async () => {
+  it("promises the report only for a rabbit the server says the report shows", async () => {
     settleOldRabbits.mockResolvedValue({
       success: true,
-      results: [{ number: "G9001-1501" }],
+      results: [{ number: "G9001-1501", rapport: true }],
     });
     list();
     choose("G9001-1501");
@@ -225,6 +228,67 @@ describe("Gamla kaniner att se över (#420)", () => {
     );
     expect(screen.getByRole("status")).toHaveTextContent(
       "1 kanin är sparad som levande. Den kommer med i årsrapporten för 2026.",
+    );
+  });
+
+  it("binds a choice to the rabbit, not its number, across a reload (Codex round 2)", async () => {
+    // A is refused, C saved; on the reload B has A's old number (a renumbering): B is not chosen
+    settleOldRabbits.mockResolvedValue({
+      success: true,
+      results: [
+        {
+          number: "G9001-1501",
+          error: "Kaninen står inte längre på listan. Ladda om sidan.",
+        },
+        { number: "G9001-1502" },
+      ],
+    });
+    const { rerender } = list();
+    choose("G9001-1501", "G9001-1502");
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Lever" })),
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "Välj G9001-1501" }),
+    ).toBeChecked();
+    rerender(
+      <GamlaKaninerList
+        herdNumber="G9001"
+        year={2026}
+        rabbits={[old("G9001-1501", { id: 2001 })]}
+        onSaved={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "Välj G9001-1501" }),
+    ).not.toBeChecked();
+    expect(screen.queryByText(/står inte längre på listan/)).toBeNull();
+    expect(screen.queryByText(/valda/)).toBeNull();
+  });
+
+  it("clears a refusal's message when the next save succeeds", async () => {
+    settleOldRabbits.mockResolvedValueOnce({
+      success: true,
+      results: [
+        { number: "G9001-1501", error: "Året är före kaninens födelse." },
+      ],
+    });
+    settleOldRabbits.mockResolvedValueOnce({
+      success: true,
+      results: [{ number: "G9001-1501", rapport: true }],
+    });
+    list();
+    choose("G9001-1501");
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Lever" })),
+    );
+    expect(screen.getByText(/kunde inte sparas/)).toBeVisible();
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Lever" })),
+    );
+    expect(screen.queryByText(/kunde inte sparas/)).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "1 kanin är sparad som levande.",
     );
   });
 

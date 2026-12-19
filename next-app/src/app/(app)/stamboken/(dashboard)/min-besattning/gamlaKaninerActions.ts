@@ -36,7 +36,12 @@ export type OldChoice =
     };
 
 /** Each rabbit's result: saved, or refused with the reason. */
-export type SettleResult = { number: string; error?: string }[];
+// rapport: for Lever, whether the report's list now shows the rabbit (certified, held on 31 December)
+export type SettleResult = {
+  number: string;
+  error?: string;
+  rapport?: boolean;
+}[];
 
 const failed = (e: unknown) =>
   ({

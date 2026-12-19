@@ -2687,12 +2687,15 @@ function ReportFormBody({
             {!isPaper && !link && herd.genebank.startsWith("Gotland") && (
               <p className={styles.meta}>
                 Har du gamla kaniner kvar i Stamboken?{" "}
-                <Link
+                {/* a new tab: a typed buyer lives only in this page's memory until Skicka */}
+                <a
                   href={`/stamboken/min-besattning?${new URLSearchParams({ herd: herd.herd, tab: "individuals", filter: "gamla" })}`}
+                  target="_blank"
+                  rel="noopener"
                 >
                   Se över dem under Min besättning
-                </Link>
-                .
+                </a>{" "}
+                (öppnas i ny flik).
               </p>
             )}
             {showMissingRabbit && (
