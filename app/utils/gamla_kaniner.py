@@ -9,9 +9,10 @@ The list and the report never overlap: the list leaves out every rabbit `report_
 
 from datetime import date
 
-from peewee import JOIN
+from peewee import JOIN, fn
 
 from utils.arsrapport import (
+    _last_sign,
     _seen_since_year_before,
     current_report,
     get_round,
@@ -22,6 +23,7 @@ from utils.arsrapport import (
 )
 from utils.database import (
     DB_PROXY,
+    LIFE_SIGN_KINDS,
     OUTSIDE_GENEBANK_HERDS,
     Breeding,
     Herd,
@@ -30,6 +32,7 @@ from utils.database import (
     YearlyReportRound,
     YearlyReportRoundGenebank,
     current_holder_row,
+    ht_not_voided,
     latest_ht_per_individual,
     not_voided,
 )
@@ -47,6 +50,7 @@ CHANGED = "Kaninen har ändrats under tiden. Ladda om sidan."
 FORBIDDEN = "Du får inte ändra kaninen."
 BEFORE_BIRTH = "Året är före kaninens födelse."
 BEFORE_SEEN = "Kaninen sågs i Stamboken senare än så: {}."
+ALIVE_IN_REPORT = "Kaninen levde {} enligt en årsrapport. Välj ett senare år."
 
 
 def shown_for(herd):
@@ -98,7 +102,8 @@ def old_rabbits(herd, day=None):
         .where(holder.c.herd == herd.id, not_voided(), Individual.death_date.is_null())
         .order_by(Individual.number)
     )
-    alive = {row["id"]: row for row in rows.dicts() if not row["death_note"]}  # any note is a death, as the API says
+    # any note is a death, as on the report's list (_alive_on_list); one of blanks is none there either
+    alive = {row["id"]: row for row in rows.dicts() if not (row["death_note"] or "").strip()}
     # A set, not NOT(...): the rule's NULL parents and death dates would make a negation drop every rabbit.
     seen = Individual.select(Individual.id).where(Individual.id.in_(sorted(alive)), _seen_since_year_before(year))
     round_ = get_round(year)
@@ -126,27 +131,57 @@ def death_note(year, butchered):
     return f"{year} {text}" if year else text
 
 
-def _still_old(ctx, herd):
-    """Under the rabbit's lock: still alive by date and note, and held by `herd`."""
-    stored = ctx.stored
-    holder = current_holder_row(ctx.individual.id)
-    if stored.death_date is not None or stored.death_note or holder is None or holder.herd_id != herd.id:
+def _still_old(ctx, herd, row):
+    """
+    Under the rabbit's lock, the rabbit is still the list's `row`: the same number (a renumbering may have moved
+    it), alive by date and note, held by `herd`, and no new life sign since the list was read (another actor's Lever).
+    """
+    stored, rabbit = ctx.stored, ctx.individual.id
+    holder = current_holder_row(rabbit)
+    seen = (
+        HerdTracking.select(fn.MAX(HerdTracking.herd_tracking_date))
+        .where(HerdTracking.individual == rabbit, ht_not_voided(), HerdTracking.kind.in_(LIFE_SIGN_KINDS))
+        .scalar()
+    )
+    if (
+        stored.number != row["number"]
+        or stored.death_date is not None
+        or (stored.death_note or "").strip()
+        or holder is None
+        or holder.herd_id != herd.id
+        or (seen.isoformat() if seen else None) != row["seen"]
+    ):
         raise IndividualRefused(CHANGED)
 
 
+def _death_year(rabbit, year, row):
+    """A death in `year` after the rabbit's birth and after it was last alive, as the report's _lived_after asks."""
+    if row["birth_date"] and year < int(row["birth_date"][:4]):
+        raise IndividualRefused(BEFORE_BIRTH)
+    sign = _last_sign(rabbit, set())  # its litters as the mother too
+    if sign is None:
+        return
+    seen, strict, _ = sign
+    if year < seen.year:
+        raise IndividualRefused(BEFORE_SEEN.format(seen.isoformat()))
+    if year == seen.year and strict:  # alive on 31 December, so not dead that year
+        raise IndividualRefused(ALIVE_IN_REPORT.format(seen.isoformat()))
+
+
 def _commands(choice, herd, row, details, day):
-    """The rabbit's command for `choice`; the date checks the commands do not make themselves."""
+    """The rabbit's command for `choice`, built under its lock; the checks the commands do not make themselves."""
     if choice == "lever":
         return lambda ctx: [RecordAttestation(herd.herd, day.isoformat())]
     if choice == "dod":
-        year = details.get("ar")
-        if year is not None:
-            if row["birth_date"] and year < int(row["birth_date"][:4]):
-                raise IndividualRefused(BEFORE_BIRTH)
-            if row["seen"] and year < int(row["seen"][:4]):
-                raise IndividualRefused(BEFORE_SEEN.format(row["seen"]))
+        year = details["ar"]
         changes = {"death_note": death_note(year, details["slaktad"]), "butchered": details["slaktad"]}
-        return lambda ctx: [RecordDeath(changes)]
+
+        def death(ctx):
+            if year is not None:
+                _death_year(ctx.individual.id, year, row)
+            return [RecordDeath(changes)]
+
+        return death
     outside = Herd.select(Herd.herd).where(Herd.genebank == herd.genebank_id, Herd.herd.in_(OUTSIDE_GENEBANK_HERDS))
     when = partial_date(details["ar"], details["manad"], details.get("dag"), day)
     buyer = {"not_recorded": True, **({"no_proof_reason": details["orsak"]} if details.get("orsak") else {})}
@@ -154,11 +189,11 @@ def _commands(choice, herd, row, details, day):
     return lambda ctx: [TransferIndividual(outside.scalar(), when.isoformat(), buyer=buyer, month_only=month_only)]
 
 
-def settle(user, herd, numbers, choice, details, day=None):
+def settle(user, herd, rabbits, choice, details, day=None):
     """
-    Saves `choice` (dod, lever, sald) for each rabbit in `numbers`, each on its own: one refused leaves the others
-    saved. Returns [{"number", "error"?}] in the order given. Under the report's lock, as Skicka takes it, the list is
-    read again, so a rabbit the report took meanwhile is refused.
+    Saves `choice` (dod, lever, sald) for each of `rabbits`, (id, number) pairs as the list showed them, each on its
+    own: one refused leaves the others saved. Returns [{"number", "error"?}] in the order given. Under the report's
+    lock, as Skicka takes it, the list is read again, so a rabbit the report took meanwhile is refused.
     """
     day = day or today()
     results = []
@@ -167,20 +202,20 @@ def settle(user, herd, numbers, choice, details, day=None):
         round_ = get_round(year)
         if round_ is not None:
             lock_report(round_, herd)
-        listed = {row["number"]: row for row in old_rabbits(herd, day)[1]}
-        for number in numbers:
-            row = listed.get(number)
+        listed = {row["id"]: row for row in old_rabbits(herd, day)[1]}
+        for rabbit, number in rabbits:
+            row = listed.get(rabbit)
             try:
-                if row is None:
+                if row is None or row["number"] != number:
                     raise IndividualRefused(NOT_LISTED)
                 build = _commands(choice, herd, row, details, day)
                 with DB_PROXY.atomic():  # a savepoint: a refusal undoes this rabbit only
 
-                    def translate(ctx, build=build):
-                        _still_old(ctx, herd)
+                    def translate(ctx, build=build, row=row):
+                        _still_old(ctx, herd, row)
                         return build(ctx)
 
-                    execute(user, row["id"], translate)
+                    execute(user, rabbit, translate)
                 results.append({"number": number})
             except (IndividualRefused, HerdTrackingError) as refused:
                 message = str(refused)
@@ -193,7 +228,9 @@ def valid_details(choice, body, day):
     if choice == "lever":
         return {}
     if choice == "dod":
-        dod = body.get("dod") or {}
+        dod = body.get("dod", {})
+        if not isinstance(dod, dict):
+            raise ValueError("Skicka dödsfallet som ett objekt.")
         year, butchered = dod.get("ar"), dod.get("slaktad", False)
         if not isinstance(butchered, bool):
             raise ValueError("Slaktad är ja eller nej.")
@@ -201,12 +238,14 @@ def valid_details(choice, body, day):
             raise ValueError(f"Ange ett år mellan 1900 och {day.year}, eller inget år.")
         return {"ar": year, "slaktad": butchered}
     if choice == "sald":
-        sald = body.get("sald") or {}
+        sald = body.get("sald")
+        if not isinstance(sald, dict):
+            raise ValueError("Ange år och månad, och dagen om den är känd.")
         year, month, dom, reason = sald.get("ar"), sald.get("manad"), sald.get("dag"), sald.get("orsak")
         try:
             if not (_is_int(year) and _is_int(month) and (dom is None or _is_int(dom))):
                 raise ValueError
-            when = date(year, month, dom or 1)
+            when = date(year, month, 1 if dom is None else dom)
         except (ValueError, OverflowError) as exc:
             raise ValueError("Ange år och månad, och dagen om den är känd.") from exc
         if when > day:

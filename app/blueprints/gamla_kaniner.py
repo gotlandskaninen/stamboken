@@ -40,20 +40,24 @@ def settle_old(herd):
     if found is None:
         return problem(404, "Not Found", "Besättningen finns inte, eller så har du inte tillgång till den.")
     body = request.get_json(silent=True)
-    numbers = body.get("individuals") if isinstance(body, dict) else None
+    chosen = body.get("individuals") if isinstance(body, dict) else None
+    # id and number as the list showed them: a renumbering may have given the number to another rabbit
+    rabbits = (
+        [(r.get("id"), r.get("number")) for r in chosen if isinstance(r, dict)] if isinstance(chosen, list) else []
+    )
     if (
-        not isinstance(numbers, list)
-        or not 0 < len(numbers) <= MAX_RABBITS
-        or not all(isinstance(n, str) for n in numbers)
+        not 0 < len(rabbits) <= MAX_RABBITS
+        or len(rabbits) != len(chosen)
+        or not all(isinstance(i, int) and not isinstance(i, bool) and isinstance(n, str) for i, n in rabbits)
     ):
-        return problem(400, "Ogiltig förfrågan", "Välj kaninerna i individuals.")
+        return problem(400, "Ogiltig förfrågan", "Välj kaninerna i individuals, med id och nummer.")
     choice = body.get("val")
     day = today()
     try:
         details = valid_details(choice, body, day)
     except ValueError as invalid:
         return problem(400, "Ogiltig förfrågan", str(invalid))
-    results = settle(current_user, found, list(dict.fromkeys(numbers)), choice, details, day)
+    results = settle(current_user, found, list(dict.fromkeys(rabbits)), choice, details, day)
     if any("error" not in r for r in results):
         try:  # best-effort Next.js cache invalidation after the commit, as the other writes: never fails the request
             from utils.cache_invalidation import trigger_invalidation  # pylint: disable=import-outside-toplevel

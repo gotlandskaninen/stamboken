@@ -42,8 +42,10 @@ class GamlaKaninerTest(ArsrapportTest):
     def get(self, herd="G1"):
         return self.client.get(f"/api/v2/besattning/{herd}/gamla-kaniner")
 
-    def post(self, numbers, val, herd="G1", **details):
-        body = {"individuals": numbers, "val": val, **details}
+    def post(self, rabbits, val, herd="G1", **details):
+        """`rabbits` as Individuals, or (id, number) pairs for a stale or made-up row."""
+        pairs = [(r.id, r.number) if isinstance(r, db.Individual) else r for r in rabbits]
+        body = {"individuals": [{"id": i, "number": n} for i, n in pairs], "val": val, **details}
         return self.client.post(f"/api/v2/besattning/{herd}/gamla-kaniner", json=body)
 
     def reload(self, rabbit):
@@ -118,7 +120,7 @@ class GamlaKaninerTest(ArsrapportTest):
         self.user("m3owner", ("owner", self.m3.id))
         self.login("m3owner")
         self.assertEqual(self.get("M3").get_json(), {"year": 2026, "shown": False, "rabbits": []})
-        result = self.post([rabbit.number], "lever", herd="M3").get_json()
+        result = self.post([rabbit], "lever", herd="M3").get_json()
         self.assertEqual(result["results"], [{"number": rabbit.number, "error": gamla_kaniner.NOT_LISTED}])
 
     def test_access(self):
@@ -126,7 +128,7 @@ class GamlaKaninerTest(ArsrapportTest):
         self.assertEqual(self.get().status_code, 401)
         self.login("spec")  # a viewer of the genebank
         self.assertEqual(self.get().status_code, 404)
-        self.assertEqual(self.post([rabbit.number], "lever").status_code, 404)
+        self.assertEqual(self.post([rabbit], "lever").status_code, 404)
         self.assertEqual(self.get("G1X").status_code, 404)
         for user in ("owner", "man", "admin"):
             self.login(user)
@@ -142,7 +144,7 @@ class GamlaKaninerTest(ArsrapportTest):
         """Acceptance: a rabbit last seen 2023 gets Lever, and the year's report lists it."""
         [rabbit] = self.old(seen=date(2023, 12, 31))
         self.login("owner")
-        response = self.post([rabbit.number], "lever")
+        response = self.post([rabbit], "lever")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json(), {"results": [{"number": rabbit.number}]})
         row = db.HerdTracking.get(individual=rabbit.id, kind="ATTESTATION", herd_tracking_date=DAY)
@@ -155,7 +157,7 @@ class GamlaKaninerTest(ArsrapportTest):
         """Acceptance: Död, datum okänt is undone with Ångra död, and the rabbit is back on the list."""
         rabbits = self.old(n=2)
         self.login("owner")
-        response = self.post([r.number for r in rabbits], "dod", dod={"ar": None, "slaktad": False})
+        response = self.post(rabbits, "dod", dod={"ar": None, "slaktad": False})
         self.assertEqual(response.get_json()["results"], [{"number": r.number} for r in rabbits])
         stored = self.reload(rabbits[0])
         self.assertEqual((stored.death_date, stored.death_note, stored.butchered), (None, "Död, datum okänt", False))
@@ -167,7 +169,7 @@ class GamlaKaninerTest(ArsrapportTest):
     def test_dead_with_year_and_butchered(self):
         [rabbit] = self.old()
         self.login("owner")
-        self.post([rabbit.number], "dod", dod={"ar": 2020, "slaktad": True})
+        self.post([rabbit], "dod", dod={"ar": 2020, "slaktad": True})
         stored = self.reload(rabbit)
         self.assertEqual((stored.death_note, stored.butchered), ("2020 Slaktad, datum okänt", True))
         self.assertEqual(extract_death_year(stored.death_note), 2020)
@@ -178,7 +180,7 @@ class GamlaKaninerTest(ArsrapportTest):
         [late] = self.old(born=date(2014, 5, 1), seen=date(2021, 12, 31))
         self.login("owner")
         results = self.post(
-            [ok.number, young.number, late.number, "G1-9999"], "dod", dod={"ar": 2016, "slaktad": False}
+            [ok, young, late, (999999, "G1-9999")], "dod", dod={"ar": 2016, "slaktad": False}
         ).get_json()["results"]
         self.assertEqual(
             results,
@@ -197,7 +199,7 @@ class GamlaKaninerTest(ArsrapportTest):
         rabbits = self.old(n=2)
         contacts = db.BuyerContact.select().count()
         self.login("owner")
-        response = self.post([r.number for r in rabbits], "sald", sald={"ar": 2020, "manad": 2, "dag": None})
+        response = self.post(rabbits, "sald", sald={"ar": 2020, "manad": 2, "dag": None})
         self.assertEqual(response.get_json()["results"], [{"number": r.number} for r in rabbits])
         row = db.HerdTracking.get(individual=rabbits[0].id, kind="TRANSFER")
         self.assertEqual((row.herd.herd, row.herd_tracking_date), ("GX1", date(2020, 2, 29)))  # the month's last day
@@ -211,25 +213,25 @@ class GamlaKaninerTest(ArsrapportTest):
         [rabbit] = self.old()
         [early] = self.old()
         self.login("owner")
-        self.post([rabbit.number], "sald", sald={"ar": 2020, "manad": 2, "dag": 3})
+        self.post([rabbit], "sald", sald={"ar": 2020, "manad": 2, "dag": 3})
         sale = db.HerdTracking.get(individual=rabbit.id, kind="TRANSFER")
         self.assertEqual(sale.herd_tracking_date, date(2020, 2, 3))
         # before the rabbit was last seen: the herd-tracking chain refuses it, the rabbit stays
-        result = self.post([early.number], "sald", sald={"ar": 2019, "manad": 6}).get_json()["results"][0]
+        result = self.post([early], "sald", sald={"ar": 2019, "manad": 6}).get_json()["results"][0]
         self.assertIn("error", result)
         self.assertEqual(self.listed(), {early.number})
         for sald in ({"ar": 2027, "manad": 1}, {"ar": 2020, "manad": 13}, {"ar": "2020", "manad": 1}, {"ar": 2020}):
-            self.assertEqual(self.post([early.number], "sald", sald=sald).status_code, 400, sald)
+            self.assertEqual(self.post([early], "sald", sald=sald).status_code, 400, sald)
 
     def test_a_sale_from_2027_says_why_there_is_no_bevis(self):
         self.at(date(2027, 4, 10))
         rabbits = self.old(n=2)
         self.login("owner")
-        result = self.post([rabbits[0].number], "sald", sald={"ar": 2027, "manad": 2}).get_json()["results"][0]
+        result = self.post([rabbits[0]], "sald", sald={"ar": 2027, "manad": 2}).get_json()["results"][0]
         self.assertIn("error", result)
         self.assertEqual(self.listed(), {r.number for r in rabbits})
         sald = {"ar": 2027, "manad": 2, "orsak": "framgar_inte"}
-        results = self.post([rabbits[1].number], "sald", sald=sald).get_json()["results"]
+        results = self.post([rabbits[1]], "sald", sald=sald).get_json()["results"]
         self.assertEqual(results, [{"number": rabbits[1].number}])
         self.assertEqual(db.HerdTracking.get(individual=rabbits[1].id, kind="TRANSFER").no_proof_reason, "framgar_inte")
 
@@ -240,7 +242,7 @@ class GamlaKaninerTest(ArsrapportTest):
         db.Individual.update(death_date=date(2026, 12, 1)).where(db.Individual.id == rabbit.id).execute()
         owner = db.User.get_by_id(self.owner.id)
         with mock.patch.object(gamla_kaniner, "old_rabbits", return_value=stale):
-            results = gamla_kaniner.settle(owner, self.g1, [rabbit.number], "lever", {}, DAY)
+            results = gamla_kaniner.settle(owner, self.g1, [(rabbit.id, rabbit.number)], "lever", {}, DAY)
         self.assertEqual(results, [{"number": rabbit.number, "error": gamla_kaniner.CHANGED}])
         written = db.HerdTracking.select().where(
             db.HerdTracking.individual == rabbit.id, db.HerdTracking.herd_tracking_date == DAY
@@ -249,14 +251,63 @@ class GamlaKaninerTest(ArsrapportTest):
 
     def test_bad_bodies(self):
         [rabbit] = self.old()
+        pick = [{"id": rabbit.id, "number": rabbit.number}]
         self.login("owner")
         for body in (
             {"individuals": [], "val": "lever"},
             {"individuals": rabbit.number, "val": "lever"},
-            {"individuals": [rabbit.number], "val": "flytt"},
-            {"individuals": [rabbit.number], "val": "dod", "dod": {"ar": 2027}},
-            {"individuals": [rabbit.number], "val": "dod", "dod": {"ar": None, "slaktad": "ja"}},
+            {"individuals": [rabbit.number], "val": "lever"},  # a number alone: renumbering could move it
+            {"individuals": [{"id": str(rabbit.id), "number": rabbit.number}], "val": "lever"},
+            {"individuals": pick, "val": "flytt"},
+            {"individuals": pick, "val": "dod", "dod": {"ar": 2027}},
+            {"individuals": pick, "val": "dod", "dod": {"slaktad": "ja"}},
+            {"individuals": pick, "val": "dod", "dod": False},
+            {"individuals": pick, "val": "dod", "dod": "x"},
+            {"individuals": pick, "val": "sald", "sald": "x"},
+            {"individuals": pick, "val": "sald", "sald": {"ar": 2020, "manad": 1, "dag": 0}},
         ):
             response = self.client.post("/api/v2/besattning/G1/gamla-kaniner", json=body)
             self.assertEqual(response.status_code, 400, body)
         self.assertEqual(self.listed(), {rabbit.number})
+
+    # Codex round 1
+
+    def test_a_renumbered_rabbit_is_not_mistaken_for_another(self):
+        """The number the member chose went to another old rabbit meanwhile: the choice is refused, not moved."""
+        chosen, other = self.old(n=2)
+        db.Individual.update(number="G1-15998").where(db.Individual.id == chosen.id).execute()
+        db.Individual.update(number=chosen.number).where(db.Individual.id == other.id).execute()
+        self.login("owner")
+        results = self.post([(chosen.id, chosen.number)], "dod", dod={"ar": None, "slaktad": False}).get_json()
+        self.assertEqual(results["results"], [{"number": chosen.number, "error": gamla_kaniner.NOT_LISTED}])
+        self.assertIsNone(self.reload(other).death_note)
+        self.assertIsNone(self.reload(chosen).death_note)
+
+    def test_a_rabbit_seen_meanwhile_is_refused(self):
+        """Two actors: one says Lever after the other read the list; the other's Död is refused."""
+        [rabbit] = self.old()
+        stale = gamla_kaniner.old_rabbits(self.g1)
+        ht_row("ATTESTATION", herd=self.g1, individual=rabbit, herd_tracking_date=DAY)
+        owner = db.User.get_by_id(self.owner.id)
+        with mock.patch.object(gamla_kaniner, "old_rabbits", return_value=stale):
+            dead = {"ar": None, "slaktad": False}
+            results = gamla_kaniner.settle(owner, self.g1, [(rabbit.id, rabbit.number)], "dod", dead, DAY)
+        self.assertEqual(results, [{"number": rabbit.number, "error": gamla_kaniner.CHANGED}])
+        self.assertIsNone(self.reload(rabbit).death_note)
+
+    def test_the_death_year_after_the_rabbit_was_last_alive(self):
+        [attested] = self.old(seen=date(2019, 12, 31))  # a report: alive on 31 December 2019
+        [moved] = self.old(seen=None)
+        ht_row("TRANSFER", from_herd=self.g2, herd=self.g1, individual=moved, herd_tracking_date=date(2019, 5, 1))
+        [mother] = self.old(seen=date(2018, 12, 31), sexes=("female",))
+        db.Breeding.create(breeding_herd_id=self.g1, birth_date=date(2021, 4, 1), mother=mother, litter_size=1)
+        self.login("owner")
+        results = self.post([attested, moved, mother], "dod", dod={"ar": 2019, "slaktad": False}).get_json()["results"]
+        self.assertEqual(
+            results,
+            [
+                {"number": attested.number, "error": gamla_kaniner.ALIVE_IN_REPORT.format("2019-12-31")},
+                {"number": moved.number},  # bought in 2019, dead later that year
+                {"number": mother.number, "error": gamla_kaniner.BEFORE_SEEN.format("2021-04-01")},
+            ],
+        )
