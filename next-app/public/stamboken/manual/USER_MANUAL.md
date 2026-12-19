@@ -947,14 +947,15 @@ flera år. Bara du vet vad som hände med dem. Listan finns i Gotlandsbesättnin
    - **Död, datum okänt**: kryssa i **Slaktad** om det gäller och skriv året i **År,
      om du vet det** om du vet det. Klicka **Spara**. Kaninen blir död utan datum. Det
      går att ångra på kaninens sida med **Ångra dödsrapportering**.
-   - **Lever**: kaninen sparas som levande i dag och kommer med i årsrapporten.
-     Ångra i kaninens historik.
+   - **Lever**: kaninen sparas som levande i dag och kommer med i årsrapporten, om den
+     har intyg. Ångra i kaninens historik.
    - **Såld utanför genbanken**: ange **År** och **Månad**, och **Dag, om du vet den**.
      Ingenting sparas om köparen. Gäller försäljningen 2027 eller senare väljer du
      också varför försäljningsbeviset saknas. Klicka **Spara**.
 4. Kaninerna som sparades försvinner ur listan, och en rad säger hur många de var.
    Kunde en kanin inte sparas står skälet vid kaninen, till exempel att året är före
-   kaninens födelse.
+   kaninens födelse, att kaninen levde senare enligt Stamboken eller att någon annan
+   har ändrat kaninen under tiden.
 
 En kanin som är såld till en besättning i genbanken säljer du på kaninens sida, se
 [Sälja eller flytta en kanin](#sälja-eller-flytta-en-kanin). Länken **Kaninens sida**

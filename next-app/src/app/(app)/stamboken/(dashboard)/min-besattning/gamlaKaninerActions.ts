@@ -7,6 +7,7 @@ import type { NoProofReason } from "@/lib/noProofReason";
 
 /** A rabbit the herd holds that nobody has seen for years and the year's report does not show (#420). */
 export interface OldRabbit {
+  id: number;
   number: string;
   name: string | null;
   sex: string | null;
@@ -61,7 +62,7 @@ export async function getOldRabbits(
 
 export async function settleOldRabbits(
   herd: string,
-  individuals: string[],
+  individuals: Pick<OldRabbit, "id" | "number">[], // the id too: a renumbering may move a number
   choice: OldChoice,
   env: Mode,
 ): Promise<

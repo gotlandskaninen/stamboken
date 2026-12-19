@@ -46,6 +46,7 @@ afterEach(() => {
 });
 
 const old = (number: string, over: object = {}) => ({
+  id: Number(number.slice(-4)),
   number,
   name: null,
   sex: "female",
@@ -99,12 +100,16 @@ describe("Gamla kaniner att se över (#420)", () => {
     );
     expect(settleOldRabbits).toHaveBeenCalledWith(
       "G9001",
-      ["G9001-1501", "G9001-1502"],
+      [
+        { id: 1501, number: "G9001-1501" },
+        { id: 1502, number: "G9001-1502" },
+      ],
       { val: "lever" },
       "prod",
     );
+    // the second has no certificate, so it is not on the report's list
     expect(screen.getByRole("status")).toHaveTextContent(
-      "2 kaniner är sparade som levande och kommer med i årsrapporten för 2026.",
+      "2 kaniner är sparade som levande. 1 av dem kommer med i årsrapporten för 2026. Kaniner utan intyg kommer inte med.",
     );
     expect(onSaved).toHaveBeenCalled();
   });
@@ -130,7 +135,10 @@ describe("Gamla kaniner att se över (#420)", () => {
     );
     expect(settleOldRabbits).toHaveBeenCalledWith(
       "G9001",
-      ["G9001-1501", "G9001-1502"],
+      [
+        { id: 1501, number: "G9001-1501" },
+        { id: 1502, number: "G9001-1502" },
+      ],
       { val: "dod", dod: { ar: 2014, slaktad: true } },
       "prod",
     );
@@ -196,12 +204,27 @@ describe("Gamla kaniner att se över (#420)", () => {
     await act(async () => fireEvent.click(save));
     expect(settleOldRabbits).toHaveBeenCalledWith(
       "G9001",
-      ["G9001-1501"],
+      [{ id: 1501, number: "G9001-1501" }],
       { val: "sald", sald: { ar: 2027, manad: 2, dag: null, orsak: "annan" } },
       "prod",
     );
     expect(screen.getByRole("status")).toHaveTextContent(
       "1 kanin är såld utanför genbanken.",
+    );
+  });
+
+  it("promises the report only for a rabbit with a certificate", async () => {
+    settleOldRabbits.mockResolvedValue({
+      success: true,
+      results: [{ number: "G9001-1501" }],
+    });
+    list();
+    choose("G9001-1501");
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Lever" })),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "1 kanin är sparad som levande. Den kommer med i årsrapporten för 2026.",
     );
   });
 

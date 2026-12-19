@@ -36,10 +36,23 @@ const parseYear = (s: string) => yearOf(s, thisYear());
 const plural = (n: number, one: string, many: string) =>
   n === 1 ? `1 kanin ${one}` : `${n} kaniner ${many}`;
 
-/** The receipt for the rabbits saved by `choice`. */
-function receipt(choice: OldChoice["val"], n: number, year: number): string {
-  if (choice === "lever")
-    return `${plural(n, "är sparad som levande", "är sparade som levande")} och kommer med i årsrapporten för ${year}.`;
+/** The receipt for the rabbits `saved` by `choice`; only those with a certificate are on the report's list. */
+function receipt(
+  choice: OldChoice["val"],
+  saved: OldRabbit[],
+  year: number,
+): string {
+  const n = saved.length;
+  if (choice === "lever") {
+    const without = saved.filter((r) => !r.certificate).length;
+    const onReport =
+      without === 0
+        ? ` ${n === 1 ? "Den" : "De"} kommer med i årsrapporten för ${year}.`
+        : without === n
+          ? " Kaniner utan intyg kommer inte med i årsrapporten."
+          : ` ${n - without} av dem kommer med i årsrapporten för ${year}. Kaniner utan intyg kommer inte med.`;
+    return `${plural(n, "är sparad som levande", "är sparade som levande")}.${onReport}`;
+  }
   if (choice === "dod")
     return `${plural(n, "är markerad som död", "är markerade som döda")}.`;
   return `${plural(n, "är såld utanför genbanken", "är sålda utanför genbanken")}.`;
@@ -283,7 +296,7 @@ export function GamlaKaninerList({
       setFailure(null);
       const res = await settleOldRabbits(
         herdNumber,
-        chosen.map((r) => r.number),
+        chosen.map((r) => ({ id: r.id, number: r.number })),
         choice,
         env,
       );
@@ -294,15 +307,15 @@ export function GamlaKaninerList({
       const refused = Object.fromEntries(
         res.results.filter((r) => r.error).map((r) => [r.number, r.error!]),
       );
-      const saved = res.results.length - Object.keys(refused).length;
+      const saved = chosen.filter((r) => !(r.number in refused));
       setErrors(refused);
       setSelected(new Set(Object.keys(refused)));
-      if (saved > 0) setDone(receipt(choice.val, saved, year));
+      if (saved.length > 0) setDone(receipt(choice.val, saved, year));
       if (Object.keys(refused).length > 0)
         setFailure(
           `${plural(Object.keys(refused).length, "kunde inte sparas", "kunde inte sparas")}. Skälet står vid kaninen.`,
         );
-      if (saved > 0) onSaved();
+      if (saved.length > 0) onSaved();
     });
 
   return (
