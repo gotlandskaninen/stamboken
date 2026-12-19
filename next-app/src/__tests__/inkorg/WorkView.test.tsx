@@ -1739,6 +1739,43 @@ describe("WorkView on a report photo", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/Den som registrerade kaninen/)).toBeNull();
   });
+
+  it("says which rows the handler let Stamboken stand for (#617), in a save and in a sale request", () => {
+    const kept = photoItem({ fields: {}, checks: [] });
+    kept.events = [
+      {
+        id: 3,
+        kind: "sparad",
+        at: "2026-12-19T10:00:00Z",
+        user: null,
+        detail: {
+          individual: "G9001-2411",
+          action: "pappersintyg",
+          registry_kept: ["farfar", "color"],
+        },
+      },
+      {
+        id: 4,
+        kind: "forsaljning",
+        at: "2026-12-19T11:00:00Z",
+        user: null,
+        detail: {
+          seller: "G9002",
+          number: "G9002-2501",
+          registry_kept: ["farfar"],
+        },
+      },
+    ];
+    render(view(kept));
+    expect(
+      screen.getByText(
+        /Sparat: G9001-2411\. Stamboken gäller för farfar och färg/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/till G9002: G9002-2501\. Stamboken gäller för farfar/),
+    ).toBeInTheDocument();
+  });
 });
 
 // Checking a report photo: its handler compares it (the masking closes it), or has it read again (4b).

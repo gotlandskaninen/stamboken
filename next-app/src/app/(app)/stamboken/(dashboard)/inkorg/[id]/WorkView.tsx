@@ -59,6 +59,7 @@ import {
   type Person,
   type QueueUser,
   type Rect,
+  type RowKey,
 } from "../lib";
 import { fmtDate } from "../../arsrapport/lib";
 import { getReceiptRegistration } from "../../min-besattning/actions";
@@ -66,6 +67,7 @@ import { AccountRef } from "../AccountRef";
 import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
 import { AskBreeder } from "./AskBreeder";
+import { labelOf } from "./ReconcileTable";
 import {
   EscalatedSaleCard,
   OutcomeHeading,
@@ -137,13 +139,18 @@ function withoutSaleText(
 
 function eventText(e: InboxEvent): string {
   const d = (e.detail ?? {}) as Record<string, string>;
+  // #617: the handler let the registry stand for these rows of the table
+  const kept =
+    Array.isArray(d.registry_kept) && d.registry_kept.length
+      ? `. Stamboken gäller för ${(d.registry_kept as string[]).map((k) => labelOf(k as RowKey).toLowerCase()).join(" och ")}`
+      : "";
   const label = EVENT_LABEL[e.kind] ?? e.kind;
   if (e.kind === "lage")
     return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.without_sale ? `, utan försäljning av ${[d.without_sale].flat().join(" och ")}` : ""}${d.note ? ` (${d.note})` : ""}`;
   if (e.kind === "sparad")
     // attested (#463): the breeder ticked in the registration dialog that the data matches the paper; from the
     // rabbit's page (#532, "pappersintyg") the member ticked that the registry's rows match it
-    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}`;
+    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}`;
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
   if (e.kind === "besattning") return `${label}: ${d.herd}`;
   if (e.kind === "flyttad")
@@ -152,8 +159,8 @@ function eventText(e: InboxEvent): string {
       : `${label}${d.from ? ` från ${d.from}` : ""} till ${d.to}`;
   if (e.kind === "forsaljning")
     return d.direct // genbanksansvarig registered it at once (#450): nothing was sent
-      ? `Försäljning registrerad direkt från ${d.seller}: ${d.number}`
-      : `${label} till ${d.seller}: ${d.number}`;
+      ? `Försäljning registrerad direkt från ${d.seller}: ${d.number}${kept}`
+      : `${label} till ${d.seller}: ${d.number}${kept}`;
   if (e.kind === "forsaljning_slut")
     return d.direct && d.note // registered at once: no request was sent to end (Jonas 2026-12-08)
       ? d.note
@@ -274,6 +281,11 @@ export function WorkView({
   // No role in the item's genebank: read only (the server refuses the rest anyway).
   const editable = !noRole && canEditDocuments(item, user);
   const saving = !noRole && canSave(item, user);
+  const mayAsk =
+    !noRole &&
+    item.ref_type !== "kon" &&
+    item.state === "tagen" &&
+    item.assigned_to?.id === user.id;
   const selling = !noRole && canSell(item, user);
   // Köpt kanin: also while the item waits for its requests, for the next certificate (#450).
   const requesting = saving || (editable && !!item.waits_for_sales);
@@ -884,32 +896,29 @@ export function WorkView({
             </div>
           )}
 
-          {!noRole &&
-            item.ref_type !== "kon" &&
-            item.state === "tagen" &&
-            item.assigned_to?.id === user.id && (
-              <AskBreeder
-                // Another document closes the form: its herd was the other document's breeder.
-                key={doc?.id ?? 0}
-                itemId={item.id}
-                replyTo={item.reply_to ?? null}
-                breederHerd={doc?.breeder_herd ?? null}
-                managers={item.can_ask_managers === true}
-                // A part of the photo at an unsaved angle would be cut at the saved one.
-                documentId={doc && !masking && !unsavedAngle ? doc.id : null}
-                crop={
-                  crop && doc
-                    ? toApiRects([
-                        rotateRect(crop, (doc.rotation - rotation) / 90),
-                      ])[0]
-                    : null
-                }
-                turn={doc && { rotation: doc.rotation, straighten }}
-                onFrame={(on) =>
-                  setCrop(on ? { x: 0.2, y: 0.2, w: 0.6, h: 0.3 } : null)
-                }
-              />
-            )}
+          {mayAsk && (
+            <AskBreeder
+              // Another document closes the form: its herd was the other document's breeder.
+              key={doc?.id ?? 0}
+              itemId={item.id}
+              replyTo={item.reply_to ?? null}
+              breederHerd={doc?.breeder_herd ?? null}
+              managers={item.can_ask_managers === true}
+              // A part of the photo at an unsaved angle would be cut at the saved one.
+              documentId={doc && !masking && !unsavedAngle ? doc.id : null}
+              crop={
+                crop && doc
+                  ? toApiRects([
+                      rotateRect(crop, (doc.rotation - rotation) / 90),
+                    ])[0]
+                  : null
+              }
+              turn={doc && { rotation: doc.rotation, straighten }}
+              onFrame={(on) =>
+                setCrop(on ? { x: 0.2, y: 0.2, w: 0.6, h: 0.3 } : null)
+              }
+            />
+          )}
 
           {allActions.includes("tilldela") && (
             <AssignItem id={item.id} people={people} />
@@ -1817,6 +1826,38 @@ export function WorkView({
               canSave={saving}
               canAsk={requesting}
               canRetract={editable}
+              askBreeder={
+                mayAsk
+                  ? (text, herd, onDone) => (
+                      <AskBreeder
+                        itemId={item.id}
+                        replyTo={item.reply_to ?? null}
+                        // the breeder of the rabbit compared, not of the one the reading saw
+                        breederHerd={herd ?? doc.breeder_herd ?? null}
+                        managers={item.can_ask_managers === true}
+                        documentId={!masking && !unsavedAngle ? doc.id : null}
+                        crop={
+                          crop
+                            ? toApiRects([
+                                rotateRect(
+                                  crop,
+                                  (doc.rotation - rotation) / 90,
+                                ),
+                              ])[0]
+                            : null
+                        }
+                        turn={{ rotation: doc.rotation, straighten }}
+                        onFrame={(on) =>
+                          setCrop(
+                            on ? { x: 0.2, y: 0.2, w: 0.6, h: 0.3 } : null,
+                          )
+                        }
+                        draft={text}
+                        onClose={onDone}
+                      />
+                    )
+                  : undefined
+              }
               buyer={item.herd ?? null}
               canBuy={
                 item.genebank_id != null &&

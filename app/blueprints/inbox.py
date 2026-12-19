@@ -1225,6 +1225,11 @@ def _save(item_id, document_id, body, user):
     if refused := inbox_reconcile.not_worked(item, number, user):  # never whether a rabbit there has it (#600)
         raise inbox.InboxError(403, refused)
     _require_paper(document, body, user)
+    kept = []
+    if action == "pappersintyg":  # before anything is written; an older body has no `compared`
+        kept = inbox_reconcile.kept_rows(item, document, body.get("compared"), body.get("registry_kept"), number, user)
+    if "litter_size" in kept:  # the registry's born count stands: _confirm_counts must not hold the paper's to it
+        body = {**body, "litter_size": None}
     if action == "ny_kanin":
         inbox.require_same_rabbit(document)  # a rabbit sold through the document is not a new one
         result = _register_new(body, user, grant, item)
@@ -1232,7 +1237,7 @@ def _save(item_id, document_id, body, user):
         result = _assign_certificate(body, user, grant, document)
     else:
         raise inbox.InboxError(400, 'action är "ny_kanin" eller "pappersintyg".')
-    inbox.saved(item, document, user, result[1], action, body.get("paper_number"))
+    inbox.saved(item, document, user, result[1], action, body.get("paper_number"), registry_kept=kept)
     if action == "ny_kanin" and "sale" in body:
         _sell_bought(item, document, user, result[1], body["sale"], grant)
         result = {**result[0], "individual": Individual.get_by_id(result[1].id).as_dict()}, result[1]  # in the buyer's

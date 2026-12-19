@@ -2197,8 +2197,8 @@ genbanken blir ärendet utan besättning.
    fingrar. Ange **Typ**
    (Intyg, Bevis, Årsblankett eller Annat) och **Format**.
 3. Ett intyg: välj **Ny kanin** eller **Pappersintyg på en kanin som finns** och skriv av
-   pappret i tabellen. Varje rad har kolumnerna **Inläst** (det bildtolkningen läste),
-   **Pappret** (det du skriver av från fotot) och **Registret** (det Stamboken har), och en
+   pappret i tabellen. Varje rad har kolumnerna **Inläst från fotot** (det bildtolkningen läste),
+   **Avskrivet** (det du skriver av från fotot) och **I Stamboken** (det Stamboken har), och en
    status i ord som säger vad raden prövades mot:
    - grön: raden **stämmer med registret**. Eller så **finns** mor, far eller kaninen **i
      registret**, intygsnumret är **ledigt**, numret **passar kullen** (eller **passar en ny kull**), **kullen finns i
@@ -2217,16 +2217,25 @@ genbanken blir ärendet utan besättning.
    överst står hur många rader som är i ordning, är osäkra, avviker eller är utan jämförelse. Under **Mor**
    står **Morfar** och **Mormor**, under **Far** **Farfar** och **Farmor**. Dem skriver du av
    bara för att jämföra; de sparas inte.
-   - **Ny kanin**: Registret visar mor och far med namn och deras föräldrar. Har mor och far en
+   - **Ny kanin**: I Stamboken visas mor och far med namn och deras föräldrar. Har mor och far en
      kull född den dagen visas kullens antal. Vid **Individnummer på pappret** står "Stamboken ger"
      och numret kaninen skulle få. Finns numret redan står **finns redan i registret**. Får
      du se den kaninen, och är numret skrivet precis som kaninens, står också knappen **Byt till
      kanin som finns**, som byter läge och fyller i numret. Vid **Intygsnummer** står "ledigt" när numret är ledigt.
    - **Pappersintyg på en kanin som finns**: skriv kaninens nummer vid **Individnummer i
-     Stamboken**. Då visar Registret det Stamboken har om kaninen, rad för rad, så att du ser om
+     Stamboken**. Då visar I Stamboken det Stamboken har om kaninen, rad för rad, så att du ser om
      pappret stämmer med den. Bara de tre numren överst sparas. Har kaninen en platshållare från
      det gamla registret i stället för intyg (SAKNAS-… eller FOUNDER-…) står **intyg saknas**, och
      ett ledigt intygsnummer ersätter platshållaren.
+
+     Skiljer en rad från Stamboken (till exempel farfar) låser Spara. Under tabellen står vad som
+     skiljer, till exempel "Farfar skiljer: intyget visar G9004-1812, Stamboken har G9004-1811.", och
+     **Vad gäller?** Klicka **Fotot lästes fel, Stamboken stämmer** när du har kontrollerat fotot:
+     då gäller Stamboken för raden, och Spara öppnas. **Ändra** tar valet tillbaka. Tror du att
+     intyget är fel, klicka **Intyget kan vara fel: fråga uppfödaren**. Frågan står färdig, med raderna
+     som skiljer; rama in dem på fotot och skicka. Det öppnar inget: när uppfödaren har svarat
+     väljer du antingen det första alternativet eller rättar kaninen på dess sida så att raden stämmer.
+     Ändrar du en rad efter valet låser den igen. Valet sparas i ärendets historik.
 
    Kaninen söks i den genbank som bokstaven i dess nummer anger, också när ärendet ligger i den
    andra genbanken. Arbetar du i båda jämförs kaninen som vanligt, och en kontroll säger att du
@@ -2272,7 +2281,7 @@ genbanken blir ärendet utan besättning.
 
    Är bildtolkningen på har Stamboken redan läst fotot. Det som lästes och som registret
    bekräftar är ifyllt. Rader där tolkningen var osäker, eller där det lästa avviker från
-   registret, är tomma med det som lästes under **Inläst**: skriv av dem från fotot. Jämför alltid
+   registret, är tomma med det som lästes under **Inläst från fotot**: skriv av dem från fotot. Jämför alltid
    varje rad med fotot innan du sparar; inget sparas förrän du klickar **Spara och nästa**. Har du
    vridit fotot rätt efteråt klickar du **Tolka igen**, så läses det igen några minuter senare.
    Ett foto som är för litet (under 1000 bildpunkter på kortsidan) tolkas inte av sig självt:
@@ -2372,7 +2381,9 @@ Stamboken har hittat kaninen hos en annan besättning, eller när fotot är ett 
 står till exempel "G9002-2512 Kanel står i besättning G9002." Har Stamboken inte hittat kaninen,
 skriver du individnumret eller intygsnumret från fotot och klickar **Sök**. Har du redan sparat
 intyget visas samma ruta, **Köpt kanin**, under maskningen. När ärendet är ditt och
-taget fyller du i **Säljdatum** och klickar **Skicka försäljningsbegäran**. Datumet kan du skriva
+taget visas samma tabell som för **Pappersintyg på en kanin som finns**. Skiljer en rad från
+Stamboken gäller samma ruta, **Vad gäller?**, och **Skicka försäljningsbegäran** väntar tills du har
+valt. Fyll sedan i **Säljdatum** och klicka **Skicka försäljningsbegäran**. Datumet kan du skriva
 eller klistra in som ÅÅÅÅ-MM-DD. Besättningen som har kaninen får samma fråga som när en köpare själv begär kaninen, se
 [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt), och avsändaren får ett mejl om att
 frågan är skickad. Ärendet väntar på svar. Avvisas försäljningen stängs ärendet. Godkänns den,
