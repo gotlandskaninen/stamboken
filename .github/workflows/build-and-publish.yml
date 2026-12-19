@@ -164,7 +164,7 @@ jobs:
 
   # ============================================
   # Build Legacy Frontend - PRODUCTION branch
-  # Bygger från gotlandskaninen/stamboken-legacy, låst på SHA (production v.1.1.6 + härdning, legacy-PR #5; stängda funktioner enligt ADR-0020, legacy-PR #10 och #12).
+  # Bygger från gotlandskaninen/stamboken-legacy, låst på SHA (production v.1.1.6 + härdning, legacy-PR #5; stängda funktioner enligt ADR-0020, legacy-PR #10, #12 och #14).
   # Bumpa SHA:n i en PR när legacy ändras.
   # ============================================
   build-legacy-prod:
@@ -177,12 +177,12 @@ jobs:
       - name: Checkout this repo (for build scripts)
         uses: actions/checkout@v6
 
-      - name: Checkout legacy frontend (production + banner om nya Stamboken, legacy-PR #7–#10 och #12)
+      - name: Checkout legacy frontend (production + banner om nya Stamboken, legacy-PR #7–#10, #12 och #14)
         uses: actions/checkout@v6
         with:
           repository: gotlandskaninen/stamboken-legacy
           path: legacy-src
-          ref: c4feb53cd7d0e93aa56ed94473a06a5c3f858714
+          ref: 720883436868063fb7368acc343f2ecc3662eefc
           fetch-depth: 0
 
       # Sidfoten visar Stambokens version och länkar till dess release
@@ -229,7 +229,7 @@ jobs:
 
   # ============================================
   # Build Legacy Frontend - TEST branch
-  # Bygger från gotlandskaninen/stamboken-legacy, låst på SHA (test-prod v.1.1.6 + härdning, legacy-PR #6; stängda funktioner enligt ADR-0020, legacy-PR #11 och #13).
+  # Bygger från gotlandskaninen/stamboken-legacy, låst på SHA (test-prod v.1.1.6 + härdning, legacy-PR #6; stängda funktioner enligt ADR-0020, legacy-PR #11, #13 och #15).
   # ============================================
   build-legacy-test:
     runs-on: ubuntu-latest
@@ -246,7 +246,7 @@ jobs:
         with:
           repository: gotlandskaninen/stamboken-legacy
           path: legacy-src
-          ref: d471f7f274ea2ff2ff0ef581ed4000d4d17a63ce
+          ref: 4f4502009ba9950b1889f1c8a695fb5547d90b5f
           fetch-depth: 0
 
       - name: Get latest legacy release tag
