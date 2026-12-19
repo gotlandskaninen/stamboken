@@ -7,7 +7,7 @@ The list and the report never overlap: the list leaves out every rabbit `report_
 (#541) and the submitted report's own rabbits included.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 from peewee import JOIN, fn
 
@@ -21,6 +21,7 @@ from utils.arsrapport import (
     report_list,
     today,
 )
+from utils.data_access import MAX_GESTATION_DAYS
 from utils.database import (
     DB_PROXY,
     LIFE_SIGN_KINDS,
@@ -51,6 +52,7 @@ FORBIDDEN = "Du får inte ändra kaninen."
 BEFORE_BIRTH = "Året är före kaninens födelse."
 BEFORE_SEEN = "Kaninen sågs i Stamboken senare än så: {}."
 ALIVE_IN_REPORT = "Kaninen levde {} enligt en årsrapport. Välj ett senare år."
+FATHER_LATER = "Kaninen är far till en kull född {}. Välj ett senare år."
 
 
 def shown_for(herd):
@@ -131,10 +133,11 @@ def death_note(year, butchered):
     return f"{year} {text}" if year else text
 
 
-def _still_old(ctx, herd, row):
+def _still_old(ctx, herd, row, year):
     """
     Under the rabbit's lock, the rabbit is still the list's `row`: the same number (a renumbering may have moved
-    it), alive by date and note, held by `herd`, and no new life sign since the list was read (another actor's Lever).
+    it), alive by date and note, held by `herd`, not seen since the year before `year` (another actor's Lever, or a
+    litter it is a parent of), and no other life sign since the list was read (a backdated one).
     """
     stored, rabbit = ctx.stored, ctx.individual.id
     holder = current_holder_row(rabbit)
@@ -150,6 +153,7 @@ def _still_old(ctx, herd, row):
         or holder is None
         or holder.herd_id != herd.id
         or (seen.isoformat() if seen else None) != row["seen"]
+        or Individual.select().where(Individual.id == rabbit, _seen_since_year_before(year)).exists()
     ):
         raise IndividualRefused(CHANGED)
 
@@ -159,13 +163,19 @@ def _death_year(rabbit, year, row):
     if row["birth_date"] and year < int(row["birth_date"][:4]):
         raise IndividualRefused(BEFORE_BIRTH)
     sign = _last_sign(rabbit, set())  # its litters as the mother too
-    if sign is None:
-        return
-    seen, strict, _ = sign
-    if year < seen.year:
-        raise IndividualRefused(BEFORE_SEEN.format(seen.isoformat()))
-    if year == seen.year and strict:  # alive on 31 December, so not dead that year
-        raise IndividualRefused(ALIVE_IN_REPORT.format(seen.isoformat()))
+    if sign is not None:
+        seen, strict, _ = sign
+        if year < seen.year:
+            raise IndividualRefused(BEFORE_SEEN.format(seen.isoformat()))
+        if year == seen.year and strict:  # alive on 31 December, so not dead that year
+            raise IndividualRefused(ALIVE_IN_REPORT.format(seen.isoformat()))
+    # a father lived at the mating: its registered date, else the earliest the birth allows
+    litters = Breeding.select(Breeding.birth_date, Breeding.breed_date).where(
+        Breeding.father == rabbit, Breeding.birth_date.is_null(False)
+    )
+    for born, mated in litters.order_by(Breeding.birth_date.desc()).tuples():
+        if year < (mated or born - timedelta(days=MAX_GESTATION_DAYS)).year:
+            raise IndividualRefused(FATHER_LATER.format(born.isoformat()))
 
 
 def _commands(choice, herd, row, details, day):
@@ -212,14 +222,22 @@ def settle(user, herd, rabbits, choice, details, day=None):
                 with DB_PROXY.atomic():  # a savepoint: a refusal undoes this rabbit only
 
                     def translate(ctx, build=build, row=row):
-                        _still_old(ctx, herd, row)
+                        _still_old(ctx, herd, row, year)
                         return build(ctx)
 
                     execute(user, rabbit, translate)
-                results.append({"number": number})
+                results.append({"number": number, "id": rabbit})
             except (IndividualRefused, HerdTrackingError) as refused:
                 message = str(refused)
                 results.append({"number": number, "error": FORBIDDEN if message == "Forbidden" else message})
+        if choice == "lever":  # which of them the report's list now shows: certified, held on 31 December
+            report = current_report(herd, round_) if round_ else None
+            shown = {row["id"] for row in report_list(herd, year, report)}
+            for result in results:
+                if "error" not in result:
+                    result["rapport"] = result["id"] in shown
+    for result in results:
+        result.pop("id", None)
     return results
 
 
@@ -228,7 +246,7 @@ def valid_details(choice, body, day):
     if choice == "lever":
         return {}
     if choice == "dod":
-        dod = body.get("dod", {})
+        dod = body.get("dod")
         if not isinstance(dod, dict):
             raise ValueError("Skicka dödsfallet som ett objekt.")
         year, butchered = dod.get("ar"), dod.get("slaktad", False)

@@ -146,7 +146,7 @@ class GamlaKaninerTest(ArsrapportTest):
         self.login("owner")
         response = self.post([rabbit], "lever")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json(), {"results": [{"number": rabbit.number}]})
+        self.assertEqual(response.get_json(), {"results": [{"number": rabbit.number, "rapport": True}]})
         row = db.HerdTracking.get(individual=rabbit.id, kind="ATTESTATION", herd_tracking_date=DAY)
         self.assertEqual(row.herd_id, self.g1.id)
         self.assertIsNone(self.reload(rabbit).death_note)
@@ -262,6 +262,7 @@ class GamlaKaninerTest(ArsrapportTest):
             {"individuals": pick, "val": "dod", "dod": {"ar": 2027}},
             {"individuals": pick, "val": "dod", "dod": {"slaktad": "ja"}},
             {"individuals": pick, "val": "dod", "dod": False},
+            {"individuals": pick, "val": "dod"},  # no dod at all is no death
             {"individuals": pick, "val": "dod", "dod": "x"},
             {"individuals": pick, "val": "sald", "sald": "x"},
             {"individuals": pick, "val": "sald", "sald": {"ar": 2020, "manad": 1, "dag": 0}},
@@ -311,3 +312,39 @@ class GamlaKaninerTest(ArsrapportTest):
                 {"number": mother.number, "error": gamla_kaniner.BEFORE_SEEN.format("2021-04-01")},
             ],
         )
+
+    # Codex round 2
+
+    def test_lever_says_which_rabbits_the_report_shows(self):
+        [certified, without] = self.old(n=2)
+        db.Individual.update(certificate=None).where(db.Individual.id == without.id).execute()
+        self.login("owner")
+        results = self.post([certified, without], "lever").get_json()["results"]
+        self.assertEqual(
+            results, [{"number": certified.number, "rapport": True}, {"number": without.number, "rapport": False}]
+        )
+
+    def test_a_father_was_alive_at_his_litters_mating(self):
+        [june, january] = self.old(n=2, sexes=("male",), seen=date(2018, 12, 31))
+        db.Breeding.create(breeding_herd_id=self.g2, birth_date=date(2021, 6, 1), father=june, litter_size=1)
+        db.Breeding.create(breeding_herd_id=self.g2, birth_date=date(2021, 1, 10), father=january, litter_size=1)
+        self.login("owner")
+        results = self.post([june, january], "dod", dod={"ar": 2020, "slaktad": False}).get_json()["results"]
+        self.assertEqual(
+            results,
+            [
+                {"number": june.number, "error": gamla_kaniner.FATHER_LATER.format("2021-06-01")},
+                {"number": january.number},
+            ],
+        )
+
+    def test_a_litter_registered_meanwhile_is_refused(self):
+        """Another herd names the rabbit as a litter's father after the list was read: it is seen, not old."""
+        [rabbit] = self.old(sexes=("male",))
+        stale = gamla_kaniner.old_rabbits(self.g1)
+        db.Breeding.create(breeding_herd_id=self.g2, birth_date=date(2026, 4, 1), father=rabbit, litter_size=1)
+        owner = db.User.get_by_id(self.owner.id)
+        with mock.patch.object(gamla_kaniner, "old_rabbits", return_value=stale):
+            dead = {"ar": None, "slaktad": False}
+            results = gamla_kaniner.settle(owner, self.g1, [(rabbit.id, rabbit.number)], "dod", dead, DAY)
+        self.assertEqual(results, [{"number": rabbit.number, "error": gamla_kaniner.CHANGED}])
