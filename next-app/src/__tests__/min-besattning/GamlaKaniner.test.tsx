@@ -228,6 +228,19 @@ describe("Gamla kaniner att se över (#420)", () => {
     );
   });
 
+  it("says so when no rabbit is left", () => {
+    render(
+      <GamlaKaninerList
+        herdNumber="G9001"
+        year={2026}
+        rabbits={[]}
+        onSaved={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Inga kaniner att se över just nu.")).toBeVisible();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  });
+
   it("shows the server's message when nothing could be sent", async () => {
     settleOldRabbits.mockResolvedValue({
       success: false,

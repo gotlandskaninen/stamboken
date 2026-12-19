@@ -342,6 +342,9 @@ export function GamlaKaninerList({
         </p>
       )}
 
+      {rabbits.length === 0 && (
+        <p className={styles["mb-empty"]}>Inga kaniner att se över just nu.</p>
+      )}
       {rabbits.length > 0 && (
         <label className={styles["mb-old-all"]}>
           <input
@@ -357,43 +360,45 @@ export function GamlaKaninerList({
         </label>
       )}
 
-      <ul
-        className={`sb-card ${styles["mb-old-list"]}`}
-        aria-label="Gamla kaniner att se över"
-      >
-        {rabbits.map((r) => (
-          <li key={r.number} className={styles["mb-old-row"]}>
-            <input
-              type="checkbox"
-              checked={selected.has(r.number)}
-              onChange={() => toggle(r.number)}
-              aria-label={`Välj ${r.number}`}
-            />
-            <div>
-              <div className={styles["mb-row-id"]}>
-                <span className="sb-meta">{r.number}</span>
-                {r.name && (
-                  <span className={styles["mb-row-name"]}>{r.name}</span>
+      {rabbits.length > 0 && (
+        <ul
+          className={`sb-card ${styles["mb-old-list"]}`}
+          aria-label="Gamla kaniner att se över"
+        >
+          {rabbits.map((r) => (
+            <li key={r.number} className={styles["mb-old-row"]}>
+              <input
+                type="checkbox"
+                checked={selected.has(r.number)}
+                onChange={() => toggle(r.number)}
+                aria-label={`Välj ${r.number}`}
+              />
+              <div>
+                <div className={styles["mb-row-id"]}>
+                  <span className="sb-meta">{r.number}</span>
+                  {r.name && (
+                    <span className={styles["mb-row-name"]}>{r.name}</span>
+                  )}
+                </div>
+                <div className={styles["mb-old-meta"]}>
+                  <MbSex sex={r.sex} />
+                  <span>född {r.birth_date ?? "okänt"}</span>
+                  <span>senast i Stamboken {r.seen ?? "okänt"}</span>
+                  {!r.certificate && <span>utan intyg</span>}
+                </div>
+                {errors[r.number] && (
+                  <p role="alert" className={styles["mb-old-error"]}>
+                    {errors[r.number]}
+                  </p>
                 )}
               </div>
-              <div className={styles["mb-old-meta"]}>
-                <MbSex sex={r.sex} />
-                <span>född {r.birth_date ?? "okänt"}</span>
-                <span>senast i Stamboken {r.seen ?? "okänt"}</span>
-                {!r.certificate && <span>utan intyg</span>}
-              </div>
-              {errors[r.number] && (
-                <p role="alert" className={styles["mb-old-error"]}>
-                  {errors[r.number]}
-                </p>
-              )}
-            </div>
-            <Link href={`/stamboken/individ/${encodeURIComponent(r.number)}`}>
-              Kaninens sida
-            </Link>
-          </li>
-        ))}
-      </ul>
+              <Link href={`/stamboken/individ/${encodeURIComponent(r.number)}`}>
+                Kaninens sida
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {chosen.length > 0 && (
         <div
