@@ -86,6 +86,8 @@ export interface InboxDocument {
   herd_tracking_id?: number | null;
   /** #507: a proof shows up to two rabbits, one buyer and one date; the second rabbit and its sale. */
   second_individual?: string | null;
+  /** #602: the rabbit sold or asked for through a document saved as none (a digital certificate, …/overlat). */
+  sold_individual?: string | null;
   second_herd_tracking_id?: number | null;
   /** The herd and date of the proof's first sale, which "Beviset visar en kanin till" repeats; null before a sale. */
   first_sale?: { herd: string; date: string } | null;
@@ -299,6 +301,15 @@ export interface HerdChoice {
   suggested: boolean;
 }
 
+/** "Flytta till …" (#506): a genebank the reader may move the item to. */
+export interface MoveTarget {
+  id: number;
+  /** The genebank's name in lower case, as in running text ("mellerudskanin"). */
+  name: string;
+  /** The reader has the item and does not work there: after the move it waits in that genebank's queue. */
+  loses: boolean;
+}
+
 export interface InboxEvent {
   id: number;
   at: string;
@@ -319,6 +330,9 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   reply_to?: string | null;
   /** "Välj besättning": the sender's herds, while the item's herd may be chosen among them (docs/inkorg.md). */
   herd_choices?: HerdChoice[];
+  /** The item's genebank in lower case, and where the reader may move it ([] while it may not move). */
+  genebank?: string | null;
+  move_to?: MoveTarget[];
   /** "Fråga genbanksansvarig": whether the item's genebank has another manager with an address to ask. */
   can_ask_managers?: boolean;
   /** A mailed item: whether the sender's authentication passed; null for uploads. */
@@ -329,6 +343,14 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   mails?: ItemMail[];
   /** The item waits for its sale requests: its handler may ask for the next certificate meanwhile (#450). */
   waits_for_sales?: boolean;
+  /** #602: a bought rabbit of the item's certificates without its sale to the item's herd: the item waits for it. */
+  sale_missing?: {
+    document: number;
+    number: string;
+    herd: string;
+    /** Every bought rabbit without its sale, the first one too. */
+    rabbits: { document: number; number: string; herd: string }[];
+  } | null;
   /** A report photo (kontroll, individual): the rabbit as the member registered it, keyed as CertForm; else null. */
   registered?:
     | (Partial<Record<keyof CertForm, string | number | null>> & {
@@ -599,6 +621,7 @@ export type ItemAction =
   | "dubblett"
   | "skrap"
   | "klar"
+  | "klar_utan_forsaljning"
   | "oppna";
 
 export const ACTION_LABEL: Record<ItemAction, string> = {
@@ -612,6 +635,7 @@ export const ACTION_LABEL: Record<ItemAction, string> = {
   dubblett: "Dubblett",
   skrap: "Skräp",
   klar: "Klar",
+  klar_utan_forsaljning: "Klar utan försäljning",
   oppna: "Öppna igen",
 };
 
@@ -621,6 +645,7 @@ type ItemFacts = Pick<InboxItem, "state" | "assigned_to" | "genebank_id"> & {
   /** With the count: how many are done or dismissed. */
   documents_done?: number;
   ref_type?: InboxItem["ref_type"];
+  sale_missing?: InboxDetail["sale_missing"];
 };
 
 // Decided outside the queue's actions, which all answer 409 (inbox.DECIDED_ELSEWHERE): a sex request (#368) on
@@ -681,7 +706,8 @@ export function itemActions(
     count !== undefined &&
     count - done === 0
   )
-    actions.push("klar");
+    // #602: a bought rabbit without its sale: Klar only as the handler's own decision
+    actions.push(item.sale_missing ? "klar_utan_forsaljning" : "klar");
   if (CLOSED_STATES.includes(item.state) && boss) actions.push("oppna");
   return actions;
 }

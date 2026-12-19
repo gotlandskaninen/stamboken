@@ -1,7 +1,7 @@
 """Every path that changes Individual.number takes the v1 certificate (S3) and the photo along.
 
-Paths: renumber and litter-number (v2), a legacy rename, a v2 litter move across years (inside the route's
-own transaction), and breeding edits that change the kits' herd or birth year. Each runs once with an
+Paths: renumber and litter-number (v2), a legacy rename, the correction's move to a litter of another year (#484
+step 5), and breeding edits that change the kits' herd or birth year. Each runs once with an
 injected failure right after the commit's first asset operation: the new numbers stay, and every asset
 is still at its staging name ``~<new>``. A failure while staging rolls the whole change back.
 
@@ -24,6 +24,7 @@ import utils.database as db  # noqa: E402
 from botocore.exceptions import ClientError  # noqa: E402
 from herdbook import APP, limiter  # noqa: E402
 
+from tests.concurrency import advisory_locks  # noqa: E402
 from tests.database_test import DatabaseTest  # noqa: E402
 from tests.ht_helpers import ht_row  # noqa: E402
 
@@ -145,10 +146,24 @@ class TestNumberChangeMovesAssets(DatabaseTest):
         )
         return response, {"G1-2621": "G1-2529"}
 
-    def _v2_litter_move(self):
-        older = self._litter(date(2025, 6, 1))
-        response = self.client.patch("/api/individual/G1-2621", json={"breeding": older.id})
-        return response, {"G1-2621": "G1-2521"}
+    def _correction_litter_move(self):
+        db.Individual.update(sex="male").where(db.Individual.id == self.parents[1].id).execute()
+        self._litter(date(2025, 6, 1))
+        kit = db.Individual.get(db.Individual.number == "G1-2621")
+        body = {
+            "kind": "litter",
+            "mother": self.parents[0].id,
+            "father": self.parents[1].id,
+            "birth_date": "2025-06-01",
+            "litter_size6w": 2,
+            "position": 1,
+        }
+        url = f"/api/v2/individual/{kit.id}/correction"
+        preview = self.client.post(url, json={**body, "confirm": False})
+        self.assertEqual(preview.status_code, 200, preview.get_json())
+        expected = preview.get_json()["plan"]["expected"]
+        response = self.client.post(url, json={**body, "confirm": True, "expected": expected, "reason": "Fel kull"})
+        return response, {"G1-2621": "G1-2511"}
 
     def _breeding_herd(self):
         body = {"breeding_herd": "G2", "reason": "Fel besättning"}
@@ -229,8 +244,8 @@ class TestNumberChangeMovesAssets(DatabaseTest):
     def test_legacy_rename_with_birth_year_fix_moves_assets_from_the_original_number(self):
         self._assert_moved(self._run(self._legacy_rename_and_litter_move))
 
-    def test_v2_litter_move_across_years_moves_assets_after_the_routes_commit(self):
-        self._assert_moved(self._run(self._v2_litter_move))
+    def test_correction_litter_move_across_years_moves_assets_after_the_commit(self):
+        self._assert_moved(self._run(self._correction_litter_move))
 
     def test_breeding_herd_change_moves_every_kits_assets(self):
         self._assert_moved(self._run(self._breeding_herd))
@@ -249,8 +264,8 @@ class TestNumberChangeMovesAssets(DatabaseTest):
     def test_legacy_rename_failure_after_commit_is_recoverable(self):
         self._assert_failure_after_commit_is_recoverable(self._legacy_rename, staged=1)
 
-    def test_v2_litter_move_failure_after_commit_is_recoverable(self):
-        self._assert_failure_after_commit_is_recoverable(self._v2_litter_move, staged=1)
+    def test_correction_litter_move_failure_after_commit_is_recoverable(self):
+        self._assert_failure_after_commit_is_recoverable(self._correction_litter_move, staged=1)
 
     def test_breeding_herd_failure_after_commit_is_recoverable(self):
         self._assert_failure_after_commit_is_recoverable(self._breeding_herd, staged=2)
@@ -391,12 +406,7 @@ class TestNumberChangeMovesAssets(DatabaseTest):
         ):
             response, _ = self._legacy_rename()
         self.assertEqual(response.get_json()["status"], "success", response.get_json())
-        # pg_locks is cluster-wide; other xdist workers' databases hold their own number locks.
-        held = db.DATABASE.execute_sql(
-            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = %s"
-            " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
-            (0x48424E52,),
-        ).fetchone()[0]
+        held = advisory_locks(0x48424E52)
         self.assertEqual(held, 0, "number locks still held after a failed unlock")
 
     def test_missing_certificate_object_does_not_block_a_renumber(self):

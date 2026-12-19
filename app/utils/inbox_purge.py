@@ -33,7 +33,7 @@ from utils.database import (
     PendingLitter,
     YearlyReportRound,
 )
-from utils.herd_tracking import sold_on
+from utils.herd_tracking import forget_member_buyer, sold_on
 from utils.mail import address_hash, forget_recipient
 
 logger = logging.getLogger("herdbook.inbox_purge")
@@ -294,18 +294,50 @@ def purge_sold_proofs(now):  # pylint: disable=unused-argument  # every rule tak
                 )
         return query.exists()
 
-    named = [
-        proof.id
-        for proof in proofs
-        if moved_on(proof.herd_tracking_id)
-        and (proof.second_herd_tracking_id is None or moved_on(proof.second_herd_tracking_id))
-    ]
+    def sold(found):
+        return [
+            proof.id
+            for proof in found
+            if moved_on(proof.herd_tracking_id)
+            and (proof.second_herd_tracking_id is None or moved_on(proof.second_herd_tracking_id))
+        ]
+
+    named = sold(proofs)
     if not named:
         return 0
     with DB_PROXY.atomic():
+        # read again under the items' locks: a second rabbit linked meanwhile (#507) may not be sold on
+        _lock(InboxDocument.select(InboxDocument.item).where(InboxDocument.id.in_(named)))
+        named = sold(proofs.where(InboxDocument.id.in_(named)))
         paths = _null_originals(
             (InboxDocument.doc_type == "bevis") & InboxDocument.id.in_(named) & InboxDocument.item.in_(_purgeable())
         )
+    return remove_originals(paths)
+
+
+def purge_erased_members(now):  # pylint: disable=unused-argument  # every rule takes the clock
+    """
+    What still names an anonymized member after the erasure (#507): a sale or a proof saved in the same moment as
+    the erasure, which it did not see. As at the erasure, a sale with the member as its buyer loses them, and the
+    photos of the member's sales and of the documents that name the member go (erase_person_from_inbox).
+    """
+    # matrikel imports this module
+    from utils.matrikel import ANONYMIZED_FIRST_NAME, ANONYMIZED_LAST_NAME  # pylint: disable=import-outside-toplevel
+
+    erased = Member.select(Member.id).where(
+        (Member.first_name == ANONYMIZED_FIRST_NAME) & (Member.last_name == ANONYMIZED_LAST_NAME)
+    )
+    kept = InboxDocument.original_path.is_null(False)
+    named = {
+        m
+        for (m,) in HerdTracking.select(HerdTracking.buyer_member).where(HerdTracking.buyer_member.in_(erased)).tuples()
+    }
+    for field in (InboxDocument.seller_member, InboxDocument.buyer_member):
+        named |= {m for (m,) in InboxDocument.select(field).where(kept & field.in_(erased)).tuples()}
+    paths = []
+    with DB_PROXY.atomic():
+        for member in Member.select().where(Member.id.in_(sorted(named))) if named else []:
+            paths += erase_person_from_inbox(member, None, forget_member_buyer(member.id))
     return remove_originals(paths)
 
 
@@ -457,6 +489,7 @@ RULES = (
     purge_originals,
     purge_due,
     purge_sold_proofs,
+    purge_erased_members,
     purge_incomplete,
     purge_junk,
     purge_held,
@@ -478,7 +511,36 @@ def run(now):
             logger.exception("Inbox purge %s failed", rule.__name__)
 
 
-def erase_person_from_inbox(member, user_id=None):
+def _with_replaced(sale_ids):
+    """
+    The sales and every row a correction replaced with one of them (_current_sale backwards), also one an undo of
+    that correction restored: it lost its voided_operation_id, and its restored_operation_id voided the later row.
+    From a restored row the other way too: the rows of the undone correction, which the same undo voided. Not a
+    row with another member as its buyer: the caller has taken the erased member's off (forget_member_buyer).
+    """
+    found, todo = set(sale_ids), list(sale_ids)
+    while todo:
+        later = HerdTracking.get_by_id(todo.pop())
+        replaced = HerdTracking.voided_operation_id == later.operation_id
+        if later.voided_operation_id is not None:
+            replaced |= HerdTracking.restored_operation_id == later.voided_operation_id
+        if later.restored_operation_id is not None:
+            replaced |= HerdTracking.voided_operation_id == later.restored_operation_id
+        earlier = HerdTracking.select(HerdTracking.id).where(
+            replaced
+            & HerdTracking.buyer_member.is_null(True)
+            & (HerdTracking.individual == later.individual_id)
+            & (HerdTracking.herd == later.herd_id)
+            & HerdTracking.kind.in_(("TRANSFER", "CORRECTION"))
+        )
+        for (row_id,) in earlier.tuples():
+            if row_id not in found:
+                found.add(row_id)
+                todo.append(row_id)
+    return found
+
+
+def erase_person_from_inbox(member, user_id=None, bought=()):
     """
     Erasure of a member (anonymize_person): every document recorded as showing the member as seller or buyer
     loses its original, so that only the masked copy without the seller and buyer block is left where there is
@@ -486,9 +548,13 @@ def erase_person_from_inbox(member, user_id=None):
     or uploaded by their account (`user_id`, read before the account is detached). Such an item that put nothing
     on a rabbit is deleted with its files; one that did loses its originals, its text and its sender's address,
     and the mails queued to its sender are cancelled. In the caller's transaction; the caller passes the returned
-    paths to remove_originals after the commit.
+    paths to remove_originals after the commit. `bought`: the ids of the sales to the member (#507,
+    herd_tracking.forget_member_buyer); a document linked to one shows them, also one linked before a proof named them.
     """
     shown = (InboxDocument.seller_member == member.id) | (InboxDocument.buyer_member == member.id)
+    if bought:
+        bought = list(_with_replaced(bought))
+        shown |= InboxDocument.herd_tracking_id.in_(bought) | InboxDocument.second_herd_tracking_id.in_(bought)
     paths = _null_originals(shown)
     _clear_text(InboxDocument.select(InboxDocument.item).where(shown))
     sent = InboxItem.member == member.id

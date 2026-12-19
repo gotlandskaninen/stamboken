@@ -403,6 +403,7 @@ kullnummer, och kullen kan få både nummer 1 och ett högre. Annars väljer Sta
 Väljer du **Papper** som intyg frågar Stamboken inte, för då står numret på pappret.
 
 När en unge i kullen har fått intyg kan bara genbanksansvarig ändra kullens föräldrar och födelsedatum. Antal födda och anteckningar kan du fortfarande ändra själv.
+Har kullen registrerade kaniner ändras mor och far inte här: be genbanksansvarig rätta kullen.
 
 Är du varken ägare eller skötare av besättningen och ändrar födelsedatum på en kull med
 registrerade kaniner, fyller du i **Anledning**. Skriv inga personuppgifter. Anledningen

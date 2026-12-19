@@ -16,6 +16,7 @@ from herdbook import APP
 from utils import data_access, login_account, login_code, matrikel, settings
 from utils import database as db
 
+from tests.concurrency import WAIT
 from tests.test_member_api import MatrikelApiTest, _mk_membership, _mk_person
 
 BASE = "/api/v2/login"
@@ -501,7 +502,7 @@ class TestLoginAccount(MatrikelApiTest):
 
         def submit(client):
             try:
-                start.wait(timeout=10)
+                start.wait(timeout=WAIT)
                 return self.create(client=client).status_code
             finally:
                 db.DB_PROXY.close()
@@ -553,7 +554,7 @@ class TestLoginAccount(MatrikelApiTest):
                     with db.DB_PROXY.atomic():
                         self.assertTrue(register(first))
                         result = pool.submit(second_registration, second, proof)
-                        deadline = monotonic() + 10
+                        deadline = monotonic() + WAIT
                         while monotonic() < deadline:
                             waiting = db.DB_PROXY.execute_sql(
                                 "SELECT locktype FROM pg_locks WHERE NOT granted "
@@ -582,7 +583,7 @@ class TestLoginAccount(MatrikelApiTest):
             with db.DB_PROXY.atomic():
                 db.User.update(email=self.member.email).where(db.User.id == self.viewer.id).execute()
                 result = pool.submit(submit)
-                deadline = monotonic() + 10
+                deadline = monotonic() + WAIT
                 while monotonic() < deadline:
                     waiting = db.DB_PROXY.execute_sql(
                         "SELECT 1 FROM pg_locks WHERE relation = 'hbuser'::regclass AND NOT granted "

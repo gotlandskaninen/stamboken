@@ -153,6 +153,7 @@ export default function MinBesattningContent({
   const [renumberRequest, setRenumberRequest] = React.useState<{
     year: number;
     nonce: number;
+    include?: number;
   } | null>(null);
   const [back, setBack] = React.useState<string | null>(null);
   const arrivals = React.useRef(0);
@@ -170,6 +171,7 @@ export default function MinBesattningContent({
       : null;
     const count = id("antal");
     const year = id("numrera_om");
+    const include = id("med"); // a litter without a number that Numrera om takes along (#484 step 5)
     const mother = id("mor");
     const father = id("far");
     const mating = id("parning");
@@ -182,11 +184,13 @@ export default function MinBesattningContent({
       "antal",
       "parning",
       "numrera_om",
+      "med",
       "tillbaka",
     ].forEach((k) => q.delete(k));
     window.history.replaceState(null, "", url);
     const nonce = ++arrivals.current;
-    if (year) setRenumberRequest({ year, nonce });
+    if (year)
+      setRenumberRequest({ year, nonce, include: include ?? undefined });
     if (newLitter && date) {
       // a parent the link leaves out, or that cannot be read now, is asked for in the form
       Promise.all([

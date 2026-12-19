@@ -8,6 +8,7 @@ import type {
   CorrectionAnswer,
   CorrectionBody,
   CorrectionLitter,
+  CorrectionProblem,
   CorrectionResult,
 } from "./correction-types";
 
@@ -337,7 +338,8 @@ export async function correctIndividualNumber(
     return { success: true, data };
   } catch (e) {
     if (e instanceof ApiError) {
-      const { field, answer, litter } = e.extensions;
+      const { field, answer, litter, use_date, explanation, errors } =
+        e.extensions;
       return {
         success: false,
         problem: {
@@ -347,6 +349,9 @@ export async function correctIndividualNumber(
           field: typeof field === "string" ? field : undefined,
           answer: answer as CorrectionAnswer | undefined,
           litter: litter as CorrectionLitter | undefined,
+          use_date: typeof use_date === "string" ? use_date : undefined,
+          explanation: explanation as CorrectionProblem["explanation"],
+          errors: Array.isArray(errors) ? errors.map(String) : undefined,
         },
       };
     }

@@ -1,7 +1,8 @@
 "use client";
 
-// "Rätta nummer, kull eller föräldrar" (#484 step 4, variant A "Fråga först"): ask what is wrong, pick the place,
-// check the preview the server computed by running the save and rolling it back, then save.
+// "Rätta nummer, kull eller föräldrar" (#484 steps 4 and 5, variant A "Fråga först"): ask what is wrong, pick the
+// place (or the litter, FamilyCorrection), check the preview the server computed by running the save and rolling it
+// back, then save.
 
 import React, { useEffect, useState } from "react";
 import NextLink from "next/link";
@@ -28,6 +29,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
 import { LitterNumberUnlockDialog } from "@/components/herd/LitterNumberUnlockDialog";
+import { useFamilyCorrection } from "@/components/individual/FamilyCorrection";
 import { correctIndividualNumber } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
 import type {
   CorrectionAnswer,
@@ -38,8 +40,15 @@ import type {
   CorrectionProblem,
 } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/correction-types";
 
-type Step = "kind" | "tiles" | "review" | "receipt" | "tattoo" | "order";
-type Kind = "place" | "follow" | "tattoo" | "order";
+type Step =
+  | "kind"
+  | "tiles"
+  | "review"
+  | "receipt"
+  | "tattoo"
+  | "order"
+  | "family";
+type Kind = "place" | "follow" | "tattoo" | "order" | "litter" | "parents";
 
 interface Receipt {
   title: string;
@@ -52,11 +61,17 @@ interface Receipt {
 interface Props {
   onClose: () => void;
   rabbit: { id: number; number: string; name: string | null };
+  /** For the mother and father pickers of Fel kull and Hela kullen */
+  genebankId?: number | null;
 }
 
 const K = "individual.correction.";
 
-export function CorrectNumberDialog({ onClose, rabbit }: Props) {
+export function CorrectNumberDialog({
+  onClose,
+  rabbit,
+  genebankId = null,
+}: Props) {
   const { t } = useTranslation();
   const router = useRouter();
   const env = useMode();
@@ -142,7 +157,11 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
   const me = rabbit.name || rabbit.number;
   const places = answer?.places ?? [];
   const chosen = places.find((p) => p.position === pos);
-  const dirty = pos !== null || reason.trim() !== "" || ear.trim() !== "";
+  const dirty = () =>
+    pos !== null ||
+    reason.trim() !== "" ||
+    ear.trim() !== "" ||
+    (step === "family" && family.dirty);
   const numberLitter = rabbit.number.match(/^.+-\d\d(\d+)\d$/)?.[1] ?? "?";
 
   // Numrera om for the litter's year, and back to this rabbit by the number it has then
@@ -153,7 +172,10 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
     setKind(k);
     setError(null);
     setChanged(null);
-    if (k === "place" || k === "follow") {
+    if (k === "litter" || k === "parents") {
+      family.begin(k, litter ?? unnumbered);
+      setStep("family");
+    } else if (k === "place" || k === "follow") {
       setPos(k === "follow" ? (answer?.suggested ?? null) : null);
       setStep("tiles");
     } else setStep(k);
@@ -268,9 +290,9 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
     onClose();
   };
   const requestClose = () => {
-    if (busy) return;
+    if (busy || family.busy) return;
     if (step === "receipt") finish();
-    else if (dirty) setQuit(true);
+    else if (dirty()) setQuit(true);
     else onClose();
   };
 
@@ -297,7 +319,7 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
         return p.former?.own
           ? t(`${K}tile.formerOwn`)
           : t(`${K}tile.former`, {
-              name: p.former?.name || p.former?.number,
+              name: p.former?.name || p.former?.number || t(`${K}otherRabbit`),
             });
       default:
         return t(`${K}tile.${p.kind}`);
@@ -312,14 +334,31 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
         b: chosen.sibling?.name || chosen.sibling?.number,
       });
     if (chosen.kind === "former" && chosen.former && !chosen.former.own)
-      return t(`${K}formerNote`, {
-        name: chosen.former.name || chosen.former.number,
-        number: chosen.number,
-        until: chosen.former.until,
-        me,
-      });
+      return t(
+        `${K}${chosen.former.number ? "formerNote" : "formerNoteOther"}`,
+        {
+          name: chosen.former.name || chosen.former.number,
+          number: chosen.number,
+          until: chosen.former.until,
+          me,
+        },
+      );
     return null;
   };
+
+  const family = useFamilyCorrection({
+    rabbit,
+    genebankId,
+    call,
+    message,
+    tileText,
+    onBack: () => setStep("kind"),
+    onCancel: () => requestClose(),
+    onSaved: (r) => {
+      setReceipt(r);
+      setStep("receipt");
+    },
+  });
 
   // --- what each step shows
   const sub = litter
@@ -349,10 +388,13 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
     </Alert>
   );
 
+  // the sketch's order: the number, the litter, the whole litter, the litter number, the ear
   const kinds: Kind[] = [
     offLitter ? "follow" : "place",
-    "tattoo",
+    "litter",
+    ...(litter || unnumbered ? (["parents"] as const) : []),
     ...(litter ? (["order"] as const) : []),
+    "tattoo",
   ];
   const hint = (k: Kind) =>
     t(`${K}kind.${k}.hint`, { litter: litter?.litter_number, numberLitter });
@@ -447,6 +489,8 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
             breedingId={unnumbered.id}
             prefix={`${unnumbered.herd}-${String(unnumbered.year).slice(2)}`}
             position={null}
+            tillbaka={`individ:${rabbit.id}`}
+            then={t(`${K}family.thenCorrect`)}
             onClose={() => setNumbering(false)}
             onChanged={() => {
               setNumbering(false);
@@ -681,6 +725,10 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
         {green(t(`${K}tattoo.save`), saveTattoo)}
       </>
     );
+  } else if (step === "family") {
+    title = family.title;
+    body = family.content;
+    foot = family.foot;
   } else if (step === "order") {
     title = t(`${K}order.title`);
     const href = litter && orderHref(litter);

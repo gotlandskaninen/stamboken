@@ -103,8 +103,8 @@ POLICY: tuple[Allow, ...] = (
     # Undoing or correcting a registration (#429). The window, the reason and the handler's own registration are
     # asked by registration_undo, which knows the post.
     *[Allow(c, r) for c in REGISTRATION_COMMANDS for r in (*EDITORS, *HOLDERS)],
-    # The correction of a registered rabbit (#484): its number, and the note when it is tattooed wrong.
-    *[Allow(c, Role.CORRECTOR) for c in ("Entry", "RenameIndividual", "EditDescription")],
+    # The correction of a registered rabbit (#484): its number, its litter, and the note when it is tattooed wrong.
+    *[Allow(c, Role.CORRECTOR) for c in ("Entry", "RenameIndividual", "MoveToLitter", "EditDescription")],
 )
 # The inbox handler (utils.inbox.InboxGrant) may do what the owner may. That leaves out the corrections, which
 # are a manager's or an admin's (ADR-0017 level 2), and any rabbit in GX1/MX1, which Entry keeps out. A registration

@@ -328,6 +328,14 @@
           "title": "Numret följer inte kullen",
           "hint": "Kaninen ligger i kull {{litter}}, men numret säger kull {{numberLitter}}."
         },
+        "litter": {
+          "title": "Kaninen ligger i fel kull",
+          "hint": "Mor, far eller födelsedatum stämmer inte för just den här kaninen."
+        },
+        "parents": {
+          "title": "Hela kullen har fel uppgifter",
+          "hint": "Mor, far eller födelsedatum är fel för alla kaniner i kullen."
+        },
         "tattoo": {
           "title": "Kaninen är feltatuerad",
           "hint": "Stamboken stämmer, men det står något annat i örat."
@@ -354,6 +362,8 @@
       "newNumber": "Nytt nummer: {{number}}",
       "swapNote": "{{a}} och {{b}} byter nummer med varandra.",
       "formerNote": "{{name}} hade {{number}} till {{until}}. Ett gammalt intyg med det numret leder sedan till {{me}}.",
+      "formerNoteOther": "En annan kanin hade {{number}} till {{until}}. Ett gammalt intyg med det numret leder sedan till {{me}}.",
+      "otherRabbit": "en annan kanin",
       "reviewTitle": "Kontrollera och spara",
       "preview": "Så här blir det",
       "alsoNew": "Får också nytt nummer",
@@ -398,7 +408,42 @@
         "leave": "Stäng utan att spara",
         "stay": "Fortsätt rätta"
       },
-      "unexpected": "Något gick fel. Försök igen."
+      "unexpected": "Något gick fel. Försök igen.",
+      "family": {
+        "litterIntro": "Skriv kullens rätta mor, far och födelsedatum. Stamboken letar upp kullen i kaninens besättning, eller skapar den.",
+        "parentsIntro": "Ändringen gäller alla kaniner i kullen. Numren ändras bara om året ändras.",
+        "mother": "Mor",
+        "father": "Far",
+        "born": "Född",
+        "parentHint": "Töm fältet om den är okänd.",
+        "unknown": "okänd",
+        "find": "Hitta kullen",
+        "chooseLegend": "Vilken kull?",
+        "chooseOption_one": "Kull {{litter}}, född {{date}}, mor {{mother}}, far {{father}}, {{count}} kanin",
+        "chooseOption_other": "Kull {{litter}}, född {{date}}, mor {{mother}}, far {{father}}, {{count}} kaniner",
+        "existingNote_one": "Kull {{litter}} finns, född {{date}}. {{born}} födda, 1 kanin i Stamboken.",
+        "existingNote_other": "Kull {{litter}} finns, född {{date}}. {{born}} födda, {{count}} kaniner i Stamboken.",
+        "matingNote": "Parningen {{date}} har ingen födsel än. Den får födseln. Skriv hur många ungar som föddes.",
+        "newNote": "Kullen finns inte i Stamboken. Den skapas i kaninens besättning år {{year}}. Skriv hur många ungar som föddes.",
+        "matingBecomes": "Parningen {{date}} får födseln och blir kull {{litter}}.",
+        "newBecomes": "Kullen finns inte i Stamboken. Den skapas som kull {{litter}} år {{year}}.",
+        "size": "Antal födda",
+        "size6w": "Antal vid 6 veckor",
+        "size6wOptional": "Antal vid 6 veckor (om du vet)",
+        "placeTitle": "Vilken plats får kaninen i kull {{litter}}?",
+        "openRow": "öppen rad i kullistan",
+        "rowLitter": "Kull",
+        "appliesTo_one": "Gäller 1 kanin.",
+        "appliesTo_other": "Gäller {{count}} kaniner.",
+        "numbersKept": "Numren ändras inte.",
+        "warningsTitle": "Varning. Det går ändå att spara.",
+        "moveSave": "Flytta till kull {{litter}}",
+        "wholeSave": "Rätta hela kullen",
+        "movedTitle": "{{name}} ligger nu i kull {{litter}}",
+        "wholeTitle": "Kull {{litter}} är rättad",
+        "thenCorrect": "Kom tillbaka hit och rätta kaninen.",
+        "useDate": "Använd {{date}}"
+      }
     },
     "registration": {
       "correctTitle": "Rätta registreringen",
@@ -866,8 +911,8 @@
     "litterRangeFrom": "{{low}} eller högre, så att årets kullar står i födelseordning.",
     "litterRangeOnly": "Bara {{low}}, så att årets kullar står i födelseordning.",
     "litterRangeNone": "Årets kullar står inte i födelseordning. Numrera om dem under Kullar och parningar först.",
-    "litterRangeFirst": "Inget kullnummer passar: kullen är född före kull {{after}}. Kullen kan få ett nummer först när årets kullar numreras om med den här kullen med, och det går inte att göra i Stamboken än.",
-    "litterRangeBetween": "Inget kullnummer passar: kullen är född mellan kull {{before}} och kull {{after}}, och deras nummer följer varandra. Kullen kan få ett nummer först när årets kullar numreras om med den här kullen med, och det går inte att göra i Stamboken än.",
+    "litterRangeFirst": "Inget kullnummer passar: kullen är född före kull {{after}}. Kullen får ett nummer när årets kullar numreras om med den här kullen med.",
+    "litterRangeBetween": "Inget kullnummer passar: kullen är född mellan kull {{before}} och kull {{after}}, och deras nummer följer varandra. Kullen får ett nummer när årets kullar numreras om med den här kullen med.",
     "litterPreview": "Kaninen får numret {{number}}.",
     "litterRabbitsMove_one": "En registrerad kanin i kullen får nytt individnummer. Uppdatera dess intyg.",
     "litterRabbitsMove_other": "{{count}} registrerade kaniner i kullen får nya individnummer. Uppdatera deras intyg.",

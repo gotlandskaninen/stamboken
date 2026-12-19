@@ -9,17 +9,23 @@ isort:skip_file
 
 import json
 import os
-from datetime import date
+import threading
+import uuid
+from datetime import date, timedelta
 from unittest import mock
 
 import utils.database as db  # noqa: E402
 import utils.herd_tracking as herd_tracking  # noqa: E402
 import utils.inbox as inbox  # noqa: E402
+import utils.inbox_purge as purge  # noqa: E402
 import utils.matrikel as matrikel  # noqa: E402
 from utils.herd_tracking import herd_tracking_history  # noqa: E402
 
+from tests.database_test import _USE_POSTGRES  # noqa: E402
 from tests.test_buyer_contact import SALE_DATE, BuyerBase  # noqa: E402
 from tests.test_inbox_proof_two_rabbits import BUYER, TwoRabbits  # noqa: E402
+from tests.test_inbox_purge import NOW  # noqa: E402
+from tests.test_purchase_notice import in_thread, lock_waiter, run_all, until  # noqa: E402
 
 LOOKUP = "/api/v2/kopare/medlem"
 
@@ -141,6 +147,16 @@ class TestSwapContactForMember(MemberBuyer):  # D
             (db.AuditLog.table_name == "buyer_contact") & (db.AuditLog.record_id == str(contact_id))
         )
         self.assertIn("bytt_mot_medlem", [entry.new_data and entry.new_data.get("action") for entry in log])
+
+    def test_a_swap_to_the_member_who_had_the_rabbit_just_before_is_refused(self):  # I4 on the swapped row
+        gx1 = db.Herd.get(db.Herd.herd == "GX1")
+        self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        later = (date.today() + timedelta(days=1)).isoformat()
+        resale = herd_tracking.record_herd_tracking(self.first, gx1, later, "TRANSFER", self.manager, buyer=BUYER)
+        with self.assertRaises(herd_tracking.HerdTrackingConflict):
+            herd_tracking.attach_buyer(resale, {"member": self.berit.id}, self.manager)
+        row = db.HerdTracking.get_by_id(resale.id)
+        self.assertEqual((row.buyer_member_id, row.holder_contact_id is None), (None, False))
 
     def test_the_case_of_507_both_registered_with_contacts_link_and_keep_their_buyer(self):
         first, second = (self.registered(r, "GX1", buyer=BUYER) for r in (self.first, self.second))
@@ -267,6 +283,224 @@ class TestHistoryAndErasure(MemberBuyer):
         self.assertIsNone(row.buyer_member_id)
         self.assertTrue(row.buyer_removed)
         self.assertIsNone(self.buyer_for(self.manager))
+
+
+class TestErasureFindsEveryPhotoOfTheSale(MemberBuyer):  # an earlier photo of a sale shows its member too
+    def named_later(self, row):
+        # a later proof names the member: the sale gets it, the earlier photo keeps no buyer_member of its own
+        herd_tracking.attach_buyer(db.HerdTracking.get_by_id(row.id), {"member": self.berit.id}, self.manager)
+        self.assertIsNone(self.doc().buyer_member_id)
+        self.assertIsNotNone(self.doc().original_path)
+
+    def test_a_photo_linked_while_the_buyer_was_a_contact_goes_with_the_member(self):
+        row = self.registered(self.first, "GX1", buyer=BUYER)
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)  # the proof keeps the contact
+        self.named_later(row)
+        matrikel.anonymize_person(self.berit, self.admin)
+        self.assertIsNone(self.doc().original_path)
+
+    def test_a_photo_of_a_sale_linked_without_a_buyer_goes_with_the_member(self):
+        row = self.registered(self.first, "GX1", no_proof_reason="framgar_inte", buyer={"not_recorded": True})
+        db.HerdTracking.update(buyer_removed=False).where(db.HerdTracking.id == row.id).execute()
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        self.named_later(row)
+        matrikel.anonymize_person(self.berit, self.admin)
+        self.assertIsNone(self.doc().original_path)
+
+    def test_a_photo_of_a_sale_corrected_before_the_member_was_named_goes_with_the_member(self):
+        row = self.registered(self.first, "GX1", buyer=BUYER)
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
+        (new,) = herd_tracking.correct_herd_tracking(self.first, self.manager, None, [row.id], [event], "Fel datum")
+        self.named_later(new)  # the corrected sale, which carried the contact, gets the member
+        matrikel.anonymize_person(self.berit, self.admin)
+        self.assertIsNone(self.doc().original_path)
+
+    def test_a_photo_of_a_sale_whose_date_correction_was_undone_goes_with_the_member(self):
+        row = self.registered(self.first, "GX1", buyer=BUYER)
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
+        op = uuid.uuid4()
+        (new,) = herd_tracking.correct_herd_tracking(self.first, self.manager, op, [row.id], [event], "Fel datum")
+        self.named_later(new)
+        herd_tracking.undo_herd_tracking_operation(op, self.manager, "Ångra rättelsen")
+        matrikel.anonymize_person(self.berit, self.admin)
+        self.assertIsNone(self.doc().original_path)
+
+    def test_a_photo_of_an_undone_correction_goes_with_a_member_named_after_the_undo(self):
+        row = self.registered(self.first, "GX1", buyer=BUYER)
+        event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
+        op = uuid.uuid4()
+        (new,) = herd_tracking.correct_herd_tracking(self.first, self.manager, op, [row.id], [event], "Fel datum")
+        db.InboxDocument.update(herd_tracking_id=new.id, individual=self.first).where(
+            db.InboxDocument.id == self.doc_id
+        ).execute()  # the photo of the corrected sale
+        herd_tracking.undo_herd_tracking_operation(op, self.manager, "Ångra rättelsen")
+        self.named_later(row)  # the restored sale gets the member
+        matrikel.anonymize_person(self.berit, self.admin)
+        self.assertIsNone(self.doc().original_path)
+
+    def test_a_photo_of_another_members_sale_that_a_correction_replaced_stays(self):
+        dora = self.person("Dora", "Exempel", db.Membership.create(member_number=5003, membership_status="active"))
+        row = self.registered(self.first, "GX1", buyer={"member": dora.id})
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)  # the photo of the sale to dora
+        event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
+        event["buyer"] = {"member": self.berit.id}
+        herd_tracking.correct_herd_tracking(self.first, self.manager, None, [row.id], [event], "Rättelse")
+        matrikel.anonymize_person(self.berit, self.admin)
+        self.assertIsNotNone(self.doc().original_path)
+
+    def test_a_photo_of_another_buyers_sale_stays(self):
+        self.registered(self.first, "GX1", buyer=BUYER)
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        matrikel.anonymize_person(self.berit, self.admin)
+        self.assertIsNotNone(self.doc().original_path)
+
+
+class TestSaleAndErasureAtOnce(MemberBuyer):  # the sale reads the member under a lock the erasure waits for
+    def test_a_member_erased_while_the_sale_is_written_is_not_its_buyer_after_both(self):
+        if not _USE_POSTGRES:
+            self.skipTest("locks need PostgreSQL")
+        checked, erased, results = threading.Event(), threading.Event(), {}
+        check, gx1 = herd_tracking.check_member_buyer, db.Herd.get(db.Herd.herd == "GX1")
+
+        def then_the_erasure(*args, **kwargs):
+            member = check(*args, **kwargs)
+            if threading.current_thread() is sale:
+                checked.set()  # the erasure starts now: it waits for the sale, or (unlocked) ends first
+                self.assertTrue(until(lambda: lock_waiter() or erased.is_set(), timeout=10))
+            return member
+
+        def sell():
+            row = herd_tracking.record_herd_tracking(
+                self.first.id, gx1, date.today().isoformat(), "TRANSFER", self.manager, buyer={"member": self.berit.id}
+            )
+            return row.id
+
+        def erase():
+            self.assertTrue(checked.wait(10))
+            matrikel.anonymize_person(db.Member.get_by_id(self.berit.id), self.admin)
+            erased.set()
+
+        sale = in_thread(results, "sale", sell)
+        with mock.patch.object(herd_tracking, "check_member_buyer", side_effect=then_the_erasure):
+            done = run_all(sale, in_thread(results, "erase", erase))
+        self.assertTrue(done, "the sale or the erasure hung")
+        self.assertIsInstance(results["sale"], int, results)
+        row = db.HerdTracking.get_by_id(results["sale"])
+        self.assertEqual((row.buyer_member_id, row.buyer_removed), (None, True))
+
+
+class TestCorrectionOrProofAndErasureAtOnce(MemberBuyer):  # a member read before an erasure is read again
+    def setUp(self):
+        super().setUp()
+        if not _USE_POSTGRES:
+            self.skipTest("locks need PostgreSQL")
+
+    def erase(self):
+        return matrikel.anonymize_person(db.Member.get_by_id(self.berit.id), self.admin)
+
+    def test_a_correction_that_carries_a_member_erased_meanwhile_is_a_conflict(self):
+        row = self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        read, erased, results = threading.Event(), threading.Event(), {}
+        pairs = herd_tracking._outside_pairs  # pylint: disable=protected-access
+
+        def then_the_erasure(*args, **kwargs):
+            found = pairs(*args, **kwargs)
+            if threading.current_thread() is correction:
+                read.set()
+                self.assertTrue(until(lambda: lock_waiter() or erased.is_set(), timeout=10))
+            return found
+
+        def correct():
+            event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
+            try:
+                herd_tracking.correct_herd_tracking(self.first.id, self.manager, None, [row.id], [event], "Fel datum")
+            except herd_tracking.HerdTrackingConflict as exc:
+                return str(exc)
+            return "skriven"
+
+        def erase():
+            self.assertTrue(read.wait(10))
+            self.erase()
+            erased.set()
+
+        correction = in_thread(results, "correct", correct)
+        with mock.patch.object(herd_tracking, "_outside_pairs", side_effect=then_the_erasure):
+            done = run_all(correction, in_thread(results, "erase", erase))
+        self.assertTrue(done, "the correction or the erasure hung")
+        named = db.HerdTracking.select().where(
+            (db.HerdTracking.buyer_member == self.berit.id) & db.HerdTracking.voided_at.is_null(True)
+        )
+        self.assertFalse(named.exists(), results)
+        self.assertEqual(results["correct"], herd_tracking.BUYER_GONE)
+
+    def test_a_proof_linked_while_its_member_is_erased_keeps_no_photo(self):
+        self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        proven, results = inbox.proven_sale, {}
+
+        def then_the_erasure(*args, **kwargs):
+            found = proven(*args, **kwargs)
+            if "erase" not in results:  # the erasure ends between the read and the link
+                self.assertTrue(run_all(in_thread(results, "erase", self.erase)))
+            return found
+
+        with mock.patch.object(inbox, "proven_sale", side_effect=then_the_erasure):
+            resp = self.sell("GX1", buyer=None)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertNotIsInstance(results["erase"], str, results)
+        doc = self.doc()
+        self.assertEqual((doc.buyer_member_id, doc.original_path), (None, None))
+
+
+class TestTheNightAfterAnErasure(MemberBuyer):  # what was saved in the same moment as an erasure is cleared
+    def erased_sale(self):
+        row = self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        matrikel.anonymize_person(self.berit, self.admin)
+        return db.HerdTracking.get_by_id(row.id)
+
+    def linked(self, row, **document):
+        db.InboxDocument.update(herd_tracking_id=row.id, individual=self.first, **document).where(
+            db.InboxDocument.id == self.doc_id
+        ).execute()
+
+    def test_a_sale_and_a_photo_naming_the_erased_member_are_cleared(self):
+        row = self.erased_sale()
+        db.HerdTracking.update(buyer_member=self.berit.id, buyer_removed=False).where(
+            db.HerdTracking.id == row.id
+        ).execute()  # the sale written as the erasure ended names the member again
+        self.linked(row, buyer_member=self.berit.id)
+        purge.purge_erased_members(NOW)
+        row = db.HerdTracking.get_by_id(row.id)
+        self.assertEqual((row.buyer_member_id, row.buyer_removed), (None, True))
+        self.assertIsNone(self.doc().original_path)
+
+    def test_a_buyer_from_a_correction_before_the_erasure_stays(self):
+        row = self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
+        (new,) = herd_tracking.correct_herd_tracking(
+            self.first, self.manager, None, [row.id], [{**event, "buyer": BUYER}], "Fel datum"
+        )
+        matrikel.anonymize_person(self.berit, self.admin)
+        purge.purge_erased_members(NOW)
+        self.assertIsNotNone(db.HerdTracking.get_by_id(new.id).holder_contact_id)
+
+    def test_a_buyer_from_before_the_erasure_stays_after_a_later_date_correction(self):
+        row = self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        event = {"kind": "TRANSFER", "date": (date.today() - timedelta(days=1)).isoformat(), "herd": "GX1"}
+        (new,) = herd_tracking.correct_herd_tracking(
+            self.first, self.manager, None, [row.id], [{**event, "buyer": BUYER}], "Fel datum"
+        )
+        matrikel.anonymize_person(self.berit, self.admin)
+        event = {**event, "date": (date.today() - timedelta(days=2)).isoformat()}  # the contact goes along
+        (later,) = herd_tracking.correct_herd_tracking(self.first, self.manager, None, [new.id], [event], "Fel datum")
+        purge.purge_erased_members(NOW)
+        self.assertIsNotNone(db.HerdTracking.get_by_id(later.id).holder_contact_id)
+
+    def test_nothing_to_clear_is_a_quiet_night(self):
+        self.erased_sale()
+        self.assertEqual(purge.purge_erased_members(NOW), 0)
+        self.assertIsNotNone(self.doc().original_path)  # a photo of no sale of the member stays
 
 
 class TestMemberFromTheSellDialogAndTheCorrection(BuyerBase):

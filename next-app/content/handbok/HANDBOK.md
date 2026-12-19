@@ -99,11 +99,15 @@ kull eller föräldrar**.
      sista siffra.
    - **Numret följer inte kullen**: kaninen ligger i en kull, men numret säger en annan.
      Valet visas i stället för det första när numret inte hör till kullen.
-   - **Kaninen är feltatuerad**: Stamboken stämmer, men det står något annat i örat.
+   - **Kaninen ligger i fel kull**: mor, far eller födelsedatum stämmer inte för just den
+     här kaninen. Se [Flytta kaninen till rätt kull](#flytta-kaninen-till-rätt-kull).
+   - **Hela kullen har fel uppgifter**: mor, far eller födelsedatum är fel för alla kaniner
+     i kullen. Se [Rätta hela kullen](#rätta-hela-kullen).
    - **Kullen har fel kullnummer**: årets kullar ligger inte i födelseordning. Knappen
      **Öppna Kullar och parningar** öppnar [Numrera om](#numrera-om-kullar-med-registrerade-kaniner)
      för året. När kullarna är omnumrerade leder **Tillbaka till** och kaninens nummer
      tillbaka till kaninen.
+   - **Kaninen är feltatuerad**: Stamboken stämmer, men det står något annat i örat.
 2. Välj platsen i kullen. Varje ruta säger vad som finns där: **nu** (kaninens plats),
    **byt med** och syskonets namn, **ledig**, **tidigare** och namnet på kaninen som hade
    numret förut, eller **kaninens förra nummer**. En unge i kullistan som inte är
@@ -128,17 +132,83 @@ sparat." och det som gäller nu; kontrollera och spara igen.
 Saknar kaninens kull kullnummer klickar du först **Ge kullen ett nummer**. Dialogen
 **Lås upp kullnumret?** visar vilka nummer som håller årets kullar i födelseordning. När
 kullen har sitt nummer kan du rätta kaninen. Är kullen född före kull 1, eller mellan två
-kullar vars nummer följer varandra, passar inget nummer, och dialogen säger det. En sådan
-kull får ett nummer först när årets kullar numreras om med den kullen med, och det går
-inte att göra i Stamboken än.
+kullar vars nummer följer varandra, passar inget nummer. Kullen får då ett nummer när årets
+kullar numreras om med den kullen med. Dialogen visar vilka kaniner som får nya nummer, och
+**Öppna Kullar och parningar** öppnar [Numrera om](#numrera-om-kullar-med-registrerade-kaniner)
+för året med kullen med. Kom sedan tillbaka till kaninen och rätta den.
+
+Efter en rättelse kan uppfödaren inte längre ångra eller rätta registreringen själv.
+Under **Registreringen** står det "Kaninen är rättad av genbanksansvarig."
+
+#### Flytta kaninen till rätt kull
+
+1. Välj **Kaninen ligger i fel kull**. Fälten **Mor**, **Far** och **Född** visar kullen
+   kaninen ligger i nu. Ändra det som är fel. Töm **Mor** eller **Far** om föräldern är
+   okänd. Klicka **Hitta kullen**.
+2. Stamboken letar i kaninens besättning:
+   - Finns kullen står det till exempel "Kull 2 finns, född 2025-06-20. 5 födda, 1 kanin i
+     Stamboken." Passar flera kullar väljer du en under **Vilken kull?**.
+   - Har modern en parning utan födsel får parningen födseln, och finns ingen kull skapas
+     den. Skriv då **Antal födda**; **Antal vid 6 veckor (om du vet)** är frivilligt.
+     Ändrar du sedan mor, far, datum eller kull töms antalen, och du skriver dem för den
+     nya kullen.
+   - Har modern en annan kull för nära i tid sparas inget. Är fadern densamma visar
+     dialogen **Använd** och den kullens datum. Är fadern en annan rättar du den kullen
+     med **Hela kullen har fel uppgifter** från en av dess kaniner.
+   - Behöver kullen ett nummer som är taget visar dialogen vilka kaniner som får nya nummer
+     när årets kullar numreras om, och knappen **Öppna Kullar och parningar**. Numrera om
+     där och kom sedan tillbaka till kaninen.
+3. Välj platsen i kullen. En öppen rad i kullistan går att välja, utom en rad som är märkt
+   död eller slaktad. Raden kaninen lämnar blir öppen och behåller sitt nummer. Skulle den
+   raden eller de andra öppna raderna i kullen kaninen lämnar få andra nummer går en öppen
+   rad inte att välja, och dialogen säger varför: välj då en ledig plats, så följer raden
+   med kaninen. Är kullen full går bara de öppna raderna att välja. Klicka **Fortsätt**.
+4. **Kontrollera och spara** visar kullen, födelsedatum, mor, far och det nya numret, och
+   kullens **Antal födda** och **Antal vid 6 veckor** som de blir när du sparar. Har någon
+   sparat ett annat antal under tiden sparas inget, och dialogen visar det nya antalet. Passar
+   antalet vid 6 veckor du skrev inte längre, till exempel för att antal födda har sänkts, går
+   dialogen tillbaka och ber om ett nytt antal. Skriv **Anledning** och klicka **Flytta till
+   kull** och numret.
+
+Kvittot säger vilken kull kaninen ligger i nu. Har kullen kaninen lämnade inga kaniner kvar
+står det under **Gör nu så här**; en kull som skapades av misstag tar du bort under
+**Kullar och parningar**.
+
+#### Rätta hela kullen
+
+1. Välj **Hela kullen har fel uppgifter**. Ändra **Mor**, **Far** eller **Född**. Töm ett
+   fält om föräldern är okänd. Klicka **Fortsätt**.
+2. **Kontrollera och spara** visar hur många kaniner ändringen gäller. Numren ändras bara
+   om året ändras; då listas de nya numren. Finns redan en kull med samma föräldrar och
+   datum sparas inget: flytta då kaninerna dit en i taget med **Kaninen ligger i fel kull**.
+   Det som ser ovanligt ut, till exempel en lång dräktighet, står under **Varning**, och
+   rättelsen går ändå att spara. Det gäller också ett gammalt datum som redan var fel. Ger
+   rättelsen däremot kullen ett datum före en förälders födelse, eller en förälder som är
+   född efter kullen eller parningen, sparas inget, och dialogen listar vad som är fel.
+   Inget sparas heller om det nya datumet eller den nya modern ger modern två kullar
+   närmare än 26 dagar; dialogen säger vilken den andra kullen är.
+3. Skriv **Anledning** och klicka **Rätta hela kullen**.
+
+Hamnar kullen med det nya datumet i fel ordning bland årets kullar sparas inget. Var året
+redan i oordning hindrar det inte rättelsen, så länge den inte rubbar ordningen mer. Dialogen
+visar vilka kaniner som får nya nummer när årets kullar numreras om, och knappen **Öppna
+Kullar och parningar** öppnar kullen. Ändra födelsedatum där, välj [Numrera om](#numrera-om-kullar-med-registrerade-kaniner)
+för året och kom sedan tillbaka till kaninen om mor eller far också ska rättas. Saknar
+kullen kullnummer kan den inte flyttas till ett annat år förrän den har ett: klicka **Ge
+kullen ett nummer**.
+
+Har kullen en kanin från den andra genbanken går den inte att rätta här. Kontakta
+administratören.
+
+I **Kullar och parningar** kan mor och far inte ändras på en kull som har registrerade
+kaniner. Det görs här.
+
+#### Feltatuerad kanin
 
 Är kaninen feltatuerad ändras inte numret. Skriv under **I örat står** vad som står i
 örat; **Så här blir anteckningen** visar raden som läggs till i kaninens anteckning.
 Klicka **Spara anteckningen**. Har numret eller anteckningen ändrats sedan raden visades
 sparas inget, och dialogen visar raden som den blir nu.
-
-Efter en rättelse kan uppfödaren inte längre ångra eller rätta registreringen själv.
-Under **Registreringen** står det "Kaninen är rättad av genbanksansvarig."
 
 ### Rätta besättningshistoriken
 
@@ -171,6 +241,9 @@ vem som gjorde den och vilka fält som ändrades (gammalt värde överstruket, n
 värde bredvid). Poster från gamla Stamboken är märkta "Gamla Stamboken". En kanin som
 registrerats med **Registrera utan foto** har posten "Registrerad utan foto" med anledningen,
 som gallras efter 13 månader.
+
+Flyttas kaninen till en annan kull står fältet **Kull** med kullens nummer och födelsedatum,
+till exempel "kull 1 född 2026-06-10", och fältet **Nummer** med det gamla och det nya numret.
 
 Ändras kullens mor, far, födelsedatum eller besättning visas det också i kaninens historik, märkt
 **Kullen**, så länge kaninen fanns i kullen. En post har **Anledning:** under sig när
@@ -279,6 +352,15 @@ dem till föreningens Stamboken-adress. Varje uppladdning och varje mejl blir et
 typen **Kontroll** kommer från årsrapporten, till exempel ett anmält köp. Inkorgen är för
 administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se hela kön.
 
+Ett ärende hör till den genbank som kaninens nummer på intyget anger, inte avsändarens
+besättning. Pekar alla intyg i ett nytt ärende ut den andra genbanken flyttas ärendet dit av sig
+självt, och historiken säger varför. Annars flyttar du det med knappen **Flytta till
+mellerudskanin** (eller gotlandskanin) vid **Genbank** i ärendets uppgifter. Knappen finns för
+dig som arbetar i någon av de två genbankerna, så länge ingen annan har ärendet, inget är sparat
+genom det och det inte väntar på svar. Arbetar du inte i den nya genbanken läggs ärendet i kön där,
+och de som arbetar där får en notis. Har den som har ärendets besättning ingen besättning i den nya
+genbanken blir ärendet utan besättning.
+
 1. Öppna **Inkorg** i menyn och klicka på ett ärende i listan. Ärendet visas bredvid
    listan. Klicka **Börja registrera**: då tar du ärendet och kommer till registreringen.
    Har någon annan ärendet står det **Ta över från** och personens förnamn; klicka det
@@ -330,9 +412,9 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
      ett ledigt intygsnummer ersätter platshållaren.
 
    Kaninen söks i den genbank som bokstaven i dess nummer anger, också när ärendet ligger i den
-   andra genbanken. Arbetar du i båda jämförs kaninen som vanligt, och en kontroll säger att
-   ärendet bör flyttas dit. Arbetar du bara i ärendets genbank står bara att numret hör till den
-   andra genbanken och att ärendet bör flyttas dit; då kan du inte spara intyget.
+   andra genbanken. Arbetar du i båda jämförs kaninen som vanligt, och en kontroll säger att du
+   ska flytta ärendet dit. Arbetar du bara i ärendets genbank står bara att numret hör till den
+   andra genbanken och att du ska flytta ärendet dit; då kan du inte spara intyget.
 
    Finns ett nummer du skrivit inte i genbanken står "Menar du:" med de kaniner vars nummer är
    ett tecken ifrån; klicka en för att fylla i den. På en osäker rad fyller **Ta inläst** i det
@@ -351,8 +433,18 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    allt. För en ny kanin står det vilket nummer den får, om den läggs i en kull som redan finns
    eller om en ny kull skapas, och vilka antal kullen får. För ett pappersintyg står det om
    kaninen får intyget, om det ersätter ett annat, eller om inget ändras. Skulle sparandet
-   avvisas står skälet där, i orange. Efter sparandet står du kvar på intyget för kopian och
-   försäljningen.
+   avvisas står skälet där, i orange. Har du skrivit in individnumret själv, och det inte är det
+   bildtolkningen läste, står "Numret … är inskrivet för hand. Kontrollera det mot intyget."
+   Jämför numret med fotot en gång till innan du sparar. Efter sparandet står du kvar på intyget
+   för kopian och försäljningen.
+   Har köparen skickat in intyget på en ny kanin, alltså när kaninen är född i en annan besättning
+   än ärendets, visas **Försäljningen till** ärendets besättning med fältet **Säljdatum**. Har
+   tolkningen läst ett datum på fotot fyller du i det med **Använd datumet på fotot**. Står inget
+   säljdatum på intyget frågar du uppfödaren och den som skickade in innan du sparar. Knappen heter då **Spara kaninen och
+   försäljningen**: kaninen registreras i uppfödarens besättning och säljs till köparen i samma
+   steg. Avvisas försäljningen, till exempel för att säljdatumet är tidigare än 43 dagar efter
+   födseln, sparas ingenting. Är försäljningen sparad går registreringen inte längre att ångra
+   eller rätta från ärendet, så läs **När du sparar** innan du klickar.
    Klicka **Spara och nästa**. Ett fel visas vid raden det gäller.
    Stämmer inte individnumret på pappret med Stambokens öppnas samma ruta som för
    uppfödaren, se [När pappret och Stamboken har olika individnummer](https://gotlandskaninen.se/stamboken-online/manual#när-pappret-och-stamboken-har-olika-individnummer).
@@ -432,7 +524,13 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
 7. Ett foto som inte ska sparas: **Avfärda**. **Hoppa över** går till nästa dokument utan
    att spara.
 8. När alla dokument är klara eller avfärdade blir ärendet klart, och den som skickade
-   in får besked. Ett ärende utan dokument, till exempel ett meddelande, stänger du som
+   in får besked. Står en köpt kanin fortfarande hos säljaren blir ärendet inte klart: under
+   **Läge** står till exempel "G9002-2512 står i G9002. Registrera försäljningen till G9001 innan
+   ärendet blir klart." Registrera försäljningen i rutan **Köpt kanin** under maskningen, eller
+   skicka en försäljningsbegäran. Ska ingen försäljning registreras, till exempel för att en
+   begäran drogs tillbaka när köpet inte blev av, klickar du **Klar utan försäljning** och
+   bekräftar. Frågan räknar upp alla köpta kaniner som saknar försäljning. Historiken visar att ärendet blev klart utan försäljning av dem. Raden **Kanin** (eller **Kaniner**) visar varje kanin som
+   ärendets dokument har lagts in på eller sålts genom, med länk, också när ärendet är stängt. Ett ärende utan dokument, till exempel ett meddelande, stänger du som
    handläggare med **Klar** (**Besvarat** för typen Meddelande) när det är besvarat.
 
 Behöver du fråga något, till exempel om en siffra som är svår att läsa, finns tre knappar.
@@ -460,7 +558,10 @@ intyget visas samma ruta, **Köpt kanin**, under maskningen. När ärendet är d
 taget fyller du i **Säljdatum** och klickar **Skicka försäljningsbegäran**. Datumet kan du skriva
 eller klistra in som ÅÅÅÅ-MM-DD. Besättningen som har kaninen får samma fråga som när en köpare själv begär kaninen, se
 [Begära en kanin du har köpt](https://gotlandskaninen.se/stamboken-online/manual#begära-en-kanin-du-har-köpt), och avsändaren får ett mejl om att
-frågan är skickad. Ärendet väntar på svar och stängs när försäljningen är godkänd eller avvisad. Finns
+frågan är skickad. Ärendet väntar på svar. Avvisas försäljningen stängs ärendet. Godkänns den,
+läggs fotot på kaninen och ärendet blir ditt och taget igen: dölj säljare och köpare och bekräfta
+maskningen, så hamnar en kopia av intyget på kaninens sida och ärendet blir klart. Ett digitalt
+intyg får ingen kopia, så där stängs ärendet direkt. Finns
 det fler dokument att lägga in blir ärendet i stället ditt och taget igen. Svaret går till
 avsändaren. Drar avsändaren tillbaka begäran blir ärendet ditt och taget
 igen. Står kaninen utanför genbanken (GX1/MX1), eller kan säljaren inte få frågan, går begäran
@@ -470,7 +571,8 @@ ett mejl om att kaninen är registrerad. Väntar ärendet på svar och har fler 
 begäran för nästa intyg på samma sätt, utan **Arbeta vidare**. Ärendet väntar tills alla begäranden
 är besvarade. Under ärendet listar **Mejl från Stamboken** vad avsändaren och köparen har fått.
 Ett intyg vars begäran är besvarad har statusen **Försäljningen godkänd** eller **Försäljningen
-avvisad**, och ett godkänt intyg kan inte öppnas igen. Ligger en begäran som ärendet har skickat hos
+avvisad**, och ett godkänt intyg kan inte öppnas igen. Ett godkänt pappersintyg i ett öppet ärende
+står i stället som **Inlagt, maskning kvar** tills kopian är gjord. Ligger en begäran som ärendet har skickat hos
 genbanksansvarig, och är du genbanksansvarig, svarar du direkt i ärendet med **Svara i säljarens
 ställe**. Har köparen själv begärt kaninen leder **Öppna begäran** till det ärendet. Har ärendet
 skickat en begäran av misstag, till exempel om fel kanin, klickar du **Dra tillbaka begäran**.

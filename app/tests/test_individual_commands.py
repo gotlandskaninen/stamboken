@@ -28,6 +28,7 @@ from utils.herd_tracking import (  # noqa: E402
     HerdTrackingInvalid,
 )
 from utils.individual_commands import (  # noqa: E402
+    MOVE_ALIVE_6W,
     AssignPaperCertificate,
     ChangeOriginHerd,
     ChangeSex,
@@ -801,6 +802,20 @@ class TestAssignPaperCertificate(IndividualTest):
         self._run(self._name(self.manager), AssignPaperCertificate("P1"))
         self.assertEqual(self._certs(), ("P1", None))
 
+    def test_a_date_is_no_certificate_number(self):
+        """#607: a new number shaped as a date is refused on every path; one stored and a blank are left alone."""
+        for value in ("2025-03-08", " 2025-13-40 ", "20250308", 20250308):
+            with self.subTest(value=value):
+                refusal = self._refusal(self.manager, AssignPaperCertificate(value), ind=self.individuals[0])
+                self.assertEqual(refusal.envelope, error("Ser inte ut som ett intygsnummer."))
+                self.assertEqual(self._certs(self.individuals[0]), ("12", None))
+        self._run(self.manager, AssignPaperCertificate("20251340"), ind=self.individuals[0])  # 8 digits, no date
+        self.assertEqual(self._certs(self.individuals[0]), ("20251340", None))
+        db.Individual.update(certificate="2025-03-08").where(db.Individual.id == self.individuals[0].id).execute()
+        self._run(self.manager, AssignPaperCertificate("2025-03-08"), ind=self.individuals[0])  # stored: no change
+        self._run(self.manager, AssignPaperCertificate(""), ind=self.individuals[0])  # clears it
+        self.assertEqual(self._certs(self.individuals[0]), (None, None))
+
     def test_duplicate_certificate(self):
         refusal = self._refusal(self.owner, AssignPaperCertificate("13"))
         self.assertEqual(refusal.envelope, error("Individual certificate already exists"))
@@ -843,10 +858,11 @@ class TestAssignPaperCertificate(IndividualTest):
         self.assertEqual(self._certs(), (None, 100001))
 
     def test_quota_uses_litter_after_move_into_full_litter(self):
+        """MoveToLitter counts the litter's rabbits alive at 6 weeks itself (#484 §4), before the quota does."""
         full = self._roster_litter(1, alive=1, certified=1)
         commands = [MoveToLitter(full.id), AssignPaperCertificate("P2")]
         refusal = self._refusal(self.owner, *commands, target_breeding=full.id)
-        self.assertEqual(refusal.envelope, error("certificate_quota_exceeded"))
+        self.assertEqual(refusal.envelope, error(MOVE_ALIVE_6W.format(alive=1)))
         self.assertEqual(self._stored().breeding_id, self.breeding[0].id)
 
     def test_quota_uses_litter_after_move_out_of_full_litter(self):
@@ -1209,6 +1225,7 @@ class TestChangeOriginHerd(IndividualTest):
         """Counted in the litter after the request: from a litter of two into one with a single kit, accepted
         as today; that litter then has two kits and keeps its herd."""
         target = self._litter()
+        db.Breeding.update(litter_number=3).where(db.Breeding.id == target.id).execute()  # with rabbits: a number
         db.Individual.create(origin_herd=self.herds[0], breeding=target, number="G1-2131")
         self._change(self.manager, "G2", MoveToLitter(target.id), ind=self.ind, target_breeding=target.id)
         self.assertEqual((self._origin(self.ind), self._stored().breeding_id), ("G2", target.id))
@@ -1367,6 +1384,14 @@ class TestLegacyAdapter(IndividualTest, FlaskTest):
         self.assertEqual((response.status_code, response.get_json()["status"]), (200, "success"))
         self.assertEqual((self._stored().notes, self._stored().rex), ("ny", True))
 
+    def test_the_old_app_is_told_a_date_is_no_certificate_number_in_its_own_form(self):
+        """#607, ADR-0006: 200 with the old envelope; the old app shows its message after "Något gick fel"."""
+        ind = self.individuals[0]
+        response = self._client(self.manager).patch("/api/individual", json=self._body(ind, certificate="2025-03-08"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), error("Ser inte ut som ett intygsnummer."))
+        self.assertEqual(self._certs(ind), ("12", None))
+
     def test_numeric_certificate_echo_is_a_collision(self):
         """IR-49: 12 for the stored "12" is no AssignPaperCertificate, but LegacyFormChecks compares it raw."""
         ind = self.individuals[0]
@@ -1418,13 +1443,14 @@ class TestLegacyAdapter(IndividualTest, FlaskTest):
         logged the field lines (here `notes`) before update_individual refused the cycle; the commands log in
         apply, which a refusal never reaches.
         """
-        litter = db.Breeding.create(
+        litter = db.Breeding.create(  # numbered, with room: MoveToLitter's own checks pass (#484 §4)
             breed_date=datetime(2022, 1, 1),
             birth_date=datetime(2022, 2, 1),
             mother=self.ind,
             father=self.parents[1],
-            litter_size=1,
-            litter_size6w=1,
+            litter_number=1,
+            litter_size=2,
+            litter_size6w=2,
             breeding_herd_id=self.herds[0],
         )
         db.Individual.create(origin_herd=self.herds[0], breeding=litter, number="G1-2301")

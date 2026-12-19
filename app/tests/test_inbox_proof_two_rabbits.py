@@ -7,6 +7,7 @@ isort:skip_file
 """
 
 from datetime import date, timedelta
+from unittest import mock
 
 import utils.database as db  # noqa: E402
 import utils.herd_tracking as herd_tracking  # noqa: E402
@@ -488,3 +489,152 @@ class TestHelperPicksAMemberOnAProofWithAContact(Fixes):
         self.assertEqual((first.buyer_member_id, first.holder_contact_id is not None), (None, True))
         self.assertEqual(self.moves(self.second), [])
         self.assertIsNone(self.doc().herd_tracking_id)
+
+
+class TestTwoContactBuyers(Fixes):  # a proof has one buyer: two contacts are compared by name and town
+    def test_two_sales_to_different_contacts_are_409_and_link_nothing(self):
+        self.registered(self.first, "GX1", buyer=BUYER)
+        self.registered(self.second, "GX1", buyer={**BUYER, "name": "Annan Köpare"})
+        resp = self.sell("GX1", second_individual="G1-2112", buyer=None)
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIn("Kaninerna på beviset har olika köpare.", resp.get_json()["detail"])
+        self.assertIsNone(self.doc().herd_tracking_id)
+
+    def test_one_more_rabbit_sold_to_another_contact_is_409(self):
+        self.registered(self.first, "GX1", buyer=BUYER)
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        self.registered(self.second, "GX1", buyer={**BUYER, "town": "Slite"})
+        self.reopened()
+        resp = self.sell("GX1", individual="G1-2112", buyer=None)
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIsNone(self.doc().second_herd_tracking_id)
+
+    def test_the_same_buyer_in_another_case_links_both(self):
+        self.registered(self.first, "GX1", buyer=BUYER)
+        self.registered(self.second, "GX1", buyer={**BUYER, "name": "KÖPARE TEST", "town": "visby"})
+        resp = self.sell("GX1", second_individual="G1-2112", buyer=None)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertIsNotNone(self.doc().second_herd_tracking_id)
+
+
+class TestInheritedMemberWithAHerdSince(Fixes):  # the first sale's member stays the buyer on every way in
+    def given_a_herd(self):
+        db.Herd.update(membership=self.berit.membership_id, is_active=True).where(db.Herd.herd == "G2").execute()
+
+    def test_a_buyerless_sale_of_rabbit_2_gets_the_inherited_member(self):
+        self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        two = self.registered(self.second, "GX1")  # sold on the rabbit's page without a buyer
+        self.given_a_herd()
+        self.reopened()
+        resp = self.sell("GX1", individual="G1-2112", buyer=None)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(db.HerdTracking.get_by_id(two.id).buyer_member_id, self.berit.id)
+
+    def test_a_managers_correction_of_rabbit_2_gets_the_inherited_member(self):
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        gx1 = db.Herd.get(db.Herd.herd == "GX1")
+        record_herd_tracking(self.first, gx1, yesterday, "TRANSFER", self.manager, buyer={"member": self.berit.id})
+        self.assertEqual(self.sell("GX1", buyer=None, date=yesterday).status_code, 200)
+        db.Herd.create(genebank=self.genebanks[0], herd="G3", herd_name="Tre")
+        self.move(self.second, "G3")  # today: the proof's sale goes before it, a correction
+        self.given_a_herd()
+        self.reopened()
+        inbox.take(db.InboxItem.get_by_id(self.item.id), self.manager, over=True)
+        self.login("man")
+        resp = self.sell("GX1", individual="G1-2112", buyer=None, date=yesterday)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        (sale,) = [m for m in self.moves(self.second) if m.herd.herd == "GX1" and m.voided_at is None]
+        self.assertEqual(sale.buyer_member_id, self.berit.id)
+
+
+class TestTheSameMemberAgain(Fixes):  # within GX1/MX1 a resale needs another buyer, a member as a contact
+    def sale(self, member, days=1):
+        day = (date.today() + timedelta(days=days)).isoformat()
+        gx1 = db.Herd.get(db.Herd.herd == "GX1")
+        return record_herd_tracking(self.first, gx1, day, "TRANSFER", self.manager, buyer={"member": member.id})
+
+    def test_a_sale_in_gx1_to_the_member_who_has_the_rabbit_is_refused(self):
+        self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        with self.assertRaises(herd_tracking.HerdTrackingConflict):
+            self.sale(self.berit)
+        self.assertEqual(self.sale(self.dora).buyer_member_id, self.dora.id)  # another member is a resale
+
+    def test_the_purge_keeps_the_proof_while_the_same_member_has_the_rabbit(self):
+        self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        again = self.sale(self.dora)
+        db.HerdTracking.update(buyer_member=self.berit.id).where(db.HerdTracking.id == again.id).execute()  # old data
+        purge.purge_sold_proofs(NOW)
+        self.assertIsNotNone(self.doc().original_path)
+        db.HerdTracking.update(buyer_member=self.dora.id).where(db.HerdTracking.id == again.id).execute()
+        purge.purge_sold_proofs(NOW)
+        self.assertIsNone(self.doc().original_path)
+
+
+class TestPurgeReadsTheProofUnderItsLock(TwoRabbits):
+    def test_a_rabbit_2_linked_before_the_lock_keeps_the_original(self):
+        self.assertEqual(self.sell().status_code, 200)
+        later = (date.today() + timedelta(days=31)).isoformat()
+        record_herd_tracking(self.first, db.Herd.get(db.Herd.herd == "G1"), later, "TRANSFER", self.manager)
+        two = self.registered(self.second)  # not sold on
+        lock, linked = purge._lock, []
+
+        def linked_meanwhile(items):  # the handler's link commits while the purge waits for the item
+            if not linked:
+                linked.append(True)
+                db.InboxDocument.update(second_individual=self.second, second_herd_tracking_id=two.id).where(
+                    db.InboxDocument.id == self.doc_id
+                ).execute()
+            return lock(items)
+
+        with mock.patch.object(purge, "_lock", side_effect=linked_meanwhile):
+            purge.purge_sold_proofs(NOW)
+        self.assertTrue(linked)
+        self.assertIsNotNone(self.doc().original_path)
+
+
+class TestTheBuyersAsSaved(Fixes):  # the two sales are compared as they stand once the buyer is added
+    def test_one_more_rabbit_typed_with_another_contact_is_409(self):
+        self.registered(self.first, "GX1", buyer=BUYER)
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        two = self.registered(self.second, "GX1")  # without a buyer
+        self.reopened()
+        resp = self.sell("GX1", individual="G1-2112", buyer={**BUYER, "name": "Annan Köpare"})
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIsNone(db.HerdTracking.get_by_id(two.id).holder_contact_id)
+
+    def test_one_more_rabbit_to_another_member_than_the_one_named_later_is_409(self):
+        row = self.registered(self.first, "GX1", buyer=BUYER)
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
+        herd_tracking.attach_buyer(db.HerdTracking.get_by_id(row.id), {"member": self.berit.id}, self.manager)
+        self.registered(self.second, "GX1", buyer={"member": self.dora.id})
+        self.reopened()
+        resp = self.sell("GX1", individual="G1-2112", buyer=None)
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIsNone(self.doc().second_herd_tracking_id)
+
+
+class TestSaleMonthsBetweenMembers(Fixes):  # the certificate check lists a resale from one member to another
+    def test_a_resale_to_another_member_is_a_change_of_holder(self):
+        self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        later = date.today() + timedelta(days=40)
+        gx1 = db.Herd.get(db.Herd.herd == "GX1")
+        record_herd_tracking(
+            self.first, gx1, later.isoformat(), "TRANSFER", self.manager, buyer={"member": self.dora.id}
+        )
+        months = herd_tracking.sale_months(db.Individual.get_by_id(self.first.id))
+        self.assertEqual(months, [date.today().strftime("%Y-%m"), later.strftime("%Y-%m")])
+
+
+class TestOneMoreRabbitAfterABuyerCorrection(Fixes):  # the proof's member was corrected to another
+    def test_rabbit_2_takes_the_corrected_member(self):
+        row = self.registered(self.first, "GX1", buyer={"member": self.berit.id})
+        self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)  # the document names berit
+        event = {"kind": "TRANSFER", "date": TODAY, "herd": "GX1", "buyer": {"member": self.dora.id}}
+        herd_tracking.correct_herd_tracking(self.first, self.manager, None, [row.id], [event], "Fel köpare")
+        self.reopened()
+        resp = self.sell("GX1", individual="G1-2112", buyer=None)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        (move,) = self.moves(self.second)
+        self.assertEqual(move.buyer_member_id, self.dora.id)

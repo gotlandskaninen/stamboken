@@ -34,6 +34,27 @@ from utils.database import (
 )
 from utils.herd_tracking import record_herd_tracking
 
+RENUMBER_OTHER_GENEBANK = (
+    "Omnumreringen ger nya nummer åt kaniner i en genbank där du inte är genbanksansvarig. Kontakta administratören."
+)
+
+
+def may_change(user, herd, changes):
+    """
+    Whether `user` may give every rabbit in `changes` (renumber_litters') its new number: one of the herd's genebank,
+    or one of a genebank the user manages (a kit of the other genebank in an old mixed litter).
+    """
+    if user.is_admin:
+        return True
+    ids = [rabbit["individual_id"] for change in changes for rabbit in change["individuals"]]
+    others = (
+        Herd.select(Herd.genebank)
+        .join(Individual, on=Individual.origin_herd == Herd.id)
+        .where(Individual.id.in_(ids), Herd.genebank != herd.genebank_id)
+        .distinct()
+    )
+    return all(other.genebank_id in (user.is_manager or []) for other in others)
+
 
 class IndividualRenumberNotAllowed(Exception):
     """Raised inside the renumber lock when a renumber would change a LIVE (registered)
@@ -264,15 +285,16 @@ def _litter_counts(herd_identifier: str, breeding: Breeding, released=NO_RELEASE
     }, bool(existing)
 
 
-def registration_closed(herd_identifier: str, breeding: Breeding) -> str | None:
-    """Return the reason this litter cannot take another registration."""
+def registration_closed(herd_identifier: str, breeding: Breeding, released=NO_RELEASE) -> str | None:
+    """Return the reason this litter cannot take another registration. `released`: a rabbit moved in, whose new
+    number is not yet its place there (MoveToLitter)."""
     if breeding.birth_date is None:
         return None
     if breeding.litter_number is None:
-        counts, has_rabbits = _litter_counts(herd_identifier, breeding)
+        counts, has_rabbits = _litter_counts(herd_identifier, breeding, released)
         reason = "no_litter_number" if has_rabbits else None
     else:
-        counts = _get_litter_state(herd_identifier, breeding)
+        counts = _get_litter_state(herd_identifier, breeding, released)
         reason = None if counts["available_positions"] else "ceiling"
     if counts["blocked_count"] >= counts["max_count"]:
         return counts["limited_by"]
@@ -648,22 +670,32 @@ def provisional_number(breeding: Breeding, bunny: Bunny) -> str | None:
     return row_numbers(breeding).get(bunny.id)
 
 
-def _renumbered():
+def _renumbered(include=None):
     """
     The litters a renumber orders: those with a number, and one born without a number that has no rabbit yet
     (numbered_by_certificate), which can take no number of its own when a numbered litter is born later (#397). An
-    unnumbered litter with rabbits is left out: its rabbits' numbers would not follow.
+    unnumbered litter with rabbits is left out unless it is `include`, asked for by id: its rabbits' numbers then
+    follow by their places (_order_change, #484 step 5).
     """
     has_rabbits = Breeding.id.in_(Individual.select(Individual.breeding).where(Individual.breeding.is_null(False)))
-    return Breeding.litter_number.is_null(False) | (Breeding.birth_date.is_null(False) & ~has_rabbits)
+    ordered = Breeding.litter_number.is_null(False) | (Breeding.birth_date.is_null(False) & ~has_rabbits)
+    return ordered if include is None else ordered | ((Breeding.id == include) & Breeding.birth_date.is_null(False))
 
 
-def check_litter_order(herd_identifier: "str | Herd", year: int, allow_gaps: bool = False) -> dict:
+def _order_change(herd_identifier, year_suffix, litter, new_number):
+    """A renumber's change of one litter; one without a number moves every rabbit by its place, or refuses
+    (LitterMoveRefused) a number that has none."""
+    to = (herd_identifier, year_suffix) if litter.litter_number is None else None
+    return _litter_change(herd_identifier, year_suffix, litter, new_number, to=to)
+
+
+def check_litter_order(herd_identifier: "str | Herd", year: int, allow_gaps: bool = False, include=None) -> dict:
     """Check if litter numbers match chronological birth_date order.
 
     `allow_gaps`: only an order that is not rising is a conflict, since a paper certificate may give a litter a
     number above the next free one (L4); the suggested number stays the consecutive one. Without it (the renumber
-    view) a litter the renumber would number counts too, with current_litter_number None.
+    view) a litter the renumber would number counts too, with current_litter_number None; `include`: also that
+    unnumbered litter with rabbits (_renumbered).
 
     Returns:
         {"consistent": bool, "conflicts": list[dict], "digest": str}; the digest binds a renumber's confirm to this
@@ -688,7 +720,7 @@ def check_litter_order(herd_identifier: "str | Herd", year: int, allow_gaps: boo
             )
             == year
         )
-        .where(Breeding.litter_number.is_null(False) if allow_gaps else _renumbered())
+        .where(Breeding.litter_number.is_null(False) if allow_gaps else _renumbered(include))
         .order_by(
             fn.COALESCE(Breeding.birth_date, Breeding.breed_date + 30),
             Breeding.id,
@@ -734,7 +766,7 @@ def explain_renumber(herd: Herd, year: int, order: dict) -> dict:
     """
     for conflict in order["conflicts"]:
         litter = Breeding.get_by_id(conflict["breeding_id"])
-        moved = _litter_change(herd.herd, str(year)[2:4], litter, conflict["suggested_litter_number"])["individuals"]
+        moved = _order_change(herd.herd, str(year)[2:4], litter, conflict["suggested_litter_number"])["individuals"]
         conflict["father"] = litter.father.number if litter.father else None
         # names first in the dialog, the numbers under them (#490)
         conflict["mother_name"] = litter.mother.name if litter.mother else None
@@ -805,10 +837,10 @@ def renumber_explanation(
                         breed_date=birth_date - timedelta(days=31),
                         **fields,
                     )
-            order = explain_renumber(herd, year, check_litter_order(herd, year))
+            order = explain_renumber(herd, year, check_litter_order(herd, year, include=own.id))
             yy = str(year)[2:4]
             changes = [
-                _litter_change(herd.herd, yy, Breeding.get_by_id(c["breeding_id"]), c["suggested_litter_number"])
+                _order_change(herd.herd, yy, Breeding.get_by_id(c["breeding_id"]), c["suggested_litter_number"])
                 for c in order["conflicts"]
             ]
             try:
@@ -816,18 +848,20 @@ def renumber_explanation(
                 taken = []
             except IndividualNumberConflict as exc:
                 taken = exc.conflicts
-            raise _RolledBack(_explanation(user, herd, own, order, taken))
+            raise _RolledBack(_explanation(user, herd, own, order, taken, may_change(user, herd, changes)))
     except _RolledBack as done:
         answer = done.args[0]
-    if litter is not None:  # it exists: the button leads straight to Numrera om
+    if litter is not None:  # it exists: the button leads straight to Numrera om, with it when it has no number
         answer["link"]["renumber"] = True
+        if litter.litter_number is None and not numbered_by_certificate(litter):  # Numrera om skips it otherwise
+            answer["link"]["include"] = litter.id
     else:  # + Ny kull filled in: the parents by id, and the mating, since + Ny kull looks 20–45 days back itself
         answer["link"].update(mother=mother_id, father=father_id, birth_date=birth_date.isoformat(), litter_size=size)
         answer["link"]["mating"] = mating.id if mating is not None else None
     return answer
 
 
-def _explanation(user, herd, own, order, taken):
+def _explanation(user, herd, own, order, taken, allowed):
     """The explanation's parts, read inside renumber_explanation's savepoint."""
     year = own.birth_date.year
     mine = next((c for c in order["conflicts"] if c["breeding_id"] == own.id), None)
@@ -837,8 +871,13 @@ def _explanation(user, herd, own, order, taken):
     numbered = herd_year(herd, year).where(Breeding.litter_number.is_null(False), Breeding.id != own.id)
     before = [lit for lit in numbered if _born(lit) < _born(own)]
     after = [lit for lit in numbered if _born(lit) > _born(own)]
+
+    def named(lit):  # a neighbour born the same day comes before or after by its row (_born)
+        born = _born(lit)[0]
+        return f"kull {lit.litter_number} (född {'samma dag' if born == own.birth_date else born.isoformat()})"
+
     near = [
-        f"kull {lit.litter_number} (född {_born(lit)[0].isoformat()})"
+        named(lit)
         for lit in (max(before, key=_born, default=None), min(after, key=_born, default=None))
         if lit is not None
     ]
@@ -867,7 +906,9 @@ def _explanation(user, herd, own, order, taken):
         "mother": own.mother.number if own.mother_id else None,
         "father": own.father.number if own.father_id else None,
         "manager": manager,
-        "may_renumber": manager or (bool(user.owns_herd_of(herd)) and not registered),
+        # allowed: Numrera om's check of every rabbit's genebank (may_change); else the admin does it
+        "may_renumber": allowed and (manager or (bool(user.owns_herd_of(herd)) and not registered)),
+        **({} if allowed else {"renumber_info": RENUMBER_OTHER_GENEBANK}),
         "link": {"herd": herd.herd, "year": year},
     }
 
@@ -1032,10 +1073,13 @@ def renumber_litters(
     confirm: bool = False,
     allow_individual_changes: bool = True,
     expected: str | None = None,
+    include: int | None = None,
+    may_change=None,
 ) -> dict:
     """Renumber all litters for a herd/year to match chronological birth_date order; a litter born without a
-    number and with no rabbit yet gets one too (_renumbered). `expected`: the digest of the check_litter_order list
-    the caller showed; another list under the lock raises RenumberChanged with nothing written.
+    number and with no rabbit yet gets one too, and `include`, one without a number that has rabbits (_renumbered).
+    `expected`: the digest of the check_litter_order list the caller showed; another list under the lock raises
+    RenumberChanged with nothing written.
 
     Args:
         herd_identifier: Herd string
@@ -1079,7 +1123,7 @@ def renumber_litters(
                 )
                 == year
             )
-            .where(_renumbered())
+            .where(_renumbered(include))
         )
 
     def _compute_changes():
@@ -1094,7 +1138,7 @@ def renumber_litters(
             new_number = i + 1
             if lit.litter_number == new_number:
                 continue
-            changes.append(_litter_change(herd_identifier, year_suffix, lit, new_number))
+            changes.append(_order_change(herd_identifier, year_suffix, lit, new_number))
         return changes
 
     def _affected_live(changes: list[dict]) -> int:
@@ -1112,7 +1156,7 @@ def renumber_litters(
         lock_herd_year(herd, year)
         changes = _compute_changes()
         affected_live = _affected_live(changes)
-        if expected is not None and expected != check_litter_order(herd_identifier, year)["digest"]:
+        if expected is not None and expected != check_litter_order(herd_identifier, year, include=include)["digest"]:
             raise RenumberChanged()
 
         # Under the lock: abort (rollback) if a live individual would change and
@@ -1120,6 +1164,9 @@ def renumber_litters(
         # individual into a renumbered litter since any unlocked preview.
         if affected_live and not allow_individual_changes:
             raise IndividualRenumberNotAllowed()
+        # `may_change(changes)`: the caller's right to every rabbit that gets a new number, asked under the lock
+        if may_change is not None and not may_change(changes):
+            raise IndividualRenumberNotAllowed("other_genebank")
 
         if changes:
             _check_number_conflicts(changes)
@@ -1135,6 +1182,7 @@ def set_litter_number(
     allow_individual_changes: bool = True,
     expected_rabbits: int | None = None,
     herd_id: int | None = None,
+    may_change=None,
 ) -> dict:
     """Set the litter number for a single breeding, moving its Individuals with it.
 
@@ -1153,6 +1201,8 @@ def set_litter_number(
             caller showed them (#490); another count under the lock raises
             ``RenumberChanged`` and nothing is written.
         herd_id: the herd the caller checked its rights against; the litter locked in another raises 409.
+        may_change: the caller's right to every rabbit that gets a new number (renumber_litters'), asked under
+            the lock; False raises ``IndividualRenumberNotAllowed("other_genebank")``.
 
     Returns:
         One change dict (same shape as the ``renumber_litters`` changes entries).
@@ -1197,6 +1247,8 @@ def set_litter_number(
         live = sum(1 for moved in change["individuals"] if not moved["voided"])
         if expected_rabbits is not None and live != expected_rabbits:  # a rabbit registered since it was shown
             raise RenumberChanged()
+        if may_change is not None and not may_change([change]):
+            raise IndividualRenumberNotAllowed("other_genebank")
 
         if change["individuals"]:
             _check_number_conflicts([change])

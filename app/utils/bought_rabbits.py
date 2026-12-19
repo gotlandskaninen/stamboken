@@ -9,6 +9,7 @@ table through `BoughtGrant`, dated the herd's start date, never before the purch
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from utils.arsrapport import lock_report
 from utils.database import (
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
@@ -118,6 +119,7 @@ def waiting(user):
                 "herd": herd.herd,
                 "move_date": move_date(herd, bought_on),
                 "target": herd,
+                "sale_id": row.id,
             }
         )
     return found
@@ -127,14 +129,16 @@ class BoughtGrant:
     """
     BUYER_MEMBER on a rabbit that waits in GX1/MX1 for the user's membership (individual_commands.Grant). It takes
     the rabbit to one herd only: `record` runs after the commands, in their transaction, and refuses anything else.
+    `sale_id`: the purchase the move was dated from; read under the rabbit's lock, a corrected one is no longer it.
     """
 
-    def __init__(self, herd_id):
-        self.herd_id = herd_id
+    def __init__(self, herd_id, sale_id=None):
+        self.herd_id, self.sale_id = herd_id, sale_id
 
     def roles(self, user, individual):
         hit = _waiting_sale(individual.id, user_membership_ids(user))
-        return frozenset({Role.BUYER_MEMBER}) if hit is not None and hit[1].id == self.herd_id else frozenset()
+        ok = hit is not None and hit[1].id == self.herd_id and self.sale_id in (None, hit[0].id)
+        return frozenset({Role.BUYER_MEMBER}) if ok else frozenset()
 
     def roles_in(self, user, herd):
         return frozenset()
@@ -156,14 +160,22 @@ def move_waiting(user, numbers):
         raise IndividualRefused(NOT_WAITING)
     moves = sorted((todo[n] for n in set(numbers)), key=lambda w: w["individual_id"])
     with DB_PROXY.atomic():
+        # The reports a move can fall in, locked as Skicka locks them, before the rabbits; the date is read again
+        # under them, so a report sent meanwhile dates the move today.
+        first_year = min(w["bought_on"].year for w in moves)  # a move is never dated before the purchase
+        rounds = list(YearlyReportRound.select().where(YearlyReportRound.report_year >= first_year))
+        for herd in sorted({w["target"].id: w["target"] for w in moves}.values(), key=lambda h: h.id):
+            for round_ in sorted(rounds, key=lambda r: r.id):
+                lock_report(round_, herd)
         for w in moves:
+            w["move_date"] = move_date(w["target"], w["bought_on"])
             try:
                 record_sale(
                     user,
                     w["individual_id"],
                     w["target"].herd,
                     w["move_date"].isoformat(),
-                    grant=BoughtGrant(w["target"].id),
+                    grant=BoughtGrant(w["target"].id, w["sale_id"]),
                 )
             except IndividualRefused as refused:
                 if str(refused) == "Forbidden":

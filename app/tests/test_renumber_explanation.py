@@ -20,8 +20,8 @@ from utils.individual_number_v2 import (
     renumber_litters,  # noqa: E402
 )
 
+from tests.concurrency import WAIT, in_thread, lock_waiter, run_all, until  # noqa: E402
 from tests.ht_helpers import ht_row  # noqa: E402
-from tests.test_purchase_notice import in_thread, lock_waiter, run_all, until  # noqa: E402
 from tests.test_registration_undo_api import UndoTest  # noqa: E402
 
 URL = "/api/v2/breeding/renumber-explanation"
@@ -231,18 +231,20 @@ class TestExplanation(ExplanationTest):
             with db.DATABASE.atomic():
                 lock_herd_years({(self.herds[0].id, 2025)})
                 holding.set()
-                release.wait(10)
+                release.wait(2 * WAIT)
             return "held"
 
         holder = in_thread(results, "holder", hold)
         holder.start()
-        self.assertTrue(until(holding.is_set))
-        response = self.manager_client.get(
-            URL, query_string={"herd": "G1", "birth_date": "2025-04-12", "mother": self.mother.id}
-        )
-        release.set()
-        self.assertTrue(run_all())
-        holder.join(10)
+        try:
+            self.assertTrue(until(holding.is_set))
+            response = self.manager_client.get(
+                URL, query_string={"herd": "G1", "birth_date": "2025-04-12", "mother": self.mother.id}
+            )
+        finally:
+            release.set()
+            holder.join(2 * WAIT)
+        self.assertFalse(holder.is_alive(), "the holder never let go")
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "busy"), response.get_json())
 
     def test_a_birth_from_a_stale_link_is_refused_when_the_matings_parents_changed(self):
@@ -277,13 +279,13 @@ class TestExplanation(ExplanationTest):
             with db.DATABASE.atomic():
                 db.lock_individuals([self.mother.id])
                 holding.set()
-                if not until(lock_waiter, timeout=10):  # the birth waits for the doe
+                if not until(lock_waiter):  # the birth waits for the doe
                     return "no waiter"
                 db.Individual.update(death_date=date(2025, 4, 1)).where(db.Individual.id == self.mother.id).execute()
             return "died"
 
         def birth():
-            holding.wait(10)
+            holding.wait(WAIT)
             response = self.manager_client.post(f"/api/v2/breeding/{mating.id}/birth", json=body)
             return response.status_code, response.get_json()
 
@@ -371,3 +373,135 @@ class TestHelp(ExplanationTest):
         self.assertEqual(self._ask(mother="G1-1911", father="G2-1711").status_code, 409)  # the same, by number
         self.assertEqual(self._ask(self._client("spec")).status_code, 403)  # a viewer may not register
         self.assertEqual(self._ask(mother=self.parents[2].id).status_code, 404)  # a Mellerud doe
+
+
+class TestRenumberTakesAnUnnumberedLitter(ExplanationTest):
+    """#484 step 5: Numrera om numbers a litter without a number that has rabbits, when asked to by its id."""
+
+    def setUp(self):
+        super().setUp()
+        self.unnumbered = db.Breeding.create(
+            breeding_herd_id=self.herds[0],
+            mother=self.mother,
+            father=self.father,
+            birth_date=date(2025, 4, 12),
+            litter_size=3,
+        )
+        self.rabbit = self._kit(self.unnumbered, "G1-2581")  # a number of no litter of the year: its place is 1
+
+    def _order(self, include=None, client=None):
+        query = {"herd": "G1", "year": 2025, **({"include": include} if include else {})}
+        response = (client or self.manager_client).get("/api/v2/breeding/check-order", query_string=query)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        return response.get_json()
+
+    def _renumber(self, client=None, **body):
+        body = {"herd_id": "G1", "year": 2025, "confirm": True, **body}
+        return (client or self.manager_client).post("/api/v2/breeding/renumber", json=body)
+
+    def test_the_list_takes_the_litter_only_when_asked_and_shows_its_rabbits_new_numbers(self):
+        self.assertTrue(self._order()["consistent"])
+        order = self._order(include=self.unnumbered.id)
+        moved = {c["breeding_id"]: [(r["number"], r["new_number"]) for r in c["rabbits"]] for c in order["conflicts"]}
+        self.assertEqual(
+            moved,
+            {
+                self.unnumbered.id: [("G1-2581", "G1-2521")],
+                self.later.id: [("G1-2521", "G1-2531"), ("G1-2522", "G1-2532")],
+            },
+        )
+        self.assertNotEqual(order["digest"], self._order()["digest"])
+
+    def test_the_renumber_numbers_it_under_the_list_shown_and_only_that_list(self):
+        stale = self._renumber(include=self.unnumbered.id, expected=self._order()["digest"])
+        self.assertEqual((stale.status_code, stale.get_json()["title"]), (409, "renumber_changed"))
+        owner = self._renumber(self.client, include=self.unnumbered.id)
+        self.assertEqual(owner.status_code, 403, owner.get_json())  # registered rabbits get new numbers
+        done = self._renumber(include=self.unnumbered.id, expected=self._order(include=self.unnumbered.id)["digest"])
+        self.assertEqual(done.status_code, 200, done.get_json())
+        numbers = {kit.id: db.Individual.get_by_id(kit.id).number for kit in (self.rabbit, *self.kits)}
+        self.assertEqual(sorted(numbers.values()), ["G1-2521", "G1-2531", "G1-2532"])
+        self.assertEqual(numbers[self.rabbit.id], "G1-2521")
+        self.assertEqual(db.Breeding.get_by_id(self.unnumbered.id).litter_number, 2)
+        self.assertTrue(self._order()["consistent"])
+
+    def test_a_number_without_a_place_is_refused_and_nothing_changes(self):
+        db.Individual.update(number="G1-X1").where(db.Individual.id == self.rabbit.id).execute()
+        refused = self.manager_client.get(
+            "/api/v2/breeding/check-order", query_string={"herd": "G1", "year": 2025, "include": self.unnumbered.id}
+        )
+        self.assertEqual(refused.status_code, 409, refused.get_json())
+        self.assertIn("G1-X1", refused.get_json()["detail"])
+        self.assertEqual(self._renumber(include=self.unnumbered.id).status_code, 409)
+        self.assertIsNone(db.Breeding.get_by_id(self.unnumbered.id).litter_number)
+
+    def test_the_explanation_for_the_litter_lists_its_rabbits_and_links_to_numrera_om_with_it(self):
+        answer = self._explain(breeding_id=self.unnumbered.id)
+        self.assertTrue(answer["blocked"])
+        self.assertEqual(answer["link"], {"herd": "G1", "year": 2025, "renumber": True, "include": self.unnumbered.id})
+        mine = next(c for c in answer["litters"] if c["breeding_id"] == self.unnumbered.id)
+        self.assertEqual(
+            (mine["current_litter_number"], mine["suggested_litter_number"], mine["rabbits"][0]["new_number"]),
+            (None, 2, "G1-2521"),
+        )
+        info = self.manager_client.get(f"/api/v2/breeding/{self.unnumbered.id}/litter-number").get_json()
+        self.assertEqual((info["herd"], info["birth_date"], info["low"], info["high"]), ("G1", "2025-04-12", 2, 1))
+
+    def test_a_rabbit_of_a_genebank_the_manager_does_not_manage_is_not_renumbered(self):
+        """Granskning 2: i en gammal blandad kull numrerar G:s ansvarige inte om kaninen av den andra genbanken."""
+        with db.DATABASE.atomic():  # as migration 71→72 left them: the guard is off for this one row
+            db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
+            other = db.Individual.create(origin_herd=self.herds[2], breeding=self.unnumbered, number="G1-2582")
+            ht_row("BIRTH", herd=self.herds[2], individual=other, herd_tracking_date=self.unnumbered.birth_date)
+        order = self._order(include=self.unnumbered.id)
+        self.assertFalse(order["may_renumber"])
+        self.assertIn("en genbank där du inte är genbanksansvarig", order["renumber_info"])
+        self.assertNotIn("renumber_info", self._order())  # the year without the litter: nothing stops it
+        explained = self._explain(breeding_id=self.unnumbered.id)  # the correction's explanation says the same
+        self.assertEqual((explained["manager"], explained["may_renumber"]), (True, False))
+        self.assertEqual(explained["renumber_info"], order["renumber_info"])
+        preview = self._renumber(include=self.unnumbered.id, confirm=False)
+        self.assertEqual(preview.status_code, 403, preview.get_json())
+        refused = self._renumber(include=self.unnumbered.id, expected=order["digest"])
+        self.assertEqual(refused.status_code, 403, refused.get_json())
+        numbers = [db.Individual.get_by_id(kit.id).number for kit in (self.rabbit, other, *self.kits)]
+        self.assertEqual(numbers, ["G1-2581", "G1-2582", "G1-2521", "G1-2522"])
+        self.assertIsNone(db.Breeding.get_by_id(self.unnumbered.id).litter_number)
+        admin = self._client("admin").post(
+            "/api/v2/breeding/renumber",
+            json={
+                "herd_id": "G1",
+                "year": 2025,
+                "confirm": True,
+                "include": self.unnumbered.id,
+                "expected": order["digest"],
+            },
+        )
+        self.assertEqual(admin.status_code, 200, admin.get_json())
+        self.assertEqual(db.Individual.get_by_id(other.id).number, "G1-2522")
+
+
+class TestLitterNumberChecksEveryRabbit(ExplanationTest):
+    """Granskning 2.1: Lås upp kullnumret på en kull prövar rätten för varje kanin som följer kullen."""
+
+    def test_a_rabbit_of_another_genebank_keeps_its_number_unless_the_admin_changes_it(self):
+        with db.DATABASE.atomic():  # an old mixed litter, as migration 71→72 left them
+            db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
+            other = db.Individual.create(origin_herd=self.herds[2], breeding=self.later, number="G1-2523")
+            ht_row("BIRTH", herd=self.herds[2], individual=other, herd_tracking_date=self.later.birth_date)
+        url = f"/api/v2/breeding/{self.later.id}/litter-number"
+        info = self.manager_client.get(url).get_json()
+        self.assertEqual((info["low"], info["high"], info["may_change"]), (2, None, False))  # 3 would be allowed
+        self.assertIn("en genbank där du inte är genbanksansvarig", info["renumber_info"])
+        refused = self.manager_client.patch(url, json={"litter_number": 3, "expected_renumbered": 3})
+        self.assertEqual((refused.status_code, refused.get_json()["detail"]), (403, info["renumber_info"]))
+        numbers = [db.Individual.get_by_id(kit.id).number for kit in (*self.kits, other)]
+        self.assertEqual(
+            (numbers, db.Breeding.get_by_id(self.later.id).litter_number), (["G1-2521", "G1-2522", "G1-2523"], 2)
+        )
+        admin = self._client("admin")
+        self.assertTrue(admin.get(url).get_json()["may_change"])
+        done = admin.patch(url, json={"litter_number": 3, "expected_renumbered": 3})
+        self.assertEqual(done.status_code, 200, done.get_json())
+        numbers = [db.Individual.get_by_id(kit.id).number for kit in (*self.kits, other)]
+        self.assertEqual(numbers, ["G1-2531", "G1-2532", "G1-2533"])
