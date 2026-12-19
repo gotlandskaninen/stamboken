@@ -27,7 +27,7 @@ from zoneinfo import ZoneInfo
 
 from utils.data_access import get_audit_genebank_id
 from utils.database import AuditLog, Breeding, Genebank, Herd, Individual
-from utils.inbox import DIGITAL_FORMATS, can_handle, manages, paper_certificate
+from utils.inbox import DIGITAL_FORMATS, InboxError, can_handle, manages, paper_certificate
 from utils.inbox_proposal import (
     _PARENTS,
     _SEXES,
@@ -88,6 +88,22 @@ ROWS = (
     "farfar",
     "farmor",
 )
+# The rows a handler weighs against the registry (#617): numbers have their own flows. Labels as the table shows them.
+DATA_ROWS = tuple(key for key in ROWS if key not in ("paper_number", "paper_certificate"))
+LABELS = {
+    "name": "Namn",
+    "sex": "Kön",
+    "birth_date": "Födelsedatum",
+    "color": "Färg",
+    "litter_size": "Antal födda",
+    "litter_size6w": "Levande efter 6 veckor",
+    "mother": "Mor",
+    "morfar": "Morfar",
+    "mormor": "Mormor",
+    "father": "Far",
+    "farfar": "Farfar",
+    "farmor": "Farmor",
+}
 _RABBITS = ("individual", "mother", "father", "morfar", "mormor", "farfar", "farmor")
 # Each grandparent: the parent it is a parent of, and which of that parent's parents it is.
 _GRANDPARENTS = {
@@ -683,3 +699,28 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
         return {"registry": USED, "status": DIFFERS, "note": USED}
     checks.append(_check(False, f"Intygsnumret {value} finns redan på {holder.number}."))
     return {"registry": holder.number, "status": DIFFERS, "note": USED}
+
+
+def differing(item, document, compared, number, user):
+    """The data rows (DATA_ROWS, in the table's order) that what was typed makes differ from the registry (#617)."""
+    typed = {"mode": "pappersintyg", "individual": number, **compared}
+    rows = reconcile(item, document, typed, user)["rows"]
+    return [key for key in DATA_ROWS if rows.get(key, {}).get("status") == DIFFERS]
+
+
+def kept_rows(item, document, compared, kept, number, user):
+    """
+    The rows the handler let the registry stand for (#617), those that differ, for the event: [] when the body has no
+    `compared` (an older one). Raises InboxError 400 for a body of the wrong shape, 409 for a differing row not kept.
+    """
+    if compared is None:
+        return []
+    ok = isinstance(compared, dict) and all(k in DATA_ROWS and isinstance(v, str) for k, v in compared.items())
+    kept = [] if kept is None else kept
+    if not ok or not isinstance(kept, list) or any(k not in DATA_ROWS for k in kept):
+        raise InboxError(400, "compared och registry_kept ska vara rader i avstämningen.")
+    rows = differing(item, document, compared, number, user)
+    if missing := [LABELS[k] for k in rows if k not in kept]:
+        which = f"Raden {missing[0]}" if len(missing) == 1 else f"Raderna {' och '.join(missing)}"
+        raise InboxError(409, f"{which} skiljer från Stamboken. Välj vad som gäller, eller fråga uppfödaren.")
+    return rows

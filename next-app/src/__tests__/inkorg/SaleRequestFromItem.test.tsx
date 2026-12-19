@@ -106,6 +106,7 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
         "2026-06-01",
         "prod",
         false,
+        undefined,
       ),
     );
     expect(
@@ -599,6 +600,7 @@ describe("SaleRequestFromItem, genbanksansvarig on the item (#450)", () => {
         "2026-06-01",
         "prod",
         true,
+        undefined,
       ),
     );
     expect(refresh).toHaveBeenCalled();

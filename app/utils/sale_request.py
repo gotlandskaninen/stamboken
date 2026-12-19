@@ -26,6 +26,7 @@ from peewee import JOIN, IntegrityError, fn
 
 import utils.arsrapport as arsrapport
 import utils.inbox as inbox
+import utils.inbox_reconcile as inbox_reconcile
 from utils.buyer_mail import sv_date
 from utils.data_access import individual_death_status
 from utils.database import (
@@ -364,7 +365,9 @@ def find_for_item(user, item, query):
     return _held_json(item, rabbit, _seller_for(rabbit, item), user)
 
 
-def create_for_item(user, item, document_id, number, sale_date, seller_code, buyer_code, decide=False) -> SaleRequest:
+def create_for_item(
+    user, item, document_id, number, sale_date, seller_code, buyer_code, decide=False, compared=None, registry_kept=None
+) -> SaleRequest:
     """
     The handler's request from `item`, locked by the caller, for the rabbit `document_id`'s certificate is of: from
     the herd holding it, `seller_code` as the item showed it, to the item's herd, `buyer_code` as the form showed it;
@@ -398,6 +401,10 @@ def create_for_item(user, item, document_id, number, sale_date, seller_code, buy
     sent = _waiting_from(item, document)  # one request per certificate: its answer closes the document
     if sent is not None and (sent.individual_id, sent.to_herd_id) != (rabbit.id, herd.id):
         raise SaleRequestError(409, SENT_ALREADY)  # the same rabbit and buyer: _create's older requests give way
+    try:  # #617: a row of the table that differs needs the handler's word, as in …/spara
+        kept = inbox_reconcile.kept_rows(item, document, compared, registry_kept, number, user)
+    except inbox.InboxError as exc:
+        raise SaleRequestError(exc.status, exc.detail) from None
     _seller_for(rabbit, item)
     try:
         request = _create(
@@ -414,6 +421,8 @@ def create_for_item(user, item, document_id, number, sale_date, seller_code, buy
         exc.detail = HANDLER_TEXTS.get(exc.detail, exc.detail)
         raise
     sent = {"request": request.id, "number": rabbit.number, "seller": request.from_herd.herd, "document": document.id}
+    if kept:
+        sent["registry_kept"] = kept
     sent["searched"] = number.strip()  # as typed or read: a digital certificate's number gets no copy (_copy_follows)
     if decide:  # _ended finds the document by the event, and closes the item when nothing is left
         inbox.log_event(item, user, SENT, **sent, direct=True)

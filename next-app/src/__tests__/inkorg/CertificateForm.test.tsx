@@ -147,7 +147,7 @@ const ALL_ROWS = [
 
 const rowOf = (label: string) => screen.getByLabelText(label).closest("tr")!;
 const registryOf = (label: string) =>
-  rowOf(label).querySelector('[data-label="Registret"]');
+  rowOf(label).querySelector('[data-label="I Stamboken"]');
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -1276,6 +1276,8 @@ describe("CertificateForm saves a paper certificate as before the table", () => 
           individual: "G9001-2411",
           paper_number: "G9001-2411",
           paper_certificate: "AB 12", // trimmed only, as saving compares it
+          compared: expect.any(Object),
+          registry_kept: [],
         },
         "prod",
       ),
@@ -1301,6 +1303,8 @@ describe("CertificateForm saves a paper certificate as before the table", () => 
         individual: "G9001-2411",
         paper_certificate: "SYN-777",
         paper_number: "G9001-2411",
+        compared: expect.any(Object),
+        registry_kept: [],
       },
       "prod",
     );
@@ -2018,4 +2022,174 @@ it("tries and saves the document correction beside the photo with the rabbit as 
   expect(screen.getByRole("alert")).toHaveTextContent(detail);
   expect(screen.getByLabelText("Namn")).toHaveValue("Unge B");
   expect(trySave).not.toHaveBeenCalled();
+});
+
+describe("CertificateForm: a row that differs from the registry (#617)", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  // farfar differs unless typed as the registry has it; the certificate number always differs (its own flow)
+  const answerFor = async (
+    _item: number,
+    _doc: number,
+    values: Record<string, string>,
+  ): Promise<Reconciliation> => ({
+    rows: {
+      ...ANSWER.rows,
+      farfar: {
+        registry: "G9003-2011",
+        status: values.farfar === "G9003-2011" ? "stammer" : "skiljer",
+      },
+    },
+    checks: [],
+  });
+  const LOCK =
+    "Farfar skiljer: intyget visar G9003-2012, Stamboken har G9003-2011.";
+  const spara = () => screen.getByRole("button", { name: "Spara och nästa" });
+  const shownWith = async (
+    extra: Partial<React.ComponentProps<typeof CertificateForm>> = {},
+  ) => {
+    vi.mocked(reconcileDocument).mockImplementation(answerFor);
+    vi.mocked(saveCertificate).mockResolvedValue({
+      ok: true,
+      data: { item: {} as never, document: doc() },
+    });
+    render(
+      <CertificateForm
+        itemId={12}
+        doc={doc({ proposal: FOUND })}
+        colors={["viltgrå"]}
+        canSave
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+        {...extra}
+      />,
+    );
+    type("Individnummer i Stamboken", "G9001-2411");
+    type("Farfar", "G9003-2012");
+    await wait(250);
+  };
+
+  it("locks Spara and says why, until the handler chooses", async () => {
+    await shownWith();
+    expect(screen.getByText(LOCK)).toBeInTheDocument();
+    expect(screen.getByText("Vad gäller?")).toBeInTheDocument();
+    expect(spara()).toBeDisabled();
+    expect(
+      screen.getByText(/Kvar att fylla i: vad som gäller för farfar/),
+    ).toBeInTheDocument();
+    // the certificate number differs too, and never locks: only farfar is named
+    expect(screen.queryByText(/Intygsnummer skiljer/)).toBeNull();
+  });
+
+  it("unlocks on 'Stamboken stämmer', sends the choice, and locks again when a value changes", async () => {
+    await shownWith();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Fotot lästes fel, Stamboken stämmer",
+      }),
+    );
+    expect(screen.getByText(/Farfar: Stamboken gäller\./)).toBeInTheDocument();
+    await wait(250);
+    expect(spara()).toBeEnabled();
+    fireEvent.click(spara());
+    await wait(0);
+    const body = vi.mocked(saveCertificate).mock.lastCall?.[2] as Record<
+      string,
+      unknown
+    >;
+    expect(body.registry_kept).toEqual(["farfar"]);
+    expect(body.compared).toEqual(
+      expect.objectContaining({ farfar: "G9003-2012" }),
+    );
+    type("Farfar", "G9003-2013");
+    await wait(250);
+    expect(
+      screen.getByText(/Farfar skiljer: intyget visar G9003-2013/),
+    ).toBeInTheDocument();
+    expect(spara()).toBeDisabled();
+  });
+
+  it("'Ändra' takes the choice back, and a row that comes to match leaves no box", async () => {
+    await shownWith();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Fotot lästes fel, Stamboken stämmer",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+    await wait(250);
+    expect(screen.getByText("Vad gäller?")).toBeInTheDocument();
+    type("Farfar", "G9003-2011");
+    await wait(250);
+    expect(screen.queryByText("Vad gäller?")).toBeNull();
+    expect(spara()).toBeEnabled();
+  });
+
+  it("is not locked by the certificate number, which has its own flow", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue(ANSWER); // paper_certificate skiljer, no data row
+    show(doc({ proposal: FOUND }));
+    type("Individnummer i Stamboken", "G9001-2411");
+    await wait(250);
+    expect(screen.queryByText("Vad gäller?")).toBeNull();
+    expect(spara()).toBeEnabled();
+  });
+
+  it("opens the question to the breeder with the rows that differ", async () => {
+    const ask = vi.fn((text: string) => <p data-testid="ask">{text}</p>);
+    await shownWith({ askBreeder: ask });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Intyget kan vara fel: fråga uppfödaren",
+      }),
+    );
+    expect(screen.getByTestId("ask").textContent).toBe(
+      "Hej! Vi lägger in pappersintyget för G9001-2411 i Stamboken. Intyget och Stamboken skiljer sig åt:\n" +
+        "- Farfar: på intyget G9003-2012, i Stamboken G9003-2011\n" +
+        "Vilket är rätt? Är det intyget som är fel, rätta det gärna. Är det Stamboken, svara med det rätta så rättar vi där.",
+    );
+    expect(spara()).toBeDisabled(); // asking unlocks nothing
+  });
+
+  it("offers no question to the breeder to one who may not ask", async () => {
+    await shownWith();
+    expect(
+      screen.queryByRole("button", { name: /fråga uppfödaren/ }),
+    ).toBeNull();
+  });
+
+  it("shows the table in Köpt kanin and holds back the request", async () => {
+    await shownWith({
+      doc: doc({
+        proposal: FOUND,
+        held_elsewhere: {
+          number: "G9002-2501",
+          name: "Kanel",
+          herd: "G9002",
+          waiting: null,
+        },
+      }),
+      buyer: "G9001",
+    });
+    expect(screen.getByLabelText("Farfar")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Farfar"), {
+      target: { value: "G9003-2012" },
+    });
+    await wait(250);
+    expect(
+      screen.getByText(/Farfar skiljer: intyget visar G9003-2012/),
+    ).toBeInTheDocument();
+    fireEvent.change(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+      {
+        target: { value: "2026-06-01" },
+      },
+    );
+    expect(
+      screen.getByRole("button", { name: "Skicka försäljningsbegäran" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText("Kvar att fylla i: vad som gäller för farfar."),
+    ).toBeInTheDocument();
+  });
 });

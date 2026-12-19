@@ -1320,6 +1320,23 @@ class TestSaleRequestFromItem(SaleRequestCase):
         document = self.detail()["documents"][0]
         self.assertEqual((document["status"], document["sale_ended"]), ("avfardad", None))
 
+    def test_a_differing_row_not_kept_sends_no_request(self):
+        """#617: the name typed is not the rabbit's, and the handler has not said which stands."""
+        self.take()
+        resp = self.from_item(compared={"name": "Annat"}, registry_kept=[])
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIn("Raden Namn skiljer från Stamboken", resp.get_json()["detail"])
+        self.assertEqual(db.SaleRequest.select().count(), 0)
+        for bad in ({"compared": {"nope": "x"}}, {"compared": {"name": "A"}, "registry_kept": ["nope"]}):
+            self.assertEqual(self.from_item(**bad).status_code, 400)
+
+    def test_a_kept_row_sends_it_and_is_recorded(self):
+        self.take()
+        resp = self.from_item(compared={"name": "Annat"}, registry_kept=["name"])
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        event = db.InboxEvent.get(db.InboxEvent.kind == sale_request.SENT, db.InboxEvent.item == self.queue_item.id)
+        self.assertEqual(event.detail["registry_kept"], ["name"])
+
 
 class TestEscalation(SaleRequestCase):
     """#374 step 3: a request the seller cannot or does not answer goes to genbanksansvarig, who answers instead."""

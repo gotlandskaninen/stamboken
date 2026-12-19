@@ -86,6 +86,9 @@ export function SaleRequestFromItem({
   canAsk,
   canRetract = canAsk,
   search: searchable = true,
+  blocked = null,
+  extra,
+  onFound,
 }: {
   itemId: number;
   documentId: number;
@@ -98,12 +101,23 @@ export function SaleRequestFromItem({
   canRetract?: boolean;
   /** False for a saved certificate: it asks for the rabbit it was saved on. */
   search?: boolean;
+  /** #617: why sending waits (a row of the table to decide), shown by the button. */
+  blocked?: string | null;
+  /** #617: the table's `compared` and `registry_kept`, sent with the request. */
+  extra?: Record<string, unknown>;
+  /** The rabbit the box found, so that the table beside it compares with that one. */
+  onFound?: (number: string | null) => void;
 }) {
   const env = useMode();
   const router = useRouter();
   const queryId = useId();
   const [query, setQuery] = useState(held?.number ?? read);
   const [found, setFound] = useState<HeldElsewhere | null>(held);
+  const foundNumber = found?.number ?? null;
+  useEffect(() => {
+    onFound?.(foundNumber);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [foundNumber]);
   const [date, setDate] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [answering, setAnswering] = useState(false);
@@ -254,6 +268,7 @@ export function SaleRequestFromItem({
         date,
         env,
         !!found.decides,
+        extra,
       );
       if (!res.ok) {
         setError(res.problem.detail);
@@ -289,7 +304,7 @@ export function SaleRequestFromItem({
       tabIndex={-1}
       onSubmit={(e) => {
         e.preventDefault();
-        if (found) send();
+        if (found && !blocked) send();
         else search();
       }}
     >
@@ -347,11 +362,21 @@ export function SaleRequestFromItem({
               svaret.
             </p>
           )}
-          <button type="submit" className="sb-btn" disabled={pending || !date}>
+          <button
+            type="submit"
+            className="sb-btn"
+            disabled={pending || !date || !!blocked}
+          >
             {found.decides
               ? "Registrera försäljningen"
               : "Skicka försäljningsbegäran"}
           </button>
+          {blocked && (
+            <p className={styles.muted}>
+              Kvar att fylla i:{" "}
+              {blocked.charAt(0).toLowerCase() + blocked.slice(1)}.
+            </p>
+          )}
         </>
       )}
       {error && (

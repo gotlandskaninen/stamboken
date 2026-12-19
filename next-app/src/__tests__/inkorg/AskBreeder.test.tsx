@@ -225,3 +225,26 @@ describe("Välj besättning", () => {
     ).toBeDisabled();
   });
 });
+
+describe("a drafted question (#617)", () => {
+  it("opens to the breeder with the text and the frame on, and tells when it closes", async () => {
+    const onFrame = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <AskBreeder
+        {...props("Test Avsändare", "G9001")}
+        onFrame={onFrame}
+        draft={"Hej!\n- Farfar: på intyget A, i Stamboken B"}
+        onClose={onClose}
+      />,
+    );
+    expect(onFrame).toHaveBeenCalledTimes(1);
+    expect(onFrame).toHaveBeenCalledWith(true);
+    expect(screen.getByRole("textbox", { name: /Frågan går/ })).toHaveValue(
+      "Hej!\n- Farfar: på intyget A, i Stamboken B",
+    );
+    expect(screen.getByLabelText("Besättning")).toHaveValue("G9001");
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

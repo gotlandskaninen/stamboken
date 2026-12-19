@@ -1206,6 +1206,20 @@ inte hör till den; 429 vid för många anrop.
 
 ## Spara det intyget visar
 
+### Rader som skiljer från registret (#617)
+
+Vid `action: "pappersintyg"` tar `…/spara` två valfria fält: `compared`, de avskrivna raderna (`name`, `sex`,
+`birth_date`, `color`, `litter_size`, `litter_size6w`, `mother`, `morfar`, `mormor`, `father`, `farfar`,
+`farmor`, alla som text), och `registry_kept`, listan av de raderna där handläggaren valde att Stamboken
+gäller. Ett okänt nyckelnamn eller ett värde som inte är text ger 400. Finns `compared` räknas samma rader
+som i `…/avstamning` om, och varje rad med status `skiljer` som inte står i `registry_kept` ger 409
+(`Raden Farfar skiljer från Stamboken. Välj vad som gäller, eller fråga uppfödaren.`) utan att något sparas.
+Nummerraderna (`paper_number`, `paper_certificate`) ingår inte. Saknas `compared` beter sig anropet som förut
+(ADR-0006). Händelsen `sparad` får `registry_kept` med de rader som skilde och som handläggaren lät Stamboken
+gälla för; nyckeln finns bara när listan inte är tom. `…/forsaljningsbegaran` tar samma två fält och
+kontrollerar dem mot dokumentet och `number`, med samma 409; händelsen `forsaljning` får `registry_kept` på
+samma sätt.
+
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/provspara`
 
 Vad `…/spara` skulle skriva, i ord, så att handläggaren ser det före klicket (Jonas 2026-11-30: "vad är
