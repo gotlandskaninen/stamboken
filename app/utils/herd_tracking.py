@@ -510,7 +510,7 @@ def removed_sale_buyers(herd_id, genebank_id, rabbits, current_ops=()):
         .join(Herd, on=(HerdTracking.herd == Herd.id))
         .where(
             HerdTracking.individual.in_(rabbits),
-            HerdTracking.kind == "TRANSFER",
+            HerdTracking.kind.in_(("TRANSFER", "CORRECTION")),  # a correction carries the sale's buyer too
             HerdTracking.from_herd == herd_id,
             HerdTracking.buyer_removed,
             Herd.genebank == genebank_id,

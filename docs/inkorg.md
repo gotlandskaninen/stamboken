@@ -2323,6 +2323,7 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
 | Originalet till ett intyg eller bevis (`doc_type` `intyg`, `bevis`) | `INLASNING_ORIGINAL_MANADER` månader (standard 12) efter postens gallringsstart (se nedan), i alla lägen |
 | Originalet till ett dokument med `purge_after` satt, utom en årsblankett | när tidpunkten har passerat, också före månaderna. Tolkningen och förslaget går med originalet. Årsrapporten sätter den på varje sida av en årsblankett när blanketten matas in, eftersom fotot visar bankkonto och underskrift, men fotot av en inmatad årsblankett sparas tills styrelsen har beslutat hur länge (#568) |
 | Bevisets original | också när kaninen sålts vidare: en senare `TRANSFER` från köparens besättning som inte är makulerad. Försäljningens rad i besättningshistoriken står kvar |
+| Det som en anonymisering inte såg (`purge_erased_members`): en anonymiserad medlem som köpare och foton som visar medlemmen eller hör till en försäljning till medlemmen | varje natt, se [En person raderas](#en-person-raderas) |
 | Postens `message` samt `text`, `subject`, `note`, `not_saved`, `not_saved_reasons`, `sender_member`, `sender_user` och `uploader` i händelserna | samtidigt som originalen, för en post som har dokument. Händelserna står kvar med typ, tid och person |
 | Händelsen `oppnad` | 13 månader efter händelsen |
 | En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor, ett avgjort byte av kön (med avslagets skäl) och en avslutad försäljningsbegäran hos genbanksansvarig | 13 månader efter stängningen |
@@ -2364,7 +2365,8 @@ standard 12.
 När en person anonymiseras i matrikeln (`anonymize_person`) raderas originalen till de dokument där
 personen är sparad som säljare eller köpare, och texten i deras poster. Det gäller också varje dokument som är
 kopplat till en försäljning till personen som medlem (#507), på plats 1 eller 2, även ett som kopplades innan ett
-senare bevis angav medlemmen som köpare, och ett som pekar på en rad som en rättelse sedan ersatte. När ett intyg sparas är
+senare bevis angav medlemmen som köpare, och ett som pekar på en rad som en rättelse sedan ersatte eller som en
+ångring återställde, men inte en rad med en annan medlem som köpare. När ett intyg sparas är
 säljaren innehavaren av kaninens ursprungsbesättning (intyget är uppfödarens) och köparen innehavaren
 av besättningen kaninen står i nu, om det är en annan av föreningens. Vid en försäljning är säljaren
 innehavaren av säljarens besättning och köparen innehavaren av köparens besättning vid en försäljning
@@ -2372,6 +2374,10 @@ till en medlem; de står kvar om intyget sparas efter försäljningen genom samm
 matas in sparas besättningens innehavare som säljare på blankettens sidor, om ingen redan står där. Innehavaren är medlemskapets
 huvudmedlem i matrikeln. Finns en kopia är den det enda som blir kvar, med säljar- och köparblocket
 täckt.
+
+Nattjobbet gör om det som anonymiseringen inte såg, när en försäljning eller ett bevis sparades i samma stund
+(`purge_erased_members`, #507). En försäljning som har en anonymiserad medlem som köpare förlorar medlemmen, och
+foton som visar medlemmen raderas som ovan. Köpare med kontaktuppgifter rör regeln inte.
 
 Det personen själv har skickat in raderas också: poster där personen är den matchade avsändaren av ett
 mejl eller den som skickade (`member`, också foton och köpanmälningar som skickats genom

@@ -662,6 +662,17 @@ class KeptBuyerTest(ArsrapportTest):
         self.assertEqual(response.status_code, 422, response.get_data(as_text=True))
         self.assertEqual([r["message"] for r in response.json["refusals"]], [herd_tracking.BUYER_REMOVED])
 
+    def test_an_erased_member_on_a_corrected_sale_is_known_on_its_date(self):  # a CORRECTION row too
+        member = self.buyer_member()
+        self.ok(self.sold_to({"member": member.id}))
+        (sale,) = sales(self.a, active=True)
+        event = {"kind": "CORRECTION", "date": "2025-10-11", "herd": "GX1"}
+        manager = db.User.get_by_id(self.manager.id)
+        herd_tracking.correct_herd_tracking(self.a, manager, None, [sale.id], [event], "Fel datum")
+        matrikel.anonymize_person(member, self.admin)
+        _, dates = herd_tracking.removed_sale_buyers(self.h.id, self.gotland.id, [self.a.id])
+        self.assertIn(date(2025, 10, 11), {db.coerce_date(d) for d in dates.get(self.a.id, ())})
+
     def test_the_link_report_cannot_name_a_member(self):  # #507: only a logged-in report offers the choice
         member = self.buyer_member()
         self.sold_and_withdrawn()
