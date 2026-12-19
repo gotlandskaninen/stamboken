@@ -31,7 +31,7 @@ test("the tour adds the role and matrikel steps for a genbanksansvarig", async (
         dialog.getByRole("link", { name: "Läs mer" }),
       ).toHaveAttribute(
         "href",
-        "/stamboken-online/manual#adminpanelen-för-genbanksansvarig",
+        "/stamboken/handbok#adminpanelen-för-genbanksansvarig",
       );
     }
     // A genbanksansvarig only reads the register: no "ändra", no guide link
