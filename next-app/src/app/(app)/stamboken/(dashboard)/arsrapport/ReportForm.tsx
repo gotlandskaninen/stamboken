@@ -2683,6 +2683,18 @@ function ReportFormBody({
                 <div className={styles.list}>{older.map(memberRow)}</div>
               </MbCard>
             )}
+            {/* #420: Gotland only, as utils/gamla_kaniner.shown_for; a link without an account has no Min besättning */}
+            {!isPaper && !link && herd.genebank.startsWith("Gotland") && (
+              <p className={styles.meta}>
+                Har du gamla kaniner kvar i Stamboken?{" "}
+                <Link
+                  href={`/stamboken/min-besattning?${new URLSearchParams({ herd: herd.herd, tab: "individuals", filter: "gamla" })}`}
+                >
+                  Se över dem under Min besättning
+                </Link>
+                .
+              </p>
+            )}
             {showMissingRabbit && (
               <div className={styles.detail}>
                 <AddRabbitPrompt
