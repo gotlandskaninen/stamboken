@@ -916,16 +916,49 @@ nästa gång du besöker sidan.
 
 1. Öppna kaninens sida, klicka **Fler åtgärder** (tre prickar) och välj
    **Rapportera död**.
-2. Ange **Dödsdatum** (dagens datum är förvalt) och gärna **Dödsorsak**.
+2. Ange **Dödsdatum** (dagens datum är förvalt) och gärna **Dödsorsak**. Vet du inte
+   datumet, kryssa i **Datum okänt** och skriv året i **År, om du vet det** om du vet
+   det. Utan dödsorsak sparas då "Död, datum okänt" eller "Slaktad, datum okänt", med
+   året först om du har angett det.
 3. Kryssa i **Kaninen har slaktats (t.ex. för kött, pga platsbrist)** om det gäller.
 4. Klicka **Bekräfta dödsrapportering**. Bekräftelsen "Namn har rapporterats som
-   död." visas och kaninens status blir Död eller Slaktad.
+   död." visas och kaninens status blir Död eller Slaktad. Knappen går inte att
+   klicka utan ett datum eller **Datum okänt**.
 
 Blev det fel: **Fler åtgärder** → **Ångra dödsrapportering**. Kaninen blir levande
 igen direkt, utan fråga. Kom dödsfallet från en årsrapport står i stället **Ändra i
 årsrapporten** i menyn. Det öppnar årsrapporten där dödsfallet står.
 
 ![Rapportera död](rapportera-dod-mobil.png)
+
+### Se över gamla kaniner
+
+Många gamla kaniner står kvar som levande i Stamboken, fast ingen har sett dem på
+flera år. Bara du vet vad som hände med dem. Listan finns i Gotlandsbesättningar.
+
+1. Öppna **Min besättning**, fliken **Kaniner**, och välj **Att se över (N)**. Du kan
+   också följa länken **Se över dem under Min besättning** i årsrapporten.
+   Listan visar kaniner som Stamboken inte har hört något om sedan året före
+   årsrapportens år och som inte finns i årsrapporten. Vid varje kanin står kön,
+   födelsedatum, när den senast fanns i Stamboken och om den saknar intyg.
+2. Kryssa i kaninerna, eller **Markera alla (N)**. Vet du inte vad som hände med en
+   kanin, låt den vara.
+3. Välj vad som gäller. Valet sparas direkt.
+   - **Död, datum okänt**: kryssa i **Slaktad** om det gäller och skriv året i **År,
+     om du vet det** om du vet det. Klicka **Spara**. Kaninen blir död utan datum. Det
+     går att ångra på kaninens sida med **Ångra dödsrapportering**.
+   - **Lever**: kaninen sparas som levande i dag och kommer med i årsrapporten.
+     Ångra i kaninens historik.
+   - **Såld utanför genbanken**: ange **År** och **Månad**, och **Dag, om du vet den**.
+     Ingenting sparas om köparen. Gäller försäljningen 2027 eller senare väljer du
+     också varför försäljningsbeviset saknas. Klicka **Spara**.
+4. Kaninerna som sparades försvinner ur listan, och en rad säger hur många de var.
+   Kunde en kanin inte sparas står skälet vid kaninen, till exempel att året är före
+   kaninens födelse.
+
+En kanin som är såld till en besättning i genbanken säljer du på kaninens sida, se
+[Sälja eller flytta en kanin](#sälja-eller-flytta-en-kanin). Länken **Kaninens sida**
+står vid varje kanin.
 
 ### Sälja eller flytta en kanin
 
@@ -1290,6 +1323,9 @@ Alla dina kaniner som kort eller lista (**Kort** / **Lista**). Sökrutan söker 
 namn, mor, far, färg och intyg. Mellanslag och bindestreck i numret spelar ingen roll,
 och skriver du flera ord måste alla stämma, till exempel nummer och namn. Filtren
 **Aktiva (N)**, **Alla (N)** och **Med intyg (N)** visar antalet träffar i varje grupp.
+I en Gotlandsbesättning finns också **Att se över (N)** när besättningen har gamla
+kaniner som Stamboken inte vet något om, se
+[Se över gamla kaniner](#se-över-gamla-kaniner).
 Finns kaninen bara under ett annat filter, erbjuder sidan **Visa alla**. Sökningen och
 filtret finns kvar när du går tillbaka från en kanins sida. På varje kort står nummer, namn, kön, ålder, status (Aktiv, Inaktiv, Såld,
 Död), intyg (märket **✓ Intyg** för digitalt, **Intyg** för papper), **Köpt** från
@@ -1552,6 +1588,12 @@ december. Stamboken vet inte om de lever. Uppdatera dem gärna med **Finns kvar*
 eller **Såld**, men du behöver inte: rapporten går att skicka ändå. **Död** och **Såld**
 kan anges med ett tidigare år än rapportåret. Har du svarat av misstag, tryck **Ta bort
 svaret**.
+
+Ännu äldre kaniner finns inte i rapporten. Under listan står **Har du gamla kaniner kvar
+i Stamboken? Se över dem under Min besättning**, se
+[Se över gamla kaniner](#se-över-gamla-kaniner). En kanin som du har sparat som levande
+där efter den 31 december står i rapporten med "Rapporterad som levande" och datumet, och
+den behöver inget svar.
 
 Under listan:
 
