@@ -1502,3 +1502,22 @@
     font-size: 16px;
   }
 }
+
+.klartNar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.klartNar ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
