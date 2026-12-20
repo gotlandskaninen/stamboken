@@ -47,7 +47,8 @@ export default async function BuyersPage({
       </div>
       <p className={ds["ad-hint"]}>
         Här söker du bland köpare som redan finns. En kanin säljer du på
-        kaninens sida: ⋮ Fler åtgärder → Sälj individ.
+        kaninens sida: ⋮ Fler åtgärder → Sälj individ. Har köparen ingen
+        besättning än, väljer du Medlem utan besättning.
       </p>
       <p className={ds["ad-hint"]}>
         Köpare utanför föreningen och kaninerna de har köpt. Varje försäljning

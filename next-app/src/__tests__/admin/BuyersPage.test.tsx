@@ -16,6 +16,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/admin/kopare/BuyerList", () => ({
 }));
 
 import BuyersPage from "@/app/(app)/stamboken/(dashboard)/admin/kopare/page";
+import sv from "../../../messages/sv.json";
 
 afterEach(cleanup);
 
@@ -25,8 +26,14 @@ describe("Köpare (#618)", () => {
     expect(
       screen.getByText(/Här söker du bland köpare som redan finns\./),
     ).toHaveTextContent(
-      "En kanin säljer du på kaninens sida: ⋮ Fler åtgärder → Sälj individ.",
+      "En kanin säljer du på kaninens sida: ⋮ Fler åtgärder → Sälj individ. Har köparen ingen besättning än, väljer du Medlem utan besättning.",
     );
+  });
+
+  it("names the sale menu and the member choice as the rabbit page does", () => {
+    expect(sv.individual.edit.moreActions).toBe("Fler åtgärder");
+    expect(sv.individual.edit.sellIndividual).toBe("Sälj individ");
+    expect(sv.individual.sell.buyerIsMember).toBe("Medlem utan besättning");
   });
 
   it("asks for a date range as Sålda mellan, with a name for each field", async () => {
