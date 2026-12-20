@@ -1158,7 +1158,10 @@ eller **Inaktiv**. Kortet **Sessioner** har två knappar:
 <!-- route: /stamboken/admin/kopare -->
 
 Sök köpare utanför föreningen på namn eller ort, kanin, säljarens besättning och
-period, och se vilka kaniner de har köpt, när och av vem. Varje köpare du ser loggas.
+**Sålda mellan** (två datum), och se vilka kaniner de har köpt, när och av vem. Här säljer
+du ingen kanin: det gör du på kaninens sida, ⋮ **Fler åtgärder** → **Sälj individ**. Har
+köparen ingen besättning än, väljer du **Medlem utan besättning**. Varje köpare du ser
+loggas.
 Knappen **Ta bort köparens uppgifter** raderar uppgifterna för den försäljningen, efter
 en bekräftelse. Försäljningen står kvar. Bara administratör och genbanksansvarig ser
 sidan.
