@@ -75,8 +75,6 @@
     "next": "Next",
     "unknownSender": "unknown sender",
     "unknownHerd": "unknown herd",
-    "untaken": "Unassigned",
-    "with": "With {{name}}",
     "photos_zero": "no photos",
     "photos_one": "1 photo",
     "photos_other": "{{count}} photos",
@@ -93,12 +91,16 @@
     },
     "states": {
       "ny": "New",
-      "tagen": "Taken",
-      "mine": "Yours",
+      "tagen": "In progress ({{name}})",
+      "taken": "In progress",
+      "mine": "In progress (you)",
       "vantar_uppfodare": "Awaiting reply",
+      "waitingFrom": "Awaiting reply from {{who}}",
       "vantar_foralder": "Awaiting parent",
+      "vantar_kull": "Awaiting the dam's transfer",
       "hos_genbanksansvarig": "With gene bank manager",
-      "ofullstandig": "Incomplete",
+      "hosNamed": "With {{who}} · {{breed}}",
+      "ofullstandig": "Awaiting completion",
       "klar": "Done",
       "dubblett": "Duplicate",
       "skrap": "Junk"
@@ -109,7 +111,70 @@
       "meddelande": "Message",
       "kontroll": "Check",
       "avisering": "Notification"
-    }
+    },
+    "and": "and",
+    "genebankManager": "gene bank manager",
+    "handover": "Hand over to the {{breed}} gene bank manager",
+    "handoverNamed": "Hand over to {{who}}, {{breed}} gene bank manager",
+    "handoverNamedTwo": "Hand over to {{who}}, {{breed}} gene bank managers",
+    "stateHelpColors": "The colour says who acts next. The text says the exact status.",
+    "stateHelp": {
+      "ny": {
+        "name": "New",
+        "text": "Nobody has taken the case yet."
+      },
+      "tagen": {
+        "name": "In progress (name)",
+        "text": "Someone is working on the case now; the name says who."
+      },
+      "vantar_uppfodare": {
+        "name": "Awaiting reply from …",
+        "text": "We have asked the sender, the breeder or the gene bank manager and await the answer."
+      },
+      "vantar_foralder": {
+        "name": "Awaiting parent",
+        "text": "A parent of the rabbit must be entered in Stamboken first."
+      },
+      "ofullstandig": {
+        "name": "Awaiting completion",
+        "text": "Something is missing and the sender must send more."
+      },
+      "hos_genbanksansvarig": {
+        "name": "With name · breed",
+        "text": "The case is with the breed's gene bank manager, and the label says who."
+      },
+      "klar": {
+        "name": "Done",
+        "text": "Everything is done; the case is under Done."
+      },
+      "dubblett": {
+        "name": "Duplicate / Junk",
+        "text": "The case is closed without anything being registered."
+      }
+    },
+    "colorKey": {
+      "blue": {
+        "name": "Blue",
+        "text": "The case waits for us: nobody has it, or someone is working on it."
+      },
+      "amber": {
+        "name": "Amber",
+        "text": "We wait for someone outside: a reply, a parent or more information."
+      },
+      "violet": {
+        "name": "Violet",
+        "text": "The gene bank manager acts."
+      },
+      "green": {
+        "name": "Green",
+        "text": "Done."
+      },
+      "grey": {
+        "name": "Grey",
+        "text": "Closed without anything registered."
+      }
+    },
+    "handler": "Handler {{name}}"
   },
   "queueDetail": {
     "back": "Back to list",

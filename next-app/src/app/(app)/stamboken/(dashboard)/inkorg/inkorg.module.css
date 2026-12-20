@@ -1177,7 +1177,10 @@
   font-weight: 500;
 }
 .inbox .stateBadge {
-  max-width: 14ch;
+  /* Wraps between words; only a word wider than the badge breaks (Codex 2026-12-20), and min-content stays whole. */
+  max-width: 18ch;
+  overflow-wrap: break-word;
+  word-break: normal;
   text-align: center;
   border: 0;
   border-radius: var(--sb-r-full);
@@ -1188,17 +1191,40 @@
   background: var(--sb-paper-2);
   color: var(--sb-ink-2);
 }
-.stateBadge[data-state="ny"] {
+/* The colour says who acts next (#599): blue us, amber someone outside, violet genbanksansvarig, green done. */
+.stateBadge[data-state="ny"],
+.stateBadge[data-state="tagen"] {
   color: color-mix(in srgb, var(--sb-info) 75%, var(--sb-ink));
   background: var(--sb-info-soft);
 }
-.stateBadge[data-state="tagen"] {
-  color: var(--sb-skog-deep);
-  background: var(--sb-skog-soft);
-}
-.stateBadge[data-state^="vantar"] {
+.stateBadge[data-state^="vantar"],
+.stateBadge[data-state="ofullstandig"] {
   color: color-mix(in srgb, var(--sb-warning) 50%, var(--sb-ink));
   background: var(--sb-warning-soft);
+}
+.stateBadge[data-state="hos_genbanksansvarig"],
+.stateBadge[data-state="vantar_uppfodare"][data-waiting="genbanksansvarig"] {
+  /* heather, only here: the design handoff has no violet (tokens.test.ts); 5.3:1 */
+  color: #6b4e8f;
+  background: #e8e0f0;
+}
+.stateBadge[data-state="klar"] {
+  color: #fff; /* 5.0:1 on --sb-success */
+  background: var(--sb-success);
+}
+.inbox .stateBadge[data-state="dubblett"],
+.inbox .stateBadge[data-state="skrap"] {
+  border: 1px dashed var(--sb-ink-3);
+  background: transparent;
+  color: var(--sb-ink-2);
+}
+.colorKey {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--sb-fs-sm);
 }
 .emptyList,
 .emptyPane {

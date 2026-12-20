@@ -15,6 +15,7 @@ import {
   accountOrLink,
   kindLabel,
   queueHref,
+  namesSender,
   queueStatus,
   queueSubject,
   queueWait,
@@ -27,6 +28,25 @@ import type { InterpretationSummary } from "./lib";
 import styles from "./inkorg.module.css";
 
 const WIDE_LAYOUT = "(min-width: 1100px)";
+
+// "Vad betyder lägena?" (#599): one row per label, and the colour key by who acts next.
+const STATE_HELP = [
+  "ny",
+  "tagen",
+  "vantar_uppfodare",
+  "vantar_foralder",
+  "ofullstandig",
+  "hos_genbanksansvarig",
+  "klar",
+  "dubblett",
+] as const;
+const COLOR_KEY = [
+  ["blue", "ny"],
+  ["amber", "vantar_uppfodare"],
+  ["violet", "hos_genbanksansvarig"],
+  ["green", "klar"],
+  ["grey", "dubblett"],
+] as const;
 
 export function InboxHeader({ reading }: { reading?: InterpretationSummary }) {
   const { t } = useTranslation();
@@ -88,16 +108,15 @@ function QueueRow({
             t("queue.unknownHerd")
           )}{" "}
           · {kind.toLocaleLowerCase()} ·{" "}
-          {t("queue.photos", { count: item.documents })} ·{" "}
-          {item.assigned_to
-            ? t("queue.with", { name: item.assigned_to.name })
-            : t("queue.untaken")}
+          {t("queue.photos", { count: item.documents })}
         </div>
       </div>
       <div className={styles.rowSide}>
         <span
           className={`sb-badge ${styles.stateBadge}`}
           data-state={item.state}
+          data-waiting={item.waiting_on?.to}
+          data-tyck-till={namesSender(item) ? "dolj" : undefined}
         >
           {queueStatus(item, userId, t)}
         </span>
@@ -246,6 +265,35 @@ export function QueueBrowser({
                   </div>
                 ))}
               </dl>
+              <dl>
+                {STATE_HELP.map((state) => (
+                  <div key={state}>
+                    <dt>
+                      <span
+                        className={`sb-badge ${styles.stateBadge}`}
+                        data-state={state}
+                      >
+                        {t(`queue.stateHelp.${state}.name`)}
+                      </span>
+                    </dt>
+                    <dd>{t(`queue.stateHelp.${state}.text`)}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p>{t("queue.stateHelpColors")}</p>
+              <ul className={styles.colorKey}>
+                {COLOR_KEY.map(([color, state]) => (
+                  <li key={color}>
+                    <span
+                      className={`sb-badge ${styles.stateBadge}`}
+                      data-state={state}
+                    >
+                      {t(`queue.colorKey.${color}.name`)}
+                    </span>{" "}
+                    {t(`queue.colorKey.${color}.text`)}
+                  </li>
+                ))}
+              </ul>
             </details>
             {assignment}
           </>

@@ -47,7 +47,14 @@ export interface InboxItem {
   maybe_blurry: boolean;
   documents: number;
   documents_done: number;
+  /** #599: whom the latest question went to, while the item waits for the answer (never an address). */
+  waiting_on?: { to: AskTarget | "saljaren"; herd: string | null } | null;
+  /** The item's genebank in lower case, and its managers' names (the label "Hos … · gotlandskanin"). */
+  genebank_name?: string | null;
+  genebank_managers?: string[];
 }
+
+export type AskTarget = "innehavaren" | "avsandaren" | "genbanksansvarig";
 
 export type DocStatus =
   | "ny"
@@ -440,13 +447,13 @@ const HELD_STATES: ItemState[] = [
 
 export const STATE_LABEL: Record<ItemState, string> = {
   ny: "Ny",
-  tagen: "Tagen",
+  tagen: "Pågår",
   vantar_uppfodare: "Väntar på svar",
   vantar_kull: "Väntar på att modern överförs",
   vantar_foralder: "Väntar på förälder",
   hos_genbanksansvarig: "Hos genbanksansvarig",
-  ofullstandig: "Ofullständig",
-  klar: "Klar",
+  ofullstandig: "Väntar på komplettering",
+  klar: "Klart",
   dubblett: "Dubblett",
   skrap: "Skräp",
 };
@@ -531,16 +538,75 @@ export const queueSubject = (
   item.subject?.trim() ||
   t(`queue.kinds.${item.kind}`, { defaultValue: kindLabel(item.kind) });
 
-export function queueStatus(
-  item: Pick<InboxItem, "state" | "assigned_to">,
-  userId: number,
-  t: TFunction,
-) {
-  const state =
-    item.state === "tagen" && item.assigned_to?.id === userId
-      ? "mine"
-      : item.state;
-  return t(`queue.states.${state}`);
+type StateFacts = Pick<InboxItem, "state" | "assigned_to"> &
+  Partial<
+    Pick<
+      InboxItem,
+      | "sender"
+      | "member_name"
+      | "waiting_on"
+      | "genebank_name"
+      | "genebank_managers"
+    >
+  >;
+
+// The genebank's managers as the label names them: one, or two joined by "och"; none or more: null.
+const managerNames = (item: StateFacts, t: TFunction) => {
+  const names = item.genebank_managers ?? [];
+  return names.length === 1 || names.length === 2
+    ? names.join(` ${t("queue.and")} `)
+    : null;
+};
+
+/** #599: one name per state; the text says exactly where the item is (docs/inkorg.md "Lägen"). */
+export function queueStatus(item: StateFacts, userId: number, t: TFunction) {
+  const name = item.assigned_to?.name;
+  if (item.state === "tagen") {
+    if (item.assigned_to?.id === userId) return t("queue.states.mine");
+    return name ? t("queue.states.tagen", { name }) : t("queue.states.taken");
+  }
+  if (item.state === "vantar_uppfodare") {
+    const asked = item.waiting_on;
+    const who =
+      asked?.to === "innehavaren" || asked?.to === "saljaren"
+        ? asked.herd
+        : asked?.to === "avsandaren"
+          ? (item.sender?.name ?? item.member_name)
+          : asked?.to === "genbanksansvarig"
+            ? t("queue.genebankManager")
+            : null;
+    return who
+      ? t("queue.states.waitingFrom", { who })
+      : t("queue.states.vantar_uppfodare");
+  }
+  if (item.state === "hos_genbanksansvarig") {
+    const breed = item.genebank_name;
+    if (!breed) return t("queue.states.hos_genbanksansvarig");
+    return t("queue.states.hosNamed", {
+      who: managerNames(item, t) ?? t("queue.genebankManager"),
+      breed,
+    });
+  }
+  return t(`queue.states.${item.state}`);
+}
+
+/** The label names the sender: hidden from a Tyck till report (docs/tyck-till.md), as the sender's name is. */
+export const namesSender = (item: StateFacts) =>
+  item.state === "vantar_uppfodare" && item.waiting_on?.to === "avsandaren";
+
+/** The button that hands the item to genbanksansvarig, naming who gets it. */
+export function handoverLabel(item: StateFacts, t: TFunction) {
+  const breed = item.genebank_name;
+  if (!breed) return ACTION_LABEL.hos_genbanksansvarig;
+  const who = managerNames(item, t);
+  return who
+    ? t(
+        item.genebank_managers?.length === 2
+          ? "queue.handoverNamedTwo"
+          : "queue.handoverNamed",
+        { who, breed },
+      )
+    : t("queue.handover", { breed });
 }
 
 export function queueWait(from: string, now: number, t: TFunction) {
@@ -631,7 +697,7 @@ export const ACTION_LABEL: Record<ItemAction, string> = {
   tilldela: "Tilldela",
   hos_genbanksansvarig: "Lämna till genbanksansvarig",
   vantar_foralder: "Väntar på förälder",
-  ofullstandig: "Ofullständig",
+  ofullstandig: "Väntar på komplettering",
   dubblett: "Dubblett",
   skrap: "Skräp",
   klar: "Klar",

@@ -112,7 +112,7 @@ bort.
 |---|---|---|
 | `ny` | ingen har tagit posten | nej |
 | `tagen` | en handläggare har posten | ja |
-| `vantar_uppfodare` | en fråga till avsändaren, uppfödaren eller genbanksansvarig är skickad (`…/fraga-besattning`, `…/svara`, `…/fraga-genbanksansvarig`), eller en försäljningsbegäran väntar på säljarens svar (`…/forsaljningsbegaran`); gränssnittet säger "Väntar på svar" | ja |
+| `vantar_uppfodare` | en fråga till avsändaren, uppfödaren eller genbanksansvarig är skickad (`…/fraga-besattning`, `…/svara`, `…/fraga-genbanksansvarig`), eller en försäljningsbegäran väntar på säljarens svar (`…/forsaljningsbegaran`); gränssnittet säger "Väntar på svar från G9002" (besättningen, avsändarens namn eller "genbanksansvarig", se `waiting_on`) | ja |
 | `vantar_foralder` | ett intyg kan inte sparas förrän en förälder finns | ja |
 | `hos_genbanksansvarig` | lämnad till genbanksansvarig för korrigering eller beslut | nej |
 | `ofullstandig` | något saknas; handläggaren har skrivit vad, och avsändaren har fått ett mejl | ja |
@@ -279,6 +279,14 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 
 `herd_choices` är avsändarens besättningar för en post som saknar besättning (se
 [Välja besättning](#välja-besättning)). `reply_to` är vem "Svara avsändaren" mejlar, varje dokuments `breeder_herd` besättningen som "Fråga uppfödaren" föreslår, och `can_ask_managers` om "Fråga genbanksansvarig" har någon att fråga (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)).
+Listans rader och detaljsvaret har också de fält som lägets märke behöver (#599): `waiting_on`
+(`{"to": "innehavaren" | "avsandaren" | "genbanksansvarig" | "saljaren", "herd": "G9002" | null}` för en post i
+`vantar_uppfodare`, annars `null`; aldrig en adress). Den kommer från den senaste av frågan och försäljningsbegäran.
+Efter en försäljningsbegäran gäller den senaste begäran som fortfarande väntar: säljarens besättning, eller
+`genbanksansvarig` medan den är eskalerad; ingen väntande begäran ger `null`. `genebank_name` är rasen med gemener
+(gotlandskanin, mellerudskanin; `null` utan genbank), `genebank_managers` namnen på genbankens genbanksansvariga och
+`member_name` medlemmen som en länk eller ett matchat mejl namnger. Märkena är "Pågår (namn)",
+"Väntar på svar från …" och "Hos namn · ras".
 `message` är `null` när texten är gallrad (se [Gallring](#gallring)). `sender_address` är avsändarens
 adress för en mejlad post och `null` för uppladdningar. Den nollas när posten är stängd och inget mejl
 till avsändaren väntar, och senast 30 dagar efter stängningen. `report_year` är årsrapportrundans år

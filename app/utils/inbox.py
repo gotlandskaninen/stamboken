@@ -450,15 +450,84 @@ def items_json(items):
     ]
 
 
+def state_context(items):
+    """
+    {item id: what the state's label names} (#599): `waiting_on`, whom the latest question went to for an item that
+    waits for an answer (never an address), and the item's genebank's `genebank_name` and `genebank_managers` (names).
+    """
+    waiting = [i.id for i in items if i.state == "vantar_uppfodare"]
+    asked = {}
+    if waiting:  # the latest question or sale request (as waits_for_sales); a question from before #377 has no "to"
+        events = InboxEvent.select(InboxEvent.item, InboxEvent.kind, InboxEvent.detail).where(
+            InboxEvent.item.in_(waiting), InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT))
+        )
+        for event in events.order_by(InboxEvent.id):
+            detail = event.detail or {}
+            if event.kind == "fraga":
+                asked[event.item_id] = {"to": detail.get("to", "innehavaren"), "herd": detail.get("herd")}
+            elif not detail.get("direct"):  # a sale registered at once waits for no one
+                asked[event.item_id] = "saljaren"
+        sales = [i for i, to in asked.items() if to == "saljaren"]
+        # the latest request still waiting, at genbanksansvarig while it is escalated (Codex 2026-12-20)
+        requests = (
+            SaleRequest.select(SaleRequest.id, SaleRequest.inbox_item_id, Herd.herd)
+            .join(Herd, on=(SaleRequest.from_herd == Herd.id))
+            .where(SaleRequest.inbox_item_id.in_(sales), SaleRequest.state == "vantar")
+            .order_by(SaleRequest.id)
+            if sales
+            else []
+        )
+        latest = {r.inbox_item_id: r for r in requests}
+        escalated = (
+            {
+                i.ref_id
+                for i in InboxItem.select(InboxItem.ref_id).where(
+                    InboxItem.ref_type == SALE_REQUEST_ITEM,
+                    InboxItem.ref_id.in_([r.id for r in latest.values()]),
+                    InboxItem.state.in_(OPEN_STATES),
+                )
+            }
+            if latest
+            else set()
+        )
+        for item_id in sales:
+            r = latest.get(item_id)
+            asked[item_id] = (
+                None
+                if r is None
+                else {"to": "genbanksansvarig", "herd": None}
+                if r.id in escalated
+                else {"to": "saljaren", "herd": r.from_herd.herd}
+            )
+    # the breed, as the label says it: the seed names the genebanks Gotland and Mellerud (Opus 2026-12-20)
+    breeds = {"Gotland": "gotlandskanin", "Mellerud": "mellerudskanin"}
+    genebanks = {g.id: breeds.get(g.name, g.name.lower()) for g in Genebank.select()}
+    managers = {}
+    for genebank_id in {i.genebank_id for i in items if i.genebank_id}:
+        workers = queue_workers(genebank_id, managers_only=True)
+        names = person_names([w.id for w in workers])
+        managers[genebank_id] = [names[w.id] for w in workers]
+    member_ids = {item.member_id for item in items if item.member_id}  # a link's sender: named in list and detail
+    members = Member.select(Member.id, Member.first_name, Member.last_name).where(Member.id.in_(member_ids))
+    member_names = {m.id: f"{m.first_name} {m.last_name}".strip() for m in members} if member_ids else {}
+    return {
+        item.id: {
+            "member_name": member_names.get(item.member_id),
+            "waiting_on": asked.get(item.id),
+            "genebank_name": genebanks.get(item.genebank_id),
+            "genebank_managers": managers.get(item.genebank_id, []),
+        }
+        for item in items
+    }
+
+
 def queue_items_json(items):
     """Extend the worker's list with mail metadata from the events that own and purge the text."""
     listed = items_json(items)
+    context = state_context(items)
     by_id = {row["id"]: row for row in listed}
-    member_ids = {item.member_id for item in items if item.member_id}
-    members = Member.select(Member.id, Member.first_name, Member.last_name).where(Member.id.in_(member_ids))
-    names = {m.id: f"{m.first_name} {m.last_name}".strip() for m in members} if member_ids else {}
     for row, item in zip(listed, items, strict=True):
-        row.update(subject=None, has_skipped=False, member_name=names.get(item.member_id))
+        row.update(subject=None, has_skipped=False, **context[item.id])
     if by_id:
         detail = InboxEvent.detail
         skipped = fn.jsonb_extract_path_text(detail, "not_saved", "0").is_null(False) | fn.jsonb_extract_path_text(
@@ -1877,6 +1946,7 @@ def item_detail(item, user):
                 sale_ended.pop(detail.get("document"), None)  # reopened or dismissed by hand since
     return {
         **items_json([item])[0],
+        **state_context([item])[item.id],
         "subject": arrived.get("subject"),
         "has_skipped": any(d.get("not_saved") or d.get("not_saved_reasons") for d in mail),
         "report_year": _report_year(item),

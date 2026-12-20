@@ -491,7 +491,7 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
     expect(screen.queryByText(/står i G9002/)).toBeNull();
     expect(
       screen.getByText(
-        /Nytt läge: Tagen → Klar, utan försäljning av G9002-2501/,
+        /Nytt läge: Pågår → Klart, utan försäljning av G9002-2501/,
       ),
     ).toBeInTheDocument();
   });
@@ -2604,5 +2604,86 @@ describe("WorkView: Flytta till (#506)", () => {
     expect(
       screen.getByRole("button", { name: "Flytta till mellerud" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("WorkView: Fler åtgärder and the tooltips (#599)", () => {
+  const more = () =>
+    screen.getByText("Fler åtgärder").closest("details") as HTMLElement;
+
+  it("keeps the state actions under Fler åtgärder, each with its explanation", () => {
+    render(
+      view(
+        item({
+          documents: [doc({ status: "klar" })],
+          genebank_name: "gotlandskanin",
+          genebank_managers: ["Per Provberg"],
+        }),
+      ),
+    );
+    const group = within(more());
+    for (const name of [
+      "Lämna till Per Provberg, genbanksansvarig gotlandskanin",
+      "Väntar på förälder",
+      "Väntar på komplettering",
+      "Dubblett",
+      "Skräp",
+    ]) {
+      expect(group.getByRole("button", { name })).toBeInTheDocument();
+      expect(
+        group.getByRole("button", { name: `Vad gör ${name}?` }),
+      ).toBeInTheDocument();
+    }
+    expect(
+      group.getByRole("button", {
+        name: "Vad gör Skräp?",
+      }),
+    ).toHaveAccessibleDescription(
+      "Ärendet stängs utan att något sparas, till exempel reklam eller ett tomt mejl. Avsändaren får inget mejl.",
+    );
+    // Klar stays outside the group
+    const klar = screen.getByRole("button", { name: "Klar" });
+    expect(more().contains(klar)).toBe(false);
+  });
+
+  it("says no mail goes out when the sender cannot be mailed (Codex 2026-12-20)", () => {
+    const tip = () =>
+      within(more()).getByRole("button", {
+        name: "Vad gör Väntar på komplettering?",
+      });
+    const { unmount } = render(view(item({ reply_to: "Per Provberg" })));
+    expect(tip()).toHaveAccessibleDescription(
+      "Avsändaren får ett mejl med det du skriver om vad som saknas. Ärendet väntar på svaret.",
+    );
+    unmount();
+    render(view(item({ reply_to: null })));
+    expect(tip()).toHaveAccessibleDescription(
+      "Ärendet väntar på att avsändaren skickar det som saknas. Inget mejl går ut: avsändaren kan inte nås med mejl.",
+    );
+  });
+
+  it("hides the sender's name in the state from Tyck till", () => {
+    render(
+      view(
+        item({
+          state: "vantar_uppfodare",
+          sender: { id: 5, name: "Per Provberg" },
+          waiting_on: { to: "avsandaren", herd: null },
+        }),
+      ),
+    );
+    expect(
+      screen.getByText("Väntar på svar från Per Provberg"),
+    ).toHaveAttribute("data-tyck-till", "dolj");
+  });
+
+  it("keeps Öppna igen in view, with its explanation", () => {
+    render(view(item({ state: "klar" }), boss));
+    expect(screen.queryByText("Fler åtgärder")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Vad gör Öppna igen?" }),
+    ).toHaveAccessibleDescription(
+      "Ärendet öppnas igen och blir ditt. Historiken visar att det öppnades.",
+    );
   });
 });

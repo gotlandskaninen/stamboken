@@ -835,3 +835,73 @@ class TestUploaderAndNotices(InboxTest):
         self.assertFalse(inbox.mail_enabled(self.helper))
         self.login("man")  # someone else's notices are not theirs to read
         self.assertEqual(self.post("/notiser/las", ids=[n["id"] for n in body["notices"]]).get_json()["read"], 0)
+
+
+class TestStateContext(InboxTest):
+    """#599: what the queue's state labels name: whom a question went to, and the genebank's managers."""
+
+    def test_list_and_detail_name_who_was_asked_and_the_genebanks_managers(self):
+        db.User.update(fullname="Per Provberg").where(db.User.id == self.manager.id).execute()
+        asked, plain = self.item(0), self.item(0)
+        inbox.log_event(asked, self.helper, "fraga", to="innehavaren", herd="G9002", text="Hur?")
+        inbox.log_event(asked, self.helper, "fraga", to="genbanksansvarig", text="Och du?")
+        db.InboxItem.update(state="vantar_uppfodare").where(db.InboxItem.id == asked.id).execute()
+        self.login("hjalp")
+        rows = {r["id"]: r for r in self.client.get("/api/v2/inkorg?scope=alla").get_json()["items"]}
+        detail = self.client.get(f"/api/v2/inkorg/{asked.id}").get_json()
+        for row in (rows[asked.id], detail):
+            self.assertEqual(row["waiting_on"], {"to": "genbanksansvarig", "herd": None})  # the latest question
+            self.assertEqual((row["genebank_name"], row["genebank_managers"]), ("gotlandskanin", ["Per Provberg"]))
+        self.assertIsNone(rows[plain.id]["waiting_on"])
+        self.assertNotIn("@", str(rows[asked.id]["waiting_on"]))
+        inbox.log_event(asked, self.helper, "fraga", to="innehavaren", herd="G9002", text="Hur?")
+        self.assertEqual(
+            self.client.get(f"/api/v2/inkorg/{asked.id}").get_json()["waiting_on"],
+            {"to": "innehavaren", "herd": "G9002"},
+        )
+
+    def test_a_sale_request_after_a_question_waits_for_its_seller_or_genbanksansvarig(self):
+        # Codex 2026-12-20: the latest of the question and the request says whom the item waits for (waits_for_sales);
+        # then the latest request still waiting, at genbanksansvarig while it is escalated
+        item = self.item(0)
+        rabbits = list(db.Individual.select().limit(2))
+        inbox.log_event(item, self.helper, "fraga", to="avsandaren", text="Datumet?")
+        older, newer = (
+            db.SaleRequest.create(
+                individual=rabbit,
+                from_herd=seller,
+                to_herd=self.herds[0],
+                sale_date="2026-12-01",
+                inbox_item_id=item.id,
+            )
+            for rabbit, seller in zip(rabbits, (self.herds[1], self.herds[2]), strict=True)
+        )
+        for request in (older, newer):
+            inbox.log_event(item, self.helper, inbox.SALE_REQUEST_EVENT, request=request.id, seller="G0000")
+        inbox.log_event(item, self.helper, inbox.SALE_REQUEST_EVENT, request=0, seller="G0000", direct=True)
+        db.InboxItem.update(state="vantar_uppfodare").where(db.InboxItem.id == item.id).execute()
+
+        def waiting_on():  # the context itself: opening the item would settle a request the fixture's rabbit fits
+            return inbox.state_context([self.reload(item)])[item.id]["waiting_on"]
+
+        self.assertEqual(waiting_on(), {"to": "saljaren", "herd": self.herds[2].herd})
+        db.SaleRequest.update(state="atertagen").where(db.SaleRequest.id == newer.id).execute()
+        self.assertEqual(waiting_on(), {"to": "saljaren", "herd": self.herds[1].herd})  # the one still waiting
+        escalation = self.item(0)
+        db.InboxItem.update(ref_type=inbox.SALE_REQUEST_ITEM, ref_id=older.id, state="hos_genbanksansvarig").where(
+            db.InboxItem.id == escalation.id
+        ).execute()
+        self.assertEqual(waiting_on(), {"to": "genbanksansvarig", "herd": None})
+        db.SaleRequest.update(state="avvisad").where(db.SaleRequest.id == older.id).execute()
+        self.assertIsNone(waiting_on())
+
+    def test_a_link_members_name_is_in_the_detail_as_in_the_list(self):
+        member = db.Member.create(
+            first_name="Eva", last_name="Exempel", email="eva@example.invalid", membership=db.Membership.create()
+        )
+        item = self.item(0)
+        db.InboxItem.update(sender_user=None, member=member.id).where(db.InboxItem.id == item.id).execute()
+        self.login("hjalp")
+        rows = {r["id"]: r for r in self.client.get("/api/v2/inkorg?scope=alla").get_json()["items"]}
+        self.assertEqual(rows[item.id]["member_name"], "Eva Exempel")
+        self.assertEqual(self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["member_name"], "Eva Exempel")

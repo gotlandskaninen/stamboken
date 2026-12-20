@@ -75,8 +75,6 @@
     "next": "Nästa",
     "unknownSender": "okänd avsändare",
     "unknownHerd": "okänd besättning",
-    "untaken": "Ingen har tagit det",
-    "with": "Hos {{name}}",
     "photos_zero": "inga foton",
     "photos_one": "1 foto",
     "photos_other": "{{count}} foton",
@@ -93,13 +91,17 @@
     },
     "states": {
       "ny": "Ny",
-      "tagen": "Taget",
-      "mine": "Ditt",
+      "tagen": "Pågår ({{name}})",
+      "taken": "Pågår",
+      "mine": "Pågår (du)",
       "vantar_uppfodare": "Väntar på svar",
+      "waitingFrom": "Väntar på svar från {{who}}",
       "vantar_foralder": "Väntar på förälder",
+      "vantar_kull": "Väntar på att modern överförs",
       "hos_genbanksansvarig": "Hos genbanksansvarig",
-      "ofullstandig": "Ofullständig",
-      "klar": "Klar",
+      "hosNamed": "Hos {{who}} · {{breed}}",
+      "ofullstandig": "Väntar på komplettering",
+      "klar": "Klart",
       "dubblett": "Dubblett",
       "skrap": "Skräp"
     },
@@ -109,7 +111,70 @@
       "meddelande": "Meddelande",
       "kontroll": "Kontroll",
       "avisering": "Avisering"
-    }
+    },
+    "and": "och",
+    "genebankManager": "genbanksansvarig",
+    "handover": "Lämna till genbanksansvarig {{breed}}",
+    "handoverNamed": "Lämna till {{who}}, genbanksansvarig {{breed}}",
+    "handoverNamedTwo": "Lämna till {{who}}, genbanksansvariga {{breed}}",
+    "stateHelpColors": "Färgen säger vem som ska göra något härnäst. Texten säger exakt läge.",
+    "stateHelp": {
+      "ny": {
+        "name": "Ny",
+        "text": "Ingen har tagit ärendet än."
+      },
+      "tagen": {
+        "name": "Pågår (namn)",
+        "text": "Någon arbetar med ärendet nu, och namnet säger vem."
+      },
+      "vantar_uppfodare": {
+        "name": "Väntar på svar från …",
+        "text": "Vi har frågat avsändaren, uppfödaren eller genbanksansvarig och väntar på svaret."
+      },
+      "vantar_foralder": {
+        "name": "Väntar på förälder",
+        "text": "En förälder till kaninen måste läggas in i Stamboken först."
+      },
+      "ofullstandig": {
+        "name": "Väntar på komplettering",
+        "text": "Något saknas, och avsändaren behöver skicka mer."
+      },
+      "hos_genbanksansvarig": {
+        "name": "Hos namn · ras",
+        "text": "Ärendet ligger hos genbanksansvarig för rasen, och märket säger vem."
+      },
+      "klar": {
+        "name": "Klart",
+        "text": "Allt är gjort, och ärendet ligger under Klara."
+      },
+      "dubblett": {
+        "name": "Dubblett / Skräp",
+        "text": "Ärendet är stängt utan att något registrerades."
+      }
+    },
+    "colorKey": {
+      "blue": {
+        "name": "Blå",
+        "text": "Inkorgen: ny eller pågår."
+      },
+      "amber": {
+        "name": "Gul",
+        "text": "Avsändaren, uppfödaren eller en förälder."
+      },
+      "violet": {
+        "name": "Lila",
+        "text": "Genbanksansvarig."
+      },
+      "green": {
+        "name": "Grön",
+        "text": "Klart, registrerat."
+      },
+      "grey": {
+        "name": "Grå",
+        "text": "Stängt utan registrering."
+      }
+    },
+    "handler": "Handläggare {{name}}"
   },
   "queueDetail": {
     "back": "Tillbaka till listan",
