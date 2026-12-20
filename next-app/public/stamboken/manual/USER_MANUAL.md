@@ -1331,6 +1331,13 @@ vidare.
 
 ![Släktträd](min-besattning-slakttrad-desktop.png)
 
+#### En annan medlems besättning
+
+Öppnar du en besättning som inte är din, till exempel från en kanins sida, ser du dess
+kaniner, släktträd och de uppgifter om besättningen som den visar för medlemmar. Fliken
+**Kullar och parningar** finns inte, och inget går att ändra. Genbanksansvarig och
+administratören ser allt i besättningarna de ansvarar för.
+
 #### Kaninens sida
 
 <!-- route: /stamboken/individ/[number] -->
@@ -1339,6 +1346,10 @@ Allt om en kanin. Adressen är /stamboken/individ/ följt av individnumret. Har 
 fått ett nytt nummer leder det gamla hit, och sidan säger till exempel "G1274-2522 är
 nu G1274-2535." Har en annan kanin numret i dag leder det till den kaninen.
 
+- **Länkarna överst**: **Min besättning** för din egen kanin, annars **Besättning** med
+  nummer och namn, som öppnar [en annan medlems besättning](#en-annan-medlems-besättning).
+  **Alla kaniner** går till kaninerna i samma besättning. Kaniner sålda utanför genbanken
+  (GX1 och MX1) har ingen sådan länk; genbanksansvarig och administratören får den.
 - **Kortet** till vänster (överst på mobilen): foto med kameraknappen **Ladda upp
   foto**, nummer och namn, knappen **Redigera**, menyn **Fler åtgärder** (**Redigera**,
   **Provpara**, **Rapportera död** / **Ångra dödsrapportering** eller **Ändra i

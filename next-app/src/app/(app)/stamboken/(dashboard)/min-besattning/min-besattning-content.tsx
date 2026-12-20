@@ -27,6 +27,7 @@ import { MB_TABS, TabPanel, type TabValue } from "./min-besattning-ui";
 import type { MyReport } from "../arsrapport/lib";
 import type { SaleRequests } from "./actions";
 import OversiktTab from "./OversiktTab";
+import VisitorOverview from "./VisitorOverview";
 import KaninerTab from "./KaninerTab";
 import KullarTab from "./KullarTab";
 import SlakttradTab from "./SlakttradTab";
@@ -132,6 +133,12 @@ export default function MinBesattningContent({
 
   // Data always comes from server props (SSR via page.tsx)
   const herdData = herd;
+  // Another member's herd (#594): only its rabbits and contact details
+  const visitor = !(
+    user?.is_admin ||
+    user?.is_owner?.includes(userHerdId ?? "") ||
+    user?.is_manager?.includes(herdData?.genebank)
+  );
   const breedingList = breedings;
 
   const [showLitterForm, setShowLitterForm] = React.useState(false);
@@ -528,10 +535,12 @@ export default function MinBesattningContent({
     return `/stamboken/min-besattning?${params.toString()}`;
   };
 
+  const shownTab = visitor && activeTab === "breeding" ? "overview" : activeTab;
+
   const tabBar = (
     <TabBar
-      tabs={MB_TABS}
-      active={activeTab}
+      tabs={visitor ? MB_TABS.filter((t) => t.key !== "breeding") : MB_TABS}
+      active={shownTab}
       makeHref={makeTabHref}
       idBase="herd"
     />
@@ -633,35 +642,40 @@ export default function MinBesattningContent({
       />
       {tabBar}
       <div className={`${styles["mb-container"]} ${styles["mb-main"]}`}>
-        <TabPanel value={activeTab} index="overview">
-          <OversiktTab
-            herd={herdData}
-            breedings={breedingList}
-            herdNumber={userHerdId}
-            genebankId={genebankId}
-            reportTodo={reportTodo}
-            saleRequests={saleRequests}
-            onGoTab={goTab}
-            onNewLitter={() => {
-              setShowLitterForm(true);
-              setShowMatingForm(false);
-              goTab("breeding");
-            }}
-            onNewMating={() => {
-              setShowMatingForm(true);
-              setShowLitterForm(false);
-              goTab("breeding");
-            }}
-          />
+        <TabPanel value={shownTab} index="overview">
+          {visitor ? (
+            <VisitorOverview herd={herdData} onGoTab={goTab} />
+          ) : (
+            <OversiktTab
+              herd={herdData}
+              breedings={breedingList}
+              herdNumber={userHerdId}
+              genebankId={genebankId}
+              reportTodo={reportTodo}
+              saleRequests={saleRequests}
+              onGoTab={goTab}
+              onNewLitter={() => {
+                setShowLitterForm(true);
+                setShowMatingForm(false);
+                goTab("breeding");
+              }}
+              onNewMating={() => {
+                setShowMatingForm(true);
+                setShowLitterForm(false);
+                goTab("breeding");
+              }}
+            />
+          )}
         </TabPanel>
-        <TabPanel value={activeTab} index="individuals">
+        <TabPanel value={shownTab} index="individuals">
           <KaninerTab
             individuals={herdData?.individuals || []}
             herdNumber={userHerdId}
             genebankId={genebankId}
+            visitor={visitor}
           />
         </TabPanel>
-        <TabPanel value={activeTab} index="breeding">
+        <TabPanel value={shownTab} index="breeding">
           <KullarTab
             breedings={breedingList}
             userHerdId={userHerdId}
@@ -693,7 +707,7 @@ export default function MinBesattningContent({
             onConfirmCount={handleConfirmCount}
           />
         </TabPanel>
-        <TabPanel value={activeTab} index="pedigree">
+        <TabPanel value={shownTab} index="pedigree">
           <SlakttradTab individuals={herdData?.individuals || []} />
         </TabPanel>
       </div>

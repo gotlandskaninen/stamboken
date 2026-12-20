@@ -3186,9 +3186,37 @@ def get_all_individuals():
 # Breeding and birth functions
 
 
-def get_breeding_event(breed_id, user_uuid):
+# What another member may not read about a herd's litters (#594): the matings and the unregistered kits
+_HIDDEN_FROM_OUTSIDERS = (
+    "breed_date",
+    "breed_notes",
+    "birth_notes",
+    "litter_size",
+    "litter_size6w",
+    "litter_size6w_preliminary",
+)
+
+
+def _sees_all_breedings(user, herd):
+    """The herd's own users, its genebank's manager and helper, and admin."""
+    staff = [*(user.is_manager or []), *(user.is_helper or [])]
+    return user.is_admin or herd.genebank_id in staff or herd.id in user.effective_herd_ids()
+
+
+def _outsider_view(breeding):
+    """A litter as another member reads it: same keys (ADR-0006), matings and notes blank."""
+    return {**breeding, **dict.fromkeys(_HIDDEN_FROM_OUTSIDERS)}
+
+
+def _has_registered_rabbit(breeding_id):
+    rabbits = Individual.select().where(Individual.breeding_id == breeding_id).where(not_voided())
+    return any(rabbit.certificate or rabbit.digital_certificate for rabbit in rabbits)
+
+
+def get_breeding_event(breed_id, user_uuid, as_reader=False):
     """
     Returns a list of all breeding events given by `herd_id`.
+    `as_reader` gives another member the view of #594; the v2 routes read the whole row and check permission themselves.
     """
     user = fetch_user_info(user_uuid)
     if user is None:
@@ -3202,7 +3230,9 @@ def get_breeding_event(breed_id, user_uuid):
             if herd.genebank.id not in user.accessible_genebanks:
                 return []
 
-            return breed
+            if not as_reader or _sees_all_breedings(user, herd):
+                return breed
+            return _outsider_view(breed) if _has_registered_rabbit(breed["id"]) else []
     except DoesNotExist:
         logging.warning("Unknown herd %s", breed_id)
 
@@ -3244,6 +3274,7 @@ def get_breeding_events_with_ind(herd_id, user_uuid):
         if herd.genebank.id not in user.accessible_genebanks:
             return []
         breedings_dict = []
+        sees_all = _sees_all_breedings(user, herd)
         with DATABASE.atomic():
             herd_breedings = list(Breeding.select().where(Breeding.breeding_herd_id == herd))
             # Roster rows without a registered rabbit, one grouped query for the herd:
@@ -3291,6 +3322,12 @@ def get_breeding_events_with_ind(herd_id, user_uuid):
                 b["individuals"] = individuals_dict
                 b["bunnies_decided"], b["bunnies_undecided"] = roster_counts.get(breedings.id, (0, 0))
                 b["registration_closed"] = registration_closed(herd_id, breedings)
+                if not sees_all:
+                    registered = [i for i in individuals_dict if i.get("is_registered")]
+                    if not registered:
+                        continue
+                    b = _outsider_view(b)
+                    b.update(individuals=registered, bunnies_decided=0, bunnies_undecided=0, registration_closed=None)
                 breedings_dict.append(b)
 
             return breedings_dict
@@ -3319,7 +3356,13 @@ def get_breeding_events_by_date(birth_date, user_uuid):
                 .where(Breeding.birth_date == birth_date)
                 .where(Herd.genebank.in_(user.accessible_genebanks))
             )
-            return [b.as_dict() for b in query.iterator()]
+            found = []
+            for event in query.iterator():
+                if _sees_all_breedings(user, event.breeding_herd_id):
+                    found.append(event.as_dict())
+                elif _has_registered_rabbit(event.id):
+                    found.append(_outsider_view(event.as_dict()))
+            return found
     except DatabaseError as exception:
         logger.error("Database error: %s", exception)
 

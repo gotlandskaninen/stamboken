@@ -586,6 +586,7 @@
     },
     "breadcrumb": {
       "myHerd": "My herd",
+      "herd": "Herd {{herd}}",
       "allRabbits": "All rabbits"
     },
     "certificate": {

@@ -526,9 +526,17 @@ export function IndividualDetail({
       ? individual.herd.herd
       : (individual.herd as string);
 
-  // The links go to the user's own herd: the rabbit's herd if the user owns
-  // it, else the one Min besättning opens by default.
-  const ownHerd = user.is_owner?.includes(herdId) ? herdId : user.is_owner?.[0];
+  // The links go to the rabbit's herd (#594). GX1/MX1 hold every rabbit sold
+  // out of the genebank: only its manager and admin open them, others get
+  // the herd Min besättning opens by default.
+  const isOwnHerd = !!user.is_owner?.includes(herdId);
+  const isOtherHerd =
+    !isOwnHerd &&
+    !!herdId &&
+    (!isOutsideGenebankHerd(herdId) ||
+      !!user.is_admin ||
+      !!user.is_manager?.includes(individual.genebank_id));
+  const linkHerd = isOwnHerd || isOtherHerd ? herdId : user.is_owner?.[0];
 
   // "Provpara" prefills the test-mating page with this animal on its side.
   const testMateHref =
@@ -851,19 +859,23 @@ export function IndividualDetail({
             <NextLink
               className="sb-link sb-link-tap"
               href={
-                ownHerd
-                  ? `/stamboken/min-besattning?herd=${encodeURIComponent(ownHerd)}`
+                linkHerd
+                  ? `/stamboken/min-besattning?herd=${encodeURIComponent(linkHerd)}`
                   : "/stamboken/min-besattning"
               }
             >
-              {t("individual.breadcrumb.myHerd")}
+              {isOtherHerd
+                ? [t("individual.breadcrumb.herd", { herd: herdId }), herdName]
+                    .filter(Boolean)
+                    .join(" · ")
+                : t("individual.breadcrumb.myHerd")}
             </NextLink>
             {" · "}
             <NextLink
               className="sb-link sb-link-tap"
               href={
-                ownHerd
-                  ? `/stamboken/min-besattning?herd=${encodeURIComponent(ownHerd)}&tab=individuals`
+                linkHerd
+                  ? `/stamboken/min-besattning?herd=${encodeURIComponent(linkHerd)}&tab=individuals`
                   : "/stamboken/min-besattning?tab=individuals"
               }
             >

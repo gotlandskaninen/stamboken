@@ -452,6 +452,7 @@
     },
     "breadcrumb": {
       "myHerd": "Mein Bestand",
+      "herd": "Bestand {{herd}}",
       "allRabbits": "Alle Kaninchen"
     },
     "certificate": {

@@ -1398,7 +1398,7 @@ def breedings_from_date(birth_date):
 @APP.route("/api/breeding/id/<breeding_id>")
 @login_required
 def breeding(breeding_id):
-    breeding = da.get_breeding_event(breeding_id, session.get("user_id", None))
+    breeding = da.get_breeding_event(breeding_id, session.get("user_id", None), as_reader=True)
     return jsonify(breeding=breeding)
 
 
