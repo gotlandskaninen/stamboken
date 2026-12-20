@@ -61,3 +61,11 @@ class TestBreedingVisibility(LitterTest):
         self.assertEqual(self.client.get(f"/api/breeding/id/{self.mating.id}").get_json()["breeding"], [])
         self.assert_redacted(self.client.get(f"/api/breeding/id/{self.litter.id}").get_json()["breeding"])
         self.assertEqual(self.client.get("/api/breeding/date/2025-03-01").get_json()["breedings"], [])
+
+    def test_the_old_apps_date_search_matches_on_the_real_mating_date(self):
+        """POST finds the litter by its mating date (1 April: births 27 April to 9 May), whoever asks."""
+        for username in ("viewer", "owner"):
+            self.login(username)
+            form = {"birth_date": "2024-04-28", "mother": "G1-2411", "father": "G2-2412"}
+            found = self.client.post("/api/breeding/G1", json=form).get_json()["breedings"]
+            self.assertEqual(found["id"], self.litter.id, username)

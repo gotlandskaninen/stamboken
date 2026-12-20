@@ -3261,10 +3261,11 @@ def get_breeding_events(herd_id, user_uuid):
     return []
 
 
-def get_breeding_events_with_ind(herd_id, user_uuid):
+def get_breeding_events_with_ind(herd_id, user_uuid, matches=None):
     """
     Returns a list of all breeding events given by `herd_id`
     and all individuals with the same breeding id.
+    `matches` picks among the whole rows, before another member's view blanks the mating date.
     """
     user = fetch_user_info(user_uuid)
     if user is None:
@@ -3322,6 +3323,8 @@ def get_breeding_events_with_ind(herd_id, user_uuid):
                 b["individuals"] = individuals_dict
                 b["bunnies_decided"], b["bunnies_undecided"] = roster_counts.get(breedings.id, (0, 0))
                 b["registration_closed"] = registration_closed(herd_id, breedings)
+                if matches and not matches(b):
+                    continue
                 if not sees_all:
                     registered = [i for i in individuals_dict if i.get("is_registered")]
                     if not registered:
