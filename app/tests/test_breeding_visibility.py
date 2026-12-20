@@ -66,6 +66,6 @@ class TestBreedingVisibility(LitterTest):
         """POST finds the litter by its mating date (1 April: births 27 April to 9 May), whoever asks."""
         for username in ("viewer", "owner"):
             self.login(username)
-            form = {"birth_date": "2024-04-28", "mother": "G1-2411", "father": "G2-2412"}
+            form = {"birth_date": "2024-04-27", "mother": "G1-2411", "father": "G2-2412"}
             found = self.client.post("/api/breeding/G1", json=form).get_json()["breedings"]
             self.assertEqual(found["id"], self.litter.id, username)
