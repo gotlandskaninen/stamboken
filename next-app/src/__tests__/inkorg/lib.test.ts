@@ -12,6 +12,7 @@ import {
   initialCertForm,
   initialSaveMode,
   itemActions,
+  klarLeft,
   lacksRole,
   nextOpenDocument,
   numberCheckOf,
@@ -215,7 +216,8 @@ describe("klar for an item without documents", () => {
       documents: statuses.map((status) => ({ status })),
     });
     expect(itemActions(done(["klar", "avfardad"]), helper)).toContain("klar");
-    expect(itemActions(done(["klar", "sparad"]), helper)).not.toContain("klar");
+    // working view (#599): offered while something is left too, disabled there (klarLeft)
+    expect(itemActions(done(["klar", "sparad"]), helper)).toContain("klar");
     const counted = { ...item("tagen", holder(helper)), documents: 2 };
     expect(itemActions({ ...counted, documents_done: 2 }, helper)).toContain(
       "klar",
@@ -788,5 +790,33 @@ describe("accountOrLink", () => {
       "Försäljningsbegäran från besättning G9001",
     );
     expect(accountOrLink(facts)).toBe("Länken för besättning G9001");
+  });
+});
+
+describe("klarLeft (#599)", () => {
+  const d = (
+    status: InboxDocument["status"],
+    doc_type: InboxDocument["doc_type"] = "intyg",
+  ) => ({ status, doc_type });
+  it("says what is left per document", () => {
+    expect(klarLeft({ documents: [d("ny")] })).toEqual(["spara kaninen"]);
+    expect(klarLeft({ documents: [d("ny", "bevis")] })).toEqual([
+      "lägg in dokumentet",
+    ]);
+    expect(klarLeft({ documents: [d("sparad")] })).toEqual([
+      "lägg bilden på kaninens sida",
+    ]);
+    expect(klarLeft({ documents: [d("vantar_foralder")] })).toEqual([
+      "lägg in föräldern",
+    ]);
+    expect(klarLeft({ documents: [d("klar")] })).toEqual([]);
+  });
+  it("numbers more than one document and skips done and dismissed ones", () => {
+    expect(
+      klarLeft({ documents: [d("klar"), d("ny"), d("avfardad"), d("sparad")] }),
+    ).toEqual([
+      "dokument 2: spara kaninen",
+      "dokument 4: lägg bilden på kaninens sida",
+    ]);
   });
 });

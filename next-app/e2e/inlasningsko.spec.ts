@@ -311,6 +311,10 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
       await expect(desk.getByText("Alla dokument är klara.")).toBeVisible({
         timeout: 30000,
       });
+      // #599: the masking no longer closes the item; the handler does.
+      const finish = desk.getByRole("button", { name: "Gör ärendet klart" });
+      await finish.click();
+      await expect(finish).toHaveCount(0);
     });
 
     await test.step("6. Uppfödaren ser Pappersintyg på kaninen och ärendet som klart", async () => {

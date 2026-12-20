@@ -370,7 +370,9 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
         /G9002-2501 står i G9002\. Registrera försäljningen till G9001 innan ärendet blir/,
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Klar" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Gör ärendet klart" }),
+    ).toBeNull();
     actions.changeState.mockResolvedValue({ ok: true, data: item() });
     fireEvent.click(
       screen.getByRole("button", { name: "Klar utan försäljning" }),
@@ -2642,7 +2644,7 @@ describe("WorkView: Fler åtgärder and the tooltips (#599)", () => {
       "Ärendet stängs utan att något sparas, till exempel reklam eller ett tomt mejl. Avsändaren får inget mejl.",
     );
     // Klar stays outside the group
-    const klar = screen.getByRole("button", { name: "Klar" });
+    const klar = screen.getByRole("button", { name: "Gör ärendet klart" });
     expect(more().contains(klar)).toBe(false);
   });
 
@@ -2685,5 +2687,69 @@ describe("WorkView: Fler åtgärder and the tooltips (#599)", () => {
     ).toHaveAccessibleDescription(
       "Ärendet öppnas igen och blir ditt. Historiken visar att det öppnades.",
     );
+  });
+});
+
+describe("WorkView: Gör ärendet klart and Klart när (#599)", () => {
+  const finish = () =>
+    screen.getByRole("button", { name: "Gör ärendet klart" });
+
+  it("is disabled with what is left, tied to the button", () => {
+    render(view(item({ documents: [doc({ status: "ny" })] })));
+    expect(finish()).toBeDisabled();
+    expect(finish()).toHaveAccessibleDescription("Kvar: spara kaninen.");
+  });
+
+  it("numbers the documents and names each step left", () => {
+    render(
+      view(
+        item({
+          documents: [
+            doc({ id: 31, status: "sparad" }),
+            doc({ id: 32, status: "ny", doc_type: "bevis" }),
+          ],
+        }),
+      ),
+    );
+    expect(finish()).toHaveAccessibleDescription(
+      "Kvar: dokument 1: lägg bilden på kaninens sida, dokument 2: lägg in dokumentet.",
+    );
+  });
+
+  it("is enabled and says all is done when nothing is left", () => {
+    render(view(item({ documents: [doc({ status: "klar" })] })));
+    expect(finish()).toBeEnabled();
+    expect(finish()).toHaveAccessibleDescription("Allt är gjort.");
+  });
+
+  it("lists the steps of Klart när with done and left for a screen reader", () => {
+    render(view(item({ documents: [doc({ status: "sparad" })] })));
+    const list = screen.getByText("Klart när").parentElement as HTMLElement;
+    expect(list).toHaveTextContent(
+      "✓ Kaninen är sparad (gjort)Bilden ligger på kaninens sida (kvar)",
+    );
+  });
+
+  it("says the copy is on the rabbit and what to press, only when nothing else is left", () => {
+    const done = doc({ status: "klar", has_copy: true });
+    const { unmount } = render(view(item({ documents: [done] })));
+    expect(
+      screen.getByText(
+        /Allt är gjort\. Gör ärendet klart med knappen under Klart när\./,
+      ),
+    ).toBeInTheDocument();
+    unmount();
+    render(view(item({ documents: [done, doc({ id: 32, status: "ny" })] })));
+    expect(screen.queryByText(/med knappen under Klart när/)).toBeNull();
+  });
+
+  it("is not offered on someone else's item", () => {
+    render(
+      view(item({ assigned_to: other, documents: [doc({ status: "klar" })] })),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Gör ärendet klart" }),
+    ).toBeNull();
+    expect(screen.queryByText("Klart när")).toBeNull();
   });
 });

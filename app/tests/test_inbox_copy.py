@@ -65,13 +65,32 @@ class CopyTest(InboxTest):
 
 
 class TestCopy(CopyTest):
+    def test_the_masking_leaves_the_item_open_and_the_handler_closes_it_and_the_sender_is_told_599(self):
+        item, document = self.saved_document()
+        resp = self.mask(item, document, mask_rects=[{"x": 0, "y": 0, "w": 0.5, "h": 1}])
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(resp.get_json()["document"]["status"], "klar")
+        self.assertEqual((resp.get_json()["item"]["state"], self.reload(item).state), ("tagen", "tagen"))
+        self.assertFalse(db.MailMessage.select().where(db.MailMessage.kind == "inlasning.klar").exists())
+        self.assertEqual(self.post(f"/{item.id}/lage", state="klar").status_code, 200)
+        self.assertEqual(self.reload(item).state, "klar")
+        self.assertEqual(db.MailMessage.select().where(db.MailMessage.kind == "inlasning.klar").count(), 1)
+
+    def test_dismissing_the_last_document_still_closes_the_item_599(self):
+        item, document = self.saved_document()
+        resp = self.client.patch(
+            f"/api/v2/inkorg/{item.id}/dokument/{document.id}", json={"cert_format": "digitalt_v2", "dismissed": True}
+        )
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(self.reload(item).state, "klar")
+
     def test_the_copy_lacks_what_the_rectangles_cover_and_the_original_stays(self):
         item, document = self.saved_document()
         original = open(self.stored(document), "rb").read()
         resp = self.mask(item, document, rotation=90, mask_rects=[{"x": 0, "y": 0, "w": 0.5, "h": 1}])
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertEqual(resp.get_json()["document"]["status"], "klar")
-        self.assertEqual(resp.get_json()["item"]["state"], "klar")
+        self.assertEqual(resp.get_json()["item"]["state"], "tagen")  # #599: the handler closes it
 
         copy = self.copy(document)
         self.assertEqual(copy.size, (1600, 1200))  # turned clockwise: red, the top, is now on the right
@@ -222,7 +241,7 @@ class TestCopy(CopyTest):
         rects = [{"x": 0, "y": 0.5, "w": 1, "h": 0.5}]
         resp = self.mask(item, document, mask_rects=rects, matches_registry=True)
         self.assertEqual(resp.status_code, 200, resp.get_json())
-        self.assertEqual(resp.get_json()["item"]["state"], "klar")
+        self.assertEqual(resp.get_json()["item"]["state"], "tagen")  # #599: the handler closes it
         self.login("owner")  # a member without a genebank role
         rabbit = self.client.get("/api/v2/individual/G1-2111").get_json()
         self.assertEqual(
@@ -462,6 +481,7 @@ class TestCopyIsFixed(CopyTest):
         item, document = self.saved_document()
         rects = [{"x": 0, "y": 0.5, "w": 1, "h": 0.5}]
         self.assertEqual(self.mask(item, document, mask_rects=rects).status_code, 200)  # the helper, its handler
+        self.assertEqual(self.post(f"/{item.id}/lage", state="klar").status_code, 200)  # #599: not by the masking
         self.assertEqual(self.reload(item).state, "klar")
         self.assertEqual(self.mask(item, document, mask_rects=rects).status_code, 409)  # closed: no longer hers
         self.login("mhjalp")
@@ -565,6 +585,7 @@ class TestNewAndOldFormats(CopyTest):
         item, document = self.saved_document()
         self.patch(item, document, cert_format="intyg_b")
         self.assertEqual(self.mask(item, document, mask_rects=[]).status_code, 200)
+        self.assertEqual(self.post(f"/{item.id}/lage", state="klar").status_code, 200)  # #599: not by the masking
         self.assertEqual(self.reload(item).state, "klar")
         self.login("man")
         self.assertEqual(self.mask(item, document, mask_rects=[], cert_format=None).status_code, 400)
@@ -612,6 +633,7 @@ class TestDigitalCertificatePhoto(CopyTest):
         item, document = self.saved_document()
         self.assertEqual(self.mask(item, document, mask_rects=self.BOTTOM_HALF).status_code, 200)
         path = db.InboxDocument.get_by_id(document.id).public_path
+        self.assertEqual(self.post(f"/{item.id}/lage", state="klar").status_code, 200)  # #599: not by the masking
         self.login("man")
         self.post(f"/{item.id}/lage", state="tagen")  # reopened: its handler again
         for fmt in ("digitalt_v2", "v1_pdf"):

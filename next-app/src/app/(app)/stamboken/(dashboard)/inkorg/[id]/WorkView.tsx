@@ -45,6 +45,8 @@ import {
   DOC_TYPE_LABEL,
   handoverLabel,
   itemActions,
+  klarLeft,
+  klarSteps,
   manages,
   nextOpenDocument,
   namesSender,
@@ -693,6 +695,7 @@ export function WorkView({
     }
   };
 
+  const left = klarLeft(item);
   const actionLabel = (a: ItemAction) =>
     a === "klar" && item.kind === "meddelande"
       ? "Besvarat"
@@ -702,6 +705,12 @@ export function WorkView({
 
   const renderAction = (a: ItemAction) => {
     const text = actionLabel(a);
+    // #599: Gör ärendet klart on an item with documents: disabled, and says what is left, until all is done.
+    const finish =
+      (a === "klar" || a === "klar_utan_forsaljning") &&
+      !item.ref_type &&
+      item.documents.length > 0;
+    const blocked = finish && left.length > 0;
     const tip =
       a === "ofullstandig" && !item.reply_to ? NO_MAIL_TIP : ACTION_TIP[a];
     return (
@@ -711,7 +720,7 @@ export function WorkView({
             <button
               type="button"
               className={`sb-btn ${a === "ta" || a === "arbeta_vidare" ? "" : "sb-btn-secondary"}`}
-              disabled={pending}
+              disabled={pending || blocked}
               aria-expanded={a in ASK ? asking === a : undefined}
               onClick={() => (a in ASK ? toggleAsk(a) : doAction(a))}
             >
@@ -722,12 +731,18 @@ export function WorkView({
           <button
             type="button"
             className={`sb-btn ${a === "ta" || a === "arbeta_vidare" ? "" : "sb-btn-secondary"}`}
-            disabled={pending}
+            disabled={pending || blocked}
             aria-expanded={a in ASK ? asking === a : undefined}
+            aria-describedby={finish ? "klar-kvar" : undefined}
             onClick={() => (a in ASK ? toggleAsk(a) : doAction(a))}
           >
             {text}
           </button>
+        )}
+        {finish && (
+          <p id="klar-kvar" className={styles.muted}>
+            {left.length ? `Kvar: ${left.join(", ")}.` : "Allt är gjort."}
+          </p>
         )}
         {asking === a && (
           <form
@@ -946,6 +961,32 @@ export function WorkView({
             )}
           </dl>
 
+          {(actions.includes("klar") ||
+            actions.includes("klar_utan_forsaljning")) &&
+            item.documents.length > 0 &&
+            !item.ref_type && (
+              <div className={styles.klartNar}>
+                <h3 className={styles.cardTitle}>Klart när</h3>
+                <ul>
+                  {klarSteps(item).map(({ doc: name, steps }) => (
+                    <li key={name}>
+                      {name}
+                      <ul>
+                        {steps.map((st) => (
+                          <li key={st.text}>
+                            {st.done ? "✓ " : ""}
+                            {st.text}
+                            <span className={styles.visuallyHidden}>
+                              {st.done ? " (gjort)" : " (kvar)"}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           {actions.some((a) => !MORE_ACTIONS.includes(a)) && (
             <div className={styles.actions}>
               {actions
@@ -1515,6 +1556,12 @@ export function WorkView({
                     </>
                   )}
                   {doc.has_copy ? ": pappersintyget ligger på kaninen." : ""}
+                  {doc.has_copy &&
+                    doc.status === "klar" &&
+                    left.length === 0 &&
+                    (actions.includes("klar") ||
+                      actions.includes("klar_utan_forsaljning")) &&
+                    " Allt är gjort. Gör ärendet klart med knappen under Klart när."}
                 </p>
               )}
               {saving && (

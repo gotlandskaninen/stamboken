@@ -158,7 +158,7 @@ begärdes genom ett dokument som inte är sparat som någon kanin, till exempel 
 | `ofullstandig` | `…/lage` med `note` (vad som saknas) | `tagen` | handläggaren |
 | `dubblett` | `…/lage` med `duplicate_of` | `tagen`, `vantar_uppfodare`, `vantar_foralder`, `ofullstandig` | handläggaren |
 | `skrap` | `…/lage` | `tagen`, `vantar_uppfodare`, `vantar_foralder`, `ofullstandig` | handläggaren |
-| `klar` | det sista dokumentet blir klart eller avfärdat, och ingen köpt kanin saknar sin försäljning (se nedan) | alla öppna lägen | systemet |
+| `klar` | det sista dokumentet blir avfärdat (eller klart på annat sätt än med maskningen: ett försäljningssvar, en årsrapport, en överlåtelse, en rättelse), och ingen köpt kanin saknar sin försäljning (se nedan) | alla öppna lägen | systemet |
 | `klar` | `…/lage`, bara för `kind: "meddelande"` och för en post där inget dokument återstår: utan dokument (till exempel ett mejl vars bilagor inte sparades), oavsett typ ("besvarat"), eller en post utan `ref_type` med alla dokument klara eller avfärdade, som när en besvarad försäljningsbegäran gjorde det sista klart medan posten väntade på något annat (en post för en annan funktion stängs av dess eget beslut); dokument som kommit med ett svar måste vara klara eller avfärdade | `tagen`, `vantar_uppfodare`, `vantar_foralder`, `ofullstandig` | handläggaren |
 
 Allt annat nekas med 409. `ny` och `vantar_uppfodare` kan inte sättas med `…/lage` (400), och inte heller
@@ -173,11 +173,13 @@ Allt annat nekas med 409. `ny` och `vantar_uppfodare` kan inte sättas med `…/
    som finns. Medan handläggaren skriver av pappret ställs det bredvid registret (`…/avstamning`). Visar intyget också en försäljning, registrera den nu (`…/overlat`): ett dokument som
    är klart går inte att spara eller sälja från.
 4. Bekräfta vridning, ram och maskning (`…/maskning`). Kopian läggs på kaninen och dokumentet blir
-   klart.
+   klart. Maskningen stänger inte posten (#599): handläggaren gör den klar med `…/lage` `klar`, och
+   uppladdaren får då sin notis och sitt mejl. Undantaget är ett foto från årsrapporten (`ref_type`
+   `individual`), vars maskning fortfarande stänger posten.
 5. Ett försäljningsbevis: typen `bevis`, sedan `…/overlat`. Beviset blir klart med försäljningen.
 6. Ett foto som inte ska sparas: `dismissed: true`.
-7. När det sista dokumentet är klart eller avfärdat blir posten `klar`, och uppladdaren får en
-   notis och ett mejl.
+7. Blir det sista dokumentet avfärdat blir posten `klar` av sig själv. Annars gör handläggaren den klar
+   när alla dokument är klara eller avfärdade ("Gör ärendet klart"), och uppladdaren får en notis och ett mejl.
 
 Saknas en förälder i Stamboken: ange numret i `waiting_for` och byt läge till `vantar_foralder`.
 Behövs en korrigering eller ett beslut: lämna posten till genbanksansvarig
@@ -1012,7 +1014,7 @@ Ett foto från årsrapporten är jämfört med kaninen som registrerades från d
 `{"outcome": "stammer"}` eller `{"outcome": "rattat"}` (handläggaren har rättat kaninen efter
 intyget). Händelsen `kontrollerad` loggas, men dokumentet blir inte klart och posten stängs inte:
 kopian på kaninen visas först när kön har maskat fotot (Jonas 2026-12-07), och `…/maskning` gör
-kopian, gör dokumentet klart och stänger posten som när en vanlig posts sista dokument är klart. Ett
+kopian, gör dokumentet klart och stänger posten (det enda foto där maskningen stänger posten, #599). Ett
 foto av ett digitalt intyg maskas aldrig: det avfärdas (`PATCH` `dismissed`), också utan kontroll, och
 det stänger posten. Kontrollen kan göras om innan dess ("Kontrollera igen" i maskningen); den senaste gäller (`checked`
 på dokumentet). En händelse `kanin_rattad` eller `registrering_angrad` på posten efter kontrollen

@@ -64,7 +64,8 @@ HELD_STATES = ("tagen", "vantar_uppfodare", "vantar_foralder", "ofullstandig")  
 # POST …/lage: the target state and the states the item's handler may move it from. A closed item is reopened
 # ("tagen") by a manager of its genebank or an admin, who becomes its handler. The other states are reached
 # otherwise: "ny" when the item comes in, "tagen" also by taking or assigning, "klar" when its last document is
-# done or dismissed, "vantar_uppfodare" by the question to the breeder (utils/inbox_gmail.py, back with the answer).
+# dismissed, or by its handler once all are done (the masking does not close it, #599), "vantar_uppfodare" by the
+# question to the breeder (utils/inbox_gmail.py, back with the answer).
 # A message, or any item without documents (a mail whose attachments were all skipped), has nothing to save: its
 # handler closes it as "klar" once it is answered (MESSAGE_DONE_FROM).
 TRANSITIONS = {
@@ -946,7 +947,7 @@ def change_state(item, user, state, *, note=None, duplicate_of=None, without_sal
             if manager.id != user.id:
                 notify(manager, "lamnad", item)
     if state == "klar" and item.kind != "meddelande" and item.documents.exists():
-        tell_closed(item)  # as the last document done would have (close_if_done)
+        tell_closed(item)  # as close_if_done would have
     release_sender(item)
 
 
@@ -1031,7 +1032,9 @@ def sold_through_request(document):
 
 def close_if_done(item, user):
     """
-    The last document done or dismissed closes the item ("klar") and tells the uploader, or the mail's sender; not
+    The last document dismissed (or done by another feature: a sale answer, a report, a transfer, a correction) closes
+    the item ("klar") and tells the uploader, or the mail's sender; the masking does not (#599: the handler closes it
+    with change_state "klar"), except a report photo's. Not
     while a sale request made from it waits (its answer closes it, sale_request._ended), nor while a bought rabbit
     lacks its sale (#602).
     """
@@ -1495,7 +1498,8 @@ def confirm_mask(
         format=fmt,
         stammer=bool(matches_registry),
     )
-    close_if_done(item, user)
+    if report_photo(item):  # no finish button on an item with a ref_type: the masking still closes it
+        close_if_done(item, user)
     return replaced
 
 

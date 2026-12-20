@@ -700,7 +700,7 @@ export const ACTION_LABEL: Record<ItemAction, string> = {
   ofullstandig: "Väntar på komplettering",
   dubblett: "Dubblett",
   skrap: "Skräp",
-  klar: "Klar",
+  klar: "Gör ärendet klart",
   klar_utan_forsaljning: "Klar utan försäljning",
   oppna: "Öppna igen",
 };
@@ -766,16 +766,65 @@ export function itemActions(
     : Array.isArray(docs)
       ? docs.filter((d) => ["klar", "avfardad"].includes(d.status)).length
       : (item.documents_done ?? 0);
+  // #599: in the working view (the documents themselves) the button is always there, disabled while anything is left
+  // (klarLeft); the queue list's count only offers it once all is done.
+  const always = !item.ref_type && Array.isArray(docs) && docs.length > 0;
   if (
     mine &&
     HELD_STATES.includes(item.state) &&
     count !== undefined &&
-    count - done === 0
+    (count - done === 0 || always)
   )
     // #602: a bought rabbit without its sale: Klar only as the handler's own decision
-    actions.push(item.sale_missing ? "klar_utan_forsaljning" : "klar");
+    actions.push(
+      item.sale_missing && count - done === 0
+        ? "klar_utan_forsaljning"
+        : "klar",
+    );
   if (CLOSED_STATES.includes(item.state) && boss) actions.push("oppna");
   return actions;
+}
+
+type StepDoc = Pick<InboxDocument, "status" | "doc_type">;
+
+/** #599: what is left before the handler can finish the item, per document not done or dismissed; empty when ready. */
+export function klarLeft(item: { documents: StepDoc[] }): string[] {
+  const many = item.documents.length > 1;
+  return item.documents.flatMap((d, i) => {
+    if (d.status === "klar" || d.status === "avfardad") return [];
+    const what =
+      d.status === "sparad"
+        ? "lägg bilden på kaninens sida"
+        : d.status === "vantar_foralder"
+          ? "lägg in föräldern"
+          : d.doc_type === "intyg"
+            ? "spara kaninen"
+            : "lägg in dokumentet";
+    return [many ? `dokument ${i + 1}: ${what}` : what];
+  });
+}
+
+/** #599 "Klart när": the steps of each document not dismissed, with whether each is done. */
+export function klarSteps(item: { documents: StepDoc[] }) {
+  const many = item.documents.length > 1;
+  return item.documents.flatMap((d, i) => {
+    if (d.status === "avfardad") return [];
+    const steps =
+      d.doc_type === "intyg"
+        ? [
+            {
+              text: "Kaninen är sparad",
+              done: d.status === "sparad" || d.status === "klar",
+            },
+            {
+              text: "Bilden ligger på kaninens sida",
+              done: d.status === "klar",
+            },
+          ]
+        : [{ text: "Inlagt", done: d.status === "klar" }];
+    const label = (name: string) => (many ? `${i + 1}. ${name}` : name);
+    return [{ doc: label(DOC_TYPE_LABEL[d.doc_type]), steps }];
+  });
 }
 
 /** PATCH …/dokument and …/maskning: the handler, in a state with a handler. */
