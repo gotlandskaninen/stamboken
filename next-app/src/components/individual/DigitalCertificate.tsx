@@ -11,10 +11,14 @@ import { problemText } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 import {
   correctCertificate,
   issueCertificate,
+  undoCertificateCorrection,
   updateCertificate,
 } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
 import { confirmLitterCount } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import styles from "./DigitalCertificate.module.css";
+
+/** require_reason's answer (app/utils/herd_tracking.py) when an undo needs a reason the page did not ask for. */
+const REASON_MISSING = "Ange en anledning.";
 
 /** Refusals the count field answers. */
 const COUNT_RULES = ["litter_size6w_required", "litter_size6w_preliminary"];
@@ -33,7 +37,9 @@ const LITTER_RULES = ["roster_alive_exceeds_6w", "certificate_quota_exceeded"];
  * with no certificate at all, dead or sold too, gets its first one here (#391).
  * The genebank manager or admin (`can_correct_certificate`) corrects a v2
  * certificate when the breeder cannot or may not; the breeder stays the
- * attester (#375, Jonas 2026-12-07).
+ * attester (#375, Jonas 2026-12-07). Only when the register differs from it,
+ * and she sees each change before she saves; a correction can be undone
+ * (#593, Jonas 2026-12-17).
  */
 export function DigitalCertificate({
   individual,
@@ -57,6 +63,15 @@ export function DigitalCertificate({
   const [problem, setProblem] = useState<string | null>(null);
   const [askCount, setAskCount] = useState(false);
   const [count, setCount] = useState("");
+  // The open confirmation of a correction or of its undo, and the reason an undo may need.
+  const [step, setStep] = useState<"correct" | "undo" | null>(null);
+  const [reason, setReason] = useState("");
+  // The page may be older than the 7 days: when the server asks for a reason, the form asks for one too.
+  const [askReason, setAskReason] = useState(false);
+  const [undoShown, setUndoShown] = useState<{
+    token: string;
+    version: number;
+  } | null>(null);
   // A current PDF can outlive its number (ADR-0019, migrate_37_to_38): still show it.
   const certified = !!(individual.digital_certificate || current);
   // A blank paper number (legacy stores "") counts as none, as at the API.
@@ -70,10 +85,12 @@ export function DigitalCertificate({
   const run = (
     action: () => ReturnType<typeof updateCertificate>,
     done: string,
+    onFail?: (error: string) => void,
   ) =>
     startTransition(async () => {
       const result = await action();
-      if (!result.success)
+      if (!result.success) {
+        onFail?.(result.error);
         return showSnackbar(
           result.error === "unexpected_error"
             ? t("individual.edit.unexpectedError")
@@ -81,6 +98,10 @@ export function DigitalCertificate({
               problemText({ detail: result.error }),
           "error",
         );
+      }
+      setStep(null);
+      setReason("");
+      setAskReason(false);
       onUpdated?.();
       showSnackbar(t(done), "success");
     });
@@ -231,6 +252,16 @@ export function DigitalCertificate({
     );
   }
 
+  // The genebank manager or admin, on a certificate in the new design outside the test environment (#375, #593).
+  const corrector =
+    individual.can_correct_certificate &&
+    !!individual.digital_certificate &&
+    !!current &&
+    !demo;
+  const compared = individual.certificate_changes;
+  const correction = individual.certificate_correction;
+  const needsReason = !!correction?.reason_required || askReason;
+
   const verify = current && (
     <NextLink
       className={`sb-link sb-link-tap ${styles.link}`}
@@ -298,38 +329,177 @@ export function DigitalCertificate({
             {t("individual.edit.updateCertificate")}
           </button>
         )}
-      {individual.can_correct_certificate &&
-        individual.digital_certificate &&
-        current &&
-        !demo && (
+      {corrector && compared?.changes === null && (
+        <p className={styles.note}>
+          {t("individual.certificate.cannotCompare")}
+        </p>
+      )}
+      {corrector &&
+        compared?.correctable &&
+        compared.changes &&
+        (step === "correct" ? (
+          <form
+            className={styles.confirm}
+            onSubmit={(event) => {
+              event.preventDefault();
+              run(
+                () =>
+                  correctCertificate(
+                    individual.number!,
+                    current.verification_token,
+                    compared.changes!,
+                    compared.version,
+                    compared.register,
+                    mode,
+                  ),
+                "individual.certificate.corrected",
+              );
+            }}
+          >
+            <h3 className={styles.heading}>
+              {t("individual.certificate.changesHeading")}
+            </h3>
+            <ul className={styles.changes}>
+              {compared.changes.map((change) => (
+                <li key={change.label}>
+                  <span className={styles.label}>{change.label}</span>{" "}
+                  <span className={styles.from}>
+                    {change.from ?? t("individual.certificate.notPrinted")}
+                  </span>{" "}
+                  <span aria-hidden>→</span>
+                  <span className={styles.srOnly}>
+                    {t("individual.certificate.becomes")}
+                  </span>{" "}
+                  <strong>
+                    {change.to ?? t("individual.certificate.notPrinted")}
+                  </strong>
+                </li>
+              ))}
+            </ul>
+            <p className={styles.note}>
+              {t("individual.certificate.correctNote")}
+            </p>
+            <div className={styles.actions}>
+              <button
+                type="submit"
+                className="sb-btn sb-btn-sm"
+                disabled={isPending || isEditing}
+              >
+                {t(
+                  isPending
+                    ? "individual.certificate.saving"
+                    : "individual.certificate.saveCorrection",
+                )}
+              </button>
+              <button
+                type="button"
+                className="sb-btn sb-btn-ghost sb-btn-sm"
+                onClick={() => setStep(null)}
+                disabled={isPending}
+              >
+                {t("individual.certificate.cancel")}
+              </button>
+            </div>
+          </form>
+        ) : (
           <>
+            <p className={styles.note}>{t("individual.certificate.changed")}</p>
             <button
               type="button"
               className="sb-btn sb-btn-secondary sb-btn-sm"
-              onClick={() =>
-                run(
-                  () =>
-                    correctCertificate(
-                      individual.number!,
-                      current.verification_token,
-                      mode,
-                    ),
-                  "individual.certificate.corrected",
-                )
-              }
+              onClick={() => setStep("correct")}
               disabled={isPending || isEditing}
             >
               {t("individual.certificate.correct")}
             </button>
-            <p className={styles.note}>
-              {t(
-                isEditing
-                  ? "individual.certificate.saveFirst"
-                  : "individual.certificate.correctNote",
-              )}
-            </p>
           </>
-        )}
+        ))}
+      {corrector &&
+        correction &&
+        (step === "undo" ? (
+          <form
+            className={styles.confirm}
+            onSubmit={(event) => {
+              event.preventDefault();
+              run(
+                () =>
+                  undoCertificateCorrection(
+                    individual.number!,
+                    undoShown!.token,
+                    undoShown!.version,
+                    needsReason ? reason.trim() : null,
+                    mode,
+                  ),
+                "individual.certificate.undone",
+                (error) => setAskReason(error === REASON_MISSING),
+              );
+            }}
+          >
+            <p className={styles.note}>
+              {t("individual.certificate.undoNote")}
+            </p>
+            {needsReason && (
+              <div className={styles.field}>
+                <label className="sb-label" htmlFor={`${fieldId}-reason`}>
+                  {t("individual.certificate.reason")}
+                </label>
+                <textarea
+                  id={`${fieldId}-reason`}
+                  className={`sb-input ${styles.reason}`}
+                  maxLength={1000}
+                  required
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  aria-describedby={`${fieldId}-reason-help`}
+                />
+                <p id={`${fieldId}-reason-help`} className={styles.help}>
+                  {t("individual.certificate.reasonHelp")}
+                </p>
+              </div>
+            )}
+            <div className={styles.actions}>
+              <button
+                type="submit"
+                className="sb-btn sb-btn-sm"
+                disabled={isPending || isEditing}
+              >
+                {t("individual.certificate.undoCorrection")}
+              </button>
+              <button
+                type="button"
+                className="sb-btn sb-btn-ghost sb-btn-sm"
+                onClick={() => setStep(null)}
+                disabled={isPending}
+              >
+                {t("individual.certificate.cancel")}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <p className={styles.note}>
+              {t("individual.certificate.correctionOpen")}
+            </p>
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              onClick={() => {
+                // The correction she confirms is the one shown now, also if the page refreshes meanwhile.
+                setUndoShown({
+                  token: current.verification_token,
+                  version: compared?.version ?? 0,
+                });
+                setStep("undo");
+              }}
+              disabled={isPending || isEditing}
+            >
+              {t("individual.certificate.undoCorrection")}
+            </button>
+          </>
+        ))}
+      {corrector && isEditing && (compared?.correctable || correction) && (
+        <p className={styles.note}>{t("individual.certificate.saveFirst")}</p>
+      )}
     </div>
   );
 }

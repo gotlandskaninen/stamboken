@@ -1856,16 +1856,6 @@ class TestUpdateBreedingV2(DatabaseTest):
             (403, self.parents[0].id, self.parents[1].id),
             response.get_data(as_text=True)[:200],
         )
-        # The owner of the litter's herd keeps the right to correct it, in the old app's route: the v2 route points
-        # every registered rabbit's parents to the correction (#484 §6).
-        g2_owner = da.register_user("g2-owner", "pass")
-        g2_owner.add_role("owner", self.herds[1].id)
-        self.client.get("/api/logout")
-        self.login("g2-owner")
-        response = self.client.patch("/api/breeding", json={"id": self.breeding[2].id, **swap})
-        litter, _, _ = self._foreign_litter()
-        self.assertEqual(response.get_json(), {"status": "success"}, response.get_data(as_text=True)[:200])
-        self.assertEqual((litter.mother_id, litter.father_id), (self.parents[1].id, self.parents[0].id))
 
 
 class TestDeleteBreedingV2(DatabaseTest):

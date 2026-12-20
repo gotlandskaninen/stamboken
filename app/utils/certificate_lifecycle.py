@@ -26,6 +26,7 @@ class Event(StrEnum):
     ISSUE_NUMBER = "issue_number"  # IssueDigitalCertificate / assign_certificate_number; clears the paper number
     ISSUE_PDF = "issue_pdf"  # generate_and_store: the new current row; first issue and re-issue alike
     REVOKE = "revoke"  # UndoRegistration: the current PDF row is retired, the digital number stays
+    REINSTATE = "reinstate"  # undo_correction: the row a correction replaced is current again (#593)
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,7 @@ TRANSITIONS: tuple[Transition, ...] = (
     Transition(S.DIGITAL_NUMBER, Event.ISSUE_PDF, S.DIGITAL),
     Transition(S.DIGITAL, Event.ISSUE_PDF, S.DIGITAL),
     Transition(S.DIGITAL, Event.REVOKE, S.DIGITAL_NUMBER),
+    Transition(S.DIGITAL, Event.REINSTATE, S.DIGITAL),
 )
 
 # Event -> (what writes it, who may trigger it), for the rendered document.
@@ -75,6 +77,10 @@ EVENTS = {
     Event.REVOKE: (
         "`UndoRegistration` (POST /api/v2/individual/{id}/undo-registration)",
         "den som registrerade inom 7 dagar; genbanksansvarig och admin med skäl",
+    ),
+    Event.REINSTATE: (
+        "`undo_correction` (POST /api/v2/certificates/correct/{number}/undo, #593)",
+        "den som rättade inom 7 dagar; genbanksansvarig för genbanken och admin med skäl",
     ),
 }
 

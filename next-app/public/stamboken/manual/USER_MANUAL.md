@@ -877,12 +877,27 @@ kaninens sida. Där klickar du **Godkänn**, eller **Avslå** och skriver varfö
 Ärendet finns också i inkorgen, med en länk till kaninen.
 
 Kan eller får uppfödaren inte uppdatera intyget, till exempel efter ett godkänt
-könsbyte på en såld kanin eller när uppfödaren har slutat, klickar du som genbanksansvarig
-**Rätta intyget** under intyget. Kaninen får ett nytt intyg med uppgifterna som
-de är nu. Uppfödaren står kvar under **Intygas av**, och under det står
-"Rättat av" med ditt namn och datum och vilket intyg det ersätter. Det gamla
-intyget slutar gälla. Knappen finns bara för ett digitalt intyg som har
-kontrollsidan.
+könsbyte på en såld kanin eller när uppfödaren har slutat, rättar du som genbanksansvarig
+intyget. Knappen **Rätta intyget** finns under intyget när en uppgift som står på
+intyget har ändrats i registret efter att intyget utfärdades, med texten "Registret har
+ändrats sedan intyget utfärdades." Stämmer intyget med registret finns ingen knapp.
+
+1. Klicka **Rätta intyget**. Under rubriken "Det här ändras på intyget" står varje
+   ändrad uppgift med det gamla värdet överstruket och det nya bredvid.
+2. Klicka **Spara rättat intyg**, eller **Avbryt**.
+
+Kaninen får ett nytt intyg med uppgifterna som de är nu. Uppfödaren står kvar under
+**Intygas av**, och under det står "Rättat av" med ditt namn och datum och vilket intyg
+det ersätter. Det gamla intyget slutar gälla. Knappen finns bara för ett digitalt intyg
+som har kontrollsidan. Har uppgifterna ändrats medan du hade sidan öppen sparas inget,
+och du laddar om sidan. Står det "Intyget kan inte jämföras med registret" kan intyget
+inte rättas här; kontakta administratören.
+
+Blev rättelsen fel klickar du **Ångra rättelsen** under intyget och sedan **Ångra
+rättelsen** igen. Det tidigare intyget gäller igen, och raden "Rättat av" försvinner.
+Har någon annan rättat intyget, eller har det gått mer än 7 dagar, skriver du en
+**Anledning** först. Har uppfödaren uppdaterat intyget efter rättelsen går rättelsen
+inte att ångra.
 
 Vill du ångra: klicka **Avsluta** och sedan **Kasta bort** i frågan "Kasta bort
 ändringar?". Utkast sparas i webbläsaren, så en påbörjad redigering öppnas igen
