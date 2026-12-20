@@ -885,6 +885,8 @@ def change_state(item, user, state, *, note=None, duplicate_of=None, without_sal
     if not isinstance(state, str):
         raise InboxError(400, f"state är en av {', '.join(TRANSITIONS)}.")
     allowed = MESSAGE_DONE_FROM if state == "klar" and answered else TRANSITIONS.get(state)
+    if allowed is None and state == "klar" and item.ref_type is None:  # a document came in since the page loaded (#599)
+        raise InboxError(409, "Gör klart eller avfärda dokumenten först.")
     if allowed is None:
         raise InboxError(400, f"state är en av {', '.join(TRANSITIONS)}.")
     if item.state not in allowed:
@@ -946,8 +948,8 @@ def change_state(item, user, state, *, note=None, duplicate_of=None, without_sal
         for manager in queue_workers(item.genebank_id, managers_only=True):
             if manager.id != user.id:
                 notify(manager, "lamnad", item)
-    if state == "klar" and item.kind != "meddelande" and item.documents.exists():
-        tell_closed(item)  # as close_if_done would have
+    if state == "klar" and item.documents.exists() and not told_by_answers(item):
+        tell_closed(item)  # as close_if_done would have, also for a message a reply brought a document to (#599)
     release_sender(item)
 
 
@@ -1286,7 +1288,8 @@ def update_document(item, document, user, changes):
     document.save()
     said = {"dismissed": changes["dismissed"]} if "dismissed" in changes else {}  # a dismissal, or its undoing
     log_event(item, user, "dokument", document=document.id, fields=sorted(changes), **said)
-    close_if_done(item, user)
+    if changes.get("dismissed"):  # only a dismissal closes it: any other change waits for the handler (#599, Codex)
+        close_if_done(item, user)
 
 
 NOTICE_UNREAD = "Fotot till ett anmält köp tolkas inte."
@@ -1959,6 +1962,7 @@ def item_detail(item, user):
         "mentioned_individuals": _rabbit_numbers(item, events, user),
         "sender_address": item.sender_address,
         "reply_to": reply_to(item),
+        "sales_waiting": sales_waiting(item),  # Gör ärendet klart waits for the seller's answer (#599)
         "herd_choices": herd_choices(item),
         "genebank": item.genebank_id and _breed(item.genebank_id),
         "move_to": move_targets(item, user),

@@ -335,6 +335,8 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   sender_address: string | null;
   /** Who "Svara avsändaren" mails (a name or the address); null when the sender cannot be mailed. */
   reply_to?: string | null;
+  /** A sale request made from the item waits for its answer, which closes the item (#599). */
+  sales_waiting?: boolean;
   /** "Välj besättning": the sender's herds, while the item's herd may be chosen among them (docs/inkorg.md). */
   herd_choices?: HerdChoice[];
   /** The item's genebank in lower case, and where the reader may move it ([] while it may not move). */
@@ -785,23 +787,36 @@ export function itemActions(
   return actions;
 }
 
-type StepDoc = Pick<InboxDocument, "status" | "doc_type">;
+type StepDoc = Pick<
+  InboxDocument,
+  "status" | "doc_type" | "cert_format" | "has_copy"
+>;
+
+// A digital certificate is in Stamboken already: its photo is dismissed, never saved or copied (DIGITAL_FORMATS).
+const digital = (d: StepDoc) =>
+  d.doc_type === "intyg" && DIGITAL_FORMATS.includes(d.cert_format ?? "");
 
 /** #599: what is left before the handler can finish the item, per document not done or dismissed; empty when ready. */
-export function klarLeft(item: { documents: StepDoc[] }): string[] {
+export function klarLeft(item: {
+  documents: StepDoc[];
+  sales_waiting?: boolean;
+}): string[] {
   const many = item.documents.length > 1;
-  return item.documents.flatMap((d, i) => {
+  const left = item.documents.flatMap((d, i) => {
     if (d.status === "klar" || d.status === "avfardad") return [];
-    const what =
-      d.status === "sparad"
+    const what = digital(d)
+      ? "avfärda fotot av det digitala intyget"
+      : d.status === "sparad"
         ? "lägg bilden på kaninens sida"
         : d.status === "vantar_foralder"
           ? "lägg in föräldern"
           : d.doc_type === "intyg"
-            ? "spara kaninen"
+            ? "spara kaninen, lägg bilden på kaninens sida"
             : "lägg in dokumentet";
     return [many ? `dokument ${i + 1}: ${what}` : what];
   });
+  // the seller's answer closes the item itself (Codex 2026-12-20)
+  return item.sales_waiting ? [...left, "svaret på försäljningsbegäran"] : left;
 }
 
 /** #599 "Klart när": the steps of each document not dismissed, with whether each is done. */
@@ -809,8 +824,11 @@ export function klarSteps(item: { documents: StepDoc[] }) {
   const many = item.documents.length > 1;
   return item.documents.flatMap((d, i) => {
     if (d.status === "avfardad") return [];
+    // done without a copy (a sale registered from it), or a digital one: one step (Codex 2026-12-20)
     const steps =
-      d.doc_type === "intyg"
+      d.doc_type === "intyg" &&
+      !digital(d) &&
+      !(d.status === "klar" && !d.has_copy)
         ? [
             {
               text: "Kaninen är sparad",

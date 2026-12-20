@@ -545,7 +545,7 @@ class TestStates(InboxTest):
         self.assertEqual(self.post(f"/{item.id}/lage", state="ofullstandig").status_code, 400)
         self.assertEqual(self.post(f"/{item.id}/lage", state="dubblett").status_code, 400)
         self.assertEqual(self.post(f"/{item.id}/lage", state="dubblett", duplicate_of=item.id).status_code, 400)
-        self.assertEqual(self.post(f"/{item.id}/lage", state="klar").status_code, 400)
+        self.assertEqual(self.post(f"/{item.id}/lage", state="klar").status_code, 409)  # a document left (#599)
         self.assertEqual(self.post(f"/{item.id}/lage", state="tagen").status_code, 409)
 
         resp = self.post(f"/{item.id}/lage", state="ofullstandig", note="Pappersintyget saknas")
@@ -585,7 +585,10 @@ class TestStates(InboxTest):
                 self.assertEqual(resp.status_code, 200, resp.get_json())
                 self.assertEqual(resp.get_json()["state"], "klar")
         with_document = self.at("tagen")
-        self.assertEqual(self.post(f"/{with_document.id}/lage", state="klar").status_code, 400)
+        resp = self.post(f"/{with_document.id}/lage", state="klar")  # #599: the view reloads on a 409
+        self.assertEqual(
+            (resp.status_code, resp.get_json()["detail"]), (409, "Gör klart eller avfärda dokumenten först.")
+        )
 
     def test_handing_over_to_the_manager(self):
         item = self.at("tagen")

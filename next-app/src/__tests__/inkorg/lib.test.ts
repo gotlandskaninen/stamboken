@@ -797,9 +797,12 @@ describe("klarLeft (#599)", () => {
   const d = (
     status: InboxDocument["status"],
     doc_type: InboxDocument["doc_type"] = "intyg",
-  ) => ({ status, doc_type });
+    cert_format: string | null = null,
+  ) => ({ status, doc_type, cert_format, has_copy: false });
   it("says what is left per document", () => {
-    expect(klarLeft({ documents: [d("ny")] })).toEqual(["spara kaninen"]);
+    expect(klarLeft({ documents: [d("ny")] })).toEqual([
+      "spara kaninen, lägg bilden på kaninens sida",
+    ]);
     expect(klarLeft({ documents: [d("ny", "bevis")] })).toEqual([
       "lägg in dokumentet",
     ]);
@@ -815,8 +818,16 @@ describe("klarLeft (#599)", () => {
     expect(
       klarLeft({ documents: [d("klar"), d("ny"), d("avfardad"), d("sparad")] }),
     ).toEqual([
-      "dokument 2: spara kaninen",
+      "dokument 2: spara kaninen, lägg bilden på kaninens sida",
       "dokument 4: lägg bilden på kaninens sida",
+    ]);
+  });
+  it("asks for a digital certificate's photo to be dismissed, and waits for a sale request's answer (Codex 2026-12-20)", () => {
+    expect(klarLeft({ documents: [d("ny", "intyg", "digitalt_v2")] })).toEqual([
+      "avfärda fotot av det digitala intyget",
+    ]);
+    expect(klarLeft({ documents: [d("klar")], sales_waiting: true })).toEqual([
+      "svaret på försäljningsbegäran",
     ]);
   });
 });

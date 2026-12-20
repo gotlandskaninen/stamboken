@@ -280,7 +280,8 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 ```
 
 `herd_choices` är avsändarens besättningar för en post som saknar besättning (se
-[Välja besättning](#välja-besättning)). `reply_to` är vem "Svara avsändaren" mejlar, varje dokuments `breeder_herd` besättningen som "Fråga uppfödaren" föreslår, och `can_ask_managers` om "Fråga genbanksansvarig" har någon att fråga (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)).
+[Välja besättning](#välja-besättning)). `reply_to` är vem "Svara avsändaren" mejlar, varje dokuments `breeder_herd` besättningen som "Fråga uppfödaren" föreslår, och `can_ask_managers` om "Fråga genbanksansvarig" har någon att fråga (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)). `sales_waiting` är sant medan en försäljningsbegäran från posten väntar på svar: svaret stänger posten, och
+"Gör ärendet klart" är låst så länge (#599).
 Listans rader och detaljsvaret har också de fält som lägets märke behöver (#599): `waiting_on`
 (`{"to": "innehavaren" | "avsandaren" | "genbanksansvarig" | "saljaren", "herd": "G9002" | null}` för en post i
 `vantar_uppfodare`, annars `null`; aldrig en adress). Den kommer från den senaste av frågan och försäljningsbegäran.
@@ -1610,9 +1611,9 @@ sålt kaninen till GX1/MX1 genom posten. Det spelar
 roll för ett mejl utan genbank, som vem som helst i kön kan ta. En hjälpare som inte har en roll i
 kaninens genbank lämnar posten till genbanksansvarig.
 
-Dokumentet blir klart (`status: "klar"`, `has_copy: true`). Är alla dokument i posten klara
-eller avfärdade blir posten `klar`, uppladdaren får notisen `klar` och mejlet `inlasning.klar`, en gång per post: en post som öppnas igen och
-stängs på nytt berättar inte igen.
+Dokumentet blir klart (`status: "klar"`, `has_copy: true`). Posten förblir öppen (#599): handläggaren gör den
+`klar` med `…/lage`, och då får uppladdaren notisen `klar` och mejlet `inlasning.klar`, en gång per post: en post som
+öppnas igen och stängs på nytt berättar inte igen. Bara ett foto från årsrapporten stängs fortfarande av maskningen.
 Varje anrop loggas som händelsen `kopia`, med `stammer` (`true` eller `false`) och `format`.
 
 **Svar 200:** `{"item": <post>, "document": <dokument>}`.
@@ -1870,12 +1871,12 @@ När begäran tar slut får posten händelsen `forsaljning_slut` (`{"request": 5
 också när den inte längre väntar, så att Ångra inte lägger tillbaka en väntan som är över. Ett svar gör
 dokumentet klart och tar bort försäljningen som lästes av fotot. Ett godkännande på en öppen post gör i stället
 pappersintygets foto till kaninens (`individual`), som **Pappersintyg på en kanin som finns**, och kopian
-återstår: posten stängs först när maskningen är bekräftad (#602). Fotot sparas som med `…/spara`, med händelsen
+återstår: handläggaren gör posten klar när maskningen är bekräftad (#602, #599). Fotot sparas som med `…/spara`, med händelsen
 `sparad` (`action` `pappersintyg`) utan användare, eftersom Stamboken sparade det. `saved_number` är kaninens
 nummer bara när tolkningen läste samma nummer på pappret, annars `null`, så att kopian inte märks som kontrollerad
 mot registrets eget nummer. Varje svar får `told` i händelsen: om `forsaljning.svar` nådde avsändaren. Har alla
-postens dokument ett sådant svar, eller är avfärdade, får avsändaren inget `inlasning.klar` när kopian stänger
-posten. Ett digitalt intyg får ingen kopia och blir klart som förut, också när formatet inte är angivet men
+postens dokument ett sådant svar, eller är avfärdade, får avsändaren inget `inlasning.klar` när handläggaren gör
+posten klar. Ett digitalt intyg får ingen kopia och blir klart som förut, också när formatet inte är angivet men
 intygsnumret på fotot eller numret handläggaren sökte med är ett digitalt intygs (händelsen `forsaljning` sparar det
 sökta numret som `searched`). Är originalet raderat görs ingen kopia, och dokumentet blir klart. Händelsen får `document`, också när
 dokumentet redan var avfärdat. Vid en direkt registrering har händelsen `"direct": true` och anteckningen

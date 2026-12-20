@@ -697,7 +697,8 @@ export function WorkView({
 
   const left = klarLeft(item);
   const actionLabel = (a: ItemAction) =>
-    a === "klar" && item.kind === "meddelande"
+    // a message a reply brought documents to is finished as any item with documents (Opus 2026-12-20)
+    a === "klar" && item.kind === "meddelande" && item.documents.length === 0
       ? "Besvarat"
       : a === "hos_genbanksansvarig"
         ? handoverLabel(item, t)
@@ -706,10 +707,8 @@ export function WorkView({
   const renderAction = (a: ItemAction) => {
     const text = actionLabel(a);
     // #599: Gör ärendet klart on an item with documents: disabled, and says what is left, until all is done.
-    const finish =
-      (a === "klar" || a === "klar_utan_forsaljning") &&
-      !item.ref_type &&
-      item.documents.length > 0;
+    // Klar utan försäljning is the handler's own exception (#602): never locked, and it says nothing is left.
+    const finish = a === "klar" && !item.ref_type && item.documents.length > 0;
     const blocked = finish && left.length > 0;
     const tip =
       a === "ofullstandig" && !item.reply_to ? NO_MAIL_TIP : ACTION_TIP[a];
@@ -719,7 +718,7 @@ export function WorkView({
           <HelpTooltip tooltip={tip} label={`Vad gör ${text}?`}>
             <button
               type="button"
-              className={`sb-btn ${a === "ta" || a === "arbeta_vidare" ? "" : "sb-btn-secondary"}`}
+              className={`sb-btn ${a === "ta" || a === "arbeta_vidare" || (finish && !blocked) ? "" : "sb-btn-secondary"}`}
               disabled={pending || blocked}
               aria-expanded={a in ASK ? asking === a : undefined}
               onClick={() => (a in ASK ? toggleAsk(a) : doAction(a))}
@@ -730,7 +729,7 @@ export function WorkView({
         ) : (
           <button
             type="button"
-            className={`sb-btn ${a === "ta" || a === "arbeta_vidare" ? "" : "sb-btn-secondary"}`}
+            className={`sb-btn ${a === "ta" || a === "arbeta_vidare" || (finish && !blocked) ? "" : "sb-btn-secondary"}`}
             disabled={pending || blocked}
             aria-expanded={a in ASK ? asking === a : undefined}
             aria-describedby={finish ? "klar-kvar" : undefined}
@@ -1559,8 +1558,7 @@ export function WorkView({
                   {doc.has_copy &&
                     doc.status === "klar" &&
                     left.length === 0 &&
-                    (actions.includes("klar") ||
-                      actions.includes("klar_utan_forsaljning")) &&
+                    actions.includes("klar") &&
                     " Allt är gjort. Gör ärendet klart med knappen under Klart när."}
                 </p>
               )}

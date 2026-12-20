@@ -76,6 +76,27 @@ class TestCopy(CopyTest):
         self.assertEqual(self.reload(item).state, "klar")
         self.assertEqual(db.MailMessage.select().where(db.MailMessage.kind == "inlasning.klar").count(), 1)
 
+    def test_after_the_masking_only_the_handler_closes_it_599(self):
+        # Codex 2026-12-20: another change to a done document closes nothing; Klar with a document open is a 409
+        item, document = self.saved_document()
+        self.assertEqual(self.mask(item, document, mask_rects=[{"x": 0, "y": 0, "w": 0.5, "h": 1}]).status_code, 200)
+        resp = self.client.patch(f"/api/v2/inkorg/{item.id}/dokument/{document.id}", json={"waiting_for": None})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(self.reload(item).state, "tagen")
+        self.assertFalse(self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["sales_waiting"])
+        db.InboxDocument.update(done_at=None).where(db.InboxDocument.id == document.id).execute()  # one came in
+        resp = self.post(f"/{item.id}/lage", state="klar")
+        self.assertEqual(
+            (resp.status_code, resp.get_json()["detail"]), (409, "Gör klart eller avfärda dokumenten först.")
+        )
+
+    def test_a_message_a_reply_brought_a_certificate_to_tells_its_sender_when_closed_599(self):
+        item, document = self.saved_document()
+        self.assertEqual(self.mask(item, document, mask_rects=[{"x": 0, "y": 0, "w": 0.5, "h": 1}]).status_code, 200)
+        db.InboxItem.update(kind="meddelande").where(db.InboxItem.id == item.id).execute()
+        self.assertEqual(self.post(f"/{item.id}/lage", state="klar").status_code, 200)
+        self.assertEqual(db.MailMessage.select().where(db.MailMessage.kind == "inlasning.klar").count(), 1)
+
     def test_dismissing_the_last_document_still_closes_the_item_599(self):
         item, document = self.saved_document()
         resp = self.client.patch(
