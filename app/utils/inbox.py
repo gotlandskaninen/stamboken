@@ -467,7 +467,9 @@ def state_context(items):
                 asked[event.item_id] = {"to": detail.get("to", "innehavaren"), "herd": detail.get("herd")}
             elif not detail.get("direct"):  # a sale registered at once waits for no one
                 asked[event.item_id] = {"to": "saljaren", "herd": detail.get("seller")}
-    genebanks = {g.id: g.name.lower() for g in Genebank.select()}
+    # the breed, as the label says it: the seed names the genebanks Gotland and Mellerud (Opus 2026-12-20)
+    breeds = {"Gotland": "gotlandskanin", "Mellerud": "mellerudskanin"}
+    genebanks = {g.id: breeds.get(g.name, g.name.lower()) for g in Genebank.select()}
     managers = {}
     for genebank_id in {i.genebank_id for i in items if i.genebank_id}:
         workers = queue_workers(genebank_id, managers_only=True)

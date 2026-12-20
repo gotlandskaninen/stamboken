@@ -851,7 +851,7 @@ class TestStateContext(InboxTest):
         detail = self.client.get(f"/api/v2/inkorg/{asked.id}").get_json()
         for row in (rows[asked.id], detail):
             self.assertEqual(row["waiting_on"], {"to": "genbanksansvarig", "herd": None})  # the latest question
-            self.assertEqual((row["genebank_name"], row["genebank_managers"]), ("gotland", ["Per Provberg"]))
+            self.assertEqual((row["genebank_name"], row["genebank_managers"]), ("gotlandskanin", ["Per Provberg"]))
         self.assertIsNone(rows[plain.id]["waiting_on"])
         self.assertNotIn("@", str(rows[asked.id]["waiting_on"]))
         inbox.log_event(asked, self.helper, "fraga", to="innehavaren", herd="G9002", text="Hur?")

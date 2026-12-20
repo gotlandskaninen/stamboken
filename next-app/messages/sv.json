@@ -129,7 +129,7 @@
       },
       "vantar_uppfodare": {
         "name": "Väntar på svar från …",
-        "text": "Vi har frågat avsändaren eller uppfödaren och väntar på svaret."
+        "text": "Vi har frågat avsändaren, uppfödaren eller genbanksansvarig och väntar på svaret."
       },
       "vantar_foralder": {
         "name": "Väntar på förälder",

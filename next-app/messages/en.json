@@ -129,7 +129,7 @@
       },
       "vantar_uppfodare": {
         "name": "Awaiting reply from …",
-        "text": "We have asked the sender or the breeder and await the answer."
+        "text": "We have asked the sender, the breeder or the gene bank manager and await the answer."
       },
       "vantar_foralder": {
         "name": "Awaiting parent",
