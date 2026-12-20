@@ -650,6 +650,7 @@ export default function MinBesattningContent({
               herd={herdData}
               breedings={breedingList}
               herdNumber={userHerdId}
+              isOwnHerd={!!user?.is_owner?.includes(userHerdId)}
               genebankId={genebankId}
               reportTodo={reportTodo}
               saleRequests={saleRequests}

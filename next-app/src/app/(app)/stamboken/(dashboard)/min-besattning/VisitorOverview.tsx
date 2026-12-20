@@ -105,6 +105,11 @@ export default function VisitorOverview({
             }
           >
             <div className={styles["mb-list"]}>
+              {recent.length === 0 && (
+                <p className="sb-meta" style={{ margin: 16 }}>
+                  Inga aktiva kaniner just nu.
+                </p>
+              )}
               {recent.map((ind) => (
                 <MbRabbitRow
                   key={ind.number}
