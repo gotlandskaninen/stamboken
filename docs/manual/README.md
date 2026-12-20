@@ -4,6 +4,21 @@ Manualen är `next-app/public/stamboken/manual/USER_MANUAL.md`, och skärmbilder
 ligger i samma katalog. Hemsidan visar den på `/stamboken-online/manual`: sidan läser
 filen vid varje anrop, så en ändrad manual syns efter nästa release utan något extra
 steg. Länkar inom manualen skrivs som GitHubs rubrikankare (`#logga-in`).
+
+Texten är delad i två filer (issue #491). Manualen är publik och har Del 0 Komma
+igång, Del 1 Uppfödare och bilagorna. Handboken för genbanksansvariga,
+genbankshjälpare och administratörer, `next-app/content/handbok/HANDBOK.md`, har
+inkorgen, rättelserna, genetiken, årsrapportens status och adminpanelen. Den visas
+på `/stamboken/handbok` (menyn Administrera → Handbok), bara för den som arbetar i
+inkorgen (admin, genbanksansvarig, genbankshjälpare; samma kontroll som Inkorgen),
+och andra får 404. Den ligger utanför `public/` som matrikelguiden, och
+`outputFileTracingIncludes` i `next.config.js` tar med katalogen i bygget.
+Handbokens bilder ligger i samma katalog och serveras av
+`/stamboken/handbok/bild/<namn>.png`. Manualen länkar aldrig in i handboken, för
+besökaren kan vara utloggad. Handboken länkar till manualen med full adress
+(`https://gotlandskaninen.se/stamboken-online/manual#...`), och
+`src/__tests__/lib/manualLinks.test.ts` (Vitest) kontrollerar länkarna åt båda
+hållen.
 Playwright-testet `e2e/public-manual.spec.ts` (projektet public-tests, körs i
 Actions) kontrollerar på den renderade sidan att varje sådan länk, och varje länk
 från Kom igång in i manualen, landar på en rubrik. Länkar till föreningens webbplats
@@ -13,14 +28,15 @@ GitHub; sidan gör dem relativa. Tre saker håller manualen i takt med gränssni
 ## 1. Täckningsgrind: varje sida har ett avsnitt
 
 `scripts/check-manual-coverage.sh` listar varje `page.tsx` under
-`next-app/src/app/(app)/stamboken/` och inloggningssidorna under `/auth/`, och kräver att manualen
+`next-app/src/app/(app)/stamboken/` och inloggningssidorna under `/auth/` (utom
+handbokens egen sida), och kräver att manualen eller handboken
 innehåller kommentaren `<!-- route: /stamboken/... -->` för var och en (route-grupper
 som `(dashboard)` tas bort, `[param]` behålls). Skriptet körs i CI (`lint.yml`, steget
 "Manual coverage") och av `scripts/ci-local.sh` i lint-steget. Saknas ett avsnitt
 stoppar det bygget och listar vilka routes som saknas.
 
-Ny sida i appen = nytt avsnitt under rätt del i manualen med kommentaren direkt under
-rubriken. PR-mallen har raden "Manual: ändrad / ingen användarvänd ändring"; stryk det
+Ny sida i appen = nytt avsnitt under rätt del i manualen (uppfödare) eller handboken
+(genbanksansvarig, administratör) med kommentaren direkt under rubriken. PR-mallen har raden "Manual: ändrad / ingen användarvänd ändring"; stryk det
 som inte gäller.
 
 ## 2. Tester som följer manualens steg
@@ -51,7 +67,7 @@ prod eller demo.gotlandskaninen.se. Workflowet startar samma seedade stack som
 Playwright-jobbet, med kodinloggning påslagen, och en nginx-proxy framför Next och
 API:t på samma origin (genetiksidan behöver sina avslutande snedstreck). Sedan kör det
 flödestesterna ovan, så att kullistan och ett utfärdat intyg finns, och tar alla
-bilder i manualen och guiden.
+bilder i manualen, handboken och guiden.
 
 - `e2e/manual/screenshots.spec.ts` tar varje sida vid 375 px (`-mobil.png`) och
   1280 px (`-desktop.png`). Ett svar med 404 eller en omdirigering till inloggningen
@@ -60,6 +76,13 @@ bilder i manualen och guiden.
   sidan för länken och Skapa mitt konto. Fixturen är densamma som i
   `public-code-login.spec.ts`. Den lägger in ett medlemskap och en besättning och
   körs därför sist (projektet `login`).
+  **Obs:** workflowet `manual-screenshots.yml` kör ännu bara projekten `manual`,
+  `guide` och `login`. Steget för `handbok` och katalogen `next-app/content/handbok` i
+  listan över ändrade bilder (`dirs`) läggs in för hand (en bot får inte pusha
+  workflowfiler), tills dess tas handbokens bilder inte om.
+  Samma spec körs två gånger: projektet `manual` tar uppfödarens och den publika
+  manualens bilder, projektet `handbok` tar genbanksansvarigs och administratörens
+  (rollerna `manager` och `admin`) och lägger dem i `next-app/content/handbok/`.
 - `e2e/manual/matrikel-guide-screenshots.spec.ts` tar guidens bilder, se nedan.
 
 Bilderna är Playwrights jämförelsebilder (`toHaveScreenshot`), och
@@ -92,6 +115,7 @@ Så förs bilderna in:
    tmp=$(mktemp -d)
    gh run download <run-id> -n manual-screenshots -D "$tmp"
    cp "$tmp"/next-app/public/stamboken/manual/*.png next-app/public/stamboken/manual/ 2>/dev/null
+   cp "$tmp"/next-app/content/handbok/*.png next-app/content/handbok/ 2>/dev/null
    cp "$tmp"/next-app/content/matrikel-guide/*.png next-app/content/matrikel-guide/ 2>/dev/null
    ```
 
@@ -122,6 +146,6 @@ nystartad seedad stack: en andra körning lägger in samma personer igen.
 
 Texten granskas vid varje release-tagg (Jonas beslut 2026-11-25). Den som taggar
 kör workflowet ovan på `main` före taggen och lägger in de ändrade bilderna. Sedan
-läser den manualen och guiden mot releasens PR:er och listan över ändrade bilder, och
+läser den manualen, handboken och guiden mot releasens PR:er och listan över ändrade bilder, och
 rättar texten i samma PR. Grinden i punkt 1 är fortfarande det enda som blockerar en
 PR. En agent i CI som föreslår manualtext på varje PR valdes bort samma dag.

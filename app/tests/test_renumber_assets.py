@@ -132,20 +132,6 @@ class TestNumberChangeMovesAssets(DatabaseTest):
         response = self.client.patch(f"/api/v2/breeding/{self.litter.id}/litter-number", json={"litter_number": 5})
         return response, {"G1-2611": "G1-2651", "G1-2612": "G1-2652"}
 
-    def _legacy_rename(self):
-        kit = db.Individual.get(db.Individual.number == "G1-2621")
-        response = self.client.patch("/api/individual", json={"id": kit.id, "number": "G1-2629", "herd": "G1"})
-        return response, {"G1-2621": "G1-2629"}
-
-    def _legacy_rename_and_litter_move(self):
-        # Two number changes in one transaction: the rename to G1-2629, then the birth-year fix to G1-2529.
-        older = self._litter(date(2025, 6, 1))
-        kit = db.Individual.get(db.Individual.number == "G1-2621")
-        response = self.client.patch(
-            "/api/individual", json={"id": kit.id, "number": "G1-2629", "herd": "G1", "breeding": older.id}
-        )
-        return response, {"G1-2621": "G1-2529"}
-
     def _correction_litter_move(self):
         db.Individual.update(sex="male").where(db.Individual.id == self.parents[1].id).execute()
         self._litter(date(2025, 6, 1))
@@ -169,10 +155,6 @@ class TestNumberChangeMovesAssets(DatabaseTest):
         body = {"breeding_herd": "G2", "reason": "Fel besättning"}
         response = self.client.patch(f"/api/v2/breeding/{self.litter.id}", json=body)
         return response, {"G1-2611": "G2-2611", "G1-2612": "G2-2612"}
-
-    def _legacy_birth_year(self):
-        response = self.client.patch("/api/breeding", json={"id": self.litter.id, "birth_date": "2025-03-01"})
-        return response, {"G1-2611": "G1-2511", "G1-2612": "G1-2512"}
 
     # --- checks ---
 
@@ -238,20 +220,11 @@ class TestNumberChangeMovesAssets(DatabaseTest):
 
     # --- paths not covered by the renumber repros in test_breeding_v2_api ---
 
-    def test_legacy_rename_moves_certificate_and_photo(self):
-        self._assert_moved(self._run(self._legacy_rename))
-
-    def test_legacy_rename_with_birth_year_fix_moves_assets_from_the_original_number(self):
-        self._assert_moved(self._run(self._legacy_rename_and_litter_move))
-
     def test_correction_litter_move_across_years_moves_assets_after_the_commit(self):
         self._assert_moved(self._run(self._correction_litter_move))
 
     def test_breeding_herd_change_moves_every_kits_assets(self):
         self._assert_moved(self._run(self._breeding_herd))
-
-    def test_legacy_birth_year_change_moves_every_kits_assets(self):
-        self._assert_moved(self._run(self._legacy_birth_year))
 
     # --- injected failure after the first asset operation of the commit ---
 
@@ -261,17 +234,11 @@ class TestNumberChangeMovesAssets(DatabaseTest):
     def test_litter_number_failure_after_commit_is_recoverable(self):
         self._assert_failure_after_commit_is_recoverable(self._litter_number, staged=2)
 
-    def test_legacy_rename_failure_after_commit_is_recoverable(self):
-        self._assert_failure_after_commit_is_recoverable(self._legacy_rename, staged=1)
-
     def test_correction_litter_move_failure_after_commit_is_recoverable(self):
         self._assert_failure_after_commit_is_recoverable(self._correction_litter_move, staged=1)
 
     def test_breeding_herd_failure_after_commit_is_recoverable(self):
         self._assert_failure_after_commit_is_recoverable(self._breeding_herd, staged=2)
-
-    def test_legacy_birth_year_failure_after_commit_is_recoverable(self):
-        self._assert_failure_after_commit_is_recoverable(self._legacy_birth_year, staged=2)
 
     def test_photo_move_failure_after_commit_is_recoverable(self):
         db.Individual.update(digital_certificate=None).execute()
@@ -311,9 +278,6 @@ class TestNumberChangeMovesAssets(DatabaseTest):
 
     def test_breeding_herd_staging_failure_rolls_back(self):
         self._assert_staging_failure_rolls_back(self._breeding_herd, 400)
-
-    def test_legacy_birth_year_staging_failure_keeps_the_200_error_envelope(self):
-        self._assert_staging_failure_rolls_back(self._legacy_birth_year, 200)
 
     def test_rollback_of_the_routes_transaction_after_staging_leaves_nothing_behind(self):
         """Guard (passes on develop too, which never stages): the route's own transaction rolls back after
@@ -404,8 +368,8 @@ class TestNumberChangeMovesAssets(DatabaseTest):
             mock.patch("utils.s3.get_s3_client", return_value=FakeS3(self.objects)),
             mock.patch.object(db.DATABASE, "execute_sql", side_effect=execute_sql),
         ):
-            response, _ = self._legacy_rename()
-        self.assertEqual(response.get_json()["status"], "success", response.get_json())
+            response, _ = self._litter_number()
+        self.assertEqual(response.status_code, 200, response.get_json())
         held = advisory_locks(0x48424E52)
         self.assertEqual(held, 0, "number locks still held after a failed unlock")
 

@@ -76,7 +76,8 @@ POLICY: tuple[Allow, ...] = (
     *[Allow("TransferIndividual", r) for r in EDITORS],
     *[Allow("TransferIndividual", r, outside_genebank=False) for r in HOLDERS],  # #326: a caretaker sells too
     *[Allow(c, r) for c in CERT_GUARDED for r in EDITORS],
-    *[Allow(c, r, certified=False) for c in CERT_GUARDED for r in HOLDERS],
+    # A paper certificate on a rabbit without one; the number and the litter are the correction's (#484 §6).
+    *[Allow("AssignPaperCertificate", r, certified=False) for r in HOLDERS],
     # #368 (Jonas 2026-12-04): the breeder corrects the sex they attested; a buyer asks the genebank's manager.
     *[Allow("ChangeSex", r) for r in EDITORS],
     *[Allow("ChangeSex", r, certified=False) for r in HOLDERS],

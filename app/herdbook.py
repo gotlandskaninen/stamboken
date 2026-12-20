@@ -578,6 +578,9 @@ LOGIN.login_view = "/api/login/google"
 from blueprints import register_blueprints  # noqa: E402
 from blueprints.common import check_genebank_manager_access, contact_problem, manager_required, problem  # noqa: E402
 from utils.database import GENEBANK_MIXED_CODE, GenebankMixed  # noqa: E402
+from utils.herd_tracking import HerdTrackingError  # noqa: E402
+from utils.individual_correction import CorrectionGrant  # noqa: E402
+from utils.individual_legacy import follows_origin  # noqa: E402
 
 register_blueprints(APP)
 
@@ -1462,6 +1465,23 @@ def breeding_next_indidivual_number():
         )
 
 
+# #484 §6 (ADR-0020): update_breeding's refusals for the new Stamboken, in the old app's words.
+LITTER_BY_CORRECTION = {
+    da.PARENTS_BY_CORRECTION: (
+        "Kullen har registrerade kaniner, så mor och far rättas nu i nya Stamboken: "
+        "Rätta nummer, kull eller föräldrar i menyn ⋮ på en av kaninernas sida."
+    ),
+    da.PARENTS_BY_MANAGER: (
+        "Kullen har registrerade kaniner, så mor och far rättas nu av genbanksansvarig i nya Stamboken. "
+        "Be genbanksansvarig rätta kullen."
+    ),
+    da.REASON_NEEDED: (
+        "Kullen har registrerade kaniner, så födelsedatum ändras nu i nya Stamboken: "
+        "Kullar och parningar på besättningens sida, där du anger en anledning."
+    ),
+}
+
+
 @APP.route("/api/breeding", methods=["POST", "PATCH"])
 @login_required
 def register_breeding():
@@ -1472,6 +1492,9 @@ def register_breeding():
             status: 'success' | 'error',
             message?: string
         }
+    On a litter with registered rabbits, a changed mother or father, and for one who neither owns nor keeps the
+    litter a changed birth date, are closed (410, ADR-0020, #484 §6): update_breeding refuses them under the lock,
+    as for the new Stamboken's PATCH. The herd, and litters without registered rabbits, are changed as before.
     """
     form = request.json
     status = {"status": "error", "message": "Unknown request"}
@@ -1489,7 +1512,16 @@ def register_breeding():
     if request.method == "POST":
         status = da.register_breeding(form, session.get("user_id", None))
     if request.method == "PATCH":
-        status = da.update_breeding(form, session.get("user_id", None))
+        form.pop("reason", None)  # the old app has no reason field: its birth date changes stay closed
+        status = da.update_breeding(  # the herd stays open: the new app's litter form has no herd field
+            form,
+            session.get("user_id", None),
+            parents_by_correction=True,
+            require_date_reason=True,
+            herd_needs_reason=False,
+        )
+        if status.get("message") in LITTER_BY_CORRECTION:
+            return _gone(LITTER_BY_CORRECTION[status["message"]])
 
     # Invalidate after successful mutation
     try:
@@ -2115,6 +2147,44 @@ def individual(i_number):
     return jsonify(ind)
 
 
+NUMBER_IN_NEW_STAMBOKEN = (
+    "Nummer och kull rättas nu i nya Stamboken: Rätta nummer, kull eller föräldrar i menyn ⋮ på kaninens sida."
+)
+NUMBER_BY_GENEBANK_MANAGER = (
+    "Nummer och kull rättas nu av genbanksansvarig i nya Stamboken. Be genbanksansvarig rätta kaninen."
+)
+REGISTRATION_GONE = "Kaniner registreras nu i nya Stamboken: Registrera i kullistan under Kullar och parningar."
+
+
+def _number_by_correction(form, user_uuid):
+    """
+    #484 §6 (ADR-0020): a changed number or litter from the old app is the correction's in the new Stamboken.
+    Compared under the rabbit's lock, in the caller's transaction, as the v2 PATCH compares, and only for a rabbit
+    the user may edit: anyone else gets today's answer. As in translate, a falsy number and a null litter change
+    nothing. The number individual_edit.tsx gives with a new origin herd (that herd before the stored suffix) passes:
+    the origin herd stays open. Returns (the text or None, the herd-years it locked or None): update_individual
+    takes those, as the v2 PATCH passes them, so it never locks other herd-years after the litter (#397).
+    """
+    user, rabbit_id = da.fetch_user_info(user_uuid), form.get("id")
+    if user is None or not user.can_edit(rabbit_id):
+        return None, None
+    try:
+        breeding = da.canonical_breeding_id(form.get("breeding"))
+    except ValueError:
+        return None, None  # update_individual's own answer
+    herd_years = da.origin_move_herd_years(rabbit_id, breeding, form.get("origin_herd"))
+    if not da.lock_individual_for_edit(rabbit_id, breeding, herd_years=herd_years):
+        return None, herd_years  # locked all the same (an id as text is not found): update_individual keeps them
+    rabbit = db.Individual.get_by_id(rabbit_id)
+    origin = form["origin_herd"].get("herd") if isinstance(form.get("origin_herd"), dict) else None
+    renamed = form.get("number") and form["number"] != rabbit.number
+    renamed = renamed and not follows_origin(form["number"], rabbit, origin)
+    if rabbit.voided or not (renamed or breeding not in (None, rabbit.breeding_id)):
+        return None, herd_years
+    text = NUMBER_IN_NEW_STAMBOKEN if CorrectionGrant().roles(user, rabbit) else NUMBER_BY_GENEBANK_MANAGER
+    return text, herd_years
+
+
 @APP.route("/api/individual", methods=["PATCH", "POST"])
 @login_required
 # Legacy's yearly-report batch (BatchRabbitUpdateForm.tsx) sends one PATCH per
@@ -2124,7 +2194,8 @@ def individual(i_number):
 @limiter.limit("300 per minute; 2000 per hour")  # Limit individual edits
 def edit_individual():
     """
-    Updates an individual on `PATCH`, or creates a new individual on `POST`.
+    Updates an individual on `PATCH`. A changed number or litter is closed (410, ADR-0020, #484 §6), and so is
+    creating an individual on `POST`: rabbits are registered in the new Stamboken.
 
     The return value from this function should be:
         JSON: {
@@ -2132,18 +2203,27 @@ def edit_individual():
             message?: string,
         }
     """
+    if request.method == "POST":
+        return _gone(REGISTRATION_GONE)
     form = request.json
     retval = None
     try:
-        if request.method == "PATCH":
-            form.pop("rex", None)  # the old app's stale full-object PATCH must never reset the coat
+        form.pop("rex", None)  # the old app's stale full-object PATCH must never reset the coat
+        with db.DATABASE.atomic():
+            text, herd_years = _number_by_correction(form, session.get("user_id", None))
+            if text:
+                return _gone(text)
             retval = da.update_individual(  # the legacy form has no buyer fields (ADR-0016)
-                form, session.get("user_id", None), genebank_change_reason=da.LEGACY_GENEBANK_CHANGE_NOTE, legacy=True
+                form,
+                session.get("user_id", None),
+                genebank_change_reason=da.LEGACY_GENEBANK_CHANGE_NOTE,
+                legacy=True,
+                herd_years=herd_years,
             )
-        if request.method == "POST":
-            retval = da.add_individual(form, session.get("user_id", None))
     except GenebankMixed:  # the database's guard: a 409 from its handler, not this 500
         raise
+    except HerdTrackingError as exc:  # the rabbit moved to another litter before _number_by_correction's lock
+        return jsonify({"status": "error", "message": exc.detail})
     except Exception as error:
         APP.logger.error("Unexpected error when edit individual: " + str(error))
         return (

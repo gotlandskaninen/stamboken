@@ -24,7 +24,7 @@ WRITE = re.compile(
 )
 OWNERS = {
     "utils/individual_commands.py": "the commands own the certificate columns (ADR-0015)",
-    "utils/database.py": "the model owns is_current (DigitalCertificateV2.issue_current / retire_current)",
+    "utils/database.py": "the model owns is_current (DigitalCertificateV2.issue_current / retire_current / reinstate)",
 }
 ALLOWED = {
     "utils/individual_number_v2.py": "creation: the paper number of a new rabbit (REGISTER_WITH_PAPER, checked there)",

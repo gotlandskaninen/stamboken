@@ -10,18 +10,20 @@ import tempfile
 import unittest
 import uuid
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
 
 import blueprints.certificates as certificates
 import utils.cert_service_v2 as cert_service_v2
+import utils.certificate_correction as certificate_correction
 import utils.data_access as da
 import utils.database as db
 import utils.settings as settings
 from moto import mock_aws
 from utils.cert_service_v2 import ATTESTER_NAME_MISSING
+from utils.certificate_correction import CORRECTION_GONE
 
 from tests.database_test import _USE_POSTGRES
 from tests.ht_helpers import ht_row
@@ -733,22 +735,55 @@ class TestCertificateV2Correct(CertV2Mixin, FlaskTest):
         issued = self._request(self.owner, "post", f"/api/v2/certificates/issue/{self.rabbit.number}")
         self.assertEqual(issued.status_code, 201, issued.get_json())
         self.first = issued.get_json()["verification_token"]
+        self.printed_name = self.rabbit.name or "—"
+        self._rename("Rättat namn")  # the register differs from the certificate: there is something to correct (#593)
 
-    def _correct(self, user, number=None, token=None):
+    def _rename(self, name):
+        db.Individual.update(name=name).where(db.Individual.id == self.rabbit.id).execute()
+
+    def _page(self, user, number=None):
+        response = self._request(user, "get", f"/api/v2/individual/{number or self.rabbit.number}")
+        return response.get_json() if response.status_code == 200 else {}
+
+    def _correct(self, user, number=None, token=None, shown=None):
         """The response, and the template data the certificate was rendered from (None when none was). The page sends
-        the token of the certificate it shows: by default the rabbit's current one."""
+        the token of the certificate it shows, by default the rabbit's current one, and the changes it shows her with
+        their version (`shown`, by default what the page shows now)."""
         rabbit = db.Individual.get(db.Individual.number == (number or self.rabbit.number))
         if token is None:
             current = db.DigitalCertificateV2.get_or_none(
                 (db.DigitalCertificateV2.individual == rabbit.id) & db.DigitalCertificateV2.is_current
             )
             token = str(current.verification_token) if current else ""
+        if shown is None:
+            shown = self._page(user, rabbit.number).get("certificate_changes") or {}
         generator = cert_service_v2._generator
         with patch.object(generator, "generate_pedigree", wraps=generator.generate_pedigree) as render:
             response = self._request(
-                user, "post", f"/api/v2/certificates/correct/{rabbit.number}", {"verification_token": token}
+                user,
+                "post",
+                f"/api/v2/certificates/correct/{rabbit.number}",
+                {
+                    "verification_token": token,
+                    "changes": shown.get("changes"),
+                    "version": shown.get("version"),
+                    "register": shown.get("register"),
+                },
             )
         return response, render.call_args.args[0] if render.called else None
+
+    def _undo(self, user, token=None, reason=None, version=None):
+        """The page's undo: the token of the certificate it shows, and the version it was shown with."""
+        token = token or str(self._current().verification_token)
+        if version is None:
+            version = (self._page(user).get("certificate_changes") or {}).get("version")
+        body = {"verification_token": token, "version": version, **({"reason": reason} if reason else {})}
+        return self._request(user, "post", f"/api/v2/certificates/correct/{self.rabbit.number}/undo", body)
+
+    def _logged(self, command):
+        return db.IndividualCommand.select().where(
+            db.IndividualCommand.individual == self.rabbit.id, db.IndividualCommand.command == command
+        )
 
     def _current(self, rabbit=None):
         return db.DigitalCertificateV2.get(
@@ -798,6 +833,7 @@ class TestCertificateV2Correct(CertV2Mixin, FlaskTest):
 
     def test_a_second_correction_keeps_the_breeder(self):
         self.assertEqual(self._correct(self.manager)[0].status_code, 200)
+        self._rename("Rättat igen")
         response, data = self._correct(self.admin)
         self.assertEqual(response.status_code, 200, response.get_json())
         self.assertEqual(data["fullname"], "Test Namn")
@@ -874,6 +910,251 @@ class TestCertificateV2Correct(CertV2Mixin, FlaskTest):
         self.assertEqual((current["is_current"], current["attested_by"]), (True, "Uppfödaren"))
         old = self.app.get(f"/api/v2/certificates/verify/{self.first}").get_json()
         self.assertEqual((old["is_current"], old["replaced_by_date"]), (False, new["issued_at"]))
+
+    def test_the_page_shows_her_what_the_correction_changes(self):
+        """#593: field by field, from the certificate to the register; only to those who may correct."""
+        expected = {
+            "changes": [{"label": "Namn", "from": self.printed_name, "to": "Rättat namn", "counts": True}],
+            "correctable": True,
+            "version": 0,
+        }
+        for user, shown in ((self.manager, expected), (self.admin, expected), (self.owner, None)):
+            with self.subTest(user=user.email):
+                page = self._page(user)["certificate_changes"]
+                if shown:  # the register's fingerprint, a 16-digit hex
+                    self.assertRegex(page.pop("register"), r"^[0-9a-f]{16}$")
+                self.assertEqual(page, shown)
+
+    def test_nothing_to_correct_when_the_certificate_matches_the_register(self):
+        """#593: no button, and the server refuses a correction that changes nothing (409)."""
+        self._rename(self.rabbit.name)
+        shown = self._page(self.manager)["certificate_changes"]
+        self.assertEqual(
+            {**shown, "register": None}, {"changes": [], "correctable": False, "version": 0, "register": None}
+        )
+        response, data = self._correct(self.manager)
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["detail"], certificates.NOTHING_TO_CORRECT)
+        self.assertIsNone(data)
+        self.assertEqual(str(self._current().verification_token), self.first)
+        self.assertFalse(self._corrections().exists() or self._logged("CorrectCertificate").exists())
+
+    def test_the_changes_she_confirmed_are_the_ones_signed(self):
+        """A change after the page was shown: she would sign what she never saw (409)."""
+        shown = self._page(self.manager)["certificate_changes"]
+        self._rename("Ändrat sedan")
+        response, data = self._correct(self.manager, shown=shown)
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["detail"], certificates.CHANGES_MOVED)
+        self.assertIsNone(data)
+        response, _ = self._correct(self.manager, shown={**shown, "changes": []})
+        self.assertEqual(response.get_json()["detail"], certificates.CHANGES_MOVED)
+        # Codex round 3: the same changes, but a register that moved where the comparison cannot see it.
+        now = self._page(self.manager)["certificate_changes"]
+        response, _ = self._correct(self.manager, shown={**now, "register": "0" * 16})
+        self.assertEqual(response.get_json()["detail"], certificates.CHANGES_MOVED)
+        self.assertEqual(str(self._current().verification_token), self.first)
+
+    def test_a_certificate_that_cannot_be_read_is_not_corrected_here(self):
+        """No PDF, or a readable file that is not the one signed (its checksum, Codex round 1)."""
+        path = os.path.join("uppladdningar", self._current().file_path)
+        with open(path, "rb") as pdf:
+            signed = pdf.read()
+        for content in (b"no pdf", signed + b"\n%"):
+            with self.subTest(content=content[:6]):
+                with open(path, "wb") as pdf:
+                    pdf.write(content)
+                shown = self._page(self.manager)["certificate_changes"]
+                self.assertEqual(shown, {"changes": None, "correctable": False, "version": 0, "register": None})
+                response, data = self._correct(self.manager, shown={**shown, "changes": []})
+                self.assertEqual(response.status_code, 409, response.get_json())
+                self.assertEqual(response.get_json()["detail"], certificates.CANNOT_COMPARE)
+                self.assertIsNone(data)
+
+    def test_what_she_saw_is_what_is_signed_when_an_ancestor_changes_meanwhile(self):
+        """Codex round 1: the register is read once; the father's row is not under the rabbit's lock."""
+        father = db.Individual.get_by_id(db.Breeding.get_by_id(self.rabbit.breeding_id).father_id)
+        real = certificates.compare
+
+        def renamed_meanwhile(individual, cert, data):
+            compared = real(individual, cert, data)
+            db.Individual.update(name="Ny far").where(db.Individual.id == father.id).execute()
+            return compared
+
+        with patch.object(certificates, "compare", side_effect=renamed_meanwhile):
+            response, data = self._correct(self.manager)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(data["F_name"], father.name)
+
+    def test_a_tab_from_before_an_undo_does_not_correct_again(self):
+        """Codex round 1: the same token and changes as before the correction, but not the same version (409)."""
+        shown = self._page(self.manager)["certificate_changes"]
+        self.assertEqual(self._correct(self.manager, shown=shown)[0].status_code, 200)
+        self.assertEqual(self._undo(self.manager).status_code, 200)
+        response, data = self._correct(self.manager, token=self.first, shown=shown)
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["detail"], certificates.CERTIFICATE_CHANGED)
+        self.assertIsNone(data)
+        self.assertEqual(str(self._current().verification_token), self.first)
+        self.assertEqual(self._correct(self.manager)[0].status_code, 200)  # the page reloaded
+
+    def test_an_undo_keeps_the_current_certificate_when_the_earlier_file_is_gone(self):
+        """Codex round 2: the replaced certificate's file is lost or not the one signed (409), nothing changes."""
+        corrected = self._correct(self.manager)[0].get_json()["verification_token"]
+        first = db.DigitalCertificateV2.get(db.DigitalCertificateV2.verification_token == self.first)
+        with open(os.path.join("uppladdningar", first.file_path), "ab") as pdf:
+            pdf.write(b"\n%")
+        response = self._undo(self.manager)
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["detail"], certificate_correction.PREVIOUS_GONE)
+        self.assertEqual(str(self._current().verification_token), corrected)
+        self.assertFalse(self._logged("Undo").exists())
+
+    def test_a_tab_from_before_another_correction_and_its_undo_does_not_undo(self):
+        """Codex round 2: B's token is current again after C and its undo, but the version moved (409)."""
+        self.assertEqual(self._correct(self.manager)[0].status_code, 200)  # B
+        b = str(self._current().verification_token)
+        stale = self._page(self.manager)["certificate_changes"]["version"]
+        self._rename("Rättat igen")
+        self.assertEqual(self._correct(self.manager)[0].status_code, 200)  # C
+        self.assertEqual(self._undo(self.manager).status_code, 200)  # B current again
+        response = self._undo(self.manager, version=stale)
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["detail"], certificate_correction.CORRECTION_GONE)
+        self.assertEqual(str(self._current().verification_token), b)
+        self.assertEqual(self._undo(self.manager).status_code, 200)  # the page reloaded
+
+    def test_another_undo_on_the_rabbit_leaves_the_correction_as_shown(self):
+        """Opus round 2: undoing, say, a death record changes nothing printed, so the page's version still holds."""
+        shown = self._page(self.manager)["certificate_changes"]
+        db.IndividualCommand.create(
+            operation_id=uuid.uuid4(),
+            request_id=uuid.uuid4(),
+            command="Undo",
+            individual=self.rabbit,
+            actor=self.owner.id,
+            undoes=uuid.uuid4(),
+        )
+        self.assertEqual(self._page(self.manager)["certificate_changes"]["version"], shown["version"])
+        self.assertEqual(self._correct(self.manager, shown=shown)[0].status_code, 200)
+
+    def test_a_correction_from_before_the_command_log_is_undone(self):
+        """Codex round 2: a correction made with #375 is only in the audit log; it is undone the same way."""
+        with patch.object(certificates, "log_correction"):
+            self.assertEqual(self._correct(self.manager)[0].status_code, 200)
+        self.assertFalse(self._logged("CorrectCertificate").exists())
+        # Codex round 3: the log names a person, not an account, so no one undoes it without a reason.
+        for user in (self.manager, self.admin):
+            self.assertEqual(self._page(user)["certificate_correction"]["reason_required"], True)
+        self.assertEqual(self._undo(self.manager).status_code, 400)
+        version = self._page(self.manager)["certificate_changes"]["version"]
+        response = self._undo(self.manager, reason="Fel kanin")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(str(self._current().verification_token), self.first)
+        self.assertFalse(self._logged("CorrectCertificate").exists())
+        (undo,) = self._logged("Undo")
+        self.assertEqual((undo.actor_id, undo.undoes, undo.reason), (self.manager.id, None, "Fel kanin"))
+        self.assertIsNone(self._page(self.manager)["certificate_correction"])
+        self.assertNotEqual(self._page(self.manager)["certificate_changes"]["version"], version)
+
+    def test_the_test_environment_neither_shows_nor_corrects(self):
+        """Codex round 1: it shows no stored certificate, so not what one says (drift #117 p3)."""
+        self.assertEqual(self._correct(self.manager)[0].status_code, 200)
+        self._rename("Rättat igen")
+        with (
+            patch.object(settings.service, "demo_instance", True),
+            patch("utils.certificate_correction._current_pdf", side_effect=AssertionError("read")),
+        ):
+            page = self._page(self.manager)
+            self.assertEqual((page["certificate_changes"], page["certificate_correction"]), (None, None))
+            response, _ = self._correct(self.manager, shown={"changes": [], "version": 0})
+            self.assertEqual(response.get_json()["detail"], certificates.NOT_IN_DEMO)
+            self.assertEqual(self._undo(self.manager).get_json()["detail"], certificates.NOT_IN_DEMO)
+        self.assertEqual(len(self._logged("CorrectCertificate")), 1)
+
+    def test_the_correction_is_logged_with_the_two_certificates_only(self):
+        self.assertEqual(self._correct(self.manager)[0].status_code, 200)
+        first = db.DigitalCertificateV2.get(db.DigitalCertificateV2.verification_token == self.first)
+        (logged,) = self._logged("CorrectCertificate")
+        self.assertEqual(logged.actor_id, self.manager.id)
+        self.assertEqual(
+            (logged.before, logged.after), ({"certificate": first.id}, {"certificate": self._current().id})
+        )
+        self.assertIsNone(logged.reason)
+
+    def test_undo_makes_the_replaced_certificate_current_again(self):
+        """#593: the earlier certificate is current again, without "Rättat av"; the register still differs."""
+        corrected = self._correct(self.manager)[0].get_json()["verification_token"]
+        page = self._page(self.manager)
+        self.assertEqual(page["certificate_correction"]["reason_required"], False)
+        response = self._undo(self.manager)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["verification_token"], self.first)
+        self.assertEqual(str(self._current().verification_token), self.first)
+        page = self._page(self.manager)
+        self.assertIsNone(page["certificate_correction"])
+        self.assertEqual(page["current_certificate"]["verification_token"], self.first)
+        self.assertTrue(page["certificate_changes"]["correctable"])
+        (correction,) = self._logged("CorrectCertificate")
+        (undo,) = self._logged("Undo")
+        self.assertEqual((undo.undoes, undo.actor_id), (correction.operation_id, self.manager.id))
+        self.assertEqual((undo.before, undo.after), (correction.after, correction.before))
+        self.assertEqual(undo.reason, "Ångrad av den som rättade intyget")
+        # The check pages: the first is current again; the undone correction is no longer valid, and no newer
+        # certificate replaced it.
+        first = self.app.get(f"/api/v2/certificates/verify/{self.first}").get_json()
+        self.assertEqual((first["is_current"], first["replaced_by_date"]), (True, None))
+        undone = self.app.get(f"/api/v2/certificates/verify/{corrected}").get_json()
+        self.assertEqual((undone["is_current"], undone["replaced_by_date"]), (False, None))
+
+    def test_another_editor_and_a_late_undo_give_a_reason(self):
+        """As any change (ADR-0017): her own within 7 days without a reason, else a reason."""
+        self.assertEqual(self._correct(self.manager)[0].status_code, 200)
+        self.assertEqual(self._page(self.admin)["certificate_correction"]["reason_required"], True)
+        response = self._undo(self.admin)
+        self.assertEqual(response.status_code, 400, response.get_json())
+        db.IndividualCommand.update(created_at=datetime.now(timezone.utc) - timedelta(days=8)).execute()
+        self.assertEqual(self._page(self.manager)["certificate_correction"]["reason_required"], True)
+        self.assertEqual(self._undo(self.manager).status_code, 400)
+        self.assertNotEqual(str(self._current().verification_token), self.first)
+        response = self._undo(self.admin, reason="Fel kanin")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(self._logged("Undo").get().reason, "Fel kanin")
+
+    def test_only_the_correction_that_is_still_current_is_undone(self):
+        corrected = self._correct(self.manager)[0].get_json()["verification_token"]
+        self.assertEqual(self._undo(self.manager, token=self.first).status_code, 409)  # the page showed another one
+        self.assertEqual(self._undo(self.manager).status_code, 200)
+        response = self._undo(self.manager, token=corrected)
+        self.assertEqual(response.status_code, 409, response.get_json())  # already undone
+        self.assertEqual(response.get_json()["detail"], CORRECTION_GONE)
+        self.assertEqual(self._undo(self.manager).status_code, 409)  # the first one is no correction
+        # A certificate the breeder issued after a correction is not undone by it.
+        self.assertEqual(self._correct(self.manager)[0].status_code, 200)
+        updated = self._request(self.owner, "patch", f"/api/v2/certificates/update/{self.rabbit.number}", {})
+        self.assertEqual(updated.status_code, 200, updated.get_json())
+        self.assertIsNone(self._page(self.manager)["certificate_correction"])
+        self.assertEqual(self._undo(self.manager).status_code, 409)
+        self.assertEqual(str(self._current().verification_token), updated.get_json()["verification_token"])
+
+    def test_two_corrections_are_undone_in_turn(self):
+        managers = self._correct(self.manager)[0].get_json()["verification_token"]
+        self._rename("Rättat igen")
+        self.assertEqual(self._correct(self.admin)[0].status_code, 200)
+        self.assertEqual(self._undo(self.admin).status_code, 200)
+        self.assertEqual(str(self._current().verification_token), managers)
+        self.assertEqual(self._undo(self.manager).status_code, 200)
+        self.assertEqual(str(self._current().verification_token), self.first)
+
+    def test_the_breeder_and_another_genebank_cannot_undo(self):
+        self.assertEqual(self._correct(self.manager)[0].status_code, 200)
+        other = db.User.get_by_id(da.register_user("man-mellerud", "pass").id)
+        other.add_role("manager", self.genebanks[1].id)
+        for user in (self.owner, db.User.get_by_id(other.id)):
+            with self.subTest(user=user.email):
+                self.assertEqual(self._undo(user).status_code, 403)
+                self.assertIsNone(self._page(user).get("certificate_correction"))
+        self.assertNotEqual(str(self._current().verification_token), self.first)
 
     def test_the_rabbit_says_who_may_correct(self):
         for user, may in ((self.manager, True), (self.admin, True), (self.owner, False)):

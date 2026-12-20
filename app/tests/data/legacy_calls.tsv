@@ -1,8 +1,9 @@
 # Every API call the legacy frontend makes: method, URL template (<x> is a
 # dynamic segment, query strings dropped) and the call site.
 # Read by hand from gotlandskaninen/stamboken-legacy at
-# c4feb53cd7d0e93aa56ed94473a06a5c3f858714, the commit
-# .github/workflows/build-and-publish.yml pins (build-legacy-prod). The URLs are
+# 720883436868063fb7368acc343f2ecc3662eefc, the merge commit of stamboken-legacy
+# PR #14 (production), which the pin in .github/workflows/build-and-publish.yml
+# (build-legacy-prod) builds from. The URLs are
 # assembled from parts, so each call site was read, not just grepped.
 # Extract again when that pin moves. test_access_rules.py checks each row
 # against legacy_compat.LEGACY_ENDPOINTS.
@@ -29,9 +30,9 @@ POST	/api/breeding	frontend/src/breeding_context.tsx:83
 POST	/api/birth	frontend/src/breeding_context.tsx:116
 PATCH	/api/breeding	frontend/src/breeding_context.tsx:152
 GET	/api/breeding/id/<x>	frontend/src/breeding_dialog.tsx:45
-GET	/api/individual/<x>	frontend/src/breeding_form.tsx:170
-POST	/api/individual	frontend/src/breeding_form.tsx:334
-GET	/api/breeding/<x>	frontend/src/breeding_form.tsx:499
+GET	/api/individual/<x>	frontend/src/breeding_form.tsx:177
+POST	/api/individual	frontend/src/breeding_form.tsx:341
+GET	/api/breeding/<x>	frontend/src/breeding_form.tsx:504
 GET	/api/breeding/<x>	frontend/src/breeding_list.tsx:93
 POST	/api/certificates/verify/<x>	frontend/src/certificate_verification.tsx:92
 GET	/api/certificates/preview/<x>	frontend/src/certificate_verification.tsx:137
@@ -53,7 +54,7 @@ POST	/api/individual	frontend/src/individual_add.tsx:624
 POST	/api/checkindnumber	frontend/src/individual_add.tsx:702
 POST	/api/checkintyg	frontend/src/individual_add.tsx:741
 POST	/api/breeding/<x>	frontend/src/individual_breeding_form.tsx:137
-POST	/api/breeding/<x>	frontend/src/individual_breeding_form.tsx:335
+POST	/api/breeding/<x>	frontend/src/individual_breeding_form.tsx:333
 GET	/api/individual/<x>	frontend/src/individual_certificate.tsx:133
 POST	/api/certificates/preview/<x>	frontend/src/individual_certificate.tsx:250
 POST	/api/certificates/issue/<x>	frontend/src/individual_certificate.tsx:279
@@ -61,7 +62,7 @@ PATCH	/api/certificates/update/<x>	frontend/src/individual_certificate.tsx:326
 PATCH	/api/individual	frontend/src/individual_death.tsx:110
 GET	/api/individual/<x>	frontend/src/individual_edit.tsx:145
 GET	/api/individual/<x>	frontend/src/individual_edit.tsx:162
-PATCH	/api/individual	frontend/src/individual_edit.tsx:343
+PATCH	/api/individual	frontend/src/individual_edit.tsx:350
 PATCH	/api/individual	frontend/src/individual_report.tsx:127
 PATCH	/api/individual	frontend/src/individual_sell.tsx:151
 GET	/api/certificates/issue/<x>	frontend/src/individual_view.tsx:141

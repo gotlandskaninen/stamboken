@@ -11,9 +11,11 @@ from zoneinfo import ZoneInfo
 
 import utils.data_access as da
 import utils.genetics_service as genetics_service
+import utils.settings as settings
 import utils.sex_request as sex_request
 from flask import Blueprint, jsonify, request, session
 from flask_login import current_user
+from utils.certificate_correction import certificate_changes, open_correction, own_recent
 from utils.database import (
     DB_PROXY,
     GENEBANK_MIXED_CODE,
@@ -203,6 +205,9 @@ def _with_viewer_rights(individual, user_uuid):
     the rabbit; null for a v1 or paper certificate, which has no verification page.
     `can_issue_certificate`: may issue or update the certificate (the breeder, User.can_issue_certificate, #141).
     `can_correct_certificate`: may correct it as genebank manager or admin (User.can_correct_certificate, #375).
+    For her only (#593): `certificate_changes`, how the current v2 certificate differs from the register
+    ({"changes": [{label, from, to, counts}] or null when it cannot be read, "correctable"}, else null), and
+    `certificate_correction`, the correction that made it while it can be undone ({corrected_at, reason_required}).
     `certificate_blocked`: "sold" when that breeder cannot issue the first certificate because the rabbit is sold.
     `sex_editor`: decides requests to change the sex (#368). `sex_by_request`: holds the rabbit but changes the sex
     only by a request (a certificate, and the rabbit has left its origin herd). `sex_request`: the open request, for
@@ -230,6 +235,15 @@ def _with_viewer_rights(individual, user_uuid):
     individual["current_certificate"] = (
         {"verification_token": str(current.verification_token), "issued_at": current.issued_at.isoformat()}
         if current
+        else None
+    )
+    # Not in the test environment: it shows no stored certificate, so neither what one says (drift #117 p3).
+    corrector = individual["can_correct_certificate"] and current is not None and not settings.service.demo_instance
+    entry = open_correction(model) if corrector else None
+    individual["certificate_changes"] = certificate_changes(model, user_uuid) if corrector else None
+    individual["certificate_correction"] = (
+        {"corrected_at": entry.created_at.isoformat(), "reason_required": not own_recent(user, entry)}
+        if entry
         else None
     )
     individual["sex_editor"] = sex_request.decides(user, model)

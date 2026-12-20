@@ -99,6 +99,7 @@ from utils.individual_commands import update_bodyfat, update_weights  # isort:sk
 from utils.individual_commands import IndividualRefused, execute, purge_command_free_text  # isort:skip
 from utils.individual_commands import known_color, known_litter, known_origin_herd, known_parent  # isort:skip
 from utils.individual_commands import certified, lock_mother_litters, origin_move_herd_years  # isort:skip
+from utils.individual_commands import number_suffix  # isort:skip
 from utils.individual_commands import count_floor_refusal  # isort:skip
 from utils.individual_commands import NOT_A_CERTIFICATE, looks_like_date  # isort:skip
 from utils.individual_commands import litter_birth_herd, mother_outside_herd_at_birth, unknown_birth_herd  # isort:skip
@@ -2228,7 +2229,7 @@ def update_origin_herd_ind(individual, new_herd, user):
     old_number = individual.number
     with DATABASE.atomic():
         individual.origin_herd = new_herd
-        individual.number = new_herd.herd + "-" + individual.number.split("-")[1]
+        individual.number = f"{new_herd.herd}-{number_suffix(individual.number)}"  # update_breeding checked it
         individual.save()
         replace_birth_row(individual, user, herd=new_herd, reason=BIRTH_HERD_CHANGED_REASON)
         if individual.number != old_number:
@@ -3880,7 +3881,14 @@ def reason_problem(message):
 
 @number_assets.finishing
 def update_breeding(
-    form, user_uuid, *, check_birth_herd=False, require_date_reason=False, parents_by_correction=False, parents=None
+    form,
+    user_uuid,
+    *,
+    check_birth_herd=False,
+    require_date_reason=False,
+    herd_needs_reason=True,
+    parents_by_correction=False,
+    parents=None,
 ):
     """
     Updates a breeding event with the information in `form` (if the
@@ -3901,8 +3909,10 @@ def update_breeding(
         reason?: why it changes, kept in the change history
     }
 
-    `require_date_reason` (the v2 route only): a changed birth date on a litter with registered rabbits needs a
-    reason from anyone who is neither owner nor caretaker of the litter's herd (#484).
+    `require_date_reason` (the v2 route, and the old app's, which answers 410 for it): a changed birth date on a
+    litter with registered rabbits needs a reason from anyone who is neither owner nor caretaker of the litter's
+    herd (#484), and so does a changed herd unless `herd_needs_reason` is False (the old app's route: the new app's
+    litter form has no herd field).
     `parents_by_correction` (the v2 route only): a changed mother or father on a litter with registered rabbits is
     refused and pointed to the correction (#484 §6); an echoed parent passes.
     `parents` (the correction's Hela kullen only, #484 §4): {"mother" | "father": id or None} instead of the form's
@@ -4190,12 +4200,20 @@ def update_breeding(
             # numbers (#484).
             if (
                 require_date_reason
-                and ("birth_date" in changes or herd_changed)
+                and ("birth_date" in changes or (herd_changed and herd_needs_reason))
                 and not reason
                 and not _herd_roles(user, stored.breeding_herd_id) & set(HOLDERS)
                 and kits.clone().where(not_voided()).exists()
             ):
                 return reason_problem(REASON_NEEDED)
+            if herd_changed:  # every kit's number follows the herd with its whole suffix, or nothing is written
+                for kit in kits.clone():
+                    if not number_suffix(kit.number):
+                        return {
+                            "status": "error",
+                            "message": f"Kullen kan inte flyttas: individnumret {kit.number} har inget nummer efter "
+                            "besättningen. Inget har ändrats.",
+                        }
             set_audit_reason(reason)
             if herd_changed:
                 stored.breeding_herd_id = new_herd
