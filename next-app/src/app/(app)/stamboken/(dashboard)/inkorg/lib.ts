@@ -48,7 +48,7 @@ export interface InboxItem {
   documents: number;
   documents_done: number;
   /** #599: whom the latest question went to, while the item waits for the answer (never an address). */
-  waiting_on?: { to: AskTarget; herd: string | null } | null;
+  waiting_on?: { to: AskTarget | "saljaren"; herd: string | null } | null;
   /** The item's genebank in lower case, and its managers' names (the label "Hos … · gotlandskanin"). */
   genebank_name?: string | null;
   genebank_managers?: string[];
@@ -542,7 +542,11 @@ type StateFacts = Pick<InboxItem, "state" | "assigned_to"> &
   Partial<
     Pick<
       InboxItem,
-      "sender" | "waiting_on" | "genebank_name" | "genebank_managers"
+      | "sender"
+      | "member_name"
+      | "waiting_on"
+      | "genebank_name"
+      | "genebank_managers"
     >
   >;
 
@@ -564,10 +568,10 @@ export function queueStatus(item: StateFacts, userId: number, t: TFunction) {
   if (item.state === "vantar_uppfodare") {
     const asked = item.waiting_on;
     const who =
-      asked?.to === "innehavaren"
+      asked?.to === "innehavaren" || asked?.to === "saljaren"
         ? asked.herd
         : asked?.to === "avsandaren"
-          ? item.sender?.name
+          ? (item.sender?.name ?? item.member_name)
           : asked?.to === "genbanksansvarig"
             ? t("queue.genebankManager")
             : null;
@@ -585,6 +589,10 @@ export function queueStatus(item: StateFacts, userId: number, t: TFunction) {
   }
   return t(`queue.states.${item.state}`);
 }
+
+/** The label names the sender: hidden from a Tyck till report (docs/tyck-till.md), as the sender's name is. */
+export const namesSender = (item: StateFacts) =>
+  item.state === "vantar_uppfodare" && item.waiting_on?.to === "avsandaren";
 
 /** The button that hands the item to genbanksansvarig, naming who gets it. */
 export function handoverLabel(item: StateFacts, t: TFunction) {

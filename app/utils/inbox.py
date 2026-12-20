@@ -457,14 +457,16 @@ def state_context(items):
     """
     waiting = [i.id for i in items if i.state == "vantar_uppfodare"]
     asked = {}
-    if waiting:  # the latest question's event; one from before #377 has no "to": the holder's
-        for event in (
-            InboxEvent.select().where(InboxEvent.item.in_(waiting), InboxEvent.kind == "fraga").order_by(InboxEvent.id)
-        ):
-            asked[event.item_id] = {
-                "to": (event.detail or {}).get("to", "innehavaren"),
-                "herd": (event.detail or {}).get("herd"),
-            }
+    if waiting:  # the latest question or sale request (as waits_for_sales); a question from before #377 has no "to"
+        events = InboxEvent.select(InboxEvent.item, InboxEvent.kind, InboxEvent.detail).where(
+            InboxEvent.item.in_(waiting), InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT))
+        )
+        for event in events.order_by(InboxEvent.id):
+            detail = event.detail or {}
+            if event.kind == "fraga":
+                asked[event.item_id] = {"to": detail.get("to", "innehavaren"), "herd": detail.get("herd")}
+            elif not detail.get("direct"):  # a sale registered at once waits for no one
+                asked[event.item_id] = {"to": "saljaren", "herd": detail.get("seller")}
     genebanks = {g.id: g.name.lower() for g in Genebank.select()}
     managers = {}
     for genebank_id in {i.genebank_id for i in items if i.genebank_id}:

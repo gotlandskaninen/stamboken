@@ -18,6 +18,7 @@ import {
   itemActions,
   kindLabel,
   lacksRole,
+  namesSender,
   queueStatus,
   queueSubject,
   queueWait,
@@ -91,6 +92,7 @@ export function CasePane({
         <span
           className={`sb-badge ${styles.stateBadge}`}
           data-state={item.state}
+          data-tyck-till={namesSender(item) ? "dolj" : undefined}
         >
           {queueStatus(item, user.id, t)}
         </span>

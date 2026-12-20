@@ -4,6 +4,7 @@ import i18n from "i18next";
 import { describe, expect, it } from "vitest";
 import {
   handoverLabel,
+  namesSender,
   queueStatus,
   type InboxItem,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
@@ -41,6 +42,28 @@ describe("one name per state (#599)", () => {
       label({ ...waiting, waiting_on: { to: "genbanksansvarig", herd: null } }),
     ).toBe("Väntar på svar från genbanksansvarig");
     expect(label({ ...waiting, waiting_on: null })).toBe("Väntar på svar");
+  });
+
+  it("names the seller a sale request waits for, and a link's member as the sender (Codex 2026-12-20)", () => {
+    const waiting = { state: "vantar_uppfodare" } as const;
+    expect(
+      label({ ...waiting, waiting_on: { to: "saljaren", herd: "G9003" } }),
+    ).toBe("Väntar på svar från G9003");
+    const linked = {
+      ...waiting,
+      waiting_on: { to: "avsandaren", herd: null },
+      sender: null,
+      member_name: "Eva Exempel",
+    } as const;
+    expect(label(linked)).toBe("Väntar på svar från Eva Exempel");
+    expect(namesSender({ ...base, ...linked })).toBe(true);
+    expect(
+      namesSender({
+        ...base,
+        ...waiting,
+        waiting_on: { to: "innehavaren", herd: "G9002" },
+      }),
+    ).toBe(false);
   });
 
   it("says Hos the genebank's managers when there are one or two, else genbanksansvarig", () => {

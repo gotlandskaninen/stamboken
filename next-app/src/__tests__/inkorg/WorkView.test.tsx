@@ -2609,6 +2609,37 @@ describe("WorkView: Fler åtgärder and the tooltips (#599)", () => {
     expect(more().contains(klar)).toBe(false);
   });
 
+  it("says no mail goes out when the sender cannot be mailed (Codex 2026-12-20)", () => {
+    const tip = () =>
+      within(more()).getByRole("button", {
+        name: "Vad gör Väntar på komplettering?",
+      });
+    const { unmount } = render(view(item({ reply_to: "Per Provberg" })));
+    expect(tip()).toHaveAccessibleDescription(
+      "Avsändaren får ett mejl med det du skriver om vad som saknas. Ärendet väntar på svaret.",
+    );
+    unmount();
+    render(view(item({ reply_to: null })));
+    expect(tip()).toHaveAccessibleDescription(
+      "Ärendet väntar på att avsändaren skickar det som saknas. Inget mejl går ut: avsändaren kan inte nås med mejl.",
+    );
+  });
+
+  it("hides the sender's name in the state from Tyck till", () => {
+    render(
+      view(
+        item({
+          state: "vantar_uppfodare",
+          sender: { id: 5, name: "Per Provberg" },
+          waiting_on: { to: "avsandaren", herd: null },
+        }),
+      ),
+    );
+    expect(
+      screen.getByText("Väntar på svar från Per Provberg"),
+    ).toHaveAttribute("data-tyck-till", "dolj");
+  });
+
   it("keeps Öppna igen in view, with its explanation", () => {
     render(view(item({ state: "klar" }), boss));
     expect(screen.queryByText("Fler åtgärder")).toBeNull();

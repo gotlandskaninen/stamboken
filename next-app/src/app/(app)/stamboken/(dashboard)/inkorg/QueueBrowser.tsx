@@ -15,6 +15,7 @@ import {
   accountOrLink,
   kindLabel,
   queueHref,
+  namesSender,
   queueStatus,
   queueSubject,
   queueWait,
@@ -114,6 +115,7 @@ function QueueRow({
         <span
           className={`sb-badge ${styles.stateBadge}`}
           data-state={item.state}
+          data-tyck-till={namesSender(item) ? "dolj" : undefined}
         >
           {queueStatus(item, userId, t)}
         </span>

@@ -47,6 +47,7 @@ import {
   itemActions,
   manages,
   nextOpenDocument,
+  namesSender,
   queueStatus,
   senderText,
   shownAssignment,
@@ -248,6 +249,9 @@ export const ACTION_TIP: Partial<Record<ItemAction, string>> = {
   oppna:
     "Ärendet öppnas igen och blir ditt. Historiken visar att det öppnades.",
 };
+// Without an address to mail (an unconfirmed mail's sender, an account without one) nothing goes out (Codex 2026-12-20).
+const NO_MAIL_TIP =
+  "Ärendet väntar på att avsändaren skickar det som saknas. Inget mejl går ut: avsändaren kan inte nås med mejl.";
 // The state actions go under "Fler åtgärder"; take, Klar and Öppna igen stay in view.
 const MORE_ACTIONS: ItemAction[] = [
   "hos_genbanksansvarig",
@@ -686,7 +690,8 @@ export function WorkView({
 
   const renderAction = (a: ItemAction) => {
     const text = actionLabel(a);
-    const tip = ACTION_TIP[a];
+    const tip =
+      a === "ofullstandig" && !item.reply_to ? NO_MAIL_TIP : ACTION_TIP[a];
     return (
       <div key={a} className={styles.actions}>
         {tip ? (
@@ -828,7 +833,9 @@ export function WorkView({
 
           <dl className={styles.facts}>
             <dt>Läge</dt>
-            <dd>{queueStatus(item, user.id, t)}</dd>
+            <dd data-tyck-till={namesSender(item) ? "dolj" : undefined}>
+              {queueStatus(item, user.id, t)}
+            </dd>
             {missing && item.state !== "skrap" && item.state !== "dubblett" && (
               // #602: the item waits for the bought rabbit's sale, where the handler looks for Klar
               <dd className={styles.saleMissing}>

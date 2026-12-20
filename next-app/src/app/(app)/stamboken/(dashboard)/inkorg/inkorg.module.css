@@ -1177,9 +1177,9 @@
   font-weight: 500;
 }
 .inbox .stateBadge {
-  /* Wraps between words, never inside one: the row's overflow-wrap: anywhere is switched off here. */
+  /* Wraps between words; only a word wider than the badge breaks (Codex 2026-12-20), and min-content stays whole. */
   max-width: 18ch;
-  overflow-wrap: normal;
+  overflow-wrap: break-word;
   word-break: normal;
   text-align: center;
   border: 0;

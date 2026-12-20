@@ -859,3 +859,17 @@ class TestStateContext(InboxTest):
             self.client.get(f"/api/v2/inkorg/{asked.id}").get_json()["waiting_on"],
             {"to": "innehavaren", "herd": "G9002"},
         )
+
+    def test_a_sale_request_after_a_question_waits_for_the_seller(self):
+        # Codex 2026-12-20: the latest of the question and the request says whom the item waits for (waits_for_sales)
+        item = self.item(0)
+        inbox.log_event(item, self.helper, "fraga", to="avsandaren", text="Datumet?")
+        inbox.log_event(item, self.helper, inbox.SALE_REQUEST_EVENT, request=1, number="G9002-2401", seller="G9002")
+        inbox.log_event(
+            item, self.helper, inbox.SALE_REQUEST_EVENT, request=2, seller="G9003", direct=True
+        )  # waits for none
+        db.InboxItem.update(state="vantar_uppfodare").where(db.InboxItem.id == item.id).execute()
+        self.login("hjalp")
+        self.assertEqual(
+            self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["waiting_on"], {"to": "saljaren", "herd": "G9002"}
+        )
