@@ -35,6 +35,7 @@ export function AdminMenu({
   const active =
     pathname.startsWith("/stamboken/admin") ||
     pathname.startsWith("/stamboken/registrera") ||
+    pathname.startsWith("/stamboken/handbok") ||
     pathname.startsWith("/medlem");
   const go = (href: string) => () => {
     setAnchor(null);
@@ -65,6 +66,11 @@ export function AdminMenu({
     member && (
       <MenuItem key="statistik" onClick={go("/medlem/statistik")}>
         Statistik
+      </MenuItem>
+    ),
+    worksInQueue && (
+      <MenuItem key="handbok" onClick={go("/stamboken/handbok")}>
+        Handbok
       </MenuItem>
     ),
   ].filter(Boolean);

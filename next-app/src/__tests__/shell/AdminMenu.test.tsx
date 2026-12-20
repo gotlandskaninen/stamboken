@@ -125,14 +125,17 @@ describe("AdminMenu", () => {
     mocks.user = userFixture({ is_owner: null }); // a helper: no panel, no member register
     openMenu(true);
     const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
-    expect(items).toEqual(["Registrera kanin"]);
+    expect(items).toEqual(["Registrera kanin", "Handbok"]);
     fireEvent.click(screen.getByText("Registrera kanin"));
     expect(mocks.push).toHaveBeenCalledWith("/stamboken/registrera");
+    fireEvent.click(screen.getByText("Handbok"));
+    expect(mocks.push).toHaveBeenCalledWith("/stamboken/handbok");
 
     cleanup();
     mocks.user = userFixture({ is_matrikel_admin: true }); // works in no queue
     openMenu();
     expect(screen.queryByText("Registrera kanin")).not.toBeInTheDocument();
+    expect(screen.queryByText("Handbok")).not.toBeInTheDocument();
   });
 
   it("renders the pending member application count and navigates", () => {

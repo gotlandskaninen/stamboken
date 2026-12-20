@@ -1,5 +1,5 @@
 import type { UserContext } from "@/lib/user-context";
-import { MANUAL_PATH } from "@/lib/constants";
+import { HANDBOK_PATH, MANUAL_PATH } from "@/lib/constants";
 import { isMemberAdmin } from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
 
 export interface TourStep {
@@ -38,9 +38,9 @@ const keepsMatrikel = (user: UserContext) =>
 // screens, or for a matrikeladmin only the member register.
 const adminHref = (user: UserContext) =>
   user.is_admin
-    ? `${MANUAL_PATH}#adminpanel`
+    ? `${HANDBOK_PATH}#adminpanel`
     : user.is_manager?.length
-      ? `${MANUAL_PATH}#adminpanelen-för-genbanksansvarig`
+      ? `${HANDBOK_PATH}#adminpanelen-för-genbanksansvarig`
       : `${GUIDE_PATH}#matrikeln`;
 
 // The top nav hides on small screens; its links are then behind the menu button.
@@ -95,7 +95,7 @@ export const TOUR_STEPS: TourStep[] = [
     // (on mobile it is skipped); if the window narrows later, the menu.
     target: '[data-tour="nav-inkorg"]',
     fallback: '[data-tour="menu"]',
-    href: `${MANUAL_PATH}#arbeta-i-inkorgen`,
+    href: `${HANDBOK_PATH}#arbeta-i-inkorgen`,
   },
   {
     id: "profil",

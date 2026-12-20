@@ -7,7 +7,8 @@
 ## Manual
 
 <!-- Stryk det som inte gäller. Varje användarvänd route måste ha ett avsnitt i
-next-app/public/stamboken/manual/USER_MANUAL.md, och varje sida under /medlem ett i
+next-app/public/stamboken/manual/USER_MANUAL.md eller handboken next-app/content/handbok/HANDBOK.md,
+och varje sida under /medlem ett i
 next-app/content/matrikel-guide/GUIDE.md (scripts/check-manual-coverage.sh); ändrade knappar, fält
 eller flöden kräver uppdaterad manualtext. -->
 
