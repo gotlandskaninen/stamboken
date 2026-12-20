@@ -12,6 +12,7 @@ import {
   initialCertForm,
   initialSaveMode,
   itemActions,
+  klarLeft,
   lacksRole,
   nextOpenDocument,
   numberCheckOf,
@@ -215,7 +216,8 @@ describe("klar for an item without documents", () => {
       documents: statuses.map((status) => ({ status })),
     });
     expect(itemActions(done(["klar", "avfardad"]), helper)).toContain("klar");
-    expect(itemActions(done(["klar", "sparad"]), helper)).not.toContain("klar");
+    // working view (#599): offered while something is left too, disabled there (klarLeft)
+    expect(itemActions(done(["klar", "sparad"]), helper)).toContain("klar");
     const counted = { ...item("tagen", holder(helper)), documents: 2 };
     expect(itemActions({ ...counted, documents_done: 2 }, helper)).toContain(
       "klar",
@@ -788,5 +790,56 @@ describe("accountOrLink", () => {
       "Försäljningsbegäran från besättning G9001",
     );
     expect(accountOrLink(facts)).toBe("Länken för besättning G9001");
+  });
+});
+
+describe("klarLeft (#599)", () => {
+  const d = (
+    status: InboxDocument["status"],
+    doc_type: InboxDocument["doc_type"] = "intyg",
+    cert_format: string | null = null,
+  ) => ({ status, doc_type, cert_format, has_copy: false });
+  it("says what is left per document", () => {
+    expect(klarLeft({ documents: [d("ny")] })).toEqual([
+      "spara kaninen, lägg bilden på kaninens sida",
+    ]);
+    expect(klarLeft({ documents: [d("ny", "bevis")] })).toEqual([
+      "lägg in dokumentet",
+    ]);
+    expect(klarLeft({ documents: [d("sparad")] })).toEqual([
+      "lägg bilden på kaninens sida",
+    ]);
+    expect(klarLeft({ documents: [d("vantar_foralder")] })).toEqual([
+      "lägg in föräldern",
+    ]);
+    expect(klarLeft({ documents: [d("klar")] })).toEqual([]);
+  });
+  it("numbers more than one document and skips done and dismissed ones", () => {
+    expect(
+      klarLeft({ documents: [d("klar"), d("ny"), d("avfardad"), d("sparad")] }),
+    ).toEqual([
+      "dokument 2: spara kaninen, lägg bilden på kaninens sida",
+      "dokument 4: lägg bilden på kaninens sida",
+    ]);
+  });
+  it("asks for a digital certificate's photo to be dismissed, and waits for a sale request's answer (Codex 2026-12-20)", () => {
+    expect(klarLeft({ documents: [d("ny", "intyg", "digitalt_v2")] })).toEqual([
+      "avfärda fotot av det digitala intyget",
+    ]);
+    expect(klarLeft({ documents: [d("klar")], sales_waiting: true })).toEqual([
+      "svaret på försäljningsbegäran",
+    ]);
+    const sale = {
+      document: 7,
+      number: "G9002-2512",
+      herd: "G9002",
+      rabbits: [{ document: 7, number: "G9002-2512", herd: "G9002" }],
+    };
+    expect(
+      klarLeft({
+        documents: [{ ...d("ny", "intyg", "digitalt_v2"), id: 7 }],
+        sale_missing: sale,
+      }),
+    ).toEqual(["registrera köpet av G9002-2512 under Köpt kanin"]);
   });
 });

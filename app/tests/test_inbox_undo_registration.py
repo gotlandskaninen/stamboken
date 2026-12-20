@@ -51,6 +51,13 @@ class TestInboxRegistration(GrantTest):
             matches_registry=True,
         )
         self.assertEqual(response.status_code, 200, response.get_json())
+        # #599: the masking leaves the item open; the tests below start from the closed item
+        if (
+            self.reload(item).state == "tagen"
+            and not item.documents.where(db.InboxDocument.done_at.is_null(True)).exists()
+        ):
+            closed = self.post(f"/{item.id}/lage", state="klar")
+            self.assertEqual(closed.status_code, 200, closed.get_json())
 
     def test_handler_previews_a_full_litter_then_corrects_and_undoes_from_the_closed_item(self):
         item, doc, rabbit = self.registered(litter_size=1, litter_size6w=1)

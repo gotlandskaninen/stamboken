@@ -664,6 +664,19 @@ class TestSaleRequestFromItem(SaleRequestCase):
                 self.assertIsNotNone(db.InboxDocument.get_by_id(self.document_id).done_at)
         self.assertEqual(self.mails("inlasning.klar"), [])  # the answer's own mail tells the sender
 
+    def test_closing_by_hand_after_an_approval_mails_the_sender_nothing_more_599(self):
+        # Opus 2026-12-20: the masking leaves the item open; Gör ärendet klart tells no more than the answer did
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        self.assertEqual(self.answer(request_id, "godkann").status_code, 200)
+        db.InboxDocument.update(done_at=datetime.now(timezone.utc), public_path="inkorg/kopia/test.jpg").where(
+            db.InboxDocument.id == self.document_id
+        ).execute()  # the masking, which closes nothing now
+        self.assertEqual(self.state(), "tagen")
+        inbox.change_state(self.reload(self.queue_item), self.helper, "klar")
+        self.assertEqual(self.state(), "klar")
+        self.assertEqual(self.mails("inlasning.klar"), [])
+
     def test_retracting_hands_the_item_back(self):
         self.take()
         request_id = self.from_item().get_json()["id"]
@@ -949,7 +962,8 @@ class TestSaleRequestFromItem(SaleRequestCase):
         db.InboxItem.update(ref_type=None).where(db.InboxItem.id == self.queue_item.id).execute()
         inbox.change_state(self.reload(self.queue_item), self.helper, "klar")
         self.assertEqual(self.state(), "klar")
-        self.assertEqual(len(self.mails("inlasning.klar")), 1)
+        # the answer's mail told the sender: closing by hand tells no more, as close_if_done (#599)
+        self.assertEqual(self.mails("inlasning.klar"), [])
 
     def test_a_form_without_the_buyer_or_the_rabbit_is_refused(self):
         self.take()
