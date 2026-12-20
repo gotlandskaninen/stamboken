@@ -37,10 +37,10 @@ describe("Köpare (#618)", () => {
       }),
     );
     expect(screen.getByRole("group", { name: "Sålda mellan" })).toBeVisible();
-    expect(screen.getByLabelText("Sålda från och med")).toHaveValue(
+    expect(screen.getByLabelText("Sålda mellan, från och med")).toHaveValue(
       "2026-01-01",
     );
-    expect(screen.getByLabelText("Sålda till och med")).toHaveValue("");
+    expect(screen.getByLabelText("Sålda mellan, till och med")).toHaveValue("");
     expect(screen.queryByText("Såld från")).toBeNull();
     expect(screen.getByLabelText("Namn eller ort")).toHaveClass("sb-input");
   });

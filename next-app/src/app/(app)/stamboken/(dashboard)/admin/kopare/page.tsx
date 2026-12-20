@@ -90,7 +90,7 @@ export default async function BuyersPage({
             <input
               type="date"
               name="date_from"
-              aria-label="Sålda från och med"
+              aria-label="Sålda mellan, från och med"
               className="sb-input"
               style={DATE}
               defaultValue={String(sp.date_from ?? "")}
@@ -99,7 +99,7 @@ export default async function BuyersPage({
             <input
               type="date"
               name="date_to"
-              aria-label="Sålda till och med"
+              aria-label="Sålda mellan, till och med"
               className="sb-input"
               style={DATE}
               defaultValue={String(sp.date_to ?? "")}
