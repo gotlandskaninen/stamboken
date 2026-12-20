@@ -714,6 +714,7 @@ type ItemFacts = Pick<InboxItem, "state" | "assigned_to" | "genebank_id"> & {
   documents_done?: number;
   ref_type?: InboxItem["ref_type"];
   sale_missing?: InboxDetail["sale_missing"];
+  sales_waiting?: boolean;
 };
 
 // Decided outside the queue's actions, which all answer 409 (inbox.DECIDED_ELSEWHERE): a sex request (#368) on
@@ -778,8 +779,9 @@ export function itemActions(
     (count - done === 0 || always)
   )
     // #602: a bought rabbit without its sale: Klar only as the handler's own decision
+    // a request still waiting holds it first: its answer closes it, Klar utan försäljning is refused (Codex 2026-12-20)
     actions.push(
-      item.sale_missing && count - done === 0
+      item.sale_missing && !item.sales_waiting && count - done === 0
         ? "klar_utan_forsaljning"
         : "klar",
     );
@@ -790,7 +792,7 @@ export function itemActions(
 type StepDoc = Pick<
   InboxDocument,
   "status" | "doc_type" | "cert_format" | "has_copy"
->;
+> & { id?: number };
 
 // A digital certificate is in Stamboken already: its photo is dismissed, never saved or copied (DIGITAL_FORMATS).
 const digital = (d: StepDoc) =>
@@ -800,12 +802,17 @@ const digital = (d: StepDoc) =>
 export function klarLeft(item: {
   documents: StepDoc[];
   sales_waiting?: boolean;
+  sale_missing?: InboxDetail["sale_missing"];
 }): string[] {
   const many = item.documents.length > 1;
   const left = item.documents.flatMap((d, i) => {
     if (d.status === "klar" || d.status === "avfardad") return [];
+    // a digital certificate's bought rabbit lacking its sale: dismissing would close the item without it (Codex)
+    const bought = item.sale_missing?.rabbits.find((r) => r.document === d.id);
     const what = digital(d)
-      ? "avfärda fotot av det digitala intyget"
+      ? bought
+        ? `registrera köpet av ${bought.number} under Köpt kanin`
+        : "avfärda fotot av det digitala intyget"
       : d.status === "sparad"
         ? "lägg bilden på kaninens sida"
         : d.status === "vantar_foralder"

@@ -97,6 +97,16 @@ class TestCopy(CopyTest):
         self.assertEqual(self.post(f"/{item.id}/lage", state="klar").status_code, 200)
         self.assertEqual(db.MailMessage.select().where(db.MailMessage.kind == "inlasning.klar").count(), 1)
 
+    def test_dismissing_a_dismissed_document_again_closes_nothing_599(self):
+        # Codex 2026-12-20: a stale tab dismissing again after the masking of another document
+        item, document = self.saved_document()
+        db.InboxDocument.update(done_at=datetime.datetime.now(datetime.timezone.utc)).where(
+            db.InboxDocument.id == document.id
+        ).execute()
+        resp = self.client.patch(f"/api/v2/inkorg/{item.id}/dokument/{document.id}", json={"dismissed": True})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(self.reload(item).state, "tagen")
+
     def test_dismissing_the_last_document_still_closes_the_item_599(self):
         item, document = self.saved_document()
         resp = self.client.patch(

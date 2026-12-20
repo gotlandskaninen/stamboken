@@ -1274,6 +1274,7 @@ def update_document(item, document, user, changes):
         document.mask_rects = _rects(changes["mask_rects"])
     if "waiting_for" in changes:
         document.waiting_for = _waiting_for(changes["waiting_for"])
+    dismissed_now = bool(changes.get("dismissed")) and document.done_at is None  # a stale tab's again: nothing new
     if changes.get("dismissed"):
         document.done_at = document.done_at or now()
         drop_sale_reading(document)
@@ -1288,7 +1289,7 @@ def update_document(item, document, user, changes):
     document.save()
     said = {"dismissed": changes["dismissed"]} if "dismissed" in changes else {}  # a dismissal, or its undoing
     log_event(item, user, "dokument", document=document.id, fields=sorted(changes), **said)
-    if changes.get("dismissed"):  # only a dismissal closes it: any other change waits for the handler (#599, Codex)
+    if dismissed_now:  # only a dismissal closes it: any other change waits for the handler (#599, Codex)
         close_if_done(item, user)
 
 

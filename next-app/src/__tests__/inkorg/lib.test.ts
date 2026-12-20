@@ -829,5 +829,17 @@ describe("klarLeft (#599)", () => {
     expect(klarLeft({ documents: [d("klar")], sales_waiting: true })).toEqual([
       "svaret på försäljningsbegäran",
     ]);
+    const sale = {
+      document: 7,
+      number: "G9002-2512",
+      herd: "G9002",
+      rabbits: [{ document: 7, number: "G9002-2512", herd: "G9002" }],
+    };
+    expect(
+      klarLeft({
+        documents: [{ ...d("ny", "intyg", "digitalt_v2"), id: 7 }],
+        sale_missing: sale,
+      }),
+    ).toEqual(["registrera köpet av G9002-2512 under Köpt kanin"]);
   });
 });

@@ -2731,6 +2731,30 @@ describe("WorkView: Gör ärendet klart and Klart när (#599)", () => {
     expect(screen.queryByText("Allt är gjort.")).toBeNull();
   });
 
+  it("waits for a request before Klar utan försäljning, when both hold (Codex 2026-12-20)", () => {
+    render(
+      view(
+        item({
+          documents: [doc({ status: "klar" })],
+          sales_waiting: true,
+          sale_missing: {
+            document: 31,
+            number: "G9002-2512",
+            herd: "G9002",
+            rabbits: [{ document: 31, number: "G9002-2512", herd: "G9002" }],
+          },
+        }),
+      ),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Klar utan försäljning" }),
+    ).toBeNull();
+    expect(finish()).toBeDisabled();
+    expect(finish()).toHaveAccessibleDescription(
+      "Kvar: svaret på försäljningsbegäran.",
+    );
+  });
+
   it("shows one step for a certificate done without a copy", () => {
     render(
       view(item({ documents: [doc({ status: "klar", has_copy: false })] })),
