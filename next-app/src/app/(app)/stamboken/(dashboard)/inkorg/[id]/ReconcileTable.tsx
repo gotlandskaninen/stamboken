@@ -50,6 +50,46 @@ const REQUIRED: Record<SaveMode, RowKey[]> = {
 };
 const whole = (s: string) => (/^\d+$/.test(s.trim()) ? Number(s) : 0);
 
+/** The rows a handler weighs against the registry (#617): the numbers have their own flows. */
+export const DATA_ROWS = ROWS.map(([key]) => key).filter(
+  (key) => !["individual", "paper_number", "paper_certificate"].includes(key),
+);
+export const labelOf = (key: RowKey) => ROWS.find(([k]) => k === key)![1];
+
+/** A row that differs from the registry, with what the paper and Stamboken say, as the table shows them. */
+export interface Differing {
+  key: RowKey;
+  label: string;
+  typed: string;
+  registry: string;
+  /** The row and its two values: a kept choice holds only for these. */
+  id: string;
+  /** The registry's value as the API gave it: sent with a kept choice, so that a changed one is noticed. */
+  raw: string;
+}
+
+export function differingRows(
+  answer: Reconciliation | null,
+  values: CertForm & Grandparents,
+): Differing[] {
+  if (!answer) return [];
+  return DATA_ROWS.filter((key) => answer.rows[key]?.status === "skiljer").map(
+    (key) => {
+      const typed = values[key].trim();
+      const registry = shown(key, answer.rows[key]?.registry);
+      return {
+        key,
+        label: labelOf(key),
+        typed: shown(key, typed),
+        registry,
+        // a choice is for this rabbit's row: another rabbit with the same difference is asked again (Codex 2026-12-19)
+        id: `${values.individual.trim()}|${key}|${typed}|${registry}`,
+        raw: String(answer.rows[key]?.registry ?? ""),
+      };
+    },
+  );
+}
+
 /** A mandatory row that is empty or not yet what saving takes (a colour off the list, a count out of range). */
 function lacks(
   mode: SaveMode,
@@ -140,7 +180,7 @@ const shown = (key: RowKey, value: string | number | null | undefined) =>
 
 /**
  * The queue's certificate form as a table: per row what the image reading
- * read (Inläst), what the handler types off the paper (Pappret), the
+ * read (Inläst från fotot), what the handler types off the paper (Avskrivet), the
  * registry's value and a status in words, recomputed by the caller as she
  * types. A number not in the registry offers those one character off, and an
  * osäker row offers to take what was read. A new rabbit's number already in
@@ -157,6 +197,7 @@ export function ReconcileTable({
   colors,
   errors,
   onExisting,
+  fixed = [],
 }: {
   mode: SaveMode;
   values: CertForm & Grandparents;
@@ -169,6 +210,8 @@ export function ReconcileTable({
   errors: Partial<Record<keyof CertForm, string>>;
   /** Pappersintyg på en kanin som finns, for the rabbit with this number. */
   onExisting: (number: string) => void;
+  /** Rows shown but not typed into: Köpt kanin compares the rabbit the sale is for. */
+  fixed?: RowKey[];
 }) {
   const id = useId();
 
@@ -179,6 +222,7 @@ export function ReconcileTable({
       className: styles.reconcileInput,
       value: values[key],
       required: REQUIRED[mode].includes(key),
+      readOnly: fixed.includes(key),
       // Compared only, never saved: owned by no form, so it never stops Spara.
       form: saved(mode, key) ? undefined : `${id}-compared`,
       // false, not unset, until an error: Firefox and Safari read an empty required field as invalid from the start.
@@ -246,9 +290,9 @@ export function ReconcileTable({
   return (
     <div className={styles.reconcile}>
       <p className={styles.muted}>
-        Inläst är det bildtolkningen läste. Pappret skriver du av från fotot.
-        Registret är det Stamboken har; för en ny kanin det nummer Stamboken
-        skulle ge den.{" "}
+        Inläst från fotot är det bildtolkningen läste. Avskrivet skriver du av
+        från fotot. I Stamboken är det Stamboken har; för en ny kanin det nummer
+        Stamboken skulle ge den.{" "}
         <HelpTooltip tooltip={LEGEND} label="Vad färgerna betyder">
           Status säger vad raden jämfördes med.
         </HelpTooltip>
@@ -265,9 +309,9 @@ export function ReconcileTable({
           <thead>
             <tr>
               <th scope="col">Rad</th>
-              <th scope="col">Inläst</th>
-              <th scope="col">Pappret</th>
-              <th scope="col">Registret</th>
+              <th scope="col">Inläst från fotot</th>
+              <th scope="col">Avskrivet</th>
+              <th scope="col">I Stamboken</th>
               <th scope="col">Status</th>
             </tr>
           </thead>
@@ -304,13 +348,16 @@ export function ReconcileTable({
                       </span>
                     )}
                   </th>
-                  <td className={styles.reconcileRead} data-label="Inläst">
+                  <td
+                    className={styles.reconcileRead}
+                    data-label="Inläst från fotot"
+                  >
                     {read || "–"}
                   </td>
                   <td className={styles.reconcilePaper}>{field(key, label)}</td>
                   <td
                     className={styles.reconcileRegistry}
-                    data-label="Registret"
+                    data-label="I Stamboken"
                   >
                     {shown(key, row?.registry)}
                   </td>

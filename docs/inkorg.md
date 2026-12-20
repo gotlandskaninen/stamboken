@@ -1214,6 +1214,24 @@ inte hör till den; 429 vid för många anrop.
 
 ## Spara det intyget visar
 
+### Rader som skiljer från registret (#617)
+
+Vid `action: "pappersintyg"` tar `…/spara` två valfria fält: `compared`, de avskrivna raderna (`name`, `sex`,
+`birth_date`, `color`, `litter_size`, `litter_size6w`, `mother`, `morfar`, `mormor`, `father`, `farfar`,
+`farmor`, alla som text), och `registry_kept`, ett objekt `{rad: registrets värde}` för de rader där
+handläggaren valde att Stamboken gäller, med det värde i `registry` som avstämningen visade henne. Ett okänt
+nyckelnamn, ett `registry_kept` som inte är ett objekt eller ett värde av fel typ ger 400. Finns `compared`
+räknas samma rader som i `…/avstamning` om, och varje rad med status `skiljer` som inte står i `registry_kept`
+ger 409 (`Raden Farfar skiljer från Stamboken. Välj vad som gäller, eller fråga uppfödaren.`) utan att något
+sparas. Står raden där men registrets värde nu är ett annat ger det 409 (`Stamboken har ändrats för Farfar
+sedan du valde. Ladda om sidan.`). Nummerraderna (`paper_number`, `paper_certificate`) ingår inte. Står
+`litter_size` bland de behållna raderna gäller Stambokens antal födda, och intygets antal födda används inte
+vid sparandet. Saknas `compared` beter sig anropet som förut (ADR-0006). Händelsen `sparad` får
+`registry_kept` som en lista med nycklarna till de rader som skilde och som handläggaren lät Stamboken gälla
+för; nyckeln finns bara när listan inte är tom. `…/forsaljningsbegaran` tar samma två fält och kontrollerar
+dem mot kaninen som begäran gäller (den som `number` pekar ut, vare sig det är individnummer eller
+intygsnummer), med samma 409; händelsen `forsaljning` får `registry_kept` på samma sätt.
+
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/provspara`
 
 Vad `…/spara` skulle skriva, i ord, så att handläggaren ser det före klicket (Jonas 2026-11-30: "vad är

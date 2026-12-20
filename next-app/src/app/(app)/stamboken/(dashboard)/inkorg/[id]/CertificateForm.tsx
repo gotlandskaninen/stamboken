@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   RegistrationCorrectionForm,
@@ -42,7 +48,13 @@ import {
   trialLines,
   type TrialSave,
 } from "../lib";
-import { missingRows, ReconcileTable } from "./ReconcileTable";
+import {
+  DATA_ROWS,
+  differingRows,
+  missingRows,
+  ReconcileTable,
+} from "./ReconcileTable";
+import { SkiljerBox } from "./SkiljerBox";
 import { SaleRequestFromItem } from "./SaleRequestFromItem";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 
@@ -150,6 +162,12 @@ interface CertificateFormProps {
   buyer?: string | null;
   /** Whether the item may ask for a sale at all (sale_request._askable): no Köpt kanin otherwise. */
   canBuy?: boolean;
+  /** #617: the question to the breeder about rows that differ, as a form; left out when this handler may not ask. */
+  askBreeder?: (
+    text: string,
+    herd: string | null,
+    onDone: () => void,
+  ) => ReactNode;
   onSaved: (document: InboxDocument) => void;
   onSkip: () => void;
 }
@@ -224,6 +242,7 @@ function NewCertificateForm({
   canRetract,
   buyer = null,
   canBuy = true,
+  askBreeder,
   onSaved,
   onSkip,
 }: CertificateFormProps) {
@@ -320,20 +339,63 @@ function NewCertificateForm({
       : null;
   const withSale = (payload: Record<string, unknown>) =>
     sellTo ? { ...payload, sale: { date: saleDate, buyer: sellTo } } : payload;
-  const lacking = [
-    ...missingRows(mode, { ...form, ...grandparents }, colors),
-    ...(sellTo && !saleDate ? ["Säljdatum"] : []),
-  ];
-  // With nothing left to fill in, the same recompute also runs the save and
-  // rolls it back (…/provspara), so "När du sparar" says what Spara writes.
-  const complete = canSave && lacking.length === 0;
-
   const [answer, setAnswer] = useState<{
     version: number;
     result: Reconciliation;
     /** Undefined when the form was not complete; null when the trial failed. */
     trial?: TrialSave | null;
   } | null>(null);
+  // #617: the buying view shows the same table, of a rabbit that exists
+  const effective: SaveMode = buying ? "pappersintyg" : mode;
+  const shown = answer?.version === version ? answer.result : null;
+  // The last answer to arrive, of any version, keeps the box and the question to the breeder from unmounting while
+  // the next one is awaited; nothing is saved or sent on it (`waiting`).
+  const last = answer?.result ?? null;
+  const waiting = effective === "pappersintyg" && !shown;
+  // The rows where the paper differs from the registry: a choice kept holds only for the two values it was made for.
+  const [kept, setKept] = useState<string[]>([]);
+  // the rabbit the open question is about: another one compared closes it (Codex 2026-12-19)
+  const [asking, setAsking] = useState<string | null>(null);
+  const differs =
+    effective === "pappersintyg"
+      ? differingRows(last, { ...form, ...grandparents })
+      : [];
+  const locked = differs.filter((r) => !kept.includes(r.id));
+  const keptNow = differs.filter((r) => kept.includes(r.id));
+  // The rows kept, with the registry value seen: a value changed since is refused by the API.
+  const keptRows = Object.fromEntries(keptNow.map((r) => [r.key, r.raw]));
+  const keptKeys = JSON.stringify(keptRows);
+  const skiljerBody = (values: Record<string, string>) =>
+    effective === "pappersintyg"
+      ? {
+          compared: Object.fromEntries(
+            DATA_ROWS.map((key) => [key, (values[key] ?? "").trim()]),
+          ),
+          registry_kept: keptRows,
+        }
+      : {};
+  const draft = `Hej! Vi lägger in pappersintyget för ${form.individual.trim()} i Stamboken. Intyget och Stamboken skiljer sig åt:\n${differs
+    .map(
+      (r) => `- ${r.label}: på intyget ${r.typed}, i Stamboken ${r.registry}`,
+    )
+    .join(
+      "\n",
+    )}\nVilket är rätt? Är det intyget som är fel, rätta det gärna. Är det Stamboken, svara med det rätta så rättar vi där.`;
+  // as the compared rabbit's herd: the breeder is the holder of the herd in its number
+  const comparedHerd = (normalNumber(form.individual) ?? "").split("-")[0];
+  const breederHerd = /^[A-Z]+\d+$/.test(comparedHerd) ? comparedHerd : null;
+  const blockedBy = locked.length
+    ? `Vad som gäller för ${locked.map((r) => r.label.toLowerCase()).join(" och ")}`
+    : null;
+  const lacking = [
+    ...missingRows(effective, { ...form, ...grandparents }, colors),
+    ...(blockedBy ? [blockedBy] : []),
+    ...(sellTo && !saleDate ? ["Säljdatum"] : []),
+  ];
+  // With nothing left to fill in, the same recompute also runs the save and
+  // rolls it back (…/provspara), so "När du sparar" says what Spara writes.
+  const complete = canSave && lacking.length === 0 && !waiting;
+
   const [failed, setFailed] = useState(false);
   const typed = useRef({
     version: 0,
@@ -383,19 +445,25 @@ function NewCertificateForm({
   useEffect(() => {
     typed.current = {
       version,
-      values: { mode, ...form, ...grandparents },
-      payload: complete
-        ? {
-            ...asMatched(buildSavePayload(mode, form, undefined, rex)),
-            ...(sellTo ? { sale: { date: saleDate, buyer: sellTo } } : {}),
-          }
-        : null,
+      values: { mode: effective, ...form, ...grandparents },
+      payload:
+        complete && !buying
+          ? {
+              ...asMatched(buildSavePayload(mode, form, undefined, rex)),
+              ...skiljerBody({ ...form, ...grandparents }),
+              ...(sellTo ? { sale: { date: saleDate, buyer: sellTo } } : {}),
+            }
+          : null,
     };
     const timer = setTimeout(ask, RECOMPUTE_MS);
     return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     version,
     mode,
+    effective,
+    buying,
+    keptKeys, // skiljerBody reads it
     form,
     grandparents,
     latest,
@@ -405,7 +473,6 @@ function NewCertificateForm({
     sellTo,
     saleDate,
   ]);
-  const shown = answer?.version === version ? answer.result : null;
   const trial = answer?.version === version ? answer.trial : undefined;
 
   const header = (
@@ -519,6 +586,27 @@ function NewCertificateForm({
       </div>
     </>
   );
+  const skiljer = (
+    <SkiljerBox
+      locked={locked}
+      kept={keptNow}
+      canAsk={!!askBreeder}
+      asking={asking === form.individual.trim()}
+      onAsk={() => setAsking(form.individual.trim())}
+      onKeep={() => {
+        setKept((k) => [...k, ...locked.map((r) => r.id)]);
+        setAsking(null); // the question is for rows still to decide
+      }}
+      onUndo={() => {
+        setKept((k) => k.filter((id) => !keptNow.some((r) => r.id === id)));
+      }}
+    />
+  );
+  // the question to the breeder is a form: beside the one with Spara, not in it
+  const askForm =
+    asking === form.individual.trim() && locked.length > 0
+      ? askBreeder?.(draft, breederHerd, () => setAsking(null))
+      : null;
   const saleRead = String(
     readOf("individual") ?? readOf("paper_certificate") ?? "",
   );
@@ -532,7 +620,35 @@ function NewCertificateForm({
             checks={latest.checks.filter((c) => c.ok === false)}
           />
         )}
+        <ReconcileTable
+          mode="pappersintyg"
+          values={{ ...form, ...grandparents }}
+          onChange={(key, value) => {
+            setChoice(true); // an edit must not take the handler out of Köpt kanin
+            set(key, value);
+          }}
+          proposal={latest}
+          answer={shown}
+          waiting={!shown && !failed}
+          colors={colors}
+          errors={{}}
+          onExisting={() => {}}
+          fixed={["individual"]}
+        />
+        {skiljer}
+        {askForm}
         <SaleRequestFromItem
+          blocked={blockedBy}
+          waiting={waiting}
+          onRefused={() => setVersion((v) => v + 1)}
+          extra={skiljerBody({ ...form, ...grandparents })}
+          onFound={(number) => {
+            // the table compares the rabbit the sale is for, or none
+            if ((number ?? "") !== form.individual) {
+              setVersion((v) => v + 1);
+              setForm((f) => ({ ...f, individual: number ?? "" }));
+            }
+          }}
           key={JSON.stringify([buyer, doc.held_elsewhere, saleRead])} // a refresh or a later reading starts over
           itemId={itemId}
           documentId={doc.id}
@@ -555,170 +671,177 @@ function NewCertificateForm({
     );
 
   return (
-    <RegisterFromCertificate
-      mode={mode}
-      form={form}
-      onChange={set}
-      rex={rex}
-      colors={colors}
-      lookup={noLookup}
-      canSave={canSave && lacking.length === 0}
-      submitLabel={
-        sellTo ? "Spara kaninen och försäljningen" : "Spara och nästa"
-      }
-      conflictHint="Stämmer pappret? Lämna ärendet till genbanksansvarig."
-      onSave={async (payload) => {
-        saving.current = true;
-        let res;
-        try {
-          res = await saveCertificate(
-            itemId,
-            doc.id,
-            withSale(asMatched(payload)),
-            env,
-          );
-        } finally {
-          saving.current = false;
+    <>
+      <RegisterFromCertificate
+        mode={mode}
+        form={form}
+        onChange={set}
+        rex={rex}
+        colors={colors}
+        lookup={noLookup}
+        canSave={canSave && lacking.length === 0 && !waiting}
+        submitLabel={
+          sellTo ? "Spara kaninen och försäljningen" : "Spara och nästa"
         }
-        if (res.ok) onSaved(res.data.document);
-        else void ask(); // a refusal: the plan shown may be stale, so the trial is asked again
-        return res;
-      }}
-      header={header}
-      table={(errors) => (
-        <>
-          <ReconcileTable
-            mode={mode}
-            values={{ ...form, ...grandparents }}
-            onChange={set}
-            proposal={latest}
-            answer={shown}
-            waiting={!shown && !failed}
-            colors={colors}
-            errors={errors}
-            onExisting={(number) => {
-              setMode("pappersintyg");
-              set("individual", number); // the button names this rabbit, whatever was there before
-            }}
-          />
-          {mode === "ny_kanin" && (
-            <CoatChoice
-              rex={rex}
-              onChange={(value) => {
-                setTouched(true);
-                setVersion((v) => v + 1); // the trial save sends it
-                setRex(value);
+        conflictHint="Stämmer pappret? Lämna ärendet till genbanksansvarig."
+        onSave={async (payload) => {
+          saving.current = true;
+          let res;
+          try {
+            res = await saveCertificate(
+              itemId,
+              doc.id,
+              withSale({
+                ...asMatched(payload),
+                ...skiljerBody({ ...form, ...grandparents }),
+              }),
+              env,
+            );
+          } finally {
+            saving.current = false;
+          }
+          if (res.ok) onSaved(res.data.document);
+          else void ask(); // a refusal: the plan shown may be stale, so the trial is asked again
+          return res;
+        }}
+        header={header}
+        table={(errors) => (
+          <>
+            <ReconcileTable
+              mode={mode}
+              values={{ ...form, ...grandparents }}
+              onChange={set}
+              proposal={latest}
+              answer={shown}
+              waiting={!shown && !failed}
+              colors={colors}
+              errors={errors}
+              onExisting={(number) => {
+                setMode("pappersintyg");
+                set("individual", number); // the button names this rabbit, whatever was there before
               }}
             />
-          )}
-        </>
-      )}
-      afterFields={
-        <>
-          {sellTo && (
-            <fieldset className={styles.saleWith}>
-              <legend>Försäljningen till {sellTo}</legend>
-              <p className={styles.muted}>
-                Kaninen är född i {bornIn}. {sellTo} skickade in intyget, så
-                försäljningen till {sellTo} sparas tillsammans med kaninen.
-              </p>
-              <SaleDatePicker
-                value={saleDate}
-                onChange={(date) => {
-                  setVersion((v) => v + 1);
-                  setSaleDate(date);
+            {mode === "ny_kanin" && (
+              <CoatChoice
+                rex={rex}
+                onChange={(value) => {
+                  setTouched(true);
+                  setVersion((v) => v + 1); // the trial save sends it
+                  setRex(value);
                 }}
               />
-              {readSaleDate && readSaleDate !== saleDate ? (
-                <button
-                  type="button"
-                  className="sb-btn sb-btn-secondary sb-btn-sm"
-                  onClick={() => {
+            )}
+          </>
+        )}
+        afterFields={
+          <>
+            {sellTo && (
+              <fieldset className={styles.saleWith}>
+                <legend>Försäljningen till {sellTo}</legend>
+                <p className={styles.muted}>
+                  Kaninen är född i {bornIn}. {sellTo} skickade in intyget, så
+                  försäljningen till {sellTo} sparas tillsammans med kaninen.
+                </p>
+                <SaleDatePicker
+                  value={saleDate}
+                  onChange={(date) => {
                     setVersion((v) => v + 1);
-                    setSaleDate(readSaleDate);
+                    setSaleDate(date);
                   }}
-                >
-                  Använd datumet på fotot: {readSaleDate}
-                </button>
-              ) : (
-                !readSaleDate && (
-                  <p className={styles.muted}>
-                    Står inget säljdatum på intyget? Fråga uppfödaren och den
-                    som skickade in innan du sparar.
-                  </p>
-                )
-              )}
-            </fieldset>
-          )}
-          {failed && (
-            <p className={styles.muted} role="status">
-              Kontrollerna kunde inte räknas om just nu.
-            </p>
-          )}
-          {shown && <ProposalChecks checks={shown.checks} onFill={set} />}
-          {complete && trial !== undefined && (
-            <section
-              className={styles.plan}
-              aria-label="När du sparar"
-              data-state={
-                trial === null || trial.busy
-                  ? "unknown"
-                  : trial.refused
-                    ? "refused"
-                    : undefined
-              }
-            >
-              <h3>När du sparar</h3>
-              <ul>
-                {(
-                  trialLines(trial) ?? [
-                    "Stamboken kunde inte prova sparandet just nu. Rutan visas igen när du ändrar något.",
-                  ]
-                ).map((line, i) => (
-                  <li key={`${i}-${line}`}>{line}</li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </>
-      }
-      buttons={
-        <button
-          type="button"
-          className="sb-btn sb-btn-secondary"
-          onClick={onSkip}
-        >
-          Hoppa över
-        </button>
-      }
-      footer={
-        <>
-          {canSave && noList && unfetched && (
-            <p className={styles.error}>
-              Färglistan kunde inte hämtas, så en ny kanin kan inte sparas här
-              nu. Ladda om sidan, eller lämna ärendet till genbanksansvarig.
-            </p>
-          )}
-          {canSave && noList && !unfetched && (
+                />
+                {readSaleDate && readSaleDate !== saleDate ? (
+                  <button
+                    type="button"
+                    className="sb-btn sb-btn-secondary sb-btn-sm"
+                    onClick={() => {
+                      setVersion((v) => v + 1);
+                      setSaleDate(readSaleDate);
+                    }}
+                  >
+                    Använd datumet på fotot: {readSaleDate}
+                  </button>
+                ) : (
+                  !readSaleDate && (
+                    <p className={styles.muted}>
+                      Står inget säljdatum på intyget? Fråga uppfödaren och den
+                      som skickade in innan du sparar.
+                    </p>
+                  )
+                )}
+              </fieldset>
+            )}
+            {failed && (
+              <p className={styles.muted} role="status">
+                Kontrollerna kunde inte räknas om just nu.
+              </p>
+            )}
+            {shown && <ProposalChecks checks={shown.checks} onFill={set} />}
+            {skiljer}
+            {complete && trial !== undefined && (
+              <section
+                className={styles.plan}
+                aria-label="När du sparar"
+                data-state={
+                  trial === null || trial.busy
+                    ? "unknown"
+                    : trial.refused
+                      ? "refused"
+                      : undefined
+                }
+              >
+                <h3>När du sparar</h3>
+                <ul>
+                  {(
+                    trialLines(trial) ?? [
+                      "Stamboken kunde inte prova sparandet just nu. Rutan visas igen när du ändrar något.",
+                    ]
+                  ).map((line, i) => (
+                    <li key={`${i}-${line}`}>{line}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </>
+        }
+        buttons={
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary"
+            onClick={onSkip}
+          >
+            Hoppa över
+          </button>
+        }
+        footer={
+          <>
+            {canSave && noList && unfetched && (
+              <p className={styles.error}>
+                Färglistan kunde inte hämtas, så en ny kanin kan inte sparas här
+                nu. Ladda om sidan, eller lämna ärendet till genbanksansvarig.
+              </p>
+            )}
+            {canSave && noList && !unfetched && (
+              <p className={styles.muted}>
+                Välj färg när individnumret på pappret är ifyllt: färgerna är
+                genbankens, och numret visar vilken genbank det är.
+              </p>
+            )}
+            {canSave && lacking.length > 0 && (
+              <p className={styles.muted} aria-live="polite">
+                Kvar att fylla i:{" "}
+                {lacking
+                  .map((label) => label[0].toLowerCase() + label.slice(1))
+                  .join(", ")}
+                .
+              </p>
+            )}
             <p className={styles.muted}>
-              Välj färg när individnumret på pappret är ifyllt: färgerna är
-              genbankens, och numret visar vilken genbank det är.
+              Samma kontroller som när uppfödaren registrerar kaninen.
             </p>
-          )}
-          {canSave && lacking.length > 0 && (
-            <p className={styles.muted} aria-live="polite">
-              Kvar att fylla i:{" "}
-              {lacking
-                .map((label) => label[0].toLowerCase() + label.slice(1))
-                .join(", ")}
-              .
-            </p>
-          )}
-          <p className={styles.muted}>
-            Samma kontroller som när uppfödaren registrerar kaninen.
-          </p>
-        </>
-      }
-    />
+          </>
+        }
+      />
+      {askForm}
+    </>
   );
 }
