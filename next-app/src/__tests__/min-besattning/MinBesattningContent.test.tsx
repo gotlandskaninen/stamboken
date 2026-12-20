@@ -403,3 +403,36 @@ describe("+ Ny kull when no litter number fits the birth order (#518)", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+describe("another member's herd (#594)", () => {
+  const herd = { herd: "G1", genebank: 1, individuals: [] };
+  const show = (tab: string) => {
+    window.history.replaceState(
+      null,
+      "",
+      `/stamboken/min-besattning?herd=G1&tab=${tab}`,
+    );
+    render(
+      <MinBesattningContent
+        herd={herd}
+        breedings={[]}
+        herdNumber="G1"
+        initialTab={tab}
+      />,
+    );
+  };
+
+  it("has no breeding tab, also when the address asks for it", () => {
+    show("breeding");
+    expect(screen.queryByRole("tab", { name: /Kullar/ })).toBeNull();
+    expect(screen.queryByText("Spara kullen")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Besättningen" })).toBeDefined();
+  });
+
+  it("keeps the tab for the genebank manager", () => {
+    userState.user = { is_owner: null, is_manager: [1] };
+    show("breeding");
+    expect(screen.getByRole("tab", { name: /Kullar/ })).toBeDefined();
+    expect(screen.getByText("Spara kullen")).toBeDefined();
+  });
+});

@@ -1398,7 +1398,7 @@ def breedings_from_date(birth_date):
 @APP.route("/api/breeding/id/<breeding_id>")
 @login_required
 def breeding(breeding_id):
-    breeding = da.get_breeding_event(breeding_id, session.get("user_id", None))
+    breeding = da.get_breeding_event(breeding_id, session.get("user_id", None), as_reader=True)
     return jsonify(breeding=breeding)
 
 
@@ -1411,38 +1411,37 @@ def herd_breeding_list(h_id):
     calculate breed date from birth date to find a match or take the
     exact birth date if it exists.
     """
-    breedings = da.get_breeding_events_with_ind(h_id, session.get("user_id", None))
+    user_id = session.get("user_id", None)
+    if request.method != "POST":
+        return jsonify(breedings=da.get_breeding_events_with_ind(h_id, user_id))
 
-    if request.method == "POST":
-        form = request.json
-        birth_date = da.validate_date(form.get("birth_date", None))
-        end = birth_date - datetime.timedelta(days=26)
-        start = birth_date - datetime.timedelta(days=38)
-        breedings = next(
-            (
-                item
-                for item in breedings
-                if item["father"] == form["father"]
-                and item["mother"] == form["mother"]
-                and (
-                    start
-                    <= (
-                        da.validate_date(item.get("birth_date")) - datetime.timedelta(days=30)
-                        if item.get("breed_date") is None
-                        else da.validate_date(item.get("breed_date"))
-                    )
-                    <= end
-                    or (
-                        da.validate_date(item.get("birth_date")) == birth_date
-                        if item.get("birth_date") is not None
-                        else None
-                    )
+    form = request.json
+    birth_date = da.validate_date(form.get("birth_date", None))
+    end = birth_date - datetime.timedelta(days=26)
+    start = birth_date - datetime.timedelta(days=38)
+
+    def matches(item):
+        return (
+            item["father"] == form["father"]
+            and item["mother"] == form["mother"]
+            and (
+                start
+                <= (
+                    da.validate_date(item.get("birth_date")) - datetime.timedelta(days=30)
+                    if item.get("breed_date") is None
+                    else da.validate_date(item.get("breed_date"))
                 )
-            ),
-            None,
+                <= end
+                or (
+                    da.validate_date(item.get("birth_date")) == birth_date
+                    if item.get("birth_date") is not None
+                    else None
+                )
+            )
         )
 
-    return jsonify(breedings=breedings)
+    found = da.get_breeding_events_with_ind(h_id, user_id, matches)
+    return jsonify(breedings=next(iter(found), None))
 
 
 @APP.route("/api/breeding/nextind/", methods=["POST"])
