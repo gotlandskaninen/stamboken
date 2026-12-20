@@ -450,15 +450,47 @@ def items_json(items):
     ]
 
 
+def state_context(items):
+    """
+    {item id: what the state's label names} (#599): `waiting_on`, whom the latest question went to for an item that
+    waits for an answer (never an address), and the item's genebank's `genebank_name` and `genebank_managers` (names).
+    """
+    waiting = [i.id for i in items if i.state == "vantar_uppfodare"]
+    asked = {}
+    if waiting:  # the latest question's event; one from before #377 has no "to": the holder's
+        for event in (
+            InboxEvent.select().where(InboxEvent.item.in_(waiting), InboxEvent.kind == "fraga").order_by(InboxEvent.id)
+        ):
+            asked[event.item_id] = {
+                "to": (event.detail or {}).get("to", "innehavaren"),
+                "herd": (event.detail or {}).get("herd"),
+            }
+    genebanks = {g.id: g.name.lower() for g in Genebank.select()}
+    managers = {}
+    for genebank_id in {i.genebank_id for i in items if i.genebank_id}:
+        workers = queue_workers(genebank_id, managers_only=True)
+        names = person_names([w.id for w in workers])
+        managers[genebank_id] = [names[w.id] for w in workers]
+    return {
+        item.id: {
+            "waiting_on": asked.get(item.id),
+            "genebank_name": genebanks.get(item.genebank_id),
+            "genebank_managers": managers.get(item.genebank_id, []),
+        }
+        for item in items
+    }
+
+
 def queue_items_json(items):
     """Extend the worker's list with mail metadata from the events that own and purge the text."""
     listed = items_json(items)
+    context = state_context(items)
     by_id = {row["id"]: row for row in listed}
     member_ids = {item.member_id for item in items if item.member_id}
     members = Member.select(Member.id, Member.first_name, Member.last_name).where(Member.id.in_(member_ids))
     names = {m.id: f"{m.first_name} {m.last_name}".strip() for m in members} if member_ids else {}
     for row, item in zip(listed, items, strict=True):
-        row.update(subject=None, has_skipped=False, member_name=names.get(item.member_id))
+        row.update(subject=None, has_skipped=False, member_name=names.get(item.member_id), **context[item.id])
     if by_id:
         detail = InboxEvent.detail
         skipped = fn.jsonb_extract_path_text(detail, "not_saved", "0").is_null(False) | fn.jsonb_extract_path_text(
@@ -1877,6 +1909,7 @@ def item_detail(item, user):
                 sale_ended.pop(detail.get("document"), None)  # reopened or dismissed by hand since
     return {
         **items_json([item])[0],
+        **state_context([item])[item.id],
         "subject": arrived.get("subject"),
         "has_skipped": any(d.get("not_saved") or d.get("not_saved_reasons") for d in mail),
         "report_year": _report_year(item),

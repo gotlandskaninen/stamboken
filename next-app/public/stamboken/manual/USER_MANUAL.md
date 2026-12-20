@@ -2425,9 +2425,10 @@ Mor, far och födelsedatum måste stämma med kullen i rapporten. I ärendet st�
 svar: om ungen fanns kvar eller var såld, till vem och när. Försäljningen registrerar du själv.
 
 Går ärendet inte att avsluta väljer du **Väntar på förälder** (ange förälderns
-individnummer; ärendet blir taget igen när föräldern läggs in), **Ofullständig** (skriv
-vad som saknas), **Lämna till genbanksansvarig** (för en korrigering eller ett beslut),
-**Dubblett** (ange numret på det andra ärendet) eller **Skräp**. **Arbeta vidare** tar
+individnummer; ärendet blir taget igen när föräldern läggs in), **Väntar på komplettering** (skriv
+vad som saknas), **Lämna till** genbanksansvarig för rasen (för en korrigering eller ett beslut),
+**Dubblett** (ange numret på det andra ärendet) eller **Skräp**. De ligger under
+**Fler åtgärder**, och frågetecknet bredvid varje knapp förklarar vad den gör. **Arbeta vidare** tar
 upp ett väntande ärende igen. I ärendet bredvid listan lämnar **Lägg tillbaka** ett
 ärende du har tagit, så att någon annan kan ta det. Genbanksansvarig och administratör kan också **Öppna igen** ett
 stängt ärende och tilldela ärenden:
@@ -2444,7 +2445,7 @@ ned med knappen **Ångra**. Klickar du den står det "Ändringen har ångrats."
 Sparades en bild i ett mejl inte, till exempel för att filen var för stor, kan du klicka
 **Be avsändaren bifoga bilden** i ärendet bredvid listan och skriva ett **Meddelande till
 avsändaren**. Det går när ärendet är ditt och avsändaren är känd. När du
-klickar **Skicka** blir ärendet Ofullständig, och avsändaren kan svara på mejlet med
+klickar **Skicka** blir ärendet Väntar på komplettering, och avsändaren kan svara på mejlet med
 bilden.
 
 En genbankshjälpare sparar bara det en uppfödare får spara: en ny kanin, pappersintyget
@@ -2510,9 +2511,11 @@ genbanksansvarig eller hjälpare, och ärenden utan genbank) eller **Alla**. Uta
 **Mina genbanker** för genbanksansvariga och hjälpare och **Alla** för administratörer.
 Sedan **Sök besättning**, **Ordning** (**Äldst först** eller **Nyast först**) och antalet
 ärenden. Valen ligger i adressen, så en lista går att länka. Varje rad visar numret och
-ämnet, avsändaren, besättningen, typen, antalet foton och vem som har ärendet ("Hos" och
-namnet, eller "Ingen har tagit det"). Till höger står läget (till exempel **Ny**,
-**Taget**, **Ditt** eller **Väntar på svar**) och hur länge ärendet har väntat. Märkena
+ämnet, avsändaren, besättningen, typen och antalet foton. Till höger står läget (till exempel
+**Ny**, **Pågår (du)**, **Väntar på svar från G9002** eller **Hos Per Provberg · gotlandskanin**)
+och hur länge ärendet har väntat. Färgen säger vem som ska göra något härnäst: blå för oss, gul
+när vi väntar på någon utanför, lila för genbanksansvarig, grön för klart och grå streckad för
+dubblett och skräp. **Vad betyder lägena?** förklarar texterna och färgerna. Märkena
 "kan vara oskarp", "bevis saknas", "står still", "bilden sparades inte" och "har väntat
 länge" visar vad som behöver ses över. Upp- och nedpil flyttar markeringen, och Enter
 öppnar ärendet. Är listan tom står det "Inga ärenden här." med länken **Visa alla öppna**.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, type ReactNode } from "react";
+import HelpTooltip from "@/components/genetics/HelpTooltip";
 import { useMode } from "@/lib/mode-context";
 import type { Rect } from "../lib";
 import { askBreeder, type AskTo } from "./ask";
@@ -59,6 +60,13 @@ export function AskBreeder({
       : "Fråga uppfödaren",
     genbanksansvarig: "Fråga genbanksansvarig",
   };
+  const tip: Record<AskTo, string> = {
+    avsandaren: "Ett mejl till den som skickade in. Svaret hamnar i ärendet.",
+    innehavaren:
+      "Ett mejl till innehavaren av besättningen du väljer. Svaret hamnar i ärendet.",
+    genbanksansvarig:
+      "Ett mejl till genbankens andra genbanksansvariga. Svaret hamnar i ärendet.",
+  };
   const choices: AskTo[] = [
     ...(replyTo ? (["avsandaren"] as const) : []),
     "innehavaren",
@@ -89,18 +97,23 @@ export function AskBreeder({
     return (
       <div className={styles.row}>
         {choices.map((choice) => (
-          <button
+          <HelpTooltip
             key={choice}
-            type="button"
-            className="sb-btn sb-btn-secondary sb-btn-sm"
-            aria-expanded={false}
-            onClick={() => {
-              setHerd(null);
-              setTo(choice);
-            }}
+            tooltip={tip[choice]}
+            label={`Vad gör ${label[choice]}?`}
           >
-            {label[choice]}
-          </button>
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              aria-expanded={false}
+              onClick={() => {
+                setHerd(null);
+                setTo(choice);
+              }}
+            >
+              {label[choice]}
+            </button>
+          </HelpTooltip>
         ))}
       </div>
     );

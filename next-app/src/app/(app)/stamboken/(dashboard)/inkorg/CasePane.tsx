@@ -102,15 +102,13 @@ export function CasePane({
                 href={`/stamboken/admin/anvandare/${item.assigned_to.id}`}
                 className="sb-link"
               >
-                {t("queue.with", { name: item.assigned_to.name })}
+                {t("queue.handler", { name: item.assigned_to.name })}
               </Link>
             ) : (
-              t("queue.with", { name: item.assigned_to.name })
+              t("queue.handler", { name: item.assigned_to.name })
             )}
           </span>
-        ) : (
-          item.state === "ny" && <span>{t("queue.untaken")}</span>
-        )}
+        ) : null}
         <span>
           {item.herd
             ? t("queueDetail.herd", { herd: item.herd })

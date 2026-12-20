@@ -225,3 +225,23 @@ describe("Välj besättning", () => {
     ).toBeDisabled();
   });
 });
+
+describe("AskBreeder: the explanations (#599)", () => {
+  it("explains each mail button in the words the association approved", () => {
+    ask("Per Provberg", "G9002", true);
+    const tips: Record<string, string> = {
+      "Svara avsändaren":
+        "Ett mejl till den som skickade in. Svaret hamnar i ärendet.",
+      "Fråga uppfödaren (G9002)":
+        "Ett mejl till innehavaren av besättningen du väljer. Svaret hamnar i ärendet.",
+      "Fråga genbanksansvarig":
+        "Ett mejl till genbankens andra genbanksansvariga. Svaret hamnar i ärendet.",
+    };
+    for (const [name, tip] of Object.entries(tips)) {
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: `Vad gör ${name}?` }),
+      ).toHaveAccessibleDescription(tip);
+    }
+  });
+});

@@ -835,3 +835,27 @@ class TestUploaderAndNotices(InboxTest):
         self.assertFalse(inbox.mail_enabled(self.helper))
         self.login("man")  # someone else's notices are not theirs to read
         self.assertEqual(self.post("/notiser/las", ids=[n["id"] for n in body["notices"]]).get_json()["read"], 0)
+
+
+class TestStateContext(InboxTest):
+    """#599: what the queue's state labels name: whom a question went to, and the genebank's managers."""
+
+    def test_list_and_detail_name_who_was_asked_and_the_genebanks_managers(self):
+        db.User.update(fullname="Per Provberg").where(db.User.id == self.manager.id).execute()
+        asked, plain = self.item(0), self.item(0)
+        inbox.log_event(asked, self.helper, "fraga", to="innehavaren", herd="G9002", text="Hur?")
+        inbox.log_event(asked, self.helper, "fraga", to="genbanksansvarig", text="Och du?")
+        db.InboxItem.update(state="vantar_uppfodare").where(db.InboxItem.id == asked.id).execute()
+        self.login("hjalp")
+        rows = {r["id"]: r for r in self.client.get("/api/v2/inkorg?scope=alla").get_json()["items"]}
+        detail = self.client.get(f"/api/v2/inkorg/{asked.id}").get_json()
+        for row in (rows[asked.id], detail):
+            self.assertEqual(row["waiting_on"], {"to": "genbanksansvarig", "herd": None})  # the latest question
+            self.assertEqual((row["genebank_name"], row["genebank_managers"]), ("gotland", ["Per Provberg"]))
+        self.assertIsNone(rows[plain.id]["waiting_on"])
+        self.assertNotIn("@", str(rows[asked.id]["waiting_on"]))
+        inbox.log_event(asked, self.helper, "fraga", to="innehavaren", herd="G9002", text="Hur?")
+        self.assertEqual(
+            self.client.get(f"/api/v2/inkorg/{asked.id}").get_json()["waiting_on"],
+            {"to": "innehavaren", "herd": "G9002"},
+        )

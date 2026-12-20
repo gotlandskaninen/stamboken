@@ -43,9 +43,11 @@ import {
   CLOSED_STATES,
   docStatusLabel,
   DOC_TYPE_LABEL,
+  handoverLabel,
   itemActions,
   manages,
   nextOpenDocument,
+  queueStatus,
   senderText,
   shownAssignment,
   STATE_LABEL,
@@ -65,6 +67,7 @@ import { getReceiptRegistration } from "../../min-besattning/actions";
 import { AccountRef } from "../AccountRef";
 import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
+import HelpTooltip from "@/components/genetics/HelpTooltip";
 import { AskBreeder } from "./AskBreeder";
 import {
   EscalatedSaleCard,
@@ -100,7 +103,7 @@ const QUESTION_TO: Record<string, string> = {
 const EVENT_LABEL: Record<string, string> = {
   inkommen: "Inkommet",
   oppnad: "Öppnat",
-  tagen: "Taget",
+  tagen: "Taget", // an event: the item was taken; its state is "Pågår"
   overtagen: "Övertaget",
   tilldelad: "Tilldelat",
   slappt: "Lades tillbaka",
@@ -229,6 +232,30 @@ const ASK: Partial<Record<ItemAction, string>> = {
   skrap: "",
   klar_utan_forsaljning: "",
 };
+
+// What each action does, as the association worded it; the tooltip beside its button says it before it is pressed.
+export const ACTION_TIP: Partial<Record<ItemAction, string>> = {
+  hos_genbanksansvarig:
+    "Ärendet går till genbanksansvarig, som får en notis. Du är inte handläggare längre.",
+  vantar_foralder:
+    "Ärendet väntar tills modern eller fadern du angett på dokumentet är registrerad. Inget mejl går ut.",
+  ofullstandig:
+    "Avsändaren får ett mejl med det du skriver om vad som saknas. Ärendet väntar på svaret.",
+  dubblett:
+    "Ärendet stängs som en kopia av ett annat ärende som du anger. Inget sparas, och avsändaren får inget mejl.",
+  skrap:
+    "Ärendet stängs utan att något sparas, till exempel reklam eller ett tomt mejl. Avsändaren får inget mejl.",
+  oppna:
+    "Ärendet öppnas igen och blir ditt. Historiken visar att det öppnades.",
+};
+// The state actions go under "Fler åtgärder"; take, Klar and Öppna igen stay in view.
+const MORE_ACTIONS: ItemAction[] = [
+  "hos_genbanksansvarig",
+  "vantar_foralder",
+  "ofullstandig",
+  "dubblett",
+  "skrap",
+];
 
 export function WorkView({
   item,
@@ -650,6 +677,90 @@ export function WorkView({
     }
   };
 
+  const actionLabel = (a: ItemAction) =>
+    a === "klar" && item.kind === "meddelande"
+      ? "Besvarat"
+      : a === "hos_genbanksansvarig"
+        ? handoverLabel(item, t)
+        : ACTION_LABEL[a];
+
+  const renderAction = (a: ItemAction) => {
+    const text = actionLabel(a);
+    const tip = ACTION_TIP[a];
+    return (
+      <div key={a} className={styles.actions}>
+        {tip ? (
+          <HelpTooltip tooltip={tip} label={`Vad gör ${text}?`}>
+            <button
+              type="button"
+              className={`sb-btn ${a === "ta" || a === "arbeta_vidare" ? "" : "sb-btn-secondary"}`}
+              disabled={pending}
+              aria-expanded={a in ASK ? asking === a : undefined}
+              onClick={() => (a in ASK ? toggleAsk(a) : doAction(a))}
+            >
+              {text}
+            </button>
+          </HelpTooltip>
+        ) : (
+          <button
+            type="button"
+            className={`sb-btn ${a === "ta" || a === "arbeta_vidare" ? "" : "sb-btn-secondary"}`}
+            disabled={pending}
+            aria-expanded={a in ASK ? asking === a : undefined}
+            onClick={() => (a in ASK ? toggleAsk(a) : doAction(a))}
+          >
+            {text}
+          </button>
+        )}
+        {asking === a && (
+          <form
+            className={styles.ask}
+            onSubmit={(e) => {
+              e.preventDefault();
+              doAction(a);
+            }}
+          >
+            {ASK[a] ? (
+              <label className="sb-label">
+                {ASK[a]}
+                <input
+                  className="sb-input"
+                  value={answer}
+                  onChange={(e) => setAnswer(e.target.value)}
+                  inputMode={a === "dubblett" ? "numeric" : undefined}
+                  required
+                  autoFocus
+                />
+              </label>
+            ) : (
+              <p className={styles.muted}>
+                {a === "klar_utan_forsaljning" && item.sale_missing
+                  ? withoutSaleText(item.sale_missing.rabbits, item.herd)
+                  : "Ärendet stängs utan att något sparas."}
+              </p>
+            )}
+            <div className={styles.row}>
+              <button
+                type="submit"
+                className="sb-btn sb-btn-sm"
+                disabled={pending}
+              >
+                {text}
+              </button>
+              <button
+                type="button"
+                className="sb-btn sb-btn-ghost sb-btn-sm"
+                onClick={() => setAsking(null)}
+              >
+                Avbryt
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    );
+  };
+
   const takeButtons = actions.filter(
     (a) => a === "ta" || a === "ta_over" || a === "arbeta_vidare",
   );
@@ -717,7 +828,7 @@ export function WorkView({
 
           <dl className={styles.facts}>
             <dt>Läge</dt>
-            <dd>{STATE_LABEL[item.state] ?? item.state}</dd>
+            <dd>{queueStatus(item, user.id, t)}</dd>
             {missing && item.state !== "skrap" && item.state !== "dubblett" && (
               // #602: the item waits for the bought rabbit's sale, where the handler looks for Klar
               <dd className={styles.saleMissing}>
@@ -816,72 +927,22 @@ export function WorkView({
             )}
           </dl>
 
-          {actions.length > 0 && (
+          {actions.some((a) => !MORE_ACTIONS.includes(a)) && (
             <div className={styles.actions}>
-              {actions.map((a) => (
-                <div key={a} className={styles.actions}>
-                  <button
-                    type="button"
-                    className={`sb-btn ${a === "ta" || a === "arbeta_vidare" ? "" : "sb-btn-secondary"}`}
-                    disabled={pending}
-                    aria-expanded={a in ASK ? asking === a : undefined}
-                    onClick={() => (a in ASK ? toggleAsk(a) : doAction(a))}
-                  >
-                    {a === "klar" && item.kind === "meddelande"
-                      ? "Besvarat"
-                      : ACTION_LABEL[a]}
-                  </button>
-                  {asking === a && (
-                    <form
-                      className={styles.ask}
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        doAction(a);
-                      }}
-                    >
-                      {ASK[a] ? (
-                        <label className="sb-label">
-                          {ASK[a]}
-                          <input
-                            className="sb-input"
-                            value={answer}
-                            onChange={(e) => setAnswer(e.target.value)}
-                            inputMode={a === "dubblett" ? "numeric" : undefined}
-                            required
-                            autoFocus
-                          />
-                        </label>
-                      ) : (
-                        <p className={styles.muted}>
-                          {a === "klar_utan_forsaljning" && item.sale_missing
-                            ? withoutSaleText(
-                                item.sale_missing.rabbits,
-                                item.herd,
-                              )
-                            : "Ärendet stängs utan att något sparas."}
-                        </p>
-                      )}
-                      <div className={styles.row}>
-                        <button
-                          type="submit"
-                          className="sb-btn sb-btn-sm"
-                          disabled={pending}
-                        >
-                          {ACTION_LABEL[a]}
-                        </button>
-                        <button
-                          type="button"
-                          className="sb-btn sb-btn-ghost sb-btn-sm"
-                          onClick={() => setAsking(null)}
-                        >
-                          Avbryt
-                        </button>
-                      </div>
-                    </form>
-                  )}
-                </div>
-              ))}
+              {actions
+                .filter((a) => !MORE_ACTIONS.includes(a))
+                .map(renderAction)}
             </div>
+          )}
+          {actions.some((a) => MORE_ACTIONS.includes(a)) && (
+            <details className={styles.moreActions}>
+              <summary>Fler åtgärder</summary>
+              <div className={styles.actions}>
+                {actions
+                  .filter((a) => MORE_ACTIONS.includes(a))
+                  .map(renderAction)}
+              </div>
+            </details>
           )}
 
           {!noRole &&

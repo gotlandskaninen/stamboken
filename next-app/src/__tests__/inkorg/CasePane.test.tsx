@@ -147,7 +147,7 @@ describe("CasePane", () => {
       "href",
       "/stamboken/admin/anvandare/174",
     );
-    // The handler too ("Hos Konto 1"), still inside a span so the status
+    // The handler too ("Handläggare Konto 1"), still inside a span so the status
     // row's "·" separators (.caseStatus span + span) stay in place.
     const handler = screen.getByRole("link", { name: /Konto 1$/ });
     expect(handler).toHaveAttribute("href", "/stamboken/admin/anvandare/1");
