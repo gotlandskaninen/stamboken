@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { useMode } from "@/lib/mode-context";
 import type { Rect } from "../lib";
 import { askBreeder, type AskTo } from "./ask";
@@ -17,6 +17,8 @@ import styles from "../inkorg.module.css";
  * draws it with the photo's rectangle editor) and its part of the photo goes
  * along. `crop` is the frame in the document's saved rotation, as the API
  * takes it, and `turn` that rotation and the straighten it was drawn in.
+ * With `draft` (#617) the form starts open to the breeder with the text filled in; `onClose` is told when it
+ * is closed, by Avbryt or a sent question.
  */
 export function AskBreeder({
   itemId,
@@ -27,6 +29,8 @@ export function AskBreeder({
   crop,
   turn,
   onFrame,
+  draft,
+  onClose,
 }: {
   itemId: number;
   replyTo: string | null;
@@ -36,20 +40,34 @@ export function AskBreeder({
   crop: Rect | null;
   turn: { rotation: number; straighten: number } | null;
   onFrame: (on: boolean) => void;
+  draft?: string;
+  onClose?: () => void;
 }) {
   const env = useMode();
-  const [to, setTo] = useState<AskTo | null>(null);
-  const [text, setText] = useState("");
+  const [to, setTo] = useState<AskTo | null>(draft ? "innehavaren" : null);
+  const [text, setText] = useState(draft ?? "");
   // null: the field shows the suggestion, and follows it while the handler has not typed.
   const [herd, setHerd] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
+  // A form closed by its caller (a choice made, the lock gone) leaves no frame on the photo.
+  useEffect(
+    () => {
+      if (draft) onFrame(false); // a new question starts without the other form's part of the photo
+      return () => {
+        if (draft) onFrame(false);
+      };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   const close = () => {
     setTo(null);
     setText("");
     setError(null);
     onFrame(false);
+    onClose?.();
   };
 
   const label: Record<AskTo, string> = {
@@ -165,7 +183,9 @@ export function AskBreeder({
       )}
       {crop && (
         <p className={styles.muted}>
-          Dra ramen på fotot runt det som frågan gäller.
+          {draft
+            ? "Dra ramen på fotot runt raderna som skiljer. Säljare och köpare ska inte med."
+            : "Dra ramen på fotot runt det som frågan gäller."}
         </p>
       )}
       {error && (
