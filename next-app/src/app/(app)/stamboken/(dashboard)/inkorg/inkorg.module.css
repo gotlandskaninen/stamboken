@@ -1204,8 +1204,9 @@
 }
 .stateBadge[data-state="hos_genbanksansvarig"],
 .stateBadge[data-state="vantar_uppfodare"][data-waiting="genbanksansvarig"] {
-  color: var(--sb-ljung);
-  background: var(--sb-ljung-soft);
+  /* heather, only here: the design handoff has no violet (tokens.test.ts); 5.3:1 */
+  color: #6b4e8f;
+  background: #e8e0f0;
 }
 .stateBadge[data-state="klar"] {
   color: #fff; /* 5.0:1 on --sb-success */
