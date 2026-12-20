@@ -65,9 +65,9 @@ describe("stepsFor", () => {
 
   it("links Adminpanelen to each role's own part", () => {
     const href = (user: UserContext) => step(user, "roles")!.href;
-    expect(href(admin)).toBe("/stamboken-online/manual#adminpanel");
+    expect(href(admin)).toBe("/stamboken/handbok#adminpanel");
     expect(href(manager)).toBe(
-      "/stamboken-online/manual#adminpanelen-för-genbanksansvarig",
+      "/stamboken/handbok#adminpanelen-för-genbanksansvarig",
     );
     expect(href(matrikelAdmin)).toBe("/medlem/guide#matrikeln");
     expect(step(matrikelAdmin, "adminPage")!.href).toBe(
@@ -152,6 +152,7 @@ describe("the steps' texts and links, for every role", () => {
   const docs: Record<string, string> = {
     "/stamboken-online/manual": "public/stamboken/manual/USER_MANUAL.md",
     "/medlem/guide": "content/matrikel-guide/GUIDE.md",
+    "/stamboken/handbok": "content/handbok/HANDBOK.md",
   };
 
   it.each(Object.entries(USERS))("are all there for %s", async (_, user) => {

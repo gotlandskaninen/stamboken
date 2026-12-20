@@ -147,6 +147,8 @@ export function MobileMenu({
               {link("statistik", "/medlem/statistik", "chart", "Statistik")}
             </>
           )}
+          {worksInQueue &&
+            link("handbok", "/stamboken/handbok", "book", "Handbok")}
         </>
       )}
       <h2 className={styles.mobileNavRubrik}>{t("sidebar.hjalpOchKonto")}</h2>

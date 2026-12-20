@@ -108,6 +108,10 @@ describe("MobileMenu", () => {
     expect(
       within(nav).getByRole("link", { name: "Registrera kanin" }),
     ).toHaveAttribute("href", "/stamboken/registrera");
+    expect(within(nav).getByRole("link", { name: "Handbok" })).toHaveAttribute(
+      "href",
+      "/stamboken/handbok",
+    );
     expect(within(nav).queryByRole("link", { name: "Matrikel" })).toBeNull();
     expect(within(nav).queryByRole("link", { name: "Adminpanel" })).toBeNull();
   });
@@ -118,6 +122,7 @@ describe("MobileMenu", () => {
     expect(
       within(nav).queryByRole("link", { name: "Registrera kanin" }),
     ).toBeNull();
+    expect(within(nav).queryByRole("link", { name: "Handbok" })).toBeNull();
   });
 
   it("leaves out Min besättning for a user without a herd", () => {

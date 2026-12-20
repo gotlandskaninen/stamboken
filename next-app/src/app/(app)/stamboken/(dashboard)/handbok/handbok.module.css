@@ -1,0 +1,5 @@
+.container {
+  max-width: none;
+  margin: 0;
+  padding: 24px var(--sb-page-pad) 64px;
+}
