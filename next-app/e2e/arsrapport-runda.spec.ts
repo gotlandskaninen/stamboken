@@ -73,6 +73,16 @@ test("2. Uppfödaren skickar G9001 och G9004", async ({ page, context }) => {
   await died.getByLabel(/^År/).selectOption("2025"); // none preselected
   await died.locator('select[id^="month-"]').selectOption("10");
   await page.getByRole("radio", { name: NO_DISEASE }).check();
+  // #562: an unreadable weight stops Skicka and is said once at its row (CSS once showed it twice)
+  const junk = all.nth(choosable[0]);
+  await junk.getByLabel("Vikt", { exact: true }).fill("ca 3");
+  await page.getByRole("button", { name: "Skicka årsrapporten" }).click();
+  await expect(
+    junk
+      .getByText("Ange vikten i kilo, till exempel 2,8.")
+      .filter({ visible: true }),
+  ).toHaveCount(1);
+  await junk.getByLabel("Vikt", { exact: true }).fill("2,8 kg");
   await page.getByRole("button", { name: "Skicka årsrapporten" }).click();
   await expect(page.getByText(/^Inskickad/)).toBeVisible({
     timeout: SUBMIT_TIMEOUT_MS,

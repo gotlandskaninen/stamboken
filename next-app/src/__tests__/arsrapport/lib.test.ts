@@ -705,3 +705,42 @@ describe("parentLabel (#541)", () => {
     );
   });
 });
+
+describe("unreadable weight (#562)", () => {
+  it("drops kg and refuses a half typed decimal", () => {
+    for (const t of ["2,8 kg", "2,8kg", "2.8 KG", " 2,8 kg "])
+      expect(parseWeight(t).kg).toBe(2.8);
+    expect(parseWeight("2800 kg").gramsHint).toBe(2.8);
+    for (const t of ["kg", "ca 3", "0", "2800 g", "2,", "2."])
+      expect(parseWeight(t).kg).toBeNull();
+  });
+  it("is never klar, also for a young rabbit or an ending herd, and leaves the body", () => {
+    const junk = e({ val: "kvar", vikt: "ca 3" });
+    expect(isDone(rabbit(1), junk, false)).toBe(false);
+    expect(isDone(rabbit(2, { adult: false }), junk, false)).toBe(false);
+    expect(isDone(rabbit(1), junk, true)).toBe(false);
+    expect(incompleteText(junk)).toBe("Ange vikten i kilo, till exempel 2,8.");
+    const state = { ...emptyState(), rabbits: { 1: junk } };
+    expect(toBody(state, "k", 1).rabbits).toEqual({});
+  });
+  it("sends grams typed with kg without the unit, for the server to refuse at the row", () => {
+    const state = {
+      ...emptyState(),
+      rabbits: { 1: e({ val: "kvar", vikt: "2800 kg" }) },
+    };
+    expect(toBody(state, "k", 1).rabbits["1"]).toMatchObject({ vikt: "2800" });
+  });
+  it("keeps the typed text in the draft, and forgets it for Död", () => {
+    const state = {
+      ...emptyState(),
+      rabbits: { 1: e({ val: "kvar", vikt: "ca 3" }) },
+    };
+    expect(fromBody(toDraft(state)).rabbits[1].vikt).toBe("ca 3");
+    const dead = e({
+      val: "dod",
+      vikt: "ca 3",
+      dod: { ar: 2026, manad: null, dag: null, slaktad: false, anteckning: "" },
+    });
+    expect(incompleteText(dead)).toBeNull();
+  });
+});

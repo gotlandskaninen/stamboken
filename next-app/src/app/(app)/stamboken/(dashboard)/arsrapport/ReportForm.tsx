@@ -40,6 +40,7 @@ import {
   editClears,
   stockholmDay,
   toBody,
+  unreadableWeight,
   toDraft,
   withoutGoneBuyer,
   wordForm,
@@ -386,6 +387,16 @@ type ReportFormProps = {
 
 // "Få hjälp" (#473): the member's question to the genebank's manager, from the link and from the logged-in page
 // alike; not from paper nor for the genebank's own editors. On the link page the errors point to it too.
+// A row toBody left out. An unreadable weight keeps its own code, so editing the weight clears it.
+function leftOut(state: FormState, id: number): Refusal {
+  const e = state.rabbits[id];
+  return {
+    individual_id: id,
+    code: e && unreadableWeight(e) ? "vikt_ogiltig" : "inte_klar",
+    message: "",
+  };
+}
+
 export function ReportForm(props: ReportFormProps) {
   const { view, actions, link, paper, env } = props;
   const [asking, setAsking] = React.useState(false);
@@ -1374,7 +1385,12 @@ function ReportFormBody({
     const ids = new Set(half.map((r) => r.individual_id));
     showRefusals([
       ...half,
-      ...rs.filter((r) => r.code !== "inte_klar" || !ids.has(r.individual_id)),
+      // what the server says about a row left out of the body is that it got no answer
+      ...rs.filter(
+        (r) =>
+          !["inte_klar", "vikt_saknas"].includes(r.code) ||
+          !ids.has(r.individual_id),
+      ),
     ]);
   };
   // A failure outside row validation leaves the last assessment of each row in place.
@@ -1499,23 +1515,21 @@ function ReportFormBody({
     // Only a row still to answer: a moved one counts by its move, and may not be on the paper form's page.
     const incomplete = view.rabbits
       .filter((r) => {
-        const val = state.rabbits[r.id]?.val;
-        return (
-          r.state === "att_valja" &&
-          (val === "dod" || val === "sald") &&
-          !body.rabbits[r.id]
-        );
+        const e = state.rabbits[r.id];
+        // an unreadable weight blocks a moved row too: leaving it out would drop an answer already sent
+        const half =
+          (r.state === "att_valja" ||
+            !!view.report?.submitted?.rabbits?.[r.id]) &&
+          (e?.val === "dod" || e?.val === "sald");
+        return (half || (!!e && unreadableWeight(e))) && !body.rabbits[r.id];
       })
       .map((r) => r.id);
     for (const { individual_id: id } of waiting) {
-      if (state.rabbits[id]?.val === "dod" && !body.vantande?.[id])
+      const e = state.rabbits[id];
+      if (e && (e.val === "dod" || unreadableWeight(e)) && !body.vantande?.[id])
         incomplete.push(id);
     }
-    halfDone.current = incomplete.map((id) => ({
-      individual_id: id,
-      code: "inte_klar",
-      message: "",
-    }));
+    halfDone.current = incomplete.map((id) => leftOut(state, id));
     if (!ownMembership)
       body = {
         ...body,
@@ -1556,7 +1570,7 @@ function ReportFormBody({
     // toBody omits a half-filled death or sale. Show what its row still needs.
     halfDone.current = answered
       .filter((id) => !rabbits[id])
-      .map((id) => ({ individual_id: id, code: "inte_klar", message: "" }));
+      .map((id) => leftOut(state, id));
     if (halfDone.current.length === answered.length)
       return showRefusals(halfDone.current);
     return {
@@ -3433,7 +3447,10 @@ function LitterAction({
     </button>
   );
   if (!("state" in litter)) {
-    return litter.preliminary && canLitter
+    // the server writes a count only on a litter with a mother
+    return (litter.preliminary || litter.litter_size === null) &&
+      litter.mother &&
+      canLitter
       ? button("Bekräfta antalet", () => onConfirm(litter))
       : null;
   }

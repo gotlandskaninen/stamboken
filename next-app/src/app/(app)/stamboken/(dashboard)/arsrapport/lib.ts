@@ -599,10 +599,12 @@ export const DISEASES: { key: Disease; label: string }[] = [
 
 // The refusal codes, in the words the error box shows (the server's `message`
 // is the fallback for any other code).
+export const WEIGHT_UNREADABLE = "Ange vikten i kilo, till exempel 2,8.";
+
 export const REFUSAL_TEXT: Record<string, string> = {
   inte_klar: "Välj Finns kvar, Död eller Såld.",
   vikt_saknas: "Vuxna kaniner behöver vikt eller Ej vägd.",
-  vikt_ogiltig: "Ange vikten i kilo, till exempel 2,8.",
+  vikt_ogiltig: WEIGHT_UNREADABLE,
   rundan_stangd:
     "Rundan är stängd. Kontakta genbanksansvarig om något behöver ändras.",
   inte_innehavare: "Kaninen fanns inte i din besättning 31 december.",
@@ -677,15 +679,17 @@ export function keyAfter(
 
 export const kgText = (kg: number) => String(kg).replace(".", ",");
 
-// "2,8" and "2.8" are kilos; above 100 the user probably typed grams, and
+export const withoutKg = (text: string) => text.trim().replace(/\s*kg$/i, "");
+
+// "2,8", "2.8" and "2,8 kg" are kilos; above 100 the user probably typed grams, and
 // above 20 (the server's limit) probably a missing decimal comma.
 export function parseWeight(text: string): {
   kg: number | null;
   gramsHint: number | null;
   unusual: boolean;
 } {
-  const t = text.trim().replace(",", ".");
-  if (!/^\d+(\.\d+)?$/.test(t))
+  const t = withoutKg(text).replace(",", ".");
+  if (!/^\d+(\.\d+)?$/.test(t) || Number(t) === 0)
     return { kg: null, gramsHint: null, unusual: false };
   const n = Number(t);
   if (n > 20)
@@ -695,6 +699,13 @@ export function parseWeight(text: string): {
       unusual: false,
     };
   return { kg: n, gramsHint: null, unusual: n < 1 || n > 6.5 };
+}
+
+// A kept rabbit's weight that is text but no number: its row is not klar (#562).
+export function unreadableWeight(e: Entry): boolean {
+  if (e.val !== "kvar" || e.ej_vagd?.trim() || !e.vikt.trim()) return false;
+  const { kg, gramsHint } = parseWeight(e.vikt);
+  return kg === null && gramsHint === null;
 }
 
 export const EMPTY_ENTRY: Entry = {
@@ -747,7 +758,7 @@ const complete = (e: Entry) =>
       !dayError(e.dod)
     : e.val === "sald"
       ? !!e.sald?.till && e.sald.manad != null && !dayError(e.sald)
-      : e.val !== null;
+      : e.val !== null && !unreadableWeight(e);
 
 // K1, FB6: the server deletes a kept buyer once its row is no longer a sale
 // outside the genebank, so the row lets go of the id too.
@@ -763,6 +774,7 @@ export function withoutGoneBuyer(e: Entry): Entry {
 // specific is missing).
 export function incompleteText(e: Entry | undefined): string | null {
   if (!e || complete(e)) return null;
+  if (unreadableWeight(e)) return WEIGHT_UNREADABLE;
   if (e.val === "sald" && !e.sald?.till) return "Ange köparen.";
   if (e.val === "dod" && e.dod?.ar == null) return "Välj år.";
   const day =
@@ -978,7 +990,7 @@ function bodyEntry(e: Entry): BodyEntry | null {
       val: "kvar",
       // plain kilos go as a number; anything else goes as typed, and the
       // server says vikt_ogiltig
-      vikt: w ? (parseWeight(w).kg ?? w) : null,
+      vikt: w ? (parseWeight(w).kg ?? withoutKg(w)) : null,
       ej_vagd: e.ej_vagd?.trim() ? e.ej_vagd.trim() : null,
       hull: e.hull,
     };

@@ -726,9 +726,102 @@ describe("ConfirmCountDialog", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Bekräfta antalet" }));
     await waitFor(() =>
-      expect(change).toHaveBeenCalledWith(7, { litter_size6w: 4 }),
+      expect(change).toHaveBeenCalledWith(7, {
+        litter_size6w: 4,
+        only_if_missing: true,
+      }),
     );
     expect(onSaved).toHaveBeenCalled();
+  });
+
+  it("asks for the count born when the litter lacks it (#566)", async () => {
+    const change = vi.fn(() => ok({ id: 7, litters: [litter()] }));
+    render(
+      <ConfirmCountDialog
+        litter={litter({
+          litter_size: null,
+          litter_size6w: null,
+          preliminary: false,
+        })}
+        change={change}
+        onSaved={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const save = screen.getByRole("button", {
+      name: "Bekräfta antalet",
+    }) as HTMLButtonElement;
+    const type = (label: RegExp, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    expect(screen.getByText(/Antalet födda saknas/)).toBeTruthy();
+    expect(save.disabled).toBe(true);
+    type(/^Antal födda/, "0");
+    expect(save.disabled).toBe(true);
+    type(/^Antal födda/, "4");
+    type(/^Levande vid 6 veckor/, "5");
+    expect(save.disabled).toBe(true);
+    type(/^Levande vid 6 veckor/, "");
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(change).toHaveBeenCalledWith(7, {
+        litter_size: 4,
+        litter_size6w: null,
+        only_if_missing: true,
+      }),
+    );
+  });
+
+  it.each(["4,0", "-1", "5.9"])(
+    "never turns %s born into another number (#566)",
+    (typed) => {
+      render(
+        <ConfirmCountDialog
+          litter={litter({ litter_size: null, litter_size6w: null })}
+          change={vi.fn()}
+          onSaved={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      );
+      const born = screen.getByLabelText(/^Antal födda/) as HTMLInputElement;
+      const save = screen.getByRole("button", {
+        name: "Bekräfta antalet",
+      }) as HTMLButtonElement;
+      fireEvent.change(born, { target: { value: typed } });
+      expect(born.value).toBe(typed);
+      expect(save.disabled).toBe(true);
+      expect(screen.getByText("Ange antalet som ett heltal.")).toBeTruthy();
+      fireEvent.change(born, { target: { value: "4" } });
+      fireEvent.change(screen.getByLabelText(/^Levande vid 6 veckor/), {
+        target: { value: typed },
+      });
+      expect(save.disabled).toBe(true);
+    },
+  );
+
+  it("never drops a confirmed 6-week count while the count born is filled in (#566)", () => {
+    render(
+      <ConfirmCountDialog
+        litter={litter({
+          litter_size: null,
+          litter_size6w: 5,
+          preliminary: false,
+        })}
+        change={vi.fn()}
+        onSaved={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const save = screen.getByRole("button", {
+      name: "Bekräfta antalet",
+    }) as HTMLButtonElement;
+    fireEvent.change(screen.getByLabelText(/^Antal födda/), {
+      target: { value: "7" },
+    });
+    expect(save.disabled).toBe(false);
+    fireEvent.change(screen.getByLabelText("Levande vid 6 veckor"), {
+      target: { value: "" },
+    });
+    expect(save.disabled).toBe(true);
   });
 
   it("cannot confirm more than were born", () => {
