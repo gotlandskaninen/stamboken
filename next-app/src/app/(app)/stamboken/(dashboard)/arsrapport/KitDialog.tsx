@@ -9,6 +9,7 @@ import {
 } from "@mui/material";
 import type { ActionResult } from "../inkorg/actions";
 import {
+  parseWeight,
   INDIVIDUAL_NUMBER_PATTERN,
   type KitCertificate,
   type PendingLitter,
@@ -57,7 +58,11 @@ export function KitDialog({
       number: number.trim(),
       document_id: photo.document_id,
       answer,
-      weight: answer === "kvar" ? weight.trim() || null : null,
+      // "2,8 kg" goes as "2.8"; anything unreadable goes as typed and the server says so
+      weight:
+        answer === "kvar"
+          ? (parseWeight(weight).kg?.toString() ?? (weight.trim() || null))
+          : null,
       buyer_herd: answer === "sald" ? buyer.trim() || null : null,
       ...(answer === "sald" && soldOn ? { sold_on: soldOn } : {}),
     });
