@@ -757,13 +757,14 @@ export function LitterDialog(props: Props) {
 }
 
 interface ConfirmProps {
-  litter: Litter | null; // a preliminary litter; null keeps the dialog closed
+  litter: Litter | null; // a preliminary litter or one without its count born; null keeps the dialog closed
   change: (id: number, body: Counts) => Promise<ActionResult<Saved>>;
   onSaved: (litters: Litter[]) => void;
   onClose: () => void;
 }
 
-// "Bekräfta antalet": the count alive at 6 weeks of a preliminary litter, as it is now or changed.
+// "Bekräfta antalet": the count alive at 6 weeks of a preliminary litter, as it is now or changed; a litter without
+// its count born gives that too (#566).
 function ConfirmBody({
   litter,
   change,
@@ -773,9 +774,13 @@ function ConfirmBody({
   const [count, setCount] = React.useState(String(litter.litter_size6w ?? ""));
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<React.ReactNode>(null);
+  const [born, setBorn] = React.useState("");
+  const missing = litter.litter_size === null;
+  const size = missing ? toInt(born) : litter.litter_size;
   const n = toInt(count);
-  const bad =
-    n === null || (litter.litter_size !== null && n > litter.litter_size);
+  const tooMany = n !== null && size !== null && n > size;
+  // with the count born given here, the 6-week count may wait: the server then keeps it preliminary
+  const bad = missing ? !size || tooMany : n === null || tooMany;
 
   const save = async () => {
     if (bad || busy) return;
@@ -783,7 +788,10 @@ function ConfirmBody({
     setError(null);
     let res;
     try {
-      res = await change(litter.id, { litter_size6w: n });
+      res = await change(litter.id, {
+        ...(missing ? { litter_size: size! } : {}),
+        litter_size6w: n,
+      });
     } catch {
       setError(FETCH_FAILED);
       return;
@@ -807,12 +815,33 @@ function ConfirmBody({
       <DialogTitle id="confirm-title">Bekräfta antalet</DialogTitle>
       <DialogContent className={styles.detail}>
         <p className={styles.meta}>
-          Kullen född {fmtDate(litter.birth_date)}: {litter.litter_size}{" "}
-          {wordForm(litter.litter_size, "född", "födda")}. Vi räknar just nu{" "}
-          {wordForm(litter.litter_size, "ungen", "alla")} som levande.
+          Kullen född {fmtDate(litter.birth_date)}:{" "}
+          {missing ? (
+            "Antalet födda saknas."
+          ) : (
+            <>
+              {litter.litter_size}{" "}
+              {wordForm(litter.litter_size, "född", "födda")}. Vi räknar just nu{" "}
+              {wordForm(litter.litter_size, "ungen", "alla")} som levande.
+            </>
+          )}
         </p>
+        {missing && (
+          <label className={styles.label}>
+            Antal födda
+            <input
+              className={styles.field}
+              style={{ width: "100%", boxSizing: "border-box" }}
+              inputMode="numeric"
+              value={born}
+              onChange={(e) => setBorn(e.target.value.replace(/\D/g, ""))}
+            />
+          </label>
+        )}
         <label className={styles.label}>
-          Levande vid 6 veckor
+          {missing
+            ? "Levande vid 6 veckor (om du vet)"
+            : "Levande vid 6 veckor"}
           <input
             className={styles.field}
             style={{ width: "100%", boxSizing: "border-box" }}
@@ -821,13 +850,11 @@ function ConfirmBody({
             onChange={(e) => setCount(e.target.value.replace(/\D/g, ""))}
           />
         </label>
-        {n !== null &&
-          litter.litter_size !== null &&
-          n > litter.litter_size && (
-            <p className={styles.errorText} role="alert">
-              Antal levande vid 6 veckor kan inte vara fler än antal födda.
-            </p>
-          )}
+        {tooMany && (
+          <p className={styles.errorText} role="alert">
+            Antal levande vid 6 veckor kan inte vara fler än antal födda.
+          </p>
+        )}
         {error && (
           <p className={styles.errorText} role="alert">
             {error}

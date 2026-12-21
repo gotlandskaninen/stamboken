@@ -731,6 +731,42 @@ describe("ConfirmCountDialog", () => {
     expect(onSaved).toHaveBeenCalled();
   });
 
+  it("asks for the count born when the litter lacks it (#566)", async () => {
+    const change = vi.fn(() => ok({ id: 7, litters: [litter()] }));
+    render(
+      <ConfirmCountDialog
+        litter={litter({
+          litter_size: null,
+          litter_size6w: null,
+          preliminary: false,
+        })}
+        change={change}
+        onSaved={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const save = screen.getByRole("button", {
+      name: "Bekräfta antalet",
+    }) as HTMLButtonElement;
+    const type = (label: RegExp, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    expect(screen.getByText(/Antalet födda saknas/)).toBeTruthy();
+    expect(save.disabled).toBe(true);
+    type(/^Antal födda/, "0");
+    expect(save.disabled).toBe(true);
+    type(/^Antal födda/, "4");
+    type(/^Levande vid 6 veckor/, "5");
+    expect(save.disabled).toBe(true);
+    type(/^Levande vid 6 veckor/, "");
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(change).toHaveBeenCalledWith(7, {
+        litter_size: 4,
+        litter_size6w: null,
+      }),
+    );
+  });
+
   it("cannot confirm more than were born", () => {
     const change = vi.fn();
     render(
