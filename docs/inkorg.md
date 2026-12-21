@@ -2098,6 +2098,8 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `forsaljning_skickad` | Försäljningsbegäran är skickad | uppladdaren av ett ärende som handläggaren skapat en försäljningsbegäran från; länkar till Min besättning |
 | `forsaljning_atertagen` | Försäljningen behöver inte godkännas | kontot för säljarbesättningens huvudmedlem i stället för `forsaljning_begard`, när köparen eller postens handläggare drar tillbaka begäran (Jonas 2026-12-09); med kaninens nummer, länkar till Min besättning |
 | `forsaljning_registrerad` | Genbanksansvarig har registrerat att en kanin från din besättning är såld | kontot för säljarbesättningens huvudmedlem när genbanksansvarig har godkänt försäljningen, direkt från en post eller i säljarens ställe, också utan e-postadress (Jonas 2026-12-07); med kaninens nummer, länkar till kaninen |
+| `kull_kan_slutforas` | Köpet av {nummer} är godkänt. Nu kan du slutföra kullen efter {namn}. | #584: kontot för köparbesättningens huvudmedlem och kontona som sparade kullarna, om de har tillgång till besättningen och inte redan fått den sedan kullen sparades, när honan som en kull i rapporten väntade på kommer in i besättningen på eller före kullens födelsedag; aldrig i sammandraget; länkar till Årsrapport |
+| `kull_registreras` | Köpet av {nummer} är godkänt. Registrera kullen efter {namn} under Kullar och parningar. Kullen räknas inte i årsrapporten. | samma, när kullens runda har stängt; länkar till Kullar och parningar |
 
 En notis blir läst när posten öppnas (`GET /api/v2/inkorg/{id}`), när Mina inskick öppnas
 (notiser av typen `klar`) eller genom `…/notiser/las`.

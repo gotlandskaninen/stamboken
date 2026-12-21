@@ -158,6 +158,10 @@ export function noticeHref(
 ): string {
   if (n.kind === "kopare_adresskontroll" && n.individual_number != null)
     return `/stamboken/notiser/koparadress/${encodeURIComponent(n.individual_number)}`;
+  // #584: a litter that waited for a bought doe is finished in the report, after the round under Kullar och parningar
+  if (n.kind === "kull_kan_slutforas") return "/stamboken/arsrapport";
+  if (n.kind === "kull_registreras")
+    return "/stamboken/min-besattning?tab=breeding";
   // #374: the seller answers, and the buyer reads a rejection's reason, under Min besättning
   if (
     n.kind === "forsaljning_begard" ||

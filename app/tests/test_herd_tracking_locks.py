@@ -674,7 +674,9 @@ class TestBirthRegistrationLocksTheParents(SaleBase):
             result = da.register_birth(self.form, self.buyer.uuid)
         self.assertEqual(result["status"], "success", result)
         locks = [(i, sql, params) for i, (sql, params) in enumerate(statements) if _is_lock(sql)]
-        self.assertIn('FROM "breeding"', locks[0][1], "Breeding locks first")
+        # a litter of the report waiting for the doe first, as the report and a rabbit's registration lock it (#584)
+        self.assertIn('FROM "pending_litter"', locks[0][1])
+        self.assertIn('FROM "breeding"', locks[1][1], "then Breeding")
         ind_locks = [(i, params) for i, sql, params in locks if 'FROM "individual"' in sql]
         self.assertTrue(ind_locks, "the parents are never locked")
         self.assertEqual(ind_locks[0][1], sorted([self.rabbit.id, self.buck.id]))

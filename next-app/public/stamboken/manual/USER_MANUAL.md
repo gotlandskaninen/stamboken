@@ -1647,8 +1647,12 @@ Under listan:
   finns ditt svar på kaninens rad.
   Kullen syns också i den inskickade rapporten. Tryck på **Ändra** för att slutföra den.
   Blev något fel i en kull som väntar, ta bort den med **Ta bort** och lägg till den igen.
+  När köpet är godkänt får du ett mejl och en notis om att kullen kan slutföras. Det gäller
+  både när säljaren och när genbanksansvarig godkänner köpet. Kullen registreras inte av sig själv.
   När raden visar **Kan slutföras** klickar du på **Slutför kullen**. Mor, far,
   födelsedatum och antal är ifyllda. Kontrollera antalen och klicka på **Spara kullen**.
+  Godkänns köpet efter att rundan har stängt registrerar du kullen under **Min besättning →
+  Kullar och parningar** i stället. Den räknas då inte i årsrapporten.
   Om säljdatumet ligger efter födelsedagen kan beskedet till exempel lyda
   ”Modern stod inte i G9001 på födelsedagen 14 maj 2025. Säljdatumet behöver
   rättas, och genbanksansvarig har fått ett ärende om det.” Kullen finns kvar i rapporten.
@@ -1755,6 +1759,8 @@ på den. Vart den leder beror på vad den gäller:
 - en notis om köparens e-postadress leder till
   [Kontrollera köparens e-postadress](#kontrollera-köparens-e-postadress);
 - en notis om att ditt inskick är klart leder till **Mina inskick**;
+- en notis om att en kull kan slutföras leder till **Årsrapport**, och efter rundan till
+  **Kullar och parningar**;
 - övriga notiser leder till ärendet i inkorgen.
 
 **Markera alla som lästa** läser alla. Antalet olästa visas på knappen med ditt namn, vid **Notiser** i

@@ -46,6 +46,7 @@ from utils.database import (
     Member,
     MemberChangeRequest,
     Membership,
+    Notice,
     PendingLitter,
     PublicationConsentChange,
     ReportAccessCode,
@@ -5242,13 +5243,68 @@ def _purchase_mail_fields(report, rabbit, sale_date, no_day):
     }
 
 
+LITTER_MAIL = "arsrapport.kull_kan_slutforas"
+
+
+@mail_kind(LITTER_MAIL, priority=1, category="T")
+def _kull_kan_slutforas(params):
+    """
+    #584, to the buyer herd's main member: the doe a litter in a report waited for came, and the litter can be finished
+    in the report, or once its round has closed registered under Kullar och parningar. None when the move is voided,
+    the litter finished or removed since, or the litter told of already (_litter_told). The main member's
+    forsaljning.svar gives way to it (sale_request).
+    """
+    row = HerdTracking.get_or_none(HerdTracking.id == params["herd_tracking_id"])
+    litters = _ready_litters(row) if row is not None and row.voided_at is None else []
+    if not litters or _litter_told(row, litters):
+        return None
+    litter, rabbit = litters[0], row.individual
+    no_day = str(row.operation_id) in month_only([row.operation_id])
+    return {
+        "number": rabbit.number,
+        "mother": rabbit.name or rabbit.number,
+        "herd": row.herd.herd,
+        "datum": sv_date(coerce_date(row.herd_tracking_date), month_only=no_day),
+        "year": litter.round.report_year,
+        "closed": not round_open(litter.round, row.herd.genebank_id, today()),
+    }
+
+
+def _litter_told(row, litters):
+    """
+    #540's mail of this move names the litter when it goes, or a mail went of a move that brought the doe into the herd
+    by the birthday, after the litter was saved: a correction, or the doe bought back, tells nothing again. A mail of a
+    move dated after the birth does not count: Slutför could not finish the litter then.
+    """
+    report_mail = MailMessage.get_or_none(MailMessage.dedupe_key == f"arsrapport.kop_godkant:herd_tracking:{row.id}")
+    if report_mail is not None and report_mail.status in ("queued", "sending"):
+        if (_kop_godkant(report_mail.params) or {}).get("mother"):
+            return True
+    went = (
+        MailMessage.select()
+        .join(HerdTracking, on=(MailMessage.ref_id == HerdTracking.id))
+        .where(
+            MailMessage.kind.in_((LITTER_MAIL, "arsrapport.kop_godkant")),
+            MailMessage.status.in_(("sent", "logged")),
+            MailMessage.ref_type == "herd_tracking",
+            HerdTracking.individual == row.individual_id,
+            HerdTracking.herd == row.herd_id,
+            HerdTracking.herd_tracking_date <= litters[0].birth_date,
+            MailMessage.created_at >= max(litter.created_at for litter in litters),
+        )
+    )
+    return went.exists()
+
+
 def queue_kop_besked(row, user):
     """
     #540: a TRANSFER row (the writer's transaction, only from a user's route) into a herd whose report is in, dated
     in the round's year, while the round is open. Not when the report is a paper form: it has no link to change it
     with, and the status view's flag tells the genebank manager. One mail per row; the build skips a repeat of a
     corrected move. The buyer's report lock is tried, never waited for.
+    #584: a litter in a report that waited for the doe is told of too (_tell_litter).
     """
+    _tell_litter(row, user)
     when = coerce_date(row.herd_tracking_date)
     round_ = YearlyReportRound.get_or_none(YearlyReportRound.report_year == when.year)
     herd = row.herd
@@ -5262,6 +5318,48 @@ def queue_kop_besked(row, user):
         return
     params = {"herd_tracking_id": row.id, "individual_id": row.individual_id, "report_id": report.id}
     _mail("arsrapport.kop_godkant", herd, user, params, ("herd_tracking", row.id), dedupe=f"herd_tracking:{row.id}")
+
+
+def _tell_litter(row, user):
+    """
+    #584: the doe's litters waiting in a report of the herd she moved to: a notice, and a mail that gives way to #540's
+    when that one names them (_litter_told).
+    """
+    litters = _ready_litters(row)
+    if litters:
+        _notify_litter(row, litters, user)
+        params = {"herd_tracking_id": row.id}
+        _mail(LITTER_MAIL, row.herd, user, params, ("herd_tracking", row.id), dedupe=f"herd_tracking:{row.id}")
+
+
+def _ready_litters(row):
+    """
+    The litters of the move's doe waiting in the herd's reports, first born first, that she now stood in the herd for
+    on their birthday. A move dated after a birth does not make it ready: Slutför then asks for the sale date to be
+    corrected, and the correction's move tells.
+    """
+    litters = PendingLitter.select().where(PendingLitter.herd == row.herd_id, PendingLitter.mother == row.individual_id)
+    return [litter for litter in litters.order_by(PendingLitter.birth_date) if inbox.kit_ready(litter)]
+
+
+def _notify_litter(row, litters, user):
+    """
+    The buyer's accounts that may still open the herd, the main member's and those that saved the litters, but not
+    the one that moved the doe, hear that the litter can be finished, or once the round has closed registered under
+    Kullar och parningar. An account told since the litters were saved is not told again. Only the main member gets
+    a mail, and these stay out of the digest (inbox.LITTER_NOTICES).
+    """
+    holder = inbox.herd_holder(row.herd_id)
+    kind = "kull_kan_slutforas" if round_open(litters[0].round, row.herd.genebank_id, today()) else "kull_registreras"
+    accounts = {holder and holder.user_id, *(litter.created_by_id for litter in litters)} - {None, user.id}
+    told = Notice.select(Notice.user).where(
+        Notice.kind.in_(list(inbox.LITTER_NOTICES)),
+        Notice.individual == row.individual_id,
+        Notice.created_at >= max(litter.created_at for litter in litters),
+    )
+    for account in User.select().where(User.id.in_(sorted(accounts)), User.id.not_in(told), User.is_active):
+        if account.owns_herd_of(row.herd):
+            inbox.notify(account.id, kind, None, individual=row.individual_id, mailed=True)
 
 
 def stale_link_retry(key, herd, round_):

@@ -107,6 +107,13 @@ NOTICE_TEXTS = {
     "forsaljning_registrerad": "Genbanksansvarig har registrerat att en kanin från din besättning är såld",
     "forsaljning_atertagen": "Försäljningen behöver inte godkännas",  # the request is taken back (Jonas 2026-12-09)
 }
+# #584, the buyer's: the doe a litter in a report waited for came (arsrapport.queue_kop_besked). Never in the digest:
+# the main member has a mail of its own, and the account that saved the litter has only the notice.
+LITTER_NOTICES = {
+    "kull_kan_slutforas": "Köpet av {number} är godkänt. Nu kan du slutföra kullen efter {name}.",
+    "kull_registreras": "Köpet av {number} är godkänt. Registrera kullen efter {name} under Kullar och parningar. "
+    "Kullen räknas inte i årsrapporten.",
+}
 SALE_REQUEST_EVENT = "forsaljning"  # the item's event when its handler made a sale request (utils/sale_request.py)
 SALE_REQUEST_ENDED = "forsaljning_slut"  # and when that request ended, waiting or not; `document` once answered
 SALE_SELLER_MAILS = (  # the seller's
@@ -2319,6 +2326,9 @@ def _notice_text(notice, number):
     if notice.kind == "kopare_adresskontroll":
         rabbit = f"köparen av {number}" if number else "köparen"
         return f"E-postadressen till {rabbit} finns redan hos en annan köpare. Kontrollera adressen."
+    if notice.kind in LITTER_NOTICES:  # the doe is the buyer's
+        doe = notice.individual
+        return LITTER_NOTICES[notice.kind].format(number=doe.number, name=doe.name or doe.number)
     return NOTICE_TEXTS.get(notice.kind, notice.kind)
 
 
@@ -3428,7 +3438,7 @@ def _digest_mail(params):
         .where(
             (Notice.user == user.id)
             & Notice.read_at.is_null(True)
-            & Notice.kind.not_in(("klar", *SALE_REQUEST_NOTICES))
+            & Notice.kind.not_in(("klar", *SALE_REQUEST_NOTICES, *LITTER_NOTICES))
         )  # each has its own mail
         .order_by(Notice.created_at, Notice.id)
     )

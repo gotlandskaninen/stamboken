@@ -1415,9 +1415,6 @@ def correct_herd_tracking(
                 _set_buyer_sale_date(carried[index], event["date"], born_on(ind))
             written.append(row)
             current.append(row)
-            # #540: the mail's build skips a move that replaces one whose mail has gone
-            if notify and event["kind"] == "TRANSFER":
-                _queue_purchase_mail(row, user)
         # Admin only (rolled back). An event's herd is in the origin genebank, but the holder before it may
         # not be: its reason is the row's note.
         if not user.is_admin and _moves_across_genebanks(ind, before, current):
@@ -1426,6 +1423,11 @@ def correct_herd_tracking(
             raise HerdTrackingInvalid("Ange en anledning i anteckningen för ett genbanksbyte.")
         _refuse_buyerless_before_sale(current, written)
         _assert_no_new_violations(ind, before, current)
+        # #540: the mail's build skips a move that replaces one whose mail has gone. After every event: a later one
+        # may take the doe out of a herd whose litter would be told of (#584).
+        for row in written:
+            if notify and row.kind == "TRANSFER":
+                _queue_purchase_mail(row, user)
         paths = _drop_orphan_buyers(voided, VOID_ACTION, user)
     _remove_after_commit(paths)
     return written

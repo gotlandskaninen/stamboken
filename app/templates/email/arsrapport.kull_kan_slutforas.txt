@@ -1,0 +1,12 @@
+{% block subject %}{{ number }} är registrerad i din besättning{% endblock %}
+
+{% block body %}
+Hej!
+
+Köpet av {{ number }} är godkänt. Hon står i {{ herd }} från {{ datum }}.
+
+{% if closed %}Rundan för årsrapporten {{ year }} är stängd. Logga in och registrera kullen efter {{ mother }} under Min besättning → Kullar och parningar. Kullen räknas inte i årsrapporten.
+{% else %}Nu kan du slutföra kullen efter {{ mother }}. Öppna årsrapporten för {{ year }} och tryck Slutför kullen.
+{% endif %}
+Har du frågor? Svara på det här mejlet.
+{% endblock %}

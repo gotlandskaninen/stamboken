@@ -178,6 +178,21 @@ makulerats, eller ett mejl för samma kanin och rapport redan gått. Godkännand
 köparens rapportlås, i besättningarnas id-ordning, så köparens Skicka kommer helt före eller helt
 efter det.
 
+Har köparen en kull som väntar på honan (`PendingLitter`, #542) och stod hon i besättningen på
+kullens födelsedag, säger samma ställe till också om kullen (#584). Huvudmedlemmens konto och kontona som
+sparade kullarna får notisen `kull_kan_slutforas`, eller `kull_registreras` när kullens runda har stängt,
+om de fortfarande har tillgång till besättningen och inte har fått den sedan kullen sparades. Den som
+registrerade flytten får den inte. Notiserna kommer inte i sammandraget: huvudmedlemmen får mejlet, och
+kontot som sparade kullen har bara notisen. Mejlet `arsrapport.kull_kan_slutforas` köas alltid, och vid
+sändning ger det vika för `arsrapport.kop_godkant` för samma flytt när det nämner kullen. Det hoppas
+också över när ett mejl om en flytt som gav honan till besättningen senast på födelsedagen redan har gått
+efter att kullen sparades, till exempel vid en rättning eller när honan köps tillbaka. En rättning köar
+mejlen först när alla dess händelser är skrivna. `forsaljning.svar` till huvudmedlemmen byggs inte
+när något av dem gör det, så det blir ett mejl. Efter rundan registreras kullen under Kullar och
+parningar. `register_birth` slutför då den väntande raden med samma besättning, mor och födelsedag, men
+bara när fadern och antalet födda stämmer, antalet vid sex veckor inte går förlorat och honan stod i
+besättningen på födelsedagen. Annars står raden kvar för **Slutför kullen** i rapporten.
+
 `POST /api/v2/arsrapport/forslag/<id>/avvisa` med `{"reason": …, "then": "kvar" | "valj_igen"}`
 avvisar förslaget. Orsaken krävs och får inte innehålla köparens namn, telefonnummer eller
 e-postadresser. `kvar` skriver kaninen som Finns kvar med Ej vägd ("Försäljningen avvisades"), så
