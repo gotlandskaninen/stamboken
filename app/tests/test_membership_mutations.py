@@ -11,6 +11,7 @@ import utils.matrikel as matrikel  # noqa: E402
 from blueprints import memberships as memberships_routes  # noqa: E402
 from herdbook import APP, limiter  # noqa: E402
 from utils.mail import queue_application_mails  # noqa: E402
+from utils.members import CONSENT_TEXT_VERSION  # noqa: E402
 
 from tests.database_test import DatabaseTest  # noqa: E402
 
@@ -456,6 +457,20 @@ class TestMembershipPatchEndpoint(MatrikelAdminTestBase):
         self.assertIn("updated_at", names)
         self.assertNotIn("membership_status", names)
         self.assertEqual(db.Membership.get_by_id(self.membership.id).notes, "bara en anteckning")
+
+    def test_patch_answers_with_the_effective_consent(self):
+        """#295: only a stored literal true is consent; "false" and 1 come back as false."""
+        value = {"name": True, "email": "false", "phone": 1}
+        db.Membership.update(publication_consent=value).where(db.Membership.id == self.membership.id).execute()
+        db.PublicationConsentChange.create(
+            membership=self.membership, value=value, text_version=CONSENT_TEXT_VERSION, source="profil"
+        )
+        self.login()
+        resp = self.patch_membership({"notes": "x"})
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(
+            resp.get_json()["publication_consent"], {"name": True, "phone": False, "email": False, "address": False}
+        )
 
     def test_patch_postal_address_alias_splits_and_canonicalizes(self):
         """Legacy single-column alias (migration 29 stores postal_code + city).
