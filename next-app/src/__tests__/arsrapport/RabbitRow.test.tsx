@@ -432,3 +432,14 @@ describe("RabbitRow", () => {
     expect(screen.queryByText(/^Köpt/)).toBeNull();
   });
 });
+
+it("says at the row why a weight cannot be read (#562)", () => {
+  const entry = { ...EMPTY_ENTRY, val: "kvar" as const, vikt: "ca 3" };
+  render(<RabbitRow {...props({ entry })} />);
+  const input = screen.getByLabelText("Vikt");
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(input.getAttribute("aria-describedby")).toBeTruthy();
+  expect(
+    screen.getByText("Ange vikten i kilo, till exempel 2,8."),
+  ).toBeTruthy();
+});

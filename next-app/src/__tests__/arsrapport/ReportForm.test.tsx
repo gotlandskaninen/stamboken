@@ -2304,6 +2304,26 @@ describe("ReportForm", () => {
     expect(screen.queryByText("31 kaniner är inte klara")).toBeNull();
   });
 
+  it("keeps an unreadable weight out of Skicka and says so at the row (#562)", async () => {
+    const a = actions();
+    render(<ReportForm env="demo" view={view()} actions={a} />);
+    fillAll();
+    fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
+      target: { value: "ca 3" },
+    });
+    send();
+    await screen.findByText("1 kanin är inte klar");
+    expect(
+      (a.dryRun.mock.calls[0][2] as { rabbits: object }).rabbits,
+    ).not.toHaveProperty("2");
+    expect(
+      within(row(2))
+        .getAllByText("Ange vikten i kilo, till exempel 2,8.")
+        .filter((el) => !el.hidden),
+    ).toHaveLength(1);
+    expect(a.submitReport).not.toHaveBeenCalled();
+  });
+
   it("puts every refusal in a focused error box with a link per rabbit and one to Hälsa", async () => {
     const a = actions();
     a.dryRun.mockImplementation(() =>
@@ -3971,9 +3991,6 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
       .mockImplementationOnce(() => fail(502, {}, "Bad Gateway"));
     render(<ReportForm env="demo" view={view()} actions={a} />);
     fillAll();
-    fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
-      target: { value: "abc" },
-    });
     send();
     await within(row(2)).findByText(message);
     send();

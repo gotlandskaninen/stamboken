@@ -519,6 +519,51 @@ it("sends a kit certificate under its litter with the member's answer", async ()
   );
 });
 
+it("takes a kit weight written with kg (#562)", async () => {
+  const submitted = { number: "G9001-2611", answer: "kvar" as const };
+  const sendKit = vi.fn(() =>
+    ok({ id: 8, vantande_kullar: [{ ...rows[0], ungar: [submitted] }] }),
+  );
+  vi.mocked(uploadPhoto).mockResolvedValue({
+    ok: true,
+    data: { item_id: 17, document_id: 23 },
+  });
+  URL.createObjectURL = vi.fn(() => "blob:kit");
+  URL.revokeObjectURL = vi.fn();
+  render(
+    <ReportForm
+      env="demo"
+      view={view({ vantande_kullar: [rows[0]] })}
+      actions={{ ...actions, sendKit }}
+    />,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: /^Lämna en unges intyg, kullen född/ }),
+  );
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Lämna en unges intyg" }),
+  );
+  const number = dialog.getByLabelText("Ungens nummer") as HTMLInputElement;
+  expect(number.value).toBe("G9001-");
+  fireEvent.change(number, { target: { value: submitted.number } });
+  expect(
+    dialog.getByRole("group", { name: "Den 31 december 2026" }),
+  ).toBeTruthy();
+  fireEvent.click(dialog.getByRole("radio", { name: "Finns kvar" }));
+  fireEvent.change(dialog.getByLabelText(/Vikt/), {
+    target: { value: "2,8 kg" },
+  });
+  fireEvent.change(dialog.getByLabelText(/Välj foto Foto av intyget/), {
+    target: { files: [new File(["kit"], "intyg.jpg", { type: "image/jpeg" })] },
+  });
+  await dialog.findByText("Fotot är uppladdat.");
+  fireEvent.click(dialog.getByRole("button", { name: "Skicka intyget" }));
+  await waitFor(() => expect(sendKit).toHaveBeenCalled());
+  expect(sendKit.mock.calls[0]).toContainEqual(
+    expect.objectContaining({ weight: "2.8" }),
+  );
+});
+
 it("prefills a registered kit even when the draft has answers for other waiting rabbits", () => {
   render(
     <ReportForm

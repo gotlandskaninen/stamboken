@@ -16,6 +16,8 @@ import {
   fmtDay,
   kgText,
   parseWeight,
+  unreadableWeight,
+  WEIGHT_UNREADABLE,
   sexText,
   type Entry,
   type Hull,
@@ -138,6 +140,7 @@ function RabbitRowImpl({
 
   const w = parseWeight(e.vikt);
   const kvarOpen = e.val === "kvar";
+  const unreadable = unreadableWeight(e);
   const quiet = r.state !== "att_valja" && !e.val;
   const meta = [
     paper ? null : sexText(r),
@@ -276,6 +279,8 @@ function RabbitRowImpl({
               }
               enterKeyHint="next"
               autoComplete="off"
+              aria-invalid={unreadable || undefined}
+              aria-describedby={unreadable ? `vikt-fel-${r.id}` : undefined}
               value={e.vikt}
               onChange={(ev) => {
                 setOwnText(null);
@@ -306,6 +311,16 @@ function RabbitRowImpl({
               Ej vägd
             </button>
           </div>
+          {unreadable && (
+            // after Skicka the row's own error says the same: keep the id, show one
+            <p
+              id={`vikt-fel-${r.id}`}
+              className={styles.note}
+              hidden={error === WEIGHT_UNREADABLE}
+            >
+              {WEIGHT_UNREADABLE}
+            </p>
+          )}
           {w.gramsHint !== null && (
             <p className={styles.note}>
               Menade du {kgText(w.gramsHint)} kg?

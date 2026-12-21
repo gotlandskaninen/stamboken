@@ -1500,16 +1500,11 @@ function ReportFormBody({
     const incomplete = view.rabbits
       .filter((r) => {
         const val = state.rabbits[r.id]?.val;
-        return (
-          r.state === "att_valja" &&
-          (val === "dod" || val === "sald") &&
-          !body.rabbits[r.id]
-        );
+        return r.state === "att_valja" && !!val && !body.rabbits[r.id];
       })
       .map((r) => r.id);
     for (const { individual_id: id } of waiting) {
-      if (state.rabbits[id]?.val === "dod" && !body.vantande?.[id])
-        incomplete.push(id);
+      if (state.rabbits[id]?.val && !body.vantande?.[id]) incomplete.push(id);
     }
     halfDone.current = incomplete.map((id) => ({
       individual_id: id,
