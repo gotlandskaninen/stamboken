@@ -210,6 +210,8 @@
     "subject": "Subject",
     "unverified": "Unverified sender",
     "noEmail": "No email is sent to this address.",
+    "forwarded": "Forwarded",
+    "forwardedBy": "Forwarded by {{name}}",
     "related": "Possibly related to",
     "caseNumber": "Case {{id}}",
     "original": "Original",

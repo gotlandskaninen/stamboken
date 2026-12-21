@@ -65,6 +65,11 @@ RETRY = "retry"  # gmail_processed.kind of a message that failed fewer times: re
 _OUR_ID = re.compile(r"<mail-([0-9]{1,18})\.[0-9a-f]{16}@([A-Za-z0-9.-]+)>")
 _CASE = re.compile(r"\(ärende (\d{1,9})\)$")
 _MSG_ID = re.compile(r"<[^<>\s]{1,995}>")  # any mail's Message-ID, as In-Reply-To and References carry it
+# Gmail's header block above a mail forwarded inline: the marker, the original From up to the date.
+_FORWARDED = re.compile(r"^-{5,}[ \t]*(?:Forwarded message|Vidarebefordrat meddelande)[ \t]*-{5,}\s*?$", re.I | re.M)
+_FORWARDED_FROM = re.compile(r"[\s*]*(?:From|Från):(.*?)^\*?(?:Date|Datum):", re.I | re.M | re.S)
+_FROM_LINE = re.compile(r"^[>* \t]*(?:From|Från|Avsändare):", re.I | re.M)
+_ADDRESS = re.compile(r"[^\s<>()\",:;*]+@[^\s<>()\",:;*]+")
 OWN_MAIL = "own_mail"  # _replied_item's "mailed" for a reply to the sender's own mail that made the item (#578)
 # Authentication-Results (RFC 8601) as Gmail writes it: "spf=pass (comment) smtp.mailfrom=<envelope sender>",
 # "dkim=pass header.i=@<signing domain> header.s=… header.b=…".
@@ -203,10 +208,14 @@ def _goes_on_its_item(raw):
     msg = BytesHeaderParser(policy=policy.default).parsebytes(raw)
     if next(_our_mails(_raw_header(msg, "In-Reply-To")), None) is None:  # nor a lock on the item a subject names
         return False
-    sender = _normalize(_no_nul(parseaddr(str(msg.get("From", "")))[1]))
+    sender = _from(msg)
     with DB_PROXY.atomic():
         item, _, mailed = _replied_item(msg, sender)
         return mailed is not None and _reply_sender(msg, sender, item, mailed) is not None
+
+
+def _from(msg):
+    return _normalize(_no_nul(parseaddr(str(msg.get("From", "")))[1]))
 
 
 def _our_mails(header):
@@ -326,7 +335,7 @@ def read_message(gmail_id, raw, received_at=None):
     msg = email.message_from_bytes(raw, policy=policy.default)
     subject = " ".join(_no_nul(str(msg.get("Subject", ""))).split())
     subject = mask_cut(_CASE.sub("", subject).strip(), MAX_TEXT)
-    sender = _normalize(_no_nul(parseaddr(str(msg.get("From", "")))[1]))
+    sender = _from(msg)
     here = _hostname().lower()
     report = _delivery_report(msg)
     if report is not None:
@@ -352,6 +361,11 @@ def read_message(gmail_id, raw, received_at=None):
     if replied_to and here not in replied_to:
         return DEMO
     text, linked_image = _body(msg)
+    forwarded_from = _forwarded_from(msg, text)
+    for attached in _attached_mails(msg):  # its files are among _attachments
+        inner, linked = _body(attached)
+        text = mask_cut("\n\n".join(filter(None, (text, inner))), MAX_TEXT) or None
+        linked_image |= linked
     stored, skipped = _store(_attachments(msg))
     try:
         kind = "mail" if stored or skipped else "meddelande"
@@ -371,9 +385,12 @@ def read_message(gmail_id, raw, received_at=None):
             else:
                 maybe = replied.id if replied is not None else None
                 verified = authenticated(msg, sender)
+                forwarder = None
+                if verified and forwarded_from != sender and _match(forwarded_from)[0]:
+                    forwarder = _queue_worker(sender)
                 item = _new_item(
                     gmail_id,
-                    sender,
+                    forwarded_from if forwarder else sender,
                     subject,
                     text,
                     received_at,
@@ -383,8 +400,10 @@ def read_message(gmail_id, raw, received_at=None):
                     maybe_item=maybe,
                     verified=verified,
                     message_id=_raw_header(msg, "Message-ID"),
+                    forwarder=forwarder,
                 )
-                if stored and verified:  # never a receipt to an address the sender only typed
+                # never a receipt to an address the sender only typed, nor to one who did not write to us (#601)
+                if stored and verified and not forwarder:
                     _receipt(item, len(stored))
                 _processed(gmail_id, "item", item)
     except BaseException:
@@ -437,6 +456,47 @@ def _body(msg):
         )
     # Last, on the finished text: decoding entities, dropping tags and NULs can rebuild a token masking saw in pieces.
     return mask_cut(_no_nul(text).strip(), MAX_TEXT) or None, bool(parser.image_urls)
+
+
+def _attached_mails(msg):
+    """The mails attached to this one ("Vidarebefordra som bilaga"), not those inside them."""
+    return [
+        part.get_payload(0)
+        for part in msg.iter_attachments()
+        if part.get_content_type() == "message/rfc822" and part.is_multipart()
+    ]
+
+
+def _forwarded_from(msg, text):
+    """
+    The original sender's address of a forwarded mail, or None (#601): Gmail's header block in the text, the outermost
+    only, or else the From of the attached mails. Only a claim: whoever wrote the text can type one. So a header block
+    of another mail program above it, two addresses in the From field, and mails of several senders all give None.
+    """
+    text = text or ""
+    mark = _FORWARDED.search(text)
+    if _FROM_LINE.search(text[: mark.start()] if mark else text):
+        return None
+    if mark:
+        header = _FORWARDED_FROM.match(text, mark.end())
+        found = {_normalize(address) for address in _ADDRESS.findall(header[1])} if header else set()
+    else:
+        found = {_from(attached) for attached in _attached_mails(msg)}
+    return found.pop() if len(found) == 1 else None
+
+
+def _queue_worker(address):
+    """The active account that works in the queue and has the address, its own or its member's, or None."""
+    workers = {user.id: user for user in inbox.queue_workers(None)}
+    for user in workers.values():
+        if address in (_normalize(user.email), _normalize(user.google_email)):
+            return user
+    member = Member.select().where(
+        Member.user.in_(list(workers))
+        & ((fn.LOWER(fn.TRIM(Member.email)) == address) | (fn.LOWER(fn.TRIM(Member.workspace_email)) == address))
+    )
+    found = member.order_by(Member.id).first()
+    return workers[found.user_id] if found else None
 
 
 def _attachments(msg):
@@ -633,11 +693,13 @@ def _reply_sender(msg, sender, item, mailed=None):
     a link member's or a mailed item's sender alike: only such an answer's documents are the sender's in Mina inskick,
     the "klar" notice and inlasning.klar (#463). An answer to a question to someone else is never one, even from a
     shared address. A reply to the sender's own mail (OWN_MAIL) attaches only from that mail's address, authenticated
-    both times, and then as an answer to our mail to that sender (#578).
+    both times, and then as an answer to our mail to that sender (#578), or from the worker who forwarded it (#601).
     """
     if mailed is not None and mailed[0] == OWN_MAIL:
-        if item is None or not item.sender_authenticated or not sender or sender != _normalize(item.sender_address):
+        if item is None or not item.sender_authenticated or not sender:
             return None
+        if sender != _normalize(item.sender_address):
+            return _forwarder_reply(msg, sender, item)
         mailed = inbox.sender_recipient(item)
     found = _reply_identity(msg, sender, item, mailed)
     if found is None or "uploader" in found or mailed is None:
@@ -658,6 +720,22 @@ def _reply_sender(msg, sender, item, mailed=None):
     if mailed[0] == "member" and found.get("sender_member") == item.member_id:
         return {**found, "uploader": True}
     return found
+
+
+def _forwarder_reply(msg, sender, item):
+    """
+    _reply_sender's answer for a follow-up from the queue worker who forwarded the item's mail (#601), or None. It
+    answers no question (`question` None): the original sender's answer is still to come.
+    """
+    if item.state in inbox.CLOSED_STATES or not authenticated(msg, sender):
+        return None
+    worker = _queue_worker(sender)
+    forwarded = worker and item.events.where(
+        (InboxEvent.kind == "inkommen")
+        & (InboxEvent.user == worker.id)
+        & InboxEvent.detail.contains({"forwarded": True})
+    )
+    return {"sender_user": worker.id, "question": None} if forwarded and forwarded.exists() else None
 
 
 def _reply_identity(msg, sender, item, mailed):
@@ -775,12 +853,15 @@ def _new_item(
     maybe_item=None,
     verified=False,
     message_id=None,
+    forwarder=None,
 ):
     """
     An item of kind mail (with attachments) or meddelande, its herd guessed from the sender; with no match the
     genebank is unknown and every queue worker is told. The files not stored and the case a reply may be about
     are on its "inkommen" event. `verified`: Gmail authenticated the sender (authenticated), the only one any
     mail about the item goes back to. `message_id`: the mail's Message-ID header, raw, kept as a hash (_digest).
+    `forwarder`: the queue worker who forwarded the mail and vouches for `sender` (#601), kept on the "inkommen" event
+    and never as the item's sender_user, which mails and erasure follow.
     """
     member, herd, genebank = _match(sender)
     own = _MSG_ID.search(str(message_id or ""))
@@ -800,7 +881,9 @@ def _new_item(
     detail = {"documents": len(documents), **_mail_detail(subject, skipped)}
     if maybe_item:
         detail["maybe_item"] = maybe_item
-    InboxEvent.create(item=item, kind="inkommen", detail=detail)
+    if forwarder:
+        detail["forwarded"] = True
+    InboxEvent.create(item=item, user=forwarder, kind="inkommen", detail=detail)
     for worker in inbox.queue_workers(item.genebank_id):
         inbox.notify(worker, "ny_post", item)
     return item

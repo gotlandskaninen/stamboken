@@ -5,6 +5,7 @@ import {
   MailFacts,
   MailThread,
   SenderUnconfirmed,
+  ForwardedBy,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/MailFacts";
 import type { InboxDetail } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 
@@ -242,6 +243,33 @@ describe("MailThread", () => {
     expect(screen.getByText("Intyg")).toBeVisible();
     rerender(<MailThread item={item({ documents: 1 })} />);
     expect(screen.queryByRole("region")).toBeNull();
+  });
+});
+
+describe("ForwardedBy", () => {
+  const arrived = (detail: object | null, user: object | null = null) =>
+    ({
+      events: [{ id: 1, at: "", kind: "inkommen", user, detail }],
+    }) as unknown as InboxDetail;
+  it("names who forwarded the mail, and stays when the account is gone", () => {
+    const { rerender } = render(
+      <ForwardedBy
+        item={arrived({ forwarded: true }, { id: 7, name: "Handläggare" })}
+      />,
+    );
+    expect(
+      screen.getByText("Vidarebefordrat av Handläggare"),
+    ).toBeInTheDocument();
+    rerender(<ForwardedBy item={arrived({ forwarded: true })} />);
+    expect(screen.getByText("Vidarebefordrat")).toBeInTheDocument();
+  });
+  it("shows nothing for an upload, whose event has a user too, or an ordinary mail", () => {
+    const { container, rerender } = render(
+      <ForwardedBy item={arrived({}, { id: 7, name: "Uppladdare" })} />,
+    );
+    expect(container).toBeEmptyDOMElement();
+    rerender(<ForwardedBy item={arrived(null)} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });
 

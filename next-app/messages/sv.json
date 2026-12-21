@@ -210,6 +210,8 @@
     "subject": "Ämne",
     "unverified": "Avsändaren är inte bekräftad",
     "noEmail": "Inget mejl skickas till adressen.",
+    "forwarded": "Vidarebefordrat",
+    "forwardedBy": "Vidarebefordrat av {{name}}",
     "related": "Gäller kanske",
     "caseNumber": "Ärende {{id}}",
     "original": "Originalet",
