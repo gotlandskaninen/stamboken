@@ -96,30 +96,20 @@ test.describe("Rabbit Explorer — /alla-kaniner", () => {
       timeout: 15000,
     });
 
-    // Default sort is birth date desc. One click sorts by name asc. The rows
-    // are compared with the sorted response, not with the rows before: the
-    // newest rabbit can also be the first by name (inlasningsko.spec.ts).
-    const header = page.locator('.MuiDataGrid-columnHeader:has-text("Namn")');
-    const [response] = await Promise.all([
-      page.waitForResponse(
-        (r) =>
-          r.url().includes("/api/individuals") &&
-          r.url().includes("sort=name&order=asc"),
-      ),
-      header.click(),
-    ]);
-    const { items } = await response.json();
-    // Two seed rabbits, Dimma the younger: newest first gives the other order.
-    expect(
-      items
-        .map((item: { name: string }) => item.name)
-        .filter((name: string) => /^Visby (Blixt|Dimma)$/.test(name)),
-    ).toEqual(["Visby Blixt", "Visby Dimma"]);
-    await expect(header).toHaveAttribute("aria-sort", "ascending");
-    const numberCells = page.locator('.MuiDataGrid-cell[data-field="number"]');
-    for (let i = 0; i < 3; i++) {
-      await expect(numberCells.nth(i)).toHaveText(items[i].number);
-    }
+    // Two seed rabbits, Dimma the younger, so the two orders differ. The search
+    // keeps both on the first page, whatever other specs have registered.
+    await page.getByPlaceholder(/Sök/).fill("G1274-211");
+    const order = async () =>
+      (
+        await page
+          .locator('.MuiDataGrid-cell[data-field="name"]')
+          .allTextContents()
+      ).filter((name) => /^Visby (Blixt|Dimma)$/.test(name));
+
+    // Default sort is birth date desc. One click sorts by name asc.
+    await expect.poll(order).toEqual(["Visby Dimma", "Visby Blixt"]);
+    await page.locator('.MuiDataGrid-columnHeader:has-text("Namn")').click();
+    await expect.poll(order).toEqual(["Visby Blixt", "Visby Dimma"]);
   });
 
   test("opens on Gotlandskanin, Aktiv and newest first", async ({ page }) => {
