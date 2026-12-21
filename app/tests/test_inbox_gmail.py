@@ -1179,6 +1179,8 @@ class TestForwardedMail(GmailTest):
                 item = self.items()[-1]
                 self.assert_as_before(item)
                 self.assertNotIn(encoded_mail[:40], item.message)
+                unread = [skipped["name"] for skipped in self.arrival(item).detail.get("not_saved_reasons", [])]
+                self.assertEqual(unread, ["Bifogat mejl"] if name == "base64" else [])
 
     def test_a_reply_that_quotes_a_forwarded_mail_changes_nothing(self):
         """An HTML-only reply loses its quote marks, so its subject says what it is."""
@@ -1186,6 +1188,12 @@ class TestForwardedMail(GmailTest):
             with self.subTest(subject):
                 self.assert_as_before(self.forward(subject=subject)[0])
         self.assert_original(self.forward(subject="Fwd: Re: Intyg")[0])
+        msg = message(sender=self.WORKER, subject="Komplettering", auth=self.AUTH, In_Reply_To="<okand@example.org>")
+        quoted = self.block(note="").replace("<", "&lt;").replace("\n", "<br>")
+        msg.set_content(f"<p>Här är det.</p><blockquote>{quoted}</blockquote>", subtype="html")
+        self.fake.deliver(msg)
+        self.read()
+        self.assert_as_before(self.items()[-1])
 
     def test_a_member_being_anonymized_makes_the_mail_wait(self):
         lock = "SELECT 1 FROM member WHERE member_id = %s FOR NO KEY UPDATE"  # as an UPDATE of the address takes

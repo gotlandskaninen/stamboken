@@ -364,14 +364,19 @@ def read_message(gmail_id, raw, received_at=None):
         return DEMO
     text, linked_image = _body(msg)
     forwarded_from = _forwarded_from(msg, subject, text)
+    unread_mail = False
     for attached in _attached_mails(msg):  # its files are among _attachments
         if "From" not in attached:  # not decoded by the parser: base64
+            unread_mail = True
             continue
         inner, linked = _body(attached)
         text = mask_cut("\n\n".join(filter(None, (text, inner))), MAX_TEXT) or None
         linked_image |= linked
     stored, skipped = _store(_attachments(msg))
     try:
+        if unread_mail:
+            reason = "Mejlet gick inte att läsa. Be avsändaren skicka det igen."
+            skipped.append({"name": "Bifogat mejl", "reason": reason})
         kind = "mail" if stored or skipped else "meddelande"
         if linked_image:
             skipped.append(
@@ -479,13 +484,24 @@ def _forwarded_from(msg, subject, text):
     """
     text = text or ""
     mark = _FORWARDED.search(text)
-    if _REPLY.match(subject) or _FROM_LINE.search(text[: mark.start()] if mark else text):
+    if _REPLY.match(subject) or _html_quote(msg) or _FROM_LINE.search(text[: mark.start()] if mark else text):
         return None
     # the raw header: parsing a broken From raises
     found = {_normalize(_no_nul(parseaddr(_raw_header(attached, "From"))[1])) for attached in _attached_mails(msg)}
     if mark:
         found.add(_block_sender(text[mark.end() :]))
     return found.pop() if len(found) == 1 else None
+
+
+def _html_quote(msg):
+    """Is the forwarded block of an HTML-only mail inside a quote? Its text has lost the quote marks."""
+    body = msg.get_body(preferencelist=("plain", "html"))
+    if body is None or body.get_content_subtype() != "html":
+        return False
+    before = re.split(
+        r"Forwarded message|Vidarebefordrat meddelande", _content(body)[:MAX_BODY], maxsplit=1, flags=re.I
+    )
+    return len(before) == 2 and "<blockquote" in before[0].lower()
 
 
 def _block_sender(text):

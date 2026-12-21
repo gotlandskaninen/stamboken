@@ -1990,7 +1990,7 @@ och annars blir posten den vidarebefordrandes som vanligt:
 - mejlet anger en enda ursprunglig avsändare: Från-raden i Gmails block "Forwarded message", bara det
   yttersta, och From i de bifogade mejlen (`message/rfc822`). Texten i ett vidarebefordrat mejl är
   skriven av någon annan, så två olika adresser, en Från-rad från ett annat mejlprogram ovanför
-  blocket, eller ett ämne som börjar med "Re:" eller "Sv:" (ett svar citerar äldre mejl) räcker för
+  blocket, ett ämne som börjar med "Re:" eller "Sv:", eller ett block i ett HTML-citat räcker för
   att avstå.
 
 Inget kvitto skickas. Texten i ett bifogat mejl läggs efter mejlets egen text i `message`, vem som
