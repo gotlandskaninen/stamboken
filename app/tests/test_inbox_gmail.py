@@ -1194,7 +1194,7 @@ class TestForwardedMail(GmailTest):
         outside = "Utomstående <okand@example.org>"
         for name, body in {
             "a typed block inside the real one": self.block(outside) + self.block(),
-            "a typed block in a mail forwarded by another program": f"Från: {outside}\nSkickat: i dag\n\n{self.block()}",
+            "a typed block below another mail program's header": f"Från: {outside}\nSkickat: i dag\n\n{self.block()}",
             "a display name that is an address": self.block(f'"{SENDER}" <okand@example.org>'),
             "a wrapped display name": self.block(f'"<{SENDER}>\nx" <okand@example.org>'),
             "a header without an address": self.block("Test Uppfödare") + self.block(),
