@@ -252,6 +252,9 @@ din koppling till medlemskapet som i riktiga stamboken, men utan andra roller. �
 det inte, och sidan "Ditt konto finns inte i testmiljön ännu" visas. Kontakta då
 <stamboken@gotlandskaninen.se>.
 
+Ser du "Ditt konto har inte tillgång till riktiga stamboken än" i stället för en sida,
+har Stamboken inte hunnit avgöra var ditt konto hör hemma. Tryck **Gå till testmiljön**.
+
 Intyg som du laddar upp i testmiljön stannar där och läses inte in i Stamboken, och
 **Mina inskick** i testmiljön visar inte det du har skickat in i riktiga stamboken. Båda
 sidorna säger det överst.
