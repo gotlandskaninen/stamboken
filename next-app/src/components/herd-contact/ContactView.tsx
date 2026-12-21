@@ -347,7 +347,7 @@ export default function ContactView({
                   Profil → Kontakt
                 </Link>
               )}
-              .
+              . Kan {owner} inte logga in rättar matrikeladmin dem.
             </>
           ) : (
             <>E-post och mobil från medlemskapet rättar matrikeladmin.</>
