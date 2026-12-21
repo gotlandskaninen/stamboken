@@ -70,7 +70,7 @@ test("Registrera kanin: fotot blir mitt ärende och arbetsvyn öppnas", async ({
   await page.waitForURL(/\/stamboken\/inkorg\/\d+$/, { timeout: 60000 });
 
   const facts = page.locator("dl").filter({ hasText: "Handläggare" });
-  await expect(facts).toContainText("Tagen");
+  await expect(facts).toContainText("Pågår (du)");
   await expect(facts).toContainText("Test Admin");
 });
 

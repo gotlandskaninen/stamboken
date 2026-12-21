@@ -36,6 +36,8 @@ interface KaninerTabProps {
   individuals: Individual[];
   herdNumber: string;
   genebankId: number | null;
+  /** Another member's herd (#594): nothing to add */
+  visitor?: boolean;
 }
 
 function photoUrl(ind: Individual): string | null {
@@ -152,6 +154,7 @@ export default function KaninerTab({
   individuals,
   herdNumber,
   genebankId,
+  visitor = false,
 }: KaninerTabProps) {
   const router = useRouter();
   const { t } = useTranslation();
@@ -259,24 +262,26 @@ export default function KaninerTab({
 
   return (
     <div>
-      <div
-        className={styles["mb-toolbar"]}
-        style={{ justifyContent: "flex-end" }}
-      >
-        <button
-          type="button"
-          className="sb-btn sb-btn-sm"
-          onClick={() => setAddOpen(true)}
+      {!visitor && (
+        <div
+          className={styles["mb-toolbar"]}
+          style={{ justifyContent: "flex-end" }}
         >
-          {t("addRabbit.shortcutButton")}
-        </button>
-        <Link
-          href={`/stamboken/inskick/ny?herd=${encodeURIComponent(herdNumber)}`}
-          className="sb-btn sb-btn-sm"
-        >
-          Ladda upp intyg
-        </Link>
-      </div>
+          <button
+            type="button"
+            className="sb-btn sb-btn-sm"
+            onClick={() => setAddOpen(true)}
+          >
+            {t("addRabbit.shortcutButton")}
+          </button>
+          <Link
+            href={`/stamboken/inskick/ny?herd=${encodeURIComponent(herdNumber)}`}
+            className="sb-btn sb-btn-sm"
+          >
+            Ladda upp intyg
+          </Link>
+        </div>
+      )}
 
       <div className={styles["mb-toolbar"]}>
         <input

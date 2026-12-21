@@ -46,6 +46,7 @@ interface OversiktTabProps {
   herd: any;
   breedings: BreedingRecord[] | null;
   herdNumber: string;
+  isOwnHerd?: boolean;
   genebankId: number | null;
   reportTodo?: MyReport | null;
   saleRequests?: SaleRequests | null;
@@ -66,6 +67,7 @@ export default function OversiktTab({
   herd,
   breedings,
   herdNumber,
+  isOwnHerd,
   genebankId,
   reportTodo,
   saleRequests,
@@ -404,7 +406,7 @@ export default function OversiktTab({
             )}
           </MbCard>
 
-          <BesattningCard herd={herd} herdNumber={herdNumber} />
+          <BesattningCard herd={herd} herdNumber={herdNumber} own={isOwnHerd} />
           <KontaktCard herd={herd} herdNumber={herdNumber} />
         </div>
       </div>

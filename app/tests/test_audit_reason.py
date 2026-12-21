@@ -154,7 +154,8 @@ class TestAuditReason(DatabaseTest):
         self.assertEqual((response.status_code, response.get_json()["field"]), (400, "reason"))
 
     def test_the_old_app_needs_no_reason(self):
-        self._login("man")
+        """The owner changes the date in the old app without one; for anyone else it is closed there (#484 §6)."""
+        self._login("owner")
         response = self.client.patch("/api/breeding", json={"id": self.breeding.id, "birth_date": "2026-02-03"})
         self.assertEqual(response.get_json()["status"], "success", response.get_data(as_text=True))
         self.assertEqual(_reasons("breeding", self.breeding.id), [None])

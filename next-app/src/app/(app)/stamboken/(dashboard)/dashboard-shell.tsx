@@ -9,6 +9,7 @@ import { Topbar } from "@/components/shell/Topbar";
 import { ShellFooter } from "@/components/shell/ShellFooter";
 import { TyckTillTab } from "@/components/tyck-till/TyckTillDialog.client";
 import { DemoBanner } from "@/components/public/DemoBanner.client";
+import { ProdAccessGate } from "@/components/shell/ProdAccessGate";
 import { ModeHtmlAttribute } from "@/components/public/ModeHtmlAttribute.client";
 import SessionExpiredModal from "@/components/auth/SessionExpiredModal";
 import { TourOffer, TourProvider } from "@/components/tour/Tour.client";
@@ -42,7 +43,7 @@ export function DashboardShell({
         <main className={styles.appMain}>
           {mode === "demo" && <DemoBanner />}
           <TourOffer />
-          {children}
+          <ProdAccessGate>{children}</ProdAccessGate>
         </main>
         <ShellFooter />
         <TyckTillTab />

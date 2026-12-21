@@ -621,8 +621,8 @@ describe("individual-detail länkar till egen besättning (#398)", () => {
 
   it("utan egen besättning länkar den till Min besättning utan besättning", () => {
     search.value = "";
-    user.value = { is_admin: true };
-    render(ui({ ...individual, herd: "G3" }));
+    user.value = { is_admin: false, is_owner: null };
+    render(ui({ ...individual, herd: "GX1" })); // no herd page to open (#594)
     expect(hrefs()).toEqual([
       "/stamboken/min-besattning",
       "/stamboken/min-besattning?tab=individuals",
@@ -727,5 +727,50 @@ describe("individual-detail gammalt nummer (#484)", () => {
     expect(screen.getByRole("status").textContent).toBe(
       "G1-2422 är nu G1-2401.",
     );
+  });
+});
+
+describe("individual-detail länken till kaninens besättning (#594)", () => {
+  const inHerd = (herd: string, herd_name: string | null = "Testgården") =>
+    ({ ...individual, herd: { herd, herd_name } }) as unknown as Individual;
+  const show = (who: Record<string, unknown>, ind: Individual) => {
+    search.value = "";
+    user.value = who;
+    render(ui(ind));
+  };
+  const href = (name: string) =>
+    screen.getByRole("link", { name }).getAttribute("href");
+
+  it("en egen kanin leder till Min besättning för den besättningen", () => {
+    show({ is_owner: ["G2", "G1"] }, inHerd("G1"));
+    expect(href("Min besättning")).toBe("/stamboken/min-besattning?herd=G1");
+    expect(href("Alla kaniner")).toBe(
+      "/stamboken/min-besattning?herd=G1&tab=individuals",
+    );
+  });
+
+  it("en annans kanin leder till dess besättning med nummer och namn", () => {
+    show({ is_owner: ["G2"] }, inHerd("G1"));
+    expect(href("Besättning G1 · Testgården")).toBe(
+      "/stamboken/min-besattning?herd=G1",
+    );
+    expect(href("Alla kaniner")).toBe(
+      "/stamboken/min-besattning?herd=G1&tab=individuals",
+    );
+    expect(screen.queryByRole("link", { name: "Min besättning" })).toBeNull();
+  });
+
+  it("utan besättningsnamn står bara numret", () => {
+    show({ is_owner: null }, inHerd("G1", null));
+    expect(href("Besättning G1")).toBe("/stamboken/min-besattning?herd=G1");
+  });
+
+  it("GX1 har ingen länk för en medlem, men för genbanksansvarig", () => {
+    show({ is_owner: ["G2"] }, inHerd("GX1", null));
+    expect(screen.queryByRole("link", { name: /GX1/ })).toBeNull();
+    expect(href("Min besättning")).toBe("/stamboken/min-besattning?herd=G2");
+    cleanup();
+    show({ is_manager: [1] }, inHerd("GX1", null));
+    expect(href("Besättning GX1")).toBe("/stamboken/min-besattning?herd=GX1");
   });
 });

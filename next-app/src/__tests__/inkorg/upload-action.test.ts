@@ -80,19 +80,14 @@ describe("uploadIntyg", () => {
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
-  it("forwards the default demo mode so the receiving API can check its instance", async () => {
+  // A missing cookie is prod (#320): a tab still showing the testmiljö stores nothing in either.
+  it("refuses a demo tab's upload when the cookie is gone", async () => {
     mode = undefined;
-    send.mockResolvedValueOnce(Response.json({ documents: [] }));
     const { uploadIntyg } = await actions();
-    expect((await uploadIntyg(new FormData(), "demo")).ok).toBe(true);
-    expect(send).toHaveBeenCalledWith(
-      "http://api-test:9090/api/v2/inkorg/upload",
-      expect.objectContaining({
-        headers: expect.objectContaining({
-          Cookie: "session=test; sb_mode=demo",
-        }),
-      }),
-    );
+    expect(await uploadIntyg(new FormData(), "demo")).toMatchObject({
+      ok: false,
+    });
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("hands back per-file warnings and other refusals", async () => {

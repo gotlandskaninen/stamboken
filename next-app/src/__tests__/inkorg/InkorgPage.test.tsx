@@ -166,13 +166,25 @@ describe("Inkorg", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
+  it("explains the states and the colours in a help text (#599)", async () => {
+    await show();
+    const help = screen
+      .getByText("Vad betyder lägena?")
+      .closest("details") as HTMLElement;
+    expect(help).toHaveTextContent("Ingen har tagit ärendet än.");
+    expect(help).toHaveTextContent(
+      "Ärendet ligger hos genbanksansvarig för rasen, och märket säger vem.",
+    );
+    expect(help).toHaveTextContent(
+      "Färgen säger vem som ska göra något härnäst. Texten säger exakt läge.",
+    );
+  });
+
   it("links by subject, includes sender, flags and exactly one state label", async () => {
     await show();
     const item = screen.getByRole("link", { name: /#14 Intyg för kullen/ });
     expect(item).toHaveAttribute("href", "/stamboken/inkorg?arende=14");
-    expect(item).toHaveTextContent(
-      "okänd avsändare · G12 · mejl · 2 foton · Ingen har tagit det",
-    );
+    expect(item).toHaveTextContent("okänd avsändare · G12 · mejl · 2 foton");
     expect(screen.queryByText(/avsandare@example.org/)).toBeNull();
     expect(screen.getByRole("link", { name: /#15/ })).toHaveTextContent(
       "Medlem A",

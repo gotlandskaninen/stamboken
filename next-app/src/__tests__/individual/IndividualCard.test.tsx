@@ -156,3 +156,16 @@ describe("IndividualCard", () => {
     ).toBeDefined();
   });
 });
+
+describe("IndividualCard photo (#594)", () => {
+  it("has the proportions of the herd cards, not a fixed height", () => {
+    renderWithTheme(<IndividualCard individual={mockIndividual} />);
+    const photo = screen.getByRole("img");
+    // jsdom does not compute aspect-ratio: read the rule emotion wrote
+    const css = [...document.querySelectorAll("style")]
+      .map((style) => style.textContent)
+      .join("");
+    expect(css).toMatch(/aspect-ratio:4 ?\/ ?3/);
+    expect(photo.getAttribute("height")).toBeNull();
+  });
+});

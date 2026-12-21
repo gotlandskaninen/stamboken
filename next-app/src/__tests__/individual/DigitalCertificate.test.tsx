@@ -17,12 +17,14 @@ const {
   confirmLitterCount,
   correctCertificate,
   issueCertificate,
+  undoCertificateCorrection,
   updateCertificate,
   showSnackbar,
 } = vi.hoisted(() => ({
   confirmLitterCount: vi.fn(),
   correctCertificate: vi.fn(),
   issueCertificate: vi.fn(),
+  undoCertificateCorrection: vi.fn(),
   updateCertificate: vi.fn(),
   showSnackbar: vi.fn(),
 }));
@@ -32,6 +34,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
   correctCertificate,
   issueCertificate,
+  undoCertificateCorrection,
   updateCertificate,
 }));
 vi.mock("@/components/SnackbarProvider", () => ({
@@ -194,15 +197,58 @@ describe("Uppdatera intyget (#368)", () => {
   });
 });
 
-describe("Rätta intyget (#375)", () => {
-  const button = () => screen.queryByRole("button", { name: "Rätta intyget" });
+describe("Rätta intyget (#375, #593)", () => {
+  const button = (name = "Rätta intyget") =>
+    screen.queryByRole("button", { name });
+  const CHANGES = {
+    changes: [
+      { label: "Namn", from: "Gammal", to: "Ny", counts: true },
+      { label: "Päls", from: null, to: "Rex", counts: true },
+    ],
+    correctable: true,
+    version: 12,
+    register: "a1b2c3d4e5f60718",
+  };
+  const corrector = {
+    can_correct_certificate: true,
+    certificate_changes: CHANGES,
+  };
 
-  it("genbanksansvarig rättar intyget i sidans miljö", async () => {
+  it("knappen syns bara när registret skiljer sig från intyget", () => {
+    for (const certificate_changes of [
+      undefined,
+      null,
+      { changes: [], correctable: false, version: 0, register: null },
+      // What a reissued v1 certificate never printed is no reason to correct.
+      {
+        changes: [{ label: "Benring", from: "—", to: "AB12", counts: false }],
+        correctable: false,
+        version: 0,
+        register: null,
+      },
+    ]) {
+      renderFor({ can_correct_certificate: true, certificate_changes });
+      expect(button()).toBeNull();
+      cleanup();
+    }
+    renderFor(corrector);
+    screen.getByText("Registret har ändrats sedan intyget utfärdades.");
+    expect(button()).not.toBeNull();
+  });
+
+  it("visar ändringarna fält för fält före Spara och skickar just dem", async () => {
     correctCertificate.mockResolvedValue({ success: true });
     const onUpdated = vi.fn();
-    renderFor({ can_correct_certificate: true }, "prod", onUpdated);
-    screen.getByText(/Uppfödaren står kvar som intygare/); // the note under the button
+    renderFor(corrector, "prod", onUpdated);
     fireEvent.click(button()!);
+    screen.getByText("Det här ändras på intyget");
+    const items = screen
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+    expect(items).toEqual(["Namn Gammal →blir Ny", "Päls (saknas) →blir Rex"]);
+    screen.getByText(/Uppfödaren står kvar som intygare/);
+    expect(correctCertificate).not.toHaveBeenCalled();
+    fireEvent.click(button("Spara rättat intyg")!);
     await waitFor(() =>
       expect(showSnackbar).toHaveBeenCalledWith(
         "Intyget är rättat.",
@@ -212,47 +258,227 @@ describe("Rätta intyget (#375)", () => {
     expect(correctCertificate).toHaveBeenCalledWith(
       "G1274-2301",
       TOKEN,
+      CHANGES.changes,
+      12,
+      "a1b2c3d4e5f60718",
       "prod",
     );
     expect(onUpdated).toHaveBeenCalled();
     expect(updateCertificate).not.toHaveBeenCalled();
   });
 
+  it("Avbryt stänger listan utan att rätta", () => {
+    renderFor(corrector);
+    fireEvent.click(button()!);
+    fireEvent.click(button("Avbryt")!);
+    expect(screen.queryByText("Det här ändras på intyget")).toBeNull();
+    expect(button()).not.toBeNull();
+    expect(correctCertificate).not.toHaveBeenCalled();
+  });
+
   it("ett fel visas och intyget räknas inte som rättat", async () => {
     correctCertificate.mockResolvedValue({
       success: false,
-      error: "Bara ett digitalt intyg i den nya utformningen kan rättas här.",
+      error:
+        "Uppgifterna har ändrats sedan sidan visades. Ladda om sidan och försök igen.",
     });
     const onUpdated = vi.fn();
-    renderFor({ can_correct_certificate: true }, "prod", onUpdated);
+    renderFor(corrector, "prod", onUpdated);
     fireEvent.click(button()!);
+    fireEvent.click(button("Spara rättat intyg")!);
     await waitFor(() =>
       expect(showSnackbar).toHaveBeenCalledWith(
-        "Bara ett digitalt intyg i den nya utformningen kan rättas här.",
+        "Uppgifterna har ändrats sedan sidan visades. Ladda om sidan och försök igen.",
         "error",
       ),
     );
     expect(onUpdated).not.toHaveBeenCalled();
+    screen.getByText("Det här ändras på intyget"); // still open: she can cancel or try again
+  });
+
+  it("ett intyg som inte kan läsas jämförs inte och rättas inte här", () => {
+    renderFor({
+      can_correct_certificate: true,
+      certificate_changes: {
+        changes: null,
+        correctable: false,
+        version: 0,
+        register: null,
+      },
+    });
+    screen.getByText(/Intyget kan inte jämföras med registret/);
+    expect(button()).toBeNull();
   });
 
   it("bara med rätten, ett intyg i ny utformning och utanför testmiljön", () => {
-    renderFor({ can_correct_certificate: false });
+    renderFor({ ...corrector, can_correct_certificate: false });
     expect(button()).toBeNull();
     cleanup();
-    renderFor({ can_correct_certificate: true, current_certificate: null }); // v1
+    renderFor({ ...corrector, current_certificate: null }); // v1
     expect(button()).toBeNull();
     cleanup();
-    renderFor({ can_correct_certificate: true, digital_certificate: null }); // a lost number
+    renderFor({ ...corrector, digital_certificate: null }); // a lost number
     expect(button()).toBeNull();
     cleanup();
-    renderFor({ can_correct_certificate: true }, "demo");
+    renderFor(corrector, "demo");
     expect(button()).toBeNull();
   });
 
   it("väntar medan sidan redigeras", () => {
-    renderFor({ can_correct_certificate: true }, "prod", undefined, true);
+    renderFor(corrector, "prod", undefined, true);
     expect(button()).toHaveProperty("disabled", true);
     screen.getByText("Spara eller avbryt ändringen först.");
+  });
+});
+
+describe("Ångra rättelsen (#593)", () => {
+  const button = (name = "Ångra rättelsen") =>
+    screen.queryByRole("button", { name });
+  const corrected = (reason_required: boolean) => ({
+    can_correct_certificate: true,
+    certificate_changes: {
+      changes: [],
+      correctable: false,
+      version: 12,
+      register: null,
+    },
+    certificate_correction: {
+      corrected_at: "2026-12-17T10:00:00+00:00",
+      reason_required,
+    },
+  });
+
+  it("den som rättade ångrar utan anledning, efter att ha sett vad som händer", async () => {
+    undoCertificateCorrection.mockResolvedValue({ success: true });
+    const onUpdated = vi.fn();
+    renderFor(corrected(false), "prod", onUpdated);
+    screen.getByText("Intyget är rättat. Blev rättelsen fel kan du ångra den.");
+    fireEvent.click(button()!);
+    screen.getByText(/Det tidigare intyget blir gällande igen/);
+    expect(screen.queryByLabelText("Anledning")).toBeNull();
+    expect(undoCertificateCorrection).not.toHaveBeenCalled();
+    fireEvent.click(button()!);
+    await waitFor(() =>
+      expect(showSnackbar).toHaveBeenCalledWith(
+        "Rättelsen är ångrad.",
+        "success",
+      ),
+    );
+    expect(undoCertificateCorrection).toHaveBeenCalledWith(
+      "G1274-2301",
+      TOKEN,
+      12,
+      null,
+      "prod",
+    );
+    expect(onUpdated).toHaveBeenCalled();
+  });
+
+  it("någon annan, eller efter 7 dagar, anger en anledning", async () => {
+    undoCertificateCorrection.mockResolvedValue({ success: true });
+    renderFor(corrected(true));
+    fireEvent.click(button()!);
+    const reason = screen.getByLabelText("Anledning");
+    expect(reason).toHaveProperty("required", true);
+    fireEvent.change(reason, { target: { value: " Fel kanin " } });
+    fireEvent.click(button()!);
+    await waitFor(() =>
+      expect(undoCertificateCorrection).toHaveBeenCalledWith(
+        "G1274-2301",
+        TOKEN,
+        12,
+        "Fel kanin",
+        "prod",
+      ),
+    );
+  });
+
+  it("en sida från innan 7 dagar gått frågar efter anledningen när servern nekar", async () => {
+    undoCertificateCorrection.mockResolvedValueOnce({
+      success: false,
+      error: "Ange en anledning.",
+    });
+    renderFor(corrected(false));
+    fireEvent.click(button()!);
+    expect(screen.queryByLabelText("Anledning")).toBeNull();
+    fireEvent.click(button()!);
+    const reason = await screen.findByLabelText("Anledning");
+    expect(showSnackbar).toHaveBeenCalledWith("Ange en anledning.", "error");
+    undoCertificateCorrection.mockResolvedValueOnce({ success: true });
+    fireEvent.change(reason, { target: { value: "Fel kanin" } });
+    fireEvent.click(button()!);
+    await waitFor(() =>
+      expect(undoCertificateCorrection).toHaveBeenLastCalledWith(
+        "G1274-2301",
+        TOKEN,
+        12,
+        "Fel kanin",
+        "prod",
+      ),
+    );
+  });
+
+  it("ett annat nej frågar inte efter någon anledning", async () => {
+    undoCertificateCorrection.mockResolvedValueOnce({
+      success: false,
+      error:
+        "Intyget har ändrats efter rättelsen, så rättelsen kan inte ångras. Ladda om sidan.",
+    });
+    renderFor(corrected(false));
+    fireEvent.click(button()!);
+    fireEvent.click(button()!);
+    await waitFor(() => expect(showSnackbar).toHaveBeenCalled());
+    expect(screen.queryByLabelText("Anledning")).toBeNull();
+  });
+
+  it("ångrar rättelsen som visades när formuläret öppnades, också om sidan laddas om", async () => {
+    undoCertificateCorrection.mockResolvedValue({ success: true });
+    const { rerender } = renderFor(corrected(false));
+    fireEvent.click(button()!);
+    // Meanwhile another correction and its undo: the page now shows the one before.
+    rerender(
+      <ModeProvider mode="prod">
+        <DigitalCertificate
+          individual={
+            {
+              id: 7,
+              number: "G1274-2301",
+              digital_certificate: "4711",
+              can_view_certificate: true,
+              current_certificate: { ...V2, verification_token: "other" },
+              ...corrected(false),
+              certificate_changes: {
+                changes: [],
+                correctable: false,
+                version: 14,
+                register: null,
+              },
+            } as unknown as Individual
+          }
+        />
+      </ModeProvider>,
+    );
+    fireEvent.click(button()!);
+    await waitFor(() =>
+      expect(undoCertificateCorrection).toHaveBeenCalledWith(
+        "G1274-2301",
+        TOKEN,
+        12,
+        null,
+        "prod",
+      ),
+    );
+  });
+
+  it("bara för den som får rätta, och inte i testmiljön", () => {
+    renderFor({ ...corrected(false), can_correct_certificate: false });
+    expect(button()).toBeNull();
+    cleanup();
+    renderFor(corrected(false), "demo");
+    expect(button()).toBeNull();
+    cleanup();
+    renderFor({ can_correct_certificate: true, certificate_correction: null });
+    expect(button()).toBeNull();
   });
 });
 

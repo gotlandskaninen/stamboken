@@ -75,8 +75,6 @@
     "next": "Weiter",
     "unknownSender": "Absender unbekannt",
     "unknownHerd": "Bestand unbekannt",
-    "untaken": "Noch nicht übernommen",
-    "with": "Bei {{name}}",
     "photos_zero": "keine Fotos",
     "photos_one": "1 Foto",
     "photos_other": "{{count}} Fotos",
@@ -109,7 +107,8 @@
       "meddelande": "Nachricht",
       "kontroll": "Prüfung",
       "avisering": "Benachrichtigung"
-    }
+    },
+    "handler": "Bearbeiter {{name}}"
   },
   "queueDetail": {
     "back": "Zurück zur Liste",
@@ -453,6 +452,7 @@
     },
     "breadcrumb": {
       "myHerd": "Mein Bestand",
+      "herd": "Bestand {{herd}}",
       "allRabbits": "Alle Kaninchen"
     },
     "certificate": {
@@ -473,7 +473,20 @@
       "issued": "Ausgestellt am {{date}}",
       "correct": "Zertifikat berichtigen",
       "corrected": "Das Zertifikat wurde berichtigt.",
-      "correctNote": "Berichtigen Sie das Zertifikat, wenn der Züchter es nicht kann oder darf. Der Züchter bleibt der Bestätigende, und das neue Zertifikat erhält die Zeile „Berichtigt von“ mit Ihrem Namen."
+      "correctNote": "Ein neues Zertifikat wird mit den aktuellen Daten ausgestellt. Der Züchter bleibt der Bestätigende, und das Zertifikat erhält die Zeile „Berichtigt von“ mit Ihrem Namen. Sie können die Berichtigung danach rückgängig machen.",
+      "changed": "Das Register wurde geändert, seit das Zertifikat ausgestellt wurde.",
+      "changesHeading": "Das ändert sich auf dem Zertifikat",
+      "notPrinted": "(fehlt)",
+      "becomes": "wird",
+      "saveCorrection": "Berichtigtes Zertifikat speichern",
+      "saving": "Wird gespeichert…",
+      "cannotCompare": "Das Zertifikat kann nicht mit dem Register verglichen und daher hier nicht berichtigt werden. Wenden Sie sich an den Administrator.",
+      "correctionOpen": "Das Zertifikat wurde berichtigt. War die Berichtigung falsch, können Sie sie rückgängig machen.",
+      "undoCorrection": "Berichtigung rückgängig machen",
+      "undoNote": "Das vorherige Zertifikat gilt wieder, und die Zeile „Berichtigt von“ entfällt.",
+      "reason": "Grund",
+      "reasonHelp": "Erforderlich, wenn jemand anderes das Zertifikat berichtigt hat oder mehr als 7 Tage vergangen sind.",
+      "undone": "Die Berichtigung wurde rückgängig gemacht."
     },
     "sexRequest": {
       "asks": "{{sender}} bittet, das Geschlecht von {{before}} auf {{after}} zu ändern (Vorgang {{item}}, {{date}}).",

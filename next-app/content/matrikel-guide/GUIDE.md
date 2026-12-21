@@ -375,8 +375,8 @@ försäljningar som faktiskt har skett. Vänta också om ett kontobyte för stö
 väntar på bekräftelse. Rapporten avslutar inget av sig själv: genbanksansvarig gör
 besättningen inaktiv och meddelar dig. Kontrollera under **Besättningar** att
 ingen besättning är aktiv. När medlemskapet är avslutat når medlemmen inte
-längre besättningen genom medlemskapet. Hela ordningen står i
-[manualen](https://gotlandskaninen.se/stamboken-online/manual#avsluta-ett-medlemskap).
+längre besättningen genom medlemskapet. Genbanksansvarig tar hand om
+besättningen före dig.
 
 Klicka **Avsluta medlemskap** under **Medlemskap** och sedan **Bekräfta**.
 Medlemskapet blir inaktivt, alla aktiva personer i det avslutas med dagens datum

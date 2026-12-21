@@ -59,6 +59,11 @@ const receipt: Receipt = {
   warnings: [],
 };
 
+// The tab is in the testmiljö: demo takes an explicit sb_mode cookie (#320).
+beforeEach(() => {
+  document.cookie = "sb_mode=demo; path=/";
+});
+
 const ok = <T,>(data: T) => Promise.resolve({ ok: true as const, data });
 const fail = (
   status: number,
@@ -2343,6 +2348,24 @@ describe("ReportForm", () => {
     expect(screen.queryByText("31 kaniner är inte klara")).toBeNull();
   });
 
+  it("keeps an unreadable weight out of Skicka and says so at the row (#562)", async () => {
+    const a = actions();
+    render(<ReportForm env="demo" view={view()} actions={a} />);
+    fillAll();
+    fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
+      target: { value: "ca 3" },
+    });
+    send();
+    await screen.findByText("1 kanin är inte klar");
+    expect(
+      (a.dryRun.mock.calls[0][2] as { rabbits: object }).rabbits,
+    ).not.toHaveProperty("2");
+    expect(
+      within(row(2)).getAllByText("Ange vikten i kilo, till exempel 2,8."),
+    ).toHaveLength(1);
+    expect(a.submitReport).not.toHaveBeenCalled();
+  });
+
   it("puts every refusal in a focused error box with a link per rabbit and one to Hälsa", async () => {
     const a = actions();
     a.dryRun.mockImplementation(() =>
@@ -3818,6 +3841,38 @@ describe("ReportForm", () => {
     },
   );
 
+  it("offers Bekräfta antalet for a litter without its count born (#566)", () => {
+    const lacking = {
+      id: 7,
+      litter_number: null,
+      birth_date: "2026-05-10",
+      mother: "G9001-1",
+      mother_name: null,
+      father: null,
+      father_name: null,
+      litter_size: null,
+      litter_size6w: null,
+      preliminary: false,
+    };
+    const withLitters: ReportActions = {
+      ...actions(),
+      addLitter: vi.fn() as never,
+      getFathers: vi.fn(() => ok({ hanar: [] })) as never,
+      getMothers: vi.fn(() => ok({ honor: [] })) as never,
+      changeLitter: vi.fn() as never,
+    };
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ litters: [lacking] })}
+        actions={withLitters}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Bekräfta antalet" }),
+    ).toBeTruthy();
+  });
+
   it("adds a litter from Kullar under Y and confirms a preliminary count", async () => {
     const preliminary = {
       id: 7,
@@ -3855,7 +3910,7 @@ describe("ReportForm", () => {
         "G9001",
         2026,
         7,
-        { litter_size6w: 4 },
+        { litter_size6w: 4, only_if_missing: true },
         "demo",
         undefined,
       ),
@@ -3983,7 +4038,7 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
       render(<ReportForm env="demo" view={view()} actions={a} />);
       choose(1, "Finns kvar");
       fireEvent.change(within(row(1)).getByLabelText("Vikt"), {
-        target: { value: "abc" },
+        target: { value: "2800" },
       });
       choose(2, "Död");
       send();
@@ -4010,9 +4065,6 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
       .mockImplementationOnce(() => fail(502, {}, "Bad Gateway"));
     render(<ReportForm env="demo" view={view()} actions={a} />);
     fillAll();
-    fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
-      target: { value: "abc" },
-    });
     send();
     await within(row(2)).findByText(message);
     send();
@@ -4226,6 +4278,59 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
     expect(
       (a.dryRun.mock.calls[0][2] as Submission).rabbits["2"],
     ).toBeUndefined();
+  });
+
+  it("never drops a moved rabbit's answer for an unreadable weight (#562)", async () => {
+    const a = actions();
+    const { rerender } = render(
+      <ReportForm env="demo" view={view()} actions={a} />,
+    );
+    fillAll();
+    fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
+      target: { value: "ca 3" },
+    });
+    const moved = view({
+      rabbits: [
+        rabbit(1),
+        rabbit(2, {
+          state: "via_flytt",
+          later: { kind: "TRANSFER", date: "2027-01-05" },
+        }),
+      ],
+    });
+    rerender(<ReportForm env="demo" view={moved} actions={a} />);
+    send();
+    await waitFor(() => expect(a.dryRun).toHaveBeenCalled());
+    await waitFor(() => expect(row(2).textContent).toContain("Ange vikten"));
+    expect(a.submitReport).not.toHaveBeenCalled();
+  });
+
+  it("never drops a moved rabbit's sent answer for a death without its year (#562)", async () => {
+    const a = actions();
+    const report = {
+      ...submittedReport(),
+      submitted: {
+        rabbits: {
+          "1": { val: "kvar", vikt: 2.8 },
+          "2": { val: "kvar", vikt: 2.8 },
+        },
+      } as never,
+    };
+    const rabbits = [
+      rabbit(1),
+      rabbit(2, {
+        state: "via_flytt",
+        later: { kind: "TRANSFER", date: "2027-01-05" },
+      }),
+    ];
+    render(
+      <ReportForm env="demo" view={view({ report, rabbits })} actions={a} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+    choose(2, "Död");
+    fireEvent.click(screen.getByRole("button", { name: "Skicka ändringarna" }));
+    await waitFor(() => expect(row(2).textContent).toContain("Välj år."));
+    expect(a.submitReport).not.toHaveBeenCalled();
   });
 
   it("says what the disease boxes take, as the paper form does", () => {

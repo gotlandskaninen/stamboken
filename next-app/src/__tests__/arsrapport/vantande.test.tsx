@@ -6,7 +6,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   forgetTabWrites,
   ReportForm,
@@ -14,6 +14,11 @@ import {
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm";
 import { rabbit, view, waiting } from "./fixtures";
 import "@/i18n";
+
+// The tab is in the testmiljö: demo takes an explicit sb_mode cookie (#320).
+beforeEach(() => {
+  document.cookie = "sb_mode=demo; path=/";
+});
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
@@ -132,4 +137,44 @@ it("autosaves a waiting answer and uses it on the ordinary row after transfer", 
   const confirmed = actions.saveDraft.mock.calls[1][2];
   expect(confirmed.rabbits[3]).toMatchObject({ val: "kvar", vikt: 3.1 });
   expect(confirmed.vantande?.[3]).toBeUndefined();
+});
+
+it("drops a waiting rabbit's weight refusal once the weight is corrected (#562)", async () => {
+  actions.dryRun.mockResolvedValue({
+    ok: true,
+    data: { ok: true, refusals: [], warnings: [] },
+  });
+  render(
+    <ReportForm
+      env="demo"
+      view={view({ vantande: [waiting] })}
+      actions={actions}
+    />,
+  );
+  const row = within(screen.getByRole("group", { name: /G9002-2601 Kanel/ }));
+  fireEvent.click(row.getByRole("radio", { name: "Finns kvar" }));
+  fireEvent.change(row.getByLabelText("Vikt"), { target: { value: "ca 3" } });
+  for (const n of [1, 2]) {
+    const other = within(
+      screen.getByRole("group", { name: new RegExp(`G9001-${n}\\b`) }),
+    );
+    fireEvent.click(other.getByLabelText("Finns kvar"));
+    fireEvent.change(other.getByLabelText("Vikt"), {
+      target: { value: "2,8" },
+    });
+  }
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole("button", { name: "Skicka årsrapporten" }),
+    );
+  });
+  expect(screen.queryByText(/Välj Finns kvar, Död eller Såld\./)).toBeNull();
+  expect(screen.getAllByRole("link", { name: /G9002-2601/ })).not.toHaveLength(
+    0,
+  );
+  fireEvent.change(row.getByLabelText("Vikt"), { target: { value: "2,8 kg" } });
+  expect(screen.queryByRole("link", { name: /G9002-2601/ })).toBeNull();
+  expect(
+    screen.queryByText("Ange vikten i kilo, till exempel 2,8."),
+  ).toBeNull();
 });

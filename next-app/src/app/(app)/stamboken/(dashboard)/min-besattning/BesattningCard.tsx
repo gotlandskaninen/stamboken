@@ -47,9 +47,12 @@ const fromHerd = (h: any): Data => {
 export default function BesattningCard({
   herd,
   herdNumber,
+  own = true,
 }: {
   herd: any;
   herdNumber: string;
+  /** false when a manager or admin looks at someone else's herd */
+  own?: boolean;
 }) {
   const router = useRouter();
   const env = useMode();
@@ -116,7 +119,7 @@ export default function BesattningCard({
 
   return (
     <MbCard
-      title="Din besättning"
+      title={own ? "Din besättning" : "Besättningen"}
       sub="Där kaninerna finns. Uppgifterna gäller bara besättningen."
       action={
         editing ? (

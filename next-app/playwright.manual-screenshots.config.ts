@@ -1,8 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
 /**
- * Skärmbilder till manualen (public/stamboken/manual/) och guiden för
- * matrikeln (content/matrikel-guide/). Bilderna är Playwrights
+ * Skärmbilder till manualen (public/stamboken/manual/), handboken
+ * (content/handbok/) och guiden för matrikeln (content/matrikel-guide/). Bilderna är Playwrights
  * jämförelsebilder (toHaveScreenshot), som workflowet skriver om med
  * --update-snapshots=all; git status visar de bilder (och därmed avsnitt) vars
  * pixlar har ändrats. Workflowet
@@ -39,6 +39,13 @@ export default defineConfig({
       testMatch: /[\\/]screenshots\.spec\.ts$/,
       snapshotPathTemplate:
         "{testDir}/../../public/stamboken/manual/{arg}{ext}",
+    },
+    // The same specs, only the genbanksansvarigs and administratörens pages,
+    // into the handbook's folder.
+    {
+      name: "handbok",
+      testMatch: /[\\/]screenshots\.spec\.ts$/,
+      snapshotPathTemplate: "{testDir}/../../content/handbok/{arg}{ext}",
     },
     {
       name: "guide",

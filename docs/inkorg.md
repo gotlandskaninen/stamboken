@@ -112,7 +112,7 @@ bort.
 |---|---|---|
 | `ny` | ingen har tagit posten | nej |
 | `tagen` | en handläggare har posten | ja |
-| `vantar_uppfodare` | en fråga till avsändaren, uppfödaren eller genbanksansvarig är skickad (`…/fraga-besattning`, `…/svara`, `…/fraga-genbanksansvarig`), eller en försäljningsbegäran väntar på säljarens svar (`…/forsaljningsbegaran`); gränssnittet säger "Väntar på svar" | ja |
+| `vantar_uppfodare` | en fråga till avsändaren, uppfödaren eller genbanksansvarig är skickad (`…/fraga-besattning`, `…/svara`, `…/fraga-genbanksansvarig`), eller en försäljningsbegäran väntar på säljarens svar (`…/forsaljningsbegaran`); gränssnittet säger "Väntar på svar från G9002" (besättningen, avsändarens namn eller "genbanksansvarig", se `waiting_on`) | ja |
 | `vantar_foralder` | ett intyg kan inte sparas förrän en förälder finns | ja |
 | `hos_genbanksansvarig` | lämnad till genbanksansvarig för korrigering eller beslut | nej |
 | `ofullstandig` | något saknas; handläggaren har skrivit vad, och avsändaren har fått ett mejl | ja |
@@ -158,7 +158,7 @@ begärdes genom ett dokument som inte är sparat som någon kanin, till exempel 
 | `ofullstandig` | `…/lage` med `note` (vad som saknas) | `tagen` | handläggaren |
 | `dubblett` | `…/lage` med `duplicate_of` | `tagen`, `vantar_uppfodare`, `vantar_foralder`, `ofullstandig` | handläggaren |
 | `skrap` | `…/lage` | `tagen`, `vantar_uppfodare`, `vantar_foralder`, `ofullstandig` | handläggaren |
-| `klar` | det sista dokumentet blir klart eller avfärdat, och ingen köpt kanin saknar sin försäljning (se nedan) | alla öppna lägen | systemet |
+| `klar` | det sista dokumentet blir avfärdat (eller klart på annat sätt än med maskningen: ett försäljningssvar, en årsrapport, en överlåtelse, en rättelse), och ingen köpt kanin saknar sin försäljning (se nedan) | alla öppna lägen | systemet |
 | `klar` | `…/lage`, bara för `kind: "meddelande"` och för en post där inget dokument återstår: utan dokument (till exempel ett mejl vars bilagor inte sparades), oavsett typ ("besvarat"), eller en post utan `ref_type` med alla dokument klara eller avfärdade, som när en besvarad försäljningsbegäran gjorde det sista klart medan posten väntade på något annat (en post för en annan funktion stängs av dess eget beslut); dokument som kommit med ett svar måste vara klara eller avfärdade | `tagen`, `vantar_uppfodare`, `vantar_foralder`, `ofullstandig` | handläggaren |
 
 Allt annat nekas med 409. `ny` och `vantar_uppfodare` kan inte sättas med `…/lage` (400), och inte heller
@@ -173,11 +173,13 @@ Allt annat nekas med 409. `ny` och `vantar_uppfodare` kan inte sättas med `…/
    som finns. Medan handläggaren skriver av pappret ställs det bredvid registret (`…/avstamning`). Visar intyget också en försäljning, registrera den nu (`…/overlat`): ett dokument som
    är klart går inte att spara eller sälja från.
 4. Bekräfta vridning, ram och maskning (`…/maskning`). Kopian läggs på kaninen och dokumentet blir
-   klart.
+   klart. Maskningen stänger inte posten (#599): handläggaren gör den klar med `…/lage` `klar`, och
+   uppladdaren får då sin notis och sitt mejl. Undantaget är ett foto från årsrapporten (`ref_type`
+   `individual`), vars maskning fortfarande stänger posten.
 5. Ett försäljningsbevis: typen `bevis`, sedan `…/overlat`. Beviset blir klart med försäljningen.
 6. Ett foto som inte ska sparas: `dismissed: true`.
-7. När det sista dokumentet är klart eller avfärdat blir posten `klar`, och uppladdaren får en
-   notis och ett mejl.
+7. Blir det sista dokumentet avfärdat blir posten `klar` av sig själv. Annars gör handläggaren den klar
+   när alla dokument är klara eller avfärdade ("Gör ärendet klart"), och uppladdaren får en notis och ett mejl.
 
 Saknas en förälder i Stamboken: ange numret i `waiting_for` och byt läge till `vantar_foralder`.
 Behövs en korrigering eller ett beslut: lämna posten till genbanksansvarig
@@ -278,7 +280,16 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 ```
 
 `herd_choices` är avsändarens besättningar för en post som saknar besättning (se
-[Välja besättning](#välja-besättning)). `reply_to` är vem "Svara avsändaren" mejlar, varje dokuments `breeder_herd` besättningen som "Fråga uppfödaren" föreslår, och `can_ask_managers` om "Fråga genbanksansvarig" har någon att fråga (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)).
+[Välja besättning](#välja-besättning)). `reply_to` är vem "Svara avsändaren" mejlar, varje dokuments `breeder_herd` besättningen som "Fråga uppfödaren" föreslår, och `can_ask_managers` om "Fråga genbanksansvarig" har någon att fråga (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)). `sales_waiting` är sant medan en försäljningsbegäran från posten väntar på svar: svaret stänger posten, och
+"Gör ärendet klart" är låst så länge (#599).
+Listans rader och detaljsvaret har också de fält som lägets märke behöver (#599): `waiting_on`
+(`{"to": "innehavaren" | "avsandaren" | "genbanksansvarig" | "saljaren", "herd": "G9002" | null}` för en post i
+`vantar_uppfodare`, annars `null`; aldrig en adress). Den kommer från den senaste av frågan och försäljningsbegäran.
+Efter en försäljningsbegäran gäller den senaste begäran som fortfarande väntar: säljarens besättning, eller
+`genbanksansvarig` medan den är eskalerad; ingen väntande begäran ger `null`. `genebank_name` är rasen med gemener
+(gotlandskanin, mellerudskanin; `null` utan genbank), `genebank_managers` namnen på genbankens genbanksansvariga och
+`member_name` medlemmen som en länk eller ett matchat mejl namnger. Märkena är "Pågår (namn)",
+"Väntar på svar från …" och "Hos namn · ras".
 `message` är `null` när texten är gallrad (se [Gallring](#gallring)). `sender_address` är avsändarens
 adress för en mejlad post och `null` för uppladdningar. Den nollas när posten är stängd och inget mejl
 till avsändaren väntar, och senast 30 dagar efter stängningen. `report_year` är årsrapportrundans år
@@ -1004,7 +1015,7 @@ Ett foto från årsrapporten är jämfört med kaninen som registrerades från d
 `{"outcome": "stammer"}` eller `{"outcome": "rattat"}` (handläggaren har rättat kaninen efter
 intyget). Händelsen `kontrollerad` loggas, men dokumentet blir inte klart och posten stängs inte:
 kopian på kaninen visas först när kön har maskat fotot (Jonas 2026-12-07), och `…/maskning` gör
-kopian, gör dokumentet klart och stänger posten som när en vanlig posts sista dokument är klart. Ett
+kopian, gör dokumentet klart och stänger posten (det enda foto där maskningen stänger posten, #599). Ett
 foto av ett digitalt intyg maskas aldrig: det avfärdas (`PATCH` `dismissed`), också utan kontroll, och
 det stänger posten. Kontrollen kan göras om innan dess ("Kontrollera igen" i maskningen); den senaste gäller (`checked`
 på dokumentet). En händelse `kanin_rattad` eller `registrering_angrad` på posten efter kontrollen
@@ -1205,6 +1216,24 @@ Gränssnittet länkar dit i en ny flik, så att det inskrivna finns kvar. Som i 
 inte hör till den; 429 vid för många anrop.
 
 ## Spara det intyget visar
+
+### Rader som skiljer från registret (#617)
+
+Vid `action: "pappersintyg"` tar `…/spara` två valfria fält: `compared`, de avskrivna raderna (`name`, `sex`,
+`birth_date`, `color`, `litter_size`, `litter_size6w`, `mother`, `morfar`, `mormor`, `father`, `farfar`,
+`farmor`, alla som text), och `registry_kept`, ett objekt `{rad: registrets värde}` för de rader där
+handläggaren valde att Stamboken gäller, med det värde i `registry` som avstämningen visade henne. Ett okänt
+nyckelnamn, ett `registry_kept` som inte är ett objekt eller ett värde av fel typ ger 400. Finns `compared`
+räknas samma rader som i `…/avstamning` om, och varje rad med status `skiljer` som inte står i `registry_kept`
+ger 409 (`Raden Farfar skiljer från Stamboken. Välj vad som gäller, eller fråga uppfödaren.`) utan att något
+sparas. Står raden där men registrets värde nu är ett annat ger det 409 (`Stamboken har ändrats för Farfar
+sedan du valde. Ladda om sidan.`). Nummerraderna (`paper_number`, `paper_certificate`) ingår inte. Står
+`litter_size` bland de behållna raderna gäller Stambokens antal födda, och intygets antal födda används inte
+vid sparandet. Saknas `compared` beter sig anropet som förut (ADR-0006). Händelsen `sparad` får
+`registry_kept` som en lista med nycklarna till de rader som skilde och som handläggaren lät Stamboken gälla
+för; nyckeln finns bara när listan inte är tom. `…/forsaljningsbegaran` tar samma två fält och kontrollerar
+dem mot kaninen som begäran gäller (den som `number` pekar ut, vare sig det är individnummer eller
+intygsnummer), med samma 409; händelsen `forsaljning` får `registry_kept` på samma sätt.
 
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/provspara`
 
@@ -1582,9 +1611,9 @@ sålt kaninen till GX1/MX1 genom posten. Det spelar
 roll för ett mejl utan genbank, som vem som helst i kön kan ta. En hjälpare som inte har en roll i
 kaninens genbank lämnar posten till genbanksansvarig.
 
-Dokumentet blir klart (`status: "klar"`, `has_copy: true`). Är alla dokument i posten klara
-eller avfärdade blir posten `klar`, uppladdaren får notisen `klar` och mejlet `inlasning.klar`, en gång per post: en post som öppnas igen och
-stängs på nytt berättar inte igen.
+Dokumentet blir klart (`status: "klar"`, `has_copy: true`). Posten förblir öppen (#599): handläggaren gör den
+`klar` med `…/lage`, och då får uppladdaren notisen `klar` och mejlet `inlasning.klar`, en gång per post: en post som
+öppnas igen och stängs på nytt berättar inte igen. Bara ett foto från årsrapporten stängs fortfarande av maskningen.
 Varje anrop loggas som händelsen `kopia`, med `stammer` (`true` eller `false`) och `format`.
 
 **Svar 200:** `{"item": <post>, "document": <dokument>}`.
@@ -1842,12 +1871,12 @@ När begäran tar slut får posten händelsen `forsaljning_slut` (`{"request": 5
 också när den inte längre väntar, så att Ångra inte lägger tillbaka en väntan som är över. Ett svar gör
 dokumentet klart och tar bort försäljningen som lästes av fotot. Ett godkännande på en öppen post gör i stället
 pappersintygets foto till kaninens (`individual`), som **Pappersintyg på en kanin som finns**, och kopian
-återstår: posten stängs först när maskningen är bekräftad (#602). Fotot sparas som med `…/spara`, med händelsen
+återstår: handläggaren gör posten klar när maskningen är bekräftad (#602, #599). Fotot sparas som med `…/spara`, med händelsen
 `sparad` (`action` `pappersintyg`) utan användare, eftersom Stamboken sparade det. `saved_number` är kaninens
 nummer bara när tolkningen läste samma nummer på pappret, annars `null`, så att kopian inte märks som kontrollerad
 mot registrets eget nummer. Varje svar får `told` i händelsen: om `forsaljning.svar` nådde avsändaren. Har alla
-postens dokument ett sådant svar, eller är avfärdade, får avsändaren inget `inlasning.klar` när kopian stänger
-posten. Ett digitalt intyg får ingen kopia och blir klart som förut, också när formatet inte är angivet men
+postens dokument ett sådant svar, eller är avfärdade, får avsändaren inget `inlasning.klar` när handläggaren gör
+posten klar. Ett digitalt intyg får ingen kopia och blir klart som förut, också när formatet inte är angivet men
 intygsnumret på fotot eller numret handläggaren sökte med är ett digitalt intygs (händelsen `forsaljning` sparar det
 sökta numret som `searched`). Är originalet raderat görs ingen kopia, och dokumentet blir klart. Händelsen får `document`, också när
 dokumentet redan var avfärdat. Vid en direkt registrering har händelsen `"direct": true` och anteckningen

@@ -664,6 +664,19 @@ class TestSaleRequestFromItem(SaleRequestCase):
                 self.assertIsNotNone(db.InboxDocument.get_by_id(self.document_id).done_at)
         self.assertEqual(self.mails("inlasning.klar"), [])  # the answer's own mail tells the sender
 
+    def test_closing_by_hand_after_an_approval_mails_the_sender_nothing_more_599(self):
+        # Opus 2026-12-20: the masking leaves the item open; Gör ärendet klart tells no more than the answer did
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        self.assertEqual(self.answer(request_id, "godkann").status_code, 200)
+        db.InboxDocument.update(done_at=datetime.now(timezone.utc), public_path="inkorg/kopia/test.jpg").where(
+            db.InboxDocument.id == self.document_id
+        ).execute()  # the masking, which closes nothing now
+        self.assertEqual(self.state(), "tagen")
+        inbox.change_state(self.reload(self.queue_item), self.helper, "klar")
+        self.assertEqual(self.state(), "klar")
+        self.assertEqual(self.mails("inlasning.klar"), [])
+
     def test_retracting_hands_the_item_back(self):
         self.take()
         request_id = self.from_item().get_json()["id"]
@@ -949,7 +962,8 @@ class TestSaleRequestFromItem(SaleRequestCase):
         db.InboxItem.update(ref_type=None).where(db.InboxItem.id == self.queue_item.id).execute()
         inbox.change_state(self.reload(self.queue_item), self.helper, "klar")
         self.assertEqual(self.state(), "klar")
-        self.assertEqual(len(self.mails("inlasning.klar")), 1)
+        # the answer's mail told the sender: closing by hand tells no more, as close_if_done (#599)
+        self.assertEqual(self.mails("inlasning.klar"), [])
 
     def test_a_form_without_the_buyer_or_the_rabbit_is_refused(self):
         self.take()
@@ -1319,6 +1333,34 @@ class TestSaleRequestFromItem(SaleRequestCase):
             self.assertEqual(response.status_code, 200, response.get_json())
         document = self.detail()["documents"][0]
         self.assertEqual((document["status"], document["sale_ended"]), ("avfardad", None))
+
+    def test_a_differing_row_not_kept_sends_no_request(self):
+        """#617: the name typed is not the rabbit's, and the handler has not said which stands."""
+        self.take()
+        resp = self.from_item(compared={"name": "Annat"}, registry_kept={})
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIn("Raden Namn skiljer från Stamboken", resp.get_json()["detail"])
+        self.assertEqual(db.SaleRequest.select().count(), 0)
+        for bad in ({"compared": {"nope": "x"}}, {"compared": {"name": "A"}, "registry_kept": {"nope": "x"}}):
+            self.assertEqual(self.from_item(**bad).status_code, 400)
+
+    def test_the_rabbit_found_is_the_one_compared_whatever_text_names_it(self):
+        """#617: a certificate number or another spelling of the number names the same rabbit as the server found."""
+        self.take()
+        db.Individual.update(digital_certificate=100533).where(db.Individual.id == self.rabbit.id).execute()
+        for text in ("100533", self.rabbit.number.replace("-", " ").lower()):
+            with self.subTest(text):
+                resp = self.from_item(number=text, compared={"name": "Annat"}, registry_kept={})
+                self.assertEqual(resp.status_code, 409, resp.get_json())
+                self.assertIn("Raden Namn skiljer från Stamboken", resp.get_json()["detail"])
+        self.assertEqual(db.SaleRequest.select().count(), 0)
+
+    def test_a_kept_row_sends_it_and_is_recorded(self):
+        self.take()
+        resp = self.from_item(compared={"name": "Annat"}, registry_kept={"name": "Kanel"})
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        event = db.InboxEvent.get(db.InboxEvent.kind == sale_request.SENT, db.InboxEvent.item == self.queue_item.id)
+        self.assertEqual(event.detail["registry_kept"], ["name"])
 
 
 class TestEscalation(SaleRequestCase):

@@ -64,7 +64,8 @@ HELD_STATES = ("tagen", "vantar_uppfodare", "vantar_foralder", "ofullstandig")  
 # POST …/lage: the target state and the states the item's handler may move it from. A closed item is reopened
 # ("tagen") by a manager of its genebank or an admin, who becomes its handler. The other states are reached
 # otherwise: "ny" when the item comes in, "tagen" also by taking or assigning, "klar" when its last document is
-# done or dismissed, "vantar_uppfodare" by the question to the breeder (utils/inbox_gmail.py, back with the answer).
+# dismissed, or by its handler once all are done (the masking does not close it, #599), "vantar_uppfodare" by the
+# question to the breeder (utils/inbox_gmail.py, back with the answer).
 # A message, or any item without documents (a mail whose attachments were all skipped), has nothing to save: its
 # handler closes it as "klar" once it is answered (MESSAGE_DONE_FROM).
 TRANSITIONS = {
@@ -450,15 +451,84 @@ def items_json(items):
     ]
 
 
+def state_context(items):
+    """
+    {item id: what the state's label names} (#599): `waiting_on`, whom the latest question went to for an item that
+    waits for an answer (never an address), and the item's genebank's `genebank_name` and `genebank_managers` (names).
+    """
+    waiting = [i.id for i in items if i.state == "vantar_uppfodare"]
+    asked = {}
+    if waiting:  # the latest question or sale request (as waits_for_sales); a question from before #377 has no "to"
+        events = InboxEvent.select(InboxEvent.item, InboxEvent.kind, InboxEvent.detail).where(
+            InboxEvent.item.in_(waiting), InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT))
+        )
+        for event in events.order_by(InboxEvent.id):
+            detail = event.detail or {}
+            if event.kind == "fraga":
+                asked[event.item_id] = {"to": detail.get("to", "innehavaren"), "herd": detail.get("herd")}
+            elif not detail.get("direct"):  # a sale registered at once waits for no one
+                asked[event.item_id] = "saljaren"
+        sales = [i for i, to in asked.items() if to == "saljaren"]
+        # the latest request still waiting, at genbanksansvarig while it is escalated (Codex 2026-12-20)
+        requests = (
+            SaleRequest.select(SaleRequest.id, SaleRequest.inbox_item_id, Herd.herd)
+            .join(Herd, on=(SaleRequest.from_herd == Herd.id))
+            .where(SaleRequest.inbox_item_id.in_(sales), SaleRequest.state == "vantar")
+            .order_by(SaleRequest.id)
+            if sales
+            else []
+        )
+        latest = {r.inbox_item_id: r for r in requests}
+        escalated = (
+            {
+                i.ref_id
+                for i in InboxItem.select(InboxItem.ref_id).where(
+                    InboxItem.ref_type == SALE_REQUEST_ITEM,
+                    InboxItem.ref_id.in_([r.id for r in latest.values()]),
+                    InboxItem.state.in_(OPEN_STATES),
+                )
+            }
+            if latest
+            else set()
+        )
+        for item_id in sales:
+            r = latest.get(item_id)
+            asked[item_id] = (
+                None
+                if r is None
+                else {"to": "genbanksansvarig", "herd": None}
+                if r.id in escalated
+                else {"to": "saljaren", "herd": r.from_herd.herd}
+            )
+    # the breed, as the label says it: the seed names the genebanks Gotland and Mellerud (Opus 2026-12-20)
+    breeds = {"Gotland": "gotlandskanin", "Mellerud": "mellerudskanin"}
+    genebanks = {g.id: breeds.get(g.name, g.name.lower()) for g in Genebank.select()}
+    managers = {}
+    for genebank_id in {i.genebank_id for i in items if i.genebank_id}:
+        workers = queue_workers(genebank_id, managers_only=True)
+        names = person_names([w.id for w in workers])
+        managers[genebank_id] = [names[w.id] for w in workers]
+    member_ids = {item.member_id for item in items if item.member_id}  # a link's sender: named in list and detail
+    members = Member.select(Member.id, Member.first_name, Member.last_name).where(Member.id.in_(member_ids))
+    member_names = {m.id: f"{m.first_name} {m.last_name}".strip() for m in members} if member_ids else {}
+    return {
+        item.id: {
+            "member_name": member_names.get(item.member_id),
+            "waiting_on": asked.get(item.id),
+            "genebank_name": genebanks.get(item.genebank_id),
+            "genebank_managers": managers.get(item.genebank_id, []),
+        }
+        for item in items
+    }
+
+
 def queue_items_json(items):
     """Extend the worker's list with mail metadata from the events that own and purge the text."""
     listed = items_json(items)
+    context = state_context(items)
     by_id = {row["id"]: row for row in listed}
-    member_ids = {item.member_id for item in items if item.member_id}
-    members = Member.select(Member.id, Member.first_name, Member.last_name).where(Member.id.in_(member_ids))
-    names = {m.id: f"{m.first_name} {m.last_name}".strip() for m in members} if member_ids else {}
     for row, item in zip(listed, items, strict=True):
-        row.update(subject=None, has_skipped=False, member_name=names.get(item.member_id))
+        row.update(subject=None, has_skipped=False, **context[item.id])
     if by_id:
         detail = InboxEvent.detail
         skipped = fn.jsonb_extract_path_text(detail, "not_saved", "0").is_null(False) | fn.jsonb_extract_path_text(
@@ -815,6 +885,8 @@ def change_state(item, user, state, *, note=None, duplicate_of=None, without_sal
     if not isinstance(state, str):
         raise InboxError(400, f"state är en av {', '.join(TRANSITIONS)}.")
     allowed = MESSAGE_DONE_FROM if state == "klar" and answered else TRANSITIONS.get(state)
+    if allowed is None and state == "klar" and item.ref_type is None:  # a document came in since the page loaded (#599)
+        raise InboxError(409, "Gör klart eller avfärda dokumenten först.")
     if allowed is None:
         raise InboxError(400, f"state är en av {', '.join(TRANSITIONS)}.")
     if item.state not in allowed:
@@ -876,8 +948,8 @@ def change_state(item, user, state, *, note=None, duplicate_of=None, without_sal
         for manager in queue_workers(item.genebank_id, managers_only=True):
             if manager.id != user.id:
                 notify(manager, "lamnad", item)
-    if state == "klar" and item.kind != "meddelande" and item.documents.exists():
-        tell_closed(item)  # as the last document done would have (close_if_done)
+    if state == "klar" and item.documents.exists() and not told_by_answers(item):
+        tell_closed(item)  # as close_if_done would have, also for a message a reply brought a document to (#599)
     release_sender(item)
 
 
@@ -962,7 +1034,9 @@ def sold_through_request(document):
 
 def close_if_done(item, user):
     """
-    The last document done or dismissed closes the item ("klar") and tells the uploader, or the mail's sender; not
+    The last document dismissed (or done by another feature: a sale answer, a report, a transfer, a correction) closes
+    the item ("klar") and tells the uploader, or the mail's sender; the masking does not (#599: the handler closes it
+    with change_state "klar"), except a report photo's. Not
     while a sale request made from it waits (its answer closes it, sale_request._ended), nor while a bought rabbit
     lacks its sale (#602).
     """
@@ -1200,6 +1274,7 @@ def update_document(item, document, user, changes):
         document.mask_rects = _rects(changes["mask_rects"])
     if "waiting_for" in changes:
         document.waiting_for = _waiting_for(changes["waiting_for"])
+    dismissed_now = bool(changes.get("dismissed")) and document.done_at is None  # a stale tab's again: nothing new
     if changes.get("dismissed"):
         document.done_at = document.done_at or now()
         drop_sale_reading(document)
@@ -1214,7 +1289,8 @@ def update_document(item, document, user, changes):
     document.save()
     said = {"dismissed": changes["dismissed"]} if "dismissed" in changes else {}  # a dismissal, or its undoing
     log_event(item, user, "dokument", document=document.id, fields=sorted(changes), **said)
-    close_if_done(item, user)
+    if dismissed_now:  # only a dismissal closes it: any other change waits for the handler (#599, Codex)
+        close_if_done(item, user)
 
 
 NOTICE_UNREAD = "Fotot till ett anmält köp tolkas inte."
@@ -1426,7 +1502,8 @@ def confirm_mask(
         format=fmt,
         stammer=bool(matches_registry),
     )
-    close_if_done(item, user)
+    if report_photo(item):  # no finish button on an item with a ref_type: the masking still closes it
+        close_if_done(item, user)
     return replaced
 
 
@@ -1877,6 +1954,7 @@ def item_detail(item, user):
                 sale_ended.pop(detail.get("document"), None)  # reopened or dismissed by hand since
     return {
         **items_json([item])[0],
+        **state_context([item])[item.id],
         "subject": arrived.get("subject"),
         "has_skipped": any(d.get("not_saved") or d.get("not_saved_reasons") for d in mail),
         "report_year": _report_year(item),
@@ -1885,6 +1963,7 @@ def item_detail(item, user):
         "mentioned_individuals": _rabbit_numbers(item, events, user),
         "sender_address": item.sender_address,
         "reply_to": reply_to(item),
+        "sales_waiting": sales_waiting(item),  # Gör ärendet klart waits for the seller's answer (#599)
         "herd_choices": herd_choices(item),
         "genebank": item.genebank_id and _breed(item.genebank_id),
         "move_to": move_targets(item, user),
@@ -2835,7 +2914,7 @@ def follow_rabbit(item, certificates=None):
         _move(item, genebank_id, None, letter=letter)
 
 
-def saved(item, document, user, individual, action, paper_number=None, attested=False):
+def saved(item, document, user, individual, action, paper_number=None, attested=False, registry_kept=()):
     """
     The rabbit a certificate document registered or certified, with the certificate number it was saved as and
     the individual number the paper shows (`paper_number`: a paper Stamboken's number overrode is not this
@@ -2854,6 +2933,8 @@ def saved(item, document, user, individual, action, paper_number=None, attested=
             document.buyer_member = herd_holder(now_in.id) or document.buyer_member
     document.save()
     extra = {"attested": True} if attested else {}  # the dialog's tick: the data matches the paper
+    if registry_kept:  # #617: the handler let the registry stand for these rows of the table
+        extra["registry_kept"] = list(registry_kept)
     log_event(item, user, "sparad", document=document.id, action=action, individual=individual.number, **extra)
 
 

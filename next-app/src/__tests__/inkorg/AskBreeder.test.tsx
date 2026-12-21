@@ -225,3 +225,59 @@ describe("Välj besättning", () => {
     ).toBeDisabled();
   });
 });
+
+describe("AskBreeder: the explanations (#599)", () => {
+  it("explains each mail button in the words the association approved", () => {
+    ask("Per Provberg", "G9002", true);
+    const tips: Record<string, string> = {
+      "Svara avsändaren":
+        "Ett mejl till den som skickade in. Svaret hamnar i ärendet.",
+      "Fråga uppfödaren (G9002)":
+        "Ett mejl till innehavaren av besättningen du väljer. Svaret hamnar i ärendet.",
+      "Fråga genbanksansvarig":
+        "Ett mejl till genbankens andra genbanksansvariga. Svaret hamnar i ärendet.",
+    };
+    for (const [name, tip] of Object.entries(tips)) {
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: `Vad gör ${name}?` }),
+      ).toHaveAccessibleDescription(tip);
+    }
+  });
+});
+
+describe("a drafted question (#617)", () => {
+  it("opens to the breeder with the text and no attachment, leaves the frame to the handler, and takes it off when it goes", () => {
+    const onFrame = vi.fn();
+    const onClose = vi.fn();
+    const { unmount } = render(
+      <AskBreeder
+        {...props("Test Avsändare", "G9001")}
+        onFrame={onFrame}
+        draft={"Hej!\n- Farfar: på intyget A, i Stamboken B"}
+        onClose={onClose}
+      />,
+    );
+    // starts without an attachment, also one another form had on (Codex 2026-12-19): never turned on by itself
+    expect(onFrame).toHaveBeenCalledTimes(1);
+    expect(onFrame).toHaveBeenLastCalledWith(false);
+    expect(screen.getByRole("textbox", { name: /Frågan går/ })).toHaveValue(
+      "Hej!\n- Farfar: på intyget A, i Stamboken B",
+    );
+    expect(screen.getByLabelText("Besättning")).toHaveValue("G9001");
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    onFrame.mockClear();
+    unmount(); // closed by its caller: no frame is left on the photo
+    expect(onFrame).toHaveBeenLastCalledWith(false);
+  });
+
+  it("follows the herd it is given", () => {
+    const { rerender } = render(
+      <AskBreeder {...props(null, "G9001")} draft="Hej!" />,
+    );
+    expect(screen.getByLabelText("Besättning")).toHaveValue("G9001");
+    rerender(<AskBreeder {...props(null, "G9002")} draft="Hej!" />);
+    expect(screen.getByLabelText("Besättning")).toHaveValue("G9002");
+  });
+});

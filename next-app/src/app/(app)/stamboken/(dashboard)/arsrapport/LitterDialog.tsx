@@ -36,7 +36,11 @@ import styles from "./arsrapport.module.css";
 import herdStyles from "../min-besattning/min-besattning.module.css";
 
 type Saved = { id: number; litters: Litter[] };
-type Counts = { litter_size?: number; litter_size6w: number | null };
+type Counts = {
+  litter_size?: number;
+  litter_size6w: number | null;
+  only_if_missing?: boolean; // filling in a missing count, never over one saved meanwhile
+};
 
 export const SAVED_NOTE =
   "Kullen är registrerad i Stamboken nu. Den finns kvar även om du drar tillbaka rapporten.";
@@ -757,13 +761,14 @@ export function LitterDialog(props: Props) {
 }
 
 interface ConfirmProps {
-  litter: Litter | null; // a preliminary litter; null keeps the dialog closed
+  litter: Litter | null; // a preliminary litter or one without its count born; null keeps the dialog closed
   change: (id: number, body: Counts) => Promise<ActionResult<Saved>>;
   onSaved: (litters: Litter[]) => void;
   onClose: () => void;
 }
 
-// "Bekräfta antalet": the count alive at 6 weeks of a preliminary litter, as it is now or changed.
+// "Bekräfta antalet": the count alive at 6 weeks of a preliminary litter, as it is now or changed; a litter without
+// its count born gives that too (#566).
 function ConfirmBody({
   litter,
   change,
@@ -773,9 +778,20 @@ function ConfirmBody({
   const [count, setCount] = React.useState(String(litter.litter_size6w ?? ""));
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<React.ReactNode>(null);
+  const [born, setBorn] = React.useState("");
+  const missing = litter.litter_size === null;
+  const size = missing ? toInt(born) : litter.litter_size;
   const n = toInt(count);
+  const tooMany = n !== null && size !== null && n > size;
+  const unreadable = [born, count].some((v) => v.trim() && toInt(v) === null);
+  // with the count born given here, the 6-week count may wait: the server then keeps it preliminary
+  // a 6-week count already confirmed is never cleared by giving the count born
+  const known = litter.litter_size6w !== null && !litter.preliminary;
   const bad =
-    n === null || (litter.litter_size !== null && n > litter.litter_size);
+    unreadable ||
+    tooMany ||
+    (missing && !size) ||
+    (n === null && (!missing || known));
 
   const save = async () => {
     if (bad || busy) return;
@@ -783,7 +799,11 @@ function ConfirmBody({
     setError(null);
     let res;
     try {
-      res = await change(litter.id, { litter_size6w: n });
+      res = await change(litter.id, {
+        ...(missing ? { litter_size: size! } : {}),
+        litter_size6w: n,
+        only_if_missing: true, // the dialog confirms, it never corrects what another tab saved
+      });
     } catch {
       setError(FETCH_FAILED);
       return;
@@ -807,27 +827,51 @@ function ConfirmBody({
       <DialogTitle id="confirm-title">Bekräfta antalet</DialogTitle>
       <DialogContent className={styles.detail}>
         <p className={styles.meta}>
-          Kullen född {fmtDate(litter.birth_date)}: {litter.litter_size}{" "}
-          {wordForm(litter.litter_size, "född", "födda")}. Vi räknar just nu{" "}
-          {wordForm(litter.litter_size, "ungen", "alla")} som levande.
+          Kullen född {fmtDate(litter.birth_date)}:{" "}
+          {missing ? (
+            "Antalet födda saknas."
+          ) : (
+            <>
+              {litter.litter_size}{" "}
+              {wordForm(litter.litter_size, "född", "födda")}. Vi räknar just nu{" "}
+              {wordForm(litter.litter_size, "ungen", "alla")} som levande.
+            </>
+          )}
         </p>
+        {missing && (
+          <label className={styles.label}>
+            Antal födda
+            <input
+              className={styles.field}
+              style={{ width: "100%", boxSizing: "border-box" }}
+              inputMode="numeric"
+              value={born}
+              onChange={(e) => setBorn(e.target.value)}
+            />
+          </label>
+        )}
         <label className={styles.label}>
-          Levande vid 6 veckor
+          {missing && !known
+            ? "Levande vid 6 veckor (om du vet)"
+            : "Levande vid 6 veckor"}
           <input
             className={styles.field}
             style={{ width: "100%", boxSizing: "border-box" }}
             inputMode="numeric"
             value={count}
-            onChange={(e) => setCount(e.target.value.replace(/\D/g, ""))}
+            onChange={(e) => setCount(e.target.value)}
           />
         </label>
-        {n !== null &&
-          litter.litter_size !== null &&
-          n > litter.litter_size && (
-            <p className={styles.errorText} role="alert">
-              Antal levande vid 6 veckor kan inte vara fler än antal födda.
-            </p>
-          )}
+        {unreadable && (
+          <p className={styles.errorText} role="alert">
+            Ange antalet som ett heltal.
+          </p>
+        )}
+        {tooMany && (
+          <p className={styles.errorText} role="alert">
+            Antal levande vid 6 veckor kan inte vara fler än antal födda.
+          </p>
+        )}
         {error && (
           <p className={styles.errorText} role="alert">
             {error}

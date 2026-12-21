@@ -14,7 +14,7 @@ os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), 
 
 import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
-from herdbook import APP, limiter  # noqa: E402
+from herdbook import APP, LITTER_BY_CORRECTION, limiter  # noqa: E402
 from utils.genetics_service import fetch_pedigree_rows  # noqa: E402
 from utils.individual_number_v2 import provisional_number  # noqa: E402
 
@@ -1403,9 +1403,13 @@ class TestBunnyUnpromote(DatabaseTest):
         # the litter has registered rabbits: its parents are the correction's (#484 §6)
         self.assertEqual(observed["v2_update"].status_code, 409)
         self.assertEqual(observed["v2_update"].get_json()["detail"], da.PARENTS_BY_CORRECTION)
-        for key in ("legacy_register", "legacy_update"):  # the legacy HTTP 200 error envelope (ADR-0006)
-            self.assertEqual(observed[key].status_code, 200, key)
-            self.assertEqual(observed[key].get_json(), {"status": "error", "message": "Unknown mother"}, key)
+        self.assertEqual(observed["legacy_update"].status_code, 410)  # closed in the old app (ADR-0020)
+        self.assertEqual(
+            observed["legacy_update"].get_json()["message"], LITTER_BY_CORRECTION[da.PARENTS_BY_CORRECTION]
+        )
+        # the legacy HTTP 200 error envelope (ADR-0006)
+        self.assertEqual(observed["legacy_register"].status_code, 200)
+        self.assertEqual(observed["legacy_register"].get_json(), {"status": "error", "message": "Unknown mother"})
 
     def test_stale_litter_edit_does_not_restore_a_replaced_parent(self):
         """update_breeding reads the litter before its lock; a notes-only edit must not write that stale

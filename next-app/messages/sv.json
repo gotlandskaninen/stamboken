@@ -75,8 +75,6 @@
     "next": "Nästa",
     "unknownSender": "okänd avsändare",
     "unknownHerd": "okänd besättning",
-    "untaken": "Ingen har tagit det",
-    "with": "Hos {{name}}",
     "photos_zero": "inga foton",
     "photos_one": "1 foto",
     "photos_other": "{{count}} foton",
@@ -93,13 +91,17 @@
     },
     "states": {
       "ny": "Ny",
-      "tagen": "Taget",
-      "mine": "Ditt",
+      "tagen": "Pågår ({{name}})",
+      "taken": "Pågår",
+      "mine": "Pågår (du)",
       "vantar_uppfodare": "Väntar på svar",
+      "waitingFrom": "Väntar på svar från {{who}}",
       "vantar_foralder": "Väntar på förälder",
+      "vantar_kull": "Väntar på att modern överförs",
       "hos_genbanksansvarig": "Hos genbanksansvarig",
-      "ofullstandig": "Ofullständig",
-      "klar": "Klar",
+      "hosNamed": "Hos {{who}} · {{breed}}",
+      "ofullstandig": "Väntar på komplettering",
+      "klar": "Klart",
       "dubblett": "Dubblett",
       "skrap": "Skräp"
     },
@@ -109,7 +111,70 @@
       "meddelande": "Meddelande",
       "kontroll": "Kontroll",
       "avisering": "Avisering"
-    }
+    },
+    "and": "och",
+    "genebankManager": "genbanksansvarig",
+    "handover": "Lämna till genbanksansvarig {{breed}}",
+    "handoverNamed": "Lämna till {{who}}, genbanksansvarig {{breed}}",
+    "handoverNamedTwo": "Lämna till {{who}}, genbanksansvariga {{breed}}",
+    "stateHelpColors": "Färgen säger vem som ska göra något härnäst. Texten säger exakt läge.",
+    "stateHelp": {
+      "ny": {
+        "name": "Ny",
+        "text": "Ingen har tagit ärendet än."
+      },
+      "tagen": {
+        "name": "Pågår (namn)",
+        "text": "Någon arbetar med ärendet nu, och namnet säger vem."
+      },
+      "vantar_uppfodare": {
+        "name": "Väntar på svar från …",
+        "text": "Vi har frågat avsändaren, uppfödaren eller genbanksansvarig och väntar på svaret."
+      },
+      "vantar_foralder": {
+        "name": "Väntar på förälder",
+        "text": "En förälder till kaninen måste läggas in i Stamboken först."
+      },
+      "ofullstandig": {
+        "name": "Väntar på komplettering",
+        "text": "Något saknas, och avsändaren behöver skicka mer."
+      },
+      "hos_genbanksansvarig": {
+        "name": "Hos namn · ras",
+        "text": "Ärendet ligger hos genbanksansvarig för rasen, och märket säger vem."
+      },
+      "klar": {
+        "name": "Klart",
+        "text": "Allt är gjort, och ärendet ligger under Klara."
+      },
+      "dubblett": {
+        "name": "Dubblett / Skräp",
+        "text": "Ärendet är stängt utan att något registrerades."
+      }
+    },
+    "colorKey": {
+      "blue": {
+        "name": "Blå",
+        "text": "Inkorgen: ny eller pågår."
+      },
+      "amber": {
+        "name": "Gul",
+        "text": "Avsändaren, uppfödaren eller en förälder."
+      },
+      "violet": {
+        "name": "Lila",
+        "text": "Genbanksansvarig."
+      },
+      "green": {
+        "name": "Grön",
+        "text": "Klart, registrerat."
+      },
+      "grey": {
+        "name": "Grå",
+        "text": "Stängt utan registrering."
+      }
+    },
+    "handler": "Handläggare {{name}}"
   },
   "queueDetail": {
     "back": "Tillbaka till listan",
@@ -662,6 +727,7 @@
     },
     "breadcrumb": {
       "myHerd": "Min besättning",
+      "herd": "Besättning {{herd}}",
       "allRabbits": "Alla kaniner"
     },
     "certificate": {
@@ -682,7 +748,20 @@
       "issued": "Utfärdat {{date}}",
       "correct": "Rätta intyget",
       "corrected": "Intyget är rättat.",
-      "correctNote": "Rätta intyget när uppfödaren inte kan eller får göra det. Uppfödaren står kvar som intygare, och det nya intyget får raden Rättat av med ditt namn."
+      "correctNote": "Ett nytt intyg utfärdas med uppgifterna som de är nu. Uppfödaren står kvar som intygare, och intyget får raden Rättat av med ditt namn. Du kan ångra rättelsen efteråt.",
+      "changed": "Registret har ändrats sedan intyget utfärdades.",
+      "changesHeading": "Det här ändras på intyget",
+      "notPrinted": "(saknas)",
+      "becomes": "blir",
+      "saveCorrection": "Spara rättat intyg",
+      "saving": "Sparar…",
+      "cannotCompare": "Intyget kan inte jämföras med registret och kan därför inte rättas här. Kontakta administratören.",
+      "correctionOpen": "Intyget är rättat. Blev rättelsen fel kan du ångra den.",
+      "undoCorrection": "Ångra rättelsen",
+      "undoNote": "Det tidigare intyget blir gällande igen, och raden Rättat av försvinner.",
+      "reason": "Anledning",
+      "reasonHelp": "Krävs när någon annan rättade intyget eller när det har gått mer än 7 dagar.",
+      "undone": "Rättelsen är ångrad."
     },
     "sexRequest": {
       "asks": "{{sender}} ber att få ändra kön från {{before}} till {{after}} (ärende {{item}}, {{date}}).",

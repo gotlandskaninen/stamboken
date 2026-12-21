@@ -10,20 +10,22 @@ describe("parseMode", () => {
     expect(parseMode("demo")).toBe("demo");
   });
 
-  it("fail-safe defaults to 'demo' for undefined", () => {
-    expect(parseMode(undefined)).toBe("demo");
+  // #320: demo takes an explicit choice. A missing cookie (a failed lookup) must not send a real user's
+  // writes to the testmiljö; Flask refuses prod to an account without access.
+  it("defaults to 'prod' for undefined", () => {
+    expect(parseMode(undefined)).toBe("prod");
   });
 
-  it("is case-sensitive: 'PROD' is not on the allow-list, defaults to 'demo'", () => {
-    expect(parseMode("PROD")).toBe("demo");
+  it("is case-sensitive: 'DEMO' is not on the allow-list, defaults to 'prod'", () => {
+    expect(parseMode("DEMO")).toBe("prod");
   });
 
-  it("defaults to 'demo' for any unknown value", () => {
-    expect(parseMode("anything-else")).toBe("demo");
+  it("defaults to 'prod' for any unknown value", () => {
+    expect(parseMode("anything-else")).toBe("prod");
   });
 
-  it("defaults to 'demo' for the empty string", () => {
-    expect(parseMode("")).toBe("demo");
+  it("defaults to 'prod' for the empty string", () => {
+    expect(parseMode("")).toBe("prod");
   });
 });
 
@@ -43,13 +45,31 @@ describe("readModeCookieClient", () => {
     expect(readModeCookieClient()).toBe("demo");
   });
 
-  it("returns 'demo' (fail-safe) when sb_mode cookie is absent", () => {
-    expect(readModeCookieClient()).toBe("demo");
+  it("returns 'prod' when the sb_mode cookie is absent (#320)", () => {
+    expect(readModeCookieClient()).toBe("prod");
   });
 
-  it("returns 'demo' for a tampered/unknown sb_mode value", () => {
+  it("returns 'prod' for a tampered/unknown sb_mode value", () => {
     document.cookie = `${MODE_COOKIE}=hacked`;
-    expect(readModeCookieClient()).toBe("demo");
+    expect(readModeCookieClient()).toBe("prod");
+  });
+
+  // The test host's /api is production's: there the browser is in demo whatever the cookie says,
+  // also on a page outside the middleware's matcher (a report link's session has no sb_mode).
+  it("returns 'demo' on the test host, with no cookie or an old prod one", () => {
+    const { jsdom } = globalThis as unknown as {
+      jsdom: { reconfigure(o: { url: string }): void };
+    };
+    const before = window.location.href;
+    jsdom.reconfigure({ url: "https://sb.gotlandskaninen.se/rapport" });
+    try {
+      expect(readModeCookieClient()).toBe("demo");
+      document.cookie = `${MODE_COOKIE}=prod`;
+      expect(readModeCookieClient()).toBe("demo");
+    } finally {
+      document.cookie = `${MODE_COOKIE}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
+      jsdom.reconfigure({ url: before });
+    }
   });
 
   it("extracts sb_mode from among other cookies", () => {

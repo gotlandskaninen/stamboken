@@ -142,6 +142,8 @@ def create_from_item(item_id):
             body.get("seller"),
             body.get("buyer"),
             decide=body.get("decide") is True,
+            compared=body.get("compared"),
+            registry_kept=body.get("registry_kept"),
         )
         if created.state == "godkand":
             registered.append(created.individual)

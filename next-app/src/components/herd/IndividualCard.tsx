@@ -262,10 +262,10 @@ export function IndividualCard({
       <Box sx={{ position: "relative" }}>
         <CardMedia
           component="img"
-          height="200"
           image={photoUrl}
           alt={individual.name || individual.number || "Kanin"}
           sx={{
+            aspectRatio: "4 / 3", // as the photos in the herd's cards (#594)
             objectFit: "cover",
             backgroundColor: "grey.200",
           }}

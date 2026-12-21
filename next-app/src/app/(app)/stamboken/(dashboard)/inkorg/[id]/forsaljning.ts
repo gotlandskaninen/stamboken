@@ -55,6 +55,8 @@ export async function createSaleRequest(
   saleDate: string,
   env: Mode,
   decide = false,
+  /** #617: `compared` and `registry_kept`, the table's rows the handler let the registry stand for. */
+  extra: Record<string, unknown> = {},
 ): Promise<ActionResult<{ id: number; state: string }>> {
   try {
     const data = await fetchApi<{ id: number; state: string }>(
@@ -69,6 +71,7 @@ export async function createSaleRequest(
           buyer,
           sale_date: saleDate,
           decide,
+          ...extra,
         }),
       },
     );

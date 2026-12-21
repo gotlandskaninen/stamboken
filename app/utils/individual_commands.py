@@ -434,6 +434,11 @@ def _log_changes(ctx, commands, saved):
         IndividualCommand.insert_many(ctx.log_rows).execute()
 
 
+def number_suffix(number):
+    """All of a rabbit number after its herd and first hyphen ("" when there is none): what follows a new herd."""
+    return number.partition("-")[2]
+
+
 def canonical_breeding_id(value):
     """
     The target breeding id as an int (None stays None). Values the ORM would coerce silently
@@ -1018,11 +1023,18 @@ class RenameIndividual(PolicyCommand):
     """A new number; its certificate and photo follow once the transaction commits (IR-15, IR-23)."""
 
     number: str
+    # the old form's number under a new origin herd, on a rabbit without a certificate: part of that change, so it
+    # is the origin change's to allow; on a certified rabbit the number policy decides
+    follows_origin: bool = False
     apply_rank = 50
     policy_stage = Stage.MANAGER_ONLY
 
     def denied(self):
         return IndividualRefused("Bara managers kan uppdatera number")
+
+    def authorize(self, ctx):
+        if not (self.follows_origin and not ctx.state.certified and allowed("ChangeOriginHerd", ctx.roles, ctx.state)):
+            super().authorize(ctx)
 
     def logged_columns(self):
         return frozenset({"number"})
@@ -1715,7 +1727,13 @@ class ConfirmLitterSize(PolicyCommand):
 
     def check_dates(self, ctx):
         litter = self._litter(ctx)
-        if self.only_if_missing and litter.litter_size6w is not None and not litter.litter_size6w_preliminary:
+        confirmed = litter.litter_size6w is not None and not litter.litter_size6w_preliminary
+        # a 6-week count without its count born is not yet the whole answer, but it stays as it is (#566)
+        if (
+            self.only_if_missing
+            and confirmed
+            and (litter.litter_size is not None or self.litter_size6w != litter.litter_size6w)
+        ):
             raise IndividualRefused(COUNT_ALREADY_CONFIRMED)
         if self.only_if_missing and self.litter_size is not None and litter.litter_size not in (None, self.litter_size):
             raise IndividualRefused(COUNT_ALREADY_CONFIRMED)  # the born count was set meanwhile, to another

@@ -18,6 +18,7 @@ import {
   itemActions,
   kindLabel,
   lacksRole,
+  namesSender,
   queueStatus,
   queueSubject,
   queueWait,
@@ -91,6 +92,8 @@ export function CasePane({
         <span
           className={`sb-badge ${styles.stateBadge}`}
           data-state={item.state}
+          data-waiting={item.waiting_on?.to}
+          data-tyck-till={namesSender(item) ? "dolj" : undefined}
         >
           {queueStatus(item, user.id, t)}
         </span>
@@ -102,15 +105,13 @@ export function CasePane({
                 href={`/stamboken/admin/anvandare/${item.assigned_to.id}`}
                 className="sb-link"
               >
-                {t("queue.with", { name: item.assigned_to.name })}
+                {t("queue.handler", { name: item.assigned_to.name })}
               </Link>
             ) : (
-              t("queue.with", { name: item.assigned_to.name })
+              t("queue.handler", { name: item.assigned_to.name })
             )}
           </span>
-        ) : (
-          item.state === "ny" && <span>{t("queue.untaken")}</span>
-        )}
+        ) : null}
         <span>
           {item.herd
             ? t("queueDetail.herd", { herd: item.herd })

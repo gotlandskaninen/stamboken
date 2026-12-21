@@ -210,3 +210,19 @@ describe("KaninerTab search", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Visar 2 av 3");
   });
 });
+
+describe("KaninerTab in another member's herd (#594)", () => {
+  it("offers nothing that adds a rabbit", () => {
+    render(
+      <KaninerTab
+        individuals={herd}
+        herdNumber="G9001"
+        genebankId={1}
+        visitor
+      />,
+    );
+    expect(screen.queryByRole("link", { name: /intyg/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Lägg till/ })).toBeNull();
+    expect(screen.getByRole("searchbox")).toBeDefined();
+  });
+});

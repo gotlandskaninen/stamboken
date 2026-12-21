@@ -125,6 +125,25 @@ describe("CasePane", () => {
     ).toHaveAttribute("href", "/stamboken/inkorg?herd=G9001");
   });
 
+  it("colours a question to genbanksansvarig as genbanksansvarig, and hides a sender's name (#599)", () => {
+    const { unmount } = view({
+      state: "vantar_uppfodare",
+      waiting_on: { to: "genbanksansvarig", herd: null },
+    });
+    const badge = screen.getByText("Väntar på svar från genbanksansvarig");
+    expect(badge).toHaveAttribute("data-waiting", "genbanksansvarig");
+    expect(badge).not.toHaveAttribute("data-tyck-till");
+    unmount();
+    view({
+      state: "vantar_uppfodare",
+      sender: { id: 5, name: "Per Provberg" },
+      waiting_on: { to: "avsandaren", herd: null },
+    });
+    expect(
+      screen.getByText("Väntar på svar från Per Provberg"),
+    ).toHaveAttribute("data-tyck-till", "dolj");
+  });
+
   it("links the sender's account to its admin page for an admin only (#192)", () => {
     const sender = { id: 174, name: "Konto 174" };
     view({ sender });
@@ -147,7 +166,7 @@ describe("CasePane", () => {
       "href",
       "/stamboken/admin/anvandare/174",
     );
-    // The handler too ("Hos Konto 1"), still inside a span so the status
+    // The handler too ("Handläggare Konto 1"), still inside a span so the status
     // row's "·" separators (.caseStatus span + span) stay in place.
     const handler = screen.getByRole("link", { name: /Konto 1$/ });
     expect(handler).toHaveAttribute("href", "/stamboken/admin/anvandare/1");

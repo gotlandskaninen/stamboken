@@ -99,6 +99,7 @@ from utils.individual_commands import update_bodyfat, update_weights  # isort:sk
 from utils.individual_commands import IndividualRefused, execute, purge_command_free_text  # isort:skip
 from utils.individual_commands import known_color, known_litter, known_origin_herd, known_parent  # isort:skip
 from utils.individual_commands import certified, lock_mother_litters, origin_move_herd_years  # isort:skip
+from utils.individual_commands import number_suffix  # isort:skip
 from utils.individual_commands import count_floor_refusal  # isort:skip
 from utils.individual_commands import NOT_A_CERTIFICATE, looks_like_date  # isort:skip
 from utils.individual_commands import litter_birth_herd, mother_outside_herd_at_birth, unknown_birth_herd  # isort:skip
@@ -2228,7 +2229,7 @@ def update_origin_herd_ind(individual, new_herd, user):
     old_number = individual.number
     with DATABASE.atomic():
         individual.origin_herd = new_herd
-        individual.number = new_herd.herd + "-" + individual.number.split("-")[1]
+        individual.number = f"{new_herd.herd}-{number_suffix(individual.number)}"  # update_breeding checked it
         individual.save()
         replace_birth_row(individual, user, herd=new_herd, reason=BIRTH_HERD_CHANGED_REASON)
         if individual.number != old_number:
@@ -3185,9 +3186,37 @@ def get_all_individuals():
 # Breeding and birth functions
 
 
-def get_breeding_event(breed_id, user_uuid):
+# What another member may not read about a herd's litters (#594): the matings and the unregistered kits
+_HIDDEN_FROM_OUTSIDERS = (
+    "breed_date",
+    "breed_notes",
+    "birth_notes",
+    "litter_size",
+    "litter_size6w",
+    "litter_size6w_preliminary",
+)
+
+
+def _sees_all_breedings(user, herd):
+    """The herd's own users, its genebank's manager and helper, and admin."""
+    staff = [*(user.is_manager or []), *(user.is_helper or [])]
+    return user.is_admin or herd.genebank_id in staff or herd.id in user.effective_herd_ids()
+
+
+def _outsider_view(breeding):
+    """A litter as another member reads it: same keys (ADR-0006), matings and notes blank."""
+    return {**breeding, **dict.fromkeys(_HIDDEN_FROM_OUTSIDERS)}
+
+
+def _has_registered_rabbit(breeding_id):
+    rabbits = Individual.select().where(Individual.breeding_id == breeding_id).where(not_voided())
+    return any(rabbit.certificate or rabbit.digital_certificate for rabbit in rabbits)
+
+
+def get_breeding_event(breed_id, user_uuid, as_reader=False):
     """
     Returns a list of all breeding events given by `herd_id`.
+    `as_reader` gives another member the view of #594; the v2 routes read the whole row and check permission themselves.
     """
     user = fetch_user_info(user_uuid)
     if user is None:
@@ -3201,7 +3230,9 @@ def get_breeding_event(breed_id, user_uuid):
             if herd.genebank.id not in user.accessible_genebanks:
                 return []
 
-            return breed
+            if not as_reader or _sees_all_breedings(user, herd):
+                return breed
+            return _outsider_view(breed) if _has_registered_rabbit(breed["id"]) else []
     except DoesNotExist:
         logging.warning("Unknown herd %s", breed_id)
 
@@ -3230,10 +3261,11 @@ def get_breeding_events(herd_id, user_uuid):
     return []
 
 
-def get_breeding_events_with_ind(herd_id, user_uuid):
+def get_breeding_events_with_ind(herd_id, user_uuid, matches=None):
     """
     Returns a list of all breeding events given by `herd_id`
     and all individuals with the same breeding id.
+    `matches` picks among the whole rows, before another member's view blanks the mating date.
     """
     user = fetch_user_info(user_uuid)
     if user is None:
@@ -3243,6 +3275,7 @@ def get_breeding_events_with_ind(herd_id, user_uuid):
         if herd.genebank.id not in user.accessible_genebanks:
             return []
         breedings_dict = []
+        sees_all = _sees_all_breedings(user, herd)
         with DATABASE.atomic():
             herd_breedings = list(Breeding.select().where(Breeding.breeding_herd_id == herd))
             # Roster rows without a registered rabbit, one grouped query for the herd:
@@ -3290,6 +3323,14 @@ def get_breeding_events_with_ind(herd_id, user_uuid):
                 b["individuals"] = individuals_dict
                 b["bunnies_decided"], b["bunnies_undecided"] = roster_counts.get(breedings.id, (0, 0))
                 b["registration_closed"] = registration_closed(herd_id, breedings)
+                if matches and not matches(b):
+                    continue
+                if not sees_all:
+                    registered = [i for i in individuals_dict if i.get("is_registered")]
+                    if not registered:
+                        continue
+                    b = _outsider_view(b)
+                    b.update(individuals=registered, bunnies_decided=0, bunnies_undecided=0, registration_closed=None)
                 breedings_dict.append(b)
 
             return breedings_dict
@@ -3318,7 +3359,13 @@ def get_breeding_events_by_date(birth_date, user_uuid):
                 .where(Breeding.birth_date == birth_date)
                 .where(Herd.genebank.in_(user.accessible_genebanks))
             )
-            return [b.as_dict() for b in query.iterator()]
+            found = []
+            for event in query.iterator():
+                if _sees_all_breedings(user, event.breeding_herd_id):
+                    found.append(event.as_dict())
+                elif _has_registered_rabbit(event.id):
+                    found.append(_outsider_view(event.as_dict()))
+            return found
     except DatabaseError as exception:
         logger.error("Database error: %s", exception)
 
@@ -3880,7 +3927,14 @@ def reason_problem(message):
 
 @number_assets.finishing
 def update_breeding(
-    form, user_uuid, *, check_birth_herd=False, require_date_reason=False, parents_by_correction=False, parents=None
+    form,
+    user_uuid,
+    *,
+    check_birth_herd=False,
+    require_date_reason=False,
+    herd_needs_reason=True,
+    parents_by_correction=False,
+    parents=None,
 ):
     """
     Updates a breeding event with the information in `form` (if the
@@ -3901,8 +3955,10 @@ def update_breeding(
         reason?: why it changes, kept in the change history
     }
 
-    `require_date_reason` (the v2 route only): a changed birth date on a litter with registered rabbits needs a
-    reason from anyone who is neither owner nor caretaker of the litter's herd (#484).
+    `require_date_reason` (the v2 route, and the old app's, which answers 410 for it): a changed birth date on a
+    litter with registered rabbits needs a reason from anyone who is neither owner nor caretaker of the litter's
+    herd (#484), and so does a changed herd unless `herd_needs_reason` is False (the old app's route: the new app's
+    litter form has no herd field).
     `parents_by_correction` (the v2 route only): a changed mother or father on a litter with registered rabbits is
     refused and pointed to the correction (#484 §6); an echoed parent passes.
     `parents` (the correction's Hela kullen only, #484 §4): {"mother" | "father": id or None} instead of the form's
@@ -4190,12 +4246,20 @@ def update_breeding(
             # numbers (#484).
             if (
                 require_date_reason
-                and ("birth_date" in changes or herd_changed)
+                and ("birth_date" in changes or (herd_changed and herd_needs_reason))
                 and not reason
                 and not _herd_roles(user, stored.breeding_herd_id) & set(HOLDERS)
                 and kits.clone().where(not_voided()).exists()
             ):
                 return reason_problem(REASON_NEEDED)
+            if herd_changed:  # every kit's number follows the herd with its whole suffix, or nothing is written
+                for kit in kits.clone():
+                    if not number_suffix(kit.number):
+                        return {
+                            "status": "error",
+                            "message": f"Kullen kan inte flyttas: individnumret {kit.number} har inget nummer efter "
+                            "besättningen. Inget har ändrats.",
+                        }
             set_audit_reason(reason)
             if herd_changed:
                 stored.breeding_herd_id = new_herd

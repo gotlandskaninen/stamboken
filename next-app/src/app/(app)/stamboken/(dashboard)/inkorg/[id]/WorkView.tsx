@@ -43,9 +43,14 @@ import {
   CLOSED_STATES,
   docStatusLabel,
   DOC_TYPE_LABEL,
+  handoverLabel,
   itemActions,
+  klarLeft,
+  klarSteps,
   manages,
   nextOpenDocument,
+  namesSender,
+  queueStatus,
   senderText,
   shownAssignment,
   STATE_LABEL,
@@ -59,13 +64,16 @@ import {
   type Person,
   type QueueUser,
   type Rect,
+  type RowKey,
 } from "../lib";
 import { fmtDate } from "../../arsrapport/lib";
 import { getReceiptRegistration } from "../../min-besattning/actions";
 import { AccountRef } from "../AccountRef";
 import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
+import HelpTooltip from "@/components/genetics/HelpTooltip";
 import { AskBreeder } from "./AskBreeder";
+import { labelOf } from "./ReconcileTable";
 import {
   EscalatedSaleCard,
   OutcomeHeading,
@@ -100,7 +108,7 @@ const QUESTION_TO: Record<string, string> = {
 const EVENT_LABEL: Record<string, string> = {
   inkommen: "Inkommet",
   oppnad: "Öppnat",
-  tagen: "Taget",
+  tagen: "Taget", // an event: the item was taken; its state is "Pågår"
   overtagen: "Övertaget",
   tilldelad: "Tilldelat",
   slappt: "Lades tillbaka",
@@ -137,13 +145,18 @@ function withoutSaleText(
 
 function eventText(e: InboxEvent): string {
   const d = (e.detail ?? {}) as Record<string, string>;
+  // #617: the handler let the registry stand for these rows of the table
+  const kept =
+    Array.isArray(d.registry_kept) && d.registry_kept.length
+      ? `. Stamboken gäller för ${(d.registry_kept as string[]).map((k) => labelOf(k as RowKey).toLowerCase()).join(" och ")}`
+      : "";
   const label = EVENT_LABEL[e.kind] ?? e.kind;
   if (e.kind === "lage")
     return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.without_sale ? `, utan försäljning av ${[d.without_sale].flat().join(" och ")}` : ""}${d.note ? ` (${d.note})` : ""}`;
   if (e.kind === "sparad")
     // attested (#463): the breeder ticked in the registration dialog that the data matches the paper; from the
     // rabbit's page (#532, "pappersintyg") the member ticked that the registry's rows match it
-    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}`;
+    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}`;
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
   if (e.kind === "besattning") return `${label}: ${d.herd}`;
   if (e.kind === "flyttad")
@@ -152,8 +165,8 @@ function eventText(e: InboxEvent): string {
       : `${label}${d.from ? ` från ${d.from}` : ""} till ${d.to}`;
   if (e.kind === "forsaljning")
     return d.direct // genbanksansvarig registered it at once (#450): nothing was sent
-      ? `Försäljning registrerad direkt från ${d.seller}: ${d.number}`
-      : `${label} till ${d.seller}: ${d.number}`;
+      ? `Försäljning registrerad direkt från ${d.seller}: ${d.number}${kept}`
+      : `${label} till ${d.seller}: ${d.number}${kept}`;
   if (e.kind === "forsaljning_slut")
     return d.direct && d.note // registered at once: no request was sent to end (Jonas 2026-12-08)
       ? d.note
@@ -230,6 +243,33 @@ const ASK: Partial<Record<ItemAction, string>> = {
   klar_utan_forsaljning: "",
 };
 
+// What each action does, as the association worded it; the tooltip beside its button says it before it is pressed.
+export const ACTION_TIP: Partial<Record<ItemAction, string>> = {
+  hos_genbanksansvarig:
+    "Ärendet går till genbanksansvarig, som får en notis. Du är inte handläggare längre.",
+  vantar_foralder:
+    "Ärendet väntar tills modern eller fadern du angett på dokumentet är registrerad. Inget mejl går ut.",
+  ofullstandig:
+    "Avsändaren får ett mejl med det du skriver om vad som saknas. Ärendet väntar på svaret.",
+  dubblett:
+    "Ärendet stängs som en kopia av ett annat ärende som du anger. Inget sparas, och avsändaren får inget mejl.",
+  skrap:
+    "Ärendet stängs utan att något sparas, till exempel reklam eller ett tomt mejl. Avsändaren får inget mejl.",
+  oppna:
+    "Ärendet öppnas igen och blir ditt. Historiken visar att det öppnades.",
+};
+// Without an address to mail (an unconfirmed mail's sender, an account without one) nothing goes out (Codex 2026-12-20).
+const NO_MAIL_TIP =
+  "Ärendet väntar på att avsändaren skickar det som saknas. Inget mejl går ut: avsändaren kan inte nås med mejl.";
+// The state actions go under "Fler åtgärder"; take, Klar and Öppna igen stay in view.
+const MORE_ACTIONS: ItemAction[] = [
+  "hos_genbanksansvarig",
+  "vantar_foralder",
+  "ofullstandig",
+  "dubblett",
+  "skrap",
+];
+
 export function WorkView({
   item,
   user,
@@ -274,6 +314,11 @@ export function WorkView({
   // No role in the item's genebank: read only (the server refuses the rest anyway).
   const editable = !noRole && canEditDocuments(item, user);
   const saving = !noRole && canSave(item, user);
+  const mayAsk =
+    !noRole &&
+    item.ref_type !== "kon" &&
+    item.state === "tagen" &&
+    item.assigned_to?.id === user.id;
   const selling = !noRole && canSell(item, user);
   // Köpt kanin: also while the item waits for its requests, for the next certificate (#450).
   const requesting = saving || (editable && !!item.waits_for_sales);
@@ -650,6 +695,103 @@ export function WorkView({
     }
   };
 
+  const left = klarLeft(item);
+  const actionLabel = (a: ItemAction) =>
+    // a message a reply brought documents to is finished as any item with documents (Opus 2026-12-20)
+    a === "klar" && item.kind === "meddelande" && item.documents.length === 0
+      ? "Besvarat"
+      : a === "hos_genbanksansvarig"
+        ? handoverLabel(item, t)
+        : ACTION_LABEL[a];
+
+  const renderAction = (a: ItemAction) => {
+    const text = actionLabel(a);
+    // #599: Gör ärendet klart on an item with documents: disabled, and says what is left, until all is done.
+    // Klar utan försäljning is the handler's own exception (#602): never locked, and it says nothing is left.
+    const finish = a === "klar" && !item.ref_type && item.documents.length > 0;
+    const blocked = finish && left.length > 0;
+    const tip =
+      a === "ofullstandig" && !item.reply_to ? NO_MAIL_TIP : ACTION_TIP[a];
+    return (
+      <div key={a} className={styles.actions}>
+        {tip ? (
+          <HelpTooltip tooltip={tip} label={`Vad gör ${text}?`}>
+            <button
+              type="button"
+              className={`sb-btn ${a === "ta" || a === "arbeta_vidare" || (finish && !blocked) ? "" : "sb-btn-secondary"}`}
+              disabled={pending || blocked}
+              aria-expanded={a in ASK ? asking === a : undefined}
+              onClick={() => (a in ASK ? toggleAsk(a) : doAction(a))}
+            >
+              {text}
+            </button>
+          </HelpTooltip>
+        ) : (
+          <button
+            type="button"
+            className={`sb-btn ${a === "ta" || a === "arbeta_vidare" || (finish && !blocked) ? "" : "sb-btn-secondary"}`}
+            disabled={pending || blocked}
+            aria-expanded={a in ASK ? asking === a : undefined}
+            aria-describedby={finish ? "klar-kvar" : undefined}
+            onClick={() => (a in ASK ? toggleAsk(a) : doAction(a))}
+          >
+            {text}
+          </button>
+        )}
+        {finish && (
+          <p id="klar-kvar" className={styles.muted}>
+            {left.length ? `Kvar: ${left.join(", ")}.` : "Allt är gjort."}
+          </p>
+        )}
+        {asking === a && (
+          <form
+            className={styles.ask}
+            onSubmit={(e) => {
+              e.preventDefault();
+              doAction(a);
+            }}
+          >
+            {ASK[a] ? (
+              <label className="sb-label">
+                {ASK[a]}
+                <input
+                  className="sb-input"
+                  value={answer}
+                  onChange={(e) => setAnswer(e.target.value)}
+                  inputMode={a === "dubblett" ? "numeric" : undefined}
+                  required
+                  autoFocus
+                />
+              </label>
+            ) : (
+              <p className={styles.muted}>
+                {a === "klar_utan_forsaljning" && item.sale_missing
+                  ? withoutSaleText(item.sale_missing.rabbits, item.herd)
+                  : "Ärendet stängs utan att något sparas."}
+              </p>
+            )}
+            <div className={styles.row}>
+              <button
+                type="submit"
+                className="sb-btn sb-btn-sm"
+                disabled={pending}
+              >
+                {text}
+              </button>
+              <button
+                type="button"
+                className="sb-btn sb-btn-ghost sb-btn-sm"
+                onClick={() => setAsking(null)}
+              >
+                Avbryt
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    );
+  };
+
   const takeButtons = actions.filter(
     (a) => a === "ta" || a === "ta_over" || a === "arbeta_vidare",
   );
@@ -717,7 +859,9 @@ export function WorkView({
 
           <dl className={styles.facts}>
             <dt>Läge</dt>
-            <dd>{STATE_LABEL[item.state] ?? item.state}</dd>
+            <dd data-tyck-till={namesSender(item) ? "dolj" : undefined}>
+              {queueStatus(item, user.id, t)}
+            </dd>
             {missing && item.state !== "skrap" && item.state !== "dubblett" && (
               // #602: the item waits for the bought rabbit's sale, where the handler looks for Klar
               <dd className={styles.saleMissing}>
@@ -816,100 +960,73 @@ export function WorkView({
             )}
           </dl>
 
-          {actions.length > 0 && (
+          {(actions.includes("klar") ||
+            actions.includes("klar_utan_forsaljning")) &&
+            item.documents.length > 0 &&
+            !item.ref_type && (
+              <div className={styles.klartNar}>
+                <h3 className={styles.cardTitle}>Klart när</h3>
+                <ul>
+                  {klarSteps(item).map(({ doc: name, steps }) => (
+                    <li key={name}>
+                      {name}
+                      <ul>
+                        {steps.map((st) => (
+                          <li key={st.text}>
+                            {st.done ? "✓ " : ""}
+                            {st.text}
+                            <span className={styles.visuallyHidden}>
+                              {st.done ? " (gjort)" : " (kvar)"}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          {actions.some((a) => !MORE_ACTIONS.includes(a)) && (
             <div className={styles.actions}>
-              {actions.map((a) => (
-                <div key={a} className={styles.actions}>
-                  <button
-                    type="button"
-                    className={`sb-btn ${a === "ta" || a === "arbeta_vidare" ? "" : "sb-btn-secondary"}`}
-                    disabled={pending}
-                    aria-expanded={a in ASK ? asking === a : undefined}
-                    onClick={() => (a in ASK ? toggleAsk(a) : doAction(a))}
-                  >
-                    {a === "klar" && item.kind === "meddelande"
-                      ? "Besvarat"
-                      : ACTION_LABEL[a]}
-                  </button>
-                  {asking === a && (
-                    <form
-                      className={styles.ask}
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        doAction(a);
-                      }}
-                    >
-                      {ASK[a] ? (
-                        <label className="sb-label">
-                          {ASK[a]}
-                          <input
-                            className="sb-input"
-                            value={answer}
-                            onChange={(e) => setAnswer(e.target.value)}
-                            inputMode={a === "dubblett" ? "numeric" : undefined}
-                            required
-                            autoFocus
-                          />
-                        </label>
-                      ) : (
-                        <p className={styles.muted}>
-                          {a === "klar_utan_forsaljning" && item.sale_missing
-                            ? withoutSaleText(
-                                item.sale_missing.rabbits,
-                                item.herd,
-                              )
-                            : "Ärendet stängs utan att något sparas."}
-                        </p>
-                      )}
-                      <div className={styles.row}>
-                        <button
-                          type="submit"
-                          className="sb-btn sb-btn-sm"
-                          disabled={pending}
-                        >
-                          {ACTION_LABEL[a]}
-                        </button>
-                        <button
-                          type="button"
-                          className="sb-btn sb-btn-ghost sb-btn-sm"
-                          onClick={() => setAsking(null)}
-                        >
-                          Avbryt
-                        </button>
-                      </div>
-                    </form>
-                  )}
-                </div>
-              ))}
+              {actions
+                .filter((a) => !MORE_ACTIONS.includes(a))
+                .map(renderAction)}
             </div>
           )}
+          {actions.some((a) => MORE_ACTIONS.includes(a)) && (
+            <details className={styles.moreActions}>
+              <summary>Fler åtgärder</summary>
+              <div className={styles.actions}>
+                {actions
+                  .filter((a) => MORE_ACTIONS.includes(a))
+                  .map(renderAction)}
+              </div>
+            </details>
+          )}
 
-          {!noRole &&
-            item.ref_type !== "kon" &&
-            item.state === "tagen" &&
-            item.assigned_to?.id === user.id && (
-              <AskBreeder
-                // Another document closes the form: its herd was the other document's breeder.
-                key={doc?.id ?? 0}
-                itemId={item.id}
-                replyTo={item.reply_to ?? null}
-                breederHerd={doc?.breeder_herd ?? null}
-                managers={item.can_ask_managers === true}
-                // A part of the photo at an unsaved angle would be cut at the saved one.
-                documentId={doc && !masking && !unsavedAngle ? doc.id : null}
-                crop={
-                  crop && doc
-                    ? toApiRects([
-                        rotateRect(crop, (doc.rotation - rotation) / 90),
-                      ])[0]
-                    : null
-                }
-                turn={doc && { rotation: doc.rotation, straighten }}
-                onFrame={(on) =>
-                  setCrop(on ? { x: 0.2, y: 0.2, w: 0.6, h: 0.3 } : null)
-                }
-              />
-            )}
+          {mayAsk && (
+            <AskBreeder
+              // Another document closes the form: its herd was the other document's breeder.
+              key={doc?.id ?? 0}
+              itemId={item.id}
+              replyTo={item.reply_to ?? null}
+              breederHerd={doc?.breeder_herd ?? null}
+              managers={item.can_ask_managers === true}
+              // A part of the photo at an unsaved angle would be cut at the saved one.
+              documentId={doc && !masking && !unsavedAngle ? doc.id : null}
+              crop={
+                crop && doc
+                  ? toApiRects([
+                      rotateRect(crop, (doc.rotation - rotation) / 90),
+                    ])[0]
+                  : null
+              }
+              turn={doc && { rotation: doc.rotation, straighten }}
+              onFrame={(on) =>
+                setCrop(on ? { x: 0.2, y: 0.2, w: 0.6, h: 0.3 } : null)
+              }
+            />
+          )}
 
           {allActions.includes("tilldela") && (
             <AssignItem id={item.id} people={people} />
@@ -1438,6 +1555,11 @@ export function WorkView({
                     </>
                   )}
                   {doc.has_copy ? ": pappersintyget ligger på kaninen." : ""}
+                  {doc.has_copy &&
+                    doc.status === "klar" &&
+                    left.length === 0 &&
+                    actions.includes("klar") &&
+                    " Allt är gjort. Gör ärendet klart med knappen under Klart när."}
                 </p>
               )}
               {saving && (
@@ -1817,6 +1939,38 @@ export function WorkView({
               canSave={saving}
               canAsk={requesting}
               canRetract={editable}
+              askBreeder={
+                mayAsk
+                  ? (text, herd, onDone) => (
+                      <AskBreeder
+                        itemId={item.id}
+                        replyTo={item.reply_to ?? null}
+                        // the breeder of the rabbit compared, not of the one the reading saw
+                        breederHerd={herd ?? doc.breeder_herd ?? null}
+                        managers={item.can_ask_managers === true}
+                        documentId={!masking && !unsavedAngle ? doc.id : null}
+                        crop={
+                          crop
+                            ? toApiRects([
+                                rotateRect(
+                                  crop,
+                                  (doc.rotation - rotation) / 90,
+                                ),
+                              ])[0]
+                            : null
+                        }
+                        turn={{ rotation: doc.rotation, straighten }}
+                        onFrame={(on) =>
+                          setCrop(
+                            on ? { x: 0.2, y: 0.2, w: 0.6, h: 0.3 } : null,
+                          )
+                        }
+                        draft={text}
+                        onClose={onDone}
+                      />
+                    )
+                  : undefined
+              }
               buyer={item.herd ?? null}
               canBuy={
                 item.genebank_id != null &&

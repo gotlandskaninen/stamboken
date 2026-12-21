@@ -47,7 +47,14 @@ export interface InboxItem {
   maybe_blurry: boolean;
   documents: number;
   documents_done: number;
+  /** #599: whom the latest question went to, while the item waits for the answer (never an address). */
+  waiting_on?: { to: AskTarget | "saljaren"; herd: string | null } | null;
+  /** The item's genebank in lower case, and its managers' names (the label "Hos … · gotlandskanin"). */
+  genebank_name?: string | null;
+  genebank_managers?: string[];
 }
+
+export type AskTarget = "innehavaren" | "avsandaren" | "genbanksansvarig";
 
 export type DocStatus =
   | "ny"
@@ -328,6 +335,8 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   sender_address: string | null;
   /** Who "Svara avsändaren" mails (a name or the address); null when the sender cannot be mailed. */
   reply_to?: string | null;
+  /** A sale request made from the item waits for its answer, which closes the item (#599). */
+  sales_waiting?: boolean;
   /** "Välj besättning": the sender's herds, while the item's herd may be chosen among them (docs/inkorg.md). */
   herd_choices?: HerdChoice[];
   /** The item's genebank in lower case, and where the reader may move it ([] while it may not move). */
@@ -440,13 +449,13 @@ const HELD_STATES: ItemState[] = [
 
 export const STATE_LABEL: Record<ItemState, string> = {
   ny: "Ny",
-  tagen: "Tagen",
+  tagen: "Pågår",
   vantar_uppfodare: "Väntar på svar",
   vantar_kull: "Väntar på att modern överförs",
   vantar_foralder: "Väntar på förälder",
   hos_genbanksansvarig: "Hos genbanksansvarig",
-  ofullstandig: "Ofullständig",
-  klar: "Klar",
+  ofullstandig: "Väntar på komplettering",
+  klar: "Klart",
   dubblett: "Dubblett",
   skrap: "Skräp",
 };
@@ -531,16 +540,75 @@ export const queueSubject = (
   item.subject?.trim() ||
   t(`queue.kinds.${item.kind}`, { defaultValue: kindLabel(item.kind) });
 
-export function queueStatus(
-  item: Pick<InboxItem, "state" | "assigned_to">,
-  userId: number,
-  t: TFunction,
-) {
-  const state =
-    item.state === "tagen" && item.assigned_to?.id === userId
-      ? "mine"
-      : item.state;
-  return t(`queue.states.${state}`);
+type StateFacts = Pick<InboxItem, "state" | "assigned_to"> &
+  Partial<
+    Pick<
+      InboxItem,
+      | "sender"
+      | "member_name"
+      | "waiting_on"
+      | "genebank_name"
+      | "genebank_managers"
+    >
+  >;
+
+// The genebank's managers as the label names them: one, or two joined by "och"; none or more: null.
+const managerNames = (item: StateFacts, t: TFunction) => {
+  const names = item.genebank_managers ?? [];
+  return names.length === 1 || names.length === 2
+    ? names.join(` ${t("queue.and")} `)
+    : null;
+};
+
+/** #599: one name per state; the text says exactly where the item is (docs/inkorg.md "Lägen"). */
+export function queueStatus(item: StateFacts, userId: number, t: TFunction) {
+  const name = item.assigned_to?.name;
+  if (item.state === "tagen") {
+    if (item.assigned_to?.id === userId) return t("queue.states.mine");
+    return name ? t("queue.states.tagen", { name }) : t("queue.states.taken");
+  }
+  if (item.state === "vantar_uppfodare") {
+    const asked = item.waiting_on;
+    const who =
+      asked?.to === "innehavaren" || asked?.to === "saljaren"
+        ? asked.herd
+        : asked?.to === "avsandaren"
+          ? (item.sender?.name ?? item.member_name)
+          : asked?.to === "genbanksansvarig"
+            ? t("queue.genebankManager")
+            : null;
+    return who
+      ? t("queue.states.waitingFrom", { who })
+      : t("queue.states.vantar_uppfodare");
+  }
+  if (item.state === "hos_genbanksansvarig") {
+    const breed = item.genebank_name;
+    if (!breed) return t("queue.states.hos_genbanksansvarig");
+    return t("queue.states.hosNamed", {
+      who: managerNames(item, t) ?? t("queue.genebankManager"),
+      breed,
+    });
+  }
+  return t(`queue.states.${item.state}`);
+}
+
+/** The label names the sender: hidden from a Tyck till report (docs/tyck-till.md), as the sender's name is. */
+export const namesSender = (item: StateFacts) =>
+  item.state === "vantar_uppfodare" && item.waiting_on?.to === "avsandaren";
+
+/** The button that hands the item to genbanksansvarig, naming who gets it. */
+export function handoverLabel(item: StateFacts, t: TFunction) {
+  const breed = item.genebank_name;
+  if (!breed) return ACTION_LABEL.hos_genbanksansvarig;
+  const who = managerNames(item, t);
+  return who
+    ? t(
+        item.genebank_managers?.length === 2
+          ? "queue.handoverNamedTwo"
+          : "queue.handoverNamed",
+        { who, breed },
+      )
+    : t("queue.handover", { breed });
 }
 
 export function queueWait(from: string, now: number, t: TFunction) {
@@ -631,10 +699,10 @@ export const ACTION_LABEL: Record<ItemAction, string> = {
   tilldela: "Tilldela",
   hos_genbanksansvarig: "Lämna till genbanksansvarig",
   vantar_foralder: "Väntar på förälder",
-  ofullstandig: "Ofullständig",
+  ofullstandig: "Väntar på komplettering",
   dubblett: "Dubblett",
   skrap: "Skräp",
-  klar: "Klar",
+  klar: "Gör ärendet klart",
   klar_utan_forsaljning: "Klar utan försäljning",
   oppna: "Öppna igen",
 };
@@ -646,6 +714,7 @@ type ItemFacts = Pick<InboxItem, "state" | "assigned_to" | "genebank_id"> & {
   documents_done?: number;
   ref_type?: InboxItem["ref_type"];
   sale_missing?: InboxDetail["sale_missing"];
+  sales_waiting?: boolean;
 };
 
 // Decided outside the queue's actions, which all answer 409 (inbox.DECIDED_ELSEWHERE): a sex request (#368) on
@@ -700,16 +769,87 @@ export function itemActions(
     : Array.isArray(docs)
       ? docs.filter((d) => ["klar", "avfardad"].includes(d.status)).length
       : (item.documents_done ?? 0);
+  // #599: in the working view (the documents themselves) the button is always there, disabled while anything is left
+  // (klarLeft); the queue list's count only offers it once all is done.
+  const always = !item.ref_type && Array.isArray(docs) && docs.length > 0;
   if (
     mine &&
     HELD_STATES.includes(item.state) &&
     count !== undefined &&
-    count - done === 0
+    (count - done === 0 || always)
   )
     // #602: a bought rabbit without its sale: Klar only as the handler's own decision
-    actions.push(item.sale_missing ? "klar_utan_forsaljning" : "klar");
+    // a request still waiting holds it first: its answer closes it, Klar utan försäljning is refused (Codex 2026-12-20)
+    actions.push(
+      item.sale_missing && !item.sales_waiting && count - done === 0
+        ? "klar_utan_forsaljning"
+        : "klar",
+    );
   if (CLOSED_STATES.includes(item.state) && boss) actions.push("oppna");
   return actions;
+}
+
+type StepDoc = Pick<
+  InboxDocument,
+  "status" | "doc_type" | "cert_format" | "has_copy"
+> & { id?: number };
+
+// A digital certificate is in Stamboken already: its photo is dismissed, never saved or copied (DIGITAL_FORMATS).
+const digital = (d: StepDoc) =>
+  d.doc_type === "intyg" && DIGITAL_FORMATS.includes(d.cert_format ?? "");
+
+/** #599: what is left before the handler can finish the item, per document not done or dismissed; empty when ready. */
+export function klarLeft(item: {
+  documents: StepDoc[];
+  sales_waiting?: boolean;
+  sale_missing?: InboxDetail["sale_missing"];
+}): string[] {
+  const many = item.documents.length > 1;
+  const left = item.documents.flatMap((d, i) => {
+    if (d.status === "klar" || d.status === "avfardad") return [];
+    // a digital certificate's bought rabbit lacking its sale: dismissing would close the item without it (Codex)
+    const bought = item.sale_missing?.rabbits.find((r) => r.document === d.id);
+    const what = digital(d)
+      ? bought
+        ? `registrera köpet av ${bought.number} under Köpt kanin`
+        : "avfärda fotot av det digitala intyget"
+      : d.status === "sparad"
+        ? "lägg bilden på kaninens sida"
+        : d.status === "vantar_foralder"
+          ? "lägg in föräldern"
+          : d.doc_type === "intyg"
+            ? "spara kaninen, lägg bilden på kaninens sida"
+            : "lägg in dokumentet";
+    return [many ? `dokument ${i + 1}: ${what}` : what];
+  });
+  // the seller's answer closes the item itself (Codex 2026-12-20)
+  return item.sales_waiting ? [...left, "svaret på försäljningsbegäran"] : left;
+}
+
+/** #599 "Klart när": the steps of each document not dismissed, with whether each is done. */
+export function klarSteps(item: { documents: StepDoc[] }) {
+  const many = item.documents.length > 1;
+  return item.documents.flatMap((d, i) => {
+    if (d.status === "avfardad") return [];
+    // done without a copy (a sale registered from it), or a digital one: one step (Codex 2026-12-20)
+    const steps =
+      d.doc_type === "intyg" &&
+      !digital(d) &&
+      !(d.status === "klar" && !d.has_copy)
+        ? [
+            {
+              text: "Kaninen är sparad",
+              done: d.status === "sparad" || d.status === "klar",
+            },
+            {
+              text: "Bilden ligger på kaninens sida",
+              done: d.status === "klar",
+            },
+          ]
+        : [{ text: "Inlagt", done: d.status === "klar" }];
+    const label = (name: string) => (many ? `${i + 1}. ${name}` : name);
+    return [{ doc: label(DOC_TYPE_LABEL[d.doc_type]), steps }];
+  });
 }
 
 /** PATCH …/dokument and …/maskning: the handler, in a state with a handler. */
