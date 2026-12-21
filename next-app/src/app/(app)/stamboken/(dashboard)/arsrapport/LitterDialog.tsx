@@ -785,7 +785,13 @@ function ConfirmBody({
   const tooMany = n !== null && size !== null && n > size;
   const unreadable = [born, count].some((v) => v.trim() && toInt(v) === null);
   // with the count born given here, the 6-week count may wait: the server then keeps it preliminary
-  const bad = unreadable || (missing ? !size : n === null) || tooMany;
+  // a 6-week count already confirmed is never cleared by giving the count born
+  const known = litter.litter_size6w !== null && !litter.preliminary;
+  const bad =
+    unreadable ||
+    tooMany ||
+    (missing && !size) ||
+    (n === null && (!missing || known));
 
   const save = async () => {
     if (bad || busy) return;
@@ -844,7 +850,7 @@ function ConfirmBody({
           </label>
         )}
         <label className={styles.label}>
-          {missing
+          {missing && !known
             ? "Levande vid 6 veckor (om du vet)"
             : "Levande vid 6 veckor"}
           <input

@@ -216,6 +216,7 @@ class TestSameLitter(LitterApiTest):
         litter = db.Breeding.create(
             breeding_herd_id=self.h, mother=self.doe, father=self.buck, birth_date=date(2025, 5, 1)
         )
+
         def kull():
             return arsrapport.herd_conditions(self.h, self.round_, None)["kull"]
 

@@ -795,6 +795,32 @@ describe("ConfirmCountDialog", () => {
     },
   );
 
+  it("never drops a confirmed 6-week count while the count born is filled in (#566)", () => {
+    render(
+      <ConfirmCountDialog
+        litter={litter({
+          litter_size: null,
+          litter_size6w: 5,
+          preliminary: false,
+        })}
+        change={vi.fn()}
+        onSaved={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const save = screen.getByRole("button", {
+      name: "Bekräfta antalet",
+    }) as HTMLButtonElement;
+    fireEvent.change(screen.getByLabelText(/^Antal födda/), {
+      target: { value: "7" },
+    });
+    expect(save.disabled).toBe(false);
+    fireEvent.change(screen.getByLabelText("Levande vid 6 veckor"), {
+      target: { value: "" },
+    });
+    expect(save.disabled).toBe(true);
+  });
+
   it("cannot confirm more than were born", () => {
     const change = vi.fn();
     render(
