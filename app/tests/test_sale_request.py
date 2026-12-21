@@ -1524,7 +1524,9 @@ class TestEscalation(SaleRequestCase):
 
     def test_the_deadlines(self):
         request_id = self.ask().get_json()["id"]
-        created = db.SaleRequest.get_by_id(request_id).created_at
+        # 00:30 the next day in Sweden, whose days the deadlines count (#452)
+        created = datetime(2026, 12, 1, 23, 30, tzinfo=timezone.utc)
+        db.SaleRequest.update(created_at=created).where(db.SaleRequest.id == request_id).execute()
         sale_request.run_deadlines(created + timedelta(days=sale_request.REMIND_DAYS - 1))
         self.assertEqual(self.mails("forsaljning.paminnelse"), [])
         for _ in range(2):
@@ -1532,7 +1534,7 @@ class TestEscalation(SaleRequestCase):
         [(row, subject, text)] = self.mails("forsaljning.paminnelse")
         self.assertEqual((row.recipient_kind, row.herd_id), ("member", self.seller_herd.id))
         self.assertEqual(subject, f"Påminnelse: godkänn försäljningen av {self.rabbit.number}")
-        day = sale_request.sv_date(created.date() + timedelta(days=sale_request.ESCALATE_DAYS))
+        day = sale_request.sv_date(date(2026, 12, 2) + timedelta(days=sale_request.ESCALATE_DAYS))
         self.assertIn(f"Svarar du inte före {day} går begäran till genbanksansvarig", text)
         self.assertFalse(db.InboxItem.select().where(db.InboxItem.ref_type == sale_request.KIND).exists())
         for _ in range(2):
