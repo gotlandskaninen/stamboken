@@ -1642,6 +1642,7 @@ export interface StatusRow {
     kopt_efter_inskick: number; // sales into the herd approved after its report (FB4)
     vantande_kaniner: number;
     vantande_kullar: number;
+    oskickad_andring?: boolean; // a draft over a sent report
     kop_anmalt: number; // the herd's open purchase notices that no pending sale matches (4a Task 5)
     // 5.11, 5.14: the link's changes, without any value
     andring_vantar?: number;
