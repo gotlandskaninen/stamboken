@@ -3770,8 +3770,8 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
         return max(existing_numbers) if existing_numbers else 0
 
     with DATABASE.atomic():
-        # #584: the report's litter waiting for this doe on this day is this one, finished below. Locked first, as the
-        # report and a rabbit's registration lock it.
+        # #584: the report's litter waiting for this doe on this day, finished below when it is this one. Locked first,
+        # as the report and a rabbit's registration lock it.
         pending = (
             PendingLitter.select()
             .where(
@@ -3909,9 +3909,17 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
         if litter_size and not Bunny.select().where(Bunny.breeding == breeding).exists():
             for slot in range(1, litter_size + 1):
                 Bunny.create(breeding=breeding, slot_order=slot)
-        if pending is not None:
-            from utils.inbox import finish_pending_litter  # pylint: disable=import-outside-toplevel
+        from utils.inbox import finish_pending_litter, kit_ready  # pylint: disable=import-outside-toplevel
 
+        # only the same litter: its father, the doe in the herd on the day, no count saved in the report lost; any
+        # other is left for Slutför in the report
+        if (
+            pending is not None
+            and pending.father_id == breeding.father_id
+            and pending.litter_size == breeding.litter_size
+            and pending.litter_size6w in (None, breeding.litter_size6w)
+            and kit_ready(pending)
+        ):
             finish_pending_litter(pending, breeding)
 
         logger.info(f"User:{user.id} added birth: {breeding.id}")

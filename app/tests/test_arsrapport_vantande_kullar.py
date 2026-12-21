@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from unittest.mock import patch
 
 import utils.arsrapport as arsrapport
+import utils.data_access as da
 import utils.database as db
 import utils.herd_tracking as ht
 import utils.inbox as inbox
@@ -512,10 +513,82 @@ class TestPendingLitters(ReportRequestTest):
         self.check_ready_told()  # the answer's mail was of the move since corrected
         db.MailMessage.update(status="sent").where(db.MailMessage.kind == KULL).execute()
         event["date"] = date(2025, 5, 12)
-        (again,) = ht.correct_herd_tracking(self.a, self.manager, None, [row.id], [event], reason="Fel", notify=True)
-        self.assertEqual(len(self.litter_notices()), 1)
-        repeat = db.MailMessage.get(db.MailMessage.kind == KULL, db.MailMessage.ref_id == again.id)
-        self.assertIsNone(mail.MAIL_KINDS[KULL].build(repeat.params))
+        for day in (12, 10):  # a second correction repeats nothing either
+            event["date"] = date(2025, 5, day)
+            (row,) = ht.correct_herd_tracking(self.a, self.manager, None, [row.id], [event], reason="Fel", notify=True)
+            self.assertEqual(len(self.litter_notices()), 1)
+            repeat = db.MailMessage.get(db.MailMessage.kind == KULL, db.MailMessage.ref_id == row.id)
+            self.assertIsNone(mail.MAIL_KINDS[KULL].build(repeat.params))
+
+    def test_a_report_mail_that_no_longer_goes_leaves_the_litter_its_own(self):
+        """#540's mail names the litter; when the round closes before it goes, the litter's own mail tells."""
+        self.pending()
+        self.reported(self.h)
+        self.approve()
+        self.assertEqual(self.mails(KULL), [])
+        self.at(date(2026, 4, 1))
+        self.assertEqual(self.mails("arsrapport.kop_godkant"), [])
+        [(_, _, body)] = self.mails(KULL)
+        self.assertIn("Rundan för årsrapporten 2025 är stängd.", body)
+
+    def test_a_litter_the_report_mail_told_of_is_not_told_again(self):
+        """Not after a correction once the round has closed, nor when the doe is bought back later."""
+        self.buyer_account()
+        self.pending()
+        self.reported(self.h)
+        self.approve()
+        db.MailMessage.update(status="sent").where(db.MailMessage.kind == "arsrapport.kop_godkant").execute()
+        self.at(date(2026, 4, 1))
+        row = db.SaleRequest.get_by_id(self.request_id).herd_tracking_id
+        event = {"kind": "TRANSFER", "date": date(2025, 5, 12), "herd": self.h.herd}
+        ht.correct_herd_tracking(self.a, self.manager, None, [row], [event], reason="Fel", notify=True)
+        record_sale(self.manager, self.a.id, self.seller.herd, "2026-03-01", notify=True)
+        record_sale(self.manager, self.a.id, self.h.herd, "2026-03-15", notify=True)
+        self.assertEqual((self.mails(KULL), len(self.litter_notices())), ([], 1))
+
+    def test_a_mail_from_before_the_litter_was_saved_does_not_count(self):
+        """The doe stood in the herd once before: that stay's mail told nothing of this litter."""
+        earlier = {"herd_tracking_id": 0, "individual_id": self.a.id, "report_id": 0}
+        mail.enqueue_mail("arsrapport.kop_godkant", "member", self.code.member_id, earlier, herd=self.h)
+        db.MailMessage.update(status="sent").execute()
+        self.pending()
+        self.approve()
+        self.assertEqual(len(self.mails(KULL)), 1)
+
+    def test_a_move_corrected_to_another_herd_tells_that_herd(self):
+        other = db.Herd.create(genebank=self.gotland, herd="G9003", is_active=True)
+        self.main_member(other, "g3@example.invalid")
+        self.pending()
+        db.PendingLitter.create(
+            herd=other, round=self.round_, mother=self.a, father=self.b, birth_date=date(2025, 5, 14), litter_size=4
+        )
+        self.approve()
+        db.MailMessage.update(status="sent").where(db.MailMessage.kind == KULL).execute()
+        row = db.SaleRequest.get_by_id(self.request_id).herd_tracking_id
+        event = {"kind": "TRANSFER", "date": date(2025, 5, 14), "herd": other.herd}
+        (moved,) = ht.correct_herd_tracking(self.a, self.manager, None, [row], [event], reason="Fel", notify=True)
+        told = db.MailMessage.get(db.MailMessage.kind == KULL, db.MailMessage.ref_id == moved.id)
+        self.assertIsNotNone(mail.MAIL_KINDS[KULL].build(told.params))
+
+    def test_every_account_that_saved_a_litter_and_still_has_the_herd_is_told(self):
+        self.pending()
+        family, former = self.user("familj", ("owner", self.h.id)), self.user("tidigare")
+        db.PendingLitter.update(created_by=former).execute()  # a keeper whose access has ended since
+        db.PendingLitter.create(
+            herd=self.h,
+            round=self.round_,
+            mother=self.a,
+            father=self.b,
+            birth_date=date(2025, 7, 1),
+            litter_size=4,
+            created_by=family,
+        )
+        self.approve()
+
+        def kinds(user):
+            return [n["kind"] for n in inbox.notices_json(user, unread_only=False, limit=10, offset=0)]
+
+        self.assertEqual((kinds(family), kinds(former)), (["kull_kan_slutforas"], []))
 
     def approve_after_the_round(self):
         self.pending()
@@ -538,18 +611,48 @@ class TestPendingLitters(ReportRequestTest):
         )
         self.assertEqual(self.litter_notices(), [("kull_registreras", text)])
 
-    def test_after_the_round_kullar_och_parningar_registers_the_litter_and_settles_it(self):
-        self.approve_after_the_round()
-        self.login("owner")  # Min besättning → Kullar och parningar: the mating, then its birth
-        parents = {"mother": self.a.number, "father": self.b.number}
+    def register_in_kullar(self, father, **birth):
+        """Min besättning → Kullar och parningar, as the owner: the mating, then its birth."""
+        self.login("owner")
+        parents = {"mother": self.a.number, "father": father.number}
         mating = self.client.post("/api/v2/breeding", json=parents | {"date": "2025-04-13", "breeding_herd": "G9001"})
         self.assertEqual(mating.status_code, 201, mating.get_json())
-        birth = self.client.post(
-            f"/api/v2/breeding/{mating.get_json()['id']}/birth",
-            json={"date": "2025-05-14", "litter_size": 5, "litter_size6w": 4, "parents": parents},
-        )
-        self.assertEqual(birth.status_code, 200, birth.get_json())
+        body = {"date": "2025-05-14", "litter_size": 5, "parents": parents} | birth
+        result = self.client.post(f"/api/v2/breeding/{mating.get_json()['id']}/birth", json=body)
+        self.assertEqual(result.status_code, 200, result.get_json())
+
+    def test_after_the_round_kullar_och_parningar_registers_the_litter_and_settles_it(self):
+        self.approve_after_the_round()
+        self.register_in_kullar(self.b, litter_size6w=4)
         self.assertFalse(db.PendingLitter.select().exists())
+
+    def test_kullar_och_parningar_leaves_a_waiting_litter_of_another_father(self):
+        pending = self.pending()
+        self.approve()
+        (father,) = self.rabbits(self.seller, 1, sexes=("male",))
+        self.register_in_kullar(father, litter_size6w=4)
+        self.assertEqual(db.PendingLitter.get_by_id(pending).father_id, self.b.id)
+
+    def test_kullar_och_parningar_leaves_a_waiting_litter_whose_count_it_lacks(self):
+        saved = self.add(litter_size6w=4)
+        self.assertEqual(saved.status_code, 201, saved.get_json())
+        self.approve()
+        self.register_in_kullar(self.b)
+        self.assertEqual(db.PendingLitter.get_by_id(saved.get_json()["pending_id"]).litter_size6w, 4)
+
+    def test_kullar_och_parningar_leaves_a_waiting_litter_of_another_size(self):
+        pending = self.pending()
+        self.approve()
+        self.register_in_kullar(self.b, litter_size=6, litter_size6w=4)
+        self.assertEqual(db.PendingLitter.get_by_id(pending).litter_size, 5)
+
+    def test_the_old_birth_registration_leaves_a_litter_whose_doe_came_later(self):
+        pending = self.pending()
+        self.approve(sale_date="2025-05-20")
+        mating = db.Breeding.create(breeding_herd_id=self.h, mother=self.a, father=self.b, breed_date=date(2025, 4, 13))
+        result = da.register_birth({"id": mating.id, "date": "2025-05-14", "litter_size": 5}, self.manager.uuid)
+        self.assertEqual(result["status"], "success", result)
+        self.assertTrue(db.PendingLitter.get_by_id(pending))
 
     def test_paper_registration_removes_the_ready_litter(self):
         pending = self.pending()
