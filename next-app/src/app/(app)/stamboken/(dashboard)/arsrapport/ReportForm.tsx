@@ -1469,6 +1469,7 @@ function ReportFormBody({
       if (!full) {
         setReplaced(body.revision);
         frozenCompletion.current = null;
+        setVersion(0);
         setAnswerSaved(true);
         setSaveState("saved");
         refreshView();
@@ -1480,6 +1481,7 @@ function ReportFormBody({
       lastDraft.set(key, null); // Skicka took the draft
       if (ownsLocal()) writeLocal(store, herd.herd, year, null);
       setLocalCopy(false);
+      setVersion(0); // nothing is edited since: Ändra must not save an unchanged draft (#563)
       setReceipt(res.data);
       setMode("receipt");
       setWithdrawn(null);
