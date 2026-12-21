@@ -50,6 +50,11 @@ import {
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/AddRabbit";
 import { view } from "./fixtures";
 
+// The tab is in the testmiljö: demo takes an explicit sb_mode cookie (#320).
+beforeEach(() => {
+  document.cookie = "sb_mode=demo; path=/";
+});
+
 const actions = () =>
   ({
     saveDraft: vi.fn(() =>
