@@ -2224,6 +2224,8 @@ def status_view(round_, genebank_id, with_phone=False):
                     "kop_anmalt": notices[herd.id],
                     "vantande_kaniner": len(waiting_rabbits.get(herd.id, {})),
                     "vantande_kullar": waiting_litters.get(herd.id, 0),
+                    # #563: Ändra without a new Skicka; the draft is all there is of it
+                    "oskickad_andring": report is not None and herd.id in drafts,
                     **changes.get(herd.id, member_changes.NO_CHANGES),
                     "nytt_konto": new_accounts.get(herd.id),  # the link's audit id, for Koppla bort (5.1)
                 },

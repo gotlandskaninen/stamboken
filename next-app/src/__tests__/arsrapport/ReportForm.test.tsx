@@ -161,6 +161,30 @@ const sellOutside = () => {
 const send = () =>
   fireEvent.click(screen.getByRole("button", { name: "Skicka årsrapporten" }));
 
+// #563: an unchanged draft over the sent report would flag it as an unsent change
+it("saves no draft when Ändra is only opened after Skicka", async () => {
+  vi.useFakeTimers();
+  const a = actions() as unknown as ReportActions;
+  const { rerender } = render(
+    <ReportForm env="demo" view={view()} actions={a} />,
+  );
+  fillAll();
+  await act(async () => send());
+  rerender(
+    <ReportForm
+      env="demo"
+      view={view({ report: submittedReport() })}
+      actions={a}
+    />,
+  );
+  vi.mocked(a.saveDraft).mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2100);
+  });
+  expect(a.saveDraft).not.toHaveBeenCalled();
+});
+
 describe("paper omissions", () => {
   const draftKey = "22222222-2222-4222-8222-222222222222";
   const savedText =
