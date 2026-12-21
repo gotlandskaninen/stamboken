@@ -383,6 +383,8 @@ type ReportFormProps = {
   env: Mode;
   // The link's receipt offers an account through code login, where that is on (5.1).
   accountOffer?: boolean;
+  // The member's other herds still to report this year, for the receipt (#565).
+  others?: string[];
 };
 
 // "Få hjälp" (#473): the member's question to the genebank's manager, from the link and from the logged-in page
@@ -430,6 +432,7 @@ function ReportFormBody({
   env,
   paper,
   accountOffer,
+  others,
   onHelp,
 }: ReportFormProps & { onHelp?: () => void }) {
   const router = useRouter();
@@ -1907,6 +1910,7 @@ function ReportFormBody({
           view={view}
           receipt={receipt}
           accountOffer={accountOffer}
+          others={others}
           hasDraft={!!view.draft || localCopy}
           busy={withdrawing || syncing || refreshing}
           onChange={startChange}

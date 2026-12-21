@@ -1713,6 +1713,8 @@ Det du fyller i sparas medan du skriver. Är någon kanin inte klar när du klic
 årsrapporten**, visar en röd ruta överst varje sådan kanin och vad som saknas, och raderna
 blir röda i listan. **Visa bara dem som inte är klara** visar bara de raderna. Annars visar
 **Skicka årsrapporten** ett kvitto.
+Har du en besättning till som du inte har rapporterat för säger kvittot det och länkar dit.
+Raden visas när du är inloggad, inte via länken i inbjudan.
 Under **Villkor för stödet** förklaras varje ✗, med råd om hur du lägger till en kanin
 eller kull när knappen **Ändra** finns.
 Under **Det här rapporterades** står vad du rapporterade: **Finns kvar 31 december**,
