@@ -74,6 +74,7 @@ from utils.database import (
 from utils.herd_tracking import (
     BUYER_REMOVED,
     DATE_BEFORE_LATEST,
+    NO_PROOF_REASONS,
     QUEUE_CHANGED,
     REPORT_LATER_ROW,
     REPORT_ROW,
@@ -88,7 +89,6 @@ from utils.herd_tracking import (
     check_member_buyer,
     drop_kept_buyers,
     is_not_recorded,
-    NO_PROOF_REASONS,
     latest_death_op,
     member_buyer_id,
     reject_contact_details,

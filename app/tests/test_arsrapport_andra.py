@@ -19,13 +19,13 @@ from playhouse.shortcuts import model_to_dict
 from utils.buyer_mail import sv_date
 from utils.database import coerce_date
 from utils.herd_tracking import (
-    attach_buyer,
     DATE_BEFORE_LATEST,
     QUEUE_CHANGED,
     REPORT_LATER_ROW,
     HerdTrackingConflict,
     HerdTrackingForbidden,
     HerdTrackingInvalid,
+    attach_buyer,
 )
 from utils.individual_commands import REPORT_UNDO_REASON, IndividualRefused
 
