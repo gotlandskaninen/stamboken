@@ -58,7 +58,11 @@ export async function fetchApi<T>(
   // cookies() call). Demo routes to api-test ONLY when a test URL is configured;
   // base dev (API_TEST_BASE unset) normally falls back to prod.
   const modeCookie = cookieStore?.get(MODE_COOKIE)?.value;
-  const mode = parseMode(modeCookie);
+  const signedIn = !!cookieStore?.get("session")?.value;
+  const onTestHost = isTestHost(await headers());
+  // The test host's API_BASE is production's: a request there is demo whatever the cookie says, also outside
+  // the middleware's matcher, where nothing sets it (#320), as its browser reads (readModeCookieClient).
+  const mode = onTestHost ? "demo" : parseMode(modeCookie);
   const method = (fetchOptions.method ?? "GET").toUpperCase();
   if (
     method !== "GET" &&
@@ -75,12 +79,10 @@ export async function fetchApi<T>(
       title: "Miljön har bytts",
       detail: "Miljön har bytts. Ladda om sidan.",
     });
-  // parseMode(undefined) is "demo", so a visitor with no sb_mode cookie reads as
-  // demo. Only a signed-in user (login sets sb_mode together with the session)
-  // can be in demo; an anonymous request must reach prod or it lands in the
-  // nightly-wiped demo database.
-  const signedIn = !!cookieStore?.get("session")?.value;
-  const testHost = byHost && isTestHost(await headers());
+  // Only a signed-in user (login sets sb_mode together with the session) can be
+  // in demo; an anonymous request must reach prod or it lands in the
+  // nightly-wiped demo database, even with an old sb_mode=demo.
+  const testHost = byHost && onTestHost;
   const demoBase = byHost
     ? testHost
       ? API_TEST_BASE
@@ -119,12 +121,12 @@ export async function fetchApi<T>(
 
   // Forward ALL cookies (not just session) — more robust if Flask
   // or middleware adds additional cookies in the future
-  const forwardedCookies = (cookieStore?.getAll() ?? []).map(
-    (c) => `${c.name}=${c.value}`,
-  );
-  // Flask must also see the implicit demo mode if the demo URL points at the wrong instance.
-  if (isolateDemo && needsDemo && modeCookie === undefined)
-    forwardedCookies.push(`${MODE_COOKIE}=demo`);
+  // Flask must also see demo, not a missing or old cookie, if the demo URL points at the wrong instance.
+  const forceDemoCookie = (isolateDemo || byHost) && needsDemo;
+  const forwardedCookies = (cookieStore?.getAll() ?? [])
+    .filter((c) => !(forceDemoCookie && c.name === MODE_COOKIE))
+    .map((c) => `${c.name}=${c.value}`);
+  if (forceDemoCookie) forwardedCookies.push(`${MODE_COOKIE}=demo`);
   const cookieHeader = forwardedCookies.join("; ");
   const clientIp = forwardedFor(await headers());
   const controller = new AbortController();

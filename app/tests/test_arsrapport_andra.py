@@ -25,6 +25,7 @@ from utils.herd_tracking import (
     HerdTrackingConflict,
     HerdTrackingForbidden,
     HerdTrackingInvalid,
+    attach_buyer,
 )
 from utils.individual_commands import REPORT_UNDO_REASON, IndividualRefused
 
@@ -677,6 +678,55 @@ class AndraTest(ArsrapportTest):
         self.assertEqual((self.report().revision, db.YearlyReportDraft.select().count()), (2, 0))
         self.assertEqual(self.withdraw(1).status_code, 409)  # the revision the change replaced
         self.assertIsNone(self.withdrawn(2)["report"])
+
+    def test_withdraw_keeps_the_no_of_a_sale_outside(self):  # #564
+        a, b = self.rabbits(self.h, 2)
+        no = {"not_recorded": True, "no_proof_reason": "annan"}
+        self.ok(self.body(self.sald(a, "utanfor", 2025, 11, 20, kopare=no), self.kvar(b, vikt=2.8)))
+        # Ändra reads the answer from the sent report, so its autosave has it too
+        view = self.api("GET", "/besattning/G9001/2025").get_json()
+        self.assertTrue(view["report"]["submitted"]["rabbits"][str(a.id)]["sald"]["not_recorded"])
+        # Ändra sends the answer back as it read it: the sale is not written again
+        written = [r.id for r in rows_of(a, "TRANSFER")]
+        self.ok(self.body(self.sald(a, "utanfor", 2025, 11, 20, kopare=no), self.kvar(b, vikt=3.0), revision=1))
+        self.assertEqual([r.id for r in rows_of(a, "TRANSFER")], written)
+        data = self.withdrawn(2)["draft"]["data"]
+        sale = data["rabbits"][str(a.id)]["sald"]
+        self.assertEqual(
+            (sale["till"], sale.get("not_recorded"), sale.get("no_proof_reason")), ("utanfor", True, "annan")
+        )
+        self.assertNotIn("kopare", json.dumps(data))
+        self.assertIsNone(data["rabbits"][str(b.id)]["sald"])
+        # the form sends the draft's mark back as the answer, and the next withdrawal still has it
+        self.ok(self.body(self.sald(a, "utanfor", 2025, 11, 20, kopare=no), self.kvar(b, vikt=2.8)))
+        sale = self.withdrawn(self.report().revision)["draft"]["data"]["rabbits"][str(a.id)]["sald"]
+        self.assertTrue(sale["not_recorded"])
+        # a sale with its buyer keeps the buyer's id, never the mark
+        self.ok(self.body(self.sald(a, "utanfor", 2025, 11, 20, kopare=BUYER), self.kvar(b, vikt=2.8)))
+        sale = self.withdrawn(self.report().revision)["draft"]["data"]["rabbits"][str(a.id)]["sald"]
+        self.assertNotIn("not_recorded", sale)
+
+    def test_withdraw_drops_the_no_when_a_buyer_came_later(self):  # #564: a proof added the buyer
+        (a,) = self.rabbits(self.h, 1)
+        self.ok(self.body(self.sald(a, "utanfor", 2025, 11, 20, kopare={"not_recorded": True})))
+        (sale,) = rows_of(a, "TRANSFER")
+        with db.DB_PROXY.atomic():
+            attach_buyer(sale, BUYER, db.User.get_by_id(self.manager.id))
+        sald = self.withdrawn(1)["draft"]["data"]["rabbits"][str(a.id)]["sald"]
+        self.assertEqual(("not_recorded" in sald, sald["kopare_id"] is not None), (False, True))
+
+    def test_the_stored_no_is_not_a_new_buyer(self):  # #564: only the weight changed
+        def entry(vikt):
+            sald = {"till": "utanfor", "ar": 2026, "manad": 1, "dag": 5, "kopare": {"not_recorded": True}}
+            return arsrapport.RabbitEntry(1, "sald", vikt, None, None, None, sald)
+
+        sale = arsrapport.Effect("transfer", date(2026, 1, 5), ("GX1",))
+        remove, add = arsrapport.diff([sale], [sale], LAST, entry(2.8), entry(3.0))
+        self.assertEqual((remove, add), ([], []))
+        self.assertTrue(arsrapport._keeps(mock.Mock(state="foreslagen"), entry(2.8), entry(3.0)))
+        self.assertEqual(arsrapport._draft_entry(entry(2.8), False)["sald"]["not_recorded"], True)
+        bad = {"not_recorded": True, "no_proof_reason": "Kalle på Storgatan"}
+        self.assertEqual(arsrapport._mark(bad), {"not_recorded": True})
 
     def test_withdraw_keeps_an_autosaved_draft(self):  # P31: "Det du fyllt i finns kvar"
         (a,) = self.rabbits(self.h, 1)

@@ -6,7 +6,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   forgetTabWrites,
   ReportForm,
@@ -14,6 +14,11 @@ import {
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm";
 import { rabbit, view, waiting } from "./fixtures";
 import "@/i18n";
+
+// The tab is in the testmiljö: demo takes an explicit sb_mode cookie (#320).
+beforeEach(() => {
+  document.cookie = "sb_mode=demo; path=/";
+});
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 

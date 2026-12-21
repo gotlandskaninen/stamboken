@@ -6,10 +6,15 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { view } from "./fixtures";
 import "@/i18n";
 import { ReportForm } from "@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm";
+
+// The tab is in the testmiljö: demo takes an explicit sb_mode cookie (#320).
+beforeEach(() => {
+  document.cookie = "sb_mode=demo; path=/";
+});
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 afterEach(cleanup);

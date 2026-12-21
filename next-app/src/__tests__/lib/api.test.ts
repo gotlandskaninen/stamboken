@@ -143,7 +143,7 @@ describe("fetchApi mode-aware base URL selection", () => {
     expect(new Headers(init?.headers).has("Cookie")).toBe(false);
   });
 
-  // parseMode(undefined) is "demo", so every anonymous visitor read as
+  // parseMode(undefined) was "demo", so every anonymous visitor read as
   // demo and /ansok applications were written to the nightly-wiped demo db.
   describe("anonymous requests (no session cookie) go to prod", () => {
     beforeEach(() => {
@@ -161,12 +161,12 @@ describe("fetchApi mode-aware base URL selection", () => {
     });
 
     it("an anonymous write from a page without an environment goes to prod", async () => {
-      // Tyck till on a public page: no session, no sb_mode, so the page reads demo.
+      // Tyck till on a public page: no session, no sb_mode, so the page reads prod.
       cookieGetMock.mockReturnValue(undefined);
       const { fetchApi } = await import("@/lib/api");
       await fetchApi("/v2/tyck-till", {
         method: "POST",
-        expectedMode: "demo",
+        expectedMode: "prod",
         isolateDemo: false,
       });
       expect(String(vi.mocked(fetch).mock.calls[0][0])).toBe(
@@ -188,9 +188,112 @@ describe("fetchApi mode-aware base URL selection", () => {
       expect(url).toBe(`${PROD_HOST}/api/user`);
     });
 
-    it("session but no sb_mode cookie -> api-test (unchanged: absent mode reads as demo)", async () => {
+    // #320: a failed mode lookup leaves the cookie unset; a real user's calls must not go to the testmiljö.
+    it("session but no sb_mode cookie -> prod", async () => {
       const url = await fetchedUrlFor(undefined);
-      expect(url).toBe(`${TEST_HOST}/api/user`);
+      expect(url).toBe(`${PROD_HOST}/api/user`);
+    });
+
+    it("session and an invalid sb_mode -> prod", async () => {
+      const url = await fetchedUrlFor("DEMO");
+      expect(url).toBe(`${PROD_HOST}/api/user`);
+    });
+
+    // The test host is always demo for a signed-in user, also outside the middleware's matcher, where
+    // nothing sets the cookie (a report link's session has none): its API_BASE is production's.
+    describe("on the test host", () => {
+      afterEach(() => {
+        incoming.headers = new Headers();
+      });
+
+      it.each([
+        ["no sb_mode", undefined],
+        ["an old sb_mode=prod", "prod"],
+      ])("session and %s -> api-test", async (_name, mode) => {
+        incoming.headers = new Headers({ host: "sb.gotlandskaninen.se" });
+        const url = await fetchedUrlFor(mode);
+        expect(url).toBe(`${TEST_HOST}/api/user`);
+      });
+
+      it("a write from the tab's demo reaches api-test with no cookie", async () => {
+        incoming.headers = new Headers({ host: "sb.gotlandskaninen.se" });
+        cookieGetMock.mockImplementation((name: string) =>
+          name === "session" ? { name, value: "code-session" } : undefined,
+        );
+        const { fetchApi } = await import("@/lib/api");
+        await fetchApi("/v2/tyck-till", {
+          method: "POST",
+          expectedMode: "demo",
+        });
+        const [url, init] = vi.mocked(fetch).mock.calls[0];
+        expect(String(url)).toBe(`${TEST_HOST}/api/v2/tyck-till`);
+        expect(new Headers(init?.headers).get("Cookie")).toContain(
+          "sb_mode=demo",
+        );
+      });
+
+      it("an anonymous request still goes to prod", async () => {
+        incoming.headers = new Headers({ host: "sb.gotlandskaninen.se" });
+        const url = await fetchedUrlFor(undefined, { session: false });
+        expect(url).toBe(`${PROD_HOST}/api/user`);
+      });
+
+      it("a report link's write with an old prod cookie tells Flask demo", async () => {
+        incoming.headers = new Headers({ host: "sb.gotlandskaninen.se" });
+        cookieGetMock.mockImplementation((name: string) =>
+          name === "session"
+            ? { name, value: "s" }
+            : name === "sb_mode"
+              ? { name, value: "prod" }
+              : undefined,
+        );
+        const { fetchApi } = await import("@/lib/api");
+        await fetchApi("/v2/arsrapport/rapport", {
+          method: "PUT",
+          byHost: true,
+        });
+        const [url, init] = vi.mocked(fetch).mock.calls[0];
+        expect(String(url)).toBe(`${TEST_HOST}/api/v2/arsrapport/rapport`);
+        expect(new Headers(init?.headers).get("Cookie")).toBe(
+          "session=s; sb_mode=demo",
+        );
+      });
+
+      it("an anonymous Tyck till from a public page still goes to prod", async () => {
+        // The browser reads demo on the test host (readModeCookieClient) and cannot see the session.
+        incoming.headers = new Headers({ host: "sb.gotlandskaninen.se" });
+        cookieGetMock.mockReturnValue(undefined);
+        const { fetchApi } = await import("@/lib/api");
+        await fetchApi("/v2/tyck-till", {
+          method: "POST",
+          expectedMode: "demo",
+          isolateDemo: false,
+        });
+        expect(String(vi.mocked(fetch).mock.calls[0][0])).toBe(
+          `${PROD_HOST}/api/v2/tyck-till`,
+        );
+      });
+
+      it("a demo write with an old prod cookie tells Flask demo, once", async () => {
+        incoming.headers = new Headers({ host: "sb.gotlandskaninen.se" });
+        cookieGetMock.mockImplementation((name: string) =>
+          name === "session"
+            ? { name, value: "s" }
+            : name === "sb_mode"
+              ? { name, value: "prod" }
+              : undefined,
+        );
+        const { fetchApi } = await import("@/lib/api");
+        await fetchApi("/v2/tyck-till", {
+          method: "POST",
+          expectedMode: "demo",
+        });
+        const [url, init] = vi.mocked(fetch).mock.calls[0];
+        expect(String(url)).toBe(`${TEST_HOST}/api/v2/tyck-till`);
+        expect(new Headers(init?.headers).get("Cookie")).toBe(
+          "session=s; sb_mode=demo",
+        );
+      });
     });
 
     it("sb_mode=demo + session -> api-test (signed-in demo routing unchanged)", async () => {

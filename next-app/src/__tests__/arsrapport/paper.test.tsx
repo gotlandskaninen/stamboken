@@ -29,6 +29,11 @@ import {
 import { rabbit, view, waiting } from "./fixtures";
 import "@/i18n";
 
+// The tab is in the testmiljö: demo takes an explicit sb_mode cookie (#320).
+beforeEach(() => {
+  document.cookie = "sb_mode=demo; path=/";
+});
+
 const receipt: Receipt = {
   submission_id: 1,
   report_id: 1,

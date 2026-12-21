@@ -75,24 +75,24 @@ test.describe("Access rules on the new frontend (ACCESS_RULES=enforce)", () => {
       { name: "sb_mode", value: "prod", url: "https://localhost/" },
     ]);
 
-    // The list's own request to production is the one refused, with the rules'
-    // text: the error text below shows for any failure, a 502 included.
-    const listRefused = page.waitForResponse(/\/api\/individuals/, {
-      timeout: 30000,
-    });
+    // #320: the page says why instead of a list, and offers the testmiljö.
     await page.goto("/stamboken/alla-kaniner");
-    const refused = await listRefused;
-    expect(refused.status()).toBe(403);
-    expect((await refused.json()).message).toBe(NOT_PROMOTED);
     await expect(
-      page.getByText("Kunde inte ladda kaniner. Försök igen senare."),
+      page.getByText(/inte tillgång till riktiga stamboken än/),
     ).toBeVisible();
     await expect(page.locator(".MuiDataGrid-row")).toHaveCount(0);
 
-    // Straight to a production address under /api/v2/, with the session cookie.
-    const res = await page.request.get("/api/v2/my-membership");
-    expect(res.status()).toBe(403);
-    expect((await res.json()).message).toBe(NOT_PROMOTED);
+    // Production refuses the list and /api/v2/ with the rules' text, with the session cookie.
+    for (const path of ["/api/individuals", "/api/v2/my-membership"]) {
+      const res = await page.request.get(path);
+      expect(res.status(), path).toBe(403);
+      expect((await res.json()).message).toBe(NOT_PROMOTED);
+    }
+
+    await page.getByRole("button", { name: "Gå till testmiljön" }).click();
+    await expect(page.getByText(BANNER_TEXT)).toBeVisible();
+    const cookie = (await context.cookies()).find((c) => c.name === "sb_mode");
+    expect(cookie?.value).toBe("demo");
   });
 
   // #227: a session without sb_mode (an installed app sharing the login, or a
@@ -116,6 +116,60 @@ test.describe("Access rules on the new frontend (ACCESS_RULES=enforce)", () => {
       expect(cookie?.value).toBe(demo ? "demo" : "prod");
     });
   }
+
+  // #320: a failed lookup leaves no sb_mode and holds the next one back for two minutes (sb_mode_retry).
+  // Meanwhile the account reads riktiga stamboken, never the testmiljö.
+  async function withoutModeWhileLookupWaits(page: Page, user: typeof ADMIN) {
+    await signIn(page, user);
+    await page.context().clearCookies({ name: "sb_mode" });
+    await page
+      .context()
+      .addCookies([
+        { name: "sb_mode_retry", value: "1", url: "https://localhost/" },
+      ]);
+  }
+
+  test("an account with access, without sb_mode while the lookup waits, reads production", async ({
+    page,
+  }) => {
+    await withoutModeWhileLookupWaits(page, ADMIN);
+    const demoRequests: string[] = [];
+    page.on("request", (req) => {
+      if (/\/api-test\//.test(req.url())) demoRequests.push(req.url());
+    });
+
+    await page.goto("/stamboken/alla-kaniner");
+    await expect(page.locator(".MuiDataGrid-row").first()).toBeVisible({
+      timeout: 30000,
+    });
+    await expect(page.getByText(BANNER_TEXT)).toHaveCount(0);
+    // The browser's own list request goes to production and is answered.
+    const clientList = page.waitForResponse(/\/api\/individuals/, {
+      timeout: 15000,
+    });
+    await page.locator('input[placeholder*="individnummer"]').fill("G");
+    expect((await clientList).status()).toBe(200);
+    expect(demoRequests).toEqual([]);
+    const cookie = (await page.context().cookies()).find(
+      (c) => c.name === "sb_mode",
+    );
+    expect(cookie).toBeUndefined();
+  });
+
+  test("an account without access, without sb_mode while the lookup waits, is told why", async ({
+    page,
+  }) => {
+    await withoutModeWhileLookupWaits(page, OWNER);
+    await page.goto("/stamboken/min-besattning");
+    await expect(
+      page.getByText(/inte tillgång till riktiga stamboken än/),
+    ).toBeVisible();
+    await expect(page.getByText(BANNER_TEXT)).toHaveCount(0);
+    const cookie = (await page.context().cookies()).find(
+      (c) => c.name === "sb_mode",
+    );
+    expect(cookie).toBeUndefined();
+  });
 
   test("admin reads production data", async ({ page }) => {
     await signIn(page, ADMIN);

@@ -105,7 +105,7 @@ export const EXPORT_ONLY_IN_PROD =
 const SWITCHED_TO_DEMO =
   "Stamboken har bytts till testmiljön i en annan flik. Ladda om sidan innan du laddar ner.";
 
-/** The sb_mode cookie as sent (undefined when missing); readModeCookieClient turns a missing one into demo. */
+/** The sb_mode cookie as sent (undefined when missing); readModeCookieClient turns a missing one into prod. */
 export function rawModeCookie(): string | undefined {
   return document.cookie
     .split("; ")

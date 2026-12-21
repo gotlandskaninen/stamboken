@@ -196,11 +196,16 @@ function RabbitRowImpl({
       )}
       {r.state === "via_flytt" && !e.val && (
         <p>
-          Flyttad{" "}
+          {/* #420: an attestation after 31 December, "Lever" in Min besättning or a later report, is no move */}
+          {r.later?.kind === "ATTESTATION"
+            ? "Rapporterad som levande"
+            : "Flyttad"}{" "}
           {r.later
             ? fmtDayOrMonth(r.later.date, r.later.day_known ?? true)
             : ""}
-          , räknas via flytten
+          {r.later?.kind === "ATTESTATION"
+            ? ", räknas som kvar"
+            : ", räknas via flytten"}
           {r.undo && onUndo && (
             <>
               {" "}

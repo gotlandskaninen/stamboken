@@ -27,14 +27,6 @@ describe("requireAdminProdMode", () => {
     redirectMock.mockClear();
   });
 
-  it("throws redirect to /stamboken/admin when sb_mode is missing", async () => {
-    setModeCookie(undefined);
-    await expect(requireAdminProdMode()).rejects.toThrow(
-      "redirect:/stamboken/admin",
-    );
-    expect(redirectMock).toHaveBeenCalledWith("/stamboken/admin");
-  });
-
   it("throws redirect when sb_mode is demo", async () => {
     setModeCookie("demo");
     await expect(requireAdminProdMode()).rejects.toThrow(
@@ -42,15 +34,14 @@ describe("requireAdminProdMode", () => {
     );
   });
 
-  it("throws redirect for unknown cookie values (parseMode fail-safe)", async () => {
-    setModeCookie("PROD"); // wrong case — parseMode allow-lists exact "prod"
-    await expect(requireAdminProdMode()).rejects.toThrow(
-      "redirect:/stamboken/admin",
-    );
-  });
-
-  it("returns void when sb_mode is prod", async () => {
-    setModeCookie("prod");
+  // #320: demo takes an explicit cookie. Without one the admin layout shows prod, so the guard agrees;
+  // on the test host middleware sets demo before the action runs.
+  it.each([
+    ["prod", "prod"],
+    ["missing", undefined],
+    ["an unknown value", "DEMO"],
+  ])("returns void when sb_mode is %s", async (_name, value) => {
+    setModeCookie(value);
     await expect(requireAdminProdMode()).resolves.toBeUndefined();
     expect(redirectMock).not.toHaveBeenCalled();
   });

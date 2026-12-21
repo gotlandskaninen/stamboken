@@ -1472,6 +1472,7 @@ function ReportFormBody({
       if (!full) {
         setReplaced(body.revision);
         frozenCompletion.current = null;
+        setVersion(0);
         setAnswerSaved(true);
         setSaveState("saved");
         refreshView();
@@ -1483,6 +1484,7 @@ function ReportFormBody({
       lastDraft.set(key, null); // Skicka took the draft
       if (ownsLocal()) writeLocal(store, herd.herd, year, null);
       setLocalCopy(false);
+      setVersion(0); // nothing is edited since: Ändra must not save an unchanged draft (#563)
       setReceipt(res.data);
       setMode("receipt");
       setWithdrawn(null);
@@ -2700,6 +2702,21 @@ function ReportFormBody({
                 <p className={styles.meta}>{OLDER_TEXT}</p>
                 <div className={styles.list}>{older.map(memberRow)}</div>
               </MbCard>
+            )}
+            {/* #420: Gotland only, as utils/gamla_kaniner.shown_for; a link without an account has no Min besättning */}
+            {!isPaper && !link && herd.genebank.startsWith("Gotland") && (
+              <p className={styles.meta}>
+                Har du gamla kaniner kvar i Stamboken?{" "}
+                {/* a new tab: a typed buyer lives only in this page's memory until Skicka */}
+                <a
+                  href={`/stamboken/min-besattning?${new URLSearchParams({ herd: herd.herd, tab: "individuals", filter: "gamla" })}`}
+                  target="_blank"
+                  rel="noopener"
+                >
+                  Se över dem under Min besättning
+                </a>{" "}
+                (öppnas i ny flik).
+              </p>
             )}
             {showMissingRabbit && (
               <div className={styles.detail}>

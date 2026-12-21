@@ -375,6 +375,7 @@ function Row({
     !!f.kontobyte_forfoll ||
     !!f.inte_jag ||
     !!f.nytt_konto ||
+    !!f.oskickad_andring ||
     row.statistik.preliminart;
   return (
     <tr>
@@ -437,6 +438,11 @@ function Row({
             {flagNoEmail && <span className="sb-badge">Ingen e-post</span>}
             {row.statistik.preliminart && (
               <span className="sb-badge">Preliminärt antal</span>
+            )}
+            {f.oskickad_andring && (
+              <span className={`sb-badge ${inkorg.badgeWarn}`}>
+                Oskickad ändring
+              </span>
             )}
             {f.ej_angivna > 0 && (
               <span

@@ -124,7 +124,7 @@ describe("OnboardingChecklist", () => {
   });
 
   it("follows the selected herd when the herd switcher re-renders it", () => {
-    localStorage.setItem("sb-onboarding-dismissed-demo-G9998", "1");
+    localStorage.setItem("sb-onboarding-dismissed-prod-G9998", "1");
     const { rerender } = renderList({});
     const props = {
       herd: { is_active: true, individuals: [] },
@@ -164,6 +164,7 @@ describe("OnboardingChecklist", () => {
   });
 
   it("keeps Stäng apart for the test environment and the real stamboken", () => {
+    document.cookie = "sb_mode=demo";
     const { unmount } = renderList({});
     fireEvent.click(screen.getByRole("button", { name: STÄNG }));
     unmount();

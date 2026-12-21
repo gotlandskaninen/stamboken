@@ -18,6 +18,24 @@ import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { format, isValid } from "date-fns";
 import { useTranslation } from "react-i18next";
 
+/**
+ * The note of a death without a date (#420): the member's own note, else "Död, datum okänt" or "Slaktad, datum okänt";
+ * a known year goes first, where the statistics read it (ADR-0011). Never empty: an empty note and no date undo a death.
+ */
+export function unknownDateNote(
+  year: number | null,
+  note: string,
+  butchered: boolean,
+): string {
+  const text = note.trim() || `${butchered ? "Slaktad" : "Död"}, datum okänt`;
+  return year ? `${year} ${text}` : text;
+}
+
+export const yearOf = (s: string, max: number): number | null => {
+  const n = Number(s.trim());
+  return /^\d{4}$/.test(s.trim()) && n >= 1900 && n <= max ? n : null;
+};
+
 interface ReportDeathDialogProps {
   open: boolean;
   onClose: () => void;
@@ -44,8 +62,22 @@ export function ReportDeathDialog({
   const [deathDate, setDeathDate] = React.useState<Date | null>(today);
   const [deathNote, setDeathNote] = React.useState("");
   const [butchered, setButchered] = React.useState(false);
+  const [unknown, setUnknown] = React.useState(false);
+  const [year, setYear] = React.useState("");
+  const knownYear = yearOf(year, today.getFullYear());
+  const badYear = unknown && year.trim() !== "" && knownYear === null;
+  // without a date or "Datum okänt" the request would be the same as "Ångra död"
+  const ready = unknown ? !badYear : !!deathDate && isValid(deathDate);
 
   const handleConfirm = () => {
+    if (unknown) {
+      onConfirm(
+        null,
+        unknownDateNote(knownYear, deathNote, butchered),
+        butchered,
+      );
+      return;
+    }
     const dateStr =
       deathDate && isValid(deathDate) ? format(deathDate, "yyyy-MM-dd") : null;
     onConfirm(dateStr, deathNote || null, butchered);
@@ -55,6 +87,8 @@ export function ReportDeathDialog({
     setDeathDate(new Date());
     setDeathNote("");
     setButchered(false);
+    setUnknown(false);
+    setYear("");
     onClose();
   };
 
@@ -86,16 +120,38 @@ export function ReportDeathDialog({
             mt: 1,
           }}
         >
-          <DatePicker
-            label={t("individual.edit.deathDate")}
-            value={deathDate}
-            onChange={setDeathDate}
-            maxDate={today}
-            format="yyyy-MM-dd"
-            slotProps={{
-              textField: { size: "small", fullWidth: true },
-              actionBar: { actions: ["today", "clear"] },
-            }}
+          {unknown ? (
+            <TextField
+              label={t("individual.death.yearIfKnown")}
+              value={year}
+              onChange={(e) => setYear(e.target.value)}
+              inputMode="numeric"
+              error={badYear}
+              helperText={badYear ? t("individual.death.yearInvalid") : " "}
+              size="small"
+              fullWidth
+            />
+          ) : (
+            <DatePicker
+              label={t("individual.edit.deathDate")}
+              value={deathDate}
+              onChange={setDeathDate}
+              maxDate={today}
+              format="yyyy-MM-dd"
+              slotProps={{
+                textField: { size: "small", fullWidth: true },
+                actionBar: { actions: ["today", "clear"] },
+              }}
+            />
+          )}
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={unknown}
+                onChange={(e) => setUnknown(e.target.checked)}
+              />
+            }
+            label={t("individual.death.dateUnknown")}
           />
           <TextField
             label={t("individual.edit.deathNote")}
@@ -126,7 +182,7 @@ export function ReportDeathDialog({
           onClick={handleConfirm}
           color="error"
           variant="contained"
-          disabled={isSaving}
+          disabled={isSaving || !ready}
         >
           {isSaving
             ? t("individual.edit.saving")

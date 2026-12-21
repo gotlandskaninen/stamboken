@@ -436,7 +436,10 @@
       "confirmButton": "Confirm death report",
       "reported": "{{name}} has been reported as dead.",
       "undone": "Death report has been undone.",
-      "error": "Could not save death report."
+      "error": "Could not save death report.",
+      "dateUnknown": "Date unknown",
+      "yearIfKnown": "Year, if you know it",
+      "yearInvalid": "Enter a four-digit year, or leave the field empty."
     },
     "sell": {
       "badge": "Move or sell",
