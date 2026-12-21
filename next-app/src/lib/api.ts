@@ -122,7 +122,7 @@ export async function fetchApi<T>(
   // Forward ALL cookies (not just session) — more robust if Flask
   // or middleware adds additional cookies in the future
   // Flask must also see demo, not a missing or old cookie, if the demo URL points at the wrong instance.
-  const forceDemoCookie = isolateDemo && needsDemo;
+  const forceDemoCookie = (isolateDemo || byHost) && needsDemo;
   const forwardedCookies = (cookieStore?.getAll() ?? [])
     .filter((c) => !(forceDemoCookie && c.name === MODE_COOKIE))
     .map((c) => `${c.name}=${c.value}`);

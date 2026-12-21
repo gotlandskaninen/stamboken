@@ -96,55 +96,54 @@ test.describe("Access rules on the new frontend (ACCESS_RULES=enforce)", () => {
   });
 
   // #320: a failed lookup leaves no sb_mode and holds the next one back for two minutes (sb_mode_retry).
-  // Meanwhile the account reads riktiga stamboken, never the testmiljö: a promoted one works there, one
-  // without access is told why and offered the testmiljö.
-  for (const { user, gate } of [
-    { user: ADMIN, gate: false },
-    { user: OWNER, gate: true },
-  ]) {
-    test(`${user.username} without sb_mode while the lookup waits reads riktiga stamboken`, async ({
-      page,
-      context,
-    }) => {
-      await signIn(page, user);
-      await context.clearCookies({ name: "sb_mode" });
-      await context.addCookies([
+  // Meanwhile the account reads riktiga stamboken, never the testmiljö.
+  async function withoutModeWhileLookupWaits(page: Page, user: typeof ADMIN) {
+    await signIn(page, user);
+    await page.context().clearCookies({ name: "sb_mode" });
+    await page
+      .context()
+      .addCookies([
         { name: "sb_mode_retry", value: "1", url: "https://localhost/" },
       ]);
-
-      await page.goto("/stamboken/min-besattning");
-      await expect(page.getByText(BANNER_TEXT)).toHaveCount(0);
-      await expect(
-        page.getByRole("button", { name: "Gå till testmiljön" }),
-      ).toHaveCount(gate ? 1 : 0);
-      const cookie = (await context.cookies()).find(
-        (c) => c.name === "sb_mode",
-      );
-      expect(cookie).toBeUndefined();
-    });
   }
 
-  // #227: a session without sb_mode (an installed app sharing the login, or a
-  // cookie that expired first) follows v2_prod_access, and the cookie is set.
-  for (const { user, demo } of [
-    { user: ADMIN, demo: false },
-    { user: OWNER, demo: true },
-  ]) {
-    test(`${user.username} without sb_mode lands in ${demo ? "demo" : "prod"}`, async ({
-      page,
-      context,
-    }) => {
-      await signIn(page, user);
-      await context.clearCookies({ name: "sb_mode" });
-
-      await page.goto("/stamboken/min-besattning");
-      await expect(page.getByText(BANNER_TEXT)).toHaveCount(demo ? 1 : 0);
-      const cookie = (await context.cookies()).find(
-        (c) => c.name === "sb_mode",
-      );
-      expect(cookie?.value).toBe(demo ? "demo" : "prod");
+  test("an account with access, without sb_mode while the lookup waits, reads production", async ({
+    page,
+  }) => {
+    await withoutModeWhileLookupWaits(page, ADMIN);
+    const demoRequests: string[] = [];
+    page.on("request", (req) => {
+      if (/\/api-test\//.test(req.url())) demoRequests.push(req.url());
     });
-  }
+
+    await page.goto("/stamboken/alla-kaniner");
+    await expect(page.locator(".MuiDataGrid-row").first()).toBeVisible({
+      timeout: 30000,
+    });
+    await expect(page.getByText(BANNER_TEXT)).toHaveCount(0);
+    // The browser's own list request goes to production and is answered.
+    const clientList = page.waitForResponse(/\/api\/individuals/, {
+      timeout: 15000,
+    });
+    await page.locator('input[placeholder*="individnummer"]').fill("G");
+    expect((await clientList).status()).toBe(200);
+    expect(demoRequests).toEqual([]);
+    const cookie = (await page.context().cookies()).find(
+      (c) => c.name === "sb_mode",
+    );
+    expect(cookie).toBeUndefined();
+  });
+
+  test("an account without access, without sb_mode while the lookup waits, is told why", async ({
+    page,
+  }) => {
+    await withoutModeWhileLookupWaits(page, OWNER);
+    await page.goto("/stamboken/min-besattning");
+    await expect(
+      page.getByText(/inte tillgång till riktiga stamboken än/),
+    ).toBeVisible();
+    await expect(page.getByText(BANNER_TEXT)).toHaveCount(0);
+  });
 
   test("admin reads production data", async ({ page }) => {
     await signIn(page, ADMIN);

@@ -238,6 +238,27 @@ describe("fetchApi mode-aware base URL selection", () => {
         expect(url).toBe(`${PROD_HOST}/api/user`);
       });
 
+      it("a report link's write with an old prod cookie tells Flask demo", async () => {
+        incoming.headers = new Headers({ host: "sb.gotlandskaninen.se" });
+        cookieGetMock.mockImplementation((name: string) =>
+          name === "session"
+            ? { name, value: "s" }
+            : name === "sb_mode"
+              ? { name, value: "prod" }
+              : undefined,
+        );
+        const { fetchApi } = await import("@/lib/api");
+        await fetchApi("/v2/arsrapport/rapport", {
+          method: "PUT",
+          byHost: true,
+        });
+        const [url, init] = vi.mocked(fetch).mock.calls[0];
+        expect(String(url)).toBe(`${TEST_HOST}/api/v2/arsrapport/rapport`);
+        expect(new Headers(init?.headers).get("Cookie")).toBe(
+          "session=s; sb_mode=demo",
+        );
+      });
+
       it("an anonymous Tyck till from a public page still goes to prod", async () => {
         // The browser reads demo on the test host (readModeCookieClient) and cannot see the session.
         incoming.headers = new Headers({ host: "sb.gotlandskaninen.se" });
