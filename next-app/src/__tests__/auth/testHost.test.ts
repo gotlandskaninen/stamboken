@@ -111,6 +111,14 @@ describe("testmiljön sb.gotlandskaninen.se", () => {
 
   // A Server Action takes any argument: only exactly "prod" asks for production (#320 made prod the
   // default for a missing cookie, not for this call).
+  // The way back to the testmiljö must not wait on production, which may be what just failed.
+  it("setMode demo does not ask production", async () => {
+    const { fetchApi } = await import("@/lib/api");
+    await setMode("demo");
+    expect(modeSet()[0][1]).toBe("demo");
+    expect(fetchApi).not.toHaveBeenCalled();
+  });
+
   it("setMode with an unknown value sets demo, without a redirect", async () => {
     h.incoming = new Headers({ host: "sb.gotlandskaninen.se" });
     await setMode("PROD" as never);

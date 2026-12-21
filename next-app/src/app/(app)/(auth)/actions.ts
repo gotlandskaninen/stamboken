@@ -173,16 +173,18 @@ export async function setMode(target: Mode) {
   // the nightly demo copy while the current cookie is demo — blocking
   // freshly-promoted users until the sync, and missing same-day demotion
   // (code review WR-01).
+  // Only prod needs it: the way back to the testmiljö must not wait on production (ProdAccessGate, #320).
   let promoted = false;
-  try {
-    const user = await fetchApi<{ v2_prod_access?: boolean }>("/user", {
-      forceProd: true,
-    });
-    promoted = !!user?.v2_prod_access;
-  } catch {
-    // 401 / API unreachable → fail-safe: treat as non-promoted.
-    promoted = false;
-  }
+  if (normalized === "prod")
+    try {
+      const user = await fetchApi<{ v2_prod_access?: boolean }>("/user", {
+        forceProd: true,
+      });
+      promoted = !!user?.v2_prod_access;
+    } catch {
+      // 401 / API unreachable → fail-safe: treat as non-promoted.
+      promoted = false;
+    }
   const effective: Mode =
     normalized === "prod" && !promoted ? "demo" : normalized;
 
