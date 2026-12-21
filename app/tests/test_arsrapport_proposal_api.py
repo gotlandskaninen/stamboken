@@ -186,6 +186,13 @@ class ProposalApiTest(ArsrapportTest):
         self.assertEqual(rows(self.a, "TRANSFER"), [])
         self.assertEqual(db.SaleProposal.get_by_id(proposal.id).state, "atertagen")
 
+    def test_withdraw_keeps_the_no_of_a_proposed_sale_outside(self):  # #564: a link's sale is a proposal
+        self.first(self.sald(self.a, "utanfor", 2025, 10, 3, kopare={"not_recorded": True}))
+        self.day(1)
+        view = self.withdraw(1)
+        sale = view["draft"]["data"]["rabbits"][str(self.a.id)]["sald"]
+        self.assertEqual((sale.get("not_recorded"), "kopare" in sale), (True, False))
+
     def test_withdraw_after_approve_keeps_sale(self):  # Review Focus 1
         proposal = self.first()
         self.assertEqual(self.decide(proposal, "godkann").status_code, 200)

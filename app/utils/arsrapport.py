@@ -4643,6 +4643,37 @@ WITHDRAW_LATE = (
 )
 
 
+def _not_recorded_sales(sold, proposals):
+    """
+    #564: {rabbit id as text: the draft's mark} for the report's sales that answered "Nej, såld utanför genbanken": a
+    written sale without any buyer, none removed, and a proposal that says so. The mark holds no personal data.
+    """
+    marks = {
+        str(row.individual_id): row.no_proof_reason
+        for row in HerdTracking.select().where(
+            HerdTracking.id.in_(sold),
+            HerdTracking.holder_contact.is_null(),
+            HerdTracking.buyer_member.is_null(),
+            ~HerdTracking.buyer_removed,
+        )
+    }
+    for proposal in proposals:
+        if is_not_recorded(proposal.buyer):
+            marks[str(proposal.individual_id)] = proposal.buyer.get("no_proof_reason")
+    return {key: {"not_recorded": True} | ({"no_proof_reason": why} if why else {}) for key, why in marks.items()}
+
+
+def _with_no_buyer(data, marks):
+    """The submission's data with `marks` on its sales outside the genebank, as the form's own draft has them."""
+    if not isinstance(data.get("rabbits"), dict):
+        return data
+    rabbits = {
+        key: {**entry, "sald": entry["sald"] | marks[key]} if key in marks and _sale_outside(entry) else entry
+        for key, entry in data["rabbits"].items()
+    }
+    return {**data, "rabbits": rabbits}
+
+
 def withdraw(herd, round_, access, user, *, revision, reason=None, now=None) -> dict:
     """
     Dra tillbaka (fråga 15, 5.13) in one transaction under Skicka's locks: owners and caretakers while the round is
@@ -4698,6 +4729,8 @@ def withdraw(herd, round_, access, user, *, revision, reason=None, now=None) -> 
             refusals += _register_refusals(rabbit, remove, [], ops, access.role == "admin")
         if refusals:
             raise _cannot(refusals, "Rapporten kan inte dras tillbaka.")
+        # read before the sales are voided and the proposals retracted
+        no_buyer = _not_recorded_sales(sold, sale_proposal.pending(report))
         grant, keep = ReportGrant(code=access.code, report=report, herd=herd), not access.can_sell
         keep_until = kept_until(round_)
         keep_until = keep_until if keep_until is not None and keep_until > at else None  # none kept after it
@@ -4738,7 +4771,8 @@ def withdraw(herd, round_, access, user, *, revision, reason=None, now=None) -> 
         # not the form's
         latest = {k: v for k, v in submissions[-1].data.items() if k not in ("litters_added", "salda_direkt")}
         eligible = _listed_or_sold(herd, round_.report_year, (row["id"] for row in listed))
-        data = _pruned(latest if draft is None else draft.data, choosing, eligible)
+        # a saved draft holds the member's own later choices; a submission never held the answer Nej
+        data = _pruned(_with_no_buyer(latest, no_buyer) if draft is None else draft.data, choosing, eligible)
         data, gone = _with_kept(data, kept)
         drop_kept_buyers(gone, user)  # FB6; Skicka's locks hold the items and the rabbits
         if draft is None:

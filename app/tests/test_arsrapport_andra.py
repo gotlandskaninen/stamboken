@@ -678,6 +678,22 @@ class AndraTest(ArsrapportTest):
         self.assertEqual(self.withdraw(1).status_code, 409)  # the revision the change replaced
         self.assertIsNone(self.withdrawn(2)["report"])
 
+    def test_withdraw_keeps_the_no_of_a_sale_outside(self):  # #564
+        a, b = self.rabbits(self.h, 2)
+        no = {"not_recorded": True, "no_proof_reason": "annan"}
+        self.ok(self.body(self.sald(a, "utanfor", 2025, 11, 20, kopare=no), self.kvar(b, vikt=2.8)))
+        data = self.withdrawn(1)["draft"]["data"]
+        sale = data["rabbits"][str(a.id)]["sald"]
+        self.assertEqual(
+            (sale["till"], sale.get("not_recorded"), sale.get("no_proof_reason")), ("utanfor", True, "annan")
+        )
+        self.assertNotIn("kopare", json.dumps(data))
+        self.assertIsNone(data["rabbits"][str(b.id)]["sald"])
+        # a sale with its buyer keeps the buyer's id, never the mark
+        self.ok(self.body(self.sald(a, "utanfor", 2025, 11, 20, kopare=BUYER), self.kvar(b, vikt=2.8)))
+        sale = self.withdrawn(self.report().revision)["draft"]["data"]["rabbits"][str(a.id)]["sald"]
+        self.assertNotIn("not_recorded", sale)
+
     def test_withdraw_keeps_an_autosaved_draft(self):  # P31: "Det du fyllt i finns kvar"
         (a,) = self.rabbits(self.h, 1)
         self.ok(self.body(self.kvar(a, vikt=2.8)))
