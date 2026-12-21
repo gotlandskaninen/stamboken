@@ -35,7 +35,7 @@ ind as (
          b.birth_date, b.litter_number, b.litter_size, b.litter_size6w, b.mother_id, b.father_id, b.breeding_herd_id
   from individual i
   join herd h on h.herd_id = i.origin_herd_id
-  left join breeding b on b.breeding_id = i.breeding_id),
+  left join breeding b using (breeding_id)),
 numbered as (  -- a number parse_number reads: herd, year, litter (one digit or more) and place
   select *, substr(suffix, 3, length(suffix) - 3)::numeric as litter
   from ind where number ~ '^[A-Za-z]+[0-9]+-[0-9]{4,}$'),
@@ -104,7 +104,7 @@ INVARIANTS = (
     (
         "I3c",
         "par av kullar med samma mor inom 35 dagar",
-        "count(*) from breeding a join breeding b on a.mother_id = b.mother_id and a.breeding_id < b.breeding_id "
+        "count(*) from breeding a join breeding b using (mother_id) where a.breeding_id < b.breeding_id "
         "and abs(a.birth_date - b.birth_date) < 35 and a.birth_date >= '2015-01-01'",
     ),
     (
@@ -188,7 +188,11 @@ INVARIANTS = (
         "count(*) from breeding b join individual m on m.individual_id = b.mother_id "
         "where coalesce(b.breed_date, b.birth_date - 31) > m.death_date",
     ),
-    ("I7e", "dödsdatum i framtiden", "count(*) from individual where death_date > current_date"),
+    (
+        "I7e",
+        "dödsdatum i framtiden",
+        "count(*) from individual where death_date > (now() at time zone 'Europe/Stockholm')::date",
+    ),
     (
         "I8a",
         "kullar med ungar men utan mor eller far",

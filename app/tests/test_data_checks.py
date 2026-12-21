@@ -59,7 +59,7 @@ class TestInvariants(DatabaseTest):
         latest = max(row.herd_tracking_date for row in db.HerdTracking.filter(individual=self.rabbit))
         self.die(date.today())
         self.assertEqual(self.broken(before), {})
-        self.die(date.today() + timedelta(days=2))  # the database's clock is UTC
+        self.die(date.today() + timedelta(days=2))  # the test's clock may be UTC
         self.assertEqual(self.broken(before), {"I7e": 1})
         self.die(self.rabbit.breeding.birth_date - timedelta(days=1))
         found = self.broken(before)

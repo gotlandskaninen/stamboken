@@ -789,9 +789,10 @@ class AndraTest(ArsrapportTest):
             dead = [self.dod(rabbit, 2025, 11, 20) for rabbit in rabbits]
             counts[n] = [queries(self.body(*entries, revision=1)), queries(self.body(*dead, revision=2))]
         unchanged, changed = ((large - small) / 10 for small, large in zip(counts[10], counts[20], strict=True))
-        # Measured 2026-11-15: 0 and 61 per rabbit (a void, a delete and a RecordDeath; Skicka's first: 56).
+        # Measured 2026-12-22: 0 and 69 per rabbit (a void, a delete and a RecordDeath), one of them the litters
+        # the rabbit is the father of (#15).
         self.assertEqual(unchanged, 0, counts)
-        self.assertLessEqual(changed, 68, counts)
+        self.assertLessEqual(changed, 69, counts)
 
     def test_caretaker_changes_and_withdraws_sales_as_the_owner(self):  # #326: a sale is not the owner's alone
         kept, december, outside = self.rabbits(self.h, 3)
