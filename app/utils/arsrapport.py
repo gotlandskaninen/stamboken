@@ -75,6 +75,7 @@ from utils.genetics import extract_death_year
 from utils.herd_tracking import (
     BUYER_REMOVED,
     DATE_BEFORE_LATEST,
+    NO_PROOF_REASONS,
     QUEUE_CHANGED,
     REPORT_LATER_ROW,
     REPORT_ROW,
@@ -842,6 +843,48 @@ def _without_private(value):
     return value
 
 
+def _mark(buyer):
+    """The stored form of "Nej": nothing but the answer and a reason from the fixed list, else {}."""
+    if not is_not_recorded(buyer):
+        return {}
+    reason = buyer.get("no_proof_reason")
+    known = isinstance(reason, str) and reason in NO_PROOF_REASONS
+    return {"not_recorded": True} | ({"no_proof_reason": reason} if known else {})
+
+
+def _without_marks(data, keys):
+    """A draft's data, both copies, without "Nej" on the sales of `keys`: their sale got a buyer after Skicka."""
+
+    def unmark(body):
+        if not isinstance(body.get("rabbits"), dict):
+            return body
+        rabbits = dict(body["rabbits"])
+        for key in keys & rabbits.keys():
+            sald = rabbits[key].get("sald") if isinstance(rabbits[key], dict) else None
+            if isinstance(sald, dict):
+                kept = {k: v for k, v in sald.items() if k not in ("not_recorded", "no_proof_reason")}
+                rabbits[key] = {**rabbits[key], "sald": kept}
+        return {**body, "rabbits": rabbits}
+
+    data = unmark(data)
+    return {**data, "form": unmark(data["form"])} if isinstance(data.get("form"), dict) else data
+
+
+def _with_marks(data):
+    """
+    #564: the submission's data with "Nej, såld utanför genbanken" on its sales, as the form's own draft has it, so
+    Ändra and Dra tillbaka keep the answer. Stored beside the entries, which _entries reads back as parsed.
+    """
+    if not isinstance(data, dict) or "utan_kopare" not in data:
+        return data
+    marks = data["utan_kopare"]
+    rabbits = {
+        key: {**entry, "sald": entry["sald"] | marks[key]} if key in marks and entry.get("sald") else entry
+        for key, entry in data["rabbits"].items()
+    }
+    return {k: v for k, v in data.items() if k != "utan_kopare"} | {"rabbits": rabbits}
+
+
 def stored_body(body: dict) -> dict:
     """D10: the body without matrikel, every buyer (kopare), submission_key and revision; a copy, never mutated.
     The client's whole-form copy (`form`) is stripped the same way, at any depth."""
@@ -1174,7 +1217,7 @@ def _report_json(report, round_, access, is_open):
         "received_at": _iso(report.received_at),
         "report_date": _iso(report.report_date),
         "on_time": on_time(report, round_),
-        "submitted": submissions[-1].data if submissions else None,
+        "submitted": _with_marks(submissions[-1].data) if submissions else None,
         "submission_id": submissions[-1].id if submissions else None,  # the receipt waits for a view this new
         # fråga 16, P39c: after end_date only an editor changes the report; the others read it
         "can_change": is_open or access.editor,
@@ -2383,6 +2426,19 @@ def _entries(rabbits):
     return {entry.individual_id: entry for entry in entries if entry is not None}
 
 
+def _sent_entries(data):
+    """
+    The submission's entries as they were sent: _entries, with the buyer "Nej" back where `utan_kopare` marks it, so
+    a resent or merged choice equals the stored one and keeps the mark (#564).
+    """
+    entries = _entries(data.get("rabbits") or {})
+    for key, mark in (data.get("utan_kopare") or {}).items():
+        entry = entries.get(int(key))
+        if entry is not None and entry.sald is not None:
+            entries[int(key)] = replace(entry, sald={**entry.sald, "kopare": mark})
+    return entries
+
+
 def _waiting_choices(raw):
     if not isinstance(raw, dict):
         raise _bad("vantande", "Fältet ska vara ett objekt.")
@@ -2715,7 +2771,7 @@ def _keeps(proposal, before, entry):
         and proposal.state == "foreslagen"
         and before is not None
         and same_sale(before.sald, entry.sald)
-        and entry.sald.get("kopare") is None
+        and entry.sald.get("kopare") in (None, before.sald.get("kopare"))
     )
 
 
@@ -2733,7 +2789,10 @@ def diff(cur, want, last, prev_entry=None, entry=None) -> tuple[list[Effect], li
     kept = next((c for c in cur if c.kind == "death"), None)
     if kept and prev_entry and prev_entry.dod and entry.dod and same_date(prev_entry.dod, entry.dod):
         want = [Effect("death", kept.date, (kept.date, *w.value[1:])) if w.kind == "death" else w for w in want]
-    fixed = bool(entry and entry.sald and entry.sald.get("kopare") is not None)
+    buyer = entry.sald.get("kopare") if entry and entry.sald else None
+    # the stored answer "Nej" sent back for the same sale is not a new buyer (#564)
+    echoed = bool(prev_entry and same_sale(prev_entry.sald, entry.sald) and prev_entry.sald.get("kopare") == buyer)
+    fixed = buyer is not None and not echoed
     if prev_entry and same_sale(prev_entry.sald, entry.sald):  # a correction keeps the date
         want = [next((c for c in cur if c.kind == "transfer"), w) if w.kind == "transfer" else w for w in want]
 
@@ -3131,7 +3190,7 @@ def check(
         return [_refusal(None, "rundan_stangd")], []
     submissions = _submissions(report) if report is not None else []
     latest = submissions[-1].data if submissions else None
-    before_entries = _entries(latest.get("rabbits") or {}) if latest else {}
+    before_entries = _sent_entries(latest) if latest else {}
     ops = {str(op) for submission in submissions for op in submission.operation_ids}
     refusals, warnings = [], []
     if not sub.reason and (
@@ -3954,6 +4013,13 @@ def submitted_body(sub: Submission) -> dict:
             stored["sald"] = {key: value for key, value in entry.sald.items() if key not in ("kopare", "kopare_id")}
         rabbits[str(rabbit)] = stored
     body = {"reason": sub.reason, "rabbits": rabbits} | {key: sub.report[key] for key in BODY_KEYS if key in sub.report}
+    marks = {  # nothing about a buyer (#564)
+        str(rabbit): mark
+        for rabbit, entry in sub.rabbits.items()
+        if entry.sald is not None and (mark := _mark(entry.sald.get("kopare")))
+    }
+    if marks:
+        body["utan_kopare"] = marks
     if sub.paper is not None:
         paper = sub.paper
         body |= {"inbox_item_id": paper["inbox_item_id"]} | {k: _iso(paper[k]) for k in ("received_on", "signed_on")}
@@ -4331,7 +4397,7 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
         )
         added, change, proposed = [], report is not None, []
         if change:  # Ändra (D5): the same row, and each changed rabbit gets the diff of the report's effects
-            before = _entries(_submissions(report)[-1].data.get("rabbits") or {})
+            before = _sent_entries(_submissions(report)[-1].data)
             rows = {row["id"]: row for row in report_list(herd, year, report)}
             proposals = _proposals(report)
             report.source, report.report_date, report.revision = access.source, on, report.revision + 1
@@ -4503,7 +4569,7 @@ def merge_completion(report, patch: Submission) -> Submission:
     data = json.loads(report.data)
     if not set(patch.rabbits) <= set(data["not_stated"]):
         raise ArsrapportError(409, "Kaninen är redan besvarad. Ladda om sidan.")
-    rabbits = {**_entries(_submissions(report)[-1].data.get("rabbits") or {}), **patch.rabbits}
+    rabbits = {**_sent_entries(_submissions(report)[-1].data), **patch.rabbits}
     data["not_stated"] = sorted(rabbit for rabbit, entry in rabbits.items() if entry.val == "ej_angiven")
     data["not_weighed"] = {str(rabbit): entry.ej_vagd for rabbit, entry in rabbits.items() if entry.ej_vagd}
     return replace(patch, rabbits=rabbits, report=data)
@@ -4513,7 +4579,8 @@ def _draft_entry(entry, form):
     """An answer as the draft holds it: the body's shape, or the form's (vikt as text), never with a buyer."""
     stored = {key: value for key, value in asdict(entry).items() if key != "individual_id"}
     if entry.sald is not None:
-        stored["sald"] = {key: value for key, value in entry.sald.items() if key not in ("kopare", "kopare_id")}
+        sald = {key: value for key, value in entry.sald.items() if key not in ("kopare", "kopare_id")}
+        stored["sald"] = sald | _mark(entry.sald.get("kopare"))
     if form:
         stored["vikt"] = "" if entry.vikt is None else f"{entry.vikt:g}".replace(".", ",")
     return stored
@@ -4750,10 +4817,13 @@ def withdraw(herd, round_, access, user, *, revision, reason=None, now=None) -> 
         }
         # D10: the submission's data is already stored_body
         # not the form's
-        latest = {k: v for k, v in submissions[-1].data.items() if k not in ("litters_added", "salda_direkt")}
+        latest = _with_marks(submissions[-1].data)
+        latest = {k: v for k, v in latest.items() if k not in ("litters_added", "salda_direkt")}
         eligible = _listed_or_sold(herd, round_.report_year, (row["id"] for row in listed))
         data = _pruned(latest if draft is None else draft.data, choosing, eligible)
-        data, gone = _with_kept(data, kept)
+        bought = HerdTracking.holder_contact.is_null(False) | HerdTracking.buyer_member.is_null(False)
+        rows = HerdTracking.select().where(HerdTracking.id.in_(sold), bought)
+        data, gone = _with_kept(_without_marks(data, {str(row.individual_id) for row in rows}), kept)
         drop_kept_buyers(gone, user)  # FB6; Skicka's locks hold the items and the rabbits
         if draft is None:
             YearlyReportDraft.create(
@@ -4867,7 +4937,7 @@ def settle_rejection(report, user, rabbit, then, at):
     raw = dict.fromkeys(ENTRY_KEYS) | (kvar if then == "kvar" else {"val": None})  # as submitted_body stores it
     grant, added = ReportGrant(), []
     if then == "kvar":
-        entry, before = _entry(key, raw), _entries(latest.data.get("rabbits") or {}).get(rabbit)
+        entry, before = _entry(key, raw), _sent_entries(latest.data).get(rabbit)
         row, ops = next(r for r in report_list(herd, year, report) if r["id"] == rabbit), report_ops(report)
         want = wanted(entry, row, report, herd, year, on)
         remove, add = diff(current(report, rabbit), want, last, before, entry)
