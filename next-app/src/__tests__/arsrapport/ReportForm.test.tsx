@@ -4229,6 +4229,34 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
     expect(a.submitReport).not.toHaveBeenCalled();
   });
 
+  it("never drops a moved rabbit's sent answer for a death without its year (#562)", async () => {
+    const a = actions();
+    const report = {
+      ...submittedReport(),
+      submitted: {
+        rabbits: {
+          "1": { val: "kvar", vikt: 2.8 },
+          "2": { val: "kvar", vikt: 2.8 },
+        },
+      } as never,
+    };
+    const rabbits = [
+      rabbit(1),
+      rabbit(2, {
+        state: "via_flytt",
+        later: { kind: "TRANSFER", date: "2027-01-05" },
+      }),
+    ];
+    render(
+      <ReportForm env="demo" view={view({ report, rabbits })} actions={a} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+    choose(2, "Död");
+    fireEvent.click(screen.getByRole("button", { name: "Skicka ändringarna" }));
+    await waitFor(() => expect(row(2).textContent).toContain("Välj år."));
+    expect(a.submitReport).not.toHaveBeenCalled();
+  });
+
   it("says what the disease boxes take, as the paper form does", () => {
     render(<ReportForm env="demo" view={view()} actions={actions()} />);
     fireEvent.click(screen.getByLabelText("Ja, fyll i"));

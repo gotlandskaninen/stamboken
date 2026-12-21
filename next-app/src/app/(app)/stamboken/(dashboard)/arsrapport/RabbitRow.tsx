@@ -142,8 +142,12 @@ function RabbitRowImpl({
   const w = parseWeight(e.vikt);
   const kvarOpen = e.val === "kvar";
   const unreadable = unreadableWeight(e);
-  // after Skicka the row's own error says the same: show one
-  const weightNote = unreadable && error !== WEIGHT_UNREADABLE;
+  const [typing, setTyping] = React.useState(false);
+  // not while "2," waits for its decimal, nor beside the row's own error that says the same
+  const weightNote =
+    unreadable &&
+    !(typing && /^\s*\d+[.,]$/.test(e.vikt)) &&
+    error !== WEIGHT_UNREADABLE;
   const quiet = r.state !== "att_valja" && !e.val;
   const meta = [
     paper ? null : sexText(r),
@@ -289,7 +293,9 @@ function RabbitRowImpl({
                 setOwnText(null);
                 set({ vikt: ev.target.value, ej_vagd: null });
               }}
+              onFocus={() => setTyping(true)}
               onBlur={() => {
+                setTyping(false);
                 // the field has its own "kg" beside it
                 if (w.kg !== null && /kg\s*$/i.test(e.vikt))
                   set({ vikt: withoutKg(e.vikt) });

@@ -689,8 +689,7 @@ export function parseWeight(text: string): {
   unusual: boolean;
 } {
   const t = withoutKg(text).replace(",", ".");
-  // a trailing comma is a weight half typed, not an error to flash
-  if (!/^\d+(\.\d*)?$/.test(t) || Number(t) === 0)
+  if (!/^\d+(\.\d+)?$/.test(t) || Number(t) === 0)
     return { kg: null, gramsHint: null, unusual: false };
   const n = Number(t);
   if (n > 20)

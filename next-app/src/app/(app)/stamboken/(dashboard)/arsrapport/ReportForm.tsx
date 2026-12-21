@@ -1518,7 +1518,9 @@ function ReportFormBody({
         const e = state.rabbits[r.id];
         // an unreadable weight blocks a moved row too: leaving it out would drop an answer already sent
         const half =
-          r.state === "att_valja" && (e?.val === "dod" || e?.val === "sald");
+          (r.state === "att_valja" ||
+            !!view.report?.submitted?.rabbits?.[r.id]) &&
+          (e?.val === "dod" || e?.val === "sald");
         return (half || (!!e && unreadableWeight(e))) && !body.rabbits[r.id];
       })
       .map((r) => r.id);

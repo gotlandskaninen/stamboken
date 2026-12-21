@@ -441,6 +441,18 @@ it("takes the typed kg out of the field on blur, which has its own (#562)", () =
   expect(onChange).toHaveBeenCalledWith(1, { vikt: "2,8" });
 });
 
+it("holds the note for a half typed decimal until the field is left (#562)", () => {
+  const entry = { ...EMPTY_ENTRY, val: "kvar" as const, vikt: "2," };
+  render(<RabbitRow {...props({ entry })} />);
+  const note = () =>
+    screen.queryByText("Ange vikten i kilo, till exempel 2,8.");
+  const input = screen.getByLabelText("Vikt");
+  fireEvent.focus(input);
+  expect(note()).toBeNull();
+  fireEvent.blur(input);
+  expect(note()).toBeTruthy();
+});
+
 it("says at the row why a weight cannot be read (#562)", () => {
   const entry = { ...EMPTY_ENTRY, val: "kvar" as const, vikt: "ca 3" };
   render(<RabbitRow {...props({ entry })} />);

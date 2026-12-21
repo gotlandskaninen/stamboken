@@ -707,12 +707,11 @@ describe("parentLabel (#541)", () => {
 });
 
 describe("unreadable weight (#562)", () => {
-  it("drops kg and takes a trailing comma", () => {
+  it("drops kg and refuses a half typed decimal", () => {
     for (const t of ["2,8 kg", "2,8kg", "2.8 KG", " 2,8 kg "])
       expect(parseWeight(t).kg).toBe(2.8);
-    expect(parseWeight("2,").kg).toBe(2);
     expect(parseWeight("2800 kg").gramsHint).toBe(2.8);
-    for (const t of ["kg", "ca 3", "0", "2800 g"])
+    for (const t of ["kg", "ca 3", "0", "2800 g", "2,", "2."])
       expect(parseWeight(t).kg).toBeNull();
   });
   it("is never klar, also for a young rabbit or an ending herd, and leaves the body", () => {
