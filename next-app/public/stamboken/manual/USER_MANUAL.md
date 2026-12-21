@@ -1165,8 +1165,9 @@ stämmer för besättningen. Skiljer den sig från medlemskapets kan du i ställ
 **Använd medlemskapets**.
 
 En egen uppgift rättar du på kortet. En uppgift från medlemskapet rättas där den finns:
-kontaktpersonen ändrar själv sin e-post och mobil under [Min profil](#min-profil). Adressen
-gäller hela hushållet och ändras av huvudmedlemmen.
+kontaktpersonen ändrar själv sin e-post och mobil under [Min profil](#min-profil). Kan
+kontaktpersonen inte logga in rättar matrikeladministratören dem. Adressen gäller hela
+hushållet och ändras av huvudmedlemmen.
 
 Har uppgifterna ändrats sedan du öppnade kortet sparas ingenting. Kortet läses om, och
 du kontrollerar och sparar igen.
