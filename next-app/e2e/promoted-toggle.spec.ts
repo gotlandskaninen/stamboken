@@ -16,8 +16,7 @@ import { test, expect, type Page } from "@playwright/test";
  * flash in demo).
  */
 
-const BANNER_TEXT =
-  "TESTMILJÖ — här kan du öva fritt. Allt återställs varje natt.";
+const BANNER_TEXT = "Allt återställs varje natt";
 const PROMOTED = {
   username: "test-gk-owner-promoted",
   password: "test-gk-owner-promoted-pass",
@@ -38,10 +37,11 @@ test.describe("Promoted user — prod default + demo/prod toggle", () => {
   test("defaults to prod, flips to demo without re-login, both paths agree", async ({
     page,
   }) => {
+    const banner = page.getByRole("alert").filter({ hasText: BANNER_TEXT });
     await signIn(page, PROMOTED.username, PROMOTED.password);
 
     // Prod default: NO demo banner on login.
-    await expect(page.getByText(BANNER_TEXT)).toHaveCount(0);
+    await expect(banner).toHaveCount(0);
 
     // The promoted-only toggle is present in the user menu (new terminology).
     await page.getByRole("button", { name: /^Konto/ }).click();
@@ -55,7 +55,7 @@ test.describe("Promoted user — prod default + demo/prod toggle", () => {
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Avbryt" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByText(BANNER_TEXT)).toHaveCount(0);
+    await expect(banner).toHaveCount(0);
 
     // Now flip to demo for real: re-open the menu, click the toggle and
     // CONFIRM. The banner must appear WITHOUT bouncing through the sign-in
@@ -67,7 +67,7 @@ test.describe("Promoted user — prod default + demo/prod toggle", () => {
       .getByRole("dialog", { name: "Byta till testmiljön?" })
       .getByRole("button", { name: "Ja, byt till testmiljön" })
       .click();
-    await expect(page.getByText(BANNER_TEXT)).toBeVisible({ timeout: 15000 });
+    await expect(banner).toBeVisible({ timeout: 15000 });
     expect(page.url()).not.toContain("/auth/sign-in");
     expect(page.url()).toContain("/stamboken/");
 
@@ -124,7 +124,7 @@ test.describe("Promoted user — prod default + demo/prod toggle", () => {
       .click();
     await clientProdReq;
     // Back in prod: banner gone, still on the same dashboard page (no re-login).
-    await expect(page.getByText(BANNER_TEXT)).toHaveCount(0, {
+    await expect(banner).toHaveCount(0, {
       timeout: 15000,
     });
     expect(page.url()).not.toContain("/auth/sign-in");
