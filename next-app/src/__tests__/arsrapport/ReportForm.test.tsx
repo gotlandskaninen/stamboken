@@ -4206,6 +4206,31 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
     ).toBeUndefined();
   });
 
+  it("never drops a moved rabbit's answer for an unreadable weight (#562)", async () => {
+    const a = actions();
+    const { rerender } = render(
+      <ReportForm env="demo" view={view()} actions={a} />,
+    );
+    fillAll();
+    fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
+      target: { value: "ca 3" },
+    });
+    const moved = view({
+      rabbits: [
+        rabbit(1),
+        rabbit(2, {
+          state: "via_flytt",
+          later: { kind: "TRANSFER", date: "2027-01-05" },
+        }),
+      ],
+    });
+    rerender(<ReportForm env="demo" view={moved} actions={a} />);
+    send();
+    await waitFor(() => expect(a.dryRun).toHaveBeenCalled());
+    await waitFor(() => expect(row(2).textContent).toContain("Ange vikten"));
+    expect(a.submitReport).not.toHaveBeenCalled();
+  });
+
   it("says what the disease boxes take, as the paper form does", () => {
     render(<ReportForm env="demo" view={view()} actions={actions()} />);
     fireEvent.click(screen.getByLabelText("Ja, fyll i"));
