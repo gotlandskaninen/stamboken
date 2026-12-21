@@ -75,25 +75,54 @@ test.describe("Access rules on the new frontend (ACCESS_RULES=enforce)", () => {
       { name: "sb_mode", value: "prod", url: "https://localhost/" },
     ]);
 
-    // The list's own request to production is the one refused, with the rules'
-    // text: the error text below shows for any failure, a 502 included.
-    const listRefused = page.waitForResponse(/\/api\/individuals/, {
-      timeout: 30000,
-    });
+    // #320: the page says why instead of a list, and offers the testmiljö.
     await page.goto("/stamboken/alla-kaniner");
-    const refused = await listRefused;
-    expect(refused.status()).toBe(403);
-    expect((await refused.json()).message).toBe(NOT_PROMOTED);
     await expect(
-      page.getByText("Kunde inte ladda kaniner. Försök igen senare."),
+      page.getByText(/inte tillgång till riktiga stamboken än/),
     ).toBeVisible();
     await expect(page.locator(".MuiDataGrid-row")).toHaveCount(0);
 
-    // Straight to a production address under /api/v2/, with the session cookie.
-    const res = await page.request.get("/api/v2/my-membership");
-    expect(res.status()).toBe(403);
-    expect((await res.json()).message).toBe(NOT_PROMOTED);
+    // Production refuses the list and /api/v2/ with the rules' text, with the session cookie.
+    for (const path of ["/api/individuals", "/api/v2/my-membership"]) {
+      const res = await page.request.get(path);
+      expect(res.status(), path).toBe(403);
+      expect((await res.json()).message).toBe(NOT_PROMOTED);
+    }
+
+    await page.getByRole("button", { name: "Gå till testmiljön" }).click();
+    await expect(page.getByText(BANNER_TEXT)).toBeVisible();
+    const cookie = (await context.cookies()).find((c) => c.name === "sb_mode");
+    expect(cookie?.value).toBe("demo");
   });
+
+  // #320: a failed lookup leaves no sb_mode and holds the next one back for two minutes (sb_mode_retry).
+  // Meanwhile the account reads riktiga stamboken, never the testmiljö: a promoted one works there, one
+  // without access is told why and offered the testmiljö.
+  for (const { user, gate } of [
+    { user: ADMIN, gate: false },
+    { user: OWNER, gate: true },
+  ]) {
+    test(`${user.username} without sb_mode while the lookup waits reads riktiga stamboken`, async ({
+      page,
+      context,
+    }) => {
+      await signIn(page, user);
+      await context.clearCookies({ name: "sb_mode" });
+      await context.addCookies([
+        { name: "sb_mode_retry", value: "1", url: "https://localhost/" },
+      ]);
+
+      await page.goto("/stamboken/min-besattning");
+      await expect(page.getByText(BANNER_TEXT)).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Gå till testmiljön" }),
+      ).toHaveCount(gate ? 1 : 0);
+      const cookie = (await context.cookies()).find(
+        (c) => c.name === "sb_mode",
+      );
+      expect(cookie).toBeUndefined();
+    });
+  }
 
   // #227: a session without sb_mode (an installed app sharing the login, or a
   // cookie that expired first) follows v2_prod_access, and the cookie is set.
