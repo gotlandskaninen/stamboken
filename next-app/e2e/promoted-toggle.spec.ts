@@ -37,7 +37,11 @@ test.describe("Promoted user — prod default + demo/prod toggle", () => {
   test("defaults to prod, flips to demo without re-login, both paths agree", async ({
     page,
   }) => {
-    const banner = page.getByRole("alert").filter({ hasText: BANNER_TEXT });
+    // includeHidden: an open or closing dialog hides the page from getByRole,
+    // and the banner would count as gone while it is still there.
+    const banner = page
+      .getByRole("alert", { includeHidden: true })
+      .filter({ hasText: BANNER_TEXT });
     await signIn(page, PROMOTED.username, PROMOTED.password);
 
     // Prod default: NO demo banner on login.
