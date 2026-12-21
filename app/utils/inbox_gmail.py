@@ -508,8 +508,9 @@ def _known_member(address):
     Does an active member have the address? Locked, so the item made next gets the same member: an anonymization
     under way locks the person first, and the mail is retried after it.
     """
-    known = Member.select(Member.id).where(_active_sender(address)) if address else None
-    return known is not None and bool(list(known.for_update("FOR SHARE NOWAIT")))
+    if not address or not address.isascii():  # raw bytes in an attached mail's header: no text the database takes
+        return False
+    return bool(list(Member.select(Member.id).where(_active_sender(address)).for_update("FOR SHARE NOWAIT")))
 
 
 def _queue_worker(address):

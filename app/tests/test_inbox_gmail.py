@@ -1164,6 +1164,7 @@ class TestForwardedMail(GmailTest):
         encoded_mail = base64.b64encode(message(body="Hemligt.").as_bytes()).decode()
         for name, attached in {
             "broken From": "Content-Type: message/rfc822\n\nFrom: ():]\nSubject: Intyg\n\nHej.\n",
+            "raw bytes in the address": "Content-Type: message/rfc822\n\nFrom: Å <vå@example.org>\n\nHej.\n",
             "base64": f"Content-Type: message/rfc822\nContent-Transfer-Encoding: base64\n\n{encoded_mail}\n",
         }.items():
             with self.subTest(name):
