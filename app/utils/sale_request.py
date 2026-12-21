@@ -846,11 +846,15 @@ def _report_tells(row_id):
     The buyer's submitted report tells of the transfer (#540: arsrapport.kop_godkant, queued by record_sale), so the
     main member's forsaljning.svar is not built (#542): when that mail went, or its build would still send it. One
     cancelled, or no longer built (the report withdrawn, the round closed), leaves forsaljning.svar to tell them.
+    So does #584's mail of a litter that waited for the doe (arsrapport.kull_kan_slutforas), queued instead.
     """
-    told = MailMessage.get_or_none(MailMessage.dedupe_key == f"arsrapport.kop_godkant:herd_tracking:{row_id}")
-    if row_id is None or told is None or told.status in ("cancelled", "failed"):
-        return False
-    return told.status in ("sent", "logged") or MAIL_KINDS[told.kind].build(told.params) is not None
+    for kind in ("arsrapport.kop_godkant", "arsrapport.kull_kan_slutforas"):
+        told = MailMessage.get_or_none(MailMessage.dedupe_key == f"{kind}:herd_tracking:{row_id}")
+        if row_id is None or told is None or told.status in ("cancelled", "failed"):
+            continue
+        if told.status in ("sent", "logged") or MAIL_KINDS[told.kind].build(told.params) is not None:
+            return True
+    return False
 
 
 def _decided(request, user, state, manager=False, **fields):

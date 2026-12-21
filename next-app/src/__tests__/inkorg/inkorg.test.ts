@@ -113,6 +113,16 @@ describe("noticeHref", () => {
     ).toBe("/stamboken/individ/G2-2501");
   });
 
+  it("sends a waiting litter's notice to the report, or to Kullar och parningar after the round (#584)", () => {
+    const doe = { item_id: null, individual_number: "G2-2501" }; // a manager sees the number: still not the rabbit
+    expect(noticeHref({ kind: "kull_kan_slutforas", ...doe })).toBe(
+      "/stamboken/arsrapport",
+    );
+    expect(noticeHref({ kind: "kull_registreras", ...doe })).toBe(
+      "/stamboken/min-besattning?tab=breeding",
+    );
+  });
+
   it("sends klar notices to Mina inskick", () => {
     expect(
       noticeHref({ kind: "klar", item_id: 7, individual_number: null }),
