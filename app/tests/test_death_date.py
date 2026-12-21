@@ -3,15 +3,16 @@
 yearly report's own rules, and a sale after the death date is refused.
 """
 
-from datetime import date
+import uuid
+from datetime import date, timedelta
 
 import utils.arsrapport as arsrapport
 import utils.database as db
 import utils.sale_proposal as sale_proposal
-from utils.individual_commands import RecordDeath, execute
+from utils.individual_commands import RecordDeath, execute, record_sale
 
 from tests.arsrapport_fixtures import ArsrapportTest
-from tests.ht_helpers import ht_row
+from tests.ht_helpers import _void, ht_row
 from tests.test_sale_request import URL as REQUESTS
 
 TODAY = date(2026, 1, 20)
@@ -43,6 +44,11 @@ class DeathDateCase(ArsrapportTest):
         rabbit = rabbit or self.rabbit
         execute(db.User.get_by_id(self.manager.id), rabbit.id, lambda ctx: [RecordDeath({"death_date": day})])
 
+    def sold(self, day, rabbit=None, **sale):
+        """A sale to G2 already in the register, by the genebank's manager."""
+        rabbit = rabbit or self.rabbit
+        record_sale(db.User.get_by_id(self.manager.id), rabbit.id, "G2", day, **sale)
+
     def stored(self, rabbit=None):
         return db.Individual.get_by_id((rabbit or self.rabbit).id)
 
@@ -67,16 +73,35 @@ class TestDeathOnTheRabbitPage(DeathDateCase):
         self.assertEqual(self.patch(death_date="2026-01-01").status_code, 200)
 
     def test_before_its_purchase_and_its_litter(self):
-        ht_row("TRANSFER", herd=self.h, individual=self.rabbit, herd_tracking_date=date(2025, 6, 30))
-        text = f"Stamboken visar att kaninen levde i juni 2025. Dödsdatumet kan inte vara tidigare. {WAY_ON}"
-        self.assert_refused(self.patch(death_date="2025-05-31"), text)
-        # a sale given without its day is stored on the month's last, so the month itself is no refusal
-        self.assertEqual(self.patch(death_date="2025-06-10").status_code, 200)
+        self.login("man")
+        self.sold("2025-06-15")
+        text = f"Stamboken visar att kaninen levde 15 juni 2025. Dödsdatumet kan inte vara tidigare. {WAY_ON}"
+        self.assert_refused(self.patch(death_date="2025-06-14"), text)
+        self.assertEqual(self.patch(death_date="2025-06-15").status_code, 200)
 
         db.Breeding.create(breeding_herd_id=self.h, mother=self.second, birth_date=date(2025, 8, 2), litter_size=3)
         text = f"Stamboken visar att kaninen levde 2 augusti 2025. Dödsdatumet kan inte vara tidigare. {WAY_ON}"
         self.assert_refused(self.patch(self.second, death_date="2025-08-01"), text)
         self.assertEqual(self.patch(self.second, death_date="2025-08-02").status_code, 200)
+
+    def test_before_a_purchase_whose_day_is_not_known(self):
+        self.login("man")
+        self.sold("2025-06-30", month_only=True)
+        text = f"Stamboken visar att kaninen levde i juni 2025. Dödsdatumet kan inte vara tidigare. {WAY_ON}"
+        self.assert_refused(self.patch(death_date="2025-05-31"), text)
+        # a sale given without its day is stored on the month's last, so the month itself is no refusal
+        self.assertEqual(self.patch(death_date="2025-06-10").status_code, 200)
+
+    def test_a_father_lived_until_his_litter_can_have_been_conceived(self):
+        born = date(2025, 8, 2)
+        db.Breeding.create(breeding_herd_id=self.h, father=self.rabbit, birth_date=born, litter_size=3)
+        text = (
+            "Kaninen är far till en kull född 2 augusti 2025. "
+            f"Dödsdatumet kan vara högst 38 dagar före kullens födelse. {WAY_ON}"
+        )
+        self.assert_refused(self.patch(death_date=(born - timedelta(days=39)).isoformat()), text)
+        # as when the litter is registered after the death (validate_breeding_dates)
+        self.assertEqual(self.patch(death_date=(born - timedelta(days=38)).isoformat()).status_code, 200)
 
     def test_every_editor_meets_the_rule_and_others_the_same_no_as_before(self):
         membership = self.main_member(self.h).membership
@@ -125,12 +150,12 @@ class TestDeathOnTheRabbitPage(DeathDateCase):
 
         self.assertEqual(self.patch(self.second, death_date="2025-10-01").status_code, 200)
         self.assertEqual(self.patch(self.second, death_date=None).status_code, 200)
-        sale = {"herd": "GX1", "selling_date": "2025-11-05", "buyer": BUYER}
+        sale = {"herd": "GX1", "selling_date": "2025-10-20", "buyer": BUYER}
         self.assertEqual(self.patch(self.second, **sale).status_code, 200)
         self.login("man")
         op = db.IndividualCommand.get(individual=self.second, command="ClearFields").operation_id
         response = self.client.post(f"/api/v2/individual-commands/{op}/undo", json={"reason": "fel"})
-        text = f"Stamboken visar att kaninen levde i november 2025. Dödsdatumet kan inte vara tidigare. {WAY_ON}"
+        text = f"Stamboken visar att kaninen levde 20 oktober 2025. Dödsdatumet kan inte vara tidigare. {WAY_ON}"
         self.assert_refused(response, text)
         self.assertIsNone(self.stored(self.second).death_date)
 
@@ -192,6 +217,48 @@ class TestSaleAfterTheDeath(DeathDateCase):
         self.dead("2025-10-31", rabbit := self.rabbits(self.h, 1, born=BORN)[0])
         self.assert_refused(self.patch(rabbit, herd="G2", selling_date="2025-11-01"), SOLD.format("31 oktober 2025"))
 
+    def test_a_sale_without_its_day_needs_a_day_it_can_have_been(self):
+        young, other = self.rabbits(self.h, 2, born=date(2025, 12, 1))  # sold from 13 January at the earliest
+        self.dead("2026-01-12", young)
+        self.dead("2026-01-13", other)
+        refused = SOLD.format("12 januari 2026").replace("Försäljningsdatumet", "Säljdatumet")
+        self.assertEqual(self.dry(self.sald(young, "G2", 2026, 1)), [refused])
+        self.assertEqual(self.dry(self.sald(other, "G2", 2026, 1)), [])
+
+    def test_in_a_correction_of_the_history(self):
+        def correct(*events, void=(), **fields):
+            path = f"/api/v2/individual/{self.rabbit.number}/herd-tracking/corrections"
+            return self.client.post(path, json={"events": list(events), "void_ids": list(void), **fields})
+
+        self.login("man")
+        self.dead("2025-10-10")
+        late = {"kind": "TRANSFER", "date": "2025-11-05", "herd": "G2"}
+        self.assert_refused(correct(late), SOLD.format("10 oktober 2025"))
+        self.assertEqual(self.stored().current_herd.herd, "G1")
+        self.assertEqual(correct({**late, "date": "2025-10-10"}).status_code, 201)
+        # an old sale after the death can still be given its right herd, but no new day after it
+        row = ht_row(
+            "TRANSFER", from_herd=self.other_herd, herd=self.h, individual=self.rabbit, herd_tracking_date="2025-11-05"
+        )
+        third = db.Herd.create(genebank=self.gotland, herd="G3", is_active=True)
+        moved = {**late, "date": "2025-11-06", "herd": third.herd}
+        self.assert_refused(correct(moved, void=[row.id], reason="fel"), SOLD.format("10 oktober 2025"))
+        response = correct({**moved, "date": "2025-11-05"}, void=[row.id], reason="fel")
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+    def test_an_undone_sale_does_not_come_back_after_a_death(self):
+        self.login("man")
+        self.sold("2025-11-05")
+        operation = str(uuid.uuid4())
+        row = db.HerdTracking.get(individual=self.rabbit, kind="TRANSFER")
+        void = {"events": [], "void_ids": [row.id], "reason": "fel", "operation_id": operation}
+        path = f"/api/v2/individual/{self.rabbit.number}/herd-tracking/corrections"
+        self.assertEqual(self.client.post(path, json=void).status_code, 201)
+        self.dead("2025-10-10")
+        response = self.client.post(f"/api/v2/herd-tracking/operations/{operation}/undo", json={"reason": "fel"})
+        self.assert_refused(response, SOLD.format("10 oktober 2025"))
+        self.assertEqual(self.stored().current_herd.herd, "G1")
+
     def test_an_approved_proposal(self):
         report = self.reported(self.h, self.ej_angiven(self.rabbit), self.ej_angiven(self.second))
         submission = arsrapport._submissions(report)[-1]  # pylint: disable=protected-access
@@ -242,9 +309,9 @@ class TestSaleAfterTheDeath(DeathDateCase):
         approved = self.client.post(f"{REQUESTS}/{asked.get_json()['id']}/godkann", json={})
         self.assertEqual(approved.status_code, 200, approved.get_json())
         self.login("owner")
-        text = f"Stamboken visar att kaninen levde i september 2025. Dödsdatumet kan inte vara tidigare. {WAY_ON}"
-        self.assert_refused(self.patch(rabbit, death_date="2025-08-31"), text)
-        self.assertEqual(self.patch(rabbit, death_date="2025-09-20").status_code, 200)
+        text = f"Stamboken visar att kaninen levde 15 september 2025. Dödsdatumet kan inte vara tidigare. {WAY_ON}"
+        self.assert_refused(self.patch(rabbit, death_date="2025-09-14"), text)
+        self.assertEqual(self.patch(rabbit, death_date="2025-09-15").status_code, 200)
 
 
 class TestTheReportIsSent(DeathDateCase):
@@ -290,3 +357,63 @@ class TestTheReportIsSent(DeathDateCase):
         third = self.send(self.dod(self.rabbit, 2025, 11, 12), kept, revision=2)
         self.assertEqual(third.status_code, 200, third.get_json())
         self.assertEqual((self.stored().death_date, self.stored().current_herd.herd), (date(2025, 11, 12), "G9001"))
+
+    def test_a_death_after_a_sale_the_report_wrote(self):
+        kept = self.kvar(self.second, vikt=2.8)
+        self.assertEqual(self.send(self.sald(self.rabbit, "G2", 2026, 1, 10), kept).status_code, 200)
+        self.login("man")
+        text = f"Stamboken visar att kaninen levde 10 januari 2026. Dödsdatumet kan inte vara tidigare. {WAY_ON}"
+        self.assert_refused(self.patch(death_date="2026-01-08"), text)
+        self.assertEqual(self.patch(death_date="2026-01-12").status_code, 200)
+        self.login("owner")
+        response = self.send(self.sald(self.rabbit, "G2", 2026, 1, 10), self.kvar(self.second, vikt=2.9), revision=1)
+        self.assertEqual(response.status_code, 200, response.get_json())
+
+    def test_a_death_after_a_sale_the_report_wrote_without_its_day(self):
+        """Skicka logs no month_only: the submission tells that the stored day, 20 January, is made up."""
+        kept = self.kvar(self.second, vikt=2.8)
+        self.assertEqual(self.send(self.sald(self.rabbit, "G2", 2026, 1), kept).status_code, 200)
+        self.assertEqual(self.patch(death_date="2026-01-08").status_code, 403)  # the buyer's herd holds it now
+        self.login("man")
+        self.assertEqual(self.patch(death_date="2026-01-08").status_code, 200)
+
+        # the day added later is the stored one: no row is written, but the sale is now after the death
+        self.login("owner")
+        response = self.send(self.sald(self.rabbit, "G2", 2026, 1, 20), kept, revision=1)
+        self.assertEqual(response.status_code, 422, response.get_json())
+        (refusal,) = response.get_json()["refusals"]
+        self.assertEqual((refusal["individual_id"], refusal["code"]), (self.rabbit.id, "forsaljning"))
+        self.assertIn("registrerad som död 8 januari 2026", refusal["message"])
+
+    def test_a_day_added_to_the_sale_counts_for_a_later_death(self):
+        kept = self.kvar(self.second, vikt=2.8)
+        self.assertEqual(self.send(self.sald(self.rabbit, "G2", 2026, 1), kept).status_code, 200)
+        self.assertEqual(self.send(self.sald(self.rabbit, "G2", 2026, 1, 20), kept, revision=1).status_code, 200)
+        self.login("man")
+        text = f"Stamboken visar att kaninen levde 20 januari 2026. Dödsdatumet kan inte vara tidigare. {WAY_ON}"
+        self.assert_refused(self.patch(death_date="2026-01-08"), text)
+
+    def test_an_old_sale_after_the_death_does_not_lock_the_report(self):
+        sale = self.sald(self.rabbit, "G2", 2026, 1, 10)
+        weighed = {**sale[1], "vikt": 2.7}
+        self.assertEqual(self.send(sale, self.kvar(self.second, vikt=2.8)).status_code, 200)
+        db.Individual.update(death_date=date(2026, 1, 8)).where(db.Individual.id == self.rabbit.id).execute()
+        response = self.send((sale[0], weighed), self.kvar(self.second, vikt=2.8), revision=1)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        # voided since, the same answer is a new sale
+        _void(db.HerdTracking.get(individual=self.rabbit, kind="TRANSFER", voided_at=None), self.manager)
+        response = self.send((sale[0], {**weighed, "vikt": 2.6}), self.kvar(self.second, vikt=2.8), revision=2)
+        self.assertEqual(response.status_code, 422, response.get_json())
+
+    def test_a_pending_proposal_does_not_lock_the_report_when_the_rabbit_dies(self):
+        sale = self.sald(self.rabbit, "utanfor", 2026, 1, 10, kopare=BUYER)
+        kept = self.kvar(self.second, vikt=2.8)
+        self.link_submit(self.h, self.body(sale, kept))
+        self.dead("2026-01-08")
+        again = self.sald(self.rabbit, "utanfor", 2026, 1, 10)
+        self.link_submit(self.h, self.body((again[0], {**again[1], "vikt": 2.7}), kept, revision=1))
+        proposal = db.SaleProposal.get(individual=self.rabbit)
+        self.assertEqual(proposal.state, "foreslagen")
+        with self.assertRaises(arsrapport.ArsrapportError) as ctx:  # the approval asks
+            sale_proposal.approve(proposal, db.User.get_by_id(self.manager.id), now=arsrapport.now())
+        self.assertEqual(ctx.exception.detail, SOLD.format("8 januari 2026"))

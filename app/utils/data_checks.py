@@ -8,7 +8,8 @@ import logging
 
 from extensions import session_redis
 
-from utils.database import DB_PROXY, Individual, not_voided
+from utils.arsrapport import first_sale_day, sold_after_death
+from utils.database import DB_PROXY, HerdTracking, Individual, coerce_date, ht_not_voided, not_voided
 from utils.individual_commands import looks_like_date
 
 logger = logging.getLogger(__name__)
@@ -178,11 +179,7 @@ INVARIANTS = (
     (
         "I7a",
         "händelser efter kaninens dödsdatum",
-        # a sale on the month's last day may be one given without its day: only a later month is after the death
-        "count(*) from herd_tracking t join individual i using (individual_id) "
-        "where t.herd_tracking_date > i.death_date and not (t.kind = 'TRANSFER' "
-        "and extract(day from t.herd_tracking_date + 1) = 1 "
-        "and date_trunc('month', t.herd_tracking_date) = date_trunc('month', i.death_date))",
+        None,  # _after_death: SQL cannot tell which of the two dates have a made-up day
     ),
     ("I7b", "dödsdatum före födelsen", "count(*) from ind where death_date < birth_date"),
     (
@@ -230,10 +227,28 @@ INVARIANTS = (
 )
 
 
+def _after_death():
+    """The events after the rabbit's death, by the rule a new sale meets (sold_after_death)."""
+    rows = (
+        HerdTracking.select(HerdTracking, Individual)
+        .join(Individual)
+        .where(ht_not_voided(), not_voided(), HerdTracking.herd_tracking_date > Individual.death_date)
+    )
+    return sum(
+        sold_after_death(
+            row.individual_id,
+            coerce_date(row.individual.death_date),
+            first_sale_day(row) if row.kind == "TRANSFER" else coerce_date(row.herd_tracking_date),
+        )
+        is not None
+        for row in rows
+    )
+
+
 def invariant_counts():
-    """{id: how many break it}, in one read."""
-    counts = " union all ".join(f"select '{key}', {count}" for key, _, count in INVARIANTS)
-    return dict(DB_PROXY.execute_sql(f"with {_VIEWS} {counts}").fetchall())
+    """{id: how many break it}."""
+    counts = " union all ".join(f"select '{key}', {count}" for key, _, count in INVARIANTS if count)
+    return dict(DB_PROXY.execute_sql(f"with {_VIEWS} {counts}").fetchall()) | {"I7a": _after_death()}
 
 
 def risen():

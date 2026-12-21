@@ -32,7 +32,6 @@ from itsdangerous import BadData, SignatureExpired, URLSafeTimedSerializer
 from peewee import OperationalError, fn
 from PIL import Image, ImageOps
 from psycopg2.errors import LockNotAvailable
-from utils.arsrapport import sold_after_death
 from utils.database import (
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
@@ -1633,9 +1632,6 @@ def _sell_rabbit(
         and is_manager_of(user, individual.current_herd.genebank_id)
     ):
         # A correction: before the rabbit's latest row, a manager's or an admin's (ADR-0017 level 2).
-        died = Individual.get_by_id(individual.id).death_date  # as it is under the lock
-        if died and (error := sold_after_death(individual.id, coerce_date(died), when)):
-            raise _Refused(problem(400, "Ogiltig försäljning", error))
         operation = uuid.uuid4()
         event = {"kind": "TRANSFER", "date": date, "herd": herd}
         (row,) = correct_herd_tracking(

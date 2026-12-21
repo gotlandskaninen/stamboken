@@ -467,6 +467,7 @@ class TorrkorningTest(ArsrapportTest):
             (attested, (2024, 6, 1)),
             (bought, (2025, 5, 31)),
             (bought, (2025, 5)),
+            (bought, (2025, 6, 9)),
             (doe, (2025, 5, 1)),
             (doe, (2024, 10)),
             (legacy, (2025, 3, 9)),
@@ -485,14 +486,13 @@ class TorrkorningTest(ArsrapportTest):
             message,
             {
                 attested.id: "Kaninen levde 31 december 2024 enligt en årsrapport. Välj ett senare datum.",
-                bought.id: "Stamboken visar att kaninen levde i juni 2025. Dödsdatumet kan inte vara tidigare.",
+                bought.id: "Stamboken visar att kaninen levde 10 juni 2025. Dödsdatumet kan inte vara tidigare.",
                 doe.id: "Stamboken visar att kaninen levde 2 maj 2025. Dödsdatumet kan inte vara tidigare.",
             },
         )
-        # a purchase counts from its month: a sale given without its day is stored on the month's last
         after = (
             (attested, (2025, 1)),
-            (bought, (2025, 6, 9)),
+            (bought, (2025, 6, 10)),
             (bought, (2025, 6)),
             (doe, (2025, 5, 2)),
             (legacy, (2025, 3, 10)),

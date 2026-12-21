@@ -319,8 +319,8 @@ def _validate_sale(individual, form, user, buyer=None):
             "(tidigast 43 dagar efter födseln, och efter senaste besättningsbytet)."
         )
     if died := individual.get("death_date"):
-        text = sold_after_death(individual["id"], coerce_date(died), sale_date, bool(form.get("month_only")))
-        if text:
+        first = sale_date.replace(day=1) if form.get("month_only") else sale_date  # the first day it can have been
+        if text := sold_after_death(individual["id"], coerce_date(died), max(first, min_date or first)):
             return text
 
     target_code = _herd_code(form.get("herd"))

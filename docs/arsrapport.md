@@ -155,12 +155,15 @@ månadens sista dag och utan månad årets sista dag, eller dagens datum om det 
 och kvittot visar bara det som angavs (`death_precision`). Året kan vara vilket som helst från födelsen till
 året efter rapportåret. Servern nekar ett dödsdatum före den sista dag kaninen är känd som levande
 (`dodsdatum_levde`: en tidigare 31 december-rapport, ett köp eller en kull) och ett svar som motsäger ett
-dödsdatum som registret redan har (`dodsdatum_registrerat`). Båda texterna anger datumet.
+dödsdatum som registret redan har (`dodsdatum_registrerat`). Båda texterna anger datumet. Är dagen för ett köp
+inte känd räknas köpet från månadens första dag (`first_sale_day`). En far kan ha dött högst 38 dagar före
+kullens födelse, som när kullen registreras efter dödsfallet.
 
 Samma regler gäller när ett dödsfall registreras på kaninens sida eller i gamla appen (`_guard_death_date`, #15).
-En försäljning efter kaninens dödsdatum nekas i rapporten, på kaninens sida, i inkorgen och när ett förslag
-godkänns (`sold_after_death`, #428). Saknar det ena datumet dag jämförs månaden, och saknar dödsdatumet månad
-jämförs året.
+En försäljning efter kaninens dödsdatum nekas i rapporten, på kaninens sida, i inkorgen, när ett förslag
+godkänns och när genbanksansvarig rättar besättningshistoriken (`sold_after_death`, #428). Saknar det ena datumet
+dag jämförs månaden, och saknar dödsdatumet månad jämförs året. En försäljning som redan står efter dödsdatumet
+hindrar inte att rapporten ändras, om försäljningen skickas tillbaka oförändrad.
 
 ## Försäljningsförslag
 

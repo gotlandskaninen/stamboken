@@ -1,5 +1,6 @@
 """The nightly checks of the data already stored (#15, #607) find what a rule written since would refuse."""
 
+import uuid
 from datetime import date, timedelta
 
 import utils.data_checks as data_checks
@@ -69,11 +70,19 @@ class TestInvariants(DatabaseTest):
         self.die(day)
         self.assertEqual(self.broken(before), {})
         sale = {"herd": self.herds[1], "from_herd": self.rabbit.current_herd, "individual": self.rabbit}
-        without_day = ht_row("TRANSFER", **sale, herd_tracking_date=day.replace(day=30))
-        self.assertEqual(self.broken(before), {})  # sold "in June": the day is made up
-        db.HerdTracking.update(herd_tracking_date=day + timedelta(days=5)).where(
-            db.HerdTracking.id == without_day.id
-        ).execute()
+        row = ht_row("TRANSFER", **sale, herd_tracking_date=day.replace(day=30))
+        self.assertEqual(self.broken(before), {"I7a": 1})  # sold on 30 June, a known day
+
+        logged = {"individual": self.rabbit, "actor": self.manager, "request_id": uuid.uuid4()}
+        db.IndividualCommand.create(
+            command="TransferIndividual", operation_id=row.operation_id, after={"month_only": True}, **logged
+        )
+        for stored in (30, 15):  # sold "in June": the day is made up, the month's last or the day it was saved
+            db.HerdTracking.update(herd_tracking_date=day.replace(day=stored)).where(
+                db.HerdTracking.id == row.id
+            ).execute()
+            self.assertEqual(self.broken(before), {})
+        self.die(day.replace(month=5))
         self.assertEqual(self.broken(before), {"I7a": 1})
 
     def test_a_count_warns_when_it_rises_and_only_then(self):
