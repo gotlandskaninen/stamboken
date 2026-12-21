@@ -51,12 +51,14 @@ beforeAll(async () => {
     }),
   );
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  urls.length = 0;
+});
 
 describe("RabbitExplorer första laddningen", () => {
   // Hämtas listan om byter tabellen raderna mot tomma platshållare, och ett klick på en sådan gör ingenting (#21).
   it("visar serverns lista utan att hämta den igen, och söker när någon söker", async () => {
-    urls.length = 0;
     render(
       <React.StrictMode>
         <Provider store={store}>
