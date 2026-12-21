@@ -39,6 +39,7 @@ from utils.database import (
     User,
     Weight,
     audit_reason,
+    coerce_date,
     current_holder_row,
     ht_not_voided,
     lock_breedings,
@@ -698,6 +699,29 @@ def _guard_report_death(ctx):
         raise HerdTrackingForbidden(REPORT_ROW)
 
 
+def _guard_death_date(ctx):
+    """
+    #15: the death date the request leaves is refused by the yearly report's own rules: before the birth, after today
+    or before the rabbit's latest life sign. The report's own writes (ReportGrant) pass: it has asked, with its own
+    rows set aside.
+    """
+    from utils import arsrapport  # pylint: disable=import-outside-toplevel,cyclic-import  # it imports this module
+
+    rabbit = ctx.individual
+    if rabbit.death_date is None or isinstance(ctx.grant, arsrapport.ReportGrant):
+        return
+    died, on = coerce_date(rabbit.death_date), arsrapport.today()
+    dod = {"ar": died.year, "manad": died.month, "dag": died.day}
+    birth = _j(rabbit.breeding.birth_date) if rabbit.breeding_id else None
+    if not arsrapport._death_possible(dod, birth, on):  # pylint: disable=protected-access
+        text = arsrapport.REFUSALS["dodsdatum_ogiltigt"]
+    elif refusal := arsrapport._lived_after(rabbit.id, dod, set(), on):  # pylint: disable=protected-access
+        text = refusal.message
+    else:
+        return
+    raise HerdTrackingInvalid(f"{text} Är uppgifterna i Stamboken fel, kontakta genbanksansvarig.")
+
+
 class RecordDeath(_FormFields):
     apply_rank = 10
 
@@ -706,6 +730,9 @@ class RecordDeath(_FormFields):
         # "Ångra död" of the report's death in a second request.
         if any(_column_value(ctx.stored, c) != _column_value(ctx.individual, c) for c in self.changes):
             _guard_report_death(ctx)
+        # an old date sent back as it is stored is no new one: the note can still be changed
+        if _column_value(ctx.stored, "death_date") != _column_value(ctx.individual, "death_date"):
+            _guard_death_date(ctx)
 
 
 def _saved_death(ctx):
@@ -832,6 +859,16 @@ class TransferIndividual(PolicyCommand):
     def denied(self):
         return HerdTrackingForbidden("Du får inte sälja eller flytta individen till den besättningen.")
 
+    def _refuse_after_death(self, ctx, when):
+        """#428, on the paths without _validate_sale (an approved proposal, the old app); the report asks it itself."""
+        from utils import arsrapport  # pylint: disable=import-outside-toplevel,cyclic-import  # it imports this module
+
+        died = ctx.individual.death_date
+        if died is None or isinstance(ctx.grant, arsrapport.ReportGrant):
+            return
+        if text := arsrapport.sold_after_death(ctx.individual.id, coerce_date(died), when, self.month_only):
+            raise HerdTrackingInvalid(text)
+
     def apply(self, ctx):
         when = validate_date(self.date)
         target = _target(self.herd)
@@ -845,6 +882,7 @@ class TransferIndividual(PolicyCommand):
             and not self.buyer_removed
         ):
             raise HerdTrackingInvalid(BUYER_REQUIRED)
+        self._refuse_after_death(ctx, when.date())
         note = None
         if target.genebank_id != holder.genebank_id:
             note = _genebank_correction(ctx, holder, target, self.reason)
@@ -1956,6 +1994,8 @@ class Undo(Command):
                 raise HerdTrackingConflict(PARENT_KEEPS_SEX)
         for key, value in entry.before.items():
             setattr(ctx.individual, key, _db_value(key, value))
+        if "death_date" in entry.before:  # an undone "Ångra död" gives the date back: a sale since stands in its way
+            _guard_death_date(ctx)
         ctx.record("Undo", entry.after, entry.before, undoes=entry.operation_id, reason=note)
 
 

@@ -157,6 +157,11 @@ och kvittot visar bara det som angavs (`death_precision`). Året kan vara vilket
 (`dodsdatum_levde`: en tidigare 31 december-rapport, ett köp eller en kull) och ett svar som motsäger ett
 dödsdatum som registret redan har (`dodsdatum_registrerat`). Båda texterna anger datumet.
 
+Samma regler gäller när ett dödsfall registreras på kaninens sida eller i gamla appen (`_guard_death_date`, #15).
+En försäljning efter kaninens dödsdatum nekas i rapporten, på kaninens sida, i inkorgen och när ett förslag
+godkänns (`sold_after_death`, #428). Saknar det ena datumet dag jämförs månaden, och saknar dödsdatumet månad
+jämförs året.
+
 ## Försäljningsförslag
 
 `GET …/besattning/<besättning>/<år>/forslag` svarar `{"forslag": [{id, individual_id, number, name,

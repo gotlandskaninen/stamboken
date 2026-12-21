@@ -2945,11 +2945,33 @@ def _death_possible(dod, birth, on):
     )
 
 
-def _sale_view(individual_id, kept):
-    """_validate_sale's view of the rabbit on the rows `kept` (P38: built here, as as_dict needs a litter)."""
+def sold_after_death(individual_id, died, sold, month_only=False):
+    """
+    #428: the refusal's text for a sale on `sold` after the rabbit's registered death `died`, or None. The two are
+    compared on the parts of the date both know: a sale (`month_only`) or a death given without its day is stored on
+    the month's last, so only their months tell which came first.
+    """
+    precision = death_precision(individual_id, latest_death_op(individual_id))
+    known = min(precision, MONTH if month_only else DAY)
+    if (sold.year, sold.month, sold.day)[:known] <= (died.year, died.month, died.day)[:known]:
+        return None
+    return (
+        f"Kaninen är registrerad som död {death_text(died, precision)}. Försäljningsdatumet kan inte vara senare. "
+        "Är dödsdatumet fel måste det rättas först, på kaninens sida eller av genbanksansvarig."
+    )
+
+
+def _sale_view(individual_id, kept, ops):
+    """
+    _validate_sale's view of the rabbit on the rows `kept` (P38: built here, as as_dict needs a litter). A death the
+    report itself wrote (`ops`) goes when the answer becomes a sale, so only another's counts.
+    """
     rabbit = Individual.get_by_id(individual_id)
     holder = kept[-1].herd if kept else rabbit.origin_herd
+    registered = _registered_death(individual_id, ops)
     return {
+        "id": individual_id,
+        "death_date": _iso(registered[0]) if registered else None,
         "herd": holder.herd,
         "genebank_id": holder.genebank_id,
         "is_registered": bool(rabbit.certificate or rabbit.digital_certificate),
@@ -2988,8 +3010,9 @@ def _register_refusals(
 
     refusals = []
     if transfer is not None:
-        kopare, form = transfer.buyer, {"selling_date": transfer.date, "herd": transfer.herd}
-        if error := _validate_sale(_sale_view(individual_id, kept), form, _NOT_ADMIN, kopare):
+        kopare = transfer.buyer
+        form = {"selling_date": transfer.date, "herd": transfer.herd, "month_only": transfer.month_only}
+        if error := _validate_sale(_sale_view(individual_id, kept, ops), form, _NOT_ADMIN, kopare):
             refusals.append(_refusal(individual_id, "forsaljning", error.replace("Försäljningsdatumet", "Säljdatumet")))
         if transfer.herd in OUTSIDE_GENEBANK_HERDS:
             if kopare is not None:
@@ -3324,7 +3347,7 @@ def check(
             add,
             ops,
             access.role == "admin",
-            transfer,
+            transfer and replace(transfer, month_only=entry.sald["dag"] is None),
             address_required=not (access.editor or access.source == "paper"),
             member_allowed=access.source != "link",
         )

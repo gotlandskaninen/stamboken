@@ -567,6 +567,7 @@ export function IndividualDetail({
   const [formData, setFormData] = React.useState<Partial<Individual>>({});
   const [discardDialogOpen, setDiscardDialogOpen] = React.useState(false);
   const [deathDialogOpen, setDeathDialogOpen] = React.useState(false);
+  const [deathError, setDeathError] = React.useState<string | null>(null);
   // ?salj=1&till=<herd>&datum=<date>&miljo=<env>: the queue's purchase notice opens the sale, filled in
   // (Registrera försäljningen), only in the environment the notice was shown in.
   const saleLink =
@@ -759,6 +760,7 @@ export function IndividualDetail({
     deathNote: string | null,
     butchered: boolean,
   ) => {
+    setDeathError(null);
     startTransition(async () => {
       const payload = {
         death_date: deathDate,
@@ -780,8 +782,12 @@ export function IndividualDetail({
           type: "success",
         });
       } else {
-        const msg = result.error || t("individual.death.error");
-        showSnackbar(msg, "error");
+        const msg =
+          !result.error || result.error === "unexpected_error"
+            ? t("individual.death.error")
+            : result.error;
+        // Inline in the dialog, as the sale's: the global snackbar sits behind the modal.
+        setDeathError(msg);
         addNotification({
           title: t("individual.death.error"),
           message: msg,
@@ -999,7 +1005,10 @@ export function IndividualDetail({
                     }
                     onToggleEdit={handleToggleEdit}
                     isAlive={individual.alive}
-                    onReportDeath={() => setDeathDialogOpen(true)}
+                    onReportDeath={() => {
+                      setDeathError(null);
+                      setDeathDialogOpen(true);
+                    }}
                     onUndoDeath={handleUndoDeath}
                     canSell={canSell}
                     onSell={() => {
@@ -1160,6 +1169,7 @@ export function IndividualDetail({
         individualName={individual.name || ""}
         individualNumber={individual.number || ""}
         isSaving={isPending}
+        error={deathError}
       />
 
       <VoidHerdTrackingDialog
