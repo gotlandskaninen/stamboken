@@ -94,11 +94,7 @@ export default async function ReportPage({
     .then((r) => r.reports.filter((m) => m.year === view.year))
     .catch(() => []);
   const others = mine.some((m) => m.herd === herd)
-    ? mine
-        .filter(
-          (m) => m.herd !== herd && m.active && m.open && m.status === null,
-        )
-        .map((m) => m.herd)
+    ? mine.filter((m) => m.herd !== herd && m.open && m.due).map((m) => m.herd)
     : [];
   return (
     <ReportForm

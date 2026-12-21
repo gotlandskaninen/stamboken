@@ -488,7 +488,7 @@ export interface MyReport {
   year: number;
   open: boolean;
   status: string | null;
-  active: boolean; // an inactive herd owes no report
+  due: boolean; // the member still owes this report (#565)
   deadline: string | null;
   end_date: string | null;
 }

@@ -242,7 +242,10 @@ export function Receipt({
           {others.map((herd, i) => (
             <React.Fragment key={herd}>
               {i > 0 && (i === others.length - 1 ? " och " : ", ")}
-              <Link href={`/stamboken/arsrapport/${herd}/${view.year}`}>
+              <Link
+                className="sb-link sb-link-tap"
+                href={`/stamboken/arsrapport/${herd}/${view.year}`}
+              >
                 {herd}
               </Link>
             </React.Fragment>

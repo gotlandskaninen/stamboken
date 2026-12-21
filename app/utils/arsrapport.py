@@ -1792,13 +1792,23 @@ def my_reports(user):
         )
     }
     day = today()
+    form = InboxDocument.select(InboxDocument.item).where(InboxDocument.doc_type == "arsblankett")
+    arrived = {  # a paper form on its way, as _row_states
+        item.herd_id
+        for item in InboxItem.select(InboxItem.herd).where(
+            InboxItem.herd.in_([herd.id for herd in herds]),
+            InboxItem.state.in_(inbox.OPEN_STATES),
+            InboxItem.id.in_(form),
+        )
+    }
     reports = [
         {
             "herd": herd.herd,
             "year": row.round.report_year,
             "open": round_open(row.round, herd.genebank_id, day),
             "status": "submitted" if (herd.id, row.round_id) in submitted else None,
-            "active": herd.is_active is not False,
+            # #565: the member still owes it: an active herd, nothing sent and no paper form in the queue
+            "due": bool(herd.is_active) and (herd.id, row.round_id) not in submitted and herd.id not in arrived,
             "deadline": _iso(row.round.deadline),
             "end_date": _iso(row.round.end_date),
         }
