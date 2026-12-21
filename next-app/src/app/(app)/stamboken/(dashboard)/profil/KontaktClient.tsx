@@ -35,8 +35,9 @@ export function KontaktClient({
   // field the member has not touched is never sent, so an old tab cannot write
   // back a value someone else has changed since.
   const [baseline, setBaseline] = useState(initial);
-  // Sent in a save that failed: it may be stored although the answer was lost,
-  // so the next save sends the field again, also when it is back at `baseline`.
+  // Sent in a save whose answer was lost: it may be stored, so the next save
+  // sends the field again, also when it is back at `baseline`. Not after a
+  // refusal: that would write back a value someone else has corrected since.
   const [unsure, setUnsure] = useState<string[]>([]);
   // "code": a code went to the new address; "done": the address is changed and the session has ended.
   const [emailStep, setEmailStep] = useState<"none" | "code" | "done">("none");
@@ -45,6 +46,9 @@ export function KontaktClient({
   const [sentTo, setSentTo] = useState("");
   const waiting = emailStep === "code";
   const [pending, start] = useTransition();
+  // Also while a save runs: its answer may carry an address someone else has
+  // saved, and a part typed meanwhile would mix with it.
+  const addressLocked = addressReadOnly || pending;
   const { showSnackbar } = useSnackbar();
   const { addNotification } = useNotifications();
   const env = useMode();
@@ -89,8 +93,8 @@ export function KontaktClient({
         const saved = result.contact;
         setBaseline(saved);
         setUnsure([]);
-        // Each field shows what was saved, except one typed in meanwhile and
-        // the new address a code waits for.
+        // Each field shows what was saved, except a phone typed in meanwhile and
+        // the new e-mail a code waits for.
         setContact((c) => {
           const next = { ...c };
           for (const k of FIELDS) {
@@ -114,7 +118,8 @@ export function KontaktClient({
           setEmailStep("code");
         }
       } else {
-        setUnsure((u) => [...u, ...Object.keys(patch)]);
+        if (!result.nothingSaved)
+          setUnsure((u) => [...u, ...Object.keys(patch)]);
         showSnackbar(result.error, "error");
         addNotification({
           title: "Kunde inte spara kontaktuppgifterna",
@@ -194,7 +199,7 @@ export function KontaktClient({
             <input
               id="kontakt-address"
               className="sb-input"
-              disabled={addressReadOnly}
+              disabled={addressLocked}
               value={contact.address}
               onChange={set("address")}
             />
@@ -209,7 +214,7 @@ export function KontaktClient({
                 className={`sb-input ${styles.mono}`}
                 inputMode="numeric"
                 maxLength={6}
-                disabled={addressReadOnly}
+                disabled={addressLocked}
                 value={contact.postal_code}
                 onChange={set("postal_code")}
                 onBlur={() =>
@@ -234,7 +239,7 @@ export function KontaktClient({
                 id="kontakt-city"
                 className="sb-input"
                 maxLength={100}
-                disabled={addressReadOnly}
+                disabled={addressLocked}
                 value={contact.city}
                 onChange={set("city")}
               />

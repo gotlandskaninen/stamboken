@@ -165,7 +165,32 @@ describe("KontaktClient", () => {
     expect(updateContact).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps what is typed while the save runs, and sends it with the next", async () => {
+  it("keeps a phone typed while the save runs, and sends it with the next", async () => {
+    let answer: (value: ReturnType<typeof saved>) => void = () => {};
+    vi.mocked(updateContact).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    renderIt();
+    type("Postort", "Lärbro");
+    save();
+    await waitFor(() => expect(updateContact).toHaveBeenCalled());
+    type("Telefon", "070-1");
+    answer(saved({ city: "Lärbro" }));
+    await screen.findByRole("button", { name: "Spara" });
+    expect(field("Telefon").value).toBe("070-1");
+    vi.mocked(updateContact).mockResolvedValue(saved({ phone: "070-1" }));
+    save();
+    await waitFor(() =>
+      expect(updateContact).toHaveBeenLastCalledWith(
+        { person_id: 5, phone: "070-1" },
+        "prod",
+      ),
+    );
+  });
+
+  it("locks the address while a save runs: the answer may carry another one, and the two must not mix", async () => {
     let answer: (value: ReturnType<typeof saved>) => void = () => {};
     vi.mocked(updateContact).mockReturnValueOnce(
       new Promise((resolve) => {
@@ -176,22 +201,17 @@ describe("KontaktClient", () => {
     type("Telefon", "070-1");
     save();
     await waitFor(() => expect(updateContact).toHaveBeenCalled());
-    type("Postort", "Lärbro");
-    answer(saved({ phone: "070-1" }));
+    const labels = ["Gatuadress", "Postnummer", "Postort"];
+    expect(labels.map((l) => field(l).disabled)).toEqual([true, true, true]);
+    const moved = {
+      address: "Nygatan 2",
+      postal_code: "111 22",
+      city: "Stockholm",
+    };
+    answer(saved({ phone: "070-1", ...moved }));
     await screen.findByRole("button", { name: "Spara" });
-    expect(field("Postort").value).toBe("Lärbro");
-    vi.mocked(updateContact).mockResolvedValue(saved({ city: "Lärbro" }));
-    save();
-    await waitFor(() =>
-      expect(updateContact).toHaveBeenLastCalledWith(
-        expect.objectContaining({ city: "Lärbro" }),
-        "prod",
-      ),
-    );
-    expect(updateContact).not.toHaveBeenLastCalledWith(
-      expect.objectContaining({ phone: expect.anything() }),
-      "prod",
-    );
+    expect(labels.map((l) => field(l).value)).toEqual(Object.values(moved));
+    expect(labels.map((l) => field(l).disabled)).toEqual([false, false, false]);
   });
 
   it("keeps the typed values after a refusal, so the next save sends them again", async () => {
@@ -241,6 +261,29 @@ describe("KontaktClient", () => {
       ),
     );
     expect(updateContact).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not send the old number after a refusal that saved nothing: someone may have corrected it since", async () => {
+    vi.mocked(updateContact).mockResolvedValueOnce({
+      ok: false,
+      error: "Ogiltig e-postadress.",
+      nothingSaved: true,
+    });
+    renderIt();
+    type("Telefon", "070-1");
+    type("E-post", "ny@example");
+    save();
+    await waitFor(() => expect(showSnackbar).toHaveBeenCalled());
+    await screen.findByRole("button", { name: "Spara" });
+    type("Telefon", initial.phone);
+    type("E-post", "ny@example.org");
+    vi.mocked(updateContact).mockResolvedValue(saved({}, true));
+    save();
+    await waitFor(() => expect(updateContact).toHaveBeenCalledTimes(2));
+    expect(updateContact).toHaveBeenLastCalledWith(
+      { person_id: 5, email: "ny@example.org" },
+      "prod",
+    );
   });
 
   it("never sends an emptied e-mail: says so, saves the other fields and shows the address again", async () => {

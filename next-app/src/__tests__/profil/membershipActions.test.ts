@@ -212,6 +212,26 @@ describe("my-membership actions", () => {
     });
   });
 
+  it.each([
+    [400, true],
+    [409, true],
+    [503, true],
+    [408, false],
+    [500, false],
+    [undefined, false],
+  ])(
+    "updateContact after status %s: nothingSaved is %s",
+    async (status, nothingSaved) => {
+      vi.mocked(fetchApi).mockRejectedValue(
+        Object.assign(apiError("Nej."), { status }),
+      );
+      expect(
+        await updateContact({ person_id: 5, phone: "070" }, "prod"),
+      ).toEqual({ ok: false, error: "Nej.", nothingSaved });
+      expect(revalidatePath).not.toHaveBeenCalled();
+    },
+  );
+
   it("cancelEmailCode DELETEs the session's pending code", async () => {
     vi.mocked(fetchApi).mockResolvedValue(undefined);
     expect(await cancelEmailCode("prod")).toEqual({ ok: true });

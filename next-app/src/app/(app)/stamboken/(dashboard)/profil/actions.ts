@@ -86,10 +86,11 @@ type AddPersonResult =
 // A new e-mail address is not saved by the PATCH: the API sends a code to it
 // (codeSent), and verifyEmailCode makes the change. The test environment
 // refuses the change and saves the rest (emailRefused). `contact` is the row as
-// saved: the client re-bases its next partial update on it.
+// saved: the client re-bases its next partial update on it. `nothingSaved`: the
+// API refused the PATCH; otherwise the row may be saved although the answer failed.
 type ContactResult =
   | { ok: true; contact: Contact; codeSent: boolean; emailRefused?: string }
-  | { ok: false; error: string };
+  | { ok: false; error: string; nothingSaved?: boolean };
 
 export async function updateContact(
   patch: ContactPatch,
@@ -112,7 +113,13 @@ export async function updateContact(
       emailRefused: me.email_refused,
     };
   } catch (err) {
-    return { ok: false, error: describe(err) };
+    const status = (err as { status?: number } | null)?.status ?? 500;
+    return {
+      ok: false,
+      error: describe(err),
+      // 408 is fetchApi's own timeout. The API's 503 (no codes now) rolls back.
+      nothingSaved: (status < 500 && status !== 408) || status === 503,
+    };
   }
 }
 

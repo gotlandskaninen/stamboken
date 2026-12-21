@@ -32,6 +32,13 @@ test.describe("/stamboken/profil", () => {
     await expect(page.getByLabel("Postnummer", { exact: true })).toHaveValue(
       "623 55",
     );
+    // The save waits here, so the lock on the address while it runs can be seen.
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/stamboken/profil", async (route) => {
+      if (route.request().method() === "POST") await released;
+      await route.continue();
+    });
     // Scoped to the Kontakt card — every card has its own "Spara".
     await page
       .locator("section", {
@@ -42,7 +49,10 @@ test.describe("/stamboken/profil", () => {
       })
       .getByRole("button", { name: "Spara", exact: true })
       .click();
+    await expect(page.getByLabel("Gatuadress")).toBeDisabled();
+    release();
     await expect(page.getByText("Kontaktuppgifter sparade")).toBeVisible();
+    await expect(page.getByLabel("Gatuadress")).toBeEnabled();
     await page.reload();
     await expect(page.getByLabel("Gatuadress")).toHaveValue(
       `Testgatan ${stamp}`,
