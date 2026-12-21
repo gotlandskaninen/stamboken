@@ -800,8 +800,9 @@ function ConfirmBody({
     let res;
     try {
       res = await change(litter.id, {
-        ...(missing ? { litter_size: size!, only_if_missing: true } : {}),
+        ...(missing ? { litter_size: size! } : {}),
         litter_size6w: n,
+        only_if_missing: true, // the dialog confirms, it never corrects what another tab saved
       });
     } catch {
       setError(FETCH_FAILED);

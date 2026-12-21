@@ -726,7 +726,10 @@ describe("ConfirmCountDialog", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Bekräfta antalet" }));
     await waitFor(() =>
-      expect(change).toHaveBeenCalledWith(7, { litter_size6w: 4 }),
+      expect(change).toHaveBeenCalledWith(7, {
+        litter_size6w: 4,
+        only_if_missing: true,
+      }),
     );
     expect(onSaved).toHaveBeenCalled();
   });

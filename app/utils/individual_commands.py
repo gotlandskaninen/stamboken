@@ -1728,8 +1728,12 @@ class ConfirmLitterSize(PolicyCommand):
     def check_dates(self, ctx):
         litter = self._litter(ctx)
         confirmed = litter.litter_size6w is not None and not litter.litter_size6w_preliminary
-        # a 6-week count without its count born is not yet the whole answer (#566)
-        if self.only_if_missing and confirmed and litter.litter_size is not None:
+        # a 6-week count without its count born is not yet the whole answer, but it stays as it is (#566)
+        if (
+            self.only_if_missing
+            and confirmed
+            and (litter.litter_size is not None or self.litter_size6w != litter.litter_size6w)
+        ):
             raise IndividualRefused(COUNT_ALREADY_CONFIRMED)
         if self.only_if_missing and self.litter_size is not None and litter.litter_size not in (None, self.litter_size):
             raise IndividualRefused(COUNT_ALREADY_CONFIRMED)  # the born count was set meanwhile, to another

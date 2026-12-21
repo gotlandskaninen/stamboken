@@ -235,12 +235,43 @@ class TestSameLitter(LitterApiTest):
         def complete(size, size6w):
             return self.api("PATCH", path, litter_size=size, litter_size6w=size6w, only_if_missing=True)
 
-        first = complete(5, 3)  # a known 6-week count without the count born is still completed
+        first = complete(5, 2)  # a known 6-week count without the count born is still completed
         self.assertEqual(first.status_code, 200, first.get_data(as_text=True))
-        for stale in ((4, None), (5, None), (4, 3)):
+        for stale in ((4, None), (5, None), (4, 2)):
             self.assertEqual(complete(*stale).status_code, 422, stale)
         row = db.Breeding.get_by_id(litter.id)
-        self.assertEqual((row.litter_size, row.litter_size6w, row.litter_size6w_preliminary), (5, 3, False))
+        self.assertEqual((row.litter_size, row.litter_size6w, row.litter_size6w_preliminary), (5, 2, False))
+
+    def test_a_stale_dialog_never_replaces_a_confirmed_6_week_count(self):  # #566, two tabs
+        self.login("owner")
+
+        def confirm(litter, **counts):
+            return self.api("PATCH", f"{REPORT}/kull/{litter.id}", only_if_missing=True, **counts)
+
+        def stored(litter):
+            row = db.Breeding.get_by_id(litter.id)
+            return row.litter_size, row.litter_size6w, row.litter_size6w_preliminary
+
+        # opened with both counts blank; the 6-week count was saved meanwhile
+        blank = db.Breeding.create(
+            breeding_herd_id=self.h, mother=self.doe, father=self.buck, birth_date=date(2025, 5, 1), litter_size6w=2
+        )
+        for stale in (None, 3):
+            self.assertEqual(confirm(blank, litter_size=5, litter_size6w=stale).status_code, 422, stale)
+        self.assertEqual(stored(blank), (None, 2, False))
+        # a preliminary litter confirmed in one tab, then the prefilled count sent from another
+        early = db.Breeding.create(
+            breeding_herd_id=self.h,
+            mother=self.doe2,
+            father=self.buck,
+            birth_date=date(2025, 6, 1),
+            litter_size=5,
+            litter_size6w=5,
+            litter_size6w_preliminary=True,
+        )
+        self.assertEqual(confirm(early, litter_size6w=3).status_code, 200)
+        self.assertEqual(confirm(early, litter_size6w=5).status_code, 422)
+        self.assertEqual(stored(early), (5, 3, False))
 
     def test_confirm_clears_preliminary_through_the_link(self):
         self.open_link()

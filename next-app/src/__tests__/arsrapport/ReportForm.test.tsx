@@ -3848,7 +3848,7 @@ describe("ReportForm", () => {
         "G9001",
         2026,
         7,
-        { litter_size6w: 4 },
+        { litter_size6w: 4, only_if_missing: true },
         "demo",
         undefined,
       ),
