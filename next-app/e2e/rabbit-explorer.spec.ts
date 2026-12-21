@@ -109,6 +109,12 @@ test.describe("Rabbit Explorer — /alla-kaniner", () => {
       header.click(),
     ]);
     const { items } = await response.json();
+    // Two seed rabbits, Dimma the younger: newest first gives the other order.
+    expect(
+      items
+        .map((item: { name: string }) => item.name)
+        .filter((name: string) => /^Visby (Blixt|Dimma)$/.test(name)),
+    ).toEqual(["Visby Blixt", "Visby Dimma"]);
     await expect(header).toHaveAttribute("aria-sort", "ascending");
     const numberCells = page.locator('.MuiDataGrid-cell[data-field="number"]');
     for (let i = 0; i < 3; i++) {
@@ -156,8 +162,8 @@ test.describe("Rabbit Explorer — /alla-kaniner", () => {
       .locator(".MuiFormControl-root", { hasText: "Status" })
       .locator(".MuiSelect-select")
       .click();
-    // Wait for the filtered response: the old rows stay visible
-    // (RTK Query keeps previous data) until it arrives.
+    // Wait for the filtered response: until it arrives the table shows
+    // skeleton rows, which are .MuiDataGrid-row too.
     await Promise.all([
       page.waitForResponse(
         (r) =>
@@ -186,8 +192,8 @@ test.describe("Rabbit Explorer — /alla-kaniner", () => {
       .locator(".MuiFormControl-root", { hasText: "Kön" })
       .locator(".MuiSelect-select")
       .click();
-    // Wait for the filtered response: the old unfiltered rows stay visible
-    // (RTK Query keeps previous data) until it arrives.
+    // Wait for the filtered response: until it arrives the table shows
+    // skeleton rows, which are .MuiDataGrid-row too.
     await Promise.all([
       page.waitForResponse(
         (r) =>
