@@ -5173,7 +5173,7 @@ def _kull_kan_slutforas(params):
     """
     row = HerdTracking.get_or_none(HerdTracking.id == params["herd_tracking_id"])
     litters = _ready_litters(row) if row is not None and row.voided_at is None else []
-    if not litters or _litter_told(row, max(litter.created_at for litter in litters)):
+    if not litters or _litter_told(row, litters):
         return None
     litter, rabbit = litters[0], row.individual
     no_day = str(row.operation_id) in month_only([row.operation_id])
@@ -5187,21 +5187,28 @@ def _kull_kan_slutforas(params):
     }
 
 
-def _litter_told(row, since):
+def _litter_told(row, litters):
     """
-    #540's mail of this move names the litter when it goes, or a mail of the doe's move into the herd went after the
-    litter was saved (`since`): a correction, or the doe bought back, tells nothing again.
+    #540's mail of this move names the litter when it goes, or a mail went of a move that brought the doe into the herd
+    by the birthday, after the litter was saved: a correction, or the doe bought back, tells nothing again. A mail of a
+    move dated after the birth does not count: Slutför could not finish the litter then.
     """
     report_mail = MailMessage.get_or_none(MailMessage.dedupe_key == f"arsrapport.kop_godkant:herd_tracking:{row.id}")
     if report_mail is not None and report_mail.status in ("queued", "sending"):
         if (_kop_godkant(report_mail.params) or {}).get("mother"):
             return True
-    went = MailMessage.select().where(
-        MailMessage.kind.in_((LITTER_MAIL, "arsrapport.kop_godkant")),
-        MailMessage.status.in_(("sent", "logged")),
-        MailMessage.herd == row.herd_id,
-        MailMessage.params.contains({"individual_id": row.individual_id}),
-        MailMessage.created_at >= since,
+    went = (
+        MailMessage.select()
+        .join(HerdTracking, on=(MailMessage.ref_id == HerdTracking.id))
+        .where(
+            MailMessage.kind.in_((LITTER_MAIL, "arsrapport.kop_godkant")),
+            MailMessage.status.in_(("sent", "logged")),
+            MailMessage.ref_type == "herd_tracking",
+            HerdTracking.individual == row.individual_id,
+            HerdTracking.herd == row.herd_id,
+            HerdTracking.herd_tracking_date <= litters[0].birth_date,
+            MailMessage.created_at >= max(litter.created_at for litter in litters),
+        )
     )
     return went.exists()
 
@@ -5238,7 +5245,7 @@ def _tell_litter(row, user):
     litters = _ready_litters(row)
     if litters:
         _notify_litter(row, litters, user)
-        params = {"herd_tracking_id": row.id, "individual_id": row.individual_id}
+        params = {"herd_tracking_id": row.id}
         _mail(LITTER_MAIL, row.herd, user, params, ("herd_tracking", row.id), dedupe=f"herd_tracking:{row.id}")
 
 

@@ -185,8 +185,9 @@ om de fortfarande har tillgång till besättningen och inte har fått den sedan 
 registrerade flytten får den inte. Notiserna kommer inte i sammandraget: huvudmedlemmen får mejlet, och
 kontot som sparade kullen har bara notisen. Mejlet `arsrapport.kull_kan_slutforas` köas alltid, och vid
 sändning ger det vika för `arsrapport.kop_godkant` för samma flytt när det nämner kullen. Det hoppas
-också över när ett mejl om honans flytt in i besättningen redan har gått efter att kullen sparades, till
-exempel vid en rättning eller när honan köps tillbaka. `forsaljning.svar` till huvudmedlemmen byggs inte
+också över när ett mejl om en flytt som gav honan till besättningen senast på födelsedagen redan har gått
+efter att kullen sparades, till exempel vid en rättning eller när honan köps tillbaka. En rättning köar
+mejlen först när alla dess händelser är skrivna. `forsaljning.svar` till huvudmedlemmen byggs inte
 när något av dem gör det, så det blir ett mejl. Efter rundan registreras kullen under Kullar och
 parningar. `register_birth` slutför då den väntande raden med samma besättning, mor och födelsedag, men
 bara när fadern och antalet födda stämmer, antalet vid sex veckor inte går förlorat och honan stod i

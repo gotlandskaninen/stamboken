@@ -548,12 +548,40 @@ class TestPendingLitters(ReportRequestTest):
 
     def test_a_mail_from_before_the_litter_was_saved_does_not_count(self):
         """The doe stood in the herd once before: that stay's mail told nothing of this litter."""
-        earlier = {"herd_tracking_id": 0, "individual_id": self.a.id, "report_id": 0}
-        mail.enqueue_mail("arsrapport.kop_godkant", "member", self.code.member_id, earlier, herd=self.h)
+        stay = ht_row(
+            "TRANSFER", individual=self.a, from_herd=self.seller, herd=self.h, herd_tracking_date=date(2025, 1, 1)
+        )
+        ht_row("TRANSFER", individual=self.a, from_herd=self.h, herd=self.seller, herd_tracking_date=date(2025, 2, 1))
+        earlier = {"herd_tracking_id": stay.id, "individual_id": self.a.id, "report_id": 0}
+        ref = ("herd_tracking", stay.id)
+        mail.enqueue_mail("arsrapport.kop_godkant", "member", self.code.member_id, earlier, ref=ref, herd=self.h)
         db.MailMessage.update(status="sent").execute()
         self.pending()
         self.approve()
         self.assertEqual(len(self.mails(KULL)), 1)
+
+    def test_a_report_mail_of_a_sale_dated_after_the_birth_does_not_count(self):
+        """It named the litter, but Slutför could not finish it before the date was corrected."""
+        self.pending()
+        self.reported(self.h)
+        self.approve(sale_date="2025-05-20")
+        db.MailMessage.update(status="sent").where(db.MailMessage.kind == "arsrapport.kop_godkant").execute()
+        late = db.SaleRequest.get_by_id(self.request_id).herd_tracking_id
+        event = {"kind": "TRANSFER", "date": date(2025, 5, 14), "herd": self.h.herd}
+        ht.correct_herd_tracking(self.a, self.manager, None, [late], [event], reason="Fel datum", notify=True)
+        [(_, _, body)] = self.mails(KULL)
+        self.assertIn("Nu kan du slutföra kullen efter Kanel.", body)
+
+    def test_a_correction_tells_of_the_litter_as_it_ends(self):
+        """A later event of the same correction that takes the doe out of the herd on the birthday tells nothing."""
+        self.buyer_account()
+        self.pending()
+        events = [
+            {"kind": "TRANSFER", "date": date(2025, 5, 14), "herd": self.h.herd},
+            {"kind": "TRANSFER", "date": date(2025, 5, 14), "herd": self.seller.herd},
+        ]
+        ht.correct_herd_tracking(self.a, self.manager, None, [], events, notify=True)
+        self.assertEqual(self.litter_notices(), [])
 
     def test_a_move_corrected_to_another_herd_tells_that_herd(self):
         other = db.Herd.create(genebank=self.gotland, herd="G9003", is_active=True)
