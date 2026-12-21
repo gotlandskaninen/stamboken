@@ -16,6 +16,7 @@ from .buyer_link import buyer_link_bp
 from .certificates import certificates_bp
 from .code_login import code_login_bp
 from .fargatlas_v2 import fargatlas_v2_bp
+from .gamla_kaniner import gamla_kaniner_bp
 from .genetics import genetics_bp
 from .herd_tracking import herd_tracking_bp
 from .inbox import inbox_bp
@@ -44,6 +45,7 @@ def register_blueprints(app):
     app.register_blueprint(audit_bp)
     app.register_blueprint(blanketter_bp)
     app.register_blueprint(bought_rabbits_bp)
+    app.register_blueprint(gamla_kaniner_bp)
     app.register_blueprint(breeding_bp)
     app.register_blueprint(breeding_v2_bp)
     app.register_blueprint(bunny_v2_bp)

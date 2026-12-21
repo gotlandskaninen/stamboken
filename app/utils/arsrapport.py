@@ -71,6 +71,7 @@ from utils.database import (
 from utils.database import (
     account_end as masked_account,
 )
+from utils.genetics import extract_death_year
 from utils.herd_tracking import (
     BUYER_REMOVED,
     DATE_BEFORE_LATEST,
@@ -647,6 +648,18 @@ def _seen_since_year_before(year):
     )
 
 
+def _alive_on_list(row, last):
+    """
+    The list's death note (#420, Jonas 3A): without a year a death at any age, with one from that year. The
+    statistics keep _alive_by_note's eight years, and the parent pickers too, so they are never narrower than the list.
+    """
+    note = (row["death_note"] or "").strip()
+    if row["death_date"] is not None or not note:
+        return True
+    year = extract_death_year(note)
+    return year is not None and last < date(year, 1, 1)
+
+
 OLDER_YEARS = 8  # #541: the optional part's rabbits are at most this old on 31/12, the rules' age limit
 
 
@@ -658,8 +671,9 @@ def _young_enough(year):
 def _listed_5_2(herd, last, rule=None):
     """
     Spec 5.2's list for `herd` on `last` (31 December), with innehav's filters: H holds the rabbit then, it has a
-    certificate (an empty paper number is none), is not voided, and is not dead on `last` by date or by note. It was
-    also seen in the year or the year before (_seen_since_year_before), or meets `rule` in its place (_older_5_2).
+    certificate (an empty paper number is none), is not voided, and is not dead on `last` by date or note
+    (_alive_on_list). It was also seen in the year or the year before (_seen_since_year_before), or meets `rule` in
+    its place (_older_5_2).
     """
     in_herd = HerdTracking.select(HerdTracking.individual).where(HerdTracking.herd == herd.id)
     # Limited to the rabbits that were ever in H before the window function runs, as innehav limits to the genebank.
@@ -678,7 +692,7 @@ def _listed_5_2(herd, last, rule=None):
             _seen_since_year_before(last.year) if rule is None else rule,
         )
     )
-    return {row["id"] for row in rows.dicts() if _alive_by_note(row, last)}
+    return {row["id"] for row in rows.dicts() if _alive_on_list(row, last)}
 
 
 def _older_5_2(herd, last, listed):
@@ -1959,7 +1973,7 @@ def _purchases(round_, reports):
         | Individual.digital_certificate.is_null(False),
         Individual.death_date.is_null() | (Individual.death_date > last),
     )
-    listable = {row["id"] for row in ind.dicts() if _alive_by_note(row, last)}
+    listable = {row["id"] for row in ind.dicts() if _alive_on_list(row, last)}
     attested = {  # counted at 31/12 already, by the report or by an entry outside it
         (herd_id, rabbit_id)
         for herd_id, rabbit_id in HerdTracking.select(HerdTracking.herd, HerdTracking.individual)

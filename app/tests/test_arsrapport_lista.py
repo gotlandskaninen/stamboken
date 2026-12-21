@@ -151,6 +151,19 @@ class ListaTest(ArsrapportTest):
         # a rabbit in the report's latest submission stays on its list
         self.assertIn(reported.number, self.listed(self.submitted(rabbits=(reported,))))
 
+    def test_a_death_note_without_a_year_is_a_death_at_any_age(self):
+        """#420 (Jonas 3A): the list drops a young rabbit whose note has no year; a later year keeps it."""
+        no_year, later_year, optional = self.rabbits(self.g1, 3, born=date(2023, 5, 1))
+        db.Individual.update(death_note="Död, datum okänt").where(db.Individual.id == no_year.id).execute()
+        db.Individual.update(death_note="2026 slakt").where(db.Individual.id == later_year.id).execute()
+        ht_row("ATTESTATION", herd=self.g1, individual=optional, herd_tracking_date=date(2022, 12, 31))
+        db.HerdTracking.update(created_at=REGISTERED_2005).where(db.HerdTracking.individual == optional.id).execute()
+        db.Individual.update(death_note="slaktad").where(db.Individual.id == optional.id).execute()
+        rows = self.listed()
+        self.assertNotIn(no_year.number, rows)
+        self.assertIn(later_year.number, rows)
+        self.assertNotIn(optional.number, rows)  # #541's optional part too
+
     def test_older_rabbits_form_an_optional_part(self):
         """#541: a rabbit G1 holds that was not seen since 2024 is listed apart, at most 8 years old on 31/12 2025."""
         rabbits = []

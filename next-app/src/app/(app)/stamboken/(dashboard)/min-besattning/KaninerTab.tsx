@@ -16,6 +16,8 @@ import {
   rabbitStatus,
 } from "./min-besattning-ui";
 import styles from "./min-besattning.module.css";
+import { GamlaKaninerList } from "./GamlaKaninerList";
+import { getOldRabbits, type OldRabbits } from "./gamlaKaninerActions";
 
 const RegisterRabbitDialog = dynamic(
   () =>
@@ -28,7 +30,7 @@ const RegisterRabbitDialog = dynamic(
 const VIEW_STORAGE_KEY = "minBesattning.kaninerView";
 
 type KaninView = "cards" | "list";
-type KaninFilter = "active" | "all" | "cert";
+type KaninFilter = "active" | "all" | "cert" | "gamla";
 
 interface KaninerTabProps {
   individuals: Individual[];
@@ -52,16 +54,19 @@ function hasCert(ind: Individual): boolean {
 const isActive = (ind: Individual) => rabbitStatus(ind) === "Aktiv";
 
 const toFilter = (f: string | null): KaninFilter =>
-  f === "all" || f === "cert" ? f : "active";
+  f === "all" || f === "cert" || f === "gamla" ? f : "active";
 
-const IN_FILTER: Record<KaninFilter, (ind: Individual) => boolean> = {
+const IN_FILTER: Record<
+  Exclude<KaninFilter, "gamla">,
+  (ind: Individual) => boolean
+> = {
   active: isActive,
   all: () => true,
   cert: hasCert,
 };
 
 /* What the empty list says the chosen filter held */
-const FILTER_SCOPE: Record<KaninFilter, string> = {
+const FILTER_SCOPE: Record<Exclude<KaninFilter, "gamla">, string> = {
   active: "aktiva kaniner",
   all: "kaniner",
   cert: "kaniner med intyg",
@@ -171,6 +176,14 @@ export default function KaninerTab({
     return () => window.removeEventListener("popstate", onPop);
   }, []);
   const [view, setView] = useState<KaninView>("cards");
+  // #420: the herd's old rabbits to look over, read apart: the server knows the year's report
+  const [old, setOld] = useState<OldRabbits | null>(null);
+  const loadOld = React.useCallback(() => {
+    getOldRabbits(herdNumber).then((res) => {
+      if (res.success) setOld(res.data);
+    });
+  }, [herdNumber]);
+  useEffect(loadOld, [loadOld]);
 
   // Persisted view preference (handoff README).
   // Read in an effect: this component never renders on the server (the
@@ -223,7 +236,16 @@ export default function KaninerTab({
     [hits],
   );
 
-  const list = useMemo(() => hits.filter(IN_FILTER[filter]), [hits, filter]);
+  const list = useMemo(
+    () => (filter === "gamla" ? [] : hits.filter(IN_FILTER[filter])),
+    [hits, filter],
+  );
+  // the search narrows the old rabbits too, so the chip counts the hits like the others
+  const oldHits = useMemo(() => {
+    const numbers = new Set(hits.map((r) => r.number));
+    return (old?.rabbits ?? []).filter((r) => numbers.has(r.number));
+  }, [old, hits]);
+  const oldCount = oldHits.length;
 
   const goTo = (ind: Individual) =>
     router.push(`/stamboken/individ/${encodeURIComponent(ind.number || "")}`);
@@ -232,6 +254,10 @@ export default function KaninerTab({
     ["active", `Aktiva (${counts.active})`],
     ["all", `Alla (${counts.all})`],
     ["cert", `Med intyg (${counts.cert})`],
+    // shown while there are old rabbits, or while the list is open (its last one just answered)
+    ...(old?.shown && (old.rabbits.length > 0 || filter === "gamla")
+      ? [["gamla", `Att se över (${oldCount})`] as [KaninFilter, string]]
+      : []),
   ];
 
   return (
@@ -306,11 +332,25 @@ export default function KaninerTab({
           </button>
         ))}
         <span className="sb-meta" role="status" style={{ marginLeft: "auto" }}>
-          Visar {list.length} av {individuals.length}
+          Visar {filter === "gamla" ? oldCount : list.length} av{" "}
+          {individuals.length}
         </span>
       </div>
 
-      {view === "cards" ? (
+      {filter === "gamla" ? (
+        old && (
+          <GamlaKaninerList
+            key={herdNumber}
+            herdNumber={herdNumber}
+            year={old.year}
+            rabbits={oldHits}
+            onSaved={() => {
+              loadOld();
+              router.refresh();
+            }}
+          />
+        )
+      ) : view === "cards" ? (
         <div className={styles["mb-grid-cards"]}>
           {list.map((r) => (
             <MbRabbitCard
@@ -332,7 +372,7 @@ export default function KaninerTab({
         </div>
       )}
 
-      {list.length === 0 && (
+      {filter !== "gamla" && list.length === 0 && (
         <div className={styles["mb-empty"]}>
           {individuals.length === 0 ? (
             "Inga kaniner i besättningen ännu."

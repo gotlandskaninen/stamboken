@@ -736,6 +736,45 @@ describe("ReportForm", () => {
     ).toBeTruthy();
   });
 
+  it("leads a Gotland member to the old rabbits in Min besättning, not a link without an account (#420)", () => {
+    const LINK = "Se över dem under Min besättning";
+    render(<ReportForm env="demo" view={view()} actions={actions()} />);
+    const toList = screen.getByRole("link", { name: LINK });
+    expect(toList.getAttribute("href")).toBe(
+      "/stamboken/min-besattning?herd=G9001&tab=individuals&filter=gamla",
+    );
+    // a typed buyer lives only in this page's memory until Skicka: the list opens beside it (Codex round 2)
+    expect(toList.getAttribute("target")).toBe("_blank");
+    cleanup();
+    render(<ReportForm link env="demo" view={view()} actions={actions()} />);
+    expect(screen.queryByRole("link", { name: LINK })).toBeNull();
+    cleanup();
+    const mellerud = view();
+    mellerud.herd = { ...mellerud.herd, genebank: "Mellerudskanin" };
+    render(<ReportForm env="demo" view={mellerud} actions={actions()} />);
+    expect(screen.queryByRole("link", { name: LINK })).toBeNull();
+  });
+
+  it("says a later attestation is no move (#420)", () => {
+    const alive = rabbit(2, {
+      state: "via_flytt",
+      later: { kind: "ATTESTATION", date: "2027-01-05" },
+    });
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [rabbit(1), alive] })}
+        actions={actions()}
+      />,
+    );
+    expect(
+      screen.getByText(
+        /Rapporterad som levande 5 januari 2027, räknas som kvar/,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/räknas via flytten/)).toBeNull();
+  });
+
   it("shows older rabbits apart, and sends without an answer for them (#541)", async () => {
     const a = actions();
     const older = rabbit(3, { frivillig: true, birth_date: "2021-05-01" });

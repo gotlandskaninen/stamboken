@@ -795,3 +795,63 @@
     gap: 28px;
   }
 }
+
+/* #420: Gamla kaniner att se över */
+.mb-old-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.mb-old-list {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  overflow: hidden;
+}
+.mb-old-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 4px 12px;
+  align-items: start;
+  padding: 12px 16px;
+  border-top: 1px solid var(--sb-line-faint);
+}
+.mb-old-row:first-child {
+  border-top: 0;
+}
+.mb-old-row input[type="checkbox"],
+.mb-old-all input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  margin: 2px 0 0;
+}
+.mb-old-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 13px;
+  color: var(--sb-ink-3);
+}
+.mb-old-error {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--sb-danger);
+}
+.mb-old-done {
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+.mb-old-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  background: var(--sb-paper);
+  border: 1px solid var(--sb-line);
+  border-radius: var(--sb-r-2);
+}
