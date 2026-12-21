@@ -16,6 +16,9 @@ import {
   fmtDay,
   kgText,
   parseWeight,
+  unreadableWeight,
+  withoutKg,
+  WEIGHT_UNREADABLE,
   sexText,
   type Entry,
   type Hull,
@@ -138,6 +141,13 @@ function RabbitRowImpl({
 
   const w = parseWeight(e.vikt);
   const kvarOpen = e.val === "kvar";
+  const unreadable = unreadableWeight(e);
+  const [typing, setTyping] = React.useState(false);
+  // not while "2," waits for its decimal, nor beside the row's own error that says the same
+  const weightNote =
+    unreadable &&
+    !(typing && /^\s*\d+[.,]$/.test(e.vikt)) &&
+    error !== WEIGHT_UNREADABLE;
   const quiet = r.state !== "att_valja" && !e.val;
   const meta = [
     paper ? null : sexText(r),
@@ -276,10 +286,19 @@ function RabbitRowImpl({
               }
               enterKeyHint="next"
               autoComplete="off"
+              aria-invalid={unreadable || undefined}
+              aria-describedby={weightNote ? `vikt-fel-${r.id}` : undefined}
               value={e.vikt}
               onChange={(ev) => {
                 setOwnText(null);
                 set({ vikt: ev.target.value, ej_vagd: null });
+              }}
+              onFocus={() => setTyping(true)}
+              onBlur={() => {
+                setTyping(false);
+                // the field has its own "kg" beside it
+                if (w.kg !== null && /kg\s*$/i.test(e.vikt))
+                  set({ vikt: withoutKg(e.vikt) });
               }}
               onKeyDown={(ev) => {
                 if (ev.key === "Enter") {
@@ -306,6 +325,11 @@ function RabbitRowImpl({
               Ej vägd
             </button>
           </div>
+          {weightNote && (
+            <p id={`vikt-fel-${r.id}`} className={styles.note}>
+              {WEIGHT_UNREADABLE}
+            </p>
+          )}
           {w.gramsHint !== null && (
             <p className={styles.note}>
               Menade du {kgText(w.gramsHint)} kg?
