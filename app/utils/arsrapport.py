@@ -88,6 +88,7 @@ from utils.herd_tracking import (
     check_member_buyer,
     drop_kept_buyers,
     is_not_recorded,
+    NO_PROOF_REASONS,
     latest_death_op,
     member_buyer_id,
     reject_contact_details,
@@ -826,6 +827,33 @@ def _without_private(value):
     if isinstance(value, list):
         return [_without_private(v) for v in value]
     return value
+
+
+def _mark(buyer):
+    """The stored form of "Nej": nothing but the answer and a reason from the fixed list, else {}."""
+    if not is_not_recorded(buyer):
+        return {}
+    reason = buyer.get("no_proof_reason")
+    known = isinstance(reason, str) and reason in NO_PROOF_REASONS
+    return {"not_recorded": True} | ({"no_proof_reason": reason} if known else {})
+
+
+def _without_marks(data, keys):
+    """A draft's data, both copies, without "Nej" on the sales of `keys`: their sale got a buyer after Skicka."""
+
+    def unmark(body):
+        if not isinstance(body.get("rabbits"), dict):
+            return body
+        rabbits = dict(body["rabbits"])
+        for key in keys & rabbits.keys():
+            sald = rabbits[key].get("sald") if isinstance(rabbits[key], dict) else None
+            if isinstance(sald, dict):
+                kept = {k: v for k, v in sald.items() if k not in ("not_recorded", "no_proof_reason")}
+                rabbits[key] = {**rabbits[key], "sald": kept}
+        return {**body, "rabbits": rabbits}
+
+    data = unmark(data)
+    return {**data, "form": unmark(data["form"])} if isinstance(data.get("form"), dict) else data
 
 
 def _with_marks(data):
@@ -2729,7 +2757,7 @@ def _keeps(proposal, before, entry):
         and proposal.state == "foreslagen"
         and before is not None
         and same_sale(before.sald, entry.sald)
-        and entry.sald.get("kopare") is None
+        and entry.sald.get("kopare") in (None, before.sald.get("kopare"))
     )
 
 
@@ -2747,7 +2775,10 @@ def diff(cur, want, last, prev_entry=None, entry=None) -> tuple[list[Effect], li
     kept = next((c for c in cur if c.kind == "death"), None)
     if kept and prev_entry and prev_entry.dod and entry.dod and same_date(prev_entry.dod, entry.dod):
         want = [Effect("death", kept.date, (kept.date, *w.value[1:])) if w.kind == "death" else w for w in want]
-    fixed = bool(entry and entry.sald and entry.sald.get("kopare") is not None)
+    buyer = entry.sald.get("kopare") if entry and entry.sald else None
+    # the stored answer "Nej" sent back for the same sale is not a new buyer (#564)
+    echoed = bool(prev_entry and same_sale(prev_entry.sald, entry.sald) and prev_entry.sald.get("kopare") == buyer)
+    fixed = buyer is not None and not echoed
     if prev_entry and same_sale(prev_entry.sald, entry.sald):  # a correction keeps the date
         want = [next((c for c in cur if c.kind == "transfer"), w) if w.kind == "transfer" else w for w in want]
 
@@ -3968,10 +3999,10 @@ def submitted_body(sub: Submission) -> dict:
             stored["sald"] = {key: value for key, value in entry.sald.items() if key not in ("kopare", "kopare_id")}
         rabbits[str(rabbit)] = stored
     body = {"reason": sub.reason, "rabbits": rabbits} | {key: sub.report[key] for key in BODY_KEYS if key in sub.report}
-    marks = {
-        str(rabbit): entry.sald["kopare"]
+    marks = {  # nothing about a buyer (#564)
+        str(rabbit): mark
         for rabbit, entry in sub.rabbits.items()
-        if entry.sald is not None and is_not_recorded(entry.sald.get("kopare"))  # nothing about a buyer (#564)
+        if entry.sald is not None and (mark := _mark(entry.sald.get("kopare")))
     }
     if marks:
         body["utan_kopare"] = marks
@@ -4534,7 +4565,8 @@ def _draft_entry(entry, form):
     """An answer as the draft holds it: the body's shape, or the form's (vikt as text), never with a buyer."""
     stored = {key: value for key, value in asdict(entry).items() if key != "individual_id"}
     if entry.sald is not None:
-        stored["sald"] = {key: value for key, value in entry.sald.items() if key not in ("kopare", "kopare_id")}
+        sald = {key: value for key, value in entry.sald.items() if key not in ("kopare", "kopare_id")}
+        stored["sald"] = sald | _mark(entry.sald.get("kopare"))
     if form:
         stored["vikt"] = "" if entry.vikt is None else f"{entry.vikt:g}".replace(".", ",")
     return stored
@@ -4775,7 +4807,9 @@ def withdraw(herd, round_, access, user, *, revision, reason=None, now=None) -> 
         latest = {k: v for k, v in latest.items() if k not in ("litters_added", "salda_direkt")}
         eligible = _listed_or_sold(herd, round_.report_year, (row["id"] for row in listed))
         data = _pruned(latest if draft is None else draft.data, choosing, eligible)
-        data, gone = _with_kept(data, kept)
+        bought = HerdTracking.holder_contact.is_null(False) | HerdTracking.buyer_member.is_null(False)
+        rows = HerdTracking.select().where(HerdTracking.id.in_(sold), bought)
+        data, gone = _with_kept(_without_marks(data, {str(row.individual_id) for row in rows}), kept)
         drop_kept_buyers(gone, user)  # FB6; Skicka's locks hold the items and the rabbits
         if draft is None:
             YearlyReportDraft.create(
