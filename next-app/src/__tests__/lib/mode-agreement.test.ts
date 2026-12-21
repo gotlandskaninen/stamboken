@@ -47,7 +47,7 @@ function clearModeCookie() {
  * sends them to prod, the browser path cannot see the httpOnly session cookie.)
  */
 async function serverSide(
-  mode: string,
+  mode: string | undefined,
   testUrlConfigured: boolean,
 ): Promise<"test" | "prod"> {
   vi.resetModules();
@@ -58,7 +58,8 @@ async function serverSide(
   // Signed in: the server path only honours sb_mode=demo together with a
   // session cookie (anonymous requests always go to prod).
   cookieGetMock.mockImplementation((name: string) => {
-    if (name === "sb_mode") return { name, value: mode };
+    if (name === "sb_mode")
+      return mode === undefined ? undefined : { name, value: mode };
     if (name === "session") return { name, value: "flask-session" };
     return undefined;
   });
@@ -75,7 +76,7 @@ async function serverSide(
 
 /** Which backend the BROWSER path (modeAwareBaseQuery) selects. */
 async function browserSide(
-  mode: string,
+  mode: string | undefined,
   testUrlConfigured: boolean,
 ): Promise<"test" | "prod"> {
   vi.resetModules();
@@ -84,7 +85,7 @@ async function browserSide(
   else delete process.env.NEXT_PUBLIC_API_TEST_URL;
 
   clearModeCookie();
-  document.cookie = `${MODE_COOKIE}=${mode}`;
+  if (mode !== undefined) document.cookie = `${MODE_COOKIE}=${mode}`;
   const fetchMock = vi.fn((..._args: unknown[]) => jsonResponse());
   vi.stubGlobal("fetch", fetchMock);
   // Dodge the jsdom/undici AbortSignal realm mismatch (fetchBaseQuery timeout).
@@ -146,6 +147,15 @@ describe("mode routing agreement (Pitfall 1 guard)", () => {
       expect(await serverSide("prod", true)).toBe("prod");
       expect(await browserSide("prod", true)).toBe("prod");
     });
+
+    // #320: a failed mode lookup leaves no cookie; neither path may send a real user to the testmiljö.
+    it.each([
+      ["no cookie", undefined],
+      ["an invalid cookie", "DEMO"],
+    ])("%s -> BOTH paths pick the prod backend", async (_name, mode) => {
+      expect(await serverSide(mode, true)).toBe("prod");
+      expect(await browserSide(mode, true)).toBe("prod");
+    });
   });
 
   describe("no test URL (base dev)", () => {
@@ -161,7 +171,7 @@ describe("mode routing agreement (Pitfall 1 guard)", () => {
   });
 
   it("server and browser resolve to the SAME side for every mode/deployment combo", async () => {
-    for (const mode of ["demo", "prod"]) {
+    for (const mode of ["demo", "prod", undefined, "garbage"]) {
       for (const testUrlConfigured of [true, false]) {
         const server = await serverSide(mode, testUrlConfigured);
         const browser = await browserSide(mode, testUrlConfigured);

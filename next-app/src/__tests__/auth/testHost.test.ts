@@ -109,6 +109,14 @@ describe("testmiljön sb.gotlandskaninen.se", () => {
     expect(modeSet()[0][1]).toBe("prod");
   });
 
+  // A Server Action takes any argument: only exactly "prod" asks for production (#320 made prod the
+  // default for a missing cookie, not for this call).
+  it("setMode with an unknown value sets demo, without a redirect", async () => {
+    h.incoming = new Headers({ host: "sb.gotlandskaninen.se" });
+    await setMode("PROD" as never);
+    expect(modeSet()[0][1]).toBe("demo");
+  });
+
   it.each([
     ["sb.gotlandskaninen.se", "demo"],
     ["gotlandskaninen.se", "prod"],

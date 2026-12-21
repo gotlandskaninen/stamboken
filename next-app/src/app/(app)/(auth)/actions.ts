@@ -10,7 +10,6 @@ import {
   isTestHost,
   initialMode,
   modeCookieOptions,
-  parseMode,
   sessionCookieOptions,
   type Mode,
 } from "@/lib/mode";
@@ -162,7 +161,8 @@ export async function loginWithPassword(
  * toggle only renders for promoted users. Not an auth boundary — see lib/mode.ts.
  */
 export async function setMode(target: Mode) {
-  const normalized = parseMode(target);
+  // A Server Action takes any value: only exactly "prod" asks for production (parseMode defaults to prod, #320).
+  const normalized: Mode = target === "prod" ? "prod" : "demo";
 
   // The test host is demo only; production lives on its own origin.
   if (normalized === "prod" && isTestHost(await headers()))

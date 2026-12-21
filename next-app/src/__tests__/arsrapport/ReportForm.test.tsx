@@ -59,6 +59,11 @@ const receipt: Receipt = {
   warnings: [],
 };
 
+// The tab is in the testmiljö: demo takes an explicit sb_mode cookie (#320).
+beforeEach(() => {
+  document.cookie = "sb_mode=demo; path=/";
+});
+
 const ok = <T,>(data: T) => Promise.resolve({ ok: true as const, data });
 const fail = (
   status: number,

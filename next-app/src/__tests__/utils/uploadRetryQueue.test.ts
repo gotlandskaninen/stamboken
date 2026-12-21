@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import {
   shouldRetry,
   isExpired,
@@ -51,7 +51,14 @@ function mockQueue(initial: Partial<Entry>[] = []) {
   });
 }
 
-afterEach(() => vi.unstubAllGlobals());
+// The tab is in the testmiljö, like the photos below (demo takes an explicit cookie, #320).
+beforeEach(() => {
+  document.cookie = "sb_mode=demo; path=/";
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.cookie = "sb_mode=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
+});
 
 it("replays the id saved with a photo and asks for a new selection for a pre-id entry", async () => {
   const legacy = {

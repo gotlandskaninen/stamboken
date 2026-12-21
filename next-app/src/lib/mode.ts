@@ -11,8 +11,11 @@
  * substituted for, the httpOnly `session` cookie. Actual prod-vs-demo
  * authorization is enforced elsewhere (nginx path routing + Flask auth); a user
  * tampering with `sb_mode` in devtools gains nothing they do not already have.
- * `parseMode()` strictly allow-lists to `demo|prod` with a fail-safe `demo`
- * default so an arbitrary cookie value cannot produce undefined routing.
+ * `parseMode()` strictly allow-lists to `demo|prod`. On the production host
+ * prod is the default and demo takes an explicit `demo`: a missing cookie (a
+ * failed lookup in middleware) must not send a real user's writes to the
+ * testmiljö (#320), and Flask refuses prod to an account without access. On
+ * the test host demo is not a choice: there it is always demo.
  */
 
 export type Mode = "demo" | "prod";
@@ -22,13 +25,13 @@ export const MODE_COOKIE = "sb_mode";
 
 /**
  * Validate a raw cookie value against the `demo|prod` allow-list.
- * Returns `"prod"` only for the exact string `"prod"`; everything else
- * (undefined, unknown values, wrong case) fail-safes to `"demo"` (ASVS V5).
+ * Returns `"demo"` only for the exact string `"demo"`; everything else
+ * (undefined, unknown values, wrong case) is `"prod"` (ASVS V5, #320).
  * With a session, on routes the middleware matches, a missing or invalid
- * value is replaced with {@link initialMode} before any page reads it (#227).
+ * value is replaced with {@link initialMode} once the lookup succeeds (#227).
  */
 export function parseMode(value: string | undefined): Mode {
-  return value === "prod" ? "prod" : "demo";
+  return value === "demo" ? "demo" : "prod";
 }
 
 /**
@@ -95,10 +98,13 @@ export const modeCookieOptions = {
 /**
  * SSR-safe client reader: extracts `sb_mode` from `document.cookie` and returns
  * its validated {@link Mode}. Returns `"demo"` when `document` is unavailable
- * (server render) or the cookie is absent.
+ * (server render) and on {@link TEST_HOST}, whose `/api` is production's:
+ * outside the middleware's matcher nothing sets the cookie there.
  */
 export function readModeCookieClient(): Mode {
   if (typeof document === "undefined") return "demo";
+  // shortcut: the browser only knows TEST_HOST's default (it is not NEXT_PUBLIC); expose it if it is ever overridden.
+  if (window.location.hostname.toLowerCase() === TEST_HOST) return "demo";
   const match = document.cookie
     .split("; ")
     .find((row) => row.startsWith(`${MODE_COOKIE}=`));

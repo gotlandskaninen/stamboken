@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { middleware } from "../middleware";
+import { MODE_COOKIE, parseMode } from "@/lib/mode";
 
 // #227: a session without a valid sb_mode gets its mode from v2_prod_access in prod.
 function request(cookie: string) {
@@ -128,6 +129,32 @@ describe("middleware sb_mode resolution", () => {
     expect(second.retry).toBeUndefined();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  // #320: the mode this request's pages read, from the cookie middleware hands them (or the browser's own).
+  async function pageMode(cookie: string) {
+    const res = await middleware(request(cookie));
+    const sent = res.headers.get("x-middleware-request-cookie") ?? cookie;
+    const value = sent
+      .split("; ")
+      .find((c) => c.startsWith(`${MODE_COOKIE}=`))
+      ?.slice(MODE_COOKIE.length + 1);
+    return parseMode(value);
+  }
+
+  it.each([
+    [
+      "429",
+      () => vi.fn().mockResolvedValue(new Response(null, { status: 429 })),
+    ],
+    ["an API that is down", () => vi.fn().mockRejectedValue(new Error("down"))],
+  ])(
+    "after %s, and while the marker is set, the pages read prod, not demo",
+    async (_name, make) => {
+      vi.stubGlobal("fetch", make());
+      expect(await pageMode("session=abc")).toBe("prod");
+      expect(await pageMode("session=abc; sb_mode_retry=1")).toBe("prod");
+    },
+  );
 
   it("still sends a request without a session to sign-in", async () => {
     const fetch = vi.fn();
