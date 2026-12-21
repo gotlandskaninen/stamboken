@@ -30,7 +30,7 @@ export function ProdAccessGate({ children }: { children: React.ReactNode }) {
         severity="info"
         action={
           <Button
-            variant="contained"
+            color="inherit"
             size="small"
             disabled={pending}
             onClick={() =>
