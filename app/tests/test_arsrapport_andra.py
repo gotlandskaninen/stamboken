@@ -682,13 +682,24 @@ class AndraTest(ArsrapportTest):
         a, b = self.rabbits(self.h, 2)
         no = {"not_recorded": True, "no_proof_reason": "annan"}
         self.ok(self.body(self.sald(a, "utanfor", 2025, 11, 20, kopare=no), self.kvar(b, vikt=2.8)))
-        data = self.withdrawn(1)["draft"]["data"]
+        # Ändra reads the answer from the sent report, so its autosave has it too
+        view = self.api("GET", "/besattning/G9001/2025").get_json()
+        self.assertTrue(view["report"]["submitted"]["rabbits"][str(a.id)]["sald"]["not_recorded"])
+        # Ändra sends the answer back as it read it: the sale is not written again
+        written = [r.id for r in rows_of(a, "TRANSFER")]
+        self.ok(self.body(self.sald(a, "utanfor", 2025, 11, 20, kopare=no), self.kvar(b, vikt=3.0), revision=1))
+        self.assertEqual([r.id for r in rows_of(a, "TRANSFER")], written)
+        data = self.withdrawn(2)["draft"]["data"]
         sale = data["rabbits"][str(a.id)]["sald"]
         self.assertEqual(
             (sale["till"], sale.get("not_recorded"), sale.get("no_proof_reason")), ("utanfor", True, "annan")
         )
         self.assertNotIn("kopare", json.dumps(data))
         self.assertIsNone(data["rabbits"][str(b.id)]["sald"])
+        # the form sends the draft's mark back as the answer, and the next withdrawal still has it
+        self.ok(self.body(self.sald(a, "utanfor", 2025, 11, 20, kopare=no), self.kvar(b, vikt=2.8)))
+        sale = self.withdrawn(self.report().revision)["draft"]["data"]["rabbits"][str(a.id)]["sald"]
+        self.assertTrue(sale["not_recorded"])
         # a sale with its buyer keeps the buyer's id, never the mark
         self.ok(self.body(self.sald(a, "utanfor", 2025, 11, 20, kopare=BUYER), self.kvar(b, vikt=2.8)))
         sale = self.withdrawn(self.report().revision)["draft"]["data"]["rabbits"][str(a.id)]["sald"]

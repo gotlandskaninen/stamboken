@@ -189,7 +189,14 @@ class ProposalApiTest(ArsrapportTest):
     def test_withdraw_keeps_the_no_of_a_proposed_sale_outside(self):  # #564: a link's sale is a proposal
         self.first(self.sald(self.a, "utanfor", 2025, 10, 3, kopare={"not_recorded": True}))
         self.day(1)
-        view = self.withdraw(1)
+        self.send(
+            *[self.sald(self.a, "utanfor", 2025, 10, 3, kopare={"not_recorded": True})],
+            self.kvar(self.b, vikt=3.0),
+            self.kvar(self.c, vikt=2.8),
+            revision=1,
+        )
+        self.assertEqual(len(proposals(self.a)), 1)  # the same answer proposes nothing new
+        view = self.withdraw(2)
         sale = view["draft"]["data"]["rabbits"][str(self.a.id)]["sald"]
         self.assertEqual((sale.get("not_recorded"), "kopare" in sale), (True, False))
 
