@@ -84,7 +84,10 @@ export default async function ProfilPage() {
             ) : (
               <>
                 <MedlemskapCard me={me} herds={myMembership.membership.herds} />
+                {/* key: another person's fields never stay after a change of login */}
                 <KontaktClient
+                  key={me.id}
+                  personId={me.id}
                   addressReadOnly={readOnly}
                   initial={contactOf(me)}
                 />

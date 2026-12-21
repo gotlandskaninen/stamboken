@@ -542,7 +542,11 @@ def patch_me_contact():
     m = _member_for_current_user()
     if m is None or m.membership_id is None:
         return problem(404, "Medlem saknas", "Ingen medlemspost är kopplad till ditt konto.")
-    return update_member_contact(m, request.get_json(silent=True), include_profile=True)
+    body = request.get_json(silent=True)
+    # The form names the person it showed: a page left from before a change of login saves nothing on another's row.
+    if isinstance(body, dict) and body.get("person_id", m.id) != m.id:
+        return problem(409, "Annan inloggning", "Du är inloggad som någon annan än när sidan öppnades. Ladda om sidan.")
+    return update_member_contact(m, body, include_profile=True)
 
 
 def update_member_contact(m, body, *, include_profile=False):
@@ -599,6 +603,14 @@ def update_member_contact(m, body, *, include_profile=False):
             m, ms, err = _relock_me(membership_id, person_id, household=any(k in body for k in HOUSEHOLD_FIELDS))
             if err is not None:
                 return err
+            # The three parts are one address: a correction of the one the form showed is not mixed with a new one.
+            shown = {k: getattr(ms, k) or "" for k in HOUSEHOLD_FIELDS}
+            if body.get("shown_address", shown) != shown:
+                return problem(
+                    409,
+                    "Adressen har ändrats",
+                    "Adressen har ändrats sedan sidan öppnades. Ladda om sidan och försök igen.",
+                )
             save_profile_contact(ms, m, current_user, fields)
             if new_email is not None:
                 if ms.membership_status == Status.FRIEXEMPLAR:

@@ -1186,6 +1186,8 @@ medlemskapets uppgifter.
   och **Postort**, klicka **Spara**. Uppgifterna används i medlemsmatrikeln och för
   föreningens utskick. Byter du e-postadress får den nya adressen en kod. Skriv koden
   under **Kod** och klicka **Byt adress**. Sedan loggas du ut och loggar in igen.
+  E-postadressen går att byta men inte att ta bort. Har gatuadressen, postnumret eller
+  postorten ändrats sedan du öppnade sidan sparas ingenting. Ladda då om sidan och ändra igen.
   Familjemedlemmar och skötare ändrar sin egen telefon och e-post på samma sätt. Adressen
   gäller hela hushållet och ändras av huvudmedlemmen.
 - **Publicering i Koharen**: slå på eller av **Namn**, **Telefon**, **E-post** och

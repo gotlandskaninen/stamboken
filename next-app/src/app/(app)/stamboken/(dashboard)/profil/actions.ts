@@ -3,7 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { fetchApi, ApiError } from "@/lib/api";
 import type { Mode } from "@/lib/mode";
-import { contactOf, type Consent, type Contact, type Me } from "./types";
+import {
+  contactOf,
+  type Consent,
+  type Contact,
+  type ContactPatch,
+  type Me,
+} from "./types";
 
 // Legacy /api/profile returns 200 {"status": "error"} on failures —
 // no proper HTTP status codes. Must check response body.
@@ -86,7 +92,7 @@ type ContactResult =
   | { ok: false; error: string };
 
 export async function updateContact(
-  patch: Partial<Contact>,
+  patch: ContactPatch,
   env: Mode,
 ): Promise<ContactResult> {
   try {

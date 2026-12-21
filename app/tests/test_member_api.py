@@ -592,6 +592,43 @@ class TestSelfService(MatrikelApiTest):
                     self.assertIsNone(db.Member.get_by_id(person.id).phone)
                     self.assertFalse(db.LoginCode.select().exists())
 
+    def test_a_page_left_from_before_a_change_of_login_saves_nothing(self):
+        """The form names the person it showed: neither a phone nor a code for a new address goes to another one."""
+        shown = self.person.id
+        for role in self.OTHER_ROLES:
+            person = self._login_other(role)
+            for body in ({"phone": "070-0000001"}, {"email": "ny@example.org"}):
+                with self.subTest(role=role, body=body):
+                    resp = self.client.patch("/api/v2/members/me/contact", json={"person_id": shown, **body})
+                    self.assertEqual((resp.status_code, resp.get_json()["title"]), (409, "Annan inloggning"))
+                    self.assertIsNone(db.Member.get_by_id(person.id).phone)
+                    self.assertFalse(db.LoginCode.select().exists())
+            resp = self.client.patch(
+                "/api/v2/members/me/contact", json={"person_id": person.id, "phone": "070-0000001"}
+            )
+            self.assertEqual(resp.status_code, 200, resp.data)
+
+    def test_an_address_changed_since_the_page_was_shown_is_not_mixed(self):
+        """The three parts are one address: a correction made on an old one is refused, with the whole request."""
+        self.login("linked")
+        shown = {"address": "Gata 2", "postal_code": "", "city": ""}  # None is shown as an empty field
+        new = {"address": "Gata 3", "postal_code": "", "city": ""}
+        resp = self.client.patch("/api/v2/members/me/contact", json={**new, "shown_address": shown})
+        self.assertEqual(resp.status_code, 200, resp.data)
+        db.Membership.update(address="Nygatan 1", postal_code="623 55", city="Visby").where(
+            db.Membership.id == self.ms.id
+        ).execute()
+        for stale in (new, "Gata 3"):
+            with self.subTest(stale=stale):
+                resp = self.client.patch(
+                    "/api/v2/members/me/contact",
+                    json={**new, "address": "Gata 4", "phone": "070-0000001", "shown_address": stale},
+                )
+                self.assertEqual((resp.status_code, resp.get_json()["title"]), (409, "Adressen har ändrats"))
+                ms = db.Membership.get_by_id(self.ms.id)
+                self.assertEqual((ms.address, ms.postal_code, ms.city), ("Nygatan 1", "623 55", "Visby"))
+                self.assertIsNone(db.Member.get_by_id(self.person.id).phone)
+
     def test_get_me_carries_structured_address_and_main_member_name(self):
         self.ms.postal_code, self.ms.city = "623 55", "Visby"
         self.ms.save()

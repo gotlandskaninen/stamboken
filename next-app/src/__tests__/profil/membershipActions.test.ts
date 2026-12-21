@@ -168,7 +168,12 @@ describe("my-membership actions", () => {
 
   it("updateContact PATCHes the structured address and revalidates the profil", async () => {
     vi.mocked(fetchApi).mockResolvedValue(me);
-    const patch = { phone: "070", postal_code: "623 55", city: "Visby" };
+    const patch = {
+      person_id: 5,
+      phone: "070",
+      postal_code: "623 55",
+      city: "Visby",
+    };
     const result = await updateContact(patch, "prod");
     // The saved row comes back so the client can re-base its next diff.
     expect(result).toEqual({ ok: true, contact, codeSent: false });
@@ -183,7 +188,9 @@ describe("my-membership actions", () => {
 
   it("updateContact says when a code went to a new address", async () => {
     vi.mocked(fetchApi).mockResolvedValue({ ...me, email_code_sent: true });
-    expect(await updateContact({ email: "ny@example.org" }, "prod")).toEqual({
+    expect(
+      await updateContact({ person_id: 5, email: "ny@example.org" }, "prod"),
+    ).toEqual({
       ok: true,
       contact,
       codeSent: true,
@@ -195,7 +202,9 @@ describe("my-membership actions", () => {
       ...me,
       email_refused: "E-postadressen kan inte bytas i testmiljön.",
     });
-    expect(await updateContact({ email: "ny@example.org" }, "prod")).toEqual({
+    expect(
+      await updateContact({ person_id: 5, email: "ny@example.org" }, "prod"),
+    ).toEqual({
       ok: true,
       contact,
       codeSent: false,

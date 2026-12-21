@@ -39,6 +39,14 @@ export type Contact = {
   city: string;
 };
 
+// PATCH /v2/members/me/contact: only what the person changed, with what the
+// page showed. The API answers 409 when another person is logged in now, or
+// when the address has changed since.
+export type ContactPatch = Partial<Contact> & {
+  person_id: number;
+  shown_address?: Pick<Contact, "address" | "postal_code" | "city">;
+};
+
 export const contactOf = (me: Me): Contact => ({
   phone: me.phone ?? "",
   email: me.email ?? "",

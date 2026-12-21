@@ -41,12 +41,17 @@ const initial = {
   postal_code: "623 55",
   city: "Visby",
 };
+const form = (addressReadOnly: boolean, contact = initial) => (
+  <ThemeProvider theme={stambokenTheme}>
+    <KontaktClient
+      personId={5}
+      addressReadOnly={addressReadOnly}
+      initial={contact}
+    />
+  </ThemeProvider>
+);
 const renderIt = (addressReadOnly = false, contact = initial) =>
-  render(
-    <ThemeProvider theme={stambokenTheme}>
-      <KontaktClient addressReadOnly={addressReadOnly} initial={contact} />
-    </ThemeProvider>,
-  );
+  render(form(addressReadOnly, contact));
 const field = (label: string) =>
   screen.getByLabelText(label) as HTMLInputElement;
 const type = (label: string, value: string) =>
@@ -100,10 +105,10 @@ describe("KontaktClient", () => {
     expect(screen.getByText("Postnummer ska vara fem siffror")).toBeDefined();
   });
 
-  it("sends only the changed field and confirms with a snackbar", async () => {
-    vi.mocked(updateContact).mockResolvedValue(saved({ city: "Lärbro" }));
+  it("sends only the changed field, with the person shown, and confirms with a snackbar", async () => {
+    vi.mocked(updateContact).mockResolvedValue(saved({ phone: "070-1" }));
     renderIt();
-    type("Postort", "Lärbro");
+    type("Telefon", "070-1");
     save();
     await waitFor(() =>
       expect(showSnackbar).toHaveBeenCalledWith(
@@ -111,8 +116,28 @@ describe("KontaktClient", () => {
         "success",
       ),
     );
-    expect(updateContact).toHaveBeenCalledWith({ city: "Lärbro" }, "prod");
+    expect(updateContact).toHaveBeenCalledWith(
+      { person_id: 5, phone: "070-1" },
+      "prod",
+    );
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("sends the address whole, with the one it was changed from", async () => {
+    vi.mocked(updateContact).mockResolvedValue(saved({ city: "Lärbro" }));
+    renderIt();
+    type("Postort", "Lärbro");
+    save();
+    await waitFor(() => expect(updateContact).toHaveBeenCalled());
+    const shown_address = {
+      address: "Storgatan 1",
+      postal_code: "623 55",
+      city: "Visby",
+    };
+    expect(updateContact).toHaveBeenCalledWith(
+      { person_id: 5, ...shown_address, city: "Lärbro", shown_address },
+      "prod",
+    );
   });
 
   it("an old tab saves its own field and shows what others have changed since", async () => {
@@ -125,12 +150,18 @@ describe("KontaktClient", () => {
     await waitFor(() => expect(field("Gatuadress").value).toBe("Nygatan 2"));
     expect(field("Telefon").value).toBe("070-7654321");
     expect(updateContact).toHaveBeenCalledWith(
-      { phone: "070-7654321 " },
+      { person_id: 5, phone: "070-7654321 " },
       "prod",
     );
-    // The answer is the new base: nothing is left to send.
+    // The answer is the new base: nothing is left to send, and nothing is said to be saved.
+    await screen.findByRole("button", { name: "Spara" });
     save();
-    await waitFor(() => expect(showSnackbar).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(showSnackbar).toHaveBeenLastCalledWith(
+        "Inga ändringar att spara.",
+        "info",
+      ),
+    );
     expect(updateContact).toHaveBeenCalledTimes(1);
   });
 
@@ -153,9 +184,13 @@ describe("KontaktClient", () => {
     save();
     await waitFor(() =>
       expect(updateContact).toHaveBeenLastCalledWith(
-        { city: "Lärbro" },
+        expect.objectContaining({ city: "Lärbro" }),
         "prod",
       ),
+    );
+    expect(updateContact).not.toHaveBeenLastCalledWith(
+      expect.objectContaining({ phone: expect.anything() }),
+      "prod",
     );
   });
 
@@ -171,10 +206,46 @@ describe("KontaktClient", () => {
     await screen.findByRole("button", { name: "Spara" });
     save();
     await waitFor(() => expect(updateContact).toHaveBeenCalledTimes(2));
-    expect(updateContact).toHaveBeenLastCalledWith({ phone: "070-1" }, "prod");
+    expect(updateContact).toHaveBeenLastCalledWith(
+      { person_id: 5, phone: "070-1" },
+      "prod",
+    );
   });
 
-  it("never sends an emptied e-mail: the other fields are saved and the address comes back", async () => {
+  it("sends the old number again after a save whose answer was lost: the new one may be stored", async () => {
+    vi.mocked(updateContact).mockResolvedValueOnce({
+      ok: false,
+      error: "Kunde inte spara.",
+    });
+    renderIt();
+    type("Telefon", "070-1");
+    save();
+    await waitFor(() => expect(showSnackbar).toHaveBeenCalled());
+    await screen.findByRole("button", { name: "Spara" });
+    type("Telefon", initial.phone);
+    vi.mocked(updateContact).mockResolvedValue(saved());
+    save();
+    await waitFor(() =>
+      expect(updateContact).toHaveBeenLastCalledWith(
+        { person_id: 5, phone: initial.phone },
+        "prod",
+      ),
+    );
+    // Answered: the next save has nothing to send.
+    await screen.findByRole("button", { name: "Spara" });
+    save();
+    await waitFor(() =>
+      expect(showSnackbar).toHaveBeenLastCalledWith(
+        "Inga ändringar att spara.",
+        "info",
+      ),
+    );
+    expect(updateContact).toHaveBeenCalledTimes(2);
+  });
+
+  it("never sends an emptied e-mail: says so, saves the other fields and shows the address again", async () => {
+    const kept =
+      "E-postadressen går att byta men inte att ta bort. Den gamla står kvar.";
     // The API refuses a blank email, and with it the whole save.
     vi.mocked(updateContact).mockResolvedValue(saved({ phone: "070-1" }));
     renderIt();
@@ -182,10 +253,16 @@ describe("KontaktClient", () => {
     type("Telefon", "070-1");
     save();
     await waitFor(() => expect(field("E-post").value).toBe(initial.email));
-    expect(updateContact).toHaveBeenCalledWith({ phone: "070-1" }, "prod");
+    expect(updateContact).toHaveBeenCalledWith(
+      { person_id: 5, phone: "070-1" },
+      "prod",
+    );
+    expect(showSnackbar).toHaveBeenLastCalledWith(`Sparat. ${kept}`, "warning");
+    await screen.findByRole("button", { name: "Spara" });
     type("E-post", "");
     save();
     await waitFor(() => expect(field("E-post").value).toBe(initial.email));
+    expect(showSnackbar).toHaveBeenLastCalledWith(kept, "warning");
     expect(updateContact).toHaveBeenCalledTimes(1);
   });
 
@@ -315,7 +392,7 @@ describe("KontaktClient", () => {
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     await waitFor(() => expect(updateContact).toHaveBeenCalledTimes(2));
     const second = vi.mocked(updateContact).mock.calls[1][0];
-    expect(second).toEqual({ phone: "070-7654321" });
+    expect(second).toEqual({ person_id: 5, phone: "070-7654321" });
     expect(screen.getByLabelText("Kod")).toBeDefined();
     // Still the address the code went to, not the old one in the answer.
     expect(field("E-post").value).toBe("ny@example.org");
@@ -361,8 +438,30 @@ describe("KontaktClient", () => {
     save();
     await screen.findByLabelText("Kod");
     expect(updateContact).toHaveBeenCalledWith(
-      { phone: "070-7654321", email: "ny@example.org" },
+      { person_id: 5, phone: "070-7654321", email: "ny@example.org" },
       "prod",
+    );
+  });
+
+  it("sends no address once another person is the main member, so the phone can be saved", async () => {
+    vi.mocked(updateContact).mockResolvedValueOnce({
+      ok: false,
+      error: "Nej.",
+    });
+    const { rerender } = renderIt();
+    type("Gatuadress", "Nygatan 2");
+    save();
+    await waitFor(() => expect(showSnackbar).toHaveBeenCalled());
+    rerender(form(true));
+    await screen.findByRole("button", { name: "Spara" });
+    type("Telefon", "070-1");
+    vi.mocked(updateContact).mockResolvedValue(saved({ phone: "070-1" }));
+    save();
+    await waitFor(() =>
+      expect(updateContact).toHaveBeenLastCalledWith(
+        { person_id: 5, phone: "070-1" },
+        "prod",
+      ),
     );
   });
 

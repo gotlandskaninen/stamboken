@@ -9,12 +9,22 @@ import { cancelEmailCode, updateContact, verifyEmailCode } from "./actions";
 import styles from "./profil.module.css";
 import type { Contact } from "./types";
 
-const FIELDS = ["phone", "email", "address", "postal_code", "city"] as const;
+const ADDRESS = ["address", "postal_code", "city"] as const;
+const FIELDS = ["phone", "email", ...ADDRESS] as const;
+const addressOf = ({ address, postal_code, city }: Contact) => ({
+  address,
+  postal_code,
+  city,
+});
+const EMAIL_KEPT =
+  "E-postadressen går att byta men inte att ta bort. Den gamla står kvar.";
 
 export function KontaktClient({
+  personId,
   addressReadOnly = false,
   initial,
 }: {
+  personId: number;
   // The address is the household's: only the main member changes it. The phone
   // and the e-mail are the person's own.
   addressReadOnly?: boolean;
@@ -25,6 +35,9 @@ export function KontaktClient({
   // field the member has not touched is never sent, so an old tab cannot write
   // back a value someone else has changed since.
   const [baseline, setBaseline] = useState(initial);
+  // Sent in a save that failed: it may be stored although the answer was lost,
+  // so the next save sends the field again, also when it is back at `baseline`.
+  const [unsure, setUnsure] = useState<string[]>([]);
   // "code": a code went to the new address; "done": the address is changed and the session has ended.
   const [emailStep, setEmailStep] = useState<"none" | "code" | "done">("none");
   const [code, setCode] = useState("");
@@ -43,25 +56,39 @@ export function KontaktClient({
   const save = () =>
     start(async () => {
       const sent = { ...contact, email: contact.email.trim() };
-      const patch: Partial<Contact> = Object.fromEntries(
-        FIELDS.filter((k) => sent[k] !== baseline[k]).map((k) => [k, sent[k]]),
-      );
+      const dirty = (k: keyof Contact) =>
+        sent[k] !== baseline[k] || unsure.includes(k);
+      const patch: Partial<Contact> = {};
+      if (dirty("phone")) patch.phone = sent.phone;
       // The API refuses a blank `email`, and the other fields with it.
       // While a code waits the address is locked: sending it again would ask
       // for another code and spend one of the day's five.
-      if (!patch.email || waiting) delete patch.email;
+      if (sent.email && !waiting && dirty("email")) patch.email = sent.email;
+      // One address: a corrected street number never lands on another town.
+      const addressDirty = !addressReadOnly && ADDRESS.some(dirty);
+      if (addressDirty) Object.assign(patch, addressOf(sent));
+      const emailEmptied = !sent.email && baseline.email !== "";
       if (Object.keys(patch).length === 0) {
         setContact((c) => ({
           ...c,
           email: waiting ? c.email : baseline.email,
         }));
-        showSnackbar("Kontaktuppgifter sparade", "success");
+        if (emailEmptied) showSnackbar(EMAIL_KEPT, "warning");
+        else showSnackbar("Inga ändringar att spara.", "info");
         return;
       }
-      const result = await updateContact(patch, env);
+      const result = await updateContact(
+        {
+          ...patch,
+          person_id: personId,
+          ...(addressDirty && { shown_address: addressOf(baseline) }),
+        },
+        env,
+      );
       if (result.ok) {
         const saved = result.contact;
         setBaseline(saved);
+        setUnsure([]);
         // Each field shows what was saved, except one typed in meanwhile and
         // the new address a code waits for.
         setContact((c) => {
@@ -72,12 +99,14 @@ export function KontaktClient({
           }
           return next;
         });
-        showSnackbar(
-          result.codeSent
-            ? "Sparat. Skriv koden för att byta e-postadress."
-            : "Kontaktuppgifter sparade",
-          "success",
-        );
+        if (emailEmptied) showSnackbar(`Sparat. ${EMAIL_KEPT}`, "warning");
+        else
+          showSnackbar(
+            result.codeSent
+              ? "Sparat. Skriv koden för att byta e-postadress."
+              : "Kontaktuppgifter sparade",
+            "success",
+          );
         if (result.emailRefused) showSnackbar(result.emailRefused, "warning");
         if (result.codeSent) {
           setSentTo(patch.email ?? "");
@@ -85,6 +114,7 @@ export function KontaktClient({
           setEmailStep("code");
         }
       } else {
+        setUnsure((u) => [...u, ...Object.keys(patch)]);
         showSnackbar(result.error, "error");
         addNotification({
           title: "Kunde inte spara kontaktuppgifterna",
