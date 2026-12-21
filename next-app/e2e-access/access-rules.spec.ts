@@ -95,6 +95,28 @@ test.describe("Access rules on the new frontend (ACCESS_RULES=enforce)", () => {
     expect(cookie?.value).toBe("demo");
   });
 
+  // #227: a session without sb_mode (an installed app sharing the login, or a
+  // cookie that expired first) follows v2_prod_access, and the cookie is set.
+  for (const { user, demo } of [
+    { user: ADMIN, demo: false },
+    { user: OWNER, demo: true },
+  ]) {
+    test(`${user.username} without sb_mode lands in ${demo ? "demo" : "prod"}`, async ({
+      page,
+      context,
+    }) => {
+      await signIn(page, user);
+      await context.clearCookies({ name: "sb_mode" });
+
+      await page.goto("/stamboken/min-besattning");
+      await expect(page.getByText(BANNER_TEXT)).toHaveCount(demo ? 1 : 0);
+      const cookie = (await context.cookies()).find(
+        (c) => c.name === "sb_mode",
+      );
+      expect(cookie?.value).toBe(demo ? "demo" : "prod");
+    });
+  }
+
   // #320: a failed lookup leaves no sb_mode and holds the next one back for two minutes (sb_mode_retry).
   // Meanwhile the account reads riktiga stamboken, never the testmiljö.
   async function withoutModeWhileLookupWaits(page: Page, user: typeof ADMIN) {
@@ -143,6 +165,10 @@ test.describe("Access rules on the new frontend (ACCESS_RULES=enforce)", () => {
       page.getByText(/inte tillgång till riktiga stamboken än/),
     ).toBeVisible();
     await expect(page.getByText(BANNER_TEXT)).toHaveCount(0);
+    const cookie = (await page.context().cookies()).find(
+      (c) => c.name === "sb_mode",
+    );
+    expect(cookie).toBeUndefined();
   });
 
   test("admin reads production data", async ({ page }) => {
