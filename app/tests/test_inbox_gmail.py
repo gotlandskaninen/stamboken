@@ -1160,8 +1160,24 @@ class TestForwardedMail(GmailTest):
         self.read()
         self.assert_as_before(self.items()[-1])
 
+    def test_an_attached_mail_sent_as_base64_is_read(self):
+        inner = message(body="Här är intygen.", files=[("a.jpg", JPEG, encoded(photo()))])
+        self.fake.deliver(
+            f"Authentication-Results: mx.google.com; {self.AUTH}\nFrom: {self.WORKER}\nSubject: Fwd: Intyg\n"
+            'MIME-Version: 1.0\nContent-Type: multipart/mixed; boundary="b"\n\n'
+            "--b\nContent-Type: text/plain\n\nSe bilagan.\n--b\n"
+            'Content-Type: message/rfc822; name="Intyg.eml"\nContent-Disposition: attachment; filename="Intyg.eml"\n'
+            f"Content-Transfer-Encoding: base64\n\n{base64.encodebytes(inner.as_bytes()).decode()}--b--\n".encode()
+        )
+        self.read()
+        (item,) = self.items()
+        self.assert_original(item)
+        self.assertEqual(item.message, "Se bilagan.\n\nHär är intygen.")
+        self.assertEqual(item.documents.count(), 1)
+        self.assertNotIn("not_saved", self.arrival(item).detail)
+
     def test_a_broken_or_encoded_attached_mail_still_makes_an_item(self):
-        encoded_mail = base64.b64encode(message(body="Hemligt.").as_bytes()).decode()
+        encoded_mail = base64.b64encode(b"Not a mail, only text of some length.").decode()
         for name, attached in {
             "broken From": "Content-Type: message/rfc822\n\nFrom: ():]\nSubject: Intyg\n\nHej.\n",
             "raw bytes in the address": "Content-Type: message/rfc822\n\nFrom: Å <vå@example.org>\n\nHej.\n",

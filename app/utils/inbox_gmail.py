@@ -10,6 +10,8 @@ message that fails FAILED_AFTER runs in a row is labelled "Fel vid inläsning", 
 the inbox. No message can stop the others.
 """
 
+import base64
+import binascii
 import email
 import hashlib
 import hmac
@@ -362,11 +364,12 @@ def read_message(gmail_id, raw, received_at=None):
     replied_to = _hosts(_raw_header(msg, "In-Reply-To"), _raw_header(msg, "References"))
     if replied_to and here not in replied_to:
         return DEMO
+    _decode_attached_mails(msg)
     text, linked_image = _body(msg)
     forwarded_from = _forwarded_from(msg, subject, text)
     unread_mail = False
     for attached in _attached_mails(msg):  # its files are among _attachments
-        if "From" not in attached:  # not decoded by the parser: base64
+        if "From" not in attached:
             unread_mail = True
             continue
         inner, linked = _body(attached)
@@ -465,6 +468,18 @@ def _body(msg):
         )
     # Last, on the finished text: decoding entities, dropping tags and NULs can rebuild a token masking saw in pieces.
     return mask_cut(_no_nul(text).strip(), MAX_TEXT) or None, bool(parser.image_urls)
+
+
+def _decode_attached_mails(msg):
+    """An attached mail sent as base64, against RFC 2046, which the parser leaves as the text of an empty mail."""
+    for part in msg.iter_attachments():
+        encoding = _raw_header(part, "Content-Transfer-Encoding").strip().lower()
+        if part.get_content_type() == "message/rfc822" and part.is_multipart() and encoding == "base64":
+            try:
+                data = base64.b64decode(part.get_payload(0).get_payload())
+            except (binascii.Error, TypeError, ValueError):
+                continue
+            part.set_payload([email.message_from_bytes(data, policy=policy.default)])
 
 
 def _attached_mails(msg):
