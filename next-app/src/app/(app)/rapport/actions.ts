@@ -287,7 +287,11 @@ export async function changeLitter(
   herd: string,
   year: number,
   breedingId: number,
-  body: { litter_size?: number; litter_size6w: number | null },
+  body: {
+    litter_size?: number;
+    litter_size6w: number | null;
+    only_if_missing?: boolean;
+  },
 ) {
   return call<{ id: number; litters: Litter[] }>(
     Number.isSafeInteger(breedingId) && breedingId > 0
