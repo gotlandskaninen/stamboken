@@ -95,7 +95,9 @@ export default async function ReportPage({
     .catch(() => []);
   const others = mine.some((m) => m.herd === herd)
     ? mine
-        .filter((m) => m.herd !== herd && m.open && m.status === null)
+        .filter(
+          (m) => m.herd !== herd && m.active && m.open && m.status === null,
+        )
         .map((m) => m.herd)
     : [];
   return (

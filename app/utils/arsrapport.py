@@ -1798,6 +1798,7 @@ def my_reports(user):
             "year": row.round.report_year,
             "open": round_open(row.round, herd.genebank_id, day),
             "status": "submitted" if (herd.id, row.round_id) in submitted else None,
+            "active": herd.is_active is not False,
             "deadline": _iso(row.round.deadline),
             "end_date": _iso(row.round.end_date),
         }

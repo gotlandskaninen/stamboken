@@ -635,12 +635,15 @@ class ListaTest(ArsrapportTest):
             "year": 2025,
             "open": True,
             "status": None,
+            "active": True,
             "deadline": "2026-01-31",
             "end_date": "2026-03-30",
         }
         self.assertEqual(r.json, {"reports": [expected]})
         self.submitted()
         self.assertEqual(self.api("GET", "/mina").json, {"reports": [{**expected, "status": "submitted"}]})
+        db.Herd.update(is_active=False).where(db.Herd.herd == "G1").execute()  # #565: nothing left to report there
+        self.assertFalse(self.api("GET", "/mina").json["reports"][0]["active"])
 
         self.user("m3agare", ("owner", self.herds[2].id))  # Mellerud has not activated the round
         self.login("m3agare")
