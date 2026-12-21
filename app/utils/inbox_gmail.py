@@ -65,11 +65,13 @@ RETRY = "retry"  # gmail_processed.kind of a message that failed fewer times: re
 _OUR_ID = re.compile(r"<mail-([0-9]{1,18})\.[0-9a-f]{16}@([A-Za-z0-9.-]+)>")
 _CASE = re.compile(r"\(ärende (\d{1,9})\)$")
 _MSG_ID = re.compile(r"<[^<>\s]{1,995}>")  # any mail's Message-ID, as In-Reply-To and References carry it
-# Gmail's header block above a mail forwarded inline: the marker, the original From up to the date.
+# Gmail's header block above a mail forwarded inline: the marker, the original From, the date.
 _FORWARDED = re.compile(r"^-{5,}[ \t]*(?:Forwarded message|Vidarebefordrat meddelande)[ \t]*-{5,}\s*?$", re.I | re.M)
-_FORWARDED_FROM = re.compile(r"[\s*]*(?:From|Från):(.*?)^\*?(?:Date|Datum):", re.I | re.M | re.S)
+_FORWARDED_FROM = re.compile(r"\*?(?:From|Från):(.*?)^\*?(?:Date|Datum):", re.I | re.M | re.S)
+_DATE_LINE = re.compile(r"^\*?(?:Date|Datum):", re.I | re.M)
 _FROM_LINE = re.compile(r"^[>* \t]*(?:From|Från|Avsändare):", re.I | re.M)
-_ADDRESS = re.compile(r"[^\s<>()\",:;*]+@[^\s<>()\",:;*]+")
+_BLANK_LINE = re.compile(r"\n[ \t\r]*\n")
+_REPLY = re.compile(r"(?:re|sv|svar)\s*:", re.I)
 OWN_MAIL = "own_mail"  # _replied_item's "mailed" for a reply to the sender's own mail that made the item (#578)
 # Authentication-Results (RFC 8601) as Gmail writes it: "spf=pass (comment) smtp.mailfrom=<envelope sender>",
 # "dkim=pass header.i=@<signing domain> header.s=… header.b=…".
@@ -361,8 +363,10 @@ def read_message(gmail_id, raw, received_at=None):
     if replied_to and here not in replied_to:
         return DEMO
     text, linked_image = _body(msg)
-    forwarded_from = _forwarded_from(msg, text)
+    forwarded_from = _forwarded_from(msg, subject, text)
     for attached in _attached_mails(msg):  # its files are among _attachments
+        if "From" not in attached:  # not decoded by the parser: base64
+            continue
         inner, linked = _body(attached)
         text = mask_cut("\n\n".join(filter(None, (text, inner))), MAX_TEXT) or None
         linked_image |= linked
@@ -386,7 +390,7 @@ def read_message(gmail_id, raw, received_at=None):
                 maybe = replied.id if replied is not None else None
                 verified = authenticated(msg, sender)
                 forwarder = None
-                if verified and forwarded_from != sender and _match(forwarded_from)[0]:
+                if verified and forwarded_from != sender and _known_member(forwarded_from):
                     forwarder = _queue_worker(sender)
                 item = _new_item(
                     gmail_id,
@@ -467,22 +471,45 @@ def _attached_mails(msg):
     ]
 
 
-def _forwarded_from(msg, text):
+def _forwarded_from(msg, subject, text):
     """
-    The original sender's address of a forwarded mail, or None (#601): Gmail's header block in the text, the outermost
-    only, or else the From of the attached mails. Only a claim: whoever wrote the text can type one. So a header block
-    of another mail program above it, two addresses in the From field, and mails of several senders all give None.
+    The one original sender's address of a forwarded mail, or None (#601): from Gmail's header block in the text, the
+    outermost only, and the From of the attached mails. Only a claim, and whoever wrote the forwarded text can type
+    one: a reply (it quotes older mails), another mail program's header above the block, and two senders give None.
     """
     text = text or ""
     mark = _FORWARDED.search(text)
-    if _FROM_LINE.search(text[: mark.start()] if mark else text):
+    if _REPLY.match(subject) or _FROM_LINE.search(text[: mark.start()] if mark else text):
         return None
+    # the raw header: parsing a broken From raises
+    found = {_normalize(_no_nul(parseaddr(_raw_header(attached, "From"))[1])) for attached in _attached_mails(msg)}
     if mark:
-        header = _FORWARDED_FROM.match(text, mark.end())
-        found = {_normalize(address) for address in _ADDRESS.findall(header[1])} if header else set()
-    else:
-        found = {_from(attached) for attached in _attached_mails(msg)}
+        found.add(_block_sender(text[mark.end() :]))
     return found.pop() if len(found) == 1 else None
+
+
+def _block_sender(text):
+    """
+    The address in the From field of the header block that starts `text`, or None. Its display name is the sender's
+    own text, and wrapped it can look like the next field: so one date, and no other address in the name.
+    """
+    block = _BLANK_LINE.split(text.lstrip(), maxsplit=1)[0]
+    header = _FORWARDED_FROM.match(block)
+    if header is None or len(_DATE_LINE.findall(block)) != 1:
+        return None
+    field = " ".join(header[1].replace("*", " ").split())
+    name, _, address = field[:-1].rpartition("<") if field.endswith(">") else ("", "", field)
+    address = _normalize(address)
+    return address if address and "@" not in name.lower().replace(address, "") else None
+
+
+def _known_member(address):
+    """
+    Does an active member have the address? Locked, so the item made next gets the same member: an anonymization
+    under way locks the person first, and the mail is retried after it.
+    """
+    known = Member.select(Member.id).where(_active_sender(address)) if address else None
+    return known is not None and bool(list(known.for_update("FOR SHARE NOWAIT")))
 
 
 def _queue_worker(address):
@@ -725,7 +752,7 @@ def _reply_sender(msg, sender, item, mailed=None):
 def _forwarder_reply(msg, sender, item):
     """
     _reply_sender's answer for a follow-up from the queue worker who forwarded the item's mail (#601), or None. It
-    answers no question (`question` None): the original sender's answer is still to come.
+    answers no question and ends no wait (`forwarder`, inbox.add_answer): the original sender's is still to come.
     """
     if item.state in inbox.CLOSED_STATES or not authenticated(msg, sender):
         return None
@@ -735,7 +762,7 @@ def _forwarder_reply(msg, sender, item):
         & (InboxEvent.user == worker.id)
         & InboxEvent.detail.contains({"forwarded": True})
     )
-    return {"sender_user": worker.id, "question": None} if forwarded and forwarded.exists() else None
+    return {"sender_user": worker.id, "question": None, "forwarder": True} if forwarded and forwarded.exists() else None
 
 
 def _reply_identity(msg, sender, item, mailed):

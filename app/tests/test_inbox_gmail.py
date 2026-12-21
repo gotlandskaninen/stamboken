@@ -1152,6 +1152,51 @@ class TestForwardedMail(GmailTest):
         self.read()
         self.assert_as_before(self.items()[-1])
 
+    def test_a_block_and_an_attached_mail_of_different_senders_change_nothing(self):
+        self.holder(self.herds[1], address="annan@example.org")
+        msg = message(sender=self.WORKER, body=self.block(), auth=self.AUTH)
+        msg.add_attachment(message(sender="annan@example.org"))
+        self.fake.deliver(msg)
+        self.read()
+        self.assert_as_before(self.items()[-1])
+
+    def test_a_broken_or_encoded_attached_mail_still_makes_an_item(self):
+        encoded_mail = base64.b64encode(message(body="Hemligt.").as_bytes()).decode()
+        for name, attached in {
+            "broken From": "Content-Type: message/rfc822\n\nFrom: ():]\nSubject: Intyg\n\nHej.\n",
+            "base64": f"Content-Type: message/rfc822\nContent-Transfer-Encoding: base64\n\n{encoded_mail}\n",
+        }.items():
+            with self.subTest(name):
+                self.fake.deliver(
+                    f"Authentication-Results: mx.google.com; {self.AUTH}\nFrom: {self.WORKER}\nSubject: Fwd\n"
+                    'MIME-Version: 1.0\nContent-Type: multipart/mixed; boundary="b"\n\n'
+                    f"--b\nContent-Type: text/plain\n\nSe bilagan.\n--b\n{attached}--b--\n".encode()
+                )
+                before = len(self.items())
+                self.read()
+                self.assertEqual(len(self.items()), before + 1)
+                item = self.items()[-1]
+                self.assert_as_before(item)
+                self.assertNotIn(encoded_mail[:40], item.message)
+
+    def test_a_reply_that_quotes_a_forwarded_mail_changes_nothing(self):
+        """An HTML-only reply loses its quote marks, so its subject says what it is."""
+        for subject in ("Re: Fwd: Intyg", "SV: Intyg"):
+            with self.subTest(subject):
+                self.assert_as_before(self.forward(subject=subject)[0])
+        self.assert_original(self.forward(subject="Fwd: Re: Intyg")[0])
+
+    def test_a_member_being_anonymized_makes_the_mail_wait(self):
+        lock = "SELECT 1 FROM member WHERE member_id = %s FOR NO KEY UPDATE"  # as an UPDATE of the address takes
+        with closing(psycopg2.connect(**db.DATABASE.connect_params, dbname=db.DATABASE.database)) as other:
+            with other.cursor() as cursor:
+                cursor.execute(lock, (self.member.id,))
+                self.fake.deliver(message(sender=self.WORKER, body=self.block(), auth=self.AUTH))
+                self.read()
+                self.assertEqual(self.items(), [])
+        self.read()
+        self.assert_original(self.items()[-1])
+
     def test_only_a_worker_of_the_queue_can_say_who_wrote(self):
         db.User.update(email="agare@example.org").where(db.User.id == self.owner.id).execute()
         for sender in ("agare@example.org", "okand@example.org"):
@@ -1198,6 +1243,9 @@ class TestForwardedMail(GmailTest):
             "a display name that is an address": self.block(f'"{SENDER}" <okand@example.org>'),
             "a wrapped display name": self.block(f'"<{SENDER}>\nx" <okand@example.org>'),
             "a header without an address": self.block("Test Uppfödare") + self.block(),
+            "a quoted local part": self.block(f'"{SENDER}" <"x"@evil.example.org>'),
+            "a name wrapped at a date": self.block(f"{SENDER} x\nDate: x <okand@example.org>"),
+            "a name wrapped at an address and a date": self.block(f"<{SENDER}>\nDate: x\n<okand@example.org>"),
             "a quoted block": "".join(f"> {line}\n" for line in self.block().splitlines()),
         }.items():
             with self.subTest(name):
@@ -1227,6 +1275,14 @@ class TestForwardedMail(GmailTest):
         self.assertEqual(answer.detail["sender_user"], self.helper.id)
         self.assertNotIn("uploader", answer.detail)
         self.assertIsNone(answer.detail["question"])  # a question to the original sender is still unanswered
+
+    def test_the_workers_follow_up_does_not_end_the_wait_for_the_original_sender(self):
+        for state in ("vantar_uppfodare", "ofullstandig"):
+            with self.subTest(state):
+                item, sent = self.forward()
+                db.InboxItem.update(state=state).where(db.InboxItem.id == item.id).execute()
+                self.forward("En bild till.", subject="Re: Fwd: Intyg", In_Reply_To=sent)
+                self.assertEqual(self.reload(item).state, state)
 
     def test_a_follow_up_is_a_new_item_from_anyone_else_unauthenticated_or_when_closed(self):
         item, sent = self.forward()

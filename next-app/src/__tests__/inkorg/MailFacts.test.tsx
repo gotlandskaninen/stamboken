@@ -7,7 +7,10 @@ import {
   SenderUnconfirmed,
   ForwardedBy,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/MailFacts";
-import type { InboxDetail } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
+import {
+  senderText,
+  type InboxDetail,
+} from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 
 afterEach(cleanup);
 
@@ -262,6 +265,16 @@ describe("ForwardedBy", () => {
     ).toBeInTheDocument();
     rerender(<ForwardedBy item={arrived({ forwarded: true })} />);
     expect(screen.getByText("Vidarebefordrat")).toBeInTheDocument();
+  });
+  it("leaves the original sender as the sender", () => {
+    const worker = { id: 7, name: "Handläggare" };
+    const mail = {
+      ...arrived({ forwarded: true }, worker),
+      kind: "mail",
+      sender: null,
+      sender_address: "medlem@example.org",
+    } as InboxDetail;
+    expect(senderText(mail)).toBe("medlem@example.org");
   });
   it("shows nothing for an upload, whose event has a user too, or an ordinary mail", () => {
     const { container, rerender } = render(

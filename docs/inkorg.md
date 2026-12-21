@@ -1988,13 +1988,15 @@ och annars blir posten den vidarebefordrandes som vanligt:
   `email` eller `workspace_email` på kontots medlem);
 - den ursprungliga adressen finns hos en aktiv medlem i matrikeln;
 - mejlet anger en enda ursprunglig avsändare: Från-raden i Gmails block "Forwarded message", bara det
-  yttersta, eller From i de bifogade mejlen (`message/rfc822`). Texten i ett vidarebefordrat mejl är
-  skriven av någon annan, så två adresser i Från-raden, eller en Från-rad från ett annat
-  mejlprogram ovanför blocket, räcker för att avstå.
+  yttersta, och From i de bifogade mejlen (`message/rfc822`). Texten i ett vidarebefordrat mejl är
+  skriven av någon annan, så två olika adresser, en Från-rad från ett annat mejlprogram ovanför
+  blocket, eller ett ämne som börjar med "Re:" eller "Sv:" (ett svar citerar äldre mejl) räcker för
+  att avstå.
 
 Inget kvitto skickas. Texten i ett bifogat mejl läggs efter mejlets egen text i `message`, vem som
 än skickar det. En uppföljning från den som vidarebefordrade, i samma tråd, läggs på posten som `svar` med
-`sender_user` och `question: null`: den besvarar ingen fråga till den ursprungliga avsändaren.
+`sender_user`, `question: null` och `forwarder: true`: den besvarar ingen fråga, och en post som väntar på
+svar eller är `ofullstandig` fortsätter vänta.
 
 Ett mejl som ser ut som ett svar men inte får läggas på posten (avsändaren är inte godkänd, är
 någon annan, eller posten är stängd) blir en ny post med `maybe_item` i händelsen `inkommen`.

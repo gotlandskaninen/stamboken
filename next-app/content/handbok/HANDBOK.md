@@ -438,7 +438,7 @@ Annars, eller om adressen inte finns i matrikeln, står du själv som avsändare
    tolkningen läste, med numret skrivet som i Stamboken (G1 2511 blir G1-2511). Under tabellen
    står kontrollerna, till exempel "Mor och far finns i Stamboken", "Numret stämmer med kullen"
    och "Intygsnumret är ledigt". De räknas också om medan du skriver.
-   Rader med stjärna (\*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
+   Rader med stjärna (*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
    själv, individnumret och intygsnumret på pappret, kön (**Hona** eller **Hane**),
    födelsedatum, färg ur genbankens lista, antal födda, antal levande efter 6 veckor (högst antal
    födda), mor och far. Pappersintyg på en kanin som finns behöver de tre numren överst. Går
@@ -481,7 +481,6 @@ Annars, eller om adressen inte finns i matrikeln, står du själv som avsändare
    Det du har skrivit skrivs aldrig över: har du redan börjat fylla i när tolkningen blir klar
    står "Bildtolkningen har läst fotot", och först när du klickar **Fyll i det inlästa** läggs
    det in.
-
 4. Dölj säljaren och köparen. Kortet har en egen väljare för **Format**, och formatet sparas med
    kopian. Det nya intyget (formatet **Intyg B (nytt, tomt)**) har inga rutor för säljare och köpare
    och maskas inte: kortet heter **Kopian på kaninen**, kopian blir hela fotot och du klickar
@@ -795,7 +794,7 @@ adminpanelen.
 Genbanksansvarig, administratör och genbankshjälpare ser hur rundan går i en genbank; länken
 **Status för genbanken** finns på **Årsrapport** för genbanksansvariga. Överst väljer du
 genbank (om du har flera) och **Runda** (om det finns flera år), och kan **Skriv ut tom
-blankett**. En runda som stängde utan att aktiveras visar "Rundan _år_ är stängd". En
+blankett**. En runda som stängde utan att aktiveras visar "Rundan *år* är stängd". En
 genbank kan inte ha två aktiverade rundor samtidigt. Är rundan inte aktiverad för
 genbanken visar sidan de tre datumen (**Öppnar**, **Sista dag för stödet**, **Stänger**),
 ifyllda på förhand, och **Aktivera**; datumen gäller alla genbanker. Under datumen står hur många besättningar
@@ -956,7 +955,7 @@ kontot också. Ditt eget konto kan du inte radera.
 2. Bekräfta "Radera kontots uppgifter?" med **Radera**.
 
 Namn, e-post, inloggningar och profilbild raderas, och kontot maskeras i
-ändringsloggen. Det går inte att ångra. Raden finns kvar som raderad-_nummer_, eftersom
+ändringsloggen. Det går inte att ångra. Raden finns kvar som raderad-*nummer*, eftersom
 andra uppgifter pekar på den, och sidan visar en gul ruta om det.
 
 ### Skapa en besättning
