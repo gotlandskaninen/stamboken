@@ -383,6 +383,8 @@ type ReportFormProps = {
   env: Mode;
   // The link's receipt offers an account through code login, where that is on (5.1).
   accountOffer?: boolean;
+  // The member's other herds still to report this year, for the receipt (#565).
+  others?: string[];
 };
 
 // "Få hjälp" (#473): the member's question to the genebank's manager, from the link and from the logged-in page
@@ -430,6 +432,7 @@ function ReportFormBody({
   env,
   paper,
   accountOffer,
+  others,
   onHelp,
 }: ReportFormProps & { onHelp?: () => void }) {
   const router = useRouter();
@@ -1469,6 +1472,7 @@ function ReportFormBody({
       if (!full) {
         setReplaced(body.revision);
         frozenCompletion.current = null;
+        setVersion(0);
         setAnswerSaved(true);
         setSaveState("saved");
         refreshView();
@@ -1480,6 +1484,7 @@ function ReportFormBody({
       lastDraft.set(key, null); // Skicka took the draft
       if (ownsLocal()) writeLocal(store, herd.herd, year, null);
       setLocalCopy(false);
+      setVersion(0); // nothing is edited since: Ändra must not save an unchanged draft (#563)
       setReceipt(res.data);
       setMode("receipt");
       setWithdrawn(null);
@@ -1905,6 +1910,7 @@ function ReportFormBody({
           view={view}
           receipt={receipt}
           accountOffer={accountOffer}
+          others={others}
           hasDraft={!!view.draft || localCopy}
           busy={withdrawing || syncing || refreshing}
           onChange={startChange}

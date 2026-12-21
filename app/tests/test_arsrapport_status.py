@@ -40,6 +40,7 @@ NO_SALES = {
     "kontobyte_forfoll": False,
     "inte_jag": False,
     "nytt_konto": None,
+    "oskickad_andring": False,
 }
 
 
@@ -103,6 +104,17 @@ class StatusTest(ArsrapportTest):
         for herd, expected in ((self.h, (2, 1)), (seller, (0, 0))):
             flags = rows[herd.herd]["flags"]
             self.assertEqual((flags["vantande_kaniner"], flags["vantande_kullar"]), expected)
+
+    def test_a_draft_over_a_sent_report_is_flagged(self):  # #563: Ändra without a new Skicka
+        sent, started = self.herd("G9101"), self.herd("G9102")
+        self.reported(self.h)
+        self.reported(sent)
+        for herd in (self.h, started):
+            db.YearlyReportDraft.create(herd=herd, round=self.round_, data={}, updated_at=NOW)
+        rows = self.rows()
+        flags = {code: rows[code]["flags"]["oskickad_andring"] for code in ("G9001", "G9101", "G9102")}
+        self.assertEqual(flags, {"G9001": True, "G9101": False, "G9102": False})
+        self.assertEqual(rows["G9001"]["state"], "inskickad")
 
     def test_state_precedence(self):
         ending = self.herd("G9101")

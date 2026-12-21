@@ -488,6 +488,7 @@ export interface MyReport {
   year: number;
   open: boolean;
   status: string | null;
+  due: boolean; // the member still owes this report (#565)
   deadline: string | null;
   end_date: string | null;
 }
@@ -919,7 +920,14 @@ export function saleIsProposal(
   submitted: BodyEntry | undefined,
 ): boolean {
   if (!canSell) return pending || submitted?.val !== "sald";
-  return pending && !!sale && !sale.kopare && sameSale(sale, submitted?.sald);
+  // the sent answer "Nej", read back from the report, is no new buyer
+  const sent = submitted?.sald as { not_recorded?: boolean } | null | undefined;
+  return (
+    pending &&
+    !!sale &&
+    (!sale.kopare || (notRecorded(sale.kopare) && !!sent?.not_recorded)) &&
+    sameSale(sale, submitted?.sald)
+  );
 }
 
 export function buyerRemoved(
@@ -1642,6 +1650,7 @@ export interface StatusRow {
     kopt_efter_inskick: number; // sales into the herd approved after its report (FB4)
     vantande_kaniner: number;
     vantande_kullar: number;
+    oskickad_andring?: boolean; // a draft over a sent report
     kop_anmalt: number; // the herd's open purchase notices that no pending sale matches (4a Task 5)
     // 5.11, 5.14: the link's changes, without any value
     andring_vantar?: number;

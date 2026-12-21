@@ -640,6 +640,7 @@ class ListaTest(ArsrapportTest):
     # Mina
 
     def test_my_reports(self):
+        db.Herd.update(is_active=True).where(db.Herd.herd == "G1").execute()  # only an active herd owes a report
         self.login("owner")
         r = self.api("GET", "/mina")
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
@@ -648,12 +649,18 @@ class ListaTest(ArsrapportTest):
             "year": 2025,
             "open": True,
             "status": None,
+            "due": True,
             "deadline": "2026-01-31",
             "end_date": "2026-03-30",
         }
         self.assertEqual(r.json, {"reports": [expected]})
+        db.Herd.update(is_active=False).where(db.Herd.herd == "G1").execute()
+        self.assertFalse(self.api("GET", "/mina").json["reports"][0]["due"])
+        db.Herd.update(is_active=True).where(db.Herd.herd == "G1").execute()
         self.submitted()
-        self.assertEqual(self.api("GET", "/mina").json, {"reports": [{**expected, "status": "submitted"}]})
+        self.assertEqual(
+            self.api("GET", "/mina").json, {"reports": [{**expected, "status": "submitted", "due": False}]}
+        )
 
         self.user("m3agare", ("owner", self.herds[2].id))  # Mellerud has not activated the round
         self.login("m3agare")

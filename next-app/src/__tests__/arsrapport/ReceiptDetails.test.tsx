@@ -201,3 +201,25 @@ describe("a litter whose mother came in after the report was sent", () => {
     expect(hint()).toBeUndefined();
   });
 });
+
+// #565: a member with two herds sends two reports
+it("names the herds that are left to report", () => {
+  render(
+    <Receipt
+      view={view({ report: submittedReport() })}
+      receipt={null}
+      hasDraft={false}
+      busy={false}
+      onChange={vi.fn()}
+      onWithdraw={vi.fn()}
+      others={["G9002", "M9003"]}
+    />,
+  );
+  const line = screen.getByText(/kvar att rapportera/);
+  expect(line.textContent).toBe(
+    "Du har också G9002 och M9003 kvar att rapportera.",
+  );
+  expect(screen.getByRole("link", { name: "G9002" }).getAttribute("href")).toBe(
+    "/stamboken/arsrapport/G9002/2026",
+  );
+});
