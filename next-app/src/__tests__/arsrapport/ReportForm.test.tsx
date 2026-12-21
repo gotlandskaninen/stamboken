@@ -2317,9 +2317,7 @@ describe("ReportForm", () => {
       (a.dryRun.mock.calls[0][2] as { rabbits: object }).rabbits,
     ).not.toHaveProperty("2");
     expect(
-      within(row(2))
-        .getAllByText("Ange vikten i kilo, till exempel 2,8.")
-        .filter((el) => !el.hidden),
+      within(row(2)).getAllByText("Ange vikten i kilo, till exempel 2,8."),
     ).toHaveLength(1);
     expect(a.submitReport).not.toHaveBeenCalled();
   });
@@ -3964,7 +3962,7 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
       render(<ReportForm env="demo" view={view()} actions={a} />);
       choose(1, "Finns kvar");
       fireEvent.change(within(row(1)).getByLabelText("Vikt"), {
-        target: { value: "abc" },
+        target: { value: "2800" },
       });
       choose(2, "Död");
       send();

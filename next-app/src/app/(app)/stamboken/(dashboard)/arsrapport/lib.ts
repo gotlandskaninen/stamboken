@@ -679,6 +679,8 @@ export function keyAfter(
 
 export const kgText = (kg: number) => String(kg).replace(".", ",");
 
+export const withoutKg = (text: string) => text.trim().replace(/\s*kg$/i, "");
+
 // "2,8", "2.8" and "2,8 kg" are kilos; above 100 the user probably typed grams, and
 // above 20 (the server's limit) probably a missing decimal comma.
 export function parseWeight(text: string): {
@@ -686,10 +688,7 @@ export function parseWeight(text: string): {
   gramsHint: number | null;
   unusual: boolean;
 } {
-  const t = text
-    .trim()
-    .replace(/\s*kg$/i, "")
-    .replace(",", ".");
+  const t = withoutKg(text).replace(",", ".");
   // a trailing comma is a weight half typed, not an error to flash
   if (!/^\d+(\.\d*)?$/.test(t) || Number(t) === 0)
     return { kg: null, gramsHint: null, unusual: false };
@@ -992,7 +991,7 @@ function bodyEntry(e: Entry): BodyEntry | null {
       val: "kvar",
       // plain kilos go as a number; anything else goes as typed, and the
       // server says vikt_ogiltig
-      vikt: w ? (parseWeight(w).kg ?? w) : null,
+      vikt: w ? (parseWeight(w).kg ?? withoutKg(w)) : null,
       ej_vagd: e.ej_vagd?.trim() ? e.ej_vagd.trim() : null,
       hull: e.hull,
     };

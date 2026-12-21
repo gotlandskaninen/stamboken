@@ -724,6 +724,13 @@ describe("unreadable weight (#562)", () => {
     const state = { ...emptyState(), rabbits: { 1: junk } };
     expect(toBody(state, "k", 1).rabbits).toEqual({});
   });
+  it("sends grams typed with kg without the unit, for the server to refuse at the row", () => {
+    const state = {
+      ...emptyState(),
+      rabbits: { 1: e({ val: "kvar", vikt: "2800 kg" }) },
+    };
+    expect(toBody(state, "k", 1).rabbits["1"]).toMatchObject({ vikt: "2800" });
+  });
   it("keeps the typed text in the draft, and forgets it for Död", () => {
     const state = {
       ...emptyState(),

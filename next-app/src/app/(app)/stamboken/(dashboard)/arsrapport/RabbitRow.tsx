@@ -17,6 +17,7 @@ import {
   kgText,
   parseWeight,
   unreadableWeight,
+  withoutKg,
   WEIGHT_UNREADABLE,
   sexText,
   type Entry,
@@ -141,6 +142,8 @@ function RabbitRowImpl({
   const w = parseWeight(e.vikt);
   const kvarOpen = e.val === "kvar";
   const unreadable = unreadableWeight(e);
+  // after Skicka the row's own error says the same: show one
+  const weightNote = unreadable && error !== WEIGHT_UNREADABLE;
   const quiet = r.state !== "att_valja" && !e.val;
   const meta = [
     paper ? null : sexText(r),
@@ -280,11 +283,16 @@ function RabbitRowImpl({
               enterKeyHint="next"
               autoComplete="off"
               aria-invalid={unreadable || undefined}
-              aria-describedby={unreadable ? `vikt-fel-${r.id}` : undefined}
+              aria-describedby={weightNote ? `vikt-fel-${r.id}` : undefined}
               value={e.vikt}
               onChange={(ev) => {
                 setOwnText(null);
                 set({ vikt: ev.target.value, ej_vagd: null });
+              }}
+              onBlur={() => {
+                // the field has its own "kg" beside it
+                if (w.kg !== null && /kg\s*$/i.test(e.vikt))
+                  set({ vikt: withoutKg(e.vikt) });
               }}
               onKeyDown={(ev) => {
                 if (ev.key === "Enter") {
@@ -311,13 +319,8 @@ function RabbitRowImpl({
               Ej vägd
             </button>
           </div>
-          {unreadable && (
-            // after Skicka the row's own error says the same: keep the id, show one
-            <p
-              id={`vikt-fel-${r.id}`}
-              className={styles.note}
-              hidden={error === WEIGHT_UNREADABLE}
-            >
+          {weightNote && (
+            <p id={`vikt-fel-${r.id}`} className={styles.note}>
               {WEIGHT_UNREADABLE}
             </p>
           )}

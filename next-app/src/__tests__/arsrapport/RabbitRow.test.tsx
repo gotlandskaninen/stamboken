@@ -433,6 +433,14 @@ describe("RabbitRow", () => {
   });
 });
 
+it("takes the typed kg out of the field on blur, which has its own (#562)", () => {
+  const onChange = vi.fn();
+  const entry = { ...EMPTY_ENTRY, val: "kvar" as const, vikt: "2,8 kg" };
+  render(<RabbitRow {...props({ entry, onChange })} />);
+  fireEvent.blur(screen.getByLabelText("Vikt"));
+  expect(onChange).toHaveBeenCalledWith(1, { vikt: "2,8" });
+});
+
 it("says at the row why a weight cannot be read (#562)", () => {
   const entry = { ...EMPTY_ENTRY, val: "kvar" as const, vikt: "ca 3" };
   render(<RabbitRow {...props({ entry })} />);
