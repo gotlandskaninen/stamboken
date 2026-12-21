@@ -342,13 +342,12 @@ export default function RabbitExplorer({
   // Track whether user has interacted (sort, filter, search, paginate)
   const [userHasInteracted, setUserHasInteracted] = useState(false);
 
-  // Reset to page 0 when debounced search changes (skip initial render)
-  const isFirstRender = useRef(true);
+  // Reset to page 0 when debounced search changes. Compared by value, not by
+  // counting runs: StrictMode runs effects twice on mount in dev.
+  const lastSearch = useRef(debouncedSearch);
   useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
+    if (lastSearch.current === debouncedSearch) return;
+    lastSearch.current = debouncedSearch;
     setUserHasInteracted(true);
     setPaginationModel((prev) => ({ ...prev, page: 0 }));
   }, [debouncedSearch]);

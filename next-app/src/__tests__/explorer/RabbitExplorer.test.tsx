@@ -53,6 +53,38 @@ beforeAll(async () => {
 });
 afterEach(cleanup);
 
+describe("RabbitExplorer första laddningen", () => {
+  // Hämtas listan om byter tabellen raderna mot tomma platshållare, och ett klick på en sådan gör ingenting (#21).
+  it("visar serverns lista utan att hämta den igen, och söker när någon söker", async () => {
+    urls.length = 0;
+    render(
+      <React.StrictMode>
+        <Provider store={store}>
+          <RabbitExplorer
+            initialData={{
+              items: [],
+              total_count: 0,
+              page: 1,
+              per_page: 50,
+              total_pages: 0,
+            }}
+            initialGenebank={1}
+          />
+        </Provider>
+      </React.StrictMode>,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 400)); // longer than the search debounce
+    expect(urls).toEqual([]);
+
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "Saga" },
+    });
+    await waitFor(() =>
+      expect(urls.some((u) => u.includes("search=Saga"))).toBe(true),
+    );
+  });
+});
+
 describe("RabbitExplorer päls-filter", () => {
   it("skickar rex=true bara när Päls: Rex är vald (av: ingen rex-parameter)", async () => {
     render(

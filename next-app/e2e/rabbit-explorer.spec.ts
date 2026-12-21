@@ -96,18 +96,24 @@ test.describe("Rabbit Explorer — /alla-kaniner", () => {
       timeout: 15000,
     });
 
-    const firstNameCell = page
-      .locator('.MuiDataGrid-cell[data-field="name"]')
-      .first();
-    const nameBefore = await firstNameCell.textContent();
-
-    // Default sort is birth date desc. One click sorts by name asc.
-    await page.locator('.MuiDataGrid-columnHeader:has-text("Namn")').click();
-
-    // Wait for re-sorted data to load
-    await page.waitForTimeout(500);
-    const nameAfterSort = await firstNameCell.textContent();
-    expect(nameAfterSort).not.toBe(nameBefore);
+    // Default sort is birth date desc. One click sorts by name asc. The rows
+    // are compared with the sorted response, not with the rows before: the
+    // newest rabbit can also be the first by name (inlasningsko.spec.ts).
+    const header = page.locator('.MuiDataGrid-columnHeader:has-text("Namn")');
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.url().includes("/api/individuals") &&
+          r.url().includes("sort=name&order=asc"),
+      ),
+      header.click(),
+    ]);
+    const { items } = await response.json();
+    await expect(header).toHaveAttribute("aria-sort", "ascending");
+    const numberCells = page.locator('.MuiDataGrid-cell[data-field="number"]');
+    for (let i = 0; i < 3; i++) {
+      await expect(numberCells.nth(i)).toHaveText(items[i].number);
+    }
   });
 
   test("opens on Gotlandskanin, Aktiv and newest first", async ({ page }) => {
@@ -230,6 +236,7 @@ test.describe("Rabbit Explorer — /alla-kaniner", () => {
     const numberCell = firstRow.locator(
       '.MuiDataGrid-cell[data-field="number"]',
     );
+    await expect(numberCell).toHaveText(/\d/); // a rabbit, not a skeleton row (#21)
     const number = await numberCell.textContent();
 
     await firstRow.click();
