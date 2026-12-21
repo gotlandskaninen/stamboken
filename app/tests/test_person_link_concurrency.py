@@ -564,7 +564,7 @@ class TestLinkRaces(LinkApiBase):
 
     def test_contact_patch_vs_main_member_swap(self):
         """A demotion that commits in the window must cost the PATCH its 403 —
-        the pre-lock role gate saw a huvudmedlem that no longer exists."""
+        the request started as a huvudmedlem that no longer exists."""
         ms, person, other, client = self._selfservice_fixture(51, "swapcontact")
         resp = self._paused_selfservice_patch(
             client,
@@ -574,6 +574,21 @@ class TestLinkRaces(LinkApiBase):
         )
         self.assertEqual(resp.status_code, 403, resp.data)
         self._assert_selfservice_untouched(ms.id, person.id, 51)
+
+    def test_phone_patch_vs_main_member_swap(self):
+        """The phone is the person's own, whatever the role is once the lock is taken (#139): it lands on the row
+        of the person who sent it, not on the new main member's."""
+        ms, person, other, client = self._selfservice_fixture(55, "swapphone")
+        resp = self._paused_selfservice_patch(
+            client,
+            "/api/v2/members/me/contact",
+            {"phone": "+46701234567"},
+            self._swap_competitor(ms.id, other.id),
+        )
+        self.assertEqual(resp.status_code, 200, resp.data)
+        person, other = db.Member.get_by_id(person.id), db.Member.get_by_id(other.id)
+        self.assertEqual((person.role, person.phone), ("familjemedlem", "+46701234567"))
+        self.assertEqual((other.role, other.phone), ("huvudmedlem", None))
 
     def test_contact_patch_vs_unlink(self):
         ms, person, _other, client = self._selfservice_fixture(52, "unlinkcontact")

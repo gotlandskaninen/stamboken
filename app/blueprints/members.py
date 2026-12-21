@@ -446,10 +446,17 @@ def _member_for_current_user() -> Member | None:
     return Member.get_or_none((Member.user == current_user.id) & Member.end_date.is_null(True))
 
 
-def _relock_me(membership_id: int, person_id: int):
+HOUSEHOLD_FIELDS = ("address", "postal_code", "city")
+
+
+def _relock_me(membership_id: int, person_id: int, *, household: bool):
     """Re-read the caller's person row under the membership lock.
 
-    Both self-service mutations authorize on a row read at request start, so a
+    `household`: the request writes the membership (address, consent), which only
+    the main member may. The phone and the e-mail are on the person's own row, and
+    every person changes their own (#139).
+
+    The self-service mutations authorize on a row read at request start, so a
     main-member swap, an unlink or a GDPR erasure committing in between would
     leave them writing on a stale authorization. Every one of those writers
     takes this membership row FOR UPDATE first, so re-deciding under it is the
@@ -470,10 +477,10 @@ def _relock_me(membership_id: int, person_id: int):
             None,
             problem(409, "Kontot är inte längre kopplat", "Uppgifterna kunde inte sparas — ladda om sidan"),
         )
-    if m.role != "huvudmedlem":
-        # Same 403 the pre-lock gate answers: a demotion that committed while
-        # this request was in flight must not let the ex-main member write the
-        # household's address or consent.
+    if household and m.role != "huvudmedlem":
+        # Decided here and not on the request-start read: a demotion that
+        # committed while this request was in flight must not let the ex-main
+        # member write the household's address or consent.
         return (
             None,
             None,
@@ -535,15 +542,6 @@ def patch_me_contact():
     m = _member_for_current_user()
     if m is None or m.membership_id is None:
         return problem(404, "Medlem saknas", "Ingen medlemspost är kopplad till ditt konto.")
-    if m.role != "huvudmedlem":
-        # Persons who are not main members see their entry READ-ONLY —
-        # address/consent are household-level and belong to the main member
-        return problem(
-            403,
-            "Endast huvudmedlem",
-            "Endast huvudmedlemmen kan ändra medlemskapets uppgifter.",
-        )
-
     return update_member_contact(m, request.get_json(silent=True), include_profile=True)
 
 
@@ -598,7 +596,7 @@ def update_member_contact(m, body, *, include_profile=False):
             # that committed while this request was in flight would otherwise
             # get the body's phone, e-mail and address written straight back
             # onto the scrubbed, detached or demoted row.
-            m, ms, err = _relock_me(membership_id, person_id)
+            m, ms, err = _relock_me(membership_id, person_id, household=any(k in body for k in HOUSEHOLD_FIELDS))
             if err is not None:
                 return err
             save_profile_contact(ms, m, current_user, fields)
@@ -687,8 +685,6 @@ def verify_me_email():
     m = _member_for_current_user()
     if m is None or m.membership_id is None:
         return problem(404, "Medlem saknas", "Ingen medlemspost är kopplad till ditt konto.")
-    if m.role != "huvudmedlem":
-        return problem(403, "Endast huvudmedlem", "Endast huvudmedlemmen kan ändra medlemskapets uppgifter.")
     return verify_member_email(m)
 
 
@@ -718,7 +714,7 @@ def verify_member_email(m, *, lock_report_member=None):
         User.select().where(User.id == current_user.id).for_update().get()
         if not session_holds(session):  # revoked while the request waited for the account's row
             return problem(401, "Sessionen gäller inte längre", "Logga in igen.")
-        m, ms, err = _relock_me(membership_id, person_id)
+        m, ms, err = _relock_me(membership_id, person_id, household=False)
         if err is not None:
             return err
         if not row.new_address or row.user_id != m.user_id or not consume(row):
@@ -791,7 +787,7 @@ def patch_me_consent():
         # member just withdrew, and the Koharen export would print it (GDPR) —
         # and authorizing on that read lets a demoted, unlinked or erased row
         # still rewrite the household's publication choices.
-        m, ms, err = _relock_me(membership_id, person_id)
+        m, ms, err = _relock_me(membership_id, person_id, household=True)
         if err is not None:
             return err
         # Only the four documented keys are ever stored: anything else that got

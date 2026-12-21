@@ -219,8 +219,7 @@ export default function ContactView({
   const own = all.filter((l) => !l.fetched && l.value);
   const grouped = fromRegister.length > 0;
 
-  // ruling 16: only the active huvudmedlem is named as the one who changes her own details (#139 is open)
-  const main = person?.role === "huvudmedlem" ? firstName(person.name) : null;
+  const owner = person ? firstName(person.name) : null;
 
   async function answer(field: ContactField, a: "behall" | "anvand") {
     if (!reader || !onSave) return;
@@ -338,9 +337,9 @@ export default function ContactView({
       )}
       {grouped && (
         <p className={styles.foot}>
-          {main ? (
+          {owner ? (
             <>
-              E-post och mobil från medlemskapet ändrar {main} själv under{" "}
+              E-post och mobil från medlemskapet ändrar {owner} själv under{" "}
               {admin ? (
                 "Profil → Kontakt"
               ) : (

@@ -547,27 +547,50 @@ class TestSelfService(MatrikelApiTest):
         # refused PATCH must not have written "Box 1" back.
         self.assertIsNone(db.Membership.get_by_id(self.ms.id).address)
 
-    def test_non_main_member_is_read_only(self):
-        """Spec: non-main persons see their entry read-only — both mutation
-        endpoints refuse them; GET stays available."""
-        family_user = da.register_user("family@example.com", "pass", username="family")
-        _mk_person(self.ms, "Familj", "User", "family@example.com", role="familjemedlem", user=family_user)
-        self.login("family")
+    OTHER_ROLES = ("familjemedlem", "skotare")
 
-        self.assertEqual(self.client.get("/api/v2/members/me").status_code, 200)
-        resp = self.client.patch(
-            "/api/v2/members/me/contact",
-            data=json.dumps({"phone": "+46700000000"}),
-            content_type="application/json",
-        )
-        self.assertEqual(resp.status_code, 403, resp.data)
-        resp = self.client.patch(
-            "/api/v2/members/me/consent",
-            data=json.dumps(_consent({"email": True})),
-            content_type="application/json",
-        )
-        self.assertEqual(resp.status_code, 403, resp.data)
-        self.assertEqual(db.Membership.get_by_id(self.ms.id).address, "Gata 2")
+    def _login_other(self, role):
+        """A person in the main member's membership with an account of their own, logged in."""
+        user = da.register_user(f"{role}@example.com", "pass", username=role)
+        person = _mk_person(self.ms, role.title(), "Person", f"{role}@example.com", role=role, user=user)
+        self.client.get("/api/logout")  # a login while logged in keeps the earlier account
+        self.login(role)
+        return person
+
+    def test_a_family_member_and_a_keeper_change_their_own_phone(self):
+        """#139: every person changes their own phone; the main member's row stays as it was."""
+        for role in self.OTHER_ROLES:
+            with self.subTest(role=role):
+                person = self._login_other(role)
+                resp = self.client.patch("/api/v2/members/me/contact", json={"phone": " 070-0000001 "})
+                self.assertEqual(resp.status_code, 200, resp.data)
+                self.assertEqual((resp.get_json()["id"], resp.get_json()["phone"]), (person.id, "070-0000001"))
+                self.assertEqual(db.Member.get_by_id(person.id).phone, "070-0000001")
+                self.assertIsNone(db.Member.get_by_id(self.person.id).phone)
+                audit = db.MatrikelAudit.select().order_by(db.MatrikelAudit.id.desc()).first()
+                self.assertEqual((audit.action, audit.actor_id), ("kontakt_andrad", person.user_id))
+                self.assertEqual(audit.payload, {"person_id": person.id, "fields": ["phone"], "source": "profil"})
+
+    def test_only_the_main_member_changes_the_household(self):
+        """The address and the Koharen answer belong to the household: 403, and nothing in the same body is saved,
+        neither a phone nor a code for a new e-mail address."""
+        for role in self.OTHER_ROLES:
+            person = self._login_other(role)
+            for path, body in (
+                ("contact", {"address": "Box 1", "phone": "070-0000001"}),
+                ("contact", {"postal_code": "62355", "email": "ny@example.org"}),
+                ("contact", {"city": None}),
+                ("consent", _consent({"email": True})),
+            ):
+                with self.subTest(role=role, body=body):
+                    resp = self.client.patch(f"/api/v2/members/me/{path}", json=body)
+                    self.assertEqual((resp.status_code, resp.get_json()["title"]), (403, "Endast huvudmedlem"))
+                    ms = db.Membership.get_by_id(self.ms.id)
+                    self.assertEqual(
+                        (ms.address, ms.postal_code, ms.city, ms.publication_consent), ("Gata 2", None, None, {})
+                    )
+                    self.assertIsNone(db.Member.get_by_id(person.id).phone)
+                    self.assertFalse(db.LoginCode.select().exists())
 
     def test_get_me_carries_structured_address_and_main_member_name(self):
         self.ms.postal_code, self.ms.city = "623 55", "Visby"
@@ -741,8 +764,8 @@ class TestSelfService(MatrikelApiTest):
                 self.assertEqual(ms.publication_consent, {})
 
     def test_self_service_writes_refuse_a_demotion_committed_under_the_lock(self):
-        """The pre-lock role gate is stale: a main-member swap that commits in
-        between would leave an ex-huvudmedlem writing the household's address
+        """The role read at request start is stale: a main-member swap that commits
+        in between would leave an ex-huvudmedlem writing the household's address
         and publication consent."""
         self.login("linked")
         other = _mk_person(self.ms, "Ny", "Huvud", "ny@example.com", role="familjemedlem")

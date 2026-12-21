@@ -7,23 +7,24 @@ import { useMode } from "@/lib/mode-context";
 import { formatPostalCode, isValidPostalCode } from "@/lib/postal";
 import { cancelEmailCode, updateContact, verifyEmailCode } from "./actions";
 import styles from "./profil.module.css";
+import type { Contact } from "./types";
 
-export type Contact = {
-  phone: string;
-  email: string;
-  address: string;
-  postal_code: string;
-  city: string;
-};
+const FIELDS = ["phone", "email", "address", "postal_code", "city"] as const;
 
 export function KontaktClient({
-  readOnly = false,
+  addressReadOnly = false,
   initial,
 }: {
-  readOnly?: boolean;
+  // The address is the household's: only the main member changes it. The phone
+  // and the e-mail are the person's own.
+  addressReadOnly?: boolean;
   initial: Contact;
 }) {
   const [contact, setContact] = useState(initial);
+  // What the server last acknowledged for THIS tab, as in PubliceringClient: a
+  // field the member has not touched is never sent, so an old tab cannot write
+  // back a value someone else has changed since.
+  const [baseline, setBaseline] = useState(initial);
   // "code": a code went to the new address; "done": the address is changed and the session has ended.
   const [emailStep, setEmailStep] = useState<"none" | "code" | "done">("none");
   const [code, setCode] = useState("");
@@ -34,26 +35,43 @@ export function KontaktClient({
   const { showSnackbar } = useSnackbar();
   const { addNotification } = useNotifications();
   const env = useMode();
-  const postalOk = isValidPostalCode(contact.postal_code);
+  const postalOk = addressReadOnly || isValidPostalCode(contact.postal_code);
   const set =
     (key: keyof Contact) => (e: React.ChangeEvent<HTMLInputElement>) =>
       setContact({ ...contact, [key]: e.target.value });
 
   const save = () =>
     start(async () => {
-      // MATR2026 rows may have no e-postadress. The API validates a present
-      // `email` before it looks at the address fields (blueprints/members.py),
-      // so a blank one must be omitted, not sent as "" — otherwise a member
-      // without an e-mail could never save a postnummer.
+      const sent = { ...contact, email: contact.email.trim() };
+      const patch: Partial<Contact> = Object.fromEntries(
+        FIELDS.filter((k) => sent[k] !== baseline[k]).map((k) => [k, sent[k]]),
+      );
+      // The API refuses a blank `email`, and the other fields with it.
       // While a code waits the address is locked: sending it again would ask
       // for another code and spend one of the day's five.
-      const patch: Partial<Contact> = {
-        ...contact,
-        email: contact.email.trim(),
-      };
       if (!patch.email || waiting) delete patch.email;
+      if (Object.keys(patch).length === 0) {
+        setContact((c) => ({
+          ...c,
+          email: waiting ? c.email : baseline.email,
+        }));
+        showSnackbar("Kontaktuppgifter sparade", "success");
+        return;
+      }
       const result = await updateContact(patch, env);
       if (result.ok) {
+        const saved = result.contact;
+        setBaseline(saved);
+        // Each field shows what was saved, except one typed in meanwhile and
+        // the new address a code waits for.
+        setContact((c) => {
+          const next = { ...c };
+          for (const k of FIELDS) {
+            const keep = k === "email" && (waiting || result.codeSent);
+            if (!keep && c[k] === contact[k]) next[k] = saved[k];
+          }
+          return next;
+        });
         showSnackbar(
           result.codeSent
             ? "Sparat. Skriv koden för att byta e-postadress."
@@ -83,7 +101,7 @@ export function KontaktClient({
         showSnackbar(result.error, "error");
         return;
       }
-      setContact((c) => ({ ...c, email: initial.email }));
+      setContact((c) => ({ ...c, email: baseline.email }));
       setCode("");
       setEmailStep("none");
     });
@@ -104,14 +122,10 @@ export function KontaktClient({
         <h3 className={`sb-h6 ${styles.cardTitle}`}>Kontaktuppgifter</h3>
       </div>
       <div className={styles.cardBody}>
-        {readOnly && (
-          <div className={`${styles.banner} ${styles.bannerInfo}`}>
-            Endast huvudmedlemmen kan ändra medlemskapets uppgifter.
-          </div>
-        )}
         <p className={styles.note}>
           Uppgifterna används i medlemsmatrikeln och för föreningens utskick.
-          Vad som trycks i Koharen styr du under Publicering i Koharen.
+          {!addressReadOnly &&
+            " Vad som trycks i Koharen styr du under Publicering i Koharen."}
         </p>
         <div className={styles.form}>
           <div className={styles.field}>
@@ -121,7 +135,6 @@ export function KontaktClient({
             <input
               id="kontakt-phone"
               className="sb-input"
-              disabled={readOnly}
               value={contact.phone}
               onChange={set("phone")}
             />
@@ -134,11 +147,16 @@ export function KontaktClient({
               id="kontakt-email"
               className="sb-input"
               type="email"
-              disabled={readOnly || pending || waiting || emailStep === "done"}
+              disabled={pending || waiting || emailStep === "done"}
               value={contact.email}
               onChange={set("email")}
             />
           </div>
+          {addressReadOnly && (
+            <p className={styles.note} style={{ margin: 0 }}>
+              Adressen gäller hela hushållet och ändras av huvudmedlemmen.
+            </p>
+          )}
           <div className={styles.field}>
             <label className="sb-label" htmlFor="kontakt-address">
               Gatuadress
@@ -146,7 +164,7 @@ export function KontaktClient({
             <input
               id="kontakt-address"
               className="sb-input"
-              disabled={readOnly}
+              disabled={addressReadOnly}
               value={contact.address}
               onChange={set("address")}
             />
@@ -161,7 +179,7 @@ export function KontaktClient({
                 className={`sb-input ${styles.mono}`}
                 inputMode="numeric"
                 maxLength={6}
-                disabled={readOnly}
+                disabled={addressReadOnly}
                 value={contact.postal_code}
                 onChange={set("postal_code")}
                 onBlur={() =>
@@ -172,9 +190,11 @@ export function KontaktClient({
                 }
                 aria-invalid={!postalOk}
               />
-              <p className={postalOk ? styles.hint : styles.error}>
-                {postalOk ? "5 siffror" : "Postnummer ska vara fem siffror"}
-              </p>
+              {!addressReadOnly && (
+                <p className={postalOk ? styles.hint : styles.error}>
+                  {postalOk ? "5 siffror" : "Postnummer ska vara fem siffror"}
+                </p>
+              )}
             </div>
             <div className={styles.field}>
               <label className="sb-label" htmlFor="kontakt-city">
@@ -184,7 +204,7 @@ export function KontaktClient({
                 id="kontakt-city"
                 className="sb-input"
                 maxLength={100}
-                disabled={readOnly}
+                disabled={addressReadOnly}
                 value={contact.city}
                 onChange={set("city")}
               />
@@ -195,7 +215,7 @@ export function KontaktClient({
           <button
             type="button"
             className="sb-btn"
-            disabled={readOnly || pending || !postalOk || emailStep === "done"}
+            disabled={pending || !postalOk || emailStep === "done"}
             onClick={save}
           >
             {pending ? "Sparar..." : "Spara"}

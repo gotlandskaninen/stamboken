@@ -17,6 +17,7 @@ import utils.login_code as lc  # noqa: E402
 import utils.settings as settings  # noqa: E402
 from blueprints import members as members_routes  # noqa: E402
 from herdbook import APP  # noqa: E402
+from utils.matrikel import swap_main_member  # noqa: E402
 
 from tests.test_member_api import MatrikelApiTest, _mk_membership, _mk_person  # noqa: E402
 
@@ -128,6 +129,38 @@ class TestRequest(MyEmailTest):
 
 
 class TestVerify(MyEmailTest):
+    def test_a_family_member_and_a_keeper_change_their_own_address(self):
+        """#139: the same code step for every person in the membership, on their own row."""
+        for role in ("familjemedlem", "skotare"):
+            with self.subTest(role=role):
+                user = da.register_user(f"{role}@example.org", "pass", username=role)
+                person = _mk_person(
+                    self.person.membership, "Kim", "Person", f"{role}@example.org", role=role, user=user
+                )
+                client = APP.test_client(use_cookies=True)
+                client.post("/api/login", json={"username": role, "password": "pass"})
+                new = f"ny.{role}@example.org"
+                resp = self.patch_contact({"email": new}, client=client)
+                self.assertEqual((resp.status_code, resp.get_json()["email_code_sent"]), (200, True), resp.data)
+                self.assertEqual(db.Member.get_by_id(person.id).email, f"{role}@example.org")
+                resp = self.verify(self.code(), client=client)
+                self.assertEqual(resp.status_code, 200, resp.data)
+                self.assertEqual(db.Member.get_by_id(person.id).email, new)
+                self.assertEqual(self.email(), "a@example.org")
+                self.assertEqual(client.get("/api/v2/members/me").status_code, 401)
+
+    def test_a_main_member_swap_meanwhile_writes_the_own_row(self):
+        """The person asked for a code as main member and is a family member when it is redeemed: the address goes
+        to the row of the person who has the code, never to the new main member's."""
+        other = _mk_person(self.person.membership, "Ny", "Huvud", "huvud@example.org", role="familjemedlem")
+        self.patch_contact({"email": NEW})
+        resp = self.paused_verify(
+            self.code(), lambda: swap_main_member(self.person.membership, other, db.User.get_by_id(self.admin.id))
+        )
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual((self.email(), db.Member.get_by_id(self.person.id).role), (NEW, "familjemedlem"))
+        self.assertEqual(db.Member.get_by_id(other.id).email, "huvud@example.org")
+
     def test_the_right_code_changes_the_address_and_ends_the_session(self):
         self.patch_contact({"email": NEW})
         resp = self.verify(lc.shown(self.code()))

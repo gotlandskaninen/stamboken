@@ -35,6 +35,21 @@ import {
   verifyEmailCode,
 } from "@/app/(app)/stamboken/(dashboard)/profil/actions";
 
+// PATCH /v2/members/me/contact answers with the whole /me row.
+const me = {
+  phone: "070",
+  email: "a@b.example.com",
+  membership: { address: null, postal_code: "623 55", city: "Visby" },
+  email_code_sent: false,
+};
+const contact = {
+  phone: "070",
+  email: "a@b.example.com",
+  address: "",
+  postal_code: "623 55",
+  city: "Visby",
+};
+
 const apiError = (detail: string) =>
   Object.assign(new Error(detail), { detail });
 
@@ -152,16 +167,11 @@ describe("my-membership actions", () => {
   });
 
   it("updateContact PATCHes the structured address and revalidates the profil", async () => {
-    vi.mocked(fetchApi).mockResolvedValue({});
-    const patch = {
-      phone: "070",
-      email: "a@b.example.com",
-      address: "Gatan 1",
-      postal_code: "623 55",
-      city: "Visby",
-    };
+    vi.mocked(fetchApi).mockResolvedValue(me);
+    const patch = { phone: "070", postal_code: "623 55", city: "Visby" };
     const result = await updateContact(patch, "prod");
-    expect(result).toEqual({ ok: true, codeSent: false });
+    // The saved row comes back so the client can re-base its next diff.
+    expect(result).toEqual({ ok: true, contact, codeSent: false });
     expect(fetchApi).toHaveBeenCalledWith("/v2/members/me/contact", {
       method: "PATCH",
       expectedMode: "prod",
@@ -172,20 +182,22 @@ describe("my-membership actions", () => {
   });
 
   it("updateContact says when a code went to a new address", async () => {
-    vi.mocked(fetchApi).mockResolvedValue({ email_code_sent: true });
+    vi.mocked(fetchApi).mockResolvedValue({ ...me, email_code_sent: true });
     expect(await updateContact({ email: "ny@example.org" }, "prod")).toEqual({
       ok: true,
+      contact,
       codeSent: true,
     });
   });
 
   it("updateContact passes on the test environment's refusal", async () => {
     vi.mocked(fetchApi).mockResolvedValue({
-      email_code_sent: false,
+      ...me,
       email_refused: "E-postadressen kan inte bytas i testmiljön.",
     });
     expect(await updateContact({ email: "ny@example.org" }, "prod")).toEqual({
       ok: true,
+      contact,
       codeSent: false,
       emailRefused: "E-postadressen kan inte bytas i testmiljön.",
     });

@@ -31,6 +31,22 @@ export type Me = {
   main_member_name: string | null;
 };
 
+export type Contact = {
+  phone: string;
+  email: string;
+  address: string;
+  postal_code: string;
+  city: string;
+};
+
+export const contactOf = (me: Me): Contact => ({
+  phone: me.phone ?? "",
+  email: me.email ?? "",
+  address: me.membership.address ?? "",
+  postal_code: me.membership.postal_code ?? "",
+  city: me.membership.city ?? "",
+});
+
 export type MyGrant = {
   id: number;
   herd_id: number;

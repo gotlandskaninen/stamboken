@@ -82,11 +82,12 @@ test.describe("/stamboken/profil", () => {
     ).toHaveCount(0);
   });
 
-  test("familjemedlem sees the huvudmedlem name and read-only cards", async ({
+  test("familjemedlem changes the own phone but not the household's address", async ({
     page,
     context,
   }) => {
     await loginInline(page, context, FAMILY);
+    await page.setViewportSize({ width: 375, height: 800 });
     await page.goto("/stamboken/profil");
     await expect(page.getByText("Playwright TestMember")).toBeVisible();
     await expect(
@@ -94,7 +95,30 @@ test.describe("/stamboken/profil", () => {
         .getByText("Endast huvudmedlemmen kan ändra medlemskapets uppgifter.")
         .first(),
     ).toBeVisible();
-    await expect(page.getByLabel("Gatuadress")).toBeDisabled();
+    const kontakt = page.locator("section", {
+      has: page.getByRole("heading", { name: "Kontaktuppgifter", exact: true }),
+    });
+    for (const label of ["Gatuadress", "Postnummer", "Postort"]) {
+      await expect(kontakt.getByLabel(label)).toBeDisabled();
+    }
+    await expect(
+      kontakt.getByText(
+        "Adressen gäller hela hushållet och ändras av huvudmedlemmen.",
+      ),
+    ).toBeVisible();
+    await expect(kontakt.getByLabel("E-post")).toBeEnabled();
+    const phone = `070-${String(Date.now()).slice(-7)}`;
+    await kontakt.getByLabel("Telefon").fill(phone);
+    await kontakt.getByRole("button", { name: "Spara", exact: true }).click();
+    await expect(page.getByText("Kontaktuppgifter sparade")).toBeVisible();
+    await page.reload();
+    await expect(kontakt.getByLabel("Telefon")).toHaveValue(phone);
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
     await expect(
       page.getByText("Kontakta huvudmedlemmen för ändringar av medlemskapet."),
     ).toBeVisible();
