@@ -224,6 +224,23 @@ class TestSameLitter(LitterApiTest):
         self.assertEqual(done.status_code, 200, done.get_data(as_text=True))
         self.assertTrue(kull())
 
+    def test_a_stale_completion_never_overwrites_the_counts(self):  # #566, two tabs
+        self.login("owner")
+        litter = db.Breeding.create(
+            breeding_herd_id=self.h, mother=self.doe, father=self.buck, birth_date=date(2025, 5, 1), litter_size6w=2
+        )
+        path = f"{REPORT}/kull/{litter.id}"
+
+        def complete(size, size6w):
+            return self.api("PATCH", path, litter_size=size, litter_size6w=size6w, only_if_missing=True)
+
+        first = complete(5, 3)  # a known 6-week count without the count born is still completed
+        self.assertEqual(first.status_code, 200, first.get_data(as_text=True))
+        for stale in ((4, None), (5, None), (4, 3)):
+            self.assertEqual(complete(*stale).status_code, 422, stale)
+        row = db.Breeding.get_by_id(litter.id)
+        self.assertEqual((row.litter_size, row.litter_size6w, row.litter_size6w_preliminary), (5, 3, False))
+
     def test_confirm_clears_preliminary_through_the_link(self):
         self.open_link()
         first = self.litter().get_json()["id"]

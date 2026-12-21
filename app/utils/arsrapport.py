@@ -5206,7 +5206,7 @@ def _litter_body(body, *, new):
     """A POST (`new`) or PATCH body as the wrappers take it; a PATCH takes only the counts."""
     if not isinstance(body, dict):
         raise ArsrapportError(400, "Skicka kullen som JSON.")
-    _keys(body, LITTER_KEYS if new else ("litter_size", "litter_size6w"), "kull")
+    _keys(body, LITTER_KEYS if new else ("litter_size", "litter_size6w", "only_if_missing"), "kull")
     fields = _litter_counts(body, new)
     if new:
         if "mother_id" in body and "mother_item_id" in body:
@@ -5851,6 +5851,7 @@ def change_litter(herd, round_, access, user, breeding_id, body):
             grant=grant,
             litter_size=fields.get("litter_size"),
             herd=herd.herd,
+            only_if_missing=body.get("only_if_missing") is True,
         ),
     )
     return {"id": litter.id, "litters": report_litters(herd, year)}

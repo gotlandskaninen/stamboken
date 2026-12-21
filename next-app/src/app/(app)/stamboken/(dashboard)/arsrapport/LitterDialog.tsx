@@ -36,7 +36,11 @@ import styles from "./arsrapport.module.css";
 import herdStyles from "../min-besattning/min-besattning.module.css";
 
 type Saved = { id: number; litters: Litter[] };
-type Counts = { litter_size?: number; litter_size6w: number | null };
+type Counts = {
+  litter_size?: number;
+  litter_size6w: number | null;
+  only_if_missing?: boolean; // filling in a missing count, never over one saved meanwhile
+};
 
 export const SAVED_NOTE =
   "Kullen är registrerad i Stamboken nu. Den finns kvar även om du drar tillbaka rapporten.";
@@ -779,8 +783,9 @@ function ConfirmBody({
   const size = missing ? toInt(born) : litter.litter_size;
   const n = toInt(count);
   const tooMany = n !== null && size !== null && n > size;
+  const unreadable = [born, count].some((v) => v.trim() && toInt(v) === null);
   // with the count born given here, the 6-week count may wait: the server then keeps it preliminary
-  const bad = missing ? !size || tooMany : n === null || tooMany;
+  const bad = unreadable || (missing ? !size : n === null) || tooMany;
 
   const save = async () => {
     if (bad || busy) return;
@@ -789,7 +794,7 @@ function ConfirmBody({
     let res;
     try {
       res = await change(litter.id, {
-        ...(missing ? { litter_size: size! } : {}),
+        ...(missing ? { litter_size: size!, only_if_missing: true } : {}),
         litter_size6w: n,
       });
     } catch {
@@ -834,7 +839,7 @@ function ConfirmBody({
               style={{ width: "100%", boxSizing: "border-box" }}
               inputMode="numeric"
               value={born}
-              onChange={(e) => setBorn(e.target.value.replace(/\D/g, ""))}
+              onChange={(e) => setBorn(e.target.value)}
             />
           </label>
         )}
@@ -847,9 +852,14 @@ function ConfirmBody({
             style={{ width: "100%", boxSizing: "border-box" }}
             inputMode="numeric"
             value={count}
-            onChange={(e) => setCount(e.target.value.replace(/\D/g, ""))}
+            onChange={(e) => setCount(e.target.value)}
           />
         </label>
+        {unreadable && (
+          <p className={styles.errorText} role="alert">
+            Ange antalet som ett heltal.
+          </p>
+        )}
         {tooMany && (
           <p className={styles.errorText} role="alert">
             Antal levande vid 6 veckor kan inte vara fler än antal födda.

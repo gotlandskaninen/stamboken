@@ -763,9 +763,37 @@ describe("ConfirmCountDialog", () => {
       expect(change).toHaveBeenCalledWith(7, {
         litter_size: 4,
         litter_size6w: null,
+        only_if_missing: true,
       }),
     );
   });
+
+  it.each(["4,0", "-1", "5.9"])(
+    "never turns %s born into another number (#566)",
+    (typed) => {
+      render(
+        <ConfirmCountDialog
+          litter={litter({ litter_size: null, litter_size6w: null })}
+          change={vi.fn()}
+          onSaved={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      );
+      const born = screen.getByLabelText(/^Antal födda/) as HTMLInputElement;
+      const save = screen.getByRole("button", {
+        name: "Bekräfta antalet",
+      }) as HTMLButtonElement;
+      fireEvent.change(born, { target: { value: typed } });
+      expect(born.value).toBe(typed);
+      expect(save.disabled).toBe(true);
+      expect(screen.getByText("Ange antalet som ett heltal.")).toBeTruthy();
+      fireEvent.change(born, { target: { value: "4" } });
+      fireEvent.change(screen.getByLabelText(/^Levande vid 6 veckor/), {
+        target: { value: typed },
+      });
+      expect(save.disabled).toBe(true);
+    },
+  );
 
   it("cannot confirm more than were born", () => {
     const change = vi.fn();
