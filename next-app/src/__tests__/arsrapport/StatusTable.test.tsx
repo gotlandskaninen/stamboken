@@ -133,9 +133,7 @@ describe("StatusTable", () => {
     ).toBeNull();
   });
   it("marks a sent report with an unsent change", () => {
-    show(true, [
-      { ...sent, flags: { ...sent.flags, oskickad_andring: true } },
-    ]);
+    show(true, [{ ...sent, flags: { ...sent.flags, oskickad_andring: true } }]);
     expect(screen.getByText("Oskickad ändring")).toBeTruthy();
   });
   it("uses singular wording for one omission", () => {
