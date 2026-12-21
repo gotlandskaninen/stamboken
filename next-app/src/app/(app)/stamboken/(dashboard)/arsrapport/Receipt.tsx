@@ -54,6 +54,7 @@ export function Receipt({
   onWithdraw,
   focusOnMount = false,
   accountOffer = false,
+  others = [],
 }: {
   view: ReportView;
   receipt: ReceiptData | null;
@@ -66,6 +67,7 @@ export function Receipt({
   // the view has been fetched again since the receipt came: it alone says what waits
   // the personal link where code login is on (5.1, fråga 9): offer an account, last
   accountOffer?: boolean;
+  others?: string[]; // the member's other herds with this year's report still to send (#565)
 }) {
   const report = view.report; // null until the refreshed view arrives after the first Skicka
   const editor = view.access === "manager" || view.access === "admin";
@@ -233,6 +235,20 @@ export function Receipt({
             );
           })}
         </div>
+      )}
+      {others.length > 0 && (
+        <p>
+          Du har också{" "}
+          {others.map((herd, i) => (
+            <React.Fragment key={herd}>
+              {i > 0 && (i === others.length - 1 ? " och " : ", ")}
+              <Link href={`/stamboken/arsrapport/${herd}/${view.year}`}>
+                {herd}
+              </Link>
+            </React.Fragment>
+          ))}{" "}
+          kvar att rapportera.
+        </p>
       )}
       {hasDraft && (
         <ReportStatus status={{ kind: "saved", at: null, changing: true }} />

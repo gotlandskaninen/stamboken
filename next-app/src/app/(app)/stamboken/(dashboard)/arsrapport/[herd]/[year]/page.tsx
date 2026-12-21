@@ -27,7 +27,7 @@ import {
 } from "../../actions";
 import { getGenebankHerds } from "../../../individ/[number]/actions";
 import type { InboxDetail } from "../../../inkorg/lib";
-import type { ReportView } from "../../lib";
+import type { MyReport, ReportView } from "../../lib";
 import { ReportForm } from "../../ReportForm";
 import { PaperEntry } from "./PaperEntry";
 
@@ -89,9 +89,19 @@ export default async function ReportPage({
       />
     );
   }
+  // #565: the receipt names the member's other herds. Not for another's herd, and never worth the page.
+  const mine = await fetchApi<{ reports: MyReport[] }>("/v2/arsrapport/mina")
+    .then((r) => r.reports.filter((m) => m.year === view.year))
+    .catch(() => []);
+  const others = mine.some((m) => m.herd === herd)
+    ? mine
+        .filter((m) => m.herd !== herd && m.open && m.status === null)
+        .map((m) => m.herd)
+    : [];
   return (
     <ReportForm
       key={env}
+      others={others}
       env={env}
       view={view}
       actions={{
