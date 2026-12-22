@@ -592,6 +592,7 @@ export function AddRabbitDialog({
               key={top.id}
               mode="ny_kanin"
               variant="member"
+              herd={herd}
               form={top.form}
               rex={top.rex}
               onRexChange={(rex) => {

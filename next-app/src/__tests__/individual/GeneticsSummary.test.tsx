@@ -32,7 +32,7 @@ describe("GeneticsSummary", () => {
   it("opens the info panel on tap with MK, completeness and the preliminary rule", () => {
     render(<GeneticsSummary data={base} />);
     fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
-    expect(screen.getByText(/MK 1,4\s%/)).toBeTruthy();
+    expect(screen.getByText(/\(MK\) 1,4\s%/)).toBeTruthy();
     expect(screen.getByText(/97 % känd stamtavla/)).toBeTruthy();
     expect(screen.getByText(/820 djur/)).toBeTruthy();
     expect(screen.getByText(/preliminär regel/)).toBeTruthy();
@@ -46,7 +46,7 @@ describe("GeneticsSummary", () => {
     fireEvent.click(btn);
     const id = btn.getAttribute("aria-controls");
     expect(id).toBeTruthy();
-    expect(document.getElementById(id!)?.textContent).toMatch(/MK 1,4/);
+    expect(document.getElementById(id!)?.textContent).toMatch(/\(MK\) 1,4/);
   });
 
   it("explains a non-member, with or without a band", () => {
@@ -106,6 +106,110 @@ describe("GeneticsSummary", () => {
     );
     expect(screen.getByText(text)).toBeTruthy();
   });
+
+  it.each([
+    ["A", /värd att avla på/],
+    ["B", /värd att avla på/],
+    ["C", /mitt i avelsstammen/],
+    ["D", /redan liknande gener/],
+    ["E", /redan liknande gener/],
+  ] as const)("explains band %s and what to do", (band, meaning) => {
+    render(<GeneticsSummary data={{ ...base, band }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
+    const panel = document.querySelector("[id]")!.textContent!;
+    expect(panel).toMatch(meaning);
+    expect(panel).toContain("Provparning");
+  });
+
+  it("labels band C as the middle of the members, not of the breed", () => {
+    render(<GeneticsSummary data={{ ...base, band: "C" }} />);
+    expect(screen.getByText("C · Mitt i avelsstammen")).toBeTruthy();
+  });
+
+  // The cuts also count members that get no band, so the visible groups differ in size.
+  it("does not promise five equal groups", () => {
+    render(<GeneticsSummary data={base} />);
+    fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
+    expect(screen.getByText(/Bandet A–E/)).toBeTruthy();
+    expect(screen.queryByText(/lika stora/)).toBeNull();
+  });
+
+  it("does not call a non-member worth breeding from", () => {
+    render(<GeneticsSummary data={{ ...base, in_reference: false }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
+    expect(screen.getByText(/Det här kan du göra: Prova paret/)).toBeTruthy();
+    expect(screen.queryByText(/värd att avla på/)).toBeNull();
+  });
+
+  it.each([
+    ["with a band", {}, "Medelsläktskapet och bandet jämför med dem"],
+    [
+      "without a band",
+      { band: null, band_reason: "incomplete_pedigree" as const },
+      "Medelsläktskapet jämför med dem",
+    ],
+    [
+      "without members",
+      {
+        band: null,
+        band_reason: "small_reference" as const,
+        mean_kinship: null,
+        reference_size: 0,
+      },
+      null,
+    ],
+  ])("says only what is shown is compared, %s", (_, over, text) => {
+    render(<GeneticsSummary data={{ ...base, ...over }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
+    const size = screen.getByText(/Avelsstammen just nu/).textContent!;
+    if (text) expect(size).toContain(text);
+    else {
+      expect(size).not.toContain("jämför");
+      expect(document.querySelector("[id]")!.textContent).not.toMatch(
+        /medelsläktskap/i,
+      );
+    }
+  });
+
+  it("gives no breeding advice from a band that is being recalculated", () => {
+    render(<GeneticsSummary data={{ ...base, stale: true }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
+    expect(screen.getByText(/Bandet A–E/)).toBeTruthy();
+    expect(screen.queryByText(/För kaninen:/)).toBeNull();
+    expect(screen.queryByText(/Det här kan du göra:/)).toBeNull();
+    expect(screen.queryByText(/ovanligare gener/)).toBeNull();
+  });
+
+  it("gives no breeding advice for a castrated or too old rabbit", () => {
+    render(<GeneticsSummary data={base} breedable={false} />);
+    fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
+    expect(screen.getByText(/Bandet A–E/)).toBeTruthy();
+    expect(screen.queryByText(/föra vidare|värd att avla på/)).toBeNull();
+    expect(screen.queryByText(/För ungarna/)).toBeNull();
+  });
+
+  it.each([
+    ["being recalculated", true, true],
+    ["of a castrated or too old rabbit", false, false],
+  ])("shows a band %s without judging it", (_, stale, breedable) => {
+    render(<GeneticsSummary data={{ ...base, stale }} breedable={breedable} />);
+    expect(screen.getByText("Band B").className).toBe("sb-badge");
+    expect(screen.queryByText(/Värdefull/)).toBeNull();
+  });
+
+  // A small reference hides an incomplete pedigree: its reason comes first.
+  it.each(["incomplete_pedigree", "small_reference"] as const)(
+    "does not call a low MK rare genes without a band (%s)",
+    (band_reason) => {
+      render(<GeneticsSummary data={{ ...base, band: null, band_reason }} />);
+      fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
+      expect(screen.getByText(/Hur inavlad kaninen är/)).toBeTruthy();
+      expect(screen.getByText(/Hur nära släkt kaninen/)).toBeTruthy();
+      expect(screen.queryByText(/ovanligare gener/)).toBeNull();
+      expect(screen.getByText(/vara högre än talen visar/)).toBeTruthy();
+      expect(screen.queryByText(/Bandet A–E/)).toBeNull();
+    },
+  );
 
   it("shows only F for a dead animal", () => {
     render(

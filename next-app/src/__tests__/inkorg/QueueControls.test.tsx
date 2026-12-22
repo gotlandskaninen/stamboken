@@ -212,6 +212,9 @@ describe("tilldelning av en besättning", () => {
       </QueueUndoProvider>,
     );
     fireEvent.click(screen.getByText("Ge en hel besättning till en person"));
+    expect(
+      screen.getByLabelText("Besättning").getAttribute("placeholder"),
+    ).toBe("till exempel G/MXXXX"); // #444
     fireEvent.change(screen.getByLabelText("Besättning"), {
       target: { value: " g9001 " },
     });

@@ -12,6 +12,7 @@ import {
 import {
   NumberConflictDialog,
   PAPER_NUMBER,
+  numberForm,
 } from "@/components/herd/NumberConflictDialog";
 import { RenumberExplanation } from "@/components/herd/RenumberExplanation";
 import { CoatChoice } from "@/components/herd/CoatChoice";
@@ -228,6 +229,7 @@ const litterLabel = (l: ParentLitter) =>
 export function RegisterFromCertificate({
   mode,
   variant,
+  herd,
   form,
   onChange,
   rex = false,
@@ -254,6 +256,8 @@ export function RegisterFromCertificate({
 }: {
   mode: SaveMode;
   variant?: Variant;
+  /** The herd registered for, when known: its genebank shows in the empty number fields. */
+  herd?: string;
   form: CertForm;
   onChange: (key: keyof CertForm, value: string) => void;
   rex?: boolean;
@@ -452,7 +456,7 @@ export function RegisterFromCertificate({
       ) : (
         text(key, label, {
           required,
-          placeholder: "G1274-2512",
+          placeholder: numberForm(herd),
           helperText: <RegistryHint rabbit={registry[key]} />,
         })
       )}
@@ -492,7 +496,7 @@ export function RegisterFromCertificate({
             number("individual", "Individnummer i Stamboken")}
           {text("paper_number", "Individnummer på pappret", {
             required: true,
-            placeholder: "G1274-2512",
+            placeholder: numberForm(herd),
             // Under what the reading saw, "as on the certificate" reads as a caption of it.
             helperText: [
               !proposalHint(proposed.paper_number) &&

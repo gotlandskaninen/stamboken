@@ -982,7 +982,7 @@
     "assign": "Tilldela",
     "herdTitle": "Ge en hel besättning till en person",
     "herd": "Besättning",
-    "example": "till exempel G1274",
+    "example": "till exempel G/MXXXX",
     "count_one": "{{count}} öppet ärende i {{herd}}",
     "count_other": "{{count}} öppna ärenden i {{herd}}",
     "others_one": ", varav {{count}} redan ligger hos {{names}}",
@@ -1155,14 +1155,15 @@
     "shortcutMatingFound": "Det finns en parning från {{date}} utan födsel. Födseln registreras på den, och kaninen läggs i den kullen.",
     "saveWithBirth": "Registrera födsel och kanin",
     "rowTitle": "Raden i kullistan har andra uppgifter",
-    "rowHolds": "{{number}} hör till rad {{row}}, {{kit}}{{sex}}.",
+    "rowHolds": "{{number}} hör till rad {{row}}, {{kit}}{{details}}.",
     "rowKit": "en unge",
     "rowSexFemale": "Kaninen du registrerar är en hona.",
     "rowSexMale": "Kaninen du registrerar är en hane.",
     "rowColor": "Kaninen du registrerar är {{color}}.",
     "rowFate": "Rad {{row}} är markerad som {{fate}}.",
     "rowReplace": "Registrerar du den ersätts kön och färg på rad {{row}}.",
-    "rowYes": "Registrera ändå"
+    "rowYes": "Registrera ändå",
+    "rowChanged": "Kaninens nummer eller rad i kullistan har ändrats sedan frågan visades. Kontrollera numret och registrera igen."
   },
   "bunnyEdit": {
     "title": "Redigera unge",

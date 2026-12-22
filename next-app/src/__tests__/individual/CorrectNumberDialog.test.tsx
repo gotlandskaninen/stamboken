@@ -373,6 +373,9 @@ describe("Rätta nummer, kull eller föräldrar", () => {
     openMenu();
     await openDialog();
     fireEvent.click(await screen.findByText("Kaninen är feltatuerad"));
+    expect(
+      screen.getByLabelText("I örat står").getAttribute("placeholder"),
+    ).toBe("till exempel GXXXX-XXXX");
     fireEvent.change(screen.getByLabelText("I örat står"), {
       target: { value: "G1-2519" },
     });
