@@ -645,7 +645,8 @@ uppgifter (ett annat kön eller en annan färg, eller ett öde som Död) frågar
 **Raden i kullistan har andra uppgifter**. Klicka **Registrera ändå** om kaninen ska
 ersätta radens kön och färg, annars **Avbryt**. Har kaninens nummer, rad eller radens
 uppgifter ändrats medan frågan var öppen registreras inget. Kontrollera då numret som
-Stamboken visar och klicka **Registrera** igen.
+Stamboken visar och klicka **Registrera** igen. Kan Stamboken inte hämta numret heter
+knappen **Försök igen**. Klicka på den, så hämtas numret och det du har fyllt i står kvar.
 
 En ny kull får parningsdatum 31 dagar före födseln, eller samma dag som honans förra
 kull om den föddes närmare, och ett kullnummer som passar födelsedatumet (se
