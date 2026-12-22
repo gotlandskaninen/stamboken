@@ -189,7 +189,10 @@ export default function OversiktTab({
       onClick: () => setAnswering(r),
     });
   }
+  const held = new Set(individuals.map((i) => i.number));
   for (const b of matings) {
+    // Sold: the buyer registers the birth (#355). The mating stays under Kullar och parningar.
+    if (!held.has(b.mother)) continue;
     const day = Math.floor(
       (now - new Date(b.breed_date as string).getTime()) / 86400000,
     );

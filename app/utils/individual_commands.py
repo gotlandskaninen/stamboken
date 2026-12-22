@@ -1418,14 +1418,32 @@ def estimated_mating(mother, birth_date):
 
 def open_mating(herd, mother, father, birth_date, breed_date=None):
     """
-    The parents' mating in `herd` without a birth, 26–38 days (a gestation) before `birth_date`, the one nearest
-    31 days; with `breed_date`, only one of that date. None if there is none. A litter born then is that mating's
-    birth, as legacy's add form found it ("En parning är funnen"), never a second mating (#352).
+    The parents' mating without a birth, 26–38 days (a gestation) before `birth_date`, that gets its birth in `herd`
+    (gets_birth_in), the herd's own first, then the one nearest 31 days; with `breed_date`, only one of that date.
+    None if there is none. A litter born then is that mating's birth, as legacy's add form found it ("En parning är
+    funnen"), never a second mating (#352).
     """
-    matings = _open_matings(mother, father, birth_date).where(Breeding.breeding_herd_id == herd)
+    matings = _open_matings(mother, father, birth_date)
     if breed_date is not None:
         matings = matings.where(Breeding.breed_date == breed_date)
-    return min(matings, key=lambda b: abs((birth_date - b.breed_date).days - GESTATION_DAYS), default=None)
+    return min(
+        (b for b in matings if gets_birth_in(herd, b, birth_date)),
+        key=lambda b: (b.breeding_herd_id_id != herd.id, abs((birth_date - b.breed_date).days - GESTATION_DAYS)),
+        default=None,
+    )
+
+
+def gets_birth_in(herd, mating, birth_date):
+    """
+    Whether a birth registered in `herd` is written on the open `mating`: its own, or one of the herd that sold it
+    the pregnant doe, in the same genebank (#355). The writer moves that one with take_over_mating.
+    """
+    from utils import data_access  # pylint: disable=import-outside-toplevel,cyclic-import
+
+    return mating.breeding_herd_id_id == herd.id or (
+        mating.breeding_herd_id.genebank_id == herd.genebank_id
+        and data_access.birth_registration_herd(mating, birth_date) == herd
+    )
 
 
 def _open_matings(mother, father, birth_date):
@@ -1445,14 +1463,15 @@ def _open_matings(mother, father, birth_date):
 
 def mating_elsewhere(herd, mother, father, birth_date):
     """
-    The refusal text when a new litter would overlap an open mating in another herd. Register its birth instead.
+    The refusal text when a new litter would overlap an open mating in another herd, one that open_mating does not
+    take over: the doe did not come straight from there by a sale.
     """
     other = _open_matings(mother, father, birth_date).where(Breeding.breeding_herd_id != herd).first()
     if other is None:
         return None
     return (
         f"Parningen {other.breed_date} är registrerad i besättning {other.breeding_herd_id.herd}. "
-        "Använd Registrera födsel på parningen."
+        "Kontakta genbanksansvarig."
     )
 
 
@@ -1620,7 +1639,7 @@ class RegisterLitter(PolicyCommand):
             mating is not None
             and mating.mother_id == ctx.individual.id
             and mating.father_id == self.father_id
-            and mating.breeding_herd_id_id == herd.id
+            and gets_birth_in(herd, mating, self.birth_date)
             and mating_unchanged(mating, mating)
         ):
             raise IndividualRefused(LITTER_CHANGED)
@@ -1645,13 +1664,17 @@ class RegisterLitter(PolicyCommand):
                 **birth,
             )
         else:  # the open mating gets the birth; a number a renumber gave it stays only where it still fits
-            mating = Breeding.get_by_id(self.mating_id)
+            from utils import data_access  # pylint: disable=import-outside-toplevel,cyclic-import
+
+            mating, herd = Breeding.get_by_id(self.mating_id), self._herd()
+            data_access.take_over_mating(mating, herd)
             # Born in another year than its mating counted in: unnumbered, as a new report litter (kept_litter_number)
-            number = kept_litter_number(mating, self.birth_date)
-            # the birth columns only: the parents are not written
+            number = kept_litter_number(herd, mating, self.birth_date)
+            # the birth columns, and the herd and notes of one taken over (#355): the parents are not written
             for field, value in {**birth, "litter_number": number}.items():
                 setattr(mating, field, value)
-            mating.save(only=[getattr(Breeding, field) for field in (*birth, "litter_number")])
+            columns = (*birth, "litter_number", "breeding_herd_id", "breed_notes")
+            mating.save(only=[getattr(Breeding, field) for field in columns])
             breeding = mating
         after = {"breeding": breeding.id, "birth_date": self.birth_date.isoformat()}
         ctx.record(type(self).__name__, None, {**after, "litter_size": self.litter_size, "preliminary": preliminary})

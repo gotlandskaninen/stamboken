@@ -66,10 +66,10 @@ const breedings = [
 
 afterEach(cleanup);
 
-const renderTab = () =>
+const renderTab = (individuals = [{ number: "G9001-2102" }]) =>
   render(
     <OversiktTab
-      herd={{ herd: "G9001", individuals: [] }}
+      herd={{ herd: "G9001", individuals }}
       breedings={breedings as any}
       herdNumber="G9001"
       genebankId={1}
@@ -94,6 +94,15 @@ describe("OversiktTab Att göra (#169)", () => {
       "href",
       "/stamboken/min-besattning?tab=breeding&herd=G9001&breeding=42",
     );
+  });
+
+  it("does not remind the seller of a mating when the doe is sold (#355)", () => {
+    renderTab([{ number: "G9001-2101" }]);
+    expect(
+      screen.queryByRole("link", { name: /Lilja × Bruno/ }),
+    ).not.toBeInTheDocument();
+    // the litter's own to-do does not depend on where the doe is
+    expect(screen.getByRole("link", { name: /Majros/ })).toBeInTheDocument();
   });
 });
 

@@ -371,14 +371,16 @@ def validate_breeding_dates(
             query = query.where(Breeding.id != exclude_breeding_id)
         mother_breedings = list(query)
 
+    def in_other_herd(litter):
+        if breeding_herd_id is None or litter.breeding_herd_id_id == breeding_herd_id:
+            return ""
+        other = litter.breeding_herd_id
+        # a herd of another genebank stays unnamed: a report link reaches these texts
+        same_bank = other.genebank_id == Herd.get_by_id(breeding_herd_id).genebank_id
+        return f" i {other.herd if same_bank else 'en annan besättning'}"
+
     def birth_in_herd(litter):
-        born = _to_date(litter.birth_date)
-        if breeding_herd_id is not None and litter.breeding_herd_id_id != breeding_herd_id:
-            other = litter.breeding_herd_id
-            # a herd of another genebank stays unnamed: a report link reaches these texts
-            same_bank = other.genebank_id == Herd.get_by_id(breeding_herd_id).genebank_id
-            return f"{born} i {other.herd if same_bank else 'en annan besättning'}"
-        return str(born)
+        return f"{_to_date(litter.birth_date)}{in_other_herd(litter)}"
 
     # Overlapping birth check
     too_close = None
@@ -433,12 +435,16 @@ def validate_breeding_dates(
             # lasts MAX_GESTATION_DAYS, as an open mating's: one mated earlier and born later has the wrong dates, and
             # must not block edits and certificates of this one.
             if existing_breed <= breed_date_d and (breed_date_d <= gestation_end or (kindled and not birth_date_d)):
+                # The seller's mating (#355): whoever bought the doe cannot see or remove it
+                elsewhere = in_other_herd(b)
+                remove = "be den besättningen ta bort den" if elsewhere else "ta bort den"
                 errors.append(
                     f"Honan var dräktig från parningen {existing_breed} tills kullen föddes {kindled}. "
                     f"En ny parning kan tidigast vara {kindled}."
                     if kindled
-                    else f"Honan har en parning {existing_breed} utan registrerad födsel, som räknas som dräktighet "
-                    f"till och med {gestation_end}. Kontrollera datumen. Blev parningen ingen kull, ta bort den först."
+                    else f"Honan har en parning {existing_breed}{elsewhere} utan registrerad födsel, som räknas som "
+                    f"dräktighet till och med {gestation_end}. Kontrollera datumen. "
+                    f"Blev parningen ingen kull, {remove} först."
                 )
                 break
             # A litter's own gestation holds no other mating of hers (#352). Only with the birth known: a mating
@@ -454,7 +460,7 @@ def validate_breeding_dates(
                     f"Kullen som föddes {birth_in_herd(b)} har parningen {existing_breed}, före den här kullens födsel "
                     f"{birth_date_d}. Ändra den kullens parningsdatum till {birth_date_d} eller senare först."
                     if kindled
-                    else f"Honan har en parning {existing_breed:%Y-%m-%d} inom dräktighetstiden"
+                    else f"Honan har en parning {existing_breed:%Y-%m-%d}{in_other_herd(b)} inom dräktighetstiden"
                 )
                 break
 
@@ -3545,7 +3551,9 @@ def register_breeding(form, user_uuid):
             return {"status": "error", "message": "Breeding already registered"}
 
         # Validate breeding date constraints
-        date_errors, date_warnings = validate_breeding_dates(breed_date=breed_date, mother=mother, father=father)
+        date_errors, date_warnings = validate_breeding_dates(
+            breed_date=breed_date, mother=mother, father=father, breeding_herd_id=herd.id
+        )
         if date_errors:
             return {"status": "error", "message": " ".join(date_errors)}
 
@@ -3717,6 +3725,21 @@ def birth_registration_herd(mating, birth_date):
             return buyer
         previous = row.herd_id
     return None
+
+
+MATED_BEFORE_SALE = "Parad i besättning {herd} före flytten. Kontakta den besättningen för eventuella detaljer."
+
+
+def take_over_mating(mating, herd):
+    """
+    Set the open mating's herd to the one that bought the doe, as its birth is registered there (#355). The seller's
+    notes and litter number stay behind, in the audit log. Not saved; nothing changes for a mating already in `herd`.
+    """
+    if mating.breeding_herd_id_id == herd.id:
+        return
+    mating.breed_notes = MATED_BEFORE_SALE.format(herd=mating.breeding_herd_id.herd)
+    mating.breeding_herd_id = herd
+    mating.litter_number = None
 
 
 def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
@@ -3920,8 +3943,7 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
             if birth_herd != mating_herd:
                 if text := genebank_refusal(birth_herd, mother, father):
                     return genebank_mixed(text)
-                locked.breeding_herd_id = birth_herd
-                locked.litter_number = None  # a number in the seller's herd does not reserve one in the buyer's
+                take_over_mating(locked, birth_herd)
         if owner_checked and not _mother_in_user_herd(mother):
             return {"status": "error", "message": not_owned}
         # The date rules again under the mother's lock: a litter of hers registered meanwhile counts.
@@ -3966,7 +3988,7 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
             Breeding.updated_at,
         ]
         if birth_herd != mating_herd:
-            birth_columns.append(Breeding.breeding_herd_id)
+            birth_columns += [Breeding.breeding_herd_id, Breeding.breed_notes]
         breeding.birth_date = birth_date
         breeding.litter_size = litter_size
         breeding.litter_size6w = form.get("litter_size6w", None)

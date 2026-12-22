@@ -116,6 +116,7 @@ from utils.individual_commands import (
     confirm_litter_size,
     confirm_pending_litter_size,
     execute,
+    litter_birth_herd,
     litter_father,
     litter_mother_in_herd,
     mother_outside_herd_at_birth,
@@ -5633,7 +5634,9 @@ def _save_litter_if_waiting(herd, round_, access, actor, fields, saved, item):
             raise ArsrapportError(422, mother_outside_herd_at_birth(herd.herd, birth))
     father = litter_father(herd, fields["father_id"])
     check_litter_date_and_counts(round_.report_year, birth, fields["litter_size"], fields["litter_size6w"])
-    mating = open_mating(herd, mother.id, father.id, birth) if mother else None
+    # or the seller's open mating: Slutför takes it over once the purchase is registered (#355)
+    holders = (herd, litter_birth_herd(mother, birth)) if mother else ()
+    mating = next((m for h in holders if (m := open_mating(h, mother.id, father.id, birth))), None)
     check_litter_breeding_dates(mother, father, birth, fields["litter_size"], mating, herd.id)
     if saved is None:
         saved = PendingLitter.create(herd=herd, round=round_, **fields, created_by=actor.id)

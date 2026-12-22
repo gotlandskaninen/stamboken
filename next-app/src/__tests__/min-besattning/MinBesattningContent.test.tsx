@@ -10,7 +10,7 @@ const actions = vi.hoisted(() => ({
   registerBirth: vi.fn(),
   updateBreeding: vi.fn(),
   confirmLitterCount: vi.fn(),
-  fetchApi: vi.fn(),
+  fetchApi: vi.fn(async (): Promise<unknown> => ({})),
   refresh: vi.fn(),
   showSnackbar: vi.fn(),
 }));
@@ -306,6 +306,59 @@ describe("+ Ny kull when the birth is refused (#352)", () => {
     await vi.waitFor(() => expect(actions.registerBirth).toHaveBeenCalled());
     expect(actions.registerBreeding).not.toHaveBeenCalled();
     expect(actions.fetchApi).not.toHaveBeenCalled();
+  });
+});
+
+describe("+ Ny kull of a doe bought pregnant (#355)", () => {
+  const save = async () => {
+    actions.registerBirth.mockResolvedValue({ success: true, data: {} });
+    render(
+      <MinBesattningContent
+        herd={{ herd: "G9001", individuals: [] }}
+        breedings={[]}
+        herdNumber="G9001"
+        initialTab="breeding"
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Spara kullen" }),
+    );
+    await vi.waitFor(() => expect(actions.registerBirth).toHaveBeenCalled());
+  };
+  const open_mating = { id: 91, breed_date: "2025-05-11" };
+
+  it("registers the birth on the seller's mating the server names", async () => {
+    actions.fetchApi.mockResolvedValueOnce({ open_mating });
+    await save();
+    expect(actions.fetchApi).toHaveBeenCalledWith(
+      "/v2/individual/suggest-number?mother=G9001-2101&father=G9002-2005&birth_date=2025-06-10",
+    );
+    expect(actions.registerBreeding).not.toHaveBeenCalled();
+    expect(actions.registerBirth.mock.calls[0][0]).toBe(91);
+  });
+
+  it("does so when no litter number fits, too", async () => {
+    actions.fetchApi.mockRejectedValueOnce(
+      new ApiError({
+        detail: "Inget ledigt kullnummer",
+        title: "litter_order_conflict",
+        status: 409,
+        extensions: { open_mating },
+      }),
+    );
+    await save();
+    expect(actions.registerBreeding).not.toHaveBeenCalled();
+    expect(actions.registerBirth.mock.calls[0][0]).toBe(91);
+  });
+
+  it("creates the mating as before when the server names none", async () => {
+    actions.fetchApi.mockResolvedValueOnce({ suggested: "G9001-2511" });
+    actions.registerBreeding.mockResolvedValue({
+      success: true,
+      data: { id: 92 },
+    });
+    await save();
+    expect(actions.registerBirth.mock.calls[0][0]).toBe(92);
   });
 });
 

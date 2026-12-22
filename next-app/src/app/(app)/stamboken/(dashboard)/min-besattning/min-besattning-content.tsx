@@ -8,6 +8,7 @@ import { useUser } from "@/lib/user-context";
 import { useMode } from "@/lib/mode-context";
 import {
   registerBreeding as registerBreedingAction,
+  suggestIndividualNumber,
   registerBirth as registerBirthAction,
   updateBreeding as updateBreedingAction,
   confirmLitterCount,
@@ -271,9 +272,22 @@ export default function MinBesattningContent({
             Math.abs(b._daysBeforeBirth - 31),
         );
       // A litter from a link names its open mating (#484): the birth goes there, whatever its date
-      const existingBreeding = data.matingId
+      let existingBreeding: { id: number } | null = data.matingId
         ? { id: data.matingId }
         : openMatings[0] || null;
+      // A doe bought pregnant: her mating is still the seller's, and the server names it (#355). Any refusal here
+      // is told by the registration below.
+      if (!existingBreeding && data.father) {
+        const suggestion = await suggestIndividualNumber({
+          mother: data.mother,
+          father: data.father,
+          birth_date: data.birthDate,
+        });
+        existingBreeding =
+          (suggestion.success
+            ? suggestion.data.open_mating
+            : suggestion.openMating) ?? null;
+      }
 
       let breedingId: number;
 

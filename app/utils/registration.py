@@ -683,10 +683,11 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
     }
     if mating is None:
         return Breeding.create(breeding_herd_id=herd, mother=mother, father=father, breed_date=breed_date, **birth)
-    # the birth columns only, on the row locked with the year: the parents are not written
+    # the birth columns, and the herd and notes of one taken over (#355), on the row locked with the year: the parents
+    # are not written
     for field, value in birth.items():
         setattr(mating, field, value)
-    mating.save(only=[getattr(Breeding, field) for field in birth])
+    mating.save(only=[getattr(Breeding, field) for field in (*birth, "breeding_herd_id", "breed_notes")])
     return mating
 
 
@@ -1045,6 +1046,7 @@ def register_rabbit(
                     locked = Breeding.get_or_none(Breeding.id == mating.id)
                     if not mating_unchanged(locked, mating):
                         raise RosterActionError(409, "mating_changed", MATING_CHANGED)
+                    da.take_over_mating(locked, plan["herd"])  # saved with the birth
                     plan = {**plan, "mating": locked}
             if plan is not None:
                 if certificate_type == "paper":

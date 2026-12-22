@@ -230,6 +230,26 @@ class TestPendingLitters(ReportRequestTest):
             (422, WRONG_HERD.format("13 maj 2025")),
         )
 
+    def test_the_sellers_open_mating_gets_the_litter_when_the_purchase_is_in(self):  # #355
+        mating = db.Breeding.create(
+            breeding_herd_id=self.seller,
+            mother=self.a,
+            father=self.b,
+            breed_date=date(2025, 4, 13),
+            breed_notes="Säljarens",
+        )
+        pending = self.pending()  # not refused for a mating the buyer cannot see
+        self.assertEqual(db.Breeding.get_by_id(mating.id).breeding_herd_id_id, self.seller.id)
+        self.approve()
+        finished = self.add(pending_id=pending)
+        self.assertEqual(finished.status_code, 201, finished.get_json())
+        litter = db.Breeding.get_by_id(mating.id)
+        self.assertEqual(
+            (finished.get_json()["id"], litter.breeding_herd_id_id, litter.birth_date, litter.breed_date),
+            (mating.id, self.h.id, date(2025, 5, 14), date(2025, 4, 13)),
+        )
+        self.assertNotIn("Säljarens", litter.breed_notes)
+
     def test_conflicting_litter_names_the_sellers_herd(self):
         db.Breeding.create(
             breeding_herd_id=self.seller, mother=self.a, breed_date=date(2025, 5, 10), birth_date=date(2025, 6, 10)
