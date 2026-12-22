@@ -168,3 +168,43 @@ for (const width of [375, 1280])
       contentType: "image/png",
     });
   });
+
+test.describe("ett anrop som nekas när man redan lämnat sidan", () => {
+  test.use({
+    storageState: "e2e/.auth/admin.json", // Matrikel has a shell of its own
+    viewport: { width: 1280, height: 900 },
+  });
+
+  test("syns på nästa sida, som inte laddas om", async ({ page }) => {
+    await newBuild(page);
+    let answer = () => {};
+    const left = new Promise<void>((done) => (answer = done));
+    await page.route(OLD_PAGES_ONLY, async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      await left;
+      await route.fulfill({
+        status: 409,
+        contentType: "text/plain",
+        headers: { "x-nextjs-action-not-found": "1" },
+        body: "Server Action unavailable.",
+      });
+    });
+    // The colours that Redigera fetches: a navigation passes them, while it waits for a save in a transition.
+    const asked = page.waitForRequest(
+      (r) => r.method() === "POST" && r.url().includes(RABBIT),
+    );
+    await editName(page, "Påbörjat");
+    await asked;
+    await markOld(page);
+    await page.getByRole("button", { name: "Administrera" }).click();
+    await page.getByRole("menuitem", { name: "Matrikel" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Medlemsmatrikel" }),
+    ).toBeVisible();
+    await expect(row(page)).toHaveCount(0);
+
+    answer();
+    await expect(row(page)).toContainText("det du gjorde nyss sparades inte");
+    expect(await isOldPage(page)).toBe(true); // still the same document
+  });
+});
