@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useOptionalUser } from "@/lib/user-context";
 import { useOptionalMode } from "@/lib/mode-context";
 import { readModeCookieClient } from "@/lib/mode";
+import { visibleTarget } from "@/components/tour/tour";
 import { sendTyckTill, type TyckTillResult } from "./actions";
 import {
   captureAround,
@@ -518,10 +519,11 @@ function Sheet({
         onClose={() => {
           if (pointingRef.current) return;
           // After pointing the browser would give focus back to the bar, which is gone.
-          // A tab moved into or out of a dialog is a new button.
-          const opener = openerRef.current?.isConnected
+          // A tab moved into or out of a dialog is a new button, and hidden on a phone (#477):
+          // then the menu button gets it.
+          const opener = openerRef.current?.getClientRects().length
             ? openerRef.current
-            : document.querySelector("[data-tour=tyck-till]");
+            : visibleTarget('[data-tour="tyck-till"], [data-tour="menu"]');
           (opener as HTMLElement | null)?.focus({ preventScroll: true });
           openerRef.current = null;
           onClose();
@@ -963,7 +965,9 @@ export function TyckTillLink({
 // Always at the right edge of every page (Jonas 2026-11-24), as the old site's feedback tab.
 // While a dialog is open the tab moves into it (#537): MUI covers the rest of the page, hides it
 // from screen readers and keeps focus in the dialog.
-export function TyckTillTab() {
+// Inside Stamboken the floating tab is left out on phones, where it covered buttons (#477); Tyck till
+// is then in the menu and the footer. The row inside a dialog stays.
+export function TyckTillTab({ hideOnPhone }: { hideOnPhone?: boolean }) {
   const [host, setHost] = useState<Element | null>(null);
   useEffect(() => {
     const find = () => setHost(openDialog());
@@ -975,7 +979,11 @@ export function TyckTillTab() {
   return (
     <TyckTillLink
       host={host}
-      className={styles.sidetab}
+      className={
+        hideOnPhone && !host
+          ? `${styles.sidetab} ${styles.notOnPhone}`
+          : styles.sidetab
+      }
       label="Tyck till om sidan"
       tour="tyck-till"
     >
