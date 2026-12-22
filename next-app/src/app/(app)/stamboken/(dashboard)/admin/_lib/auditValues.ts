@@ -158,6 +158,7 @@ function emptyText(field: string, v: unknown): string {
   if (Array.isArray(v) || v === "[]") return EMPTY_LIST[field] ?? "Inga";
   // herd.contact_pending, app/utils/herd_contact.py: NULL är inte jämförd, [] är jämförd och klar
   if (field === "contact_pending") return "Inte jämförda med matrikeln";
+  if (field === "inbreeding_check_max") return "Ingen övre gräns";
   return EMPTY;
 }
 

@@ -3,6 +3,7 @@ import {
   buildTestbreedRequest,
   createSequence,
   describeGenerations,
+  describeThresholds,
   formatDecimal,
   formatOffspringF,
   formatPercent,
@@ -40,7 +41,36 @@ const animal = (patch: Partial<AnimalInput> = {}): AnimalInput => ({
   ...patch,
 });
 
+describe("describeThresholds", () => {
+  it("names the genebank's limits as they are set, and no upper one when there is none", () => {
+    expect(describeThresholds(T)).toBe(
+      "bra upp till 4\u00a0%, utred närmare upp till 6\u00a0%, över det hög inavel",
+    );
+    expect(describeThresholds({ good_max: 4.5, check_max: 6.25 })).toBe(
+      "bra upp till 4,5\u00a0%, utred närmare upp till 6,25\u00a0%, över det hög inavel",
+    );
+    expect(describeThresholds({ good_max: 15, check_max: 100 })).toBe(
+      "bra upp till 15\u00a0%, över det utred närmare",
+    );
+  });
+
+  it("leaves out Utred närmare when both limits are the same", () => {
+    expect(describeThresholds({ good_max: 15, check_max: 15 })).toBe(
+      "bra upp till 15\u00a0%, över det hög inavel",
+    );
+  });
+});
+
 describe("verdictFor", () => {
+  it("never says high without an upper limit", () => {
+    const mellerud = { good_max: 15, check_max: 100 };
+    expect(verdictFor(10, mellerud)).toBe("good");
+    expect(verdictFor(16, mellerud)).toBe("check");
+    expect(verdictFor(50, mellerud)).toBe("check");
+    expect(formatOffspringF(15.04, mellerud)).toBe("15,04\u00a0%");
+    expect(formatOffspringF(50, mellerud)).toBe("50,0\u00a0%");
+  });
+
   it("applies the 4 / 6 % boundaries (inclusive upper bounds)", () => {
     expect(verdictFor(0, T)).toBe("good");
     expect(verdictFor(4, T)).toBe("good");
@@ -71,6 +101,13 @@ describe("Swedish number formatting", () => {
     // 4,04 is "Utred närmare"; "4,0" next to that badge would read as "Bra".
     expect(formatOffspringF(4.04, T)).toBe("4,04 %");
     expect(formatOffspringF(6.04, T)).toBe("6,04 %");
+    // toFixed(1) rounds these two down, Math.round up
+    expect(formatOffspringF(15.35, { good_max: 15.3, check_max: 100 })).toBe(
+      "15,35\u00a0%",
+    );
+    expect(formatOffspringF(6.35, { good_max: 4, check_max: 6.3 })).toBe(
+      "6,35\u00a0%",
+    );
   });
 });
 

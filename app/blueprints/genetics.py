@@ -1,5 +1,6 @@
 """
-The genetics work list and its export, for Next.js. Every read is logged (log_export).
+The genetics work list and its export, for Next.js, whose every read is logged (log_export), and the genebank's
+limits for the verdict in Provparning (#671).
 
 The calculations and their cache stay in herdbook.py, which this module never imports
 (ADR-0007): herdbook.py hands over the memoized priorities as APP.extensions["genetic_priorities"].
@@ -13,7 +14,7 @@ import utils.settings as settings
 import utils.work_list as work_list
 from flask import Blueprint, Response, current_app, jsonify, request
 from flask_login import current_user
-from utils.database import Individual
+from utils.database import DB_PROXY, Genebank, Individual
 
 from .common import DEMO_EXPORT_REFUSED, check_genebank_access, json_login_required, log_export, problem
 
@@ -121,3 +122,66 @@ def priorities_csv(genebank_id):
             "Cache-Control": "no-store",  # a cached copy would skip the audit row
         },
     )
+
+
+def _is_percent(value):
+    """0–100 with at most two decimals, as the offspring's F has. Not a bool; NaN fails the comparison."""
+    return type(value) in (int, float) and 0 <= value <= 100 and round(value, 2) == value
+
+
+def _limits_refused(body):
+    """The 400 for a body without the shown limits or with unreasonable new ones, otherwise None."""
+    if not isinstance(body, dict) or not {"good_max", "check_max", "shown"} <= body.keys():
+        return problem(400, "Ogiltig begäran", "Ange good_max, check_max och shown.")
+    good_max, check_max = body["good_max"], body["check_max"]
+    if not _is_percent(good_max) or not (check_max is None or _is_percent(check_max)):
+        return problem(400, "Ogiltig gräns", "Ange gränserna i procent, från 0 till 100, med högst två decimaler.")
+    if check_max is not None and check_max < good_max:
+        return problem(400, "Ogiltig gräns", "Utred närmare upp till kan inte vara lägre än Bra upp till.")
+    return None
+
+
+def _no_genebank(genebank_id):
+    return problem(404, "Genbank saknas", f"Ingen genbank med id {genebank_id}.")
+
+
+@genetics_bp.route("/v2/genetics/<int:genebank_id>/inbreeding-limits", methods=["GET"])
+@json_login_required
+def inbreeding_limits(genebank_id):
+    """The genebank's limits for the verdict in Provparning, in percent: {good_max, check_max}; check_max may be null.
+
+    Admin or the genebank's manager (ADR-0014).
+    """
+    refused = check_genebank_access(genebank_id)
+    if refused:
+        return refused
+    genebank = Genebank.get_or_none(Genebank.id == genebank_id)
+    return jsonify(genebank.inbreeding_limits()) if genebank else _no_genebank(genebank_id)
+
+
+@genetics_bp.route("/v2/genetics/<int:genebank_id>/inbreeding-limits", methods=["PUT"])
+@json_login_required
+def set_inbreeding_limits(genebank_id):
+    """Set them. Body: {good_max, check_max, shown}, where `shown` is the limits the form was opened with.
+
+    Admin or the genebank's manager (ADR-0014). 409 when the limits have changed since `shown`. The genebank's audit
+    trigger logs the change.
+    """
+    body = request.get_json(silent=True)
+    refused = check_genebank_access(genebank_id) or _limits_refused(body)
+    if refused:
+        return refused
+    with DB_PROXY.atomic():
+        genebank = Genebank.select().where(Genebank.id == genebank_id).for_update().get_or_none()
+        if genebank is None:
+            return _no_genebank(genebank_id)
+        if body["shown"] != genebank.inbreeding_limits():
+            return problem(
+                409,
+                "Gränserna har ändrats",
+                "Gränserna har ändrats sedan sidan öppnades. Ladda om sidan och försök igen.",
+            )
+        genebank.inbreeding_good_max = float(body["good_max"])
+        genebank.inbreeding_check_max = None if body["check_max"] is None else float(body["check_max"])
+        genebank.save(only=[Genebank.inbreeding_good_max, Genebank.inbreeding_check_max])
+    return jsonify(genebank.inbreeding_limits())

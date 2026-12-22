@@ -344,6 +344,13 @@ export interface GeneticsArg {
   mode: Mode;
 }
 
+/** The genebank's limits for the verdict in Provparning, in percent (#671). */
+export interface InbreedingLimits {
+  good_max: number;
+  /** null: no upper limit. */
+  check_max: number | null;
+}
+
 export interface BreedingSuggestionsParams {
   genebankId: number;
   mode: Mode;
@@ -393,7 +400,8 @@ const demoBaseQuery = fetchBaseQuery({
 
 // A query whose cache key carries the mode (the genetics queries) names its
 // dataset, and the request follows it: key and backend always agree, whatever
-// another browser tab did to the cookie since the page rendered.
+// another browser tab did to the cookie since the page rendered. A write is
+// refused after such a switch, as fetchApi() does with expectedMode.
 type DatasetArgs = FetchArgs & { dataset?: Mode };
 
 // Route each request to /api-test ONLY when mode=demo AND a client test URL is
@@ -409,6 +417,13 @@ export const modeAwareBaseQuery: BaseQueryFn<
   let mode = readModeCookieClient();
   if (typeof args === "object" && args.dataset !== undefined) {
     const { dataset, ...fetchArgs } = args;
+    if ((args.method ?? "GET") !== "GET" && dataset !== mode)
+      return {
+        error: {
+          status: 400,
+          data: { detail: "Miljön har bytts. Ladda om sidan." },
+        },
+      };
     mode = dataset;
     args = fetchArgs;
   }
@@ -529,8 +544,18 @@ export const apiSlice = createApi({
     // [Next.js] Provparning — live offspring-F calculation, a POST that only
     // reads (no cache tags). Interactive per-selection call, sanctioned by
     // ADR-0008; app/blueprints/testbreed_v2.py.
-    testbreed: builder.mutation<TestbreedResponse, TestbreedRequest>({
-      query: (body) => ({ url: "/v2/testbreed", method: "POST", body }),
+    // Refused after a switch of environment: the verdict follows the genebank's
+    // own limits, and they can differ between the two (#671).
+    testbreed: builder.mutation<
+      TestbreedResponse,
+      { mode: Mode; request: TestbreedRequest }
+    >({
+      query: ({ mode, request }) => ({
+        url: "/v2/testbreed",
+        method: "POST",
+        body: request,
+        dataset: mode,
+      }),
     }),
     updateIndividual: builder.mutation<
       { status: string; message: string },
@@ -632,6 +657,27 @@ export const apiSlice = createApi({
       }) => response.data,
       providesTags: ["Genetics"],
     }),
+    // The genebank's limits for the verdict in Provparning (#671). Never cached: the form is always opened with,
+    // and sends back as `shown`, what the server holds now.
+    fetchInbreedingLimits: builder.query<InbreedingLimits, GeneticsArg>({
+      query: ({ genebankId, mode }) => ({
+        url: `/v2/genetics/${genebankId}/inbreeding-limits`,
+        dataset: mode,
+      }),
+      keepUnusedDataFor: 0,
+      onQueryStarted: rememberAccessDenial,
+    }),
+    setInbreedingLimits: builder.mutation<
+      InbreedingLimits,
+      GeneticsArg & { limits: InbreedingLimits; shown: InbreedingLimits }
+    >({
+      query: ({ genebankId, mode, limits, shown }) => ({
+        url: `/v2/genetics/${genebankId}/inbreeding-limits`,
+        method: "PUT",
+        body: { ...limits, shown },
+        dataset: mode,
+      }),
+    }),
     // [Next.js] Paginated individual list for Rabbit Explorer
     fetchIndividuals: builder.query<
       PaginatedIndividualsResponse,
@@ -683,6 +729,8 @@ export const {
   useFetchFounderStatisticsQuery,
   useFetchFoundersAtRiskQuery,
   useFetchGeneticsTrendsQuery,
+  useFetchInbreedingLimitsQuery,
+  useSetInbreedingLimitsMutation,
   useFetchGeneticPrioritiesQuery,
   useFetchBreedingSuggestionsQuery,
   useFetchIndividualsQuery,
