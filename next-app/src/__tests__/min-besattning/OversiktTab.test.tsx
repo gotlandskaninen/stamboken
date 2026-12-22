@@ -107,6 +107,8 @@ describe("OversiktTab Att göra (#169)", () => {
     expect(
       screen.queryByRole("link", { name: /Lilja × Bruno/ }),
     ).not.toBeInTheDocument();
+    // nor is she one of the herd's ongoing pregnancies
+    expect(screen.getByText("Inga pågående parningar.")).toBeInTheDocument();
     // the litter's own to-do does not depend on where the doe is
     expect(screen.getByRole("link", { name: /Majros/ })).toBeInTheDocument();
   });
@@ -128,6 +130,7 @@ describe("OversiktTab Att göra (#169)", () => {
       "Registrera födseln om kullen föddes innan hon flyttade. Annars hör kullen till köparen.",
     );
     expect(row).not.toHaveTextContent("ta bort parningen");
+    expect(screen.getByText(/Beräknad kull/)).toBeInTheDocument();
   });
 });
 

@@ -1444,12 +1444,15 @@ function NewRegistrationDialog({
                 />
               </Box>
             ) : (
-              <Typography
-                variant="body2"
-                sx={{ color: "text.secondary", mb: 2.5 }}
-              >
-                {t("addRabbit.shortcutHelp")}
-              </Typography>
+              // the notice below says where the birth goes instead
+              !openMating && (
+                <Typography
+                  variant="body2"
+                  sx={{ color: "text.secondary", mb: 2.5 }}
+                >
+                  {t("addRabbit.shortcutHelp")}
+                </Typography>
+              )
             )}
 
             <Divider sx={{ mb: 2.5 }} />

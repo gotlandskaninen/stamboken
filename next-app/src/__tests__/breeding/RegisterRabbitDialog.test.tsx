@@ -407,6 +407,7 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
         genebankId={1}
       />,
     );
+    expect(screen.getByText(/Kullen skapas automatiskt/)).toBeDefined();
     pick(/^Mor/, /Saga/);
     pick(/^Far/, /Storm/);
     const birth = screen
@@ -417,6 +418,8 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     expect(
       await screen.findByText(/en parning från 5 april 2025 utan födsel/),
     ).toBeDefined();
+    // no new mating 31 days before the birth is made then
+    expect(screen.queryByText(/Kullen skapas automatiskt/)).toBeNull();
     registerIndividual.mockResolvedValue({
       success: false,
       error: "Parningen har ändrats sedan formuläret öppnades.",
