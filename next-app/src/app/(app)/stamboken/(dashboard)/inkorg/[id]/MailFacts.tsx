@@ -176,6 +176,25 @@ export function ItemMails({ mails }: { mails: ItemMail[] }) {
   );
 }
 
+/** Under the sender of a mail that someone who works in the queue forwarded (#601): who did. */
+export function ForwardedBy({ item, paneT }: MailProps) {
+  const arrived = item.events.find((e) => e.kind === "inkommen");
+  if (!arrived?.detail?.forwarded) return null;
+  // A deleted account leaves the event without a name.
+  const name = arrived.user?.name;
+  return (
+    <>
+      <br />
+      <span className="sb-meta">
+        {name
+          ? (paneT?.("queueDetail.forwardedBy", { name }) ??
+            `Vidarebefordrat av ${name}`)
+          : (paneT?.("queueDetail.forwarded") ?? "Vidarebefordrat")}
+      </span>
+    </>
+  );
+}
+
 /** Beside the sender address of a mail whose sender could not be confirmed. */
 export function SenderUnconfirmed({ item, paneT }: MailProps) {
   if (item.sender_authenticated !== false) return null;

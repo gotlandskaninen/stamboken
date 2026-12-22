@@ -279,7 +279,7 @@ class Genebank(BaseModel):
         return {
             "id": self.id,
             "name": self.name,
-            "herds": [h.short_info() for h in Herd.select().where(Herd.genebank == self)],
+            "herds": [h.short_info() for h in Herd.select().where(Herd.genebank == self).order_by(Herd.herd)],
         }
 
     @snapshot_read()
@@ -298,7 +298,12 @@ class Genebank(BaseModel):
         )
 
         account = (Membership.id, Membership.bank_account_number, Membership.bank_name)  # for filtered_dict
-        rows = list(Herd.select(Herd, *account).join(Membership, JOIN.LEFT_OUTER).where(Herd.genebank == self))
+        rows = list(
+            Herd.select(Herd, *account)
+            .join(Membership, JOIN.LEFT_OUTER)
+            .where(Herd.genebank == self)
+            .order_by(Herd.herd)
+        )
         contacts = herd_contacts(rows)
         readers = matrikel_reader_herd_ids(user, rows)
         return [h.filtered_dict(user, contact=contacts[h.id], reader=h.id in readers, with_contact=False) for h in rows]

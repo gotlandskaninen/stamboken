@@ -1164,9 +1164,9 @@ medlemskapets eller inte går att jämföra med den. Klicka **Ja, behåll** om u
 stämmer för besättningen. Skiljer den sig från medlemskapets kan du i stället klicka
 **Använd medlemskapets**.
 
-En egen uppgift rättar du på kortet. En uppgift från medlemskapet rättar du där den
-finns: är kontaktpersonen huvudmedlem ändrar hen e-post och mobil under
-[Min profil](#min-profil), annars rättar matrikeladministratören dem. Adressen gäller hela
+En egen uppgift rättar du på kortet. En uppgift från medlemskapet rättas där den finns:
+kontaktpersonen ändrar själv sin e-post och mobil under [Min profil](#min-profil). Kan
+kontaktpersonen inte logga in rättar matrikeladministratören dem. Adressen gäller hela
 hushållet och ändras av huvudmedlemmen.
 
 Har uppgifterna ändrats sedan du öppnade kortet sparas ingenting. Kortet läses om, och
@@ -1186,6 +1186,10 @@ medlemskapets uppgifter.
   och **Postort**, klicka **Spara**. Uppgifterna används i medlemsmatrikeln och för
   föreningens utskick. Byter du e-postadress får den nya adressen en kod. Skriv koden
   under **Kod** och klicka **Byt adress**. Sedan loggas du ut och loggar in igen.
+  E-postadressen går att byta men inte att ta bort. Har gatuadressen, postnumret eller
+  postorten ändrats sedan du öppnade sidan sparas ingenting. Ladda då om sidan och ändra igen.
+  Familjemedlemmar och skötare ändrar sin egen telefon och e-post på samma sätt. Adressen
+  gäller hela hushållet och ändras av huvudmedlemmen.
 - **Publicering i Koharen**: slå på eller av **Namn**, **Telefon**, **E-post** och
   **Adress** för den tryckta medlemsmatrikeln, klicka **Spara**.
 - **Notiser**: slå på eller av **Skicka notiser per e-post en gång om dagen**. Notiserna
@@ -1209,8 +1213,9 @@ medlemskapets uppgifter.
   **Återkalla**. Stegen finns under
   [Lägg till en familjemedlem eller skötare](#lägg-till-en-familjemedlem-eller-skötare).
 
-Bara huvudmedlemmen kan ändra medlemskapets uppgifter; familjemedlemmar och skötare
-ser dem och får texten "Endast huvudmedlemmen kan ändra medlemskapets uppgifter."
+Bara huvudmedlemmen kan ändra hushållets adress, svaret om Koharen och personerna i
+medlemskapet. Familjemedlemmar och skötare ser adressen och svaret om Koharen men kan inte
+ändra dem.
 
 ![Min profil](profil-mobil.png)
 
@@ -1420,6 +1425,16 @@ nu G1274-2535." Har en annan kanin numret i dag leder det till den kaninen.
   en länk till den kaninen om du får se den.
 - **Släktträd** – tre generationer med länkar till varje förfader; okända visas som
   "Okänd". Under trädet "Kullstorlek: N (vid 6v: M)".
+- **Kullar och avkommor** – antalet kullar där kaninen är mor eller far, och antalet
+  avkommor i Stamboken. **Visa avkommorna** visar hur många som föddes i kullarna, hur många
+  avkommor som är aktiva, inaktiva, döda eller försvunna, eller utanför genbanken, och en
+  lista kull för kull med den andra föräldern, kön, besättning och status. Klicka en avkomma
+  för dess sida.
+  Har någon av kullarna ingen avkomma i listan står antalet sådana kullar under den.
+  **Dölj avkommorna** fäller ihop listan. Finns ingen av ungarna i Stamboken än visas antalet
+  födda direkt under antalet kullar. En parning utan födsel räknas inte som kull. Saknas
+  antalet födda för någon kull står det hur många kullar summan gäller. Av kullarna i en annan
+  medlems besättning ser du bara kaninerna med intyg, inte hur många som föddes.
 - **Hälsa & Mått** – senaste vikt och hull om sådana registrerats.
 - **Besättningshistorik** – var kaninen funnits, med **Född här**, **Flyttad hit** och
   antal årsrapporter. **Visa allt** listar varje händelse med datum; där finns också
@@ -1716,8 +1731,20 @@ Skicka in i tid även om något saknas – första inskicket räknas och du kan 
 rapporten till och med rundans slutdatum.
 Det du fyller i sparas medan du skriver. Är någon kanin inte klar när du klickar **Skicka
 årsrapporten**, visar en röd ruta överst varje sådan kanin och vad som saknas, och raderna
-blir röda i listan. **Visa bara dem som inte är klara** visar bara de raderna. Annars visar
-**Skicka årsrapporten** ett kvitto.
+blir röda i listan. Räknaren (till exempel "12 av 13 klara") tar inte med **Äldre kaniner**
+och **Väntande kaniner**, så rutan säger hur många av kaninerna som står där. **Visa bara dem
+som inte är klara** visar bara de raderna. Annars visar **Skicka årsrapporten** ett kvitto.
+Flyttas en kanin medan du fyller i rapporten och du redan har svarat för den, står flytten på
+raden. Klicka **Ta bort svaret**, så räknas kaninen via flytten. Är svaret redan inskickat
+gäller det, och då går det inte att ändra. Står det **Ladda om sidan** vid en kanin har
+Stamboken ändrats sedan du öppnade rapporten. Ladda om, så hämtas listan på nytt och dina
+svar finns kvar. Köparens uppgifter sparas först när du skickar, så dem fyller du i igen.
+Detsamma gäller ändringar i **Dina uppgifter** om du rapporterar via länken i inbjudan.
+Har någon annan ändrat och skickat samma rapport medan du hade den öppen, visar sidan deras
+rapport när du skickar, med texten **Rapporten har ändrats på en annan enhet**. Det du ändrade
+är då inte skickat. Klicka **Ändra** och fyll i det igen.
+Heter knappen **Fortsätt ändra** finns ett sparat utkast. Klicka på den och kontrollera svaren
+innan du skickar.
 Har du en besättning till som du inte har rapporterat för säger kvittot det och länkar dit.
 Raden visas när du är inloggad, inte via länken i inbjudan.
 Under **Villkor för stödet** förklaras varje ✗, med råd om hur du lägger till en kanin
@@ -1740,11 +1767,17 @@ skriv varje kanins nummer efter besättningens prefix och tryck Enter. Tangent 1
 väljer **Finns kvar**, **Död** och **Såld**; Enter går vidare till nästa
 fält och sist till nästa rad. Kaniner som inte står på blanketten ligger under **Kvar i
 Stamboken men inte på blanketten**, där **Markera som ej angivna på blanketten** tar alla
-på en gång. Under **Uppgifter på blanketten** skriver du in svaret om Koharen och nya
+på en gång. Flyttas en kanin som du redan har svarat för medan du matar in, står flytten på
+raden. Klicka **Ta bort svaret**, så räknas kaninen via flytten. Står det **Ladda om sidan**
+vid en kanin gör du det. Svaren för kaninerna finns kvar, men datumen, **Uppgifter på
+blanketten** och köparens uppgifter fyller du i igen.
+Under **Uppgifter på blanketten** skriver du in svaret om Koharen och nya
 kontouppgifter; de sparas direkt i matrikeln när du skickar, och sidan visar aldrig de
 nuvarande värdena, bara de två sista siffrorna i kontot. Har medlemmen påbörjat rapporten
 frågar sidan om du vill fortsätta på utkastet eller börja från blanketten. Är besättningen
 redan rapporterad kan du **Arkivera blanketten** eller **Ändra rapporten** med en orsak.
+Skickar någon annan rapporten medan du matar in blanketten kommer du till samma val. Klicka
+**Ändra rapporten**, och välj sedan **Använd den lokala kopian** om det du fyllde i ska gälla.
 Orsak krävs också när blanketten kommer efter sista dagen. **Skicka och nästa blankett**
 öppnar nästa tillgängliga pappersblankett, eller inkorgen om det inte finns någon; kvittot stannar kvar när matrikeln ändrades eller när en
 ändring hoppades över för att matrikeln ändrats efter blankettens datum.

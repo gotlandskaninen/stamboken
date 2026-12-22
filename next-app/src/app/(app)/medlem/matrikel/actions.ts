@@ -8,6 +8,7 @@ import type {
   BillingAddress,
   HerdLinkConfirmation,
   Organization,
+  PendingApplication,
 } from "./types";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -59,6 +60,26 @@ function revalidateMatrikel(membershipId: number) {
 }
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
+
+/** For the warning in Nytt medlemskap (#362). null: they could not be read. */
+export async function getPendingApplications(): Promise<
+  PendingApplication[] | null
+> {
+  try {
+    const { items } = await fetchApi<{ items: PendingApplication[] }>(
+      "/v2/member-applications?status=pending",
+    );
+    return items.map(({ id, first_name, last_name, email, created_at }) => ({
+      id,
+      first_name,
+      last_name,
+      email,
+      created_at,
+    }));
+  } catch {
+    return null;
+  }
+}
 
 export async function updateMembership(
   id: number,

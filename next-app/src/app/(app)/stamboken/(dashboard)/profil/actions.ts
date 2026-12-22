@@ -3,7 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { fetchApi, ApiError } from "@/lib/api";
 import type { Mode } from "@/lib/mode";
-import type { Consent } from "./types";
+import {
+  contactOf,
+  type Consent,
+  type Contact,
+  type ContactPatch,
+  type Me,
+} from "./types";
 
 // Legacy /api/profile returns 200 {"status": "error"} on failures —
 // no proper HTTP status codes. Must check response body.
@@ -79,37 +85,41 @@ type AddPersonResult =
 
 // A new e-mail address is not saved by the PATCH: the API sends a code to it
 // (codeSent), and verifyEmailCode makes the change. The test environment
-// refuses the change and saves the rest (emailRefused).
+// refuses the change and saves the rest (emailRefused). `contact` is the row as
+// saved: the client re-bases its next partial update on it. `nothingSaved`: the
+// API refused the PATCH; otherwise the row may be saved although the answer failed.
 type ContactResult =
-  | { ok: true; codeSent: boolean; emailRefused?: string }
-  | { ok: false; error: string };
+  | { ok: true; contact: Contact; codeSent: boolean; emailRefused?: string }
+  | { ok: false; error: string; nothingSaved?: boolean };
 
 export async function updateContact(
-  patch: {
-    phone?: string;
-    email?: string;
-    address?: string;
-    postal_code?: string;
-    city?: string;
-  },
+  patch: ContactPatch,
   env: Mode,
 ): Promise<ContactResult> {
   try {
-    const me = await fetchApi<{
-      email_code_sent?: boolean;
-      email_refused?: string;
-    }>("/v2/members/me/contact", {
+    const me = await fetchApi<
+      Me & { email_code_sent: boolean; email_refused?: string }
+    >("/v2/members/me/contact", {
       expectedMode: env,
       method: "PATCH",
       body: JSON.stringify(patch),
       headers: { "Content-Type": "application/json" },
     });
     revalidatePath("/stamboken/profil");
-    return me?.email_refused
-      ? { ok: true, codeSent: false, emailRefused: me.email_refused }
-      : { ok: true, codeSent: !!me?.email_code_sent };
+    return {
+      ok: true,
+      contact: contactOf(me),
+      codeSent: me.email_code_sent,
+      emailRefused: me.email_refused,
+    };
   } catch (err) {
-    return { ok: false, error: describe(err) };
+    const status = (err as { status?: number } | null)?.status ?? 500;
+    return {
+      ok: false,
+      error: describe(err),
+      // 408 is fetchApi's own timeout. The API's 503 (no codes now) rolls back.
+      nothingSaved: (status < 500 && status !== 408) || status === 503,
+    };
   }
 }
 

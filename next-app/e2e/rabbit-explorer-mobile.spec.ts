@@ -60,10 +60,9 @@ test.describe("Rabbit Explorer — mobile (375px)", () => {
         .evaluateAll((els) => els.map((el) => el.getAttribute("href")));
     const firstPage = await hrefs();
 
-    // A tap during hydration can be lost (React replays it, then the dev
-    // StrictMode re-run of the search effect resets the page), so repeat the
-    // tap until it actually requests page 2. The prefix check below still
-    // catches a page that replaces instead of appends.
+    // Repeat the tap until it actually requests page 2, in case one is lost.
+    // The prefix check below still catches a page that replaces instead of
+    // appends.
     await expect(async () => {
       await Promise.all([
         page.waitForRequest(/\/api\/individuals\?page=2&/, { timeout: 3000 }),

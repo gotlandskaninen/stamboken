@@ -111,4 +111,29 @@ describe("individual page data loading", () => {
       expect(detail.props.geneticsSlot.props.children.props.breedable).toBe(is);
     },
   );
+
+  test("drops another rabbit's offspring when the number passed to it meanwhile", async () => {
+    for (const [id, shown] of [
+      [7, true],
+      [8, false],
+    ] as const) {
+      const offspring = { individual_id: id };
+      mockedFetch.mockReset();
+      mockedFetch.mockImplementation((path: string) => {
+        if (path.endsWith("/offspring")) return Promise.resolve(offspring);
+        if (path === "/v2/individual/G1-2401")
+          return Promise.resolve({ id: 7, number: "G1-2401" });
+        return Promise.resolve(null);
+      });
+      const element = (await IndividualPage({
+        params: Promise.resolve({ number: "G1-2401" }),
+      })) as React.ReactElement<{
+        children: React.ReactElement<{
+          children: React.ReactElement<{ offspring: unknown }>;
+        }>;
+      }>;
+      const detail = element.props.children.props.children; // inside RequireMode
+      expect(detail.props.offspring).toEqual(shown ? offspring : null);
+    }
+  });
 });

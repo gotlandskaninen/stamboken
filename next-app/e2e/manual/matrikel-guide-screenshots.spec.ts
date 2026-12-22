@@ -111,8 +111,10 @@ test("ett medlemskap läggs in för hand", async ({ page }) => {
   await dialog.getByLabel("Gatuadress").fill("Provgatan 3");
   await dialog.getByLabel("Postnummer").fill("46430");
   await dialog.getByLabel("Postort").fill("Mellerud");
+  const create = dialog.getByRole("button", { name: "Skapa" });
+  await expect(create).toBeEnabled(); // not while it says Kontrollerar...
   await shot(page, "nytt-medlemskap");
-  await dialog.getByRole("button", { name: "Skapa" }).click();
+  await create.click();
   await expect(dialog).toBeHidden();
   await page.goto("/medlem/matrikel", { waitUntil: "networkidle" });
   await shot(page, "matrikel");

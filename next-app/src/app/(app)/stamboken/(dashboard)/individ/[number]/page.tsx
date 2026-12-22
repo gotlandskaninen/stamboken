@@ -12,6 +12,7 @@ import {
   IndividualGenetics,
   GeneticsSkeleton,
 } from "@/components/individual/IndividualGenetics";
+import type { OffspringData } from "@/components/individual/OffspringSection";
 import { IndividualDetail } from "./individual-detail";
 
 export const dynamic = "force-dynamic"; // Never statically generate — user-specific data
@@ -74,34 +75,45 @@ export default async function IndividualPage({
     `/individual/${encodeURIComponent(number)}/pedigree?generations=4`,
   ).catch(() => null);
 
-  const [history, auditData, hasPaperCertificate, status, earlierNow] =
-    await Promise.all([
-      // Herd-tracking history (spec 999.5) — voided rows included; the section's
-      // "Visa ångrade" toggle decides what is shown. Fails gracefully (null).
-      fetchApi<HerdTrackingHistory>(
-        `/v2/individual/${encodeURIComponent(number)}/herd-tracking?include_voided=1`,
-      ).catch(() => null),
-      // Audit history — manager/admin only, fails gracefully for non-managers (403 → null)
-      fetchApi<AuditLogResponse>(
-        `/audit-log/individual/${individual.id!}`,
-      ).catch(() => null),
-      // The masked copy of the paper certificate: shown only when the API has one
-      // (404 none, 403 not for this user), asked here so no broken image is rendered.
-      fetchApi(
-        `/v2/individual/${encodeURIComponent(number)}/paper-certificate`,
-        {
-          method: "HEAD",
-        },
-      ).then(
-        () => true,
-        () => false,
-      ),
-      fetchApi<RegistrationStatus>(
-        `/v2/individual/${individual.id}/registration`,
-      ).catch(() => null),
-      // "X är nu Y." only while X still leads here: X may have passed to another rabbit since the redirect
-      earlier ? lookup(earlier).catch(() => null) : null,
-    ]);
+  const [
+    history,
+    auditData,
+    hasPaperCertificate,
+    status,
+    earlierNow,
+    offspring,
+  ] = await Promise.all([
+    // Herd-tracking history (spec 999.5) — voided rows included; the section's
+    // "Visa ångrade" toggle decides what is shown. Fails gracefully (null).
+    fetchApi<HerdTrackingHistory>(
+      `/v2/individual/${encodeURIComponent(number)}/herd-tracking?include_voided=1`,
+    ).catch(() => null),
+    // Audit history — manager/admin only, fails gracefully for non-managers (403 → null)
+    fetchApi<AuditLogResponse>(`/audit-log/individual/${individual.id!}`).catch(
+      () => null,
+    ),
+    // The masked copy of the paper certificate: shown only when the API has one
+    // (404 none, 403 not for this user), asked here so no broken image is rendered.
+    fetchApi(`/v2/individual/${encodeURIComponent(number)}/paper-certificate`, {
+      method: "HEAD",
+    }).then(
+      () => true,
+      () => false,
+    ),
+    fetchApi<RegistrationStatus>(
+      `/v2/individual/${individual.id}/registration`,
+    ).catch(() => null),
+    // "X är nu Y." only while X still leads here: X may have passed to another rabbit since the redirect
+    earlier ? lookup(earlier).catch(() => null) : null,
+    // Litters and offspring (#53): the section says so when they cannot be read,
+    // or when the number passed to another rabbit since this one was read
+    fetchApi<OffspringData>(
+      `/v2/individual/${encodeURIComponent(number)}/offspring`,
+    ).then(
+      (data) => (data?.individual_id === individual.id ? data : null),
+      () => null,
+    ),
+  ]);
 
   const mode = parseMode((await cookies()).get(MODE_COOKIE)?.value);
   return (
@@ -117,6 +129,7 @@ export default async function IndividualPage({
           registration={status}
           auditEntries={auditData?.data ?? []}
           withoutPhoto={auditData?.without_photo ?? null}
+          offspring={offspring}
           hasPaperCertificate={hasPaperCertificate}
           renamedFrom={earlierNow === individual.number ? earlier : null}
           geneticsSlot={
