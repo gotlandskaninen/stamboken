@@ -170,3 +170,21 @@ describe("the steps' texts and links, for every role", () => {
     }
   });
 });
+
+describe("visibleTarget", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.innerHTML = "";
+  });
+
+  // 720–1279 px: the menu button and the Tyck till tab are both on screen, the menu first in the page.
+  it("takes the alternatives in the order written, not in page order", () => {
+    document.body.innerHTML =
+      '<button data-tour="menu"></button><button data-tour="tyck-till"></button>';
+    vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([
+      {},
+    ] as unknown as DOMRectList);
+    const found = visibleTarget('[data-tour="tyck-till"], [data-tour="menu"]');
+    expect(found?.getAttribute("data-tour")).toBe("tyck-till");
+  });
+});

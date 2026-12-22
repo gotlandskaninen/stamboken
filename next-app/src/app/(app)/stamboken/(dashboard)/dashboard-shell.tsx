@@ -46,7 +46,7 @@ export function DashboardShell({
           <ProdAccessGate>{children}</ProdAccessGate>
         </main>
         <ShellFooter />
-        <TyckTillTab />
+        <TyckTillTab hideOnPhone />
         <SessionExpiredModal />
       </div>
     </TourProvider>

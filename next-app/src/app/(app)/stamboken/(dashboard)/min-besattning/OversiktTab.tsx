@@ -98,8 +98,15 @@ export default function OversiktTab({
     ).length,
   };
 
+  const held = new Set(individuals.map((i) => i.number));
+  // Sold before a birth here was possible: the buyer registers it (#355). The mating stays under Kullar och parningar.
   const matings = (breedings ?? [])
-    .filter((b) => !b.birth_date && b.breed_date)
+    .filter(
+      (b) =>
+        !b.birth_date &&
+        b.breed_date &&
+        !(b.mother_moved && !held.has(b.mother)),
+    )
     .sort((a, b) => (a.breed_date || "").localeCompare(b.breed_date || ""));
 
   // The API lists rabbits by number; the newest five are by birth date, then id
@@ -199,7 +206,11 @@ export default function OversiktTab({
         badgeCls: "sb-badge-himmel",
         text: `${b.mother_name || b.mother} × ${
           b.father_name || b.father
-        } — dag ${day} utan registrerad födsel. Registrera födsel eller ta bort parningen.`,
+        } — dag ${day} utan registrerad födsel. ${
+          held.has(b.mother)
+            ? "Registrera födsel eller ta bort parningen."
+            : "Honan är inte kvar i besättningen. Registrera födseln om kullen föddes innan hon flyttade. Annars hör kullen till köparen."
+        }`,
         href: breedingHref(b.id),
       });
     }

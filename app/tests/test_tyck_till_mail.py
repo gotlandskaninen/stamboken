@@ -117,7 +117,7 @@ class TestTyckTillMail(MailTest):
             "Sida: /stamboken/verifiera/[uuid]",
             "Pekade på: knappen [uuid]",
             f"Konto: {user.id}",
-            "Svar önskas till: Medlem Test medlem@example.org",
+            "Från: Medlem Test medlem@example.org",
             "https://github.com/gotlandskaninen/stamboken-drift/issues/45",
         ):
             self.assertIn(part, body)
@@ -125,12 +125,25 @@ class TestTyckTillMail(MailTest):
         self.assertNotIn("Inte på tavlan", body)
         self.assertEqual(msg["Reply-To"], "medlem@example.org")
 
+    def test_an_account_without_an_address_is_named_with_the_typed_one_or_alone(self):
+        user = da.register_user("", "pass", fullname="Medlem Test")
+        for typed, line, reply_to in (
+            ("annan@example.org", "Från: Medlem Test annan@example.org", "annan@example.org"),
+            ("", "Från: Medlem Test\n", settings.mail.sender),
+        ):
+            with self.subTest(typed=typed):
+                self.id = uuid.uuid4()
+                self.submit(user_id=user.id, contact=True, email=typed)
+                ((msg, _, _),) = self.send()
+                self.assertIn(line, msg.get_content())
+                self.assertEqual(msg["Reply-To"], reply_to)
+
     def test_logged_in_on_a_public_page_replies_to_the_typed_address_only(self):
         user = da.register_user("medlem@example.org", "pass", fullname="Medlem Test")
         self.submit(user_id=user.id, contact=False, email="annan@example.org")
         ((msg, _, _),) = self.send()
         body = msg.get_content()
-        self.assertIn("Svar önskas till: annan@example.org", body)
+        self.assertIn("Från: annan@example.org", body)
         self.assertIn(f"Konto: {user.id}", body)
         self.assertNotIn("Medlem Test", body)
         self.assertNotIn("medlem@example.org", body)
@@ -142,7 +155,7 @@ class TestTyckTillMail(MailTest):
         ((msg, _, _),) = self.send()
         body = msg.get_content()
         self.assertIn(f"Konto: {user.id}", body)
-        self.assertNotIn("Svar önskas", body)
+        self.assertNotIn("Från:", body)
         self.assertNotIn("medlem@example.org", body)
         self.assertEqual(msg["Reply-To"], settings.mail.sender)
 

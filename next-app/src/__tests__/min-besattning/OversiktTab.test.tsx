@@ -66,11 +66,14 @@ const breedings = [
 
 afterEach(cleanup);
 
-const renderTab = () =>
+const renderTab = (
+  individuals = [{ number: "G9001-2102" }],
+  matings: unknown[] = breedings,
+) =>
   render(
     <OversiktTab
-      herd={{ herd: "G9001", individuals: [] }}
-      breedings={breedings as any}
+      herd={{ herd: "G9001", individuals }}
+      breedings={matings as any}
       herdNumber="G9001"
       genebankId={1}
       onGoTab={vi.fn()}
@@ -94,6 +97,40 @@ describe("OversiktTab Att göra (#169)", () => {
       "href",
       "/stamboken/min-besattning?tab=breeding&herd=G9001&breeding=42",
     );
+  });
+
+  it("does not remind the seller of a mating when the doe was sold before a birth (#355)", () => {
+    renderTab(
+      [{ number: "G9001-2101" }],
+      [breedings[0], { ...breedings[1], mother_moved: true }],
+    );
+    expect(
+      screen.queryByRole("link", { name: /Lilja × Bruno/ }),
+    ).not.toBeInTheDocument();
+    // nor is she one of the herd's ongoing pregnancies
+    expect(screen.getByText("Inga pågående parningar.")).toBeInTheDocument();
+    // the litter's own to-do does not depend on where the doe is
+    expect(screen.getByRole("link", { name: /Majros/ })).toBeInTheDocument();
+  });
+
+  it("reminds the buyer of a mating taken over, whose doe came late in the gestation (#355)", () => {
+    renderTab(undefined, [{ ...breedings[1], mother_moved: true }]);
+    expect(
+      screen.getByRole("link", { name: /Lilja × Bruno/ }),
+    ).toHaveTextContent("Registrera födsel eller ta bort parningen.");
+  });
+
+  it("still reminds the seller of a doe sold after she may have littered, without asking to remove the mating (#355)", () => {
+    renderTab(
+      [{ number: "G9001-2101" }],
+      [{ ...breedings[1], mother_moved: false }],
+    );
+    const row = screen.getByRole("link", { name: /Lilja × Bruno/ });
+    expect(row).toHaveTextContent(
+      "Registrera födseln om kullen föddes innan hon flyttade. Annars hör kullen till köparen.",
+    );
+    expect(row).not.toHaveTextContent("ta bort parningen");
+    expect(screen.getByText(/Beräknad kull/)).toBeInTheDocument();
   });
 });
 

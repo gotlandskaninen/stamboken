@@ -12,8 +12,11 @@ felsidorna, inloggningen, verifieringssidan och Stamboken (`TyckTillTab`, monter
 respektive layout, så att Stambokens flik vet vem som är inloggad). Den finns
 också i kontomenyn, mobilmenyn och sidfoten. På den publika
 webbplatsen och inloggningssidan får man alltid det utloggade formuläret. Den
-är 44 px bred (minsta tryckyta) och kan i mobilen ligga över en kontroll i
-högerkanten; man rullar då förbi den.
+är 44 px bred (minsta tryckyta). Inne i Stamboken är den dold under 720 px och på
+pekskärmar som är högst 500 px höga och smalare än 1280 px, alltså en mobil på
+tvären (`hideOnPhone` i `dashboard-shell.tsx`, #477), eftersom den täckte knappar;
+där öppnas Tyck till från mobilmenyn eller sidfoten. På övriga sidor kan den i
+mobilen ligga över en kontroll i högerkanten; man rullar då förbi den.
 
 När en dialog är öppen flyttar fliken in i den (`TyckTillTab` följer vilken
 `.MuiDialog-paper` som ligger överst). MUI täcker resten av sidan, döljer den för
@@ -63,7 +66,12 @@ Det är grinden: ingen separat flagga slår funktionen på eller av.
    Formuläret är öppet och kroppen läses före IP-gränsen, så gränsen hålls låg.
 2. Fälten kontrolleras: `typ` (`fel` eller `onskemal`), `text` (1 till 5000
    tecken), `inskick_id` (UUID från webbläsaren), `email` (krävs när man inte är
-   inloggad, och används om den fylls i). Utloggad blir alltid privat.
+   inloggad, och används om den fylls i), `kontakt` (`1` från den inloggades
+   formulär). Utloggad blir alltid privat. Dialogen skickar `kontakt=konto-<id>`
+   med id:t för kontot som började skriva; `1` är krysset på en äldre öppen sida.
+   `kontakt` utan inloggning nekas med 400 (fältet `kontakt`): sessionen har gått
+   ut, och dialogen säger det. Ett annat konto än `<id>` nekas med 400 (fältet
+   `konto`), före återanvändning av ett sparat svar, och texten finns kvar.
 3. Finns ett sparat svar, eller en köpost för inskicket, returneras det. Annars
    reserveras mappen `PRIVATE_UPLOAD_FOLDER/tyck-till/<inskick_id>/` med ett
    `flock`; ett inskick som redan pågår ger 409. Inget av detta drar på gränserna.
@@ -86,7 +94,16 @@ Det är grinden: ingen separat flagga slår funktionen på eller av.
    `inskick_id` kan skickas igen.
 
 Mejlet (`tyck_till.inskick`) har ämnet `[Tyck till] <repo>#<nummer> <referens>`
-och bilderna som bilagor. `Reply-To` är adressen medlemmen vill ha svar till.
+och bilderna som bilagor. Raden `Från:` har avsändarens namn och e-postadress,
+och `Reply-To` är adressen. Med `kontakt` tas namn och adress från kontot när
+mejlet byggs. Formuläret i Stamboken och medlemsregistret skickar det alltid och
+visar det i en text i stället för ett val. Ett konto utan användbar e-postadress
+kan skriva en, frivilligt; annars gäller kontots. En
+sida som öppnades före ändringen och har det gamla krysset tomt skickar inte
+`kontakt`, och då går varken namn eller kontots adress med. Det gäller också
+formuläret som frågar efter adressen (den publika webbplatsen,
+inloggningssidorna, intygens kontrollsida och felsidorna), även för den som är
+inloggad.
 
 ## Vad som hamnar var
 
@@ -94,10 +111,13 @@ Fritext, typ, generell sida, vad man pekade på, version och enhet går till
 issuen. Konto-id, namn, e-post och bilder går bara till mejlet, aldrig till
 GitHub. Fritexten ligger i ett kodblock och det man pekade på i en kodrad, så att
 `@namn` inte pingar någon. Det man pekade på är elementets text, utan länkkoder,
-UUID och e-postadresser, och ett fält beskrivs med sin etikett. En publik issue
+UUID och e-postadresser, och ett fält beskrivs med sin etikett.
+Står avsändarens eget namn (kontots eller medlemsregistrets), användarnamn eller
+konto-id i den texten (som i kontoknappen) byts det ut i ärendet, också när texten
+är avklippt. En publik issue
 får bara elementets typ ("knappen", "rubriken", "raden"), eftersom all text på en
 sida, också en rubrik eller en knapp, kan innehålla ett namn. Den privata issuen
-och mejlet får hela texten.
+får texten med avsändaren utbytt, och mejlet får hela texten.
 
 ## Gallring
 
