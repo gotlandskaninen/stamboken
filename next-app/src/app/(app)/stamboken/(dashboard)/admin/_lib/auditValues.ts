@@ -71,6 +71,8 @@ const CHOICES: Record<string, Record<string, string>> = {
 const TIMESTAMP =
   /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/;
 
+const TIME_FIELD = /_(at|until|from|active)$/;
+
 function text(field: string, v: unknown, refs: AuditRefs): string {
   if (v === null || v === undefined || v === "") return EMPTY;
   const choice = CHOICES[field]?.[String(v)];
@@ -84,7 +86,8 @@ function text(field: string, v: unknown, refs: AuditRefs): string {
   // herd.physical_address: "gata|postnr|ort"
   if (field === "physical_address")
     return v.split("|").filter(Boolean).join(", ");
-  const time = TIMESTAMP.exec(v);
+  // bara i tidsfälten: en anteckning visas som den skrevs
+  const time = TIME_FIELD.test(field) ? TIMESTAMP.exec(v) : null;
   if (time) return time[4] ? formatAuditTime(v) : `${time[1]} ${time[2]}`;
   return v;
 }
@@ -141,11 +144,11 @@ function emptyText(field: string, v: unknown): string {
   return EMPTY;
 }
 
-const isEmpty = (v: unknown) =>
+const isEmpty = (field: string, v: unknown) =>
   v === null ||
   v === undefined ||
   v === "" ||
-  v === "[]" ||
+  (field === "privileges" && v === "[]") ||
   (Array.isArray(v) && v.length === 0);
 
 /** Ett värde ur loggen som text. `undefined`: värdet finns inte i loggen. */
@@ -154,7 +157,7 @@ export function auditValue(
   v: unknown,
   refs: AuditRefs = {},
 ): string {
-  if (isEmpty(v)) return emptyText(field, v);
+  if (isEmpty(field, v)) return emptyText(field, v);
   return listItems(field, v, refs)?.join(", ") ?? text(field, v, refs);
 }
 
@@ -243,7 +246,7 @@ export function auditDiff(
   const [a, b] = [before, after].map((v) => auditValue(field, v, refs));
   if (a === b) return [whole(a, false), whole(b, false)];
   const lists = [before, after].map((v) =>
-    isEmpty(v) ? [] : listItems(field, v, refs),
+    isEmpty(field, v) ? [] : listItems(field, v, refs),
   );
   if (lists[0] && lists[1] && (lists[0].length > 0 || lists[1].length > 0))
     return [
@@ -251,8 +254,11 @@ export function auditDiff(
       lists[1].length ? listDiff(lists[1], lists[0]) : whole(b, false),
     ];
   // Tomt är inget borttaget eller tillagt värde: bara den ifyllda sidan markeras.
-  if (isEmpty(before) !== isEmpty(after))
-    return [whole(a, !isEmpty(before)), whole(b, !isEmpty(after))];
+  if (isEmpty(field, before) !== isEmpty(field, after))
+    return [
+      whole(a, !isEmpty(field, before)),
+      whole(b, !isEmpty(field, after)),
+    ];
   // Ett namn som slagits upp, eller "kull 1 född …", byts i sin helhet.
   if (
     typeof before === "string" &&

@@ -76,8 +76,16 @@ test.describe("audit-log viewer", () => {
     await loginAs(page, context, ADMIN, "prod");
     await page.goto("/stamboken/admin/system/audit?table=hbuser");
     // No genebank/herd rows leak into an hbuser-filtered view (row headers
-    // render as "<table> #<record>").
-    await expect(page.getByText(/Genbanker #/)).toHaveCount(0);
-    await expect(page.getByText(/\bBesättningar #/)).toHaveCount(0);
+    // render as "Besättning G1 (id 1)", or "Besättningar #1" without a name).
+    const rows = page.locator("button[aria-expanded]");
+    await expect(
+      rows.filter({ hasText: /Konto .+ \(id \d+\)/ }),
+    ).not.toHaveCount(0);
+    await expect(
+      rows.filter({
+        hasText:
+          /Genbank(er)? .+ \(id|Genbanker #|Besättning(ar)? .+ \(id|Besättningar #/,
+      }),
+    ).toHaveCount(0);
   });
 });

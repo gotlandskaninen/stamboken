@@ -89,12 +89,15 @@ def _names(model, *fields):
     return lookup
 
 
-def _accounts(ids):
-    from utils.data_access import not_erased  # pylint: disable=import-outside-toplevel  # it imports this module
+def _accounts(*fields):
+    def lookup(ids):
+        from utils.data_access import not_erased  # pylint: disable=import-outside-toplevel  # it imports this module
 
-    # an erased account is a row without a name, so it stays a number
-    for user in User.select(User.id, User.fullname, User.username, User.email).where(User.id.in_(ids), not_erased()):
-        yield user.id, user.fullname or user.username or user.email
+        # an erased account is a row without a name, so it stays a number
+        for id_, *names in User.select(User.id, *fields).where(User.id.in_(ids), not_erased()).tuples():
+            yield id_, next(filter(None, names), "")
+
+    return lookup
 
 
 def _memberships(ids):
@@ -104,7 +107,7 @@ def _memberships(ids):
 
 
 _LOOKUPS = {
-    "konto": _accounts,
+    "konto": _accounts(User.fullname, User.username, User.email),
     "person": _names(Member, Member.first_name, Member.last_name),
     "medlemskap": _memberships,
     "besättning": _names(Herd, Herd.herd),
@@ -114,6 +117,8 @@ _LOOKUPS = {
     "parning": _litters,
     "sjukdom": _names(Disease, Disease.name),
 }
+# The matrikel names an account by its login everywhere else, and never shows the account's own full name.
+_MATRIKEL_LOOKUPS = {**_LOOKUPS, "konto": _accounts(User.username, User.email)}
 
 
 def role_entries(privileges):
@@ -139,13 +144,13 @@ def _collect(node, found):
             _collect(value, found)
 
 
-def _look_up(found, kinds):
+def _look_up(found, kinds, lookups):
     """{kind: {id: name}} for the ids in `found` ({field: ids}), one query per kind."""
     ids = defaultdict(set)
     for field, values in found.items():
         if FIELD_KINDS[field] in kinds:
             ids[FIELD_KINDS[field]] |= values
-    return {kind: {id_: name for id_, name in _LOOKUPS[kind](wanted) if name} for kind, wanted in ids.items() if wanted}
+    return {kind: {id_: name for id_, name in lookups[kind](wanted) if name} for kind, wanted in ids.items() if wanted}
 
 
 def _refs(found, names):
@@ -158,11 +163,11 @@ def _refs(found, names):
 
 
 def audit_refs(snapshots, kinds=ALL_KINDS):
-    """The `refs` for the snapshots or payloads a page of a log shows (None among them is skipped)."""
+    """The `refs` for the rabbit's history or the matrikel's log: snapshots or payloads (None among them is skipped)."""
     found = defaultdict(set)
     for snapshot in snapshots:
         _collect(snapshot or {}, found)
-    return _refs(found, _look_up(found, kinds))
+    return _refs(found, _look_up(found, kinds, _MATRIKEL_LOOKUPS))
 
 
 def audit_refs_and_titles(rows):
@@ -183,7 +188,7 @@ def audit_refs_and_titles(rows):
         if isinstance(subject, int):
             found[field].add(subject)
             subjects[row["id"]] = (words, field, subject)
-    names = _look_up(found, ALL_KINDS)
+    names = _look_up(found, ALL_KINDS, _LOOKUPS)
     titles = {}
     for row_id, (words, field, subject) in subjects.items():
         if name := names.get(FIELD_KINDS[field], {}).get(subject):

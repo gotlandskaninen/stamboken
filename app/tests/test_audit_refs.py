@@ -147,7 +147,9 @@ class TestAuditRefs(MatrikelApiTest):
                 refs = self.matrikel_log(username)["refs"]
                 self.assertEqual(refs["conveys_herd_ids"], herds)
                 self.assertIn("person_id", refs)
-                self.assertEqual("user_id" in refs, account)
+                # by the login, as the page's Konto column does: not the account's full name
+                login = {str(self.account.id): f"{self.account.username} (konto {self.account.id})"}
+                self.assertEqual(refs.get("user_id"), login if account else None)
 
     def test_an_anonymised_persons_account_is_not_named(self):
         """Her account is redacted in the payload, so its number is never looked up, not even when the account lives."""

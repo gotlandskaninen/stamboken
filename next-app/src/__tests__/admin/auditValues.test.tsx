@@ -129,6 +129,14 @@ describe("auditDiff", () => {
       ["Lugn hona med fin päls.", "Lugn [och trygg] hona med fin päls."],
     ],
     ["notes", "Hej", "Hej då", ["Hej", "Hej [då]"]],
+    // a note stays as written, also when it looks like a time or a list
+    [
+      "notes",
+      "2026-03-19T13:05:07+01:00",
+      "2026-03-19 13:05:07",
+      ["[2026-03-19T13:05:07+01:00]", "[2026-03-19 13:05:07]"],
+    ],
+    ["notes", "[]", null, ["[[]]", "—"]],
     ["notes", "En rad", "En\nrad", ["[En rad]", "[En\nrad]"]],
     ["name", "Alva", "Ture", ["[Alva]", "[Ture]"]],
     // one value for another
