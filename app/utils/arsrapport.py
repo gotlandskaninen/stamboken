@@ -1048,12 +1048,13 @@ def _without_registered(herd, data):
 
 def save_draft(herd, round_, access, user, data, updated_at, submission_key, revision):
     """
-    The herd's server draft (5.1), saved under the report's lock. `updated_at` is the version the client saw (None
-    for a first save) and `revision` the report revision it started from (None when it saw no report). A first save
-    needs the submitted report's revision, so a late autosave after Skicka is refused (5.13); a stale version is a
-    409 that carries the current draft. Only while the round is open, or after end_date for an editor or a helper on
-    paper (D11, P39c); otherwise a 409 with code rundan_stangd. A kept buyer's id is the server's alone (K1): the
-    client's is dropped, the stored one stays on a sale still outside the genebank, and goes with a cleared one.
+    The herd's server draft (5.1), saved under the report's lock. `updated_at` is the version the client saw (None for a
+    first save) and `revision` the report revision it started from (None when it saw no report). Every save needs the
+    current report's revision, so a late autosave after Skicka (5.13) or a completion is refused; a stale version is a
+    409 that carries the current draft and the report's revision. Only while the round is open, or after end_date for an
+    editor or a helper on paper (D11, P39c); otherwise a 409 with code rundan_stangd. A kept buyer's id is the server's
+    alone (K1): the client's is dropped, the stored one stays on a sale still outside the genebank, and goes with a
+    cleared one.
     """
     day = today()
     require_open(round_, herd, access, day)
@@ -1073,6 +1074,7 @@ def save_draft(herd, round_, access, user, data, updated_at, submission_key, rev
         _recheck_access(access, user, herd, day)
         draft = _draft(herd, round_)
         report = current_report(herd, round_)
+        current = report.revision if report else None
         listed = report_list(herd, round_.report_year, report)
         # As for ordinary rabbits, the form copy can hold a partly typed weight or death date.
         waiting_keys = set()
@@ -1102,7 +1104,7 @@ def save_draft(herd, round_, access, user, data, updated_at, submission_key, rev
                 if "membership" in form or held is not None:
                     stored = {**stored, "form": {**form, "membership": held}}
         stored, gone = _with_kept(stored, _kept_claims(draft.data) if draft is not None else {})
-        if draft is None and updated_at is None and revision == (report.revision if report else None):
+        if draft is None and updated_at is None and revision == current:
             try:
                 with DB_PROXY.atomic():  # a savepoint: a racing first save leaves the transaction usable
                     return YearlyReportDraft.create(
@@ -1115,7 +1117,7 @@ def save_draft(herd, round_, access, user, data, updated_at, submission_key, rev
                     )
             except IntegrityError:
                 draft = _draft(herd, round_)
-        elif draft is not None and draft.updated_at == updated_at:
+        elif draft is not None and draft.updated_at == updated_at and revision == current:
             # The version always moves on, also when the clock does not.
             draft.updated_at = max(now(), draft.updated_at + timedelta(microseconds=1)).astimezone(timezone.utc)
             draft.data, draft.submission_key = stored, submission_key
@@ -1130,7 +1132,10 @@ def save_draft(herd, round_, access, user, data, updated_at, submission_key, rev
         if report is not None and draft is None:
             raise ArsrapportError(409, "Rapporten är redan inskickad.", draft=None)
         raise ArsrapportError(
-            409, "Rapporten har ändrats på en annan enhet.", draft=draft_json(draft, user) if draft else None
+            409,
+            "Rapporten har ändrats på en annan enhet.",
+            draft=draft_json(draft, user) if draft else None,
+            revision=current,
         )
 
 
