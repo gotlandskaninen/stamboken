@@ -116,11 +116,14 @@ describe("TyckTillDialog", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/din e-postadress, så att/)).toBeNull();
     await fill();
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
     const field = screen.getByLabelText("Din e-postadress (frivillig)");
     fireEvent.change(field, { target: { value: "inte en adress" } });
     fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
     expect(field).toHaveFocus();
     expect(send).not.toHaveBeenCalled();
+    expect(scroll.mock.contexts[0]).toHaveTextContent("Skriv en e-postadress");
     // An address the browser takes and the server does not: its message, not "logged out".
     fireEvent.change(field, { target: { value: "anna@exempel" } });
     fireEvent.click(screen.getByRole("button", { name: "Skicka" }));

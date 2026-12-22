@@ -205,8 +205,16 @@ class TestChecks(TyckTillTest):
                     ("Hjalpnamn Testsson", address.lower(), address.lower()),
                 )
                 issue = self.github.created[-1]
-                for private in ("Hjalpnamn", "Testsson", address):
-                    self.assertNotIn(private, issue["title"] + issue["body"])
+                text = (issue["title"] + issue["body"]).lower()
+                for private in ("hjalpnamn", "testsson", address.lower()):
+                    self.assertNotIn(private, text)
+
+    def test_an_account_without_an_address_can_still_send(self):
+        self.login("hjalp")  # by the old address, so before it is emptied
+        db.User.update(email="").where(db.User.id == self.helper.id).execute()
+        response = self.send(email=None, kontakt="1")
+        self.assertEqual(response.status_code, 202, response.get_data(as_text=True))
+        self.assertIsNone(response.get_json()["reply_to"])
 
     def test_a_page_opened_before_the_change_sends_no_contacts_when_its_box_is_empty(self):
         self.login("hjalp")

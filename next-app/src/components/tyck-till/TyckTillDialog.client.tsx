@@ -422,6 +422,14 @@ function Sheet({
     setErrors({ send: SEND_FAILED });
   };
 
+  // On a phone the message under the address field, last in the form, lay below the edge.
+  useEffect(() => {
+    if (errors.email)
+      document
+        .getElementById(`${uid}tt-err-email`)
+        ?.scrollIntoView?.({ block: "nearest" });
+  }, [errors.email, uid]);
+
   useEffect(() => {
     if (done) doneTitleRef.current?.focus();
   }, [done]);
