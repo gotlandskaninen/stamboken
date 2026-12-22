@@ -180,11 +180,14 @@ describe("TyckTillDialog", () => {
       field: "konto",
       error: refusal,
     });
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
     const view = render(ui(member));
     await fill();
     view.rerender(ui({ ...member, id: 2 }));
     fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
     expect(await screen.findByText(refusal)).toBeInTheDocument();
+    expect(scroll.mock.contexts[0]).toHaveTextContent(refusal);
     expect(send.mock.calls[0][0].get("kontakt")).toBe("konto-1");
     expect(screen.getByLabelText("Beskriv med egna ord")).toHaveValue(
       "Knappen gör inget",

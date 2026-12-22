@@ -429,7 +429,7 @@ function Sheet({
     setErrors({ send: SEND_FAILED });
   };
 
-  // On a phone the message under the address field, last in the form, lay below the edge.
+  // The last messages of the form lay below the edge: the answer to Skicka, and on a phone the address field's.
   useEffect(() => {
     // Only when it is the first error: the one above has the focus.
     if (errors.email && !errors.typ && !errors.text)
@@ -437,6 +437,12 @@ function Sheet({
         .getElementById(`${uid}tt-err-email`)
         ?.scrollIntoView?.({ block: "nearest" });
   }, [errors.email, errors.typ, errors.text, uid]);
+  useEffect(() => {
+    if (errors.send)
+      document
+        .getElementById(`${uid}tt-err-send`)
+        ?.scrollIntoView?.({ block: "nearest" });
+  }, [errors.send, uid]);
 
   useEffect(() => {
     if (done) doneTitleRef.current?.focus();
@@ -849,7 +855,11 @@ function Sheet({
               </div>
 
               {errors.send && (
-                <p className={`${styles.err} ${styles.errSend}`} role="alert">
+                <p
+                  className={`${styles.err} ${styles.errSend}`}
+                  id={id("tt-err-send")}
+                  role="alert"
+                >
                   {errors.send}
                   {errors.send === SIGNED_OUT && (
                     <>
