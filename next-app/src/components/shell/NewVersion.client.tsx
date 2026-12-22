@@ -14,10 +14,16 @@ const OPEN = [
   '.MuiModal-root:not([aria-hidden="true"])',
   '[role="dialog"]:not([aria-hidden="true"])',
   "dialog[open]",
+  // Tyck till closes its sheet while one points, and keeps the picture in it afterwards
+  "[data-tyck-pointing]",
+  "[data-tyck-shot]",
 ].join();
 // Controls that change a form without an input event: a chip, a MUI option, a calendar day, a masking box.
 const CONTROL =
   'button, label, canvas, [role="button"], [role="option"], [role="radio"], [role="checkbox"], [role="switch"], [role="gridcell"]';
+// Fields that take a key themselves: a date is stepped or cleared without an input event.
+const FIELD =
+  '[contenteditable="true"], [role="spinbutton"], [role="combobox"]';
 
 // The page and what it opens, not the topbar's own buttons: they stay from page to page.
 const PAGE = "main, .MuiModal-root, .MuiPopper-root";
@@ -32,6 +38,16 @@ function firstReloadFor(version: string): boolean {
   } catch {
     return false; // storage is blocked: the row instead
   }
+}
+
+/** The address when Next fetches another page to show, as router.push does; not a prefetch or a refresh. */
+function pageAsked([input, init]: Parameters<typeof fetch>): string | null {
+  const headers = new Headers(init?.headers);
+  if (!headers.has("rsc") || headers.has("next-router-prefetch")) return null;
+  const url = new URL(String(input), window.location.href);
+  if (url.pathname === window.location.pathname) return null;
+  url.searchParams.delete("_rsc");
+  return url.href;
 }
 
 /**
@@ -59,11 +75,12 @@ export function NewVersion({ version }: { version: string }) {
       if (e.type === "click" || e.type === "keydown") {
         if ((e as KeyboardEvent).key === "Tab") return;
         if (!e.target.closest(PAGE) || e.target.closest("a[href]")) return;
-        if (!e.target.closest(CONTROL)) return;
+        const own = e.type === "keydown" ? `${CONTROL}, ${FIELD}` : CONTROL;
+        if (!e.target.closest(own)) return;
       }
       touched.current.add(e.target);
     };
-    const events = ["input", "change", "drop", "click", "keydown"];
+    const events = ["input", "change", "drop", "paste", "click", "keydown"];
     events.forEach((name) => document.addEventListener(name, note, true));
     return () =>
       events.forEach((name) => document.removeEventListener(name, note, true));
@@ -77,17 +94,23 @@ export function NewVersion({ version }: { version: string }) {
       window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
 
     let timer: ReturnType<typeof setTimeout>;
+    let asked = new AbortController();
     const check = async () => {
       clearTimeout(timer);
       if (document.visibilityState !== "visible") return;
       timer = setTimeout(check, EVERY);
+      asked.abort();
+      const { signal } = (asked = new AbortController());
       try {
         const res = await fetch("/stamboken/version.json", {
           cache: "no-store",
+          signal,
         });
         if (!res.ok) return; // mid-deploy: unknown, asked again later
         const { version: current } = await res.json();
         if (typeof current !== "string") return;
+        // A late answer: this shell is gone and cannot tell what is typed in the next one, or the tab is hidden.
+        if (signal.aborted || document.visibilityState !== "visible") return;
         if (current !== version && nothingToLose() && firstReloadFor(current))
           window.location.reload();
         else setNewer(current !== version);
@@ -100,36 +123,53 @@ export function NewVersion({ version }: { version: string }) {
 
     // The server refuses a Server Action from an older build. Next then throws, and the error page would take the
     // place of the form with everything typed in it. So the call is left unanswered: the form stays, and the row
-    // tells that nothing was saved.
+    // tells that nothing was saved. React then holds every transition back, and Next navigates in transitions: another
+    // page that a button asks for is loaded in full instead.
     const { fetch: original } = window;
+    let stuck = false;
     const watching: typeof fetch = async (...args) => {
-      const res = await original(...args);
-      if (res.headers.get("x-nextjs-action-not-found") !== "1") return res;
-      setRefused(true);
-      void check();
+      const page = stuck && pageAsked(args);
+      if (page) window.location.assign(page);
+      else {
+        const res = await original(...args);
+        if (res.headers.get("x-nextjs-action-not-found") !== "1") return res;
+        stuck = true;
+        setRefused(true);
+        void check();
+      }
       return new Promise<never>(() => {});
     };
     window.fetch = watching;
     return () => {
       clearTimeout(timer);
+      asked.abort();
       document.removeEventListener("visibilitychange", check);
       if (window.fetch === watching) window.fetch = original;
     };
   }, [version]);
 
-  // React holds every transition back while the refused call is unanswered, and Next navigates in transitions:
-  // a link and Back load the page in full instead.
+  // A link and Back to another page load it in full too. Within the page both work as they are: the entry of an open
+  // dialog, a link to #. A reload there would lose what is typed.
   useEffect(() => {
     if (!refused) return;
+    const page = window.location.pathname;
     const follow = (e: MouseEvent) => {
       const link = e.target instanceof Element && e.target.closest("a");
       if (!link || link.origin !== window.location.origin) return;
+      if (
+        link.hash &&
+        link.search === window.location.search &&
+        link.pathname === page
+      )
+        return;
       if (link.target || link.hasAttribute("download")) return;
       if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
       window.location.assign(link.href);
     };
-    const back = () => window.location.reload();
+    const back = () => {
+      if (window.location.pathname !== page) window.location.reload();
+    };
     window.addEventListener("click", follow, true); // before next/link, which leaves a prevented click alone
     window.addEventListener("popstate", back);
     return () => {

@@ -24,6 +24,7 @@ beforeAll(async () => {
 });
 
 const LINK = "/stamboken/x";
+const WITHIN = "/stamboken/a#rad";
 const FIVE_MINUTES = 5 * 60_000;
 const reload = vi.fn();
 const assign = vi.fn();
@@ -47,9 +48,13 @@ const Page = () => (
     <main>
       <NewVersion version="gammal" />
       <a href={LINK}>Länk</a>
+      <a href={WITHIN}>Till raden</a>
       <p>Text</p>
       <button type="button">Död</button>
       <textarea aria-label="Fält" />
+      <span role="spinbutton" tabIndex={0}>
+        dag
+      </span>
     </main>
   </>
 );
@@ -63,6 +68,9 @@ beforeEach(() => {
   );
   vi.stubGlobal("location", {
     origin: window.location.origin,
+    href: "http://localhost:3000/stamboken/a",
+    pathname: "/stamboken/a",
+    search: "",
     reload,
     assign,
   });
@@ -79,6 +87,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   document.body.innerHTML = "";
+  document.body.removeAttribute("data-tyck-pointing");
   sessionStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -107,6 +116,30 @@ describe("NewVersion (#679)", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it("drops an answer that comes after the shell was replaced, or in a hidden tab", async () => {
+    const answers: ((res: Response) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>((done) => answers.push(done))),
+    );
+    const { unmount } = render(<Page />);
+    await comeBack();
+    unmount();
+    render(<Page />);
+    fireEvent.input(screen.getByLabelText("Fält"));
+    answers[0](Response.json({ version: "ny" }));
+    await flush();
+    expect(reload).not.toHaveBeenCalled();
+
+    cleanup();
+    render(<Page />);
+    await comeBack();
+    visibility = "hidden";
+    answers[1](Response.json({ version: "ny" }));
+    await flush();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it("asks every five minutes while the tab shows, never in a hidden one", async () => {
     server = versionAnswer("gammal");
     render(<Page />);
@@ -132,6 +165,25 @@ describe("NewVersion (#679)", () => {
         document.body.insertAdjacentHTML(
           "beforeend",
           '<div role="dialog"></div>',
+        );
+      },
+    ],
+    // MUI's date field takes both itself: no input event follows
+    ["a pasted date", () => fireEvent.paste(screen.getByText("dag"))],
+    [
+      "a date stepped with an arrow key",
+      () => fireEvent.keyDown(screen.getByText("dag"), { key: "ArrowUp" }),
+    ],
+    [
+      "a pointing for Tyck till",
+      () => document.body.setAttribute("data-tyck-pointing", ""),
+    ],
+    [
+      "a picture kept in a closed Tyck till",
+      () => {
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          "<dialog><div data-tyck-shot></div></dialog>",
         );
       },
     ],
@@ -234,13 +286,65 @@ describe("NewVersion (#679)", () => {
     expect(reload).not.toHaveBeenCalled();
     expect(row()?.textContent).toContain("det du gjorde nyss sparades inte");
     expect((await window.fetch("/api/v2/x")).status).toBe(409);
-    // React and Next are stuck behind the unanswered call: links and Back load in full.
-    fireEvent.click(screen.getByText("Länk"), { ctrlKey: true });
-    expect(assign).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText("Länk"));
-    expect(assign).toHaveBeenCalledWith(`http://localhost:3000${LINK}`);
-    window.dispatchEvent(new PopStateEvent("popstate"));
-    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  // React and Next are stuck behind the unanswered call: what leads to another page loads it in full.
+  describe("after a refused save", () => {
+    const refuse = async () => {
+      server = () => {
+        server = versionAnswer("ny");
+        return new Response("Server Action unavailable.", {
+          status: 409,
+          headers: { "x-nextjs-action-not-found": "1" },
+        });
+      };
+      render(<Page />);
+      fireEvent.input(screen.getByLabelText("Fält"));
+      void window.fetch("/stamboken/a", { method: "POST" });
+      await flush();
+      expect(row()).not.toBeNull();
+    };
+
+    it("follows a link, but not one within the page", async () => {
+      await refuse();
+      fireEvent.click(screen.getByText("Länk"), { ctrlKey: true });
+      expect(fireEvent.click(screen.getByText("Till raden"))).toBe(true);
+      expect(assign).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByText("Länk"));
+      expect(assign).toHaveBeenCalledWith(`http://localhost:3000${LINK}`);
+    });
+
+    it("lets Back step within the page, and loads another page", async () => {
+      await refuse();
+      window.dispatchEvent(new PopStateEvent("popstate")); // a dialog's step, or a link to #
+      expect(reload).not.toHaveBeenCalled();
+      window.location.pathname = "/stamboken/b";
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it("loads the page that a button navigates to, not a refresh or a prefetch", async () => {
+      const get = (path: string, headers: HeadersInit) =>
+        window.fetch(new URL(path, "http://localhost:3000"), { headers });
+      server = versionAnswer("gammal");
+      render(<Page />);
+      await get("/stamboken/b?_rsc=1", { rsc: "1" });
+      expect(assign).not.toHaveBeenCalled();
+      cleanup();
+
+      await refuse();
+      await get("/stamboken/a?_rsc=1", { rsc: "1" });
+      await get("/stamboken/b?_rsc=1", {
+        rsc: "1",
+        "next-router-prefetch": "1",
+      });
+      await get("/stamboken/b", {});
+      expect(assign).not.toHaveBeenCalled();
+      void get("/stamboken/b?ar=2026&_rsc=1", { rsc: "1" });
+      expect(assign).toHaveBeenCalledWith(
+        "http://localhost:3000/stamboken/b?ar=2026",
+      );
+    });
   });
 
   it("moves into an open MUI dialog, which hides the rest of the page", async () => {

@@ -698,6 +698,7 @@ function Sheet({
                   {shots.map((s) => (
                     <div
                       key={s.id}
+                      data-tyck-shot="" // NewVersion: work that a reload would lose
                       className={`${styles.shot} ${s.kind === "fil" || !s.url ? styles.shotSmall : ""}`}
                     >
                       {s.url && (
