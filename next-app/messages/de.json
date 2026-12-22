@@ -439,7 +439,7 @@
     "edit": {
       "editButton": "Bearbeiten",
       "heading": "Kaninchen bearbeiten",
-      "draftNotice": "Du hast Änderungen, die nicht gespeichert sind. Drücke auf Speichern oder Abbrechen.",
+      "draftNotice": "Sie haben Änderungen, die nicht gespeichert sind. Drücken Sie auf Speichern oder Abbrechen.",
       "keepEditing": "Weiter bearbeiten",
       "moreActions": "Weitere Aktionen",
       "sellIndividual": "Individuum verkaufen",
@@ -988,7 +988,7 @@
       },
       "redigera": {
         "title": "Bearbeiten",
-        "text": "Möchtest du den Namen ändern? Drücke auf Bearbeiten, schreibe den neuen Namen und drücke auf Speichern."
+        "text": "Möchten Sie den Namen ändern? Drücken Sie auf Bearbeiten, schreiben Sie den neuen Namen und drücken Sie auf Speichern."
       },
       "kanin": {
         "title": "Das Kaninchen",
