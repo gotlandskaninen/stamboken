@@ -37,6 +37,7 @@ import {
   newKey,
   paperKey,
   refusalText,
+  REASON_MISSING_TEXT,
   laterReloadText,
   MOVED_CLEAR_TEXT,
   MOVED_SENT_TEXT,
@@ -1083,6 +1084,8 @@ function ReportFormBody({
         (code === "inte_klar" && (row ? moved : !state.rabbits[id!]))
       )
         return staleRowText(isPaper);
+      if (code === "vikt_saknas" && state.rabbits[id!]?.ej_vagd?.trim() === "")
+        return REASON_MISSING_TEXT;
       return null;
     };
     for (const r of refusals ?? [])

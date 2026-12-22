@@ -4245,6 +4245,50 @@ describe("ReportForm", () => {
   });
 });
 
+describe("Ej vägd without a reason (#654)", () => {
+  it("asks for the reason at the row and in the box, and points at the reason, not the weight", async () => {
+    const a = actions();
+    a.dryRun.mockImplementation(() =>
+      ok({
+        ok: false,
+        refusals: [{ individual_id: 1, code: "vikt_saknas", message: "x" }],
+        warnings: [],
+      }),
+    );
+    render(<ReportForm env="demo" view={view()} actions={a} />);
+    choose(1, "Finns kvar");
+    fireEvent.click(within(row(1)).getByRole("button", { name: "Ej vägd" }));
+    send();
+    const text = "Välj varför kaninen inte är vägd.";
+    const box = (await screen.findByText("1 kanin är inte klar")).closest(
+      "div",
+    )!;
+    expect(box.textContent).toContain(text);
+    expect(within(row(1)).getByText(text)).toBeTruthy();
+    expect(screen.queryByText(/behöver vikt eller Ej vägd/)).toBeNull();
+    const group = within(row(1)).getByRole("group", {
+      name: "Varför vägdes den inte?",
+    });
+    expect(
+      document.getElementById(group.getAttribute("aria-describedby")!)
+        ?.textContent,
+    ).toBe(text);
+    fireEvent.click(within(box).getByRole("link", { name: /G9001-1/ }));
+    expect(document.activeElement?.textContent).toBe("Hann inte väga");
+
+    // "Annat …" left empty is the same missing reason, at its text field
+    fireEvent.click(within(row(1)).getByRole("button", { name: "Annat …" }));
+    send();
+    await within(row(1)).findByText(text);
+    const field = within(row(1)).getByLabelText("Annat skäl");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.click(
+      within(screen.getByRole("alert")).getByRole("link", { name: /G9001-1/ }),
+    );
+    expect(document.activeElement).toBe(field);
+  });
+});
+
 describe("a day the month lacks, and an answer the server cannot read", () => {
   const described = (el: HTMLElement) =>
     document.getElementById(el.getAttribute("aria-describedby") ?? "")

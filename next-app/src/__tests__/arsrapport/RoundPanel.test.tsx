@@ -217,3 +217,56 @@ describe("RoundPanel with an activated round missing a date", () => {
     );
   });
 });
+
+describe("RoundPanel invitation day (#654)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  // send_at 2026-12-31; Stockholm is UTC+1 in winter
+  it.each([
+    ["before the chosen day", "2026-12-20T12:00:00Z", "31 december 2026"],
+    ["on the day before 07", "2026-12-31T05:59:00Z", "31 december 2026"],
+    ["on the day from 07", "2026-12-31T06:00:00Z", "1 januari 2027"],
+    ["after the day, from 07", "2027-01-10T12:00:00Z", "11 januari 2027"],
+    ["after the day, before 07", "2027-01-10T23:30:00Z", "11 januari 2027"],
+  ])("activated %s", (_, now, day) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(now));
+    show(true);
+    expect(
+      screen.getByText((t) =>
+        t.includes(`Inbjudningarna skickas ${day} kl. 07`),
+      ),
+    ).toBeTruthy();
+  });
+
+  it("waits for a first day moved past the chosen day", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-20T12:00:00Z"));
+    render(
+      <RoundPanel
+        year={2026}
+        genebankId={1}
+        genebankName="Gotland"
+        round={{ ...round, start_date: "2027-01-05" }}
+        canEdit
+        recipients={null}
+        env="demo"
+      />,
+    );
+    expect(
+      screen.getByText((t) =>
+        t.includes("Inbjudningarna skickas 5 januari 2027 kl. 07"),
+      ),
+    ).toBeTruthy();
+  });
+
+  it("promises no day when the round closes before the next run", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-03-01T12:00:00Z"));
+    show(true);
+    expect(
+      screen.getByText((t) => t.includes("Inbjudningarna har inte skickats")),
+    ).toBeTruthy();
+    expect(screen.queryByText((t) => t.includes("kl. 07"))).toBeNull();
+  });
+});

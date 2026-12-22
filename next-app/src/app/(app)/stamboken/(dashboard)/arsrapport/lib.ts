@@ -602,6 +602,9 @@ export const DISEASES: { key: Disease; label: string }[] = [
 // is the fallback for any other code).
 export const WEIGHT_UNREADABLE = "Ange vikten i kilo, till exempel 2,8.";
 
+// The server sends vikt_saknas for a blank reason too: the body cannot tell it from no tick (#654).
+export const REASON_MISSING_TEXT = "Välj varför kaninen inte är vägd.";
+
 export const REFUSAL_TEXT: Record<string, string> = {
   inte_klar: "Välj Finns kvar, Död eller Såld.",
   vikt_saknas: "Vuxna kaniner behöver vikt eller Ej vägd.",
@@ -1350,6 +1353,30 @@ function fromShape(data: Partial<DraftData>): FormState {
 }
 
 const STOCKHOLM = "Europe/Stockholm";
+// The day the invitations of an activation not yet sent go out (_send_arsrapport_invitations, 07:00 Stockholm):
+// the first run from `now` once send_at and the round's first day have come; null when the round closes first.
+export function nextInvitationDay(
+  sendAt: string,
+  start: string | null,
+  end: string | null,
+  now = new Date(),
+): string | null {
+  const [today, time] = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: STOCKHOLM,
+    dateStyle: "short",
+    timeStyle: "short",
+  })
+    .format(now)
+    .split(" ");
+  let run = today;
+  if (time >= "07:00") {
+    const next = new Date(today);
+    next.setUTCDate(next.getUTCDate() + 1);
+    run = next.toISOString().slice(0, 10);
+  }
+  const day = [run, sendAt, start ?? ""].sort().pop()!;
+  return end && day > end ? null : day;
+}
 // "14 maj": the bought mark on a rabbit's row.
 export const fmtDay = (iso: string): string =>
   new Intl.DateTimeFormat("sv-SE", {

@@ -262,6 +262,9 @@ button.confirmDanger:hover:not(:disabled) {
   border: 1px solid var(--sb-danger);
   background: color-mix(in srgb, var(--sb-danger-soft) 35%, var(--sb-card));
 }
+.reasonMissing :is(button, input) {
+  border-color: var(--sb-danger);
+}
 .errorText {
   color: var(--sb-danger);
   margin: 8px 0 0;

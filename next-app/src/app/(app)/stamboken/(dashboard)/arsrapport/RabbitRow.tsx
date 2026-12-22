@@ -9,6 +9,7 @@ import {
   MONTHS,
   PENDING_SALE_TEXT,
   REFUSAL_TEXT,
+  REASON_MISSING_TEXT,
   ageText,
   dayError,
   fmtDate,
@@ -125,6 +126,7 @@ function RabbitRowImpl({
   const annat = custom || (e.ej_vagd !== null && ownText === e.ej_vagd);
   const [prevVikt, setPrevVikt] = React.useState(""); // the weight Ej vägd cleared: back when it is turned off
   const errId = `err-${r.id}`;
+  const noReason = error === REASON_MISSING_TEXT;
   const badDay = dayError(e.dod);
   const set = (patch: Partial<Entry>) => onChange(r.id, patch);
 
@@ -291,7 +293,7 @@ function RabbitRowImpl({
               className={`${styles.field} ${styles.weight}`}
               inputMode="decimal"
               data-need={
-                (r.adult && !e.vikt.trim() && !e.ej_vagd?.trim()) || undefined
+                (r.adult && !e.vikt.trim() && e.ej_vagd === null) || undefined
               }
               enterKeyHint="next"
               autoComplete="off"
@@ -365,9 +367,10 @@ function RabbitRowImpl({
           )}
           {e.ej_vagd !== null && (
             <div
-              className={styles.grid2}
+              className={`${styles.grid2} ${noReason ? styles.reasonMissing : ""}`}
               role="group"
               aria-label="Varför vägdes den inte?"
+              aria-describedby={noReason ? errId : undefined}
             >
               {EJ_VAGD_REASONS.map((reason, i) => (
                 <button
@@ -375,6 +378,10 @@ function RabbitRowImpl({
                   type="button"
                   id={i === 0 ? `ejvagd-reason-${r.id}` : undefined}
                   data-paper-field="reason"
+                  data-need={
+                    (i === 0 && r.adult && !annat && e.ej_vagd === "") ||
+                    undefined
+                  }
                   className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
                   aria-pressed={!annat && e.ej_vagd === reason}
                   onClick={() => {
@@ -405,6 +412,8 @@ function RabbitRowImpl({
                   data-paper-field="reason_text"
                   className={styles.field}
                   aria-label="Annat skäl"
+                  aria-invalid={noReason || undefined}
+                  data-need={(r.adult && !e.ej_vagd?.trim()) || undefined}
                   maxLength={200}
                   value={e.ej_vagd ?? ""}
                   onChange={(ev) => {

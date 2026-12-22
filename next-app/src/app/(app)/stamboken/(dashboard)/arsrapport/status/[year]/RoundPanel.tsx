@@ -4,7 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Mode } from "@/lib/mode";
 import { activateGenebank, saveRound, sendTestMail } from "../../actions";
-import { defaultRoundDates, fmtDate, type Round } from "../../lib";
+import {
+  defaultRoundDates,
+  fmtDate,
+  nextInvitationDay,
+  type Round,
+} from "../../lib";
 import styles from "../../arsrapport.module.css";
 import inkorg from "../../../inkorg/inkorg.module.css";
 
@@ -35,6 +40,14 @@ export function RoundPanel({
 }) {
   const router = useRouter();
   const activation = round?.genebanks.find((g) => g.genebank_id === genebankId);
+  const sendDay =
+    activation?.send_at && !activation.sent_at
+      ? nextInvitationDay(
+          activation.send_at,
+          round?.start_date ?? null,
+          round?.end_date ?? null,
+        )
+      : null;
   // A date the round lacks shows the default the server would give it.
   const defaults = defaultRoundDates(year);
   const [dates, setDates] = useState({
@@ -219,7 +232,9 @@ export function RoundPanel({
         {activation.sent_at
           ? `. Inbjudningarna skickades ${fmtDate(activation.sent_at)}`
           : activation.send_at &&
-            `. Inbjudningarna skickas ${fmtDate(activation.send_at)} kl. 07`}
+            (sendDay
+              ? `. Inbjudningarna skickas ${fmtDate(sendDay)} kl. 07`
+              : ". Inbjudningarna har inte skickats, och rundan stänger före nästa utskick")}
       </p>
       {!activation.sent_at && invitation}
       {canEdit && (
