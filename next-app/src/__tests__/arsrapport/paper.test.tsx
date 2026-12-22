@@ -381,7 +381,7 @@ describe("ReportForm on paper", () => {
     await screen.findByRole("link", { name: /G9001-2/ });
     expect(
       within(row(2)).getByText(
-        "Kaninen har en senare händelse i Stamboken. Ladda om sidan. Hjälper inte det kan genbanksansvarig rätta. Fyll sedan i datumen och Uppgifter på blanketten igen.",
+        "Kaninen har en senare händelse i Stamboken. Ladda om sidan. Fyll sedan i datumen och Uppgifter på blanketten igen. Hjälper inte det kan genbanksansvarig rätta.",
       ),
     ).toBeTruthy();
     expect(refresh).not.toHaveBeenCalled();

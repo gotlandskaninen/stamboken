@@ -1223,6 +1223,37 @@ describe("ReportForm", () => {
     ).toEqual(["1"]);
   });
 
+  it.each([
+    ["manager", "2 av 2 klara"], // the server takes it unchanged
+    ["owner", "1 av 2 klara"], // and refuses it
+  ] as const)(
+    "counts a moved rabbit's sent Ej angiven as the server does for %s (#627)",
+    (access, counter) => {
+      const report = {
+        ...submittedReport(),
+        submitted: {
+          rabbits: {
+            "1": { val: "kvar", vikt: 2.8 },
+            "2": { val: "ej_angiven" },
+          },
+        } as never,
+      };
+      const moved = rabbit(2, {
+        state: "via_flytt",
+        later: { kind: "TRANSFER", date: "2027-01-05" },
+      });
+      render(
+        <ReportForm
+          env="demo"
+          view={view({ access, report, rabbits: [rabbit(1), moved] })}
+          actions={actions()}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+      expect(screen.getByText(counter)).toBeTruthy();
+    },
+  );
+
   it("encourages submitting an empty list before suggesting ending the herd", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2099-01-31T12:00:00Z"));

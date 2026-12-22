@@ -34,11 +34,10 @@ import {
   newKey,
   paperKey,
   refusalText,
-  LATER_RELOAD_TEXT,
+  laterReloadText,
   MOVED_CLEAR_TEXT,
   MOVED_SENT_TEXT,
-  PAPER_REFILL_TEXT,
-  STALE_ROW_TEXT,
+  staleRowText,
   reportLinkPath,
   incompleteText,
   individualItem,
@@ -1034,10 +1033,9 @@ function ReportFormBody({
     const rowText = ({ code, individual_id: id }: Refusal) => {
       const row = view.rabbits.find((x) => x.id === id);
       const moved = !!row && row.state !== "att_valja";
-      const refill = isPaper ? PAPER_REFILL_TEXT : "";
       if (code === "senare_handelse" && !missing)
         return !moved
-          ? LATER_RELOAD_TEXT + refill
+          ? laterReloadText(isPaper)
           : clearable(view, row)
             ? MOVED_CLEAR_TEXT
             : MOVED_SENT_TEXT;
@@ -1045,7 +1043,7 @@ function ReportFormBody({
         code === "okand_kanin" ||
         (code === "inte_klar" && (row ? moved : !state.rabbits[id!]))
       )
-        return STALE_ROW_TEXT + refill;
+        return staleRowText(isPaper);
       return null;
     };
     for (const r of refusals ?? [])
@@ -1064,10 +1062,15 @@ function ReportFormBody({
     const m = new Map<number, boolean>();
     for (const r of view.rabbits) {
       const entry = state.rabbits[r.id];
+      // a sent Ej angiven, unchanged: the server takes it from an editor and from paper
+      const kept =
+        (editor || isPaper) &&
+        entry?.val === "ej_angiven" &&
+        view.report?.submitted?.rabbits?.[r.id]?.val === "ej_angiven";
       m.set(
         r.id,
         !rowErrors.has(r.id) &&
-          !(entry?.val && movedUnsent(view, r)) &&
+          !(entry?.val && !kept && movedUnsent(view, r)) &&
           (!missing ||
             (answeredHere.has(r.id) &&
               !!entry?.val &&
@@ -1082,7 +1085,16 @@ function ReportFormBody({
       );
     }
     return m;
-  }, [view, state.rabbits, state.ending, missing, answeredHere, rowErrors]);
+  }, [
+    view,
+    state.rabbits,
+    state.ending,
+    missing,
+    answeredHere,
+    rowErrors,
+    editor,
+    isPaper,
+  ]);
   const notDone = rabbits.filter((r) => !done.get(r.id));
   // A sale outside the genebank that is not klar for want of its buyer says so on its row (fynd G).
   const needsBuyer = React.useMemo(() => {
