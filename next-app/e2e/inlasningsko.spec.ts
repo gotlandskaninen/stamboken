@@ -262,6 +262,31 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
       await expect.poll(async () => (await readDoc()).rotation).toBe(90);
     });
 
+    await test.step("3b. Köpt kanin på telefonen: hela numrets form syns i sökfältet (#444)", async () => {
+      await desk.setViewportSize({ width: 375, height: 812 });
+      await desk.getByRole("button", { name: "Köpt kanin" }).click();
+      const search = desk.getByLabel("Individnummer eller intygsnummer");
+      await expect(search).toHaveAttribute(
+        "placeholder",
+        "GXXXX-XXXX eller XXXXXX",
+      );
+      // the widest form, G/MXXXX-XXXX, has to fit too; a cut placeholder shows in no other property
+      const spare = await search.evaluate((input: HTMLInputElement) => {
+        const style = getComputedStyle(input);
+        const ctx = document.createElement("canvas").getContext("2d")!;
+        ctx.font = style.font;
+        return (
+          input.clientWidth -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight) -
+          ctx.measureText(input.placeholder.replace("G", "G/M")).width
+        );
+      });
+      expect(spare).toBeGreaterThanOrEqual(0);
+      await desk.getByRole("button", { name: "Ny kanin" }).click();
+      await desk.setViewportSize({ width: 1280, height: 900 });
+    });
+
     await test.step("4. Hjälparen lägger in en ny kanin från intyget", async () => {
       // Stamboken's own number for the litter, as the owner's form would suggest it.
       const suggestion = await page.request.get(
