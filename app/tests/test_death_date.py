@@ -12,7 +12,7 @@ import utils.database as db
 import utils.sale_proposal as sale_proposal
 from utils.individual_commands import RecordAttestation, RecordDeath, execute, record_sale
 
-from tests.arsrapport_fixtures import ArsrapportTest
+from tests.arsrapport_fixtures import ArsrapportTest, _entry
 from tests.ht_helpers import _void, ht_row, make_individual
 from tests.test_sale_request import URL as REQUESTS
 
@@ -505,6 +505,62 @@ class TestTheReportIsSent(DeathDateCase):
         self.assertEqual(self.patch(death_date="2025-11-12").status_code, 200)
         self.login("owner")
         response = self.send(self.dod(self.rabbit, 2025, 11, 12), self.dod(third, *first[third]), kept, revision=1)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual((self.stored().death_date, self.stored().death_note), (date(2025, 11, 12), "sjuk"))
+
+    def assert_death_stays(self, *patches):
+        """Dead 12 November by the report, then written on by the manager: another answer is refused, all is kept."""
+        kept, text = self.kvar(self.second, vikt=2.8), "Kaninen är redan registrerad som död 12 november 2025."
+        self.assertEqual(self.send(self.dod(self.rabbit, 2025, 11, 12), kept).status_code, 200)
+        self.login("man")
+        for fields in patches:
+            self.assertEqual(self.patch(**fields).status_code, 200)
+        self.login("owner")
+        for changed in (
+            self.sald(self.rabbit, "G2", 2025, 11, 20),
+            self.sald(self.rabbit, "G2", 2025, 11, 5),
+            self.kvar(self.rabbit, vikt=2.8),
+            self.dod(self.rabbit, 2025, 11, 12, slaktad=True),
+            self.dod(self.rabbit, 2025, 11),
+        ):
+            with self.subTest(str(changed[1])):
+                response = self.send(changed, kept, revision=1)
+                self.assertEqual((self.stored().death_date, self.stored().death_note), (date(2025, 11, 12), "sjuk"))
+                self.assertEqual(response.status_code, 422, response.get_json())
+                messages = [r["message"] for r in response.get_json()["refusals"]]
+                self.assertEqual(messages, [f"{text} Genbanksansvarig kan rätta det."])
+
+    def test_the_report_does_not_undo_a_death_with_a_managers_note(self):
+        self.assert_death_stays({"death_note": "sjuk"})
+
+    def test_the_report_does_not_undo_a_death_a_manager_changed_and_put_back(self):
+        self.assert_death_stays({"death_date": "2025-11-14"}, {"death_date": "2025-11-12", "death_note": "sjuk"})
+
+    def test_a_new_weight_leaves_a_death_another_has_written_on(self):
+        """A rabbit dead in January has its weight on 31 December in the same answer."""
+
+        def dead(vikt):
+            dod = {"ar": 2026, "manad": 1, "dag": 8, "slaktad": False, "anteckning": None}
+            return _entry(self.rabbit, "dod", vikt=vikt, dod=dod)
+
+        kept = self.kvar(self.second, vikt=2.8)
+        self.assertEqual(self.send(dead(2.8), kept).status_code, 200)
+        self.login("man")
+        self.assertEqual(self.patch(death_note="sjuk").status_code, 200)
+        self.login("owner")
+        response = self.send(dead(3.1), kept, revision=1)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual((self.stored().death_date, self.stored().death_note), (date(2026, 1, 8), "sjuk"))
+        weights = db.Weight.select(db.Weight.weight).where(db.Weight.individual == self.rabbit.id)
+        self.assertEqual([round(row.weight, 2) for row in weights], [3.1])
+
+    def test_dra_tillbaka_leaves_a_death_another_has_written_on(self):
+        dead, kept = self.dod(self.rabbit, 2025, 11, 12), self.kvar(self.second, vikt=2.8)
+        self.assertEqual(self.send(dead, kept).status_code, 200)
+        self.login("man")
+        self.assertEqual(self.patch(death_note="sjuk").status_code, 200)
+        self.login("owner")
+        response = self.api("POST", "/besattning/G9001/2025/dra-tillbaka", revision=1)
         self.assertEqual(response.status_code, 200, response.get_json())
         self.assertEqual((self.stored().death_date, self.stored().death_note), (date(2025, 11, 12), "sjuk"))
 

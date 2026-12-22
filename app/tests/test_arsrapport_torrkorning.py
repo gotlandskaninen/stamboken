@@ -238,7 +238,9 @@ class TorrkorningTest(ArsrapportTest):
         self.assertEqual(diff(replaced), ([], []))
         october = date(2025, 10, 31)
         self.assertEqual(diff(cleared), ([], [Effect("death", october, (october, True, None))]))
-        changed = (self.dod(replaced, 2025, 11, slaktad=True), self.dod(cleared, 2025, 10, slaktad=True))
+        slaktad = self.dod(replaced, 2025, 11, slaktad=True)
+        self.assertEqual(self.registered_refusals(replaced, slaktad), ["12 november 2025"])
+        changed = (self.dod(replaced, 2025, 11), self.dod(cleared, 2025, 10, slaktad=True))
         self.assertTrue(self.dry(self.body(*changed, self.kvar(other, vikt=2.8)))["ok"])
 
     def test_diff(self):
@@ -524,7 +526,9 @@ class TorrkorningTest(ArsrapportTest):
         self.assertEqual(self.registered_refusals(corrected, self.kvar(corrected, vikt=2.8)), ["12 november 2025"])
         sold = self.sald(corrected, "G9002", 2026, 1, 10)  # a sale after 31/12 says it lived then too
         self.assertEqual(self.registered_refusals(corrected, sold), ["12 november 2025"])
-        self.assertEqual(self.registered_refusals(corrected, self.dod(corrected, 2025, 11, slaktad=True)), [])
+        # nothing would be written, so a new Slaktad is refused and not dropped
+        slaktad = self.dod(corrected, 2025, 11, slaktad=True)
+        self.assertEqual(self.registered_refusals(corrected, slaktad), ["12 november 2025"])
         # the next year's report gave only the month: its day is made up, so any day in that month agrees, but not
         # one after today (2026-01-15)
         self.round(2026)

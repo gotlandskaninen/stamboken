@@ -996,15 +996,15 @@ def report_owners(op_ids):
     return {op: s.report for s in submissions for op in s.operation_ids if op in wanted}
 
 
-def latest_death_op(individual_id, dated=False):
+def death_ops(individual_id, dated=False):
     """
-    The operation id of the rabbit's latest RecordDeath that no Undo names (ADR-0017), or None. `dated`: the latest
+    The operation ids of the rabbit's RecordDeaths that no Undo names (ADR-0017), the latest first. `dated`: those
     that wrote the death date, as one that changed the note or butchered alone logs no date.
     """
     undone = IndividualCommand.select(IndividualCommand.undoes).where(
         IndividualCommand.individual == individual_id, IndividualCommand.undoes.is_null(False)
     )
-    return (
+    query = (
         IndividualCommand.select(IndividualCommand.operation_id)
         .where(
             IndividualCommand.individual == individual_id,
@@ -1013,8 +1013,13 @@ def latest_death_op(individual_id, dated=False):
             *([IndividualCommand.after.has_key("death_date")] if dated else []),
         )
         .order_by(IndividualCommand.created_at.desc(), IndividualCommand.id.desc())
-        .scalar()
     )
+    return [op for (op,) in query.tuples()]
+
+
+def latest_death_op(individual_id, dated=False):
+    """The latest of death_ops, or None."""
+    return next(iter(death_ops(individual_id, dated)), None)
 
 
 def void_denial(user, row, active_rows, individual, seller_herds=None, owners=None):

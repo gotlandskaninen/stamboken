@@ -90,6 +90,7 @@ from utils.herd_tracking import (
     buyer_contact_fields,
     buyer_items,
     check_member_buyer,
+    death_ops,
     drop_kept_buyers,
     is_not_recorded,
     latest_death_op,
@@ -2688,14 +2689,16 @@ def death_text(day, precision):
 
 def _registered_death(individual_id, ops):
     """
-    The register's death the report did not write, as (day, death_precision), else None: RecordDeath never
-    overwrites it.
+    The register's death the report may not undo, as (day, death_precision, ours), else None: the latest who wrote on
+    it is another (current). `ours`: the report wrote it first.
     """
     died = Individual.select(Individual.death_date).where(Individual.id == individual_id).scalar()
-    op = died is not None and str(latest_death_op(individual_id))
-    if not op or op in ops:
+    if died is None:
         return None
-    return coerce_date(died), death_precision(individual_id)
+    wrote = [str(op) in ops for op in death_ops(individual_id)]
+    if wrote and wrote[0]:
+        return None
+    return coerce_date(died), death_precision(individual_id), any(wrote)
 
 
 def _sale_code(herd, till):
@@ -2740,7 +2743,10 @@ def wanted(entry, rabbit_row, report, herd, year, on) -> list[Effect]:
 
 
 def current(report, individual_id) -> list[Effect]:
-    """The effects the report's submissions wrote on the rabbit that are still in the register, with refs."""
+    """
+    The effects the report's submissions wrote on the rabbit that are still in the register, with refs. A death another
+    has written on since is no longer the report's to undo (_registered_death).
+    """
     if report is None:
         return []
     submissions = _submissions(report)
@@ -2762,22 +2768,19 @@ def current(report, individual_id) -> list[Effect]:
             effects.append(Effect("attest", day, (), ref=row.id))
         elif str(row.operation_id) in ops:
             effects.append(Effect("transfer", day, (row.herd.herd,), ref=row.id))
-    undone = IndividualCommand.select(IndividualCommand.undoes).where(
-        IndividualCommand.individual == individual_id, IndividualCommand.undoes.is_null(False)
-    )
-    deaths = IndividualCommand.select(IndividualCommand.operation_id, IndividualCommand.after).where(
-        IndividualCommand.individual == individual_id,
-        IndividualCommand.command == "RecordDeath",
-        IndividualCommand.operation_id.not_in(undone),
-    )
-    rabbit = None
-    for command in (command for command in deaths if str(command.operation_id) in ops):
-        rabbit = rabbit or Individual.get_by_id(individual_id)
+    op = latest_death_op(individual_id)
+    if str(op) in ops:
+        command = IndividualCommand.get(
+            IndividualCommand.individual == individual_id,
+            IndividualCommand.command == "RecordDeath",
+            IndividualCommand.operation_id == op,
+        )
+        rabbit = Individual.get_by_id(individual_id)
         stored = {"death_date": _iso(rabbit.death_date), "butchered": rabbit.butchered, "death_note": rabbit.death_note}
-        # Undo's own test: an editor replaced or cleared the death on the rabbit page, so it is no longer there
-        if any(stored.get(key) != value for key, value in (command.after or {}).items()):
-            continue
-        if stored["death_date"] is not None:  # P39b: the log has the changed columns only, the rabbit has them all
+        # Undo's own test: an editor cleared the death on the rabbit page, so it is no longer there
+        there = all(stored.get(key) == value for key, value in (command.after or {}).items())
+        # P39b: the log has the changed columns only, the rabbit has them all
+        if there and stored["death_date"] is not None:
             day = coerce_date(stored["death_date"])
             value = (day, bool(stored["butchered"]), stored["death_note"] or None)
             effects.append(Effect("death", day, value, ref=command.operation_id))
@@ -3220,18 +3223,20 @@ def _waiting_buyers(proposals):
     return [buyer["name"] for buyer in pending if isinstance(buyer.get("name"), str)]
 
 
-def _death_refusal(entry, birth, registered, last, ops, on):
-    rabbit = entry.individual_id
-    if registered:
-        day, precision = registered
+def _death_refusal(entry, before, birth, registered, last, ops, on):
+    rabbit, answered = entry.individual_id, before and before.dod
+    # the same answer about a death: the register's stays, whatever it is by now, and the rest of the answer is saved
+    if registered and not (answered and entry.dod == answered):
+        day, precision, ours = registered
         if entry.dod:  # each part both give is the same: year, then month, then day
             given = (entry.dod["ar"], entry.dod["manad"], entry.dod["dag"])
             known = (day.year, day.month, day.day)[:precision]
             agrees = all(part is None or part == real for part, real in zip(given, known, strict=False))
-            # The report's own date, with a note or Slaktad another wrote since: its undo (diff) would lose the date.
-            agrees = agrees and str(latest_death_op(rabbit, dated=True)) not in ops
+            if ours and answered:  # nothing is written, so of a changed answer only the register's own day is taken
+                same = all(entry.dod[key] == answered[key] for key in ("slaktad", "anteckning"))
+                agrees = given == known and same
         else:
-            agrees = day > last
+            agrees = not (ours and answered) and (day > last or not _lived(entry, last, on))
         if not agrees:
             when = death_text(day, precision)
             text = f"Kaninen är redan registrerad som död {when}. Genbanksansvarig kan rätta det."
@@ -3298,7 +3303,7 @@ def check(
             if (dod := entry.dod) and partial_date(dod["ar"], dod["manad"], dod["dag"], on) < sale_date:
                 text = f"Kaninen köptes {sv_date(sale_date)}. Den kan inte ha dött före köpet."
                 refusals.append(_refusal(rabbit, "dodsdatum_ogiltigt", text))
-            elif refusal := _death_refusal(entry, _iso(birth), _registered_death(rabbit, ops), last, ops, on):
+            elif refusal := _death_refusal(entry, None, _iso(birth), _registered_death(rabbit, ops), last, ops, on):
                 refusals.append(refusal)
             _check_weight(entry, birth is None or birth.year < year, ending, refusals, warnings)
     strangers = [rabbit for rabbit in sub.rabbits if rabbit not in rows]
@@ -3359,8 +3364,9 @@ def check(
         # a "Välj igen" one too, so a first such answer costs no query. A death that agrees writes nothing, so the
         # latest life sign does not apply to it (Opus #167); birth and today still do, as the answer is stored.
         told = latest is not None and str(rabbit) in (latest.get("rabbits") or {})
-        registered = (entry.dod or (_lived(entry, last, on) and told)) and _registered_death(rabbit, ops)
-        if refusal := _death_refusal(entry, row["birth_date"], registered, last, ops, on):
+        asked = entry.dod or (before and before.dod) or (_lived(entry, last, on) and told)
+        registered = asked and _registered_death(rabbit, ops)
+        if refusal := _death_refusal(entry, before, row["birth_date"], registered, last, ops, on):
             refusals.append(refusal)
             continue
         if _lived(entry, last, on) and _holder_on(rabbit, last, ops) != herd.id:  # 5.4 point 1, before the attest
