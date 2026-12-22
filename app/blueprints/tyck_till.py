@@ -142,8 +142,8 @@ def _fields():
     if contacts not in (None, "1") and contacts != f"konto-{current_user.id}":
         raise _Refused(
             _invalid(
-                "Ett annat konto är inloggat nu. Logga in med det konto du började skriva med och tryck sedan "
-                "Skicka igen. Texten finns kvar här.",
+                "Ett annat konto är inloggat nu. Logga ut i den andra fliken och logga in med det konto du började "
+                "skriva med. Tryck sedan Skicka igen. Texten finns kvar här.",
                 "konto",
             )
         )

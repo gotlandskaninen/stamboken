@@ -109,13 +109,12 @@ issuen. Konto-id, namn, e-post och bilder går bara till mejlet, aldrig till
 GitHub. Fritexten ligger i ett kodblock och det man pekade på i en kodrad, så att
 `@namn` inte pingar någon. Det man pekade på är elementets text, utan länkkoder,
 UUID och e-postadresser, och ett fält beskrivs med sin etikett.
-En publik issue
 Står avsändarens eget namn (kontots eller medlemsregistrets), användarnamn eller
 konto-id i den texten (som i kontoknappen) byts det ut i ärendet, också när texten
 är avklippt. En publik issue
 får bara elementets typ ("knappen", "rubriken", "raden"), eftersom all text på en
 sida, också en rubrik eller en knapp, kan innehålla ett namn. Den privata issuen
-och mejlet får hela texten.
+får texten med avsändaren utbytt, och mejlet får hela texten.
 
 ## Gallring
 
