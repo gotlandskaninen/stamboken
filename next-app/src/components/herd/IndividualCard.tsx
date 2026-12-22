@@ -265,8 +265,12 @@ export function IndividualCard({
           alt={individual.name || individual.number || "Kanin"}
           sx={{
             aspectRatio: "4 / 3", // as the photos in the herd's cards (#594)
-            // One column under md: the photo leaves room for the details in a low window (#676).
-            maxWidth: { xs: "calc(min(320px, 40vh) * 4 / 3)", md: "none" },
+            // The photo leaves room for the details in a low window (#676). From md the page header above
+            // it and the first chips take 290px; in a taller window the column's width decides.
+            maxWidth: {
+              xs: "calc(min(320px, 40vh) * 4 / 3)",
+              md: "calc(max(160px, 100vh - 290px) * 4 / 3)",
+            },
             mx: "auto",
             // The placeholder is square: cover would cut its ears off.
             objectFit: individual.has_photo ? "cover" : "contain",

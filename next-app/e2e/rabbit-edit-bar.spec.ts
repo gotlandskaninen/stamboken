@@ -119,8 +119,8 @@ for (const [width, height] of [
   });
 }
 
-// #676: under 900 px the page is one column, and the photo must leave room for what follows it.
-for (const width of [1080, 899, 768, 600]) {
+// #676: the photo must leave room for what follows it, in one column and in two.
+for (const width of [1366, 1093, 1080, 899, 768, 600]) {
   test(`hela bilden och början av uppgifterna syns i ett lågt fönster (${width}×500)`, async ({
     page,
   }) => {
@@ -129,7 +129,9 @@ for (const width of [1080, 899, 768, 600]) {
     const card = page.locator('[data-tour="rabbit-card"]');
     const photo = card.getByRole("img").first();
     await expect(photo).toBeInViewport({ ratio: 1 });
-    await expect(card.getByText("Hane", { exact: true })).toBeInViewport();
+    await expect(card.getByText("Hane", { exact: true })).toBeInViewport({
+      ratio: 1,
+    });
     // The placeholder is square: cover would cut its ears off.
     await expect(photo).toHaveAttribute("src", /placeholder-rabbit/);
     await expect(photo).toHaveCSS("object-fit", "contain");
