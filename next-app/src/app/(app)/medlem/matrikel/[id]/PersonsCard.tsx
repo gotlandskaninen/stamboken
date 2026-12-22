@@ -127,7 +127,11 @@ export function PersonsCard({
     personForm.role === editedPerson.role;
 
   // Grant dialog
-  const [grantPerson, setGrantPerson] = useState<Person | null>(null);
+  // The id only: a grant revoked or changed meanwhile must show in the open dialog.
+  const [grantPersonId, setGrantPersonId] = useState<number | null>(null);
+  const grantPerson =
+    membership.persons.find((p) => p.id === grantPersonId && !p.end_date) ??
+    null;
   const [grantHerd, setGrantHerd] = useState<number | "">("");
   const [grantValidUntil, setGrantValidUntil] = useState("");
 
@@ -174,7 +178,7 @@ export function PersonsCard({
         showSnackbar(success, "success");
       }
       setPersonOpen(false);
-      setGrantPerson(null);
+      setGrantPersonId(null);
       setConfirm(null);
     });
   };
@@ -269,10 +273,10 @@ export function PersonsCard({
   const changesGrant = openGrantFor(grantHerd) !== undefined;
 
   // An extra grant on a herd the role already gives: revoking it takes nothing away.
+  const extraAccess = (p: Person, g: Grant) =>
+    membership.herds.some((h) => h.id === g.herd_id) ? roleAccess(p) : null;
   const confirmRevoke = (p: Person, g: Grant) => {
-    const access = membership.herds.some((h) => h.id === g.herd_id)
-      ? roleAccess(p)
-      : null;
+    const access = extraAccess(p, g);
     setConfirm({
       title: access ? "Återkalla extra åtkomst?" : "Återkalla åtkomst?",
       text:
@@ -288,7 +292,7 @@ export function PersonsCard({
   };
 
   const openGrant = (p: Person) => {
-    setGrantPerson(p);
+    setGrantPersonId(p.id);
     setGrantHerd(membership.herds.length === 1 ? membership.herds[0].id : "");
     setGrantValidUntil("");
   };
@@ -422,7 +426,11 @@ export function PersonsCard({
                           className={`sb-badge ${applies && p.user && grantIsActive(g, p) ? "sb-badge-mossa" : ""}`}
                         >
                           {`${g.herd}${g.valid_until ? ` t.o.m. ${g.valid_until}` : ""}${
-                            g.revoked_at ? " (återkallad)" : ""
+                            g.revoked_at
+                              ? extraAccess(p, g)
+                                ? " (extra åtkomst återkallad)"
+                                : " (återkallad)"
+                              : ""
                           }${!applies && grantIsActive(g, p) ? " (gäller inte nu)" : ""}`}
                         </span>
                         {canEdit && !g.revoked_at ? (
@@ -652,10 +660,12 @@ export function PersonsCard({
 
       <Dialog
         open={grantPerson !== null}
-        onClose={() => setGrantPerson(null)}
+        onClose={() => setGrantPersonId(null)}
         fullWidth
       >
-        <DialogTitle>Ge besättningsåtkomst</DialogTitle>
+        <DialogTitle>
+          {changesGrant ? "Ändra besättningsåtkomst" : "Ge besättningsåtkomst"}
+        </DialogTitle>
         <DialogContent>
           <div className={styles.dialogBody}>
             <TextField
@@ -709,7 +719,7 @@ export function PersonsCard({
           <button
             type="button"
             className="sb-btn sb-btn-ghost"
-            onClick={() => setGrantPerson(null)}
+            onClick={() => setGrantPersonId(null)}
           >
             Avbryt
           </button>

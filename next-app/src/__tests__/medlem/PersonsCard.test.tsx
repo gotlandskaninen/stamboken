@@ -573,6 +573,34 @@ describe("PersonsCard — vem som redan har åtkomst (#661)", () => {
     ).toBeInTheDocument();
   });
 
+  it("names a revoked extra grant of the huvudmedlem as extra", () => {
+    show([{ ...main, grants: [{ ...grant, revoked_at: "2026-01-01" }] }]);
+    expect(
+      screen.getByText("G1274 t.o.m. 2099-01-01 (extra åtkomst återkallad)"),
+    ).toBeInTheDocument();
+  });
+
+  it("titles the dialog after what the button does", () => {
+    show([keeper]);
+    const dialog = openDialog();
+    expect(dialog.getByText("Ändra besättningsåtkomst")).toBeInTheDocument();
+  });
+
+  it("reads the open dialog from the current props, not from a copy", () => {
+    const view = (persons: Person[]) => (
+      <PersonsCard membership={{ ...MEMBERSHIP, persons }} canEdit />
+    );
+    const { rerender } = render(view([keeper]));
+    const dialog = openDialog();
+    // The grant is revoked while the dialog is open.
+    rerender(
+      view([{ ...keeper, grants: [{ ...grant, revoked_at: "2026-12-01" }] }]),
+    );
+    expect(
+      dialog.getByRole("button", { name: "Ge åtkomst" }),
+    ).toBeInTheDocument();
+  });
+
   it("gives a family member without a grant a new one", () => {
     show([person({ id: 12, user_id: 5 })]);
     const dialog = openDialog();

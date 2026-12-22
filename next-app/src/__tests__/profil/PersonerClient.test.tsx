@@ -40,6 +40,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/profil/actions", () => ({
 }));
 
 import {
+  createMyGrant,
   removeMyPerson,
   revokeMyGrant,
 } from "@/app/(app)/stamboken/(dashboard)/profil/actions";
@@ -123,7 +124,7 @@ describe("PersonerClient", () => {
       <PersonerClient
         membershipStatus="active"
         isMainMember
-        persons={persons}
+        persons={[...persons, family]}
         herds={herds}
       />,
     );
@@ -139,14 +140,14 @@ describe("PersonerClient", () => {
     const anchors = [...md.matchAll(/^#{1,6} (.+)$/gm)].map((m) => slug(m[1]));
     expect(href?.startsWith(`${MANUAL_PATH}#`)).toBe(true);
     expect(anchors).toContain(href?.split("#")[1]);
-    // Only the skötare: the huvudmedlem's role already gives every herd.
+    // Only the familjemedlem: the role gives the huvudmedlem every herd, the skötare has it already.
     expect(screen.getAllByRole("button", { name: "Ge åtkomst" })).toHaveLength(
       1,
     );
     expect(screen.getByRole("button", { name: "Förnya" })).toBeDefined();
     expect(screen.getByRole("button", { name: "Återkalla" })).toBeDefined();
     // "Ta bort" only on the non-main rows — never on the huvudmedlem row
-    expect(screen.getAllByRole("button", { name: "Ta bort" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Ta bort" })).toHaveLength(2);
   });
 
   it("shows the grant status with its expiry date", () => {
@@ -314,8 +315,9 @@ describe("PersonerClient — vem som redan har åtkomst (#661)", () => {
     expect(screen.queryByText(/huvudmedlem\)/)).toBeNull();
     const chip = screen.getByText("G6 t.o.m. 2099-01-01 (gäller inte nu)");
     expect(chip.className).not.toContain("mossa");
+    // The huvudmedlem only: the skötare already has a grant on the one herd.
     expect(screen.getAllByRole("button", { name: "Ge åtkomst" })).toHaveLength(
-      2,
+      1,
     );
   });
 
@@ -333,13 +335,68 @@ describe("PersonerClient — vem som redan har åtkomst (#661)", () => {
     );
   });
 
-  it("does not offer a herd the person already has", () => {
-    show([keeper]);
+  const two = [...herds, { id: 4, herd: "G7", herd_name: null }];
+  const option = (name: RegExp) => screen.getByRole("option", { name });
+  const openSelect = () =>
+    fireEvent.mouseDown(openDialog().getByRole("combobox"));
+
+  it.each([
+    ["a skötare with a date", keeper],
+    [
+      "a familjemedlem until further notice",
+      { ...family, grants: [{ ...grant, valid_until: null }] },
+    ],
+  ])("has no button when nothing is left for %s", (_, person) => {
+    show([person]);
+    expect(screen.queryByRole("button", { name: "Ge åtkomst" })).toBeNull();
+  });
+
+  it("does not offer a skötare a herd she already has", () => {
+    show([keeper], { herdList: two });
+    openSelect();
+    expect(
+      option(/har åtkomst t\.o\.m\. 2099-01-01/).getAttribute("aria-disabled"),
+    ).toBe("true");
+  });
+
+  it("lets a familjemedlem with an end date get it until further notice", async () => {
+    vi.mocked(createMyGrant).mockResolvedValue({ ok: true });
+    show([{ ...family, grants: [grant] }]);
     const dialog = openDialog();
     expect(dialog.getByRole("combobox").textContent).toBe(
       "G6 — Testgård (har åtkomst t.o.m. 2099-01-01)",
     );
-    expect(submit().disabled).toBe(true);
+    expect(dialog.getByText("Åtkomsten gäller då tills vidare.")).toBeDefined();
+    expect(dialog.getByText("Ändra besättningsåtkomst")).toBeDefined();
+    fireEvent.click(dialog.getByRole("button", { name: "Ändra åtkomst" }));
+    await waitFor(() =>
+      expect(showSnackbar).toHaveBeenCalledWith("Åtkomst ändrad", "success"),
+    );
+    expect(createMyGrant).toHaveBeenCalledWith(4, 3, "prod");
+  });
+
+  it("reads the open dialog from the current props, not from a copy", () => {
+    const view = (list: MyPerson[]) => (
+      <ThemeProvider theme={stambokenTheme}>
+        <PersonerClient
+          isMainMember
+          membershipStatus="active"
+          persons={list}
+          herds={herds}
+        />
+      </ThemeProvider>
+    );
+    const { rerender } = render(view([family]));
+    fireEvent.click(screen.getByRole("button", { name: "Ge åtkomst" }));
+    // A grant with an end date arrives while the dialog is open.
+    rerender(view([{ ...family, grants: [grant] }]));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByRole("button", { name: "Ändra åtkomst" })).toBeDefined();
+  });
+
+  it("names a revoked extra grant of the huvudmedlem as extra", () => {
+    show([{ ...main, grants: [{ ...grant, revoked_at: "2026-01-01" }] }]);
+    expect(screen.getByText("G6: extra åtkomst återkallad")).toBeDefined();
   });
 
   it("says which of several herds the person has", () => {
@@ -357,10 +414,11 @@ describe("PersonerClient — vem som redan har åtkomst (#661)", () => {
   });
 
   it("speaks of the account for a person without one", () => {
-    show([{ ...keeper, user_id: null }]);
-    expect(openDialog().getByRole("combobox").textContent).toBe(
-      "G6 — Testgård (får åtkomst t.o.m. 2099-01-01 när kontot är kopplat)",
-    );
+    show([{ ...keeper, user_id: null }], { herdList: two });
+    openSelect();
+    expect(
+      option(/får åtkomst t\.o\.m\. 2099-01-01 när kontot är kopplat/),
+    ).toBeDefined();
   });
 
   it.each([

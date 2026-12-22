@@ -45,9 +45,11 @@ function grantChip(
   g: MyGrant,
   applies: boolean,
   linked: boolean,
+  extra: boolean,
 ): { label: string; className: string } {
   if (g.revoked_at) {
-    return { label: `${g.herd}: återkallad`, className: "" };
+    const what = extra ? "extra åtkomst återkallad" : "återkallad";
+    return { label: `${g.herd}: ${what}`, className: "" };
   }
   if (!grantIsOpen(g)) {
     return {
@@ -78,14 +80,28 @@ export function PersonerClient({
   const env = useMode();
   const [addOpen, setAddOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
-  const [grantPerson, setGrantPerson] = useState<MyPerson | null>(null);
+  // The id only: a grant revoked or changed meanwhile must show in the open dialog.
+  const [grantPersonId, setGrantPersonId] = useState<number | null>(null);
+  const grantPerson = persons.find((p) => p.id === grantPersonId) ?? null;
   const [grantHerd, setGrantHerd] = useState<number | "">("");
   const [personToRemove, setPersonToRemove] = useState<MyPerson | null>(null);
 
   const roleAccess = (p: MyPerson) =>
     mainMemberAccess(p.role, membershipStatus, p.user_id !== null);
-  const openGrantFor = (herdId: number | "") =>
-    grantPerson?.grants.find((g) => g.herd_id === herdId && grantIsOpen(g));
+  const openGrant = (p: MyPerson | null, herdId: number | "") =>
+    p?.grants.find((g) => g.herd_id === herdId && grantIsOpen(g));
+  // A new grant changes nothing here: a skötare gets a year, which Förnya gives too, and anyone else
+  // gets no end date.
+  const nothingToGive = (p: MyPerson | null, herdId: number | "") => {
+    const held = openGrant(p, herdId);
+    return !!held && (p?.role === "skotare" || held.valid_until === null);
+  };
+  const changesGrant =
+    !!openGrant(grantPerson, grantHerd) &&
+    !nothingToGive(grantPerson, grantHerd);
+  // An extra grant on a herd the role already gives.
+  const isExtra = (p: MyPerson, g: MyGrant) =>
+    roleAccess(p) !== null && herds.some((h) => h.id === g.herd_id);
 
   const notify = (
     message: string,
@@ -131,11 +147,18 @@ export function PersonerClient({
     startTransition(async () => {
       const result = await createMyGrant(grantPerson.id, grantHerd, env);
       if (result.ok) {
-        setGrantPerson(null);
+        setGrantPersonId(null);
         setGrantHerd("");
-        showSnackbar("Åtkomst beviljad", "success");
+        showSnackbar(
+          changesGrant ? "Åtkomst ändrad" : "Åtkomst beviljad",
+          "success",
+        );
       } else {
-        notify(result.error, "error", "Kunde inte ge åtkomst");
+        notify(
+          result.error,
+          "error",
+          changesGrant ? "Kunde inte ändra åtkomsten" : "Kunde inte ge åtkomst",
+        );
       }
     });
   };
@@ -235,6 +258,7 @@ export function PersonerClient({
                       g,
                       membershipStatus === "active",
                       p.user_id !== null,
+                      isExtra(p, g),
                     );
                     return (
                       <span key={g.id} className={styles.grant}>
@@ -256,13 +280,7 @@ export function PersonerClient({
                             type="button"
                             className={`sb-btn ${styles.btnDanger} ${styles.btnXs}`}
                             disabled={pending}
-                            onClick={() =>
-                              handleRevoke(
-                                g.id,
-                                roleAccess(p) !== null &&
-                                  herds.some((h) => h.id === g.herd_id),
-                              )
-                            }
+                            onClick={() => handleRevoke(g.id, isExtra(p, g))}
                           >
                             Återkalla
                           </button>
@@ -275,19 +293,20 @@ export function PersonerClient({
               <td className={styles.r}>
                 {isMainMember && (
                   <div className={styles.cellActions}>
-                    {herds.length > 0 && !roleAccess(p) && (
-                      <button
-                        type="button"
-                        className={`sb-btn sb-btn-ghost ${styles.btnXs}`}
-                        disabled={pending}
-                        onClick={() => {
-                          setGrantPerson(p);
-                          setGrantHerd(herds.length === 1 ? herds[0].id : "");
-                        }}
-                      >
-                        Ge åtkomst
-                      </button>
-                    )}
+                    {!roleAccess(p) &&
+                      herds.some((h) => !nothingToGive(p, h.id)) && (
+                        <button
+                          type="button"
+                          className={`sb-btn sb-btn-ghost ${styles.btnXs}`}
+                          disabled={pending}
+                          onClick={() => {
+                            setGrantPersonId(p.id);
+                            setGrantHerd(herds.length === 1 ? herds[0].id : "");
+                          }}
+                        >
+                          Ge åtkomst
+                        </button>
+                      )}
                     {p.role !== "huvudmedlem" && (
                       <button
                         type="button"
@@ -378,10 +397,12 @@ export function PersonerClient({
 
       <Dialog
         open={grantPerson !== null}
-        onClose={() => setGrantPerson(null)}
+        onClose={() => setGrantPersonId(null)}
         fullWidth
       >
-        <DialogTitle>Ge besättningsåtkomst</DialogTitle>
+        <DialogTitle>
+          {changesGrant ? "Ändra besättningsåtkomst" : "Ge besättningsåtkomst"}
+        </DialogTitle>
         <DialogContent>
           <DialogContentText>
             {grantPerson
@@ -393,6 +414,9 @@ export function PersonerClient({
             fullWidth
             label="Besättning"
             value={grantHerd}
+            helperText={
+              changesGrant ? "Åtkomsten gäller då tills vidare." : undefined
+            }
             onChange={(e) => setGrantHerd(Number(e.target.value))}
             sx={{
               mt: 2,
@@ -400,13 +424,13 @@ export function PersonerClient({
             }}
           >
             {herds.map((h) => {
-              const held = openGrantFor(h.id);
+              const held = openGrant(grantPerson, h.id);
               const name = h.herd_name ? `${h.herd} — ${h.herd_name}` : h.herd;
               return (
                 <MenuItem
                   key={h.id}
                   value={h.id}
-                  disabled={held !== undefined}
+                  disabled={nothingToGive(grantPerson, h.id)}
                   sx={{ whiteSpace: "normal" }}
                 >
                   {held
@@ -421,7 +445,7 @@ export function PersonerClient({
           <button
             type="button"
             className="sb-btn sb-btn-ghost"
-            onClick={() => setGrantPerson(null)}
+            onClick={() => setGrantPersonId(null)}
           >
             Avbryt
           </button>
@@ -431,11 +455,11 @@ export function PersonerClient({
             disabled={
               pending ||
               grantHerd === "" ||
-              openGrantFor(grantHerd) !== undefined
+              nothingToGive(grantPerson, grantHerd)
             }
             onClick={handleGrant}
           >
-            Ge åtkomst
+            {changesGrant ? "Ändra åtkomst" : "Ge åtkomst"}
           </button>
         </DialogActions>
       </Dialog>

@@ -1249,9 +1249,11 @@ e-postadress och en kod, och kan sköta besättningen när du har gett personen
    besättningen. Kontrollera under **Besättningsåtkomst** på personens rad att
    åtkomsten står där. En besättning som personen redan har står i listan med
    "har åtkomst" (eller "får åtkomst", om personen inte har loggat in än) och går
-   inte att välja. Saknas knappen **Ge åtkomst** på personens rad är ingen
-   besättning kopplad till medlemskapet: mejla <stamboken@gotlandskaninen.se>.
-   Finns bara en besättning är den redan vald.
+   inte att välja. Har en familjemedlem åtkomst till ett visst datum kan du välja
+   besättningen och klicka **Ändra åtkomst**, så gäller den tills vidare. Saknas
+   knappen **Ge åtkomst** på personens rad har personen redan allt du kan ge,
+   eller så är ingen besättning kopplad till medlemskapet: mejla i så fall
+   <stamboken@gotlandskaninen.se>. Finns bara en besättning är den redan vald.
 
    Huvudmedlemmen behöver ingen **Ge åtkomst**: när medlemskapet är aktivt har
    huvudmedlemmen alla medlemskapets besättningar. På raden står till exempel
