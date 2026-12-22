@@ -9,6 +9,8 @@ const HIDDEN_TEXT = "dolt";
 const FILLED_TEXT = "ifyllt";
 const MAX_SIDE = 2000;
 const BACKGROUND = "#F4F1EA";
+const NO_IMAGE =
+  "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 
 /** The dialog on top, if one is open: each MUI dialog is added last in body. */
 export function openDialog(): HTMLElement | null {
@@ -230,9 +232,13 @@ function moveAsNoted(copy: ParentNode) {
       (child as HTMLElement).style.transform = `translate(${by})`;
   });
   // After the scrolling: a stuck or fixed part stays where the window has it.
+  const moved = `[${SCROLLED}]:not([${SCROLLED}="0px,0px"])`;
   copy.querySelectorAll<HTMLElement>(`[${PINNED}]`).forEach((n) => {
-    if (n.getAttribute(PINNED)!.startsWith("position:fixed"))
+    if (n.getAttribute(PINNED)!.startsWith("position:fixed")) {
       n.style.transform = "none";
+      // The transform would place it from the scrolled content and clip it to the box.
+      for (let box; (box = n.parentElement?.closest(moved)); ) box.after(n);
+    }
     n.style.cssText += `;${n.getAttribute(PINNED)}`;
   });
 }
@@ -249,17 +255,32 @@ export function captureAround(
   return capture(root, el);
 }
 
+type Part = { left: number; top: number; width: number; height: number };
+
+/** The part of the window that a zoom with two fingers shows, null without one. */
+export function zoomedPart(): Part | null {
+  const v = window.visualViewport;
+  if (!v || v.scale <= 1) return null;
+  return {
+    left: v.offsetLeft,
+    top: v.offsetTop,
+    width: v.width,
+    height: v.height,
+  };
+}
+
 /**
  * What the window shows now, an open dialog and the page behind it, hidden and
- * encoded as in captureAround.
+ * encoded as in captureAround. Only `zoomed` of it, if given.
  */
-export function captureView(): Promise<Blob | null> {
-  return capture(document.body, null);
+export function captureView(zoomed: Part | null = null): Promise<Blob | null> {
+  return capture(document.body, null, zoomed);
 }
 
 async function capture(
   root: HTMLElement,
   el: Element | null,
+  zoomed: Part | null = null,
 ): Promise<Blob | null> {
   let unpin = () => {};
   try {
@@ -269,6 +290,8 @@ async function capture(
     const view = el
       ? null
       : {
+          left: 0,
+          top: 0,
           width: document.documentElement.clientWidth,
           height: window.innerHeight,
         };
@@ -281,6 +304,10 @@ async function capture(
       ...(height > pr.height && { height }),
       // A dialog's margin would push it out of the picture, and its limits are counted from the window.
       style: { margin: "0", maxHeight: "none", maxWidth: "none" },
+      // One picture that cannot be fetched would stop the whole copy.
+      imagePlaceholder: NO_IMAGE,
+      // next/image has one path for all its pictures: only the query tells them apart.
+      includeQueryParams: true,
       // Called for each node in the order of the copy. What is hidden keeps its
       // empty box, so that the rest stays where `el` was measured.
       filter: (n: Node) => {
@@ -290,6 +317,11 @@ async function capture(
         if (n.matches("[data-tyck-ui], [data-tyck-own], script")) return false;
         // Copied as a picture of what they show, not as an empty box.
         if (n.matches("canvas, video, iframe") && n.matches(HIDE)) return false;
+        // Not shown on the page either (broken, or not loaded yet), and an error page
+        // in its place would stop the copy. shortcut: its box goes too, so what is
+        // beside it may move; when html-to-image can be told what to do on an error.
+        if (n instanceof HTMLImageElement && n.src && !n.naturalWidth)
+          return false;
         if (n.matches(CONTROLS)) fields.push(n);
         if (n.matches(SCROLLER)) scrolled.push(n.scrollTop);
         return true;
@@ -317,7 +349,12 @@ async function capture(
     await image.decode();
 
     // The part of the copy that the picture shows.
-    let part = view && { left: -pr.left, top: -pr.top, ...view };
+    const seen = zoomed ?? view;
+    let part = seen && {
+      ...seen,
+      left: seen.left - pr.left,
+      top: seen.top - pr.top,
+    };
     if (!part) {
       const h = Math.min(
         window.innerHeight,

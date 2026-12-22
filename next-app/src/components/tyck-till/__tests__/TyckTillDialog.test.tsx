@@ -33,7 +33,7 @@ vi.mock("../pointing", async (orig) => ({
   ...(await orig<typeof import("../pointing")>()),
   shrink: (...a: unknown[]) => shrinkMock(...a),
   captureAround: (...a: unknown[]) => captureMock(...a),
-  captureView: () => viewMock(),
+  captureView: (...a: unknown[]) => viewMock(...a),
 }));
 
 import { Dialog } from "@mui/material";
@@ -649,5 +649,42 @@ describe("Ta bild av sidan", () => {
     expect(screen.queryByRole("button", { name: "Ta bort bilden" })).toBeNull();
     await act(async () => fireEvent.click(send_()));
     expect(send).toHaveBeenCalled();
+  });
+
+  it("takes the part that was zoomed in on as it opened, not what the sheet was zoomed to", async () => {
+    const zoom = {
+      scale: 2,
+      offsetLeft: 40,
+      offsetTop: 80,
+      width: 188,
+      height: 370,
+    };
+    vi.stubGlobal("visualViewport", zoom);
+    viewMock.mockResolvedValue(picture());
+    render(ui(member));
+    vi.stubGlobal("visualViewport", { ...zoom, scale: 3, offsetLeft: 0 });
+    await act(async () => take());
+    vi.unstubAllGlobals();
+    expect(viewMock).toHaveBeenCalledWith({
+      left: 40,
+      top: 80,
+      width: 188,
+      height: 370,
+    });
+  });
+
+  it("takes the whole window when only the keyboard has made the view lower", async () => {
+    vi.stubGlobal("visualViewport", {
+      scale: 1,
+      offsetLeft: 0,
+      offsetTop: 0,
+      width: 375,
+      height: 380,
+    });
+    viewMock.mockResolvedValue(picture());
+    render(ui(member));
+    await act(async () => take());
+    vi.unstubAllGlobals();
+    expect(viewMock).toHaveBeenCalledWith(null);
   });
 });

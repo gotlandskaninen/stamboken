@@ -15,6 +15,7 @@ import {
   openDialog,
   pickable,
   shrink,
+  zoomedPart,
 } from "./pointing";
 import styles from "./tyck-till.module.css";
 
@@ -105,6 +106,8 @@ function Sheet({
   // Counts the pointings: a picture finished after its pointing ended is dropped.
   const pointings = useRef(0);
   const openerRef = useRef<Element | null>(null);
+  // The zoom as the sheet opened: one made in it, to reach a field, is not of the page.
+  const zoomed = useRef<ReturnType<typeof zoomedPart>>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const touchY = useRef(0);
@@ -122,6 +125,7 @@ function Sheet({
     if (open && !pointing) {
       if (dlg.open) return;
       openerRef.current ??= document.activeElement;
+      zoomed.current = zoomedPart();
       // A MUI dialog that opened after the first use has hidden this one from screen readers.
       dlg.removeAttribute("aria-hidden");
       dlg.showModal();
@@ -184,7 +188,7 @@ function Sheet({
     setShots((prev) =>
       old ? prev.map((x) => (x.id === old.id ? taking : x)) : [...prev, taking],
     );
-    const blob = await captureView();
+    const blob = await captureView(zoomed.current);
     // Removed while it was taken: nothing to bring back.
     if (removedIds.current.has(id)) return;
     if (!blob) {

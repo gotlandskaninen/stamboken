@@ -594,4 +594,152 @@ test.describe("Tyck till, utloggad", () => {
       dialog(page).getByText("Bara föreningen kan läsa den."),
     ).toBeVisible();
   });
+
+  // #673: what is on the page here is put there by the test.
+  test.describe("Ta bild av sidan", () => {
+    const VIEW = "Bild av det som syntes i fönstret";
+    const MAGENTA = "rgb(255, 0, 255)";
+    // In a zoomed window a click lands beside the button: the events go straight to it.
+    async function openSheet(page: Page) {
+      const opener = page
+        .locator("p", { hasText: "Kommer du inte in?" })
+        .getByRole("button", { name: "Tyck till" });
+      await expect(async () => {
+        await opener.dispatchEvent("click");
+        await expect(dialog(page)).toBeVisible({ timeout: 2000 });
+      }).toPass();
+    }
+    async function take(page: Page, button = "Ta bild av sidan") {
+      await dialog(page)
+        .getByRole("button", { name: button, exact: true })
+        .dispatchEvent("click");
+      // Done, with or without a picture: the button waits while it is taken.
+      await expect(
+        dialog(page).getByRole("button", { name: /^(Ta om bilden|Ta bild)/ }),
+      ).toBeEnabled({ timeout: 20000 });
+      const img = dialog(page).getByRole("img", { name: VIEW });
+      await expect(img).toBeVisible();
+      return img;
+    }
+
+    test("a picture on the page that cannot be fetched does not stop it", async ({
+      page,
+    }) => {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"/>`;
+      let shown = false;
+      await page.route("**/e2e-bild/**", (route) => {
+        const url = route.request().url();
+        if (url.endsWith("/500")) return route.fulfill({ status: 500 });
+        // Shown on the page, and gone when it is fetched for the copy.
+        if (url.endsWith("/borta") && !shown) {
+          shown = true;
+          return route.fulfill({ contentType: "image/svg+xml", body: svg });
+        }
+        return route.fulfill({ status: 404 });
+      });
+      await page.goto("/stamboken-online");
+      await openSheet(page);
+      await page.evaluate(async () => {
+        const add = (name: string, css = "", lazy = false) => {
+          const img = new Image(60, 60);
+          if (lazy) img.loading = "lazy";
+          img.style.cssText = css;
+          img.src = `/e2e-bild/${name}`;
+          document.body.append(img);
+          return new Promise((r) => (img.onload = img.onerror = r));
+        };
+        await Promise.all([add("404"), add("500"), add("borta")]);
+        void add("lat/500", "position:absolute;top:20000px", true);
+      });
+      await take(page);
+    });
+
+    test("each picture on the page is itself, also in Ta om bilden", async ({
+      page,
+    }) => {
+      await page.route("**/e2e-bild?*", (route) =>
+        route.fulfill({
+          contentType: "image/svg+xml",
+          body: `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="${new URL(route.request().url()).searchParams.get("farg")}"/></svg>`,
+        }),
+      );
+      await page.goto("/stamboken-online");
+      await openSheet(page);
+      await page.evaluate(() =>
+        Promise.all(
+          ["magenta", "lime", "blue"].map((color, i) => {
+            const img = new Image(60, 60);
+            img.style.cssText = `position:fixed;top:0;left:${i * 100}px;z-index:9999`;
+            img.src = `/e2e-bild?farg=${color}`;
+            document.body.append(img);
+            return new Promise((r) => (img.onload = r));
+          }),
+        ),
+      );
+      for (const button of ["Ta bild av sidan", "Ta om bilden"]) {
+        const img = await take(page, button);
+        const magenta = [];
+        for (const x of [30, 130, 230])
+          magenta.push(await isMagenta(img, x, 30, 375));
+        expect(magenta, button).toEqual([true, false, false]);
+      }
+    });
+
+    // As the inbox's undo bar, in the case pane that scrolls.
+    test("a fixed bar in a scrolled box is where the window has it", async ({
+      page,
+    }) => {
+      await page.goto("/stamboken-online");
+      await openSheet(page);
+      await page.evaluate((color) => {
+        const box = document.createElement("div");
+        box.style.cssText =
+          "position:absolute;top:0;left:0;width:200px;height:200px;overflow:auto;z-index:9999";
+        box.innerHTML = `<div style="height:1000px"><div style="position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:100px;height:40px;background:${color}"></div></div>`;
+        document.body.append(box);
+        box.scrollTop = 300;
+      }, MAGENTA);
+      const img = await take(page);
+      const middle = 740 - 16 - 20;
+      expect(await isMagenta(img, 375 / 2, middle, 375)).toBe(true);
+      expect(await isMagenta(img, 375 / 2, middle - 40, 375)).toBe(false);
+    });
+
+    test.describe("zoomed in with two fingers", () => {
+      test.use({ isMobile: true, hasTouch: true });
+      test("shows only the part of the window that was in view", async ({
+        page,
+      }) => {
+        await page.goto("/stamboken-online");
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send("Input.synthesizePinchGesture", {
+          x: 250,
+          y: 500,
+          scaleFactor: 2,
+        });
+        // Magenta exactly where the zoom shows the page.
+        const seen = await page.evaluate((color) => {
+          const v = window.visualViewport!;
+          const mark = document.createElement("div");
+          mark.style.cssText = `position:fixed;z-index:9999;left:${v.offsetLeft}px;top:${v.offsetTop}px;width:${v.width}px;height:${v.height}px;background:${color}`;
+          document.body.append(mark);
+          return { x: v.offsetLeft, y: v.offsetTop, w: v.width, h: v.height };
+        }, MAGENTA);
+        expect(seen.w).toBeLessThan(250);
+        expect(Math.min(seen.x, seen.y)).toBeGreaterThan(20);
+        await openSheet(page);
+        // Zoomed out in the sheet: the picture is of what was in view before it.
+        await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+        const img = await take(page);
+        expect(await shapeOf(img)).toBeCloseTo(seen.w / seen.h, 1);
+        for (const [x, y] of [
+          [4, 4],
+          [seen.w - 4, 4],
+          [4, seen.h - 4],
+          [seen.w - 4, seen.h - 4],
+        ])
+          expect(await isMagenta(img, x, y, seen.w), `${x}, ${y}`).toBe(true);
+      });
+    });
+  });
 });
