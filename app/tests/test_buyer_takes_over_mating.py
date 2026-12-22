@@ -113,9 +113,8 @@ class TestBuyerTakesOverMating(LitterTest):
         self.main_member(self.g2, "g2@example.invalid")
         member = db.Member.get(db.Member.membership == self.g2.membership)
         code = report_code.issue_code(self.g2, self.round(2025), member, now=arsrapport.now())
-        register_litter(
-            CodeActor(code), self.doe.id, self.buck.id, BORN, 5, None, "G2", year=2025, grant=arsrapport.ReportGrant(code=code)
-        )
+        grant = arsrapport.ReportGrant(code=code)
+        register_litter(CodeActor(code), self.doe.id, self.buck.id, BORN, 5, None, "G2", year=2025, grant=grant)
         self.taken_over(None)
 
     def test_add_rabbit(self):
@@ -130,9 +129,7 @@ class TestBuyerTakesOverMating(LitterTest):
         )
         response = self.client.post(URL, json=self.body(open_mating_id=self.mating.id))
         self.assertEqual(response.status_code, 201, response.get_json())
-        self.assertEqual(
-            response.get_json()["breeding"], {"id": self.mating.id, "litter_number": 1, "created": False}
-        )
+        self.assertEqual(response.get_json()["breeding"], {"id": self.mating.id, "litter_number": 1, "created": False})
         self.taken_over(1)
 
     def test_the_sellers_number_is_not_the_buyers_even_when_it_fits(self):
