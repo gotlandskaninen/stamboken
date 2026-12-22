@@ -166,6 +166,21 @@ class TestLitterInbreeding(LitterInbreedingTest):
         gate.set()
         self.assertEqual(self.get(self.own).get_json()["mean"], 8.3)  # (25 + 0 + 0) / 3
 
+    def test_a_parent_renumbered_while_the_litters_are_read_is_not_a_missing_one(self):
+        self.family()
+        self.litters()
+        self.login(self.manager)
+        last_closed_year = rp.last_closed_year
+
+        def renumbered(today):  # after the pedigree is fetched, before the litters are
+            self.brother.number = "G1-14"
+            self.brother.save()
+            return last_closed_year(today)
+
+        with mock.patch.object(rp, "last_closed_year", renumbered):
+            self.assertEqual(self.get(self.own).status_code, 503)
+        self.assertEqual(self.get(self.own).get_json(), {"year": 2025, "mean": 12.5, "litters": 3, "uncounted": 0})
+
     def test_no_pedigree_is_a_503_and_not_a_zero(self):
         self.login(self.manager)
         with mock.patch.object(gs, "snapshot_status", return_value=(None, False)):

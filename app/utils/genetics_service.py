@@ -435,6 +435,10 @@ def litter_inbreeding(genebank_id: int, today: date | None = None) -> dict:
         )
         .tuples()
     )
+    # Still the current pedigree, so nothing changed in between: a renumbered parent would look like a missing one.
+    current, stale = snapshot_status(genebank_id)
+    if stale or current is not snap:
+        raise SnapshotNotReady(f"The pedigree of genebank {genebank_id} changed while its litters were read")
     pairs = [(snap.index[m], snap.index[f]) for m, f in litters if m in snap.index and f in snap.index]
     mean = None
     if pairs:
