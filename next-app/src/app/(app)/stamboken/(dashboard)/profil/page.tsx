@@ -10,7 +10,7 @@ import { NotisClient } from "./NotisClient";
 import { IntygareClient } from "./IntygareClient";
 import { BevisKontaktClient } from "./BevisKontaktClient";
 import type { BevisProfile } from "@/redux/api/apiSlice";
-import type { Me, MyMembership } from "./types";
+import { contactOf, type Me, type MyMembership } from "./types";
 import styles from "./profil.module.css";
 
 export const dynamic = "force-dynamic";
@@ -84,15 +84,12 @@ export default async function ProfilPage() {
             ) : (
               <>
                 <MedlemskapCard me={me} herds={myMembership.membership.herds} />
+                {/* key: another person's fields never stay after a change of login */}
                 <KontaktClient
-                  readOnly={readOnly}
-                  initial={{
-                    phone: me.phone ?? "",
-                    email: me.email ?? "",
-                    address: me.membership.address ?? "",
-                    postal_code: me.membership.postal_code ?? "",
-                    city: me.membership.city ?? "",
-                  }}
+                  key={me.id}
+                  personId={me.id}
+                  addressReadOnly={readOnly}
+                  initial={contactOf(me)}
                 />
                 {/* Also without a herd while a Ja stands: it can be withdrawn. */}
                 {(me.has_active_herd || me.publication_consent.name) && (

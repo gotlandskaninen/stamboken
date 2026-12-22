@@ -2,13 +2,17 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import MembershipDetailPage from "@/app/(app)/medlem/matrikel/[id]/page";
+import { ApiError } from "@/lib/api";
 import type { MembershipDetail } from "@/app/(app)/medlem/matrikel/types";
 
 const { fetchApi, getUser } = vi.hoisted(() => ({
   fetchApi: vi.fn(),
   getUser: vi.fn(),
 }));
-vi.mock("@/lib/api", () => ({ fetchApi }));
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
+  fetchApi,
+}));
 vi.mock("@/lib/auth", () => ({ getUser }));
 vi.mock("@/app/(app)/medlem/matrikel/[id]/MembershipFormCard", () => ({
   MembershipFormCard: () => null,
@@ -118,4 +122,16 @@ it("reads the membership's last ten log events and survives a log that fails (#2
   expect(
     screen.getByRole("heading", { level: 1, name: "Exempelföreningen" }),
   ).toBeInTheDocument();
+});
+
+it("says the reader lacks permission on 403, and reads nothing more (#474)", async () => {
+  fetchApi.mockReset();
+  fetchApi.mockRejectedValue(
+    new ApiError({ status: 403, title: "Åtkomst nekad", detail: "Nej" }),
+  );
+  render(await MembershipDetailPage({ params: Promise.resolve({ id: "1" }) }));
+  expect(
+    screen.getByText(/Du har ingen behörighet till matrikeln/),
+  ).toBeInTheDocument();
+  expect(fetchApi).toHaveBeenCalledTimes(1);
 });

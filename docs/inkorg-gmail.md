@@ -108,12 +108,13 @@ kommer hit. Brevlådan ska därför vara samma adress som `MAIL_FROM`.
      ämnesraden) läggs på posten, om posten är öppen, Gmail har godkänt avsändarens domän och
      avsändaren är den som fick frågan, postens avsändare eller besättningens innehavare enligt
      matrikeln. Annars blir svaret en ny post som visar "Gäller kanske ärende 12".
-  5. Allt annat blir en ny post: `mail` med bilagor, `meddelande` utan.
+  5. Allt annat blir en ny post: `mail` med bilagor, `meddelande` utan. Ett mejl som någon i kön
+     vidarebefordrar får den ursprungliga avsändaren ([inkorg.md](inkorg.md#mejlade-poster)).
 - **Avsändarens domän.** Bara det översta `Authentication-Results`, det som Googles server
   lägger till, räknas. Det måste visa `spf=pass` eller `dkim=pass` för avsändaradressens
   domän; ett godkännande för en annan domän räknas inte.
 - **Kvittot** `inlasning.kvitto` går bara till en godkänd avsändare av ett mejl med bilder, och
-  högst ett per avsändare och dygn, så att brevlådan inte kan användas för att skicka mejl till
+  högst ett per avsändare och dygn, aldrig för ett vidarebefordrat mejl, så att brevlådan inte kan användas för att skicka mejl till
   andra.
 - **Avsändarens adress** sparas på posten och nollas när posten är stängd och inget mejl till
   avsändaren väntar, senast 30 dagar efter stängningen.

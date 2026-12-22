@@ -11,6 +11,7 @@ import {
   RabbitLinks,
   RelatedCase,
   SenderUnconfirmed,
+  ForwardedBy,
   skippedFiles,
 } from "./[id]/MailFacts";
 import { CasePhotos } from "./[id]/PhotoViewer";
@@ -179,6 +180,7 @@ export function CasePane({
               senderText(item) || t("queue.unknownSender")
             )}
             <SenderUnconfirmed item={item} paneT={t} />
+            <ForwardedBy item={item} paneT={t} />
           </dd>
           <dt>{t("queueDetail.kind")}</dt>
           <dd>

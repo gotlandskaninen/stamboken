@@ -3,6 +3,7 @@ import { getUser } from "@/lib/auth";
 import { Masthead } from "@/components/shell/Masthead";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../medlem.module.css";
+import { NoAccess, nullOn403 } from "../NoAccess";
 import { ApplicationsGridClient } from "./ApplicationsGridClient";
 import type { ApplicationRow } from "./ApplicationsGridClient";
 import { GuideLink } from "../guide/GuideLink";
@@ -13,7 +14,8 @@ export const dynamic = "force-dynamic";
 export default async function ApplicationsPage() {
   const data = await fetchApi<{ items: ApplicationRow[] }>(
     "/v2/member-applications?status=pending",
-  );
+  ).catch(nullOn403);
+  if (!data) return <NoAccess />;
   const items = data.items ?? [];
   const user = await getUser();
 

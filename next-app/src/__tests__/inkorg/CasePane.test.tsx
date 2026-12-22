@@ -265,6 +265,22 @@ describe("CasePane", () => {
     },
   );
 
+  it("shows a forwarded mail's original sender, with who forwarded it under", () => {
+    const [arrival] = letter.events;
+    view({
+      events: [
+        {
+          ...arrival,
+          user: { id: 7, name: "Handläggare" },
+          detail: { forwarded: true },
+        },
+      ],
+    });
+    expect(screen.getByText("Skickat av").nextElementSibling?.textContent).toBe(
+      "inkorg@example.orgVidarebefordrat av Handläggare",
+    );
+  });
+
   it("opens one photo at a time, resets zoom on selection and explains a deleted original", () => {
     const base = {
       id: 1,

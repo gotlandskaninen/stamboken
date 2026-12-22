@@ -20,6 +20,12 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/app/(app)/medlem/matrikel/MembershipsGridClient", () => ({
   MembershipsGridClient: () => null,
 }));
+vi.mock("@/app/(app)/medlem/matrikel/NewMembershipDialog", () => ({
+  NewMembershipButton: () => null,
+}));
+vi.mock("@/app/(app)/medlem/matrikel/ExportButtons", () => ({
+  ExportButtons: () => null,
+}));
 
 afterEach(cleanup);
 
@@ -75,4 +81,30 @@ it("sends no status the filter cannot show, and the field shows Alla (#467)", as
       'form[role="search"] input[type="text"]',
     )!.value,
   ).toBe("Anna");
+});
+
+const list = { items: [], total: 60, page: 1, per_page: 25 };
+
+it.each([
+  ["newest", "newest"],
+  ["okand", ""],
+])("keeps only a sort the field offers (%s, #362)", async (raw, expected) => {
+  fetchApi.mockResolvedValue(list);
+  getUser.mockResolvedValue({ is_admin: false });
+  urlParams = new URLSearchParams({ sort: raw });
+  const { container } = render(
+    await MembershipsListPage({
+      searchParams: Promise.resolve({ sort: raw }),
+    }),
+  );
+  const url = new URL(fetchApi.mock.calls.at(-1)![0], "http://x");
+  expect(url.searchParams.get("sort") ?? "").toBe(expected);
+  expect(
+    container.querySelector<HTMLInputElement>('input[name="sort"]')!.value,
+  ).toBe(expected);
+  const next = new URL(
+    container.querySelector("a[href*='page=2']")!.getAttribute("href")!,
+    "http://x",
+  );
+  expect(next.searchParams.get("sort") ?? "").toBe(expected);
 });

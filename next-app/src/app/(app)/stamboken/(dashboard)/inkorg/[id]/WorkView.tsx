@@ -93,6 +93,7 @@ import {
   MailFacts,
   MailThread,
   SenderUnconfirmed,
+  ForwardedBy,
 } from "./MailFacts";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
@@ -180,6 +181,7 @@ function eventText(e: InboxEvent): string {
   if (e.kind === "kontrollerad")
     return `${label}: ${d.outcome === "rattat" ? "Rättat" : "Stämmer"}`;
   // The personal link has no account: the history names it instead (a purchase notice).
+  if (e.kind === "inkommen" && d.forwarded) return `${label}, vidarebefordrat`;
   if (e.kind === "inkommen" && d.via) return `${label} via ${d.via}`;
   return label;
 }
@@ -896,6 +898,7 @@ export function WorkView({
                 (senderText(item) ?? "–")
               )}
               <SenderUnconfirmed item={item} />
+              <ForwardedBy item={item} />
             </dd>
             <MailFacts item={item} />
             <dt>Besättning</dt>

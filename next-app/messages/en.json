@@ -212,6 +212,8 @@
     "subject": "Subject",
     "unverified": "Unverified sender",
     "noEmail": "No email is sent to this address.",
+    "forwarded": "Forwarded",
+    "forwardedBy": "Forwarded by {{name}}",
     "related": "Possibly related to",
     "caseNumber": "Case {{id}}",
     "original": "Original",
@@ -374,6 +376,32 @@
     "litterChipTooltip": "The litter's number within the herd that year — part of the kits' genebank numbers."
   },
   "individual": {
+    "offspring": {
+      "title": "Litters and offspring",
+      "counts": "Litters:\u00a0{{litters}} · Offspring in Stamboken:\u00a0{{offspring}}",
+      "show": "Show offspring",
+      "hide": "Hide offspring",
+      "born_one": "Born in the litter:\u00a0{{born}}",
+      "born_other": "Born in the litters:\u00a0{{born}}",
+      "bornPartly": "Born in {{known}} of {{litters}} litters:\u00a0{{born}}",
+      "summary": "Active:\u00a0{{active}} · Inactive:\u00a0{{inactive}} · Dead or missing:\u00a0{{dead}} · Outside the genebank:\u00a0{{outside}}",
+      "litter": "Litter born {{date}}",
+      "litterUndated": "Litter without a birth date",
+      "littersNotListed": "Litters with no offspring in the list:\u00a0{{litters}}",
+      "with": "with {{parent}}",
+      "herd": "herd {{herd}}",
+      "unnamed": "Unnamed",
+      "loadError": "The offspring cannot be shown right now",
+      "status": {
+        "active": "Active",
+        "inactive": "Inactive",
+        "död": "Dead",
+        "slaktad": "Slaughtered",
+        "avlivad": "Euthanised",
+        "försvunnen": "Missing",
+        "outside_genebank": "Outside the genebank"
+      }
+    },
     "registration": {
       "correctTitle": "Correct the registration",
       "saveCorrection": "Save correction",

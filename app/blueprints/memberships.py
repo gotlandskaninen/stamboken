@@ -48,6 +48,7 @@ from utils.matrikel import (
     unlink_member_user,
     write_matrikel_audit,
 )
+from utils.members import effective_consent
 from utils.membership_lifecycle import Status, TransitionRefused
 from utils.organization import OrganizationValidationError, parse_organization_fields
 from utils.search import every_word, search_words
@@ -139,7 +140,7 @@ def _membership_to_dict(ms: Membership, *, account_details: bool = True) -> dict
         "city": ms.city,
         "postal_address": ms.postal_address,
         **{field: getattr(ms, field) for field in BILLING_FIELDS},
-        "publication_consent": ms.publication_consent or {},
+        "publication_consent": effective_consent(ms),
         "payment_note": ms.payment_note,
         "joined_date": ms.joined_date.isoformat() if ms.joined_date else None,
         "notes": ms.notes,
