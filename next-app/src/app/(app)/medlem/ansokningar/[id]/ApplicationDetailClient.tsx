@@ -136,7 +136,7 @@ export function ApplicationDetailClient({
       <Dialog open={approveOpen} onClose={() => setApproveOpen(false)}>
         <DialogTitle>Godkänna ansökan?</DialogTitle>
         <DialogContent>
-          <DialogContentText>
+          <DialogContentText sx={{ overflowWrap: "anywhere" }}>
             Godkänn skapar medlemskapet med nästa lediga medlemsnummer och
             skickar välkomstmejlet till {email}. Det går inte att ångra.
           </DialogContentText>
