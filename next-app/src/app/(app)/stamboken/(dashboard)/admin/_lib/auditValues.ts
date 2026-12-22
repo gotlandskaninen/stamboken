@@ -175,7 +175,9 @@ export function auditValue(
   refs: AuditRefs = {},
 ): string {
   if (isEmpty(field, v)) return emptyText(field, v);
-  return listItems(field, v, refs)?.join(", ") ?? text(field, v, refs);
+  const items = listItems(field, v, refs);
+  // en adress utan innehåll är "||"
+  return items ? items.join(", ") || EMPTY : text(field, v, refs);
 }
 
 /** En bit av ett värde. `changed`: finns bara på den här sidan av ändringen. */

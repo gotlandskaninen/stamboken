@@ -40,6 +40,7 @@ describe("auditValue", () => {
     ["membership_status", "inactive", "Inaktiv"],
     ["source", "paper", "Pappersblanketten"],
     ["physical_address", "Provgatan 1||Visby", "Provgatan 1, Visby"],
+    ["physical_address", "||", "—"],
     ["phone", null, "—"],
     ["phone", "", "—"],
     ["litter_number", 0, "0"],

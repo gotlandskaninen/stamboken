@@ -157,6 +157,14 @@ class TestAuditRefs(MatrikelApiTest):
                 login = {str(self.account.id): f"{self.account.username} (konto {self.account.id})"}
                 self.assertEqual(refs.get("user_id"), login if account else None)
 
+    def test_an_anonymised_persons_name_is_gone_from_the_admin_log(self):
+        self.seed("herd", self.herd.id, {"contact_member_id": self.person.id})
+        self.assertIn("Testsson", self.admin_log()["refs"]["contact_member_id"][str(self.person.id)])
+        matrikel.unlink_member_user(self.person.id, actor=self.admin)
+        matrikel.anonymize_person(db.Member.get_by_id(self.person.id), actor=self.admin)
+        name = self.admin_log()["refs"]["contact_member_id"][str(self.person.id)]
+        self.assertEqual(name, f"Borttagen person (person {self.person.id})")
+
     def test_an_anonymised_persons_account_is_not_named(self):
         """Her account is redacted in the payload, so its number is never looked up, not even when the account lives."""
         payload = {"person_id": self.person.id, "user_id": self.account.id, "source": "admin"}
