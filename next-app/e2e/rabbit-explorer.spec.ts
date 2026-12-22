@@ -96,18 +96,25 @@ test.describe("Rabbit Explorer — /alla-kaniner", () => {
       timeout: 15000,
     });
 
-    const firstNameCell = page
-      .locator('.MuiDataGrid-cell[data-field="name"]')
-      .first();
-    const nameBefore = await firstNameCell.textContent();
+    // Three seed rabbits whose order differs by name and by birth date, either
+    // way. The search keeps them on the first page, whatever other specs have
+    // registered.
+    await page.getByPlaceholder(/Sök/).fill("G1274-211");
+    const order = async () =>
+      (
+        await page
+          .locator('.MuiDataGrid-cell[data-field="name"]')
+          .allTextContents()
+      ).filter((name) => /^Visby (Blixt|Dimma|Storm)$/.test(name));
 
     // Default sort is birth date desc. One click sorts by name asc.
+    await expect
+      .poll(order)
+      .toEqual(["Visby Dimma", "Visby Storm", "Visby Blixt"]);
     await page.locator('.MuiDataGrid-columnHeader:has-text("Namn")').click();
-
-    // Wait for re-sorted data to load
-    await page.waitForTimeout(500);
-    const nameAfterSort = await firstNameCell.textContent();
-    expect(nameAfterSort).not.toBe(nameBefore);
+    await expect
+      .poll(order)
+      .toEqual(["Visby Blixt", "Visby Dimma", "Visby Storm"]);
   });
 
   test("opens on Gotlandskanin, Aktiv and newest first", async ({ page }) => {
@@ -150,8 +157,8 @@ test.describe("Rabbit Explorer — /alla-kaniner", () => {
       .locator(".MuiFormControl-root", { hasText: "Status" })
       .locator(".MuiSelect-select")
       .click();
-    // Wait for the filtered response: the old rows stay visible
-    // (RTK Query keeps previous data) until it arrives.
+    // Wait for the filtered response: until it arrives the table shows
+    // skeleton rows, which are .MuiDataGrid-row too.
     await Promise.all([
       page.waitForResponse(
         (r) =>
@@ -161,8 +168,11 @@ test.describe("Rabbit Explorer — /alla-kaniner", () => {
       page.getByRole("option", { name: "Inaktiv", exact: true }).click(),
     ]);
 
-    await page.locator(".MuiDataGrid-row").first().waitFor({ timeout: 10000 });
+    // The first cell also fails the test if no rabbit comes.
     const statusCells = page.locator('.MuiDataGrid-cell[data-field="status"]');
+    await expect(statusCells.first()).toContainText("Inaktiv", {
+      timeout: 10000,
+    });
     const count = await statusCells.count();
     for (let i = 0; i < Math.min(count, 3); i++) {
       await expect(statusCells.nth(i)).toContainText("Inaktiv");
@@ -180,8 +190,8 @@ test.describe("Rabbit Explorer — /alla-kaniner", () => {
       .locator(".MuiFormControl-root", { hasText: "Kön" })
       .locator(".MuiSelect-select")
       .click();
-    // Wait for the filtered response: the old unfiltered rows stay visible
-    // (RTK Query keeps previous data) until it arrives.
+    // Wait for the filtered response: until it arrives the table shows
+    // skeleton rows, which are .MuiDataGrid-row too.
     await Promise.all([
       page.waitForResponse(
         (r) =>
@@ -192,8 +202,8 @@ test.describe("Rabbit Explorer — /alla-kaniner", () => {
     ]);
 
     // After filtering, visible sex cells should show "Hona", never "Hane"
-    await page.locator(".MuiDataGrid-row").first().waitFor({ timeout: 5000 });
     const sexCells = page.locator('.MuiDataGrid-cell[data-field="sex"]');
+    await expect(sexCells.first()).toContainText("Hona");
     const count = await sexCells.count();
     for (let i = 0; i < Math.min(count, 5); i++) {
       await expect(sexCells.nth(i)).toContainText("Hona");
@@ -230,6 +240,7 @@ test.describe("Rabbit Explorer — /alla-kaniner", () => {
     const numberCell = firstRow.locator(
       '.MuiDataGrid-cell[data-field="number"]',
     );
+    await expect(numberCell).toHaveText(/\d/); // a rabbit, not a skeleton row (#21)
     const number = await numberCell.textContent();
 
     await firstRow.click();

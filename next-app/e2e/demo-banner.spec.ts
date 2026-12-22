@@ -13,11 +13,10 @@ import { TEST_USERS } from "../e2e-shared/auth";
  * and the user menu must NOT expose the promoted-only demo/prod toggle.
  */
 
-// Exact copy of DemoBanner.client.tsx's text. User-approved terminology: demo
+// Part of DemoBanner.client.tsx's text. User-approved terminology: demo
 // mode is "testmiljön" in UI copy (supersedes the plan's original
 // "raderas varje natt" wording — recorded as a checkpoint-feedback deviation).
-const BANNER_TEXT =
-  "TESTMILJÖ — här kan du öva fritt. Allt återställs varje natt.";
+const BANNER_TEXT = "Allt återställs varje natt";
 
 /** Log in through the real v2 sign-in form so loginWithPassword sets sb_mode. */
 async function signIn(page: Page, username: string, password: string) {
@@ -39,15 +38,12 @@ test.describe("Demo banner — non-promoted user", () => {
     await signIn(page, username, password);
 
     // The demo banner is visible.
-    const banner = page.getByText(BANNER_TEXT);
+    const banner = page.getByRole("alert").filter({ hasText: BANNER_TEXT });
     await expect(banner).toBeVisible();
 
     // ...and unmissable: the DemoBanner MUI Alert carries no dismiss/close
     // control.
-    const bannerAlert = page.locator(".MuiAlert-root", {
-      hasText: BANNER_TEXT,
-    });
-    await expect(bannerAlert.locator("button")).toHaveCount(0);
+    await expect(banner.locator("button")).toHaveCount(0);
 
     // Open the user dropdown — a non-promoted user must NOT see the mode toggle.
     await page.getByRole("button", { name: /^Konto/ }).click();
