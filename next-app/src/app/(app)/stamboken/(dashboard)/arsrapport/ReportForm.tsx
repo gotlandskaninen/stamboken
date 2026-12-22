@@ -1517,7 +1517,7 @@ function ReportFormBody({
     );
     // toBody omits a half-filled death or sale, an impossible day too, and a report that ends the herd needs no
     // answer for its row: the server would take it without the death or sale. Show what the row still needs.
-    // Only a row still to answer: a moved one counts by its move, and may not be on the paper form's page.
+    // Only a row still to answer: a moved one counts by its move.
     const incomplete = view.rabbits
       .filter((r) => {
         const e = state.rabbits[r.id];
@@ -2376,8 +2376,15 @@ function ReportFormBody({
   const shownIds = new Set(visible.map((r) => r.id)); // the filter of the error box
   const onFilter = (id: number) => filter === "alla" || shownIds.has(id);
   const enteredRabbits = entered.flatMap((id) => byId.get(id) ?? []);
-  const allRest = rabbits.filter(
-    (r) => r.state === "att_valja" && !enteredSet.has(r.id),
+  // #627: a row with an answer or an error stays when the rabbit moves meanwhile: it may stop Skicka.
+  const kept = new Set([
+    ...enteredFrom(view.rabbits, state),
+    ...rowErrors.keys(),
+  ]);
+  const allRest = view.rabbits.filter(
+    (r) =>
+      !enteredSet.has(r.id) &&
+      ((r.state === "att_valja" && !r.frivillig) || kept.has(r.id)),
   );
   const restRabbits = allRest.filter((r) => onFilter(r.id));
   const unchosen = unanswered.filter((r) => !enteredSet.has(r.id));

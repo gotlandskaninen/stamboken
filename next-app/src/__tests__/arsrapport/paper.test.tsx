@@ -25,6 +25,7 @@ import {
   toDraft,
   type Receipt,
   type ReportView,
+  type Submission,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
 import { rabbit, view, waiting } from "./fixtures";
 import "@/i18n";
@@ -278,6 +279,83 @@ describe("ReportForm on paper", () => {
       });
     },
   );
+
+  // #627: answered in the list of the rest, never typed in by number, and moved while the form is open
+  const moveRabbit2 = async (weight: string) => {
+    const a = actions();
+    const form = (v: ReportView) => (
+      <ReportForm
+        env="demo"
+        view={v}
+        actions={a}
+        post={5}
+        paper={paperProps()}
+      />
+    );
+    const { rerender } = render(form(paperView()));
+    fireEvent.click(within(row(2)).getByLabelText("Finns kvar"));
+    fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
+      target: { value: weight },
+    });
+    const moved = {
+      state: "via_flytt",
+      later: { kind: "TRANSFER", date: "2027-01-05" },
+    } as const;
+    rerender(
+      form(
+        paperView({ rabbits: [rabbit(1), rabbit(2, moved), rabbit(3, moved)] }),
+      ),
+    );
+    return a;
+  };
+
+  it("keeps a moved rabbit's row while its unreadable weight stops Skicka (#627)", async () => {
+    const a = await moveRabbit2("ca 3");
+    fireEvent.click(sendButton());
+    const link = await screen.findByRole("link", { name: /G9001-2/ });
+    expect(a.submitReport).not.toHaveBeenCalled();
+    expect(within(row(2)).getByText(/Ange vikten i kilo/)).toBeTruthy();
+    fireEvent.click(link);
+    expect(row(2).contains(document.activeElement)).toBe(true);
+    // the first keystroke settles the error, and the row stays for the rest of the weight
+    fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
+      target: { value: "3" },
+    });
+    expect(screen.queryByText("1 kanin är inte klar")).toBeNull();
+    fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
+      target: { value: "3,1" },
+    });
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(a.submitReport).toHaveBeenCalled());
+    expect(
+      (a.submitReport.mock.calls[0][2] as Submission).rabbits["2"],
+    ).toMatchObject({ val: "kvar", vikt: 3.1 });
+  });
+
+  it("shows a moved rabbit's row that the server refuses, and none for one with no answer (#627)", async () => {
+    const a = await moveRabbit2("25");
+    expect(screen.queryByRole("group", { name: /G9001-3/ })).toBeNull();
+    expect(screen.getByText("0 inmatade, 2 kvar")).toBeTruthy();
+    a.dryRun.mockImplementation(() =>
+      ok({
+        ok: false,
+        refusals: [
+          { individual_id: 2, code: "vikt_ogiltig", message: "x" },
+          { individual_id: 3, code: "inte_klar", message: "x" },
+        ],
+        warnings: [],
+      }),
+    );
+    fireEvent.click(sendButton());
+    await screen.findByText("2 kaniner är inte klara");
+    expect(row(2)).toBeTruthy();
+    expect(row(3)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Visa bara dem som inte är klara" }),
+    );
+    expect(row(2)).toBeTruthy();
+    expect(row(3)).toBeTruthy();
+  });
 
   it("takes a full number from another herd as written", () => {
     renderPaper(
