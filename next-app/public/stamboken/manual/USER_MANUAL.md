@@ -29,7 +29,7 @@ en egen handbok inne i Stamboken, se [Handböcker](#handböcker).
     [familjemedlem eller skötare](#lägg-till-en-familjemedlem-eller-skötare)
   - Skärmarna: [Min besättning](#min-besättning), [En annan medlems besättning](#en-annan-medlems-besättning),
     [Kaninens sida](#kaninens-sida), [Alla kaniner](#alla-kaniner), [Provparning](#provparning),
-    [Färgatlas](#färgatlas), [Blanketter](#blanketter), [Min profil](#min-profil),
+    [Avelsråd](#avelsråd), [Färgatlas](#färgatlas), [Blanketter](#blanketter), [Min profil](#min-profil),
     [Mina inskick](#mina-inskick), [Ladda upp intyg](#ladda-upp-intyg-skärmen),
     [Årsrapport](#årsrapport), [Årsrapport för en besättning](#årsrapport-för-en-besättning),
     [Notiser](#notiser),
@@ -1529,9 +1529,19 @@ för kaninens sida.
 Formuläret **Välj djur** (**Genbank**, **Hona**, **Hane**, **Lägg till en hane till**)
 och ett resultatkort per hane. Under korten står gränserna: "Bedömning efter
 avkomman F: bra upp till N %, utred närmare upp till M %, över det hög inavel." Länken
-**Avelsråd** öppnar föreningens avelsråd. Se [Provpara](#provpara).
+**Avelsråd** öppnar föreningens [avelsråd](#avelsråd) i en ny flik, så att provparningen
+ligger kvar. Se [Provpara](#provpara).
 
 ![Provparning](provparning-desktop.png)
+
+#### Avelsråd
+
+<!-- route: /stamboken/avelsrad -->
+
+Du hittar sidan under **Resurser** i menyn, eller med länken **Avelsråd** i
+provparningens resultat. Där står avelsråden för genbanksbesättningar, som styrelsen har
+fastställt. Alla som är inloggade kan läsa dem, också utan besättning. Står det att
+avelsråden inte finns här än, fråga genbanksansvarig för rasen.
 
 #### Färgatlas
 

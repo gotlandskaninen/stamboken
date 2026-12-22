@@ -16,8 +16,6 @@ import {
 } from "@/lib/provparning";
 import { TestbreedTree } from "./TestbreedTree";
 import styles from "./provparning.module.css";
-// Avelsråd — the same document legacy's test mating links to.
-import { AVELSRAD_URL } from "@/components/shell/nav-items";
 
 const VERDICT_STYLE: Record<Verdict, { cls: string; icon: SbIconName }> = {
   good: { cls: styles.verdictGood, icon: "check" },
@@ -201,7 +199,7 @@ export function ResultCard({
         </button>
         <a
           className={`sb-link ${styles.linkTarget}`}
-          href={AVELSRAD_URL}
+          href="/stamboken/avelsrad"
           target="_blank"
           rel="noopener noreferrer"
         >

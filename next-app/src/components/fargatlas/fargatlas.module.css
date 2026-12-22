@@ -344,3 +344,19 @@
     font-size: 10px;
   }
 }
+
+/* Running text (Avelsråd) */
+.text {
+  max-width: 64ch;
+  line-height: 1.65;
+}
+.text h2 {
+  font-size: 22px;
+  line-height: 1.3;
+}
+.text ul {
+  padding-left: 20px;
+}
+.text li {
+  margin-bottom: 12px;
+}

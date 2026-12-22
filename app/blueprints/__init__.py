@@ -7,6 +7,7 @@ See ADR-0007 for blueprint conventions and migration plan.
 from .admin import admin_bp
 from .arsrapport import arsrapport_bp
 from .audit import audit_bp
+from .avelsrad_v2 import avelsrad_v2_bp
 from .blanketter import blanketter_bp
 from .bought_rabbits import bought_rabbits_bp
 from .breeding import breeding_bp
@@ -53,6 +54,7 @@ def register_blueprints(app):
     app.register_blueprint(certificates_bp)
     app.register_blueprint(code_login_bp)
     app.register_blueprint(fargatlas_v2_bp)
+    app.register_blueprint(avelsrad_v2_bp)
     app.register_blueprint(genetics_bp)
     app.register_blueprint(herd_tracking_bp)
     app.register_blueprint(inbox_bp)
