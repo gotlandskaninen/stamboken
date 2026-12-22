@@ -13,16 +13,46 @@ function renderWithTheme(ui: React.ReactElement) {
 afterEach(cleanup);
 
 describe("EditSaveBar", () => {
-  it("is not visible when not dirty", () => {
+  it("shows the row with Spara disabled before anything is changed", () => {
+    const onCancel = vi.fn();
     renderWithTheme(
       <EditSaveBar
         isDirty={false}
         isSaving={false}
         onSave={() => {}}
-        onCancel={() => {}}
+        onCancel={onCancel}
       />,
     );
-    expect(screen.queryByText("Spara")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("Inga ändringar än");
+    expect(
+      (screen.getByRole("button", { name: "Spara" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  // The same live region stays mounted, so a screen reader hears the new text.
+  it("changes the text of the same status region", () => {
+    const bar = (isDirty: boolean) => (
+      <ThemeProvider theme={theme}>
+        <EditSaveBar
+          isDirty={isDirty}
+          isSaving={false}
+          onSave={() => {}}
+          onCancel={() => {}}
+        />
+      </ThemeProvider>
+    );
+    const { rerender } = render(bar(false));
+    const status = screen.getByRole("status");
+    rerender(bar(true));
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status.textContent).toBe("Osparade ändringar");
+    expect(
+      (screen.getByRole("button", { name: "Spara" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
   });
 
   it("shows save and cancel buttons when dirty", () => {

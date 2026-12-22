@@ -70,6 +70,7 @@ export type MyPerson = {
   email: string | null;
   phone: string | null;
   role: "huvudmedlem" | "familjemedlem" | "skotare";
+  user_id: number | null;
   grants: MyGrant[];
 };
 

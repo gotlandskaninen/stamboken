@@ -173,7 +173,8 @@ export function IdentitySection({
       : colorName;
 
   return (
-    <Card>
+    // Editing opens here (individual-detail); the margin keeps the sticky top bar off the fields.
+    <Card id="identity" tabIndex={-1} sx={{ scrollMarginTop: "72px" }}>
       <CardContent sx={{ "&:last-child": { pb: 2 } }}>
         <Typography variant="h6" gutterBottom>
           Identitet
@@ -183,6 +184,7 @@ export function IdentitySection({
           {isEditing && (
             <Grid size={{ xs: 12, sm: 8 }}>
               <TextField
+                id="identity-name"
                 label={t("individual.edit.name")}
                 value={
                   ("name" in formData ? formData.name : individual.name) ?? ""
