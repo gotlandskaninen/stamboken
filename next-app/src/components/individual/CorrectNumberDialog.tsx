@@ -28,6 +28,7 @@ import {
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
+import { numberForm } from "@/components/herd/NumberConflictDialog";
 import { LitterNumberUnlockDialog } from "@/components/herd/LitterNumberUnlockDialog";
 import { useFamilyCorrection } from "@/components/individual/FamilyCorrection";
 import { correctIndividualNumber } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
@@ -705,7 +706,7 @@ export function CorrectNumberDialog({
             setReasonError(null);
           }}
           placeholder={t(`${K}tattoo.placeholder`, {
-            number: `${rabbit.number.slice(0, -1)}9`,
+            number: numberForm(rabbit.number),
           })}
           slotProps={{ htmlInput: { maxLength: 40 } }}
           error={!!reasonError}

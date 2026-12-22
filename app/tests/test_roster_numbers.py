@@ -282,6 +282,48 @@ class TestReviewRound2(RosterNumbersTest):
         response = self._digital(self._digital_body(litter, expected_row=first.id, expected_number=number(1)))
         self.assertEqual(response.status_code, 201, response.get_json())
 
+    def test_a_paper_registration_without_a_row_checks_the_number_the_user_confirmed(self):
+        """#548: the dialog's question named another number than the one the paper's now gives on the same row."""
+        litter = self._litter(litter_size=2, litter_size6w=2)
+        first, _ = self._rows(litter, ["undecided"] * 2)
+        self._login()
+        body = {**self._body(litter, paper_number=number(1)), "expected_row": first.id}
+        response = self.client.post(URL, json={**body, "expected_number": number(1, litter=2)})
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "number_changed"))
+        self.assertEqual(response.get_json()["number"], number(1))
+        self.assertFalse(db.Individual.select().where(db.Individual.breeding == litter).exists())
+        response = self.client.post(URL, json={**body, "expected_number": number(1)})
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+    def test_a_registration_without_a_row_is_refused_when_the_rows_details_changed_since(self):
+        """#548: someone else changes the row after the dialog read it: the same row and number, other details."""
+        self._login()
+        changes = {"fate": "died"}, {"observed_sex": "male"}, {"observed_color": None}, {"label": "Bo"}
+        cases = [(change, paper) for change in changes for paper in (True, False)]
+        for n, (change, paper) in enumerate(cases, start=1):
+            with self.subTest(change=change, paper=paper):
+                litter = self._litter(litter_number=n, litter_size=3, litter_size6w=2)
+                first, _ = self._rows(litter, ["undecided"] * 2)
+                shown = self.client.get(f"/api/v2/individual/suggest-number?breeding_id={litter.id}").get_json()
+                row = {key: shown["rows"][0][key] for key in ("fate", "label", "observed_sex", "observed_color")}
+                self.assertEqual(self.client.patch(f"/api/v2/bunny/{first.id}", json=change).status_code, 200)
+                body = self._body(litter) if paper else self._digital_body(litter, position=1)
+                body |= {"expected_row": first.id, "expected_number": number(1, n), "expected_row_details": row}
+                response = self._digital(body)
+                self.assertEqual((response.status_code, response.get_json().get("title")), (409, "row_changed"))
+                self.assertIsNone(db.Bunny.get_by_id(first.id).individual_id)
+
+    def test_a_row_with_the_details_the_dialog_showed_takes_the_rabbit(self):
+        litter = self._litter(litter_size=2, litter_size6w=2)
+        first, _ = self._rows(litter, ["kept_unregistered", "undecided"])
+        self._login()
+        row = {"fate": "kept_unregistered", "label": first.label, **KIT}
+        body = {**self._body(litter, paper_number=number(1)), "expected_row": first.id, "expected_row_details": row}
+        self._refused({**body, "expected_row_details": "died"}, 400, "Bad Request", "expected_row_details")
+        response = self.client.post(URL, json=body)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(db.Bunny.get_by_id(first.id).fate, "registered")
+
     def test_expected_number_must_be_text(self):
         litter = self._litter(litter_size=2, litter_size6w=2)
         rows = self._rows(litter, ["undecided"] * 2)
