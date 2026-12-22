@@ -151,6 +151,38 @@ class TestIndividualOffspring(DatabaseTest):
         self.assertEqual((data["offspring_count"], data["active_count"]), (3, 0))
         self.assertNotIn("G1-2201", [r["number"] for r in data["offspring"]])
 
+    def test_a_litter_in_a_genebank_the_user_cannot_see_is_left_out(self):
+        """The doe and one kit moved here, the litter and its buck stayed: not read, as in the herd's litter list."""
+        m3 = self.herds[2]
+        doe = make_individual(m3, "M3-9901", date(2020, 1, 1))
+        buck = make_individual(m3, "M3-9902", date(2020, 1, 1), sex="male")
+        litter = db.Breeding.create(
+            breeding_herd_id=m3, mother=doe, father=buck, birth_date=date(2022, 4, 1), litter_size=7
+        )
+        kit = db.Individual.create(origin_herd=m3, breeding=litter, number="M3-2201", certificate="C-M3-2201")
+        for rabbit in (doe, kit):
+            ht_row("TRANSFER", individual=rabbit, from_herd=m3, herd=self.herd, herd_tracking_date=RECENT)
+        self._login("spec")
+        _, data = self._get("M3-9901")
+        self.assertEqual(data["offspring"], [])
+        self.assertEqual((data["litter_count"], data["offspring_count"], data["active_count"]), (0, 0, 0))
+        self.client.get("/api/logout")
+        self._login()  # admin sees every genebank
+        _, data = self._get("M3-9901")
+        self.assertEqual((data["litter_count"], data["offspring_count"], data["born_count"]), (1, 1, 7))
+        self.assertEqual(data["offspring"][0]["other_parent"], {"number": "M3-9902", "name": None})
+
+    def test_an_other_parent_the_user_cannot_see_is_not_named(self):
+        ht_row("TRANSFER", individual=self.buck, from_herd=self.herd, herd=self.herds[2], herd_tracking_date=RECENT)
+        self._login("spec")
+        _, data = self._get("G1-1001")
+        self.assertEqual((data["litter_count"], data["offspring_count"]), (2, 4))
+        self.assertEqual([r["other_parent"] for r in data["offspring"]], [None] * 4)
+        self.client.get("/api/logout")
+        self._login()
+        _, data = self._get("G1-1001")
+        self.assertEqual({r["other_parent"]["number"] for r in data["offspring"]}, {"G1-1002"})
+
     def test_same_404_as_the_rabbit_itself(self):
         make_individual(self.herds[2], "M3-9901", date(2020, 1, 1))
         self._login("spec")

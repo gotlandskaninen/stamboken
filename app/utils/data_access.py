@@ -2804,7 +2804,8 @@ def get_individuals(genebank_id, user_uuid=None):
 def get_offspring(individual_id, user):
     """
     The litters and registered offspring of the rabbit with database id `individual_id` (#52). The caller has
-    checked that `user` may see the rabbit; each offspring is listed and counted only if `user` may see it too.
+    checked that `user` may see the rabbit; each offspring is listed and counted only if `user` may see it too, and
+    the other parent is named only then. A litter in a genebank the user may not see is left out with its offspring.
 
     A litter is a breeding with a birth date or a registered offspring: a mating without a birth is none.
     Of a litter whose herd's breedings the user may not all see, only the rabbits with a certificate count, and not
@@ -2819,37 +2820,32 @@ def get_offspring(individual_id, user):
         Breeding.select(Breeding, Herd)
         .join(Herd)
         .where(mine, Breeding.birth_date.is_null(False) | Breeding.id.in_(with_offspring))
+        .where(Herd.genebank.in_(user.accessible_genebanks))
     )
+    other_parent = {b.id: b.mother_id if b.father_id == individual_id else b.father_id for b in litters}
+    others = Individual.select().where(Individual.id.in_(set(other_parent.values()) - {None}))
+    named = {rabbit.id: {"number": rabbit.number, "name": rabbit.name} for rabbit in others if _visible(rabbit, user)}
     herds = {litter.breeding_herd_id.id: litter.breeding_herd_id for litter in litters}
     open_herds = {herd_id for herd_id, herd in herds.items() if _sees_all_breedings(user, herd)}
     open_litters = {litter.id for litter in litters if litter.breeding_herd_id.id in open_herds}
     current_herd = latest_ht_per_individual().alias("current_herd")
-    Father = Individual.alias()
-    Mother = Individual.alias()
     rows = (
         Individual.select(
             Individual,
             Breeding.id.alias("litter_id"),
             Breeding.birth_date,
-            Breeding.father_id.alias("father_id"),
-            Father.number.alias("father_number"),
-            Father.name.alias("father_name"),
-            Mother.number.alias("mother_number"),
-            Mother.name.alias("mother_name"),
             current_herd.c.life_sign_date,
             Herd.herd,
             Herd.is_active.alias("herd_active"),
         )
         .join(Breeding)
-        .join(Father, JOIN.LEFT_OUTER, on=(Father.id == Breeding.father_id))
-        .join(Mother, JOIN.LEFT_OUTER, on=(Mother.id == Breeding.mother_id))
         .join(
             current_herd,
             JOIN.LEFT_OUTER,
             on=((Individual.id == current_herd.c.i_id) & (current_herd.c.rank == 1)),
         )
         .join(Herd, on=(Herd.id == fn.COALESCE(current_herd.c.herd, Individual.origin_herd_id)))
-        .where(mine, not_voided(), Herd.genebank.in_(user.accessible_genebanks))
+        .where(Breeding.id.in_(list(other_parent)), not_voided(), Herd.genebank.in_(user.accessible_genebanks))
         .order_by(Breeding.birth_date, Breeding.id, Individual.number)
         .dicts()
     )
@@ -2864,7 +2860,6 @@ def get_offspring(individual_id, user):
             outside = row["herd"] in OUTSIDE_GENEBANK_HERDS
             status = group = "outside_genebank" if outside else _derive_individual_status(row, max_report_time)
         counts[group] += 1
-        other = "mother" if row["father_id"] == individual_id else "father"
         offspring.append(
             {
                 "number": row["number"],
@@ -2872,9 +2867,7 @@ def get_offspring(individual_id, user):
                 "sex": row["sex"],
                 "birth_date": row["birth_date"].isoformat() if row["birth_date"] else None,
                 "litter_id": row["litter_id"],
-                "other_parent": (
-                    {"number": row[f"{other}_number"], "name": row[f"{other}_name"]} if row[f"{other}_number"] else None
-                ),
+                "other_parent": named.get(other_parent[row["litter_id"]]),
                 "status": status,
                 "herd": row["herd"],
             }
