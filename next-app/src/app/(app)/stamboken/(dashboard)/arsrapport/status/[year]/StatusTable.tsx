@@ -485,10 +485,9 @@ function Row({
               </span>
             )}
             {f.kop_anmalt > 0 && (
-              // purchase notices with no pending sale: registered from the queue (4a Task 5). No kind filter:
-              // sent photos (upload) and requests made from a mail count too
+              // purchase notices with no pending sale: registered from the queue (4a Task 5)
               <Link
-                href={`/stamboken/inkorg?herd=${row.herd}`}
+                href={`/stamboken/inkorg?herd=${row.herd}&kind=kontroll`}
                 className="sb-badge"
               >
                 {f.kop_anmalt === 1

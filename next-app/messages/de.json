@@ -70,8 +70,6 @@
     "keys": "Mit den Pfeiltasten durch die Liste gehen. Eingabe öffnet den Vorgang.",
     "empty": "Keine Vorgänge vorhanden.",
     "reset": "Alle offenen Vorgänge anzeigen",
-    "kindFilter": "Nur Vorgänge vom Typ {{kind}} werden angezeigt.",
-    "allKinds": "Alle Typen anzeigen",
     "pages": "Seiten der Vorgangsliste",
     "prev": "Zurück",
     "next": "Weiter",

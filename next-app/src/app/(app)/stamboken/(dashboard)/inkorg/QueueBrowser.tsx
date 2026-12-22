@@ -158,7 +158,6 @@ export function QueueBrowser({
   const modeCounts = data.mode_counts;
   const mode = (params.get("mode") || "oppna") as QueueMode;
   const herd = params.get("herd") || "";
-  const kind = params.get("kind");
   const [searchText, setSearchText] = useState(herd);
   const offset = Number(params.get("offset")) || 0;
   const input = useRef<HTMLInputElement>(null);
@@ -360,21 +359,6 @@ export function QueueBrowser({
             <option value="newest">{t("queue.newest")}</option>
           </select>
         </div>
-        {kind && (
-          <div className={styles.listMeta}>
-            <span>
-              {t("queue.kindFilter", { kind: t(`queue.kinds.${kind}`) })}
-            </span>
-            <Link
-              href={filterHref({ kind: null })}
-              className="sb-link sb-link-tap"
-              prefetch={false}
-              scroll={false}
-            >
-              {t("queue.allKinds")}
-            </Link>
-          </div>
-        )}
         <div className={styles.listMeta}>
           <span>{t("queue.count", { count: data.total })}</span>
           <span>{t("queue.keys")}</span>
@@ -400,7 +384,7 @@ export function QueueBrowser({
           <div className={`sb-card ${styles.emptyList}`}>
             <p>{t("queue.empty")}</p>
             <Link
-              href={filterHref({ mode: null, herd: null, kind: null })}
+              href={filterHref({ mode: null, herd: null })}
               className="sb-btn sb-btn-secondary"
               prefetch={false}
             >

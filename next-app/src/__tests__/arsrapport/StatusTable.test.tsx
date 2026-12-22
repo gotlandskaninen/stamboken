@@ -132,13 +132,6 @@ describe("StatusTable", () => {
       ),
     ).toBeNull();
   });
-  it("links reported purchases to all the herd's cases: sent photos count too (#258)", () => {
-    show(true, [{ ...base, flags: { ...base.flags, kop_anmalt: 1 } }]);
-    expect(
-      screen.getByRole("link", { name: "Köp anmält" }).getAttribute("href"),
-    ).toBe("/stamboken/inkorg?herd=G9001");
-  });
-
   it("marks a sent report with an unsent change", () => {
     show(true, [{ ...sent, flags: { ...sent.flags, oskickad_andring: true } }]);
     expect(screen.getByText("Oskickad ändring")).toBeTruthy();

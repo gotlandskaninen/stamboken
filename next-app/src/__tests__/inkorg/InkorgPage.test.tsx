@@ -180,35 +180,6 @@ describe("Inkorg", () => {
     );
   });
 
-  it("passes on the kind filter, shows it and lets it be removed (#258)", async () => {
-    await show({ herd: "G12", kind: "kontroll" });
-    expect(fetchApi.mock.calls[0][0]).toContain("kind=kontroll");
-    expect(
-      screen.getByText("Visar bara ärenden av typen Kontroll."),
-    ).toBeVisible();
-    const allKinds = screen.getByRole("link", { name: "Visa alla typer" });
-    expect(allKinds).toHaveAttribute("href", "/stamboken/inkorg?herd=G12");
-    expect(allKinds).toHaveClass("sb-link", "sb-link-tap"); // else the browser's blue, and a small tap target
-    expect(screen.getByRole("link", { name: /#14/ })).toHaveAttribute(
-      "href",
-      "/stamboken/inkorg?herd=G12&kind=kontroll&arende=14",
-    );
-  });
-
-  it("drops the kind filter with the empty list's reset (#258)", async () => {
-    fetchApi.mockResolvedValue({ ...queue, items: [], total: 0 });
-    await show({ kind: "kontroll" });
-    expect(
-      screen.getByRole("link", { name: "Visa alla öppna" }),
-    ).toHaveAttribute("href", "/stamboken/inkorg");
-  });
-
-  it("ignores a kind it does not know", async () => {
-    await show({ kind: "toString" });
-    expect(fetchApi.mock.calls[0][0]).not.toContain("kind=");
-    expect(screen.queryByRole("link", { name: "Visa alla typer" })).toBeNull();
-  });
-
   it("links by subject, includes sender, flags and exactly one state label", async () => {
     await show();
     const item = screen.getByRole("link", { name: /#14 Intyg för kullen/ });
@@ -337,7 +308,6 @@ describe("Inkorg", () => {
       scope: "alla",
       mode: "mina",
       herd: "G12",
-      kind: "kontroll",
       offset: "50",
     });
     expect(
