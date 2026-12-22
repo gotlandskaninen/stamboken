@@ -537,22 +537,78 @@ it("saves no kept answers over another user's draft after a registered purchase 
 });
 
 // ---- Round 4 --------------------------------------------------------------
-it("takes over another user's draft with its revision, and goes on without a new conflict (#647)", async () => {
-  const { s, a, another, drafts, open } = server(1, { "1": kvar(2.8) });
+const DRAFT_NOTE =
+  "Det du ändrade här är inte skickat. Klicka Fortsätt ändra och kontrollera svaren innan du skickar.";
+const settled = (srv: ReturnType<typeof server>) => {
+  // settle_rejection(): the manager's own submission on the report, and the open draft moves on with it
+  const { draft, sent } = srv.s;
+  srv.another(sent);
+  srv.s.draft = draft && { ...draft, updated_at: "2027-01-03T10:35:00+00:00" };
+};
+it.each([
+  [
+    "another user's Skicka and new draft",
+    "4,2",
+    (srv: ReturnType<typeof server>) => {
+      srv.another({ "1": kvar(4.1) });
+      srv.drafts({ "1": kvar(4.2) });
+    },
+  ],
+  ["a rejected sale proposal", "3", settled],
+] as const)(
+  "reads the report again after %s, and goes on from the draft without a new conflict (#647)",
+  async (_, held, change) => {
+    const srv = server(1, { "1": kvar(2.8) });
+    const { s, a, open } = srv;
+    open();
+    await press("Ändra");
+    weigh(1, "3");
+    await autosaved();
+    change(srv);
+    weigh(1, "3,1");
+    await autosaved();
+    expect(screen.getByText(NOTE)).toBeTruthy();
+    expect(screen.getByText(DRAFT_NOTE)).toBeTruthy();
+    await press("Fortsätt ändra");
+    expect(vikt(1)).toBe(held);
+    weigh(1, "4,3");
+    await autosaved();
+    expect(a.saveDraft.mock.calls.map((c) => c[5])).toEqual([1, 1, 2]);
+    await skicka();
+    expect(screen.queryByText(NOTE)).toBeNull();
+    expect(s.sent["1"]).toMatchObject({ vikt: 4.3 });
+  },
+);
+
+it("takes over a newer draft of the same report in the open form (#647)", async () => {
+  const { s, drafts, open } = server(1, { "1": kvar(2.8) });
   open();
   await press("Ändra");
-  weigh(1, "3,1");
-  another({ "1": kvar(4.1) });
   drafts({ "1": kvar(4.2) });
+  weigh(1, "3,1");
   await autosaved();
   expect(screen.getByText(NOTE)).toBeTruthy();
   expect(vikt(1)).toBe("4,2");
   weigh(1, "4,3");
-  await autosaved();
-  expect(a.saveDraft.mock.calls.map((c) => c[5])).toEqual([1, 2]);
-  expect(screen.queryByText(NOTE)).toBeNull();
   await skicka();
   expect(s.sent["1"]).toMatchObject({ vikt: 4.3 });
+});
+
+it("keeps another user's sent answer for a waiting rabbit this page had not seen (#647)", async () => {
+  const { s, a, another, drafts, open } = server(1, { "1": kvar(2.8) });
+  open();
+  await press("Ändra");
+  another({ "1": kvar(4.1) });
+  s.over = { vantande: [{ ...waiting, svar: kvar(2.5) }] };
+  drafts({ "1": kvar(4.2) });
+  weigh(1, "3,1");
+  await autosaved();
+  await press("Fortsätt ändra");
+  weigh(1, "4,3");
+  await skicka();
+  expect(a.submitReport.mock.calls.at(-1)![2].vantande).toMatchObject({
+    "3": { val: "kvar", vikt: 2.5 },
+  });
 });
 
 it("tells of a completion on another device before the draft goes over it (#647)", async () => {
@@ -571,7 +627,11 @@ it("tells of a completion on another device before the draft goes over it (#647)
   expect(s.draft!.updated_at).toBe(updated_at); // the member's own answer stands in the draft
   weigh(1, "3,1");
   await autosaved();
-  expect(screen.getByText(NOTE)).toBeTruthy();
+  // the receipt shows what was sent, and the draft the member's own answer
+  expect(screen.getByText(DRAFT_NOTE)).toBeTruthy();
+  expect(screen.getByText("3,3 kg")).toBeTruthy();
+  await press("Fortsätt ändra");
+  expect(vikt(2)).toBe("2,9");
 });
 
 const purchase = (s: ReturnType<typeof server>["s"]) => {
@@ -629,14 +689,12 @@ it("offers a local copy edited from an older report instead of taking it as curr
   ).toBeTruthy();
 });
 
-it("takes up a change made while a save was on its way, after a draft taken over (#647)", async () => {
-  const { a, another, drafts, open } = server(1, { "1": kvar(2.8) });
+it("takes up a change made while a save was on its way after Dra tillbaka, before the new view (#647)", async () => {
+  const { a, open } = server(1, { "1": kvar(2.8) });
   const reopen = open();
-  await press("Ändra");
-  weigh(1, "3,1");
-  another({ "1": kvar(4.1) });
-  drafts({ "1": kvar(4.2) });
-  await autosaved(); // now on revision 2, under a view of revision 1
+  refresh.mockImplementation(() => {}); // the new view is slow: the page still has the report's revision
+  await press("Dra tillbaka");
+  await press("Dra tillbaka rapporten");
   const save = a.saveDraft.getMockImplementation()!;
   let answer = () => {};
   a.saveDraft.mockImplementationOnce(((...args: Parameters<typeof save>) => {
@@ -648,7 +706,6 @@ it("takes up a change made while a save was on its way, after a draft taken over
   weigh(1, "4,4");
   await act(async () => answer());
   reopen();
-  await press("Fortsätt ändra");
   expect(vikt(1)).toBe("4,4");
   expect(
     screen.queryByText("Osparade ändringar på den här enheten"),
@@ -663,9 +720,9 @@ const enter = (n: number, v: string) => {
   fireEvent.keyDown(number, { key: "Enter" });
   weigh(n, v);
 };
-const reason = () =>
+const reason = (value = "Ny blankett") =>
   fireEvent.change(screen.getByLabelText("Varför ändras rapporten?"), {
-    target: { value: "Ny blankett" },
+    target: { value },
   });
 const send = () => press("Skicka och nästa blankett");
 
@@ -677,7 +734,7 @@ it.each([
 ] as const)(
   "keeps what was entered from paper when another user sent the report, found by %s on revision %s (#647)",
   async (_, revision, saved) => {
-    const { s, another, open } = server(
+    const { s, a, another, open } = server(
       revision,
       revision ? { "1": kvar(2.8) } : {},
       [],
@@ -698,13 +755,16 @@ it.each([
     expect(screen.getByText(NOTE)).toBeTruthy();
     expect(screen.getByText(KEPT)).toBeTruthy();
     expect(screen.getByText(/^Redan rapporterad den/)).toBeTruthy();
-    reason();
+    reason("Pappret skiljer sig");
     await press("Ändra rapporten");
     expect(vikt(1)).toBe("4,1");
     await press("Använd den lokala kopian");
     expect(vikt(1)).toBe("3,1");
     await send();
     expect(s.sent["1"]).toMatchObject({ vikt: 3.1 });
+    expect(a.submitReport.mock.calls.at(-1)![2].reason).toBe(
+      "Pappret skiljer sig",
+    );
   },
 );
 

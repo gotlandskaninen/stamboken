@@ -1742,6 +1742,8 @@ Detsamma gäller ändringar i **Dina uppgifter** om du rapporterar via länken i
 Har någon annan ändrat och skickat samma rapport medan du hade den öppen, visar sidan deras
 rapport när du skickar, med texten **Rapporten har ändrats på en annan enhet**. Det du ändrade
 är då inte skickat. Klicka **Ändra** och fyll i det igen.
+Heter knappen **Fortsätt ändra** finns ett sparat utkast. Klicka på den och kontrollera svaren
+innan du skickar.
 Har du en besättning till som du inte har rapporterat för säger kvittot det och länkar dit.
 Raden visas när du är inloggad, inte via länken i inbjudan.
 Under **Villkor för stödet** förklaras varje ✗, med råd om hur du lägger till en kanin

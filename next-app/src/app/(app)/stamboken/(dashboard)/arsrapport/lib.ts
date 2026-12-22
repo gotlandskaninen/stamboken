@@ -638,6 +638,9 @@ export const staleRowText = (paper: boolean) =>
 export const CONFLICT_TEXT = "Rapporten har ändrats på en annan enhet";
 export const CONFLICT_UNSENT_TEXT =
   "Det du ändrade här är inte skickat. Klicka Ändra och fyll i det igen.";
+// A draft remains, the member's own or another user's: its answers can differ from the report shown.
+export const CONFLICT_DRAFT_TEXT =
+  "Det du ändrade här är inte skickat. Klicka Fortsätt ändra och kontrollera svaren innan du skickar.";
 // The paper form keeps what was entered as a local copy, offered once the report is open again.
 export const CONFLICT_KEPT_TEXT =
   "Det du fyllde i här är inte skickat. Klicka Ändra rapporten och välj om du vill använda det.";

@@ -2739,6 +2739,7 @@ describe("ReportForm", () => {
     const a = actions();
     a.saveDraft.mockImplementationOnce(() =>
       fail(409, {
+        revision: null,
         draft: {
           data: { rabbits: { "2": { val: "kvar", vikt: 3 } } },
           updated_at: "2026-12-31T11:00:00+00:00",
@@ -3306,6 +3307,7 @@ describe("ReportForm", () => {
     const spent = "11111111-1111-4111-8111-111111111111";
     a.saveDraft.mockImplementationOnce(() =>
       fail(409, {
+        revision: null,
         draft: {
           data: { rabbits: {} },
           updated_at: "2026-12-31T11:00:00+00:00",

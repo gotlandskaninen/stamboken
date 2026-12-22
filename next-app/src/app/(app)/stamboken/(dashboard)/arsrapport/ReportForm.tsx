@@ -15,6 +15,7 @@ import {
   caseText,
   requestStateText,
   CONFLICT_TEXT,
+  CONFLICT_DRAFT_TEXT,
   CONFLICT_KEPT_TEXT,
   CONFLICT_UNSENT_TEXT,
   DISEASES,
@@ -740,13 +741,12 @@ function ReportFormBody({
   }, [store, herd.herd, year, isPaper, staleAtMount]);
 
   // The server's draft replaces the whole editing state: form, mode and key.
-  const adoptDraft = (d: ServerDraft, revision: number | null) => {
+  const adoptDraft = (d: ServerDraft) => {
     wrote(key); // the server is past the view
     const s = fromBody(d.data, view, waiting);
     setState(s);
     setEntered(enteredFrom(view.rabbits, s));
     updatedAt.current = d.updated_at;
-    baseRevision.current = revision; // of the draft's answers: this page's view can be older
     lastDraft.set(key, d.updated_at);
     // a draft with no key (written by Dra tillbaka) must not revive a spent one
     keyRef.current = d.submission_key ?? newKey();
@@ -972,11 +972,9 @@ function ReportFormBody({
         const p = res.problem;
         const ext = p.extensions ?? {};
         if (p.status === 409 && "draft" in ext) {
-          if (ext.draft)
-            adoptDraft(
-              ext.draft as ServerDraft,
-              (ext.revision as number | null | undefined) ?? null,
-            );
+          // a draft of another revision is read only with that report's view (#647)
+          if (ext.draft && ext.revision === baseRevision.current)
+            adoptDraft(ext.draft as ServerDraft);
           else reloadChanged();
           setSaveState("conflict");
         } else if (p.status === 400 && ext.code === "vantande_andrade") {
@@ -1922,7 +1920,7 @@ function ReportFormBody({
           onClick={() => {
             const s = fromBody(olderCopy, view, waiting);
             baseRevision.current = view.report?.revision ?? null; // the user's choice, over the version shown
-            setState({ ...s, reason: s.reason || state.reason }); // the paper gate's reason is typed before the choice
+            setState({ ...s, reason: state.reason || s.reason }); // the one just typed at the paper gate goes first
             setEntered(enteredFrom(view.rabbits, s));
             setLocalCopy(true);
             setOlderCopy(null);
@@ -1992,7 +1990,7 @@ function ReportFormBody({
         {/* #647: the receipt is another user's report, so it says that this one's changes did not go */}
         {saveState === "conflict" && !syncing && !olderCopy && (
           <ReportStatus status={{ kind: "conflict" }}>
-            <p>{CONFLICT_UNSENT_TEXT}</p>
+            <p>{view.draft ? CONFLICT_DRAFT_TEXT : CONFLICT_UNSENT_TEXT}</p>
           </ReportStatus>
         )}
         {olderNotice}
