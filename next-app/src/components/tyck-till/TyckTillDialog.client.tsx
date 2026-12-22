@@ -76,6 +76,8 @@ function Sheet({
   const loggedIn = user !== null;
   const address =
     user && MAILABLE.test(user.email.trim()) ? user.email.trim() : "";
+  // The account the draft was begun as: the server refuses it from another, signed in from another tab.
+  const [ownerId] = useState(user?.id);
   const dlgRef = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -774,7 +776,11 @@ function Sheet({
               {user && (
                 <div className={styles.field}>
                   {/* Logged in, the account's name and address always go to the association, never to GitHub. */}
-                  <input type="hidden" name="kontakt" value="1" />
+                  <input
+                    type="hidden"
+                    name="kontakt"
+                    value={`konto-${ownerId}`}
+                  />
                   {address ? (
                     <>
                       <p>

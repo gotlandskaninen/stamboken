@@ -19,7 +19,7 @@ from extensions import limiter
 from flask import Blueprint, request
 from flask_login import current_user
 from limits import parse as parse_limit
-from utils.database import DB_PROXY, MailMessage
+from utils.database import DB_PROXY, MailMessage, Member
 from utils.mail import enqueue_mail, is_address
 
 from .common import EMAIL_RE, problem
@@ -133,16 +133,27 @@ def _fields():
         raise _Refused(_invalid(f"Texten får vara högst {MAX_TEXT} tecken.", "text"))
     email = (form.get("email") or "").strip().lower()
     logged_in = current_user.is_authenticated
-    # Only the logged-in form sends it: the session ended, and going on would drop the name and the choice "Alla".
-    if form.get("kontakt") == "1" and not logged_in:
+    # Only the logged-in form sends it, as "konto-<id>" of the account it was opened by ("1": the checkbox of a page
+    # opened before). Logged out, going on would drop the name and the choice "Alla"; as another account, the draft
+    # would carry that one's name and address. Checked before a saved answer is reused.
+    contacts = form.get("kontakt")
+    if contacts is not None and not logged_in:
         raise _Refused(_invalid("Du har blivit utloggad. Logga in igen och skicka på nytt.", "kontakt"))
+    if contacts not in (None, "1") and contacts != f"konto-{current_user.id}":
+        raise _Refused(
+            _invalid(
+                "Ett annat konto är inloggat nu. Logga in med det konto du började skriva med och tryck sedan "
+                "Skicka igen. Texten finns kvar här.",
+                "konto",
+            )
+        )
     if (email or not logged_in) and not (
         len(email) <= 254 and EMAIL_RE.match(email) and not set(email) & set("<>,;\"'")
     ):
         raise _Refused(_invalid("Skriv en giltig e-postadress.", "email"))
     # Logged out is always private, whatever is sent: the public repo takes only what a logged-in member chose.
     visibility = "publik" if logged_in and form.get("vem") == "publik" else "privat"
-    contact = logged_in and form.get("kontakt") == "1"
+    contact = logged_in and contacts is not None
     return {
         "kind": kind,
         "visibility": visibility,
@@ -273,7 +284,10 @@ def _create(inskick_id, folder, fields):
         reply_to = account if is_address(account) else reply_to
     sender = ()
     if current_user.is_authenticated:
-        sender = (current_user.fullname, current_user.google_name, current_user.username, current_user.email)
+        sender = [current_user.fullname, current_user.google_name, current_user.username, current_user.email]
+        # Min profil shows the names of the membership register, which the account may lack or spell otherwise.
+        for person in Member.select().where(Member.user == current_user.id):
+            sender += [person.first_name, person.last_name, f"{person.first_name} {person.last_name}"]
     ref = tt.reference(inskick_id)
     saved = {**fields, "images": [f"bild-{n}.jpg" for n in range(len(images))], "reply_to": reply_to}
     (folder / "inskick.json").write_text(json.dumps(saved))

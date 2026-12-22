@@ -130,7 +130,7 @@ describe("TyckTillDialog", () => {
     expect(
       await screen.findByText("Skriv en giltig e-postadress."),
     ).toBeInTheDocument();
-    expect(send.mock.calls[0][0].get("kontakt")).toBe("1");
+    expect(send.mock.calls[0][0].get("kontakt")).toBe("konto-1");
   });
 
   it("leaves the view at the first error, not at the address field below it", () => {
@@ -161,7 +161,7 @@ describe("TyckTillDialog", () => {
     expect(screen.getByLabelText("Beskriv med egna ord")).toHaveValue(
       "Knappen gör inget",
     );
-    expect(send.mock.calls[0][0].get("kontakt")).toBe("1");
+    expect(send.mock.calls[0][0].get("kontakt")).toBe("konto-1");
   });
 
   it("promises no answer to an account address the server cannot mail", () => {
@@ -170,6 +170,25 @@ describe("TyckTillDialog", () => {
     expect(
       screen.getByLabelText("Din e-postadress (frivillig)"),
     ).toBeInTheDocument();
+  });
+
+  it("keeps the account the draft was begun as, and shows the refusal of another", async () => {
+    const refusal = "Ett annat konto är inloggat nu. Texten finns kvar här.";
+    send.mockResolvedValue({
+      ok: false,
+      status: 400,
+      field: "konto",
+      error: refusal,
+    });
+    const view = render(ui(member));
+    await fill();
+    view.rerender(ui({ ...member, id: 2 }));
+    fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+    expect(await screen.findByText(refusal)).toBeInTheDocument();
+    expect(send.mock.calls[0][0].get("kontakt")).toBe("konto-1");
+    expect(screen.getByLabelText("Beskriv med egna ord")).toHaveValue(
+      "Knappen gör inget",
+    );
   });
 
   it("sends no kontakt from the logged-out form", async () => {
@@ -325,7 +344,7 @@ describe("TyckTillDialog", () => {
     expect(fd.get("typ")).toBe("fel");
     expect(fd.get("text")).toBe("Knappen gör inget");
     expect(fd.get("vem")).toBe("privat");
-    expect(fd.get("kontakt")).toBe("1");
+    expect(fd.get("kontakt")).toBe("konto-1");
     expect(fd.get("sida")).toBe("/stamboken/min-besattning");
     expect(fd.get("inskick_id")).toMatch(/^[0-9a-f-]{36}$/);
     expect(fd.get("webbplats")).toBe("");

@@ -64,8 +64,11 @@ Det är grinden: ingen separat flagga slår funktionen på eller av.
 2. Fälten kontrolleras: `typ` (`fel` eller `onskemal`), `text` (1 till 5000
    tecken), `inskick_id` (UUID från webbläsaren), `email` (krävs när man inte är
    inloggad, och används om den fylls i), `kontakt` (`1` från den inloggades
-   formulär). Utloggad blir alltid privat, och `kontakt=1` utan inloggning
-   nekas med 400 (fältet `kontakt`): sessionen har gått ut, och dialogen säger det.
+   formulär). Utloggad blir alltid privat. Dialogen skickar `kontakt=konto-<id>`
+   med id:t för kontot som började skriva; `1` är krysset på en äldre öppen sida.
+   `kontakt` utan inloggning nekas med 400 (fältet `kontakt`): sessionen har gått
+   ut, och dialogen säger det. Ett annat konto än `<id>` nekas med 400 (fältet
+   `konto`), före återanvändning av ett sparat svar, och texten finns kvar.
 3. Finns ett sparat svar, eller en köpost för inskicket, returneras det. Annars
    reserveras mappen `PRIVATE_UPLOAD_FOLDER/tyck-till/<inskick_id>/` med ett
    `flock`; ett inskick som redan pågår ger 409. Inget av detta drar på gränserna.
@@ -89,7 +92,7 @@ Det är grinden: ingen separat flagga slår funktionen på eller av.
 
 Mejlet (`tyck_till.inskick`) har ämnet `[Tyck till] <repo>#<nummer> <referens>`
 och bilderna som bilagor. Raden `Från:` har avsändarens namn och e-postadress,
-och `Reply-To` är adressen. Med `kontakt=1` tas namn och adress från kontot när
+och `Reply-To` är adressen. Med `kontakt` tas namn och adress från kontot när
 mejlet byggs. Formuläret i Stamboken och medlemsregistret skickar det alltid och
 visar det i en text i stället för ett val. Ett konto utan användbar e-postadress
 kan skriva en, frivilligt; annars gäller kontots. En
@@ -107,8 +110,9 @@ GitHub. Fritexten ligger i ett kodblock och det man pekade på i en kodrad, så 
 `@namn` inte pingar någon. Det man pekade på är elementets text, utan länkkoder,
 UUID och e-postadresser, och ett fält beskrivs med sin etikett.
 En publik issue
-Står avsändarens eget namn, användarnamn eller konto-id i den texten (som i
-kontoknappen) byts det ut i ärendet, också när texten är avklippt. En publik issue
+Står avsändarens eget namn (kontots eller medlemsregistrets), användarnamn eller
+konto-id i den texten (som i kontoknappen) byts det ut i ärendet, också när texten
+är avklippt. En publik issue
 får bara elementets typ ("knappen", "rubriken", "raden"), eftersom all text på en
 sida, också en rubrik eller en knapp, kan innehålla ett namn. Den privata issuen
 och mejlet får hela texten.

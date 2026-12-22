@@ -241,6 +241,34 @@ class TestChecks(TyckTillTest):
         self.assertIn("Pekade på: ` knappen ”Konto: [namn]” `", self.github.created[0]["body"])
         self.assertEqual(mail._tyck_till(self.mails()[0].params)["pekat"], pekat)
 
+    def test_a_draft_is_sent_only_by_the_account_it_was_begun_as(self):
+        self.login("hjalp")
+        own = f"konto-{self.helper.id}"
+        inskick_id = str(uuid.uuid4())
+        for contacts in (f"konto-{self.viewer.id}", str(self.helper.id), ""):
+            with self.subTest(refused=contacts):
+                response = self.send(inskick_id=inskick_id, email=None, kontakt=contacts)
+                self.assertEqual((response.status_code, response.get_json().get("field")), (400, "konto"))
+                self.assertNothingSent()
+        for contacts in (own, "1"):
+            with self.subTest(accepted=contacts):
+                self.assertEqual(self.send(email=None, kontakt=contacts).status_code, 202)
+        self.send(inskick_id=inskick_id, email=None, kontakt=own)
+        other = self.send(inskick_id=inskick_id, email=None, kontakt=f"konto-{self.viewer.id}")
+        self.assertEqual(other.status_code, 400, "a saved answer is not handed to another account's page")
+
+    def test_the_register_names_of_the_sender_leave_the_private_issue(self):
+        self.login("hjalp")
+        membership = db.Membership.create(member_number=901, membership_status="active")
+        names = {"first_name": "Registernamn", "last_name": "Efternamnsson"}
+        db.Member.create(**names, user=self.helper.id, membership=membership)
+        pekat = "raden ”Registernamn Efternamnsson Huvudmedlem”"
+        for fullname in (None, "Kontonamn Annansson"):
+            with self.subTest(fullname=fullname):
+                db.User.update(fullname=fullname).where(db.User.id == self.helper.id).execute()
+                self.send(email=None, kontakt="1", pekat=pekat)
+                self.assertIn("Pekade på: ` raden ”[namn] Huvudmedlem” `", self.github.created[-1]["body"])
+
     def test_a_page_opened_before_the_change_sends_no_contacts_when_its_box_is_empty(self):
         self.login("hjalp")
         response = self.send(email=None)
