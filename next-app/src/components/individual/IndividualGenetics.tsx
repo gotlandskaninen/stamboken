@@ -5,10 +5,10 @@ import { GeneticsSummary } from "./GeneticsSummary";
 /** Server Component in its own <Suspense>: a cold build never blocks the page. */
 export async function IndividualGenetics({
   number,
-  castrated,
+  breedable,
 }: {
   number: string;
-  castrated?: boolean;
+  breedable?: boolean;
 }) {
   let data: IndividualGeneticsData;
   try {
@@ -19,7 +19,7 @@ export async function IndividualGenetics({
   } catch {
     return <p className="sb-meta">Genetiken kan inte visas just nu</p>;
   }
-  return <GeneticsSummary data={data} castrated={castrated} />;
+  return <GeneticsSummary data={data} breedable={breedable} />;
 }
 
 export function GeneticsSkeleton() {

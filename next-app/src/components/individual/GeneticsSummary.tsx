@@ -15,18 +15,15 @@ const LOW_MK =
 const HIGH_MK = "Många i avelsstammen har redan liknande gener.";
 const CHECK_PAIR =
   "Prova paret i Provparning innan du parar, så ser du ungarnas inavelskoefficient.";
-const BREED_ON = `Kaninen är värd att avla på. ${CHECK_PAIR}`;
+const BREED_ON = "Kaninen är värd att avla på. ";
 
-// What the band means for the rabbit, and what to do with it.
-const BAND_ADVICE: Record<Band, [string, string]> = {
-  A: [LOW_MK, BREED_ON],
-  B: [LOW_MK, BREED_ON],
-  C: [
-    "Kaninens medelsläktskap ligger mitt i avelsstammen, varken bland de minst eller de mest släkta.",
-    CHECK_PAIR,
-  ],
-  D: [HIGH_MK, CHECK_PAIR],
-  E: [HIGH_MK, CHECK_PAIR],
+// What the band means for the rabbit.
+const BAND_MEANING: Record<Band, string> = {
+  A: LOW_MK,
+  B: LOW_MK,
+  C: "Kaninens medelsläktskap ligger mitt i avelsstammen, varken bland de minst eller de mest släkta.",
+  D: HIGH_MK,
+  E: HIGH_MK,
 };
 
 const BAND_CLASS: Record<Band, string> = {
@@ -39,10 +36,10 @@ const BAND_CLASS: Record<Band, string> = {
 
 export function GeneticsSummary({
   data,
-  castrated = false,
+  breedable = true,
 }: {
   data: IndividualGeneticsData;
-  castrated?: boolean;
+  breedable?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
   const panelId = React.useId();
@@ -58,8 +55,8 @@ export function GeneticsSummary({
     (data.band_reason == null ||
       data.band_reason === "incomplete_pedigree" ||
       data.band_reason === "small_reference");
-  // A band being recalculated may change; a castrated rabbit has no kits.
-  const judgeBand = !data.stale && !castrated;
+  // A band being recalculated may change; a castrated or too old rabbit has no kits.
+  const judgeBand = !data.stale && breedable;
   return (
     <div className={styles.root}>
       <div className={styles.row}>
@@ -98,13 +95,18 @@ export function GeneticsSummary({
                 <strong>Bandet {data.band}</strong>
               </p>
               <p>
-                Bandet A–E delar in avelsstammen i fem lika stora grupper efter
-                medelsläktskapet. A är minst släkt med de andra, E mest.
+                Bandet A–E visar var kaninens medelsläktskap ligger jämfört med
+                avelsstammens. A är minst släkt med de andra, E mest.
               </p>
               {judgeBand && (
                 <>
-                  <p>För kaninen: {BAND_ADVICE[data.band][0]}</p>
-                  <p>Det här kan du göra: {BAND_ADVICE[data.band][1]}</p>
+                  <p>För kaninen: {BAND_MEANING[data.band]}</p>
+                  <p>
+                    Det här kan du göra:{" "}
+                    {/* A non-member may be dead or lack a certificate. */}
+                    {data.in_reference && data.band <= "B" && BREED_ON}
+                    {CHECK_PAIR}
+                  </p>
                 </>
               )}
             </>
@@ -135,7 +137,7 @@ export function GeneticsSummary({
           </p>
           <p>
             Det går inte att ändra för kaninen.
-            {!castrated && " För ungarna beror det på vem du parar den med."}
+            {breedable && " För ungarna beror det på vem du parar den med."}
           </p>
           <p>
             <strong>
@@ -144,12 +146,15 @@ export function GeneticsSummary({
             </strong>
           </p>
           <p>
-            Så stor del av förfäderna finns i stamboken. Saknas många kan
-            medelsläktskapet och inavelskoefficienten vara högre än talen visar.
+            Så stor del av förfäderna finns i stamboken. Saknas många kan{" "}
+            {data.mean_kinship != null
+              ? "medelsläktskapet och inavelskoefficienten vara högre än talen visar."
+              : "inavelskoefficienten vara högre än talet visar."}
           </p>
           <p>
-            Avelsstammen just nu: {data.reference_size} djur. Medelsläktskapet
-            och bandet jämför med dem.
+            Avelsstammen just nu: {data.reference_size} djur.
+            {data.mean_kinship != null &&
+              ` Medelsläktskapet ${data.band ? "och bandet " : ""}jämför med dem.`}
           </p>
           {data.preliminary && (
             <p>Avelsstammen bestäms av en preliminär regel.</p>

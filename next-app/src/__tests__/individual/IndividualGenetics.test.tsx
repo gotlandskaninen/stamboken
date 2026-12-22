@@ -17,13 +17,13 @@ describe("IndividualGenetics", () => {
     expect(screen.getByText("Genetiken kan inte visas just nu")).toBeTruthy();
   });
 
-  it("passes on that the rabbit is castrated", async () => {
+  it("passes on that the rabbit is not breedable", async () => {
     vi.mocked(fetchApi).mockResolvedValueOnce({
       inbreeding: 0.03,
       mean_kinship: 0.01,
       band: "A",
       band_reason: null,
-      in_reference: false,
+      in_reference: true,
       alive: true,
       pedigree_completeness: 1,
       reference_size: 820,
@@ -31,7 +31,7 @@ describe("IndividualGenetics", () => {
       preliminary: true,
       stale: false,
     });
-    render(await IndividualGenetics({ number: "G1-1", castrated: true }));
+    render(await IndividualGenetics({ number: "G1-1", breedable: false }));
     fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
     expect(screen.queryByText(/värd att avla på/)).toBeNull();
   });

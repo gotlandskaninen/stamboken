@@ -80,30 +80,35 @@ describe("individual page data loading", () => {
 
   // eunuch: the legacy sex of a castrated male
   test.each([
-    [{ castration_date: "2026-01-02", sex: "male" }, true],
-    [{ castration_date: null, sex: "eunuch" }, true],
-    [{ castration_date: null, sex: "male" }, false],
-  ])("tells the genetics summary about castration: %o", async (rabbit, is) => {
-    mockedFetch.mockReset();
-    mockedFetch.mockImplementation((path: string) =>
-      Promise.resolve(
-        path === "/v2/individual/G1-2401"
-          ? { id: 7, number: "G1-2401", ...rabbit }
-          : null,
-      ),
-    );
-    const element = (await IndividualPage({
-      params: Promise.resolve({ number: "G1-2401" }),
-    })) as React.ReactElement<{
-      children: React.ReactElement<{
+    [{ castration_date: "2026-01-02", sex: "male" }, false],
+    [{ castration_date: null, sex: "eunuch" }, false],
+    [{ sex: "male", birth_date: "2012-05-01" }, false],
+    [{ sex: "male", birth_date: "2099-01-01" }, true],
+    [{ castration_date: null, sex: "male", birth_date: null }, true],
+  ])(
+    "tells the genetics summary if the rabbit is breedable: %o",
+    async (rabbit, is) => {
+      mockedFetch.mockReset();
+      mockedFetch.mockImplementation((path: string) =>
+        Promise.resolve(
+          path === "/v2/individual/G1-2401"
+            ? { id: 7, number: "G1-2401", ...rabbit }
+            : null,
+        ),
+      );
+      const element = (await IndividualPage({
+        params: Promise.resolve({ number: "G1-2401" }),
+      })) as React.ReactElement<{
         children: React.ReactElement<{
-          geneticsSlot: React.ReactElement<{
-            children: React.ReactElement<{ castrated: boolean }>;
+          children: React.ReactElement<{
+            geneticsSlot: React.ReactElement<{
+              children: React.ReactElement<{ breedable: boolean }>;
+            }>;
           }>;
         }>;
       }>;
-    }>;
-    const detail = element.props.children.props.children; // inside RequireMode
-    expect(detail.props.geneticsSlot.props.children.props.castrated).toBe(is);
-  });
+      const detail = element.props.children.props.children; // inside RequireMode
+      expect(detail.props.geneticsSlot.props.children.props.breedable).toBe(is);
+    },
+  );
 });

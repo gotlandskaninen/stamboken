@@ -16,6 +16,10 @@ import { IndividualDetail } from "./individual-detail";
 
 export const dynamic = "force-dynamic"; // Never statically generate — user-specific data
 
+/** Past the backend's MAX_RABBIT_AGE_DAYS: probably dead without a report. An unknown birth date is not too old. */
+const tooOldToBreed = (birth: string | null) =>
+  !!birth && Date.now() - Date.parse(birth) > 8 * 365 * 86400000;
+
 /** Where a number leads today (#484): the number of the rabbit that has it, or had it last; null if none or hidden.
  * Other errors throw: a valid old number must not look missing. */
 async function lookup(number: string): Promise<string | null> {
@@ -120,8 +124,10 @@ export default async function IndividualPage({
               <IndividualGenetics
                 number={number}
                 // eunuch: a legacy value
-                castrated={
-                  !!individual.castration_date || individual.sex === "eunuch"
+                breedable={
+                  !individual.castration_date &&
+                  individual.sex !== "eunuch" &&
+                  !tooOldToBreed(individual.birth_date)
                 }
               />
             </Suspense>
