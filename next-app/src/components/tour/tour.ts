@@ -126,10 +126,12 @@ export const TOUR_STEPS: TourStep[] = [
   },
 ];
 
-/** The first match that takes up space on screen, or null. */
+/** The first match that takes up space on screen, or null. Alternatives are tried in the order written. */
 export function visibleTarget(selector: string): Element | null {
-  for (const el of document.querySelectorAll(selector)) {
-    if (el.getClientRects().length > 0) return el;
+  for (const alternative of selector.split(", ")) {
+    for (const el of document.querySelectorAll(alternative)) {
+      if (el.getClientRects().length > 0) return el;
+    }
   }
   return null;
 }

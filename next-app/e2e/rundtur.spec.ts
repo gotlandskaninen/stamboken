@@ -179,7 +179,12 @@ test.describe("Rundtur för en vanlig medlem", () => {
           );
       });
       expect(titles).toEqual(
-        expect.arrayContaining(["Kaniner", "Årsrapport", "Profil", "Tyck till"]),
+        expect.arrayContaining([
+          "Kaniner",
+          "Årsrapport",
+          "Profil",
+          "Tyck till",
+        ]),
       );
     });
   });
