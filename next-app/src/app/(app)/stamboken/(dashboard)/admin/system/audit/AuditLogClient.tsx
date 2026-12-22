@@ -81,8 +81,11 @@ function Row({
   // UPDATE: backendens changed_fields är facit. INSERT/DELETE: nycklarna i
   // den kvarvarande ögonblicksbilden. SYSTEM-markörer har varken eller.
   const changed = row.changed_fields ?? [];
+  // `action`: händelsen i rader som koden skriver själv, där den inte är ett ändrat fält
   const fields =
-    changed.length > 0 ? changed : Object.keys(newData ?? oldData ?? {});
+    changed.length > 0
+      ? [...(newData?.action ? ["action"] : []), ...changed]
+      : Object.keys(newData ?? oldData ?? {});
   const isSystem = row.operation === "SYSTEM" || fields.length === 0;
   return (
     <div

@@ -94,12 +94,13 @@ def _names(model, *fields):
     return lookup
 
 
-def _accounts(*fields):
+def _accounts(*fields, visible=None):
     def lookup(ids):
         from utils.data_access import not_erased  # pylint: disable=import-outside-toplevel  # it imports this module
 
         # an erased account is a row without a name, so it stays a number
-        for id_, *names in User.select(User.id, *fields).where(User.id.in_(ids), not_erased()).tuples():
+        query = User.select(User.id, *fields).where(User.id.in_(ids), not_erased())
+        for id_, *names in (query if visible is None else query.where(visible)).tuples():
             yield id_, next(filter(None, names), "")
 
     return lookup
@@ -122,8 +123,13 @@ _LOOKUPS = {
     "parning": _litters,
     "sjukdom": _names(Disease, Disease.name),
 }
-# The matrikel names an account by its login everywhere else, and never shows the account's own full name.
-_MATRIKEL_LOOKUPS = {**_LOOKUPS, "konto": _accounts(User.username, User.email)}
+# The accounts the matrikel's own pages show, and by the same name: linked to a person (the Konto column) or active
+# (the account search), by login. Never the account's own full name.
+_LINKED = User.id.in_(Member.select(Member.user).where(Member.user.is_null(False)))
+_MATRIKEL_LOOKUPS = {
+    **_LOOKUPS,
+    "konto": _accounts(User.username, User.email, visible=(User.is_active == True) | _LINKED),  # noqa: E712
+}
 
 
 def role_entries(privileges):

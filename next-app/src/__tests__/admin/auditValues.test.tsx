@@ -210,6 +210,39 @@ describe("AuditDiff", () => {
   });
 });
 
+it("says what happened to a buyer, also when the row names changed fields", () => {
+  render(
+    <AuditLogClient
+      rows={[
+        {
+          id: 1,
+          table_name: "sale_proposal",
+          record_id: "5",
+          operation: "UPDATE",
+          old_data: null,
+          new_data: { action: "invandning" },
+          changed_fields: ["buyer"],
+          changed_by: "",
+          changed_at: "2026-12-01T10:00:00+00:00",
+        },
+      ]}
+      total={1}
+      page={1}
+      perPage={50}
+      filters={{
+        table: "",
+        record_id: "",
+        changed_by: "",
+        from: "",
+        to: "",
+        op: "",
+      }}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /#5/ }));
+  expect(screen.getByText("Köparen invände")).toBeInTheDocument();
+});
+
 it("titles the admin log's rows and keeps the raw data as it was stored", () => {
   render(
     <AuditLogClient

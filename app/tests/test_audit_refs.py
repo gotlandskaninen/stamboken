@@ -157,6 +157,16 @@ class TestAuditRefs(MatrikelApiTest):
                 login = {str(self.account.id): f"{self.account.username} (konto {self.account.id})"}
                 self.assertEqual(refs.get("user_id"), login if account else None)
 
+    def test_the_matrikels_log_names_no_account_its_pages_do_not_show(self):
+        """An account that is neither active (the account search) nor linked (the Konto column) stays a number."""
+        db.Member.update(user=self.account).where(db.Member.id == self.person.id).execute()
+        payload = {"person_id": self.person.id, "user_id": self.account.id}
+        matrikel.write_matrikel_audit(self.admin, "person_user_linked", self.ms, payload)
+        db.User.update(is_active=False).where(db.User.id == self.account.id).execute()
+        self.assertIn("user_id", self.matrikel_log("matrikel")["refs"])
+        db.Member.update(user=None).where(db.Member.id == self.person.id).execute()
+        self.assertNotIn("user_id", self.matrikel_log("matrikel")["refs"])
+
     def test_an_anonymised_persons_name_is_gone_from_the_admin_log(self):
         self.seed("herd", self.herd.id, {"contact_member_id": self.person.id})
         self.assertIn("Testsson", self.admin_log()["refs"]["contact_member_id"][str(self.person.id)])
