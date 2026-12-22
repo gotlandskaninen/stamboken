@@ -472,6 +472,11 @@ def registration_args(form):
         if not isinstance(form["expected_number"], str):
             raise RosterActionError(400, "Bad Request", "expected_number måste vara text.", field="expected_number")
         args["expected_number"] = form["expected_number"]
+    if form.get("expected_row_details") is not None:
+        if not isinstance(form["expected_row_details"], dict):
+            detail = "expected_row_details måste vara ett objekt."
+            raise RosterActionError(400, "Bad Request", detail, field="expected_row_details")
+        args["expected_row_details"] = form["expected_row_details"]
     if "rex" in form and not isinstance(form["rex"], bool):
         raise RosterActionError(400, "Bad Request", "rex must be true or false", field="rex")
     keys = ("sex", "color", "name", "color_note", "eye_color", "claw_color", "belly_color", "hair_notes", "rex")
@@ -879,6 +884,7 @@ def register_rabbit(
     registration_key=None,
     expected_number=None,
     expected_row=None,
+    expected_row_details=None,
     litter_number=None,
     source=None,
     individual: Individual | None = None,
@@ -897,6 +903,7 @@ def register_rabbit(
     row whose number has moved since is a 409 number_changed (#454); without a named row, the number the dialog
     showed for a digital certificate, or on paper in its question about the row (#548). `expected_row`: without a
     named row, the kullista row the dialog showed for the number (0: none); another is a 409 row_changed.
+    `expected_row_details`: that row's fate, observed_sex and observed_color as shown; so is a row with others (#548).
     `litter_number`: the one
     the user chose for a litter without a number (first_litter_choice), for a digital certificate only, as a paper
     says its own; a litter that cannot take it, or has another by now, is a 409 litter_numbers_changed. `source`:
@@ -1263,6 +1270,10 @@ def register_rabbit(
                 # the dialog asked about the row it saw (0: none); another row now holds the number
                 if expected_row is not None and (row.id if row is not None else 0) != expected_row:
                     raise RosterActionError(409, "row_changed", ROW_CHANGED)
+                if row is not None and expected_row_details is not None:
+                    now = {"observed_sex": row.observed_sex, "observed_color": row.observed_color}
+                    if expected_row_details != {**now, "fate": released.row_fate(row)}:
+                        raise RosterActionError(409, "row_changed", ROW_CHANGED)
                 if expected_number is not None and position is not None and expected_number != shown:
                     raise RosterActionError(409, "number_changed", NUMBER_CHANGED.format(number=shown), number=shown)
                 # no row takes it: the rabbit is one more kit, never past the count born (#454)
