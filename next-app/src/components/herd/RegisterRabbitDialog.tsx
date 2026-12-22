@@ -647,9 +647,9 @@ function NewRegistrationDialog({
         ...(bunny ? { bunny_id: bunny.id } : {}),
       },
       mode,
-    );
+    ).catch(() => null); // dropped connection: as a failed check
     if (req === checkReq.current)
-      setNumberCheck(result.success ? result.data : null);
+      setNumberCheck(result?.success ? result.data : null);
   }, [
     paper,
     paperNumber,
@@ -734,12 +734,12 @@ function NewRegistrationDialog({
   };
   // after the render that shows the field's error
   useEffect(() => {
-    if (!askFocus) return;
+    if (!askFocus || isPending) return; // the locked form takes no focus
     const el = (askFocus === "photo" ? photoInput : attestedInput).current;
     el?.scrollIntoView?.({ block: "center" });
     el?.focus();
     setAskFocus(null);
-  }, [askFocus]);
+  }, [askFocus, isPending]);
   // Registrera: the photo is uploaded and the tick is set, or the first missing one says so
   const photoAndTickReady = () => {
     // A retry after a lost answer: the server answers with the rabbit it made, or asks for the photo at the field
@@ -1020,8 +1020,8 @@ function NewRegistrationDialog({
         year,
         false,
         breeding.id,
-      );
-      if (orderResult.success && !orderResult.data.consistent) {
+      ).catch(() => null); // dropped connection: the refusal is shown
+      if (orderResult?.success && !orderResult.data.consistent) {
         setRenumber({
           phase: "conflict",
           data: {
@@ -1502,6 +1502,35 @@ function NewRegistrationDialog({
             )}
 
             <Divider sx={{ mb: 2.5 }} />
+
+            {error && (
+              <Alert
+                ref={errorRef}
+                severity="error"
+                sx={{ mb: isMobile ? 3.5 : 3 }}
+              >
+                {explainLitter && litterOrder && error === litterOrder ? (
+                  <RenumberExplanation
+                    litter={explainLitter}
+                    fallback={error}
+                  />
+                ) : (
+                  error
+                )}
+                {existingNumber && (
+                  <>
+                    {" "}
+                    <Link
+                      href={`/stamboken/individ/${encodeURIComponent(existingNumber)}`}
+                      replace // the rabbit's page takes the dialog's history entry
+                      onNavigate={close}
+                    >
+                      {t("addRabbit.viewExisting", { number: existingNumber })}
+                    </Link>
+                  </>
+                )}
+              </Alert>
+            )}
           </>
         )}
 
@@ -1596,8 +1625,10 @@ function NewRegistrationDialog({
             )}
           </Box>
         ) : (
-          /* Registration form */
+          /* Registration form, locked while the server answers: a renumber sends the same registration again.
+             The error stands above it, so that a screen reader reads it at once */
           <Box
+            inert={isPending}
             sx={{
               display: "flex",
               flexDirection: "column",
@@ -1605,31 +1636,6 @@ function NewRegistrationDialog({
               pb: isMobile ? 3 : 0,
             }}
           >
-            {error && (
-              <Alert ref={errorRef} severity="error" sx={{ mb: 1 }}>
-                {explainLitter && litterOrder && error === litterOrder ? (
-                  <RenumberExplanation
-                    litter={explainLitter}
-                    fallback={error}
-                  />
-                ) : (
-                  error
-                )}
-                {existingNumber && (
-                  <>
-                    {" "}
-                    <Link
-                      href={`/stamboken/individ/${encodeURIComponent(existingNumber)}`}
-                      replace // the rabbit's page takes the dialog's history entry
-                      onNavigate={close}
-                    >
-                      {t("addRabbit.viewExisting", { number: existingNumber })}
-                    </Link>
-                  </>
-                )}
-              </Alert>
-            )}
-
             {/* Shortcut: the litter, reused or created by the API */}
             {shortcut && (
               <LocalizationProvider

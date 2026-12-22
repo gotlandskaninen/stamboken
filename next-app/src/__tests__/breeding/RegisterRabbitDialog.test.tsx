@@ -2990,6 +2990,83 @@ describe("RegisterRabbitDialog when the row changes while its question is open",
     });
   }, 20000);
 
+  // A renumber sends the same registration again, so nothing may be typed while the server answers
+  const refused = (errorTitle: string, errorStatus: number) => ({
+    success: false,
+    error: "Nej.",
+    errorTitle,
+    errorStatus,
+  });
+  const inconsistent = {
+    success: true,
+    data: {
+      consistent: false,
+      may_renumber: true,
+      conflicts: [
+        {
+          breeding_id: 4,
+          current_litter_number: 3,
+          suggested_litter_number: 2,
+          birth_date: "2025-05-10",
+        },
+      ],
+      digest: "d1",
+    },
+  };
+  it.each([
+    ["409", refused("row_changed", 409), undefined],
+    ["408", refused("Request Timeout", 408), undefined],
+    ["503", refused("unexpected_error", 503), undefined],
+    ["a dropped connection", new Error("network"), undefined],
+    [
+      "a litter order that could not be read",
+      refused("litter_order_conflict", 409),
+      new Error("network"),
+    ],
+    [
+      "a closed question about the litters",
+      refused("litter_order_conflict", 409),
+      inconsistent,
+    ],
+  ])(
+    "locks the form while the server answers, and unlocks it after %s",
+    async (_what, result, order) => {
+      const answer = await openWithReread(7);
+      await answer(read("G1-2531", [kit(11, 1, null)]));
+      suggestIndividualNumber.mockResolvedValue(
+        read("G1-2531", [kit(11, 1, null)]),
+      );
+      const locked = () =>
+        [
+          screen.getByRole("textbox", { name: "Namn", hidden: true }),
+          screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/, hidden: true }),
+          screen.getByRole("combobox", { name: "Välj position", hidden: true }),
+          screen.getByRole("combobox", { name: /^Intyg/, hidden: true }),
+        ].map((field) => !!field.closest("[inert]"));
+      const settle = (v: unknown) =>
+        v instanceof Error ? Promise.reject(v) : Promise.resolve(v);
+      const waits: (() => void)[] = [];
+      const later = (v: unknown) => () =>
+        new Promise((resolve) => waits.push(() => resolve(settle(v))));
+      registerIndividual.mockImplementation(later(result));
+      checkLitterOrder.mockImplementation(later(order));
+      expect(locked()).toEqual([false, false, false, false]);
+      await clickInAct("Registrera");
+      expect(locked()).toEqual([true, true, true, true]);
+      await act(async () => waits[0]());
+      if (order) {
+        expect(locked()).toEqual([true, true, true, true]);
+        await act(async () => waits[1]());
+      }
+      if (order === inconsistent) await clickInAct("Nej, avbryt");
+      await waitFor(() =>
+        expect(locked()).toEqual([false, false, false, false]),
+      );
+      expect(register()).toHaveProperty("disabled", false);
+    },
+    20000,
+  );
+
   it("offers Försök igen after a timeout (408), with the photo and what was filled in", async () => {
     const answer = await openWithReread();
     await answer(read("G1-2511", [kit(11, 1, null)]));
@@ -3237,6 +3314,11 @@ describe("RegisterRabbitDialog with a photo of the paper certificate", () => {
       errorTitle: "photo_gone",
       errorField: "photo",
     });
+    // a browser gives a field in a locked form no focus; jsdom does
+    const lockedAtFocus: boolean[] = [];
+    const onFocus = (e: FocusEvent) =>
+      lockedAtFocus.push(!!(e.target as Element).closest("[inert]"));
+    document.addEventListener("focusin", onFocus);
     fireEvent.click(save());
     expect(await screen.findByText("Fotot finns inte längre.")).toBeDefined();
     // the field takes the focus in an effect, right after the render that shows the text
@@ -3245,6 +3327,8 @@ describe("RegisterRabbitDialog with a photo of the paper certificate", () => {
         screen.getByLabelText("Ta foto av intyget"),
       ),
     );
+    document.removeEventListener("focusin", onFocus);
+    expect(lockedAtFocus).toEqual([false]);
   }, 20000);
 
   it("sends photo_item_id and attested from Lägg till kanin", async () => {
