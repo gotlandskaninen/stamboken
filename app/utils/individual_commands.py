@@ -1519,10 +1519,13 @@ def mating_elsewhere(herd, mother, father, birth_date):
     other = _open_matings(mother, father, birth_date).where(Breeding.breeding_herd_id != herd).first()
     if other is None:
         return None
-    seller = other.breeding_herd_id
-    # a herd of another genebank stays unnamed, as in validate_breeding_dates: a report link reaches this text
-    where = f"besättning {seller.herd}" if seller.genebank_id == herd.genebank_id else "en annan besättning"
+    where = other_herd_text(other.breeding_herd_id, herd)
     return f"Parningen {other.breed_date} är registrerad i {where}. Kontakta genbanksansvarig."
+
+
+def other_herd_text(other, herd):
+    # a herd of another genebank stays unnamed, as in validate_breeding_dates: a report link reaches these texts
+    return f"besättning {other.herd}" if other.genebank_id == herd.genebank_id else "en annan besättning"
 
 
 def mating_unchanged(locked, seen):
@@ -1565,6 +1568,22 @@ MOTHER_OUTSIDE_HERD_AT_BIRTH = (
 
 def mother_outside_herd_at_birth(herd_code, birth_date):
     return MOTHER_OUTSIDE_HERD_AT_BIRTH.format(herd=herd_code, date=sv_date(birth_date))
+
+
+def mother_not_in_herd(mother, herd, birth_date):
+    """mother_outside_herd_at_birth, but no purchase is asked for in a herd that sold her before the birth (#355)."""
+    held = HerdTracking.select().where(
+        HerdTracking.individual == mother.id,
+        HerdTracking.herd == herd,
+        HerdTracking.herd_tracking_date <= birth_date,
+        ht_not_voided(),
+    )
+    if mother.current_herd != herd and (mother.origin_herd_id == herd.id or held.exists()):
+        return (
+            f"Modern stod inte i {herd.herd} på födelsedagen {sv_date(birth_date)}. "
+            "Kullen hör till den besättning där hon stod när ungarna föddes."
+        )
+    return mother_outside_herd_at_birth(herd.herd, birth_date)
 
 
 def litter_birth_herd(mother, birth_date):
@@ -1664,7 +1683,7 @@ class RegisterLitter(PolicyCommand):
     def check_parents(self, ctx):
         herd = self._herd()
         if not litter_mother_in_herd(ctx.stored, herd, self.birth_date):
-            raise MotherOutsideHerdAtBirth(mother_outside_herd_at_birth(herd.herd, self.birth_date))
+            raise MotherOutsideHerdAtBirth(mother_not_in_herd(ctx.stored, herd, self.birth_date))
         litter_father(herd, self.father_id)
         if text := genebank_refusal(herd, ctx.individual):
             raise IndividualRefused(envelope=genebank_mixed(text))

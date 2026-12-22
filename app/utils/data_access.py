@@ -102,6 +102,7 @@ from utils.individual_commands import known_color, known_litter, known_origin_he
 from utils.individual_commands import certified, lock_mother_litters, origin_move_herd_years  # isort:skip
 from utils.individual_commands import number_suffix  # isort:skip
 from utils.individual_commands import count_floor_refusal, has_rabbits  # isort:skip
+from utils.individual_commands import mother_not_in_herd, other_herd_text  # isort:skip
 from utils.individual_commands import NOT_A_CERTIFICATE, looks_like_date  # isort:skip
 from utils.individual_commands import litter_birth_herd, mother_outside_herd_at_birth, unknown_birth_herd  # isort:skip
 from utils.individual_legacy import translate  # isort:skip
@@ -3564,14 +3565,22 @@ def register_breeding(form, user_uuid):
                 return {"status": "error", "message": "Honan tillhörde inte din besättning vid det angivna datumet"}
 
         # Check for duplicate breeding (existing behavior — must run before new validations)
-        exists = (
+        same = (
             Breeding.select()
             .where(Breeding.father == father)
             .where(Breeding.mother == mother)
             .where(Breeding.breed_date == breed_date)
-            .count()
         )
-        if exists:
+        herds = [b.breeding_herd_id for b in same]
+        if herds and herd not in herds:  # the seller's mating (#355): whoever bought the doe cannot see it
+            where = other_herd_text(herds[0], herd)
+            return {
+                "status": "error",
+                "message": f"Parningen {breed_date:%Y-%m-%d} är redan registrerad i {where}.",
+                "problem_status": 409,
+                "title": "Registration failed",
+            }
+        if herds:
             return {"status": "error", "message": "Breeding already registered"}
 
         # Validate breeding date constraints
@@ -3886,7 +3895,7 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
     def wrong_herd(mating, expected):
         if litter_birth_herd(mating.mother, birth_date_only) is None:
             return {"status": "error", "message": unknown_birth_herd(birth_date_only)}
-        return {"status": "error", "message": mother_outside_herd_at_birth(expected.herd, birth_date_only)}
+        return {"status": "error", "message": mother_not_in_herd(mating.mother, expected, birth_date_only)}
 
     if birth_herd is None:
         return wrong_herd(breeding, mating_herd)
@@ -3961,7 +3970,7 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
                 return wrong_herd(locked, refused_herd)
             if not (is_manager_of(user, birth_herd.genebank_id) or user.owns_herd_of(birth_herd)):
                 message = (
-                    mother_outside_herd_at_birth(mating_herd.herd, birth_date_only)
+                    mother_not_in_herd(mother, mating_herd, birth_date_only)
                     if birth_herd != mating_herd
                     else "Forbidden"
                 )

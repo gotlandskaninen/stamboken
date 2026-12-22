@@ -28,6 +28,10 @@ MATED = BORN - timedelta(days=30)
 SOLD = BORN - timedelta(days=10)
 SELLERS_NOTE = "Parad hos min granne"
 NOTE = "Parad i besättning G1 före flytten. Kontakta den besättningen för eventuella detaljer."
+SOLD_BEFORE_BIRTH = (
+    "Modern stod inte i G1 på födelsedagen 10 maj 2025. "
+    "Kullen hör till den besättning där hon stod när ungarna föddes."
+)
 
 
 class TestBuyerTakesOverMating(LitterTest):
@@ -223,14 +227,37 @@ class TestBuyerTakesOverMating(LitterTest):
         self.assertIn("be den besättningen ta bort den först", response.get_json()["detail"])
         self.untouched()
 
+    def test_the_sellers_mating_registered_again_by_the_buyer_says_where_it_is(self):
+        """+ Ny kull born before the sale estimates the seller's own mating date: a mating the buyer cannot see."""
+        self.login(self.other_owner.email)
+        body = {"mother": "G1-2411", "father": "G2-2412", "date": str(MATED), "breeding_herd": "G2"}
+        response = self.client.post("/api/v2/breeding", json=body)
+        self.assertEqual(
+            (response.status_code, response.get_json()["detail"]),
+            (409, f"Parningen {MATED} är redan registrerad i besättning G1."),
+        )
+        self.untouched()
+
     # Who and when
 
     def test_the_seller_and_a_third_herd_are_refused(self):
         with self.assertRaises(IndividualRefused) as refused:
             self.add()
-        self.assertEqual(str(refused.exception), mother_outside_herd_at_birth("G1", BORN))
+        self.assertEqual(str(refused.exception), SOLD_BEFORE_BIRTH)
         with self.assertRaises(IndividualRefused):
             self.add(self.user("owner3", ("owner", self.m3.id)), herd="G2")
+        self.login(self.owner.email)
+        response = self.client.post(
+            f"/api/v2/breeding/{self.mating.id}/birth", json={"date": str(BORN), "litter_size": 5}
+        )
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (403, SOLD_BEFORE_BIRTH))
+        self.untouched()
+
+    def test_a_seller_that_bought_the_doe_back_is_asked_for_the_purchase(self):
+        self.sell(self.g2, self.g1, BORN + timedelta(days=1))
+        with self.assertRaises(IndividualRefused) as refused:
+            self.add()
+        self.assertEqual(str(refused.exception), mother_outside_herd_at_birth("G1", BORN))
         self.untouched()
 
     def test_born_before_the_sale_is_the_sellers_litter(self):
