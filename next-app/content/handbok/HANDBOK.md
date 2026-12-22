@@ -820,7 +820,7 @@ inbjudan går till och hur många som saknar e-post och får blanketten med post
 **Skicka provmejl till mig** skickar inbjudan till din egen adress. I provmejlet finns länken
 `/rapport#prov`, som bara visar att länken fungerar; den riktiga länken skapas först i det
 riktiga mejlet. Inbjudningarna skickas klockan 07 på rundans första dag, med registerutdraget
-som PDF. Därefter står aktiveringen på en rad, med dagen då inbjudningarna skickades, och
+som PDF. Aktiverar du senare än så skickas de nästa gång klockan är 07. Därefter står aktiveringen på en rad, med dagen då inbjudningarna skickades, och
 **Ändra datum** öppnar datumen igen. Aktivera, ändra datum och provmejl kan bara
 genbanksansvarig och administratör; hjälpare ser bara listan och antalen.
 
