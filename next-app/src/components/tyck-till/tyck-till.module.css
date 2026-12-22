@@ -183,7 +183,7 @@
   padding: 0;
   min-width: 0;
 }
-.field > label,
+.field > label:not(.radio),
 .field > legend,
 .label {
   font-weight: 600;
@@ -258,8 +258,7 @@ textarea.input {
   border-color: var(--sb-danger);
 }
 
-.radio,
-.check {
+.radio {
   display: flex;
   gap: 12px;
   align-items: flex-start;
@@ -274,22 +273,19 @@ textarea.input {
   border-color: var(--sb-skog);
   background: var(--sb-skog-soft);
 }
-.radio input,
-.check input {
+.radio input {
   width: 20px;
   height: 20px;
   margin: 2px 0 0;
   accent-color: var(--sb-skog);
   flex: none;
 }
-.radio span,
-.check span {
+.radio span {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-.radio small,
-.check small {
+.radio small {
   color: var(--sb-ink-3);
   font-size: 14px;
 }
@@ -515,6 +511,14 @@ textarea.input {
 }
 :global(body[data-tyck-pointing]) .sidetab {
   display: none;
+}
+/* The second one is a phone held sideways, only while the menu button is there (topbar.module.css): the tour
+   and focus use it when the tab is hidden. */
+@media (max-width: 719px),
+  (pointer: coarse) and (max-height: 500px) and (max-width: 1279px) {
+  .sidetab.notOnPhone {
+    display: none;
+  }
 }
 @media print {
   .sidetab {

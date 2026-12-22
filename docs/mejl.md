@@ -256,8 +256,7 @@ synpunkt med knappen "Tyck till" ([tyck-till.md](tyck-till.md)). Raden
 har bara heltal (inskickets UUID som `UUID.int`, issuens nummer, vilket repo och
 om issuen hamnade på tavlan). Texten, sidan, bilderna och kontaktuppgifterna
 läses ur inskickets mapp när mejlet byggs, och finns mappen inte längre blir
-mejlet `cancelled`. Bilderna är bilagor, och `Reply-To` är den adress medlemmen
-vill ha svar till.
+mejlet `cancelled`. Bilderna är bilagor, och `Reply-To` är avsändarens adress.
 
 ## Mottagare
 
