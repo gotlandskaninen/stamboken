@@ -266,13 +266,15 @@ function RabbitRowImpl({
             )}
           </div>
           {onClear && e.val && (
-            <button
-              type="button"
-              className="sb-btn sb-btn-secondary sb-btn-sm"
-              onClick={() => onClear(r.id)}
-            >
-              Ta bort svaret
-            </button>
+            <p>
+              <button
+                type="button"
+                className="sb-btn sb-btn-secondary sb-btn-sm"
+                onClick={() => onClear(r.id)}
+              >
+                Ta bort svaret
+              </button>
+            </p>
           )}
         </>
       )}

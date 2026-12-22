@@ -2110,7 +2110,14 @@ function ReportFormBody({
         ]
           .filter(([, n]) => n)
           .map(([part, n]) => `${n} under ${part}`);
-  const lonely = (refusals ?? []).filter((r) => r.individual_id === null);
+  const lonely = (refusals ?? [])
+    .filter((r) => r.individual_id === null)
+    .map((r) =>
+      // #647: another user sent the report while the form was entered, and this page has no Orsak field
+      r.code === "orsak_kravs" && isPaper && !needReason
+        ? { ...r, code: "fel", message: `${CONFLICT_TEXT}. Ladda om sidan.` }
+        : r,
+    );
   const emailRefusal = lonely.find(
     (r) => refusalField[r.code] === "paper-email",
   );
