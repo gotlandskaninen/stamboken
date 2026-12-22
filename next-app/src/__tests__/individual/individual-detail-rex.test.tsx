@@ -70,7 +70,9 @@ vi.mock("@/components/individual/HerdHistorySection", () => ({
   HerdHistorySection: () => null,
 }));
 vi.mock("@/components/individual/NotesSection", () => ({
-  NotesSection: () => null,
+  NotesSection: ({ formData }: { formData: Partial<Individual> }) => (
+    <p>{formData.notes}</p>
+  ),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
@@ -933,6 +935,33 @@ describe("individual-detail namnet på ett ställe (#676)", () => {
     expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Namn" })).toBeNull();
   });
+
+  it.each(["före besöket", "med formuläret öppet"])(
+    "den som har förlorat redigeringsrätten %s ser serverns värden, inte utkastet",
+    (when) => {
+      search.value = "";
+      saveFormData("prod-G1-2401", {
+        eye_color: "Röd",
+        notes: "Osparad anteckning",
+        id: 1,
+      });
+      const saga = { ...individual, eye_color: "Brun" } as Individual;
+      const sold = { is_owner: ["G2"] };
+      if (when === "före besöket") {
+        user.value = sold;
+        render(ui(saga));
+      } else {
+        const { rerender } = render(ui(saga));
+        expect(screen.getByRole("button", { name: "Spara" })).toBeDefined();
+        user.value = sold;
+        rerender(ui({ ...saga }));
+      }
+      expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
+      expect(screen.getByText("Brun")).toBeDefined();
+      expect(screen.queryByText("Röd")).toBeNull();
+      expect(screen.queryByText("Osparad anteckning")).toBeNull();
+    },
+  );
 
   it("lämnar fokus på Redigera efter Spara", async () => {
     updateIndividual.mockResolvedValue({ success: true });

@@ -573,6 +573,8 @@ export function IndividualDetail({
   // Set when a stored draft came back: the page says it is not saved (#676).
   const [restored, setRestored] = React.useState(false);
   const [formData, setFormData] = React.useState<Partial<Individual>>({});
+  // A draft is shown only in the form: someone who may no longer edit sees the registered values.
+  const shownFormData = isEditing ? formData : {};
   const [discardDialogOpen, setDiscardDialogOpen] = React.useState(false);
   const [deathDialogOpen, setDeathDialogOpen] = React.useState(false);
   const [deathError, setDeathError] = React.useState<string | null>(null);
@@ -914,7 +916,7 @@ export function IndividualDetail({
     <NotesSection
       individual={individual}
       isEditing={isEditing}
-      formData={formData}
+      formData={shownFormData}
       onFieldChange={handleFieldChange}
     />
   );
@@ -1145,7 +1147,7 @@ export function IndividualDetail({
               <IdentitySection
                 individual={individual}
                 isEditing={isEditing}
-                formData={formData}
+                formData={shownFormData}
                 onFieldChange={handleFieldChange}
               />
               {isEditing && notesSection}
