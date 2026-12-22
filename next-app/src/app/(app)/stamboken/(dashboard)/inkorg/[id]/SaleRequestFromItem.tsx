@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { numberForm } from "@/components/herd/NumberConflictDialog";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 import { useMode } from "@/lib/mode-context";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
@@ -327,7 +328,7 @@ export function SaleRequestFromItem({
               className="sb-input"
               value={query}
               readOnly={pending} // a late answer belongs to the number it was asked for
-              placeholder="M1173-2511 eller 100533"
+              placeholder={`${numberForm(buyer)} eller XXXXXX`}
               autoComplete="off"
               spellCheck={false}
               onChange={(e) => {

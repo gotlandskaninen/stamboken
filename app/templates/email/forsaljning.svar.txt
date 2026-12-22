@@ -3,7 +3,7 @@
 {% block body %}
 Hej!
 
-{% if approved %}{% if manager %}Genbanksansvarig{% else %}{{ seller_herd }}{% endif %} har godkänt försäljningen. {{ number }} står i {{ herd }} från {{ datum }}.
+{% if approved %}{% if direct %}Genbanksansvarig har registrerat försäljningen.{% else %}{% if manager %}Genbanksansvarig{% else %}{{ seller_herd }}{% endif %} har godkänt försäljningen.{% endif %} {{ number }} står i {{ herd }} från {{ datum }}.
 {% else %}{% if manager %}Genbanksansvarig{% else %}{{ seller_herd }}{% endif %} har avvisat din begäran om {{ number }}.
 
 Skäl: {{ reason }}

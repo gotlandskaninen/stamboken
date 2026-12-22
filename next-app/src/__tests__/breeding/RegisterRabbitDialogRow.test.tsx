@@ -516,6 +516,8 @@ describe("RegisterRabbitDialog renumber bound to the list shown (#397)", () => {
       "prod",
       "d1",
     );
+    // the number shown, with the litter's number of the list
+    expect(promoteBunny.mock.calls[1][1].expected_number).toBe("G1-2521");
   }, 20000);
 
   it("lists what to do when registered rabbits moved, and registers on Klar", async () => {
@@ -628,6 +630,7 @@ describe("RegisterRabbitDialog renumber bound to the list shown (#397)", () => {
     await confirmRenumber();
     await screen.findByText("Kanin registrerad som G1-2511");
     expect(promoteBunny).toHaveBeenCalledTimes(2);
+    expect(promoteBunny.mock.calls[1][1].expected_number).toBe("G1-2521");
     expect(checkLitterOrder).toHaveBeenCalledTimes(3);
     expect(renumberLitters).toHaveBeenLastCalledWith(
       "G1",
