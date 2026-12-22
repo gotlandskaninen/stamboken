@@ -22,7 +22,7 @@ const BAND_ADVICE: Record<Band, [string, string]> = {
   A: [LOW_MK, BREED_ON],
   B: [LOW_MK, BREED_ON],
   C: [
-    "Kaninen är ungefär lika släkt med de andra som rasen i genomsnitt.",
+    "Kaninens medelsläktskap ligger mitt i avelsstammen, varken bland de minst eller de mest släkta.",
     CHECK_PAIR,
   ],
   D: [HIGH_MK, CHECK_PAIR],
@@ -37,7 +37,13 @@ const BAND_CLASS: Record<Band, string> = {
   E: "sb-badge sb-badge-lera",
 };
 
-export function GeneticsSummary({ data }: { data: IndividualGeneticsData }) {
+export function GeneticsSummary({
+  data,
+  castrated = false,
+}: {
+  data: IndividualGeneticsData;
+  castrated?: boolean;
+}) {
   const [open, setOpen] = React.useState(false);
   const panelId = React.useId();
   const reasonText =
@@ -91,8 +97,13 @@ export function GeneticsSummary({ data }: { data: IndividualGeneticsData }) {
                 Bandet A–E delar in avelsstammen i fem lika stora grupper efter
                 medelsläktskapet. A är minst släkt med de andra, E mest.
               </p>
-              <p>För kaninen: {BAND_ADVICE[data.band][0]}</p>
-              <p>Det här kan du göra: {BAND_ADVICE[data.band][1]}</p>
+              {/* A band being recalculated may change; a castrated rabbit has no kits. */}
+              {!data.stale && !castrated && (
+                <>
+                  <p>För kaninen: {BAND_ADVICE[data.band][0]}</p>
+                  <p>Det här kan du göra: {BAND_ADVICE[data.band][1]}</p>
+                </>
+              )}
             </>
           )}
           {data.mean_kinship != null && (
@@ -104,7 +115,9 @@ export function GeneticsSummary({ data }: { data: IndividualGeneticsData }) {
               </p>
               <p>
                 Hur nära släkt kaninen i genomsnitt är med kaninerna i
-                avelsstammen. Ju lägre tal, desto ovanligare gener.
+                avelsstammen.
+                {/* Without a band the pedigree may be incomplete, which also lowers MK. */}
+                {data.band && " Ju lägre tal, desto ovanligare gener."}
               </p>
             </>
           )}
@@ -116,8 +129,8 @@ export function GeneticsSummary({ data }: { data: IndividualGeneticsData }) {
             föräldrarna är.
           </p>
           <p>
-            Det går inte att ändra för kaninen. För ungarna beror det på vem du
-            parar den med.
+            Det går inte att ändra för kaninen.
+            {!castrated && " För ungarna beror det på vem du parar den med."}
           </p>
           <p>
             <strong>
@@ -126,8 +139,8 @@ export function GeneticsSummary({ data }: { data: IndividualGeneticsData }) {
             </strong>
           </p>
           <p>
-            Så stor del av förfäderna finns i stamboken. Saknas många är värdena
-            mindre säkra.
+            Så stor del av förfäderna finns i stamboken. Saknas många kan
+            medelsläktskapet och inavelskoefficienten vara högre än talen visar.
           </p>
           <p>
             Avelsstammen just nu: {data.reference_size} djur. Medelsläktskapet

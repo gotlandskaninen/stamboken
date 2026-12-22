@@ -117,7 +117,13 @@ export default async function IndividualPage({
           renamedFrom={earlierNow === individual.number ? earlier : null}
           geneticsSlot={
             <Suspense fallback={<GeneticsSkeleton />}>
-              <IndividualGenetics number={number} />
+              <IndividualGenetics
+                number={number}
+                // eunuch: a legacy value
+                castrated={
+                  !!individual.castration_date || individual.sex === "eunuch"
+                }
+              />
             </Suspense>
           }
         />

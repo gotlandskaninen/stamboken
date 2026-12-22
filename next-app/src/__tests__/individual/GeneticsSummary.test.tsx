@@ -110,7 +110,7 @@ describe("GeneticsSummary", () => {
   it.each([
     ["A", /värd att avla på/],
     ["B", /värd att avla på/],
-    ["C", /som rasen i genomsnitt/],
+    ["C", /mitt i avelsstammen/],
     ["D", /redan liknande gener/],
     ["E", /redan liknande gener/],
   ] as const)("explains band %s and what to do", (band, meaning) => {
@@ -121,17 +121,35 @@ describe("GeneticsSummary", () => {
     expect(panel).toContain("Provparning");
   });
 
-  it("explains F and MK but no band when there is none", () => {
-    render(
-      <GeneticsSummary
-        data={{ ...base, band: null, band_reason: "incomplete_pedigree" }}
-      />,
-    );
+  it("gives no breeding advice from a band that is being recalculated", () => {
+    render(<GeneticsSummary data={{ ...base, stale: true }} />);
     fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
-    expect(screen.getByText(/Hur inavlad kaninen är/)).toBeTruthy();
-    expect(screen.getByText(/Ju lägre tal/)).toBeTruthy();
-    expect(screen.queryByText(/fem lika stora grupper/)).toBeNull();
+    expect(screen.getByText(/fem lika stora grupper/)).toBeTruthy();
+    expect(screen.queryByText(/För kaninen:/)).toBeNull();
+    expect(screen.queryByText(/Det här kan du göra:/)).toBeNull();
   });
+
+  it("gives no breeding advice for a castrated rabbit", () => {
+    render(<GeneticsSummary data={base} castrated />);
+    fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
+    expect(screen.getByText(/fem lika stora grupper/)).toBeTruthy();
+    expect(screen.queryByText(/föra vidare|värd att avla på/)).toBeNull();
+    expect(screen.queryByText(/För ungarna/)).toBeNull();
+  });
+
+  // A small reference hides an incomplete pedigree: its reason comes first.
+  it.each(["incomplete_pedigree", "small_reference"] as const)(
+    "does not call a low MK rare genes without a band (%s)",
+    (band_reason) => {
+      render(<GeneticsSummary data={{ ...base, band: null, band_reason }} />);
+      fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
+      expect(screen.getByText(/Hur inavlad kaninen är/)).toBeTruthy();
+      expect(screen.getByText(/Hur nära släkt kaninen/)).toBeTruthy();
+      expect(screen.queryByText(/ovanligare gener/)).toBeNull();
+      expect(screen.getByText(/vara högre än talen visar/)).toBeTruthy();
+      expect(screen.queryByText(/fem lika stora grupper/)).toBeNull();
+    },
+  );
 
   it("shows only F for a dead animal", () => {
     render(
