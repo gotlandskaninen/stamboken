@@ -5,7 +5,11 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
-import { inboxItemsForHerd, takePaperForm } from "../e2e-shared/arsrapport";
+import {
+  changeReport,
+  inboxItemsForHerd,
+  takePaperForm,
+} from "../e2e-shared/arsrapport";
 import { loginInline as loginOnce } from "../e2e-shared/auth";
 
 // The yearly report 2025 as different kinds of users, on the synthetic Mellerud herds of `flask seed arsrapport`
@@ -699,7 +703,7 @@ test("9. Typ G: död och försäljning vid årsskiftet", async ({
   // b) The same on 31 December 2025: both were gone on 31 December.
   await loginInline(page, context, USERS.owner);
   await page.goto("/stamboken/arsrapport/M9007/2025");
-  await page.getByRole("button", { name: "Ändra", exact: true }).click();
+  await changeReport(page);
   await male.getByLabel(/^År/).selectOption("2025");
   await male.locator('select[id^="month-"]').selectOption("12");
   await male.getByLabel("Dag (frivillig)").fill("31");
@@ -923,7 +927,7 @@ test("12. Dina uppgifter: huvudmedlemmen ändrar i rapporten, andra ser vem som 
   await loginInline(page, context, USERS.owner);
   // M9001's main member is this account (5.11, D1): the details are filled in and saved when a field is left
   await page.goto("/stamboken/arsrapport/M9001/2025");
-  await page.getByRole("button", { name: /^(Ändra|Fortsätt ändra)$/ }).click();
+  await changeReport(page);
   await expect(page.getByText(/^E-post: /)).toBeVisible();
   await page.getByLabel("Telefon").fill("0709-555 666");
   await page.getByLabel("Telefon").blur();
@@ -938,7 +942,7 @@ test("12. Dina uppgifter: huvudmedlemmen ändrar i rapporten, andra ser vem som 
   await expect(page.getByText("Sparat i matrikeln: telefon.")).toHaveCount(0);
   // M9002 is the account's herd, but its main member is someone else
   await page.goto("/stamboken/arsrapport/M9002/2025");
-  await page.getByRole("button", { name: /^(Ändra|Fortsätt ändra)$/ }).click();
+  await changeReport(page);
   await expect(
     page.getByText(
       "Huvudmedlemmen ändrar kontaktuppgifterna, kontot för stödet och svaret om Koharen.",
@@ -955,12 +959,10 @@ test("13. En väntande kull finns kvar efter omladdning och slutförs efter köp
   const mother = "M9003-2441";
   const father = "M9001-2412";
   const herd = "M9001";
-  const edit = () =>
-    page.getByRole("button", { name: /^(Ändra|Fortsätt ändra)$/ }).click();
   const dialog = page.getByRole("dialog");
   await loginInline(page, context, USERS.owner);
   await page.goto(`/stamboken/arsrapport/${herd}/2025`);
-  await edit();
+  await changeReport(page);
   await page
     .getByRole("button", { name: "Lägg till en kanin som saknas" })
     .click();
@@ -1001,7 +1003,7 @@ test("13. En väntande kull finns kvar efter omladdning och slutförs efter köp
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 812 });
     await page.reload();
-    await edit();
+    await changeReport(page);
     const cells = litter.getByRole("cell");
     await expect(cells).toHaveCount(6);
     await expect(
@@ -1033,7 +1035,7 @@ test("13. En väntande kull finns kvar efter omladdning och slutförs efter köp
 
   await loginInline(page, context, USERS.owner);
   await page.reload();
-  await edit();
+  await changeReport(page);
   await expect(litter.getByText("Kan slutföras")).toBeVisible();
   await litter
     .getByRole("button", { name: "Slutför kullen född 6 oktober 2025" })
@@ -1045,7 +1047,7 @@ test("13. En väntande kull finns kvar efter omladdning och slutförs efter köp
   );
   await dialog.getByRole("button", { name: "Klart" }).click();
   await page.reload();
-  await edit();
+  await changeReport(page);
   await expect(litter.getByRole("cell").nth(5)).toHaveText(
     "Levande vid 6 veckor: 4",
   );

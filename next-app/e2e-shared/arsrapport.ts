@@ -21,3 +21,20 @@ export async function takePaperForm(page: Page, herd: string) {
     `/stamboken/arsrapport/${herd}/2025?post=${itemId}`,
   );
 }
+
+// Opens the report's form from the receipt. A click before React has hydrated the button is lost.
+export async function changeReport(page: Page) {
+  const button = page.getByRole("button", {
+    name: /^(Ändra|Fortsätt ändra)$/,
+  });
+  await expect
+    .poll(
+      () =>
+        button.evaluate((el) =>
+          Object.keys(el).some((k) => k.startsWith("__reactFiber")),
+        ),
+      { timeout: 60_000 },
+    )
+    .toBe(true);
+  await button.click();
+}
