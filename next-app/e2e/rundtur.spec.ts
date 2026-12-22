@@ -179,7 +179,9 @@ test.describe("Rundtur för en vanlig medlem", () => {
           );
         // #477: no Tyck till button is on screen here, so the text says where it is.
         if (title === "Tyck till")
-          await expect(dialog).toContainText("I mobilen finns Tyck till i menyn.");
+          await expect(dialog).toContainText(
+            "I mobilen finns Tyck till i menyn.",
+          );
       });
       expect(titles).toEqual(
         expect.arrayContaining([
