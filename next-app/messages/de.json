@@ -837,7 +837,8 @@
     "rowColor": "Das Kaninchen, das Sie registrieren, ist {{color}}.",
     "rowFate": "Zeile {{row}} ist als {{fate}} markiert.",
     "rowReplace": "Wenn Sie es registrieren, werden Geschlecht und Farbe in Zeile {{row}} ersetzt.",
-    "rowYes": "Trotzdem registrieren"
+    "rowYes": "Trotzdem registrieren",
+    "rowChanged": "Die Nummer des Kaninchens oder seine Zeile in der Wurfliste hat sich geändert, seit die Frage angezeigt wurde. Prüfen Sie die Nummer und registrieren Sie erneut."
   },
   "bunnyEdit": {
     "title": "Jungtier bearbeiten",

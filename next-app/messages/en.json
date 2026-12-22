@@ -946,7 +946,8 @@
     "rowColor": "The rabbit you are registering is {{color}}.",
     "rowFate": "Row {{row}} is marked as {{fate}}.",
     "rowReplace": "If you register it, sex and colour on row {{row}} are replaced.",
-    "rowYes": "Register anyway"
+    "rowYes": "Register anyway",
+    "rowChanged": "The rabbit's number or row in the litter list has changed since the question was shown. Check the number and register again."
   },
   "landing": {
     "brand": "Stamboken Online",

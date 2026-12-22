@@ -2293,6 +2293,217 @@ describe("RegisterRabbitDialog on a litter row that holds the number (no named r
   }, 20000);
 });
 
+// #548: Registrera ändå answers for the row, the position and the number the question showed, no other
+describe("RegisterRabbitDialog when the row changes while its question is open", () => {
+  const changed =
+    "Kaninens nummer eller rad i kullistan har ändrats sedan frågan visades. Kontrollera numret och registrera igen.";
+  const kit = (id: number, position: number, sex: string | null = "male") => ({
+    id,
+    position,
+    row: position,
+    label: "Stina",
+    observed_sex: sex,
+    observed_color: null,
+    fate: "undecided",
+  });
+  const read = (number: string, rows: ReturnType<typeof kit>[]) => ({
+    success: true,
+    data: {
+      ...suggestion,
+      suggested: number,
+      suggested_position: Number(number.slice(-1)),
+      litter_number: Number(number.slice(-2, -1)),
+      breeding_id: 4,
+      can_issue_certificate: true,
+      certificate_blocked_reason: null,
+      rows,
+    },
+  });
+  const register = () => screen.getByRole("button", { name: "Registrera" });
+  const question = () =>
+    screen.queryByText("Raden i kullistan har andra uppgifter");
+
+  // The litter's number is changed, and Registrera is pressed while the numbers are read again
+  const openWithReread = async () => {
+    suggestIndividualNumber.mockResolvedValueOnce(
+      read("G1-2511", [kit(11, 1)]),
+    );
+    let answer: (v: unknown) => void = () => {};
+    suggestIndividualNumber.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    getLitterNumber.mockResolvedValue({
+      success: true,
+      data: {
+        litter_number: 1,
+        low: 1,
+        high: null,
+        registered: 0,
+        renumbered: 0,
+        may_change: true,
+      },
+    });
+    changeLitterNumber.mockResolvedValue({
+      success: true,
+      data: { litter_number: 3 },
+    });
+    registerIndividual.mockResolvedValue({ success: false, error: "x" });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        breeding={{
+          id: 4,
+          birth_date: "2025-05-10",
+          litter_number: 1,
+          litter_size: 5,
+          litter_size6w: 3,
+        }}
+      />,
+    );
+    await clickInAct("Lås upp kullnumret");
+    const unlock = within(
+      await screen.findByRole("dialog", { name: "Lås upp kullnumret?" }),
+    );
+    fireEvent.change(await unlock.findByLabelText("Kullnummer"), {
+      target: { value: "3" },
+    });
+    await clickInAct("Ändra kullnumret");
+    fireEvent.change(
+      await screen.findByRole("textbox", { name: /^Färg(\s*\*)?$/ }),
+      { target: { value: "Viltgrå" } },
+    );
+    return (v: unknown) => act(async () => answer(v));
+  };
+
+  it.each([
+    ["another position", read("G1-2532", [kit(11, 1), kit(12, 2, null)]), 12],
+    ["another number", read("G1-2531", [kit(11, 1, null)]), 11],
+    ["another row", read("G1-2511", [kit(13, 1, null)]), 13],
+  ])(
+    "sends nothing for %s, shows the number now, and registers that on Registrera",
+    async (_what, next, row) => {
+      const answer = await openWithReread();
+      await clickInAct("Registrera");
+      expect(
+        screen.getByText("G1-2511 hör till rad 1, Stina (hane)."),
+      ).toBeTruthy();
+      await answer(next);
+      await clickInAct("Registrera ändå");
+      expect(registerIndividual).not.toHaveBeenCalled();
+      expect(await screen.findByText(changed)).toBeTruthy();
+      await waitFor(() => expect(question()).toBeNull());
+      expect(
+        screen.getByRole("dialog", {
+          name: `Registrera kanin — ${next.data.suggested}`,
+        }),
+      ).toBeTruthy();
+      await clickInAct("Registrera");
+      expect(registerIndividual.mock.calls[0][0]).toMatchObject({
+        expected_row: row,
+        expected_number: next.data.suggested,
+      });
+      expect(screen.queryByText(changed)).toBeNull();
+    },
+    20000,
+  );
+
+  it("asks again when the row that holds the new number differs too", async () => {
+    const answer = await openWithReread();
+    await clickInAct("Registrera");
+    await answer(read("G1-2532", [kit(12, 2)]));
+    await clickInAct("Registrera ändå");
+    await clickInAct("Registrera");
+    expect(
+      screen.getByText("G1-2532 hör till rad 2, Stina (hane)."),
+    ).toBeTruthy();
+    expect(registerIndividual).not.toHaveBeenCalled();
+    await clickInAct("Registrera ändå");
+    expect(registerIndividual.mock.calls[0][0]).toMatchObject({
+      expected_row: 12,
+      expected_number: "G1-2532",
+    });
+  }, 20000);
+
+  it("registers when the new answer is the same", async () => {
+    const answer = await openWithReread();
+    await clickInAct("Registrera");
+    await answer(read("G1-2511", [kit(11, 1), kit(12, 2)]));
+    await clickInAct("Registrera ändå");
+    expect(registerIndividual.mock.calls[0][0]).toMatchObject({
+      expected_row: 11,
+      expected_number: "G1-2511",
+    });
+  }, 20000);
+
+  it("sends nothing when the numbers could not be read again, and keeps that error", async () => {
+    const answer = await openWithReread();
+    await clickInAct("Registrera");
+    await answer({ success: false, error: "Kunde inte hämta numret." });
+    await clickInAct("Registrera ändå");
+    expect(registerIndividual).not.toHaveBeenCalled();
+    expect(await screen.findByText("Kunde inte hämta numret.")).toBeTruthy();
+    expect(screen.queryByText(changed)).toBeNull();
+    await waitFor(() => expect(question()).toBeNull());
+    expect((register() as HTMLButtonElement).disabled).toBe(true);
+  }, 20000);
+
+  it("sends nothing when the paper's check moved the rabbit to another row, also from Pappret rättas", async () => {
+    const check = (stamboken: string) => ({
+      stamboken_number: stamboken,
+      paper_number: "G1-2511",
+      status: "conflict",
+      conflicts: [],
+      choices: ["use_stamboken_number", "paper_is_right"],
+      actions: [],
+    });
+    const reread = await openWithReread();
+    choosePaper();
+    fireEvent.change(screen.getByRole("textbox", { name: /^Intygsnummer/ }), {
+      target: { value: "P-77" },
+    });
+    let answer: (v: unknown) => void = () => {};
+    checkIndividualNumber.mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    const paper = screen.getByRole("textbox", {
+      name: /^Individnummer på pappret/,
+    });
+    expect(paper.getAttribute("placeholder")).toBe("GXXXX-XXXX"); // #444
+    fireEvent.change(paper, { target: { value: "G1-2511" } });
+    await waitFor(() => expect(checkIndividualNumber).toHaveBeenCalled());
+    await attachCertificatePhoto();
+    await clickInAct("Registrera");
+    expect(
+      screen.getByText("G1-2511 hör till rad 1, Stina (hane)."),
+    ).toBeTruthy();
+    await act(async () => answer({ success: true, data: check("G1-2512") }));
+    await clickInAct("Registrera ändå");
+    expect(registerIndividual).not.toHaveBeenCalled();
+    expect(await screen.findByText(changed)).toBeTruthy();
+
+    // the server's own refusal: Pappret rättas asks about its row, which another answer then takes away
+    registerIndividual.mockResolvedValue({
+      success: false,
+      error: "x",
+      numberCheck: check("G1-2511"),
+    });
+    await clickInAct("Registrera");
+    await clickInAct("Pappret rättas");
+    expect(
+      screen.getByText("G1-2511 hör till rad 1, Stina (hane)."),
+    ).toBeTruthy();
+    await reread(read("G1-2532", [kit(13, 1)]));
+    await clickInAct("Registrera ändå");
+    expect(registerIndividual).toHaveBeenCalledTimes(1); // the one before the conflict
+    expect(await screen.findByText(changed)).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.queryByText("Pappret rättas")).toBeNull(),
+    );
+  }, 20000);
+});
+
 // #463: a paper certificate is photographed and attested, in every mode of the dialog
 describe("RegisterRabbitDialog with a photo of the paper certificate", () => {
   const registered = {

@@ -1050,7 +1050,8 @@ function NewRegistrationDialog({
     return suggestion?.rows?.find((r) => r.position === pos);
   };
 
-  const rowMismatch = (resolution?: NumberResolution): RowAsk | null => {
+  // That row, the number the rabbit gets on it, and what differs from the form
+  const rowNow = (resolution?: NumberResolution): RowAsk | null => {
     const entry = targetRow(resolution);
     if (!entry) return null;
     const sexDiff = !!entry.observed_sex && entry.observed_sex !== sex;
@@ -1072,16 +1073,15 @@ function NewRegistrationDialog({
             : null) ??
       (suggestion?.suggested ?? previewNumber ?? "").slice(0, -1) +
         entry.position;
-    return sexDiff || colorDiff || fateDiff
-      ? { entry, sexDiff, colorDiff, fateDiff, resolution, number }
-      : null;
+    return { entry, sexDiff, colorDiff, fateDiff, resolution, number };
   };
 
   const handleSubmit = (resolution?: NumberResolution, rowChecked = false) => {
     if (!rowMode && !rowChecked) {
-      const mismatch = rowMismatch(resolution);
+      const mismatch = rowNow(resolution);
       if (
         mismatch &&
+        (mismatch.sexDiff || mismatch.colorDiff || mismatch.fateDiff) &&
         confirmedRow.current !==
           `${mismatch.entry.id}:${mismatch.number}:${sex}:${color}`
       ) {
@@ -2410,6 +2410,20 @@ function NewRegistrationDialog({
               variant="contained"
               onClick={() => {
                 const { resolution } = rowAsk;
+                const now = rowNow(resolution);
+                if (
+                  !now ||
+                  now.entry.id !== rowAsk.entry.id ||
+                  now.entry.position !== rowAsk.entry.position ||
+                  now.number !== rowAsk.number
+                ) {
+                  // the answer was for the number shown (#548): back to the form, which shows the one now
+                  setRowAsk(null);
+                  setConflict(null);
+                  numbersChanged.current = true; // a later read of the suggestion keeps the message
+                  if (suggestion || !error) setError(t("addRabbit.rowChanged"));
+                  return;
+                }
                 confirmedRow.current = `${rowAsk.entry.id}:${rowAsk.number}:${sex}:${color}`;
                 setRowAsk(null);
                 handleSubmit(resolution, true);

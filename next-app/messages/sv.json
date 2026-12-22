@@ -1134,7 +1134,8 @@
     "rowColor": "Kaninen du registrerar är {{color}}.",
     "rowFate": "Rad {{row}} är markerad som {{fate}}.",
     "rowReplace": "Registrerar du den ersätts kön och färg på rad {{row}}.",
-    "rowYes": "Registrera ändå"
+    "rowYes": "Registrera ändå",
+    "rowChanged": "Kaninens nummer eller rad i kullistan har ändrats sedan frågan visades. Kontrollera numret och registrera igen."
   },
   "bunnyEdit": {
     "title": "Redigera unge",
