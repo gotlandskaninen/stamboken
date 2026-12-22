@@ -111,6 +111,31 @@ class TestMembershipList(MatrikelApiTest):
         data = self.client.get("/api/v2/members", query_string={"search": "norr kaninföreningen"}).get_json()
         self.assertEqual([i["member_number"] for i in data["items"]], [30])
 
+    def test_search_words_may_match_the_household_city(self):
+        """#362: every word matches the person or the city, so "Anna Örebro" finds Anna in Örebro."""
+        db.Membership.update(city="Örebro").where(db.Membership.id == self.ms1.id).execute()
+        _mk_membership(number=30, organization_name="Kaninföreningen Norr", city="Åmål")
+        self.login()
+        for search, numbers in (
+            ("örebro", [6]),
+            ("Anna ÖREBRO", [6]),
+            ("örebro frida andersson", [6]),
+            ("6 örebro", [6]),
+            ("Bo Örebro", []),
+            ("Anna Bengtsson Örebro", []),
+            ("norr åmål", [30]),
+        ):
+            data = self.client.get("/api/v2/members", query_string={"search": search}).get_json()
+            self.assertEqual([i["member_number"] for i in data["items"]], numbers, search)
+
+    def test_sort_newest_puts_the_highest_number_first_and_no_number_last(self):
+        self.login("man")
+        data = self.client.get("/api/v2/members?sort=newest").get_json()
+        self.assertEqual([i["member_number"] for i in data["items"]], [7, 6, None])
+        data = self.client.get("/api/v2/members?sort=newest&per_page=1&page=2").get_json()
+        self.assertEqual([i["member_number"] for i in data["items"]], [6])
+        self.assertEqual(self.client.get("/api/v2/members?sort=oldest").status_code, 400)
+
     def test_search_wildcards_match_themselves(self):
         """% and _ are characters to find, not LIKE wildcards that match every row."""
         self.login()

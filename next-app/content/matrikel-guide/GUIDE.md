@@ -65,7 +65,9 @@ Godkänn ansökan när medlemsavgiften har kommit in. Stamboken kontrollerar int
 betalningen, det gör du.
 
 1. Klicka **Godkänn**.
-2. Stamboken frågar "Godkänna ansökan?". Klicka **Godkänn** igen.
+2. Stamboken frågar "Godkänna ansökan?" och säger att medlemskapet får nästa
+   lediga medlemsnummer och att välkomstmejlet skickas till den sökandes
+   e-postadress. Klicka **Godkänn** igen.
 
 Medlemskapet skapas med status Aktiv, nästa lediga medlemsnummer och dagens
 datum som medlem sedan. Det går inte att ångra. Stamboken mejlar den nya
@@ -108,7 +110,7 @@ och **M** står medlemskapets aktiva besättningar i genbanken för gotlandskani
 och för mellerudskanin. För en organisation står organisationens namn under
 **Huvudmedlem**. **Personer** räknar dem som inte är avslutade.
 
-- **Söka:** skriv namn, e-post eller medlemsnummer i sökrutan. Listan visar
+- **Söka:** skriv namn, e-post, ort eller medlemsnummer i sökrutan. Listan visar
   träffarna medan du skriver. Varje ord ska finnas med, i vilken ordning som
   helst, så du kan skriva för- och efternamn tillsammans. Träffen är
   medlemskapets rad, som visar huvudmedlemmens namn; den sökta personen står under
@@ -118,6 +120,9 @@ och för mellerudskanin. För en organisation står organisationens namn under
 - **Aktiv besättning:** välj **G – Gotlandskanin** eller **M –
   Mellerudskanin**. Då visas bara medlemskap med en aktiv besättning i den
   genbanken. **Alla** visar alla.
+- **Sortering:** listan går från lägsta medlemsnummer. Välj **Nyaste först**
+  för att få det högsta numret överst. Nya medlemmar får nästa lediga nummer
+  och hamnar därför där. Medlemskap utan nummer ligger sist.
 - **Bläddra:** **Föregående** och **Nästa** längst ner.
 - **Öppna ett medlemskap:** klicka på raden.
 
@@ -144,7 +149,8 @@ Statusarna:
 ### Lägga in ett medlemskap utan ansökan
 
 Använd det här för den som har blivit medlem på annat sätt än via
-ansökningsformuläret.
+ansökningsformuläret. Har personen skickat in en ansökan som väntar, godkänn
+den i stället, så blir det inte två medlemskap.
 
 1. Klicka **Nytt medlemskap** uppe till höger.
 2. Är medlemmen en organisation, kryssa i **Juridisk person (organisation)**.
@@ -152,14 +158,19 @@ ansökningsformuläret.
    NNNNNN-NNNN). Namnfälten heter då **Kontaktpersonens förnamn** och
    **Kontaktpersonens efternamn**, och de får vara tomma.
 3. Fyll i **Förnamn** och **Efternamn** (måste fyllas i), och gärna **E-post**,
-   **Telefon**, **Gatuadress**, **Postnummer** och **Postort**.
+   **Telefon**, **Gatuadress**, **Postnummer** och **Postort**. Har en
+   väntande ansökan samma för- och efternamn eller samma e-postadress står det
+   under **E-post**, med när ansökan skickades in och länken **Godkänn den i
+   stället** till den. Står det att det inte gick att kontrollera, klicka
+   **Försök igen**.
 4. Välj **Status**.
 5. Låt **Tilldela medlemsnummer automatiskt** vara ikryssad så får medlemskapet
    nästa lediga nummer. Kryssar du ur den får medlemskapet inget nummer. Ett
    nummer kan du skriva in senare på medlemskapets sida. Lägger du in ett
    friexemplar, kryssa ur rutan: då får det nummer 0 i exporten, som i den
    gamla matrikelfilen.
-6. Klicka **Skapa**.
+6. Klicka **Skapa**. Står det **Kontrollerar...** på knappen läser Stamboken de
+   väntande ansökningarna; vänta tills det är klart.
 
 Personen blir huvudmedlem i det nya medlemskapet, eller kontaktperson om det
 är en organisation. Adressen i **E-post** blir hens inloggningsadress, utom

@@ -19,9 +19,11 @@ import styles from "../../medlem.module.css";
 
 export function ApplicationDetailClient({
   applicationId,
+  email,
   status,
 }: {
   applicationId: number;
+  email: string;
   status: string;
 }) {
   const router = useRouter();
@@ -134,9 +136,9 @@ export function ApplicationDetailClient({
       <Dialog open={approveOpen} onClose={() => setApproveOpen(false)}>
         <DialogTitle>Godkänna ansökan?</DialogTitle>
         <DialogContent>
-          <DialogContentText>
-            Detta skapar medlemskapet med nästa lediga medlemsnummer och kan
-            inte ångras.
+          <DialogContentText sx={{ overflowWrap: "anywhere" }}>
+            Godkänn skapar medlemskapet med nästa lediga medlemsnummer och
+            skickar välkomstmejlet till {email}. Det går inte att ångra.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
