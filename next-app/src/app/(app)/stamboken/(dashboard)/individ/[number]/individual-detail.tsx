@@ -1096,7 +1096,7 @@ export function IndividualDetail({
         )}
 
         {isEditing && restored && isDirty && (
-          <p role="status" style={{ margin: "0 0 var(--sb-s-4)" }}>
+          <p role="status" style={{ margin: "var(--sb-s-4) 0" }}>
             {t("individual.edit.draftNotice")}
           </p>
         )}
