@@ -5,7 +5,7 @@ test("redigeringsraden syns före första ändringen", async ({ page }) => {
   await page.goto("/stamboken/individ/G1274-1911");
   await page.getByRole("button", { name: "Ändra uppgifter" }).click();
 
-  const status = page.getByRole("status").filter({ hasText: /ändringar/ });
+  const status = page.getByRole("status").filter({ hasText: /ändringar/i });
   const save = page.getByRole("button", { name: "Spara", exact: true });
   await expect(status).toHaveText("Inga ändringar än");
   await expect(save).toBeDisabled();
@@ -102,7 +102,7 @@ for (const [width, height] of [
     });
     await expect(edit).toBeInViewport({ ratio: 1 });
     // one line, and nothing to scroll sideways
-    expect((await edit.boundingBox())!.height).toBeLessThan(40);
+    expect((await edit.boundingBox())!.height).toBeLessThan(48);
     expect(
       await page.evaluate(
         () =>

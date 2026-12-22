@@ -566,13 +566,15 @@ describe("raden om intyget efter ett nytt kön (#368)", () => {
 });
 
 describe("frågan om att kasta bort", () => {
-  it("börjar på Fortsätt redigera, så att Enter inte kastar något", () => {
+  it("börjar på Fortsätt redigera, så att Enter inte kastar något", async () => {
     search.value = "";
     saveFormData("prod-G1-2401", { name: "Nytt", id: 1 });
     render(ui(individual));
     fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Fortsätt redigera" }),
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Fortsätt redigera" }),
+      ),
     );
     expect(screen.getByRole("dialog").textContent).toContain(
       "ändringar som inte är sparade",

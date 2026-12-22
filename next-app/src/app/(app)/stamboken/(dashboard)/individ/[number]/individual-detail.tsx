@@ -576,6 +576,7 @@ export function IndividualDetail({
   // A draft is shown only in the form: someone who may no longer edit sees the registered values.
   const shownFormData = isEditing ? formData : {};
   const [discardDialogOpen, setDiscardDialogOpen] = React.useState(false);
+  const keepEditingRef = React.useRef<HTMLButtonElement>(null);
   const [deathDialogOpen, setDeathDialogOpen] = React.useState(false);
   const [deathError, setDeathError] = React.useState<string | null>(null);
   // ?salj=1&till=<herd>&datum=<date>&miljo=<env>: the queue's purchase notice opens the sale, filled in
@@ -1238,6 +1239,10 @@ export function IndividualDetail({
         onClose={() => setDiscardDialogOpen(false)}
         aria-labelledby="discard-dialog-title"
         aria-describedby="discard-dialog-description"
+        // Enter must never throw the draft away. Not autoFocus: the focus trap takes it back.
+        slotProps={{
+          transition: { onEntered: () => keepEditingRef.current?.focus() },
+        }}
       >
         <DialogTitle id="discard-dialog-title">
           {t("individual.edit.discardTitle")}
@@ -1248,8 +1253,10 @@ export function IndividualDetail({
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          {/* Focus starts here: Enter must never throw the draft away. */}
-          <Button onClick={() => setDiscardDialogOpen(false)} autoFocus>
+          <Button
+            ref={keepEditingRef}
+            onClick={() => setDiscardDialogOpen(false)}
+          >
             {t("individual.edit.keepEditing")}
           </Button>
           {/* sx: the theme's text buttons are dark whatever their color prop says. */}
