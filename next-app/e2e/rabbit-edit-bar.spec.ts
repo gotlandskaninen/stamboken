@@ -120,7 +120,7 @@ for (const [width, height] of [
 }
 
 // #676: the photo must leave room for what follows it, in one column and in two.
-for (const width of [1366, 1093, 1080, 899, 768, 600]) {
+for (const width of [1366, 1093, 1080, 979, 899, 768, 600]) {
   test(`hela bilden och början av uppgifterna syns i ett lågt fönster (${width}×500)`, async ({
     page,
   }) => {
