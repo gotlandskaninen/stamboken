@@ -307,6 +307,32 @@
     "litterChip": "Wurf {{number}}"
   },
   "individual": {
+    "offspring": {
+      "title": "Würfe und Nachkommen",
+      "counts": "Würfe:\u00a0{{litters}} · Nachkommen in Stamboken:\u00a0{{offspring}}",
+      "show": "Nachkommen anzeigen",
+      "hide": "Nachkommen ausblenden",
+      "born_one": "Im Wurf geboren:\u00a0{{born}}",
+      "born_other": "In den Würfen geboren:\u00a0{{born}}",
+      "bornPartly": "In {{known}} von {{litters}} Würfen geboren:\u00a0{{born}}",
+      "summary": "Aktiv:\u00a0{{active}} · Inaktiv:\u00a0{{inactive}} · Tot oder vermisst:\u00a0{{dead}} · Außerhalb der Genbank:\u00a0{{outside}}",
+      "litter": "Wurf geboren {{date}}",
+      "litterUndated": "Wurf ohne Geburtsdatum",
+      "littersNotListed": "Würfe ohne Nachkommen in der Liste:\u00a0{{litters}}",
+      "with": "mit {{parent}}",
+      "herd": "Bestand {{herd}}",
+      "unnamed": "Ohne Namen",
+      "loadError": "Die Nachkommen können gerade nicht angezeigt werden",
+      "status": {
+        "active": "Aktiv",
+        "inactive": "Inaktiv",
+        "död": "Tot",
+        "slaktad": "Geschlachtet",
+        "avlivad": "Eingeschläfert",
+        "försvunnen": "Vermisst",
+        "outside_genebank": "Außerhalb der Genbank"
+      }
+    },
     "registration": {
       "correctTitle": "Registrierung berichtigen",
       "saveCorrection": "Berichtigung speichern",
