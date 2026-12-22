@@ -75,7 +75,10 @@ def request_sex(user, individual_id, sex) -> InboxItem:
         if not (user.owns_herd_of(rabbit.current_herd) or decides(user, rabbit)):  # by id, never by herd code
             raise SexRequestError(403, "Du får inte ändra den här kaninen.")
         if changes_directly(user, rabbit):
-            raise SexRequestError(409, "Ändra könet under Ändra uppgifter på kaninens sida." if state_for(rabbit).certified else UNCERTIFIED)
+            raise SexRequestError(
+                409,
+                "Ändra könet under Ändra uppgifter på kaninens sida." if state_for(rabbit).certified else UNCERTIFIED,
+            )
         if rabbit.sex == sex:
             raise SexRequestError(409, SAME)
         if parent_sex_conflict(rabbit.id, sex):
