@@ -15,7 +15,6 @@ import utils.settings as settings
 import utils.sex_request as sex_request
 from flask import Blueprint, jsonify, request, session
 from flask_login import current_user
-from utils.arsrapport import sold_after_death
 from utils.certificate_correction import certificate_changes, open_correction, own_recent
 from utils.database import (
     DB_PROXY,
@@ -26,7 +25,6 @@ from utils.database import (
     Herd,
     Individual,
     IndividualCommand,
-    coerce_date,
     snapshot_read,
 )
 from utils.herd_tracking import HerdTrackingError, sold_before_certificate
@@ -318,10 +316,6 @@ def _validate_sale(individual, form, user, buyer=None):
             f"Försäljningsdatumet får inte vara tidigare än {min_date.isoformat()} "
             "(tidigast 43 dagar efter födseln, och efter senaste besättningsbytet)."
         )
-    if died := individual.get("death_date"):
-        first = sale_date.replace(day=1) if form.get("month_only") else sale_date  # the first day it can have been
-        if text := sold_after_death(individual["id"], coerce_date(died), max(first, min_date or first)):
-            return text
 
     target_code = _herd_code(form.get("herd"))
     resale = buyer is not None and target_code in OUTSIDE_GENEBANK_HERDS

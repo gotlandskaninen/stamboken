@@ -1286,25 +1286,19 @@ def _refuse_buyerless_sales_outside(parsed, pairs):
             raise HerdTrackingInvalid(f"Händelse {index + 1}: en försäljning utanför föreningen: {hint}.")
 
 
-def _is_sale(kind, herd):
-    """A TRANSFER, or a CORRECTION into GX1/MX1: it takes over a sale's buyer (_outside_pairs)."""
-    return kind == "TRANSFER" or (kind == "CORRECTION" and herd is not None and herd.herd in OUTSIDE_GENEBANK_HERDS)
-
-
-def _refuse_sales_after_death(individual, sales, replaced):
+def _refuse_sales_after_death(individual, parsed, voided):
     """
-    #428: a sale after the rabbit's death is refused, for `sales` as (stored day, the first day it can have been). One
-    on the day of a sale it takes the place of (one each of the rows `replaced`) is no new one: an old wrong sale can
-    still be given its right herd.
+    #428: a sale (TRANSFER) after the rabbit's death is refused. One on the day of a move it takes the place of
+    (`voided`) is no new one: an old wrong sale can still be given its right herd.
     """
     from utils.arsrapport import sold_after_death  # pylint: disable=import-outside-toplevel,cyclic-import
 
-    old = [coerce_date(row.herd_tracking_date) for row in replaced if _is_sale(row.kind, row.herd)]
-    for day, first in sales:
-        if day in old:
-            old.remove(day)
-        elif individual.death_date:
-            if text := sold_after_death(individual.id, coerce_date(individual.death_date), first):
+    if individual.death_date is None:
+        return
+    old = {coerce_date(row.herd_tracking_date) for row in voided if row.kind in MOVES}
+    for event in parsed:
+        if event["kind"] == "TRANSFER" and event["date"] not in old:
+            if text := sold_after_death(individual.id, coerce_date(individual.death_date), event["date"]):
                 raise HerdTrackingInvalid(text)
 
 
@@ -1368,8 +1362,7 @@ def correct_herd_tracking(
                     if r.kind == "BIRTH"
                 ],
             )
-        sales = [(event["date"], event["date"]) for event in parsed if _is_sale(event["kind"], event["herd"])]
-        _refuse_sales_after_death(ind, sales, [by_id[v] for v in void_ids])
+        _refuse_sales_after_death(ind, parsed, [by_id[v] for v in void_ids])
         pairs = _outside_pairs([by_id[v] for v in void_ids], parsed)
         _refuse_buyerless_sales_outside(parsed, pairs)
         carried = {
@@ -1648,8 +1641,6 @@ def undo_herd_tracking_operation(operation_id, user, reason, undo_operation_id=N
     replaying the ORIGINAL void operation id later finds no trace of it and can void
     the row again.
     """
-    from utils.arsrapport import first_sale_day  # pylint: disable=import-outside-toplevel,cyclic-import
-
     op = new_operation_id(operation_id)
     cleaned = require_reason(reason)
     undo_op = new_operation_id(undo_operation_id)
@@ -1691,12 +1682,6 @@ def undo_herd_tracking_operation(operation_id, user, reason, undo_operation_id=N
             if not user.is_admin and _moves_across_genebanks(individuals[ind_id], before, after):
                 raise HerdTrackingForbidden(GENEBANK_CHANGE_ADMIN_ONLY)
             _assert_no_new_violations(individuals[ind_id], before, after)
-            sales = [
-                (coerce_date(r.herd_tracking_date), first_sale_day(r, after))
-                for r in unvoid
-                if r.individual_id == ind_id and _is_sale(r.kind, r.herd)
-            ]
-            _refuse_sales_after_death(individuals[ind_id], sales, [r for r in before if r.id in revoid_ids])
             if _decouples_birth(individuals[ind_id], after):
                 raise HerdTrackingConflict(
                     "Ångringen skulle ge kaninen en födelserad som inte stämmer med ursprungsbesättning "

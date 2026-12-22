@@ -10,6 +10,7 @@ from extensions import session_redis
 
 from utils.arsrapport import first_sale_day, sold_after_death
 from utils.database import DB_PROXY, HerdTracking, Individual, coerce_date, ht_not_voided, not_voided
+from utils.herd_tracking import MOVES
 from utils.individual_commands import looks_like_date
 
 logger = logging.getLogger(__name__)
@@ -189,6 +190,13 @@ INVARIANTS = (
         "where coalesce(b.breed_date, b.birth_date - 31) > m.death_date",
     ),
     (
+        "I7f",  # not on the association's list: a death registered after the litter is held to its mother alone
+        "kullar som en förälder dog för tidigt för",
+        "count(*) from breeding b left join individual m on m.individual_id = b.mother_id "
+        "left join individual f on f.individual_id = b.father_id "
+        "where b.birth_date > m.death_date or coalesce(b.birth_date - 38, b.breed_date) > f.death_date",
+    ),
+    (
         "I7e",
         "dödsdatum i framtiden",
         "count(*) from individual where death_date > (now() at time zone 'Europe/Stockholm')::date",
@@ -233,10 +241,6 @@ INVARIANTS = (
 
 def _after_death():
     """The events after the rabbit's death, by the rule a new sale meets (sold_after_death)."""
-
-    def active(rabbit):
-        return HerdTracking.select().where(HerdTracking.individual == rabbit, ht_not_voided())
-
     rows = (
         HerdTracking.select(HerdTracking, Individual)
         .join(Individual)
@@ -246,9 +250,7 @@ def _after_death():
         sold_after_death(
             row.individual_id,
             coerce_date(row.individual.death_date),
-            first_sale_day(row, active(row.individual_id))
-            if row.kind in ("TRANSFER", "CORRECTION")
-            else coerce_date(row.herd_tracking_date),
+            first_sale_day(row) if row.kind in MOVES else coerce_date(row.herd_tracking_date),
         )
         is not None
         for row in rows

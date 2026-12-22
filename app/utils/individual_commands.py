@@ -862,15 +862,14 @@ class TransferIndividual(PolicyCommand):
         return HerdTrackingForbidden("Du får inte sälja eller flytta individen till den besättningen.")
 
     def _refuse_after_death(self, ctx, when):
-        """#428, on the paths without _validate_sale (an approved proposal, the old app); the report asks it itself."""
+        """#428: a sale after the rabbit's death is refused. The report asks it itself, with its own rows set aside."""
         from utils import arsrapport  # pylint: disable=import-outside-toplevel,cyclic-import  # it imports this module
 
         died = ctx.individual.death_date
         if died is None or isinstance(ctx.grant, arsrapport.ReportGrant):
             return
-        if self.month_only:
-            rows = list(HerdTracking.select().where(HerdTracking.individual == ctx.individual.id, ht_not_voided()))
-            when = arsrapport.earliest_sale_day(ctx.individual.id, when, rows)
+        if self.month_only:  # the first day it can have been
+            when = when.replace(day=1)
         if text := arsrapport.sold_after_death(ctx.individual.id, coerce_date(died), when):
             raise HerdTrackingInvalid(text)
 
@@ -1999,8 +1998,6 @@ class Undo(Command):
                 raise HerdTrackingConflict(PARENT_KEEPS_SEX)
         for key, value in entry.before.items():
             setattr(ctx.individual, key, _db_value(key, value))
-        if "death_date" in entry.before:  # an undone "Ångra död" gives the date back: a sale since stands in its way
-            _guard_death_date(ctx)
         ctx.record("Undo", entry.after, entry.before, undoes=entry.operation_id, reason=note)
 
 

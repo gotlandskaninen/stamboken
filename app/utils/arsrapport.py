@@ -76,6 +76,7 @@ from utils.genetics import extract_death_year
 from utils.herd_tracking import (
     BUYER_REMOVED,
     DATE_BEFORE_LATEST,
+    MOVES,
     NO_PROOF_REASONS,
     QUEUE_CHANGED,
     REPORT_LATER_ROW,
@@ -85,7 +86,6 @@ from utils.herd_tracking import (
     HerdTrackingInvalid,
     QueueChanged,
     _buyer_name_key,
-    _is_sale,
     _reject_buyer_name,
     buyer_contact_fields,
     buyer_items,
@@ -2657,43 +2657,23 @@ def death_precision(individual_id):
     return MONTH if dod.get("manad") is not None else YEAR
 
 
-def _sold_without_day(row):
+def first_sale_day(row):
     """
-    The sale `row` was given without its day (5.3), so the stored one is made up. A report's answer tells, else the
-    sale's log, its proposal, or the sale on the same day that a correction of the history (or its undo) voided as it
-    wrote the row.
+    The first day the sale `row` can have been: its own, or the first of its month when it was given without its day
+    (5.3), as the stored one is then made up. A report's answer tells, else the sale's log. A correction of the history
+    writes the sale anew on the same day, so all the rabbit's moves stored on that day are asked, voided ones too.
     """
-    if (sald := _report_answer(row.individual_id, row.operation_id, "sald")) is not None:
-        return sald.get("dag") is None
-    proposal = SaleProposal.get_or_none(SaleProposal.herd_tracking_id == row.id)
-    if month_only([row.operation_id]) or (proposal and dayless(proposal.submission.data, row.individual_id, "sald")):
-        return True
-    replaced = HerdTracking.select().where(
-        HerdTracking.individual == row.individual_id,
-        HerdTracking.kind.in_(("TRANSFER", "CORRECTION")),
-        HerdTracking.herd_tracking_date == row.herd_tracking_date,
-        HerdTracking.voided_operation_id.in_([row.operation_id, row.restored_operation_id]),
-    )
-    return any(_sold_without_day(old) for old in replaced)
-
-
-def earliest_sale_day(individual_id, day, rows):
-    """
-    The first day a sale given without its day and stored on `day` can have been: the first of the month, or the first
-    _validate_sale allows after the rabbit's active rows before it, `rows`.
-    """
-    from blueprints.individuals import _min_sale_date  # pylint: disable=import-outside-toplevel  # it imports utils
-
-    first = day.replace(day=1)
-    return min(day, max(first, _min_sale_date(_sale_view(individual_id, rows, None)) or first))
-
-
-def first_sale_day(row, rows):
-    """The first day the sale `row` can have been, among the rabbit's active `rows`: its own when that is known."""
     day = coerce_date(row.herd_tracking_date)
-    if not _sold_without_day(row):
-        return day
-    return earliest_sale_day(row.individual_id, day, [r for r in rows if ht_sort_key(r) < ht_sort_key(row)])
+    moves = HerdTracking.select(HerdTracking.operation_id).where(
+        HerdTracking.individual == row.individual_id,
+        HerdTracking.kind.in_(MOVES),
+        HerdTracking.herd_tracking_date == day,
+    )
+    for (op,) in moves.tuples():
+        sald = _report_answer(row.individual_id, op, "sald")
+        if month_only([op]) if sald is None else sald.get("dag") is None:
+            return day.replace(day=1)
+    return day
 
 
 def death_text(day, precision):
@@ -2944,49 +2924,53 @@ def _vikt_ovanlig(individual_id, vikt):
 def _last_sign(individual_id, ops):
     """
     The latest day the rabbit is known alive as (day, strict, month_only), or None: its active life-sign rows outside
-    `ops` (D3b), a sale that a CORRECTION moved (_is_sale), and the births of its litters as the mother. Strict on
-    a 31/12 attestation, a report's: the rabbit lived that day. `month_only` on a purchase given without its day that
-    counts from the first of its month.
+    `ops` (D3b) and the births of its litters as the mother. Strict on a 31/12 attestation, a report's: the rabbit
+    lived that day. One no report wrote (gamla_kaniner's "Lever") is strict only when written after that day.
+    `month_only` on a purchase given without its day, which counts from the first of its month.
     """
-    rows = (
-        HerdTracking.select(HerdTracking, Herd)
-        .join(Herd, JOIN.LEFT_OUTER, on=(HerdTracking.herd == Herd.id))
-        .where(HerdTracking.individual == individual_id, ht_not_voided())
+    rows = HerdTracking.select().where(
+        HerdTracking.individual == individual_id, ht_not_voided(), HerdTracking.kind.in_(LIFE_SIGN_KINDS)
     )
-    rows = [row for row in rows if str(row.operation_id) not in ops]
     signs = []
     for row in rows:
+        if str(row.operation_id) in ops:
+            continue
         day = coerce_date(row.herd_tracking_date)
-        report = row.kind == "ATTESTATION" and (day.month, day.day) == (12, 31)  # legacy attested any day
-        if _is_sale(row.kind, row.herd):
-            first = first_sale_day(row, rows)
-            signs.append((first, False, first.day == 1 and first != day))
-        elif row.kind in LIFE_SIGN_KINDS:
-            signs.append((day, report, False))
+        if row.kind == "TRANSFER":
+            first = first_sale_day(row)
+            signs.append((first, False, first != day))
+            continue
+        strict = row.kind == "ATTESTATION" and (day.month, day.day) == (12, 31)  # legacy attested any day
+        if strict and row.yearly_herd_report_id is None:
+            strict = row.created_at.astimezone(STOCKHOLM).date() > day
+        signs.append((day, strict, False))
     litter = Breeding.select(fn.MAX(Breeding.birth_date)).where(Breeding.mother == individual_id).scalar()
     if litter is not None:
         signs.append((coerce_date(litter), False, False))
     return max(signs, default=None)
 
 
+def _open_report_says(individual_id, day, on):
+    """The attestation on `day` is from a yearly report whose round is open on `on`, so its herd can change it."""
+    report = (
+        YearlyHerdReport.select()
+        .join(HerdTracking, on=(HerdTracking.yearly_herd_report == YearlyHerdReport.id))
+        .where(HerdTracking.individual == individual_id, HerdTracking.herd_tracking_date == day, ht_not_voided())
+        .first()
+    )
+    return report is not None and round_open(report.round, report.herd.genebank_id, on)
+
+
 def _lived_after(individual_id, dod, ops, on):
-    """
-    #167: the refusal of a death before the day the rabbit is last known alive (_last_sign), with that day, or longer
-    before a litter it is the father of than validate_breeding_dates allows.
-    """
-    died = partial_date(dod["ar"], dod["manad"], dod["dag"], on)
+    """#167: the refusal of a death before the day the rabbit is last known alive (_last_sign), with that day."""
     sign = _last_sign(individual_id, ops)
-    if sign is None or died > sign[0] or (died == sign[0] and not sign[1]):
-        litter = Breeding.select(fn.MAX(Breeding.birth_date)).where(Breeding.father == individual_id).scalar()
-        if litter is None or (coerce_date(litter) - died).days <= MAX_GESTATION_DAYS:
-            return None
-        text = (
-            f"Kaninen är far till en kull född {sv_date(coerce_date(litter))}. "
-            f"Dödsdatumet kan vara högst {MAX_GESTATION_DAYS} dagar före kullens födelse."
-        )
-        return _refusal(individual_id, "dodsdatum_levde", text)
+    if sign is None:
+        return None
     seen, strict, month_only = sign
-    if strict and seen >= on:  # sent before New Year: there is no later date to choose yet
+    died = partial_date(dod["ar"], dod["manad"], dod["dag"], on)
+    if died > seen or (died == seen and not strict):
+        return None
+    if strict and _open_report_says(individual_id, seen, on):
         text = f"Årsrapporten säger att kaninen finns kvar {sv_date(seen)}. Har den dött, ändra det i årsrapporten."
     elif strict:
         text = f"Kaninen levde {sv_date(seen)} enligt en årsrapport. Välj ett senare datum."
@@ -3012,8 +2996,8 @@ def _death_possible(dod, birth, on):
 def sold_after_death(individual_id, died, sold):
     """
     #428: the refusal's text for a sale on `sold` after the rabbit's registered death `died`, or None. A sale given
-    without its day is asked by the first day it can have been, and a death without its day or month is compared by
-    the parts it has.
+    without its day is asked by the first of its month, and a death without its day or month is compared by the parts
+    it has.
     """
     precision = death_precision(individual_id)
     if (sold.year, sold.month, sold.day)[:precision] <= (died.year, died.month, died.day)[:precision]:
@@ -3024,16 +3008,11 @@ def sold_after_death(individual_id, died, sold):
     )
 
 
-def _sale_view(individual_id, kept, died):
-    """
-    _validate_sale's view of the rabbit on the rows `kept` (P38: built here, as as_dict needs a litter), with the
-    death date `died` the sale is held to.
-    """
+def _sale_view(individual_id, kept):
+    """_validate_sale's view of the rabbit on the rows `kept` (P38: built here, as as_dict needs a litter)."""
     rabbit = Individual.get_by_id(individual_id)
     holder = kept[-1].herd if kept else rabbit.origin_herd
     return {
-        "id": individual_id,
-        "death_date": _iso(died),
         "herd": holder.herd,
         "genebank_id": holder.genebank_id,
         "is_registered": bool(rabbit.certificate or rabbit.digital_certificate),
@@ -3042,28 +3021,15 @@ def _sale_view(individual_id, kept, died):
     }
 
 
-def _sale_refusal(individual_id, error):
-    return _refusal(individual_id, "forsaljning", error.replace("Försäljningsdatumet", "Säljdatumet"))
-
-
 def _register_refusals(
-    individual_id,
-    remove,
-    add,
-    ops,
-    admin=False,
-    transfer=None,
-    *,
-    address_required=True,
-    member_allowed=True,
-    died=None,
+    individual_id, remove, add, ops, admin=False, transfer=None, *, address_required=True, member_allowed=True
 ):
     """
     What the writes would meet in the register: each void under report_void_denial, latest first as apply_diff
     runs them, then a row behind a later one (DATE_BEFORE_LATEST), then each new sale under _validate_sale and the
     buyer rules: a sale outside the genebank needs a typed or kept buyer unless the buyer was erased. A row
     behind a later one is senare_handelse; any other denial keeps its text (U8). The reason's check against the
-    buyers is _reason_refusals', once for the report. `died`: the death date a new sale is held to (#428).
+    buyers is _reason_refusals', once for the report.
     """
     if not any(e.kind in ROW_KINDS for e in remove + add):
         return []
@@ -3085,10 +3051,9 @@ def _register_refusals(
 
     refusals = []
     if transfer is not None:
-        kopare = transfer.buyer
-        form = {"selling_date": transfer.date, "herd": transfer.herd, "month_only": transfer.month_only}
-        if error := _validate_sale(_sale_view(individual_id, kept, died), form, _NOT_ADMIN, kopare):
-            refusals.append(_sale_refusal(individual_id, error))
+        kopare, form = transfer.buyer, {"selling_date": transfer.date, "herd": transfer.herd}
+        if error := _validate_sale(_sale_view(individual_id, kept), form, _NOT_ADMIN, kopare):
+            refusals.append(_refusal(individual_id, "forsaljning", error.replace("Försäljningsdatumet", "Säljdatumet")))
         if transfer.herd in OUTSIDE_GENEBANK_HERDS:
             if kopare is not None:
                 try:
@@ -3394,7 +3359,7 @@ def check(
             continue
         _check_weight(entry, row["adult"], ending, refusals, warnings)
         want = wanted(entry, row, report, herd, year, on)
-        if pending := _keeps(proposals.get(rabbit), before, entry):  # the pending proposal holds the sale
+        if _keeps(proposals.get(rabbit), before, entry):  # the pending proposal holds the sale
             want = _without_sale(want)
         cur = current(report, rabbit)
         remove, add = diff(cur, want, last, before, entry)
@@ -3409,16 +3374,14 @@ def check(
         if not access.can_sell and sale is not None and _holder_on(rabbit, sale.date, set()) != herd.id:
             refusals.append(_refusal(rabbit, "senare_handelse"))
             continue
-        # A new sale or a new date of it is held to a death another wrote (#428): the report's own goes with the sale,
-        # and a sale in the register, or a pending proposal, is no new one when sent back as it was.
-        written = any(e.kind == "transfer" for e in cur)
-        unchanged = pending or (written and before is not None and same_sale(before.sald, entry.sald))
-        registered = None if unchanged or not entry.sald else _registered_death(rabbit, ops)
-        died = registered and registered[0]
-        if died and sale is None:  # the day added is the one stored, so there is no row to write
-            day = date(entry.sald["ar"], entry.sald["manad"], entry.sald["dag"] or 1)
-            if error := sold_after_death(rabbit, died, day):
-                refusals.append(_sale_refusal(rabbit, error))
+        # A sale on a new day is held to a death another wrote (#428): the report's own goes with the sale, and a sale
+        # written again on the day it had (a new weight or buyer) is no new one.
+        if sale is not None and not any(e.kind == "death" or (e.kind, e.date) == (sale.kind, sale.date) for e in cur):
+            died = _registered_death(rabbit, ops)
+            first = date(entry.sald["ar"], entry.sald["manad"], entry.sald["dag"] or 1)
+            if died and (error := sold_after_death(rabbit, died[0], first)):
+                text = error.replace("Försäljningsdatumet", "Säljdatumet")
+                refusals.append(_refusal(rabbit, "forsaljning", text))
         transfer = None
         if sale is not None:
             transfer = _report_transfer(
@@ -3432,10 +3395,9 @@ def check(
             add,
             ops,
             access.role == "admin",
-            transfer and replace(transfer, month_only=entry.sald["dag"] is None),
+            transfer,
             address_required=not (access.editor or access.source == "paper"),
             member_allowed=access.source != "link",
-            died=died,
         )
     if access.source == "paper":
         refusals += _matrikel_refusals(herd, sub.paper, submissions, check_email=check_email)
