@@ -1618,7 +1618,8 @@ kommer du direkt till den. Finns ingen rapport säger sidan det.
 <!-- route: /stamboken/arsrapport/[herd]/[year] -->
 
 Rapporten för ett avelsår. Dina kaniner står redan i listan; för varje kanin väljer du
-**Finns kvar** (med vikt eller **Ej vägd**, och om du vill hull: mager, normal eller fet), **Död**
+**Finns kvar** (med vikt, eller **Ej vägd** och en orsak, till exempel **Har ingen våg**, och om du
+vill hull: mager, normal eller fet), **Död**
 (med år och om kaninen slaktades; månad och dag är frivilliga) eller **Såld** (till en
 besättning i genbanken, eller köparen utanför genbanken). Utanför genbanken frågar
 dialogen **Fick köparen försäljningsbeviset?** (för en försäljning från 2027) med
