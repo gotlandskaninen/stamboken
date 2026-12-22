@@ -20,6 +20,8 @@ import {
 } from "@mui/icons-material";
 import { Individual } from "@/redux/api/apiSlice";
 
+const PLACEHOLDER = "/static/img/placeholder-rabbit.png";
+
 interface IndividualCardProps {
   individual: Individual;
   onClick?: () => void;
@@ -227,7 +229,7 @@ export function IndividualCard({
     : "";
   const photoUrl = individual.has_photo
     ? `/uppladdningar/kaniner/${individual.number}.jpg${cacheBuster}`
-    : "/static/img/placeholder-rabbit.png";
+    : PLACEHOLDER;
 
   const statusInfo = getStatusInfo(individual);
   const ageInfo = getAge(
@@ -255,21 +257,26 @@ export function IndividualCard({
       }}
       onClick={onClick}
     >
-      <Box sx={{ position: "relative" }}>
+      {/* The placeholder's own background colour, beside a photo narrower than the card. */}
+      <Box sx={{ position: "relative", backgroundColor: "#DEDDD9" }}>
         <CardMedia
           component="img"
           image={photoUrl}
           alt={individual.name || individual.number || "Kanin"}
           sx={{
             aspectRatio: "4 / 3", // as the photos in the herd's cards (#594)
-            objectFit: "cover",
-            backgroundColor: "grey.200",
+            // One column under md: the photo leaves room for the details in a low window (#676).
+            maxWidth: { xs: "calc(min(320px, 40vh) * 4 / 3)", md: "none" },
+            mx: "auto",
+            // The placeholder is square: cover would cut its ears off.
+            objectFit: individual.has_photo ? "cover" : "contain",
           }}
           onError={(e: React.SyntheticEvent<HTMLImageElement>) => {
             // Prevent infinite loop: only set fallback once
             if (!e.currentTarget.dataset.fallback) {
               e.currentTarget.dataset.fallback = "true";
-              e.currentTarget.src = "/static/img/placeholder-rabbit.png";
+              e.currentTarget.src = PLACEHOLDER;
+              e.currentTarget.style.objectFit = "contain";
             }
           }}
         />

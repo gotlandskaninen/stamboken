@@ -119,6 +119,23 @@ for (const [width, height] of [
   });
 }
 
+// #676: under 900 px the page is one column, and the photo must leave room for what follows it.
+for (const width of [1080, 899, 768, 600]) {
+  test(`hela bilden och början av uppgifterna syns i ett lågt fönster (${width}×500)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 500 });
+    await page.goto("/stamboken/individ/G1274-1911");
+    const card = page.locator('[data-tour="rabbit-card"]');
+    const photo = card.getByRole("img").first();
+    await expect(photo).toBeInViewport({ ratio: 1 });
+    await expect(card.getByText("Hane", { exact: true })).toBeInViewport();
+    // The placeholder is square: cover would cut its ears off.
+    await expect(photo).toHaveAttribute("src", /placeholder-rabbit/);
+    await expect(photo).toHaveCSS("object-fit", "contain");
+  });
+}
+
 test("ett utkast som kommer tillbaka säger att det inte är sparat", async ({
   page,
 }) => {
