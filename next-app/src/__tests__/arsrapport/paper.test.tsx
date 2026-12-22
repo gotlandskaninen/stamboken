@@ -280,8 +280,12 @@ describe("ReportForm on paper", () => {
     },
   );
 
-  // #627: answered in the list of the rest, never typed in by number, and moved while the form is open
-  const moveRabbit2 = async (weight: string) => {
+  // #627: answered while the rabbit moves. As the server's check: any answer for a moved rabbit is refused.
+  const moved = {
+    state: "via_flytt",
+    later: { kind: "TRANSFER", date: "2027-01-05" },
+  } as const;
+  const movable = () => {
     const a = actions();
     const form = (v: ReportView) => (
       <ReportForm
@@ -293,68 +297,93 @@ describe("ReportForm on paper", () => {
       />
     );
     const { rerender } = render(form(paperView()));
+    a.dryRun.mockImplementation((...args: unknown[]) => {
+      const refused = !!(args[2] as Submission).rabbits["2"];
+      return ok({
+        ok: !refused,
+        refusals: refused
+          ? [{ individual_id: 2, code: "senare_handelse", message: "x" }]
+          : [],
+        warnings: [],
+      });
+    });
+    return {
+      a,
+      move: () =>
+        rerender(form(paperView({ rabbits: [rabbit(1), rabbit(2, moved)] }))),
+    };
+  };
+  const answer2 = (weight: string) => {
     fireEvent.click(within(row(2)).getByLabelText("Finns kvar"));
     fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
       target: { value: weight },
     });
-    const moved = {
-      state: "via_flytt",
-      later: { kind: "TRANSFER", date: "2027-01-05" },
-    } as const;
-    rerender(
-      form(
-        paperView({ rabbits: [rabbit(1), rabbit(2, moved), rabbit(3, moved)] }),
-      ),
-    );
-    return a;
   };
 
-  it("keeps a moved rabbit's row while its unreadable weight stops Skicka (#627)", async () => {
-    const a = await moveRabbit2("ca 3");
-    fireEvent.click(sendButton());
-    const link = await screen.findByRole("link", { name: /G9001-2/ });
-    expect(a.submitReport).not.toHaveBeenCalled();
-    expect(within(row(2)).getByText(/Ange vikten i kilo/)).toBeTruthy();
-    fireEvent.click(link);
-    expect(row(2).contains(document.activeElement)).toBe(true);
-    // the first keystroke settles the error, and the row stays for the rest of the weight
-    fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
-      target: { value: "3" },
-    });
-    expect(screen.queryByText("1 kanin är inte klar")).toBeNull();
-    fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
-      target: { value: "3,1" },
-    });
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(a.submitReport).toHaveBeenCalled());
-    expect(
-      (a.submitReport.mock.calls[0][2] as Submission).rabbits["2"],
-    ).toMatchObject({ val: "kvar", vikt: 3.1 });
-  });
+  it.each([
+    ["an unreadable weight in the rest", () => answer2("ca 3"), /Ange vikten/],
+    ["a good weight in the rest", () => answer2("3,1"), /senare händelse/],
+    [
+      "a row typed in by number",
+      () => {
+        typeNumber("2");
+        answer2("3,1");
+      },
+      /senare händelse/,
+    ],
+    [
+      "the rest marked as not stated",
+      () =>
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: "Markera som ej angivna på blanketten",
+          }),
+        ),
+      /senare händelse/,
+    ],
+  ])(
+    "lets a moved rabbit's answer go, so that Skicka works: %s (#627)",
+    async (_, answer, text) => {
+      const { a, move } = movable();
+      answer();
+      expect(
+        screen.queryByRole("button", { name: "Ta bort svaret" }),
+      ).toBeNull(); // still to answer
+      move();
+      expect(row(2)).toBeTruthy();
+      fireEvent.click(sendButton());
+      const link = await screen.findByRole("link", { name: /G9001-2/ });
+      expect(a.submitReport).not.toHaveBeenCalled();
+      fireEvent.click(link);
+      expect(row(2).contains(document.activeElement)).toBe(true);
+      expect(within(row(2)).getByText(text)).toBeTruthy();
+      fireEvent.click(
+        within(row(2)).getByRole("button", { name: "Ta bort svaret" }),
+      );
+      expect(screen.queryByRole("group", { name: /G9001-2/ })).toBeNull();
+      expect(screen.queryByText("1 kanin är inte klar")).toBeNull();
+      fireEvent.click(sendButton());
+      await waitFor(() => expect(a.submitReport).toHaveBeenCalled());
+      expect(
+        (a.submitReport.mock.calls[0][2] as Submission).rabbits["2"],
+      ).toBeUndefined();
+    },
+  );
 
-  it("shows a moved rabbit's row that the server refuses, and none for one with no answer (#627)", async () => {
-    const a = await moveRabbit2("25");
-    expect(screen.queryByRole("group", { name: /G9001-3/ })).toBeNull();
-    expect(screen.getByText("0 inmatade, 2 kvar")).toBeTruthy();
+  it("drops a rabbit's missing choice when it moves: no red row without choices (#627)", async () => {
+    const { a, move } = movable();
     a.dryRun.mockImplementation(() =>
       ok({
         ok: false,
-        refusals: [
-          { individual_id: 2, code: "vikt_ogiltig", message: "x" },
-          { individual_id: 3, code: "inte_klar", message: "x" },
-        ],
+        refusals: [{ individual_id: 2, code: "inte_klar", message: "x" }],
         warnings: [],
       }),
     );
     fireEvent.click(sendButton());
-    await screen.findByText("2 kaniner är inte klara");
-    expect(row(2)).toBeTruthy();
-    expect(row(3)).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Visa bara dem som inte är klara" }),
-    );
-    expect(row(2)).toBeTruthy();
-    expect(row(3)).toBeTruthy();
+    await screen.findByText("1 kanin är inte klar");
+    move();
+    expect(screen.queryByText("1 kanin är inte klar")).toBeNull();
+    expect(screen.queryByRole("group", { name: /G9001-2/ })).toBeNull();
   });
 
   it("takes a full number from another herd as written", () => {

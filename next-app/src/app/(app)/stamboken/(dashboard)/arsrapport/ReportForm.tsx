@@ -560,7 +560,20 @@ function ReportFormBody({
     view.draft ? fmtTime(view.draft.updated_at) : null,
   );
   const [phase, setPhase] = React.useState<Phase>("idle");
-  const [refusals, setRefusals] = React.useState<FormRefusal[] | null>(null);
+  const [allRefusals, setRefusals] = React.useState<FormRefusal[] | null>(null);
+  // #627: a rabbit that has moved or left the list since needs no choice
+  const refusals = React.useMemo(() => {
+    const left = allRefusals?.filter(
+      (r) =>
+        r.code !== "inte_klar" ||
+        r.individual_id === null ||
+        state.rabbits[r.individual_id]?.val ||
+        view.rabbits.some(
+          (x) => x.id === r.individual_id && x.state === "att_valja",
+        ),
+    );
+    return left?.length ? left : null;
+  }, [allRefusals, state.rabbits, view.rabbits]);
   // counts failed Skicka attempts: the error box takes focus then, never when
   // an edit clears some of its errors
   const [failTick, setFailTick] = React.useState(0);
@@ -698,6 +711,10 @@ function ReportFormBody({
     },
     [edit],
   );
+  // #627: nor is one for a rabbit that has moved since: the server takes none, only a sent one unchanged
+  const clearable = (r: RabbitView) =>
+    r.frivillig ||
+    (r.state !== "att_valja" && !view.report?.submitted?.rabbits?.[r.id]);
   const clearPaperRow = React.useCallback(
     (id: number) => {
       clearRow(id);
@@ -2048,9 +2065,19 @@ function ReportFormBody({
         .map((r) => r.individual_id),
     ),
   ];
-  // #636: the counter leaves the optional part out, so the box says how many stand there
-  const olderErrors =
-    isPaper || missing ? 0 : older.filter((r) => rowErrors.has(r.id)).length;
+  // #636: the counter leaves these parts out, so the box says how many stand there
+  const uncounted =
+    isPaper || missing
+      ? []
+      : [
+          ["Äldre kaniner", older.filter((r) => rowErrors.has(r.id)).length],
+          [
+            "Väntande kaniner",
+            waiting.filter((r) => rowErrors.has(r.individual_id)).length,
+          ],
+        ]
+          .filter(([, n]) => n)
+          .map(([part, n]) => `${n} under ${part}`);
   const byId = new Map(view.rabbits.map((r) => [r.id, r]));
   const lonely = (refusals ?? []).filter((r) => r.individual_id === null);
   const emailRefusal = lonely.find(
@@ -2075,7 +2102,7 @@ function ReportFormBody({
     >
       <h2>
         {rabbitErrors.length > 0
-          ? `${rabbitErrors.length} ${wordForm(rabbitErrors.length, "kanin är inte klar", "kaniner är inte klara")}${olderErrors ? ` (${olderErrors} under Äldre kaniner)` : ""}`
+          ? `${rabbitErrors.length} ${wordForm(rabbitErrors.length, "kanin är inte klar", "kaniner är inte klara")}${uncounted.length ? ` (${uncounted.join(", ")})` : ""}`
           : "Rapporten kan inte skickas"}
       </h2>
       <ul>
@@ -2158,7 +2185,7 @@ function ReportFormBody({
           : undefined
       }
       onNextWeight={onNextWeight}
-      onClear={r.frivillig && !missing ? clearRow : undefined}
+      onClear={clearable(r) && !missing ? clearRow : undefined}
     />
   );
   const saleDialogs = (
@@ -2379,15 +2406,11 @@ function ReportFormBody({
   const shownIds = new Set(visible.map((r) => r.id)); // the filter of the error box
   const onFilter = (id: number) => filter === "alla" || shownIds.has(id);
   const enteredRabbits = entered.flatMap((id) => byId.get(id) ?? []);
-  // #627: a row with an answer or an error stays when the rabbit moves meanwhile: it may stop Skicka.
-  const kept = new Set([
-    ...enteredFrom(view.rabbits, state),
-    ...rowErrors.keys(),
-  ]);
+  // #627: a row with an answer stays when the rabbit moves meanwhile: it may stop Skicka.
   const allRest = view.rabbits.filter(
     (r) =>
       !enteredSet.has(r.id) &&
-      ((r.state === "att_valja" && !r.frivillig) || kept.has(r.id)),
+      ((r.state === "att_valja" && !r.frivillig) || state.rabbits[r.id]?.val),
   );
   const restRabbits = allRest.filter((r) => onFilter(r.id));
   const unchosen = unanswered.filter((r) => !enteredSet.has(r.id));
@@ -2631,7 +2654,7 @@ function ReportFormBody({
                           onChange={onRow}
                           onSell={onSell}
                           onNextWeight={noop}
-                          onClear={r.frivillig ? clearPaperRow : undefined}
+                          onClear={clearable(r) ? clearPaperRow : undefined}
                         />
                       ))}
                     <NumberRow
@@ -2671,6 +2694,7 @@ function ReportFormBody({
                         onChange={onRow}
                         onSell={onSell}
                         onNextWeight={noop}
+                        onClear={clearable(r) ? clearPaperRow : undefined}
                       />
                     ))}
                   </div>

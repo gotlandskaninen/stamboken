@@ -1715,9 +1715,11 @@ Skicka in i tid även om något saknas – första inskicket räknas och du kan 
 rapporten till och med rundans slutdatum.
 Det du fyller i sparas medan du skriver. Är någon kanin inte klar när du klickar **Skicka
 årsrapporten**, visar en röd ruta överst varje sådan kanin och vad som saknas, och raderna
-blir röda i listan. Räknaren (till exempel "12 av 13 klara") tar inte med **Äldre kaniner**,
-så rutan säger hur många av kaninerna som står där. **Visa bara dem som inte är klara** visar
-bara de raderna. Annars visar **Skicka årsrapporten** ett kvitto.
+blir röda i listan. Räknaren (till exempel "12 av 13 klara") tar inte med **Äldre kaniner**
+och **Väntande kaniner**, så rutan säger hur många av kaninerna som står där. **Visa bara dem
+som inte är klara** visar bara de raderna. Annars visar **Skicka årsrapporten** ett kvitto.
+Flyttas en kanin medan du fyller i rapporten och du redan har svarat för den, klicka **Ta bort
+svaret** på raden. Kaninen räknas via flytten.
 Har du en besättning till som du inte har rapporterat för säger kvittot det och länkar dit.
 Raden visas när du är inloggad, inte via länken i inbjudan.
 Under **Villkor för stödet** förklaras varje ✗, med råd om hur du lägger till en kanin

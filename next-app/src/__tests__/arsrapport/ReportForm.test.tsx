@@ -1044,6 +1044,71 @@ describe("ReportForm", () => {
     expect(screen.getByText("1 kanin är inte klar")).toBeTruthy();
   });
 
+  it("says how many of the rabbits in the error box are waiting ones (#636)", async () => {
+    const waits = { ...waiting, individual_id: 4, number: "G9001-4" };
+    const older = rabbit(3, { frivillig: true, birth_date: "2021-05-01" });
+    render(
+      <ReportForm
+        env="demo"
+        view={view({
+          rabbits: [rabbit(1), rabbit(2), older],
+          vantande: [waits],
+        })}
+        actions={actions()}
+      />,
+    );
+    fillAll();
+    choose(4, "Finns kvar");
+    fireEvent.change(within(row(4)).getByLabelText("Vikt"), {
+      target: { value: "ca 3" },
+    });
+    send();
+    await screen.findByText("1 kanin är inte klar (1 under Väntande kaniner)");
+    expect(screen.getByText("2 av 2 klara")).toBeTruthy();
+    choose(3, "Död");
+    send();
+    await screen.findByText(
+      "2 kaniner är inte klara (1 under Äldre kaniner, 1 under Väntande kaniner)",
+    );
+  });
+
+  it("takes back an answer for a rabbit that moved meanwhile, never a sent one (#627)", async () => {
+    const a = actions();
+    const moved = rabbit(2, {
+      state: "via_flytt",
+      later: { kind: "TRANSFER", date: "2027-01-05" },
+    });
+    const { rerender } = render(
+      <ReportForm env="demo" view={view()} actions={a} />,
+    );
+    fillAll();
+    const after = view({ rabbits: [rabbit(1), moved] });
+    rerender(<ReportForm env="demo" view={after} actions={a} />);
+    fireEvent.click(
+      within(row(2)).getByRole("button", { name: "Ta bort svaret" }),
+    );
+    expect(within(row(2)).getByText(/räknas via flytten/)).toBeTruthy();
+    send();
+    await waitFor(() => expect(a.submitReport).toHaveBeenCalled());
+    expect(
+      Object.keys((a.submitReport.mock.calls[0][2] as Submission).rabbits),
+    ).toEqual(["1"]);
+
+    cleanup();
+    const report = {
+      ...submittedReport(),
+      submitted: { rabbits: { "2": { val: "kvar", vikt: 2.8 } } } as never,
+    };
+    render(
+      <ReportForm env="demo" view={{ ...after, report }} actions={actions()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+    expect(within(row(2)).getByLabelText("Vikt")).toBeTruthy();
+    expect(
+      within(row(2)).queryByRole("button", { name: "Ta bort svaret" }),
+    ).toBeNull();
+  });
+
   it("encourages submitting an empty list before suggesting ending the herd", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2099-01-31T12:00:00Z"));
