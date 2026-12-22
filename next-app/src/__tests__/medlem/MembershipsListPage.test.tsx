@@ -135,7 +135,7 @@ it("hands the dialog only name and e-mail of the pending applications (#362)", a
   ]);
 });
 
-it("shows the list even if the applications cannot be read, and asks for none without edit rights", async () => {
+it("shows the list and tells the dialog when the applications cannot be read, and asks for none without edit rights", async () => {
   fetchApi.mockImplementation(async (path: string) => {
     if (path.startsWith("/v2/member-applications")) throw new Error("nere");
     return list;
@@ -145,7 +145,7 @@ it("shows the list even if the applications cannot be read, and asks for none wi
   const { getByTestId } = render(
     await MembershipsListPage({ searchParams: Promise.resolve({}) }),
   );
-  expect(getByTestId("pending")).toHaveTextContent("[]");
+  expect(getByTestId("pending")).toHaveTextContent("null");
   cleanup();
   fetchApi.mockClear();
   getUser.mockResolvedValue({ is_manager: [1] });

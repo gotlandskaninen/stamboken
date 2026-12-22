@@ -12,18 +12,22 @@ import {
 
 const {
   pushMock,
+  refreshMock,
   createMembershipMock,
   showSnackbarMock,
   addNotificationMock,
 } = vi.hoisted(() => ({
   pushMock: vi.fn(),
+  refreshMock: vi.fn(),
   createMembershipMock: vi.fn(),
   showSnackbarMock: vi.fn(),
   addNotificationMock: vi.fn(),
 }));
 
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: pushMock }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: pushMock, refresh: refreshMock }),
+}));
 vi.mock("@/app/(app)/medlem/matrikel/actions", () => ({
   createMembership: createMembershipMock,
 }));
@@ -41,6 +45,7 @@ import {
 
 beforeEach(() => {
   pushMock.mockReset();
+  refreshMock.mockReset();
   createMembershipMock.mockReset();
   showSnackbarMock.mockReset();
   addNotificationMock.mockReset();
@@ -240,5 +245,53 @@ describe("NewMembershipDialog and pending applications (#362)", () => {
     fill("Förnamn", "Anna");
     fill("Efternamn", "Berg");
     expect(warning()).not.toBeInTheDocument();
+  });
+
+  it("reads the waiting applications again on every open", () => {
+    render(<NewMembershipButton pendingApplications={[]} />);
+    expect(refreshMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Nytt medlemskap" }));
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("says so when the applications could not be read, and offers another try", () => {
+    const dialog = (applications: typeof pending | null) => (
+      <NewMembershipDialog
+        open
+        onClose={() => {}}
+        pendingApplications={applications}
+      />
+    );
+    const failed = () => screen.queryByText(/Det gick inte att kontrollera/);
+    const { rerender } = render(dialog(null));
+    expect(failed()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Försök igen" }));
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+    rerender(dialog([]));
+    expect(failed()).not.toBeInTheDocument();
+  });
+
+  it("has no link to follow while the membership is being created", async () => {
+    let finish = (_: { ok: false; error: string }) => {};
+    createMembershipMock.mockReturnValue(
+      new Promise((resolve) => (finish = resolve)),
+    );
+    render(
+      <NewMembershipDialog
+        open
+        onClose={() => {}}
+        pendingApplications={pending}
+      />,
+    );
+    fill("Förnamn", "Anna");
+    fill("Efternamn", "Öberg");
+    fireEvent.click(screen.getByRole("button", { name: "Skapa" }));
+    await screen.findByRole("button", { name: "Skapar..." });
+    expect(warning()).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    finish({ ok: false, error: "Nej" });
+    expect(
+      await screen.findByRole("link", { name: "Godkänn den i stället" }),
+    ).toBeInTheDocument();
   });
 });

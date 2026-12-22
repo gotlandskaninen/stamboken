@@ -56,8 +56,9 @@ const EMPTY_CREATE_FORM = {
 export function NewMembershipButton({
   pendingApplications,
 }: {
-  pendingApplications?: PendingApplication[];
+  pendingApplications?: PendingApplication[] | null;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   // Remount the dialog on every open: its form state lives in useState, so a
   // draft cancelled with Avbryt/Escape would otherwise come back prefilled
@@ -71,6 +72,7 @@ export function NewMembershipButton({
         onClick={() => {
           setSession((s) => s + 1);
           setOpen(true);
+          router.refresh(); // an application may have come in since the page loaded (#362)
         }}
       >
         Nytt medlemskap
@@ -92,7 +94,8 @@ export function NewMembershipDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  pendingApplications?: PendingApplication[];
+  /** null: they could not be read. */
+  pendingApplications?: PendingApplication[] | null;
 }) {
   const router = useRouter();
   const env = useMode();
@@ -108,7 +111,7 @@ export function NewMembershipDialog({
   // Same whole name or same e-mail as a waiting application (#362). A warning only.
   const name = comparable(`${form.first_name} ${form.last_name}`);
   const email = comparable(form.email);
-  const waiting = pendingApplications.filter(
+  const waiting = pendingApplications?.filter(
     (a) =>
       (form.first_name.trim() &&
         form.last_name.trim() &&
@@ -188,16 +191,37 @@ export function NewMembershipDialog({
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
           />
-          {waiting.map((a) => (
+          {!waiting && (
+            <div
+              className={`${ds["ad-banner"]} ${ds["ad-banner-warning"]}`}
+              role="status"
+            >
+              <p>
+                Det gick inte att kontrollera om det finns en väntande ansökan.
+              </p>
+              <button
+                type="button"
+                className="sb-btn sb-btn-secondary sb-btn-sm"
+                onClick={() => router.refresh()}
+              >
+                Försök igen
+              </button>
+            </div>
+          )}
+          {waiting?.map((a) => (
             <div
               key={a.id}
               className={`${ds["ad-banner"]} ${ds["ad-banner-warning"]}`}
               role="status"
             >
               Det finns en väntande ansökan från {a.first_name} {a.last_name}.{" "}
-              <Link href={`/medlem/ansokningar/${a.id}`}>
-                Godkänn den i stället
-              </Link>
+              {pending ? (
+                "Godkänn den i stället"
+              ) : (
+                <Link href={`/medlem/ansokningar/${a.id}`}>
+                  Godkänn den i stället
+                </Link>
+              )}
               .
             </div>
           ))}

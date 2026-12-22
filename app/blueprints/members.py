@@ -203,7 +203,7 @@ def list_members():
     sort = request.args.get("sort")
     if sort and sort != "newest":
         return problem(400, "Ogiltig frågeparameter", "sort måste vara newest")
-    # Numbers are handed out in order, so the highest is the newest member; no number sorts last either way.
+    # By number, not joined_date: new members get the next number. No number sorts last either way.
     number = Membership.member_number
     order = (number.desc(nulls="LAST"), Membership.id.desc()) if sort else (number.asc(nulls="LAST"), Membership.id)
 

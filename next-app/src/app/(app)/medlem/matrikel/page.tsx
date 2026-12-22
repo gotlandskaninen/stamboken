@@ -75,7 +75,7 @@ export default async function MembershipsListPage({
   }
   const user = await getUser();
   const canEdit = Boolean(user?.is_admin) || Boolean(user?.is_matrikel_admin);
-  // For the warning in Nytt medlemskap (#362); the list shows even if this fails.
+  // For the warning in Nytt medlemskap (#362); null if it fails: the list shows, and the dialog says so.
   const pending = canEdit
     ? await fetchApi<{ items: PendingApplication[] }>(
         "/v2/member-applications?status=pending",
@@ -88,7 +88,7 @@ export default async function MembershipsListPage({
             email,
           })),
         )
-        .catch(() => [])
+        .catch(() => null)
     : [];
   const pageHref = (p: number) => {
     const next = new URLSearchParams(qs);

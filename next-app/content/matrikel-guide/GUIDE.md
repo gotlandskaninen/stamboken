@@ -121,8 +121,8 @@ och för mellerudskanin. För en organisation står organisationens namn under
   Mellerudskanin**. Då visas bara medlemskap med en aktiv besättning i den
   genbanken. **Alla** visar alla.
 - **Sortering:** listan går från lägsta medlemsnummer. Välj **Nyaste först**
-  för att få det högsta numret, alltså den senaste medlemmen, överst.
-  Medlemskap utan nummer ligger sist.
+  för att få det högsta numret överst. Nya medlemmar får nästa lediga nummer
+  och hamnar därför där. Medlemskap utan nummer ligger sist.
 - **Bläddra:** **Föregående** och **Nästa** längst ner.
 - **Öppna ett medlemskap:** klicka på raden.
 
@@ -160,7 +160,8 @@ den i stället, så blir det inte två medlemskap.
 3. Fyll i **Förnamn** och **Efternamn** (måste fyllas i), och gärna **E-post**,
    **Telefon**, **Gatuadress**, **Postnummer** och **Postort**. Har en
    väntande ansökan samma för- och efternamn eller samma e-postadress står det
-   under **E-post**, med länken **Godkänn den i stället** till ansökan.
+   under **E-post**, med länken **Godkänn den i stället** till ansökan. Står det
+   att det inte gick att kontrollera, klicka **Försök igen**.
 4. Välj **Status**.
 5. Låt **Tilldela medlemsnummer automatiskt** vara ikryssad så får medlemskapet
    nästa lediga nummer. Kryssar du ur den får medlemskapet inget nummer. Ett
