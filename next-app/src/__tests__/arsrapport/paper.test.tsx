@@ -1243,26 +1243,6 @@ describe("ReportForm on paper", () => {
     });
   });
 
-  it("asks for a reload when another user sent the report meanwhile, with no Orsak field to fill in (#647)", async () => {
-    const a = actions();
-    a.dryRun.mockImplementation(() =>
-      ok({
-        ok: false,
-        refusals: [{ individual_id: null, code: "orsak_kravs", message: "x" }],
-        warnings: [],
-      }),
-    );
-    renderPaper(paperView(), a);
-    fireEvent.click(sendButton());
-    expect(
-      await screen.findByText(
-        "Rapporten har ändrats på en annan enhet. Ladda om sidan.",
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByText("Skriv varför rapporten ändras.")).toBeNull();
-    expect(a.submitReport).not.toHaveBeenCalled();
-  });
-
   it("does not archive when a page cannot be dismissed", async () => {
     const p = paperProps({
       archive: vi.fn().mockResolvedValue({

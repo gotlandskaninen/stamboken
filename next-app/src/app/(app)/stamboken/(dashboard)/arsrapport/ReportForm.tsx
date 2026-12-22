@@ -15,6 +15,7 @@ import {
   caseText,
   requestStateText,
   CONFLICT_TEXT,
+  CONFLICT_KEPT_TEXT,
   CONFLICT_UNSENT_TEXT,
   DISEASES,
   EMPTY_ENTRY,
@@ -739,12 +740,13 @@ function ReportFormBody({
   }, [store, herd.herd, year, isPaper, staleAtMount]);
 
   // The server's draft replaces the whole editing state: form, mode and key.
-  const adoptDraft = (d: ServerDraft) => {
+  const adoptDraft = (d: ServerDraft, revision: number | null) => {
     wrote(key); // the server is past the view
     const s = fromBody(d.data, view, waiting);
     setState(s);
     setEntered(enteredFrom(view.rabbits, s));
     updatedAt.current = d.updated_at;
+    baseRevision.current = revision; // of the draft's answers: this page's view can be older
     lastDraft.set(key, d.updated_at);
     // a draft with no key (written by Dra tillbaka) must not revive a spent one
     keyRef.current = d.submission_key ?? newKey();
@@ -799,6 +801,23 @@ function ReportFormBody({
       clock();
     });
   }, [key, refreshView]);
+  // Another user changed or sent the report. What was entered from paper stays as a local copy to choose afterwards.
+  const reloadChanged = () => {
+    if (isPaper) {
+      keepLocal.current = true;
+      writeLocal(store, herd.herd, year, {
+        data: toDraft(
+          stateRef.current,
+          waitingRef.current,
+          viewRef.current.rabbits,
+        ),
+        updated_at: updatedAt.current,
+        revision: baseRevision.current,
+        writer,
+      });
+    }
+    reload();
+  };
   const reloadWaiting = () => {
     waitingEdits.current = stateRef.current;
     setVersion(0); // the new view starts autosave again, even after a single edit
@@ -813,20 +832,27 @@ function ReportFormBody({
     setSyncTimeout(false);
     setSyncing(false);
     // A transfer changes which list holds the answer. The buyer stays in memory across the reload.
-    const next = waitingEdits.current ?? startFrom(view, isPaper);
+    const kept = waitingEdits.current;
+    const revision = view.report?.revision ?? null;
+    // the answers go on in the open form, unless another user has changed the report
+    const goOn = !!kept && revision === baseRevision.current;
+    const next = kept ?? startFrom(view, isPaper);
     setState(next);
     setEntered(enteredFrom(view.rabbits, next));
-    setGate(gateOf(view, isPaper));
+    setGate((current) => (goOn ? current : gateOf(view, isPaper)));
     setMode((current) =>
-      current === "missing" && view.report ? "missing" : initialMode,
+      current === "missing" && view.report
+        ? "missing"
+        : goOn
+          ? "form"
+          : initialMode,
     );
-    setVersion(waitingEdits.current ? 1 : 0);
+    setVersion(kept ? 1 : 0);
     // answers kept across the reload (#647) keep the versions they were edited from
-    if (!waitingEdits.current) {
-      baseRevision.current = view.report?.revision ?? null;
+    if (!kept) {
+      baseRevision.current = revision;
       updatedAt.current = view.draft?.updated_at ?? null;
-    } else if ((view.report?.revision ?? null) !== baseRevision.current)
-      setSaveState("conflict");
+    } else if (!goOn) setSaveState("conflict");
     waitingEdits.current = null;
     setReceipt(null);
     setPhase("idle");
@@ -946,8 +972,12 @@ function ReportFormBody({
         const p = res.problem;
         const ext = p.extensions ?? {};
         if (p.status === 409 && "draft" in ext) {
-          if (ext.draft) adoptDraft(ext.draft as ServerDraft);
-          else reload();
+          if (ext.draft)
+            adoptDraft(
+              ext.draft as ServerDraft,
+              (ext.revision as number | null | undefined) ?? null,
+            );
+          else reloadChanged();
           setSaveState("conflict");
         } else if (p.status === 400 && ext.code === "vantande_andrade") {
           reloadWaiting();
@@ -1484,7 +1514,7 @@ function ReportFormBody({
     else if (p.status === 409) {
       // Someone changed or sent the report: show the current one.
       setSaveState("conflict");
-      reload();
+      reloadChanged();
     } else
       showProblem({
         individual_id: null,
@@ -1674,6 +1704,13 @@ function ReportFormBody({
     if (!dry.ok) {
       return handle(dry.problem);
     }
+    // #647: a reason is asked for and the form has no Orsak: another user sent the report while it was entered
+    if (
+      isPaper &&
+      !needReason &&
+      dry.data.refusals.some((r) => r.code === "orsak_kravs")
+    )
+      return handle({ status: 409, detail: "" });
     // A half answer never goes, but the dry run without it says what else is missing: one box for all of it,
     // which agrees with the counter (#536).
     if (!dry.data.ok || halfDone.current.length) {
@@ -1885,7 +1922,7 @@ function ReportFormBody({
           onClick={() => {
             const s = fromBody(olderCopy, view, waiting);
             baseRevision.current = view.report?.revision ?? null; // the user's choice, over the version shown
-            setState(s);
+            setState({ ...s, reason: s.reason || state.reason }); // the paper gate's reason is typed before the choice
             setEntered(enteredFrom(view.rabbits, s));
             setLocalCopy(true);
             setOlderCopy(null);
@@ -2040,56 +2077,65 @@ function ReportFormBody({
             </div>
           </MbCard>
         ) : (
-          <MbCard title="Redan rapporterad">
-            <p>Redan rapporterad den {fmtDate(view.report!.received_at)}.</p>
-            <label className={styles.label}>
-              Varför ändras rapporten?
-              <textarea
-                className={styles.field}
-                rows={2}
-                maxLength={500}
-                value={state.reason}
-                onChange={(e) =>
-                  setState((s) => ({ ...s, reason: e.target.value }))
-                }
-              />
-            </label>
-            {archiveError && (
-              <p className={styles.errorText} role="alert">
-                {archiveError}
-              </p>
+          <>
+            {saveState === "conflict" && (
+              <ReportStatus status={{ kind: "conflict" }}>
+                <p>{olderCopy ? CONFLICT_KEPT_TEXT : CONFLICT_UNSENT_TEXT}</p>
+              </ReportStatus>
             )}
-            <div className={styles.actions}>
-              <button
-                type="button"
-                className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
-                disabled={archiving}
-                onClick={archive}
-              >
-                Arkivera blanketten
-              </button>
-              <button
-                type="button"
-                className={`sb-btn ${styles.btn}`}
-                disabled={archiving || !state.reason.trim()}
-                onClick={() => {
-                  const base = fromBody(
-                    view.draft?.own
-                      ? view.draft.data
-                      : (view.report!.submitted ?? {}),
-                    view,
-                    waiting,
-                  );
-                  baseRevision.current = view.report!.revision;
-                  setState({ ...base, reason: state.reason });
-                  setEntered(enteredFrom(view.rabbits, base));
-                  setGate(null);
-                }}
-              >
-                Ändra rapporten
-              </button>
-            </div>
-          </MbCard>
+            <MbCard title="Redan rapporterad">
+              <p>Redan rapporterad den {fmtDate(view.report!.received_at)}.</p>
+              <label className={styles.label}>
+                Varför ändras rapporten?
+                <textarea
+                  className={styles.field}
+                  rows={2}
+                  maxLength={500}
+                  value={state.reason}
+                  onChange={(e) =>
+                    setState((s) => ({ ...s, reason: e.target.value }))
+                  }
+                />
+              </label>
+              {archiveError && (
+                <p className={styles.errorText} role="alert">
+                  {archiveError}
+                </p>
+              )}
+              <div className={styles.actions}>
+                <button
+                  type="button"
+                  className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
+                  disabled={archiving}
+                  onClick={archive}
+                >
+                  Arkivera blanketten
+                </button>
+                <button
+                  type="button"
+                  className={`sb-btn ${styles.btn}`}
+                  disabled={archiving || !state.reason.trim()}
+                  onClick={() => {
+                    const base = localCopy
+                      ? state // adopted at the mount, at the server's version
+                      : fromBody(
+                          view.draft?.own
+                            ? view.draft.data
+                            : (view.report!.submitted ?? {}),
+                          view,
+                          waiting,
+                        );
+                    baseRevision.current = view.report!.revision;
+                    setState({ ...base, reason: state.reason });
+                    setEntered(enteredFrom(view.rabbits, base));
+                    setGate(null);
+                  }}
+                >
+                  Ändra rapporten
+                </button>
+              </div>
+            </MbCard>
+          </>
         )}
       </div>
     );
@@ -2110,14 +2156,7 @@ function ReportFormBody({
         ]
           .filter(([, n]) => n)
           .map(([part, n]) => `${n} under ${part}`);
-  const lonely = (refusals ?? [])
-    .filter((r) => r.individual_id === null)
-    .map((r) =>
-      // #647: another user sent the report while the form was entered, and this page has no Orsak field
-      r.code === "orsak_kravs" && isPaper && !needReason
-        ? { ...r, code: "fel", message: `${CONFLICT_TEXT}. Ladda om sidan.` }
-        : r,
-    );
+  const lonely = (refusals ?? []).filter((r) => r.individual_id === null);
   const emailRefusal = lonely.find(
     (r) => refusalField[r.code] === "paper-email",
   );

@@ -1758,6 +1758,8 @@ kontouppgifter; de sparas direkt i matrikeln när du skickar, och sidan visar al
 nuvarande värdena, bara de två sista siffrorna i kontot. Har medlemmen påbörjat rapporten
 frågar sidan om du vill fortsätta på utkastet eller börja från blanketten. Är besättningen
 redan rapporterad kan du **Arkivera blanketten** eller **Ändra rapporten** med en orsak.
+Skickar någon annan rapporten medan du matar in blanketten kommer du till samma val. Klicka
+**Ändra rapporten**, och välj sedan **Använd den lokala kopian** om det du fyllde i ska gälla.
 Orsak krävs också när blanketten kommer efter sista dagen. **Skicka och nästa blankett**
 öppnar nästa tillgängliga pappersblankett, eller inkorgen om det inte finns någon; kvittot stannar kvar när matrikeln ändrades eller när en
 ändring hoppades över för att matrikeln ändrats efter blankettens datum.

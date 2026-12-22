@@ -89,12 +89,13 @@ const litter: PendingLitter = {
   litter_size6w: null,
 };
 
-// The server's rules for the revision and the draft's version, as submit(), withdraw() and save_draft() in
-// app/utils/arsrapport.py. Only a submission, a completion and Dra tillbaka move the revision.
+// The server's rules for the revision and the draft's version, as submit(), withdraw(), save_draft() and
+// keep_draft_after_completion() in app/utils/arsrapport.py. Only a submission, a completion and Dra tillbaka move the revision.
 function server(
   revision: number | null,
   sent: Record<string, BodyEntry> = {},
   notStated: number[] = [],
+  paper = false,
 ) {
   const s = {
     revision,
@@ -126,6 +127,16 @@ function server(
               submitted: { rabbits: s.sent } as never,
             },
       draft: s.draft && { ...s.draft, submission_key: null, own: true },
+      ...(paper && {
+        access: "helper",
+        source: "paper",
+        item: {
+          id: 5,
+          received_at: "2027-01-03T10:00:00+00:00",
+          state: "tagen",
+          account_end: null,
+        },
+      }),
       ...s.over,
     });
   const receipt = () =>
@@ -148,10 +159,11 @@ function server(
         _k: string,
         rev: number | null,
       ) => {
-        const first =
-          s.draft === null && updatedAt === null && rev === s.revision;
-        if (!first && (!s.draft || s.draft.updated_at !== updatedAt))
-          return conflict({ draft: s.draft });
+        if (rev !== s.revision || (s.draft?.updated_at ?? null) !== updatedAt)
+          return conflict({
+            draft: s.draft && { ...s.draft, submission_key: null },
+            revision: s.revision,
+          });
         s.saves += 1;
         s.draft = {
           data,
@@ -160,7 +172,17 @@ function server(
         return ok({ updated_at: s.draft.updated_at, submission_key: null });
       },
     ),
-    dryRun: vi.fn(() => ok({ ok: true, refusals: [], warnings: [] })),
+    dryRun: vi.fn((_h: string, _y: number, body: Submission) => {
+      // check(): a report changed from paper needs a reason
+      const lacks = paper && s.revision !== null && !body.reason;
+      return ok({
+        ok: !lacks,
+        refusals: lacks
+          ? [{ individual_id: null, code: "orsak_kravs", message: "x" }]
+          : [],
+        warnings: [],
+      });
+    }),
     dryRunCompletion: vi.fn(() => ok({ ok: true, refusals: [], warnings: [] })),
     submitReport: vi.fn((_h: string, _y: number, body: Submission) => {
       if (body.revision !== s.revision) return conflict();
@@ -175,7 +197,27 @@ function server(
       ) => {
         if (body.revision !== s.revision) return conflict();
         s.notStated = s.notStated.filter((id) => !body.rabbits[id]);
+        const draft = s.draft;
         submitted({ ...s.sent, ...body.rabbits });
+        // the draft stays, and moves on only where it takes the answer
+        const taken = Object.entries(body.rabbits).filter(([id]) => {
+          const held = draft?.data.rabbits[id];
+          return !held || held.val === "ej_angiven";
+        });
+        s.draft =
+          draft && taken.length
+            ? {
+                data: {
+                  ...draft.data,
+                  form: undefined,
+                  rabbits: {
+                    ...draft.data.rabbits,
+                    ...Object.fromEntries(taken),
+                  },
+                },
+                updated_at: "2027-01-03T10:40:00+00:00",
+              }
+            : draft;
         return receipt();
       },
     ),
@@ -223,6 +265,15 @@ function server(
       env="demo"
       view={read()}
       actions={a as unknown as ReportActions}
+      {...(paper && {
+        post: 5,
+        paper: {
+          documentIds: [11],
+          intygPending: false,
+          archive: vi.fn() as never,
+          leave: vi.fn(),
+        },
+      })}
     />
   );
   return {
@@ -230,12 +281,25 @@ function server(
     a,
     // B's Skicka on another device: the revision moves on and the herd's draft goes
     another: (rabbits: Record<string, BodyEntry>) => submitted(rabbits),
+    // and B's Ändra after it: a draft with B's answers
+    drafts: (rabbits: Record<string, BodyEntry>) => {
+      s.draft = {
+        data: { rabbits } as never,
+        updated_at: "2027-01-03T10:30:00+00:00",
+      };
+    },
     open: () => {
-      const { rerender } = render(form());
+      let page = render(form());
       // the new view comes from the server, after what the page had under way
       refresh.mockImplementation(
-        () => void setTimeout(() => rerender(form()), 50),
+        () => void setTimeout(() => page.rerender(form()), 50),
       );
+      // the page loaded again: the tab's memory is gone, localStorage is not
+      return () => {
+        page.unmount();
+        forgetTabWrites();
+        page = render(form());
+      };
     },
   };
 }
@@ -259,6 +323,8 @@ const press = async (name: string | RegExp) => {
 };
 const skicka = () => press(/^Skicka (årsrapporten|ändringarna)$/);
 const autosaved = () => act(() => vi.advanceTimersByTimeAsync(2100));
+const vikt = (n: number) =>
+  (within(row(n)).getByLabelText("Vikt") as HTMLInputElement).value;
 const NOTE = /Rapporten har ändrats på en annan enhet/;
 
 // The member's own steps that read the view again under open answers.
@@ -468,4 +534,190 @@ it("saves no kept answers over another user's draft after a registered purchase 
   await autosaved();
   expect(s.draft).toBe(other);
   expect(screen.getByText(NOTE)).toBeTruthy();
+});
+
+// ---- Round 4 --------------------------------------------------------------
+it("takes over another user's draft with its revision, and goes on without a new conflict (#647)", async () => {
+  const { s, a, another, drafts, open } = server(1, { "1": kvar(2.8) });
+  open();
+  await press("Ändra");
+  weigh(1, "3,1");
+  another({ "1": kvar(4.1) });
+  drafts({ "1": kvar(4.2) });
+  await autosaved();
+  expect(screen.getByText(NOTE)).toBeTruthy();
+  expect(vikt(1)).toBe("4,2");
+  weigh(1, "4,3");
+  await autosaved();
+  expect(a.saveDraft.mock.calls.map((c) => c[5])).toEqual([1, 2]);
+  expect(screen.queryByText(NOTE)).toBeNull();
+  await skicka();
+  expect(s.sent["1"]).toMatchObject({ vikt: 4.3 });
+});
+
+it("tells of a completion on another device before the draft goes over it (#647)", async () => {
+  const { s, a, open } = server(
+    1,
+    { "1": kvar(2.8), "2": { val: "ej_angiven" } },
+    [2],
+  );
+  open();
+  await press("Visa hela rapporten");
+  await press("Ändra");
+  weigh(2, "2,9");
+  await autosaved();
+  const { updated_at } = s.draft!;
+  a.submitCompletion("", 0, { revision: 1, rabbits: { "2": kvar(3.3) } });
+  expect(s.draft!.updated_at).toBe(updated_at); // the member's own answer stands in the draft
+  weigh(1, "3,1");
+  await autosaved();
+  expect(screen.getByText(NOTE)).toBeTruthy();
+});
+
+const purchase = (s: ReturnType<typeof server>["s"]) => {
+  s.over = {};
+  s.rabbits = [...s.rabbits, rabbit(3)];
+};
+it.each(["submitReport", "dryRun", "saveDraft"] as const)(
+  "keeps the change of a sent report open when a purchase is registered meanwhile, found by %s (#647)",
+  async (action) => {
+    const { s, a, open } = server(1, { "1": kvar(2.8) });
+    s.over = { vantande: [waiting] };
+    const reopen = open();
+    await press("Ändra");
+    weigh(1, "3,1");
+    purchase(s);
+    a[action].mockImplementationOnce(registered);
+    if (action === "saveDraft") await autosaved();
+    else await skicka();
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(vikt(1)).toBe("3,1");
+    expect(screen.queryByText(NOTE)).toBeNull();
+    // also in the local copy, before the next autosave
+    reopen();
+    await press("Fortsätt ändra");
+    expect(vikt(1)).toBe("3,1");
+    await skicka();
+    expect(s.sent["1"]).toMatchObject({ vikt: 3.1 });
+  },
+);
+
+it("goes on after a Dra tillbaka on another device (#647)", async () => {
+  const { s, a, open } = server(1, { "1": kvar(2.8) });
+  open();
+  await press("Ändra");
+  weigh(1, "3,1");
+  a.withdrawReport("", 0, 1);
+  await skicka();
+  expect(screen.getByText(NOTE)).toBeTruthy();
+  weigh(1, "3,2");
+  await skicka();
+  expect(s.sent["1"]).toMatchObject({ vikt: 3.2 });
+});
+
+it("offers a local copy edited from an older report instead of taking it as current (#647)", async () => {
+  const { s, another, open } = server(1, { "1": kvar(2.8) });
+  s.over = { vantande_kullar: [litter] };
+  const reopen = open();
+  await press("Ändra");
+  another({ "1": kvar(4.1) });
+  await removeLitter(); // the view has the new revision, the answers the old one
+  weigh(1, "3,1");
+  reopen();
+  expect(
+    await screen.findByText("Osparade ändringar på den här enheten"),
+  ).toBeTruthy();
+});
+
+it("takes up a change made while a save was on its way, after a draft taken over (#647)", async () => {
+  const { a, another, drafts, open } = server(1, { "1": kvar(2.8) });
+  const reopen = open();
+  await press("Ändra");
+  weigh(1, "3,1");
+  another({ "1": kvar(4.1) });
+  drafts({ "1": kvar(4.2) });
+  await autosaved(); // now on revision 2, under a view of revision 1
+  const save = a.saveDraft.getMockImplementation()!;
+  let answer = () => {};
+  a.saveDraft.mockImplementationOnce(((...args: Parameters<typeof save>) => {
+    const res = save(...args);
+    return new Promise((resolve) => (answer = () => resolve(res)));
+  }) as never);
+  weigh(1, "4,3");
+  await autosaved();
+  weigh(1, "4,4");
+  await act(async () => answer());
+  reopen();
+  await press("Fortsätt ändra");
+  expect(vikt(1)).toBe("4,4");
+  expect(
+    screen.queryByText("Osparade ändringar på den här enheten"),
+  ).toBeNull();
+});
+
+const KEPT =
+  "Det du fyllde i här är inte skickat. Klicka Ändra rapporten och välj om du vill använda det.";
+const enter = (n: number, v: string) => {
+  const number = screen.getByLabelText("Nummer efter G9001-");
+  fireEvent.change(number, { target: { value: String(n) } });
+  fireEvent.keyDown(number, { key: "Enter" });
+  weigh(n, v);
+};
+const reason = () =>
+  fireEvent.change(screen.getByLabelText("Varför ändras rapporten?"), {
+    target: { value: "Ny blankett" },
+  });
+const send = () => press("Skicka och nästa blankett");
+
+it.each([
+  ["Skicka before the autosave", null, false],
+  ["Skicka after the autosave", null, true],
+  ["the autosave", null, null],
+  ["Skicka of a change", 1, true],
+] as const)(
+  "keeps what was entered from paper when another user sent the report, found by %s on revision %s (#647)",
+  async (_, revision, saved) => {
+    const { s, another, open } = server(
+      revision,
+      revision ? { "1": kvar(2.8) } : {},
+      [],
+      true,
+    );
+    open();
+    if (revision) {
+      reason();
+      await press("Ändra rapporten");
+      weigh(1, "3,1");
+    } else enter(1, "3,1");
+    if (saved) await autosaved();
+    another({ "1": kvar(4.1) });
+    if (saved === null) await autosaved();
+    else await send();
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(s.sent).toEqual({ "1": kvar(4.1) });
+    expect(screen.getByText(NOTE)).toBeTruthy();
+    expect(screen.getByText(KEPT)).toBeTruthy();
+    expect(screen.getByText(/^Redan rapporterad den/)).toBeTruthy();
+    reason();
+    await press("Ändra rapporten");
+    expect(vikt(1)).toBe("4,1");
+    await press("Använd den lokala kopian");
+    expect(vikt(1)).toBe("3,1");
+    await send();
+    expect(s.sent["1"]).toMatchObject({ vikt: 3.1 });
+  },
+);
+
+it("keeps the paper's local copy when the page is loaded again and the report opened (#647)", async () => {
+  const { s, open } = server(1, { "1": kvar(2.8) }, [], true);
+  const reopen = open();
+  reason();
+  await press("Ändra rapporten");
+  weigh(1, "3,1");
+  reopen(); // before the autosave
+  reason();
+  await press("Ändra rapporten");
+  expect(vikt(1)).toBe("3,1");
+  await send();
+  expect(s.sent["1"]).toMatchObject({ vikt: 3.1 });
 });
