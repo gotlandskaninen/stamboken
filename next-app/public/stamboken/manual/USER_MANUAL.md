@@ -216,8 +216,8 @@ rutan finns kvar när du stänger Tyck till.
 1. Välj under **Vad gäller det?**: **Något fungerar inte** eller **Jag önskar något**.
 2. Skriv i rutan **Beskriv med egna ord**.
 3. Vill du visa hur det ser ut: klicka **Ta bild av sidan**. Då tar Stamboken en bild av
-   det som syns i fönstret, också en öppen ruta. Rulla först så att felet syns. Vill du ta
-   en ny bild klickar du **Ta om bilden**.
+   det som syns i fönstret bakom Tyck till, också en öppen ruta. Rulla så att felet syns
+   innan du öppnar Tyck till. Vill du ta en ny bild klickar du **Ta om bilden**.
 
    Vill du hellre visa en viss sak: klicka **Peka på sidan**, tryck på det som är fel och
    klicka **Använd**. Då blir bilden av området runt det du pekade på, från sidan eller från
