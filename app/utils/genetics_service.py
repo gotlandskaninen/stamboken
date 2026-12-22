@@ -279,20 +279,22 @@ class SnapshotNotReady(Exception):
     """No snapshot at all (a failed cold build), or a supplied animal is missing from a stale one in time."""
 
 
-def snapshot_with(genebank_id: int, numbers):
+def snapshot_with(genebank_id: int, numbers, *, fresh=False):
     """The genebank's snapshot, waiting for a rebuild when a STALE one lacks any of `numbers`.
 
     Waits at most REFRESH_WAIT_SECONDS (read at call time) and raises
     SnapshotNotReady if the snapshot is still stale and still lacks a number.
     A FRESH snapshot that lacks a number is returned as is: that animal is not
-    in this genebank's pedigree. Also raises SnapshotNotReady when there is no
-    snapshot at all (a failed cold build, or its cooldown): never answer 0 for it.
+    in this genebank's pedigree. With `fresh`, never a stale one, even when it
+    knows every number: a corrected parent changes the kinships. Also raises
+    SnapshotNotReady when there is no snapshot at all (a failed cold build, or
+    its cooldown): never answer 0 for it.
     """
     numbers = [n for n in numbers if n]
     snap, stale = snapshot_status(genebank_id)
     if snap is None:
         raise SnapshotNotReady(f"No snapshot of genebank {genebank_id}")
-    if not stale or all(n in snap.index for n in numbers):
+    if not stale or (not fresh and all(n in snap.index for n in numbers)):
         return snap
     # The build running now may predate the write that added the number, so keep
     # waiting for the next one until the deadline or until no build is coming.
@@ -304,11 +306,12 @@ def snapshot_with(genebank_id: int, numbers):
             logger.info("Genetics rebuild for genebank %s not ready for %s", genebank_id, numbers, exc_info=True)
             waited = True
         snap, stale = snapshot_status(genebank_id)
-        if not stale or all(n in snap.index for n in numbers):
+        if not stale or (not fresh and all(n in snap.index for n in numbers)):
             return snap
         if not waited:
             break
-    raise SnapshotNotReady(f"Snapshot of genebank {genebank_id} does not know {numbers} yet")
+        time.sleep(0.05)  # a failed build in its cooldown is already done: wait_for_builds returns at once
+    raise SnapshotNotReady(f"Snapshot of genebank {genebank_id} is still stale (needs {numbers or 'a fresh one'})")
 
 
 def _supplied_numbers(male_id, female_id, male_parents, female_parents):
@@ -413,8 +416,9 @@ def litter_inbreeding(genebank_id: int, today: date | None = None) -> dict:
     count. ``uncounted`` litters lack a parent in the genebank's pedigree: unknown or voided.
     A litter's F is the kinship of its parents, the number calculate_testbreed gives, for all litters at once: one
     call per litter takes a minute for a year's litters and leaves the kinships in the cache every test mating copies.
-    Raises SnapshotNotReady like calculate_testbreed.
+    The mean may be saved as a limit, so the pedigree is never a stale one: raises SnapshotNotReady instead.
     """
+    snap = snapshot_with(genebank_id, (), fresh=True)  # before the litters: it may wait for a rebuild
     year = rp.last_closed_year(today or date.today())
     Mother, Father = DBIndividual.alias(), DBIndividual.alias()
     litters = list(
@@ -431,7 +435,6 @@ def litter_inbreeding(genebank_id: int, today: date | None = None) -> dict:
         )
         .tuples()
     )
-    snap = snapshot_with(genebank_id, {number for parents in litters for number in parents})
     pairs = [(snap.index[m], snap.index[f]) for m, f in litters if m in snap.index and f in snap.index]
     mean = None
     if pairs:

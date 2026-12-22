@@ -1,6 +1,7 @@
 """The mean F of the last closed report year's litters, next to the limits for Provparning (#681)."""
 
 import os
+import threading
 
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
 
@@ -145,6 +146,26 @@ class TestLitterInbreeding(LitterInbreedingTest):
         self.assertEqual(self.get(self.other).status_code, 200)
         self.assertEqual(self.get(999999).status_code, 404)
 
+    def test_a_corrected_parent_is_never_answered_from_the_old_pedigree(self):
+        self.family()
+        self.litters()
+        self.login(self.manager)
+        self.assertEqual(self.get(self.own).get_json()["mean"], 12.5)
+        gate, build = threading.Event(), gs.ps._build
+        patcher = mock.patch.object(gs.ps, "_build", lambda genebank_id: gate.wait(30) and build(genebank_id))
+        patcher.start()
+        # last in, first out: open the gate, drain the build, then unpatch
+        self.addCleanup(patcher.stop)
+        self.addCleanup(lambda: gs.ps.wait_for_builds(self.own, timeout=30))
+        self.addCleanup(gate.set)
+        # The half brother gets another father: every parent's number is the same, but he is unrelated now.
+        self.half.breeding.father = self.unrelated
+        self.half.breeding.save()
+        with mock.patch.object(gs, "REFRESH_WAIT_SECONDS", 0.5):
+            self.assertEqual(self.get(self.own).status_code, 503)
+        gate.set()
+        self.assertEqual(self.get(self.own).get_json()["mean"], 8.3)  # (25 + 0 + 0) / 3
+
     def test_no_pedigree_is_a_503_and_not_a_zero(self):
         self.login(self.manager)
         with mock.patch.object(gs, "snapshot_status", return_value=(None, False)):
@@ -165,6 +186,10 @@ class TestLastClosedYear(DatabaseTest):
         round_.end_date = None  # open until it gets a date
         round_.save()
         self.assertEqual(self.years(date(2027, 6, 1)), [2025])
+
+    def test_a_round_closed_before_new_year_does_not_make_this_year_the_last(self):
+        db.YearlyReportRound.create(report_year=2026, end_date=date(2026, 12, 20), created_by=self.admin)
+        self.assertEqual(self.years(date(2026, 12, 22), date(2027, 1, 1)), [2025, 2026])
 
     def test_a_year_without_a_round_closes_on_1_april(self):
         self.assertEqual(self.years(*self.DAYS, date(2027, 4, 1)), [2025, 2025, 2025, 2025, 2025, 2026])
