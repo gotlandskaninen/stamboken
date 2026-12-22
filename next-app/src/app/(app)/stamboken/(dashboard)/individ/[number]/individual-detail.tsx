@@ -235,6 +235,8 @@ export function CardActions({
         onClick={onEdit}
         data-edit-toggle
         data-tour="edit-rabbit"
+        // A long name wraps instead.
+        sx={{ whiteSpace: "nowrap" }}
       >
         {t("individual.edit.editButton")}
       </Button>

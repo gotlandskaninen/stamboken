@@ -188,3 +188,17 @@ test("ett utkast som kommer tillbaka säger att det inte är sparat", async ({
     page.getByRole("button", { name: "Ändra uppgifter", exact: true }),
   ).toBeFocused();
 });
+
+// A name of 50 characters, the longest there is, must not wrap the button.
+test("Ändra uppgifter står på en rad bredvid ett långt namn", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1080, height: 500 });
+  await page.goto("/stamboken/individ/G1274-1911");
+  const edit = page.getByRole("button", { name: "Ändra uppgifter" });
+  await expect(edit).toBeVisible();
+  await page.getByRole("heading", { level: 1 }).evaluate((h) => {
+    h.textContent = "Visby Stammors Långörade Silvergrå Solstrålen XXII";
+  });
+  expect((await edit.boundingBox())!.height).toBeLessThan(48);
+});
