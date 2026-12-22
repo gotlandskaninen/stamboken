@@ -120,12 +120,12 @@ describe("Provparning after a switch of environment in another tab", () => {
   });
 
   it.each([
-    ["prod", "demo", "/api/v2/testbreed", "bra upp till 4 %"],
-    ["demo", "prod", "/api-test/v2/testbreed", "bra upp till 15 %"],
+    ["prod", "demo", "/api/v2/testbreed", /bra upp till 4 %/],
+    ["demo", "prod", "/api-test/v2/testbreed", /bra upp till 15 %/],
   ] as const)("a %s page does not ask %s", async (page, now, url, limits) => {
     document.cookie = `${MODE_COOKIE}=${page}; path=/`;
     const routed = open(page);
-    expect(await screen.findByText(new RegExp(limits))).toBeDefined();
+    expect(await screen.findByText(limits)).toBeDefined();
     const body = {
       genebank_id: 1,
       female: "G1-2101",
@@ -140,6 +140,6 @@ describe("Provparning after a switch of environment in another tab", () => {
       "Miljön har bytts. Ladda om sidan.",
     );
     expect(asked).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText(new RegExp(limits))).toBeNull();
+    expect(screen.queryByText(limits)).toBeNull();
   });
 });
