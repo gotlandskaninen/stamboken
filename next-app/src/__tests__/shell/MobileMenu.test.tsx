@@ -72,6 +72,20 @@ beforeEach(() => {
 });
 
 describe("MobileMenu", () => {
+  // [who, user, works in the queue (a helper does), sees Genetik]
+  it.each<[string, Partial<UserContext> | null, boolean, boolean]>([
+    ["an owner", {}, false, false],
+    ["a helper in the queue", {}, true, false],
+    ["an empty manager list", { is_manager: [] }, false, false],
+    ["a manager", { is_manager: [2] }, false, true],
+    ["an admin", { is_admin: true }, false, true],
+    ["a user not yet loaded", null, false, false],
+  ])("Genetik for %s", (_, user, worksInQueue, sees) => {
+    mocks.user = user && userFixture(user);
+    const nav = renderMenu({ worksInQueue });
+    expect(!!within(nav).queryByRole("link", { name: "Genetik" })).toBe(sees);
+  });
+
   it("gives a plain owner the main pages, help and account, and no Administrera", () => {
     const nav = renderMenu({ onTour: vi.fn() });
 

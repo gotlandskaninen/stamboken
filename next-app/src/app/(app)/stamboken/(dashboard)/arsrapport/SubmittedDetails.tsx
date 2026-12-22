@@ -91,8 +91,10 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
     "–";
   const rabbitCells = (id: number) => (
     <>
-      <td className={styles.num}>{numberOf(id)}</td>
-      <td>{byId.get(id)?.name ?? ""}</td>
+      <td data-label="Nummer" className={styles.num}>
+        {numberOf(id)}
+      </td>
+      <td data-label="Namn">{byId.get(id)?.name ?? ""}</td>
     </>
   );
   // by number, as the form, the extract and the paper form
@@ -174,19 +176,21 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
           {kvar.map((x) => (
             <tr key={x.id}>
               {rabbitCells(x.id)}
-              <td>
+              <td data-label="Kön och färg">
                 {x.r ? sexText(x.r) : ""}
                 {x.r?.color ? ` · ${x.r.color}` : ""}
               </td>
-              <td className={styles.right}>
+              <td data-label="Vikt" className={styles.right}>
                 {x.e.vikt != null && x.e.vikt !== ""
                   ? kg(x.e.vikt)
                   : x.e.ej_vagd
                     ? "Ej vägd"
                     : "–"}
               </td>
-              <td>{x.e.hull ? HULL_LABELS[x.e.hull] : "–"}</td>
-              <td>
+              <td data-label="Hull">
+                {x.e.hull ? HULL_LABELS[x.e.hull] : "–"}
+              </td>
+              <td data-label="Anmärkning">
                 {[
                   x.e.ej_vagd,
                   x.r?.castrated ? "Kastrerad" : null,
@@ -210,10 +214,10 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
           {doda.map((x) => (
             <tr key={x.id}>
               {rabbitCells(x.id)}
-              <td>
+              <td data-label="Datum">
                 {x.e.dod ? when(x.e.dod.ar, x.e.dod.manad, x.e.dod.dag) : "–"}
               </td>
-              <td>
+              <td data-label="Anmärkning">
                 {[
                   x.e.dod?.slaktad ? "Slaktad" : null,
                   x.e.dod?.anteckning,
@@ -235,10 +239,10 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
           {salda.map((x) => (
             <tr key={x.key}>
               {rabbitCells(x.id)}
-              <td>{x.date}</td>
-              <td>{x.till}</td>
-              <td>{x.state}</td>
-              <td>{x.note}</td>
+              <td data-label="Datum">{x.date}</td>
+              <td data-label="Till">{x.till}</td>
+              <td data-label="Läge">{x.state}</td>
+              <td data-label="Anmärkning">{x.note}</td>
             </tr>
           ))}
         </Table>
@@ -320,21 +324,23 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
         >
           {view.litters.map((l) => (
             <tr key={l.id}>
-              <td>{fmtDate(l.birth_date)}</td>
-              <td>
+              <td data-label="Född">{fmtDate(l.birth_date)}</td>
+              <td data-label="Mor">
                 <span className={styles.num}>{l.mother ?? "–"}</span>
                 {l.mother_name && (
                   <span className={styles.parentName}>{l.mother_name}</span>
                 )}
               </td>
-              <td>
+              <td data-label="Far">
                 <span className={styles.num}>{l.father ?? "–"}</span>
                 {l.father_name && (
                   <span className={styles.parentName}>{l.father_name}</span>
                 )}
               </td>
-              <td className={styles.right}>{l.litter_size ?? "–"}</td>
-              <td className={styles.right}>
+              <td data-label="Födda" className={styles.right}>
+                {l.litter_size ?? "–"}
+              </td>
+              <td data-label="Vid 6 veckor" className={styles.right}>
                 {l.litter_size6w ?? "–"}
                 {l.preliminary ? " (preliminärt)" : ""}
               </td>
@@ -342,22 +348,24 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
           ))}
           {view.vantande_kullar.map((l) => (
             <tr key={`vantande-${l.id}`}>
-              <td style={{ minWidth: "24ch" }}>
+              <td data-label="Född" style={{ minWidth: "24ch" }}>
                 {fmtDate(l.birth_date)}
                 <div>
                   <LitterStatus litter={l} />
                 </div>
               </td>
               {[l.mother, l.father].map((parent, i) => (
-                <td key={i}>
+                <td data-label={i ? "Far" : "Mor"} key={i}>
                   <span className={styles.num}>{parent.number ?? "–"}</span>
                   {parent.name && (
                     <span className={styles.parentName}>{parent.name}</span>
                   )}
                 </td>
               ))}
-              <td className={styles.right}>{l.litter_size ?? "–"}</td>
-              <td className={styles.right}>
+              <td data-label="Födda" className={styles.right}>
+                {l.litter_size ?? "–"}
+              </td>
+              <td data-label="Vid 6 veckor" className={styles.right}>
                 {l.litter_size6w ?? l.litter_size ?? "–"}
                 {l.litter_size6w == null ? " (preliminärt)" : ""}
               </td>
@@ -372,10 +380,14 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
         >
           {bought.map((k, i) => (
             <tr key={i}>
-              <td className={styles.num}>{k.number}</td>
-              <td className={styles.name}>{k.name ?? ""}</td>
-              <td>{fmtDate(k.datum)}</td>
-              <td>
+              <td data-label="Nummer" className={styles.num}>
+                {k.number}
+              </td>
+              <td data-label="Namn" className={styles.name}>
+                {k.name ?? ""}
+              </td>
+              <td data-label="Datum">{fmtDate(k.datum)}</td>
+              <td data-label="Från">
                 {k.fran == null
                   ? "–"
                   : isOutsideGenebankHerd(k.fran)

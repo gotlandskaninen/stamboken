@@ -381,6 +381,11 @@ describe("OversiktTab försäljning som köparen begär (#374)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Begär en kanin du har köpt" }),
     );
+    // the form of a number, not one that looks saved (#444)
+    expect(screen.getByLabelText("Individnummer")).toHaveAttribute(
+      "placeholder",
+      "GXXXX-XXXX",
+    );
     fireEvent.change(screen.getByLabelText("Individnummer"), {
       target: { value: "g2-2501" },
     });
