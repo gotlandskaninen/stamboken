@@ -770,7 +770,7 @@
     "assign": "Assign",
     "herdTitle": "Assign a whole herd to one person",
     "herd": "Herd",
-    "example": "for example G1274",
+    "example": "for example G/MXXXX",
     "count_one": "{{count}} open case in {{herd}}",
     "count_other": "{{count}} open cases in {{herd}}",
     "others_one": ", including {{count}} already assigned to {{names}}",

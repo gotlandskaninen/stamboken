@@ -954,7 +954,7 @@
     "assign": "Tilldela",
     "herdTitle": "Ge en hel besättning till en person",
     "herd": "Besättning",
-    "example": "till exempel G1274",
+    "example": "till exempel G/MXXXX",
     "count_one": "{{count}} öppet ärende i {{herd}}",
     "count_other": "{{count}} öppna ärenden i {{herd}}",
     "others_one": ", varav {{count}} redan ligger hos {{names}}",

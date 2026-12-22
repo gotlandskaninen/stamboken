@@ -661,7 +661,7 @@
     "assign": "Zuweisen",
     "herdTitle": "Einen ganzen Bestand einer Person zuweisen",
     "herd": "Bestand",
-    "example": "z. B. G1274",
+    "example": "z. B. G/MXXXX",
     "count_one": "{{count}} offener Vorgang in {{herd}}",
     "count_other": "{{count}} offene Vorgänge in {{herd}}",
     "others_one": ", davon ist {{count}} bereits {{names}} zugewiesen",
