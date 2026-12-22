@@ -126,6 +126,21 @@ test.describe("Tyck till, inloggad", () => {
     });
   });
 
+  // From 1280 px the menu button is gone: hiding the tab too left the tour and focus without a target.
+  test.describe("on a wide, low touch screen", () => {
+    test.use({ viewport: { width: 1279, height: 480 }, hasTouch: true });
+    test("either the tab or the menu button is there", async ({ page }) => {
+      await page.goto(APP);
+      const tab = page.locator("[data-tour=tyck-till]");
+      const menu = page.locator("[data-tour=menu]");
+      await expect(tab).toBeHidden();
+      await expect(menu).toBeVisible();
+      await page.setViewportSize({ width: 1280, height: 480 });
+      await expect(menu).toBeHidden();
+      await expect(tab).toBeVisible();
+    });
+  });
+
   test("on a phone nothing lies over Fler åtgärder or the photo button", async ({
     page,
   }) => {

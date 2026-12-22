@@ -13,10 +13,10 @@ respektive layout, så att Stambokens flik vet vem som är inloggad). Den finns
 också i kontomenyn, mobilmenyn och sidfoten. På den publika
 webbplatsen och inloggningssidan får man alltid det utloggade formuläret. Den
 är 44 px bred (minsta tryckyta). Inne i Stamboken är den dold under 720 px och på
-pekskärmar som är högst 500 px höga, alltså en mobil på tvären (`hideOnPhone` i
-`dashboard-shell.tsx`, #477), eftersom den täckte knappar; där öppnas Tyck till
-från mobilmenyn eller sidfoten. På övriga sidor kan den i mobilen ligga över en
-kontroll i högerkanten; man rullar då förbi den.
+pekskärmar som är högst 500 px höga och smalare än 1280 px, alltså en mobil på
+tvären (`hideOnPhone` i `dashboard-shell.tsx`, #477), eftersom den täckte knappar;
+där öppnas Tyck till från mobilmenyn eller sidfoten. På övriga sidor kan den i
+mobilen ligga över en kontroll i högerkanten; man rullar då förbi den.
 
 När en dialog är öppen flyttar fliken in i den (`TyckTillTab` följer vilken
 `.MuiDialog-paper` som ligger överst). MUI täcker resten av sidan, döljer den för
