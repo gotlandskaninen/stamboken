@@ -23,7 +23,7 @@ export interface IndividualGeneticsData {
 export const BAND_LABELS: Record<Band, string> = {
   A: "Mycket värdefull för aveln",
   B: "Värdefull för aveln",
-  C: "Som rasen i genomsnitt",
+  C: "Mitt i avelsstammen",
   D: "Väl representerad",
   E: "Starkt representerad",
 };

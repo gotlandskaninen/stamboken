@@ -84,14 +84,26 @@ export function resurserFor(forms: boolean) {
   return RESURSER.filter((r) => forms || r.key !== "blanketter");
 }
 
-// "Min besättning" only for those who own a herd; "Inkorg" only for those who work
+// The genebanks whose Genetik page the user may open: the one rule for the menu and the page.
+export function genebanksFor(
+  user: { is_admin?: boolean; is_manager?: number[] | null } | null | undefined,
+): number[] {
+  return user?.is_admin ? [1, 2] : user?.is_manager || [];
+}
+
+// "Genetik" only for those with a genebank above; "Min besättning" only for those who own a herd; "Inkorg" only for those who work
 // in the intake queue (works_in_queue from /v2/inkorg/notiser/antal).
 export function navItemsFor(
   worksInQueue: boolean,
   hasHerd: boolean,
+  genetics = false,
 ): NavItem[] {
   return [
-    ...NAV_ITEMS.filter((i) => hasHerd || i.key !== "min-besattning"),
+    ...NAV_ITEMS.filter(
+      (i) =>
+        (hasHerd || i.key !== "min-besattning") &&
+        (genetics || i.key !== "genetik"),
+    ),
     {
       key: "arsrapport",
       i18nKey: "sidebar.arsrapport",

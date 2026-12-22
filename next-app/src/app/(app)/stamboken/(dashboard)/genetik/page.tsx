@@ -16,6 +16,7 @@ import {
 
 import useAuth from "@/hooks/useAuth";
 import { Masthead } from "@/components/shell/Masthead";
+import { genebanksFor } from "@/components/shell/nav-items";
 import OverviewTab from "@/components/genetics/OverviewTab";
 import PrioritiesTab from "@/components/genetics/PrioritiesTab";
 import BreedingSuggestionsTab from "@/components/genetics/BreedingSuggestionsTab";
@@ -54,10 +55,7 @@ function GenetikPage() {
   const { user } = useAuth();
   const searchParams = useSearchParams();
 
-  // Genebanks the user can access
-  const availableGenebanks: number[] = user?.is_admin
-    ? [1, 2]
-    : user?.is_manager || [];
+  const availableGenebanks = genebanksFor(user);
 
   // The URL holds the tab and the genebank: Back and Forward switch them, and a
   // link opens the same view. Next feeds pushState and popstate into useSearchParams.
@@ -97,20 +95,22 @@ function GenetikPage() {
         title="Genetik"
         meta="Genbankens genetiska läge och vilka kaniner som är viktigast att avla på"
         actions={
-          <FormControl size="small" sx={{ minWidth: 200 }}>
-            <InputLabel>Genbank</InputLabel>
-            <Select
-              value={genebankId}
-              label="Genbank"
-              onChange={(e) => pushParam("genebank", String(e.target.value))}
-            >
-              {availableGenebanks.map((id) => (
-                <MenuItem key={id} value={id}>
-                  {genebankNames[id] || `Genbank ${id}`}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+          availableGenebanks.length > 0 && (
+            <FormControl size="small" sx={{ minWidth: 200 }}>
+              <InputLabel>Genbank</InputLabel>
+              <Select
+                value={genebankId}
+                label="Genbank"
+                onChange={(e) => pushParam("genebank", String(e.target.value))}
+              >
+                {availableGenebanks.map((id) => (
+                  <MenuItem key={id} value={id}>
+                    {genebankNames[id] || `Genbank ${id}`}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          )
         }
       />
 
@@ -119,7 +119,9 @@ function GenetikPage() {
           // Until the user has loaded, the page cannot tell which genebanks are theirs.
           user && (
             <Alert severity="info">
-              Välj en genbank för att visa genetikdata.
+              {availableGenebanks.length > 0
+                ? "Välj en genbank för att visa genetikdata."
+                : "Den här sidan är till för genbanksansvariga. Genetiken för en enskild kanin står på kaninens sida."}
             </Alert>
           )
         ) : (

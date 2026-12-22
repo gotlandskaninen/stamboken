@@ -11,6 +11,7 @@ import {
 } from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
 import {
   badgeLabel,
+  genebanksFor,
   mayFetchForms,
   navItemsFor,
   resurserFor,
@@ -89,14 +90,15 @@ export function MobileMenu({
     <nav className={styles.mobileNav} aria-label="Mobilmeny">
       {/* Headings, so a screen reader can jump between the groups. */}
       <h2 className={styles.mobileNavRubrik}>{t("sidebar.stamboken")}</h2>
-      {navItemsFor(worksInQueue, hasHerd).map((item) =>
-        link(
-          item.key,
-          item.href,
-          item.icon,
-          t(item.i18nKey),
-          item.key === "inkorg" && badge(bellBadge),
-        ),
+      {navItemsFor(worksInQueue, hasHerd, genebanksFor(user).length > 0).map(
+        (item) =>
+          link(
+            item.key,
+            item.href,
+            item.icon,
+            t(item.i18nKey),
+            item.key === "inkorg" && badge(bellBadge),
+          ),
       )}
       <h2 className={styles.mobileNavRubrik} id="mobil-resurser">
         {t("sidebar.resurser")}

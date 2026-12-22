@@ -12,17 +12,19 @@ export function TopbarNav({
   unread = 0,
   hasHerd = true,
   forms = hasHerd,
+  genetics = false,
 }: {
   worksInQueue?: boolean;
   unread?: number;
   hasHerd?: boolean;
   forms?: boolean;
+  genetics?: boolean;
 }) {
   const pathname = usePathname();
   const { t } = useTranslation();
   return (
     <nav className={styles.nav} aria-label="Huvudmeny">
-      {navItemsFor(worksInQueue, hasHerd).map((item) => {
+      {navItemsFor(worksInQueue, hasHerd, genetics).map((item) => {
         const active = pathname.startsWith(item.href);
         const badge = item.key === "inkorg" ? badgeLabel(unread) : null;
         return (
