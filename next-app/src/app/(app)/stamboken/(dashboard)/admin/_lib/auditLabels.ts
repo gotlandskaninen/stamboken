@@ -126,6 +126,8 @@ export const FIELD_LABELS: Record<string, string> = {
   name: "Namn",
   genebank: "Genbank",
   genebank_id: "Genbank",
+  inbreeding_good_max: "Provparning: bra upp till (%)",
+  inbreeding_check_max: "Provparning: utred närmare upp till (%)",
   membership_id: "Medlemskap",
   start_date: "Startdatum",
   physical_address: "Adress",

@@ -4,10 +4,16 @@ import { Alert, Button } from "@mui/material";
 interface GeneticsErrorProps {
   error: unknown;
   onRetry: () => void;
+  /** What failed, when it is not the computation. */
+  message?: string;
 }
 
 /** One message per cause: no access, logged out, or the computation failed (with a retry). */
-const GeneticsError = ({ error, onRetry }: GeneticsErrorProps) => {
+const GeneticsError = ({
+  error,
+  onRetry,
+  message = "Beräkningen gick inte att hämta. Försök igen om en stund.",
+}: GeneticsErrorProps) => {
   const status =
     error != null && typeof error === "object" && "status" in error
       ? (error as { status: unknown }).status
@@ -37,7 +43,7 @@ const GeneticsError = ({ error, onRetry }: GeneticsErrorProps) => {
         </Button>
       }
     >
-      Beräkningen gick inte att hämta. Försök igen om en stund.
+      {message}
     </Alert>
   );
 };

@@ -167,6 +167,8 @@
   ],
   "genebank": [
     "genebank_id",
+    "inbreeding_check_max",
+    "inbreeding_good_max",
     "name"
   ],
   "authenticators": [
