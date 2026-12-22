@@ -248,7 +248,8 @@ när du är klar.
 
 Försöker du spara från den gamla sidan kan raden i stället säga att det du gjorde nyss inte
 sparades. Klicka **Ladda om** och försök igen. Ändringar på kaninens sida och svaren i
-årsrapporten finns kvar efteråt. Text på andra sidor kopierar du först.
+årsrapporten finns kvar efteråt, men köparens uppgifter och ändrade medlemsuppgifter i
+rapporten fyller du i igen. Text på andra sidor kopierar du först.
 
 ### Testmiljön och riktiga stamboken
 
