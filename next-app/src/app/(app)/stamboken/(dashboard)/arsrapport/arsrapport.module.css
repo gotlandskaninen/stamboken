@@ -262,6 +262,10 @@ button.confirmDanger:hover:not(:disabled) {
   border: 1px solid var(--sb-danger);
   background: color-mix(in srgb, var(--sb-danger-soft) 35%, var(--sb-card));
 }
+/* .row first: it has to beat `.root .sb-btn-secondary` */
+.row .reasonMissing :is(button, input) {
+  border-color: var(--sb-danger);
+}
 .errorText {
   color: var(--sb-danger);
   margin: 8px 0 0;
@@ -1514,6 +1518,47 @@ table.statusTable th {
 }
 .detailTable .num {
   white-space: nowrap;
+}
+/* On a phone a card per row, each value after its column's name: scrolled sideways, the last columns went unseen.
+   Screen only, so a print keeps the table. */
+@media screen and (width < 640px) {
+  .detailTable,
+  .detailTable tbody,
+  .detailTable tr {
+    display: block;
+  }
+  .detailTable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .detailTable tr {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--sb-line);
+  }
+  .detailTable tr:last-child {
+    border-bottom: 0;
+  }
+  .detailTable td {
+    display: flow-root;
+    padding: 2px 0 2px 9em;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .detailTable td:empty {
+    display: none;
+  }
+  .detailTable td::before {
+    content: attr(data-label) / "";
+    float: left;
+    width: 9em;
+    margin-left: -9em;
+    color: var(--sb-ink-2);
+  }
 }
 .right {
   text-align: right;
