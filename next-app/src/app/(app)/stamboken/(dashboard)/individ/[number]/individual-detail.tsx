@@ -76,9 +76,10 @@ import {
 } from "@/components/individual/BuyerFields";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import {
-  saveFormData,
-  loadFormData,
   clearFormData,
+  loadFormData,
+  readRawFormData,
+  saveFormData,
 } from "@/utils/editFormStorage";
 import { serializeProvparningParams } from "@/lib/provparning";
 import {
@@ -365,6 +366,12 @@ interface Props {
   renamedFrom?: string | null;
 }
 
+/** An emptied field equals a missing one. */
+function isUnchanged(rabbit: Individual, key: string, value: unknown): boolean {
+  const original = (rabbit as unknown as Record<string, unknown>)[key];
+  return (value ?? "") === (original ?? "");
+}
+
 export function IndividualDetail({
   individual,
   pedigree,
@@ -632,10 +639,15 @@ export function IndividualDetail({
       return;
     }
     if (Object.keys(saved).length > 0) {
-      setFormData(saved);
+      const differing = Object.entries(saved).filter(
+        ([key, value]) => !isUnchanged(individual, key, value),
+      );
+      // A draft the server has caught up with must not reopen the form on every visit.
+      if (differing.length === 0) clearFormData(draftKey);
+      setFormData(Object.fromEntries(differing));
       setIsEditing(true);
     }
-  }, [draftKey, individual.id]);
+  }, [draftKey, individual]);
 
   // Every write names the rabbit by id too: the server refuses if its number has passed to another rabbit.
   const save = (data: Record<string, unknown>) =>
@@ -645,8 +657,13 @@ export function IndividualDetail({
       mode,
     );
 
+  // A field typed back leaves the form: its old value must not overwrite what the server has later.
   const handleFieldChange = (field: string, value: string | boolean | null) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
+    setFormData((prev) => {
+      const next: Record<string, unknown> = { ...prev, [field]: value };
+      if (isUnchanged(individual, field, value)) delete next[field];
+      return next;
+    });
   };
 
   // Kön on a certificate (#368): the breeder, the genebank manager and admin save it in the PATCH; a buyer
@@ -662,26 +679,29 @@ export function IndividualDetail({
       ? formSex
       : null;
 
-  // What is saved, and what makes the form dirty: the fields that differ. An emptied field equals a missing one.
+  // What is saved, and what makes the form dirty: the fields that differ.
   const changed = Object.fromEntries(
     Object.entries(toSave).filter(
-      ([key, val]) =>
-        (val ?? "") !==
-        ((individual as unknown as Record<string, unknown>)?.[key] ?? ""),
+      ([key, val]) => !isUnchanged(individual, key, val),
     ),
   ) as typeof toSave;
   const patchDirty = Object.keys(changed).length > 0;
   const isDirty = patchDirty || !!requestedSex;
 
-  // Auto-save to localStorage when formData changes
+  // Auto-save to localStorage when formData changes. ownDraft is what this tab wrote last.
+  const ownDraft = React.useRef<string | null>(null);
   useEffect(() => {
     if (isDirty) {
       saveFormData(draftKey, { ...formData, id: individual.id });
-    } else if (isEditing && Object.keys(formData).length > 0) {
-      // Only a form typed back to the saved values clears the draft; one opened with ?edit=true and untouched keeps it.
-      clearFormData(draftKey);
+      ownDraft.current = readRawFormData(draftKey);
+    } else if (ownDraft.current) {
+      // Typed back to the saved values: this tab's draft goes, another tab's stays.
+      if (readRawFormData(draftKey) === ownDraft.current) {
+        clearFormData(draftKey);
+      }
+      ownDraft.current = null;
     }
-  }, [formData, isDirty, isEditing, draftKey, individual.id]);
+  }, [formData, isDirty, draftKey, individual.id]);
 
   // Opening scrolls to the fields, which sit below the photo on a phone; closing returns to Redigera.
   const wasEditing = React.useRef(false);
@@ -785,9 +805,9 @@ export function IndividualDetail({
         setDiscardDialogOpen(true);
         return;
       }
-      // Untouched: the stored draft, if any, is another tab's.
-      if (Object.keys(formData).length === 0) return setIsEditing(false);
-      handleCancel();
+      // Nothing to discard here: a stored draft is another tab's.
+      setFormData({});
+      setIsEditing(false);
     } else {
       setIsEditing(true);
     }

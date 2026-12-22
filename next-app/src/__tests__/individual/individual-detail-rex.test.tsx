@@ -846,3 +846,73 @@ describe("vad Avbryt och Spara rör (#660)", () => {
     });
   });
 });
+
+describe("utkastet bär bara avsedda ändringar (#660)", () => {
+  const draft = () => loadFormData("prod-G1-2401");
+  const named = (name: string) => ({ ...individual, name }) as Individual;
+  const type = (value: string) =>
+    fireEvent.change(screen.getByRole("textbox", { name: "Namn" }), {
+      target: { value },
+    });
+  const otherTab = () =>
+    saveFormData("prod-G1-2401", { name: "Från andra fliken", id: 1 });
+  const cancel = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+
+  it.each(["omladdning", "nya props"])(
+    "ett återställt fält skriver inte över serverns nya värde (%s)",
+    async (how) => {
+      updateIndividual.mockResolvedValue({ success: true });
+      const { rerender, unmount } = render(ui(named("Gammalt")));
+      fireEvent.click(screen.getByRole("radio", { name: "Rex" }));
+      type("Annat");
+      type("Gammalt");
+      if (how === "omladdning") {
+        unmount();
+        render(ui(named("Nytt på servern")));
+      } else {
+        rerender(ui(named("Nytt på servern")));
+      }
+      fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
+      await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
+      expect(updateIndividual.mock.calls[0][1]).toEqual({
+        rex: true,
+        herd: "G1",
+        id: 1,
+      });
+    },
+  );
+
+  it("ett återställt fält lämnar inget eget utkast", () => {
+    render(ui(named("Gammalt")));
+    type("Annat");
+    expect(draft()?.name).toBe("Annat");
+    type("Gammalt");
+    expect(draft()).toBeNull();
+  });
+
+  it("återställning rör inte ett utkast som en annan flik har sparat sedan dess", () => {
+    render(ui(named("Gammalt")));
+    type("Annat");
+    otherTab();
+    type("Gammalt");
+    expect(draft()?.name).toBe("Från andra fliken");
+  });
+
+  it.each([
+    ["efter att ett fält återställts", false],
+    ["efter ett återläst utkast utan skillnader", true],
+  ])("Avbryt rör inte en annan fliks utkast %s", (_, restored) => {
+    if (restored) {
+      saveFormData("prod-G1-2401", { name: "Gammalt", id: 1 });
+    }
+    render(ui(named("Gammalt")));
+    if (!restored) {
+      type("Annat");
+      type("Gammalt");
+    }
+    otherTab();
+    cancel();
+    expect(draft()?.name).toBe("Från andra fliken");
+  });
+});
