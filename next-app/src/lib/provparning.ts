@@ -129,8 +129,11 @@ export function describeThresholds({
   check_max,
 }: Thresholds): string {
   const limit = (value: number) => `${String(value).replace(".", ",")}\u00a0%`;
-  return check_max >= 100
-    ? `bra upp till ${limit(good_max)}, över det utred närmare`
+  if (check_max >= 100)
+    return `bra upp till ${limit(good_max)}, över det utred närmare`;
+  // Equal limits leave no F between them.
+  return check_max === good_max
+    ? `bra upp till ${limit(good_max)}, över det hög inavel`
     : `bra upp till ${limit(good_max)}, utred närmare upp till ${limit(check_max)}, över det hög inavel`;
 }
 

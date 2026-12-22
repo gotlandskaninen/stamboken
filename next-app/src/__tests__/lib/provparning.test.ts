@@ -53,6 +53,12 @@ describe("describeThresholds", () => {
       "bra upp till 15\u00a0%, över det utred närmare",
     );
   });
+
+  it("leaves out Utred närmare when both limits are the same", () => {
+    expect(describeThresholds({ good_max: 15, check_max: 15 })).toBe(
+      "bra upp till 15\u00a0%, över det hög inavel",
+    );
+  });
 });
 
 describe("verdictFor", () => {

@@ -1558,9 +1558,10 @@ för kaninens sida.
 Formuläret **Välj djur** (**Genbank**, **Hona**, **Hane**, **Lägg till en hane till**)
 och ett resultatkort per hane. Under korten står rasens gränser: "Bedömning efter
 avkomman F: bra upp till N %, utred närmare upp till M %, över det hög inavel." Har rasen
-ingen övre gräns står det "bra upp till N %, över det utred närmare." Länken
-**Avelsråd** öppnar föreningens [avelsråd](#avelsråd) i en ny flik, så att provparningen
-ligger kvar. Se [Provpara](#provpara).
+ingen övre gräns står det "bra upp till N %, över det utred närmare." Är de två gränserna
+lika står det "bra upp till N %, över det hög inavel." Länken **Avelsråd** öppnar
+föreningens [avelsråd](#avelsråd) i en ny flik, så att provparningen ligger kvar. Se
+[Provpara](#provpara).
 
 ![Provparning](provparning-desktop.png)
 
