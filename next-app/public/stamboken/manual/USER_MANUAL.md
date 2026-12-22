@@ -1172,9 +1172,9 @@ medlemskapets eller inte går att jämföra med den. Klicka **Ja, behåll** om u
 stämmer för besättningen. Skiljer den sig från medlemskapets kan du i stället klicka
 **Använd medlemskapets**.
 
-En egen uppgift rättar du på kortet. En uppgift från medlemskapet rättar du där den
-finns: är kontaktpersonen huvudmedlem ändrar hen e-post och mobil under
-[Min profil](#min-profil), annars rättar matrikeladministratören dem. Adressen gäller hela
+En egen uppgift rättar du på kortet. En uppgift från medlemskapet rättas där den finns:
+kontaktpersonen ändrar själv sin e-post och mobil under [Min profil](#min-profil). Kan
+kontaktpersonen inte logga in rättar matrikeladministratören dem. Adressen gäller hela
 hushållet och ändras av huvudmedlemmen.
 
 Har uppgifterna ändrats sedan du öppnade kortet sparas ingenting. Kortet läses om, och
@@ -1194,6 +1194,10 @@ medlemskapets uppgifter.
   och **Postort**, klicka **Spara**. Uppgifterna används i medlemsmatrikeln och för
   föreningens utskick. Byter du e-postadress får den nya adressen en kod. Skriv koden
   under **Kod** och klicka **Byt adress**. Sedan loggas du ut och loggar in igen.
+  E-postadressen går att byta men inte att ta bort. Har gatuadressen, postnumret eller
+  postorten ändrats sedan du öppnade sidan sparas ingenting. Ladda då om sidan och ändra igen.
+  Familjemedlemmar och skötare ändrar sin egen telefon och e-post på samma sätt. Adressen
+  gäller hela hushållet och ändras av huvudmedlemmen.
 - **Publicering i Koharen**: slå på eller av **Namn**, **Telefon**, **E-post** och
   **Adress** för den tryckta medlemsmatrikeln, klicka **Spara**.
 - **Notiser**: slå på eller av **Skicka notiser per e-post en gång om dagen**. Notiserna
@@ -1217,8 +1221,9 @@ medlemskapets uppgifter.
   **Återkalla**. Stegen finns under
   [Lägg till en familjemedlem eller skötare](#lägg-till-en-familjemedlem-eller-skötare).
 
-Bara huvudmedlemmen kan ändra medlemskapets uppgifter; familjemedlemmar och skötare
-ser dem och får texten "Endast huvudmedlemmen kan ändra medlemskapets uppgifter."
+Bara huvudmedlemmen kan ändra hushållets adress, svaret om Koharen och personerna i
+medlemskapet. Familjemedlemmar och skötare ser adressen och svaret om Koharen men kan inte
+ändra dem.
 
 ![Min profil](profil-mobil.png)
 
@@ -1427,6 +1432,16 @@ nu G1274-2535." Har en annan kanin numret i dag leder det till den kaninen.
   en länk till den kaninen om du får se den.
 - **Släktträd** – tre generationer med länkar till varje förfader; okända visas som
   "Okänd". Under trädet "Kullstorlek: N (vid 6v: M)".
+- **Kullar och avkommor** – antalet kullar där kaninen är mor eller far, och antalet
+  avkommor i Stamboken. **Visa avkommorna** visar hur många som föddes i kullarna, hur många
+  avkommor som är aktiva, inaktiva, döda eller försvunna, eller utanför genbanken, och en
+  lista kull för kull med den andra föräldern, kön, besättning och status. Klicka en avkomma
+  för dess sida.
+  Har någon av kullarna ingen avkomma i listan står antalet sådana kullar under den.
+  **Dölj avkommorna** fäller ihop listan. Finns ingen av ungarna i Stamboken än visas antalet
+  födda direkt under antalet kullar. En parning utan födsel räknas inte som kull. Saknas
+  antalet födda för någon kull står det hur många kullar summan gäller. Av kullarna i en annan
+  medlems besättning ser du bara kaninerna med intyg, inte hur många som föddes.
 - **Hälsa & Mått** – senaste vikt och hull om sådana registrerats.
 - **Besättningshistorik** – var kaninen funnits, med **Född här**, **Flyttad hit** och
   antal årsrapporter. **Visa allt** listar varje händelse med datum; där finns också

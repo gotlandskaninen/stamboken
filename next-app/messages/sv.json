@@ -210,6 +210,8 @@
     "subject": "Ämne",
     "unverified": "Avsändaren är inte bekräftad",
     "noEmail": "Inget mejl skickas till adressen.",
+    "forwarded": "Vidarebefordrat",
+    "forwardedBy": "Vidarebefordrat av {{name}}",
     "related": "Gäller kanske",
     "caseNumber": "Ärende {{id}}",
     "original": "Originalet",
@@ -372,6 +374,32 @@
     "litterChipTooltip": "Kullens nummer i besättningen det året — ingår i ungarnas individnummer."
   },
   "individual": {
+    "offspring": {
+      "title": "Kullar och avkommor",
+      "counts": "Kullar:\u00a0{{litters}} · Avkommor i Stamboken:\u00a0{{offspring}}",
+      "show": "Visa avkommorna",
+      "hide": "Dölj avkommorna",
+      "born_one": "Födda i kullen:\u00a0{{born}}",
+      "born_other": "Födda i kullarna:\u00a0{{born}}",
+      "bornPartly": "Födda i {{known}} av {{litters}} kullar:\u00a0{{born}}",
+      "summary": "Aktiva:\u00a0{{active}} · Inaktiva:\u00a0{{inactive}} · Döda eller försvunna:\u00a0{{dead}} · Utanför genbanken:\u00a0{{outside}}",
+      "litter": "Kull född {{date}}",
+      "litterUndated": "Kull utan födelsedatum",
+      "littersNotListed": "Kullar utan avkommor i listan:\u00a0{{litters}}",
+      "with": "med {{parent}}",
+      "herd": "besättning {{herd}}",
+      "unnamed": "Namnlös",
+      "loadError": "Avkommorna kan inte visas just nu",
+      "status": {
+        "active": "Aktiv",
+        "inactive": "Inaktiv",
+        "död": "Död",
+        "slaktad": "Slaktad",
+        "avlivad": "Avlivad",
+        "försvunnen": "Försvunnen",
+        "outside_genebank": "Utanför genbanken"
+      }
+    },
     "correction": {
       "menu": "Rätta nummer, kull eller föräldrar",
       "title": "Rätta nummer, kull eller föräldrar",

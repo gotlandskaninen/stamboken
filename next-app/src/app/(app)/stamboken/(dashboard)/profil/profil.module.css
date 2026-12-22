@@ -79,6 +79,12 @@
   flex-direction: column;
   gap: 6px;
 }
+/* A locked field next to editable ones must look locked. */
+.field :global(.sb-input):disabled {
+  background: transparent;
+  border-color: var(--sb-line);
+  color: var(--sb-ink-2);
+}
 .mono {
   font-family: var(--sb-mono);
 }

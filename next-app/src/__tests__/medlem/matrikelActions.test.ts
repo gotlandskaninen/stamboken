@@ -14,6 +14,7 @@ import {
   createGrant,
   createMembership,
   createMembershipHerd,
+  getPendingApplications,
   removePerson,
   renewGrant,
   retireMembership,
@@ -33,6 +34,29 @@ beforeEach(() => {
 });
 
 describe("matrikel server actions", () => {
+  it("getPendingApplications hands the dialog only name, e-mail and time (#362)", async () => {
+    const application = {
+      id: 5,
+      first_name: "Anna",
+      last_name: "Ek",
+      email: "anna@example.com",
+      created_at: "2026-12-01T09:30:00",
+    };
+    fetchApiMock.mockResolvedValue({
+      items: [{ ...application, phone: "000" }],
+    });
+    expect(await getPendingApplications()).toEqual([application]);
+    expect(fetchApiMock).toHaveBeenCalledWith(
+      "/v2/member-applications?status=pending",
+    );
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  it("getPendingApplications answers null when they cannot be read", async () => {
+    fetchApiMock.mockRejectedValue(new Error("nere"));
+    expect(await getPendingApplications()).toBeNull();
+  });
+
   it("updateMembership PATCHes /v2/memberships/<id> and revalidates list + detail", async () => {
     const result = await updateMembership(
       5,

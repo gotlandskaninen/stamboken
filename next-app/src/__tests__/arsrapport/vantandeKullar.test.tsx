@@ -205,7 +205,8 @@ it("keeps the row and shows the deletion error below the table", async () => {
     {},
     { timeout: 5000 },
   );
-  expect(screen.getByRole("table").nextElementSibling).toBe(
+  // The error can show before the dialog is gone, and an open dialog hides the table from getByRole (#611).
+  expect((await screen.findByRole("table")).nextElementSibling).toBe(
     error.closest('[role="alert"]'),
   );
   expect(

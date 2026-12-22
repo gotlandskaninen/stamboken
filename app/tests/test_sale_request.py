@@ -14,6 +14,8 @@ from tests.arsrapport_fixtures import ArsrapportTest
 from tests.ht_helpers import ht_row
 
 URL = "/api/v2/forsaljningsbegaran"
+# An hour more: when summer time ends, 14 days in UTC may be only 13 Swedish ones (#452).
+ESCALATED = timedelta(days=sale_request.ESCALATE_DAYS, hours=1)
 
 
 class SaleRequestCase(ArsrapportTest):
@@ -1447,7 +1449,7 @@ class TestEscalation(SaleRequestCase):
         ):
             with self.subTest(action):
                 request_id = self.ask().get_json()["id"]
-                sale_request.run_deadlines(datetime.now(timezone.utc) + timedelta(days=sale_request.ESCALATE_DAYS))
+                sale_request.run_deadlines(datetime.now(timezone.utc) + ESCALATED)
                 self.assertEqual(self.answer(request_id, action, user=self.manager, **body).status_code, 200)
                 [(row, sent, text)] = [
                     m for m in self.mails("forsaljning.avgjord") if m[0].params["request_id"] == request_id
@@ -1472,7 +1474,7 @@ class TestEscalation(SaleRequestCase):
         """Jonas 2026-12-05: a genbanksansvarig may answer their own herd's request ("de är allsmäktiga"), logged."""
         self.manager.add_role("owner", self.buyer_herd.id)
         request_id = self.ask(user=self.manager).get_json()["id"]
-        sale_request.run_deadlines(datetime.now(timezone.utc) + timedelta(days=sale_request.ESCALATE_DAYS))
+        sale_request.run_deadlines(datetime.now(timezone.utc) + ESCALATED)
         self.assertEqual(self.answer(request_id, "godkann", user=self.manager).status_code, 200)
         request = db.SaleRequest.get_by_id(request_id)
         self.assertEqual((request.state, request.decided_by_id), ("godkand", self.manager.id))
@@ -1486,7 +1488,7 @@ class TestEscalation(SaleRequestCase):
     def test_only_the_buyers_genebank_managers_answer_and_only_escalated(self):
         request_id = self.ask().get_json()["id"]
         self.assertEqual(self.answer(request_id, "godkann", user=self.manager).status_code, 404)  # not escalated
-        sale_request.run_deadlines(datetime.now(timezone.utc) + timedelta(days=sale_request.ESCALATE_DAYS))
+        sale_request.run_deadlines(datetime.now(timezone.utc) + ESCALATED)
         other = self.user("mman", ("manager", self.genebanks[1].id))
         for user in (other, self.helper):
             with self.subTest(user.username):
@@ -1512,7 +1514,7 @@ class TestEscalation(SaleRequestCase):
             with self.subTest(name):
                 self.void(db.HerdTracking.individual == self.rabbit.id, db.HerdTracking.herd == self.buyer_herd.id)
                 request_id = self.ask().get_json()["id"]
-                sale_request.run_deadlines(datetime.now(timezone.utc) + timedelta(days=sale_request.ESCALATE_DAYS))
+                sale_request.run_deadlines(datetime.now(timezone.utc) + ESCALATED)
                 self.assertEqual(answer(request_id).status_code, 200)
                 item = db.InboxItem.get(db.InboxItem.ref_id == request_id)
                 self.assertEqual(item.state, "klar")
@@ -1524,7 +1526,9 @@ class TestEscalation(SaleRequestCase):
 
     def test_the_deadlines(self):
         request_id = self.ask().get_json()["id"]
-        created = db.SaleRequest.get_by_id(request_id).created_at
+        # 00:30 the next day in Sweden, whose days the deadlines count (#452)
+        created = datetime(2026, 12, 1, 23, 30, tzinfo=timezone.utc)
+        db.SaleRequest.update(created_at=created).where(db.SaleRequest.id == request_id).execute()
         sale_request.run_deadlines(created + timedelta(days=sale_request.REMIND_DAYS - 1))
         self.assertEqual(self.mails("forsaljning.paminnelse"), [])
         for _ in range(2):
@@ -1532,7 +1536,7 @@ class TestEscalation(SaleRequestCase):
         [(row, subject, text)] = self.mails("forsaljning.paminnelse")
         self.assertEqual((row.recipient_kind, row.herd_id), ("member", self.seller_herd.id))
         self.assertEqual(subject, f"Påminnelse: godkänn försäljningen av {self.rabbit.number}")
-        day = sale_request.sv_date(created.date() + timedelta(days=sale_request.ESCALATE_DAYS))
+        day = sale_request.sv_date(date(2026, 12, 2) + timedelta(days=sale_request.ESCALATE_DAYS))
         self.assertIn(f"Svarar du inte före {day} går begäran till genbanksansvarig", text)
         self.assertFalse(db.InboxItem.select().where(db.InboxItem.ref_type == sale_request.KIND).exists())
         for _ in range(2):
@@ -1555,7 +1559,7 @@ class TestEscalation(SaleRequestCase):
         (other,) = self.rabbits(self.seller_herd, 1, born=date(2025, 4, 1))
         first = self.ask().get_json()["id"]
         second = self.ask(number=other.number).get_json()["id"]
-        later = datetime.now(timezone.utc) + timedelta(days=sale_request.ESCALATE_DAYS)
+        later = datetime.now(timezone.utc) + ESCALATED
         with mock.patch.object(sale_request, "_unreachable", side_effect=[RuntimeError("fel"), None]):
             sale_request.run_deadlines(later)
         self.assertEqual(
@@ -1634,7 +1638,7 @@ class TestEscalation(SaleRequestCase):
     def test_the_job_settles_an_ordinary_sale(self):
         request_id = self.ask().get_json()["id"]
         ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
-        sale_request.run_deadlines(datetime.now(timezone.utc) + timedelta(days=sale_request.ESCALATE_DAYS))
+        sale_request.run_deadlines(datetime.now(timezone.utc) + ESCALATED)
         self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "godkand")
         self.assertFalse(db.InboxItem.select().where(db.InboxItem.ref_type == sale_request.KIND).exists())
 

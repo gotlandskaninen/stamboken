@@ -179,6 +179,13 @@ class TestDatabase(DatabaseTest):
         self.assertEqual(gb0_herds[0]["email"], "o@h1")  # email_privacy="authenticated"
         self.assertFalse([k for k in gb0_herds[0] if k.endswith("_privacy")])
 
+    def test_genebank_lists_herds_by_code(self):
+        """A herd added last still comes in the order of its code, in both lists."""
+        db.Herd.create(genebank=self.genebanks[0], herd="G0")
+        expected = ["G0", "G1", "G2"]
+        self.assertEqual([h["herd"] for h in self.genebanks[0].short_info()["herds"]], expected)
+        self.assertEqual([h["herd"] for h in self.genebanks[0].get_herds(self.admin)], expected)
+
     def test_herd(self):
         """
         Checks the database.Herd class.

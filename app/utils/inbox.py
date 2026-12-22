@@ -2405,9 +2405,12 @@ def add_answer(item, detail):
     handler, or else to the genebank's managers. A reply by mail (inbox_gmail) and a comment in Mina inskick alike.
     """
     InboxEvent.create(item=item, kind="svar", detail=detail)
-    # The sender's own text answers only a question to the sender; one to someone else keeps waiting for them.
-    if item.state in ("vantar_uppfodare", "ofullstandig") and (
-        not detail.get("uploader") or item.id in _waiting_for_sender([item])
+    # The sender's own text answers only a question to the sender; one to someone else keeps waiting for them. A
+    # follow-up from the worker who forwarded the mail (#601) answers nothing.
+    if (
+        item.state in ("vantar_uppfodare", "ofullstandig")
+        and not detail.get("forwarder")
+        and (not detail.get("uploader") or item.id in _waiting_for_sender([item]))
     ):
         _set_state(item, "tagen")
         item.save()

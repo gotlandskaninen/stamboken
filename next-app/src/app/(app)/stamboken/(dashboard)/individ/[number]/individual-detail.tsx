@@ -44,6 +44,10 @@ import { IdentitySection } from "@/components/individual/IdentitySection";
 import { PedigreeSection } from "@/components/individual/PedigreeSection";
 import { HealthSection } from "@/components/individual/HealthSection";
 import {
+  OffspringSection,
+  type OffspringData,
+} from "@/components/individual/OffspringSection";
+import {
   RegisterRabbitDialog,
   type RegistrationCorrection,
   openRegistrationCorrection,
@@ -355,6 +359,7 @@ interface Props {
   withoutPhoto?: WithoutPhotoNote | null;
   hasPaperCertificate?: boolean;
   geneticsSlot?: React.ReactNode;
+  offspring?: OffspringData | null;
   /** The old number the page was opened with, while it still leads to this rabbit (#484) */
   renamedFrom?: string | null;
 }
@@ -368,6 +373,7 @@ export function IndividualDetail({
   withoutPhoto = null,
   hasPaperCertificate = false,
   geneticsSlot,
+  offspring,
   renamedFrom = null,
 }: Props) {
   const searchParams = useSearchParams();
@@ -1064,6 +1070,7 @@ export function IndividualDetail({
                 individual={individual}
                 pedigree={pedigree ?? null}
               />
+              {offspring !== undefined && <OffspringSection data={offspring} />}
               <HealthSection individual={individual} />
               <HerdHistorySection
                 history={history}

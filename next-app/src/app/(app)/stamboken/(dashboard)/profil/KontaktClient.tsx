@@ -7,23 +7,38 @@ import { useMode } from "@/lib/mode-context";
 import { formatPostalCode, isValidPostalCode } from "@/lib/postal";
 import { cancelEmailCode, updateContact, verifyEmailCode } from "./actions";
 import styles from "./profil.module.css";
+import type { Contact } from "./types";
 
-export type Contact = {
-  phone: string;
-  email: string;
-  address: string;
-  postal_code: string;
-  city: string;
-};
+const ADDRESS = ["address", "postal_code", "city"] as const;
+const FIELDS = ["phone", "email", ...ADDRESS] as const;
+const addressOf = ({ address, postal_code, city }: Contact) => ({
+  address,
+  postal_code,
+  city,
+});
+const EMAIL_KEPT =
+  "E-postadressen går att byta men inte att ta bort. Den gamla står kvar.";
 
 export function KontaktClient({
-  readOnly = false,
+  personId,
+  addressReadOnly = false,
   initial,
 }: {
-  readOnly?: boolean;
+  personId: number;
+  // The address is the household's: only the main member changes it. The phone
+  // and the e-mail are the person's own.
+  addressReadOnly?: boolean;
   initial: Contact;
 }) {
   const [contact, setContact] = useState(initial);
+  // What the server last acknowledged for THIS tab, as in PubliceringClient: a
+  // field the member has not touched is never sent, so an old tab cannot write
+  // back a value someone else has changed since.
+  const [baseline, setBaseline] = useState(initial);
+  // Sent in a save whose answer was lost: it may be stored, so the next save
+  // sends the field again, also when it is back at `baseline`. Not after a
+  // refusal: that would write back a value someone else has corrected since.
+  const [unsure, setUnsure] = useState<string[]>([]);
   // "code": a code went to the new address; "done": the address is changed and the session has ended.
   const [emailStep, setEmailStep] = useState<"none" | "code" | "done">("none");
   const [code, setCode] = useState("");
@@ -31,35 +46,76 @@ export function KontaktClient({
   const [sentTo, setSentTo] = useState("");
   const waiting = emailStep === "code";
   const [pending, start] = useTransition();
+  // Also while a save runs: its answer may carry an address someone else has
+  // saved, and a part typed meanwhile would mix with it.
+  const addressLocked = addressReadOnly || pending;
   const { showSnackbar } = useSnackbar();
   const { addNotification } = useNotifications();
   const env = useMode();
-  const postalOk = isValidPostalCode(contact.postal_code);
+  const postalOk = addressReadOnly || isValidPostalCode(contact.postal_code);
   const set =
     (key: keyof Contact) => (e: React.ChangeEvent<HTMLInputElement>) =>
       setContact({ ...contact, [key]: e.target.value });
 
   const save = () =>
     start(async () => {
-      // MATR2026 rows may have no e-postadress. The API validates a present
-      // `email` before it looks at the address fields (blueprints/members.py),
-      // so a blank one must be omitted, not sent as "" — otherwise a member
-      // without an e-mail could never save a postnummer.
+      const sent = { ...contact, email: contact.email.trim() };
+      const dirty = (k: keyof Contact) =>
+        sent[k] !== baseline[k] || unsure.includes(k);
+      const patch: Partial<Contact> = {};
+      if (dirty("phone")) patch.phone = sent.phone;
+      // The API refuses a blank `email`, and the other fields with it.
       // While a code waits the address is locked: sending it again would ask
       // for another code and spend one of the day's five.
-      const patch: Partial<Contact> = {
-        ...contact,
-        email: contact.email.trim(),
-      };
-      if (!patch.email || waiting) delete patch.email;
-      const result = await updateContact(patch, env);
+      if (sent.email && !waiting && dirty("email")) patch.email = sent.email;
+      // One address: a corrected street number never lands on another town.
+      const addressDirty = !addressReadOnly && ADDRESS.some(dirty);
+      if (addressDirty) Object.assign(patch, addressOf(sent));
+      const emailEmptied = !sent.email && baseline.email !== "";
+      if (Object.keys(patch).length === 0) {
+        setContact((c) => ({
+          ...c,
+          email: waiting ? c.email : baseline.email,
+        }));
+        if (emailEmptied) showSnackbar(EMAIL_KEPT, "warning");
+        else showSnackbar("Inga ändringar att spara.", "info");
+        return;
+      }
+      const result = await updateContact(
+        {
+          ...patch,
+          person_id: personId,
+          ...(addressDirty && { shown_address: addressOf(baseline) }),
+        },
+        env,
+        // The answer never came: the save may have reached the server or not.
+      ).catch(() => ({
+        ok: false as const,
+        error: "Kunde inte nå servern. Försök igen.",
+        nothingSaved: false,
+      }));
       if (result.ok) {
-        showSnackbar(
-          result.codeSent
-            ? "Sparat. Skriv koden för att byta e-postadress."
-            : "Kontaktuppgifter sparade",
-          "success",
-        );
+        const saved = result.contact;
+        setBaseline(saved);
+        setUnsure([]);
+        // Each field shows what was saved, except a phone typed in meanwhile and
+        // the new e-mail a code waits for.
+        setContact((c) => {
+          const next = { ...c };
+          for (const k of FIELDS) {
+            const keep = k === "email" && (waiting || result.codeSent);
+            if (!keep && c[k] === contact[k]) next[k] = saved[k];
+          }
+          return next;
+        });
+        if (emailEmptied) showSnackbar(`Sparat. ${EMAIL_KEPT}`, "warning");
+        else
+          showSnackbar(
+            result.codeSent
+              ? "Sparat. Skriv koden för att byta e-postadress."
+              : "Kontaktuppgifter sparade",
+            "success",
+          );
         if (result.emailRefused) showSnackbar(result.emailRefused, "warning");
         if (result.codeSent) {
           setSentTo(patch.email ?? "");
@@ -67,6 +123,8 @@ export function KontaktClient({
           setEmailStep("code");
         }
       } else {
+        if (!result.nothingSaved)
+          setUnsure((u) => [...u, ...Object.keys(patch)]);
         showSnackbar(result.error, "error");
         addNotification({
           title: "Kunde inte spara kontaktuppgifterna",
@@ -83,7 +141,7 @@ export function KontaktClient({
         showSnackbar(result.error, "error");
         return;
       }
-      setContact((c) => ({ ...c, email: initial.email }));
+      setContact((c) => ({ ...c, email: baseline.email }));
       setCode("");
       setEmailStep("none");
     });
@@ -104,14 +162,10 @@ export function KontaktClient({
         <h3 className={`sb-h6 ${styles.cardTitle}`}>Kontaktuppgifter</h3>
       </div>
       <div className={styles.cardBody}>
-        {readOnly && (
-          <div className={`${styles.banner} ${styles.bannerInfo}`}>
-            Endast huvudmedlemmen kan ändra medlemskapets uppgifter.
-          </div>
-        )}
         <p className={styles.note}>
           Uppgifterna används i medlemsmatrikeln och för föreningens utskick.
-          Vad som trycks i Koharen styr du under Publicering i Koharen.
+          {!addressReadOnly &&
+            " Vad som trycks i Koharen styr du under Publicering i Koharen."}
         </p>
         <div className={styles.form}>
           <div className={styles.field}>
@@ -121,7 +175,6 @@ export function KontaktClient({
             <input
               id="kontakt-phone"
               className="sb-input"
-              disabled={readOnly}
               value={contact.phone}
               onChange={set("phone")}
             />
@@ -134,11 +187,16 @@ export function KontaktClient({
               id="kontakt-email"
               className="sb-input"
               type="email"
-              disabled={readOnly || pending || waiting || emailStep === "done"}
+              disabled={pending || waiting || emailStep === "done"}
               value={contact.email}
               onChange={set("email")}
             />
           </div>
+          {addressReadOnly && (
+            <p className={styles.note} style={{ margin: 0 }}>
+              Adressen gäller hela hushållet och ändras av huvudmedlemmen.
+            </p>
+          )}
           <div className={styles.field}>
             <label className="sb-label" htmlFor="kontakt-address">
               Gatuadress
@@ -146,7 +204,7 @@ export function KontaktClient({
             <input
               id="kontakt-address"
               className="sb-input"
-              disabled={readOnly}
+              disabled={addressLocked}
               value={contact.address}
               onChange={set("address")}
             />
@@ -161,7 +219,7 @@ export function KontaktClient({
                 className={`sb-input ${styles.mono}`}
                 inputMode="numeric"
                 maxLength={6}
-                disabled={readOnly}
+                disabled={addressLocked}
                 value={contact.postal_code}
                 onChange={set("postal_code")}
                 onBlur={() =>
@@ -172,9 +230,11 @@ export function KontaktClient({
                 }
                 aria-invalid={!postalOk}
               />
-              <p className={postalOk ? styles.hint : styles.error}>
-                {postalOk ? "5 siffror" : "Postnummer ska vara fem siffror"}
-              </p>
+              {!addressReadOnly && (
+                <p className={postalOk ? styles.hint : styles.error}>
+                  {postalOk ? "5 siffror" : "Postnummer ska vara fem siffror"}
+                </p>
+              )}
             </div>
             <div className={styles.field}>
               <label className="sb-label" htmlFor="kontakt-city">
@@ -184,7 +244,7 @@ export function KontaktClient({
                 id="kontakt-city"
                 className="sb-input"
                 maxLength={100}
-                disabled={readOnly}
+                disabled={addressLocked}
                 value={contact.city}
                 onChange={set("city")}
               />
@@ -195,7 +255,7 @@ export function KontaktClient({
           <button
             type="button"
             className="sb-btn"
-            disabled={readOnly || pending || !postalOk || emailStep === "done"}
+            disabled={pending || !postalOk || emailStep === "done"}
             onClick={save}
           >
             {pending ? "Sparar..." : "Spara"}

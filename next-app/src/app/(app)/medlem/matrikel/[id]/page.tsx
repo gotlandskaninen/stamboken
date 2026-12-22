@@ -6,6 +6,7 @@ import { statusBadge } from "@/lib/membershipStatus";
 import { Masthead } from "@/components/shell/Masthead";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../../medlem.module.css";
+import { NoAccess } from "../../NoAccess";
 import { MembershipFormCard } from "./MembershipFormCard";
 import { OversiktCard } from "./OversiktCard";
 import { PersonsCard } from "./PersonsCard";
@@ -26,8 +27,11 @@ export default async function MembershipDetailPage({
   try {
     membership = await fetchApi<MembershipDetail>(`/v2/members/${id}`);
   } catch (err) {
-    // Only 404 should trigger notFound; other errors bubble to the
-    // Next.js error boundary (same rule as the ansökningar detail page).
+    // A reader without matrikel rights gets told so (#474). Only 404 is
+    // notFound; other errors bubble to the Next.js error boundary.
+    if (err instanceof ApiError && err.status === 403) {
+      return <NoAccess />;
+    }
     if (err instanceof ApiError && err.status === 404) notFound();
     throw err;
   }

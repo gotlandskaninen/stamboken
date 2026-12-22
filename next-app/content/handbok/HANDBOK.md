@@ -361,6 +361,14 @@ genom det och det inte väntar på svar. Arbetar du inte i den nya genbanken lä
 och de som arbetar där får en notis. Har den som har ärendets besättning ingen besättning i den nya
 genbanken blir ärendet utan besättning.
 
+Har en medlem mejlat dig direkt kan du vidarebefordra mejlet till föreningens Stamboken-adress.
+Finns medlemmens adress i matrikeln får ärendet medlemmen som avsändare, med medlemmens besättning,
+och under avsändaren står **Vidarebefordrat av** och ditt namn. **Svara avsändaren** mejlar då
+medlemmen. Medlemmen får inget kvitto när du vidarebefordrar, och det du skriver ovanför mejlet
+syns bara i inkorgen. Skicka från en adress som hör till ditt konto eller står på dig i matrikeln.
+Det fungerar när du vidarebefordrar från Gmail, som vanligt eller som bilaga, ett mejl i taget.
+Annars, eller om adressen inte finns i matrikeln, står du själv som avsändare.
+
 1. Öppna **Inkorg** i menyn och klicka på ett ärende i listan. Ärendet visas bredvid
    listan. Klicka **Börja registrera**: då tar du ärendet och kommer till registreringen.
    Har någon annan ärendet står det **Ta över från** och personens förnamn; klicka det
@@ -749,7 +757,8 @@ spara: du har inte rollen för den här genbanken." överst, och knapparna för 
 spara finns inte. Har du inte ärendet står det vem som har det, med **Jag tar
 den** eller **Ta över**; du kan bara spara när ärendet är ditt och taget. Ett mejlat ärende visar
 avsändarens adress (med "Avsändaren är inte bekräftad" när den inte gick att bekräfta; inget
-mejl skickas då till adressen), **Gäller kanske** när det kan höra till ett annat ärende, och
+mejl skickas då till adressen), **Vidarebefordrat av** när någon som arbetar i inkorgen skickade
+mejlet vidare, **Gäller kanske** när det kan höra till ett annat ärende, och
 **Sparades inte** med namnen på bilagor som inte är foton eller PDF, är större än 25 MB
 eller kom efter de tio första bilderna. På ett klart intyg finns **Gör om maskningen** för dem som
 får. **Svara avsändaren**, **Fråga uppfödaren** och **Fråga genbanksansvarig** finns när ärendet är ditt
