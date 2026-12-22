@@ -447,6 +447,7 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
       success: false,
       error: "Kullen är född före en kull som redan har kullnummer det året.",
       errorTitle: "litter_order_conflict",
+      errorStatus: 409,
       openMating: { id: 7, breed_date: "2025-04-05" },
     });
     render(
@@ -725,6 +726,7 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
       success: false,
       error: "Kullen är född före en kull som redan har kullnummer det året.",
       errorTitle: "litter_order_conflict",
+      errorStatus: 409,
     });
     const litterOrder = {
       stamboken_number: null,
@@ -2953,6 +2955,19 @@ describe("RegisterRabbitDialog when the row changes while its question is open",
       expected_row: 12,
       expected_number: "G1-2512",
     });
+  }, 20000);
+
+  it("offers no Försök igen when the litter is refused: reading again gives the same answer", async () => {
+    const answer = await openWithReread();
+    await answer({
+      success: false,
+      error: "Åtkomst nekad",
+      errorTitle: "Forbidden",
+      errorStatus: 403,
+    });
+    expect(await screen.findByText("Åtkomst nekad")).toBeTruthy();
+    expect((register() as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Försök igen" })).toBeNull();
   }, 20000);
 
   it("takes the yes for a zero-padded paper number when the check answers with the same number", async () => {

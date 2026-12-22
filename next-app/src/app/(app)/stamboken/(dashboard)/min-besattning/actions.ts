@@ -671,6 +671,7 @@ export async function suggestIndividualNumber(
       success: false;
       error: string;
       errorTitle?: string;
+      errorStatus?: number;
       openMating?: IndividualNumberSuggestion["open_mating"];
     }
 > {
@@ -691,6 +692,7 @@ export async function suggestIndividualNumber(
         success: false,
         error: e.detail,
         errorTitle: e.title,
+        errorStatus: e.status,
         openMating: e.extensions.open_mating as
           | IndividualNumberSuggestion["open_mating"]
           | undefined,

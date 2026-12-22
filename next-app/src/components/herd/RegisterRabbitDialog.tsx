@@ -413,6 +413,8 @@ function NewRegistrationDialog({
   const [openMating, setOpenMating] =
     useState<IndividualNumberSuggestion["open_mating"]>(undefined);
   const [isLoadingSuggestion, setIsLoadingSuggestion] = useState(false);
+  // The numbers could not be read (a refusal of the litter is an answer): Registrera is Försök igen until they are
+  const [unread, setUnread] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [unlockDialogOpen, setUnlockDialogOpen] = useState(false);
   const [litterUnlockOpen, setLitterUnlockOpen] = useState(false);
@@ -519,6 +521,7 @@ function NewRegistrationDialog({
 
   const fetchSuggestion = useCallback(async () => {
     const req = ++suggestionReq.current;
+    setUnread(false);
     if (rowMode) return; // the row holds its number; the server refuses what cannot be registered
     const litter =
       breedingId ??
@@ -552,6 +555,7 @@ function NewRegistrationDialog({
         success: false as const,
         error: t("litterRoster.suggestionError"),
         errorTitle: undefined,
+        errorStatus: undefined,
       };
     }
     if (req !== suggestionReq.current) return;
@@ -571,6 +575,7 @@ function NewRegistrationDialog({
       return result.data;
     } else {
       setSuggestion(null);
+      setUnread(!result.errorStatus || result.errorStatus >= 500);
       setOpenMating("openMating" in result ? result.openMating : undefined);
       setLitterOrder(
         result.errorTitle === "litter_order_conflict" ? result.error : null,
@@ -662,13 +667,6 @@ function NewRegistrationDialog({
     await fetchSuggestion();
     await runNumberCheck(); // the paper's answer may have named the row that moved
   };
-  // The numbers could not be read: Registrera is Försök igen until they are, with the form as it is
-  const unread =
-    !rowMode &&
-    !suggestion &&
-    !isLoadingSuggestion &&
-    !litterOrder &&
-    (breedingId != null || !!(motherNumber && fatherNumber && birthDateIso));
 
   // A litter's count alive at 6 weeks is asked for when missing or only preliminary: the certificate's replaces it
   const needsCount =
@@ -1196,7 +1194,7 @@ function NewRegistrationDialog({
       // and the position the user chose stays when the litter still has it free
       const kept = unlocked && !paper ? selectedPosition : null;
       keptPosition.current = kept;
-      // the row's number follows its litter; not known when someone else renumbered, and the server then takes none
+      // the row's number follows its litter; not known when someone else renumbered: a refusal brings it
       setRowNumber((n) => (result?.success ? n && renumbered(n) : null));
       setNumberCheck(null);
       setLitterVersion((v) => v + 1);
