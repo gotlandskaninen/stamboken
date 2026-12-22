@@ -22,6 +22,26 @@ const isOldPage = (page: Page) =>
   page.evaluate(() => !!(window as unknown as { old?: boolean }).old);
 const row = (page: Page) =>
   page.getByRole("alert").filter({ hasText: "Stamboken har uppdaterats" });
+const OLD_PAGES_ONLY = `**${RABBIT}*`;
+const refuseSaves = (page: Page) =>
+  page.route(OLD_PAGES_ONLY, (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 409,
+          contentType: "text/plain",
+          headers: { "x-nextjs-action-not-found": "1" },
+          body: "Server Action unavailable.",
+        })
+      : route.fallback(),
+  );
+const editName = async (page: Page, name: string) => {
+  await page.goto(RABBIT);
+  await expect(async () => {
+    await page.locator("[data-edit-toggle]").first().click();
+    await expect(page.locator("#identity-name")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await page.locator("#identity-name").fill(name);
+};
 
 test("en orörd sida laddas om av sig själv, en gång", async ({ page }) => {
   await page.goto(RABBIT);
@@ -53,12 +73,7 @@ test("ett påbörjat namn finns kvar, också efter ett nekat Spara och Ladda om"
   page,
 }) => {
   const name = `Påbörjat ${Date.now()}`;
-  await page.goto(RABBIT);
-  await expect(async () => {
-    await page.locator("[data-edit-toggle]").first().click();
-    await expect(page.locator("#identity-name")).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  await page.locator("#identity-name").fill(name);
+  await editName(page, name);
   await markOld(page);
   await newBuild(page);
   await comeBack(page);
@@ -74,23 +89,49 @@ test("ett påbörjat namn finns kvar, också efter ett nekat Spara och Ladda om"
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(375);
 
-  const oldPagesOnly = `**${RABBIT}*`;
-  await page.route(oldPagesOnly, (route) =>
-    route.request().method() === "POST"
-      ? route.fulfill({
-          status: 409,
-          contentType: "text/plain",
-          headers: { "x-nextjs-action-not-found": "1" },
-          body: "Server Action unavailable.",
-        })
-      : route.fallback(),
-  );
+  await refuseSaves(page);
   await save.click();
   await expect(row(page)).toContainText("det du gjorde nyss sparades inte");
   await expect(page.locator("#identity-name")).toHaveValue(name);
 
-  await page.unroute(oldPagesOnly); // the page that loads now is the new build's, and its calls are answered
+  await page.unroute(OLD_PAGES_ONLY); // the page that loads now is the new build's, and its calls are answered
   await row(page).getByRole("button", { name: "Ladda om" }).click();
   await expect.poll(() => isOldPage(page).catch(() => true)).toBe(false);
   await expect(page.locator("#identity-name")).toHaveValue(name);
+});
+
+test("efter ett nekat Spara stannar Bakåt och #-länkar på sidan, och menyn går att använda", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 }); // Profil is a menu item that navigates from code
+  await editName(page, "Påbörjat");
+  await markOld(page);
+  await newBuild(page);
+  await refuseSaves(page);
+  await page.getByRole("button", { name: "Spara", exact: true }).click();
+  await expect(row(page)).toContainText("det du gjorde nyss sparades inte");
+
+  // The entry of an open dialog, and a link to a row in the page.
+  await page.evaluate(
+    () =>
+      new Promise((landed) => {
+        window.addEventListener("popstate", landed, { once: true });
+        history.pushState({ backStep: true }, "");
+        history.back();
+      }),
+  );
+  await page.evaluate(() => {
+    const link = document.createElement("a");
+    link.href = "#identity-name";
+    document.querySelector("main")!.append(link);
+    link.click();
+  });
+  await expect(page).toHaveURL(/#identity-name$/);
+  await expect(page.locator("#identity-name")).toHaveValue("Påbörjat");
+  expect(await isOldPage(page)).toBe(true);
+
+  await page.getByRole("button", { name: /^Konto/ }).click();
+  await page.getByRole("menuitem", { name: "Profil" }).click();
+  await expect(page).toHaveURL(/\/profil/);
+  expect(await isOldPage(page)).toBe(false);
 });
