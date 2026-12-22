@@ -54,6 +54,20 @@ export function OffspringSection({ data }: { data: OffspringData | null }) {
     litters.set(o.litter_id, [...(litters.get(o.litter_id) ?? []), o]);
   }
 
+  const born =
+    data !== null &&
+    data.born_count !== null &&
+    t(
+      data.born_litter_count < data.litter_count
+        ? "individual.offspring.bornPartly"
+        : "individual.offspring.born",
+      {
+        born: data.born_count,
+        known: data.born_litter_count,
+        litters: data.litter_count,
+      },
+    );
+
   return (
     <Card>
       <CardContent sx={{ "&:last-child": { pb: 2 } }}>
@@ -70,6 +84,12 @@ export function OffspringSection({ data }: { data: OffspringData | null }) {
               litters: data.litter_count,
               offspring: data.offspring_count,
             })}
+          </Typography>
+        )}
+        {/* No list to open yet: the born kits would otherwise not show at all */}
+        {data?.offspring_count === 0 && data.litter_count > 0 && born && (
+          <Typography variant="body2" sx={{ color: "text.secondary" }}>
+            {born}
           </Typography>
         )}
         {data !== null && data.offspring_count > 0 && (
@@ -89,17 +109,7 @@ export function OffspringSection({ data }: { data: OffspringData | null }) {
             {expanded && (
               <Box sx={{ mt: 1 }}>
                 <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                  {data.born_count !== null &&
-                    `${t(
-                      data.born_litter_count < data.litter_count
-                        ? "individual.offspring.bornPartly"
-                        : "individual.offspring.born",
-                      {
-                        born: data.born_count,
-                        known: data.born_litter_count,
-                        litters: data.litter_count,
-                      },
-                    )} · `}
+                  {born && `${born} · `}
                   {t("individual.offspring.summary", {
                     active: data.active_count,
                     inactive: data.inactive_count,

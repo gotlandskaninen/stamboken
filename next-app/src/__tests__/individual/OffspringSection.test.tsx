@@ -45,6 +45,7 @@ describe("OffspringSection", () => {
     ).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("list")).toBeNull();
+    expect(screen.queryByText(/Födda/)).toBeNull();
   });
 
   it("shows the numbers first and the list, by litter, on request", () => {
@@ -107,6 +108,27 @@ describe("OffspringSection", () => {
     expect(born(9, 4)).toBe("Födda i kullarna: 9 · Aktiva: 1");
     expect(born(9, 3)).toBe("Födda i 3 av 4 kullar: 9 · Aktiva: 1");
     expect(born(null, 0)).toBe("Aktiva: 1");
+  });
+
+  it("shows the born count without a button when no kit is in Stamboken yet", () => {
+    render(
+      <OffspringSection
+        data={{ ...data([], 1), born_count: 2, born_litter_count: 1 }}
+      />,
+    );
+    expect(
+      screen.getByText("Kullar: 1 · Avkommor i Stamboken: 0"),
+    ).toBeTruthy();
+    expect(screen.getByText("Födda i kullarna: 2")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    cleanup();
+
+    render(
+      <OffspringSection
+        data={{ ...data([], 1), born_count: null, born_litter_count: 0 }}
+      />,
+    );
+    expect(screen.queryByText(/Födda/)).toBeNull();
   });
 
   it("says so when the offspring cannot be read", () => {
