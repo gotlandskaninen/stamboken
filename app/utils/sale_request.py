@@ -1202,6 +1202,15 @@ def _answer_mail(params):
     moved = HerdTracking.get_or_none(HerdTracking.id == params.get("herd_tracking_id"))
     if moved is not None and moved.voided_at is not None:  # the transfer undone or corrected before the mail went
         return None
+    direct = (  # #479: genbanksansvarig registered it from the item, nothing was asked
+        InboxEvent.select()
+        .where(
+            InboxEvent.item == request.inbox_item_id,
+            InboxEvent.kind == SENT,
+            InboxEvent.detail.contains({"request": request.id, "direct": True}),
+        )
+        .exists()
+    )
     return {
         "number": request.individual.number,
         "seller_herd": request.from_herd.herd,
@@ -1210,6 +1219,7 @@ def _answer_mail(params):
         "reason": request.reason or "",
         "datum": sv_date(request.sale_date),
         "manager": params.get("manager", False),
+        "direct": direct,
     }
 
 
