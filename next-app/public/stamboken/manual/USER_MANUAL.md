@@ -337,7 +337,9 @@ påminner dig när kullen borde ha fötts.
 6. Klicka **Registrera parning**. Bekräftelsen "Parning registrerad!" visas och kortet
    hamnar under **Pågående parningar** med en stapel "dag N av 31".
 
-Får du "Parningen är redan registrerad" finns samma par med samma datum redan.
+Får du "Parningen är redan registrerad" finns samma par med samma datum redan. Står det
+"Parningen … är redan registrerad i besättning …" är det besättningen som sålde honan som
+har registrerat den. En kull som föddes innan honan flyttade registreras där.
 "Honan har en parning … utan registrerad födsel" betyder att honan har en annan parning
 vars dräktighet överlappar; registrera födseln på den eller ta bort den först. Står det en
 besättning efter parningens datum är det säljaren som registrerade parningen, och bara den
@@ -1311,7 +1313,8 @@ under rubriken. Sidan har fyra flikar.
 - Fyra siffror: **Aktiva kaniner**, **Avelsdjur** (aktiva, okastrerade honor och
   hanar), **Utfärdade intyg** och **Kullar i år**.
 - **Pågående dräktigheter** – parningar utan registrerad födsel, med stapel
-  "dag N av 31" och beräknat datum. **Alla parningar →** öppnar fliken Kullar och parningar.
+  "dag N av 31" och beräknat datum. En hona som flyttade innan en kull kunde ha fötts hos
+  dig är inte med. **Alla parningar →** öppnar fliken Kullar och parningar.
 - **Senaste kaninerna** – upp till fem av besättningens aktiva kaniner, de yngsta först. **Alla kaniner →** öppnar fliken
   Kaniner.
 - **Att göra** – påminnelser: årsrapporten när en runda är öppen och du inte har skickat
@@ -1885,13 +1888,14 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Ditt konto finns inte i testmiljön ännu | Testmiljön | Kontot är nyare än nattens kopia. Vänta till i morgon eller byt till riktiga stamboken. |
 | Du har inte behörighet | Parning, kull | Du äger inte besättningen. Kontakta genbanksansvarig. |
 | Parningen är redan registrerad | Ny parning | Samma par och datum finns redan. |
+| Parningen … är redan registrerad i besättning … (eller i en annan besättning) | Ny parning, ny kull | Besättningen som sålde honan har registrerat parningen. Föddes kullen innan honan flyttade är det den besättningen som registrerar den. |
 | Honan har en parning … utan registrerad födsel | Ny parning, ny kull | Kontrollera datumen. Kom kullen från den parningen, registrera födseln på den. Blev parningen ingen kull, ta bort den. Står det en besättning efter datumet är det den besättningen som kan ta bort parningen. |
 | Honan har en kull som föddes …, efter parningen … | Registrera födsel | Honan födde en annan kull mellan parningen och den här födseln. Kontrollera datumen. |
 | Kullen som föddes … har parningen …, före den här kullens födsel … | Ny kull | Den senare kullen registrerades först och fick ett uppskattat parningsdatum. Ändra det datumet på den kullen under **Kullar och parningar**, sedan går den tidigare kullen att registrera. |
 | Honan var dräktig från parningen … tills kullen föddes … | Ny parning | Parningen ligger inom en tidigare dräktighet. Tidigast samma dag som kullen föddes. |
 | Kullar av samma hona måste födas med minst 26 dagars mellanrum | Ny kull, Registrera födsel | Kontrollera födelsedatumet. Två kullar kan inte födas närmare än en dräktighet (26 dagar). |
 | Födseln är redan registrerad | Registrera födsel | Kullen finns redan på kortet. |
-| Modern stod inte i … på födelsedagen … | Ny kull, Registrera födsel, ny kanin | Registrera först köpet av modern, med rätt datum. Kullen hör till den besättning där hon stod när ungarna föddes. |
+| Modern stod inte i … på födelsedagen … | Ny kull, Registrera födsel, ny kanin | Har du köpt honan: registrera först köpet, med rätt datum. Kullen hör till den besättning där hon stod när ungarna föddes, så har du sålt honan registrerar köparen kullen. |
 | Stamboken vet inte var modern stod på födelsedagen … | Ny kull, Registrera födsel, ny kanin | En gammal flytt saknar besättning. Kontakta genbanksansvarig. |
 | Datumet får inte vara tidigare än … | Sälj individ | Kaninen är yngre än 43 dagar eller såldes nyligen. |
 | Kaninen är registrerad som död … Säljdatumet kan inte vara senare. | Årsrapport | Kaninen dog enligt Stamboken före säljdagen. Välj ett tidigare säljdatum. Är dödsdatumet fel rättas det först: **Ångra dödsrapportering** på kaninens sida, eller be genbanksansvarig. |
