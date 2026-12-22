@@ -132,6 +132,13 @@ describe("StatusTable", () => {
       ),
     ).toBeNull();
   });
+  it("links a purchase notice to the herd's kontroll cases (#258)", () => {
+    show(true, [{ ...base, flags: { ...base.flags, kop_anmalt: 1 } }]);
+    expect(
+      screen.getByRole("link", { name: "Köp anmält" }).getAttribute("href"),
+    ).toBe("/stamboken/inkorg?herd=G9001&kind=kontroll");
+  });
+
   it("marks a sent report with an unsent change", () => {
     show(true, [{ ...sent, flags: { ...sent.flags, oskickad_andring: true } }]);
     expect(screen.getByText("Oskickad ändring")).toBeTruthy();

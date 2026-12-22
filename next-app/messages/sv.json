@@ -70,6 +70,8 @@
     "keys": "Upp- och nedpil flyttar markeringen. Enter öppnar ärendet.",
     "empty": "Inga ärenden här.",
     "reset": "Visa alla öppna",
+    "kindFilter": "Visar bara ärenden av typen {{kind}}.",
+    "allKinds": "Visa alla typer",
     "pages": "Sidor i ärendelistan",
     "prev": "Föregående",
     "next": "Nästa",

@@ -70,6 +70,8 @@
     "keys": "Use the up and down arrows to move through the list. Press Enter to open a case.",
     "empty": "No cases here.",
     "reset": "Show all open cases",
+    "kindFilter": "Showing only cases of type {{kind}}.",
+    "allKinds": "Show all types",
     "pages": "Case list pages",
     "prev": "Previous",
     "next": "Next",

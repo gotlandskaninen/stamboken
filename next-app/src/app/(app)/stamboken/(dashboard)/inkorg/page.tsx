@@ -15,6 +15,7 @@ import { AssignHerd } from "./QueueControls";
 import {
   queueHref,
   type InboxDetail,
+  KIND_LABEL,
   manages,
   people,
   QUEUE_MODES,
@@ -44,6 +45,8 @@ export default async function InkorgPage({
   if (QUEUE_MODES.includes(sp.mode as QueueMode) && sp.mode !== "oppna")
     filters.set("mode", sp.mode!);
   if (sp.herd?.trim()) filters.set("herd", sp.herd.trim().toUpperCase());
+  if (sp.kind && Object.hasOwn(KIND_LABEL, sp.kind))
+    filters.set("kind", sp.kind);
   if (sp.order === "newest") filters.set("order", sp.order);
   if (/^[1-9]\d*$/.test(sp.offset ?? "")) filters.set("offset", sp.offset!);
   const selected = /^[1-9]\d*$/.test(sp.arende ?? "")
@@ -83,6 +86,7 @@ export default async function InkorgPage({
           : {
               mode: "nya",
               herd: null,
+              kind: null,
               order: null,
               offset: null,
               arende: next,
