@@ -16,12 +16,8 @@ export function EditSaveBar({
   onSave,
   onCancel,
 }: EditSaveBarProps) {
-  if (!isDirty) return null;
-
   return (
     <Paper
-      role="status"
-      aria-live="polite"
       elevation={3}
       sx={{
         position: "fixed",
@@ -40,12 +36,13 @@ export function EditSaveBar({
       }}
     >
       <Typography
+        role="status"
         variant="body2"
         sx={{
           color: "text.secondary",
         }}
       >
-        Osparade ändringar
+        {isDirty ? "Osparade ändringar" : "Inga ändringar än"}
       </Typography>
       <Button
         variant="outlined"
@@ -59,7 +56,7 @@ export function EditSaveBar({
         variant="contained"
         size="medium"
         onClick={onSave}
-        disabled={isSaving}
+        disabled={!isDirty || isSaving}
       >
         {isSaving ? "Sparar..." : "Spara"}
       </Button>

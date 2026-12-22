@@ -89,7 +89,7 @@ vi.mock("@/contexts/NotificationContext", () => ({
 }));
 
 import { IndividualDetail } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/individual-detail";
-import { saveFormData } from "@/utils/editFormStorage";
+import { loadFormData, saveFormData } from "@/utils/editFormStorage";
 
 beforeAll(async () => {
   await import("@/i18n");
@@ -207,7 +207,10 @@ describe("individual-detail namn och kön (#368)", () => {
         sex_by_request: true,
       }),
     );
-    expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
+    expect(
+      (screen.getByRole("button", { name: "Spara" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
   });
 
   it("ett fel från ärendet visas och kaninens övriga ändringar är sparade", async () => {
@@ -802,5 +805,114 @@ describe("individual-detail dödsrapportering", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     open();
     expect(screen.queryByTestId("death-error")).toBeNull();
+  });
+});
+
+describe("vad Avbryt och Spara rör (#660)", () => {
+  const draft = () => loadFormData("prod-G1-2401");
+
+  it("Avbryt i ett orört formulär lämnar en annan fliks utkast", () => {
+    render(ui(individual));
+    saveFormData("prod-G1-2401", { name: "Från andra fliken", id: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(screen.queryByRole("button", { name: "Avbryt" })).toBeNull();
+    expect(draft()?.name).toBe("Från andra fliken");
+  });
+
+  // A draft the server has caught up with must not reopen edit mode on every visit.
+  it("Avbryt tar bort det egna utkastet när det inte längre skiljer sig", () => {
+    search.value = "";
+    saveFormData("prod-G1-2401", { name: "Samma", id: 1 });
+    render(ui({ ...individual, name: "Samma" }));
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(draft()).toBeNull();
+  });
+
+  it.each([
+    ["ett tömt tomt fält skickas inte med", undefined, {}],
+    ["ett värde som töms med avsikt sparas", "Vit fläck", { color_note: "" }],
+  ])("%s", async (_, before, expected) => {
+    search.value = "";
+    updateIndividual.mockResolvedValue({ success: true });
+    saveFormData("prod-G1-2401", { color_note: "", rex: true, id: 1 });
+    render(ui({ ...individual, color_note: before } as Individual));
+    fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
+    expect(updateIndividual.mock.calls[0][1]).toEqual({
+      ...expected,
+      rex: true,
+      herd: "G1",
+      id: 1,
+    });
+  });
+});
+
+describe("utkastet bär bara avsedda ändringar (#660)", () => {
+  const draft = () => loadFormData("prod-G1-2401");
+  const named = (name: string) => ({ ...individual, name }) as Individual;
+  const type = (value: string) =>
+    fireEvent.change(screen.getByRole("textbox", { name: "Namn" }), {
+      target: { value },
+    });
+  const otherTab = () =>
+    saveFormData("prod-G1-2401", { name: "Från andra fliken", id: 1 });
+  const cancel = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+
+  it.each(["omladdning", "nya props"])(
+    "ett återställt fält skriver inte över serverns nya värde (%s)",
+    async (how) => {
+      updateIndividual.mockResolvedValue({ success: true });
+      const { rerender, unmount } = render(ui(named("Gammalt")));
+      fireEvent.click(screen.getByRole("radio", { name: "Rex" }));
+      type("Annat");
+      type("Gammalt");
+      if (how === "omladdning") {
+        unmount();
+        render(ui(named("Nytt på servern")));
+      } else {
+        rerender(ui(named("Nytt på servern")));
+      }
+      fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
+      await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
+      expect(updateIndividual.mock.calls[0][1]).toEqual({
+        rex: true,
+        herd: "G1",
+        id: 1,
+      });
+    },
+  );
+
+  it("ett återställt fält lämnar inget eget utkast", () => {
+    render(ui(named("Gammalt")));
+    type("Annat");
+    expect(draft()?.name).toBe("Annat");
+    type("Gammalt");
+    expect(draft()).toBeNull();
+  });
+
+  it("återställning rör inte ett utkast som en annan flik har sparat sedan dess", () => {
+    render(ui(named("Gammalt")));
+    type("Annat");
+    otherTab();
+    type("Gammalt");
+    expect(draft()?.name).toBe("Från andra fliken");
+  });
+
+  it.each([
+    ["efter att ett fält återställts", false],
+    ["efter ett återläst utkast utan skillnader", true],
+  ])("Avbryt rör inte en annan fliks utkast %s", (_, restored) => {
+    if (restored) {
+      saveFormData("prod-G1-2401", { name: "Gammalt", id: 1 });
+    }
+    render(ui(named("Gammalt")));
+    if (!restored) {
+      type("Annat");
+      type("Gammalt");
+    }
+    otherTab();
+    cancel();
+    expect(draft()?.name).toBe("Från andra fliken");
   });
 });
