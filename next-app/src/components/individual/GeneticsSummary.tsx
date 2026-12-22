@@ -130,8 +130,8 @@ export function GeneticsSummary({ data }: { data: IndividualGeneticsData }) {
             mindre säkra.
           </p>
           <p>
-            Avelsstammen just nu: {data.reference_size} djur. Det är de kaniner
-            som värdena jämförs med.
+            Avelsstammen just nu: {data.reference_size} djur. Medelsläktskapet
+            och bandet jämför med dem.
           </p>
           {data.preliminary && (
             <p>Avelsstammen bestäms av en preliminär regel.</p>
