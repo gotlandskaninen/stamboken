@@ -25,6 +25,14 @@ const row = (page: Page) =>
 
 test("en orörd sida laddas om av sig själv, en gång", async ({ page }) => {
   await page.goto(RABBIT);
+  // The menu stays from page to page: opening it is not work that a reload would lose.
+  const menu = page.getByRole("button", { name: /^Meny/ });
+  await expect(async () => {
+    await menu.click();
+    await expect(page.getByLabel("Mobilmeny")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Mobilmeny")).toBeHidden();
   await markOld(page);
   await newBuild(page);
   // Again until it takes: the page may not be hydrated yet.

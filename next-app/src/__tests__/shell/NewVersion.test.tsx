@@ -23,8 +23,10 @@ beforeAll(async () => {
   await import("@/i18n");
 });
 
+const LINK = "/stamboken/x";
 const FIVE_MINUTES = 5 * 60_000;
 const reload = vi.fn();
+const assign = vi.fn();
 let server: () => Response;
 const asked = vi.fn();
 let visibility: DocumentVisibilityState;
@@ -39,11 +41,16 @@ const row = () => screen.queryByRole("alert");
 
 const Page = () => (
   <>
-    <NewVersion version="gammal" />
-    <a href="#x">Länk</a>
-    <p>Text</p>
-    <button type="button">Död</button>
-    <textarea aria-label="Fält" />
+    <header>
+      <button type="button">Meny</button>
+    </header>
+    <main>
+      <NewVersion version="gammal" />
+      <a href={LINK}>Länk</a>
+      <p>Text</p>
+      <button type="button">Död</button>
+      <textarea aria-label="Fält" />
+    </main>
   </>
 );
 
@@ -54,7 +61,11 @@ beforeEach(() => {
   vi.spyOn(document, "visibilityState", "get").mockImplementation(
     () => visibility,
   );
-  vi.stubGlobal("location", { reload });
+  vi.stubGlobal("location", {
+    origin: window.location.origin,
+    reload,
+    assign,
+  });
   server = versionAnswer("ny");
   vi.stubGlobal(
     "fetch",
@@ -73,6 +84,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   reload.mockClear();
+  assign.mockClear();
   asked.mockClear();
 });
 
@@ -86,8 +98,9 @@ describe("NewVersion (#679)", () => {
     expect(row()).toBeNull();
   });
 
-  it("reloads an untouched page, also after a link or plain text was clicked", async () => {
+  it("reloads an untouched page, also after a link, plain text or the menu was clicked", async () => {
     render(<Page />);
+    fireEvent.click(screen.getByText("Meny"));
     fireEvent.click(screen.getByText("Länk"));
     fireEvent.click(screen.getByText("Text"));
     await comeBack();
@@ -221,6 +234,13 @@ describe("NewVersion (#679)", () => {
     expect(reload).not.toHaveBeenCalled();
     expect(row()?.textContent).toContain("det du gjorde nyss sparades inte");
     expect((await window.fetch("/api/v2/x")).status).toBe(409);
+    // React and Next are stuck behind the unanswered call: links and Back load in full.
+    fireEvent.click(screen.getByText("Länk"), { ctrlKey: true });
+    expect(assign).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Länk"));
+    expect(assign).toHaveBeenCalledWith(`http://localhost:3000${LINK}`);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("moves into an open MUI dialog, which hides the rest of the page", async () => {

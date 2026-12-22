@@ -19,6 +19,9 @@ const OPEN = [
 const CONTROL =
   'button, label, canvas, [role="button"], [role="option"], [role="radio"], [role="checkbox"], [role="switch"], [role="gridcell"]';
 
+// The page and what it opens, not the topbar's own buttons: they stay from page to page.
+const PAGE = "main, .MuiModal-root, .MuiPopper-root";
+
 /** One automatic reload per version and tab, so servers that answer differently during a deploy make no loop. */
 function firstReloadFor(version: string): boolean {
   try {
@@ -55,7 +58,8 @@ export function NewVersion({ version }: { version: string }) {
       if (!(e.target instanceof Element)) return;
       if (e.type === "click" || e.type === "keydown") {
         if ((e as KeyboardEvent).key === "Tab") return;
-        if (e.target.closest("a[href]") || !e.target.closest(CONTROL)) return;
+        if (!e.target.closest(PAGE) || e.target.closest("a[href]")) return;
+        if (!e.target.closest(CONTROL)) return;
       }
       touched.current.add(e.target);
     };
@@ -112,6 +116,27 @@ export function NewVersion({ version }: { version: string }) {
       if (window.fetch === watching) window.fetch = original;
     };
   }, [version]);
+
+  // React holds every transition back while the refused call is unanswered, and Next navigates in transitions:
+  // a link and Back load the page in full instead.
+  useEffect(() => {
+    if (!refused) return;
+    const follow = (e: MouseEvent) => {
+      const link = e.target instanceof Element && e.target.closest("a");
+      if (!link || link.origin !== window.location.origin) return;
+      if (link.target || link.hasAttribute("download")) return;
+      if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      window.location.assign(link.href);
+    };
+    const back = () => window.location.reload();
+    window.addEventListener("click", follow, true); // before next/link, which leaves a prevented click alone
+    window.addEventListener("popstate", back);
+    return () => {
+      window.removeEventListener("click", follow, true);
+      window.removeEventListener("popstate", back);
+    };
+  }, [refused]);
 
   const shown = newer || refused;
   // An open dialog hides the rest of the page from screen readers and takes the clicks: the row moves into it.
