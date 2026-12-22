@@ -20,7 +20,7 @@ import { positiveInt } from "./query";
 import { NewMembershipButton } from "./NewMembershipDialog";
 import { GuideLink } from "../guide/GuideLink";
 import { ExportButtons } from "./ExportButtons";
-import type { MembershipRow, PendingApplication } from "./types";
+import type { MembershipRow } from "./types";
 import { MEMBERS_PAGE_SIZE } from "./types";
 
 export const dynamic = "force-dynamic";
@@ -75,22 +75,6 @@ export default async function MembershipsListPage({
   }
   const user = await getUser();
   const canEdit = Boolean(user?.is_admin) || Boolean(user?.is_matrikel_admin);
-  // For the warning in Nytt medlemskap (#362); null if it fails: the list shows, and the dialog says so.
-  const pending = canEdit
-    ? await fetchApi<{ items: PendingApplication[] }>(
-        "/v2/member-applications?status=pending",
-      )
-        .then((r) =>
-          r.items.map(({ id, first_name, last_name, email, created_at }) => ({
-            id,
-            first_name,
-            last_name,
-            email,
-            created_at,
-          })),
-        )
-        .catch(() => null)
-    : [];
   const pageHref = (p: number) => {
     const next = new URLSearchParams(qs);
     next.set("page", String(p));
@@ -107,7 +91,7 @@ export default async function MembershipsListPage({
           canEdit ? (
             <>
               <GuideLink />
-              <NewMembershipButton pendingApplications={pending} />
+              <NewMembershipButton />
             </>
           ) : undefined
         }

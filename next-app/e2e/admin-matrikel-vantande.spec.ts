@@ -27,8 +27,9 @@ test("an application that comes in after the page loaded still gives the warning
   // Hold the new reading back: nothing can be created before it has answered.
   let answer = () => {};
   const held = new Promise<void>((resolve) => (answer = resolve));
-  await page.route("**/medlem/matrikel?*", async (route) => {
-    await held;
+  // The reading is a server action: a POST to the page's address.
+  await page.route("**/medlem/matrikel", async (route) => {
+    if (route.request().method() === "POST") await held;
     await route.continue();
   });
   await page.getByRole("button", { name: "Nytt medlemskap" }).click();

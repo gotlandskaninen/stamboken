@@ -1,7 +1,6 @@
 // jest-dom matchers on vitest's expect (this project has no global setup —
 // see src/__tests__/admin/landing.test.tsx).
 import "@testing-library/jest-dom/vitest";
-import { startTransition, use, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
@@ -16,12 +15,14 @@ const {
   pushMock,
   refreshMock,
   createMembershipMock,
+  getPendingMock,
   showSnackbarMock,
   addNotificationMock,
 } = vi.hoisted(() => ({
   pushMock: vi.fn(),
   refreshMock: vi.fn(),
   createMembershipMock: vi.fn(),
+  getPendingMock: vi.fn(),
   showSnackbarMock: vi.fn(),
   addNotificationMock: vi.fn(),
 }));
@@ -32,6 +33,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/app/(app)/medlem/matrikel/actions", () => ({
   createMembership: createMembershipMock,
+  getPendingApplications: getPendingMock,
 }));
 vi.mock("@/components/SnackbarProvider", () => ({
   useSnackbar: () => ({ showSnackbar: showSnackbarMock }),
@@ -49,6 +51,8 @@ beforeEach(() => {
   pushMock.mockReset();
   refreshMock.mockReset();
   createMembershipMock.mockReset();
+  getPendingMock.mockReset();
+  getPendingMock.mockResolvedValue([]);
   showSnackbarMock.mockReset();
   addNotificationMock.mockReset();
   createMembershipMock.mockResolvedValue({ ok: true, id: 77 });
@@ -271,45 +275,29 @@ describe("NewMembershipDialog and pending applications (#362)", () => {
     expect(warning()).not.toBeInTheDocument();
   });
 
-  it("reads the waiting applications again on every open", () => {
-    render(<NewMembershipButton pendingApplications={[]} />);
-    expect(refreshMock).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Nytt medlemskap" }));
-    expect(refreshMock).toHaveBeenCalledTimes(1);
-  });
-
-  // Like the router: a refresh suspends the page until the server has answered.
-  // The clicks that start one are awaited, or act() loses track of it.
+  // The clicks that start a read are awaited, or act() loses track of it.
   const click = (name: string) =>
     act(async () => {
       fireEvent.click(screen.getByRole("button", { name }));
     });
-  async function openWithSlowRefresh(before: typeof pending | null) {
-    let answer = (_: typeof pending | null) => {};
-    function Page() {
-      const [read, setRead] = useState<typeof before | Promise<typeof before>>(
-        before,
-      );
-      refreshMock.mockImplementation(() =>
-        startTransition(() =>
-          setRead(new Promise((resolve) => (answer = resolve))),
-        ),
-      );
-      return (
-        <NewMembershipButton
-          pendingApplications={read instanceof Promise ? use(read) : read}
-        />
-      );
-    }
-    render(<Page />);
+  async function openWithSlowRead() {
+    let resolve = (_: typeof pending | null) => {};
+    let reject = (_: Error) => {};
+    getPendingMock.mockImplementation(
+      () => new Promise((ok, no) => ([resolve, reject] = [ok, no])),
+    );
+    render(<NewMembershipButton />);
     await click("Nytt medlemskap");
-    return (applications: typeof before) =>
-      act(async () => answer(applications));
+    return {
+      answer: (applications: typeof pending | null) =>
+        act(async () => resolve(applications)),
+      drop: () => act(async () => reject(new Error("Failed to fetch"))),
+    };
   }
   const failed = () => screen.queryByText(/Det gick inte att kontrollera/);
 
-  it("cannot create until the waiting applications are read again", async () => {
-    const answer = await openWithSlowRefresh([]);
+  it("cannot create until the waiting applications are read", async () => {
+    const { answer } = await openWithSlowRead();
     fill("Förnamn", "Anna");
     fill("Efternamn", "Öberg");
     expect(warning()).not.toBeInTheDocument();
@@ -323,23 +311,67 @@ describe("NewMembershipDialog and pending applications (#362)", () => {
     expect(screen.getByRole("button", { name: "Skapa" })).toBeEnabled();
   });
 
-  it("says so when the applications could not be read, and offers another try", async () => {
-    const answer = await openWithSlowRefresh([]);
-    fill("Förnamn", "Anna");
-    fill("Efternamn", "Öberg");
-    await answer(null);
-    expect(failed()).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Skapa" })).toBeEnabled();
+  it.each([
+    ["the server could not read them", "answer"],
+    ["the call itself fails", "drop"],
+  ] as const)(
+    "keeps the form and offers another try when %s",
+    async (_, how) => {
+      const read = await openWithSlowRead();
+      fill("Förnamn", "Anna");
+      fill("Efternamn", "Öberg");
+      await (how === "drop" ? read.drop() : read.answer(null));
+      expect(failed()).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Skapa" })).toBeEnabled();
 
-    await click("Försök igen");
-    expect(refreshMock).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole("button", { name: "Försök igen" })).toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: "Kontrollerar..." }),
-    ).toBeDisabled();
-    await answer([]);
-    expect(failed()).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Skapa" })).toBeEnabled();
+      await click("Försök igen");
+      expect(getPendingMock).toHaveBeenCalledTimes(2);
+      expect(
+        screen.getByRole("button", { name: "Försök igen" }),
+      ).toBeDisabled();
+      expect(
+        screen.getByRole("button", { name: "Kontrollerar..." }),
+      ).toBeDisabled();
+      await read.answer(pending);
+      expect(failed()).not.toBeInTheDocument();
+      expect(warning()).toBeInTheDocument();
+      expect(field("Förnamn")).toHaveValue("Anna");
+      // A page refresh could take the dialog, and the form, with it.
+      expect(refreshMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("finds the name whichever way its Ö is encoded", () => {
+    render(
+      <NewMembershipDialog
+        open
+        onClose={() => {}}
+        pendingApplications={pending}
+      />,
+    );
+    fill("Förnamn", "Anna");
+    fill("Efternamn", "O\u0308berg");
+    expect(warning()).toBeInTheDocument();
+  });
+
+  it("shows no hit from the last open while reading again", async () => {
+    getPendingMock.mockResolvedValueOnce(pending);
+    let answer = (_: typeof pending) => {};
+    getPendingMock.mockReturnValue(new Promise((ok) => (answer = ok)));
+    render(<NewMembershipButton />);
+    const reopen = async () => {
+      await click("Nytt medlemskap");
+      fill("Förnamn", "Anna");
+      fill("Efternamn", "Öberg");
+    };
+    await reopen();
+    expect(warning()).toBeInTheDocument();
+    await click("Avbryt");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await reopen();
+    expect(warning()).not.toBeInTheDocument();
+    // React holds every later transition while a read is unanswered.
+    await act(async () => answer([]));
   });
 
   it("has no link to follow while the membership is being created", async () => {

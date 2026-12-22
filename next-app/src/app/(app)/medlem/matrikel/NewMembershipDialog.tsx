@@ -22,7 +22,7 @@ import {
   type MembershipStatus,
 } from "@/lib/membershipStatus";
 import { formatPostalCode, isValidPostalCode } from "@/lib/postal";
-import { createMembership } from "./actions";
+import { createMembership, getPendingApplications } from "./actions";
 import {
   OrganizationFields,
   organizationForm,
@@ -34,7 +34,7 @@ import styles from "../medlem.module.css";
 import type { PendingApplication } from "./types";
 
 const comparable = (s: string) =>
-  s.trim().replace(/\s+/g, " ").toLocaleLowerCase("sv");
+  s.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("sv");
 
 const EMPTY_CREATE_FORM = {
   organization: organizationForm({
@@ -53,20 +53,22 @@ const EMPTY_CREATE_FORM = {
 };
 
 /** Masthead affordance — owns the open state so the RSC page stays a server component. */
-export function NewMembershipButton({
-  pendingApplications,
-}: {
-  pendingApplications?: PendingApplication[] | null;
-}) {
-  const router = useRouter();
+export function NewMembershipButton() {
   const [open, setOpen] = useState(false);
   // Remount the dialog on every open: its form state lives in useState, so a
   // draft cancelled with Avbryt/Escape would otherwise come back prefilled
   // with the previous person's data.
   const [session, setSession] = useState(0);
-  // An application may have come in since the page loaded (#362): pending until the page is read again.
+  // Read on every open (#362), not by refreshing the page: a list that fails there takes the form with it.
+  const [applications, setApplications] = useState<PendingApplication[] | null>(
+    [],
+  );
   const [checking, startCheck] = useTransition();
-  const check = () => startCheck(() => router.refresh());
+  const check = () =>
+    startCheck(async () => {
+      // A rejected action would reach the error page, and the form with it.
+      setApplications(await getPendingApplications().catch(() => null));
+    });
   return (
     <>
       <button
@@ -75,6 +77,7 @@ export function NewMembershipButton({
         onClick={() => {
           setSession((s) => s + 1);
           setOpen(true);
+          setApplications([]); // no hits from the last open while reading
           check();
         }}
       >
@@ -84,7 +87,7 @@ export function NewMembershipButton({
         key={session}
         open={open}
         onClose={() => setOpen(false)}
-        pendingApplications={pendingApplications}
+        pendingApplications={applications}
         checking={checking}
         onCheck={check}
       />
