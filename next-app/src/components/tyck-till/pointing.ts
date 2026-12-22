@@ -181,6 +181,41 @@ export function hideFilledIn(copy: ParentNode, fields: Element[]) {
   });
 }
 
+const FONT = "data-tyck-font";
+
+/** Notes the size of every text: html-to-image makes it smaller in the copy. Gives back what removes the notes. */
+function noteFonts(root: HTMLElement): () => void {
+  const all = [root, ...root.querySelectorAll("*")];
+  const sizes = all.map((el) => getComputedStyle(el).fontSize);
+  all.forEach((el, i) => el.setAttribute(FONT, sizes[i]));
+  return () => all.forEach((el) => el.removeAttribute(FONT));
+}
+
+/**
+ * Undoes what the copy's inline styles do to the look: text of another size
+ * breaks elsewhere, a placeholder gets the colour of typed text, and a progress
+ * bar with a background or a border, even none, is drawn without its own look.
+ */
+function lookAsShown(copy: XMLDocument, fields: Element[]) {
+  copy.querySelectorAll<HTMLElement>(`[${FONT}]`).forEach((n) => {
+    n.style.fontSize = n.getAttribute(FONT)!;
+  });
+  copy.querySelectorAll<HTMLElement>("progress").forEach((n) => {
+    for (const name of [...n.style])
+      if (/^(background|border)/.test(name)) n.style.removeProperty(name);
+  });
+  copy.querySelectorAll<HTMLElement>(CONTROLS).forEach((n, i) => {
+    if (!n.hasAttribute("placeholder")) return;
+    const { color, opacity } = getComputedStyle(fields[i], "::placeholder");
+    n.style.setProperty("--tyck-color", color);
+    n.style.setProperty("--tyck-opacity", opacity);
+  });
+  const style = copy.createElementNS("http://www.w3.org/2000/svg", "style");
+  style.textContent =
+    "::placeholder { color: var(--tyck-color); -webkit-text-fill-color: currentcolor; opacity: var(--tyck-opacity); }";
+  copy.documentElement.append(style);
+}
+
 const PINNED = "data-tyck-pin";
 const SCROLLED = "data-tyck-scroll";
 
@@ -246,7 +281,8 @@ function moveAsNoted(copy: ParentNode) {
 /**
  * A region about 4:5 around `el`, so the preview stays readable on a phone, as
  * JPEG within MAX_SIDE. Null when the browser cannot draw the page. Everything
- * that differs from the page is done in the copy: the page is never changed.
+ * that differs from the page is done in the copy: the page only has the notes
+ * for it while it is made.
  */
 export function captureAround(
   el: Element,
@@ -303,6 +339,7 @@ async function capture(
   zoomed: Zoomed | null = null,
 ): Promise<Blob | null> {
   let unpin = () => {};
+  let unnote = () => {};
   try {
     // Panning in the zoomed sheet may scroll the page: measured where it was, and
     // scrolled back before anything is painted.
@@ -325,6 +362,7 @@ async function capture(
     const height = view ? Math.max(pr.height, view.height - pr.top) : pr.height;
     if (view) unpin = pin(root);
     if (moved) scrollPage(scrollX, scrollY);
+    unnote = noteFonts(root);
     const fields: Element[] = [];
     const scrolled: number[] = [];
     const copyOf = (blankBroken: boolean) => {
@@ -368,6 +406,8 @@ async function capture(
       "image/svg+xml",
     );
     if (copy.querySelector("parsererror")) throw new Error("parsererror");
+    // Before the hiding, which may take fields out of the copy.
+    lookAsShown(copy, fields);
     hideFilledIn(copy, fields);
     moveAsNoted(copy);
     // The copy is not scrolled: its content is moved there instead.
@@ -419,6 +459,7 @@ async function capture(
     return null;
   } finally {
     unpin();
+    unnote();
   }
 }
 

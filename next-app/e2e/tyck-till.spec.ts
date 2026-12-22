@@ -309,8 +309,8 @@ test.describe("Tyck till, inloggad", () => {
 const shapeOf = (img: Locator) =>
   img.evaluate((el: HTMLImageElement) => el.naturalWidth / el.naturalHeight);
 
-// Whether the JPEG is magenta where the window, `width` wide, has the point x, y.
-const isMagenta = (img: Locator, x: number, y: number, width: number) =>
+// The colour of the JPEG where the window, `width` wide, has the point x, y.
+const colorAt = (img: Locator, x: number, y: number, width: number) =>
   img.evaluate(
     (el: HTMLImageElement, at) => {
       const canvas = document.createElement("canvas");
@@ -319,11 +319,14 @@ const isMagenta = (img: Locator, x: number, y: number, width: number) =>
       const ctx = canvas.getContext("2d")!;
       ctx.drawImage(el, 0, 0);
       const k = el.naturalWidth / at.width;
-      const [r, g, b] = ctx.getImageData(at.x * k, at.y * k, 1, 1).data;
-      return r > 240 && g < 20 && b > 240;
+      return [...ctx.getImageData(at.x * k, at.y * k, 1, 1).data].slice(0, 3);
     },
     { x, y, width },
   );
+const isMagenta = async (...at: Parameters<typeof colorAt>) => {
+  const [r, g, b] = await colorAt(...at);
+  return r > 240 && g < 20 && b > 240;
+};
 
 // #537: a dialog lies over the page, keeps focus and closes on Escape.
 test.describe("Tyck till, över en öppen dialog", () => {
@@ -722,6 +725,66 @@ test.describe("Tyck till, utloggad", () => {
           magenta.push(await isMagenta(img, x, 30, 375));
         expect(magenta, button).toEqual([true, false, false]);
       }
+    });
+
+    // The copy's inline styles took the browser's own look from both (Chromium).
+    test("an empty progress bar and an empty field do not look filled in", async ({
+      page,
+    }) => {
+      await page.goto("/stamboken-online");
+      await openSheet(page);
+      await page.evaluate((color) => {
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          `<style>.e2e-falt::placeholder { color: ${color}; opacity: 1; }</style>
+          <div style="position:fixed;top:0;left:0;z-index:9999;background:#fff">
+            <progress max="24" value="0" style="display:block;width:300px;height:60px"></progress>
+            <input class="e2e-falt" placeholder="████" style="display:block;width:300px;height:60px;padding:0;border:0;font-size:60px;color:#000">
+          </div>`,
+        );
+      }, MAGENTA);
+      const img = await take(page);
+      const bar = await colorAt(img, 150, 30, 375);
+      expect(Math.min(...bar), `the bar is rgb(${bar})`).toBeGreaterThan(220);
+      expect(await isMagenta(img, 20, 90, 375)).toBe(true);
+    });
+
+    // A size a little too small lets more words onto a line than the window has.
+    test("text is as wide as in the window, also at a size with decimals", async ({
+      page,
+    }) => {
+      await page.goto("/stamboken-online");
+      await openSheet(page);
+      const width = await page.evaluate((color) => {
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          `<div style="position:fixed;inset:0 0 auto 0;height:60px;z-index:9999;background:#fff;font-size:31.9px;line-height:60px;white-space:nowrap">
+            <span id="e2e-rad" style="color:${color};background:${color}">Omkring 400 medlem</span>
+          </div>`,
+        );
+        return document.querySelector("#e2e-rad")!.getBoundingClientRect()
+          .width;
+      }, MAGENTA);
+      const img = await take(page);
+      expect(await isMagenta(img, width - 4, 30, 375)).toBe(true);
+      expect(await isMagenta(img, width + 3, 30, 375)).toBe(false);
+    });
+
+    test("the row of a picture that is being taken has its text on one line", async ({
+      page,
+    }) => {
+      await page.goto("/stamboken-online");
+      await openSheet(page);
+      // The picture is never finished.
+      await page.evaluate(() => {
+        HTMLImageElement.prototype.decode = () => new Promise(() => {});
+      });
+      await dialog(page)
+        .getByRole("button", { name: "Ta bild av sidan" })
+        .click();
+      const text = dialog(page).getByText("Tar bild av sidan …");
+      const { height } = (await text.boundingBox())!;
+      expect(height).toBeLessThan(30);
     });
 
     // As the inbox's undo bar, in the case pane that scrolls.

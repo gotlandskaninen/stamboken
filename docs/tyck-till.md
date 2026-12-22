@@ -38,6 +38,10 @@ döljs byts ut i kopian som blir bilden (`captureView`, `captureAround` och
 Kopian ritas orullad. Vid "Ta bild av sidan" flyttas därför det som är fast,
 klistrat eller rullat i kopian till där fönstret visar det; sidan får
 `data-tyck-pin` och `data-tyck-scroll` medan kopian görs och är sedan som förut.
+Med båda knapparna får den också `data-tyck-font`: html-to-image gör texten i
+kopian mindre, och `lookAsShown` ger den tillbaka sin storlek så att raderna bryts
+som i fönstret. Samma funktion ger platshållare och `<progress>` tillbaka sitt
+utseende.
 
 - **Ifyllda fält** visar bara ordet "ifyllt", oavsett sort: `input`, `textarea`,
   `contenteditable`, sökfält med förslag och MUI:s datumfält. Ett fält av okänd sort
