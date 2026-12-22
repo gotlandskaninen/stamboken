@@ -174,10 +174,13 @@ def list_members():
 
         def text_match(ws):
             # Every word must match the same person, so "Anna Lindqvist" finds first name Anna, last name Lindqvist.
-            person = Member.select(Member.membership).where(
-                every_word(ws, Member.first_name, Member.last_name, Member.email)
+            # A word may also be the household's city: "Anna Örebro".
+            person = (
+                Member.select(Member.membership)
+                .join(Membership)
+                .where(every_word(ws, Member.first_name, Member.last_name, Member.email, Membership.city))
             )
-            return Membership.id.in_(person) | every_word(ws, Membership.organization_name)
+            return Membership.id.in_(person) | every_word(ws, Membership.organization_name, Membership.city)
 
         # A word that is a number may be the member number: "7", "Anna 6".
         q = q.where(words_or_number(words, text_match, Membership.member_number))
@@ -197,6 +200,13 @@ def list_members():
             Membership.id.in_(Herd.select(Herd.membership).where(Herd.is_active & Herd.genebank.in_(genebanks)))
         )
 
+    sort = request.args.get("sort")
+    if sort and sort != "newest":
+        return problem(400, "Ogiltig frågeparameter", "sort måste vara newest")
+    # Numbers are handed out in order, so the highest is the newest member; no number sorts last either way.
+    number = Membership.member_number
+    order = (number.desc(nulls="LAST"), Membership.id.desc()) if sort else (number.asc(nulls="LAST"), Membership.id)
+
     try:
         page = _parse_int_arg("page", default=1, minimum=1)
         per_page = _parse_int_arg("per_page", default=25, minimum=1, maximum=100)
@@ -204,7 +214,7 @@ def list_members():
         return problem(400, "Ogiltig frågeparameter", str(e))
 
     total = q.count()
-    items = list(q.order_by(Membership.member_number.asc(nulls="LAST"), Membership.id).paginate(page, per_page))
+    items = list(q.order_by(*order).paginate(page, per_page))
 
     # One person query for the whole page — otherwise _membership_to_dict
     # re-queries the persons of every membership on the page (per_page

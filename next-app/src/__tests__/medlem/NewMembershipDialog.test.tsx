@@ -193,3 +193,52 @@ describe("NewMembershipButton", () => {
     expect(field("Förnamn")).toHaveValue("");
   });
 });
+
+describe("NewMembershipDialog and pending applications (#362)", () => {
+  const pending = [
+    {
+      id: 5,
+      first_name: "Anna",
+      last_name: "Öberg",
+      email: "anna@example.com",
+    },
+  ];
+  const warning = () => screen.queryByText(/väntande ansökan från/);
+
+  it.each([
+    ["the same name", "  anna ", "ÖBERG", ""],
+    ["the same e-mail", "Bo", "Ek", " Anna@Example.com "],
+  ])("warns and links on %s, without blocking", (_, first, last, email) => {
+    render(
+      <NewMembershipDialog
+        open
+        onClose={() => {}}
+        pendingApplications={pending}
+      />,
+    );
+    expect(warning()).not.toBeInTheDocument();
+    fill("Förnamn", first);
+    fill("Efternamn", last);
+    fill("E-post", email);
+    expect(warning()).toHaveTextContent(
+      "Det finns en väntande ansökan från Anna Öberg. Godkänn den i stället.",
+    );
+    expect(
+      screen.getByRole("link", { name: "Godkänn den i stället" }),
+    ).toHaveAttribute("href", "/medlem/ansokningar/5");
+    expect(screen.getByRole("button", { name: "Skapa" })).toBeEnabled();
+  });
+
+  it("says nothing for only part of the name", () => {
+    render(
+      <NewMembershipDialog
+        open
+        onClose={() => {}}
+        pendingApplications={pending}
+      />,
+    );
+    fill("Förnamn", "Anna");
+    fill("Efternamn", "Berg");
+    expect(warning()).not.toBeInTheDocument();
+  });
+});

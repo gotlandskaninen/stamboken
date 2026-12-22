@@ -94,6 +94,7 @@ export default async function ApplicationDetailPage({
             <div className={ds["ad-card-body"]}>
               <ApplicationDetailClient
                 applicationId={app.id}
+                email={app.email}
                 status={app.status}
               />
             </div>

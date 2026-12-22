@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useMode } from "@/lib/mode-context";
 import { useRouter } from "next/navigation";
 import {
@@ -28,7 +29,12 @@ import {
   organizationIsValid,
   organizationValues,
 } from "./OrganizationFields";
+import ds from "@/styles/ds-admin.module.css";
 import styles from "../medlem.module.css";
+import type { PendingApplication } from "./types";
+
+const comparable = (s: string) =>
+  s.trim().replace(/\s+/g, " ").toLocaleLowerCase("sv");
 
 const EMPTY_CREATE_FORM = {
   organization: organizationForm({
@@ -47,7 +53,11 @@ const EMPTY_CREATE_FORM = {
 };
 
 /** Masthead affordance — owns the open state so the RSC page stays a server component. */
-export function NewMembershipButton() {
+export function NewMembershipButton({
+  pendingApplications,
+}: {
+  pendingApplications?: PendingApplication[];
+}) {
   const [open, setOpen] = useState(false);
   // Remount the dialog on every open: its form state lives in useState, so a
   // draft cancelled with Avbryt/Escape would otherwise come back prefilled
@@ -69,6 +79,7 @@ export function NewMembershipButton() {
         key={session}
         open={open}
         onClose={() => setOpen(false)}
+        pendingApplications={pendingApplications}
       />
     </>
   );
@@ -77,9 +88,11 @@ export function NewMembershipButton() {
 export function NewMembershipDialog({
   open,
   onClose,
+  pendingApplications = [],
 }: {
   open: boolean;
   onClose: () => void;
+  pendingApplications?: PendingApplication[];
 }) {
   const router = useRouter();
   const env = useMode();
@@ -91,6 +104,17 @@ export function NewMembershipDialog({
   const namesOk =
     form.organization.enabled ||
     (form.first_name.trim() && form.last_name.trim());
+
+  // Same whole name or same e-mail as a waiting application (#362). A warning only.
+  const name = comparable(`${form.first_name} ${form.last_name}`);
+  const email = comparable(form.email);
+  const waiting = pendingApplications.filter(
+    (a) =>
+      (form.first_name.trim() &&
+        form.last_name.trim() &&
+        comparable(`${a.first_name} ${a.last_name}`) === name) ||
+      (email && comparable(a.email) === email),
+  );
 
   const submit = () => {
     startTransition(async () => {
@@ -164,6 +188,19 @@ export function NewMembershipDialog({
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
           />
+          {waiting.map((a) => (
+            <div
+              key={a.id}
+              className={`${ds["ad-banner"]} ${ds["ad-banner-warning"]}`}
+              role="status"
+            >
+              Det finns en väntande ansökan från {a.first_name} {a.last_name}.{" "}
+              <Link href={`/medlem/ansokningar/${a.id}`}>
+                Godkänn den i stället
+              </Link>
+              .
+            </div>
+          ))}
           <TextField
             label="Telefon"
             value={form.phone}

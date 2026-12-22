@@ -19,7 +19,7 @@ import { positiveInt } from "./query";
 import { NewMembershipButton } from "./NewMembershipDialog";
 import { GuideLink } from "../guide/GuideLink";
 import { ExportButtons } from "./ExportButtons";
-import type { MembershipRow } from "./types";
+import type { MembershipRow, PendingApplication } from "./types";
 import { MEMBERS_PAGE_SIZE } from "./types";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +35,7 @@ const STATUS_OPTIONS = MEMBERSHIP_STATUSES.map((s) => ({
   value: s,
   label: MEMBERSHIP_STATUS[s].label,
 }));
+const SORT_OPTIONS = [{ value: "newest", label: "Nyaste först" }];
 
 export default async function MembershipsListPage({
   searchParams,
@@ -56,6 +57,8 @@ export default async function MembershipsListPage({
   const herdParam = firstParam(sp.active_herd);
   const activeHerd = herdParam === "G" || herdParam === "M" ? herdParam : "";
   if (activeHerd) qs.set("active_herd", activeHerd);
+  const sort = offered(firstParam(sp.sort), SORT_OPTIONS);
+  if (sort) qs.set("sort", sort);
   qs.set("per_page", String(perPage));
   qs.set("page", String(requestedPage));
   const body = await fetchApi<ListResponse>(`/v2/members?${qs.toString()}`);
@@ -68,6 +71,21 @@ export default async function MembershipsListPage({
   }
   const user = await getUser();
   const canEdit = Boolean(user?.is_admin) || Boolean(user?.is_matrikel_admin);
+  // For the warning in Nytt medlemskap (#362); the list shows even if this fails.
+  const pending = canEdit
+    ? await fetchApi<{ items: PendingApplication[] }>(
+        "/v2/member-applications?status=pending",
+      )
+        .then((r) =>
+          r.items.map(({ id, first_name, last_name, email }) => ({
+            id,
+            first_name,
+            last_name,
+            email,
+          })),
+        )
+        .catch(() => [])
+    : [];
   const pageHref = (p: number) => {
     const next = new URLSearchParams(qs);
     next.set("page", String(p));
@@ -84,7 +102,7 @@ export default async function MembershipsListPage({
           canEdit ? (
             <>
               <GuideLink />
-              <NewMembershipButton />
+              <NewMembershipButton pendingApplications={pending} />
             </>
           ) : undefined
         }
@@ -97,8 +115,8 @@ export default async function MembershipsListPage({
               <ListSearch
                 param="search"
                 value={search}
-                placeholder="Sök namn, e-post eller medlemsnr"
-                label="Sök namn, e-post eller medlemsnummer"
+                placeholder="Sök namn, e-post, ort, nr"
+                label="Sök namn, e-post, ort eller medlemsnummer"
               />
               <ListSelect
                 param="status"
@@ -116,6 +134,14 @@ export default async function MembershipsListPage({
                   { value: "G", label: "G – Gotlandskanin" },
                   { value: "M", label: "M – Mellerudskanin" },
                 ]}
+              />
+              <ListSelect
+                param="sort"
+                value={sort}
+                label="Sortering"
+                width={170}
+                allLabel="Lägsta nummer först"
+                options={SORT_OPTIONS}
               />
               {canEdit && <ExportButtons />}
             </ListToolbar>

@@ -145,13 +145,15 @@ export function ListSearch({
   );
 }
 
-/** A choice that applies at once. "Alla" (no value) is always the first. */
+/** A choice that applies at once. No value is always the first: "Alla" unless
+ * `allLabel` names it. */
 export function ListSelect({
   param,
   value: applied,
   label,
   options,
   width,
+  allLabel = "Alla",
 }: {
   param: string;
   /** The choice the page applied. */
@@ -159,6 +161,7 @@ export function ListSelect({
   label: string;
   options: ListOption[];
   width: number;
+  allLabel?: string;
 }) {
   // A value the list does not offer shows as Alla.
   const current = options.some((o) => o.value === applied) ? applied : "";
@@ -180,7 +183,7 @@ export function ListSelect({
         displayEmpty
         sx={{ width }}
       >
-        <MenuItem value="">Alla</MenuItem>
+        <MenuItem value="">{allLabel}</MenuItem>
         {options.map((o) => (
           <MenuItem key={o.value} value={o.value}>
             {o.label}

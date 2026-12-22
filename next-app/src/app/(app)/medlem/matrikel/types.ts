@@ -188,3 +188,11 @@ export type MatrikelAuditPage = {
   page: number;
   per_page: number;
 };
+
+/** What Nytt medlemskap needs of a waiting application to warn about it. */
+export type PendingApplication = {
+  id: number;
+  first_name: string;
+  last_name: string;
+  email: string;
+};
