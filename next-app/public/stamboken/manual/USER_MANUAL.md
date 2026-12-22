@@ -927,6 +927,14 @@ nästa gång du besöker sidan.
    död." visas och kaninens status blir Död eller Slaktad. Knappen går inte att
    klicka utan ett datum eller **Datum okänt**.
 
+Dödsdatumet kan inte ligga före födelsen, i framtiden eller före den dag då kaninen
+enligt Stamboken levde: ett köp, en kull som honan fått eller en årsrapport. Då sparas
+inget, och dialogen säger vilken dag det gäller. Kontrollera datumet. Är det i stället
+uppgiften i Stamboken som är fel, kontakta genbanksansvarig.
+
+Har du skickat årsrapporten och sedan ser att kaninen dog senast den 31 december: ändra
+kaninens svar i årsrapporten i stället. Rapporten säger att den finns kvar den dagen.
+
 Blev det fel: **Fler åtgärder** → **Ångra dödsrapportering**. Kaninen blir levande
 igen direkt, utan fråga. Kom dödsfallet från en årsrapport står i stället **Ändra i
 årsrapporten** i menyn. Det öppnar årsrapporten där dödsfallet står.
@@ -1886,6 +1894,9 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Modern stod inte i … på födelsedagen … | Ny kull, Registrera födsel, ny kanin | Registrera först köpet av modern, med rätt datum. Kullen hör till den besättning där hon stod när ungarna föddes. |
 | Stamboken vet inte var modern stod på födelsedagen … | Ny kull, Registrera födsel, ny kanin | En gammal flytt saknar besättning. Kontakta genbanksansvarig. |
 | Datumet får inte vara tidigare än … | Sälj individ | Kaninen är yngre än 43 dagar eller såldes nyligen. |
+| Kaninen är registrerad som död … Säljdatumet kan inte vara senare. | Årsrapport | Kaninen dog enligt Stamboken före säljdagen. Välj ett tidigare säljdatum. Är dödsdatumet fel rättas det först: **Ångra dödsrapportering** på kaninens sida, eller be genbanksansvarig. |
+| Stamboken visar att kaninen levde … Dödsdatumet kan inte vara tidigare. | Rapportera död, Årsrapport | Kaninen köptes, fick en kull eller årsrapporterades efter dagen du skrev. Kontrollera datumet, eller kontakta genbanksansvarig om uppgiften i Stamboken är fel. |
+| Årsrapporten säger att kaninen finns kvar 31 december … Har den dött, ändra det i årsrapporten. | Rapportera död | Årsrapporten är skickad med svaret att kaninen finns kvar. Öppna den, välj **Ändra** och svara **Död** för kaninen. |
 | Försäljningen registrerades för mer än 7 dagar sedan | Ångra försäljning | Kontakta genbanksansvarig. |
 | Texten innehåller en e-postadress eller ett telefonnummer | Ångra, korrigera | Ta bort personuppgiften ur anledningen. |
 | Kunde inte ladda kaniner. Försök igen senare. | Alla kaniner | Tillfälligt fel; ladda om sidan. |

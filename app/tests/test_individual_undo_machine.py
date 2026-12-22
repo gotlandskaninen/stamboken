@@ -14,6 +14,7 @@ import os
 import unittest
 from collections import Counter
 from datetime import date, timedelta
+from unittest import mock
 
 import utils.data_access as da
 import utils.database as db
@@ -411,6 +412,8 @@ class TestUndoStateMachine(IndividualTest):
         # The first kit was bought from G2: the sex on its certificate is no longer its holders' to change (#368).
         db.Individual.update(origin_herd=self.herds[1]).where(db.Individual.id == self.individuals[0].id).execute()
 
+    # Any day may be the death here: the date's own rules (#15) are test_death_date's.
+    @mock.patch("utils.individual_commands._guard_death_date", new=lambda ctx: None)
     def test_random_sequences(self):
         stats = Counter()
         examples = int(os.environ.get("UNDO_EXAMPLES", "50"))
