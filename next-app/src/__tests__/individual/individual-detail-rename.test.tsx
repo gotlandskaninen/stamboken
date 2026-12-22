@@ -1,6 +1,7 @@
 import React from "react";
 import { describe, it, expect, afterEach, beforeAll, vi } from "vitest";
 import {
+  act,
   render,
   screen,
   cleanup,
@@ -49,6 +50,7 @@ vi.mock("@/contexts/NotificationContext", () => ({
   useNotifications: () => ({ addNotification: vi.fn() }),
 }));
 
+import { updateIndividual } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
 import { IndividualDetail } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/individual-detail";
 
 beforeAll(async () => {
@@ -57,6 +59,7 @@ beforeAll(async () => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   localStorage.clear();
 });
 
@@ -157,5 +160,46 @@ describe("Ändra namn bredvid namnet under fotot (#672)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Avsluta" }));
     fireEvent.click(screen.getByRole("button", { name: "Redigera" }));
     expect(document.activeElement?.id).toBe("identity");
+  });
+
+  it("på pekskärm rullar Ändra namn upp rutan, som tangentbordet annars täcker", async () => {
+    touchScreen();
+    // Namn in view, but in the lower half of the window
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 500, 300, 40),
+    );
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    show(owner);
+    fireEvent.click(screen.getByRole("button", { name: "Redigera" }));
+    expect(scrolled).not.toHaveBeenCalled();
+    fireEvent.click(rename()!);
+    expect(scrolled).toHaveBeenCalledOnce();
+    expect(scrolled.mock.contexts[0]).toBe(document.getElementById("identity"));
+    expect(document.activeElement).toBe(nameField());
+  });
+
+  it("medan det sparas går namnet inte att ändra, och ett misslyckat försök behåller det", async () => {
+    let answer!: (result: { success: false; error: string }) => void;
+    vi.mocked(updateIndividual).mockReturnValue(
+      new Promise((resolve) => (answer = resolve)) as ReturnType<
+        typeof updateIndividual
+      >,
+    );
+    show(owner);
+    fireEvent.click(rename()!);
+    fireEvent.change(nameField(), { target: { value: "Nytt" } });
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await screen.findByRole("button", { name: "Sparar..." });
+    expect(nameField().closest("[inert]")).not.toBeNull();
+    expect((rename() as HTMLButtonElement).disabled).toBe(true);
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.click(cardName());
+    expect(document.activeElement).not.toBe(nameField());
+
+    await act(async () => answer({ success: false, error: "fel" }));
+    await waitFor(() => expect(nameField().closest("[inert]")).toBeNull());
+    expect((rename() as HTMLButtonElement).disabled).toBe(false);
+    expect((nameField() as HTMLInputElement).value).toBe("Nytt");
   });
 });

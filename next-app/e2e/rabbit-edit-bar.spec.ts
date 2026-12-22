@@ -78,6 +78,25 @@ test.describe("pekskärm", () => {
   });
 });
 
+// The save empties the form when it returns, so a name typed meanwhile would be lost.
+test("medan det sparas går namnet inte att skriva i", async ({ page }) => {
+  await page.goto("/stamboken/individ/G1274-1911");
+  await page.getByRole("button", { name: "Ändra namn" }).click();
+  const name = page.getByRole("textbox", { name: "Namn", exact: true });
+  await name.fill("Första");
+  // never answered: nothing is saved
+  await page.route("**/individ/G1274-1911", (route) =>
+    route.request().method() === "POST" ? undefined : route.fallback(),
+  );
+  await page.getByRole("button", { name: "Spara", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Sparar..." })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ändra namn" })).toBeDisabled();
+  const field = page.locator("#identity-name");
+  await field.click({ force: true });
+  await page.keyboard.type("Andra");
+  await expect(field).toHaveValue("Första");
+});
+
 // #672: "Ändra namn" under the photo leads to Namn, also in a low window.
 /** True when nothing lies over the field's top or bottom edge: not the sticky menu, not the save bar. */
 const uncovered = (field: Locator) =>
@@ -157,5 +176,40 @@ test.describe("Ändra namn på pekskärm", () => {
     await rename.focus();
     await page.keyboard.press("Enter");
     await expect(name).toBeFocused();
+  });
+
+  test("den som skriver direkt efter trycket ser rutan Namn", async ({
+    page,
+  }) => {
+    await page.goto("/stamboken/individ/G1274-1911");
+    await page.getByRole("button", { name: "Ändra namn" }).tap();
+    await page.keyboard.type("x");
+    const name = page.getByRole("textbox", { name: "Namn", exact: true });
+    await expect(name).toHaveValue(/x/);
+    await expect.poll(() => uncovered(name)).toBe(true);
+  });
+
+  // Chromium shows no keyboard here, so the field's place stands for it: the keyboard takes the lower half.
+  test("rutan Namn hamnar i skärmens övre del, ovanför tangentbordet", async ({
+    page,
+  }) => {
+    await page.goto("/stamboken/individ/G1274-1911");
+    const rename = page.getByRole("button", { name: "Ändra namn" });
+    const name = page.getByRole("textbox", { name: "Namn", exact: true });
+    await rename.tap();
+    // Scroll so that Namn is in view but low, with the button above it.
+    await name.evaluate((el) =>
+      scrollBy({
+        top: el.getBoundingClientRect().bottom - innerHeight + 100,
+        behavior: "instant",
+      }),
+    );
+    await name.blur();
+    await page.locator("div.sb-display").first().tap();
+    await expect(name).toBeFocused();
+    await expect
+      .poll(async () => (await name.boundingBox())!.y)
+      .toBeLessThan(812 / 3);
+    await expect.poll(() => uncovered(name)).toBe(true);
   });
 });

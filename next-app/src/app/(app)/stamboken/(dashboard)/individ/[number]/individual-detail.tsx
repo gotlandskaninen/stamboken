@@ -383,17 +383,21 @@ function goToName(typing: boolean) {
   const name = document.getElementById("identity-name");
   if (!card || !name) return;
   const matches = (query: string) => !!window.matchMedia?.(query).matches;
+  const touch = matches("(pointer: coarse)");
   const { top, bottom } = name.getBoundingClientRect();
-  if (top < 72 || bottom > window.innerHeight - 80) {
+  // The keyboard covers the lower part of a touch screen, so typing starts at the top.
+  if ((typing && touch) || top < 72 || bottom > window.innerHeight - 80) {
     card.scrollIntoView?.({
       block: "start",
-      behavior: matches("(prefers-reduced-motion: reduce)") ? "auto" : "smooth",
+      // At once for typing: the first key stops a smooth scroll halfway.
+      behavior:
+        typing || matches("(prefers-reduced-motion: reduce)")
+          ? "auto"
+          : "smooth",
     });
   }
   // A focused text field opens the keyboard on a touch screen.
-  (!typing && matches("(pointer: coarse)") ? card : name).focus({
-    preventScroll: true,
-  });
+  (touch && !typing ? card : name).focus({ preventScroll: true });
 }
 
 export function IndividualDetail({
@@ -1053,12 +1057,15 @@ export function IndividualDetail({
                     variant="outlined"
                     size="small"
                     onClick={handleRename}
+                    disabled={isSaving}
                   >
                     {t("individual.edit.renameButton")}
                   </Button>
                 ) : undefined
               }
-              onNameClick={canEdit && isEditing ? handleRename : undefined}
+              onNameClick={
+                canEdit && isEditing && !isSaving ? handleRename : undefined
+              }
               certificateSlot={
                 <>
                   <DigitalCertificate
@@ -1141,7 +1148,9 @@ export function IndividualDetail({
           </Grid>
           {/* Main content */}
           <Grid size={{ xs: 12, lg: 8 }}>
+            {/* Inert while it saves: the save empties the form, so what is typed meanwhile would be lost. */}
             <Box
+              inert={isSaving}
               sx={{
                 display: "flex",
                 flexDirection: "column",
