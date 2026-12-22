@@ -225,7 +225,8 @@ export function NewMembershipDialog({
               className={`${ds["ad-banner"]} ${ds["ad-banner-warning"]}`}
               role="status"
             >
-              Det finns en väntande ansökan från {a.first_name} {a.last_name}.{" "}
+              Det finns en väntande ansökan från {a.first_name} {a.last_name},
+              inskickad {new Date(a.created_at).toLocaleString("sv-SE")}.{" "}
               {pending ? (
                 "Godkänn den i stället"
               ) : (

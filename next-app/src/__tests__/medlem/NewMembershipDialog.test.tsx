@@ -208,6 +208,7 @@ describe("NewMembershipDialog and pending applications (#362)", () => {
       first_name: "Anna",
       last_name: "Öberg",
       email: "anna@example.com",
+      created_at: "2026-12-01T09:30:00",
     },
   ];
   const warning = () => screen.queryByText(/väntande ansökan från/);
@@ -228,12 +229,33 @@ describe("NewMembershipDialog and pending applications (#362)", () => {
     fill("Efternamn", last);
     fill("E-post", email);
     expect(warning()).toHaveTextContent(
-      "Det finns en väntande ansökan från Anna Öberg. Godkänn den i stället.",
+      "Det finns en väntande ansökan från Anna Öberg, inskickad 2026-12-01 09:30:00. Godkänn den i stället.",
     );
     expect(
       screen.getByRole("link", { name: "Godkänn den i stället" }),
     ).toHaveAttribute("href", "/medlem/ansokningar/5");
     expect(screen.getByRole("button", { name: "Skapa" })).toBeEnabled();
+  });
+
+  it("tells two applications from the same person apart by when they came in", () => {
+    render(
+      <NewMembershipDialog
+        open
+        onClose={() => {}}
+        pendingApplications={[
+          { ...pending[0], id: 6, created_at: "2026-12-01T14:05:00" },
+          ...pending,
+        ]}
+      />,
+    );
+    fill("Förnamn", "Anna");
+    fill("Efternamn", "Öberg");
+    expect(
+      screen.getAllByText(/väntande ansökan från/).map((w) => w.textContent),
+    ).toEqual([
+      expect.stringContaining("inskickad 2026-12-01 14:05:00"),
+      expect.stringContaining("inskickad 2026-12-01 09:30:00"),
+    ]);
   });
 
   it("says nothing for only part of the name", () => {

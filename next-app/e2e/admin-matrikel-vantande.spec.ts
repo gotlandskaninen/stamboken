@@ -43,6 +43,11 @@ test("an application that comes in after the page loaded still gives the warning
   await expect(
     dialog.getByRole("link", { name: "Godkänn den i stället" }),
   ).toHaveAttribute("href", `/medlem/ansokningar/${id}`);
+  await expect(
+    dialog.getByText(
+      /från Playwright Väntande, inskickad \d{4}-\d\d-\d\d \d\d:\d\d:\d\d\./,
+    ),
+  ).toBeVisible();
   await expect(dialog.getByLabel("E-post")).toHaveValue(email);
   await expect(dialog.getByRole("button", { name: "Skapa" })).toBeEnabled();
 });

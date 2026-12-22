@@ -81,11 +81,12 @@ export default async function MembershipsListPage({
         "/v2/member-applications?status=pending",
       )
         .then((r) =>
-          r.items.map(({ id, first_name, last_name, email }) => ({
+          r.items.map(({ id, first_name, last_name, email, created_at }) => ({
             id,
             first_name,
             last_name,
             email,
+            created_at,
           })),
         )
         .catch(() => null)
