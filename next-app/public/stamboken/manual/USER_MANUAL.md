@@ -226,10 +226,15 @@ rutan finns kvar när du stänger Tyck till.
    - **Bara föreningen** – de som utvecklar Stamboken läser den.
    - **Alla** – texten läggs ut öppet på GitHub, utan ditt namn. Skriv inte andras
      namn eller individnummer.
-5. Vill du ha svar: kryssa i **Skicka med mina kontaktuppgifter, jag vill ha svar**.
-   Föreningen svarar då till adressen på ditt konto.
-6. Klicka **Skicka**. Rutan "Tack! Vi har fått din synpunkt." visas. Valde du **Alla**
-   finns där en länk till texten på GitHub.
+5. Klicka **Skicka**. Rutan "Tack! Vi har fått din synpunkt." visas, med adressen som
+   föreningen skriver till om den behöver svara. Valde du **Alla** finns där en länk till
+   texten på GitHub.
+
+Skickar du inifrån Stamboken eller medlemsregistret får föreningen alltid ditt namn och din
+e-postadress, så att den kan svara dig. De läggs aldrig ut på GitHub. Har ditt konto ingen
+e-postadress kan du skriva en i **Din e-postadress (frivillig)**. På den publika
+webbplatsen, inloggningssidorna, intygens kontrollsida och felsidorna frågar formuläret
+efter din e-postadress, också när du är inloggad.
 
 Är du inte inloggad finns inget val om vem som får läsa. Det du skriver går bara till
 föreningen. Skriv **Din e-postadress**, så att föreningen kan svara dig.

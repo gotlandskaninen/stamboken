@@ -480,7 +480,9 @@ test.describe("Tyck till, utloggad", () => {
     await dialog(page).getByLabel("Din e-postadress").fill("anna@exempel.se");
     await dialog(page).getByRole("button", { name: "Skicka" }).click();
     await expect(
-      dialog(page).getByText("Vi svarar till anna@exempel.se."),
+      dialog(page).getByText(
+        "Behöver vi svara skriver vi till anna@exempel.se.",
+      ),
     ).toBeVisible();
     await expect(
       dialog(page).getByText("Bara föreningen kan läsa den."),
