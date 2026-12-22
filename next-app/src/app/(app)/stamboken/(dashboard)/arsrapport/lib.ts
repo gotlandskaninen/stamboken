@@ -626,8 +626,14 @@ export const MOVED_CLEAR_TEXT =
   "Kaninen har en senare händelse i Stamboken. Klicka Ta bort svaret.";
 export const MOVED_SENT_TEXT =
   "Kaninen har en senare händelse i Stamboken. Ändra tillbaka till det svar som är inskickat, eller kontakta genbanksansvarig.";
-export const LEFT_LIST_TEXT =
-  "Kaninen finns inte längre i listan, så svaret skickas inte med.";
+// The same code on a row the form shows as still to answer: a move this page has not seen, or a date the register refuses
+export const LATER_RELOAD_TEXT =
+  "Kaninen har en senare händelse i Stamboken. Ladda om sidan. Hjälper inte det kan genbanksansvarig rätta.";
+// The server's list of rabbits is newer than this page's
+export const STALE_ROW_TEXT = "Listan har ändrats i Stamboken. Ladda om sidan.";
+// What a paper form's page holds in memory only
+export const PAPER_REFILL_TEXT =
+  " Fyll sedan i datumen och Uppgifter på blanketten igen.";
 export const CONFLICT_TEXT = "Rapporten har ändrats på en annan enhet";
 // A sale through the link is a proposal (5.9).
 export const ENDS_MEMBERSHIP_MAIN_ONLY =

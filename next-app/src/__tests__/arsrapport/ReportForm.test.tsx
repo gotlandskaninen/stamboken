@@ -1130,6 +1130,99 @@ describe("ReportForm", () => {
     ).toBeTruthy();
   });
 
+  it.each(["the dry run", "Skicka"])(
+    "never sends old answers with another user's revision after %s refuses a moved rabbit (#627)",
+    async (by) => {
+      const a = actions();
+      const refusals = [
+        { individual_id: 2, code: "senare_handelse", message: "x" },
+      ];
+      if (by === "Skicka")
+        a.submitReport.mockImplementation(() => fail(422, { refusals }));
+      else
+        a.dryRun.mockImplementation(() =>
+          ok({ ok: false, refusals, warnings: [] }),
+        );
+      const at = (revision: number, vikt: number) =>
+        view({
+          report: {
+            ...submittedReport(),
+            revision,
+            submitted: {
+              rabbits: { "1": { val: "kvar", vikt } },
+            } as never,
+          },
+        });
+      const { rerender } = render(
+        <ReportForm env="demo" view={at(1, 2.8)} actions={a} />,
+      );
+      // another user changes rabbit 1 before the page would be read again
+      refresh.mockImplementation(() =>
+        rerender(<ReportForm env="demo" view={at(2, 4.1)} actions={a} />),
+      );
+      const again = () =>
+        fireEvent.click(
+          screen.getByRole("button", { name: "Skicka ändringarna" }),
+        );
+      fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+      choose(2, "Finns kvar");
+      fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
+        target: { value: "3,1" },
+      });
+      again();
+      const error = await within(row(2)).findByText(/senare händelse/);
+      again();
+      await waitFor(() => expect(a.dryRun).toHaveBeenCalledTimes(2));
+      const bodies = [...a.dryRun.mock.calls, ...a.submitReport.mock.calls].map(
+        (call) => call[2] as Submission,
+      );
+      expect(bodies.map((b) => b.revision)).toEqual(bodies.map(() => 1)); // the server answers 409 to it
+      expect(error.textContent).toBe(
+        "Kaninen har en senare händelse i Stamboken. Ladda om sidan. Hjälper inte det kan genbanksansvarig rätta.",
+      );
+    },
+  );
+
+  it("takes back a changed answer for a moved rabbit whose sent one is Ej angiven (#627)", async () => {
+    const a = actions();
+    const moved = rabbit(2, {
+      state: "via_flytt",
+      later: { kind: "TRANSFER", date: "2027-01-05" },
+    });
+    const rabbits = {
+      "1": { val: "kvar", vikt: 2.8 },
+      "2": { val: "ej_angiven" },
+    } as Record<string, BodyEntry>;
+    const report = {
+      ...submittedReport(),
+      submitted: { rabbits } as never,
+    };
+    const draft = {
+      data: toDraft(
+        fromBody({ rabbits: { ...rabbits, "2": { val: "kvar", vikt: 3.1 } } }),
+      ),
+      updated_at: "2027-01-04T10:00:00+00:00",
+      submission_key: null,
+      own: true,
+    };
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ report, draft, rabbits: [rabbit(1), moved] })}
+        actions={a}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt ändra" }));
+    fireEvent.click(
+      within(row(2)).getByRole("button", { name: "Ta bort svaret" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Skicka ändringarna" }));
+    await waitFor(() => expect(a.submitReport).toHaveBeenCalled());
+    expect(
+      Object.keys((a.submitReport.mock.calls[0][2] as Submission).rabbits),
+    ).toEqual(["1"]);
+  });
+
   it("encourages submitting an empty list before suggesting ending the herd", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2099-01-31T12:00:00Z"));
@@ -2171,7 +2264,16 @@ describe("ReportForm", () => {
     vi.useFakeTimers();
     const a = sellingActions();
     render(<ReportForm env="demo" view={view()} actions={a as never} />);
-    choose(1, "Finns kvar"); // an entry the sale must take away
+    a.dryRun.mockImplementation(() =>
+      ok({
+        ok: false,
+        refusals: [{ individual_id: 1, code: "vikt_saknas", message: "x" }],
+        warnings: [],
+      }),
+    );
+    choose(1, "Finns kvar"); // an entry the sale must take away, with its error (#627)
+    await act(async () => send());
+    expect(screen.getByText("1 kanin är inte klar")).toBeTruthy();
     typeSaleOutside();
     expect(
       screen.getByText(
@@ -2204,6 +2306,7 @@ describe("ReportForm", () => {
       sald.kopare.name,
     ]).toEqual(["G9001", 2026, 1, "utanfor", 6, "Ola Köpare"]);
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText("1 kanin är inte klar")).toBeNull();
     expect(refresh).toHaveBeenCalled();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2100);

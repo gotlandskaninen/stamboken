@@ -374,141 +374,76 @@ describe("ReportForm on paper", () => {
     },
   );
 
-  it.each(["the dry run", "Skicka"])(
-    "reads the page again when %s finds the move first, so the answer can go (#627)",
-    async (by) => {
-      const { a, move } = movable();
-      if (by === "Skicka") {
-        a.dryRun.mockImplementation(() =>
-          ok({ ok: true, refusals: [], warnings: [] }),
-        );
-        a.submitReport.mockImplementationOnce(() =>
-          Promise.resolve({
-            ok: false as const,
-            problem: {
-              status: 422,
-              title: "t",
-              detail: "x",
-              extensions: {
-                refusals: [
-                  { individual_id: 2, code: "senare_handelse", message: "x" },
-                ],
-              },
-            },
-          }),
-        );
-      }
-      refresh.mockImplementation(move); // the new view, as from the server
-      answer2("3,1");
-      fireEvent.click(sendButton());
-      await screen.findByRole("link", { name: /G9001-2/ });
-      expect(refresh).toHaveBeenCalledTimes(1);
-      expect(within(row(2)).getByText(/Klicka Ta bort svaret/)).toBeTruthy();
-      expect(within(row(2)).getByLabelText("Vikt")).toHaveProperty(
-        "value",
-        "3,1",
-      );
-      a.submitReport.mockClear();
-      fireEvent.click(
-        within(row(2)).getByRole("button", { name: "Ta bort svaret" }),
-      );
-      fireEvent.click(sendButton());
-      await waitFor(() => expect(a.submitReport).toHaveBeenCalled());
-      expect(
-        (a.submitReport.mock.calls[0][2] as Submission).rabbits["2"],
-      ).toBeUndefined();
-    },
-  );
-
-  it("reads the page again when the server no longer lists an answered rabbit (#627)", async () => {
-    const a = actions();
-    const form = (v: ReportView) => (
-      <ReportForm
-        env="demo"
-        view={v}
-        actions={a}
-        post={5}
-        paper={paperProps()}
-      />
-    );
-    const { rerender } = render(form(paperView()));
-    a.dryRun.mockImplementation((...args: unknown[]) => {
-      const refused = !!(args[2] as Submission).rabbits["2"];
-      return ok({
-        ok: !refused,
-        refusals: refused
-          ? [
-              {
-                individual_id: 2,
-                code: "okand_kanin",
-                message: "Inte i listan",
-              },
-            ]
-          : [],
-        warnings: [],
-      });
-    });
-    refresh.mockImplementation(() =>
-      rerender(form(paperView({ rabbits: [rabbit(1), rabbit(3)] }))),
-    );
-    typeNumber("2");
+  it("asks for a reload when the server sees the move first, and then the answer can go (#627)", async () => {
+    const { a } = movable();
     answer2("3,1");
-    typeNumber("3");
-    expect(screen.getByText("2 inmatade, 1 kvar")).toBeTruthy();
     fireEvent.click(sendButton());
-    // says which row went and why, by its number; nothing is left to fix, and there is no row to go to
-    const box = await screen.findByRole("alert");
-    await waitFor(() =>
-      expect(within(box).getByRole("listitem").textContent).toBe(
-        "G9001-2 Kanin2: Kaninen finns inte längre i listan, så svaret skickas inte med.",
+    await screen.findByRole("link", { name: /G9001-2/ });
+    expect(
+      within(row(2)).getByText(
+        "Kaninen har en senare händelse i Stamboken. Ladda om sidan. Hjälper inte det kan genbanksansvarig rätta. Fyll sedan i datumen och Uppgifter på blanketten igen.",
       ),
+    ).toBeTruthy();
+    expect(refresh).not.toHaveBeenCalled();
+    // the reload: the helper's own draft, saved by now, on a page that knows of the move
+    cleanup();
+    window.localStorage.clear();
+    forgetTabWrites();
+    const form = emptyState();
+    form.rabbits[2] = { ...EMPTY_ENTRY, val: "kvar", vikt: "3,1" };
+    renderPaper(
+      paperView({
+        rabbits: [rabbit(1), rabbit(2, moved)],
+        draft: {
+          data: toDraft(form),
+          updated_at: "2027-01-03T10:00:00+00:00",
+          submission_key: null,
+          own: true,
+        },
+      }),
+      a,
     );
-    expect(within(box).getByText("Rapporten är inte skickad")).toBeTruthy();
-    expect(within(box).queryByRole("link")).toBeNull();
-    expect(within(box).queryByRole("button")).toBeNull();
-    expect(screen.queryByRole("group", { name: /G9001-2/ })).toBeNull();
-    expect(screen.getByText("1 inmatad, 1 kvar")).toBeTruthy();
-    typeNumber("3");
-    expect(screen.getByRole("link", { name: "rad 1" })).toBeTruthy();
+    fireEvent.click(
+      within(row(2)).getByRole("button", { name: "Ta bort svaret" }),
+    );
     fireEvent.click(sendButton());
     await waitFor(() => expect(a.submitReport).toHaveBeenCalled());
+    expect(
+      (a.submitReport.mock.calls[0][2] as Submission).rabbits["2"],
+    ).toBeUndefined();
   });
 
-  it("drops a rabbit's missing choice when it moves: no red row without choices (#627)", async () => {
-    const { a, move } = movable();
-    a.dryRun.mockImplementation(() =>
-      ok({
-        ok: false,
-        refusals: [{ individual_id: 2, code: "inte_klar", message: "x" }],
-        warnings: [],
-      }),
-    );
-    fireEvent.click(sendButton());
-    await screen.findByText("1 kanin är inte klar");
-    move();
-    expect(screen.queryByText("1 kanin är inte klar")).toBeNull();
-    expect(screen.queryByRole("group", { name: /G9001-2/ })).toBeNull();
-  });
-
-  it("shows what the server refuses for a rabbit the page does not know is to be answered (#627)", async () => {
+  it("asks for a reload when the server's list is newer than the page's (#627)", async () => {
     const { a } = renderPaper(
-      paperView({ rabbits: [rabbit(1), rabbit(2, moved)] }),
+      paperView({ rabbits: [rabbit(1), rabbit(2, moved), rabbit(3)] }),
     );
     a.dryRun.mockImplementation(() =>
       ok({
         ok: false,
-        refusals: [2, 99].map((individual_id) => ({
-          individual_id,
-          code: "inte_klar",
-          message: "x",
-        })),
+        refusals: [
+          { individual_id: 1, code: "inte_klar", message: "x" }, // the page can answer this one
+          { individual_id: 2, code: "inte_klar", message: "x" }, // its sale was undone
+          { individual_id: 3, code: "okand_kanin", message: "x" }, // sold in the year
+          { individual_id: 99, code: "inte_klar", message: "x" }, // new in the herd
+        ],
         warnings: [],
       }),
     );
     fireEvent.click(sendButton());
-    await screen.findByText("2 kaniner är inte klara");
-    expect(screen.getByRole("link", { name: "Kanin 99" })).toBeTruthy();
-    expect(row(2)).toBeTruthy(); // the link's target
+    const reload =
+      "Listan har ändrats i Stamboken. Ladda om sidan. Fyll sedan i datumen och Uppgifter på blanketten igen.";
+    await screen.findByText("4 kaniner är inte klara");
+    const box = screen.getByRole("alert");
+    expect(
+      within(box)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
+      "G9001-1 Kanin1: Välj Finns kvar, Död eller Såld.",
+      `G9001-2 Kanin2: ${reload}`,
+      `G9001-3 Kanin3: ${reload}`,
+      `Kanin 99: ${reload}`,
+    ]);
   });
 
   it("takes a full number from another herd as written", () => {

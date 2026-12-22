@@ -34,9 +34,11 @@ import {
   newKey,
   paperKey,
   refusalText,
-  LEFT_LIST_TEXT,
+  LATER_RELOAD_TEXT,
   MOVED_CLEAR_TEXT,
   MOVED_SENT_TEXT,
+  PAPER_REFILL_TEXT,
+  STALE_ROW_TEXT,
   reportLinkPath,
   incompleteText,
   individualItem,
@@ -175,9 +177,11 @@ const startFrom = (v: ReportView, isPaper: boolean) =>
       ? fromBody(v.draft.data, v, [])
       : emptyState()
     : fromBody(v.draft?.data ?? v.report?.submitted ?? {}, v);
-// #627: an answer for a rabbit that has moved since is refused, unless it is a sent one, unchanged.
+// #627: an answer for a rabbit that has moved since is refused, unless it is a sent one, unchanged. A sent Ej angiven
+// says nothing about the rabbit, and the server takes it from no member's form: it can go.
 const movedUnsent = (v: ReportView, r: RabbitView) =>
-  r.state !== "att_valja" && !v.report?.submitted?.rabbits?.[r.id];
+  r.state !== "att_valja" &&
+  (v.report?.submitted?.rabbits?.[r.id]?.val ?? "ej_angiven") === "ej_angiven";
 // #541, #627: the answers Ta bort svaret takes back
 const clearable = (v: ReportView, r: RabbitView) =>
   r.frivillig || movedUnsent(v, r);
@@ -570,32 +574,6 @@ function ReportFormBody({
   );
   const [phase, setPhase] = React.useState<Phase>("idle");
   const [refusals, setRefusals] = React.useState<FormRefusal[] | null>(null);
-  // #627: a rabbit that a new view has moved or taken off the list needs no choice. Only then: what the server
-  // refuses for a rabbit this view does not know about must show.
-  const [seenRabbits, setSeenRabbits] = React.useState(view.rabbits);
-  // every rabbit a view has listed: the error box names one that has left the list
-  const [known, setKnown] = React.useState(
-    () => new Map(view.rabbits.map((r) => [r.id, r])),
-  );
-  if (seenRabbits !== view.rabbits) {
-    const toAnswer = (rs: RabbitView[]) =>
-      new Set(rs.filter((r) => r.state === "att_valja").map((r) => r.id));
-    const before = toAnswer(seenRabbits);
-    const now = toAnswer(view.rabbits);
-    const left = refusals?.filter(
-      ({ code, individual_id: id }) =>
-        code !== "inte_klar" ||
-        id === null ||
-        state.rabbits[id]?.val ||
-        !before.has(id) ||
-        now.has(id),
-    );
-    setSeenRabbits(view.rabbits);
-    setKnown(
-      new Map([...known, ...view.rabbits.map((r) => [r.id, r] as const)]),
-    );
-    setRefusals(left?.length ? left : null);
-  }
   // counts failed Skicka attempts: the error box takes focus then, never when
   // an edit clears some of its errors
   const [failTick, setFailTick] = React.useState(0);
@@ -1051,11 +1029,24 @@ function ReportFormBody({
 
   const rowErrors = React.useMemo(() => {
     const m = new Map<number, string>();
-    // #627: what the person can do about an answer for a rabbit that has moved
-    const movedText = (id: number) => {
-      const r = view.rabbits.find((x) => x.id === id);
-      if (!r || r.state === "att_valja" || missing) return null;
-      return clearable(view, r) ? MOVED_CLEAR_TEXT : MOVED_SENT_TEXT;
+    // #627: what the person can do when the rabbit has moved, or the server's list is newer than this page's. The page
+    // is not read again here: the old answers would go with the new report's revision, over another user's change.
+    const rowText = ({ code, individual_id: id }: Refusal) => {
+      const row = view.rabbits.find((x) => x.id === id);
+      const moved = !!row && row.state !== "att_valja";
+      const refill = isPaper ? PAPER_REFILL_TEXT : "";
+      if (code === "senare_handelse" && !missing)
+        return !moved
+          ? LATER_RELOAD_TEXT + refill
+          : clearable(view, row)
+            ? MOVED_CLEAR_TEXT
+            : MOVED_SENT_TEXT;
+      if (
+        code === "okand_kanin" ||
+        (code === "inte_klar" && (row ? moved : !state.rabbits[id!]))
+      )
+        return STALE_ROW_TEXT + refill;
+      return null;
     };
     for (const r of refusals ?? [])
       if (r.individual_id !== null && !m.has(r.individual_id))
@@ -1063,11 +1054,11 @@ function ReportFormBody({
           r.individual_id,
           (r.code === "inte_klar" &&
             incompleteText(state.rabbits[r.individual_id])) ||
-            (r.code === "senare_handelse" && movedText(r.individual_id)) ||
+            rowText(r) ||
             refusalText(r),
         );
     return m;
-  }, [refusals, state.rabbits, view, missing]);
+  }, [refusals, state.rabbits, view, missing, isPaper]);
   // A row the server refused is not klar until its error settles (#481): never both the error and "Klar".
   const done = React.useMemo(() => {
     const m = new Map<number, boolean>();
@@ -1329,12 +1320,7 @@ function ReportFormBody({
       refreshView(); // a lost answer may hide a sale that went through
       return reportError("Försäljningen", "registreras", res.problem);
     }
-    edit((st) => {
-      const rabbits = { ...st.rabbits };
-      delete rabbits[id];
-      return { ...st, rabbits };
-    });
-    setEntered((e) => e.filter((x) => x !== id));
+    clearPaperRow(id); // its error too: a sold rabbit needs no answer
     setSoldFor(null);
     refreshView();
     if (isPaper) focusLater("paper-number"); // the next row
@@ -1418,9 +1404,6 @@ function ReportFormBody({
     setFailTick((t) => t + 1);
   };
   const showRowRefusals = (rs: Refusal[]) => {
-    // #627: the server saw the move before this page did. The new view offers Ta bort svaret, or drops the row.
-    if (rs.some((r) => ["senare_handelse", "okand_kanin"].includes(r.code)))
-      refreshView();
     const half = halfDone.current;
     const ids = new Set(half.map((r) => r.individual_id));
     showRefusals([
@@ -2078,16 +2061,8 @@ function ReportFormBody({
     );
   }
 
+  const rabbitErrors = [...rowErrors.keys()];
   const byId = new Map(view.rabbits.map((r) => [r.id, r]));
-  // #627: a rabbit that has left the list has no row to put right, and the next Skicka goes without its answer
-  const offList = [...rowErrors.keys()].flatMap((id) =>
-    byId.has(id) || view.vantande.some((r) => r.individual_id === id)
-      ? []
-      : (known.get(id) ?? []),
-  );
-  const rabbitErrors = [...rowErrors.keys()].filter(
-    (id) => !offList.some((r) => r.id === id),
-  );
   // #636: the counter leaves these parts out, so the box says how many stand there
   const uncounted =
     isPaper || missing
@@ -2125,9 +2100,7 @@ function ReportFormBody({
       <h2>
         {rabbitErrors.length > 0
           ? `${rabbitErrors.length} ${wordForm(rabbitErrors.length, "kanin är inte klar", "kaniner är inte klara")}${uncounted.length ? ` (${uncounted.join(", ")})` : ""}`
-          : lonely.length > 0
-            ? "Rapporten kan inte skickas"
-            : "Rapporten är inte skickad"}
+          : "Rapporten kan inte skickas"}
       </h2>
       <ul>
         {rabbitErrors.map((id) => {
@@ -2149,11 +2122,6 @@ function ReportFormBody({
             </li>
           );
         })}
-        {offList.map((r) => (
-          <li key={r.id}>
-            {[r.number, r.name].filter(Boolean).join(" ")}: {LEFT_LIST_TEXT}
-          </li>
-        ))}
         {lonely.map((r, i) => (
           <li key={i}>
             {refusalField[r.code] ? (
@@ -2524,8 +2492,8 @@ function ReportFormBody({
             {isPaper && (
               <div className={styles.sticky}>
                 <span className={styles.counter} aria-live="polite">
-                  {enteredRabbits.length}{" "}
-                  {wordForm(enteredRabbits.length, "inmatad", "inmatade")},{" "}
+                  {entered.length}{" "}
+                  {wordForm(entered.length, "inmatad", "inmatade")},{" "}
                   {allRest.length} kvar
                 </span>
                 {!ready && <span className={styles.stickyStatus}>Laddar…</span>}
@@ -2694,7 +2662,7 @@ function ReportFormBody({
                       herd={herd.herd}
                       year={year}
                       rabbits={view.rabbits}
-                      entered={enteredRabbits.map((r) => r.id)}
+                      entered={entered}
                       onPick={pickRabbit}
                       onReveal={reveal}
                     />

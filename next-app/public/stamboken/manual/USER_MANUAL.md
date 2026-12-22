@@ -1720,8 +1720,10 @@ och **Väntande kaniner**, så rutan säger hur många av kaninerna som står d�
 som inte är klara** visar bara de raderna. Annars visar **Skicka årsrapporten** ett kvitto.
 Flyttas en kanin medan du fyller i rapporten och du redan har svarat för den, står flytten på
 raden. Klicka **Ta bort svaret**, så räknas kaninen via flytten. Är svaret redan inskickat
-gäller det, och då går det inte att ändra. En kanin som inte längre står i listan försvinner,
-och svaret för den skickas inte med.
+gäller det, och då går det inte att ändra. Står det **Ladda om sidan** vid en kanin har
+Stamboken ändrats sedan du öppnade rapporten. Ladda om, så hämtas listan på nytt och dina
+svar finns kvar. Köparens uppgifter sparas först när du skickar, så dem fyller du i igen.
+Detsamma gäller ändringar i **Dina uppgifter** om du rapporterar via länken i inbjudan.
 Har du en besättning till som du inte har rapporterat för säger kvittot det och länkar dit.
 Raden visas när du är inloggad, inte via länken i inbjudan.
 Under **Villkor för stödet** förklaras varje ✗, med råd om hur du lägger till en kanin
@@ -1745,7 +1747,9 @@ väljer **Finns kvar**, **Död** och **Såld**; Enter går vidare till nästa
 fält och sist till nästa rad. Kaniner som inte står på blanketten ligger under **Kvar i
 Stamboken men inte på blanketten**, där **Markera som ej angivna på blanketten** tar alla
 på en gång. Flyttas en kanin som du redan har svarat för medan du matar in, står flytten på
-raden. Klicka **Ta bort svaret**, så räknas kaninen via flytten.
+raden. Klicka **Ta bort svaret**, så räknas kaninen via flytten. Står det **Ladda om sidan**
+vid en kanin gör du det. Svaren för kaninerna finns kvar, men datumen, **Uppgifter på
+blanketten** och köparens uppgifter fyller du i igen.
 Under **Uppgifter på blanketten** skriver du in svaret om Koharen och nya
 kontouppgifter; de sparas direkt i matrikeln när du skickar, och sidan visar aldrig de
 nuvarande värdena, bara de två sista siffrorna i kontot. Har medlemmen påbörjat rapporten
