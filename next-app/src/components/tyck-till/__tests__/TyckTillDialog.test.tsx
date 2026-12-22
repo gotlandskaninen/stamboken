@@ -52,6 +52,10 @@ beforeAll(() => {
     this.removeAttribute("open");
     this.dispatchEvent(new Event("close"));
   };
+  // Nor any layout: what is in the page counts as on screen.
+  Element.prototype.getClientRects = function () {
+    return (this.isConnected ? [{}] : []) as unknown as DOMRectList;
+  };
   window.matchMedia = ((q: string) => ({ matches: false, media: q })) as never;
   if (!globalThis.crypto.randomUUID)
     globalThis.crypto.randomUUID = () => "00000000-0000-4000-8000-000000000000";
@@ -278,6 +282,31 @@ describe("two entries on one page", () => {
     fireEvent.click(open.querySelector('button[type="submit"]')!);
     expect(open.contains(document.activeElement)).toBe(true);
   });
+});
+
+// On a phone the row in a dialog opened the sheet, the dialog closed, and the tab is hidden (#477).
+it("gives focus to the menu button when neither the opener nor the tab is on screen", () => {
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (
+    this: Element,
+  ) {
+    return (this.matches("[data-tour=menu]")
+      ? [{}]
+      : []) as unknown as DOMRectList;
+  });
+  const page = (inDialog: boolean, open: boolean) => (
+    <>
+      <button data-tour="menu">Meny</button>
+      {inDialog && <button autoFocus>Tyck till i rutan</button>}
+      <TyckTillTab hideOnPhone />
+      <TyckTillDialog open={open} onClose={() => {}} />
+    </>
+  );
+  const { rerender } = render(page(true, false));
+  rerender(page(true, true));
+  rerender(page(false, true));
+  fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+  expect(screen.getByRole("button", { name: "Meny" })).toHaveFocus();
+  vi.restoreAllMocks();
 });
 
 describe("while a dialog is open (#537)", () => {

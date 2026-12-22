@@ -103,6 +103,19 @@ test.describe("Tyck till, inloggad", () => {
     }
   });
 
+  test("closing it gives focus to the menu button when the tab is hidden by then", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(APP);
+    await page.getByRole("button", { name: "Tyck till om sidan" }).click();
+    await expect(dialog(page)).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 740 });
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toBeHidden();
+    await expect(page.locator("[data-tour=menu]")).toBeFocused();
+  });
+
   test("on a phone nothing lies over Fler åtgärder or the photo button", async ({
     page,
   }) => {
