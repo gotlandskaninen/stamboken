@@ -13,7 +13,7 @@ from flask_login import current_user
 from peewee import DoesNotExist, IntegrityError, OperationalError
 from utils.data_access import birth_registration_herd
 from utils.database import Breeding, Herd, Individual, User
-from utils.individual_commands import litter_birth_herd, open_mating, unknown_birth_herd
+from utils.individual_commands import gets_birth_in, litter_birth_herd, open_mating, unknown_birth_herd
 from utils.individual_correction import BUSY, _busy
 from utils.individual_number_v2 import (
     MAX_LITTER_NUMBER,
@@ -455,7 +455,11 @@ def first_litter():
     litter = None
     if "breeding_id" in request.args:
         wanted_id = request.args.get("breeding_id", type=int)
-        litter = Breeding.get_or_none((Breeding.id == wanted_id) & (Breeding.breeding_herd_id == herd))
+        litter = Breeding.get_or_none(Breeding.id == wanted_id)
+        # the seller's open mating too, named by its id in + Ny kull's link (#355)
+        if litter is not None and litter.breeding_herd_id != herd:
+            if litter.birth_date is not None or not gets_birth_in(herd, litter, birth_date):
+                litter = None
         if litter is not None and litter.birth_date is None:
             target = birth_registration_herd(litter, birth_date)
             if target is None and litter_birth_herd(litter.mother, birth_date) is None:

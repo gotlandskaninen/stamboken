@@ -237,8 +237,8 @@ text som innehåller e-postadress eller telefonnummer.
 ### Läsa och ångra i ändringshistoriken
 
 Längst ned på kaninens sida finns **Ändringshistorik**: varje ändring med tidpunkt,
-vem som gjorde den och vilka fält som ändrades (gammalt värde överstruket, nytt
-värde bredvid). Poster från gamla Stamboken är märkta "Gamla Stamboken". En kanin som
+vem som gjorde den och vilka fält som ändrades. Klicka posten för att se **Före** och
+**Efter**: det borttagna är överstruket och det nya understruket. Poster från gamla Stamboken är märkta "Gamla Stamboken". En kanin som
 registrerats med **Registrera utan foto** har posten "Registrerad utan foto" med anledningen,
 som gallras efter 13 månader.
 
@@ -1116,8 +1116,12 @@ bara ges till ett konto som loggar in med föreningskontot, se
 2. Filtrera på **Område** (Kaniner, Parningar, Ungar, Besättningar, Användare …),
    **Postens id**, **Utförd av**, **Från**, **Till** och **Åtgärd** (Skapad, Ändrad,
    Borttagen, Systemhändelse, Uttag, Gallring) och klicka **Filtrera**.
-3. Klicka en rad för tabellen **Fält / Före / Efter**. **Visa rådata** visar hela
-   posten före och efter.
+3. Klicka en rad för tabellen **Fält / Före / Efter**. Det borttagna är överstruket
+   och det nya understruket. **Visa rådata** visar hela posten före och efter.
+
+Raden och värdena visar namnet på det de gäller med numret efter, till exempel
+"G1274 (besättning 12)". Numret i radens rubrik är det du skriver i **Postens id**. Står
+bara numret finns posten inte längre.
 
 Matrikelns ändringar (medlemskap, personer, konton och åtkomster) finns under
 **Matrikeln** överst på sidan. Där filtrerar du på **Åtgärd**, **Utförd av**,

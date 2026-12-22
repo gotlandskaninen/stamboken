@@ -27,6 +27,12 @@ import {
   unlinkPersonUser,
   updatePerson,
 } from "../actions";
+import {
+  grantIsOpen,
+  heldGrantText,
+  mainMemberAccess,
+  roleChipLabel,
+} from "@/lib/herdAccess";
 import { personName, roleLabel } from "../types";
 import type { Grant, MembershipDetail, Person } from "../types";
 import { KopplaKontoDialog } from "./KopplaKontoDialog";
@@ -59,9 +65,7 @@ const isAnonymized = (p: Person) =>
   p.first_name === "Borttagen" && p.last_name === "person";
 
 function grantIsActive(grant: Grant, person: Person): boolean {
-  if (person.end_date || grant.revoked_at) return false;
-  if (grant.valid_until === null) return true;
-  return grant.valid_until >= new Date().toISOString().slice(0, 10);
+  return !person.end_date && grantIsOpen(grant);
 }
 
 type MutationResult =
@@ -123,7 +127,20 @@ export function PersonsCard({
     personForm.role === editedPerson.role;
 
   // Grant dialog
-  const [grantPerson, setGrantPerson] = useState<Person | null>(null);
+  // The id only: a grant revoked or changed meanwhile must show in the open dialog.
+  const [grantPersonId, setGrantPersonId] = useState<number | null>(null);
+  // Gone, and the dialog with it, once the role gives the herds.
+  const grantPerson =
+    membership.persons.find(
+      (p) =>
+        p.id === grantPersonId &&
+        !p.end_date &&
+        !mainMemberAccess(
+          p.role,
+          membership.membership_status,
+          p.user !== null,
+        ),
+    ) ?? null;
   const [grantHerd, setGrantHerd] = useState<number | "">("");
   const [grantValidUntil, setGrantValidUntil] = useState("");
 
@@ -170,8 +187,8 @@ export function PersonsCard({
         showSnackbar(success, "success");
       }
       setPersonOpen(false);
-      setGrantPerson(null);
-      setConfirm(null);
+      setGrantPersonId(null);
+      closeConfirm();
     });
   };
 
@@ -244,13 +261,62 @@ export function PersonsCard({
           },
           env,
         ),
-      errorTitle: "Kunde inte ge åtkomst",
-      success: "Åtkomst beviljad",
+      errorTitle: changesGrant
+        ? "Kunde inte ändra åtkomsten"
+        : "Kunde inte ge åtkomst",
+      success: changesGrant ? "Åtkomst ändrad" : "Åtkomst beviljad",
     });
   };
 
+  const applies = membership.membership_status === "active";
+  const roleAccess = (p: Person) =>
+    p.end_date
+      ? null
+      : mainMemberAccess(p.role, membership.membership_status, p.user !== null);
+  const roleName = (p: Person) =>
+    roleLabel(p.role, membership.organization_name).toLowerCase();
+  const openGrantFor = (herdId: number | "") =>
+    grantPerson?.grants.find(
+      (g) => g.herd_id === herdId && grantIsActive(g, grantPerson),
+    );
+  const changesGrant = openGrantFor(grantHerd) !== undefined;
+
+  // An extra grant on a herd the role already gives: revoking it takes nothing away.
+  const extraAccess = (p: Person, g: Grant) =>
+    membership.herds.some((h) => h.id === g.herd_id) ? roleAccess(p) : null;
+  // Ids only: the text must follow a role or grant that changes while the dialog is open.
+  const [revoking, setRevoking] = useState<{
+    personId: number;
+    grantId: number;
+  } | null>(null);
+  const revokeConfirmation = () => {
+    const p = membership.persons.find((x) => x.id === revoking?.personId);
+    const g = p?.grants.find(
+      (x) => x.id === revoking?.grantId && !x.revoked_at,
+    );
+    if (!p || !g) return null;
+    const access = extraAccess(p, g);
+    return {
+      title: access ? "Återkalla extra åtkomst?" : "Återkalla åtkomst?",
+      text:
+        access === "now"
+          ? `Den extra åtkomsten till ${g.herd} återkallas. Personen har kvar åtkomsten som ${roleName(p)}.`
+          : access === "onLink"
+            ? `Den extra åtkomsten till ${g.herd} återkallas. Personen får ändå åtkomsten som ${roleName(p)} när kontot är kopplat.`
+            : `Personens åtkomst till ${g.herd} återkallas direkt.`,
+      run: () => revokeGrant(membership.id, g.id, env),
+      errorTitle: "Kunde inte återkalla åtkomsten",
+      success: access ? "Extra åtkomst återkallad" : "Åtkomst återkallad",
+    };
+  };
+  const shownConfirm = revoking ? revokeConfirmation() : confirm;
+  const closeConfirm = () => {
+    setConfirm(null);
+    setRevoking(null);
+  };
+
   const openGrant = (p: Person) => {
-    setGrantPerson(p);
+    setGrantPersonId(p.id);
     setGrantHerd(membership.herds.length === 1 ? membership.herds[0].id : "");
     setGrantValidUntil("");
   };
@@ -368,14 +434,28 @@ export function PersonsCard({
                 </td>
                 <td data-label="Åtkomster">
                   <div className={styles.badgeRow}>
+                    {roleAccess(p)
+                      ? membership.herds.map((h) => (
+                          <span
+                            key={`role-${h.id}`}
+                            className={`sb-badge ${roleAccess(p) === "now" ? "sb-badge-mossa" : ""}`}
+                          >
+                            {roleChipLabel(h.herd, roleAccess(p)!, roleName(p))}
+                          </span>
+                        ))
+                      : null}
                     {p.grants.map((g) => (
                       <span key={g.id} className={styles.grant}>
                         <span
-                          className={`sb-badge ${grantIsActive(g, p) ? "sb-badge-mossa" : ""}`}
+                          className={`sb-badge ${applies && p.user && grantIsActive(g, p) ? "sb-badge-mossa" : ""}`}
                         >
                           {`${g.herd}${g.valid_until ? ` t.o.m. ${g.valid_until}` : ""}${
-                            g.revoked_at ? " (återkallad)" : ""
-                          }`}
+                            g.revoked_at
+                              ? extraAccess(p, g)
+                                ? " (extra åtkomst återkallad)"
+                                : " (återkallad)"
+                              : ""
+                          }${!applies && grantIsActive(g, p) ? " (gäller inte nu)" : ""}`}
                         </span>
                         {canEdit && !g.revoked_at ? (
                           <button
@@ -383,14 +463,7 @@ export function PersonsCard({
                             className={`sb-btn ${styles.btnDanger} ${styles.btnXs}`}
                             disabled={pending}
                             onClick={() =>
-                              setConfirm({
-                                title: "Återkalla åtkomst?",
-                                text: `Personens åtkomst till ${g.herd} återkallas direkt.`,
-                                run: () =>
-                                  revokeGrant(membership.id, g.id, env),
-                                errorTitle: "Kunde inte återkalla åtkomsten",
-                                success: "Åtkomst återkallad",
-                              })
+                              setRevoking({ personId: p.id, grantId: g.id })
                             }
                           >
                             Återkalla
@@ -462,16 +535,18 @@ export function PersonsCard({
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
       >
-        {menuPerson && menuPerson.end_date === null && (
-          <MenuItem
-            onClick={() => {
-              closeMenu();
-              openGrant(menuPerson);
-            }}
-          >
-            Ge åtkomst
-          </MenuItem>
-        )}
+        {menuPerson &&
+          menuPerson.end_date === null &&
+          !roleAccess(menuPerson) && (
+            <MenuItem
+              onClick={() => {
+                closeMenu();
+                openGrant(menuPerson);
+              }}
+            >
+              Ge åtkomst
+            </MenuItem>
+          )}
         {menuPerson &&
           menuPerson.end_date === null &&
           menuPerson.role !== "huvudmedlem" && (
@@ -611,15 +686,22 @@ export function PersonsCard({
 
       <Dialog
         open={grantPerson !== null}
-        onClose={() => setGrantPerson(null)}
+        onClose={() => setGrantPersonId(null)}
         fullWidth
       >
-        <DialogTitle>Ge besättningsåtkomst</DialogTitle>
+        <DialogTitle>
+          {changesGrant ? "Ändra besättningsåtkomst" : "Ge besättningsåtkomst"}
+        </DialogTitle>
         <DialogContent>
           <div className={styles.dialogBody}>
             <TextField
               select
               label="Besättning"
+              sx={{
+                "& .MuiSelect-select.MuiSelect-select": {
+                  whiteSpace: "normal",
+                },
+              }}
               value={grantHerd}
               onChange={(e) =>
                 setGrantHerd(
@@ -627,11 +709,23 @@ export function PersonsCard({
                 )
               }
             >
-              {membership.herds.map((h) => (
-                <MenuItem key={h.id} value={h.id}>
-                  {h.herd_name ? `${h.herd} — ${h.herd_name}` : h.herd}
-                </MenuItem>
-              ))}
+              {membership.herds.map((h) => {
+                const held = openGrantFor(h.id);
+                const name = h.herd_name
+                  ? `${h.herd} — ${h.herd_name}`
+                  : h.herd;
+                return (
+                  <MenuItem
+                    key={h.id}
+                    value={h.id}
+                    sx={{ whiteSpace: "normal" }}
+                  >
+                    {held
+                      ? `${name} (${heldGrantText(held, membership.membership_status, grantPerson?.user != null)})`
+                      : name}
+                  </MenuItem>
+                );
+              })}
             </TextField>
             <TextField
               label="Giltig till"
@@ -639,7 +733,11 @@ export function PersonsCard({
               value={grantValidUntil}
               onChange={(e) => setGrantValidUntil(e.target.value)}
               slotProps={{ inputLabel: { shrink: true } }}
-              helperText="Lämna tomt: familjemedlem gäller tills vidare, skötare får +1 år."
+              helperText={
+                changesGrant
+                  ? `Ändrar den nuvarande åtkomsten. Lämnar du datumet tomt gäller den ${grantPerson?.role === "skotare" ? "ett år från i dag" : "tills vidare"}.`
+                  : "Lämna tomt: familjemedlem gäller tills vidare, skötare får +1 år."
+              }
             />
           </div>
         </DialogContent>
@@ -647,7 +745,7 @@ export function PersonsCard({
           <button
             type="button"
             className="sb-btn sb-btn-ghost"
-            onClick={() => setGrantPerson(null)}
+            onClick={() => setGrantPersonId(null)}
           >
             Avbryt
           </button>
@@ -657,7 +755,7 @@ export function PersonsCard({
             onClick={saveGrant}
             disabled={pending || grantHerd === ""}
           >
-            Ge åtkomst
+            {changesGrant ? "Ändra åtkomst" : "Ge åtkomst"}
           </button>
         </DialogActions>
       </Dialog>
@@ -672,14 +770,14 @@ export function PersonsCard({
       />
 
       <ConfirmDialog
-        open={confirm !== null}
+        open={shownConfirm !== null}
         busy={pending}
-        title={confirm?.title ?? ""}
-        body={confirm?.text ?? ""}
+        title={shownConfirm?.title ?? ""}
+        body={shownConfirm?.text ?? ""}
         confirmLabel="Bekräfta"
         confirmColor="error"
-        onConfirm={() => confirm && run(confirm)}
-        onClose={() => setConfirm(null)}
+        onConfirm={() => shownConfirm && run(shownConfirm)}
+        onClose={closeConfirm}
       />
     </section>
   );

@@ -11,7 +11,7 @@ Sida: {{ path }}
 {% if pekat %}Pekade på: {{ pekat }}
 {% endif %}Version: {{ version }}, {{ device if device in ("mobil", "dator") else "okänd enhet" }}
 {% if user_id %}Konto: {{ user_id }}
-{% endif %}{% if email %}Svar önskas till: {{ (name + " ") if name else "" }}{{ email }}
+{% endif %}{% if name or email %}Från: {{ [name, email]|select|join(" ") }}
 {% endif %}{% if images %}Bilder: {{ images }} bifogade.
 {% endif %}Referens: {{ ref }}
 {% endblock %}

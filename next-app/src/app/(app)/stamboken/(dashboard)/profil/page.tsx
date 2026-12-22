@@ -101,6 +101,7 @@ export default async function ProfilPage() {
                 )}
                 <PersonerClient
                   isMainMember={myMembership.is_main_member}
+                  membershipStatus={myMembership.membership.membership_status}
                   persons={myMembership.membership.persons}
                   herds={myMembership.membership.herds}
                 />

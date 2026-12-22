@@ -75,6 +75,7 @@ test.describe("Tyck till, inloggad", () => {
   test("the tab at the edge opens it, and hides while pointing", async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(APP);
     const tab = page.getByRole("button", { name: "Tyck till om sidan" });
     await tab.click();
@@ -85,6 +86,86 @@ test.describe("Tyck till, inloggad", () => {
     await expect(tab).toBeHidden();
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toBeVisible();
+  });
+
+  // #477: on a phone the floating tab covered buttons at the right edge.
+  test("no floating tab on a phone, but one from 720 px", async ({ page }) => {
+    await page.goto(APP);
+    const tab = page.locator("[data-tour=tyck-till]");
+    await expect(tab).toBeAttached();
+    for (const width of [375, 719]) {
+      await page.setViewportSize({ width, height: 740 });
+      await expect(tab).toBeHidden();
+    }
+    for (const width of [720, 1280]) {
+      await page.setViewportSize({ width, height: 740 });
+      await expect(tab).toBeVisible();
+    }
+  });
+
+  test("closing it gives focus to the menu button when the tab is hidden by then", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(APP);
+    await page.getByRole("button", { name: "Tyck till om sidan" }).click();
+    await expect(dialog(page)).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 740 });
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toBeHidden();
+    await expect(page.locator("[data-tour=menu]")).toBeFocused();
+  });
+
+  test.describe("on a phone held sideways", () => {
+    test.use({ viewport: { width: 844, height: 390 }, hasTouch: true });
+    test("no floating tab, but Tyck till in the menu", async ({ page }) => {
+      await page.goto(APP);
+      await expect(page.locator("[data-tour=tyck-till]")).toBeAttached();
+      await expect(page.locator("[data-tour=tyck-till]")).toBeHidden();
+      await expect(page.locator("[data-tour=menu]")).toBeVisible();
+    });
+  });
+
+  // From 1280 px the menu button is gone: hiding the tab too left the tour and focus without a target.
+  test.describe("on a wide, low touch screen", () => {
+    test.use({ viewport: { width: 1279, height: 480 }, hasTouch: true });
+    test("either the tab or the menu button is there", async ({ page }) => {
+      await page.goto(APP);
+      const tab = page.locator("[data-tour=tyck-till]");
+      const menu = page.locator("[data-tour=menu]");
+      await expect(tab).toBeHidden();
+      await expect(menu).toBeVisible();
+      await page.setViewportSize({ width: 1280, height: 480 });
+      await expect(menu).toBeHidden();
+      await expect(tab).toBeVisible();
+    });
+  });
+
+  test("on a phone nothing lies over Fler åtgärder or the photo button", async ({
+    page,
+  }) => {
+    await page.goto("/stamboken/individ/G1274-2113");
+    const buttons = [
+      page.getByRole("button", { name: "Fler åtgärder" }),
+      page.getByRole("button", { name: "Ladda upp foto" }),
+    ];
+    for (const button of buttons) {
+      await expect(button).toBeVisible();
+      // The tab sat at 55 % of the height: put the button there.
+      const covered = await button.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const y = r.top + r.height / 2;
+        window.scrollBy(0, y - window.innerHeight * 0.55);
+        const now = el.getBoundingClientRect();
+        return [now.left + 2, now.right - 2].filter(
+          (x) =>
+            !el.contains(
+              document.elementFromPoint(x, now.top + now.height / 2),
+            ),
+        ).length;
+      });
+      expect.soft(covered, String(button)).toBe(0);
+    }
   });
 
   test("opens from the footer", async ({ page }) => {
@@ -399,7 +480,9 @@ test.describe("Tyck till, utloggad", () => {
     await dialog(page).getByLabel("Din e-postadress").fill("anna@exempel.se");
     await dialog(page).getByRole("button", { name: "Skicka" }).click();
     await expect(
-      dialog(page).getByText("Vi svarar till anna@exempel.se."),
+      dialog(page).getByText(
+        "Behöver vi svara skriver vi till anna@exempel.se.",
+      ),
     ).toBeVisible();
     await expect(
       dialog(page).getByText("Bara föreningen kan läsa den."),

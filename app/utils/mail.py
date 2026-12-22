@@ -1179,9 +1179,10 @@ def _tyck_till(params):
         return None
     repo = tyck_till.REPOS["privat" if params["repo"] else "publik"]
     name, email = None, _normalize(data.get("email"))
-    if email is None and data.get("contact") and data.get("user_id"):  # the account's name and address, as of now
+    if data.get("contact") and data.get("user_id"):  # the account's name and address, as of now
         user = User.get_or_none(User.id == data["user_id"])
-        name, email = (user.fullname, _normalize(user.email)) if user else (None, None)
+        if user:  # a typed address counts only for an account without a usable one
+            name, email = user.fullname, _normalize(user.email) or email
     return {
         "repo": repo.split("/")[1],
         "number": params["issue"],

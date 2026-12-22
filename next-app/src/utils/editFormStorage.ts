@@ -49,6 +49,11 @@ export function loadFormData(
   }
 }
 
+/** The stored draft as written, so that a tab can tell its own from another tab's. */
+export function readRawFormData(number: string): string | null {
+  return localStorage.getItem(`${STORAGE_PREFIX}${number}`);
+}
+
 export function clearFormData(number: string): void {
   localStorage.removeItem(`${STORAGE_PREFIX}${number}`);
 }

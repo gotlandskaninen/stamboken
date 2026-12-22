@@ -5,19 +5,22 @@ import {
   matrikelChangedFields,
   matrikelFieldLabel,
 } from "@/app/(app)/stamboken/(dashboard)/admin/_lib/auditLabels";
+import { MatrikelChanges } from "@/components/audit/MatrikelChanges";
 import ds from "@/styles/ds-admin.module.css";
 import type { MatrikelAuditPage } from "../types";
 
 /**
  * De senaste händelserna i matrikelns logg för medlemskapet och dess personer
  * (#244). Hela listan ligger i aktivitetsloggen, som bara admin når — därför
- * länkarna bara för admin.
+ * länkarna bara för admin. Värdena visas för den som får ändra i matrikeln;
+ * en genbanksansvarig ser vad som ändrades, inte de gamla uppgifterna.
  */
 export function HistorikCard({
   membershipId,
   memberNumber,
   history,
   isAdmin,
+  canEdit = false,
 }: {
   membershipId: number;
   /** The list filters on the number the rows show; the id only when there is none. */
@@ -25,6 +28,7 @@ export function HistorikCard({
   /** null: loggen gick inte att läsa. */
   history: MatrikelAuditPage | null;
   isAdmin: boolean;
+  canEdit?: boolean;
 }) {
   return (
     <section className="sb-card">
@@ -74,6 +78,15 @@ export function HistorikCard({
                       ? ` · ${row.person.name || `Person #${row.person.id}`}`
                       : ""}
                     {fields ? ` — ${fields}` : ""}
+                    {canEdit && Object.keys(row.payload).length > 0 ? (
+                      <details>
+                        <summary>Visa ändringen</summary>
+                        <MatrikelChanges
+                          payload={row.payload}
+                          refs={history.refs}
+                        />
+                      </details>
+                    ) : null}
                   </dd>
                 </div>
               );

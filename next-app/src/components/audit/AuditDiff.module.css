@@ -1,0 +1,98 @@
+.wrap {
+  container-type: inline-size;
+  margin-top: 10px;
+}
+.table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-family: var(--sb-body);
+  font-size: 13px;
+  color: var(--sb-ink);
+}
+.table th {
+  text-align: left;
+  font-weight: 500;
+}
+.table thead th {
+  font-family: var(--sb-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--sb-ink-3);
+  padding: 4px 16px 6px 0;
+}
+.table td,
+.table .field {
+  padding: 5px 16px 5px 0;
+  vertical-align: top;
+}
+.table thead th:first-child {
+  width: 24%;
+}
+.table .field {
+  color: var(--sb-ink-2);
+}
+.table td {
+  overflow-wrap: anywhere;
+  white-space: pre-line; /* anteckningar har radbrytningar */
+}
+.del,
+.ins {
+  padding: 1px 3px;
+  border-radius: var(--sb-r-1);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.del {
+  background: var(--sb-lera-soft);
+  color: #8a3f1f;
+  text-decoration: line-through;
+}
+.ins {
+  background: var(--sb-mossa-soft);
+  color: #3c5527;
+  text-decoration: underline;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Smalt (mobil och dialogen Redigera unge): fältet överst, Före och Efter under varandra. */
+@container (max-width: 560px) {
+  .table,
+  .table tbody,
+  .table tr,
+  .table .field,
+  .table td {
+    display: block;
+    width: auto;
+  }
+  .table thead {
+    display: none;
+  }
+  .table tr {
+    padding: 8px 0;
+    border-top: 1px solid var(--sb-line-faint);
+  }
+  .table .field {
+    padding: 0 0 2px;
+  }
+  .table td {
+    padding: 2px 0 2px 48px;
+  }
+  .table td::before {
+    content: attr(data-side);
+    float: left;
+    margin-left: -48px;
+    font-family: var(--sb-mono);
+    font-size: 11px;
+    line-height: 1.7;
+    color: var(--sb-ink-3);
+  }
+}

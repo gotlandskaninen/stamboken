@@ -49,7 +49,9 @@ test.describe("flag toggles audit to hbuser", () => {
     // Task C15's viewer renders each row as a <button aria-expanded> with an
     // operation badge, the rowTitle and Swedish field-label chips. Rows are
     // sorted changed_at DESC, so .first() is the change this test just made.
-    const newest = page.getByRole("button", { name: /Användare #\d+/ }).first();
+    const newest = page
+      .getByRole("button", { name: /Konto .+ \(id \d+\)/ })
+      .first();
     await expect(newest).toBeVisible();
     await newest.click(); // expand — field diff table (§3.3.1)
     // v2_prod_access → "Riktiga stamboken" (FIELD_LABELS).
@@ -72,7 +74,7 @@ test.describe("flag toggles audit to hbuser", () => {
       "/stamboken/admin/system/audit?table=hbuser&changed_by=test-admin",
     );
     await page
-      .getByRole("button", { name: /Användare #\d+/ })
+      .getByRole("button", { name: /Konto .+ \(id \d+\)/ })
       .first()
       .click();
     // validated → "Webbkurs genomförd" (FIELD_LABELS).

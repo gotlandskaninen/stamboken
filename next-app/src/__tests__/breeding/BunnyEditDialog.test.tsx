@@ -56,7 +56,7 @@ afterEach(() => {
 });
 
 function open(onSaved = vi.fn(), onRosterChanged = vi.fn()) {
-  getAuditHistory.mockResolvedValue([]);
+  getAuditHistory.mockResolvedValue({ data: [] });
   patchBunny.mockResolvedValue({ success: true, data: {} });
   reorderRoster.mockResolvedValue({ success: true, data: null });
   render(

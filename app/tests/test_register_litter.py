@@ -111,7 +111,8 @@ class TestRegisterLitter(LitterTest):
         self.assertEqual(response.status_code, 403, response.get_json())
         self.assertEqual(
             response.get_json()["detail"],
-            "Modern stod inte i G1 på födelsedagen 10 maj 2025. Registrera först köpet av modern, med rätt datum.",
+            "Modern stod inte i G1 på födelsedagen 10 maj 2025. "
+            "Kullen hör till den besättning där hon stod när ungarna föddes.",
         )
         stored = db.Breeding.get_by_id(mating.id)
         self.assertEqual((stored.breeding_herd_id_id, stored.birth_date), (self.g1.id, None))

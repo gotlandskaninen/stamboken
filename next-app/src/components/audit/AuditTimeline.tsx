@@ -11,10 +11,6 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
-  Table,
-  TableBody,
-  TableCell,
-  TableRow,
   Paper,
 } from "@mui/material";
 import {
@@ -33,12 +29,19 @@ import type {
   AuditLogEntry,
   WithoutPhotoNote,
 } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types";
-import { formatAuditTime } from "@/app/(app)/stamboken/(dashboard)/admin/_lib/auditLabels";
+import {
+  fieldLabel as auditFieldLabel,
+  formatAuditTime,
+} from "@/app/(app)/stamboken/(dashboard)/admin/_lib/auditLabels";
+import type { AuditRefs } from "@/app/(app)/stamboken/(dashboard)/admin/_lib/auditValues";
+import { AuditDiff } from "./AuditDiff";
 
 interface AuditTimelineProps {
   tableName: string;
   recordId: string | number;
   entries: AuditLogEntry[];
+  /** What the numbers in the entries point at, as the API returned it with them. */
+  refs?: AuditRefs;
   /** An individual registered without a photo of its certificate (#334): shown last, with the registration. */
   withoutPhoto?: WithoutPhotoNote | null;
   revalidatePath?: string;
@@ -63,55 +66,21 @@ const isImported = (entry: AuditLogEntry) =>
 // A litter's change shown on its rabbit's page (#484): the rabbit's own revert and restore do not apply to it.
 const isLitter = (entry: AuditLogEntry) => entry.table_name === "breeding";
 
-const litterFieldLabels: Record<string, string> = {
-  mother_id: "Mor",
-  father_id: "Far",
-  birth_date: "Födelsedatum",
+// The words of the pages the history stands on, where the admin log has its own (#484)
+const pageFieldLabels: Record<string, string> = {
   breeding_herd_id: "Besättning",
-};
-
-// The rabbit's own fields a correction writes (#484): the server names its litter as kull and date
-const individualFieldLabels: Record<string, string> = {
   breeding_id: "Kull",
   number: "Nummer",
 };
 
 const fieldLabel = (entry: AuditLogEntry, field: string) =>
-  (isLitter(entry)
-    ? litterFieldLabels[field]
-    : entry.table_name === "individual" && individualFieldLabels[field]) ||
-  field;
-
-function FieldChanges({ entry }: { entry: AuditLogEntry }) {
-  if (entry.operation !== "UPDATE" || !entry.changed_fields) return null;
-
-  return (
-    <Table size="small">
-      <TableBody>
-        {entry.changed_fields.map((field) => (
-          <TableRow key={field}>
-            <TableCell sx={{ fontWeight: "bold", width: "30%" }}>
-              {fieldLabel(entry, field)}
-            </TableCell>
-            <TableCell
-              sx={{ textDecoration: "line-through", color: "text.secondary" }}
-            >
-              {JSON.stringify(entry.old_data?.[field] ?? null)}
-            </TableCell>
-            <TableCell>
-              {JSON.stringify(entry.new_data?.[field] ?? null)}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
-}
+  pageFieldLabels[field] ?? auditFieldLabel(field, entry.table_name);
 
 export default function AuditTimeline({
   tableName,
   recordId,
   entries,
+  refs,
   withoutPhoto,
   revalidatePath: revalidate,
 }: AuditTimelineProps) {
@@ -248,9 +217,15 @@ export default function AuditTimeline({
           )}
           {entry.operation === "UPDATE" && (
             <Collapse in={expandedId === entry.id}>
-              <Box sx={{ mt: 1 }}>
-                <FieldChanges entry={entry} />
-              </Box>
+              <AuditDiff
+                fields={(entry.changed_fields ?? []).map((field) => ({
+                  key: field,
+                  label: fieldLabel(entry, field),
+                }))}
+                before={entry.old_data ?? {}}
+                after={entry.new_data ?? {}}
+                refs={refs}
+              />
             </Collapse>
           )}
         </Paper>
