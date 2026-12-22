@@ -1,4 +1,5 @@
 import sv from "../../../../../../../messages/sv.json";
+import { bodyfatLabels } from "@/lib/bodyfatLabels";
 import { statusLabel } from "@/lib/membershipStatus";
 import { KIND_LABELS } from "@/lib/herdTracking";
 import { PRIVACY_LABEL } from "@/components/herd-contact/contactTypes";
@@ -36,6 +37,22 @@ const CHOICES: Record<string, Record<string, string>> = {
   observed_sex: SEX,
   rex: { true: sv.coat.rex, false: sv.coat.normal },
   fate: sv.bunny.fate,
+  bodyfat: bodyfatLabels,
+  // koderna i raderna som koden skriver själv; ett uttags kod står redan i radens rubrik
+  action: {
+    last: "Köparens uppgifter lästes",
+    adress_kontrollerad: "Adressen kontrollerades",
+    bytt_mot_medlem: "Byttes mot en medlem",
+    forsaljning_ogiltig: "Försäljningen ogiltigförklarades",
+    radering: "Raderades på begäran",
+    invandning: "Köparen invände",
+    gallring_fem_ar: "Gallrades efter fem år",
+    gallring_kvar: "Gallrades",
+    gallring_forslag: "Gallrades",
+    kopare_redan_raderad: "Köparen var redan raderad",
+    rattat: "Intyget rättades",
+    rattelse_angrad: "Rättelsen ångrades",
+  },
   kind: KIND_LABELS,
   no_proof_reason: {
     aldre_intyg: sv.individual.sell.buyerReason_aldre_intyg,
@@ -83,9 +100,6 @@ function text(field: string, v: unknown, refs: AuditRefs): string {
   if (typeof v !== "string") return JSON.stringify(v);
   if (field.endsWith("_privacy")) return PRIVACY_LABEL[v] ?? v;
   if (field === "membership_status") return statusLabel(v);
-  // herd.physical_address: "gata|postnr|ort"
-  if (field === "physical_address")
-    return v.split("|").filter(Boolean).join(", ");
   // bara i tidsfälten: en anteckning visas som den skrevs
   const time = TIME_FIELD.test(field) ? TIMESTAMP.exec(v) : null;
   if (time) return time[4] ? formatAuditTime(v) : `${time[1]} ${time[2]}`;
@@ -117,6 +131,9 @@ function listItems(
 ): string[] | null {
   // hbuser.privileges är JSON i en textkolumn
   const value = field === "privileges" ? parsed(v) : v;
+  // herd.physical_address: "gata|postnr|ort"
+  if (field === "physical_address" && typeof v === "string")
+    return v.split("|").filter(Boolean);
   if (Array.isArray(value))
     return value.map((item) => {
       if (field === "contact_pending") return fieldLabel(String(item));

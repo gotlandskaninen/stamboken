@@ -91,6 +91,12 @@ class TestAuditRefs(MatrikelApiTest):
         self.assertEqual(refs["herd_id"], {str(self.herd.id): f"G1 (besättning {self.herd.id})"})
         self.assertIn(str(self.genebanks[0].id), refs["genebank_id"])
 
+    def test_an_export_names_its_rabbits_and_its_account(self):
+        self.seed("individual", "export-x", {"individuals": [self.kit.id], "actor_id": self.account.id})
+        refs = self.admin_log()["refs"]
+        self.assertEqual(refs["individuals"], {str(self.kit.id): f"G1-1911 (kanin {self.kit.id})"})
+        self.assertEqual(refs["actor_id"], {str(self.account.id): f"Tova Testsson (konto {self.account.id})"})
+
     def test_titles_say_what_the_row_is_about(self):
         litter = self.breeding[0]
         cases = {

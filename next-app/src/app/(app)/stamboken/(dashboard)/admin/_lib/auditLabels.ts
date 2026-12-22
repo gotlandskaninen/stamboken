@@ -16,6 +16,13 @@ export const TABLE_LABELS: Record<string, string> = {
   genebank: "Genbanker",
   authenticators: "Inloggningsmetoder",
   audit_log: "Aktivitetslogg",
+  // rader som koden skriver själv (AuditLog.create)
+  buyer_contact: "Köpare",
+  digitalcertificatev2: "Digitala intyg",
+  sale_proposal: "Försäljningar i årsrapporten",
+  sale_request: "Köpbegäranden",
+  member: "Personer",
+  membership: "Medlemskap",
 };
 
 export const OPERATION_LABELS: Record<string, string> = {
@@ -47,6 +54,7 @@ const EXPORT_TITLES: Record<string, string> = {
   forsaljningsbevis: "Uttag: förtryckt försäljningsbevis",
   "address-list": "Uttag: adresslistan till tryckeriet",
   koharen: "Uttag: Koharens lista över besättningar",
+  kopare_medlem_uppslag: "Uppslag: medlem som köpare",
 };
 
 export const tableLabel = (t: string) => TABLE_LABELS[t] ?? t;
@@ -218,6 +226,19 @@ export const FIELD_LABELS: Record<string, string> = {
   auth: "Inloggningsmetod",
   // systemhändelser (markörrader, app/utils/data_access.py:4159-4165)
   sessions_cleared: "Avslutade sessioner",
+  rows_redacted: "Rensade rader",
+  // rader som koden skriver själv: uttag, köpare och intyg
+  action: "Händelse",
+  actor_id: "Konto",
+  individual: "Kanin",
+  individuals: "Kaniner",
+  numbers: "Kaninnummer",
+  reason_numbers: "Kaninnummer i skälen",
+  member_ids: "Personer",
+  rows: "Antal rader",
+  fee_reminder: "Avgiftspåminnelse",
+  buyer: "Köpare",
+  replaces: "Ersätter intyg (id)",
   // känsliga kolumner — får aldrig visas med sitt råa namn
   auth_data: "Inloggningsuppgifter (dolda)",
   password_hash: "Lösenord (dolt)",

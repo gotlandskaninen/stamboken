@@ -25,6 +25,7 @@ from utils.database import (
 
 FIELD_KINDS = {
     "user_id": "konto",
+    "actor_id": "konto",
     "signature_id": "konto",
     "voided_by_user_id": "konto",
     "person_id": "person",
@@ -34,6 +35,7 @@ FIELD_KINDS = {
     "previous_person_id": "person",
     "new_person_id": "person",
     "ended_person_ids": "person",
+    "member_ids": "person",
     "membership_id": "medlemskap",
     "herd_id": "besättning",
     "origin_herd_id": "besättning",
@@ -41,9 +43,12 @@ FIELD_KINDS = {
     "breeding_herd_id": "besättning",
     "conveys_herd_ids": "besättning",
     "individual_id": "kanin",
+    "individual": "kanin",
+    "individuals": "kanin",
     "mother_id": "kanin",
     "father_id": "kanin",
     "genebank_id": "genbank",
+    "genebank": "genbank",
     "color_id": "färg",
     "breeding_id": "parning",
     "disease_id": "sjukdom",

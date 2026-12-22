@@ -31,6 +31,8 @@ describe("auditValue", () => {
     ["rex", false, "Normal"],
     ["sex", "female", "Hona"],
     ["fate", "culled", "Slaktad"],
+    ["bodyfat", "low", "Mager"],
+    ["action", "last", "Köparens uppgifter lästes"],
     ["kind", "BIRTH", "Född"],
     ["no_proof_reason", "annan", "Annan orsak"],
     ["email_privacy", "private", "Endast genbanksansvarig"],
@@ -120,6 +122,13 @@ describe("auditDiff", () => {
         "Läsrätt: Gotland (genbank 1)",
         "Läsrätt: Gotland (genbank 1), [Administratör]",
       ],
+    ],
+    // an address: its parts, so the postcode that stays is not marked
+    [
+      "physical_address",
+      "Provgatan 1|621 41|Visby",
+      "Provgatan 1|621 41|",
+      ["Provgatan 1, 621 41, [Visby]", "Provgatan 1, 621 41"],
     ],
     // words in a text
     [
