@@ -1164,9 +1164,9 @@ medlemskapets eller inte går att jämföra med den. Klicka **Ja, behåll** om u
 stämmer för besättningen. Skiljer den sig från medlemskapets kan du i stället klicka
 **Använd medlemskapets**.
 
-En egen uppgift rättar du på kortet. En uppgift från medlemskapet rättar du där den
-finns: är kontaktpersonen huvudmedlem ändrar hen e-post och mobil under
-[Min profil](#min-profil), annars rättar matrikeladministratören dem. Adressen gäller hela
+En egen uppgift rättar du på kortet. En uppgift från medlemskapet rättas där den finns:
+kontaktpersonen ändrar själv sin e-post och mobil under [Min profil](#min-profil). Kan
+kontaktpersonen inte logga in rättar matrikeladministratören dem. Adressen gäller hela
 hushållet och ändras av huvudmedlemmen.
 
 Har uppgifterna ändrats sedan du öppnade kortet sparas ingenting. Kortet läses om, och
@@ -1186,6 +1186,10 @@ medlemskapets uppgifter.
   och **Postort**, klicka **Spara**. Uppgifterna används i medlemsmatrikeln och för
   föreningens utskick. Byter du e-postadress får den nya adressen en kod. Skriv koden
   under **Kod** och klicka **Byt adress**. Sedan loggas du ut och loggar in igen.
+  E-postadressen går att byta men inte att ta bort. Har gatuadressen, postnumret eller
+  postorten ändrats sedan du öppnade sidan sparas ingenting. Ladda då om sidan och ändra igen.
+  Familjemedlemmar och skötare ändrar sin egen telefon och e-post på samma sätt. Adressen
+  gäller hela hushållet och ändras av huvudmedlemmen.
 - **Publicering i Koharen**: slå på eller av **Namn**, **Telefon**, **E-post** och
   **Adress** för den tryckta medlemsmatrikeln, klicka **Spara**.
 - **Notiser**: slå på eller av **Skicka notiser per e-post en gång om dagen**. Notiserna
@@ -1209,8 +1213,9 @@ medlemskapets uppgifter.
   **Återkalla**. Stegen finns under
   [Lägg till en familjemedlem eller skötare](#lägg-till-en-familjemedlem-eller-skötare).
 
-Bara huvudmedlemmen kan ändra medlemskapets uppgifter; familjemedlemmar och skötare
-ser dem och får texten "Endast huvudmedlemmen kan ändra medlemskapets uppgifter."
+Bara huvudmedlemmen kan ändra hushållets adress, svaret om Koharen och personerna i
+medlemskapet. Familjemedlemmar och skötare ser adressen och svaret om Koharen men kan inte
+ändra dem.
 
 ![Min profil](profil-mobil.png)
 

@@ -205,7 +205,8 @@ tas fakturaadressen bort, och fakturan går till postadressen.
 Är huvudmedlemmens konto kopplat till medlemskapet (se [Koppla ett
 konto](#koppla-ett-konto)) kan huvudmedlemmen själv ändra hushållets adress
 under **Profil** i Stamboken. Ändringen syns då här. Andra personer i hushållet
-kan bara läsa uppgifterna.
+ser adressen men kan inte ändra den. Sin egen e-post och telefon ändrar varje
+person själv under **Profil**, om personens konto är kopplat.
 
 ![Medlemskap](medlemskap-formular.png)
 
@@ -313,8 +314,9 @@ En person i matrikeln och ett konto i Stamboken är två olika saker. Klicka
 **Koppla konto…** på personens rad. I rutan **Koppla användarkonto** söker du
 fram kontot under **Sök användare** och klickar **Koppla konto**. Då ser
 personen medlemskapet under **Profil**. Är personen huvudmedlem kan hen där
-också ändra hushållets adress och vad som får publiceras i Koharen. Andra
-personer i hushållet kan bara läsa. **Koppla bort** tar bort kopplingen.
+också ändra hushållets adress och vad som får publiceras i Koharen. Sin egen
+e-post och telefon ändrar varje person där, också familjemedlemmar och skötare.
+**Koppla bort** tar bort kopplingen.
 
 En huvudmedlem som skapar sitt konto efter att ha loggat in med en kod kopplas
 till sin rad i matrikeln av sig själv.
