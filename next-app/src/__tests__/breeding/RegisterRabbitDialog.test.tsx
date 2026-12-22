@@ -2437,6 +2437,16 @@ describe("RegisterRabbitDialog when the row changes while its question is open",
     });
   }, 20000);
 
+  it("sends what the question showed while the new answer is on its way, for the server to check", async () => {
+    await openWithReread();
+    await clickInAct("Registrera");
+    await clickInAct("Registrera ändå");
+    expect(registerIndividual.mock.calls[0][0]).toMatchObject({
+      expected_row: 11,
+      expected_number: "G1-2511",
+    });
+  }, 20000);
+
   it("sends nothing when the numbers could not be read again, and keeps that error", async () => {
     const answer = await openWithReread();
     await clickInAct("Registrera");
