@@ -45,7 +45,7 @@ export interface RabbitRowProps {
   onSell?: (id: number) => void;
   onUndo?: (herdTrackingId: number) => void; // Ångra a sale after 31 December (r.undo)
   onNextWeight: (id: number) => void;
-  onClear?: (id: number) => void; // #541: takes an optional row's answer back
+  onClear?: (id: number) => void; // #541: takes an optional or moved row's answer back
   // Paper entry: a fourth choice for a rabbit the form does not mention.
   paper?: boolean;
 }
@@ -149,6 +149,8 @@ function RabbitRowImpl({
     !(typing && /^\s*\d+[.,]$/.test(e.vikt)) &&
     error !== WEIGHT_UNREADABLE;
   const quiet = r.state !== "att_valja" && !e.val;
+  // #627: an answer that a move has overtaken: the row says so beside Ta bort svaret
+  const showState = !e.val || (!!onClear && !done);
   const meta = [
     paper ? null : sexText(r),
     r.castrated ? "kastrerad" : null,
@@ -191,10 +193,10 @@ function RabbitRowImpl({
         </p>
       )}
 
-      {r.state === "redan_rapporterad" && !e.val && (
+      {r.state === "redan_rapporterad" && showState && (
         <p>Redan rapporterad 31 december {year}</p>
       )}
-      {r.state === "via_flytt" && !e.val && (
+      {r.state === "via_flytt" && showState && (
         <p>
           {/* #420: an attestation after 31 December, "Lever" in Min besättning or a later report, is no move */}
           {r.later?.kind === "ATTESTATION"

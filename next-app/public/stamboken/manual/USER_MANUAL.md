@@ -1718,8 +1718,10 @@ Det du fyller i sparas medan du skriver. Är någon kanin inte klar när du klic
 blir röda i listan. Räknaren (till exempel "12 av 13 klara") tar inte med **Äldre kaniner**
 och **Väntande kaniner**, så rutan säger hur många av kaninerna som står där. **Visa bara dem
 som inte är klara** visar bara de raderna. Annars visar **Skicka årsrapporten** ett kvitto.
-Flyttas en kanin medan du fyller i rapporten och du redan har svarat för den, klicka **Ta bort
-svaret** på raden. Kaninen räknas via flytten.
+Flyttas en kanin medan du fyller i rapporten och du redan har svarat för den, står flytten på
+raden. Klicka **Ta bort svaret**, så räknas kaninen via flytten. Är svaret redan inskickat
+gäller det, och då går det inte att ändra. En kanin som inte längre står i listan försvinner,
+och svaret för den skickas inte med.
 Har du en besättning till som du inte har rapporterat för säger kvittot det och länkar dit.
 Raden visas när du är inloggad, inte via länken i inbjudan.
 Under **Villkor för stödet** förklaras varje ✗, med råd om hur du lägger till en kanin
@@ -1742,8 +1744,8 @@ skriv varje kanins nummer efter besättningens prefix och tryck Enter. Tangent 1
 väljer **Finns kvar**, **Död** och **Såld**; Enter går vidare till nästa
 fält och sist till nästa rad. Kaniner som inte står på blanketten ligger under **Kvar i
 Stamboken men inte på blanketten**, där **Markera som ej angivna på blanketten** tar alla
-på en gång. Flyttas en kanin som du redan har svarat för medan du matar in, klicka **Ta bort
-svaret** på raden, så räknas den via flytten.
+på en gång. Flyttas en kanin som du redan har svarat för medan du matar in, står flytten på
+raden. Klicka **Ta bort svaret**, så räknas kaninen via flytten.
 Under **Uppgifter på blanketten** skriver du in svaret om Koharen och nya
 kontouppgifter; de sparas direkt i matrikeln när du skickar, och sidan visar aldrig de
 nuvarande värdena, bara de två sista siffrorna i kontot. Har medlemmen påbörjat rapporten

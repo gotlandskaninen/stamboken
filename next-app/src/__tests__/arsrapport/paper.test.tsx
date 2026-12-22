@@ -329,7 +329,7 @@ describe("ReportForm on paper", () => {
         typeNumber("2");
         answer2("3,1");
       },
-      /senare händelse/,
+      /senare händelse i Stamboken. Klicka Ta bort svaret/,
     ],
     [
       "the rest marked as not stated",
@@ -339,7 +339,7 @@ describe("ReportForm on paper", () => {
             name: "Markera som ej angivna på blanketten",
           }),
         ),
-      /senare händelse/,
+      /senare händelse i Stamboken. Klicka Ta bort svaret/,
     ],
   ])(
     "lets a moved rabbit's answer go, so that Skicka works: %s (#627)",
@@ -350,7 +350,11 @@ describe("ReportForm on paper", () => {
         screen.queryByRole("button", { name: "Ta bort svaret" }),
       ).toBeNull(); // still to answer
       move();
-      expect(row(2)).toBeTruthy();
+      // says so before Skicka does
+      expect(
+        within(row(2)).getByText(/Flyttad 5 januari 2027, räknas via flytten/),
+      ).toBeTruthy();
+      expect(within(row(2)).queryByText("✓ Klar")).toBeNull();
       fireEvent.click(sendButton());
       const link = await screen.findByRole("link", { name: /G9001-2/ });
       expect(a.submitReport).not.toHaveBeenCalled();
@@ -399,7 +403,7 @@ describe("ReportForm on paper", () => {
       fireEvent.click(sendButton());
       await screen.findByRole("link", { name: /G9001-2/ });
       expect(refresh).toHaveBeenCalledTimes(1);
-      expect(within(row(2)).getByText(/senare händelse/)).toBeTruthy();
+      expect(within(row(2)).getByText(/Klicka Ta bort svaret/)).toBeTruthy();
       expect(within(row(2)).getByLabelText("Vikt")).toHaveProperty(
         "value",
         "3,1",
@@ -445,15 +449,27 @@ describe("ReportForm on paper", () => {
       });
     });
     refresh.mockImplementation(() =>
-      rerender(form(paperView({ rabbits: [rabbit(1)] }))),
+      rerender(form(paperView({ rabbits: [rabbit(1), rabbit(3)] }))),
     );
+    typeNumber("2");
     answer2("3,1");
+    typeNumber("3");
+    expect(screen.getByText("2 inmatade, 1 kvar")).toBeTruthy();
     fireEvent.click(sendButton());
-    await screen.findByRole("link", { name: /G9001-2|Kanin 2/ });
+    // says which row went and why, by its number; nothing is left to fix, and there is no row to go to
+    const box = await screen.findByRole("alert");
     await waitFor(() =>
-      expect(screen.queryByRole("group", { name: /G9001-2/ })).toBeNull(),
+      expect(within(box).getByRole("listitem").textContent).toBe(
+        "G9001-2 Kanin2: Kaninen finns inte längre i listan, så svaret skickas inte med.",
+      ),
     );
-    expect(screen.getByText(/Inte i listan/)).toBeTruthy(); // says why the row went
+    expect(within(box).getByText("Rapporten är inte skickad")).toBeTruthy();
+    expect(within(box).queryByRole("link")).toBeNull();
+    expect(within(box).queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("group", { name: /G9001-2/ })).toBeNull();
+    expect(screen.getByText("1 inmatad, 1 kvar")).toBeTruthy();
+    typeNumber("3");
+    expect(screen.getByRole("link", { name: "rad 1" })).toBeTruthy();
     fireEvent.click(sendButton());
     await waitFor(() => expect(a.submitReport).toHaveBeenCalled());
   });

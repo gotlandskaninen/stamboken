@@ -1083,10 +1083,15 @@ describe("ReportForm", () => {
     );
     fillAll();
     const after = view({ rabbits: [rabbit(1), moved] });
+    expect(screen.getByText("2 av 2 klara")).toBeTruthy();
     rerender(<ReportForm env="demo" view={after} actions={a} />);
+    expect(within(row(2)).getByText(/räknas via flytten/)).toBeTruthy(); // before Skicka says it
+    expect(within(row(2)).queryByText("✓ Klar")).toBeNull();
+    expect(screen.getByText("1 av 2 klara")).toBeTruthy();
     fireEvent.click(
       within(row(2)).getByRole("button", { name: "Ta bort svaret" }),
     );
+    expect(screen.getByText("2 av 2 klara")).toBeTruthy();
     expect(within(row(2)).getByText(/räknas via flytten/)).toBeTruthy();
     send();
     await waitFor(() => expect(a.submitReport).toHaveBeenCalled());
@@ -1099,14 +1104,30 @@ describe("ReportForm", () => {
       ...submittedReport(),
       submitted: { rabbits: { "2": { val: "kvar", vikt: 2.8 } } } as never,
     };
-    render(
-      <ReportForm env="demo" view={{ ...after, report }} actions={actions()} />,
+    const b = actions();
+    b.dryRun.mockImplementation(() =>
+      ok({
+        ok: false,
+        refusals: [{ individual_id: 2, code: "senare_handelse", message: "x" }],
+        warnings: [],
+      }),
     );
+    render(<ReportForm env="demo" view={{ ...after, report }} actions={b} />);
     fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
-    expect(within(row(2)).getByLabelText("Vikt")).toBeTruthy();
+    expect(within(row(2)).getByText("✓ Klar")).toBeTruthy(); // the sent answer counts, unchanged
+    expect(within(row(2)).queryByText(/räknas via flytten/)).toBeNull();
+    fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
+      target: { value: "3,1" },
+    });
     expect(
       within(row(2)).queryByRole("button", { name: "Ta bort svaret" }),
     ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Skicka ändringarna" }));
+    expect(
+      await within(row(2)).findByText(
+        /senare händelse i Stamboken. Ändra tillbaka till det svar som är inskickat/,
+      ),
+    ).toBeTruthy();
   });
 
   it("encourages submitting an empty list before suggesting ending the herd", () => {

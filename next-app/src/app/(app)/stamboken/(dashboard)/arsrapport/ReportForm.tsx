@@ -34,6 +34,9 @@ import {
   newKey,
   paperKey,
   refusalText,
+  LEFT_LIST_TEXT,
+  MOVED_CLEAR_TEXT,
+  MOVED_SENT_TEXT,
   reportLinkPath,
   incompleteText,
   individualItem,
@@ -172,6 +175,12 @@ const startFrom = (v: ReportView, isPaper: boolean) =>
       ? fromBody(v.draft.data, v, [])
       : emptyState()
     : fromBody(v.draft?.data ?? v.report?.submitted ?? {}, v);
+// #627: an answer for a rabbit that has moved since is refused, unless it is a sent one, unchanged.
+const movedUnsent = (v: ReportView, r: RabbitView) =>
+  r.state !== "att_valja" && !v.report?.submitted?.rabbits?.[r.id];
+// #541, #627: the answers Ta bort svaret takes back
+const clearable = (v: ReportView, r: RabbitView) =>
+  r.frivillig || movedUnsent(v, r);
 const gateOf = (v: ReportView, isPaper: boolean): Gate =>
   !isPaper
     ? null
@@ -564,6 +573,10 @@ function ReportFormBody({
   // #627: a rabbit that a new view has moved or taken off the list needs no choice. Only then: what the server
   // refuses for a rabbit this view does not know about must show.
   const [seenRabbits, setSeenRabbits] = React.useState(view.rabbits);
+  // every rabbit a view has listed: the error box names one that has left the list
+  const [known, setKnown] = React.useState(
+    () => new Map(view.rabbits.map((r) => [r.id, r])),
+  );
   if (seenRabbits !== view.rabbits) {
     const toAnswer = (rs: RabbitView[]) =>
       new Set(rs.filter((r) => r.state === "att_valja").map((r) => r.id));
@@ -578,6 +591,9 @@ function ReportFormBody({
         now.has(id),
     );
     setSeenRabbits(view.rabbits);
+    setKnown(
+      new Map([...known, ...view.rabbits.map((r) => [r.id, r] as const)]),
+    );
     setRefusals(left?.length ? left : null);
   }
   // counts failed Skicka attempts: the error box takes focus then, never when
@@ -717,10 +733,6 @@ function ReportFormBody({
     },
     [edit],
   );
-  // #627: nor is one for a rabbit that has moved since: the server takes none, only a sent one unchanged
-  const clearable = (r: RabbitView) =>
-    r.frivillig ||
-    (r.state !== "att_valja" && !view.report?.submitted?.rabbits?.[r.id]);
   const clearPaperRow = React.useCallback(
     (id: number) => {
       clearRow(id);
@@ -1039,16 +1051,23 @@ function ReportFormBody({
 
   const rowErrors = React.useMemo(() => {
     const m = new Map<number, string>();
+    // #627: what the person can do about an answer for a rabbit that has moved
+    const movedText = (id: number) => {
+      const r = view.rabbits.find((x) => x.id === id);
+      if (!r || r.state === "att_valja" || missing) return null;
+      return clearable(view, r) ? MOVED_CLEAR_TEXT : MOVED_SENT_TEXT;
+    };
     for (const r of refusals ?? [])
       if (r.individual_id !== null && !m.has(r.individual_id))
         m.set(
           r.individual_id,
           (r.code === "inte_klar" &&
             incompleteText(state.rabbits[r.individual_id])) ||
+            (r.code === "senare_handelse" && movedText(r.individual_id)) ||
             refusalText(r),
         );
     return m;
-  }, [refusals, state.rabbits]);
+  }, [refusals, state.rabbits, view, missing]);
   // A row the server refused is not klar until its error settles (#481): never both the error and "Klar".
   const done = React.useMemo(() => {
     const m = new Map<number, boolean>();
@@ -1057,6 +1076,7 @@ function ReportFormBody({
       m.set(
         r.id,
         !rowErrors.has(r.id) &&
+          !(entry?.val && movedUnsent(view, r)) &&
           (!missing ||
             (answeredHere.has(r.id) &&
               !!entry?.val &&
@@ -1071,16 +1091,7 @@ function ReportFormBody({
       );
     }
     return m;
-  }, [
-    view.rabbits,
-    state.rabbits,
-    state.ending,
-    view.report,
-    view.can_sell,
-    missing,
-    answeredHere,
-    rowErrors,
-  ]);
+  }, [view, state.rabbits, state.ending, missing, answeredHere, rowErrors]);
   const notDone = rabbits.filter((r) => !done.get(r.id));
   // A sale outside the genebank that is not klar for want of its buyer says so on its row (fynd G).
   const needsBuyer = React.useMemo(() => {
@@ -2067,13 +2078,16 @@ function ReportFormBody({
     );
   }
 
-  const rabbitErrors = [
-    ...new Set(
-      (refusals ?? [])
-        .filter((r) => r.individual_id !== null)
-        .map((r) => r.individual_id),
-    ),
-  ];
+  const byId = new Map(view.rabbits.map((r) => [r.id, r]));
+  // #627: a rabbit that has left the list has no row to put right, and the next Skicka goes without its answer
+  const offList = [...rowErrors.keys()].flatMap((id) =>
+    byId.has(id) || view.vantande.some((r) => r.individual_id === id)
+      ? []
+      : (known.get(id) ?? []),
+  );
+  const rabbitErrors = [...rowErrors.keys()].filter(
+    (id) => !offList.some((r) => r.id === id),
+  );
   // #636: the counter leaves these parts out, so the box says how many stand there
   const uncounted =
     isPaper || missing
@@ -2087,7 +2101,6 @@ function ReportFormBody({
         ]
           .filter(([, n]) => n)
           .map(([part, n]) => `${n} under ${part}`);
-  const byId = new Map(view.rabbits.map((r) => [r.id, r]));
   const lonely = (refusals ?? []).filter((r) => r.individual_id === null);
   const emailRefusal = lonely.find(
     (r) => refusalField[r.code] === "paper-email",
@@ -2112,20 +2125,22 @@ function ReportFormBody({
       <h2>
         {rabbitErrors.length > 0
           ? `${rabbitErrors.length} ${wordForm(rabbitErrors.length, "kanin är inte klar", "kaniner är inte klara")}${uncounted.length ? ` (${uncounted.join(", ")})` : ""}`
-          : "Rapporten kan inte skickas"}
+          : lonely.length > 0
+            ? "Rapporten kan inte skickas"
+            : "Rapporten är inte skickad"}
       </h2>
       <ul>
         {rabbitErrors.map((id) => {
           const r =
-            byId.get(id!) ?? view.vantande.find((r) => r.individual_id === id);
-          const text = rowErrors.get(id!);
+            byId.get(id) ?? view.vantande.find((r) => r.individual_id === id);
+          const text = rowErrors.get(id);
           return (
             <li key={id}>
               <a
                 href={`#rabbit-${id}`}
                 onClick={(e) => {
                   e.preventDefault();
-                  reveal(id!);
+                  reveal(id);
                 }}
               >
                 {r ? `${r.number} ${r.name ?? ""}` : `Kanin ${id}`}
@@ -2134,6 +2149,11 @@ function ReportFormBody({
             </li>
           );
         })}
+        {offList.map((r) => (
+          <li key={r.id}>
+            {[r.number, r.name].filter(Boolean).join(" ")}: {LEFT_LIST_TEXT}
+          </li>
+        ))}
         {lonely.map((r, i) => (
           <li key={i}>
             {refusalField[r.code] ? (
@@ -2194,7 +2214,7 @@ function ReportFormBody({
           : undefined
       }
       onNextWeight={onNextWeight}
-      onClear={clearable(r) && !missing ? clearRow : undefined}
+      onClear={clearable(view, r) && !missing ? clearRow : undefined}
     />
   );
   const saleDialogs = (
@@ -2504,8 +2524,8 @@ function ReportFormBody({
             {isPaper && (
               <div className={styles.sticky}>
                 <span className={styles.counter} aria-live="polite">
-                  {entered.length}{" "}
-                  {wordForm(entered.length, "inmatad", "inmatade")},{" "}
+                  {enteredRabbits.length}{" "}
+                  {wordForm(enteredRabbits.length, "inmatad", "inmatade")},{" "}
                   {allRest.length} kvar
                 </span>
                 {!ready && <span className={styles.stickyStatus}>Laddar…</span>}
@@ -2665,14 +2685,16 @@ function ReportFormBody({
                           onChange={onRow}
                           onSell={onSell}
                           onNextWeight={noop}
-                          onClear={clearable(r) ? clearPaperRow : undefined}
+                          onClear={
+                            clearable(view, r) ? clearPaperRow : undefined
+                          }
                         />
                       ))}
                     <NumberRow
                       herd={herd.herd}
                       year={year}
                       rabbits={view.rabbits}
-                      entered={entered}
+                      entered={enteredRabbits.map((r) => r.id)}
                       onPick={pickRabbit}
                       onReveal={reveal}
                     />
@@ -2705,7 +2727,7 @@ function ReportFormBody({
                         onChange={onRow}
                         onSell={onSell}
                         onNextWeight={noop}
-                        onClear={clearable(r) ? clearPaperRow : undefined}
+                        onClear={clearable(view, r) ? clearPaperRow : undefined}
                       />
                     ))}
                   </div>

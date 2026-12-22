@@ -621,6 +621,13 @@ export const REFUSAL_TEXT: Record<string, string> = {
   orsak_kravs: "Skriv varför rapporten ändras.",
   orsak_kopare: "Skriv inte köparens namn i orsaken.",
 };
+// #627: senare_handelse on a row the form shows as moved, with a new answer or a changed sent one
+export const MOVED_CLEAR_TEXT =
+  "Kaninen har en senare händelse i Stamboken. Klicka Ta bort svaret.";
+export const MOVED_SENT_TEXT =
+  "Kaninen har en senare händelse i Stamboken. Ändra tillbaka till det svar som är inskickat, eller kontakta genbanksansvarig.";
+export const LEFT_LIST_TEXT =
+  "Kaninen finns inte längre i listan, så svaret skickas inte med.";
 export const CONFLICT_TEXT = "Rapporten har ändrats på en annan enhet";
 // A sale through the link is a proposal (5.9).
 export const ENDS_MEMBERSHIP_MAIN_ONLY =
