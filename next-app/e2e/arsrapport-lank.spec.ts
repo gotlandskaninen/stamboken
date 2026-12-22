@@ -70,6 +70,18 @@ function watchRequests(page: Page, tokens: string[]) {
 async function fillAllAndSend(page: Page) {
   await expect(rows(page)).toHaveCount(6);
   await hydrated(page);
+  // #654: Ej vägd without a reason asks for it and marks the reason buttons; the weights below untick it
+  const first = rows(page).filter({ hasText: "M9201-2411" });
+  await kvar(first).check();
+  await first.getByRole("button", { name: "Ej vägd" }).click();
+  await page.getByRole("button", { name: SEND }).click();
+  await expect(
+    first.getByText("Välj varför kaninen inte är vägd."),
+  ).toBeVisible();
+  await expect(first.getByRole("button", { name: "Har ingen våg" })).toHaveCSS(
+    "border-top-color",
+    "rgb(162, 58, 42)",
+  ); // --sb-danger
   for (const n of [2411, 2412, 2413, 2414, 2415]) {
     const r = rows(page).filter({ hasText: `M9201-${n}` });
     await kvar(r).check();
