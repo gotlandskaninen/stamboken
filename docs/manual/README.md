@@ -76,10 +76,6 @@ bilder i manualen, handboken och guiden.
   sidan för länken och Skapa mitt konto. Fixturen är densamma som i
   `public-code-login.spec.ts`. Den lägger in ett medlemskap och en besättning och
   körs därför sist (projektet `login`).
-  **Obs:** workflowet `manual-screenshots.yml` kör ännu bara projekten `manual`,
-  `guide` och `login`. Steget för `handbok` och katalogen `next-app/content/handbok` i
-  listan över ändrade bilder (`dirs`) läggs in för hand (en bot får inte pusha
-  workflowfiler), tills dess tas handbokens bilder inte om.
   Samma spec körs två gånger: projektet `manual` tar uppfödarens och den publika
   manualens bilder, projektet `handbok` tar genbanksansvarigs och administratörens
   (rollerna `manager` och `admin`) och lägger dem i `next-app/content/handbok/`.
@@ -106,7 +102,7 @@ Så förs bilderna in:
 1. Kör workflowet: Actions → Manual screenshots → Run workflow, på `main` eller på en
    gren. Det körs också av sig självt på en PR som ändrar skärmbildsskripten.
 2. Hämta artefakten till en tom katalog utanför repot och kopiera bara PNG-filerna
-   till de två bildkatalogerna, så att en artefakt aldrig skriver över annat i din
+   till de tre bildkatalogerna, så att en artefakt aldrig skriver över annat i din
    checkout. Hämta bara från en grön körning på `main` eller på en gren du har
    granskat: en PR kan ändra workflowet och därmed vad artefakten innehåller. En röd
    körning laddar inte upp några bilder.
