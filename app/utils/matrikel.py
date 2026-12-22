@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 from peewee import JOIN, Case, IntegrityError, Value, fn
 
 import utils.settings as settings
+from utils.audit_refs import ALL_KINDS, audit_refs
 from utils.cache_invalidation import trigger_invalidation
 from utils.data_access import (
     erase_account,
@@ -548,7 +549,10 @@ def query_matrikel_audit(
                 "payload": payload,
             }
         )
-    return {"rows": rows, "total": total, "page": page, "per_page": per_page}
+    # From the payloads as this reader gets them. An account's name only for full access: a manager reads the member
+    # page's own accounts there, not the ones a person had before.
+    refs = audit_refs((row["payload"] for row in rows), ALL_KINDS if full_access else ALL_KINDS - {"konto"})
+    return {"rows": rows, "refs": refs, "total": total, "page": page, "per_page": per_page}
 
 
 VALID_PERSON_ROLES = ("huvudmedlem", "familjemedlem", "skotare")

@@ -9,9 +9,10 @@ import {
   matrikelActionLabel,
   matrikelChangedFields,
   matrikelFieldLabel,
-  matrikelValue,
 } from "../../_lib/auditLabels";
 import type { MatrikelAuditRow } from "@/app/(app)/medlem/matrikel/types";
+import type { AuditRefs } from "../../_lib/auditValues";
+import { MatrikelChanges } from "@/components/audit/MatrikelChanges";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../../admin.module.css";
 
@@ -34,19 +35,7 @@ export function matrikelRowTitle(row: MatrikelAuditRow): string {
     : ms;
 }
 
-const asRecord = (v: unknown): Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : {};
-
-function Detail({ row }: { row: MatrikelAuditRow }) {
-  // "fields" (names only) is already in the summary's chips.
-  const { before, after, fields: _fields, ...rest } = row.payload;
-  const hasDiff = before !== undefined || after !== undefined;
-  // The diff table only for fields with values; names alone are the summary's chips.
-  const changed = matrikelChangedFields(row.payload).filter(
-    (f) => f in asRecord(before) || f in asRecord(after),
-  );
+function Detail({ row, refs }: { row: MatrikelAuditRow; refs?: AuditRefs }) {
   return (
     <div className={styles["ad-audit-detail"]}>
       <p className={ds["ad-hint"]}>
@@ -67,57 +56,12 @@ function Detail({ row }: { row: MatrikelAuditRow }) {
           Öppna medlemskapet
         </Link>
       </p>
-      {hasDiff && (
-        <div className={styles["ad-diff-scroll"]}>
-          <table className={styles["ad-diff"]}>
-            <thead>
-              <tr>
-                <th>Fält</th>
-                <th>Före</th>
-                <th aria-hidden="true" />
-                <th>Efter</th>
-              </tr>
-            </thead>
-            <tbody>
-              {changed.map((f) => (
-                <tr key={f}>
-                  <td className={styles["ad-diff-field"]}>
-                    {matrikelFieldLabel(f)}
-                  </td>
-                  <td>
-                    <span className={styles["ad-diff-old"]}>
-                      {matrikelValue(f, asRecord(before)[f])}
-                    </span>
-                  </td>
-                  <td className={styles["ad-diff-arrow"]} aria-hidden="true">
-                    →
-                  </td>
-                  <td>
-                    <span className={styles["ad-diff-new"]}>
-                      {matrikelValue(f, asRecord(after)[f])}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {Object.keys(rest).length > 0 && (
-        <dl className={ds["ad-kv"]}>
-          {Object.entries(rest).map(([k, v]) => (
-            <div key={k}>
-              <dt>{matrikelFieldLabel(k)}</dt>
-              <dd>{matrikelValue(k, v)}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <MatrikelChanges payload={row.payload} refs={refs} />
     </div>
   );
 }
 
-function Row({ row }: { row: MatrikelAuditRow }) {
+function Row({ row, refs }: { row: MatrikelAuditRow; refs?: AuditRefs }) {
   const [open, setOpen] = useState(false);
   return (
     <div
@@ -159,19 +103,21 @@ function Row({ row }: { row: MatrikelAuditRow }) {
           ›
         </span>
       </button>
-      {open && <Detail row={row} />}
+      {open && <Detail row={row} refs={refs} />}
     </div>
   );
 }
 
 export function MatrikelAuditClient({
   rows,
+  refs,
   total,
   page,
   perPage,
   filters,
 }: {
   rows: MatrikelAuditRow[];
+  refs?: AuditRefs;
   total: number;
   page: number;
   perPage: number;
@@ -251,7 +197,7 @@ export function MatrikelAuditClient({
         </form>
         <div>
           {rows.map((r) => (
-            <Row key={r.id} row={r} />
+            <Row key={r.id} row={r} refs={refs} />
           ))}
           {rows.length === 0 && (
             <p className={ds["ad-empty-note"]}>

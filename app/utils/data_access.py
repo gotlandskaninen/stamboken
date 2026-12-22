@@ -66,6 +66,7 @@ from utils.database import not_voided, set_audit_reason, snapshot_read  # isort:
 from utils.database import validate_date  # isort: skip
 from utils.database import YearlyHerdReport
 
+from utils.audit_refs import RECORD_KINDS, audit_refs, audit_refs_and_titles  # isort: skip
 from utils.database import AuditLog  # isort: skip
 from utils.database import AUDITED_TABLES  # isort: skip
 from utils.database import IndividualDisease  # isort: skip
@@ -4887,7 +4888,7 @@ def query_audit_log(
     Default sort changed_at DESC (index-served); per_page hard-capped at
     200. Every returned row passes _strip_sensitive() regardless of age. Runs under a 5 s statement_timeout — a tripped
     timeout surfaces as peewee.OperationalError, which the route maps to a 503
-    problem+json.
+    problem+json. `refs` and `titles` name what the numbers in the rows point at (#663, utils/audit_refs.py).
     """
     q = AuditLog.select()
     if table_name:
@@ -4926,7 +4927,8 @@ def query_audit_log(
             )
             for r in q.order_by(AuditLog.changed_at.desc()).paginate(page, per_page)
         ]
-    return {"rows": rows, "total": total, "page": page, "per_page": per_page}
+        refs, titles = audit_refs_and_titles(rows)
+    return {"rows": rows, "refs": refs, "titles": titles, "total": total, "page": page, "per_page": per_page}
 
 
 def get_online_users(minutes=5):
@@ -5328,6 +5330,7 @@ def _audit_history(table_name, record_id, page, per_page, changed_by, from_date,
             }
             for e in entries
         ],
+        "refs": audit_refs((snap for e in entries for snap in (e.old_data, e.new_data)), RECORD_KINDS),
         "total": total,
         "page": page,
         "per_page": per_page,

@@ -29,7 +29,7 @@ test("genebank name edit saves and audits on the genebank table", async ({
   // row as a toggle button and translates the field name to "Namn".
   await page.goto("/stamboken/admin/system/audit?table=genebank");
   await page
-    .getByRole("button", { name: /Genbanker #\d+/ })
+    .getByRole("button", { name: /Genbank .+ \(id \d+\)/ })
     .first()
     .click();
   await expect(page.getByText("Namn", { exact: true }).first()).toBeVisible();

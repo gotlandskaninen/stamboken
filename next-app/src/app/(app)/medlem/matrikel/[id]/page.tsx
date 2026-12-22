@@ -120,6 +120,7 @@ export default async function MembershipDetailPage({
             memberNumber={membership.member_number}
             history={history}
             isAdmin={Boolean(user?.is_admin)}
+            canEdit={canEdit}
           />
         </div>
       </div>

@@ -130,7 +130,32 @@ describe("AuditTimeline", () => {
     expect(screen.getByText("Kull")).toBeTruthy();
     expect(screen.getByText("Nummer")).toBeTruthy();
     expect(screen.queryByText("breeding_id")).toBeNull();
-    expect(screen.getByText('"kull 2 född 2025-06-20"')).toBeTruthy();
+    const added = screen.getByText("kull 2 född 2025-06-20");
+    expect(added.tagName).toBe("INS");
+  });
+
+  it("shows the colour's name, yes and no, and a value the log does not keep (#663)", () => {
+    render(
+      <AuditTimeline
+        tableName="individual"
+        recordId={1}
+        entries={[
+          {
+            ...entry("public"),
+            table_name: "individual",
+            changed_fields: ["color_id", "has_photo", "name"],
+            old_data: { color_id: 3, has_photo: false },
+            new_data: { color_id: 99, has_photo: true },
+          },
+        ]}
+        refs={{ color_id: { "3": "Svart (färg 3)" } }}
+      />,
+    );
+    expect(screen.getByText("Svart (färg 3)").tagName).toBe("DEL");
+    expect(screen.getByText("99").tagName).toBe("INS"); // gone: the number alone
+    expect(screen.getByText("Har foto")).toBeTruthy();
+    expect(screen.getByText("Ja").tagName).toBe("INS");
+    expect(screen.getAllByText("Värdet visas inte i loggen")).toHaveLength(2);
   });
 
   it("marks history imported from the old Stamboken and hides undo/restore", () => {
