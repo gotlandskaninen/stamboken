@@ -155,7 +155,9 @@ månadens sista dag och utan månad årets sista dag, eller dagens datum om det 
 och kvittot visar bara det som angavs (`death_precision`). Året kan vara vilket som helst från födelsen till
 året efter rapportåret. Servern nekar ett dödsdatum före den sista dag kaninen är känd som levande
 (`dodsdatum_levde`: en tidigare 31 december-rapport, ett köp eller en kull) och ett svar som motsäger ett
-dödsdatum som registret redan har (`dodsdatum_registrerat`). Båda texterna anger datumet. Är dagen för ett köp
+dödsdatum som registret redan har (`dodsdatum_registrerat`). Båda texterna anger datumet. Har någon annan skrivit
+en dödsanteckning eller Slaktad på rapportens dödsfall efteråt nekas ett ändrat svar på Död, och genbanksansvarig
+rättar datumet på kaninens sida. Är dagen för ett köp
 inte känd räknas köpet från månadens första dag (`first_sale_day`). En kull som kaninen är far till, en öppen
 parning och en Korrigering i historiken hindrar inget dödsdatum. Nattkontrollen (`data_checks.py`) räknar dem.
 

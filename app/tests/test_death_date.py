@@ -475,6 +475,39 @@ class TestTheReportIsSent(DeathDateCase):
         self.assertEqual(third.status_code, 200, third.get_json())
         self.assertEqual((self.stored().death_date, self.stored().current_herd.herd), (date(2025, 11, 12), "G9001"))
 
+    def test_a_death_a_manager_has_written_on_since_is_not_lost(self):
+        """The manager's note, then Ändra: refused, as an undo of the report's death would take the date with it."""
+        kept = self.kvar(self.second, vikt=2.8)
+        (third,) = self.rabbits(self.h, 1, born=BORN)
+        first = {self.rabbit: (2025, 11), third: (2025, 11, 12)}
+        registered = {self.rabbit: date(2025, 11, 30), third: date(2025, 11, 12)}
+        response = self.send(*(self.dod(rabbit, *when) for rabbit, when in first.items()), kept)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.login("man")
+        for rabbit in first:
+            self.assertEqual(self.patch(rabbit, death_note="sjuk").status_code, 200)
+        self.login("owner")
+        text = "Kaninen är redan registrerad som död {}. Genbanksansvarig kan rätta det."
+        for rabbit, changed, when in (
+            (self.rabbit, self.dod(self.rabbit, 2025, 11, 12), "i november 2025"),  # the day added
+            (third, self.dod(third, 2025, 11, 12, slaktad=True), "12 november 2025"),
+        ):
+            with self.subTest(when):
+                other = next(r for r in first if r != rabbit)
+                response = self.send(changed, self.dod(other, *first[other]), kept, revision=1)
+                stored = self.stored(rabbit)
+                self.assertEqual((stored.death_date, stored.death_note), (registered[rabbit], "sjuk"))
+                self.assertEqual(response.status_code, 422, response.get_json())
+                self.assertEqual([r["message"] for r in response.get_json()["refusals"]], [text.format(when)])
+
+        # the way on: the manager puts the day in, and the member's answer agrees with it
+        self.login("man")
+        self.assertEqual(self.patch(death_date="2025-11-12").status_code, 200)
+        self.login("owner")
+        response = self.send(self.dod(self.rabbit, 2025, 11, 12), self.dod(third, *first[third]), kept, revision=1)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual((self.stored().death_date, self.stored().death_note), (date(2025, 11, 12), "sjuk"))
+
     def test_a_death_after_a_sale_the_report_wrote(self):
         kept = self.kvar(self.second, vikt=2.8)
         self.assertEqual(self.send(self.sald(self.rabbit, "G2", 2026, 1, 10), kept).status_code, 200)

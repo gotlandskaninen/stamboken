@@ -3223,6 +3223,8 @@ def _death_refusal(entry, birth, registered, last, ops, on):
             given = (entry.dod["ar"], entry.dod["manad"], entry.dod["dag"])
             known = (day.year, day.month, day.day)[:precision]
             agrees = all(part is None or part == real for part, real in zip(given, known, strict=False))
+            # The report's own date, with a note or Slaktad another wrote since: its undo (diff) would lose the date.
+            agrees = agrees and str(latest_death_op(rabbit, dated=True)) not in ops
         else:
             agrees = day > last
         if not agrees:
