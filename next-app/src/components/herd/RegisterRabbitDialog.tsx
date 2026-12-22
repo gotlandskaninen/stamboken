@@ -913,6 +913,7 @@ function NewRegistrationDialog({
                 ? {
                     expected_row_details: {
                       fate: row.entry.fate,
+                      label: row.entry.label,
                       observed_sex: row.entry.observed_sex,
                       observed_color: row.entry.observed_color,
                     },

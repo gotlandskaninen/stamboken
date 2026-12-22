@@ -542,6 +542,7 @@ export async function registerIndividual(
     /** That row's details as the dialog showed them: others are a 409 row_changed too (#548) */
     expected_row_details?: {
       fate: string;
+      label: string | null;
       observed_sex: string | null;
       observed_color: string | null;
     };

@@ -2667,6 +2667,7 @@ describe("RegisterRabbitDialog when the row changes while its question is open",
     await clickInAct("Registrera ändå");
     expect(registerIndividual.mock.calls[0][0].expected_row_details).toEqual({
       fate: "undecided",
+      label: "Stina",
       observed_sex: "male",
       observed_color: null,
     });
@@ -2675,6 +2676,7 @@ describe("RegisterRabbitDialog when the row changes while its question is open",
     expect(question()).toBeNull();
     expect(registerIndividual.mock.calls[1][0].expected_row_details).toEqual({
       fate: "undecided",
+      label: "Stina",
       observed_sex: null,
       observed_color: null,
     });
