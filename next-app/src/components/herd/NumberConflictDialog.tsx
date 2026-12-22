@@ -25,6 +25,9 @@ import { RenumberExplanation } from "@/components/herd/RenumberExplanation";
 
 // The form of an individual number (G1274-2512): checked against Stamboken once typed
 export const PAPER_NUMBER = /^[A-Za-z]+\d+-\d{4,}$/;
+// An empty number field shows the form, never a number that looks saved (#444); the genebank from a herd's code
+export const numberForm = (herd?: string | null) =>
+  `${herd?.match(/^[GM]/)?.[0] ?? "G/M"}XXXX-XXXX`;
 
 interface NumberConflictDialogProps {
   check: NumberCheck;

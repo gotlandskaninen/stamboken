@@ -62,6 +62,7 @@ import { IndividualAutocomplete } from "@/components/herd/IndividualAutocomplete
 import {
   NumberConflictDialog,
   PAPER_NUMBER,
+  numberForm,
 } from "@/components/herd/NumberConflictDialog";
 import { RenumberExplanation } from "@/components/herd/RenumberExplanation";
 import { PhotoThumb } from "@/components/register/PhotoThumb";
@@ -2045,7 +2046,7 @@ function NewRegistrationDialog({
                   setNumberCheck(null); // the check of the previous text
                 }}
                 helperText={t("numberConflict.paperNumberHelp")}
-                placeholder="G1274-2512"
+                placeholder={numberForm(herdId)}
                 size="small"
                 fullWidth
                 required

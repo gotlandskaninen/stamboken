@@ -12,6 +12,7 @@ import {
   DialogTitle,
   TextField,
 } from "@mui/material";
+import { numberForm } from "@/components/herd/NumberConflictDialog";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 import { useMode } from "@/lib/mode-context";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
@@ -112,7 +113,7 @@ export function RequestRabbitDialog({
                 setNumber(e.target.value);
                 setFound(null);
               }}
-              placeholder="G1274-2312"
+              placeholder={numberForm(herd)}
               fullWidth
               margin="dense"
             />
