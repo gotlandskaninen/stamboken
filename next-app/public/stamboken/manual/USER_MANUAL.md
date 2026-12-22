@@ -247,9 +247,10 @@ har uppdaterats. Spara det du håller på med och ladda sedan om sidan." Klicka 
 när du är klar.
 
 Försöker du spara från den gamla sidan kan raden i stället säga att det du gjorde nyss inte
-sparades. Klicka **Ladda om** och försök igen. Ändringar på kaninens sida och svaren i
-årsrapporten finns kvar efteråt, men köparens uppgifter fyller du i igen. Text på andra
-sidor kopierar du först.
+sparades. Det gäller även om det står "Sparar" eller "Skickar" på sidan. Klicka **Ladda om**
+och försök igen. Ändringar på kaninens sida och svaren i årsrapporten finns kvar efteråt,
+men köparens uppgifter fyller du i igen och bilder i Ladda upp intyg väljer du igen. Text
+på andra sidor kopierar du först.
 
 ### Testmiljön och riktiga stamboken
 

@@ -40,7 +40,7 @@
 /* Fliknav (handoff rad 29-34) — ersätter den gamla sidomenyn */
 .ad-tabs-wrap {
   position: sticky;
-  top: 56px;
+  top: calc(56px + var(--sb-notice, 0px));
   z-index: 40;
   background: var(--sb-paper);
   border-bottom: 1px solid var(--sb-line);

@@ -486,7 +486,7 @@ export function UploadForm({
           </div>
         )}
         {pending && (
-          <p className={styles.help} role="status">
+          <p className={`${styles.help} ${styles.sending}`} role="status">
             {files.length === 1
               ? "Skickar 1 fil. Stäng inte sidan."
               : `Skickar ${files.length} filer. Stäng inte sidan.`}

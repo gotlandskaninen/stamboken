@@ -893,8 +893,8 @@
 .detailPane,
 .queueList {
   position: sticky;
-  top: var(--sticky-top);
-  max-height: calc(100dvh - var(--sticky-top) - 12px);
+  top: calc(var(--sticky-top) + var(--sb-notice, 0px));
+  max-height: calc(100dvh - var(--sticky-top) - var(--sb-notice, 0px) - 12px);
   overflow: auto;
   overscroll-behavior: contain;
   min-width: 0;

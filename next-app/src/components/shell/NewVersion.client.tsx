@@ -62,6 +62,8 @@ export function NewVersion({ version }: { version: string }) {
   const [newer, setNewer] = useState(false);
   const [refused, setRefused] = useState(false);
   const [host, setHost] = useState<Element | null>(null);
+  const [readAgain, setReadAgain] = useState(0);
+  const rowRef = useRef<HTMLDivElement>(null);
   const touched = useRef(new Set<Element>());
 
   // What was typed on the page before is gone with it; a field still here (Tyck till) may hold text.
@@ -149,6 +151,7 @@ export function NewVersion({ version }: { version: string }) {
           return res;
         }
         stuck = true;
+        document.documentElement.toggleAttribute("data-save-refused", true); // an upload no longer asks to be waited for
         setRefused(true);
         void check();
       }
@@ -157,6 +160,7 @@ export function NewVersion({ version }: { version: string }) {
     window.fetch = watching;
     return () => {
       gone = true;
+      document.documentElement.removeAttribute("data-save-refused");
       clearTimeout(timer);
       asked.abort();
       document.removeEventListener("visibilitychange", check);
@@ -196,24 +200,48 @@ export function NewVersion({ version }: { version: string }) {
 
   const shown = newer || refused;
   // An open dialog hides the rest of the page from screen readers and takes the clicks: the row moves into it.
+  // A menu hides it too, but is soon closed: a row that came meanwhile is read out then.
   useEffect(() => {
     if (!shown) return;
-    const find = () =>
-      setHost(document.querySelector("dialog[open]") ?? openDialog());
+    const covered = () => !!rowRef.current?.closest('[aria-hidden="true"]');
+    let missed = covered();
+    const find = () => {
+      const dialog = document.querySelector("dialog[open]") ?? openDialog();
+      setHost(dialog);
+      if (!missed || (!dialog && covered())) return;
+      missed = false;
+      if (!dialog) setReadAgain((n) => n + 1);
+    };
     find();
     const dialogs = new MutationObserver(find);
     dialogs.observe(document.body, {
       childList: true,
       subtree: true,
-      attributeFilter: ["open"],
+      attributeFilter: ["open", "aria-hidden"],
     });
     return () => dialogs.disconnect();
-  }, [shown]);
+  }, [shown, refused]);
+
+  // What sticks under the topbar sticks under the row too: tabs, the report's toolbar, the inbox columns.
+  useEffect(() => {
+    const el = rowRef.current;
+    if (!el || host) return;
+    const { style } = document.documentElement;
+    const size = new ResizeObserver(() =>
+      style.setProperty("--sb-notice", `${el.offsetHeight}px`),
+    );
+    size.observe(el);
+    return () => {
+      size.disconnect();
+      style.removeProperty("--sb-notice");
+    };
+  }, [shown, refused, host, readAgain]);
 
   if (!shown) return null;
   const row = (
     <div
-      key={String(refused)} // read out again when a refused save changes the text
+      ref={rowRef}
+      key={`${refused}${readAgain}`} // read out again when a refused save changes the text
       role="alert"
       className={host ? `${styles.row} ${styles.inDialog}` : styles.row}
     >

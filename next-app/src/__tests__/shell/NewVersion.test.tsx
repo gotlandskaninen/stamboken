@@ -23,6 +23,18 @@ beforeAll(async () => {
   await import("@/i18n");
 });
 
+// jsdom lays nothing out
+let rowHeight = 0;
+class Measured {
+  constructor(private tell: () => void) {}
+  observe() {
+    this.tell();
+  }
+  disconnect() {}
+}
+const noticeHeight = () =>
+  document.documentElement.style.getPropertyValue("--sb-notice");
+
 const LINK = "/stamboken/x";
 const WITHIN = "/stamboken/a#rad";
 const FIVE_MINUTES = 5 * 60_000;
@@ -74,6 +86,11 @@ beforeEach(() => {
     reload,
     assign,
   });
+  rowHeight = 88;
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+    () => rowHeight,
+  );
+  vi.stubGlobal("ResizeObserver", Measured);
   server = versionAnswer("ny");
   vi.stubGlobal(
     "fetch",
@@ -386,5 +403,47 @@ describe("NewVersion (#679)", () => {
     expect(document.querySelector(".MuiDialog-paper")?.contains(row())).toBe(
       true,
     );
+  });
+
+  it("tells the sticky rows its height while it is on the page, not from a dialog", async () => {
+    render(<Page />);
+    fireEvent.input(screen.getByLabelText("Fält"));
+    expect(noticeHeight()).toBe("");
+    await comeBack();
+    expect(noticeHeight()).toBe("88px");
+
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<div class="MuiDialog-paper"></div>',
+    );
+    await flush();
+    expect(noticeHeight()).toBe("");
+    document.querySelector(".MuiDialog-paper")!.remove();
+    await flush();
+    expect(noticeHeight()).toBe("88px");
+    cleanup();
+    expect(noticeHeight()).toBe("");
+  });
+
+  it("is read out again when the menu that hid it closes, once", async () => {
+    const { container } = render(<Page />);
+    fireEvent.input(screen.getByLabelText("Fält"));
+    const alert = () => container.querySelector('[role="alert"]');
+    container.setAttribute("aria-hidden", "true"); // what MUI does while a menu is open
+    await comeBack();
+    const hidden = alert();
+    expect(hidden).not.toBeNull();
+
+    container.removeAttribute("aria-hidden");
+    await flush();
+    const heard = alert();
+    expect(heard).not.toBeNull();
+    expect(heard).not.toBe(hidden);
+
+    container.setAttribute("aria-hidden", "true");
+    await flush();
+    container.removeAttribute("aria-hidden");
+    await flush();
+    expect(alert()).toBe(heard);
   });
 });

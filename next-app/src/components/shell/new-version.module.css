@@ -1,4 +1,5 @@
-/* Under the topbar (56px, z 50) and above the sticky tabs, so never over a save bar at the bottom. */
+/* Under the topbar (56px, z 50), so never over a save bar at the bottom. Sticky rows on the page add its height,
+   --sb-notice, to their own top. */
 .row {
   position: sticky;
   top: 56px;
