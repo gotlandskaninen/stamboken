@@ -37,6 +37,7 @@ import {
   newKey,
   paperKey,
   refusalText,
+  REASON_MISSING_TEXT,
   laterReloadText,
   MOVED_CLEAR_TEXT,
   MOVED_SENT_TEXT,
@@ -1083,6 +1084,8 @@ function ReportFormBody({
         (code === "inte_klar" && (row ? moved : !state.rabbits[id!]))
       )
         return staleRowText(isPaper);
+      if (code === "vikt_saknas" && state.rabbits[id!]?.ej_vagd?.trim() === "")
+        return REASON_MISSING_TEXT;
       return null;
     };
     for (const r of refusals ?? [])
@@ -1278,14 +1281,16 @@ function ReportFormBody({
   const unanswered = rabbits.filter(
     (r) => r.state === "att_valja" && !state.rabbits[r.id]?.val,
   );
-  const clearMissingChoices = (rows: RabbitView[]) => {
+  // An ending herd needs no weight either, so then no row asks for one.
+  const clearMissingChoices = (rows: RabbitView[], ending = false) => {
     const ids = new Set(rows.map((r) => r.id));
     setRefusals((rs) => {
       const left = rs?.filter(
         (r) =>
-          r.code !== "inte_klar" ||
-          r.individual_id === null ||
-          !ids.has(r.individual_id),
+          !(ending && r.code === "vikt_saknas") &&
+          (r.code !== "inte_klar" ||
+            r.individual_id === null ||
+            !ids.has(r.individual_id)),
       );
       return left?.length ? left : null;
     });
@@ -2422,7 +2427,7 @@ function ReportFormBody({
               onChange={(e) => {
                 const ending = e.target.checked;
                 edit((s) => ({ ...s, ending }));
-                if (ending) clearMissingChoices(unanswered);
+                if (ending) clearMissingChoices(unanswered, true);
               }}
             />
             <span>Jag avslutar min besättning</span>

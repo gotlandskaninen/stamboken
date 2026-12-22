@@ -10,7 +10,7 @@ Bilderna är tagna med påhittade personer.
 ## Innan du börjar
 
 - **Rollen.** Du behöver rollen **Matrikeladministratör**. Den ger
-  administratören dig under **Ge eller ta bort en roll** i adminpanelen. En
+  administratören dig på kortet **Roller** på din användarsida i adminpanelen. En
   roll kan bara ges till ett konto som loggar in med föreningskontot, alltså
   Google med en adress som slutar på @gotlandskaninen.se.
 - **Logga in med föreningskontot.** Klicka **Logga in med ditt föreningskonto
@@ -239,7 +239,9 @@ den här texten. Skriv alltid med året: adresslistan till tryckeriet sätter
 Under **Medlemskap** kan du byta **Status** och skriva in eller ändra
 **Medlemsnummer**. Klicka **Spara**. Alla ändringar sparas i en logg. Skriver
 du ett nummer som är högre än något som har delats ut, fortsätter nästa
-automatiska nummer efter det. Ge inte ett nummer som har använts tidigare:
+automatiska nummer efter det. Detsamma gäller när du skapar en besättning med ett högre
+nummer med **Ny besättning** på medlemskapets sida, men inte när besättningen skapas i
+adminpanelen. Ge inte ett nummer som har använts tidigare:
 Stamboken kontrollerar bara att inget annat medlemskap har numret just nu.
 
 Under **Medlemskap** finns också rutan **Juridisk person (organisation)**.
@@ -267,7 +269,8 @@ Under **Personer** står hushållets personer med roll, kontakt, konto och
     Stamboken. Välj **Besättning** och vid behov **Giltig till**. Lämnas datumet
     tomt gäller åtkomsten tills vidare för en familjemedlem och ett år för en
     skötare.
-  - **Gör till huvudmedlem** byter huvudmedlem i hushållet.
+  - **Gör till huvudmedlem** byter huvudmedlem i hushållet. Svaret om Koharen nollställs, så
+    den nya huvudmedlemmen svarar själv.
   - **Avsluta** avslutar personen i medlemskapet och drar in hens åtkomster.
     Raden finns kvar i historiken. Hushållets huvudmedlem går inte att
     avsluta; byt huvudmedlem först.
@@ -288,10 +291,10 @@ Under **Personer** står hushållets personer med roll, kontakt, konto och
     och som inte har använts på någon kanin, försvinner helt med meddelande och
     bilagor. Delar familjen e-postadress kan det gälla mejl som en annan
     familjemedlem har skickat. Är ingen i hushållet kvar
-    efteråt töms hushållets adress, fakturaadress och anteckningar direkt, även
-    om medlemskapet redan är avslutat. Inget av det går att ångra.
+    efteråt töms hushållets adress, fakturaadress, anteckningar, organisationsuppgifter och
+    kontot för stödet direkt, även om medlemskapet redan är avslutat. Inget av det går att ångra.
 - **Åtkomster:** i kolumnen **Åtkomster** drar **Återkalla** in en åtkomst, och
-  **Förnya** förlänger en skötares tidsbegränsade åtkomst.
+  **Förnya** förlänger en tidsbegränsad åtkomst till ett år från i dag.
 
 ![Lägg till person](lagg-till-person.png)
 
@@ -300,13 +303,15 @@ Under **Personer** står hushållets personer med roll, kontakt, konto och
 ### E-postadressen är inloggningsadressen
 
 Huvudmedlemmen och den som har ett konto i Stamboken kan logga in med en kod
-som skickas till e-postadressen i matrikeln. Därför är adressen under
+som skickas till e-postadressen i matrikeln. Det kan också en familjemedlem eller skötare
+utan konto, om ingen annan har samma adress. Därför är adressen under
 **E-post** också personens inloggningsadress. Inloggning med kod fungerar inte
 för en person som är avslutad, eller vars medlemskap är inaktivt eller ett
 friexemplar.
 
 - Ändrar du adressen gäller den nya genast, och den gamla slutar fungera för
-  inloggning.
+  inloggning. Den gamla adressen får ett mejl om bytet, men inte när personen är
+  familjemedlem eller skötare utan konto. Berätta själv för hen.
 - Byter du till en annan adress gör det personens oanvända koder ogiltiga.
   Har personen ett konto kopplat till sin rad loggas kontot också ut överallt
   där det är inloggat, också ett konto som loggar in med föreningskontot. Det
@@ -314,8 +319,11 @@ friexemplar.
   eller små bokstäver händer inget av det. Vill du logga ut ett konto i de
   fallen ber du administratören om **Logga ut överallt**.
 - En adress kan bara vara inloggningsadress för en person. Kan en annan person
-  redan logga in med adressen går ändringen inte att spara. Stamboken visar då
-  "En annan medlem kan redan logga in med e-postadressen". Samma slags besked
+  redan logga in med adressen går ändringen inte att spara för en huvudmedlem
+  eller någon med konto. Stamboken visar då
+  "En annan medlem kan redan logga in med e-postadressen". En familjemedlem eller
+  skötare utan konto kan däremot få samma adress som någon annan, men kan då inte
+  logga in med kod. Samma slags besked
   kan komma när du lägger in ett nytt medlemskap, byter huvudmedlem eller
   kopplar ett konto.
 
@@ -323,14 +331,15 @@ friexemplar.
 
 En person i matrikeln och ett konto i Stamboken är två olika saker. Klicka
 **Koppla konto…** på personens rad. I rutan **Koppla användarkonto** söker du
-fram kontot under **Sök användare** och klickar **Koppla konto**. Då ser
+fram kontot under **Sök användare** och klickar **Koppla konto**. Får kontot åtkomst till en
+besättning genom kopplingen visas en varning, och du klickar **Koppla konto** en gång till. Då ser
 personen medlemskapet under **Profil**. Är personen huvudmedlem kan hen där
 också ändra hushållets adress och vad som får publiceras i Koharen. Sin egen
 e-post och telefon ändrar varje person där, också familjemedlemmar och skötare.
 **Koppla bort** tar bort kopplingen.
 
-En huvudmedlem som skapar sitt konto efter att ha loggat in med en kod kopplas
-till sin rad i matrikeln av sig själv.
+Den som skapar sitt konto efter att ha loggat in med en kod kopplas till sin rad i
+matrikeln av sig själv.
 
 ### Koppla en besättning
 
@@ -420,7 +429,8 @@ Inaktiv avslutar ingen, och då börjar ingen tid räknas.
 
 - **Ett avslutat medlemskap** anonymiseras när det har gått 12 månader sedan den
   sista personen i det avslutades. Alla personer anonymiseras då samtidigt, och
-  hushållets adress, fakturaadress och anteckningar töms. Medlemsnumret står
+  hushållets adress, fakturaadress, anteckningar, organisationsuppgifter och kontot för
+  stödet töms. Medlemsnumret står
   kvar på medlemskapet.
 - **En familjemedlem eller skötare** som har tagits bort ur ett medlemskap där
   någon annan fortfarande är kvar anonymiseras 12 månader efter att hen togs
@@ -444,8 +454,8 @@ kontaktuppgifter bort.
 
 <!-- route: /medlem/statistik -->
 
-**Statistik** visar hur många medlemskap och personer som finns, uppdelat på
-aktiva, inaktiva och väntande, hur många friexemplar som går ut och hur många
+**Statistik** visar hur många medlemskap som finns, uppdelat på aktiva, inaktiva och
+väntande, hur många personer och aktiva personer, hur många friexemplar som går ut och hur många
 medlemskap som är nya i år. Friexemplar ingår inte i de andra talen.
 
 ![Statistik](statistik.png)
@@ -457,7 +467,7 @@ CSV-fil som går att öppna i Excel.
 
 - **Exportera MATR** ger aktiva medlemskap och friexemplar med samma kolumner
   som den gamla matrikelfilen: en rad per person, med adress, betalningsnotering
-  och anteckningar på huvudmedlemmens rad och fakturaadressen sist.
+  och anteckningar på huvudmedlemmens rad och fakturaadressen och c/o sist.
   Friexemplar utan medlemsnummer får nummer 0, men ett friexemplar som har
   fått ett nummer står med det numret. Filen har ingen kolumn för status, så
   kontrollera status i matrikeln innan du följer upp avgifter. Använd filen för
@@ -469,7 +479,7 @@ CSV-fil som går att öppna i Excel.
   som saknar adress. Kryssa i **Med Betala nu** till årets två första nummer.
   Då står "Betala nu" hos dem vars betalningsnotering har ett år före i år.
 - **Exportera Koharen** ger Koharens lista över aktiva besättningar: en rad
-  per aktiv besättning vars innehavare har svarat ja. Raden har besättningens
+  per aktiv besättning i ett aktivt medlemskap vars huvudmedlem har svarat ja. Raden har besättningens
   nummer, innehavarens namn och det innehavaren har sagt ja till av telefon,
   e-post samt postnummer och ort. Gatuadressen står aldrig med. Den som har
   svarat nej eller aldrig har svarat står inte med. Huvudmedlemmen svarar under
