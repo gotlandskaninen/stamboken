@@ -683,6 +683,7 @@ export const apiSlice = createApi({
         dataset: mode,
         timeout: 120000,
       }),
+      keepUnusedDataFor: 0, // the button puts the mean in the form: never one from before a correction
       onQueryStarted: rememberAccessDenial,
     }),
     setInbreedingLimits: builder.mutation<

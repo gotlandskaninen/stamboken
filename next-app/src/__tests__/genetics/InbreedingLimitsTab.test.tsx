@@ -52,6 +52,7 @@ const good = () => screen.findByLabelText<HTMLInputElement>(/Bra upp till/);
 const check = () => screen.getByLabelText<HTMLInputElement>(/Utred närmare/);
 const type = (field: HTMLElement, value: string) =>
   fireEvent.change(field, { target: { value } });
+const use = () => screen.findByRole("button", { name: "Använd som gräns" });
 const save = () =>
   fireEvent.click(screen.getByRole("button", { name: "Spara" }));
 
@@ -180,15 +181,16 @@ describe("InbreedingLimitsTab", () => {
   it("asks the server again each time it is opened", async () => {
     const store = makeStore();
     const { unmount } = open(1, store);
-    await good();
+    await use();
     unmount();
     await new Promise((resolve) => setTimeout(resolve, 10)); // the entry is dropped in a timer
     stored = { good_max: 5, check_max: null };
+    litters = mean({ mean: 3.1 }); // a parent was corrected meanwhile
     open(1, store);
     expect((await good()).value).toBe("5");
+    fireEvent.click(await use());
+    expect((await good()).value).toBe("3,1");
   });
-
-  const use = () => screen.findByRole("button", { name: "Använd som gräns" });
 
   it("shows the litters' mean, and the button only fills in the field", async () => {
     litters = mean({ uncounted: 3 });
