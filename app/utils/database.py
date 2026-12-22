@@ -6187,9 +6187,12 @@ def migrate_78_to_79():
                 'ADD COLUMN "inbreeding_check_max" DOUBLE PRECISION DEFAULT 6'
             )
             # only with the new columns: a replay never resets limits that have been changed since.
-            # The genebank is named Mellerudskanin or, in some databases, Mellerud.
+            # The genebank is named Mellerudskanin or, in some databases, Mellerud; a renamed one is known by its
+            # herds, all M.
             DATABASE.execute_sql(
-                "UPDATE genebank SET inbreeding_good_max = 15, inbreeding_check_max = NULL WHERE name LIKE 'Mellerud%%'"
+                "UPDATE genebank SET inbreeding_good_max = 15, inbreeding_check_max = NULL "
+                "WHERE name LIKE 'Mellerud%%' OR genebank_id IN "
+                "(SELECT genebank_id FROM herd GROUP BY genebank_id HAVING bool_and(herd LIKE 'M%%'))"
             )
         SchemaHistory.insert(  # pylint: disable=E1120
             version=79, comment="genebank inbreeding limits", applied=datetime.now()

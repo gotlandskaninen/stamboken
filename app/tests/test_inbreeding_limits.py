@@ -144,16 +144,30 @@ class TestInbreedingLimits(DatabaseTest):
 
 
 class TestMigration79(DatabaseTest):
-    def test_start_values_by_name_and_a_replay_keeps_later_changes(self):
-        self.addCleanup(db.check_migrations)
-        for name in ("Gotlandskanin", "Mellerudskanin", "Annan ras"):
-            db.DATABASE.execute_sql("INSERT INTO genebank (name) VALUES (%s)", (name,))
-        columns = {c.name: (c.data_type, c.null, c.default) for c in db.DATABASE.get_columns("genebank")}
+    def migrate(self):
+        """As from version 78, without the columns."""
         rewind_migrations(79)
         db.DATABASE.execute_sql(
             "ALTER TABLE genebank DROP COLUMN inbreeding_good_max, DROP COLUMN inbreeding_check_max"
         )
         db.check_migrations()
+
+    def test_a_renamed_genebank_is_known_by_its_herds(self):
+        """All its herds are M: mellerudskanin whatever the name. One M among the G herds changes nothing."""
+        self.addCleanup(db.check_migrations)
+        gotland, mellerud = (g.id for g in self.genebanks)
+        db.Genebank.update(name="Genbanken för mellerudskanin").where(db.Genebank.id == mellerud).execute()
+        db.Herd.create(genebank=gotland, herd="M99")
+        self.migrate()
+        self.assertEqual(db.Genebank.get_by_id(mellerud).inbreeding_limits(), {"good_max": 15.0, "check_max": None})
+        self.assertEqual(db.Genebank.get_by_id(gotland).inbreeding_limits(), START)
+
+    def test_start_values_by_name_and_a_replay_keeps_later_changes(self):
+        self.addCleanup(db.check_migrations)
+        for name in ("Gotlandskanin", "Mellerudskanin", "Annan ras"):
+            db.DATABASE.execute_sql("INSERT INTO genebank (name) VALUES (%s)", (name,))
+        columns = {c.name: (c.data_type, c.null, c.default) for c in db.DATABASE.get_columns("genebank")}
+        self.migrate()
 
         self.assertEqual(
             {c.name: (c.data_type, c.null, c.default) for c in db.DATABASE.get_columns("genebank")}, columns
