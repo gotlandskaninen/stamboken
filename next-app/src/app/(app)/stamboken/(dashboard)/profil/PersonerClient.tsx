@@ -22,6 +22,13 @@ import { MANUAL_PATH } from "@/lib/constants";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { useMode } from "@/lib/mode-context";
+import {
+  grantIsOpen,
+  heldGrantText,
+  mainMemberAccess,
+  roleChipLabel,
+} from "@/lib/herdAccess";
+import type { MembershipStatus } from "@/lib/membershipStatus";
 import { ROLE_LABELS } from "./types";
 import type { MyGrant, MyHerd, MyPerson } from "./types";
 import styles from "./profil.module.css";
@@ -34,29 +41,34 @@ const EMPTY_FORM = {
   role: "familjemedlem" as "familjemedlem" | "skotare",
 };
 
-function grantChip(g: MyGrant): { label: string; className: string } {
+function grantChip(
+  g: MyGrant,
+  applies: boolean,
+  linked: boolean,
+): { label: string; className: string } {
   if (g.revoked_at) {
     return { label: `${g.herd}: återkallad`, className: "" };
   }
-  const today = new Date().toISOString().slice(0, 10);
-  if (g.valid_until && g.valid_until < today) {
+  if (!grantIsOpen(g)) {
     return {
       label: `${g.herd}: utgången ${g.valid_until}`,
       className: styles.badgeWarning,
     };
   }
-  return {
-    label: g.valid_until ? `${g.herd} t.o.m. ${g.valid_until}` : g.herd,
-    className: "sb-badge-mossa",
-  };
+  const label = g.valid_until ? `${g.herd} t.o.m. ${g.valid_until}` : g.herd;
+  return applies
+    ? { label, className: linked ? "sb-badge-mossa" : "" }
+    : { label: `${label} (gäller inte nu)`, className: "" };
 }
 
 export function PersonerClient({
   isMainMember,
+  membershipStatus,
   persons,
   herds,
 }: {
   isMainMember: boolean;
+  membershipStatus: MembershipStatus;
   persons: MyPerson[];
   herds: MyHerd[];
 }) {
@@ -69,6 +81,11 @@ export function PersonerClient({
   const [grantPerson, setGrantPerson] = useState<MyPerson | null>(null);
   const [grantHerd, setGrantHerd] = useState<number | "">("");
   const [personToRemove, setPersonToRemove] = useState<MyPerson | null>(null);
+
+  const roleAccess = (p: MyPerson) =>
+    mainMemberAccess(p.role, membershipStatus, p.user_id !== null);
+  const openGrantFor = (herdId: number | "") =>
+    grantPerson?.grants.find((g) => g.herd_id === herdId && grantIsOpen(g));
 
   const notify = (
     message: string,
@@ -134,11 +151,15 @@ export function PersonerClient({
     });
   };
 
-  const handleRevoke = (grantId: number) => {
+  // extra: the role already gives the herd, so only the grant goes away.
+  const handleRevoke = (grantId: number, extra: boolean) => {
     startTransition(async () => {
       const result = await revokeMyGrant(grantId, env);
       if (result.ok) {
-        showSnackbar("Åtkomst återkallad", "success");
+        showSnackbar(
+          extra ? "Extra åtkomst återkallad" : "Åtkomst återkallad",
+          "success",
+        );
       } else {
         notify(result.error, "error", "Kunde inte återkalla åtkomsten");
       }
@@ -199,8 +220,22 @@ export function PersonerClient({
               <td data-label="Roll">{ROLE_LABELS[p.role]}</td>
               <td data-label="Besättningsåtkomst">
                 <div className={styles.grantList}>
+                  {roleAccess(p) &&
+                    herds.map((h) => (
+                      <span key={`role-${h.id}`} className={styles.grant}>
+                        <span
+                          className={`sb-badge ${roleAccess(p) === "now" ? "sb-badge-mossa" : ""}`}
+                        >
+                          {roleChipLabel(h.herd, roleAccess(p)!)}
+                        </span>
+                      </span>
+                    ))}
                   {p.grants.map((g) => {
-                    const chip = grantChip(g);
+                    const chip = grantChip(
+                      g,
+                      membershipStatus === "active",
+                      p.user_id !== null,
+                    );
                     return (
                       <span key={g.id} className={styles.grant}>
                         <span className={`sb-badge ${chip.className}`}>
@@ -221,7 +256,13 @@ export function PersonerClient({
                             type="button"
                             className={`sb-btn ${styles.btnDanger} ${styles.btnXs}`}
                             disabled={pending}
-                            onClick={() => handleRevoke(g.id)}
+                            onClick={() =>
+                              handleRevoke(
+                                g.id,
+                                roleAccess(p) !== null &&
+                                  herds.some((h) => h.id === g.herd_id),
+                              )
+                            }
                           >
                             Återkalla
                           </button>
@@ -234,7 +275,7 @@ export function PersonerClient({
               <td className={styles.r}>
                 {isMainMember && (
                   <div className={styles.cellActions}>
-                    {herds.length > 0 && (
+                    {herds.length > 0 && !roleAccess(p) && (
                       <button
                         type="button"
                         className={`sb-btn sb-btn-ghost ${styles.btnXs}`}
@@ -353,14 +394,27 @@ export function PersonerClient({
             label="Besättning"
             value={grantHerd}
             onChange={(e) => setGrantHerd(Number(e.target.value))}
-            sx={{ mt: 2 }}
+            sx={{
+              mt: 2,
+              "& .MuiSelect-select.MuiSelect-select": { whiteSpace: "normal" },
+            }}
           >
-            {herds.map((h) => (
-              <MenuItem key={h.id} value={h.id}>
-                {h.herd}
-                {h.herd_name ? ` — ${h.herd_name}` : ""}
-              </MenuItem>
-            ))}
+            {herds.map((h) => {
+              const held = openGrantFor(h.id);
+              const name = h.herd_name ? `${h.herd} — ${h.herd_name}` : h.herd;
+              return (
+                <MenuItem
+                  key={h.id}
+                  value={h.id}
+                  disabled={held !== undefined}
+                  sx={{ whiteSpace: "normal" }}
+                >
+                  {held
+                    ? `${name} (${heldGrantText(held, membershipStatus, grantPerson?.user_id != null)})`
+                    : name}
+                </MenuItem>
+              );
+            })}
           </TextField>
         </DialogContent>
         <DialogActions>
@@ -374,7 +428,11 @@ export function PersonerClient({
           <button
             type="button"
             className="sb-btn"
-            disabled={pending || grantHerd === ""}
+            disabled={
+              pending ||
+              grantHerd === "" ||
+              openGrantFor(grantHerd) !== undefined
+            }
             onClick={handleGrant}
           >
             Ge åtkomst

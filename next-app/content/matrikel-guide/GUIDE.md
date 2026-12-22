@@ -266,7 +266,9 @@ Under **Personer** står hushållets personer med roll, kontakt, konto och
   - **Ge åtkomst** låter personen sköta en av hushållets besättningar i
     Stamboken. Välj **Besättning** och vid behov **Giltig till**. Lämnas datumet
     tomt gäller åtkomsten tills vidare för en familjemedlem och ett år för en
-    skötare.
+    skötare. Har personen redan åtkomst till besättningen står datumet i listan,
+    och **Ändra åtkomst** byter det. Huvudmedlemmen i ett aktivt medlemskap har
+    inget **Ge åtkomst**, för alla hushållets besättningar följer med rollen.
   - **Gör till huvudmedlem** byter huvudmedlem i hushållet.
   - **Avsluta** avslutar personen i medlemskapet och drar in hens åtkomster.
     Raden finns kvar i historiken. Hushållets huvudmedlem går inte att
@@ -291,7 +293,10 @@ Under **Personer** står hushållets personer med roll, kontakt, konto och
     efteråt töms hushållets adress, fakturaadress och anteckningar direkt, även
     om medlemskapet redan är avslutat. Inget av det går att ångra.
 - **Åtkomster:** i kolumnen **Åtkomster** drar **Återkalla** in en åtkomst, och
-  **Förnya** förlänger en skötares tidsbegränsade åtkomst.
+  **Förnya** förlänger en skötares tidsbegränsade åtkomst. Det som
+  huvudmedlemmen har genom rollen står som till exempel "G1274 (huvudmedlem)"
+  och går inte att återkalla. Har huvudmedlemmen dessutom en åtkomst som någon
+  har gett kan den återkallas utan att åtkomsten genom rollen försvinner.
 
 ![Lägg till person](lagg-till-person.png)
 

@@ -1247,9 +1247,15 @@ e-postadress och en kod, och kan sköta besättningen när du har gett personen
 6. Ska personen sköta kaniner klickar du **Ge åtkomst** på personens rad, väljer
    **Besättning** och klickar **Ge åtkomst**. Personen får då redigera den valda
    besättningen. Kontrollera under **Besättningsåtkomst** på personens rad att
-   åtkomsten står där. Saknas knappen **Ge åtkomst** är ingen besättning kopplad
-   till medlemskapet: mejla <stamboken@gotlandskaninen.se>. Finns bara en besättning
-   är den redan vald.
+   åtkomsten står där. En besättning som personen redan har står i listan med
+   "har åtkomst" (eller "får åtkomst", om personen inte har loggat in än) och går
+   inte att välja. Saknas knappen **Ge åtkomst** på personens rad är ingen
+   besättning kopplad till medlemskapet: mejla <stamboken@gotlandskaninen.se>.
+   Finns bara en besättning är den redan vald.
+
+   Huvudmedlemmen behöver ingen **Ge åtkomst**: när medlemskapet är aktivt har
+   huvudmedlemmen alla medlemskapets besättningar. På raden står till exempel
+   "G1274 (huvudmedlem)".
 7. Be personen gå till inloggningen och logga in med sin e-postadress och koden i
    mejlet, se [Logga in med kod](#logga-in-med-kod). Kontot skapas första gången
    personen loggar in, se [Skapa ditt konto första gången](#skapa-ditt-konto-första-gången).
