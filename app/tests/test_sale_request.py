@@ -1030,6 +1030,8 @@ class TestSaleRequestFromItem(SaleRequestCase):
         for _, _, text in mails:
             self.assertIn("Genbanksansvarig har registrerat försäljningen.", text)
             self.assertNotIn("godkänt", text)
+        self.void(db.HerdTracking.id == db.SaleRequest.get().herd_tracking_id)  # undone before the mails went
+        self.assertEqual(self.mails("forsaljning.svar"), [])  # neither recipient is told of it
 
     def test_a_direct_registration_tells_the_seller_in_stamboken(self):
         # Jonas 2026-12-07 (2B): a seller with an account but no address hears it too.
