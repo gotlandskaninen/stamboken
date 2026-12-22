@@ -654,21 +654,44 @@ test.describe("Tyck till, utloggad", () => {
       await take(page);
     });
 
-    test("a missing picture keeps its place", async ({ page }) => {
-      await page.route("**/e2e-bild/404", (r) => r.fulfill({ status: 404 }));
-      await page.goto("/stamboken-online");
-      await openSheet(page);
-      await page.evaluate(async (color) => {
-        const card = document.createElement("div");
-        card.style.cssText = "position:fixed;top:0;left:0;z-index:9999";
-        card.innerHTML = `<img src="/e2e-bild/404" alt="" style="display:block;width:60px;height:60px"><div style="width:60px;height:60px;background:${color}"></div>`;
-        document.body.append(card);
-        await new Promise((r) => (card.querySelector("img")!.onerror = r));
-      }, MAGENTA);
-      const img = await take(page);
-      expect(await isMagenta(img, 30, 30, 375)).toBe(false);
-      expect(await isMagenta(img, 30, 90, 375)).toBe(true);
-    });
+    // The error page of the second one fails the first copy: both keep their places in the next.
+    for (const names of [["404"], ["404", "500"]])
+      test(`missing pictures keep their places: ${names.join(" and ")}`, async ({
+        page,
+      }) => {
+        await page.route("**/e2e-bild/*", (route) =>
+          route.fulfill({ status: Number(route.request().url().slice(-3)) }),
+        );
+        await page.goto("/stamboken-online");
+        await openSheet(page);
+        await page.evaluate(
+          async ({ color, names }) => {
+            const card = document.createElement("div");
+            card.style.cssText = "position:fixed;top:0;left:0;z-index:9999";
+            for (const name of names) {
+              const img = new Image();
+              img.style.cssText = "display:block;width:60px;height:60px";
+              img.src = `/e2e-bild/${name}`;
+              card.append(img);
+            }
+            card.insertAdjacentHTML(
+              "beforeend",
+              `<div style="width:60px;height:60px;background:${color}"></div>`,
+            );
+            document.body.append(card);
+            await Promise.all(
+              [...card.querySelectorAll("img")].map(
+                (img) => new Promise((r) => (img.onerror = r)),
+              ),
+            );
+          },
+          { color: MAGENTA, names },
+        );
+        const img = await take(page);
+        const below = names.length * 60;
+        expect(await isMagenta(img, 30, below - 30, 375)).toBe(false);
+        expect(await isMagenta(img, 30, below + 30, 375)).toBe(true);
+      });
 
     test("each picture on the page is itself, also in Ta om bilden", async ({
       page,
@@ -733,20 +756,31 @@ test.describe("Tyck till, utloggad", () => {
           y: 500,
           scaleFactor: 2,
         });
-        // Magenta exactly where the zoom shows the page.
+        // Magenta exactly where the zoom shows the page: the upper half is fixed in
+        // the window, the lower lies in the page.
         const seen = await page.evaluate((color) => {
+          document.body.style.minHeight = "3000px";
+          window.scrollTo(0, 600);
           const v = window.visualViewport!;
-          const mark = document.createElement("div");
-          mark.style.cssText = `position:fixed;z-index:9999;left:${v.offsetLeft}px;top:${v.offsetTop}px;width:${v.width}px;height:${v.height}px;background:${color}`;
-          document.body.append(mark);
+          const half = v.height / 2;
+          for (const [position, top] of [
+            ["fixed", v.offsetTop],
+            ["absolute", window.scrollY + v.offsetTop + half],
+          ]) {
+            const mark = document.createElement("div");
+            mark.style.cssText = `position:${position};z-index:9999;left:${v.offsetLeft}px;top:${top}px;width:${v.width}px;height:${half}px;background:${color}`;
+            document.body.append(mark);
+          }
           return { x: v.offsetLeft, y: v.offsetTop, w: v.width, h: v.height };
         }, MAGENTA);
         expect(seen.w).toBeLessThan(250);
         expect(Math.min(seen.x, seen.y)).toBeGreaterThan(20);
         await openSheet(page);
-        // Zoomed out in the sheet: the picture is of what was in view before it.
+        // Zoomed out and the page scrolled in the sheet: the picture is of what was in view before it.
         await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+        await page.evaluate(() => window.scrollTo(0, 800));
         const img = await take(page);
+        expect(await page.evaluate(() => window.scrollY)).toBe(800);
         expect(await shapeOf(img)).toBeCloseTo(seen.w / seen.h, 1);
         for (const [x, y] of [
           [4, 4],

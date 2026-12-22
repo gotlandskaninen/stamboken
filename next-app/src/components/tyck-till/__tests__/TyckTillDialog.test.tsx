@@ -682,9 +682,11 @@ describe("Ta bild av sidan", () => {
       height: 370,
     };
     vi.stubGlobal("visualViewport", zoom);
+    vi.stubGlobal("scrollY", 600);
     viewMock.mockResolvedValue(picture());
     render(ui(member));
     vi.stubGlobal("visualViewport", { ...zoom, scale: 3, offsetLeft: 0 });
+    vi.stubGlobal("scrollY", 800);
     await act(async () => take());
     vi.unstubAllGlobals();
     expect(viewMock).toHaveBeenCalledWith({
@@ -692,6 +694,8 @@ describe("Ta bild av sidan", () => {
       top: 80,
       width: 188,
       height: 370,
+      scrollX: 0,
+      scrollY: 600,
     });
   });
 

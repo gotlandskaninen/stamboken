@@ -256,9 +256,10 @@ export function captureAround(
 }
 
 type Part = { left: number; top: number; width: number; height: number };
+type Zoomed = Part & { scrollX: number; scrollY: number };
 
-/** The part of the window that a zoom with two fingers shows, null without one. */
-export function zoomedPart(): Part | null {
+/** The part of the window that a zoom with two fingers shows, and the page's scroll; null without a zoom. */
+export function zoomedPart(): Zoomed | null {
   const v = window.visualViewport;
   if (!v || v.scale <= 1) return null;
   return {
@@ -266,24 +267,49 @@ export function zoomedPart(): Part | null {
     top: v.offsetTop,
     width: v.width,
     height: v.height,
+    scrollX: window.scrollX,
+    scrollY: window.scrollY,
   };
 }
 
+// At once, also on a page that scrolls smoothly.
+const scrollPage = (left: number, top: number) =>
+  window.scrollTo({ left, top, behavior: "instant" });
+
 /**
  * What the window shows now, an open dialog and the page behind it, hidden and
- * encoded as in captureAround. Only `zoomed` of it, if given.
+ * encoded as in captureAround. Only `zoomed` of it, at its scroll, if given.
  */
-export function captureView(zoomed: Part | null = null): Promise<Blob | null> {
+export function captureView(
+  zoomed: Zoomed | null = null,
+): Promise<Blob | null> {
   return capture(document.body, null, zoomed);
+}
+
+/** The next copy of `img`, made by html-to-image, is an empty picture with its box. */
+function copyBlank(img: HTMLImageElement) {
+  img.cloneNode = () => {
+    delete (img as Partial<HTMLImageElement>).cloneNode;
+    const copy = img.cloneNode() as HTMLImageElement;
+    copy.removeAttribute("srcset");
+    copy.src = NO_IMAGE;
+    return copy;
+  };
 }
 
 async function capture(
   root: HTMLElement,
   el: Element | null,
-  zoomed: Part | null = null,
+  zoomed: Zoomed | null = null,
 ): Promise<Blob | null> {
   let unpin = () => {};
   try {
+    // Panning in the zoomed sheet may scroll the page: measured where it was, and
+    // scrolled back before anything is painted.
+    const { scrollX, scrollY } = window;
+    const moved =
+      zoomed && (zoomed.scrollX !== scrollX || zoomed.scrollY !== scrollY);
+    if (moved) scrollPage(zoomed.scrollX, zoomed.scrollY);
     // Measured with the scroll that the copy gets, before the page can move.
     const pr = root.getBoundingClientRect();
     const er = el?.getBoundingClientRect();
@@ -298,9 +324,10 @@ async function capture(
     // A page shorter than the window still has its dialog in the middle of it.
     const height = view ? Math.max(pr.height, view.height - pr.top) : pr.height;
     if (view) unpin = pin(root);
+    if (moved) scrollPage(scrollX, scrollY);
     const fields: Element[] = [];
     const scrolled: number[] = [];
-    const copyOf = (skipBroken: boolean) => {
+    const copyOf = (blankBroken: boolean) => {
       fields.length = scrolled.length = 0;
       return toSvg(root, {
         ...(height > pr.height && { height }),
@@ -321,8 +348,8 @@ async function capture(
           // Copied as a picture of what they show, not as an empty box.
           if (n.matches("canvas, video, iframe") && n.matches(HIDE))
             return false;
-          if (skipBroken && n instanceof HTMLImageElement && !n.naturalWidth)
-            return false;
+          if (blankBroken && n instanceof HTMLImageElement && !n.naturalWidth)
+            copyBlank(n);
           if (n.matches(CONTROLS)) fields.push(n);
           if (n.matches(SCROLLER)) scrolled.push(n.scrollTop);
           return true;
@@ -330,9 +357,9 @@ async function capture(
       });
     };
     const svg = await copyOf(false).catch((err) => {
-      // An error page came in place of a picture. shortcut: the boxes of those that
-      // the page does not show go too, so what is beside them may move; until
-      // html-to-image can be told what to do on an error.
+      // An error page came in place of a picture: those that the page does not show
+      // are copied as empty boxes. shortcut: one that it does show still stops the
+      // picture, until html-to-image can be told what to do on an error.
       if (!(err instanceof Event)) throw err;
       return copyOf(true);
     });
