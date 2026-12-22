@@ -85,6 +85,7 @@ from utils.herd_tracking import (
     HerdTrackingInvalid,
     QueueChanged,
     _buyer_name_key,
+    _is_sale,
     _reject_buyer_name,
     buyer_contact_fields,
     buyer_items,
@@ -2943,18 +2944,21 @@ def _vikt_ovanlig(individual_id, vikt):
 def _last_sign(individual_id, ops):
     """
     The latest day the rabbit is known alive as (day, strict, month_only), or None: its active life-sign rows outside
-    `ops` (D3b), a CORRECTION that holds a sale's buyer, and the births of its litters as the mother. Strict on a
-    31/12 attestation, a report's: the rabbit lived that day. `month_only` on a purchase given without its day that
+    `ops` (D3b), a sale that a CORRECTION moved (_is_sale), and the births of its litters as the mother. Strict on
+    a 31/12 attestation, a report's: the rabbit lived that day. `month_only` on a purchase given without its day that
     counts from the first of its month.
     """
-    rows = HerdTracking.select().where(HerdTracking.individual == individual_id, ht_not_voided())
+    rows = (
+        HerdTracking.select(HerdTracking, Herd)
+        .join(Herd, JOIN.LEFT_OUTER, on=(HerdTracking.herd == Herd.id))
+        .where(HerdTracking.individual == individual_id, ht_not_voided())
+    )
     rows = [row for row in rows if str(row.operation_id) not in ops]
     signs = []
     for row in rows:
         day = coerce_date(row.herd_tracking_date)
         report = row.kind == "ATTESTATION" and (day.month, day.day) == (12, 31)  # legacy attested any day
-        buyer = row.holder_contact_id or row.buyer_member_id or row.buyer_removed
-        if row.kind == "TRANSFER" or (row.kind == "CORRECTION" and buyer):
+        if _is_sale(row.kind, row.herd):
             first = first_sale_day(row, rows)
             signs.append((first, False, first.day == 1 and first != day))
         elif row.kind in LIFE_SIGN_KINDS:

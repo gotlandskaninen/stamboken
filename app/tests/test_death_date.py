@@ -339,6 +339,12 @@ class TestSaleAfterTheDeath(DeathDateCase):
         self.dead("2026-01-12", self.second)
         self.assert_refused(self.undo_correction(undo), SOLD.format("12 januari 2026"))
 
+        (old,) = self.rabbits(self.h, 1, born=BORN)  # sold before a sale outside held its buyer
+        sale = {"from_herd": self.h, "herd": self.outside, "individual": old}
+        row = ht_row("TRANSFER", **sale, herd_tracking_date=date(2026, 1, 10))
+        self.assertEqual(self.correct(event, rabbit=old, void=[row.id], reason="fel").status_code, 201)
+        self.assert_refused(self.patch(old, death_date="2026-01-12"), text)
+
     def test_an_undone_sale_does_not_come_back_after_a_death(self):
         self.login("man")
         self.sold("2025-11-05")
