@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Box, Button, Typography, Paper } from "@mui/material";
+import { useTranslation } from "react-i18next";
 
 interface EditSaveBarProps {
   isDirty: boolean;
@@ -16,6 +17,7 @@ export function EditSaveBar({
   onSave,
   onCancel,
 }: EditSaveBarProps) {
+  const { t } = useTranslation();
   return (
     <Paper
       elevation={3}
@@ -42,7 +44,11 @@ export function EditSaveBar({
           color: "text.secondary",
         }}
       >
-        {isDirty ? "Osparade ändringar" : "Inga ändringar än"}
+        {t(
+          isDirty
+            ? "individual.edit.unsavedChanges"
+            : "individual.edit.noChanges",
+        )}
       </Typography>
       <Button
         variant="text"
@@ -50,7 +56,7 @@ export function EditSaveBar({
         onClick={onCancel}
         disabled={isSaving}
       >
-        Avbryt
+        {t("common.cancel")}
       </Button>
       <Button
         variant="contained"
@@ -58,7 +64,7 @@ export function EditSaveBar({
         onClick={onSave}
         disabled={!isDirty || isSaving}
       >
-        {isSaving ? "Sparar..." : "Spara"}
+        {t(isSaving ? "individual.edit.saving" : "common.save")}
       </Button>
     </Paper>
   );

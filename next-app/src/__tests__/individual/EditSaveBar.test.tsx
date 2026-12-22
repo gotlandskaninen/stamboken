@@ -1,7 +1,8 @@
 import React from "react";
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeAll } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
+import i18n from "i18next";
 import { EditSaveBar } from "@/components/individual/EditSaveBar";
 
 const theme = createTheme();
@@ -10,7 +11,13 @@ function renderWithTheme(ui: React.ReactElement) {
   return render(<ThemeProvider theme={theme}>{ui}</ThemeProvider>);
 }
 
-afterEach(cleanup);
+beforeAll(async () => {
+  await import("@/i18n");
+});
+afterEach(async () => {
+  cleanup();
+  await i18n.changeLanguage("sv");
+});
 
 describe("EditSaveBar", () => {
   it("visar Avbryt som text utan ram (docs/design/knappar.md)", () => {
@@ -107,4 +114,31 @@ describe("EditSaveBar", () => {
     );
     expect(screen.getByText("Sparar...")).toBeDefined();
   });
+
+  // The draft notice and the tour tell the user to press these buttons by name (#676).
+  it.each([
+    ["sv", "Inga ändringar än"],
+    ["en", "No changes yet"],
+    ["de", "Noch keine Änderungen"],
+  ])(
+    "knapparna heter som anvisningarna säger (%s)",
+    async (language, noChanges) => {
+      await i18n.changeLanguage(language);
+      renderWithTheme(
+        <EditSaveBar
+          isDirty={false}
+          isSaving={false}
+          onSave={() => {}}
+          onCancel={() => {}}
+        />,
+      );
+      const [cancel, save] = screen
+        .getAllByRole("button")
+        .map((button) => button.textContent);
+      expect(i18n.t("individual.edit.draftNotice")).toContain(cancel);
+      expect(i18n.t("individual.edit.draftNotice")).toContain(save);
+      expect(i18n.t("tour.steps.redigera.text")).toContain(save);
+      expect(screen.getByRole("status").textContent).toBe(noChanges);
+    },
+  );
 });
