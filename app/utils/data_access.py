@@ -101,7 +101,7 @@ from utils.individual_commands import IndividualRefused, execute, purge_command_
 from utils.individual_commands import known_color, known_litter, known_origin_herd, known_parent  # isort:skip
 from utils.individual_commands import certified, lock_mother_litters, origin_move_herd_years  # isort:skip
 from utils.individual_commands import number_suffix  # isort:skip
-from utils.individual_commands import count_floor_refusal  # isort:skip
+from utils.individual_commands import count_floor_refusal, kits_in_litter  # isort:skip
 from utils.individual_commands import NOT_A_CERTIFICATE, looks_like_date  # isort:skip
 from utils.individual_commands import litter_birth_herd, mother_outside_herd_at_birth, unknown_birth_herd  # isort:skip
 from utils.individual_legacy import translate  # isort:skip
@@ -3418,6 +3418,14 @@ def get_breeding_events_with_ind(herd_id, user_uuid, matches=None):
                 b["individuals"] = individuals_dict
                 b["bunnies_decided"], b["bunnies_undecided"] = roster_counts.get(breedings.id, (0, 0))
                 b["registration_closed"] = registration_closed(herd_id, breedings)
+                # An open mating whose doe left before a litter of it could be born: the buyer registers it (#355)
+                b["mother_moved"] = bool(
+                    breedings.mother_id
+                    and breedings.breed_date
+                    and not breedings.birth_date
+                    and litter_birth_herd(breedings.mother, breedings.breed_date + timedelta(days=MIN_GESTATION_DAYS))
+                    != herd
+                )
                 if matches and not matches(b):
                     continue
                 if not sees_all:
@@ -3426,6 +3434,7 @@ def get_breeding_events_with_ind(herd_id, user_uuid, matches=None):
                         continue
                     b = _outsider_view(b)
                     b.update(individuals=registered, bunnies_decided=0, bunnies_undecided=0, registration_closed=None)
+                    b["mother_moved"] = None
                 breedings_dict.append(b)
 
             return breedings_dict
@@ -3710,6 +3719,8 @@ def birth_registration_herd(mating, birth_date):
     buyer = litter_birth_herd(mating.mother, birth_date)
     if buyer is None or buyer == mating.breeding_herd_id:
         return buyer
+    if kits_in_litter(mating.id):  # an old row without a birth date: its rabbits have the seller's number and origin
+        return None
     # Older transfers lack from_herd. Their seller is the holder just before the transfer, also within a day.
     history = HerdTracking.select(
         HerdTracking.kind, HerdTracking.herd, HerdTracking.from_herd, HerdTracking.herd_tracking_date

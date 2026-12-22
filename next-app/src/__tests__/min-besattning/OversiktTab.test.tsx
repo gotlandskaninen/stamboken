@@ -66,11 +66,14 @@ const breedings = [
 
 afterEach(cleanup);
 
-const renderTab = (individuals = [{ number: "G9001-2102" }]) =>
+const renderTab = (
+  individuals = [{ number: "G9001-2102" }],
+  matings: unknown[] = breedings,
+) =>
   render(
     <OversiktTab
       herd={{ herd: "G9001", individuals }}
-      breedings={breedings as any}
+      breedings={matings as any}
       herdNumber="G9001"
       genebankId={1}
       onGoTab={vi.fn()}
@@ -96,13 +99,28 @@ describe("OversiktTab Att göra (#169)", () => {
     );
   });
 
-  it("does not remind the seller of a mating when the doe is sold (#355)", () => {
-    renderTab([{ number: "G9001-2101" }]);
+  it("does not remind the seller of a mating when the doe was sold before a birth (#355)", () => {
+    renderTab(
+      [{ number: "G9001-2101" }],
+      [breedings[0], { ...breedings[1], mother_moved: true }],
+    );
     expect(
       screen.queryByRole("link", { name: /Lilja × Bruno/ }),
     ).not.toBeInTheDocument();
     // the litter's own to-do does not depend on where the doe is
     expect(screen.getByRole("link", { name: /Majros/ })).toBeInTheDocument();
+  });
+
+  it("still reminds the seller of a doe sold after she may have littered, without asking to remove the mating (#355)", () => {
+    renderTab(
+      [{ number: "G9001-2101" }],
+      [{ ...breedings[1], mother_moved: false }],
+    );
+    const row = screen.getByRole("link", { name: /Lilja × Bruno/ });
+    expect(row).toHaveTextContent(
+      "Registrera födseln om kullen föddes innan hon flyttade. Annars hör kullen till köparen.",
+    );
+    expect(row).not.toHaveTextContent("ta bort parningen");
   });
 });
 

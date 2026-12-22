@@ -31,6 +31,7 @@ from utils.individual_commands import (
     IndividualRefused,
     confirm_pending_litter_size,
     estimated_mating,
+    gets_birth_in,
     kits_alive_at_6_weeks,
     litter_birth_herd,
     lock_mother_litters,
@@ -413,8 +414,8 @@ def check_registered_litter_herd(breeding):
         require_birth_herd(breeding.mother, breeding.breeding_herd_id, breeding.birth_date)
 
 
-def new_litter_refusal(herd, mother, father, birth_date, may):
-    """Raises the refusal of a new litter born in `herd` (the mother's) to `mother` and `father`."""
+def new_litter_refusal(herd, mother, father, may):
+    """Raises the refusal of a new litter in `herd` (the mother's) to `mother` and `father`, whatever its age."""
     if herd is None or not may(herd):
         raise _no_rights_to_mother()
     # Any registered buck of the genebank may be the father, alive or not (as for "Ny parning").
@@ -423,7 +424,6 @@ def new_litter_refusal(herd, mother, father, birth_date, may):
             400, "Bad Request", "Fadern måste vara registrerad i samma genbank som modern.", field="father"
         )
     _require_same_genebank(herd, mother, father)
-    _require_age(birth_date)
 
 
 def _require_same_genebank(herd, mother, father):
@@ -433,10 +433,10 @@ def _require_same_genebank(herd, mother, father):
         raise RosterActionError(409, "Conflict", text, field=field, code=GENEBANK_MIXED_CODE)
 
 
-def _require_age(birth_date):
+def require_age(birth_date, **extra):
     if birth_date is None or (date.today() - birth_date).days < MIN_PROMOTE_AGE_DAYS:
         detail = f"Kaninen måste vara minst {MIN_PROMOTE_AGE_DAYS} dagar gammal för att registreras."
-        raise RosterActionError(422, "too_young", detail, field="birth_date")
+        raise RosterActionError(422, "too_young", detail, field="birth_date", **extra)
 
 
 def _as_int(value):
@@ -584,7 +584,8 @@ def _resolve_litter(litter, may, scope, litter_size, litter_size6w, paper_number
         return existing, None, litter_created
 
     require_paper_herd(paper_number, herd, birth_date, may)
-    new_litter_refusal(herd, mother, father, birth_date, may)
+    new_litter_refusal(herd, mother, father, may)
+    require_age(birth_date)
     if litter_size is None or litter_size < 1:
         raise RosterActionError(400, "Bad Request", "Ange antal födda (minst 1).", field="litter_size")
     # The report's member may leave the count empty: it is the count born, preliminary, as in "Lägg till kull"
@@ -657,6 +658,9 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
         raise RosterActionError(409, "Conflict", "Mor eller far ändrades samtidigt. Försök igen.")
     require_birth_herd(mother_now, herd, birth_date)
     _require_same_genebank(herd, mother_now, father_now)
+    # the seller's mating (#355), as stored: a sale corrected since open_mating read it gives the mating to nobody
+    if mating is not None and not gets_birth_in(herd, Breeding.get_by_id(mating.id), birth_date):
+        raise RosterActionError(409, "mating_changed", MATING_CHANGED)
     # _resolve_litter looked before any lock: a litter of the mother's (26-day rule) or a parent may have changed,
     # and a litter of hers registered meanwhile moves an estimated mating
     breed_date = breed_date or estimated_mating(mother.id, birth_date)
@@ -1143,7 +1147,7 @@ def register_rabbit(
                 raise RosterActionError(
                     422, "litter_size6w_above_born", LITTER_SIZE6W_ABOVE_BORN, field="litter_size6w"
                 )
-            _require_age(breeding.birth_date)  # before anything counts on the date: an open mating has none
+            require_age(breeding.birth_date)  # before anything counts on the date: an open mating has none
             # A count from the call is never below the rabbits known alive at 6 weeks, this one among them
             if confirm_6w and litter_size6w < (known := kits_alive_at_6_weeks(breeding) + 1):
                 raise RosterActionError(

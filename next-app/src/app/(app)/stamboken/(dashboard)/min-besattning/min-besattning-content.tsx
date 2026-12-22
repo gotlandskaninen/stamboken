@@ -275,14 +275,25 @@ export default function MinBesattningContent({
       let existingBreeding: { id: number } | null = data.matingId
         ? { id: data.matingId }
         : openMatings[0] || null;
-      // A doe bought pregnant: her mating is still the seller's, and the server names it (#355). Any refusal here
-      // is told by the registration below.
+      // A doe bought pregnant: her mating is still the seller's, and the server names it (#355), also with its
+      // refusal of a number. Any other refusal here is told by the registration below.
       if (!existingBreeding && data.father) {
         const suggestion = await suggestIndividualNumber({
           mother: data.mother,
           father: data.father,
           birth_date: data.birthDate,
         });
+        // sold twice: the birth and a new mating are both refused, and only the genebank's manager can move this one
+        if (
+          !suggestion.success &&
+          suggestion.errorTitle === "mating_in_other_herd"
+        ) {
+          showBreedingError(
+            suggestion.error,
+            t("breeding.couldNotRegisterLitter"),
+          );
+          return false;
+        }
         existingBreeding =
           (suggestion.success
             ? suggestion.data.open_mating

@@ -310,8 +310,7 @@ describe("+ Ny kull when the birth is refused (#352)", () => {
 });
 
 describe("+ Ny kull of a doe bought pregnant (#355)", () => {
-  const save = async () => {
-    actions.registerBirth.mockResolvedValue({ success: true, data: {} });
+  const openForm = () =>
     render(
       <MinBesattningContent
         herd={{ herd: "G9001", individuals: [] }}
@@ -320,6 +319,9 @@ describe("+ Ny kull of a doe bought pregnant (#355)", () => {
         initialTab="breeding"
       />,
     );
+  const save = async () => {
+    actions.registerBirth.mockResolvedValue({ success: true, data: {} });
+    openForm();
     fireEvent.click(
       await screen.findByRole("button", { name: "Spara kullen" }),
     );
@@ -337,18 +339,38 @@ describe("+ Ny kull of a doe bought pregnant (#355)", () => {
     expect(actions.registerBirth.mock.calls[0][0]).toBe(91);
   });
 
-  it("does so when no litter number fits, too", async () => {
+  it.each([
+    ["no litter number fits", "litter_order_conflict", 409],
+    ["the litter is too young for its rabbits", "too_young", 422],
+  ])("does so when %s, too", async (_, title, status) => {
     actions.fetchApi.mockRejectedValueOnce(
       new ApiError({
-        detail: "Inget ledigt kullnummer",
-        title: "litter_order_conflict",
-        status: 409,
+        detail: "Nej",
+        title,
+        status,
         extensions: { open_mating },
       }),
     );
     await save();
     expect(actions.registerBreeding).not.toHaveBeenCalled();
     expect(actions.registerBirth.mock.calls[0][0]).toBe(91);
+  });
+
+  it("says who can move the mating of a doe sold twice, and writes nothing", async () => {
+    const detail =
+      "Parningen 2025-05-11 är registrerad i besättning G9003. Kontakta genbanksansvarig.";
+    actions.fetchApi.mockRejectedValueOnce(
+      new ApiError({ detail, title: "mating_in_other_herd", status: 409 }),
+    );
+    openForm();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Spara kullen" }),
+    );
+    await vi.waitFor(() =>
+      expect(actions.showSnackbar).toHaveBeenCalledWith(detail, "error"),
+    );
+    expect(actions.registerBreeding).not.toHaveBeenCalled();
+    expect(actions.registerBirth).not.toHaveBeenCalled();
   });
 
   it("creates the mating as before when the server names none", async () => {

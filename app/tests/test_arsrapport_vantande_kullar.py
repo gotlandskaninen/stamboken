@@ -250,6 +250,39 @@ class TestPendingLitters(ReportRequestTest):
         )
         self.assertNotIn("Säljarens", litter.breed_notes)
 
+    def test_a_mating_the_purchase_cannot_take_over_is_refused_when_the_litter_is_saved(self):  # #355
+        """Not after the approval, on Slutför: mated in a herd before the seller's, after the sale, or with rabbits."""
+        first = db.Herd.create(genebank=self.gotland, herd="G9005", is_active=True)
+        db.HerdTracking.update(herd=first).where(db.HerdTracking.individual == self.a).execute()
+        ht_row(
+            "TRANSFER", individual=self.a, from_herd=first, herd=self.seller, herd_tracking_date=date(2025, 4, 20)
+        )
+        mating = db.Breeding.create(breeding_herd_id=first, mother=self.a, father=self.b, breed_date=date(2025, 4, 13))
+
+        def refused(born="2025-05-14"):
+            response = self.add(birth_date=born)
+            self.assertEqual(response.status_code, 422, response.get_json())
+            now = db.Breeding.get_by_id(mating.id)
+            self.assertEqual(
+                response.get_json()["detail"],
+                f"Parningen {now.breed_date} är registrerad i besättning {now.breeding_herd_id.herd}. "
+                "Kontakta genbanksansvarig.",
+            )
+            self.assertFalse(db.PendingLitter.select().exists())
+
+        with self.subTest("two sales"):
+            refused()
+        with self.subTest("mated after the sale"):
+            db.Breeding.update(breeding_herd_id=self.seller, breed_date=date(2025, 5, 15)).where(
+                db.Breeding.id == mating.id
+            ).execute()
+            refused("2025-06-15")
+        with self.subTest("with rabbits"):
+            db.Breeding.update(breed_date=date(2025, 4, 13)).where(db.Breeding.id == mating.id).execute()
+            (kit,) = self.rabbits(self.seller, 1)
+            db.Individual.update(breeding=mating.id).where(db.Individual.id == kit.id).execute()
+            refused()
+
     def test_conflicting_litter_names_the_sellers_herd(self):
         db.Breeding.create(
             breeding_herd_id=self.seller, mother=self.a, breed_date=date(2025, 5, 10), birth_date=date(2025, 6, 10)

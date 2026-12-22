@@ -76,7 +76,7 @@ class GenebankRuleTest(DatabaseTest):
     def test_a_new_litter_of_a_registration_refuses_the_mother_and_the_father(self):
         for mother, father, field in ((self.m_doe, self.buck, "mother"), (self.doe, self.m_buck, "father")):
             with self.subTest(field=field), self.assertRaises(RosterActionError) as raised:
-                create.new_litter_refusal(self.g1, mother, father, BORN, lambda herd: True)
+                create.new_litter_refusal(self.g1, mother, father, lambda herd: True)
             self.assertEqual(raised.exception.status, 400 if field == "father" else 409)
             if field == "mother":
                 answer = (raised.exception.detail, raised.exception.extra["code"])

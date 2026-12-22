@@ -191,8 +191,8 @@ export default function OversiktTab({
   }
   const held = new Set(individuals.map((i) => i.number));
   for (const b of matings) {
-    // Sold: the buyer registers the birth (#355). The mating stays under Kullar och parningar.
-    if (!held.has(b.mother)) continue;
+    // Sold before a birth here was possible: the buyer registers it (#355). The mating stays under Kullar och parningar.
+    if (b.mother_moved) continue;
     const day = Math.floor(
       (now - new Date(b.breed_date as string).getTime()) / 86400000,
     );
@@ -202,7 +202,11 @@ export default function OversiktTab({
         badgeCls: "sb-badge-himmel",
         text: `${b.mother_name || b.mother} × ${
           b.father_name || b.father
-        } — dag ${day} utan registrerad födsel. Registrera födsel eller ta bort parningen.`,
+        } — dag ${day} utan registrerad födsel. ${
+          held.has(b.mother)
+            ? "Registrera födsel eller ta bort parningen."
+            : "Honan är inte kvar i besättningen. Registrera födseln om kullen föddes innan hon flyttade. Annars hör kullen till köparen."
+        }`,
         href: breedingHref(b.id),
       });
     }

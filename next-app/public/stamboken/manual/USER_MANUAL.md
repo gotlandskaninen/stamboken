@@ -1311,7 +1311,8 @@ under rubriken. Sidan har fyra flikar.
   som passerat sex veckor när något saknas (märke **Kullista**): antalet levande vid
   6 veckor är inte ifyllt eller bara preliminärt, eller en unge i kullistan är obestämd.
   Raden säger vad som saknas. Dessutom parningar som gått mer än 35 dagar utan
-  födsel (märke **Parning**), om honan är kvar i besättningen. Klicka raden, så öppnas kullens eller parningens kort
+  födsel (märke **Parning**), men inte om honan flyttade innan en kull kunde ha fötts hos dig
+  (tidigast 26 dagar efter parningen). Klicka raden, så öppnas kullens eller parningens kort
   under **Kullar och parningar**. En köpare som ber dig godkänna en försäljning har
   märket **Försäljning**; raden öppnar svaret, se
   [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt).

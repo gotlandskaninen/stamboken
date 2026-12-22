@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from unittest import mock
 
 import utils.arsrapport as arsrapport
+import utils.data_access as da
 import utils.database as db
 import utils.herd_tracking as ht
 import utils.individual_commands as ic
@@ -20,7 +21,7 @@ from utils.data_access import mother_outside_herd_at_birth
 from utils.individual_commands import IndividualRefused, register_litter
 from utils.report_code import CodeActor
 
-from tests.ht_helpers import _void, ht_row
+from tests.ht_helpers import _void, ht_row, make_individual
 from tests.test_register_litter import BORN, URL, LitterTest
 
 MATED = BORN - timedelta(days=30)
@@ -153,6 +154,24 @@ class TestBuyerTakesOverMating(LitterTest):
         self.assertEqual(response.get_json()["breed_notes"], NOTE)
         self.taken_over(1)
 
+    def test_suggest_number_names_the_mating_of_a_litter_too_young_for_its_rabbits(self):
+        """+ Ny kull registers a litter a few days old: the 42 days are the rabbits' rule, not the birth's."""
+        self.login(self.other_owner.email)
+        key = {"mother": "G1-2411", "father": "G2-2412", "birth_date": str(BORN)}
+        with mock.patch("utils.registration.MIN_PROMOTE_AGE_DAYS", 100_000):
+            refused = self.client.get(f"{URL}/suggest-number", query_string=key)
+            self.assertEqual((refused.status_code, refused.get_json()["title"]), (422, "too_young"))
+            self.assertEqual(refused.get_json()["open_mating"], {"id": self.mating.id, "breed_date": str(MATED)})
+            _void(self.sale, self.owner)
+            self.sell(self.g1, g5 := db.Herd.create(genebank=self.g1.genebank, herd="G5"), SOLD - timedelta(days=5))
+            self.sell(g5, self.g2)
+            refused = self.client.get(f"{URL}/suggest-number", query_string=key)
+            self.assertEqual((refused.status_code, refused.get_json()["title"]), (409, "mating_in_other_herd"))
+            self.login(self.owner.email)  # without the right to the doe's herd nothing is told of the mating
+            refused = self.client.get(f"{URL}/suggest-number", query_string=key)
+            self.assertEqual(refused.status_code, 403)
+            self.assertNotIn("open_mating", refused.get_json())
+
     def test_the_first_litter_question_is_about_the_buyers_year(self):
         self.login(self.other_owner.email)
         for litter in ({"breeding_id": self.mating.id}, {"mother": "G1-2411", "father": "G2-2412"}):
@@ -188,7 +207,7 @@ class TestBuyerTakesOverMating(LitterTest):
             ({"father": other_buck}, f"Honan har en parning {MATED} i G1 inom dräktighetstiden"),
             ({"born": MATED + timedelta(days=45)}, remove),
         ):
-            with self.subTest(changes=changes), self.assertRaises(IndividualRefused) as refused:
+            with self.subTest(changes=list(changes)), self.assertRaises(IndividualRefused) as refused:
                 self.buyer_adds(**changes)
             self.assertEqual(str(refused.exception), text)
         self.untouched()
@@ -275,6 +294,24 @@ class TestBuyerTakesOverMating(LitterTest):
             self.assertIsNone(ic.open_mating(self.g2, self.doe, self.buck, BORN))
             tx.rollback()
 
+    def test_a_mating_with_rabbits_in_it_is_not_taken_over(self):
+        """An old row without a birth date: its rabbits carry the seller's number and origin, and stay with it."""
+        kit = make_individual(self.g1, "G1-2531", BORN)
+        db.Individual.update(breeding=self.mating.id).where(db.Individual.id == kit.id).execute()
+        elsewhere = f"Parningen {MATED} är registrerad i besättning G1. Kontakta genbanksansvarig."
+        with self.assertRaises(IndividualRefused) as refused:
+            self.buyer_adds()
+        self.assertEqual(str(refused.exception), elsewhere)
+        self.login(self.other_owner.email)
+        response = self.client.post(URL, json=self.body())
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, elsewhere))
+        self.login(self.manager.email)
+        born = self.client.post(
+            f"/api/v2/breeding/{self.mating.id}/birth", json={"date": str(BORN), "litter_size": 5}
+        )
+        self.assertEqual(born.status_code, 400, born.get_json())
+        self.untouched()
+
     # Undoing
 
     def test_an_undone_sale_leaves_the_mating_with_the_seller(self):
@@ -331,6 +368,33 @@ class TestBuyerTakesOverMating(LitterTest):
             response = self.client.post(URL, json=self.body())
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "mating_changed"))
         self.untouched()
+
+    def test_a_sale_corrected_before_the_lock_is_refused(self):
+        """The doe still stands in G2 on the birth date, but no longer by a sale from G1."""
+        _void(self.sale, self.owner)
+        event = {"kind": "CORRECTION", "date": str(SOLD), "herd": "G2"}
+        ht.correct_herd_tracking(self.doe, self.manager, uuid.uuid4(), [], [event])
+        self.login(self.other_owner.email)
+        with mock.patch("utils.registration.open_mating", return_value=self.mating):  # as read before the correction
+            response = self.client.post(URL, json=self.body())
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "mating_changed"))
+        self.untouched()
+
+    # The seller's reminder
+
+    def sellers_row(self):
+        rows = da.get_breeding_events_with_ind("G1", self.owner.uuid)
+        return next(row for row in rows if row["id"] == self.mating.id)
+
+    def test_the_sellers_mating_says_whether_the_doe_left_before_a_birth_there(self):
+        """Mated 30 days before BORN: a sale from day 26 on may have come after a birth the seller registers."""
+        for sold, moved in ((MATED + timedelta(days=26), True), (MATED + timedelta(days=27), False)):
+            _void(self.sale, self.owner)
+            self.sale = self.sell(self.g1, self.g2, sold)
+            with self.subTest(sold=str(sold)):
+                self.assertIs(self.sellers_row()["mother_moved"], moved)
+        _void(self.sale, self.owner)
+        self.assertIs(self.sellers_row()["mother_moved"], False)
 
 
 del LitterTest  # collected in its own module

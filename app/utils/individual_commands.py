@@ -1446,6 +1446,14 @@ def gets_birth_in(herd, mating, birth_date):
     )
 
 
+def sellers_mating(seller, mother, father, birth_date, sold):
+    """The mating open_mating finds for the buyer once the doe's sale from `seller` on `sold` is registered (#355)."""
+    matings = _open_matings(mother, father, birth_date).where(
+        Breeding.breeding_herd_id == seller, Breeding.breed_date <= sold
+    )
+    return next((mating for mating in matings if not kits_in_litter(mating.id)), None)
+
+
 def _open_matings(mother, father, birth_date):
     """The parents' matings without a birth, 26–38 days (a gestation) before `birth_date`, in any herd."""
     from utils import data_access  # pylint: disable=import-outside-toplevel,cyclic-import
