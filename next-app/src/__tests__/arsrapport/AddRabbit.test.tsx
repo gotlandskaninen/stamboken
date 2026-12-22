@@ -206,6 +206,10 @@ describe("the photo", () => {
       .mockResolvedValueOnce(uploaded(7));
     open();
     type(/^Namn/, "Kulla");
+    expect(input(/^Individnummer på pappret/)).toHaveAttribute(
+      "placeholder",
+      "GXXXX-XXXX",
+    );
     type(/^Individnummer på pappret/, "G9001-2511");
     choosePhoto();
     expect(

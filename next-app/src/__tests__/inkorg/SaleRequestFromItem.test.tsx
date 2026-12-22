@@ -33,6 +33,7 @@ import {
   OutcomeHeading,
   SaleRequestFromItem,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/SaleRequestFromItem";
+import { numberForm } from "@/components/herd/NumberConflictDialog";
 import type {
   EscalatedSale,
   HeldElsewhere,
@@ -114,6 +115,20 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
     ).toBeInTheDocument();
     expect(refresh).toHaveBeenCalled();
   });
+
+  it.each([
+    ["M9001", "MXXXX-XXXX eller XXXXXX"],
+    ["G9001", "GXXXX-XXXX eller XXXXXX"],
+  ])(
+    "shows the form of the numbers for the buyer %s, never an example (#444)",
+    (buyer, form) => {
+      show(null, true, buyer);
+      expect(
+        screen.getByLabelText("Individnummer eller intygsnummer"),
+      ).toHaveAttribute("placeholder", form);
+      expect(numberForm()).toBe("G/MXXXX-XXXX"); // no herd known
+    },
+  );
 
   it("finds a rabbit the reading did not, by the number the handler types", async () => {
     findSaleRabbit.mockResolvedValue({ ok: true, data: held() });
