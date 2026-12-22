@@ -36,7 +36,7 @@ class TestVerdict(unittest.TestCase):
 
     def test_without_an_upper_limit_nothing_is_high(self):
         limits = {"good_max": 15.0, "check_max": None}
-        for offspring_f, verdict in ((10.0, "good"), (15.0, "good"), (15.01, "check"), (50.0, "check")):
+        for offspring_f, verdict in ((10.0, "good"), (15.0, "good"), (15.01, "check"), (16.0, "check"), (50, "check")):
             self.assertEqual(_verdict(offspring_f, limits), verdict, offspring_f)
 
 

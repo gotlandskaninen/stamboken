@@ -283,7 +283,8 @@ class Genebank(BaseModel):
     def as_dict(self):
         """The row as GET /api/genebank/<id> has always sent it (ADR-0006): without the limits."""
         data = super().as_dict()
-        del data["inbreeding_good_max"], data["inbreeding_check_max"]
+        data.pop("inbreeding_good_max", None)
+        data.pop("inbreeding_check_max", None)
         return data
 
     def short_info(self):

@@ -1,12 +1,6 @@
 import React from "react";
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import {
-  render,
-  screen,
-  cleanup,
-  fireEvent,
-  waitFor,
-} from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 
@@ -30,8 +24,8 @@ let stored: Limits;
 let put: (body: Limits & { shown: Limits }) => Response;
 const sent = vi.fn();
 
-function open(genebankId = 1) {
-  const store = configureStore({
+const makeStore = () =>
+  configureStore({
     // baseQueryWithErrorHandling reads the login state on a 401
     reducer: {
       [apiSlice.reducerPath]: apiSlice.reducer,
@@ -39,6 +33,8 @@ function open(genebankId = 1) {
     },
     middleware: (getDefault) => getDefault().concat(apiSlice.middleware),
   });
+
+function open(genebankId = 1, store = makeStore()) {
   return render(
     <Provider store={store}>
       <ModeProvider mode="prod">
@@ -156,12 +152,14 @@ describe("InbreedingLimitsTab", () => {
   });
 
   it("asks the server again each time it is opened", async () => {
-    const { unmount } = open();
+    const store = makeStore();
+    const { unmount } = open(1, store);
     await good();
     unmount();
+    await new Promise((resolve) => setTimeout(resolve, 10)); // the entry is dropped in a timer
     stored = { good_max: 5, check_max: null };
-    open();
-    await waitFor(async () => expect((await good()).value).toBe("5"));
+    open(1, store);
+    expect((await good()).value).toBe("5");
   });
 
   it("shows no form when the limits cannot be read", async () => {
