@@ -141,7 +141,7 @@ class TestDeathOnTheRabbitPage(DeathDateCase):
         eve, morning = date(2026, 12, 31), datetime(2026, 12, 31, 9, tzinfo=arsrapport.STOCKHOLM)
         manager = db.User.get_by_id(self.manager.id)
         for on in (eve, date(2027, 1, 1)):
-            with self.subTest(on=on):
+            with self.subTest(on=on.isoformat()):
                 (rabbit,) = self.rabbits(self.h, 1, born=BORN)
                 execute(manager, rabbit.id, lambda ctx: [RecordAttestation("G1", eve.isoformat())])
                 db.IndividualCommand.update(created_at=morning).where(
