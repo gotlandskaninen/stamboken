@@ -8,6 +8,7 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
+import { changeReport } from "../e2e-shared/arsrapport";
 import { loginInline } from "../e2e-shared/auth";
 
 // The yearly report through the personal link /rapport#<token> (step 3), on the Mellerud herds M9201, M9202 and M9203
@@ -416,7 +417,7 @@ test("10. Har något ändrats? The link asks, and the receipt mail confirms in a
   const page = await context.newPage();
   await page.goto(links["M9201"]);
   await expect(page.getByText(/^Inskickad/)).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("button", { name: /^(Ändra|Fortsätt ändra)$/ }).click();
+  await changeReport(page);
   await expect(page.getByText("Har något ändrats?")).toBeVisible();
   await expect(
     page.getByText(
