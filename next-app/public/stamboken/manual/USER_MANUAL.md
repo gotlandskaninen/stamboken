@@ -880,7 +880,10 @@ Du kan ändra namnet, könet, färguppgifterna och anteckningarna på dina kanin
 också när kaninen har intyg. En kanin som är förälder i en kull byter inte kön.
 Nummer, föräldrar och födelsedatum rättas av genbanksansvarig.
 
-1. Öppna kaninens sida och klicka **Redigera**.
+1. Öppna kaninens sida och klicka **Redigera**. Ska du byta namn kan du i stället klicka
+   **Ändra namn** bredvid namnet under fotot: redigeringen öppnas med markören i rutan
+   **Namn**. Är redigeringen redan öppen leder **Ändra namn**, eller ett klick på namnet,
+   till samma ruta.
 2. Ändra i **Namn**, **Kön** (**Hona** eller **Hane**), **Färg**, **Ögonfärg**, **Klofärg**, **Bukfärg**, **Päls** (**Normal** eller
    **Rex**), **Hårlag**, **Färganteckning** och **Anteckningar**.
 3. Klicka **Spara** längst ned. **Spara** går att klicka när du har ändrat något,
@@ -1461,12 +1464,12 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
   (GX1 och MX1) har ingen sådan länk, utan länkarna går till din egen besättning;
   genbanksansvarig och administratören får den.
 - **Kortet** till vänster (överst på mobilen): foto med kameraknappen **Ladda upp
-  foto**, nummer och namn, knappen **Redigera**, menyn **Fler åtgärder** (**Redigera**,
+  foto**, nummer och namn med knappen **Ändra namn**, knappen **Redigera**, menyn **Fler åtgärder** (**Redigera**,
   **Provpara**, **Ångra försäljning**, **Ångra registreringen**, **Rätta registreringen**, för
   genbanksansvarig och administratören **Rätta nummer, kull eller föräldrar**,
   **Rapportera död** / **Ångra dödsrapportering** eller **Ändra i
   årsrapporten**, **Sälj individ**, **Skriv ut försäljningsbevis** och **Årsrapportera** – kommer snart).
-  Kameraknappen, **Redigera**, **Rapportera död** och **Sälj individ** finns bara för den som har
+  Kameraknappen, **Ändra namn**, **Redigera**, **Rapportera död** och **Sälj individ** finns bara för den som har
   kaninen, genbanksansvarig och administratören. Menyn visar bara de val som gäller kaninen och dig.
   Dessutom visar kortet märken för kön, ålder, status, intyg, kastrering
   och **Köpt**, genetikbandet A–E med **F** (inavelsgrad) och knappen **Om genetiken**,

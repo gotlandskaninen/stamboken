@@ -25,6 +25,10 @@ interface IndividualCardProps {
   onClick?: () => void;
   /** Optional actions rendered top-right (edit button, menu, etc.) */
   actions?: React.ReactNode;
+  /** Button beside the name (detail page, for those who may edit) */
+  nameAction?: React.ReactNode;
+  /** A click on the name itself, the mouse's short way to nameAction */
+  onNameClick?: () => void;
   /** Genetics summary (band + F), a Server Component element under Suspense */
   geneticsSlot?: React.ReactNode;
   /** The digital certificate's actions under the badges (detail page only) */
@@ -225,6 +229,8 @@ export function IndividualCard({
   geneticsSlot,
   certificateSlot,
   onPhotoUpload,
+  nameAction,
+  onNameClick,
 }: IndividualCardProps) {
   const cacheBuster = individual.updated_at
     ? `?v=${new Date(individual.updated_at).getTime()}`
@@ -299,14 +305,31 @@ export function IndividualCard({
             >
               {individual.number || "Inget nummer"}
             </Typography>
-            <Typography
-              component="div"
-              className="sb-display"
-              noWrap
-              sx={{ fontSize: "22px", lineHeight: 1.15, minHeight: "1.2em" }}
+            <Box
+              sx={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                columnGap: 1,
+              }}
             >
-              {individual.name || "Namnlös"}
-            </Typography>
+              <Typography
+                component="div"
+                className="sb-display"
+                noWrap
+                onClick={onNameClick}
+                sx={{
+                  fontSize: "22px",
+                  lineHeight: 1.15,
+                  minHeight: "1.2em",
+                  minWidth: 0,
+                  cursor: onNameClick ? "pointer" : undefined,
+                }}
+              >
+                {individual.name || "Namnlös"}
+              </Typography>
+              {nameAction}
+            </Box>
           </Box>
           {actions && (
             <Box

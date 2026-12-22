@@ -437,6 +437,7 @@
     },
     "edit": {
       "editButton": "Bearbeiten",
+      "renameButton": "Namen ändern",
       "exitButton": "Beenden",
       "moreActions": "Weitere Aktionen",
       "sellIndividual": "Individuum verkaufen",

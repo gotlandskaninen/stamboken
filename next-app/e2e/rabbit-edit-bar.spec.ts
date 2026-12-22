@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 
 // #660: Spara och Avbryt syns hela redigeringen. Sparar ingenting, så seeden rörs inte.
 test("redigeringsraden syns före första ändringen", async ({ page }) => {
@@ -75,5 +75,87 @@ test.describe("pekskärm", () => {
     await expect(
       page.getByRole("textbox", { name: "Namn", exact: true }),
     ).toBeInViewport({ ratio: 1 });
+  });
+});
+
+// #672: "Ändra namn" under the photo leads to Namn, also in a low window.
+/** True when nothing lies over the field's top or bottom edge: not the sticky menu, not the save bar. */
+const uncovered = (field: Locator) =>
+  field.evaluate((input) => {
+    const box = input.closest(".MuiInputBase-root")!;
+    const { left, top, width, bottom } = box.getBoundingClientRect();
+    return [top + 1, bottom - 1].every((y) =>
+      box.contains(document.elementFromPoint(left + width / 2, y)),
+    );
+  });
+
+for (const [width, height] of [
+  [1366, 650],
+  [1093, 520],
+  [911, 433],
+  [375, 812],
+] as const) {
+  test(`Ändra namn leder till rutan Namn (${width}x${height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/stamboken/individ/G1274-1911");
+    const rename = page.getByRole("button", { name: "Ändra namn" });
+    const name = page.getByRole("textbox", { name: "Namn", exact: true });
+    const atName = async () => {
+      await expect(name).toBeFocused();
+      await expect(name).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => uncovered(name)).toBe(true);
+    };
+    // the button at the window's top, middle and bottom edge
+    for (const block of ["top of the page", "center", "end"] as const) {
+      if (block !== "top of the page")
+        await rename.evaluate(
+          (el, at) => el.scrollIntoView({ block: at, behavior: "instant" }),
+          block,
+        );
+      await rename.click();
+      await atName();
+      await page.getByRole("button", { name: "Avbryt" }).click();
+      await expect(name).toBeHidden();
+      await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    }
+
+    // Open already: from the foot of the page back to Namn, by button and by the name.
+    await rename.click();
+    await atName();
+    const heading = page.locator("div.sb-display").first();
+    for (const target of [rename, heading]) {
+      await page.evaluate(() =>
+        scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+      );
+      await name.blur();
+      await target.click();
+      await atName();
+    }
+  });
+}
+
+test.describe("Ändra namn på pekskärm", () => {
+  test.use({
+    viewport: { width: 375, height: 812 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  // Unlike Redigera: whoever taps it has come to type.
+  test("ett tryck ger markören i Namn, och tangentbordet når knappen", async ({
+    page,
+  }) => {
+    await page.goto("/stamboken/individ/G1274-1911");
+    const rename = page.getByRole("button", { name: "Ändra namn" });
+    const name = page.getByRole("textbox", { name: "Namn", exact: true });
+    await rename.tap();
+    await expect(name).toBeFocused();
+    await expect(name).toBeInViewport({ ratio: 1 });
+    await page.getByRole("button", { name: "Avbryt" }).click();
+    await rename.focus();
+    await page.keyboard.press("Enter");
+    await expect(name).toBeFocused();
   });
 });

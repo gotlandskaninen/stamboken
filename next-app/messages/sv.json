@@ -712,6 +712,7 @@
     },
     "edit": {
       "editButton": "Redigera",
+      "renameButton": "Ändra namn",
       "exitButton": "Avsluta",
       "moreActions": "Fler åtgärder",
       "sellIndividual": "Sälj individ",

@@ -377,6 +377,25 @@ function isUnchanged(rabbit: Individual, key: string, value: unknown): boolean {
   return (value ?? "") === (original ?? "");
 }
 
+/** Scrolls to Namn when it is out of view and focuses it; on a touch screen the card, unless the user came to type. */
+function goToName(typing: boolean) {
+  const card = document.getElementById("identity");
+  const name = document.getElementById("identity-name");
+  if (!card || !name) return;
+  const matches = (query: string) => !!window.matchMedia?.(query).matches;
+  const { top, bottom } = name.getBoundingClientRect();
+  if (top < 72 || bottom > window.innerHeight - 80) {
+    card.scrollIntoView?.({
+      block: "start",
+      behavior: matches("(prefers-reduced-motion: reduce)") ? "auto" : "smooth",
+    });
+  }
+  // A focused text field opens the keyboard on a touch screen.
+  (!typing && matches("(pointer: coarse)") ? card : name).focus({
+    preventScroll: true,
+  });
+}
+
 export function IndividualDetail({
   individual,
   pedigree,
@@ -711,6 +730,7 @@ export function IndividualDetail({
 
   // Opening scrolls to the fields, which sit below the photo on a phone; closing returns to Redigera.
   const wasEditing = React.useRef(false);
+  const toType = React.useRef(false); // opened with "Ändra namn" (#672)
   useEffect(() => {
     if (isEditing === wasEditing.current) return;
     wasEditing.current = isEditing;
@@ -718,21 +738,8 @@ export function IndividualDetail({
       document.querySelector<HTMLElement>("[data-edit-toggle]")?.focus();
       return;
     }
-    const card = document.getElementById("identity");
-    const name = document.getElementById("identity-name");
-    if (!card || !name) return;
-    const matches = (query: string) => !!window.matchMedia?.(query).matches;
-    const { top, bottom } = name.getBoundingClientRect();
-    if (top < 72 || bottom > window.innerHeight - 80) {
-      card.scrollIntoView?.({
-        block: "start",
-        behavior: matches("(prefers-reduced-motion: reduce)")
-          ? "auto"
-          : "smooth",
-      });
-    }
-    // A focused text field opens the keyboard on a touch screen.
-    (matches("(pointer: coarse)") ? card : name).focus({ preventScroll: true });
+    goToName(toType.current);
+    toType.current = false;
   }, [isEditing]);
 
   const handleSave = () => {
@@ -817,6 +824,12 @@ export function IndividualDetail({
     } else {
       setIsEditing(true);
     }
+  };
+
+  const handleRename = () => {
+    if (isEditing) return goToName(true);
+    toType.current = true;
+    setIsEditing(true);
   };
 
   const handleConfirmDiscard = () => {
@@ -1034,6 +1047,18 @@ export function IndividualDetail({
             <IndividualCard
               individual={individual}
               geneticsSlot={geneticsSlot}
+              nameAction={
+                canEdit ? (
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    onClick={handleRename}
+                  >
+                    {t("individual.edit.renameButton")}
+                  </Button>
+                ) : undefined
+              }
+              onNameClick={canEdit && isEditing ? handleRename : undefined}
               certificateSlot={
                 <>
                   <DigitalCertificate
