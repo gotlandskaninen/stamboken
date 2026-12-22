@@ -1337,7 +1337,7 @@
   },
   "newVersion": {
     "available": "Stamboken har uppdaterats. Spara det du håller på med och ladda sedan om sidan.",
-    "refused": "Stamboken har uppdaterats, och det du gjorde nyss sparades inte, även om det står \"Sparar\" eller \"Skickar\" på sidan. Ladda om sidan och försök igen. Kopiera först text som du vill vara säker på att ha kvar.",
+    "refused": "Stamboken har uppdaterats, och det du gjorde nyss sparades inte. Det gäller även om det står \"Sparar\" eller \"Skickar\" på sidan. Ladda om sidan och försök igen. Kopiera först text som du vill vara säker på att ha kvar.",
     "reload": "Ladda om"
   }
 }

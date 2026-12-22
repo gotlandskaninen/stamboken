@@ -1195,7 +1195,7 @@
   },
   "newVersion": {
     "available": "Stamboken has been updated. Save what you are working on, then reload the page.",
-    "refused": "Stamboken has been updated, and what you just did was not saved, even if the page says \"Saving\" or \"Sending\". Reload the page and try again. First copy any text you want to be sure to keep.",
+    "refused": "Stamboken has been updated, and what you just did was not saved. This is so even if the page says \"Saving\" or \"Sending\". Reload the page and try again. First copy any text you want to be sure to keep.",
     "reload": "Reload"
   }
 }

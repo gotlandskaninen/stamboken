@@ -201,7 +201,7 @@ test.describe("uppladdningen", () => {
     await expect(wait).toBeVisible();
     refuse();
     await expect(row(page)).toContainText(
-      'även om det står "Sparar" eller "Skickar" på sidan',
+      'Det gäller även om det står "Sparar" eller "Skickar" på sidan',
     );
     await expect(wait).toBeHidden();
   });
