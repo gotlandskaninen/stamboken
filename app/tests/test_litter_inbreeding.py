@@ -107,9 +107,7 @@ class TestLitterInbreeding(LitterInbreedingTest):
         self.litter(self.sister, self.brother, date(2025, 3, 1), herd=self.outside)
         self.litter(self.parents[2], self.parents[3], date(2025, 3, 1), herd=self.m3)
         self.assertEqual(gs.litter_inbreeding(self.own), expected)
-        self.assertEqual(
-            gs.litter_inbreeding(self.other), {"year": 2025, "mean": 0.0, "litters": 1, "uncounted": 0}
-        )
+        self.assertEqual(gs.litter_inbreeding(self.other), {"year": 2025, "mean": 0.0, "litters": 1, "uncounted": 0})
 
     def test_a_litter_without_a_known_parent_is_not_a_zero(self):
         self.family()
@@ -118,9 +116,7 @@ class TestLitterInbreeding(LitterInbreedingTest):
         for i, father in enumerate((None, voided)):  # unknown, and a registration taken back
             self.litter(self.sister, father, date(2025, 4, 1 + i))
         self.litter(None, self.sire, date(2025, 4, 1))
-        self.assertEqual(
-            gs.litter_inbreeding(self.own), {"year": 2025, "mean": 12.5, "litters": 3, "uncounted": 3}
-        )
+        self.assertEqual(gs.litter_inbreeding(self.own), {"year": 2025, "mean": 12.5, "litters": 3, "uncounted": 3})
 
     def test_an_undone_litter_does_not_count(self):
         self.family()
