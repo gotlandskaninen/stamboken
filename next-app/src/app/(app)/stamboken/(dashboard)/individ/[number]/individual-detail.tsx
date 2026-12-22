@@ -348,7 +348,11 @@ export function CardActions({
   );
 }
 
-import type { AuditLogEntry, WithoutPhotoNote } from "./audit-types";
+import type {
+  AuditLogEntry,
+  AuditLogResponse,
+  WithoutPhotoNote,
+} from "./audit-types";
 import type { HerdTrackingHistory } from "@/lib/herdTracking";
 import AuditTimeline from "@/components/audit/AuditTimeline";
 
@@ -358,6 +362,7 @@ interface Props {
   history: HerdTrackingHistory | null;
   registration?: RegistrationStatus | null;
   auditEntries?: AuditLogEntry[];
+  auditRefs?: AuditLogResponse["refs"];
   withoutPhoto?: WithoutPhotoNote | null;
   hasPaperCertificate?: boolean;
   geneticsSlot?: React.ReactNode;
@@ -378,6 +383,7 @@ export function IndividualDetail({
   history,
   registration,
   auditEntries = [],
+  auditRefs,
   withoutPhoto = null,
   hasPaperCertificate = false,
   geneticsSlot,
@@ -1183,6 +1189,7 @@ export function IndividualDetail({
                       tableName="individual"
                       recordId={individual.id!}
                       entries={auditEntries}
+                      refs={auditRefs}
                       withoutPhoto={withoutPhoto}
                       revalidatePath={`/stamboken/individ/${individual.number}`}
                     />

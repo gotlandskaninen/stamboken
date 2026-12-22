@@ -11,16 +11,11 @@ import {
 } from "@mui/material";
 import { ExpandMore as ExpandMoreIcon } from "@mui/icons-material";
 import type { Individual } from "@/redux/api/apiSlice";
+import { bodyfatLabels } from "@/lib/bodyfatLabels";
 
 interface HealthSectionProps {
   individual: Individual;
 }
-
-const bodyfatLabels: Record<string, string> = {
-  low: "Mager",
-  normal: "Normal",
-  high: "Fet",
-};
 
 export function HealthSection({ individual }: HealthSectionProps) {
   const [expanded, setExpanded] = React.useState(false);

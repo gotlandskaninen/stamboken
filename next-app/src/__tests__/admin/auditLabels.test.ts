@@ -1,10 +1,11 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, it, expect } from "vitest";
 import {
   fieldLabel,
   matrikelActionLabel,
   matrikelChangedFields,
   matrikelFieldLabel,
-  matrikelValue,
   operationLabel,
   operationPhrase,
   rowTitle,
@@ -22,13 +23,21 @@ describe("fieldLabel", () => {
     expect(fieldLabel("mobile_phone_privacy")).toBe("Mobiltelefon (synlighet)");
     expect(fieldLabel("origin_herd_id")).toBe("Ursprungsbesättning");
     expect(fieldLabel("disease_id")).toBe("Sjukdom");
-    // weight_id saknas i FIELD_LABELS — träffar _id-strippningen.
-    expect(fieldLabel("weight_id")).toBe("Vikt");
+    expect(fieldLabel("herd_name_id")).toBe("Besättningsnamn");
   });
 
   it("never returns a raw sensitive column name", () => {
     expect(fieldLabel("password_hash")).toBe("Lösenord (dolt)");
     expect(fieldLabel("auth_data")).toBe("Inloggningsuppgifter (dolda)");
+  });
+
+  it("says benring, not fotring (#106)", () => {
+    expect(fieldLabel("foot_ring")).toBe("Benring");
+  });
+
+  it("words the same column by its table where the meaning differs", () => {
+    expect(fieldLabel("voided_at", "individual")).toBe("Makulerad den");
+    expect(fieldLabel("voided_at", "herd_tracking")).toBe("Ångrad den");
   });
 
   it("falls back to the raw column name", () => {
@@ -41,6 +50,9 @@ describe("existing exports are unchanged (UserEditClient imports these)", () => 
     expect(operationLabel("UPDATE")).toBe("Ändrad");
     expect(tableLabel("bunny")).toBe("Ungar");
     expect(rowTitle("hbuser", "176")).toBe("Användare #176");
+    expect(rowTitle("individual", "717", "Kanin G1-2511")).toBe(
+      "Kanin G1-2511 (id 717)",
+    );
     expect(rowTitle("hbuser", "mass-logout-2026-08-21T10:00:00")).toBe(
       "Massutloggning — alla sessioner",
     );
@@ -48,6 +60,31 @@ describe("existing exports are unchanged (UserEditClient imports these)", () => 
       "Gallring av IP-adresser",
     );
   });
+});
+
+// pytest keeps the list equal to the database (test_audit_refs.py), so a new column fails there and then here.
+describe("every audited column", () => {
+  const columns: Record<string, string[]> = JSON.parse(
+    readFileSync(
+      path.resolve(
+        __dirname,
+        "../../../../app/tests/data/audited_columns.json",
+      ),
+      "utf-8",
+    ),
+  );
+
+  it.each(Object.entries(columns))(
+    "%s has a Swedish name for each, and no two the same",
+    (table, names) => {
+      expect(tableLabel(table)).not.toBe(table);
+      expect(names.filter((name) => fieldLabel(name, table) === name)).toEqual(
+        [],
+      );
+      const labels = names.map((name) => fieldLabel(name, table));
+      expect(labels.filter((l, i) => labels.indexOf(l) !== i)).toEqual([]);
+    },
+  );
 });
 
 describe("export rows (log_export)", () => {
@@ -127,13 +164,5 @@ describe("matrikel log labels (#244)", () => {
     expect(matrikelFieldLabel("address")).toBe("Gatuadress");
     expect(matrikelFieldLabel("email")).toBe("E-post");
     expect(matrikelFieldLabel("herd_id")).toBe("Besättning");
-  });
-
-  it("shows role and status in Swedish and empty as a dash", () => {
-    expect(matrikelValue("role", "skotare")).toBe("Skötare");
-    expect(matrikelValue("membership_status", "inactive")).toBe("Inaktiv");
-    expect(matrikelValue("phone", null)).toBe("—");
-    expect(matrikelValue("email", "[borttagen]")).toBe("[borttagen]");
-    expect(matrikelValue("conveys_herd_ids", [1, 2])).toBe("[1,2]");
   });
 });

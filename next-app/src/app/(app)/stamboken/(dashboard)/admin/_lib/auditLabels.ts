@@ -1,6 +1,3 @@
-import { statusLabel } from "@/lib/membershipStatus";
-import { ROLE_LABELS } from "@/app/(app)/medlem/matrikel/types";
-
 // Svenska etiketter för audit-datats råa DB-termer.
 // Okända värden faller tillbaka på råsträngen.
 // Nycklarna täcker alla 12 tabeller i AUDITED_TABLES
@@ -19,6 +16,13 @@ export const TABLE_LABELS: Record<string, string> = {
   genebank: "Genbanker",
   authenticators: "Inloggningsmetoder",
   audit_log: "Aktivitetslogg",
+  // rader som koden skriver själv (AuditLog.create)
+  buyer_contact: "Köpare",
+  digitalcertificatev2: "Digitala intyg",
+  sale_proposal: "Försäljningar i årsrapporten",
+  sale_request: "Köpbegäranden",
+  member: "Personer",
+  membership: "Medlemskap",
 };
 
 export const OPERATION_LABELS: Record<string, string> = {
@@ -50,6 +54,7 @@ const EXPORT_TITLES: Record<string, string> = {
   forsaljningsbevis: "Uttag: förtryckt försäljningsbevis",
   "address-list": "Uttag: adresslistan till tryckeriet",
   koharen: "Uttag: Koharens lista över besättningar",
+  kopare_medlem_uppslag: "Uppslag: medlem som köpare",
 };
 
 export const tableLabel = (t: string) => TABLE_LABELS[t] ?? t;
@@ -60,7 +65,14 @@ export const operationPhrase = (op: string, by: string) =>
 // Systemhändelser skriver markörrader med konstruerade record_id:n
 // (t.ex. "mass-logout-<utc>") — visa en begriplig titel i stället för
 // "Användare #mass-logout-…".
-export function rowTitle(tableName: string, recordId: string): string {
+// `title` är vad raden gäller, uppslaget av servern (titles, app/utils/audit_refs.py);
+// numret står kvar för filtret "Postens id".
+export function rowTitle(
+  tableName: string,
+  recordId: string,
+  title?: string,
+): string {
+  if (title) return `${title} (id ${recordId})`;
   if (recordId.startsWith("mass-logout-")) {
     return "Massutloggning — alla sessioner";
   }
@@ -102,6 +114,11 @@ export const FIELD_LABELS: Record<string, string> = {
   google_email: "Google-e-post",
   google_picture: "Google-bild",
   use_google_picture: "Använd Google-bild",
+  rules_accepted_at: "Kontoregler godkända",
+  rules_version: "Kontoreglernas version",
+  rules_sha256: "Kontoreglernas kontrollsumma",
+  name_on_check_page: "Namn på kontrollsidan",
+  contact_on_bevis: "Kontaktuppgifter på försäljningsbeviset",
   // herd
   herd: "Besättningsnummer",
   herd_id: "Besättning",
@@ -123,11 +140,15 @@ export const FIELD_LABELS: Record<string, string> = {
   bank_account_type: "Kontotyp",
   bank_account_number: "Kontonummer",
   bank_name: "Bank",
+  contact_member_id: "Kontaktperson",
+  contact_pending: "Kontaktuppgifter att stämma av",
   // individual
   origin_herd_id: "Ursprungsbesättning",
   certificate: "Intyg",
+  certificate_date: "Intygsdatum",
   digital_certificate: "Digitalt intyg",
-  foot_ring: "Fotring",
+  foot_ring: "Benring",
+  microchip: "Chipnummer",
   number: "Individnummer",
   sex: "Kön",
   color_id: "Färg",
@@ -138,7 +159,7 @@ export const FIELD_LABELS: Record<string, string> = {
   eye_color: "Ögonfärg",
   claw_color: "Klofärg",
   belly_color: "Bukfärg",
-  hair_notes: "Pälsanteckningar",
+  hair_notes: "Hårlag",
   rex: "Päls",
   has_photo: "Har foto",
   butchered: "Slaktad",
@@ -148,52 +169,87 @@ export const FIELD_LABELS: Record<string, string> = {
   // breeding + bunny
   breeding_id: "Parning",
   breeding_herd_id: "Parningsbesättning",
+  mother_id: "Mor",
+  father_id: "Far",
   breed_date: "Parningsdatum",
   breed_notes: "Parningsanteckningar",
   birth_date: "Födelsedatum",
   birth_notes: "Födelseanteckningar",
   litter_size: "Kullstorlek",
   litter_size6w: "Kullstorlek 6 v",
+  litter_size6w_preliminary: "Kullstorlek 6 v är preliminär",
   litter_number: "Kullnummer",
+  bunny_id: "Kullplats (id)",
   slot_order: "Ordning i kullen",
   label: "Benämning",
   observed_sex: "Observerat kön",
   observed_color: "Observerad färg",
-  fate: "Utfall",
+  fate: "Öde",
   individual_id: "Kanin",
   created_at: "Skapad",
   updated_at: "Uppdaterad",
   // weight / bodyfat / sjukdom / besättningshistorik / färg
+  weight_id: "Vägning (id)",
   weight: "Vikt",
   weight_date: "Vägningsdatum",
+  bodyfat_id: "Hullmätning (id)",
   bodyfat: "Hull",
   bodyfat_date: "Hullmätningsdatum",
+  individual_disease_id: "Sjukdomsnotering (id)",
   disease_id: "Sjukdom",
   diagnosis_date: "Diagnosdatum",
   healthy_date: "Friskdatum",
   from_herd_id: "Från besättning",
   signature: "Signatur",
   herd_tracking_date: "Datum",
+  herd_tracking_id: "Händelse (id)",
   // herd_tracking 999.5 — holder_contact_id is only ever shown as an id
   kind: "Händelsetyp",
   operation_id: "Åtgärd",
   voided_by_user_id: "Ångrad av",
   voided_reason: "Anledning till ångring",
   voided_operation_id: "Ångrad i åtgärd",
+  restored_operation_id: "Återställd i åtgärd",
+  restored_at: "Återställd den",
   yearly_herd_report_id: "Årsrapport",
   transfer_id: "Försäljning",
   holder_contact_id: "Köparkontakt (id)",
+  buyer_member_id: "Köpare (medlem)",
+  buyer_removed: "Köparens uppgifter borttagna",
+  no_proof_reason: "Försäljningsbevis saknas",
+  access_code_id: "Rapportlänk (id)",
+  voided_by_access_code_id: "Ångrad via rapportlänk (id)",
   comment: "Kommentar",
   // authenticators
   user_id: "Användare",
+  auth_id: "Inloggningsmetod (id)",
   auth: "Inloggningsmetod",
   // systemhändelser (markörrader, app/utils/data_access.py:4159-4165)
   sessions_cleared: "Avslutade sessioner",
+  rows_redacted: "Rensade rader",
+  // rader som koden skriver själv: uttag, köpare och intyg
+  action: "Händelse",
+  actor_id: "Konto",
+  individual: "Kanin",
+  individuals: "Kaniner",
+  numbers: "Individnummer",
+  reason_numbers: "Individnummer i skälen",
+  member_ids: "Personer",
+  rows: "Antal rader",
+  fee_reminder: "Avgiftspåminnelse",
+  buyer: "Köpare",
+  replaces: "Ersätter intyg (id)",
   // känsliga kolumner — får aldrig visas med sitt råa namn
   auth_data: "Inloggningsuppgifter (dolda)",
   password_hash: "Lösenord (dolt)",
   password: "Lösenord (dolt)",
   salt: "Lösenord (dolt)",
+  registration_key: "Registreringsnyckel (dold)",
+};
+
+// Samma kolumnnamn, annat ord: en händelse i historiken ångras, en kanin makuleras.
+const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
+  herd_tracking: { voided_at: "Ångrad den", herd_id: "Till besättning" },
 };
 
 /**
@@ -201,8 +257,9 @@ export const FIELD_LABELS: Record<string, string> = {
  * på: exakt träff → "<fält>_privacy" (herd har tio sådana kolumner) →
  * "<fält>_id" (peewees FK-kolumnnamn) → råsträngen.
  */
-export function fieldLabel(field: string): string {
-  const exact = FIELD_LABELS[field];
+export function fieldLabel(field: string, table?: string): string {
+  const exact =
+    (table && TABLE_FIELD_LABELS[table]?.[field]) || FIELD_LABELS[field];
   if (exact) return exact;
   if (field.endsWith("_privacy")) {
     return `${fieldLabel(field.slice(0, -"_privacy".length))} (synlighet)`;
@@ -229,6 +286,7 @@ export const MATRIKEL_ACTION_LABELS: Record<string, string> = {
   person_added: "Person tillagd",
   person_updated: "Person ändrad",
   person_removed: "Person borttagen",
+  person_reactivated: "Person aktiv igen",
   person_anonymized: "Person anonymiserad",
   main_member_changed: "Huvudmedlem bytt",
   person_user_linked: "Konto kopplat",
@@ -267,6 +325,23 @@ const MATRIKEL_FIELD_LABELS: Record<string, string> = {
   publication_consent: "Publiceras i Koharen",
   user_id: "Konto",
   valid_until: "Giltig till",
+  // övriga nycklar i payloaden
+  person_id: "Person",
+  main_member_id: "Huvudmedlem",
+  previous_person_id: "Tidigare huvudmedlem",
+  new_person_id: "Ny huvudmedlem",
+  ended_person_ids: "Avslutade personer",
+  conveys_herd_ids: "Besättningar som kontot får åtkomst till",
+  source: "Gjordes via",
+  grant_id: "Åtkomst (id)",
+  revoked_grants: "Återkallade åtkomster",
+  created: "Ny besättning",
+  application_id: "Ansökan (id)",
+  applications_redacted: "Rensade ansökningar",
+  request_id: "Ändringsbegäran (id)",
+  access_code_id: "Rapportlänk (id)",
+  submission_id: "Årsrapport (id)",
+  inbox_item_id: "Ärende i inkorgen (id)",
 };
 
 export const matrikelActionLabel = (a: string) =>
@@ -289,16 +364,6 @@ export function matrikelChangedFields(
       : [];
   const named = Array.isArray(fields) ? fields.map(String) : [];
   return [...new Set([...keys(before), ...keys(after), ...named])];
-}
-
-/** Ett värde i payloaden som text: roll och status på svenska, tomt som tankstreck. */
-export function matrikelValue(field: string, v: unknown): string {
-  if (v === null || v === undefined || v === "") return "—";
-  if (v === true) return "Ja";
-  if (v === false) return "Nej";
-  if (field === "role") return ROLE_LABELS[String(v)] ?? String(v);
-  if (field === "membership_status") return statusLabel(String(v));
-  return typeof v === "object" ? JSON.stringify(v) : String(v);
 }
 
 /** Tid i svensk tid, oavsett serverns och webbläsarens tidszon. */

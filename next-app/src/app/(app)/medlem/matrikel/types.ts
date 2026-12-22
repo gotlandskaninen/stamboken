@@ -184,6 +184,8 @@ export type MatrikelAuditRow = {
 
 export type MatrikelAuditPage = {
   rows: MatrikelAuditRow[];
+  /** What the numbers in the payloads point at, for this reader (AuditRefs, admin/_lib/auditValues.ts). */
+  refs?: Record<string, Record<string, string>>;
   total: number;
   page: number;
   per_page: number;

@@ -58,7 +58,7 @@ Kod: `calculate_genetic_priorities` (`priority`: `critical`, `important`, `norma
 **Benring**\
 Ringen runt kaninens ben, med serie och löpnummer (till exempel GKF 123). De flesta kaniner tatueras
 inte längre i örat; de märks med benring och chip.\
-Kod: `Individual.foot_ring` · Legacy-manual: – · Legacy: – · Nytt UI: "Fotring" (auditLabels.ts), "Fotringsnr" (pappersintygets PDF-mall)
+Kod: `Individual.foot_ring` · Legacy-manual: – · Legacy: – · Nytt UI: samma
 
 **Besättning / inaktiv besättning**\
 Din del i en genbank: dina registrerade och oregistrerade kaniner, och kontaktuppgifterna som andra
@@ -405,7 +405,7 @@ Kod: `YearlyHerdReport`, `HerdTracking` (`kind` ATTESTATION) · Legacy-manual: "
 
 **Ändringshistorik**\
 Listan längst ned på kaninens sida över varje ändring: när, av vem och vilka fält som ändrades
-(gammalt värde överstruket, nytt bredvid). Poster från gamla Stamboken är märkta Gamla Stamboken.
+(det borttagna överstruket, det nya understruket). Poster från gamla Stamboken är märkta Gamla Stamboken.
 Härifrån kan en ändring ångras eller posten återställas till läget före ändringen.\
 Kod: `AuditLog` · Legacy-manual: – · Legacy: – · Nytt UI: samma
 

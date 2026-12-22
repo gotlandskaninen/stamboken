@@ -23,7 +23,7 @@ import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
 import { kitName, swapRows } from "@/components/herd/rosterRows";
 import AuditTimeline from "@/components/audit/AuditTimeline";
-import type { AuditLogEntry } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types";
+import type { AuditLogResponse } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types";
 import {
   patchBunny,
   deleteBunny,
@@ -85,7 +85,9 @@ export function BunnyEditDialog({
   const [confirmOpen, setConfirmOpen] = useState(false);
   // Change history: the audit endpoint is manager-only; non-managers get an
   // empty list back and the section stays hidden — no role plumbing needed.
-  const [auditEntries, setAuditEntries] = useState<AuditLogEntry[]>([]);
+  const [audit, setAudit] = useState<Pick<AuditLogResponse, "data" | "refs">>({
+    data: [],
+  });
   const [showHistory, setShowHistory] = useState(false);
 
   // Re-init when the dialog is reused for another bunny
@@ -99,8 +101,8 @@ export function BunnyEditDialog({
     setError(null);
     setConfirmOpen(false);
     setShowHistory(false);
-    setAuditEntries([]);
-    getAuditHistory("bunny", bunny.id).then(setAuditEntries);
+    setAudit({ data: [] });
+    getAuditHistory("bunny", bunny.id).then(setAudit);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bunny.id]);
 
@@ -259,7 +261,7 @@ export function BunnyEditDialog({
 
           {/* Ändringshistorik — only rendered when the audit API returned
               entries (i.e. the user is a manager/admin) */}
-          {auditEntries.length > 0 && (
+          {audit.data.length > 0 && (
             <Box>
               <Button
                 size="small"
@@ -267,14 +269,15 @@ export function BunnyEditDialog({
                 endIcon={showHistory ? <ExpandLessIcon /> : <ExpandMoreIcon />}
                 onClick={() => setShowHistory((v) => !v)}
               >
-                {t("bunnyEdit.history")} ({auditEntries.length})
+                {t("bunnyEdit.history")} ({audit.data.length})
               </Button>
               <Collapse in={showHistory}>
                 <Box sx={{ mt: 1 }}>
                   <AuditTimeline
                     tableName="bunny"
                     recordId={bunny.id}
-                    entries={auditEntries}
+                    entries={audit.data}
+                    refs={audit.refs}
                     revalidatePath="/stamboken/min-besattning"
                   />
                 </Box>

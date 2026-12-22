@@ -13,7 +13,11 @@ export const dynamic = "force-dynamic";
 
 // Envelope from GET /api/v2/admin/audit-log — verified at impl:
 // data_access.query_audit_log returns { rows, total, page, per_page }.
-type AuditResponse = { rows: AuditRow[]; total: number };
+type AuditResponse = {
+  rows: AuditRow[];
+  titles?: Record<string, string>;
+  total: number;
+};
 
 type GenebankShort = {
   id: number;
@@ -64,7 +68,7 @@ export default async function AdminUserDetailPage({
   // batch — it needs detail.username; NULL username (Google-only account)
   // skips the query and the panel shows "Ingen aktivitet att visa".
   // Changes TO the account: audit viewer, record_id filter.
-  const activity = detail.username
+  const activity: AuditResponse = detail.username
     ? await fetchApi<AuditResponse>(
         `/v2/admin/audit-log?changed_by=${encodeURIComponent(detail.username)}&per_page=10`,
         { forceProd: true },
@@ -124,6 +128,7 @@ export default async function AdminUserDetailPage({
         genebanks={genebanks.map(({ id, name }) => ({ id, name }))}
         herds={allHerds}
         recentAudit={activity.rows}
+        auditTitles={activity.titles}
         concurrentEditWarning={concurrentEditWarning}
       />
     </>

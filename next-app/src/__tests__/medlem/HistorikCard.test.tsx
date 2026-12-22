@@ -144,3 +144,44 @@ it("names no account for an anonymised person's former account", () => {
     screen.queryByRole("link", { name: "[borttagen]" }),
   ).not.toBeInTheDocument();
 });
+
+it("shows the values to who may edit the matrikel, not to a genebank manager (#663)", () => {
+  const linked: MatrikelAuditPage = {
+    ...history,
+    refs: { user_id: { "11": "Tova Testsson (konto 11)" } },
+    rows: [
+      {
+        ...history.rows[0],
+        action: "person_user_linked",
+        payload: {
+          person_id: 3,
+          user_id: 11,
+          before: { role: "skotare" },
+          after: { role: "familjemedlem" },
+        },
+      },
+    ],
+  };
+  const { rerender } = render(
+    <HistorikCard
+      membershipId={5}
+      memberNumber={99}
+      history={linked}
+      isAdmin={false}
+    />,
+  );
+  expect(screen.queryByText("Visa ändringen")).not.toBeInTheDocument();
+  expect(screen.queryByText("Skötare")).not.toBeInTheDocument();
+  rerender(
+    <HistorikCard
+      membershipId={5}
+      memberNumber={99}
+      history={linked}
+      isAdmin={false}
+      canEdit
+    />,
+  );
+  expect(screen.getByText("Visa ändringen")).toBeInTheDocument();
+  expect(screen.getByText("Skötare").tagName).toBe("DEL");
+  expect(screen.getByText("Tova Testsson (konto 11)")).toBeInTheDocument();
+});
