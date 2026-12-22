@@ -13,7 +13,6 @@ from datetime import date, datetime
 import utils.arsrapport as arsrapport
 import utils.database as db
 from utils.arsrapport import ArsrapportError, Effect, order, partial_date
-from utils.herd_tracking import latest_death_op
 from utils.individual_commands import ClearFields, RecordDeath, Undo, execute
 
 from tests.arsrapport_fixtures import ArsrapportTest, _entry
@@ -588,7 +587,7 @@ class TorrkorningTest(ArsrapportTest):
             request_hash="test",
         )
         self.assertEqual(self.registered_refusals(left, self.dod(left, 2026, 1, 8)), [])
-        self.assertEqual(arsrapport.death_precision(left.id, latest_death_op(left.id)), arsrapport.MONTH)
+        self.assertEqual(arsrapport.death_precision(left.id), arsrapport.MONTH)
 
     def test_unknown_rabbit_and_defect(self):
         (a,) = self.rabbits(self.h, 1)

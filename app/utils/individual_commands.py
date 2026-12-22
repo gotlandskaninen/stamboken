@@ -866,8 +866,10 @@ class TransferIndividual(PolicyCommand):
         died = ctx.individual.death_date
         if died is None or isinstance(ctx.grant, arsrapport.ReportGrant):
             return
-        first = when.replace(day=1) if self.month_only else when
-        if text := arsrapport.sold_after_death(ctx.individual.id, coerce_date(died), first):
+        if self.month_only:
+            rows = list(HerdTracking.select().where(HerdTracking.individual == ctx.individual.id, ht_not_voided()))
+            when = arsrapport.earliest_sale_day(ctx.individual.id, when, rows)
+        if text := arsrapport.sold_after_death(ctx.individual.id, coerce_date(died), when):
             raise HerdTrackingInvalid(text)
 
     def apply(self, ctx):

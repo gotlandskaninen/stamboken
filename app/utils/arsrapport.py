@@ -722,7 +722,7 @@ def _listed_or_sold(herd, year, listed):
 
 def _death_known(individual_id, death):
     """report_list's death_day_known and death_month_known for the rabbit's death `death` (None: none shown)."""
-    precision = DAY if death is None else death_precision(individual_id, latest_death_op(individual_id))
+    precision = DAY if death is None else death_precision(individual_id)
     return {"death_day_known": precision == DAY, "death_month_known": precision >= MONTH}
 
 
@@ -2645,29 +2645,54 @@ def _report_answer(individual_id, op, key):
     return None
 
 
-def death_precision(individual_id, op):
+def death_precision(individual_id):
     """
-    How much of the date the rabbit's death `op` (a RecordDeath) wrote is known (5.3, #167): DAY, or MONTH or YEAR
-    for a report's death given without them, whose register date fills them in. DAY for a death no report wrote.
+    How much of the rabbit's death date is known (5.3, #167): DAY, or MONTH or YEAR for a report's death given without
+    them, whose register date fills them in. DAY for a death no report wrote.
     """
-    dod = _report_answer(individual_id, op, "dod")
+    dod = _report_answer(individual_id, latest_death_op(individual_id, dated=True), "dod")
     if dod is None or dod.get("dag") is not None:
         return DAY
     return MONTH if dod.get("manad") is not None else YEAR
 
 
-def first_sale_day(row):
+def _sold_without_day(row):
     """
-    The first day the sale `row` (a TRANSFER) can have been: its own, or the first of the month for one given without
-    its day (5.3), whose stored day is made up. A report's answer tells, else the sale's log or its proposal.
+    The sale `row` was given without its day (5.3), so the stored one is made up. A report's answer tells, else the
+    sale's log, its proposal, or the sale on the same day that a correction of the history (or its undo) voided as it
+    wrote the row.
     """
-    day, rabbit = coerce_date(row.herd_tracking_date), row.individual_id
-    if (sald := _report_answer(rabbit, row.operation_id, "sald")) is not None:
-        no_day = sald.get("dag") is None
-    else:
-        proposal = SaleProposal.get_or_none(SaleProposal.herd_tracking_id == row.id)
-        no_day = month_only([row.operation_id]) or (proposal and dayless(proposal.submission.data, rabbit, "sald"))
-    return day.replace(day=1) if no_day else day
+    if (sald := _report_answer(row.individual_id, row.operation_id, "sald")) is not None:
+        return sald.get("dag") is None
+    proposal = SaleProposal.get_or_none(SaleProposal.herd_tracking_id == row.id)
+    if month_only([row.operation_id]) or (proposal and dayless(proposal.submission.data, row.individual_id, "sald")):
+        return True
+    replaced = HerdTracking.select().where(
+        HerdTracking.individual == row.individual_id,
+        HerdTracking.kind.in_(("TRANSFER", "CORRECTION")),
+        HerdTracking.herd_tracking_date == row.herd_tracking_date,
+        HerdTracking.voided_operation_id.in_([row.operation_id, row.restored_operation_id]),
+    )
+    return any(_sold_without_day(old) for old in replaced)
+
+
+def earliest_sale_day(individual_id, day, rows):
+    """
+    The first day a sale given without its day and stored on `day` can have been: the first of the month, or the first
+    _validate_sale allows after the rabbit's active rows before it, `rows`.
+    """
+    from blueprints.individuals import _min_sale_date  # pylint: disable=import-outside-toplevel  # it imports utils
+
+    first = day.replace(day=1)
+    return min(day, max(first, _min_sale_date(_sale_view(individual_id, rows, None)) or first))
+
+
+def first_sale_day(row, rows):
+    """The first day the sale `row` can have been, among the rabbit's active `rows`: its own when that is known."""
+    day = coerce_date(row.herd_tracking_date)
+    if not _sold_without_day(row):
+        return day
+    return earliest_sale_day(row.individual_id, day, [r for r in rows if ht_sort_key(r) < ht_sort_key(row)])
 
 
 def death_text(day, precision):
@@ -2684,7 +2709,7 @@ def _registered_death(individual_id, ops):
     op = died is not None and str(latest_death_op(individual_id))
     if not op or op in ops:
         return None
-    return coerce_date(died), death_precision(individual_id, op)
+    return coerce_date(died), death_precision(individual_id)
 
 
 def _sale_code(herd, till):
@@ -2918,19 +2943,22 @@ def _vikt_ovanlig(individual_id, vikt):
 def _last_sign(individual_id, ops):
     """
     The latest day the rabbit is known alive as (day, strict, month_only), or None: its active life-sign rows outside
-    `ops` (D3b) and the births of its litters as the mother. Strict on a 31/12 attestation, a report's: the rabbit
-    lived that day. `month_only` on a purchase given without its day, which counts from the first of its month.
+    `ops` (D3b), a CORRECTION that holds a sale's buyer, and the births of its litters as the mother. Strict on a
+    31/12 attestation, a report's: the rabbit lived that day. `month_only` on a purchase given without its day that
+    counts from the first of its month.
     """
-    rows = HerdTracking.select().where(
-        HerdTracking.individual == individual_id, ht_not_voided(), HerdTracking.kind.in_(LIFE_SIGN_KINDS)
-    )
+    rows = HerdTracking.select().where(HerdTracking.individual == individual_id, ht_not_voided())
+    rows = [row for row in rows if str(row.operation_id) not in ops]
     signs = []
     for row in rows:
-        if str(row.operation_id) not in ops:
-            day = coerce_date(row.herd_tracking_date)
-            report = row.kind == "ATTESTATION" and (day.month, day.day) == (12, 31)  # legacy attested any day
-            first = first_sale_day(row) if row.kind == "TRANSFER" else day
-            signs.append((first, report, first != day))
+        day = coerce_date(row.herd_tracking_date)
+        report = row.kind == "ATTESTATION" and (day.month, day.day) == (12, 31)  # legacy attested any day
+        buyer = row.holder_contact_id or row.buyer_member_id or row.buyer_removed
+        if row.kind == "TRANSFER" or (row.kind == "CORRECTION" and buyer):
+            first = first_sale_day(row, rows)
+            signs.append((first, False, first.day == 1 and first != day))
+        elif row.kind in LIFE_SIGN_KINDS:
+            signs.append((day, report, False))
     litter = Breeding.select(fn.MAX(Breeding.birth_date)).where(Breeding.mother == individual_id).scalar()
     if litter is not None:
         signs.append((coerce_date(litter), False, False))
@@ -2981,7 +3009,7 @@ def sold_after_death(individual_id, died, sold):
     without its day is asked by the first day it can have been, and a death without its day or month is compared by
     the parts it has.
     """
-    precision = death_precision(individual_id, latest_death_op(individual_id))
+    precision = death_precision(individual_id)
     if (sold.year, sold.month, sold.day)[:precision] <= (died.year, died.month, died.day)[:precision]:
         return None
     return (

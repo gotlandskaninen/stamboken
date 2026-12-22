@@ -233,6 +233,10 @@ INVARIANTS = (
 
 def _after_death():
     """The events after the rabbit's death, by the rule a new sale meets (sold_after_death)."""
+
+    def active(rabbit):
+        return HerdTracking.select().where(HerdTracking.individual == rabbit, ht_not_voided())
+
     rows = (
         HerdTracking.select(HerdTracking, Individual)
         .join(Individual)
@@ -242,7 +246,9 @@ def _after_death():
         sold_after_death(
             row.individual_id,
             coerce_date(row.individual.death_date),
-            first_sale_day(row) if row.kind == "TRANSFER" else coerce_date(row.herd_tracking_date),
+            first_sale_day(row, active(row.individual_id))
+            if row.kind in ("TRANSFER", "CORRECTION")
+            else coerce_date(row.herd_tracking_date),
         )
         is not None
         for row in rows
