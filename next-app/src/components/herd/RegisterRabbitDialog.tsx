@@ -823,16 +823,25 @@ function NewRegistrationDialog({
     return suggestion.suggested;
   })();
 
-  // The resubmit after "Numrera om": the litter's number changed, so the number shown before it is not checked
-  const afterRenumber = useRef(false);
+  // The resubmit after "Numrera om": the number shown before it, with the litter's number of the list the user approved
+  const afterRenumber = useRef<((shown: string) => string) | null>(null);
   const numberGiven = useRef(false); // by this renumber: the answer about the number (#513) is used up
   const doRegister = async (
     resolution?: NumberResolution,
   ): Promise<boolean> => {
-    const checkNumber = !afterRenumber.current;
+    const renumbered = afterRenumber.current;
     const row = rowNow(resolution);
+    // Digital: the number shown. Paper: the one the user said yes to; the paper's own is sent and checked as such (#548)
+    const paperNo = paperNumber.trim();
+    const shownNumber = paper
+      ? row &&
+        confirmedRow.current === rowKey(row) &&
+        (numberCheck?.stamboken_number || row.number !== paperNo)
+        ? row.number
+        : null
+      : suggestion && previewNumber;
     const answered = numberGiven.current ? undefined : litterNumber;
-    afterRenumber.current = false;
+    afterRenumber.current = null;
     numberGiven.current = false;
     numbersChanged.current = false;
     setError(null);
@@ -852,7 +861,7 @@ function NewRegistrationDialog({
       rex,
       certificate_type: certificateType,
       paper_certificate: paper ? paperCertificate : undefined,
-      paper_number: paper ? paperNumber.trim() : undefined,
+      paper_number: paper ? paperNo : undefined,
       resolution,
       litter_number: answered,
       litter_size6w: litterSize6w ? parseInt(litterSize6w, 10) : undefined,
@@ -873,7 +882,7 @@ function NewRegistrationDialog({
             bunny.id,
             {
               ...fields,
-              ...(checkNumber ? { expected_number: rowNumber } : {}),
+              ...(renumbered ? {} : { expected_number: rowNumber }),
               sex: sex || undefined,
               litter_size: needsBorn ? Number(litterSize) : undefined,
             },
@@ -898,22 +907,19 @@ function NewRegistrationDialog({
               sex: sex || null,
               // A paper certificate takes the paper's position (the API decides)
               position: unlocked && !paper ? selectedPosition : undefined,
-              // the row and, for a digital certificate, the number the dialog showed
-              ...(suggestion
-                ? { expected_row: targetRow(resolution)?.id ?? 0 }
+              // the row with its details, and the number, as the dialog showed them
+              ...(suggestion ? { expected_row: row?.entry.id ?? 0 } : {}),
+              ...(row
+                ? {
+                    expected_row_details: {
+                      fate: row.entry.fate,
+                      observed_sex: row.entry.observed_sex,
+                      observed_color: row.entry.observed_color,
+                    },
+                  }
                 : {}),
-              ...(suggestion && !paper && previewNumber
-                ? checkNumber
-                  ? { expected_number: previewNumber }
-                  : {}
-                : {}),
-              // paper: the number the user said yes to, when it is Stamboken's and not the paper's own text (#548)
-              ...(paper &&
-              checkNumber &&
-              numberCheck?.stamboken_number &&
-              row &&
-              confirmedRow.current === rowKey(row)
-                ? { expected_number: row.number }
+              ...(shownNumber
+                ? { expected_number: renumbered?.(shownNumber) ?? shownNumber }
                 : {}),
               without_photo_reason: withoutPhotoReason,
             },
@@ -1098,6 +1104,8 @@ function NewRegistrationDialog({
         (mismatch.sexDiff || mismatch.colorDiff || mismatch.fateDiff) &&
         confirmedRow.current !== rowKey(mismatch)
       ) {
+        afterRenumber.current = null; // the yes registers from the form as it is then
+        numberGiven.current = false;
         setRowAsk(mismatch);
         return;
       }
@@ -1122,9 +1130,9 @@ function NewRegistrationDialog({
     if (!done) return;
     // read now, not when the renumber answered: a later read of the suggestion may have moved the position
     const kept = keptPosition.current;
-    if (kept == null) handleSubmit();
     // the suggestion could not be read: its error stays, and Registrera checks the row and the number again
-    else if (!suggestion) return;
+    if (!rowMode && !suggestion) return;
+    if (kept == null) handleSubmit();
     else if (unlocked && selectedPosition === kept) handleSubmit();
     else positionLost();
   };
@@ -1134,6 +1142,11 @@ function NewRegistrationDialog({
     const { data } = renumber;
     setRenumber({ phase: "renumbering", data });
     let gone = false;
+    const moved = data.conflicts.find((c) => c.breeding_id === breedingId);
+    const renumbered = (n: string) =>
+      moved
+        ? n.replace(/(-\d\d)\d+(\d)$/, `$1${moved.suggested_litter_number}$2`)
+        : n;
     let result;
     try {
       // The list shown: the server renumbers only that list, or refuses (renumber_changed).
@@ -1159,18 +1172,8 @@ function NewRegistrationDialog({
       // and the position the user chose stays when the litter still has it free
       const kept = unlocked && !paper ? selectedPosition : null;
       keptPosition.current = kept;
-      const moved = data.conflicts.find((c) => c.breeding_id === breedingId);
       // the row's number follows its litter; not known when someone else renumbered, and the server then takes none
-      setRowNumber((n) =>
-        !result?.success
-          ? null
-          : moved && n
-            ? n.replace(
-                /(-\d\d)\d+(\d)$/,
-                `$1${moved.suggested_litter_number}$2`,
-              )
-            : n,
-      );
+      setRowNumber((n) => (result?.success ? n && renumbered(n) : null));
       setNumberCheck(null);
       setLitterVersion((v) => v + 1);
       const next = await fetchSuggestion(); // before the registration goes on: it would replace its error
@@ -1191,9 +1194,11 @@ function NewRegistrationDialog({
     } else if (result?.success || (fresh?.success && fresh.data.consistent)) {
       setRenumber({ phase: "closed" });
       if (!gone) {
-        afterRenumber.current = true;
         numberGiven.current = result?.success === true;
-        handleSubmit(undefined, true);
+        // someone else renumbered: the answer about the number (#513) is sent again, and the number shown was for it
+        afterRenumber.current =
+          numberGiven.current || litterNumber == null ? renumbered : (n) => n;
+        handleSubmit();
       }
     } else if (fresh?.success) {
       // The new list, renumbered on the next confirm

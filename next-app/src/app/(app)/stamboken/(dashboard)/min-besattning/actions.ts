@@ -539,6 +539,12 @@ export async function registerIndividual(
     registration_key?: string;
     /** The kullista row (bunny id, 0 for none) the dialog thinks holds the number: another one is a 409 row_changed */
     expected_row?: number;
+    /** That row's details as the dialog showed them: others are a 409 row_changed too (#548) */
+    expected_row_details?: {
+      fate: string;
+      observed_sex: string | null;
+      observed_color: string | null;
+    };
     /** The number the dialog showed (paper: in the question about the row); another one is a 409 number_changed */
     expected_number?: string;
   },
