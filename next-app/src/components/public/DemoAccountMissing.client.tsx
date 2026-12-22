@@ -1,7 +1,7 @@
 "use client";
 
 import { Box, Button, Link, Paper, Typography } from "@mui/material";
-import { signOut } from "@/components/shell/useAccount";
+import { useSignOut } from "@/components/shell/useAccount";
 
 /**
  * Friendly demo-lockout page (code review CR-02, user-approved copy).
@@ -13,6 +13,7 @@ import { signOut } from "@/components/shell/useAccount";
  * whose only interactivity is the logout button.
  */
 export function DemoAccountMissing() {
+  const signOut = useSignOut();
   return (
     <Box
       sx={{

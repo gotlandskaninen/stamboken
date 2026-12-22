@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { UserContext } from "@/lib/user-context";
+import { SnackbarProvider } from "@/components/SnackbarProvider";
 import { AvatarMenu } from "@/components/shell/AvatarMenu";
 
 const mocks = vi.hoisted(() => ({
@@ -86,7 +87,7 @@ function userFixture(overrides: Partial<UserContext> = {}): UserContext {
 }
 
 function openMenu() {
-  render(<AvatarMenu />);
+  render(<AvatarMenu />, { wrapper: SnackbarProvider });
   fireEvent.click(screen.getByRole("button", { name: /^Konto/ }));
 }
 
@@ -104,7 +105,7 @@ beforeEach(() => {
 
 describe("AvatarMenu", () => {
   it("names the button after the user and keeps the name inside the label", () => {
-    render(<AvatarMenu />);
+    render(<AvatarMenu />, { wrapper: SnackbarProvider });
     expect(
       screen.getByRole("button", { name: "Konto: Test Owner" }),
     ).toHaveTextContent("Test");
@@ -137,7 +138,7 @@ describe("AvatarMenu", () => {
   });
 
   it("shows the unread count on Notiser and says it in the button's name", () => {
-    render(<AvatarMenu unread={4} />);
+    render(<AvatarMenu unread={4} />, { wrapper: SnackbarProvider });
     // The pip is aria-hidden, so the name carries the count (Mina inskick left the top bar).
     fireEvent.click(
       screen.getByRole("button", {
@@ -168,24 +169,6 @@ describe("AvatarMenu", () => {
         name: /Byt till (testmiljön|riktiga stamboken)/,
       }),
     ).not.toBeInTheDocument();
-  });
-
-  // A Server Action is refused from a page older than the build (#679), and the session would stay.
-  it("signs out at an address that outlives a build, and leaves only when that went well", async () => {
-    vi.stubGlobal("location", { href: "/stamboken" });
-    const post = vi.fn(async () => new Response(null, { status: 502 }));
-    vi.stubGlobal("fetch", post);
-    openMenu();
-    const signOut = () =>
-      fireEvent.click(screen.getByRole("menuitem", { name: "Logga ut" }));
-    signOut();
-    await vi.waitFor(() => expect(post).toHaveBeenCalled());
-    expect(post).toHaveBeenCalledWith("/auth/logga-ut", { method: "POST" });
-    expect(window.location.href).toBe("/stamboken");
-    post.mockResolvedValue(new Response(null, { status: 204 }));
-    signOut();
-    await vi.waitFor(() => expect(window.location.href).toBe("/"));
-    vi.unstubAllGlobals();
   });
 
   it("remembers a confirmed switch to testmiljön for the Kom igång list", async () => {

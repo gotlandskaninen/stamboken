@@ -221,7 +221,8 @@
     "contactSupport": "Wenn das Problem weiterhin besteht, kontaktieren Sie admin@gotlandskaninen.se",
     "sessionExpired": "Sitzung abgelaufen",
     "sessionExpiredMessage": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an, um fortzufahren.",
-    "loginAgain": "Erneut anmelden"
+    "loginAgain": "Erneut anmelden",
+    "signOutFailed": "Die Abmeldung ist fehlgeschlagen. Sie sind möglicherweise noch angemeldet. Versuchen Sie es gleich noch einmal."
   },
   "status": {
     "active": "Aktiv",

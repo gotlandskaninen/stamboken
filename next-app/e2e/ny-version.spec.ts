@@ -135,3 +135,36 @@ test("efter ett nekat Spara stannar Bakåt och #-länkar på sidan, och menyn g�
   await expect(page).toHaveURL(/\/profil/);
   expect(await isOldPage(page)).toBe(false);
 });
+
+// The answer a proxy gives mid-deploy. The session is not touched.
+for (const width of [375, 1280])
+  test(`en utloggning som inte gick igenom syns, i ${width} px`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.route("**/auth/logga-ut", (route) =>
+      route.fulfill({ status: 502, body: "Bad Gateway" }),
+    );
+    await page.goto(RABBIT);
+    const signOut = page
+      .getByRole(width === 375 ? "button" : "menuitem", { name: "Logga ut" })
+      .filter({ visible: true });
+    await expect(async () => {
+      await page
+        .getByRole("button", { name: width === 375 ? /^Meny/ : /^Konto/ })
+        .click();
+      await expect(signOut).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await signOut.click();
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: "Du kan fortfarande vara inloggad" }),
+    ).toBeVisible();
+    await expect(signOut).toHaveCount(0); // the menu has closed
+    await expect(page).toHaveURL(new RegExp(RABBIT));
+    await testInfo.attach(`utloggning-${width}`, {
+      body: await page.screenshot(),
+      contentType: "image/png",
+    });
+  });

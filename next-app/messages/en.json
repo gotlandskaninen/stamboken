@@ -287,7 +287,8 @@
     "contactSupport": "If the problem persists, contact admin@gotlandskaninen.se",
     "sessionExpired": "Session expired",
     "sessionExpiredMessage": "Your session has expired. Please sign in again to continue.",
-    "loginAgain": "Sign in again"
+    "loginAgain": "Sign in again",
+    "signOutFailed": "Could not sign out. You may still be signed in. Try again in a moment."
   },
   "status": {
     "active": "Active",

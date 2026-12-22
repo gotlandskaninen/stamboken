@@ -1977,6 +1977,7 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Text | Var | Gör så här |
 | --- | --- | --- |
 | Sessionen har gått ut | Överallt | Klicka **Logga in igen**. |
+| Det gick inte att logga ut. Du kan fortfarande vara inloggad. … | Överallt | Vänta en stund och klicka **Logga ut** igen. Lämna inte en delad dator innan du är utloggad. |
 | Ditt konto finns inte i testmiljön ännu | Testmiljön | Dina medlemsuppgifter är oftast nyare än kopian. Klicka **Logga ut** och mejla <stamboken@gotlandskaninen.se>. |
 | Miljön har bytts. Ladda om sidan. | När du sparar, skickar eller provparar | Du har bytt mellan testmiljön och riktiga stamboken i en annan flik. Inget sparades. Ladda om sidan. |
 | Stamboken har uppdaterats, och det du gjorde nyss sparades inte. … | Överallt | Se [När Stamboken uppdateras](#när-stamboken-uppdateras). |
