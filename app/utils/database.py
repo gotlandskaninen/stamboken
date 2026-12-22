@@ -261,6 +261,11 @@ class TimestampTZField(DateTimeField):
     field_type = "TIMESTAMPTZ"
 
 
+INBREEDING_LIMITS_CHECK = (  # an unset upper limit passes; also stops an audit undo of one limit alone (#671)
+    "CONSTRAINT genebank_inbreeding_limits_order CHECK (inbreeding_check_max >= inbreeding_good_max)"
+)
+
+
 class Genebank(BaseModel):
     """
     Table for Genebanks.
@@ -275,6 +280,9 @@ class Genebank(BaseModel):
     # "Utred närmare", above it "Hög inavel". Without a check_max everything above good_max is "Utred närmare".
     inbreeding_good_max = DoubleField(default=4.0, constraints=[SQL("DEFAULT 4")])
     inbreeding_check_max = DoubleField(null=True, default=6.0, constraints=[SQL("DEFAULT 6")])
+
+    class Meta:
+        constraints = [SQL(INBREEDING_LIMITS_CHECK)]
 
     def inbreeding_limits(self):
         """Provparning's limits as the API sends them."""
@@ -6184,7 +6192,7 @@ def migrate_78_to_79():
         if "inbreeding_good_max" not in {c.name for c in DATABASE.get_columns("genebank")}:
             DATABASE.execute_sql(
                 'ALTER TABLE "genebank" ADD COLUMN "inbreeding_good_max" DOUBLE PRECISION NOT NULL DEFAULT 4, '
-                'ADD COLUMN "inbreeding_check_max" DOUBLE PRECISION DEFAULT 6'
+                f'ADD COLUMN "inbreeding_check_max" DOUBLE PRECISION DEFAULT 6, ADD {INBREEDING_LIMITS_CHECK}'
             )
             # only with the new columns: a replay never resets limits that have been changed since.
             # The genebank is named Mellerudskanin or, in some databases, Mellerud; a renamed one is known by its

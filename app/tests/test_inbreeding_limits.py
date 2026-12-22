@@ -8,6 +8,7 @@ import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
 from cli.seed import seed_cli  # noqa: E402
 from herdbook import APP, limiter  # noqa: E402
+from peewee import IntegrityError  # noqa: E402
 
 from tests.concurrency import in_thread, join_started, lock_waiter, until  # noqa: E402
 from tests.database_test import DatabaseTest, rewind_migrations  # noqa: E402
@@ -130,6 +131,18 @@ class TestInbreedingLimits(DatabaseTest):
         self.assertEqual((row.old_data["inbreeding_good_max"], row.new_data["inbreeding_good_max"]), (4, 5))
         self.assertEqual((row.old_data["inbreeding_check_max"], row.new_data["inbreeding_check_max"]), (6, None))
 
+    def test_an_undo_that_would_reverse_the_limits_is_refused(self):
+        """An undo writes only its own entry's columns: 4/6 -> 4/15 -> 12/15, and the first one back gives 12/6."""
+        self.login(self.admin)
+        self.assertEqual(self.put(self.own, 4, 15).status_code, 200)
+        self.assertEqual(self.put(self.own, 12, 15, self.stored(self.own)).status_code, 200)
+        first, second = sorted(self.audit(self.own), key=lambda entry: entry.id)
+        self.assertEqual(da.revert_audit_entry(first.id, is_admin=True)[1], 409)
+        self.assertEqual(self.stored(self.own), {"good_max": 12.0, "check_max": 15.0})
+        for entry in (second, first):  # newest first is fine
+            self.assertEqual(da.revert_audit_entry(entry.id, is_admin=True)[1], 200)
+        self.assertEqual(self.stored(self.own), START)
+
     def test_the_old_genebank_response_is_unchanged(self):
         """GET /api/genebank/<id> is shared with the old app (ADR-0006)."""
         self.login(self.manager)
@@ -172,6 +185,8 @@ class TestMigration79(DatabaseTest):
         self.assertEqual(
             {c.name: (c.data_type, c.null, c.default) for c in db.DATABASE.get_columns("genebank")}, columns
         )
+        with self.assertRaises(IntegrityError), db.DATABASE.atomic():
+            db.Genebank.update(inbreeding_good_max=7.0).where(db.Genebank.name == "Gotlandskanin").execute()
         mellerud = {"good_max": 15.0, "check_max": None}
         self.assertEqual(
             {g.name: g.inbreeding_limits() for g in db.Genebank.select()},
