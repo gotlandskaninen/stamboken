@@ -1423,7 +1423,9 @@ nu G1274-2535." Har en annan kanin numret i dag leder det till den kaninen.
   avkommor i Stamboken. **Visa avkommorna** visar hur många som föddes i kullarna, hur många
   avkommor som är aktiva, inaktiva, döda eller utanför genbanken, och en lista kull för kull
   med den andra föräldern, kön, besättning och status. Klicka en avkomma för dess sida.
-  **Dölj avkommorna** fäller ihop listan. En parning utan födsel räknas inte som kull.
+  **Dölj avkommorna** fäller ihop listan. En parning utan födsel räknas inte som kull. Saknas
+  antalet födda för någon kull står det hur många kullar summan gäller. Av kullarna i en annan
+  medlems besättning ser du bara kaninerna med intyg, inte hur många som föddes.
 - **Hälsa & Mått** – senaste vikt och hull om sådana registrerats.
 - **Besättningshistorik** – var kaninen funnits, med **Född här**, **Flyttad hit** och
   antal årsrapporter. **Visa allt** listar varje händelse med datum; där finns också

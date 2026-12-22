@@ -84,8 +84,10 @@ class TestIndividualOffspring(DatabaseTest):
         self.assertEqual(
             data,
             {
+                "individual_id": self.doe.id,
                 "litter_count": 3,
                 "born_count": 9,
+                "born_litter_count": 3,
                 "offspring_count": 5,
                 "active_count": 1,
                 "inactive_count": 1,
@@ -120,10 +122,19 @@ class TestIndividualOffspring(DatabaseTest):
         self._kit(litter, "G1-9901")
         self._login()
         _, data = self._get("G1-1001")
-        self.assertEqual((data["litter_count"], data["born_count"], data["offspring_count"]), (4, 9, 6))
+        self.assertEqual((data["litter_count"], data["offspring_count"]), (4, 6))
+        self.assertEqual((data["born_count"], data["born_litter_count"]), (9, 3))  # the sum is for 3 of the 4
         unknown = next(r for r in data["offspring"] if r["number"] == "G1-9901")
         self.assertIsNone(unknown["birth_date"])
         self.assertIsNone(unknown["other_parent"])
+
+    def test_only_unknown_sizes_give_no_born_count_instead_of_zero(self):
+        doe = make_individual(self.herd, "G1-1003", date(2020, 1, 1))
+        self._kit(db.Breeding.create(breeding_herd_id=self.herd, mother=doe), "G1-9902")
+        self._login()
+        _, data = self._get("G1-1003")
+        self.assertEqual((data["litter_count"], data["offspring_count"]), (1, 1))
+        self.assertEqual((data["born_count"], data["born_litter_count"]), (None, 0))
 
     def test_no_offspring(self):
         self._login()
@@ -136,7 +147,8 @@ class TestIndividualOffspring(DatabaseTest):
         ht_row("TRANSFER", individual=other, from_herd=self.herd, herd=self.herds[2], herd_tracking_date=date.today())
         self._login("spec")  # viewer of the Gotland genebank only
         _, data = self._get("G1-1001")
-        self.assertEqual((data["offspring_count"], data["active_count"]), (4, 0))
+        # nor G1-2202, without a certificate: only the herd's own see it in the litter (#594)
+        self.assertEqual((data["offspring_count"], data["active_count"]), (3, 0))
         self.assertNotIn("G1-2201", [r["number"] for r in data["offspring"]])
 
     def test_same_404_as_the_rabbit_itself(self):

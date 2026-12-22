@@ -101,10 +101,14 @@ export default async function IndividualPage({
     ).catch(() => null),
     // "X är nu Y." only while X still leads here: X may have passed to another rabbit since the redirect
     earlier ? lookup(earlier).catch(() => null) : null,
-    // Litters and offspring (#53): the section says so when they cannot be read
+    // Litters and offspring (#53): the section says so when they cannot be read,
+    // or when the number passed to another rabbit since this one was read
     fetchApi<OffspringData>(
       `/v2/individual/${encodeURIComponent(number)}/offspring`,
-    ).catch(() => null),
+    ).then(
+      (data) => (data?.individual_id === individual.id ? data : null),
+      () => null,
+    ),
   ]);
 
   const mode = parseMode((await cookies()).get(MODE_COOKIE)?.value);

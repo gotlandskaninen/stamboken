@@ -25,8 +25,10 @@ const kit = (number: string, extra: Partial<Offspring> = {}): Offspring => ({
 });
 
 const data = (offspring: Offspring[], litters = 0): OffspringData => ({
+  individual_id: 7,
   litter_count: litters,
   born_count: 9,
+  born_litter_count: litters,
   offspring_count: offspring.length,
   active_count: 1,
   inactive_count: 0,
@@ -88,6 +90,23 @@ describe("OffspringSection", () => {
     expect(
       screen.getByRole("button", { name: /Dölj avkommorna/ }),
     ).toBeTruthy();
+  });
+
+  it("says which litters the born count is for, and never a false zero", () => {
+    const born = (born_count: number | null, born_litter_count: number) => {
+      render(
+        <OffspringSection
+          data={{ ...data([kit("G1-2201")], 4), born_count, born_litter_count }}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: /Visa avkommorna/ }));
+      const text = screen.getByText(/Aktiva:/).textContent!;
+      cleanup();
+      return text.replaceAll("\u00a0", " ").split(" · Inaktiva")[0];
+    };
+    expect(born(9, 4)).toBe("Födda i kullarna: 9 · Aktiva: 1");
+    expect(born(9, 3)).toBe("Födda i 3 av 4 kullar: 9 · Aktiva: 1");
+    expect(born(null, 0)).toBe("Aktiva: 1");
   });
 
   it("says so when the offspring cannot be read", () => {

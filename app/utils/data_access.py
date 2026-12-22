@@ -2807,10 +2807,22 @@ def get_offspring(individual_id, user):
     checked that `user` may see the rabbit; each offspring is listed and counted only if `user` may see it too.
 
     A litter is a breeding with a birth date or a registered offspring: a mating without a birth is none.
+    Of a litter whose herd's breedings the user may not all see, only the rabbits with a certificate count, and not
+    its size, as in the herd's litter list (`_outsider_view`). `born_count` is the sum for the `born_litter_count`
+    litters whose size the user may read and that have one, None when no litter has.
     `status` is the explorer's, except "outside_genebank" for a living rabbit sold out of the genebank
     (the order of the genetics' `band_reason`: dead first).
     """
     mine = (Breeding.father == individual_id) | (Breeding.mother == individual_id)
+    with_offspring = Individual.select(Individual.breeding).where(Individual.breeding.is_null(False), not_voided())
+    litters = list(
+        Breeding.select(Breeding, Herd)
+        .join(Herd)
+        .where(mine, Breeding.birth_date.is_null(False) | Breeding.id.in_(with_offspring))
+    )
+    herds = {litter.breeding_herd_id.id: litter.breeding_herd_id for litter in litters}
+    open_herds = {herd_id for herd_id, herd in herds.items() if _sees_all_breedings(user, herd)}
+    open_litters = {litter.id for litter in litters if litter.breeding_herd_id.id in open_herds}
     current_herd = latest_ht_per_individual().alias("current_herd")
     Father = Individual.alias()
     Mother = Individual.alias()
@@ -2844,6 +2856,8 @@ def get_offspring(individual_id, user):
     max_report_time = (datetime.now() - timedelta(days=ACTIVE_WINDOW_DAYS)).date()
     offspring, counts = [], {"active": 0, "inactive": 0, "dead": 0, "outside_genebank": 0}
     for row in rows:
+        if row["litter_id"] not in open_litters and not (row["certificate"] or row["digital_certificate"]):
+            continue
         status = individual_death_status(row)
         group = "dead" if status else None
         if not status:
@@ -2866,15 +2880,13 @@ def get_offspring(individual_id, user):
             }
         )
 
-    registered = Individual.select(Individual.breeding).where(Individual.breeding.is_null(False), not_voided())
-    litters = list(
-        Breeding.select(Breeding.litter_size)
-        .where(mine, Breeding.birth_date.is_null(False) | Breeding.id.in_(registered))
-        .tuples()
-    )
+    seen = open_litters | {row["litter_id"] for row in offspring}
+    sizes = [b.litter_size for b in litters if b.id in open_litters and b.litter_size is not None]
     return {
-        "litter_count": len(litters),
-        "born_count": sum(size or 0 for (size,) in litters),
+        "individual_id": individual_id,
+        "litter_count": len(seen),
+        "born_count": sum(sizes) if sizes or not seen else None,
+        "born_litter_count": len(sizes),
         "offspring_count": len(offspring),
         "active_count": counts["active"],
         "inactive_count": counts["inactive"],
