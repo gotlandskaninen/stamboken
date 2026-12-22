@@ -367,6 +367,7 @@ export function QueueBrowser({
             </span>
             <Link
               href={filterHref({ kind: null })}
+              className="sb-link sb-link-tap"
               prefetch={false}
               scroll={false}
             >

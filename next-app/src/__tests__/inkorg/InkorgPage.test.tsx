@@ -186,9 +186,9 @@ describe("Inkorg", () => {
     expect(
       screen.getByText("Visar bara ärenden av typen Kontroll."),
     ).toBeVisible();
-    expect(
-      screen.getByRole("link", { name: "Visa alla typer" }),
-    ).toHaveAttribute("href", "/stamboken/inkorg?herd=G12");
+    const allKinds = screen.getByRole("link", { name: "Visa alla typer" });
+    expect(allKinds).toHaveAttribute("href", "/stamboken/inkorg?herd=G12");
+    expect(allKinds).toHaveClass("sb-link", "sb-link-tap"); // else the browser's blue, and a small tap target
     expect(screen.getByRole("link", { name: /#14/ })).toHaveAttribute(
       "href",
       "/stamboken/inkorg?herd=G12&kind=kontroll&arende=14",
