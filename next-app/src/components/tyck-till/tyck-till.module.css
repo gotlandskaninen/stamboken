@@ -516,6 +516,14 @@ textarea.input {
 :global(body[data-tyck-pointing]) .sidetab {
   display: none;
 }
+/* The second one is a phone held sideways, only while the menu button is there (topbar.module.css): the tour
+   and focus use it when the tab is hidden. */
+@media (max-width: 719px),
+  (pointer: coarse) and (max-height: 500px) and (max-width: 1279px) {
+  .sidetab.notOnPhone {
+    display: none;
+  }
+}
 @media print {
   .sidetab {
     display: none;

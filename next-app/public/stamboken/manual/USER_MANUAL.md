@@ -205,8 +205,9 @@ sparas i webbläsaren.
 #### Tyck till
 
 Fungerar något inte, eller saknar du något? Klicka **Tyck till**. Fliken **Tyck till**
-sitter på högra kanten av varje sida. Samma val finns i kontomenyn, i mobilens meny
-och längst ned på sidan.
+sitter på högra kanten av sidan. I mobilen finns fliken inte när du är inne i Stamboken,
+så att den inte täcker knappar. Öppna då menyn och välj **Tyck till**. Valet finns också
+i kontomenyn och längst ned på sidan.
 
 Du kan tycka till även när en ruta är öppen, till exempel **Lägg till kanin**. I
 mobilen finns **Tyck till** då på en egen rad längst ned i rutan. Det du har skrivit i

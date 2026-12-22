@@ -167,19 +167,29 @@ test.describe("Rundtur för en vanlig medlem", () => {
     }) => {
       await openMinBesattning(page);
       await startTourFromMenu(page);
-      const titles = await walkTour(page, async (title) => {
+      const titles = await walkTour(page, async (title, dialog) => {
         // The popover fits the screen.
         const box = (await tourPopover(page).boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(375);
-        if (title === "Årsrapport" || title === "Profil")
+        if (["Årsrapport", "Profil", "Tyck till"].includes(title))
           await expect(page.locator(".driver-active-element")).toHaveAttribute(
             "data-tour",
             "menu",
           );
+        // #477: no Tyck till button is on screen here, so the text says where it is.
+        if (title === "Tyck till")
+          await expect(dialog).toContainText(
+            "I mobilen finns Tyck till i menyn.",
+          );
       });
       expect(titles).toEqual(
-        expect.arrayContaining(["Kaniner", "Årsrapport", "Profil"]),
+        expect.arrayContaining([
+          "Kaniner",
+          "Årsrapport",
+          "Profil",
+          "Tyck till",
+        ]),
       );
     });
   });
