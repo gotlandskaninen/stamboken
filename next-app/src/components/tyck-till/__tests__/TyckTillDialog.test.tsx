@@ -651,6 +651,28 @@ describe("Ta bild av sidan", () => {
     expect(send).toHaveBeenCalled();
   });
 
+  it("locks the pictures while they are sent, and opens them if it fails", async () => {
+    let answer = (_: unknown) => {};
+    viewMock.mockResolvedValue(picture());
+    send.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    render(ui(member));
+    fillIn();
+    await act(async () => take());
+    const buttons = () =>
+      [
+        "Ta om bilden",
+        "Ta om",
+        "Peka på sidan",
+        "Bifoga bild",
+        "Ta bort bilden",
+      ].map((name) => screen.getByRole("button", { name }));
+    buttons().forEach((b) => expect(b).toBeEnabled());
+    await act(async () => fireEvent.click(send_()));
+    buttons().forEach((b) => expect(b).toBeDisabled());
+    await act(async () => answer({ ok: false, status: 503, error: "" }));
+    buttons().forEach((b) => expect(b).toBeEnabled());
+  });
+
   it("takes the part that was zoomed in on as it opened, not what the sheet was zoomed to", async () => {
     const zoom = {
       scale: 2,

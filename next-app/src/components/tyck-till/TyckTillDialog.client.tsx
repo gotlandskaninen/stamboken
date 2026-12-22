@@ -699,7 +699,8 @@ function Sheet({
                 )}
               </div>
 
-              <div className={styles.field}>
+              {/* What is sent was read when Skicka was pressed: a change now would be lost. */}
+              <fieldset className={styles.field} disabled={sending}>
                 <span className={styles.label} id={id("tt-bild-label")}>
                   Bild, om du vill
                 </span>
@@ -823,7 +824,7 @@ function Sheet({
                   sidan kan synas. Vill du visa vad du skrev, skriv det i
                   texten.
                 </p>
-              </div>
+              </fieldset>
 
               {loggedIn ? (
                 <>
