@@ -1019,6 +1019,31 @@ describe("ReportForm", () => {
     expect(screen.getAllByText(/G9001-3/)).toHaveLength(1); // the row alone
   });
 
+  it("says how many of the rabbits in the error box the counter leaves out (#636)", async () => {
+    const older = rabbit(3, { frivillig: true, birth_date: "2021-05-01" });
+    const a = actions();
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [rabbit(1), rabbit(2), older] })}
+        actions={a}
+      />,
+    );
+    fillAll();
+    choose(3, "Död");
+    send();
+    await screen.findByText("1 kanin är inte klar (1 under Äldre kaniner)");
+    expect(screen.getByText("2 av 2 klara")).toBeTruthy();
+    choose(2, "Död");
+    send();
+    await screen.findByText("2 kaniner är inte klara (1 under Äldre kaniner)");
+    expect(screen.getByText("1 av 2 klara")).toBeTruthy();
+    fireEvent.click(
+      within(row(3)).getByRole("button", { name: "Ta bort svaret" }),
+    );
+    expect(screen.getByText("1 kanin är inte klar")).toBeTruthy();
+  });
+
   it("encourages submitting an empty list before suggesting ending the herd", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2099-01-31T12:00:00Z"));

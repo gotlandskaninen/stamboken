@@ -2048,6 +2048,9 @@ function ReportFormBody({
         .map((r) => r.individual_id),
     ),
   ];
+  // #636: the counter leaves the optional part out, so the box says how many stand there
+  const olderErrors =
+    isPaper || missing ? 0 : older.filter((r) => rowErrors.has(r.id)).length;
   const byId = new Map(view.rabbits.map((r) => [r.id, r]));
   const lonely = (refusals ?? []).filter((r) => r.individual_id === null);
   const emailRefusal = lonely.find(
@@ -2072,7 +2075,7 @@ function ReportFormBody({
     >
       <h2>
         {rabbitErrors.length > 0
-          ? `${rabbitErrors.length} ${wordForm(rabbitErrors.length, "kanin är inte klar", "kaniner är inte klara")}`
+          ? `${rabbitErrors.length} ${wordForm(rabbitErrors.length, "kanin är inte klar", "kaniner är inte klara")}${olderErrors ? ` (${olderErrors} under Äldre kaniner)` : ""}`
           : "Rapporten kan inte skickas"}
       </h2>
       <ul>
