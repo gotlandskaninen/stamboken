@@ -15,7 +15,7 @@ import { useUser } from "@/lib/user-context";
 import { useMode } from "@/lib/mode-context";
 import { TRIED_DEMO_KEY } from "@/lib/constants";
 import { isMemberAdmin } from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
-import { logout, setMode } from "@/app/(app)/(auth)/actions";
+import { setMode } from "@/app/(app)/(auth)/actions";
 import { apiSlice } from "@/redux/api/apiSlice";
 import { usePendingMemberApplicationCountQuery } from "@/redux/api/memberApplicationsEndpoints";
 import { useAppDispatch } from "@/hooks/useAppDispatch";
@@ -48,8 +48,9 @@ export async function signOut() {
   if (typeof window !== "undefined" && window.google) {
     window.google.accounts.id.disableAutoSelect();
   }
-  await logout();
-  window.location.href = "/";
+  // Not the Server Action: a page older than the server's build gets that refused, and would stay signed in (#679).
+  const res = await fetch("/auth/logga-ut", { method: "POST" });
+  if (res.ok) window.location.href = "/";
 }
 
 /** Closes a top-bar menu when the layout drops below WIDE_NAV and its button hides. */

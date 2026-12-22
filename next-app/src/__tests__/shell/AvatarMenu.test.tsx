@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(),
   push: vi.fn(),
   refresh: vi.fn(),
-  logout: vi.fn(async () => undefined),
   setMode: vi.fn(async () => undefined),
   resetApiState: vi.fn(() => ({ type: "api/resetApiState" })),
 }));
@@ -55,7 +54,6 @@ vi.mock("@/hooks/useAppDispatch", () => ({
 }));
 
 vi.mock("@/app/(app)/(auth)/actions", () => ({
-  logout: mocks.logout,
   setMode: mocks.setMode,
 }));
 
@@ -170,6 +168,24 @@ describe("AvatarMenu", () => {
         name: /Byt till (testmiljön|riktiga stamboken)/,
       }),
     ).not.toBeInTheDocument();
+  });
+
+  // A Server Action is refused from a page older than the build (#679), and the session would stay.
+  it("signs out at an address that outlives a build, and leaves only when that went well", async () => {
+    vi.stubGlobal("location", { href: "/stamboken" });
+    const post = vi.fn(async () => new Response(null, { status: 502 }));
+    vi.stubGlobal("fetch", post);
+    openMenu();
+    const signOut = () =>
+      fireEvent.click(screen.getByRole("menuitem", { name: "Logga ut" }));
+    signOut();
+    await vi.waitFor(() => expect(post).toHaveBeenCalled());
+    expect(post).toHaveBeenCalledWith("/auth/logga-ut", { method: "POST" });
+    expect(window.location.href).toBe("/stamboken");
+    post.mockResolvedValue(new Response(null, { status: 204 }));
+    signOut();
+    await vi.waitFor(() => expect(window.location.href).toBe("/"));
+    vi.unstubAllGlobals();
   });
 
   it("remembers a confirmed switch to testmiljön for the Kom igång list", async () => {

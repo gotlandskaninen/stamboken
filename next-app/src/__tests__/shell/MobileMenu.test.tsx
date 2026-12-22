@@ -27,7 +27,6 @@ vi.mock("@/redux/api/memberApplicationsEndpoints", () => ({
 vi.mock("@/redux/api/apiSlice", () => ({ apiSlice: { util: {} } }));
 vi.mock("@/hooks/useAppDispatch", () => ({ useAppDispatch: () => vi.fn() }));
 vi.mock("@/app/(app)/(auth)/actions", () => ({
-  logout: vi.fn(),
   setMode: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
