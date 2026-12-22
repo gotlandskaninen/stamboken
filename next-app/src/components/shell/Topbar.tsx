@@ -25,7 +25,7 @@ import {
   adminRoleLine,
   isMemberAdmin,
 } from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
-import { badgeLabel, WIDE_NAV, mayFetchForms } from "./nav-items";
+import { badgeLabel, genebanksFor, WIDE_NAV, mayFetchForms } from "./nav-items";
 import { TyckTillDialog } from "@/components/tyck-till/TyckTillDialog.client";
 import { SbIcon } from "./SbIcon";
 import { NO_INBOX, type InboxCount } from "@/lib/inkorg";
@@ -91,6 +91,7 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
             unread={inbox.unread}
             hasHerd={!!user?.is_owner?.length}
             forms={mayFetchForms(user)}
+            genetics={genebanksFor(user).length > 0}
           />
           <span className={styles.wideOnly}>
             <AdminMenu worksInQueue={inbox.works_in_queue} />

@@ -62,8 +62,13 @@ describe("TopbarNav", () => {
     ).toBe(true);
   });
 
-  it("renders the Swedish dashboard links and Årsrapport in navigation order", () => {
+  it("leaves out Genetik for a user without a genebank", () => {
     render(<TopbarNav />);
+    expect(screen.queryByRole("link", { name: "Genetik" })).toBeNull();
+  });
+
+  it("renders the Swedish dashboard links and Årsrapport in navigation order", () => {
+    render(<TopbarNav genetics />);
 
     const navigation = screen.getByRole("navigation", {
       name: "Huvudmeny",
@@ -101,7 +106,7 @@ describe("TopbarNav", () => {
   it("marks the current dashboard link as the active page", () => {
     pathname = "/stamboken/genetik";
 
-    render(<TopbarNav />);
+    render(<TopbarNav genetics />);
 
     expect(screen.getByRole("link", { name: "Genetik" })).toHaveAttribute(
       "aria-current",
@@ -112,7 +117,7 @@ describe("TopbarNav", () => {
   it("keeps a dashboard link active on its nested routes", () => {
     pathname = "/stamboken/genetik/arsrapport";
 
-    render(<TopbarNav />);
+    render(<TopbarNav genetics />);
 
     expect(screen.getByRole("link", { name: "Genetik" })).toHaveAttribute(
       "aria-current",

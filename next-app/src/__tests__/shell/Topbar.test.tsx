@@ -1,0 +1,44 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { Topbar } from "@/components/shell/Topbar";
+
+const mocks = vi.hoisted(() => ({ user: {} as Record<string, unknown> }));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/stamboken/alla-kaniner",
+}));
+vi.mock("@/components/shell/useAccount", () => ({
+  useAccount: () => ({ user: mocks.user, displayName: "", initials: "" }),
+  useModeSwitch: () => ({ label: null, ask: vi.fn(), dialog: null }),
+}));
+vi.mock("@/components/tour/Tour.client", () => ({ useStartTour: () => null }));
+vi.mock("@/components/tyck-till/TyckTillDialog.client", () => ({
+  TyckTillDialog: () => null,
+}));
+vi.mock("@/components/shell/NotificationBell", () => ({
+  NotificationBell: () => null,
+}));
+vi.mock("@/components/shell/AvatarMenu", () => ({ AvatarMenu: () => null }));
+vi.mock("@/components/shell/AdminMenu", () => ({ AdminMenu: () => null }));
+vi.mock("@/components/shell/MobileMenu", () => ({ MobileMenu: () => null }));
+vi.mock("@/components/shell/LanguageToggle", () => ({
+  LanguageToggle: () => null,
+}));
+
+beforeAll(async () => {
+  await import("@/i18n");
+});
+afterEach(cleanup);
+
+describe("Topbar", () => {
+  it.each([
+    ["an owner", { is_owner: ["G1"], is_manager: null }, false],
+    ["a manager", { is_manager: [2] }, true],
+    ["an admin", { is_admin: true }, true],
+  ])("Genetik in the top links for %s", (_, user, sees) => {
+    mocks.user = user;
+    render(<Topbar />);
+    const nav = screen.getByRole("navigation", { name: "Huvudmeny" });
+    expect(!!within(nav).queryByRole("link", { name: "Genetik" })).toBe(sees);
+  });
+});

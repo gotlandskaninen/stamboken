@@ -123,7 +123,8 @@ describe("Genetik page URL", () => {
     cleanup();
 
     open("?genebank=1", { is_manager: [], is_admin: false });
-    expect(screen.getByText(/Välj en genbank/)).toBeDefined();
+    expect(screen.getByText(/till för genbanksansvariga/)).toBeDefined();
+    expect(screen.queryByRole("combobox")).toBeNull();
     await waitFor(() => expect(window.location.search).toBe(""));
   });
 
