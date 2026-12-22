@@ -142,4 +142,7 @@ test("ett utkast som kommer tillbaka säger att det inte är sparat", async ({
   await expect(discard).not.toHaveCSS("color", "rgb(31, 27, 22)");
   await discard.click();
   await expect(page.getByText("Du har ändringar")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Redigera", exact: true }),
+  ).toBeFocused();
 });

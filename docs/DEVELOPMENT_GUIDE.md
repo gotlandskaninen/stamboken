@@ -87,16 +87,16 @@ personer) i repot ([ADR-0013](adr/0013-public-code-private-operations.md)).
 sedan kortvy, filtrering och statusdetektering var för sig, inte "komplett
 sida" i en commit.
 
----
-
 ### 7. **Vem vi bygger för**
 
-Medlemmen är ovan vid datorer, letar inte runt på sidan och ger upp om det inte är tydligt.
+Många medlemmar är ovana vid datorer och letar inte runt, så sidan ska själv visa vägen.
 
 - Det man ser är det man klickar på.
 - Det viktigaste syns utan att rulla i 1366×625, 1093×500 och 375×812.
 - En rundtur eller manual ersätter aldrig en tydlig sida.
 - Fråga aldrig efter skärmdumpar.
+
+---
 
 ## Svensk Terminologi
 

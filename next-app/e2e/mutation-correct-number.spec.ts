@@ -151,18 +151,14 @@ for (const width of [375, 1280]) {
     const moved = await correct(page, /ledig/);
     expect(moved).not.toBe(original);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(
-      page.getByRole("heading", { level: 1, name: moved, exact: true }),
-    ).toBeVisible();
+    await expect(page.locator(".sb-eyebrow").first()).toHaveText(moved);
     await expect(page.getByText("Tidigare nummer:")).toBeVisible();
     await expect(page.getByText(original).first()).toBeVisible();
 
     // Back again: the place it left is offered as the rabbit's former number
     expect(await correct(page, /kaninens förra nummer/)).toBe(original);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(
-      page.getByRole("heading", { level: 1, name: original, exact: true }),
-    ).toBeVisible();
+    await expect(page.locator(".sb-eyebrow").first()).toHaveText(original);
   });
 }
 
@@ -231,9 +227,7 @@ for (const width of [375, 1280]) {
     const moved = await moveToLitter(page, RIGHT_MOTHER);
     expect(moved).not.toBe(original);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(
-      page.getByRole("heading", { level: 1, name: moved, exact: true }),
-    ).toBeVisible();
+    await expect(page.locator(".sb-eyebrow").first()).toHaveText(moved);
     await expect(page.getByText(RIGHT_MOTHER[1]).first()).toBeVisible();
     // the history names the litters and never shows the renumber's number moved aside ("~…")
     await expect(
@@ -253,8 +247,6 @@ for (const width of [375, 1280]) {
     // Back to the litter it came from: the open row it left, with its number, is the one suggested
     expect(await moveToLitter(page, WRONG_LITTER.mother)).toBe(original);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(
-      page.getByRole("heading", { level: 1, name: original, exact: true }),
-    ).toBeVisible();
+    await expect(page.locator(".sb-eyebrow").first()).toHaveText(original);
   });
 }
