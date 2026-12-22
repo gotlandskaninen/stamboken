@@ -20,7 +20,7 @@ from flask import Blueprint, request
 from flask_login import current_user
 from limits import parse as parse_limit
 from utils.database import DB_PROXY, MailMessage
-from utils.mail import enqueue_mail
+from utils.mail import enqueue_mail, is_address
 
 from .common import EMAIL_RE, problem
 from .inbox import _each_image, _kind, _Refused
@@ -133,6 +133,9 @@ def _fields():
         raise _Refused(_invalid(f"Texten får vara högst {MAX_TEXT} tecken.", "text"))
     email = (form.get("email") or "").strip().lower()
     logged_in = current_user.is_authenticated
+    # Only the logged-in form sends it: the session ended, and going on would drop the name and the choice "Alla".
+    if form.get("kontakt") == "1" and not logged_in:
+        raise _Refused(_invalid("Du har blivit utloggad. Logga in igen och skicka på nytt.", "kontakt"))
     if (email or not logged_in) and not (
         len(email) <= 254 and EMAIL_RE.match(email) and not set(email) & set("<>,;\"'")
     ):
@@ -265,8 +268,12 @@ def _create(inskick_id, folder, fields):
     for number, data in enumerate(images):
         (folder / f"bild-{number}.jpg").write_bytes(data)
     reply_to = fields["email"] or None
-    if fields["contact"] and not reply_to:
-        reply_to = (current_user.email or "").strip().lower() or None
+    if fields["contact"]:  # the account's address when it can be mailed; a typed one is for an account without
+        account = (current_user.email or "").strip().lower()
+        reply_to = account if is_address(account) else reply_to
+    sender = ()
+    if current_user.is_authenticated:
+        sender = (current_user.fullname, current_user.google_name, current_user.username, current_user.email)
     ref = tt.reference(inskick_id)
     saved = {**fields, "images": [f"bild-{n}.jpg" for n in range(len(images))], "reply_to": reply_to}
     (folder / "inskick.json").write_text(json.dumps(saved))
@@ -294,6 +301,8 @@ def _create(inskick_id, folder, fields):
                     len(images),
                     ref,
                     fields["pekat"],
+                    sender,
+                    fields["user_id"],
                 ),
                 tt.labels(fields["kind"]),
                 deadline,

@@ -216,6 +216,31 @@ class TestChecks(TyckTillTest):
         self.assertEqual(response.status_code, 202, response.get_data(as_text=True))
         self.assertIsNone(response.get_json()["reply_to"])
 
+    def test_the_form_of_a_member_whose_session_ended_is_refused_not_sent_as_a_visitors(self):
+        response = self.send(vem="publik", kontakt="1")
+        self.assertEqual(response.status_code, 400, response.get_data(as_text=True))
+        self.assertEqual(response.get_json()["field"], "kontakt")
+        self.assertNothingSent()
+
+    def test_the_account_address_wins_over_a_typed_one_in_receipt_and_mail(self):
+        self.login("hjalp")
+        db.User.update(email="konto@example.org").where(db.User.id == self.helper.id).execute()
+        response = self.send(email="annan@example.org", kontakt="1")
+        built = mail._tyck_till(self.mails()[0].params)
+        self.assertEqual((response.get_json()["reply_to"], built["email"]), ("konto@example.org",) * 2)
+
+    def test_an_account_address_that_cannot_be_mailed_is_not_in_the_receipt(self):
+        self.login("hjalp")  # its address is "hjalp"
+        self.assertIsNone(self.send(email=None, kontakt="1").get_json()["reply_to"])
+
+    def test_the_account_button_pointed_at_keeps_the_senders_name_out_of_a_private_issue(self):
+        self.login("hjalp")
+        db.User.update(fullname="Hjalpnamn Testsson").where(db.User.id == self.helper.id).execute()
+        pekat = "knappen ”Konto: Hjalpnamn Testsson”"
+        self.send(email=None, kontakt="1", pekat=pekat)
+        self.assertIn("Pekade på: ` knappen ”Konto: [namn]” `", self.github.created[0]["body"])
+        self.assertEqual(mail._tyck_till(self.mails()[0].params)["pekat"], pekat)
+
     def test_a_page_opened_before_the_change_sends_no_contacts_when_its_box_is_empty(self):
         self.login("hjalp")
         response = self.send(email=None)

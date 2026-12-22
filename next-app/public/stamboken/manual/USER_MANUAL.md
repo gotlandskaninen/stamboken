@@ -226,9 +226,11 @@ rutan finns kvar när du stänger Tyck till.
    föreningen skriver till om den behöver svara. Valde du **Alla** finns där en länk till
    texten på GitHub.
 
-Föreningen får alltid ditt namn och din e-postadress när du är inloggad, så att den kan
-svara dig. De läggs aldrig ut på GitHub. Har ditt konto ingen e-postadress kan du skriva
-en i **Din e-postadress (frivillig)**.
+Skickar du inifrån Stamboken eller medlemsregistret får föreningen alltid ditt namn och din
+e-postadress, så att den kan svara dig. De läggs aldrig ut på GitHub. Har ditt konto ingen
+e-postadress kan du skriva en i **Din e-postadress (frivillig)**. På den publika
+webbplatsen, inloggningssidorna, intygens kontrollsida och felsidorna frågar formuläret
+efter din e-postadress, också när du är inloggad.
 
 Är du inte inloggad finns inget val om vem som får läsa. Det du skriver går bara till
 föreningen. Skriv **Din e-postadress**, så att föreningen kan svara dig.

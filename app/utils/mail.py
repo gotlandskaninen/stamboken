@@ -1181,8 +1181,8 @@ def _tyck_till(params):
     name, email = None, _normalize(data.get("email"))
     if data.get("contact") and data.get("user_id"):  # the account's name and address, as of now
         user = User.get_or_none(User.id == data["user_id"])
-        if user:  # a typed address (only asked of an account without one) comes first
-            name, email = user.fullname, email or _normalize(user.email)
+        if user:  # a typed address counts only for an account without a usable one
+            name, email = user.fullname, _normalize(user.email) or email
     return {
         "repo": repo.split("/")[1],
         "number": params["issue"],

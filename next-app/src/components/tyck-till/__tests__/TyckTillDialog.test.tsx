@@ -133,6 +133,57 @@ describe("TyckTillDialog", () => {
     expect(send.mock.calls[0][0].get("kontakt")).toBe("1");
   });
 
+  it("leaves the view at the first error, not at the address field below it", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    render(ui(null));
+    fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+    expect(screen.getByLabelText("Något fungerar inte")).toHaveFocus();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it("says logged out, and keeps the text, when the session ended after an address was typed", async () => {
+    send.mockResolvedValue({
+      ok: false,
+      status: 400,
+      field: "kontakt",
+      error: "Du har blivit utloggad. Logga in igen och skicka på nytt.",
+    });
+    render(ui({ ...member, email: "" }));
+    await fill();
+    fireEvent.change(screen.getByLabelText("Din e-postadress (frivillig)"), {
+      target: { value: "anna@exempel.se" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+    expect(
+      await screen.findByText(/Du har blivit utloggad\. Logga in i en ny flik/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Beskriv med egna ord")).toHaveValue(
+      "Knappen gör inget",
+    );
+    expect(send.mock.calls[0][0].get("kontakt")).toBe("1");
+  });
+
+  it("promises no answer to an account address the server cannot mail", () => {
+    render(ui({ ...member, email: "anna" }));
+    expect(screen.queryByText(/skriver vi till/)).toBeNull();
+    expect(
+      screen.getByLabelText("Din e-postadress (frivillig)"),
+    ).toBeInTheDocument();
+  });
+
+  it("sends no kontakt from the logged-out form", async () => {
+    send.mockResolvedValue({ ok: false, status: 500, error: "" });
+    render(ui(null));
+    await fill();
+    fireEvent.change(screen.getByLabelText("Din e-postadress"), {
+      target: { value: "anna@exempel.se" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(send.mock.calls[0][0].get("kontakt")).toBeNull();
+  });
+
   it("does not name a name the account lacks", () => {
     render(ui({ ...member, fullname: null }));
     expect(
@@ -169,8 +220,8 @@ describe("TyckTillDialog", () => {
     send.mockResolvedValue({
       ok: false,
       status: 400,
-      error: "Skriv en giltig e-postadress.",
-      field: "email",
+      error: "Du har blivit utloggad. Logga in igen och skicka på nytt.",
+      field: "kontakt",
     });
     render(ui(member));
     await fill();

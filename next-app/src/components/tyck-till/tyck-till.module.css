@@ -183,7 +183,7 @@
   padding: 0;
   min-width: 0;
 }
-.field > label,
+.field > label:not(.radio),
 .field > legend,
 .label {
   font-weight: 600;

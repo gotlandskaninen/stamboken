@@ -598,7 +598,7 @@ export default function IntegritetspolicyPage() {
 
           <p>
             Styrelsen antog integritetspolicyn den 22 november 2026. Texten
-            ändrades senast den 15 december 2026.
+            ändrades senast den 22 december 2026.
           </p>
         </Box>
       </Box>

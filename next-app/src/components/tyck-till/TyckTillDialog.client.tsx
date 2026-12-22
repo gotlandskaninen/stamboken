@@ -45,6 +45,9 @@ type Errors = Partial<
 >;
 type Done = Extract<TyckTillResult, { ok: true }>;
 
+// As mail.py's _ADDRESS: an account address the server cannot mail is treated as none.
+const MAILABLE = /^[^@\s<>,;"']+@[^@\s<>,;"']+$/;
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function Icon({ d, children }: { d?: string; children?: React.ReactNode }) {
@@ -71,6 +74,8 @@ function Sheet({
   const user = useOptionalUser();
   const tabMode = useOptionalMode();
   const loggedIn = user !== null;
+  const address =
+    user && MAILABLE.test(user.email.trim()) ? user.email.trim() : "";
   const dlgRef = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -407,7 +412,7 @@ function Sheet({
       return;
     }
     const detail = res.error;
-    if (res.status === 400 && res.field === "email" && loggedIn && !email)
+    if (res.status === 400 && res.field === "kontakt")
       return setErrors({ send: SIGNED_OUT });
     if (
       res.status === 400 &&
@@ -424,11 +429,12 @@ function Sheet({
 
   // On a phone the message under the address field, last in the form, lay below the edge.
   useEffect(() => {
-    if (errors.email)
+    // Only when it is the first error: the one above has the focus.
+    if (errors.email && !errors.typ && !errors.text)
       document
         .getElementById(`${uid}tt-err-email`)
         ?.scrollIntoView?.({ block: "nearest" });
-  }, [errors.email, uid]);
+  }, [errors.email, errors.typ, errors.text, uid]);
 
   useEffect(() => {
     if (done) doneTitleRef.current?.focus();
@@ -769,7 +775,7 @@ function Sheet({
                 <div className={styles.field}>
                   {/* Logged in, the account's name and address always go to the association, never to GitHub. */}
                   <input type="hidden" name="kontakt" value="1" />
-                  {user.email ? (
+                  {address ? (
                     <>
                       <p>
                         {user.fullname
@@ -777,8 +783,8 @@ function Sheet({
                           : "Föreningen får din e-postadress, så att vi kan svara dig. Den läggs aldrig ut på GitHub."}
                       </p>
                       <p className={styles.hint}>
-                        Behöver vi svara skriver vi till {user.email}, adressen
-                        på ditt konto.
+                        Behöver vi svara skriver vi till {address}, adressen på
+                        ditt konto.
                       </p>
                     </>
                   ) : (
@@ -791,7 +797,7 @@ function Sheet({
                 </div>
               )}
 
-              {!user?.email && (
+              {!address && (
                 <div className={styles.field}>
                   <label htmlFor={id("tt-email")}>
                     {loggedIn
@@ -800,7 +806,7 @@ function Sheet({
                   </label>
                   <p className={styles.hint} id={id("tt-email-hint")}>
                     {loggedIn
-                      ? "Ditt konto har ingen e-postadress. Skriv en om vi ska kunna svara dig."
+                      ? "Ditt konto har ingen giltig e-postadress. Skriv en om vi ska kunna svara dig."
                       : "Vi använder den bara för att svara dig."}
                   </p>
                   <input

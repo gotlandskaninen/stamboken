@@ -43,6 +43,18 @@ class TestPaths(unittest.TestCase):
 
 
 class TestIssue(unittest.TestCase):
+    def test_the_senders_names_and_account_id_leave_the_element_text_also_when_cut(self):
+        sender = ("Anna Bo Exempelsson", "Anna E", "annae", None)
+        for element, expected in (
+            ("knappen ”Konto: Anna Bo Exempelsson”", "knappen ”Konto: [namn]”"),
+            ("texten ”AEANNA”", "texten ”AE[namn]”"),
+            ("raden ”Ägare och uppfödare av kaninen: Anna Bo Exemp…”", "raden ”Ägare och uppfödare av kaninen: [namn]…”"),
+            ("rubriken ”Boken”", "rubriken ”Boken”"),
+            ("raden ”Konto 42, 420 kaniner”", "raden ”Konto [id], 420 kaniner”"),
+        ):
+            with self.subTest(element):
+                self.assertEqual(tt.without_sender(element, sender, 42), expected)
+
     def test_private_titles_are_fixed(self):
         self.assertEqual(tt.issue_title("fel", "privat", "Anna Svensson"), "Tyck till: något fungerar inte")
         self.assertEqual(tt.issue_title("onskemal", "privat", "x"), "Tyck till: önskemål")
