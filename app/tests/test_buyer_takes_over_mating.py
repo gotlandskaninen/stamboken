@@ -295,20 +295,27 @@ class TestBuyerTakesOverMating(LitterTest):
             tx.rollback()
 
     def test_a_mating_with_rabbits_in_it_is_not_taken_over(self):
-        """An old row without a birth date: its rabbits carry the seller's number and origin, and stay with it."""
+        """
+        An old row without a birth date: its rabbits carry the seller's number and origin, and stay with it. A voided
+        one too (the old unpromote left the litter on it): the buyer's litter could then never get a number.
+        """
         kit = make_individual(self.g1, "G1-2531", BORN)
-        db.Individual.update(breeding=self.mating.id).where(db.Individual.id == kit.id).execute()
         elsewhere = f"Parningen {MATED} är registrerad i besättning G1. Kontakta genbanksansvarig."
-        with self.assertRaises(IndividualRefused) as refused:
-            self.buyer_adds()
-        self.assertEqual(str(refused.exception), elsewhere)
-        self.login(self.other_owner.email)
-        response = self.client.post(URL, json=self.body())
-        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, elsewhere))
-        self.login(self.manager.email)
-        born = self.client.post(f"/api/v2/breeding/{self.mating.id}/birth", json={"date": str(BORN), "litter_size": 5})
-        self.assertEqual(born.status_code, 400, born.get_json())
-        self.untouched()
+        for voided in (False, True):
+            db.Individual.update(breeding=self.mating.id, voided=voided).where(db.Individual.id == kit.id).execute()
+            with self.subTest(voided=voided):
+                with self.assertRaises(IndividualRefused) as refused:
+                    self.buyer_adds()
+                self.assertEqual(str(refused.exception), elsewhere)
+                self.login(self.other_owner.email)
+                response = self.client.post(URL, json=self.body())
+                self.assertEqual((response.status_code, response.get_json()["detail"]), (409, elsewhere))
+                self.login(self.manager.email)
+                born = self.client.post(
+                    f"/api/v2/breeding/{self.mating.id}/birth", json={"date": str(BORN), "litter_size": 5}
+                )
+                self.assertEqual(born.status_code, 400, born.get_json())
+                self.untouched()
 
     # Undoing
 
@@ -378,10 +385,10 @@ class TestBuyerTakesOverMating(LitterTest):
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "mating_changed"))
         self.untouched()
 
-    # The seller's reminder
+    # The reminder
 
-    def sellers_row(self):
-        rows = da.get_breeding_events_with_ind("G1", self.owner.uuid)
+    def mating_row(self, herd="G1", owner=None):
+        rows = da.get_breeding_events_with_ind(herd, (owner or self.owner).uuid)
         return next(row for row in rows if row["id"] == self.mating.id)
 
     def test_the_sellers_mating_says_whether_the_doe_left_before_a_birth_there(self):
@@ -390,9 +397,22 @@ class TestBuyerTakesOverMating(LitterTest):
             _void(self.sale, self.owner)
             self.sale = self.sell(self.g1, self.g2, sold)
             with self.subTest(sold=str(sold)):
-                self.assertIs(self.sellers_row()["mother_moved"], moved)
+                self.assertIs(self.mating_row()["mother_moved"], moved)
         _void(self.sale, self.owner)
-        self.assertIs(self.sellers_row()["mother_moved"], False)
+        self.assertIs(self.mating_row()["mother_moved"], False)
+
+    def test_the_buyers_reopened_mating_is_the_buyers_when_the_doe_is_sold_on(self):
+        """She came on day 28 and left on day 35: the litter may have been born with the buyer."""
+        _void(self.sale, self.owner)
+        self.sell(self.g1, self.g2, MATED + timedelta(days=28))
+        self.login(self.other_owner.email)
+        rabbit = self.client.post(URL, json=self.body()).get_json()["individual"]
+        undone = self.client.post(f"{URL}/{rabbit['id']}/undo-registration", json={"number": rabbit["number"]})
+        self.assertEqual(undone.status_code, 200, undone.get_json())
+        g5 = db.Herd.create(genebank=self.g1.genebank, herd="G5")
+        self.sell(self.g2, g5, MATED + timedelta(days=35))
+        row = self.mating_row("G2", self.other_owner)
+        self.assertEqual((row["birth_date"], row["mother_moved"]), (None, False))
 
 
 del LitterTest  # collected in its own module

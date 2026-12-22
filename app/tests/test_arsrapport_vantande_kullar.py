@@ -280,6 +280,9 @@ class TestPendingLitters(ReportRequestTest):
             (kit,) = self.rabbits(self.seller, 1)
             db.Individual.update(breeding=mating.id).where(db.Individual.id == kit.id).execute()
             refused()
+        with self.subTest("with a voided rabbit"):
+            db.Individual.update(voided=True).where(db.Individual.id == kit.id).execute()
+            refused()
 
     def test_conflicting_litter_names_the_sellers_herd(self):
         db.Breeding.create(
@@ -309,6 +312,18 @@ class TestPendingLitters(ReportRequestTest):
         self.assertEqual(refused.status_code, 422, refused.get_json())
         self.assertIn("Honan har en kull som föddes 2025-06-10 i en annan besättning.", refused.get_json()["detail"])
         self.assertNotIn("M9004", refused.get_json()["detail"])
+
+    def test_an_open_mating_in_another_genebank_leaves_its_herd_unnamed(self):  # #355
+        other = db.Herd.create(genebank=self.gotland, herd="M9004")
+        db.Breeding.create(breeding_herd_id=other, mother=self.a, father=self.b, breed_date=date(2025, 4, 13))
+        with db.DATABASE.atomic():  # as above: from before the genebank guard
+            db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
+            db.Herd.update(genebank=self.mellerud).where(db.Herd.id == other.id).execute()
+        refused = self.add()
+        self.assertEqual(
+            (refused.status_code, refused.get_json()["detail"]),
+            (422, "Parningen 2025-04-13 är registrerad i en annan besättning. Kontakta genbanksansvarig."),
+        )
 
     def test_waiting_mother_still_requires_valid_father_year_and_counts(self):
         for fields, detail in (

@@ -1493,7 +1493,7 @@ def sellers_mating(seller, mother, father, birth_date, sold):
     matings = _open_matings(mother, father, birth_date).where(
         Breeding.breeding_herd_id == seller, Breeding.breed_date <= sold
     )
-    return next((mating for mating in matings if not kits_in_litter(mating.id)), None)
+    return next((mating for mating in matings if not has_rabbits(mating.id)), None)
 
 
 def _open_matings(mother, father, birth_date):
@@ -1519,10 +1519,10 @@ def mating_elsewhere(herd, mother, father, birth_date):
     other = _open_matings(mother, father, birth_date).where(Breeding.breeding_herd_id != herd).first()
     if other is None:
         return None
-    return (
-        f"Parningen {other.breed_date} är registrerad i besättning {other.breeding_herd_id.herd}. "
-        "Kontakta genbanksansvarig."
-    )
+    seller = other.breeding_herd_id
+    # a herd of another genebank stays unnamed, as in validate_breeding_dates: a report link reaches this text
+    where = f"besättning {seller.herd}" if seller.genebank_id == herd.genebank_id else "en annan besättning"
+    return f"Parningen {other.breed_date} är registrerad i {where}. Kontakta genbanksansvarig."
 
 
 def mating_unchanged(locked, seen):
@@ -1741,6 +1741,14 @@ def kits_held(litter_id):
 def kits_in_litter(litter_id):
     """The floor of a litter's count born: its registered rabbits and the roster's rows without one."""
     return sum(kits_held(litter_id))
+
+
+def has_rabbits(litter_id):
+    """Whether any rabbit or roster row names the litter, a voided one too: it keeps the litter from a first number."""
+    return (
+        Individual.select().where(Individual.breeding == litter_id).exists()
+        or Bunny.select().where(Bunny.breeding == litter_id).exists()
+    )
 
 
 def kits_alive_at_6_weeks(litter):

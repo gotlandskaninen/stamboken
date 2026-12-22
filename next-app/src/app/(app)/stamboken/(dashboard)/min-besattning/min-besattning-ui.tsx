@@ -31,7 +31,7 @@ export interface BreedingRecord {
   /** Roster rows still without a fate and without a registered rabbit */
   bunnies_undecided?: number;
   bunnies_decided?: number;
-  /** An open mating whose doe was not in the herd on the first day a litter of it could be born (#355) */
+  /** An open mating whose doe was not in the herd on any day a litter of it could be born (#355) */
   mother_moved?: boolean | null;
   breed_notes?: string | null;
   birth_notes?: string | null;

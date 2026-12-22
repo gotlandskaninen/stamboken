@@ -101,7 +101,7 @@ from utils.individual_commands import IndividualRefused, execute, purge_command_
 from utils.individual_commands import known_color, known_litter, known_origin_herd, known_parent  # isort:skip
 from utils.individual_commands import certified, lock_mother_litters, origin_move_herd_years  # isort:skip
 from utils.individual_commands import number_suffix  # isort:skip
-from utils.individual_commands import count_floor_refusal, kits_in_litter  # isort:skip
+from utils.individual_commands import count_floor_refusal, has_rabbits  # isort:skip
 from utils.individual_commands import NOT_A_CERTIFICATE, looks_like_date  # isort:skip
 from utils.individual_commands import litter_birth_herd, mother_outside_herd_at_birth, unknown_birth_herd  # isort:skip
 from utils.individual_legacy import translate  # isort:skip
@@ -3356,6 +3356,22 @@ def get_breeding_events(herd_id, user_uuid):
     return []
 
 
+def _held_in_birth_window(herd, mating):
+    """Whether the doe stood in `herd` on any day a litter of the mating could be born, 26–38 days after it."""
+    first = mating.breed_date + timedelta(days=MIN_GESTATION_DAYS)
+    return (
+        litter_birth_herd(mating.mother, first) == herd
+        or HerdTracking.select()
+        .where(
+            HerdTracking.individual == mating.mother_id,
+            HerdTracking.herd == herd,
+            HerdTracking.herd_tracking_date.between(first, mating.breed_date + timedelta(days=MAX_GESTATION_DAYS)),
+            ht_not_voided(),
+        )
+        .exists()
+    )
+
+
 def get_breeding_events_with_ind(herd_id, user_uuid, matches=None):
     """
     Returns a list of all breeding events given by `herd_id`
@@ -3418,13 +3434,12 @@ def get_breeding_events_with_ind(herd_id, user_uuid, matches=None):
                 b["individuals"] = individuals_dict
                 b["bunnies_decided"], b["bunnies_undecided"] = roster_counts.get(breedings.id, (0, 0))
                 b["registration_closed"] = registration_closed(herd_id, breedings)
-                # An open mating whose doe was elsewhere on the first day a litter could be born: the buyer's (#355)
+                # An open mating whose doe was elsewhere on every day a litter could be born: the buyer's (#355)
                 b["mother_moved"] = bool(
                     breedings.mother_id
                     and breedings.breed_date
                     and not breedings.birth_date
-                    and litter_birth_herd(breedings.mother, breedings.breed_date + timedelta(days=MIN_GESTATION_DAYS))
-                    != herd
+                    and not _held_in_birth_window(herd, breedings)
                 )
                 if matches and not matches(b):
                     continue
@@ -3719,7 +3734,7 @@ def birth_registration_herd(mating, birth_date):
     buyer = litter_birth_herd(mating.mother, birth_date)
     if buyer is None or buyer == mating.breeding_herd_id:
         return buyer
-    if kits_in_litter(mating.id):  # an old row without a birth date: its rabbits have the seller's number and origin
+    if has_rabbits(mating.id):  # an old row without a birth date: its rabbits have the seller's number and origin
         return None
     # Older transfers lack from_herd. Their seller is the holder just before the transfer, also within a day.
     history = HerdTracking.select(
