@@ -719,7 +719,9 @@ def _guard_death_date(ctx):
         text = refusal.message
     else:
         return
-    raise HerdTrackingInvalid(f"{text} Är uppgifterna i Stamboken fel, kontakta genbanksansvarig.")
+    if not ctx.roles & {Role.MANAGER_CURRENT, Role.ADMIN}:  # they put the register right themselves
+        text += " Är uppgifterna i Stamboken fel, kontakta genbanksansvarig."
+    raise HerdTrackingInvalid(text)
 
 
 class RecordDeath(_FormFields):

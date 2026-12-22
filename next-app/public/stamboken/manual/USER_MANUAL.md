@@ -927,6 +927,9 @@ inget, och dialogen säger vilken dag det gäller. En hane som är far till en k
 dött högst 38 dagar innan kullen föddes. Kontrollera datumet. Är det i stället uppgiften
 i Stamboken som är fel, kontakta genbanksansvarig.
 
+Har du skickat årsrapporten före årsskiftet och kaninen dör samma år: ändra kaninens
+svar i årsrapporten i stället. Rapporten säger att den finns kvar den 31 december.
+
 Blev det fel: **Fler åtgärder** → **Ångra dödsrapportering**. Kaninen blir levande
 igen direkt, utan fråga. Kom dödsfallet från en årsrapport står i stället **Ändra i
 årsrapporten** i menyn. Det öppnar årsrapporten där dödsfallet står.
@@ -1854,6 +1857,7 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Datumet får inte vara tidigare än … | Sälj individ | Kaninen är yngre än 43 dagar eller såldes nyligen. |
 | Kaninen är registrerad som död … Säljdatumet kan inte vara senare. | Årsrapport | Kaninen dog enligt Stamboken före säljdagen. Välj ett tidigare säljdatum. Är dödsdatumet fel rättas det först: **Ångra dödsrapportering** på kaninens sida, eller be genbanksansvarig. |
 | Stamboken visar att kaninen levde … Dödsdatumet kan inte vara tidigare. | Rapportera död, Årsrapport | Kaninen köptes, fick en kull eller årsrapporterades efter dagen du skrev. Kontrollera datumet, eller kontakta genbanksansvarig om uppgiften i Stamboken är fel. |
+| Årsrapporten säger att kaninen finns kvar 31 december … Har den dött, ändra det i årsrapporten. | Rapportera död | Årsrapporten skickades före årsskiftet. Öppna den, välj **Ändra** och svara **Död** för kaninen. |
 | Kaninen är far till en kull född … Dödsdatumet kan vara högst 38 dagar före kullens födelse. | Rapportera död, Årsrapport | Hanen levde när honan parades. Kontrollera datumet, eller kontakta genbanksansvarig om kullens födelsedatum eller far är fel. |
 | Försäljningen registrerades för mer än 7 dagar sedan | Ångra försäljning | Kontakta genbanksansvarig. |
 | Texten innehåller en e-postadress eller ett telefonnummer | Ångra, korrigera | Ta bort personuppgiften ur anledningen. |

@@ -2986,7 +2986,9 @@ def _lived_after(individual_id, dod, ops, on):
         )
         return _refusal(individual_id, "dodsdatum_levde", text)
     seen, strict, month_only = sign
-    if strict:
+    if strict and seen >= on:  # sent before New Year: there is no later date to choose yet
+        text = f"Årsrapporten säger att kaninen finns kvar {sv_date(seen)}. Har den dött, ändra det i årsrapporten."
+    elif strict:
         text = f"Kaninen levde {sv_date(seen)} enligt en årsrapport. Välj ett senare datum."
     else:
         when = f"i {sv_date(seen, month_only=True)}" if month_only else sv_date(seen)

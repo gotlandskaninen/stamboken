@@ -161,6 +161,7 @@ födelsen eller dagen efter förra händelsen (`first_sale_day`). En far kan ha 
 kullens födelse, som när kullen registreras efter dödsfallet.
 
 Samma regler gäller när ett dödsfall registreras på kaninens sida eller i gamla appen (`_guard_death_date`, #15).
+Är rapporten skickad före årsskiftet ligger dess 31 december i framtiden, och då hänvisar nejet till rapporten.
 En försäljning efter kaninens dödsdatum nekas i rapporten, på kaninens sida, i inkorgen, när ett förslag
 godkänns och när genbanksansvarig rättar besättningshistoriken (`sold_after_death`, #428). Saknar det ena datumet
 dag jämförs månaden, och saknar dödsdatumet månad jämförs året. Det gäller också efter att bara dödsanteckningen
