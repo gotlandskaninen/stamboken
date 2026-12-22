@@ -251,7 +251,7 @@ class TestPendingLitters(ReportRequestTest):
         self.assertNotIn("Säljarens", litter.breed_notes)
 
     def test_a_mating_the_purchase_cannot_take_over_is_refused_when_the_litter_is_saved(self):  # #355
-        """Not after the approval, on Slutför: mated in a herd before the seller's, after the sale, or with rabbits."""
+        """Not after the approval, on Slutför: mated before the seller had her, after the sale, or with rabbits."""
         first = db.Herd.create(genebank=self.gotland, herd="G9005", is_active=True)
         db.HerdTracking.update(herd=first).where(db.HerdTracking.individual == self.a).execute()
         ht_row("TRANSFER", individual=self.a, from_herd=first, herd=self.seller, herd_tracking_date=date(2025, 4, 20))
@@ -269,6 +269,9 @@ class TestPendingLitters(ReportRequestTest):
             self.assertFalse(db.PendingLitter.select().exists())
 
         with self.subTest("two sales"):
+            refused()
+        with self.subTest("taken over by the seller, and open again"):
+            db.Breeding.update(breeding_herd_id=self.seller).where(db.Breeding.id == mating.id).execute()
             refused()
         with self.subTest("mated after the sale"):
             db.Breeding.update(breeding_herd_id=self.seller, breed_date=date(2025, 5, 15)).where(

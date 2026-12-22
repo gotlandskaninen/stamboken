@@ -1493,7 +1493,9 @@ def sellers_mating(seller, mother, father, birth_date, sold):
     matings = _open_matings(mother, father, birth_date).where(
         Breeding.breeding_herd_id == seller, Breeding.breed_date <= sold
     )
-    return next((mating for mating in matings if not has_rabbits(mating.id)), None)
+    return next(
+        (m for m in matings if not has_rabbits(m.id) and litter_birth_herd(mother, m.breed_date) == seller), None
+    )
 
 
 def _open_matings(mother, father, birth_date):

@@ -3745,21 +3745,23 @@ def birth_registration_herd(mating, birth_date):
         return buyer
     if has_rabbits(mating.id):  # an old row without a birth date: its rabbits have the seller's number and origin
         return None
-    # Older transfers lack from_herd. Their seller is the holder just before the transfer, also within a day.
-    history = HerdTracking.select(
-        HerdTracking.kind, HerdTracking.herd, HerdTracking.from_herd, HerdTracking.herd_tracking_date
-    ).where(HerdTracking.individual == mating.mother_id, HerdTracking.herd_tracking_date <= birth_date, ht_not_voided())
-    previous = mating.mother.origin_herd_id
+    # The seller is the holder just before the last move, also within a day. A stored from_herd is what the history said
+    # when the sale was written: older sales lack it, and a move registered or voided later leaves it behind.
+    history = HerdTracking.select(HerdTracking.kind, HerdTracking.herd, HerdTracking.herd_tracking_date).where(
+        HerdTracking.individual == mating.mother_id, HerdTracking.herd_tracking_date <= birth_date, ht_not_voided()
+    )
+    holder, seller, move = mating.mother.origin_herd_id, None, None
     for row in reversed(list(history.order_by(*ht_order_desc()))):
-        if (
-            row.kind == "TRANSFER"
-            and row.herd_id == buyer.id
-            and (row.from_herd_id or previous) == mating.breeding_herd_id_id
-            and (mating.breed_date is None or row.herd_tracking_date >= mating.breed_date)
-        ):
-            return buyer
-        previous = row.herd_id
-    return None
+        if row.herd_id != holder:
+            seller, move = holder, row
+        holder = row.herd_id
+    if move is None or move.kind != "TRANSFER" or seller != mating.breeding_herd_id_id or mating.breed_date is None:
+        return None
+    # Mated there: not a mating the seller took over itself, open again since its litter was undone
+    mated_there = move.herd_tracking_date == mating.breed_date or (
+        litter_birth_herd(mating.mother, mating.breed_date) == mating.breeding_herd_id
+    )
+    return buyer if mated_there else None
 
 
 MATED_BEFORE_SALE = "Parad i besättning {herd} före flytten. Kontakta den besättningen för eventuella detaljer."

@@ -5725,7 +5725,7 @@ def _save_litter_if_waiting(herd, round_, access, actor, fields, saved, item):
     mating = None
     if mother is not None:
         mating = open_mating(herd, mother.id, father.id, birth) or sellers_mating(
-            litter_birth_herd(mother, birth), mother.id, father.id, birth, waiting["sale_date"]
+            litter_birth_herd(mother, birth), mother, father.id, birth, waiting["sale_date"]
         )
         if mating is None and (elsewhere := mating_elsewhere(herd, mother.id, father.id, birth)):
             raise ArsrapportError(422, elsewhere)  # now, not on Slutför after the approval

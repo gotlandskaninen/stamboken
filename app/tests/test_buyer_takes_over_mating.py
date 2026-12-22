@@ -29,8 +29,7 @@ SOLD = BORN - timedelta(days=10)
 SELLERS_NOTE = "Parad hos min granne"
 NOTE = "Parad i besättning G1 före flytten. Kontakta den besättningen för eventuella detaljer."
 SOLD_BEFORE_BIRTH = (
-    "Modern stod inte i G1 på födelsedagen 10 maj 2025. "
-    "Kullen hör till den besättning där hon stod när ungarna föddes."
+    "Modern stod inte i G1 på födelsedagen 10 maj 2025. Kullen hör till den besättning där hon stod när ungarna föddes."
 )
 
 
@@ -271,17 +270,69 @@ class TestBuyerTakesOverMating(LitterTest):
         self.assertEqual((litter.id, litter.breeding_herd_id.herd), (self.mating.id, "G1"))
         self.assertEqual(litter.breed_notes, SELLERS_NOTE)
 
+    def refused_to_the_manager(self, user, herd, where, **options):
+        """`user` registers the litter in `herd` and is told that the mating is in `where`, on every way in."""
+        text = f"Parningen {MATED} är registrerad i besättning {where}. Kontakta genbanksansvarig."
+        with self.assertRaises(IndividualRefused) as refused:
+            self.add(user, herd=herd, **options)
+        self.assertEqual(str(refused.exception), text)
+        self.login(user.email)
+        born = options.get("born", BORN)
+        response = self.client.post(URL, json=self.body(birth_date=str(born), paper_number=f"{herd}-2511"))
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, text))
+        response = self.client.post(
+            f"/api/v2/breeding/{self.mating.id}/birth", json={"date": str(born), "litter_size": 5}
+        )
+        self.assertEqual(response.status_code, 400, response.get_json())
+
     def test_a_doe_sold_twice_goes_to_the_manager(self):
         g5 = db.Herd.create(genebank=self.g1.genebank, herd="G5")
         _void(self.sale, self.owner)
         self.sell(self.g1, g5, SOLD - timedelta(days=5))
         self.sell(g5, self.g2)
-        with self.assertRaises(IndividualRefused) as refused:
-            self.buyer_adds()
-        self.assertEqual(
-            str(refused.exception), f"Parningen {MATED} är registrerad i besättning G1. Kontakta genbanksansvarig."
-        )
+        self.refused_to_the_manager(self.other_owner, "G2", "G1")
         self.untouched()
+
+    def test_a_sale_registered_afterwards_before_the_buyers_makes_it_no_sale_from_the_mating(self):
+        """G1 to G2 is corrected to G1 to G5 to G2: the sale to G2 still says from G1, but she came from G5."""
+        db.Herd.create(genebank=self.g1.genebank, herd="G5")
+        event = {"kind": "TRANSFER", "date": str(SOLD - timedelta(days=5)), "herd": "G5"}
+        ht.correct_herd_tracking(self.doe, self.manager, uuid.uuid4(), [], [event])
+        self.assertEqual(db.HerdTracking.get_by_id(self.sale.id).from_herd_id, self.g1.id)
+        self.refused_to_the_manager(self.other_owner, "G2", "G1")
+        self.untouched()
+
+    def test_a_buyer_that_sold_the_doe_and_bought_her_back_goes_to_the_manager(self):
+        g5 = db.Herd.create(genebank=self.g1.genebank, herd="G5")
+        self.sell(self.g2, g5, SOLD + timedelta(days=2))
+        self.sell(g5, self.g2, SOLD + timedelta(days=4))
+        self.refused_to_the_manager(self.other_owner, "G2", "G1")
+        self.untouched()
+
+    def test_a_voided_sale_in_between_makes_it_a_sale_from_the_mating(self):
+        """The sale to G2 says from G5, but the one to G5 is voided: she came from G1."""
+        g5 = db.Herd.create(genebank=self.g1.genebank, herd="G5")
+        _void(self.sale, self.owner)
+        wrong = self.sell(self.g1, g5, SOLD - timedelta(days=5))
+        self.sell(g5, self.g2)
+        _void(wrong, self.owner)
+        self.buyer_adds()
+        self.taken_over(None)
+
+    def test_a_doe_sold_on_the_day_she_was_mated_or_back_from_another_herd_since(self):
+        g5 = db.Herd.create(genebank=self.g1.genebank, herd="G5")
+        day = timedelta(days=1)
+        for name, moves in (
+            ("same day", [(self.g1, self.g2, MATED)]),
+            ("back", [(self.g1, g5, MATED + day), (g5, self.g1, MATED + 2 * day), (self.g1, self.g2, SOLD)]),
+        ):
+            with self.subTest(name), db.DATABASE.atomic() as tx:
+                _void(self.sale, self.owner)
+                for move in moves:
+                    self.sell(*move)
+                self.buyer_adds()
+                self.taken_over(None)
+                tx.rollback()
 
     def test_a_sale_the_manager_registers_afterwards_counts_but_a_moved_origin_does_not(self):
         """The inbox's back-dated paper sale is a TRANSFER written by correct_herd_tracking; a CORRECTION is no sale."""
@@ -373,6 +424,40 @@ class TestBuyerTakesOverMating(LitterTest):
         )
         litter = self.buyer_adds()
         self.assertEqual((litter.id, litter.breed_notes), (self.mating.id, NOTE))
+
+    def test_a_mating_open_again_with_the_buyer_does_not_follow_the_doe_to_the_next_herd(self):
+        """She was mated in G1, not in G2: G5's litter must not say that she was mated in G2."""
+        _void(self.sale, self.owner)
+        self.sell(self.g1, self.g2, MATED + timedelta(days=28))
+        g5 = db.Herd.create(genebank=self.g1.genebank, herd="G5")
+        next_owner = self.user("owner5", ("owner", g5.id))
+        born = MATED + timedelta(days=36)
+
+        def open_with_the_buyer():
+            (mating,) = self.matings()
+            self.assertEqual(
+                (mating.id, mating.breeding_herd_id.herd, mating.birth_date, mating.breed_notes),
+                (self.mating.id, "G2", None, NOTE),
+            )
+
+        self.login(self.other_owner.email)
+        rabbit = self.client.post(URL, json=self.body()).get_json()["individual"]
+        undone = self.client.post(f"{URL}/{rabbit['id']}/undo-registration", json={"number": rabbit["number"]})
+        self.assertEqual(undone.status_code, 200, undone.get_json())
+        open_with_the_buyer()
+        resale = self.sell(self.g2, g5, MATED + timedelta(days=35))
+        self.refused_to_the_manager(next_owner, "G5", "G2", born=born)
+        open_with_the_buyer()
+
+        _void(resale, self.owner)
+        self.buyer_adds()  # the buyer registers it again, and deletes the litter but not the mating
+        self.login(self.other_owner.email)
+        deleted = self.client.delete(f"/api/v2/breeding/{self.mating.id}?roster=0&mating=keep")
+        self.assertEqual(deleted.status_code, 204, deleted.get_json())
+        self.sell(self.g2, g5, MATED + timedelta(days=35))
+        self.refused_to_the_manager(next_owner, "G5", "G2", born=born)
+        open_with_the_buyer()
+        self.assertEqual(self.buyer_adds().id, self.mating.id)  # born in G2 after all
 
     # Meanwhile
 

@@ -669,7 +669,7 @@ Meddelanden som stoppar registreringen:
 | Honan har en kull som föddes …. Kullar av samma hona måste födas med minst 26 dagars mellanrum. | Honan har en annan kull nära det datumet. Kontrollera datumet, eller registrera kaninen från den kullen under **Kullar och parningar**. |
 | Fadern måste vara registrerad i samma genbank som modern. | Välj en hane av samma ras. |
 | Modern finns inte i en besättning där du får registrera kaniner. | Honan har sålts eller finns i en annan besättning. |
-| Parningen … är registrerad i besättning … (eller i en annan besättning). Kontakta genbanksansvarig. | Parningen är registrerad i en besättning som inte sålde honan direkt till dig, till exempel för att hon har sålts två gånger. Eller så finns det redan kaniner i parningen. |
+| Parningen … är registrerad i besättning … (eller i en annan besättning). Kontakta genbanksansvarig. | Parningen är registrerad i en besättning som inte sålde honan direkt till dig, till exempel för att hon har sålts två gånger. Eller så köpte säljaren själv honan efter parningen, eller så finns det redan kaniner i parningen. |
 | Honan har en parning … utan registrerad födsel, eller Honan har en parning … inom dräktighetstiden | Honan har en parning utan födsel inom dräktighetstiden (38 dagar), men den ligger inte 26–38 dagar före födelsedatumet. Kontrollera datumen. Blev parningen ingen kull, ta bort den under **Kullar och parningar** först. Står det en besättning efter datumet registrerade säljaren parningen: kontrollera också fadern, och be den besättningen ta bort parningen om den inte blev någon kull. |
 | Kaninen måste vara minst 42 dagar gammal för att registreras. | Vänta tills kullen är sex veckor. |
 
