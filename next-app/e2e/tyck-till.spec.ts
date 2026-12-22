@@ -116,6 +116,16 @@ test.describe("Tyck till, inloggad", () => {
     await expect(page.locator("[data-tour=menu]")).toBeFocused();
   });
 
+  test.describe("on a phone held sideways", () => {
+    test.use({ viewport: { width: 844, height: 390 }, hasTouch: true });
+    test("no floating tab, but Tyck till in the menu", async ({ page }) => {
+      await page.goto(APP);
+      await expect(page.locator("[data-tour=tyck-till]")).toBeAttached();
+      await expect(page.locator("[data-tour=tyck-till]")).toBeHidden();
+      await expect(page.locator("[data-tour=menu]")).toBeVisible();
+    });
+  });
+
   test("on a phone nothing lies over Fler åtgärder or the photo button", async ({
     page,
   }) => {

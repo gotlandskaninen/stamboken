@@ -516,7 +516,8 @@ textarea.input {
 :global(body[data-tyck-pointing]) .sidetab {
   display: none;
 }
-@media (max-width: 719px) {
+/* The second one is a phone held sideways. */
+@media (max-width: 719px), (pointer: coarse) and (max-height: 500px) {
   .sidetab.notOnPhone {
     display: none;
   }
