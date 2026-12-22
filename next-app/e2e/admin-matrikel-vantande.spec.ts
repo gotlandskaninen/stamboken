@@ -24,11 +24,25 @@ test("an application that comes in after the page loaded still gives the warning
   expect(res.status()).toBe(201);
   const { id } = await res.json();
 
+  // Hold the new reading back: nothing can be created before it has answered.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/medlem/matrikel?*", async (route) => {
+    await held;
+    await route.continue();
+  });
   await page.getByRole("button", { name: "Nytt medlemskap" }).click();
   const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Förnamn").fill("Playwright");
+  await dialog.getByLabel("Efternamn").fill("Väntande");
   await dialog.getByLabel("E-post").fill(email);
+  await expect(
+    dialog.getByRole("button", { name: "Kontrollerar..." }),
+  ).toBeDisabled();
+  answer();
   await expect(
     dialog.getByRole("link", { name: "Godkänn den i stället" }),
   ).toHaveAttribute("href", `/medlem/ansokningar/${id}`);
   await expect(dialog.getByLabel("E-post")).toHaveValue(email);
+  await expect(dialog.getByRole("button", { name: "Skapa" })).toBeEnabled();
 });

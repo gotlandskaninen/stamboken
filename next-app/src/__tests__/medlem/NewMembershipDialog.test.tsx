@@ -1,8 +1,10 @@
 // jest-dom matchers on vitest's expect (this project has no global setup —
 // see src/__tests__/admin/landing.test.tsx).
 import "@testing-library/jest-dom/vitest";
+import { startTransition, use, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -254,21 +256,68 @@ describe("NewMembershipDialog and pending applications (#362)", () => {
     expect(refreshMock).toHaveBeenCalledTimes(1);
   });
 
-  it("says so when the applications could not be read, and offers another try", () => {
-    const dialog = (applications: typeof pending | null) => (
-      <NewMembershipDialog
-        open
-        onClose={() => {}}
-        pendingApplications={applications}
-      />
-    );
-    const failed = () => screen.queryByText(/Det gick inte att kontrollera/);
-    const { rerender } = render(dialog(null));
+  // Like the router: a refresh suspends the page until the server has answered.
+  // The clicks that start one are awaited, or act() loses track of it.
+  const click = (name: string) =>
+    act(async () => {
+      fireEvent.click(screen.getByRole("button", { name }));
+    });
+  async function openWithSlowRefresh(before: typeof pending | null) {
+    let answer = (_: typeof pending | null) => {};
+    function Page() {
+      const [read, setRead] = useState<typeof before | Promise<typeof before>>(
+        before,
+      );
+      refreshMock.mockImplementation(() =>
+        startTransition(() =>
+          setRead(new Promise((resolve) => (answer = resolve))),
+        ),
+      );
+      return (
+        <NewMembershipButton
+          pendingApplications={read instanceof Promise ? use(read) : read}
+        />
+      );
+    }
+    render(<Page />);
+    await click("Nytt medlemskap");
+    return (applications: typeof before) =>
+      act(async () => answer(applications));
+  }
+  const failed = () => screen.queryByText(/Det gick inte att kontrollera/);
+
+  it("cannot create until the waiting applications are read again", async () => {
+    const answer = await openWithSlowRefresh([]);
+    fill("Förnamn", "Anna");
+    fill("Efternamn", "Öberg");
+    expect(warning()).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Skapa" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Kontrollerar..." }),
+    ).toBeDisabled();
+    await answer(pending);
+    expect(warning()).toBeInTheDocument();
+    expect(field("Förnamn")).toHaveValue("Anna");
+    expect(screen.getByRole("button", { name: "Skapa" })).toBeEnabled();
+  });
+
+  it("says so when the applications could not be read, and offers another try", async () => {
+    const answer = await openWithSlowRefresh([]);
+    fill("Förnamn", "Anna");
+    fill("Efternamn", "Öberg");
+    await answer(null);
     expect(failed()).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Försök igen" }));
-    expect(refreshMock).toHaveBeenCalledTimes(1);
-    rerender(dialog([]));
+    expect(screen.getByRole("button", { name: "Skapa" })).toBeEnabled();
+
+    await click("Försök igen");
+    expect(refreshMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Försök igen" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Kontrollerar..." }),
+    ).toBeDisabled();
+    await answer([]);
     expect(failed()).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Skapa" })).toBeEnabled();
   });
 
   it("has no link to follow while the membership is being created", async () => {

@@ -168,7 +168,8 @@ den i stället, så blir det inte två medlemskap.
    nummer kan du skriva in senare på medlemskapets sida. Lägger du in ett
    friexemplar, kryssa ur rutan: då får det nummer 0 i exporten, som i den
    gamla matrikelfilen.
-6. Klicka **Skapa**.
+6. Klicka **Skapa**. Står det **Kontrollerar...** på knappen läser Stamboken de
+   väntande ansökningarna; vänta tills det är klart.
 
 Personen blir huvudmedlem i det nya medlemskapet, eller kontaktperson om det
 är en organisation. Adressen i **E-post** blir hens inloggningsadress, utom

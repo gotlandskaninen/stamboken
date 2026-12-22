@@ -64,6 +64,9 @@ export function NewMembershipButton({
   // draft cancelled with Avbryt/Escape would otherwise come back prefilled
   // with the previous person's data.
   const [session, setSession] = useState(0);
+  // An application may have come in since the page loaded (#362): pending until the page is read again.
+  const [checking, startCheck] = useTransition();
+  const check = () => startCheck(() => router.refresh());
   return (
     <>
       <button
@@ -72,7 +75,7 @@ export function NewMembershipButton({
         onClick={() => {
           setSession((s) => s + 1);
           setOpen(true);
-          router.refresh(); // an application may have come in since the page loaded (#362)
+          check();
         }}
       >
         Nytt medlemskap
@@ -82,6 +85,8 @@ export function NewMembershipButton({
         open={open}
         onClose={() => setOpen(false)}
         pendingApplications={pendingApplications}
+        checking={checking}
+        onCheck={check}
       />
     </>
   );
@@ -91,11 +96,16 @@ export function NewMembershipDialog({
   open,
   onClose,
   pendingApplications = [],
+  checking = false,
+  onCheck,
 }: {
   open: boolean;
   onClose: () => void;
   /** null: they could not be read. */
   pendingApplications?: PendingApplication[] | null;
+  /** They are being read again; nothing can be created until that is done. */
+  checking?: boolean;
+  onCheck?: () => void;
 }) {
   const router = useRouter();
   const env = useMode();
@@ -202,7 +212,8 @@ export function NewMembershipDialog({
               <button
                 type="button"
                 className="sb-btn sb-btn-secondary sb-btn-sm"
-                onClick={() => router.refresh()}
+                disabled={checking}
+                onClick={onCheck}
               >
                 Försök igen
               </button>
@@ -301,13 +312,14 @@ export function NewMembershipDialog({
           className="sb-btn"
           disabled={
             pending ||
+            checking ||
             !namesOk ||
             !organizationIsValid(form.organization) ||
             !postalOk
           }
           onClick={submit}
         >
-          {pending ? "Skapar..." : "Skapa"}
+          {pending ? "Skapar..." : checking ? "Kontrollerar..." : "Skapa"}
         </button>
       </DialogActions>
     </Dialog>
