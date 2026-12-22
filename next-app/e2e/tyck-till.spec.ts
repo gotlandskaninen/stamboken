@@ -261,15 +261,7 @@ test.describe("Tyck till, inloggad", () => {
     });
     // The whole page is copied: slower than the default wait on a busy machine.
     await expect(img).toBeVisible({ timeout: 20000 });
-    const [r, g, b] = await img.evaluate((el: HTMLImageElement) => {
-      const canvas = document.createElement("canvas");
-      canvas.width = el.naturalWidth;
-      canvas.height = el.naturalHeight;
-      const ctx = canvas.getContext("2d")!;
-      ctx.drawImage(el, 0, 0);
-      return [...ctx.getImageData(4, 4, 1, 1).data];
-    });
-    expect([r > 240, g < 20, b > 240]).toEqual([true, true, true]);
+    expect(await isMagenta(img, 4, 4, 375)).toBe(true);
     await expect(
       dialog(page).getByRole("button", { name: "Ta om bilden" }),
     ).toBeEnabled();
@@ -316,6 +308,22 @@ test.describe("Tyck till, inloggad", () => {
 // The preview's width over its height, from the JPEG itself.
 const shapeOf = (img: Locator) =>
   img.evaluate((el: HTMLImageElement) => el.naturalWidth / el.naturalHeight);
+
+// Whether the JPEG is magenta where the window, `width` wide, has the point x, y.
+const isMagenta = (img: Locator, x: number, y: number, width: number) =>
+  img.evaluate(
+    (el: HTMLImageElement, at) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = el.naturalWidth;
+      canvas.height = el.naturalHeight;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(el, 0, 0);
+      const k = el.naturalWidth / at.width;
+      const [r, g, b] = ctx.getImageData(at.x * k, at.y * k, 1, 1).data;
+      return r > 240 && g < 20 && b > 240;
+    },
+    { x, y, width },
+  );
 
 // #537: a dialog lies over the page, keeps focus and closes on Escape.
 test.describe("Tyck till, över en öppen dialog", () => {
@@ -489,6 +497,15 @@ test.describe("Tyck till, över en öppen dialog", () => {
       await page.setViewportSize({ width, height: 740 });
       await keepCopy(page);
       await openBevis(page);
+      // The page behind is scrolled, and the dialog gets a colour to find in the picture.
+      const paper = await page.evaluate(() => {
+        document.querySelector("main")!.style.minHeight = "2000px";
+        window.scrollTo(0, 600);
+        const el = document.querySelector<HTMLElement>(".MuiDialog-paper")!;
+        el.style.background = "rgb(255, 0, 255)";
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top };
+      });
       await tab(page).click();
       await dialog(page)
         .getByLabel("Beskriv med egna ord")
@@ -512,6 +529,14 @@ test.describe("Tyck till, över en öppen dialog", () => {
       ])
         expect(copy).not.toContain(unseen);
       expect(await shapeOf(img)).toBeCloseTo(width / 740, 2);
+      // Inside the paper's corner, where the window has it.
+      expect(await isMagenta(img, paper.left + 8, paper.top + 8, width)).toBe(
+        true,
+      );
+      if (paper.left > 16)
+        expect(await isMagenta(img, paper.left - 8, paper.top + 8, width)).toBe(
+          false,
+        );
       await noHorizontalScroll(page);
     });
 });
