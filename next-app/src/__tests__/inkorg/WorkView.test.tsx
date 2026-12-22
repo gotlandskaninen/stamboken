@@ -2335,6 +2335,30 @@ describe("WorkView: a purchase notice (4a Task 5)", () => {
     ).toBe("Ägare Ett");
   });
 
+  it("shows a forwarded mail's original sender, and who forwarded it also in the history", () => {
+    const arrival = {
+      id: 1,
+      at: "2026-01-10T11:00:00+00:00",
+      kind: "inkommen",
+      user: { id: 7, name: "Handläggare" },
+      detail: { forwarded: true },
+    };
+    const mail = {
+      ...notice,
+      kind: "mail" as const,
+      ref_type: null,
+      ref_data: null,
+      sender: null,
+      sender_address: "medlem@example.org",
+      events: [arrival],
+    };
+    render(view(mail, boss, false, [2026]));
+    expect(
+      screen.getByText("Inskickat av").nextElementSibling?.textContent,
+    ).toBe("medlem@example.orgVidarebefordrat av Handläggare");
+    expect(screen.getByText(/Inkommet, vidarebefordrat/)).toBeTruthy();
+  });
+
   it("names the personal link by its herd for a photo that has no sender account", () => {
     render(
       view(

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useMode } from "@/lib/mode-context";
 import { useRouter } from "next/navigation";
 import {
@@ -21,14 +22,19 @@ import {
   type MembershipStatus,
 } from "@/lib/membershipStatus";
 import { formatPostalCode, isValidPostalCode } from "@/lib/postal";
-import { createMembership } from "./actions";
+import { createMembership, getPendingApplications } from "./actions";
 import {
   OrganizationFields,
   organizationForm,
   organizationIsValid,
   organizationValues,
 } from "./OrganizationFields";
+import ds from "@/styles/ds-admin.module.css";
 import styles from "../medlem.module.css";
+import type { PendingApplication } from "./types";
+
+const comparable = (s: string) =>
+  s.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("sv");
 
 const EMPTY_CREATE_FORM = {
   organization: organizationForm({
@@ -53,6 +59,16 @@ export function NewMembershipButton() {
   // draft cancelled with Avbryt/Escape would otherwise come back prefilled
   // with the previous person's data.
   const [session, setSession] = useState(0);
+  // Read on every open (#362), not by refreshing the page: a list that fails there takes the form with it.
+  const [applications, setApplications] = useState<PendingApplication[] | null>(
+    [],
+  );
+  const [checking, startCheck] = useTransition();
+  const check = () =>
+    startCheck(async () => {
+      // A rejected action would reach the error page, and the form with it.
+      setApplications(await getPendingApplications().catch(() => null));
+    });
   return (
     <>
       <button
@@ -61,6 +77,8 @@ export function NewMembershipButton() {
         onClick={() => {
           setSession((s) => s + 1);
           setOpen(true);
+          setApplications([]); // no hits from the last open while reading
+          check();
         }}
       >
         Nytt medlemskap
@@ -69,6 +87,9 @@ export function NewMembershipButton() {
         key={session}
         open={open}
         onClose={() => setOpen(false)}
+        pendingApplications={applications}
+        checking={checking}
+        onCheck={check}
       />
     </>
   );
@@ -77,9 +98,17 @@ export function NewMembershipButton() {
 export function NewMembershipDialog({
   open,
   onClose,
+  pendingApplications = [],
+  checking = false,
+  onCheck,
 }: {
   open: boolean;
   onClose: () => void;
+  /** null: they could not be read. */
+  pendingApplications?: PendingApplication[] | null;
+  /** They are being read again; nothing can be created until that is done. */
+  checking?: boolean;
+  onCheck?: () => void;
 }) {
   const router = useRouter();
   const env = useMode();
@@ -91,6 +120,17 @@ export function NewMembershipDialog({
   const namesOk =
     form.organization.enabled ||
     (form.first_name.trim() && form.last_name.trim());
+
+  // Same whole name or same e-mail as a waiting application (#362). A warning only.
+  const name = comparable(`${form.first_name} ${form.last_name}`);
+  const email = comparable(form.email);
+  const waiting = pendingApplications?.filter(
+    (a) =>
+      (form.first_name.trim() &&
+        form.last_name.trim() &&
+        comparable(`${a.first_name} ${a.last_name}`) === name) ||
+      (email && comparable(a.email) === email),
+  );
 
   const submit = () => {
     startTransition(async () => {
@@ -164,6 +204,42 @@ export function NewMembershipDialog({
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
           />
+          {!waiting && (
+            <div
+              className={`${ds["ad-banner"]} ${ds["ad-banner-warning"]}`}
+              role="status"
+            >
+              <p>
+                Det gick inte att kontrollera om det finns en väntande ansökan.
+              </p>
+              <button
+                type="button"
+                className="sb-btn sb-btn-secondary sb-btn-sm"
+                disabled={checking}
+                onClick={onCheck}
+              >
+                Försök igen
+              </button>
+            </div>
+          )}
+          {waiting?.map((a) => (
+            <div
+              key={a.id}
+              className={`${ds["ad-banner"]} ${ds["ad-banner-warning"]}`}
+              role="status"
+            >
+              Det finns en väntande ansökan från {a.first_name} {a.last_name},
+              inskickad {new Date(a.created_at).toLocaleString("sv-SE")}.{" "}
+              {pending ? (
+                "Godkänn den i stället"
+              ) : (
+                <Link href={`/medlem/ansokningar/${a.id}`}>
+                  Godkänn den i stället
+                </Link>
+              )}
+              .
+            </div>
+          ))}
           <TextField
             label="Telefon"
             value={form.phone}
@@ -240,13 +316,14 @@ export function NewMembershipDialog({
           className="sb-btn"
           disabled={
             pending ||
+            checking ||
             !namesOk ||
             !organizationIsValid(form.organization) ||
             !postalOk
           }
           onClick={submit}
         >
-          {pending ? "Skapar..." : "Skapa"}
+          {pending ? "Skapar..." : checking ? "Kontrollerar..." : "Skapa"}
         </button>
       </DialogActions>
     </Dialog>

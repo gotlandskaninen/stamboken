@@ -3,6 +3,7 @@ import { getUser } from "@/lib/auth";
 import { Masthead } from "@/components/shell/Masthead";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../medlem.module.css";
+import { NoAccess, nullOn403 } from "../NoAccess";
 import { ExportButtons } from "../matrikel/ExportButtons";
 import { GuideLink } from "../guide/GuideLink";
 
@@ -28,7 +29,8 @@ type Stats = {
 };
 
 export default async function StatisticsPage() {
-  const stats = await fetchApi<Stats>("/v2/members/stats");
+  const stats = await fetchApi<Stats>("/v2/members/stats").catch(nullOn403);
+  if (!stats) return <NoAccess />;
   const user = await getUser();
   // Export is admin-gated; managers see stats but not the export buttons.
   const canExport = Boolean(user?.is_admin) || Boolean(user?.is_matrikel_admin);

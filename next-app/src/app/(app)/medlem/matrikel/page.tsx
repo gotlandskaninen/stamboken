@@ -14,6 +14,7 @@ import {
 } from "@/components/admin/ListFilters";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../medlem.module.css";
+import { NoAccess, nullOn403 } from "../NoAccess";
 import { MembershipsGridClient } from "./MembershipsGridClient";
 import { positiveInt } from "./query";
 import { NewMembershipButton } from "./NewMembershipDialog";
@@ -35,6 +36,7 @@ const STATUS_OPTIONS = MEMBERSHIP_STATUSES.map((s) => ({
   value: s,
   label: MEMBERSHIP_STATUS[s].label,
 }));
+const SORT_OPTIONS = [{ value: "newest", label: "Nyaste först" }];
 
 export default async function MembershipsListPage({
   searchParams,
@@ -56,9 +58,14 @@ export default async function MembershipsListPage({
   const herdParam = firstParam(sp.active_herd);
   const activeHerd = herdParam === "G" || herdParam === "M" ? herdParam : "";
   if (activeHerd) qs.set("active_herd", activeHerd);
+  const sort = offered(firstParam(sp.sort), SORT_OPTIONS);
+  if (sort) qs.set("sort", sort);
   qs.set("per_page", String(perPage));
   qs.set("page", String(requestedPage));
-  const body = await fetchApi<ListResponse>(`/v2/members?${qs.toString()}`);
+  const body = await fetchApi<ListResponse>(
+    `/v2/members?${qs.toString()}`,
+  ).catch(nullOn403);
+  if (!body) return <NoAccess />;
   const lastPage = Math.max(1, Math.ceil(body.total / perPage));
   if (requestedPage > lastPage) {
     // Clamp out-of-range pages — a shareable URL never renders an
@@ -97,8 +104,8 @@ export default async function MembershipsListPage({
               <ListSearch
                 param="search"
                 value={search}
-                placeholder="Sök namn, e-post eller medlemsnr"
-                label="Sök namn, e-post eller medlemsnummer"
+                placeholder="Sök namn, e-post, ort, nr"
+                label="Sök namn, e-post, ort eller medlemsnummer"
               />
               <ListSelect
                 param="status"
@@ -116,6 +123,14 @@ export default async function MembershipsListPage({
                   { value: "G", label: "G – Gotlandskanin" },
                   { value: "M", label: "M – Mellerudskanin" },
                 ]}
+              />
+              <ListSelect
+                param="sort"
+                value={sort}
+                label="Sortering"
+                width={170}
+                allLabel="Lägsta nummer först"
+                options={SORT_OPTIONS}
               />
               {canEdit && <ExportButtons />}
             </ListToolbar>

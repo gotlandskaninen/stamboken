@@ -174,10 +174,13 @@ def list_members():
 
         def text_match(ws):
             # Every word must match the same person, so "Anna Lindqvist" finds first name Anna, last name Lindqvist.
-            person = Member.select(Member.membership).where(
-                every_word(ws, Member.first_name, Member.last_name, Member.email)
+            # A word may also be the household's city: "Anna Örebro".
+            person = (
+                Member.select(Member.membership)
+                .join(Membership)
+                .where(every_word(ws, Member.first_name, Member.last_name, Member.email, Membership.city))
             )
-            return Membership.id.in_(person) | every_word(ws, Membership.organization_name)
+            return Membership.id.in_(person) | every_word(ws, Membership.organization_name, Membership.city)
 
         # A word that is a number may be the member number: "7", "Anna 6".
         q = q.where(words_or_number(words, text_match, Membership.member_number))
@@ -197,6 +200,13 @@ def list_members():
             Membership.id.in_(Herd.select(Herd.membership).where(Herd.is_active & Herd.genebank.in_(genebanks)))
         )
 
+    sort = request.args.get("sort")
+    if sort and sort != "newest":
+        return problem(400, "Ogiltig frågeparameter", "sort måste vara newest")
+    # By number, not joined_date: new members get the next number. No number sorts last either way.
+    number = Membership.member_number
+    order = (number.desc(nulls="LAST"), Membership.id.desc()) if sort else (number.asc(nulls="LAST"), Membership.id)
+
     try:
         page = _parse_int_arg("page", default=1, minimum=1)
         per_page = _parse_int_arg("per_page", default=25, minimum=1, maximum=100)
@@ -204,7 +214,7 @@ def list_members():
         return problem(400, "Ogiltig frågeparameter", str(e))
 
     total = q.count()
-    items = list(q.order_by(Membership.member_number.asc(nulls="LAST"), Membership.id).paginate(page, per_page))
+    items = list(q.order_by(*order).paginate(page, per_page))
 
     # One person query for the whole page — otherwise _membership_to_dict
     # re-queries the persons of every membership on the page (per_page
@@ -446,10 +456,17 @@ def _member_for_current_user() -> Member | None:
     return Member.get_or_none((Member.user == current_user.id) & Member.end_date.is_null(True))
 
 
-def _relock_me(membership_id: int, person_id: int):
+HOUSEHOLD_FIELDS = ("address", "postal_code", "city")
+
+
+def _relock_me(membership_id: int, person_id: int, *, household: bool):
     """Re-read the caller's person row under the membership lock.
 
-    Both self-service mutations authorize on a row read at request start, so a
+    `household`: the request writes the membership (address, consent), which only
+    the main member may. The phone and the e-mail are on the person's own row, and
+    every person changes their own (#139).
+
+    The self-service mutations authorize on a row read at request start, so a
     main-member swap, an unlink or a GDPR erasure committing in between would
     leave them writing on a stale authorization. Every one of those writers
     takes this membership row FOR UPDATE first, so re-deciding under it is the
@@ -470,10 +487,10 @@ def _relock_me(membership_id: int, person_id: int):
             None,
             problem(409, "Kontot är inte längre kopplat", "Uppgifterna kunde inte sparas — ladda om sidan"),
         )
-    if m.role != "huvudmedlem":
-        # Same 403 the pre-lock gate answers: a demotion that committed while
-        # this request was in flight must not let the ex-main member write the
-        # household's address or consent.
+    if household and m.role != "huvudmedlem":
+        # Decided here and not on the request-start read: a demotion that
+        # committed while this request was in flight must not let the ex-main
+        # member write the household's address or consent.
         return (
             None,
             None,
@@ -535,16 +552,11 @@ def patch_me_contact():
     m = _member_for_current_user()
     if m is None or m.membership_id is None:
         return problem(404, "Medlem saknas", "Ingen medlemspost är kopplad till ditt konto.")
-    if m.role != "huvudmedlem":
-        # Persons who are not main members see their entry READ-ONLY —
-        # address/consent are household-level and belong to the main member
-        return problem(
-            403,
-            "Endast huvudmedlem",
-            "Endast huvudmedlemmen kan ändra medlemskapets uppgifter.",
-        )
-
-    return update_member_contact(m, request.get_json(silent=True), include_profile=True)
+    body = request.get_json(silent=True)
+    # The form names the person it showed: a page left from before a change of login saves nothing on another's row.
+    if isinstance(body, dict) and body.get("person_id", m.id) != m.id:
+        return problem(409, "Annan inloggning", "Du är inloggad som någon annan än när sidan öppnades. Ladda om sidan.")
+    return update_member_contact(m, body, include_profile=True)
 
 
 def update_member_contact(m, body, *, include_profile=False):
@@ -598,9 +610,17 @@ def update_member_contact(m, body, *, include_profile=False):
             # that committed while this request was in flight would otherwise
             # get the body's phone, e-mail and address written straight back
             # onto the scrubbed, detached or demoted row.
-            m, ms, err = _relock_me(membership_id, person_id)
+            m, ms, err = _relock_me(membership_id, person_id, household=any(k in body for k in HOUSEHOLD_FIELDS))
             if err is not None:
                 return err
+            # The three parts are one address: a correction of the one the form showed is not mixed with a new one.
+            shown = {k: getattr(ms, k) or "" for k in HOUSEHOLD_FIELDS}
+            if body.get("shown_address", shown) != shown:
+                return problem(
+                    409,
+                    "Adressen har ändrats",
+                    "Adressen har ändrats sedan sidan öppnades. Ladda om sidan och försök igen.",
+                )
             save_profile_contact(ms, m, current_user, fields)
             if new_email is not None:
                 if ms.membership_status == Status.FRIEXEMPLAR:
@@ -687,8 +707,6 @@ def verify_me_email():
     m = _member_for_current_user()
     if m is None or m.membership_id is None:
         return problem(404, "Medlem saknas", "Ingen medlemspost är kopplad till ditt konto.")
-    if m.role != "huvudmedlem":
-        return problem(403, "Endast huvudmedlem", "Endast huvudmedlemmen kan ändra medlemskapets uppgifter.")
     return verify_member_email(m)
 
 
@@ -718,7 +736,7 @@ def verify_member_email(m, *, lock_report_member=None):
         User.select().where(User.id == current_user.id).for_update().get()
         if not session_holds(session):  # revoked while the request waited for the account's row
             return problem(401, "Sessionen gäller inte längre", "Logga in igen.")
-        m, ms, err = _relock_me(membership_id, person_id)
+        m, ms, err = _relock_me(membership_id, person_id, household=False)
         if err is not None:
             return err
         if not row.new_address or row.user_id != m.user_id or not consume(row):
@@ -791,7 +809,7 @@ def patch_me_consent():
         # member just withdrew, and the Koharen export would print it (GDPR) —
         # and authorizing on that read lets a demoted, unlinked or erased row
         # still rewrite the household's publication choices.
-        m, ms, err = _relock_me(membership_id, person_id)
+        m, ms, err = _relock_me(membership_id, person_id, household=True)
         if err is not None:
             return err
         # Only the four documented keys are ever stored: anything else that got
