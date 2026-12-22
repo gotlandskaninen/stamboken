@@ -263,6 +263,34 @@ describe("KontaktClient", () => {
     expect(updateContact).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the typed number when the connection is lost, says so, and sends the field again", async () => {
+    vi.mocked(updateContact).mockRejectedValueOnce(
+      new Error("Failed to fetch"),
+    );
+    renderIt();
+    type("Telefon", "070-1");
+    save();
+    await waitFor(() =>
+      expect(showSnackbar).toHaveBeenCalledWith(
+        "Kunde inte nå servern. Försök igen.",
+        "error",
+      ),
+    );
+    await screen.findByRole("button", { name: "Spara" });
+    expect(screen.getByLabelText<HTMLInputElement>("Telefon").value).toBe(
+      "070-1",
+    );
+    type("Telefon", initial.phone);
+    vi.mocked(updateContact).mockResolvedValue(saved());
+    save();
+    await waitFor(() =>
+      expect(updateContact).toHaveBeenLastCalledWith(
+        { person_id: 5, phone: initial.phone },
+        "prod",
+      ),
+    );
+  });
+
   it("does not send the old number after a refusal that saved nothing: someone may have corrected it since", async () => {
     vi.mocked(updateContact).mockResolvedValueOnce({
       ok: false,

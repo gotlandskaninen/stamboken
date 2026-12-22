@@ -88,7 +88,12 @@ export function KontaktClient({
           ...(addressDirty && { shown_address: addressOf(baseline) }),
         },
         env,
-      );
+        // The answer never came: the save may have reached the server or not.
+      ).catch(() => ({
+        ok: false as const,
+        error: "Kunde inte nå servern. Försök igen.",
+        nothingSaved: false,
+      }));
       if (result.ok) {
         const saved = result.contact;
         setBaseline(saved);
