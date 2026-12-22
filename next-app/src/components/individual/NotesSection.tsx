@@ -24,7 +24,7 @@ export function NotesSection({
   return (
     <Card>
       <CardContent>
-        <Typography variant="h6" gutterBottom>
+        <Typography variant="h6" component="h2" gutterBottom>
           Anteckningar
         </Typography>
 

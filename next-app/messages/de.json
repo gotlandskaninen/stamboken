@@ -435,9 +435,12 @@
       "moved": "{{name}} wurde nach {{herd}} verschoben.",
       "error": "Das Kaninchen konnte nicht verschoben werden."
     },
+    "unnamed": "Ohne Namen",
     "edit": {
       "editButton": "Bearbeiten",
-      "exitButton": "Beenden",
+      "heading": "Kaninchen bearbeiten",
+      "draftNotice": "Du hast Änderungen, die nicht gespeichert sind. Drücke auf Speichern oder Abbrechen.",
+      "keepEditing": "Weiter bearbeiten",
       "moreActions": "Weitere Aktionen",
       "sellIndividual": "Individuum verkaufen",
       "annualReport": "Jahresbericht",
@@ -982,6 +985,10 @@
       "kullar": {
         "title": "Würfe und Paarungen",
         "text": "Hier tragen Sie Paarungen und Würfe ein. Stamboken berechnet, wann die Jungen erwartet werden."
+      },
+      "redigera": {
+        "title": "Bearbeiten",
+        "text": "Möchtest du den Namen ändern? Drücke auf Bearbeiten, schreibe den neuen Namen und drücke auf Speichern."
       },
       "kanin": {
         "title": "Das Kaninchen",

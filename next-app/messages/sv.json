@@ -710,9 +710,12 @@
       "print": "Skriv ut försäljningsbevis",
       "sellNote": "Försäljningsbeviset skrivs ut före försäljningen och fylls i medan köparen är hos dig. Använder köparen Stamboken behövs inget bevis."
     },
+    "unnamed": "Namnlös",
     "edit": {
       "editButton": "Redigera",
-      "exitButton": "Avsluta",
+      "heading": "Redigera kanin",
+      "draftNotice": "Du har ändringar som inte är sparade. Tryck på Spara eller Avbryt.",
+      "keepEditing": "Fortsätt redigera",
       "moreActions": "Fler åtgärder",
       "sellIndividual": "Sälj individ",
       "annualReport": "Årsrapportera",
@@ -1279,6 +1282,10 @@
       "kullar": {
         "title": "Kullar och parningar",
         "text": "Här skriver du in parningar och kullar. Stamboken räknar ut när ungarna väntas."
+      },
+      "redigera": {
+        "title": "Redigera",
+        "text": "Vill du ändra namnet? Tryck på Redigera, skriv det nya namnet och tryck på Spara."
       },
       "kanin": {
         "title": "Kaninen",

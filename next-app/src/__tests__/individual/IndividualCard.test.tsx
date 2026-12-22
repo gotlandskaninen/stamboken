@@ -50,10 +50,10 @@ const mockIndividual: Individual = {
 afterEach(cleanup);
 
 describe("IndividualCard", () => {
-  it("renders individual number and name", () => {
+  it("leaves name and number to the page's masthead (#676)", () => {
     renderWithTheme(<IndividualCard individual={mockIndividual} />);
-    expect(screen.getByText("G1274-2301")).toBeDefined();
-    expect(screen.getByText("Svansen")).toBeDefined();
+    expect(screen.queryByText("G1274-2301")).toBeNull();
+    expect(screen.queryByText("Svansen")).toBeNull();
   });
 
   it("renders sex badge", () => {
@@ -64,21 +64,6 @@ describe("IndividualCard", () => {
   it("renders status badge for active rabbit", () => {
     renderWithTheme(<IndividualCard individual={mockIndividual} />);
     expect(screen.getAllByText("Aktiv").length).toBeGreaterThan(0);
-  });
-
-  it("shows actions when provided", () => {
-    renderWithTheme(
-      <IndividualCard
-        individual={mockIndividual}
-        actions={<button>Redigera</button>}
-      />,
-    );
-    expect(screen.getAllByText("Redigera").length).toBeGreaterThan(0);
-  });
-
-  it("hides actions when not provided", () => {
-    renderWithTheme(<IndividualCard individual={mockIndividual} />);
-    expect(screen.queryByText("Redigera")).toBeNull();
   });
 
   it("renders the genetics slot", () => {

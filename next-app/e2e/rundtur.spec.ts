@@ -106,7 +106,7 @@ test.describe("Rundtur för en vanlig medlem", () => {
     await expect(tourPopover(page)).toHaveCount(0);
   });
 
-  test("on a rabbit's page the tour shows its photo and certificate", async ({
+  test("on a rabbit's page the tour shows Redigera, then photo and certificate", async ({
     page,
   }) => {
     await page.goto("/stamboken/individ/G1274-2112");
@@ -114,10 +114,21 @@ test.describe("Rundtur för en vanlig medlem", () => {
       timeout: 15000,
     });
     await startTourFromMenu(page);
+    await expect(page.locator(".driver-popover-title")).toHaveText("Redigera");
+    await expect(page.locator(".driver-active-element")).toHaveAttribute(
+      "data-tour",
+      "edit-rabbit",
+    );
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Nästa" })
+      .click();
     await expect(page.locator(".driver-popover-title")).toHaveText("Kaninen");
     await expect(
       page.getByRole("dialog").getByRole("link", { name: "Läs mer" }),
     ).toHaveAttribute("href", "/stamboken-online/manual#ladda-upp-ett-foto");
+    await page.keyboard.press("Escape");
+    await startTourFromMenu(page);
     const titles = await walkTour(page);
     // Min besättning's tabs are not on this page.
     expect(titles).not.toContain("Kullar och parningar");

@@ -66,8 +66,7 @@ vi.mock("@/components/herd/IndividualAutocomplete", () => ({
   ),
 }));
 vi.mock("@/components/herd/IndividualCard", () => ({
-  IndividualCard: ({ actions }: { actions?: React.ReactNode }) =>
-    actions ?? null,
+  IndividualCard: () => null,
 }));
 vi.mock("@/components/individual/PedigreeSection", () => ({
   PedigreeSection: () => null,

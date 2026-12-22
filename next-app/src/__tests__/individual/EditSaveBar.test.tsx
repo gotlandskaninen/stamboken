@@ -13,6 +13,20 @@ function renderWithTheme(ui: React.ReactElement) {
 afterEach(cleanup);
 
 describe("EditSaveBar", () => {
+  it("visar Avbryt som text utan ram (docs/design/knappar.md)", () => {
+    render(
+      <EditSaveBar
+        isDirty={false}
+        isSaving={false}
+        onSave={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Avbryt" }).className).toContain(
+      "MuiButton-text",
+    );
+  });
+
   it("shows the row with Spara disabled before anything is changed", () => {
     const onCancel = vi.fn();
     renderWithTheme(

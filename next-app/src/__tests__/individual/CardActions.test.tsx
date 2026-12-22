@@ -37,8 +37,7 @@ const renderActions = (
     <ThemeProvider theme={createTheme()}>
       <CardActions
         canEdit={canEdit}
-        isEditing={false}
-        onToggleEdit={noop}
+        onEdit={noop}
         isAlive
         onReportDeath={noop}
         onUndoDeath={noop}
@@ -67,6 +66,8 @@ describe("CardActions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fler åtgärder" }));
     expect(screen.getByRole("menuitem", { name: "Provpara" })).toBeDefined();
     expect(screen.getByText("Rapportera död")).toBeDefined();
+    // #676: the button beside the name is the only Redigera.
+    expect(screen.queryByRole("menuitem", { name: "Redigera" })).toBeNull();
   });
 
   it("offers 'Ångra försäljning' to the seller who can no longer edit the rabbit (Review Focus 1)", () => {
@@ -81,7 +82,7 @@ describe("CardActions", () => {
 
   it("prints the sales certificate from the menu, where there is a seller (#340)", () => {
     const onPrintCertificate = vi.fn();
-    const props = { isEditing: false, onToggleEdit: noop, isAlive: true };
+    const props = { onEdit: noop, isAlive: true };
     const actions = (print: (() => void) | null) => (
       <ThemeProvider theme={createTheme()}>
         <CardActions
@@ -123,8 +124,7 @@ describe("CardActions", () => {
       <ThemeProvider theme={createTheme()}>
         <CardActions
           canEdit
-          isEditing={false}
-          onToggleEdit={noop}
+          onEdit={noop}
           isAlive={false}
           onReportDeath={noop}
           onUndoDeath={noop}

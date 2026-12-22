@@ -89,6 +89,15 @@ sida" i en commit.
 
 ---
 
+### 7. **Vem vi bygger för**
+
+Medlemmen är ovan vid datorer, letar inte runt på sidan och ger upp om det inte är tydligt.
+
+- Det man ser är det man klickar på.
+- Det viktigaste syns utan att rulla i 1366×625, 1093×500 och 375×812.
+- En rundtur eller manual ersätter aldrig en tydlig sida.
+- Fråga aldrig efter skärmdumpar.
+
 ## Svensk Terminologi
 
 | **Svenska**         | **Kod/API**                                  | **Kommentar**                                                                                  |

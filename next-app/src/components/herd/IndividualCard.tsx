@@ -23,8 +23,6 @@ import { Individual } from "@/redux/api/apiSlice";
 interface IndividualCardProps {
   individual: Individual;
   onClick?: () => void;
-  /** Optional actions rendered top-right (edit button, menu, etc.) */
-  actions?: React.ReactNode;
   /** Genetics summary (band + F), a Server Component element under Suspense */
   geneticsSlot?: React.ReactNode;
   /** The digital certificate's actions under the badges (detail page only) */
@@ -214,14 +212,12 @@ function getStatusInfo(individual: Individual) {
 }
 
 /**
- * Individual card component — used in both grid lists and as detail page header.
- * Pass `actions` to render edit button / action menu (detail page).
+ * The photo card on the rabbit's page; name and number are in the page's masthead (#676).
  * Pass `geneticsSlot` to display the genetics summary (detail page).
  */
 export function IndividualCard({
   individual,
   onClick,
-  actions,
   geneticsSlot,
   certificateSlot,
   onPhotoUpload,
@@ -281,53 +277,11 @@ export function IndividualCard({
       </Box>
 
       <CardContent sx={{ flexGrow: 1, pb: 2 }}>
-        {/* Top row: name/number + optional actions */}
-        <Box
-          sx={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-          }}
-        >
-          <Box sx={{ minWidth: 0 }}>
-            <Typography
-              component="div"
-              className="sb-meta"
-              gutterBottom
-              noWrap
-              sx={{ fontSize: "13px" }}
-            >
-              {individual.number || "Inget nummer"}
-            </Typography>
-            <Typography
-              component="div"
-              className="sb-display"
-              noWrap
-              sx={{ fontSize: "22px", lineHeight: 1.15, minHeight: "1.2em" }}
-            >
-              {individual.name || "Namnlös"}
-            </Typography>
-          </Box>
-          {actions && (
-            <Box
-              onClick={(e) => e.stopPropagation()}
-              sx={{
-                display: "flex",
-                gap: 2,
-                flexShrink: 0,
-              }}
-            >
-              {actions}
-            </Box>
-          )}
-        </Box>
-
         {/* Sex and Age chips */}
         <Box
           sx={{
             display: "flex",
             gap: 1,
-            mt: 1,
             mb: 1,
             flexWrap: "wrap",
           }}

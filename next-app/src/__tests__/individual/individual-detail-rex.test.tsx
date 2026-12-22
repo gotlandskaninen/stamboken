@@ -57,8 +57,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
 }));
 vi.mock("@/components/audit/AuditTimeline", () => ({ default: () => null }));
 vi.mock("@/components/herd/IndividualCard", () => ({
-  IndividualCard: ({ actions }: { actions?: React.ReactNode }) =>
-    actions ?? null,
+  IndividualCard: () => null,
 }));
 vi.mock("@/components/individual/PedigreeSection", () => ({
   PedigreeSection: () => null,
@@ -914,5 +913,38 @@ describe("utkastet bär bara avsedda ändringar (#660)", () => {
     otherTab();
     cancel();
     expect(draft()?.name).toBe("Från andra fliken");
+  });
+});
+
+describe("individual-detail namnet på ett ställe (#676)", () => {
+  const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
+
+  it("visar Namnlös, och numret bara en gång, för en kanin utan namn", () => {
+    search.value = "";
+    render(ui(individual));
+    expect(heading()).toBe("Namnlös");
+    expect(screen.getAllByText("G1-2401")).toHaveLength(1);
+  });
+
+  it("den som inte får redigera får ingen redigering av ?edit=true", () => {
+    user.value = { is_owner: ["G2"] };
+    render(ui({ ...individual, name: "Saga" }));
+    expect(heading()).toBe("Saga");
+    expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Namn" })).toBeNull();
+  });
+
+  it("lämnar fokus på Redigera efter Spara", async () => {
+    updateIndividual.mockResolvedValue({ success: true });
+    render(ui({ ...individual, name: "Saga" }));
+    expect(heading()).toBe("Redigera kanin");
+    fireEvent.click(screen.getByRole("radio", { name: "Rex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Redigera" }),
+      ),
+    );
+    expect(heading()).toBe("Saga");
   });
 });

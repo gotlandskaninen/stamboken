@@ -176,7 +176,7 @@ export function IdentitySection({
     // Editing opens here (individual-detail); the margin keeps the sticky top bar off the fields.
     <Card id="identity" tabIndex={-1} sx={{ scrollMarginTop: "72px" }}>
       <CardContent sx={{ "&:last-child": { pb: 2 } }}>
-        <Typography variant="h6" gutterBottom>
+        <Typography variant="h6" component="h2" gutterBottom>
           Identitet
         </Typography>
 

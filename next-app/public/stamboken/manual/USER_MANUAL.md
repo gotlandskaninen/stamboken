@@ -195,7 +195,7 @@ eller till guiden för matrikeln. Du startar rundturen med **Visa runt** i konto
 - **Nästa** och **Tillbaka** flyttar mellan stegen.
 - **Klar** på sista steget, krysset **Stäng rundturen** eller Esc avslutar.
 - Rundturen visar bara det som finns på sidan. Starta den på Min besättning för att se
-  flikarna, och på en kanins sida för att se foto och intyg.
+  flikarna, och på en kanins sida för att se **Redigera**, foto och intyg.
 
 Första gången du kommer till din startsida (Min besättning, eller utan besättning
 Adminpanelen eller Alla kaniner) frågar Stamboken om du vill se rundturen.
@@ -880,13 +880,17 @@ Du kan ändra namnet, könet, färguppgifterna och anteckningarna på dina kanin
 också när kaninen har intyg. En kanin som är förälder i en kull byter inte kön.
 Nummer, föräldrar och födelsedatum rättas av genbanksansvarig.
 
-1. Öppna kaninens sida och klicka **Redigera**.
+1. Öppna kaninens sida och klicka **Redigera**, bredvid namnet överst på sidan (i mobilen
+   under det). Rubriken blir **Redigera kanin**, och namnet ändrar du i rutan **Namn**.
 2. Ändra i **Namn**, **Kön** (**Hona** eller **Hane**), **Färg**, **Ögonfärg**, **Klofärg**, **Bukfärg**, **Päls** (**Normal** eller
    **Rex**), **Hårlag**, **Färganteckning** och **Anteckningar**.
 3. Klicka **Spara** längst ned. **Spara** går att klicka när du har ändrat något,
    och då står det "Osparade ändringar" bredvid i stället för "Inga ändringar än".
    Bekräftelsen "G1274-2117 har uppdaterats." visas. **Avbryt** stänger
    redigeringen, och frågar först om du har ändrat något.
+
+**Spara** och **Avbryt** är de enda vägarna ut. Menyn **Fler åtgärder** visas inte medan du
+redigerar, och i mobilen döljs kortet med fotot så att rutorna kommer först.
 
 Har kaninen ett digitalt intyg visar intyget namnet från när det utfärdades, och
 Stamboken visar det nya namnet. Sidan säger det när du har sparat ett nytt namn.
@@ -933,9 +937,10 @@ Har någon annan rättat intyget, eller har det gått mer än 7 dagar, skriver d
 **Anledning** först. Har uppfödaren uppdaterat intyget efter rättelsen går rättelsen
 inte att ångra.
 
-Vill du ångra: klicka **Avsluta** och sedan **Kasta bort** i frågan "Kasta bort
-ändringar?". Utkast sparas i webbläsaren, så en påbörjad redigering öppnas igen
-nästa gång du besöker sidan.
+Vill du ångra: klicka **Avbryt** och sedan **Kasta bort** i frågan "Kasta bort
+ändringar?". **Fortsätt redigera** tar dig tillbaka. Utkast sparas i webbläsaren, så en
+påbörjad redigering öppnas igen nästa gång du besöker sidan, med texten "Du har ändringar
+som inte är sparade. Tryck på Spara eller Avbryt."
 
 ![Redigera kanin](individ-redigera-mobil.png)
 
@@ -1460,15 +1465,16 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
   **Alla kaniner** går till kaninerna i samma besättning. Kaniner sålda utanför genbanken
   (GX1 och MX1) har ingen sådan länk, utan länkarna går till din egen besättning;
   genbanksansvarig och administratören får den.
-- **Kortet** till vänster (överst på mobilen): foto med kameraknappen **Ladda upp
-  foto**, nummer och namn, knappen **Redigera**, menyn **Fler åtgärder** (**Redigera**,
-  **Provpara**, **Ångra försäljning**, **Ångra registreringen**, **Rätta registreringen**, för
+- **Sidhuvudet** – nummer och namn (**Namnlös** om kaninen inte har något), och bredvid
+  (i mobilen under) knappen **Redigera** och menyn **Fler åtgärder** (**Provpara**,
+  **Ångra försäljning**, **Ångra registreringen**, **Rätta registreringen**, för
   genbanksansvarig och administratören **Rätta nummer, kull eller föräldrar**,
   **Rapportera död** / **Ångra dödsrapportering** eller **Ändra i
   årsrapporten**, **Sälj individ**, **Skriv ut försäljningsbevis** och **Årsrapportera** – kommer snart).
   Kameraknappen, **Redigera**, **Rapportera död** och **Sälj individ** finns bara för den som har
   kaninen, genbanksansvarig och administratören. Menyn visar bara de val som gäller kaninen och dig.
-  Dessutom visar kortet märken för kön, ålder, status, intyg, kastrering
+- **Kortet** till vänster (överst på mobilen): foto med kameraknappen **Ladda upp
+  foto**, märken för kön, ålder, status, intyg, kastrering
   och **Köpt**, genetikbandet A–E med **F** (inavelsgrad) och knappen **Om genetiken**,
   som förklarar vad värdena betyder för kaninen och vad du kan göra,
   samt föräldrarnas nummer (M och F).

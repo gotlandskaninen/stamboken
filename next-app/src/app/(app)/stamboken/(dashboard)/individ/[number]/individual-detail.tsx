@@ -22,7 +22,6 @@ import {
 import NextLink from "next/link";
 import {
   Edit as EditIcon,
-  EditOff as EditOffIcon,
   EditNote as CorrectIcon,
   MoreVert as MoreIcon,
   LocalShipping as SellIcon,
@@ -108,8 +107,7 @@ import { useTranslation } from "react-i18next";
 
 export function CardActions({
   canEdit,
-  isEditing,
-  onToggleEdit,
+  onEdit,
   isAlive,
   onReportDeath,
   onUndoDeath,
@@ -124,8 +122,7 @@ export function CardActions({
   deathReportHref,
 }: {
   canEdit: boolean;
-  isEditing: boolean;
-  onToggleEdit: () => void;
+  onEdit: () => void;
   isAlive: boolean;
   onReportDeath: () => void;
   onUndoDeath: () => void;
@@ -232,16 +229,14 @@ export function CardActions({
   return (
     <>
       <Button
-        variant={isEditing ? "contained" : "outlined"}
+        variant="outlined"
         size="small"
-        startIcon={isEditing ? <EditOffIcon /> : <EditIcon />}
-        onClick={onToggleEdit}
-        aria-pressed={isEditing}
+        startIcon={<EditIcon />}
+        onClick={onEdit}
         data-edit-toggle
+        data-tour="edit-rabbit"
       >
-        {isEditing
-          ? t("individual.edit.exitButton")
-          : t("individual.edit.editButton")}
+        {t("individual.edit.editButton")}
       </Button>
       <IconButton
         size="small"
@@ -255,19 +250,6 @@ export function CardActions({
         open={Boolean(menuAnchor)}
         onClose={() => setMenuAnchor(null)}
       >
-        {!isEditing && (
-          <MenuItem
-            onClick={() => {
-              setMenuAnchor(null);
-              onToggleEdit();
-            }}
-          >
-            <ListItemIcon>
-              <EditIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>{t("individual.edit.editButton")}</ListItemText>
-          </MenuItem>
-        )}
         {testMateItem}
         {undoSaleItem}
         {registrationItems}
@@ -583,9 +565,13 @@ export function IndividualDetail({
     user.is_manager?.includes(individual.genebank_id) ||
     user.is_owner?.includes(herdId);
 
-  const [isEditing, setIsEditing] = React.useState(
+  const [editOpen, setIsEditing] = React.useState(
     searchParams.get("edit") === "true",
   );
+  // ?edit=true and a stored draft open the form, but only for someone who may save it.
+  const isEditing = editOpen && !!canEdit;
+  // Set when a stored draft came back: the page says it is not saved (#676).
+  const [restored, setRestored] = React.useState(false);
   const [formData, setFormData] = React.useState<Partial<Individual>>({});
   const [discardDialogOpen, setDiscardDialogOpen] = React.useState(false);
   const [deathDialogOpen, setDeathDialogOpen] = React.useState(false);
@@ -651,6 +637,7 @@ export function IndividualDetail({
       // A draft the server has caught up with must not reopen the form on every visit.
       if (differing.length === 0) clearFormData(draftKey);
       setFormData(Object.fromEntries(differing));
+      setRestored(differing.length > 0);
       setIsEditing(true);
     }
   }, [draftKey, individual]);
@@ -795,6 +782,7 @@ export function IndividualDetail({
       }
       clearFormData(draftKey);
       setFormData({});
+      setRestored(false);
       setIsEditing(false);
     });
   };
@@ -802,21 +790,19 @@ export function IndividualDetail({
   const handleCancel = () => {
     clearFormData(draftKey);
     setFormData({});
+    setRestored(false);
     setIsEditing(false);
   };
 
-  const handleToggleEdit = () => {
-    if (isEditing) {
-      if (isDirty) {
-        setDiscardDialogOpen(true);
-        return;
-      }
-      // Nothing to discard here: a stored draft is another tab's.
-      setFormData({});
-      setIsEditing(false);
-    } else {
-      setIsEditing(true);
+  const handleCancelClick = () => {
+    if (isDirty) {
+      setDiscardDialogOpen(true);
+      return;
     }
+    // Nothing to discard here: a stored draft is another tab's.
+    setFormData({});
+    setRestored(false);
+    setIsEditing(false);
   };
 
   const handleConfirmDiscard = () => {
@@ -924,11 +910,83 @@ export function IndividualDetail({
     });
   };
 
+  const notesSection = (
+    <NotesSection
+      individual={individual}
+      isEditing={isEditing}
+      formData={formData}
+      onFieldChange={handleFieldChange}
+    />
+  );
+  const hasActions =
+    canEdit ||
+    testMateHref ||
+    undoableSale ||
+    mayUndo ||
+    mayCorrectNumber ||
+    mayCorrect;
+
   return (
     <Box sx={{ pb: isEditing ? 10 : 0 }}>
       <Masthead
         eyebrow={individual.number || "Individ"}
-        title={displayName}
+        title={
+          isEditing
+            ? t("individual.edit.heading")
+            : individual.name || t("individual.unnamed")
+        }
+        actions={
+          !isEditing && hasActions ? (
+            // The margin keeps ⋮ clear of the Tyck till tab when a long name wraps.
+            <Box
+              sx={{
+                display: "flex",
+                gap: 2,
+                alignItems: "center",
+                mr: { md: 6 },
+              }}
+            >
+              <CardActions
+                canEdit={!!canEdit}
+                onUndoRegistration={
+                  mayUndo ? () => setUndoOpen(true) : undefined
+                }
+                onCorrectRegistration={
+                  mayCorrect ? openRegistration : undefined
+                }
+                onCorrectNumber={
+                  mayCorrectNumber
+                    ? () => setCorrectNumberOpen(true)
+                    : undefined
+                }
+                onEdit={() => setIsEditing(true)}
+                isAlive={individual.alive}
+                onReportDeath={() => {
+                  setDeathError(null);
+                  setDeathDialogOpen(true);
+                }}
+                onUndoDeath={handleUndoDeath}
+                canSell={canSell}
+                onSell={() => {
+                  setSellError(null);
+                  setSellDialogOpen(true);
+                }}
+                onPrintCertificate={
+                  canPrintCertificate ? () => setCertificateOpen(true) : null
+                }
+                testMateHref={testMateHref}
+                deathReportHref={
+                  history?.death_report && !history.viewer.can_manage
+                    ? reportHref(history.death_report)
+                    : null
+                }
+                onUndoSale={
+                  undoableSale ? () => openVoid(undoableSale, "undoSale") : null
+                }
+              />
+            </Box>
+          ) : undefined
+        }
         meta={
           <>
             <NextLink
@@ -1028,9 +1086,22 @@ export function IndividualDetail({
           </p>
         )}
 
+        {isEditing && restored && isDirty && (
+          <p role="status" style={{ margin: "0 0 var(--sb-s-4)" }}>
+            {t("individual.edit.draftNotice")}
+          </p>
+        )}
+
         <Grid container spacing={6}>
           {/* Sidebar / Header card */}
-          <Grid size={{ xs: 12, lg: 4 }} data-tour="rabbit-card">
+          {/* Under md the fields come first while editing (#676); hidden, not unmounted. */}
+          <Grid
+            size={{ xs: 12, md: 4 }}
+            data-tour="rabbit-card"
+            sx={
+              isEditing ? { display: { xs: "none", md: "block" } } : undefined
+            }
+          >
             <IndividualCard
               individual={individual}
               geneticsSlot={geneticsSlot}
@@ -1051,58 +1122,6 @@ export function IndividualDetail({
                   />
                 </>
               }
-              actions={
-                canEdit ||
-                testMateHref ||
-                undoableSale ||
-                mayUndo ||
-                mayCorrectNumber ||
-                mayCorrect ? (
-                  <CardActions
-                    canEdit={!!canEdit}
-                    isEditing={isEditing}
-                    onUndoRegistration={
-                      mayUndo ? () => setUndoOpen(true) : undefined
-                    }
-                    onCorrectRegistration={
-                      mayCorrect ? openRegistration : undefined
-                    }
-                    onCorrectNumber={
-                      mayCorrectNumber
-                        ? () => setCorrectNumberOpen(true)
-                        : undefined
-                    }
-                    onToggleEdit={handleToggleEdit}
-                    isAlive={individual.alive}
-                    onReportDeath={() => {
-                      setDeathError(null);
-                      setDeathDialogOpen(true);
-                    }}
-                    onUndoDeath={handleUndoDeath}
-                    canSell={canSell}
-                    onSell={() => {
-                      setSellError(null);
-                      setSellDialogOpen(true);
-                    }}
-                    onPrintCertificate={
-                      canPrintCertificate
-                        ? () => setCertificateOpen(true)
-                        : null
-                    }
-                    testMateHref={testMateHref}
-                    deathReportHref={
-                      history?.death_report && !history.viewer.can_manage
-                        ? reportHref(history.death_report)
-                        : null
-                    }
-                    onUndoSale={
-                      undoableSale
-                        ? () => openVoid(undoableSale, "undoSale")
-                        : null
-                    }
-                  />
-                ) : undefined
-              }
               onPhotoUpload={
                 canEdit && individual.id != null && individual.number ? (
                   <PhotoUpload
@@ -1115,7 +1134,7 @@ export function IndividualDetail({
             />
           </Grid>
           {/* Main content */}
-          <Grid size={{ xs: 12, lg: 8 }}>
+          <Grid size={{ xs: 12, md: 8 }}>
             <Box
               sx={{
                 display: "flex",
@@ -1129,6 +1148,7 @@ export function IndividualDetail({
                 formData={formData}
                 onFieldChange={handleFieldChange}
               />
+              {isEditing && notesSection}
               <PedigreeSection
                 individual={individual}
                 pedigree={pedigree ?? null}
@@ -1171,12 +1191,7 @@ export function IndividualDetail({
               {individual.number && hasPaperCertificate && (
                 <PaperCertificate number={individual.number} />
               )}
-              <NotesSection
-                individual={individual}
-                isEditing={isEditing}
-                formData={formData}
-                onFieldChange={handleFieldChange}
-              />
+              {!isEditing && notesSection}
               {(user?.is_admin ||
                 (user?.is_manager && user.is_manager.length > 0)) &&
                 (auditEntries.length > 0 || withoutPhoto) && (
@@ -1205,7 +1220,7 @@ export function IndividualDetail({
           isDirty={isDirty}
           isSaving={isSaving}
           onSave={handleSave}
-          onCancel={handleToggleEdit}
+          onCancel={handleCancelClick}
         />
       )}
 
@@ -1225,9 +1240,14 @@ export function IndividualDetail({
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setDiscardDialogOpen(false)}>
-            {t("common.cancel")}
+            {t("individual.edit.keepEditing")}
           </Button>
-          <Button onClick={handleConfirmDiscard} color="error" autoFocus>
+          {/* sx: the theme's text buttons are dark whatever their color prop says. */}
+          <Button
+            onClick={handleConfirmDiscard}
+            sx={{ color: "error.main" }}
+            autoFocus
+          >
             {t("individual.edit.discardConfirm")}
           </Button>
         </DialogActions>

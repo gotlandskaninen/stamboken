@@ -45,7 +45,7 @@ export function EditSaveBar({
         {isDirty ? "Osparade ändringar" : "Inga ändringar än"}
       </Typography>
       <Button
-        variant="outlined"
+        variant="text"
         size="medium"
         onClick={onCancel}
         disabled={isSaving}

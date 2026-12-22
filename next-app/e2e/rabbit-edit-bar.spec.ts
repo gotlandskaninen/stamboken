@@ -77,3 +77,69 @@ test.describe("pekskärm", () => {
     ).toBeInViewport({ ratio: 1 });
   });
 });
+
+// #676: namnet på ett ställe, och Redigera syns utan att man rullar.
+for (const [width, height] of [
+  [1366, 625],
+  [1093, 500],
+  [375, 812],
+] as const) {
+  test(`namnet står en gång och Redigera syns direkt (${width}×${height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/stamboken/individ/G1274-1911");
+    const edit = page.getByRole("button", { name: "Redigera", exact: true });
+    await expect(edit).toBeInViewport({ ratio: 1 });
+    const heading = page.getByRole("heading", { level: 1 });
+    const name = (await heading.innerText()).trim();
+    const card = page.locator('[data-tour="rabbit-card"]');
+    await expect(card).not.toContainText(name);
+    await expect(card).not.toContainText("G1274-1911");
+
+    await edit.click();
+    await expect(heading).toHaveText("Redigera kanin");
+    await expect(
+      page.getByRole("textbox", { name: "Namn", exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(edit).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Avsluta" })).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Fler åtgärder" }),
+    ).toHaveCount(0);
+    if (width < 900) await expect(card).toBeHidden();
+    else await expect(card).toBeVisible();
+    // Anteckningar comes right after Identitet while editing.
+    await expect(page.getByRole("heading", { level: 2 }).nth(1)).toHaveText(
+      "Anteckningar",
+    );
+
+    await page.getByRole("button", { name: "Avbryt" }).click();
+    await expect(edit).toBeFocused();
+  });
+}
+
+test("ett utkast som kommer tillbaka säger att det inte är sparat", async ({
+  page,
+}) => {
+  await page.goto("/stamboken/individ/G1274-1911");
+  await page.getByRole("button", { name: "Redigera" }).click();
+  await page.getByRole("textbox", { name: "Färganteckning" }).fill("x");
+  await page.reload();
+  await expect(
+    page.getByText(
+      "Du har ändringar som inte är sparade. Tryck på Spara eller Avbryt.",
+    ),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Avbryt" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Fortsätt redigera" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Avbryt" }).click();
+  const discard = dialog.getByRole("button", { name: "Kasta bort" });
+  // Red, not the theme's dark text colour (docs/design/knappar.md).
+  await expect(discard).not.toHaveCSS("color", "rgb(31, 27, 22)");
+  await discard.click();
+  await expect(page.getByText("Du har ändringar")).toHaveCount(0);
+});
