@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
 // Tyck till (docs/tyck-till.md). The API runs with TYCK_TILL_GITHUB=logg, a
 // fake GitHub that always succeeds. Runs as the owner from the project's
@@ -234,6 +234,49 @@ test.describe("Tyck till, inloggad", () => {
     ).toBeVisible();
   });
 
+  // #673: the stuck topbar is where it shows, not where it lies in the unscrolled copy.
+  test("Ta bild av sidan keeps the stuck topbar at the top of a scrolled page", async ({
+    page,
+  }) => {
+    await page.goto(APP);
+    await page
+      .getByRole("contentinfo")
+      .getByRole("button", { name: "Tyck till" })
+      .click();
+    await expect(dialog(page)).toBeVisible();
+    // A page long enough to scroll, however far the herd has loaded.
+    await page.evaluate(() => {
+      document.querySelector("main")!.style.minHeight = "2000px";
+      window.scrollTo(0, 600);
+      const bar = document.querySelector("header")!;
+      bar.style.background = "rgb(255, 0, 255)";
+      bar.style.backdropFilter = "none";
+    });
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(600);
+    await dialog(page)
+      .getByRole("button", { name: "Ta bild av sidan" })
+      .click();
+    const img = dialog(page).getByRole("img", {
+      name: "Bild av det som syntes i fönstret",
+    });
+    // The whole page is copied: slower than the default wait on a busy machine.
+    await expect(img).toBeVisible({ timeout: 20000 });
+    const [r, g, b] = await img.evaluate((el: HTMLImageElement) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = el.naturalWidth;
+      canvas.height = el.naturalHeight;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(el, 0, 0);
+      return [...ctx.getImageData(4, 4, 1, 1).data];
+    });
+    expect([r > 240, g < 20, b > 240]).toEqual([true, true, true]);
+    await expect(
+      dialog(page).getByRole("button", { name: "Ta om bilden" }),
+    ).toBeEnabled();
+    await dialog(page).getByRole("button", { name: "Ta bort bilden" }).click();
+    await expect(img).toBeHidden();
+  });
+
   test("a private submission says that only the association reads it", async ({
     page,
   }) => {
@@ -269,6 +312,10 @@ test.describe("Tyck till, inloggad", () => {
     );
   });
 });
+
+// The preview's width over its height, from the JPEG itself.
+const shapeOf = (img: Locator) =>
+  img.evaluate((el: HTMLImageElement) => el.naturalWidth / el.naturalHeight);
 
 // #537: a dialog lies over the page, keeps focus and closes on Escape.
 test.describe("Tyck till, över en öppen dialog", () => {
@@ -433,6 +480,40 @@ test.describe("Tyck till, över en öppen dialog", () => {
     expect(copy).toContain("Bekräfta försäljning");
     // Nothing is sold: the dialog is left open and the page reloaded.
   });
+
+  // #673. The sheet is open while the picture is taken, with its own fields typed in.
+  for (const width of [375, 1280])
+    test(`${width} px: Ta bild av sidan shows the window, the dialog and the page behind it`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await keepCopy(page);
+      await openBevis(page);
+      await tab(page).click();
+      await dialog(page)
+        .getByLabel("Beskriv med egna ord")
+        .fill("Skrivet i Tyck till");
+      await dialog(page)
+        .getByRole("button", { name: "Ta bild av sidan" })
+        .click();
+      const img = dialog(page).getByRole("img", {
+        name: "Bild av det som syntes i fönstret",
+      });
+      await expect(img).toBeVisible({ timeout: 20000 });
+      const copy = (await page.locator("html").getAttribute("data-copy"))!;
+      expect(copy).toContain("Vet du köparens namn och adress?");
+      expect(copy).toContain("<main"); // the page behind the dialog
+      expect(copy).toContain('value="ifyllt"');
+      for (const unseen of [
+        NAME,
+        "Påhittade gatan",
+        "Skrivet i Tyck till",
+        TITLE,
+      ])
+        expect(copy).not.toContain(unseen);
+      expect(await shapeOf(img)).toBeCloseTo(width / 740, 2);
+      await noHorizontalScroll(page);
+    });
 });
 
 test.describe("Tyck till, utloggad", () => {

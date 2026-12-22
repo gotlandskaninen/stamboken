@@ -179,22 +179,106 @@ export function hideFilledIn(copy: ParentNode, fields: Element[]) {
   });
 }
 
+const PINNED = "data-tyck-pin";
+const SCROLLED = "data-tyck-scroll";
+
+/**
+ * The copy is laid out unscrolled in a box of the page's size. Notes on what the
+ * window shows elsewhere (stuck or scrolled) the CSS that puts its copy there.
+ * Gives back what removes the notes.
+ */
+function pin(root: HTMLElement): () => void {
+  const page = root.getBoundingClientRect();
+  const noted: Element[] = [];
+  root.querySelectorAll<HTMLElement>("*").forEach((el) => {
+    const { position, zIndex, overflowX, overflowY } = getComputedStyle(el);
+    let css = "";
+    if (position === "fixed") {
+      const r = el.getBoundingClientRect();
+      css = `position:fixed;top:${r.top - page.top}px;left:${r.left - page.left}px;right:auto;bottom:auto;width:${r.width}px;height:${r.height}px;margin:0;transform:none;box-sizing:border-box;`;
+    } else if (position === "sticky") {
+      // How far it is stuck from its place in the flow: read with it unstuck.
+      const stuck = el.getBoundingClientRect();
+      const was = el.style.position;
+      el.style.position = "static";
+      const flow = el.getBoundingClientRect();
+      el.style.position = was;
+      css = `position:relative;top:${stuck.top - flow.top}px;left:${stuck.left - flow.left}px;right:auto;bottom:auto;`;
+      // The scrolled rows beside it are moved by a transform, which paints them above it.
+      if (zIndex === "auto") css += "z-index:1;";
+    }
+    if (css) el.setAttribute(PINNED, css);
+    // A scroller is noted also at its top: the picture would draw its scrollbars.
+    const scrolls = /auto|scroll/.test(`${overflowX} ${overflowY}`);
+    if (scrolls || el.scrollTop || el.scrollLeft)
+      el.setAttribute(SCROLLED, `${-el.scrollLeft}px,${-el.scrollTop}px`);
+    if (css || el.hasAttribute(SCROLLED)) noted.push(el);
+  });
+  return () =>
+    noted.forEach((el) => {
+      el.removeAttribute(PINNED);
+      el.removeAttribute(SCROLLED);
+    });
+}
+
+function moveAsNoted(copy: ParentNode) {
+  copy.querySelectorAll<HTMLElement>(`[${SCROLLED}]`).forEach((n) => {
+    n.style.overflow = "hidden";
+    const by = n.getAttribute(SCROLLED)!;
+    if (by === "0px,0px") return; // a transform would change what paints on top
+    for (const child of n.children)
+      (child as HTMLElement).style.transform = `translate(${by})`;
+  });
+  // After the scrolling: a stuck or fixed part stays where the window has it.
+  copy.querySelectorAll<HTMLElement>(`[${PINNED}]`).forEach((n) => {
+    if (n.getAttribute(PINNED)!.startsWith("position:fixed"))
+      n.style.transform = "none";
+    n.style.cssText += `;${n.getAttribute(PINNED)}`;
+  });
+}
+
 /**
  * A region about 4:5 around `el`, so the preview stays readable on a phone, as
  * JPEG within MAX_SIDE. Null when the browser cannot draw the page. Everything
  * that differs from the page is done in the copy: the page is never changed.
  */
-export async function captureAround(
+export function captureAround(
   el: Element,
   root: HTMLElement,
 ): Promise<Blob | null> {
+  return capture(root, el);
+}
+
+/**
+ * What the window shows now, an open dialog and the page behind it, hidden and
+ * encoded as in captureAround.
+ */
+export function captureView(): Promise<Blob | null> {
+  return capture(document.body, null);
+}
+
+async function capture(
+  root: HTMLElement,
+  el: Element | null,
+): Promise<Blob | null> {
+  let unpin = () => {};
   try {
     // Measured with the scroll that the copy gets, before the page can move.
     const pr = root.getBoundingClientRect();
-    const er = el.getBoundingClientRect();
+    const er = el?.getBoundingClientRect();
+    const view = el
+      ? null
+      : {
+          width: document.documentElement.clientWidth,
+          height: window.innerHeight,
+        };
+    // A page shorter than the window still has its dialog in the middle of it.
+    const height = view ? Math.max(pr.height, view.height - pr.top) : pr.height;
+    if (view) unpin = pin(root);
     const fields: Element[] = [];
     const scrolled: number[] = [];
     const svg = await toSvg(root, {
+      ...(height > pr.height && { height }),
       // A dialog's margin would push it out of the picture, and its limits are counted from the window.
       style: { margin: "0", maxHeight: "none", maxWidth: "none" },
       // Called for each node in the order of the copy. What is hidden keeps its
@@ -203,7 +287,7 @@ export async function captureAround(
         if (n.parentElement?.closest(HIDE)) return false;
         if (!(n instanceof Element)) return true;
         // Next's scripts carry the page's data, a buyer's name too: never drawn, but in the copy.
-        if (n.matches("[data-tyck-ui], script")) return false;
+        if (n.matches("[data-tyck-ui], [data-tyck-own], script")) return false;
         // Copied as a picture of what they show, not as an empty box.
         if (n.matches("canvas, video, iframe") && n.matches(HIDE)) return false;
         if (n.matches(CONTROLS)) fields.push(n);
@@ -217,8 +301,10 @@ export async function captureAround(
     );
     if (copy.querySelector("parsererror")) throw new Error("parsererror");
     hideFilledIn(copy, fields);
+    moveAsNoted(copy);
     // The copy is not scrolled: its content is moved there instead.
     copy.querySelectorAll<HTMLElement>(SCROLLER).forEach((n, i) => {
+      if (view) return; // moved as noted
       n.style.overflow = "hidden";
       for (const child of n.children)
         (child as HTMLElement).style.transform =
@@ -230,26 +316,36 @@ export async function captureAround(
     )}`;
     await image.decode();
 
-    const h = Math.min(
-      window.innerHeight,
-      Math.round(pr.width * 1.25),
-      pr.height || Infinity,
-    );
-    const top = Math.max(
-      0,
-      Math.min(er.top - pr.top + er.height / 2 - h / 2, pr.height - h),
-    );
+    // The part of the copy that the picture shows.
+    let part = view && { left: -pr.left, top: -pr.top, ...view };
+    if (!part) {
+      const h = Math.min(
+        window.innerHeight,
+        Math.round(pr.width * 1.25),
+        pr.height || Infinity,
+      );
+      const middle = er!.top - pr.top + er!.height / 2;
+      part = {
+        left: 0,
+        top: Math.max(0, Math.min(middle - h / 2, pr.height - h)),
+        width: pr.width,
+        height: h,
+      };
+    }
+    const { left, top } = part;
     const ratio = Math.min(2, window.devicePixelRatio || 1);
-    const [w, oh] = fit(pr.width * ratio, h * ratio);
-    const k = w / pr.width;
+    const [w, oh] = fit(part.width * ratio, part.height * ratio);
+    const k = w / part.width;
     return await jpeg(w, oh, (ctx) => {
       ctx.fillStyle = BACKGROUND;
       ctx.fillRect(0, 0, w, oh);
-      ctx.drawImage(image, 0, -top * k, w, pr.height * k);
+      ctx.drawImage(image, 0 - left * k, 0 - top * k, pr.width * k, height * k);
     });
   } catch (err) {
     console.warn("Bildtagningen misslyckades", err);
     return null;
+  } finally {
+    unpin();
   }
 }
 

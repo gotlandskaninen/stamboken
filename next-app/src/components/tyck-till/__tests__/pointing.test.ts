@@ -14,6 +14,7 @@ vi.mock("html-to-image", () => ({
 
 import {
   captureAround,
+  captureView,
   describe,
   hideFilledIn,
   pickable,
@@ -418,6 +419,66 @@ suite("captureAround", () => {
     await captureAround(p, root);
     // as when nothing moved: h = 469, top = 4010 - 234.5 = 3775.5
     expect(drawImage.mock.calls[0][2]).toBeCloseTo(-3775.5);
+  });
+
+  const rect = (el: Element, r: Partial<DOMRect>) =>
+    vi.spyOn(el, "getBoundingClientRect").mockReturnValue(r as DOMRect);
+
+  it("draws the window at its scroll, what is stuck or scrolled where it shows", async () => {
+    const root = html(
+      "<div><header style='position: sticky'>Meny</header><div style='position: fixed'>Ruta</div><section><p>Rad</p></section><input></div>",
+    );
+    const [header, dialog, list, field] = [
+      "header",
+      "div > div",
+      "section",
+      "input",
+    ].map((q) => root.parentElement!.querySelector<HTMLElement>(q)!);
+    field.setAttribute("value", "Test Köpare");
+    rect(document.body, { top: -1000, left: 0, width: 1024, height: 3000 });
+    // Stuck at the top of the window; in the flow it is at the top of the page.
+    vi.spyOn(header, "getBoundingClientRect").mockImplementation(
+      () =>
+        ({
+          top: header.style.position === "static" ? -1000 : 0,
+          left: 0,
+        }) as DOMRect,
+    );
+    rect(dialog, { top: 100, left: 50, width: 400, height: 300 });
+    list.scrollTop = 40;
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(
+      1024,
+    );
+    await captureView();
+    const copy = new DOMParser().parseFromString(
+      drawn.split("utf-8,")[1],
+      "image/svg+xml",
+    );
+    const style = (q: string) => copy.querySelector(q)!.getAttribute("style");
+    // jsdom keeps the first of two declarations, a browser the last (e2e/tyck-till.spec.ts).
+    expect(style("header")).toContain("top: 1000px");
+    expect(copy.querySelector("header")!.getAttribute("data-tyck-pin")).toMatch(
+      /^position:relative;top:1000px;left:0px;/,
+    );
+    expect(style("body > div > div")).toMatch(/top: 1100px; left: 50px/);
+    expect(style("section > p")).toContain("translate(0px,-40px)");
+    expect(drawn).not.toContain("Test Köpare");
+    // From the scroll (1000), as high as the window (768).
+    expect(drawImage).toHaveBeenCalledWith(
+      expect.anything(),
+      0,
+      -1000,
+      1024,
+      3000,
+    );
+    // The page is left as it was, and the sheet stays out.
+    expect(document.body.innerHTML).not.toContain("data-tyck-");
+    expect(header.style.position).toBe("sticky");
+    const { filter } = toSvg.mock.calls[0][1] as {
+      filter: (n: Node) => boolean;
+    };
+    document.body.innerHTML = "<dialog data-tyck-own></dialog>";
+    expect(filter(document.body.firstElementChild!)).toBe(false);
   });
 
   it("gives null when the browser cannot draw the page or read the copy", async () => {
