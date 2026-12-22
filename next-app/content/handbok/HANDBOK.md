@@ -18,7 +18,7 @@ administratör gör du det också. Här står det som bara du gör. Varje del b�
     [registrera en kanin](#registrera-en-kanin-i-en-annan-besättning),
     [rätta en kanins nummer](#rätta-en-kanins-nummer), [rätta historiken](#rätta-besättningshistoriken), [ändringshistorik](#läsa-och-ångra-i-ändringshistoriken),
     [ångra eller rätta som genbanksansvarig eller handläggare](#ångra-eller-rätta-som-genbanksansvarig-eller-handläggare),
-    [kullnummer](#numrera-om-kullar-med-registrerade-kaniner), [genetik](#använda-genetiksidan),
+    [kullnummer](#numrera-om-kullar-med-registrerade-kaniner), [genetik](#använda-genetiksidan), [inavelsgränser](#ändra-inavelsgränserna-i-provparning),
     [besättningar](#skapa-och-redigera-besättningar-i-din-genbank), [inkorgen](#arbeta-i-inkorgen)
   - Skärmarna: [Genetik](#genetik), [Registrera kanin](#registrera-kanin), [Adminpanelen för genbanksansvarig](#adminpanelen-för-genbanksansvarig),
     [Inkorg](#inkorg), [Inkorg – ärende](#inkorg--ärende), [Status för årsrapporten](#status-för-årsrapporten)
@@ -324,12 +324,35 @@ första anropet och kan ta upp till en minut.
 4. **Parningsförslag** – ange **Max antal par**, **Max inavel (F)** och **Max per hane**
    och klicka **Beräkna**. Tabellen visar paren med **Förväntad F**, **ΔGD**, **MSI**
    (1 = utmärkt, 6 = dålig) och **Skäl**.
+5. **Inavelsgränser** – gränserna för omdömet i Provparning, se
+   [Ändra inavelsgränserna i Provparning](#ändra-inavelsgränserna-i-provparning).
 
 Panelen **Förklaringar** på varje flik förklarar förkortningarna och vilka kaniner som är
 med i beräkningen. Regeln för vilka kaniner som räknas är preliminär tills styrelsen har
 beslutat. Frågetecknen vid rubrikerna ger samma text som verktygstips; du når
 dem också med tabbtangenten. Står det under Genetiska trender att värdena för Ne räknas
 fram, laddar du om sidan om en stund.
+
+### Ändra inavelsgränserna i Provparning
+
+Varje genbank har två gränser för avkommans inavelsgrad (F), i procent. De avgör om en
+provparning får omdömet **Bra**, **Utred närmare** eller **Hög inavel**. Från början är de
+4 och 6 % för gotlandskanin. För mellerudskanin är den första 15 %, och någon övre gräns
+finns inte.
+
+1. Klicka **Genetik** i menyn och välj **Genbank** om du ansvarar för flera.
+2. Klicka fliken **Inavelsgränser**.
+3. Skriv **Bra upp till (%)** och **Utred närmare upp till (%)**, från 0 till 100 och med
+   högst två decimaler. Den andra får inte vara lägre än den första. Lämna den andra tom om
+   det inte ska finnas någon övre gräns: då blir allt över den första **Utred närmare**, och
+   inget blir **Hög inavel**.
+4. Klicka **Spara**.
+
+Ändringen gäller genast för alla som provparar i genbanken, och gränserna står under
+resultatet i Provparning. De styr inget annat: **Max inavel (F)** under Parningsförslag
+ändras inte, och inte heller texten i avelsråden. Bara genbanksansvarig för genbanken och
+administratören kan ändra. Vem som ändrade och vad står i aktivitetsloggen. Har någon annan
+ändrat medan du hade sidan öppen sparas inget; ladda om sidan och försök igen.
 
 ### Skapa och redigera besättningar i din genbank
 
@@ -683,8 +706,9 @@ händelse. En korrigering lämnar hjälparen till genbanksansvarig.
 <!-- route: /stamboken/genetik -->
 
 Rubriken **Genetik** med rullgardinen **Genbank** och flikarna **Översikt**,
-**Avelsprioritet** och **Parningsförslag**. Den som inte ansvarar för någon genbank har
-inte **Genetik** i menyn. Öppnas adressen ändå säger sidan vem den är till för. Se [Använda genetiksidan](#använda-genetiksidan).
+**Avelsprioritet**, **Parningsförslag** och **Inavelsgränser**. Den som inte ansvarar för någon genbank har
+inte **Genetik** i menyn. Öppnas adressen ändå säger sidan vem den är till för. Se [Använda genetiksidan](#använda-genetiksidan)
+och [Ändra inavelsgränserna i Provparning](#ändra-inavelsgränserna-i-provparning).
 
 ![Genetik, översikt](genetik-oversikt-desktop.png)
 

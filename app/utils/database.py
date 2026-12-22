@@ -30,6 +30,7 @@ from peewee import (
     DateTimeField,
     DeferredForeignKey,
     DoesNotExist,
+    DoubleField,
     FloatField,
     ForeignKeyField,
     IntegerField,
@@ -127,8 +128,9 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # pending_litter (73), also for a mother known only by her purchase photos (74), and why a change was made,
 # audit_log.reason (75) + the hash of a mailed item's Message-ID, inbox_item.message_id_hash (76) + the numbers a
 # rabbit had, individual_former_number (77) + a buyer who is a member without a herd in the genebank,
-# herd_tracking.buyer_member, and a proof's second rabbit, inbox_document.second_individual (78).
-CURRENT_SCHEMA_VERSION = 78
+# herd_tracking.buyer_member, and a proof's second rabbit, inbox_document.second_individual (78) + each genebank's
+# limits for the verdict in Provparning, genebank.inbreeding_good_max and inbreeding_check_max (79).
+CURRENT_SCHEMA_VERSION = 79
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -259,6 +261,11 @@ class TimestampTZField(DateTimeField):
     field_type = "TIMESTAMPTZ"
 
 
+INBREEDING_LIMITS_CHECK = (  # an unset upper limit passes; also stops an audit undo of one limit alone (#671)
+    "CONSTRAINT genebank_inbreeding_limits_order CHECK (inbreeding_check_max >= inbreeding_good_max)"
+)
+
+
 class Genebank(BaseModel):
     """
     Table for Genebanks.
@@ -269,6 +276,24 @@ class Genebank(BaseModel):
 
     id = AutoField(primary_key=True, column_name="genebank_id")
     name = CharField(100, unique=True)
+    # Provparning's verdict on the offspring's F in percent (#671): at or below good_max "Bra", at or below check_max
+    # "Utred närmare", above it "Hög inavel". Without a check_max everything above good_max is "Utred närmare".
+    inbreeding_good_max = DoubleField(default=4.0, constraints=[SQL("DEFAULT 4")])
+    inbreeding_check_max = DoubleField(null=True, default=6.0, constraints=[SQL("DEFAULT 6")])
+
+    class Meta:
+        constraints = [SQL(INBREEDING_LIMITS_CHECK)]
+
+    def inbreeding_limits(self):
+        """Provparning's limits as the API sends them."""
+        return {"good_max": self.inbreeding_good_max, "check_max": self.inbreeding_check_max}
+
+    def as_dict(self):
+        """The row as GET /api/genebank/<id> has always sent it (ADR-0006): without the limits."""
+        data = super().as_dict()
+        data.pop("inbreeding_good_max", None)
+        data.pop("inbreeding_check_max", None)
+        return data
 
     def short_info(self):
         """
@@ -6161,6 +6186,27 @@ def migrate_77_to_78():
         ).execute()
 
 
+def migrate_78_to_79():
+    """Provparning's limits on the genebank (#671): 4 and 6 % as before, for mellerudskanin 15 % and no upper limit."""
+    with DATABASE.atomic():
+        if "inbreeding_good_max" not in {c.name for c in DATABASE.get_columns("genebank")}:
+            DATABASE.execute_sql(
+                'ALTER TABLE "genebank" ADD COLUMN "inbreeding_good_max" DOUBLE PRECISION NOT NULL DEFAULT 4, '
+                f'ADD COLUMN "inbreeding_check_max" DOUBLE PRECISION DEFAULT 6, ADD {INBREEDING_LIMITS_CHECK}'
+            )
+            # only with the new columns: a replay never resets limits that have been changed since.
+            # The genebank is named Mellerudskanin or, in some databases, Mellerud; a renamed one is known by its
+            # herds, all M.
+            DATABASE.execute_sql(
+                "UPDATE genebank SET inbreeding_good_max = 15, inbreeding_check_max = NULL "
+                "WHERE name LIKE 'Mellerud%%' OR genebank_id IN "
+                "(SELECT genebank_id FROM herd GROUP BY genebank_id HAVING bool_and(herd LIKE 'M%%'))"
+            )
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=79, comment="genebank inbreeding limits", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -6710,6 +6756,7 @@ MIGRATIONS = {
     (75, 76): migrate_75_to_76,  # inbox_item.message_id_hash
     (76, 77): migrate_76_to_77,  # individual_former_number
     (77, 78): migrate_77_to_78,  # herd_tracking.buyer_member, inbox_document second rabbit
+    (78, 79): migrate_78_to_79,  # genebank.inbreeding_good_max, inbreeding_check_max
 }
 
 

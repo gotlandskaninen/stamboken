@@ -91,7 +91,7 @@ const STEPS: Array<{
     title: "Skicka in ansökan",
     body: [
       "Skicka båda exemplaren av kontraktet ifyllda, tillsammans med kopior på djurens genbanksintyg, bilder och en kort beskrivning av besättningen.",
-      "Genbanksansvarig går igenom underlaget och provparar dina startdjur i Stamboken Online för att se inavelsgraden. Under 4 procent är bra, över 6 procent utreds närmare. Räkna med några kompletteringar fram och tillbaka.",
+      "Genbanksansvarig går igenom underlaget och provparar dina startdjur i Stamboken Online för att se inavelsgraden. Är den högre än rasens gräns utreds den närmare. Räkna med några kompletteringar fram och tillbaka.",
     ],
   },
   {

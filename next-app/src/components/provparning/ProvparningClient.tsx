@@ -9,6 +9,7 @@ import React, {
 } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useDebounce } from "@/hooks/useDebounce";
+import { useMode } from "@/lib/mode-context";
 import { useUser } from "@/lib/user-context";
 import { useTestbreedMutation } from "@/redux/api/apiSlice";
 import type { PaginatedIndividualItem } from "@/redux/api/apiSlice";
@@ -21,6 +22,7 @@ import {
   effectiveSelection,
   emptySlot,
   EMPTY_LAYOUT,
+  describeThresholds,
   formatPercent,
   layoutFor,
   paramsFromSearch,
@@ -373,6 +375,7 @@ function ProvparningForm({
   const requestKey = request && !overLimit ? JSON.stringify(request) : "";
   const debouncedKey = useDebounce(requestKey, 300);
 
+  const mode = useMode();
   const [run, { isLoading }] = useTestbreedMutation();
   const [shown, setShown] = useState<{
     key: string;
@@ -392,7 +395,7 @@ function ProvparningForm({
     if (!debouncedKey) return;
     const req = JSON.parse(debouncedKey) as TestbreedRequest;
     setError(null);
-    run(req)
+    run({ mode, request: req })
       .unwrap()
       .then((data) => {
         if (sequence.isLatest(id))
@@ -403,7 +406,7 @@ function ProvparningForm({
         setShown(null);
         setError(describeError(err));
       });
-  }, [debouncedKey, retry, run, sequence]);
+  }, [debouncedKey, mode, retry, run, sequence]);
 
   const settled = shown !== null && shown.key === requestKey;
   const busy = !!requestKey && !settled && !error;
@@ -576,12 +579,9 @@ function ProvparningForm({
                 })}
 
                 <p className={styles.thresholds}>
-                  Bedömning efter avkomman F: bra upp till{" "}
-                  {formatPercent(shown.data.thresholds.good_max, 0)}, utred
-                  närmare upp till{" "}
-                  {formatPercent(shown.data.thresholds.check_max, 0)}, över det
-                  hög inavel. Det är ett stöd – andra faktorer kan tala för en
-                  parning trots högre värde.
+                  Bedömning efter avkomman F:{" "}
+                  {describeThresholds(shown.data.thresholds)}. Det är ett stöd –
+                  andra faktorer kan tala för en parning trots högre värde.
                 </p>
               </div>
             </div>
