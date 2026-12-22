@@ -4,6 +4,7 @@
 }
 .table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-family: var(--sb-body);
   font-size: 13px;
@@ -26,8 +27,10 @@
   padding: 5px 16px 5px 0;
   vertical-align: top;
 }
-.table .field {
+.table thead th:first-child {
   width: 24%;
+}
+.table .field {
   color: var(--sb-ink-2);
 }
 .table td {

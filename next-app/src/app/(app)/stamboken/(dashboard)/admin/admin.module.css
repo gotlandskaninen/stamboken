@@ -444,7 +444,15 @@
     flex-wrap: wrap;
   }
   .ad-audit-title {
+    flex: 1;
     white-space: normal;
+  }
+  .ad-audit-fields {
+    flex-basis: 100%;
+    order: 4;
+  }
+  .ad-audit-fields:empty {
+    display: none;
   }
   .ad-audit-meta {
     flex-basis: 100%;

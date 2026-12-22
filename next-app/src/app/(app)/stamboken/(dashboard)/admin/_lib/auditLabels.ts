@@ -151,7 +151,7 @@ export const FIELD_LABELS: Record<string, string> = {
   eye_color: "Ögonfärg",
   claw_color: "Klofärg",
   belly_color: "Bukfärg",
-  hair_notes: "Pälsanteckningar",
+  hair_notes: "Hårlag",
   rex: "Päls",
   has_photo: "Har foto",
   butchered: "Slaktad",
