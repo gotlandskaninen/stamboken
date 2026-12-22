@@ -774,3 +774,33 @@ describe("individual-detail länken till kaninens besättning (#594)", () => {
     expect(href("Besättning GX1")).toBe("/stamboken/min-besattning?herd=GX1");
   });
 });
+
+describe("individual-detail dödsrapportering", () => {
+  it("visar serverns nej i dialogen, och tar bort det när dialogen öppnas igen", async () => {
+    search.value = "";
+    const nej =
+      "Stamboken visar att kaninen levde 1 november 2026. Dödsdatumet kan inte vara tidigare.";
+    updateIndividual.mockResolvedValue({ success: false, error: nej });
+    render(
+      <LocalizationProvider dateAdapter={AdapterDateFns}>
+        {ui(individual)}
+      </LocalizationProvider>,
+    );
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Fler åtgärder" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Rapportera död" }));
+    };
+    open();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Bekräfta dödsrapportering" }),
+    );
+    expect((await screen.findByTestId("death-error")).textContent).toBe(nej);
+    expect(screen.getByLabelText("Dödsorsak")).toBeDefined(); // dialogen är kvar, med det ifyllda
+    const cancel = screen.getByRole("button", { name: "Avbryt" });
+    await waitFor(() => expect(cancel).toHaveProperty("disabled", false));
+    fireEvent.click(cancel);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    open();
+    expect(screen.queryByTestId("death-error")).toBeNull();
+  });
+});

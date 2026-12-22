@@ -47,6 +47,8 @@ interface ReportDeathDialogProps {
   individualName: string;
   individualNumber: string;
   isSaving: boolean;
+  /** Why the server refused the date, shown in the dialog: the snackbar sits behind it. */
+  error?: string | null;
 }
 
 export function ReportDeathDialog({
@@ -56,6 +58,7 @@ export function ReportDeathDialog({
   individualName,
   individualNumber,
   isSaving,
+  error,
 }: ReportDeathDialogProps) {
   const { t } = useTranslation();
   const today = new Date();
@@ -173,6 +176,11 @@ export function ReportDeathDialog({
             label={t("individual.death.butcheredLabel")}
           />
         </Box>
+        {error && (
+          <Alert severity="error" sx={{ mt: 2 }} data-testid="death-error">
+            {error}
+          </Alert>
+        )}
       </DialogContent>
       <DialogActions>
         <Button onClick={handleClose} disabled={isSaving}>

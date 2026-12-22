@@ -1863,7 +1863,8 @@ genbanksansvarig för postens besättning (annars 403) och att säljaren inte ka
 under låset (annars 409). Ingen ny post skapas i kön. Försäljningen registreras som när genbanksansvarig
 godkänner i säljarens ställe, och svaret är 201 med `"state": "godkand"`. Händelsen `forsaljning` får
 `"direct": true`, och historiken säger att försäljningen registrerades direkt. Avsändaren får
-`forsaljning.svar` och inte `forsaljning.skickad`. Säljaren i genbanken får `forsaljning.avgjord` om
+`forsaljning.svar` och inte `forsaljning.skickad`. Vid direktregistrering säger `forsaljning.svar` att
+genbanksansvarig har registrerat försäljningen, inte godkänt den (#479). Säljaren i genbanken får `forsaljning.avgjord` om
 huvudmedlemmen har e-post. Säljarens huvudmedlem får också notisen `forsaljning_registrerad` om hen har ett konto, med eller utan
 e-post, när medlemskapet är aktivt (Jonas 2026-12-07). Försäljningen spåras till
 intyget som andra skrivningar genom posten ("inlagd från foto av"), så posten gallras inte bort.

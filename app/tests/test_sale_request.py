@@ -1006,7 +1006,8 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(self.state(), "klar")  # its only certificate is done
         [(_, subject, text)] = self.mails("forsaljning.svar")  # the sender is G1's main member: one mail
         self.assertIn("är registrerad i din besättning", subject)
-        self.assertIn("Genbanksansvarig har godkänt", text)
+        self.assertIn("Genbanksansvarig har registrerat försäljningen.", text)
+        self.assertNotIn("godkänt", text)  # #479: nothing was asked
         self.assertEqual(self.mails("forsaljning.skickad"), [])
         [document] = self.detail(self.manager)["documents"]
         self.assertEqual((document["status"], document["sale_ended"]), ("avfardad", "godkand"))
@@ -1016,6 +1017,23 @@ class TestSaleRequestFromItem(SaleRequestCase):
         traced = db.InboxOperation.get(db.InboxOperation.document == self.document_id)  # "inlagd från foto av"
         self.assertEqual(traced.user_id, self.manager.id)
         self.assertTrue(inbox.saved_items().where(db.InboxDocument.item == self.queue_item.id).exists())  # kept
+
+    def test_a_direct_registration_tells_the_sender_the_same(self):
+        # #479: a sender who is not the buyer's main member gets a mail of their own.
+        self.digital()
+        self.outside()
+        db.InboxItem.update(
+            sender_user=None, sender_address="avsandare@example.invalid", sender_authenticated=True, kind="mail"
+        ).where(db.InboxItem.id == self.queue_item.id).execute()
+        inbox.take(self.reload(self.queue_item), self.manager, over=False)
+        self.assertEqual(self.from_item(seller="GX1", user=self.manager, decide=True).status_code, 201)
+        mails = self.mails("forsaljning.svar")
+        self.assertEqual(sorted(row.recipient_kind for row, *_ in mails), ["inbox_sender", "member"])
+        for _, _, text in mails:
+            self.assertIn("Genbanksansvarig har registrerat försäljningen.", text)
+            self.assertNotIn("godkänt", text)
+        self.void(db.HerdTracking.id == db.SaleRequest.get().herd_tracking_id)  # undone before the mails went
+        self.assertEqual(self.mails("forsaljning.svar"), [])  # neither recipient is told of it
 
     def test_a_direct_registration_tells_the_seller_in_stamboken(self):
         # Jonas 2026-12-07 (2B): a seller with an account but no address hears it too.
