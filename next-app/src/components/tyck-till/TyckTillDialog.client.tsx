@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useOptionalUser } from "@/lib/user-context";
 import { useOptionalMode } from "@/lib/mode-context";
 import { readModeCookieClient } from "@/lib/mode";
+import { visibleTarget } from "@/components/tour/tour";
 import { sendTyckTill, type TyckTillResult } from "./actions";
 import {
   captureAround,
@@ -45,6 +46,9 @@ type Errors = Partial<
 >;
 type Done = Extract<TyckTillResult, { ok: true }>;
 
+// As mail.py's _ADDRESS: an account address the server cannot mail is treated as none.
+const MAILABLE = /^[^@\s<>,;"']+@[^@\s<>,;"']+$/;
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function Icon({ d, children }: { d?: string; children?: React.ReactNode }) {
@@ -71,6 +75,10 @@ function Sheet({
   const user = useOptionalUser();
   const tabMode = useOptionalMode();
   const loggedIn = user !== null;
+  const address =
+    user && MAILABLE.test(user.email.trim()) ? user.email.trim() : "";
+  // The account the draft was begun as: the server refuses it from another, signed in from another tab.
+  const [ownerId] = useState(user?.id);
   const dlgRef = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -352,7 +360,11 @@ function Sheet({
     const emailField = form.elements.namedItem(
       "email",
     ) as HTMLInputElement | null;
-    if (!loggedIn && !(email && emailField?.checkValidity()))
+    if (
+      loggedIn
+        ? email && !emailField?.checkValidity()
+        : !(email && emailField?.checkValidity())
+    )
       next.email = "Skriv en e-postadress, till exempel namn@exempel.se.";
     if (shots.reduce((n, s) => n + (s.blob?.size ?? 0), 0) > MAX_TOTAL)
       next.file = TOO_LARGE;
@@ -403,7 +415,7 @@ function Sheet({
       return;
     }
     const detail = res.error;
-    if (res.status === 400 && res.field === "email" && loggedIn)
+    if (res.status === 400 && res.field === "kontakt")
       return setErrors({ send: SIGNED_OUT });
     if (
       res.status === 400 &&
@@ -417,6 +429,21 @@ function Sheet({
       return setErrors({ send: detail });
     setErrors({ send: SEND_FAILED });
   };
+
+  // The last messages of the form lay below the edge: the answer to Skicka, and on a phone the address field's.
+  useEffect(() => {
+    // Only when it is the first error: the one above has the focus.
+    if (errors.email && !errors.typ && !errors.text)
+      document
+        .getElementById(`${uid}tt-err-email`)
+        ?.scrollIntoView?.({ block: "nearest" });
+  }, [errors.email, errors.typ, errors.text, uid]);
+  useEffect(() => {
+    if (errors.send)
+      document
+        .getElementById(`${uid}tt-err-send`)
+        ?.scrollIntoView?.({ block: "nearest" });
+  }, [errors.send, uid]);
 
   useEffect(() => {
     if (done) doneTitleRef.current?.focus();
@@ -492,10 +519,11 @@ function Sheet({
         onClose={() => {
           if (pointingRef.current) return;
           // After pointing the browser would give focus back to the bar, which is gone.
-          // A tab moved into or out of a dialog is a new button.
-          const opener = openerRef.current?.isConnected
+          // A tab moved into or out of a dialog is a new button, and hidden on a phone (#477):
+          // then the menu button gets it.
+          const opener = openerRef.current?.getClientRects().length
             ? openerRef.current
-            : document.querySelector("[data-tour=tyck-till]");
+            : visibleTarget('[data-tour="tyck-till"], [data-tour="menu"]');
           (opener as HTMLElement | null)?.focus({ preventScroll: true });
           openerRef.current = null;
           onClose();
@@ -527,7 +555,9 @@ function Sheet({
               {done.images > 0 && (
                 <p>Bilderna skickas till föreningen med mejl.</p>
               )}
-              {done.replyTo && <p>Vi svarar till {done.replyTo}.</p>}
+              {done.replyTo && (
+                <p>Behöver vi svara skriver vi till {done.replyTo}.</p>
+              )}
             </div>
             <div className={styles.foot}>
               <button
@@ -748,23 +778,50 @@ function Sheet({
                       </span>
                     </label>
                   </fieldset>
-                  <div className={styles.field}>
-                    <label className={styles.check}>
-                      <input type="checkbox" name="kontakt" value="1" />
-                      <span>
-                        Skicka med mina kontaktuppgifter, jag vill ha svar
-                        <small>
-                          Vi svarar till {user?.email}, adressen på ditt konto.
-                        </small>
-                      </span>
-                    </label>
-                  </div>
                 </>
-              ) : (
+              ) : null}
+
+              {user && (
                 <div className={styles.field}>
-                  <label htmlFor={id("tt-email")}>Din e-postadress</label>
+                  {/* Logged in, the account's name and address always go to the association, never to GitHub. */}
+                  <input
+                    type="hidden"
+                    name="kontakt"
+                    value={`konto-${ownerId}`}
+                  />
+                  {address ? (
+                    <>
+                      <p>
+                        {user.fullname
+                          ? "Föreningen får ditt namn och din e-postadress, så att vi kan svara dig. De läggs aldrig ut på GitHub."
+                          : "Föreningen får din e-postadress, så att vi kan svara dig. Den läggs aldrig ut på GitHub."}
+                      </p>
+                      <p className={styles.hint}>
+                        Behöver vi svara skriver vi till {address}, adressen på
+                        ditt konto.
+                      </p>
+                    </>
+                  ) : (
+                    <p>
+                      {user.fullname
+                        ? "Föreningen får ditt namn. Det läggs aldrig ut på GitHub."
+                        : "Föreningen ser vilket konto du skickar från. Det läggs aldrig ut på GitHub."}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {!address && (
+                <div className={styles.field}>
+                  <label htmlFor={id("tt-email")}>
+                    {loggedIn
+                      ? "Din e-postadress (frivillig)"
+                      : "Din e-postadress"}
+                  </label>
                   <p className={styles.hint} id={id("tt-email-hint")}>
-                    Vi använder den bara för att svara dig.
+                    {loggedIn
+                      ? "Ditt konto har ingen giltig e-postadress. Skriv en om vi ska kunna svara dig."
+                      : "Vi använder den bara för att svara dig."}
                   </p>
                   <input
                     className={styles.input}
@@ -800,7 +857,11 @@ function Sheet({
               </div>
 
               {errors.send && (
-                <p className={`${styles.err} ${styles.errSend}`} role="alert">
+                <p
+                  className={`${styles.err} ${styles.errSend}`}
+                  id={id("tt-err-send")}
+                  role="alert"
+                >
                   {errors.send}
                   {errors.send === SIGNED_OUT && (
                     <>
@@ -904,7 +965,9 @@ export function TyckTillLink({
 // Always at the right edge of every page (Jonas 2026-11-24), as the old site's feedback tab.
 // While a dialog is open the tab moves into it (#537): MUI covers the rest of the page, hides it
 // from screen readers and keeps focus in the dialog.
-export function TyckTillTab() {
+// Inside Stamboken the floating tab is left out on phones, where it covered buttons (#477); Tyck till
+// is then in the menu and the footer. The row inside a dialog stays.
+export function TyckTillTab({ hideOnPhone }: { hideOnPhone?: boolean }) {
   const [host, setHost] = useState<Element | null>(null);
   useEffect(() => {
     const find = () => setHost(openDialog());
@@ -916,7 +979,11 @@ export function TyckTillTab() {
   return (
     <TyckTillLink
       host={host}
-      className={styles.sidetab}
+      className={
+        hideOnPhone && !host
+          ? `${styles.sidetab} ${styles.notOnPhone}`
+          : styles.sidetab
+      }
       label="Tyck till om sidan"
       tour="tyck-till"
     >

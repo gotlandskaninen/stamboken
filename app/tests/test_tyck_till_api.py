@@ -15,6 +15,7 @@ from unittest import mock
 import blueprints.tyck_till as blueprint
 import utils.database as db
 import utils.github_app as github_app
+import utils.mail as mail
 import utils.settings as settings
 import utils.tyck_till as tt
 from herdbook import APP, limiter
@@ -188,6 +189,92 @@ class TestChecks(TyckTillTest):
         self.send(inskick_id=str(inskick_id), email=None, kontakt="1")
         saved = self.saved(inskick_id)
         self.assertEqual((saved["email"], saved["contact"]), ("", True))
+
+    def test_a_members_name_and_address_go_to_the_mail_and_never_to_the_issue(self):
+        self.login("hjalp")  # by the old address, so before it is changed
+        real = {"fullname": "Hjalpnamn Testsson", "email": "Hjalp@example.org"}
+        db.User.update(real).where(db.User.id == self.helper.id).execute()
+        address = db.User.get_by_id(self.helper.id).email
+        for visibility in ("privat", "publik"):
+            with self.subTest(visibility):
+                response = self.send(vem=visibility, email=None, kontakt="1")
+                self.assertEqual(response.get_json()["reply_to"], address.lower())
+                built = mail._tyck_till(self.mails()[-1].params)
+                self.assertEqual(
+                    (built["name"], built["email"], built["reply_to"]),
+                    ("Hjalpnamn Testsson", address.lower(), address.lower()),
+                )
+                issue = self.github.created[-1]
+                text = (issue["title"] + issue["body"]).lower()
+                for private in ("hjalpnamn", "testsson", address.lower()):
+                    self.assertNotIn(private, text)
+
+    def test_an_account_without_an_address_can_still_send(self):
+        self.login("hjalp")  # by the old address, so before it is emptied
+        db.User.update(email="").where(db.User.id == self.helper.id).execute()
+        response = self.send(email=None, kontakt="1")
+        self.assertEqual(response.status_code, 202, response.get_data(as_text=True))
+        self.assertIsNone(response.get_json()["reply_to"])
+
+    def test_the_form_of_a_member_whose_session_ended_is_refused_not_sent_as_a_visitors(self):
+        response = self.send(vem="publik", kontakt="1")
+        self.assertEqual(response.status_code, 400, response.get_data(as_text=True))
+        self.assertEqual(response.get_json()["field"], "kontakt")
+        self.assertNothingSent()
+
+    def test_the_account_address_wins_over_a_typed_one_in_receipt_and_mail(self):
+        self.login("hjalp")
+        db.User.update(email="konto@example.org").where(db.User.id == self.helper.id).execute()
+        response = self.send(email="annan@example.org", kontakt="1")
+        built = mail._tyck_till(self.mails()[0].params)
+        self.assertEqual((response.get_json()["reply_to"], built["email"]), ("konto@example.org",) * 2)
+
+    def test_an_account_address_that_cannot_be_mailed_is_not_in_the_receipt(self):
+        self.login("hjalp")  # its address is "hjalp"
+        self.assertIsNone(self.send(email=None, kontakt="1").get_json()["reply_to"])
+
+    def test_the_account_button_pointed_at_keeps_the_senders_name_out_of_a_private_issue(self):
+        self.login("hjalp")
+        db.User.update(fullname="Hjalpnamn Testsson").where(db.User.id == self.helper.id).execute()
+        pekat = "knappen ”Konto: Hjalpnamn Testsson”"
+        self.send(email=None, kontakt="1", pekat=pekat)
+        self.assertIn("Pekade på: ` knappen ”Konto: [namn]” `", self.github.created[0]["body"])
+        self.assertEqual(mail._tyck_till(self.mails()[0].params)["pekat"], pekat)
+
+    def test_a_draft_is_sent_only_by_the_account_it_was_begun_as(self):
+        self.login("hjalp")
+        own = f"konto-{self.helper.id}"
+        inskick_id = str(uuid.uuid4())
+        for contacts in (f"konto-{self.viewer.id}", str(self.helper.id), ""):
+            with self.subTest(refused=contacts):
+                response = self.send(inskick_id=inskick_id, email=None, kontakt=contacts)
+                self.assertEqual((response.status_code, response.get_json().get("field")), (400, "konto"))
+                self.assertNothingSent()
+        for contacts in (own, "1"):
+            with self.subTest(accepted=contacts):
+                self.assertEqual(self.send(email=None, kontakt=contacts).status_code, 202)
+        self.send(inskick_id=inskick_id, email=None, kontakt=own)
+        other = self.send(inskick_id=inskick_id, email=None, kontakt=f"konto-{self.viewer.id}")
+        self.assertEqual(other.status_code, 400, "a saved answer is not handed to another account's page")
+
+    def test_the_register_names_of_the_sender_leave_the_private_issue(self):
+        self.login("hjalp")
+        membership = db.Membership.create(member_number=901, membership_status="active")
+        names = {"first_name": "Registernamn", "last_name": "Efternamnsson"}
+        db.Member.create(**names, user=self.helper.id, membership=membership)
+        pekat = "raden ”Registernamn Efternamnsson Huvudmedlem”"
+        for fullname in (None, "Kontonamn Annansson"):
+            with self.subTest(fullname=fullname):
+                db.User.update(fullname=fullname).where(db.User.id == self.helper.id).execute()
+                self.send(email=None, kontakt="1", pekat=pekat)
+                self.assertIn("Pekade på: ` raden ”[namn] Huvudmedlem” `", self.github.created[-1]["body"])
+
+    def test_a_page_opened_before_the_change_sends_no_contacts_when_its_box_is_empty(self):
+        self.login("hjalp")
+        response = self.send(email=None)
+        self.assertIsNone(response.get_json()["reply_to"])
+        built = mail._tyck_till(self.mails()[0].params)
+        self.assertEqual((built["name"], built["email"], built["reply_to"]), (None, None, None))
 
     def test_access_rules_enforced_account_without_prod_access_gets_202(self):
         user = self.user("utanprod")

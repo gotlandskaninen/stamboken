@@ -819,7 +819,11 @@ def renumber_explanation(
             lock_herd_years({(herd.id, year)}, also=known.id if known is not None else None)
             if known is not None:  # read before the lock: gone, moved or born meanwhile is the caller's 409
                 now = Breeding.get_or_none(Breeding.id == known.id)
-                if now is None or now.breeding_herd_id_id != herd.id or (now.birth_date is None) != (litter is None):
+                if (
+                    now is None
+                    or now.breeding_herd_id_id != known.breeding_herd_id_id
+                    or (now.birth_date is None) != (litter is None)
+                ):
                     raise RosterActionError(409, "changed", _EXPLAINED_CHANGED)
                 litter, mating = (now, None) if litter is not None else (None, now)
             own = litter
@@ -827,7 +831,8 @@ def renumber_explanation(
                 number = (herd_year(herd, year).select(fn.MAX(Breeding.litter_number)).scalar() or 0) + 1
                 fields = {"birth_date": birth_date, "litter_number": number, "litter_size": size or 1}
                 if mating is not None:
-                    Breeding.update(**fields).where(Breeding.id == mating.id).execute()
+                    # in `herd`, as the birth is saved: the mating may still be the seller's (#355)
+                    Breeding.update(breeding_herd_id=herd, **fields).where(Breeding.id == mating.id).execute()
                     own = Breeding.get_by_id(mating.id)
                 else:
                     own = Breeding.create(
@@ -1465,14 +1470,15 @@ def new_litter_number(herd, birth_date, *, lock, exclude=None, wanted=None):
     return low
 
 
-def kept_litter_number(mating, birth_date):
+def kept_litter_number(herd, mating, birth_date):
     """
     The number an open `mating` already has (a renumber gave it one) when it still fits its birth on `birth_date`:
-    no other litter of the birth year has it, and the year's other numbered litters stay in birth order. Else None.
+    no other litter of the birth year has it, and the year's other numbered litters stay in birth order. Else None,
+    as for a mating of the herd that sold the doe to `herd` (#355): its number is that herd's.
     """
     number = mating.litter_number
     # a number of the year the mating counted in (mating + 30 days): born in another year, it is not that year's
-    if number is None or litter_year(mating) != birth_date.year:
+    if number is None or litter_year(mating) != birth_date.year or mating.breeding_herd_id_id != herd.id:
         return None
     own = (birth_date, mating.id)  # born the same day: ordered by row id, as check_litter_order
     for other in herd_year(mating.breeding_herd_id, birth_date.year).where(Breeding.id != mating.id):
@@ -1495,7 +1501,7 @@ def first_litter_choice(herd, birth_date, litter=None):
     """
     if litter is not None:
         born = litter.birth_date is not None
-        if not numbered_by_certificate(litter) if born else kept_litter_number(litter, birth_date) is not None:
+        if not numbered_by_certificate(litter) if born else kept_litter_number(herd, litter, birth_date) is not None:
             return None
     own = litter.id if litter is not None else None
     low, high = _number_range(herd, (birth_date, own if own is not None else float("inf")), own)
@@ -1507,7 +1513,7 @@ def chosen_number_fits(herd, birth_date, number, litter=None):
     Whether the litter (`litter` as for first_litter_choice) may still take `number`, the answer to its question.
     Call under the herd/year lock: False when the number no longer fits, or the mating has got one it keeps.
     """
-    if litter is not None and (kept := kept_litter_number(litter, birth_date)) is not None:
+    if litter is not None and (kept := kept_litter_number(herd, litter, birth_date)) is not None:
         return number == kept
     own = litter.id if litter is not None else None
     return new_litter_number(herd, birth_date, lock=False, exclude=own, wanted=number) == number
@@ -1524,7 +1530,7 @@ def birth_litter_number(herd, birth_date, *, lock, mating=None, wanted=None):
         lock_herd_year(herd, birth_date.year)
     exclude = mating.id if mating is not None else None
     number = new_litter_number(herd, birth_date, lock=False, exclude=exclude, wanted=wanted)
-    if mating is not None and number != wanted and (kept := kept_litter_number(mating, birth_date)) is not None:
+    if mating is not None and number != wanted and (kept := kept_litter_number(herd, mating, birth_date)) is not None:
         return kept
     return number
 

@@ -214,6 +214,7 @@ class TestEndpoints(FlaskTest):
                 b["individuals"] = individuals_dict
                 b["bunnies_decided"] = b["bunnies_undecided"] = 0  # the fixture has no roster rows
                 b["registration_closed"] = self._fixture_registration_closed(breedings)
+                b["mother_moved"] = False
                 breedings_dict.append(b)
 
             expected = {"breedings": breedings_dict}
@@ -269,6 +270,7 @@ class TestEndpoints(FlaskTest):
             b["individuals"] = individuals_dict
             b["bunnies_decided"] = b["bunnies_undecided"] = 0  # the fixture has no roster rows
             b["registration_closed"] = self._fixture_registration_closed(breedings)
+            b["mother_moved"] = False
             breedings_dict.append(b)
 
         expected_breedings = {"breedings": breedings_dict}

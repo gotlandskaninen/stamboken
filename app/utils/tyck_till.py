@@ -91,6 +91,28 @@ def pointed(pekat):
     return " ".join(_EMAIL.sub("[e-post]", _CODE_FRAGMENT.sub("[kod]", mask_codes(pekat))).split())
 
 
+def without_sender(element, sender, user_id):
+    """
+    The private issue's element text without the sender's own names, address and account id, which the account
+    button shows: the policy says they never reach GitHub. The mail keeps the whole text.
+    """
+    parts = set()
+    for value in filter(None, sender):
+        parts |= {" ".join(value.split()), *value.split()}
+    for part in sorted(parts, key=len, reverse=True):
+        if len(part) < 2:
+            continue
+        word = re.escape(part) if len(part) > 2 else rf"\b{re.escape(part)}\b"
+        element = re.sub(word, "[namn]", element, flags=re.I)
+        for length in range(len(part) - 1, 1, -1):  # the browser cuts at 50 characters, also inside a name
+            element, found = re.subn(re.escape(part[:length]) + "(?=…)", "[namn]", element, flags=re.I)
+            if found:
+                break
+    if user_id:
+        element = re.sub(rf"\b(konto(?:-id)?:? ?){user_id}\b", r"\1[id]", element, flags=re.I)
+    return element
+
+
 # A public issue names only the kind of element: any text on a page, a heading or a button too, may hold a name
 # (Jonas 2026-11-24, choice C). The private issue and the mail keep the whole text.
 _KINDS = ("knappen", "rubriken", "fältet", "länken", "raden", "bilden", "rutan", "texten")
@@ -105,7 +127,7 @@ def _longest_backticks(text):
     return max((len(run) for run in re.findall(r"`+", text)), default=0)
 
 
-def issue_body(kind, visibility, text, path, version, device, images, ref, pekat=""):
+def issue_body(kind, visibility, text, path, version, device, images, ref, pekat="", sender=(), user_id=None):
     # The fence is one backtick longer than the longest run in the text, so the text cannot end it.
     fence = "`" * max(3, _longest_backticks(text) + 1)
     lines = [
@@ -113,7 +135,7 @@ def issue_body(kind, visibility, text, path, version, device, images, ref, pekat
         "",
         f"Sida: {generic_path(path)}",
     ]
-    if element := pointed(pekat) if visibility == "privat" else public_pointed(pekat):
+    if element := without_sender(pointed(pekat), sender, user_id) if visibility == "privat" else public_pointed(pekat):
         # Inline code as the fence above: mentions, links and HTML in the element's text stay text.
         ticks = "`" * (_longest_backticks(element) + 1)
         lines.append(f"Pekade på: {ticks} {element} {ticks}")
