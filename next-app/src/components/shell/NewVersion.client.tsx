@@ -1,0 +1,150 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { usePathname } from "next/navigation";
+import { useTranslation } from "react-i18next";
+import { openDialog } from "@/components/tyck-till/pointing";
+import styles from "./new-version.module.css";
+
+const EVERY = 5 * 60_000;
+const RELOADED = "sb-reloaded-for";
+
+const OPEN = [
+  '.MuiModal-root:not([aria-hidden="true"])',
+  '[role="dialog"]:not([aria-hidden="true"])',
+  "dialog[open]",
+].join();
+// Controls that change a form without an input event: a chip, a MUI option, a calendar day, a masking box.
+const CONTROL =
+  'button, label, canvas, [role="button"], [role="option"], [role="radio"], [role="checkbox"], [role="switch"], [role="gridcell"]';
+
+/** One automatic reload per version and tab, so servers that answer differently during a deploy make no loop. */
+function firstReloadFor(version: string): boolean {
+  try {
+    const done: string[] = JSON.parse(sessionStorage.getItem(RELOADED) ?? "[]");
+    if (done.includes(version)) return false;
+    sessionStorage.setItem(RELOADED, JSON.stringify([...done, version]));
+    return true;
+  } catch {
+    return false; // storage is blocked: the row instead
+  }
+}
+
+/**
+ * An open page gets the new version after a deploy (#679). `version` is the build that rendered the page. The server
+ * is asked when the tab comes into view and every five minutes while it shows. A page where nothing has been touched
+ * reloads by itself; otherwise, and whenever that is unsure, a row asks the member to.
+ */
+export function NewVersion({ version }: { version: string }) {
+  const { t } = useTranslation();
+  const pathname = usePathname();
+  const [newer, setNewer] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const [host, setHost] = useState<Element | null>(null);
+  const touched = useRef(new Set<Element>());
+
+  // What was typed on the page before is gone with it; a field still here (Tyck till) may hold text.
+  useEffect(() => {
+    for (const el of touched.current)
+      if (!el.isConnected) touched.current.delete(el);
+  }, [pathname]);
+
+  useEffect(() => {
+    const note = (e: Event) => {
+      if (!(e.target instanceof Element)) return;
+      if (e.type === "click" || e.type === "keydown") {
+        if ((e as KeyboardEvent).key === "Tab") return;
+        if (e.target.closest("a[href]") || !e.target.closest(CONTROL)) return;
+      }
+      touched.current.add(e.target);
+    };
+    const events = ["input", "change", "drop", "click", "keydown"];
+    events.forEach((name) => document.addEventListener(name, note, true));
+    return () =>
+      events.forEach((name) => document.removeEventListener(name, note, true));
+  }, []);
+
+  useEffect(() => {
+    const nothingToLose = () =>
+      touched.current.size === 0 &&
+      !document.querySelector(OPEN) &&
+      // useLeaveWarning's listeners answer for what they hold
+      window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+    let timer: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      clearTimeout(timer);
+      if (document.visibilityState !== "visible") return;
+      timer = setTimeout(check, EVERY);
+      try {
+        const res = await fetch("/stamboken/version.json", {
+          cache: "no-store",
+        });
+        if (!res.ok) return; // mid-deploy: unknown, asked again later
+        const { version: current } = await res.json();
+        if (typeof current !== "string") return;
+        if (current !== version && nothingToLose() && firstReloadFor(current))
+          window.location.reload();
+        else setNewer(current !== version);
+      } catch {
+        // offline or mid-deploy: unknown, asked again later
+      }
+    };
+    timer = setTimeout(check, EVERY);
+    document.addEventListener("visibilitychange", check);
+
+    // The server refuses a Server Action from an older build. Next then throws, and the error page would take the
+    // place of the form with everything typed in it. So the call is left unanswered: the form stays, and the row
+    // tells that nothing was saved.
+    const { fetch: original } = window;
+    const watching: typeof fetch = async (...args) => {
+      const res = await original(...args);
+      if (res.headers.get("x-nextjs-action-not-found") !== "1") return res;
+      setRefused(true);
+      void check();
+      return new Promise<never>(() => {});
+    };
+    window.fetch = watching;
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+      if (window.fetch === watching) window.fetch = original;
+    };
+  }, [version]);
+
+  const shown = newer || refused;
+  // An open dialog hides the rest of the page from screen readers and takes the clicks: the row moves into it.
+  useEffect(() => {
+    if (!shown) return;
+    const find = () =>
+      setHost(document.querySelector("dialog[open]") ?? openDialog());
+    find();
+    const dialogs = new MutationObserver(find);
+    dialogs.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ["open"],
+    });
+    return () => dialogs.disconnect();
+  }, [shown]);
+
+  if (!shown) return null;
+  const row = (
+    <div
+      key={String(refused)} // read out again when a refused save changes the text
+      role="alert"
+      className={host ? `${styles.row} ${styles.inDialog}` : styles.row}
+    >
+      <p>{t(refused ? "newVersion.refused" : "newVersion.available")}</p>
+      <button
+        type="button"
+        className="sb-btn sb-btn-secondary sb-btn-sm"
+        onClick={() => window.location.reload()}
+      >
+        {t("newVersion.reload")}
+      </button>
+    </div>
+  );
+  return host ? createPortal(row, host) : row;
+}

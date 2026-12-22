@@ -1036,5 +1036,10 @@
     "onlyTwo": "Dann wird es Wurf 2.",
     "failed": "Die Würfe des Jahres konnten nicht geladen werden.",
     "retry": "Erneut versuchen"
+  },
+  "newVersion": {
+    "available": "Stamboken wurde aktualisiert. Speichere, woran du gerade arbeitest, und lade dann die Seite neu.",
+    "refused": "Stamboken wurde aktualisiert, und was du gerade getan hast, wurde nicht gespeichert. Lade die Seite neu und versuche es noch einmal. Kopiere vorher Text, den du sicher behalten möchtest.",
+    "reload": "Neu laden"
   }
 }

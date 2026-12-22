@@ -14,7 +14,7 @@ en egen handbok inne i Stamboken, se [Handböcker](#handböcker).
 
 - [Del 0 – Komma igång](#del-0--komma-igång)
   - [Logga in](#logga-in)
-  - [Hitta i Stamboken](#hitta-i-stamboken), [Visa runt](#visa-runt), [Tyck till](#tyck-till)
+  - [Hitta i Stamboken](#hitta-i-stamboken), [Visa runt](#visa-runt), [Tyck till](#tyck-till), [När Stamboken uppdateras](#när-stamboken-uppdateras)
   - [Testmiljön och riktiga stamboken](#testmiljön-och-riktiga-stamboken)
   - [Ordlista](#ordlista)
 - [Del 1 – Uppfödare](#del-1--uppfödare)
@@ -238,6 +238,17 @@ efter din e-postadress, också när du är inloggad.
 
 Är du inte inloggad finns inget val om vem som får läsa. Det du skriver går bara till
 föreningen. Skriv **Din e-postadress**, så att föreningen kan svara dig.
+
+#### När Stamboken uppdateras
+
+Ibland uppdateras Stamboken medan du har en sida öppen. Har du inte skrivit eller valt
+något laddas sidan om av sig själv på samma ställe. Annars syns en rad överst: "Stamboken
+har uppdaterats. Spara det du håller på med och ladda sedan om sidan." Klicka **Ladda om**
+när du är klar.
+
+Försöker du spara från den gamla sidan kan raden i stället säga att det du gjorde nyss inte
+sparades. Klicka **Ladda om** och försök igen. Ändringar på kaninens sida och svaren i
+årsrapporten finns kvar efteråt. Text på andra sidor kopierar du först.
 
 ### Testmiljön och riktiga stamboken
 
@@ -1961,6 +1972,7 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Sessionen har gått ut | Överallt | Klicka **Logga in igen**. |
 | Ditt konto finns inte i testmiljön ännu | Testmiljön | Dina medlemsuppgifter är oftast nyare än kopian. Klicka **Logga ut** och mejla <stamboken@gotlandskaninen.se>. |
 | Miljön har bytts. Ladda om sidan. | När du sparar eller skickar | Du har bytt mellan testmiljön och riktiga stamboken i en annan flik. Inget sparades. Ladda om sidan. |
+| Stamboken har uppdaterats, och det du gjorde nyss sparades inte. … | Överallt | Se [När Stamboken uppdateras](#när-stamboken-uppdateras). |
 | Du har inte behörighet | Parning, kull | Du äger inte besättningen. Kontakta genbanksansvarig. |
 | Parningen är redan registrerad | Ny parning | Samma par och datum finns redan. |
 | Parningen … är redan registrerad i besättning … (eller i en annan besättning) | Ny parning, ny kull | Besättningen som sålde honan har registrerat parningen. Föddes kullen innan honan flyttade är det den besättningen som registrerar den. |

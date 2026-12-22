@@ -1,0 +1,86 @@
+import { test, expect, type Page } from "@playwright/test";
+
+// #679: an open page after a deploy, at 375 px. The dev server has one build, so the server's answer about its
+// version and its refusal of an older page's save are mocked. Nothing is saved.
+test.use({ viewport: { width: 375, height: 812 } });
+
+const RABBIT = "/stamboken/individ/G1274-2112";
+
+const newBuild = (page: Page) =>
+  page.route("**/stamboken/version.json", (route) =>
+    route.fulfill({ json: { version: "nästa" } }),
+  );
+const comeBack = (page: Page) =>
+  page.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+const markOld = (page: Page) =>
+  page.evaluate(() => {
+    (window as unknown as { old: boolean }).old = true;
+  });
+const isOldPage = (page: Page) =>
+  page.evaluate(() => !!(window as unknown as { old?: boolean }).old);
+const row = (page: Page) =>
+  page.getByRole("alert").filter({ hasText: "Stamboken har uppdaterats" });
+
+test("en orörd sida laddas om av sig själv, en gång", async ({ page }) => {
+  await page.goto(RABBIT);
+  await markOld(page);
+  await newBuild(page);
+  // Again until it takes: the page may not be hydrated yet.
+  await expect(async () => {
+    await comeBack(page);
+    expect(await isOldPage(page)).toBe(false);
+  }).toPass();
+  await page.waitForLoadState();
+  await markOld(page);
+  await expect(async () => {
+    await comeBack(page);
+    await expect(row(page)).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  expect(await isOldPage(page)).toBe(true);
+});
+
+test("ett påbörjat namn finns kvar, också efter ett nekat Spara och Ladda om", async ({
+  page,
+}) => {
+  const name = `Påbörjat ${Date.now()}`;
+  await page.goto(RABBIT);
+  await expect(async () => {
+    await page.locator("[data-edit-toggle]").first().click();
+    await expect(page.locator("#identity-name")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await page.locator("#identity-name").fill(name);
+  await markOld(page);
+  await newBuild(page);
+  await comeBack(page);
+  await expect(row(page)).toContainText("Spara det du håller på med");
+
+  const save = page.getByRole("button", { name: "Spara", exact: true });
+  const [rowBox, saveBox] = [
+    (await row(page).boundingBox())!,
+    (await save.boundingBox())!,
+  ];
+  expect(rowBox.y + rowBox.height).toBeLessThan(saveBox.y);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
+
+  await page.route(`**${RABBIT}*`, (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 409,
+          contentType: "text/plain",
+          headers: { "x-nextjs-action-not-found": "1" },
+          body: "Server Action unavailable.",
+        })
+      : route.fallback(),
+  );
+  await save.click();
+  await expect(row(page)).toContainText("det du gjorde nyss sparades inte");
+  await expect(page.locator("#identity-name")).toHaveValue(name);
+
+  await row(page).getByRole("button", { name: "Ladda om" }).click();
+  await expect.poll(() => isOldPage(page).catch(() => true)).toBe(false);
+  await expect(page.locator("#identity-name")).toHaveValue(name);
+});

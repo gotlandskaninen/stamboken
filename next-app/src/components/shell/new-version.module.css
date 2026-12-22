@@ -1,0 +1,29 @@
+/* Under the topbar (56px, z 50) and above the sticky tabs, so never over a save bar at the bottom. */
+.row {
+  position: sticky;
+  top: 56px;
+  z-index: 45;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  padding: 10px var(--sb-page-pad);
+  background: var(--sb-warning-soft);
+  border-bottom: 1px solid var(--sb-line-strong);
+  color: var(--sb-ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.row p {
+  margin: 0;
+  max-width: 70ch;
+}
+
+/* First in the dialog, above its title. */
+.inDialog {
+  order: -1;
+  flex: none;
+  top: 0;
+}

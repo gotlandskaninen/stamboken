@@ -1333,5 +1333,10 @@
     "onlyTwo": "Då blir den kull 2.",
     "failed": "Årets kullar kunde inte hämtas.",
     "retry": "Försök igen"
+  },
+  "newVersion": {
+    "available": "Stamboken har uppdaterats. Spara det du håller på med och ladda sedan om sidan.",
+    "refused": "Stamboken har uppdaterats, och det du gjorde nyss sparades inte. Ladda om sidan och försök igen. Kopiera först text som du vill vara säker på att ha kvar.",
+    "reload": "Ladda om"
   }
 }
