@@ -366,6 +366,28 @@ class TestWrongLitter(FamilyTest):
         self.assertEqual((litter.birth_date, litter.litter_number, litter.litter_size), (date(2025, 8, 10), 3, 4))
         self.assertEqual(self._number(self.rabbit), "G1-2531")
 
+    def test_the_mating_of_the_herd_that_sold_the_doe_gets_the_birth_in_the_rabbits_herd(self):  # #355
+        doe = db.Individual.create(origin_herd=self.herds[1], number="G2-2019", sex="female")
+        ht_row("BIRTH", herd=self.herds[1], individual=doe, herd_tracking_date=date(2020, 2, 1))
+        ht_row("TRANSFER", herd=self.herds[0], individual=doe, herd_tracking_date=date(2025, 8, 1))
+        mating = db.Breeding.create(
+            breeding_herd_id=self.herds[1],
+            mother=doe,
+            father=self.buck,
+            breed_date=date(2025, 7, 10),
+            breed_notes="Säljarens",
+            litter_number=4,
+        )
+        body = self._family(doe, self.buck, "2025-08-10", litter_size=4)
+        self._saved(self.rabbit, **body, position=1)
+        litter = db.Breeding.get_by_id(mating.id)
+        self.assertEqual(
+            (litter.breeding_herd_id_id, litter.birth_date, litter.litter_number),
+            (self.herds[0].id, date(2025, 8, 10), 2),
+        )
+        self.assertNotIn("Säljarens", litter.breed_notes)
+        self.assertEqual(self._number(self.rabbit), "G1-2521")
+
     def test_an_open_mating_with_a_litter_number_keeps_it(self):
         mating = db.Breeding.create(
             breeding_herd_id=self.herds[0],

@@ -6,6 +6,7 @@ isort:skip_file
 """
 
 import json
+import uuid
 from datetime import date, timedelta
 from unittest import mock
 
@@ -235,6 +236,36 @@ class TestBuyerTakesOverMating(LitterTest):
             str(refused.exception), f"Parningen {MATED} är registrerad i besättning G1. Kontakta genbanksansvarig."
         )
         self.untouched()
+
+    def test_a_sale_the_manager_registers_afterwards_counts_but_a_moved_origin_does_not(self):
+        """The inbox's back-dated paper sale is a TRANSFER written by correct_herd_tracking; a CORRECTION is no sale."""
+        _void(self.sale, self.owner)
+        for kind, taken in (("CORRECTION", False), ("TRANSFER", True)):
+            event = {"kind": kind, "date": str(SOLD), "herd": "G2"}
+            rows = ht.correct_herd_tracking(self.doe, self.manager, uuid.uuid4(), [], [event])
+            with self.subTest(kind=kind):
+                if taken:
+                    self.buyer_adds()
+                    self.taken_over(None)
+                else:
+                    with self.assertRaises(IndividualRefused) as refused:
+                        self.buyer_adds()
+                    self.assertIn("är registrerad i besättning G1. Kontakta genbanksansvarig.", str(refused.exception))
+                    self.untouched()
+                    _void(rows[0], self.manager)
+
+    def test_only_the_manager_registers_the_litter_of_a_doe_sold_outside_the_association(self):
+        """As Registrera födsel already does: the sale moves nothing, a litter the manager registers in GX1 does."""
+        gx1 = db.Herd.get_or_none(db.Herd.herd == "GX1") or db.Herd.create(genebank=self.g1.genebank, herd="GX1")
+        _void(self.sale, self.owner)
+        self.sell(self.g1, gx1)
+        with self.assertRaises(IndividualRefused):
+            self.buyer_adds()
+        with self.assertRaises(IndividualRefused):
+            self.add(self.owner, herd="GX1")
+        self.untouched()
+        litter = self.add(self.manager, herd="GX1")
+        self.assertEqual((litter.id, litter.breeding_herd_id.herd, litter.breed_notes), (self.mating.id, "GX1", NOTE))
 
     def test_a_mating_of_the_other_genebank_is_not_taken_over(self):
         self.assertEqual(ic.open_mating(self.g2, self.doe, self.buck, BORN), self.mating)
