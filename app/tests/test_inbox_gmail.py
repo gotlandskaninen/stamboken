@@ -1063,6 +1063,271 @@ class TestReceipt(GmailTest):
         self.assertEqual(len(self.receipts()), 2)
 
 
+class TestForwardedMail(GmailTest):
+    """A mail a queue worker forwards gets its original sender, when the register knows the address (#601)."""
+
+    WORKER = "handlaggare@example.org"
+    AUTH = f"spf=pass smtp.mailfrom={WORKER}"
+
+    def setUp(self):
+        super().setUp()
+        db.User.update(email=self.WORKER).where(db.User.id == self.helper.id).execute()  # works only gotlandskanin
+        self.member = self.holder(self.herds[0])
+
+    @staticmethod
+    def block(sender=f"Test Uppfödare <{SENDER}>", marker="Forwarded message", label="Från", note="Kan någon ta den?"):
+        return (
+            f"{note}\n\n---------- {marker} ---------\n{label}: {sender}\n"
+            "Date: mån 7 dec. 2026 kl 10:12\nSubject: Intyg\nTo: <handlaggare@example.org>\n\nHär är intygen.\n"
+        )
+
+    def forward(self, body=None, sender=WORKER, auth=AUTH, **kwargs):
+        kwargs = {"subject": "Fwd: Intyg", "files": [("a.jpg", JPEG, encoded(photo()))], **kwargs}
+        msg = message(sender=sender, body=self.block() if body is None else body, auth=auth, **kwargs)
+        self.fake.deliver(msg)
+        self.read()
+        return self.items()[-1], msg["Message-ID"]
+
+    def arrival(self, item):
+        return item.events.where(db.InboxEvent.kind == "inkommen").get()
+
+    def assert_original(self, item, worker=None):
+        self.assertEqual((item.sender_address, item.member_id, item.herd_id), (SENDER, self.member.id, 1))
+        self.assertEqual(item.genebank_id, self.herds[0].genebank_id)
+        event = self.arrival(item)
+        self.assertEqual((event.user_id, event.detail["forwarded"]), ((worker or self.helper).id, True))
+        self.assertIsNone(item.sender_user_id)
+        self.assertNotIn("@", str(event.detail))
+
+    def assert_as_before(self, item, sender=WORKER):
+        self.assertEqual(item.sender_address, sender)
+        self.assertIsNone(item.member_id)
+        event = self.arrival(item)
+        self.assertIsNone(event.user_id)
+        self.assertNotIn("forwarded", event.detail)
+
+    def test_it_gets_the_original_sender_herd_and_genebank_and_logs_who_forwarded_it(self):
+        for block in (
+            {},
+            {"label": "From"},
+            {"marker": "Vidarebefordrat meddelande"},
+            {"note": ""},
+            {"sender": f"<{SENDER}>"},
+            {"sender": f"{SENDER} <{SENDER.upper()}>"},
+            {"sender": f"*Test Uppfödare med ett långt namn*\n<{SENDER}>"},
+        ):
+            with self.subTest(**block):
+                item, _ = self.forward(self.block(**block))
+                self.assert_original(item)
+        self.assertIn("Här är intygen.", item.message)
+
+    def test_an_html_only_forward_counts(self):
+        msg = message(sender=self.WORKER, subject="Fwd: Intyg", auth=self.AUTH)
+        msg.set_content(
+            '<div dir="ltr">Kolla<br><br><div class="gmail_quote"><div class="gmail_attr">---------- Forwarded '
+            f'message ---------<br>Från: <strong>Test</strong> <span>&lt;<a href="mailto:{SENDER}">{SENDER}</a>&gt;'
+            "</span><br>Date: mån 7 dec. 2026<br>Subject: Intyg<br></div><p>Här är intygen.</p></div></div>",
+            subtype="html",
+        )
+        self.fake.deliver(msg)
+        self.read()
+        self.assert_original(self.items()[-1])
+
+    def test_a_mail_forwarded_as_an_attachment_brings_its_sender_text_and_photos(self):
+        msg = message(sender=self.WORKER, subject="Fwd: Intyg", body="Se bilagan.", auth=self.AUTH)
+        msg.add_attachment(message(body="Här är intygen.", files=[("a.jpg", JPEG, encoded(photo()))]))
+        self.fake.deliver(msg)
+        self.read()
+        (item,) = self.items()
+        self.assert_original(item)
+        self.assertEqual(item.message, "Se bilagan.\n\nHär är intygen.")
+        self.assertEqual(item.documents.count(), 1)
+
+    def test_attached_mails_of_several_senders_change_nothing(self):
+        self.holder(self.herds[1], address="annan@example.org")
+        msg = message(sender=self.WORKER, body="Två mejl.", auth=self.AUTH)
+        msg.add_attachment(message())
+        msg.add_attachment(message(sender="annan@example.org"))
+        self.fake.deliver(msg)
+        self.read()
+        self.assert_as_before(self.items()[-1])
+
+    def test_a_block_and_an_attached_mail_of_different_senders_change_nothing(self):
+        self.holder(self.herds[1], address="annan@example.org")
+        msg = message(sender=self.WORKER, body=self.block(), auth=self.AUTH)
+        msg.add_attachment(message(sender="annan@example.org"))
+        self.fake.deliver(msg)
+        self.read()
+        self.assert_as_before(self.items()[-1])
+
+    def test_an_attached_mail_sent_as_base64_is_read(self):
+        inner = message(body="Här är intygen.", files=[("a.jpg", JPEG, encoded(photo()))])
+        self.fake.deliver(
+            f"Authentication-Results: mx.google.com; {self.AUTH}\nFrom: {self.WORKER}\nSubject: Fwd: Intyg\n"
+            'MIME-Version: 1.0\nContent-Type: multipart/mixed; boundary="b"\n\n'
+            "--b\nContent-Type: text/plain\n\nSe bilagan.\n--b\n"
+            'Content-Type: message/rfc822; name="Intyg.eml"\nContent-Disposition: attachment; filename="Intyg.eml"\n'
+            f"Content-Transfer-Encoding: base64\n\n{base64.encodebytes(inner.as_bytes()).decode()}--b--\n".encode()
+        )
+        self.read()
+        (item,) = self.items()
+        self.assert_original(item)
+        self.assertEqual(item.message, "Se bilagan.\n\nHär är intygen.")
+        self.assertEqual(item.documents.count(), 1)
+        self.assertNotIn("not_saved", self.arrival(item).detail)
+
+    def test_a_broken_or_encoded_attached_mail_still_makes_an_item(self):
+        encoded_mail = base64.b64encode(b"Not a mail, only text of some length.").decode()
+        for name, attached in {
+            "broken From": "Content-Type: message/rfc822\n\nFrom: ():]\nSubject: Intyg\n\nHej.\n",
+            "raw bytes in the address": "Content-Type: message/rfc822\n\nFrom: Å <vå@example.org>\n\nHej.\n",
+            "base64": f"Content-Type: message/rfc822\nContent-Transfer-Encoding: base64\n\n{encoded_mail}\n",
+        }.items():
+            with self.subTest(name):
+                self.fake.deliver(
+                    f"Authentication-Results: mx.google.com; {self.AUTH}\nFrom: {self.WORKER}\nSubject: Fwd\n"
+                    'MIME-Version: 1.0\nContent-Type: multipart/mixed; boundary="b"\n\n'
+                    f"--b\nContent-Type: text/plain\n\nSe bilagan.\n--b\n{attached}--b--\n".encode()
+                )
+                before = len(self.items())
+                self.read()
+                self.assertEqual(len(self.items()), before + 1)
+                item = self.items()[-1]
+                self.assert_as_before(item)
+                self.assertNotIn(encoded_mail[:40], item.message)
+                unread = [skipped["name"] for skipped in self.arrival(item).detail.get("not_saved_reasons", [])]
+                self.assertEqual(unread, ["Bifogat mejl"] if name == "base64" else [])
+
+    def test_a_reply_that_quotes_a_forwarded_mail_changes_nothing(self):
+        """An HTML-only reply loses its quote marks, so its subject says what it is."""
+        for subject in ("Re: Fwd: Intyg", "SV: Intyg"):
+            with self.subTest(subject):
+                self.assert_as_before(self.forward(subject=subject)[0])
+        self.assert_original(self.forward(subject="Fwd: Re: Intyg")[0])
+        msg = message(sender=self.WORKER, subject="Komplettering", auth=self.AUTH, In_Reply_To="<okand@example.org>")
+        quoted = self.block(note="").replace("<", "&lt;").replace("\n", "<br>")
+        msg.set_content(f"<p>Här är det.</p><blockquote>{quoted}</blockquote>", subtype="html")
+        self.fake.deliver(msg)
+        self.read()
+        self.assert_as_before(self.items()[-1])
+
+    def test_a_member_being_anonymized_makes_the_mail_wait(self):
+        lock = "SELECT 1 FROM member WHERE member_id = %s FOR NO KEY UPDATE"  # as an UPDATE of the address takes
+        with closing(psycopg2.connect(**db.DATABASE.connect_params, dbname=db.DATABASE.database)) as other:
+            with other.cursor() as cursor:
+                cursor.execute(lock, (self.member.id,))
+                self.fake.deliver(message(sender=self.WORKER, body=self.block(), auth=self.AUTH))
+                self.read()
+                self.assertEqual(self.items(), [])
+        self.read()
+        self.assert_original(self.items()[-1])
+
+    def test_only_a_worker_of_the_queue_can_say_who_wrote(self):
+        db.User.update(email="agare@example.org").where(db.User.id == self.owner.id).execute()
+        for sender in ("agare@example.org", "okand@example.org"):
+            with self.subTest(sender=sender):
+                item, _ = self.forward(sender=sender, auth=f"spf=pass smtp.mailfrom={sender}")
+                self.assert_as_before(item, sender)
+
+    def test_an_inactive_worker_changes_nothing(self):
+        db.User.update(is_active=False).where(db.User.id == self.helper.id).execute()
+        self.assert_as_before(self.forward()[0])
+
+    def test_a_worker_gmail_did_not_authenticate_changes_nothing(self):
+        item, _ = self.forward(auth=f"spf=fail smtp.mailfrom={self.WORKER}")
+        self.assert_as_before(item)
+        self.assertFalse(item.sender_authenticated)
+
+    def test_an_address_the_register_does_not_know_changes_nothing(self):
+        self.assert_as_before(self.forward(self.block("Någon <okand@example.org>"))[0])
+        db.Member.update(end_date=date(2026, 1, 1)).where(db.Member.id == self.member.id).execute()  # left
+        self.assert_as_before(self.forward()[0])
+
+    def test_a_worker_is_known_by_each_address_of_the_account_and_its_member(self):
+        db.User.update(email="annat@example.org").where(db.User.id == self.helper.id).execute()
+        db.User.update(google_email=self.WORKER.upper()).where(db.User.id == self.helper.id).execute()
+        self.assert_original(self.forward()[0])
+        db.User.update(google_email=None).where(db.User.id == self.helper.id).execute()
+        worker = self.holder(self.herds[1], address=self.WORKER)
+        db.Member.update(user=self.helper.id).where(db.Member.id == worker.id).execute()
+        self.assert_original(self.forward()[0])
+        db.Member.update(email=None, workspace_email=self.WORKER).where(db.Member.id == worker.id).execute()
+        self.assert_original(self.forward()[0])
+
+    def test_a_worker_of_one_genebank_forwards_for_the_other(self):
+        db.User.update(email="m@example.org").where(db.User.id == self.mellerud_helper.id).execute()
+        item, _ = self.forward(sender="m@example.org", auth="spf=pass smtp.mailfrom=m@example.org")
+        self.assert_original(item, self.mellerud_helper)
+
+    def test_a_forward_that_does_not_name_one_sender_for_sure_changes_nothing(self):
+        """The text of a forwarded mail is its writer's: a block typed there must not name someone else."""
+        outside = "Utomstående <okand@example.org>"
+        for name, body in {
+            "a typed block inside the real one": self.block(outside) + self.block(),
+            "a typed block below another mail program's header": f"Från: {outside}\nSkickat: i dag\n\n{self.block()}",
+            "a display name that is an address": self.block(f'"{SENDER}" <okand@example.org>'),
+            "a wrapped display name": self.block(f'"<{SENDER}>\nx" <okand@example.org>'),
+            "a header without an address": self.block("Test Uppfödare") + self.block(),
+            "a quoted local part": self.block(f'"{SENDER}" <"x"@evil.example.org>'),
+            "a name wrapped at a date": self.block(f"{SENDER} x\nDate: x <okand@example.org>"),
+            "a name wrapped at an address and a date": self.block(f"<{SENDER}>\nDate: x\n<okand@example.org>"),
+            "a quoted block": "".join(f"> {line}\n" for line in self.block().splitlines()),
+        }.items():
+            with self.subTest(name):
+                self.assert_as_before(self.forward(body)[0])
+
+    def test_no_receipt_goes_out_but_an_answer_reaches_the_original_sender(self):
+        item, _ = self.forward()
+        self.assertEqual(db.MailMessage.select().count(), 0)
+        inbox.take(item, self.helper, over=False)
+        inbox.change_state(item, self.helper, "ofullstandig", note="Pappersintyget saknas")
+        relay = self.relay()
+        mail.send_pending()
+        ((sent, _, to),) = relay.sent
+        self.assertEqual(to, [SENDER])
+        self.assertNotIn("Kan någon ta den?", sent.as_string())  # the worker's own note stays in the queue
+        self.fake.deliver(message(subject="Re: Intyg", body="Här kommer det.", In_Reply_To=sent["Message-ID"]))
+        self.read()
+        self.assertEqual(self.items(), [item])
+        (answer,) = item.events.where(db.InboxEvent.kind == "svar")
+        self.assertEqual((answer.detail["sender_member"], answer.detail["uploader"]), (self.member.id, True))
+
+    def test_the_workers_follow_up_goes_on_the_item_as_theirs(self):
+        item, sent = self.forward()
+        self.forward("En bild till.", subject="Re: Fwd: Intyg", In_Reply_To=sent)
+        self.assertEqual(self.items(), [item])
+        (answer,) = item.events.where(db.InboxEvent.kind == "svar")
+        self.assertEqual(answer.detail["sender_user"], self.helper.id)
+        self.assertNotIn("uploader", answer.detail)
+        self.assertIsNone(answer.detail["question"])  # a question to the original sender is still unanswered
+
+    def test_the_workers_follow_up_does_not_end_the_wait_for_the_original_sender(self):
+        for state in ("vantar_uppfodare", "ofullstandig"):
+            with self.subTest(state):
+                item, sent = self.forward()
+                db.InboxItem.update(state=state).where(db.InboxItem.id == item.id).execute()
+                self.forward("En bild till.", subject="Re: Fwd: Intyg", In_Reply_To=sent)
+                self.assertEqual(self.reload(item).state, state)
+
+    def test_a_follow_up_is_a_new_item_from_anyone_else_unauthenticated_or_when_closed(self):
+        item, sent = self.forward()
+        db.User.update(email="m@example.org").where(db.User.id == self.mellerud_helper.id).execute()
+        for sender, auth in (("m@example.org", "spf=pass smtp.mailfrom=m@example.org"), (self.WORKER, None)):
+            self.forward("Mer.", sender=sender, auth=auth, In_Reply_To=sent)
+        inbox.take(item, self.helper, over=False)
+        inbox.change_state(item, self.helper, "skrap")
+        self.forward("Mer.", In_Reply_To=sent)
+        self.assertEqual(len(self.items()), 4)
+        self.assertEqual(item.events.where(db.InboxEvent.kind == "svar").count(), 0)
+
+    def test_erasure_follows_the_original_sender_not_the_worker(self):
+        item, _ = self.forward()
+        purge.erase_user_from_inbox(self.helper.id)
+        self.assertEqual(self.reload(item).sender_address, SENDER)
+        purge.erase_person_from_inbox(self.member)
+        self.assertEqual(self.items(), [])
+
+
 class TestReceiptForAppUpload(GmailTest):
     """An upload in the app gets the same receipt, and a reply to it lands on the item (#528)."""
 

@@ -144,6 +144,8 @@
     "subject": "Betreff",
     "unverified": "Absender nicht bestätigt",
     "noEmail": "An diese Adresse wird keine E-Mail gesendet.",
+    "forwarded": "Weitergeleitet",
+    "forwardedBy": "Weitergeleitet von {{name}}",
     "related": "Möglicher Bezug",
     "caseNumber": "Vorgang {{id}}",
     "original": "Original",

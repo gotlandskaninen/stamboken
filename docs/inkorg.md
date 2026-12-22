@@ -258,7 +258,8 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
   (`inlasning.klar`, `inlasning.ofullstandig`, `inlasning.paminnelse`) går till en mejlad posts adress
   bara när den är `true`, så att en förfalskad avsändare aldrig får kön att mejla någon annan. Foton som
   en länk skickat genom årsrapporten (en uppladdning utan konto) har länkens medlem som `member`, och
-  mejlen går dit. Visa till exempel "Avsändaren är inte bekräftad" när den är `false`.
+  mejlen går dit. Visa till exempel "Avsändaren är inte bekräftad" när den är `false`. För ett vidarebefordrat
+  mejl (#601) gäller godkännandet den som vidarebefordrade, som går i god för den ursprungliga avsändaren.
 - `maybe_blurry`: något dokument har varningen `suddig` (kön visar "kan vara oskarp").
 - `documents` och `documents_done`: antal dokument och antal klara eller avfärdade.
 
@@ -464,7 +465,7 @@ dokument går inte att öppna igen.
 
 | `kind` | `detail` |
 |---|---|
-| `inkommen` | `{"documents": 2}`; för ett mejl också `not_saved` (namnen på bilagor som inte sparades) och `maybe_item` (posten ett svar som inte fick läggas på den kanske gäller), när de finns |
+| `inkommen` | `{"documents": 2}`; för ett mejl också `not_saved` (namnen på bilagor som inte sparades) och `maybe_item` (posten ett svar som inte fick läggas på den kanske gäller), när de finns, och `forwarded: true` när händelsens `user` vidarebefordrade mejlet (#601) |
 | `oppnad` | `null`; någon i kön öppnade posten (högst en gång i timmen per person och post) |
 | `tagen` | `null` |
 | `slappt` | `null` (Lades tillbaka) |
@@ -1976,6 +1977,26 @@ ingen. Tillägget läggs på posten som `svar` med `uploader`, som ett svar på 
 avsändaren, bara när det kommer från samma adress som det första mejlet, Gmail har godkänt
 avsändarens domän för båda mejlen och posten är öppen. Avsändaren skriver Message-ID själv, så
 har flera poster samma hash gäller avsändarens egen öppna post först.
+
+Ett mejl som någon som arbetar i kön vidarebefordrar får den ursprungliga avsändaren (#601):
+`sender_address`, medlem, besättning och genbank är den avsändarens, och den som vidarebefordrade är
+`user` på händelsen `inkommen`, med `forwarded: true`, aldrig postens `sender_user`. Allt detta krävs,
+och annars blir posten den vidarebefordrandes som vanligt:
+
+- Gmail har godkänt den vidarebefordrandes domän;
+- adressen hör till ett aktivt konto som arbetar i kön (kontots `email` eller `google_email`, eller
+  `email` eller `workspace_email` på kontots medlem);
+- den ursprungliga adressen finns hos en aktiv medlem i matrikeln;
+- mejlet anger en enda ursprunglig avsändare: Från-raden i Gmails block "Forwarded message", bara det
+  yttersta, och From i de bifogade mejlen (`message/rfc822`). Texten i ett vidarebefordrat mejl är
+  skriven av någon annan, så två olika adresser, en Från-rad från ett annat mejlprogram ovanför
+  blocket, ett ämne som börjar med "Re:" eller "Sv:", eller ett block i ett HTML-citat räcker för
+  att avstå.
+
+Inget kvitto skickas. Texten i ett bifogat mejl läggs efter mejlets egen text i `message`, vem som
+än skickar det. En uppföljning från den som vidarebefordrade, i samma tråd, läggs på posten som `svar` med
+`sender_user`, `question: null` och `forwarder: true`: den besvarar ingen fråga, och en post som väntar på
+svar eller är `ofullstandig` fortsätter vänta.
 
 Ett mejl som ser ut som ett svar men inte får läggas på posten (avsändaren är inte godkänd, är
 någon annan, eller posten är stängd) blir en ny post med `maybe_item` i händelsen `inkommen`.
