@@ -380,7 +380,7 @@
       "born_one": "Born in the litter:\u00a0{{born}}",
       "born_other": "Born in the litters:\u00a0{{born}}",
       "bornPartly": "Born in {{known}} of {{litters}} litters:\u00a0{{born}}",
-      "summary": "Active:\u00a0{{active}} · Inactive:\u00a0{{inactive}} · Dead:\u00a0{{dead}} · Outside the genebank:\u00a0{{outside}}",
+      "summary": "Active:\u00a0{{active}} · Inactive:\u00a0{{inactive}} · Dead or missing:\u00a0{{dead}} · Outside the genebank:\u00a0{{outside}}",
       "litter": "Litter born {{date}}",
       "litterUndated": "Litter without a birth date",
       "littersNotListed": "Litters with no offspring in the list:\u00a0{{litters}}",

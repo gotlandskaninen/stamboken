@@ -1421,8 +1421,9 @@ nu G1274-2535." Har en annan kanin numret i dag leder det till den kaninen.
   "Okänd". Under trädet "Kullstorlek: N (vid 6v: M)".
 - **Kullar och avkommor** – antalet kullar där kaninen är mor eller far, och antalet
   avkommor i Stamboken. **Visa avkommorna** visar hur många som föddes i kullarna, hur många
-  avkommor som är aktiva, inaktiva, döda eller utanför genbanken, och en lista kull för kull
-  med den andra föräldern, kön, besättning och status. Klicka en avkomma för dess sida.
+  avkommor som är aktiva, inaktiva, döda eller försvunna, eller utanför genbanken, och en
+  lista kull för kull med den andra föräldern, kön, besättning och status. Klicka en avkomma
+  för dess sida.
   Har någon av kullarna ingen avkomma i listan står antalet sådana kullar under den.
   **Dölj avkommorna** fäller ihop listan. Finns ingen av ungarna i Stamboken än visas antalet
   födda direkt under antalet kullar. En parning utan födsel räknas inte som kull. Saknas

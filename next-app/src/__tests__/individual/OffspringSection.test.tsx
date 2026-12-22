@@ -84,6 +84,8 @@ describe("OffspringSection", () => {
       screen.getByRole("link", { name: /Namn G1-2201.*Aktiv/ }),
     ).toHaveProperty("href", expect.stringContaining("/individ/G1-2201"));
     expect(screen.getByRole("link", { name: /Namnlös.*Död/ })).toBeTruthy();
+    // the missing count as dead (ORDLISTA), so the sum names both
+    expect(screen.getByText(/Döda eller försvunna:\s1 ·/)).toBeTruthy();
     expect(
       screen.getByRole("link", {
         name: /besättning GX1.*Utanför genbanken/,

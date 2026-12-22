@@ -313,7 +313,7 @@
       "born_one": "Im Wurf geboren:\u00a0{{born}}",
       "born_other": "In den Würfen geboren:\u00a0{{born}}",
       "bornPartly": "In {{known}} von {{litters}} Würfen geboren:\u00a0{{born}}",
-      "summary": "Aktiv:\u00a0{{active}} · Inaktiv:\u00a0{{inactive}} · Tot:\u00a0{{dead}} · Außerhalb der Genbank:\u00a0{{outside}}",
+      "summary": "Aktiv:\u00a0{{active}} · Inaktiv:\u00a0{{inactive}} · Tot oder vermisst:\u00a0{{dead}} · Außerhalb der Genbank:\u00a0{{outside}}",
       "litter": "Wurf geboren {{date}}",
       "litterUndated": "Wurf ohne Geburtsdatum",
       "littersNotListed": "Würfe ohne Nachkommen in der Liste:\u00a0{{litters}}",
