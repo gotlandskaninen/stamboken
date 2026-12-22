@@ -105,7 +105,7 @@ export function MobileMenu({
       </h2>
       <ul className={styles.mobileNavLista} aria-labelledby="mobil-resurser">
         {resurserFor(mayFetchForms(user)).map((r) => {
-          const active = !r.extern && pathname.startsWith(r.href);
+          const active = pathname.startsWith(r.href);
           return (
             <li key={r.key}>
               <Link
@@ -113,7 +113,6 @@ export function MobileMenu({
                 onClick={onNavigate}
                 className={`${styles.mobileNavItem} ${active ? styles.mobileNavItemActive : ""}`}
                 aria-current={active ? "page" : undefined}
-                {...(r.extern && { target: "_blank", rel: "noopener" })}
               >
                 <SbIcon name={r.icon} size={18} />
                 {t(r.i18nKey)}

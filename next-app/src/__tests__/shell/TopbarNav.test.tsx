@@ -139,10 +139,9 @@ describe("TopbarNav", () => {
       "aria-current",
       "page",
     );
-    expect(screen.getByRole("link", { name: "Avelsråd" })).toHaveAttribute(
-      "target",
-      "_blank",
-    );
+    const avelsrad = screen.getByRole("link", { name: "Avelsråd" });
+    expect(avelsrad).toHaveAttribute("href", "/stamboken/avelsrad");
+    expect(avelsrad).not.toHaveAttribute("target");
 
     expect(screen.getByRole("link", { name: "Blanketter" })).toHaveAttribute(
       "href",

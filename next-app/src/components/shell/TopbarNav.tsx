@@ -74,7 +74,7 @@ function Resurser({ forms }: { forms: boolean }) {
       document.removeEventListener("keydown", escape);
     };
   }, [open]);
-  const active = resurser.some((r) => !r.extern && pathname.startsWith(r.href));
+  const active = resurser.some((r) => pathname.startsWith(r.href));
   return (
     <div ref={ref} className={styles.navGrupp}>
       <button
@@ -101,11 +101,8 @@ function Resurser({ forms }: { forms: boolean }) {
               <Link
                 href={r.href}
                 className={styles.navMenyLank}
-                aria-current={
-                  !r.extern && pathname.startsWith(r.href) ? "page" : undefined
-                }
+                aria-current={pathname.startsWith(r.href) ? "page" : undefined}
                 onClick={() => setOpen(false)}
-                {...(r.extern && { target: "_blank", rel: "noopener" })}
               >
                 {t(r.i18nKey)}
               </Link>

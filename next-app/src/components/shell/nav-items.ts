@@ -42,12 +42,8 @@ export const NAV_ITEMS: {
 
 export type NavItem = (typeof NAV_ITEMS)[number];
 
-// Avelsråd: the association's document; it becomes a page in Stamboken (stamboken #165).
-export const AVELSRAD_URL =
-  "https://drive.google.com/file/d/1GAC5Gjbq9KOQwxcDuAfGxHotfnpoaq-y/view?usp=share_link";
-
 // "Resurser": reference material for logged-in members, a submenu so the top menu does not grow with it.
-export const RESURSER: (NavItem & { extern?: boolean })[] = [
+export const RESURSER: NavItem[] = [
   {
     key: "fargatlas",
     i18nKey: "sidebar.fargatlas",
@@ -57,9 +53,8 @@ export const RESURSER: (NavItem & { extern?: boolean })[] = [
   {
     key: "avelsrad",
     i18nKey: "sidebar.avelsrad",
-    href: AVELSRAD_URL,
+    href: "/stamboken/avelsrad",
     icon: "book",
-    extern: true,
   },
   {
     key: "blanketter",

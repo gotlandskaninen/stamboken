@@ -34,6 +34,7 @@ from flask.cli import AppGroup
 from PIL import Image, ImageDraw
 from utils import arsrapport, inbox, report_code, settings
 from utils import data_access as da
+from utils.avelsrad import FIL as AVELSRAD_FIL
 from utils.database import (
     DATABASE,
     Bodyfat,
@@ -103,6 +104,10 @@ def create_seed_data(verbose):
             log("Colour atlas: made-up test package", _fargatlas_paket())
         except OSError as error:  # an unwritable private folder must not roll back the seed; the API starts anyway
             click.echo(f"  ! Colour atlas test package not written: {error}", err=True)
+        try:
+            log("Breeding advice: made-up test text", _avelsrad_text())
+        except OSError as error:
+            click.echo(f"  ! Breeding advice test text not written: {error}", err=True)
 
         # ══════════════════════════════════════════════
         # HERDS (mixed active/inactive + GX1/MX1 external)
@@ -1086,6 +1091,22 @@ _TESTNYCKEL = {
 
 # Colours with a generated photo in the made-up atlas package; the others have none.
 _TESTFOTON = {11: "#2b2b2b", 22: "#8a7a66", 31: "#e9e6df", 42: "#c79a3a", 100: "#3a3a3a"}
+
+
+def _avelsrad_text():
+    """A made-up breeding advice under PRIVATE_UPLOAD_FOLDER; False when a file is there already, which stays."""
+    path = inbox.private_path(AVELSRAD_FIL)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    try:
+        with open(path, "x", encoding="utf-8") as out:
+            out.write(
+                "## Påhittade testråd\n\nDet här är en testtext, inte föreningens avelsråd.\n\n"
+                "- Första testrådet.\n- Andra testrådet.\n\n"
+                "[Kontaktsidan](https://gotlandskaninen.se/kontakt)\n"
+            )
+    except FileExistsError:
+        return False
+    return True
 
 
 def _fargatlas_paket():
