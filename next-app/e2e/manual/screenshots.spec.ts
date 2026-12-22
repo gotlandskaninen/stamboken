@@ -105,7 +105,8 @@ const SHOTS: Shot[] = [
     name: "individ-redigera",
     role: "owner",
     path: "/stamboken/individ/G1274-2117",
-    actions: ["click:Redigera"],
+    // The page scrolls to the fields.
+    actions: ["click:Redigera", "wait:1500"],
   },
   {
     name: "rapportera-dod",
