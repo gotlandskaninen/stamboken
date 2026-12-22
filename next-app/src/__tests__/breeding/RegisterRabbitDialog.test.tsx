@@ -924,6 +924,8 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     );
     expect(changeLitterNumber).toHaveBeenCalledWith(4, 3, "prod", 0);
     expect(screen.queryByText("Lås upp kullnumret?")).toBeNull();
+    // MUI shows the form to screen readers again in an effect after the inner dialog is gone (#641)
+    await waitFor(() => select("Intyg"));
     // on paper too: the genebank manager registers on paper in a member's herd
     choosePaper();
     expect(
