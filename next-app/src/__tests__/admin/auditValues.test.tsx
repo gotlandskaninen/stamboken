@@ -69,6 +69,11 @@ describe("auditValue", () => {
     );
   });
 
+  it("says that an empty upper limit in Provparning is no limit", () => {
+    expect(auditValue("inbreeding_check_max", 6)).toBe("6");
+    expect(auditValue("inbreeding_check_max", null)).toBe("Ingen övre gräns");
+  });
+
   it("writes the roles out, from the JSON the column holds", () => {
     const roles = [
       { level: "admin" },

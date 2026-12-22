@@ -92,7 +92,9 @@ def create_seed_data(verbose):
         gk, c = _get_or_create(Genebank, name="Gotlandskanin")
         log("Genebank: Gotlandskanin", c)
 
-        mk, c = _get_or_create(Genebank, name="Mellerudskanin")
+        mk, c = _get_or_create(
+            Genebank, {"inbreeding_good_max": 15.0, "inbreeding_check_max": None}, name="Mellerudskanin"
+        )
         log("Genebank: Mellerudskanin", c)
 
         # ══════════════════════════════════════════════

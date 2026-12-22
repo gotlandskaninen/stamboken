@@ -11,8 +11,10 @@ export const MAX_MALES = 10;
 export type Verdict = "good" | "check" | "high";
 export type Relation = "parent_child" | "full_siblings" | "half_siblings";
 
+/** The genebank's own limits in percent, set on Genetik (#671). */
 export interface Thresholds {
   good_max: number;
+  /** 100 when there is no upper limit: everything above good_max is "check". */
   check_max: number;
 }
 
@@ -121,13 +123,27 @@ export function formatPercent(value: number, decimals = 1): string {
   return `${formatDecimal(value, decimals)} %`;
 }
 
+/** The sentence under the results: the genebank's limits, exactly as they are set. */
+export function describeThresholds({
+  good_max,
+  check_max,
+}: Thresholds): string {
+  const limit = (value: number) => `${String(value).replace(".", ",")}\u00a0%`;
+  if (check_max >= 100)
+    return `bra upp till ${limit(good_max)}, över det utred närmare`;
+  // Equal limits leave no F between them.
+  return check_max === good_max
+    ? `bra upp till ${limit(good_max)}, över det hög inavel`
+    : `bra upp till ${limit(good_max)}, utred närmare upp till ${limit(check_max)}, över det hög inavel`;
+}
+
 /**
  * Offspring F for display: one decimal, unless rounding to one decimal would
  * land on the other side of a verdict boundary than the exact value
  * (4,04 % is "Utred närmare" — "4,0 %" next to that badge would look wrong).
  */
 export function formatOffspringF(f: number, thresholds: Thresholds): string {
-  const rounded = Math.round(f * 10) / 10;
+  const rounded = Number(f.toFixed(1)); // as formatPercent rounds it
   const same = verdictFor(rounded, thresholds) === verdictFor(f, thresholds);
   return formatPercent(f, same ? 1 : 2);
 }

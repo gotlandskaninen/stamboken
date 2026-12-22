@@ -52,6 +52,11 @@ vi.mock("@/components/genetics/PrioritiesTab", async () => {
 vi.mock("@/components/genetics/BreedingSuggestionsTab", () => ({
   default: () => <p>Parningsförslag visas</p>,
 }));
+vi.mock("@/components/genetics/InbreedingLimitsTab", () => ({
+  default: ({ genebankId }: { genebankId: number }) => (
+    <p>Gränser för genbank {genebankId}</p>
+  ),
+}));
 
 import GenetikPage from "@/app/(app)/stamboken/(dashboard)/genetik/page";
 
@@ -83,6 +88,12 @@ describe("Genetik page URL", () => {
   it("opens the tab and genebank in the URL, and Översikt for an unknown tab", () => {
     open("?genebank=2&tab=prioriteringar", { is_manager: [], is_admin: true });
     expect(screen.getByText("Avelsprioritet visas")).toBeDefined();
+    cleanup();
+    open("?genebank=2&tab=inavelsgranser", {
+      is_manager: [2],
+      is_admin: false,
+    });
+    expect(screen.getByText("Gränser för genbank 2")).toBeDefined();
     cleanup();
     open("?genebank=2&tab=nagot", { is_manager: [], is_admin: true });
     expect(screen.getByText("Översikt för genbank 2")).toBeDefined();

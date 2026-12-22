@@ -1524,7 +1524,7 @@ def edit_genebank(gb, fields, actor):
                 raise ValueError("Fältet name måste vara en icke-tom sträng.")
             gb.name = value.strip()
     with DATABASE.atomic():
-        gb.save()
+        gb.save(only=[Genebank.name])  # never the limits as they were when gb was read (#671)
     logger.info(f"User:{actor.id} edited genebank {gb.id}")
     return {"id": gb.id, "name": gb.name}
 

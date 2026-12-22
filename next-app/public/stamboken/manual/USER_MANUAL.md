@@ -1182,6 +1182,10 @@ Innan du parar kan du se vilken inavelsgrad avkomman skulle få.
    och listan **Gemensamma förfäder**. **Visa släktträd** ritar den tänkta avkommans
    stamtavla med gemensamma förfäder markerade.
 
+Varje ras har sina egna gränser för omdömet, och de står under resultatet. Har rasen ingen övre
+gräns blir omdömet aldrig **Hög inavel**, utan **Utred närmare** för allt över den första gränsen.
+Genbanksansvarig ställer in gränserna.
+
 Är honan eller hanen ännu inte registrerad klickar du **Honan är inte registrerad än**
 respektive **Hanen är inte registrerad än** och väljer djurets mor och far i stället.
 
@@ -1563,10 +1567,12 @@ för kaninens sida.
 <!-- route: /stamboken/provparning -->
 
 Formuläret **Välj djur** (**Genbank**, **Hona**, **Hane**, **Lägg till en hane till**)
-och ett resultatkort per hane. Under korten står gränserna: "Bedömning efter
-avkomman F: bra upp till N %, utred närmare upp till M %, över det hög inavel." Länken
-**Avelsråd** öppnar föreningens [avelsråd](#avelsråd) i en ny flik, så att provparningen
-ligger kvar. Se [Provpara](#provpara).
+och ett resultatkort per hane. Under korten står rasens gränser: "Bedömning efter
+avkomman F: bra upp till N %, utred närmare upp till M %, över det hög inavel." Har rasen
+ingen övre gräns står det "bra upp till N %, över det utred närmare." Är de två gränserna
+lika står det "bra upp till N %, över det hög inavel." Länken **Avelsråd** öppnar
+föreningens [avelsråd](#avelsråd) i en ny flik, så att provparningen ligger kvar. Se
+[Provpara](#provpara).
 
 ![Provparning](provparning-desktop.png)
 
@@ -1971,7 +1977,7 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | --- | --- | --- |
 | Sessionen har gått ut | Överallt | Klicka **Logga in igen**. |
 | Ditt konto finns inte i testmiljön ännu | Testmiljön | Dina medlemsuppgifter är oftast nyare än kopian. Klicka **Logga ut** och mejla <stamboken@gotlandskaninen.se>. |
-| Miljön har bytts. Ladda om sidan. | När du sparar eller skickar | Du har bytt mellan testmiljön och riktiga stamboken i en annan flik. Inget sparades. Ladda om sidan. |
+| Miljön har bytts. Ladda om sidan. | När du sparar, skickar eller provparar | Du har bytt mellan testmiljön och riktiga stamboken i en annan flik. Inget sparades. Ladda om sidan. |
 | Stamboken har uppdaterats, och det du gjorde nyss sparades inte. … | Överallt | Se [När Stamboken uppdateras](#när-stamboken-uppdateras). |
 | Du har inte behörighet | Parning, kull | Du äger inte besättningen. Kontakta genbanksansvarig. |
 | Parningen är redan registrerad | Ny parning | Samma par och datum finns redan. |
@@ -1994,6 +2000,7 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Du har inte behörighet att se genetiken för den här genbanken. | Genetik | Du är inte genbanksansvarig för vald genbank. |
 | Beräkningen gick inte att hämta. Försök igen om en stund. | Genetik | Tillfälligt fel; klicka **Försök igen** eller ladda om sidan om en stund. |
 | Du är utloggad. Logga in igen för att se beräkningen. | Genetik | Logga in igen. |
+| Gränserna har ändrats sedan sidan öppnades. Ladda om sidan och försök igen. | Genetik, Inavelsgränser | Någon annan ändrade gränserna medan du hade sidan öppen. Inget är sparat. Ladda om sidan och se de nya gränserna innan du ändrar. |
 
 ### Kontakt
 
