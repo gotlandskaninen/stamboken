@@ -648,10 +648,26 @@ test.describe("Tyck till, utloggad", () => {
           document.body.append(img);
           return new Promise((r) => (img.onload = img.onerror = r));
         };
-        await Promise.all([add("404"), add("500"), add("borta")]);
+        await Promise.all([add("500"), add("borta")]);
         void add("lat/500", "position:absolute;top:20000px", true);
       });
       await take(page);
+    });
+
+    test("a missing picture keeps its place", async ({ page }) => {
+      await page.route("**/e2e-bild/404", (r) => r.fulfill({ status: 404 }));
+      await page.goto("/stamboken-online");
+      await openSheet(page);
+      await page.evaluate(async (color) => {
+        const card = document.createElement("div");
+        card.style.cssText = "position:fixed;top:0;left:0;z-index:9999";
+        card.innerHTML = `<img src="/e2e-bild/404" alt="" style="display:block;width:60px;height:60px"><div style="width:60px;height:60px;background:${color}"></div>`;
+        document.body.append(card);
+        await new Promise((r) => (card.querySelector("img")!.onerror = r));
+      }, MAGENTA);
+      const img = await take(page);
+      expect(await isMagenta(img, 30, 30, 375)).toBe(false);
+      expect(await isMagenta(img, 30, 90, 375)).toBe(true);
     });
 
     test("each picture on the page is itself, also in Ta om bilden", async ({

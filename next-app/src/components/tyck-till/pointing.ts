@@ -300,32 +300,41 @@ async function capture(
     if (view) unpin = pin(root);
     const fields: Element[] = [];
     const scrolled: number[] = [];
-    const svg = await toSvg(root, {
-      ...(height > pr.height && { height }),
-      // A dialog's margin would push it out of the picture, and its limits are counted from the window.
-      style: { margin: "0", maxHeight: "none", maxWidth: "none" },
-      // One picture that cannot be fetched would stop the whole copy.
-      imagePlaceholder: NO_IMAGE,
-      // next/image has one path for all its pictures: only the query tells them apart.
-      includeQueryParams: true,
-      // Called for each node in the order of the copy. What is hidden keeps its
-      // empty box, so that the rest stays where `el` was measured.
-      filter: (n: Node) => {
-        if (n.parentElement?.closest(HIDE)) return false;
-        if (!(n instanceof Element)) return true;
-        // Next's scripts carry the page's data, a buyer's name too: never drawn, but in the copy.
-        if (n.matches("[data-tyck-ui], [data-tyck-own], script")) return false;
-        // Copied as a picture of what they show, not as an empty box.
-        if (n.matches("canvas, video, iframe") && n.matches(HIDE)) return false;
-        // Not shown on the page either (broken, or not loaded yet), and an error page
-        // in its place would stop the copy. shortcut: its box goes too, so what is
-        // beside it may move; when html-to-image can be told what to do on an error.
-        if (n instanceof HTMLImageElement && n.src && !n.naturalWidth)
-          return false;
-        if (n.matches(CONTROLS)) fields.push(n);
-        if (n.matches(SCROLLER)) scrolled.push(n.scrollTop);
-        return true;
-      },
+    const copyOf = (skipBroken: boolean) => {
+      fields.length = scrolled.length = 0;
+      return toSvg(root, {
+        ...(height > pr.height && { height }),
+        // A dialog's margin would push it out of the picture, and its limits are counted from the window.
+        style: { margin: "0", maxHeight: "none", maxWidth: "none" },
+        // A picture that cannot be fetched keeps its box.
+        imagePlaceholder: NO_IMAGE,
+        // next/image has one path for all its pictures: only the query tells them apart.
+        includeQueryParams: true,
+        // Called for each node in the order of the copy. What is hidden keeps its
+        // empty box, so that the rest stays where `el` was measured.
+        filter: (n: Node) => {
+          if (n.parentElement?.closest(HIDE)) return false;
+          if (!(n instanceof Element)) return true;
+          // Next's scripts carry the page's data, a buyer's name too: never drawn, but in the copy.
+          if (n.matches("[data-tyck-ui], [data-tyck-own], script"))
+            return false;
+          // Copied as a picture of what they show, not as an empty box.
+          if (n.matches("canvas, video, iframe") && n.matches(HIDE))
+            return false;
+          if (skipBroken && n instanceof HTMLImageElement && !n.naturalWidth)
+            return false;
+          if (n.matches(CONTROLS)) fields.push(n);
+          if (n.matches(SCROLLER)) scrolled.push(n.scrollTop);
+          return true;
+        },
+      });
+    };
+    const svg = await copyOf(false).catch((err) => {
+      // An error page came in place of a picture. shortcut: the boxes of those that
+      // the page does not show go too, so what is beside them may move; until
+      // html-to-image can be told what to do on an error.
+      if (!(err instanceof Event)) throw err;
+      return copyOf(true);
     });
     const copy = new DOMParser().parseFromString(
       decodeURIComponent(svg.slice(svg.indexOf(",") + 1)),
