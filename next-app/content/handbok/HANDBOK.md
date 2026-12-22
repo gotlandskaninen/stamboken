@@ -709,9 +709,9 @@ administratör.
 genbanksansvarig eller hjälpare, och ärenden utan genbank) eller **Alla**. Utan val visas
 **Mina genbanker** för genbanksansvariga och hjälpare och **Alla** för administratörer.
 Sedan **Sök besättning**, **Ordning** (**Äldst först** eller **Nyast först**) och antalet
-ärenden. Valen ligger i adressen, så en lista går att länka. Visar listan bara en ärendetyp,
-som när du kommer från **Köp anmält** i årsrapportens status, står det **Visar bara ärenden av
-typen Kontroll** ovanför antalet, och **Visa alla typer** tar bort filtret. Varje rad visar numret och
+ärenden. Valen ligger i adressen, så en lista går att länka. Visar listan bara en ärendetyp
+står det ovanför antalet, till exempel **Visar bara ärenden av typen Kontroll**, och **Visa alla
+typer** tar bort filtret. Varje rad visar numret och
 ämnet, avsändaren, besättningen, typen och antalet foton. Till höger står läget (till exempel
 **Ny**, **Pågår (du)**, **Väntar på svar från G9002** eller **Hos Per Provberg · gotlandskanin**)
 och hur länge ärendet har väntat. Färgen säger vem som ska göra något härnäst: blå när ärendet
@@ -826,7 +826,7 @@ medlemmen väljer igen**, **Köpt efter inskick**, **Köp anmält**, **Ändring 
 på bekräftelse**, **Kontobyte förföll** (stödet går då till det gamla kontot), **Det var inte
 jag** och **Nytt konto**. **Nytt konto** betyder att huvudmedlemmen har skapat ett konto med
 inloggning med kod sedan rundan öppnade. **Köp anmält** är en länk till inkorgen, sökt på
-besättningen och med bara ärendetypen **Kontroll**. Genbanksansvarig och administratör kan **Koppla bort
+besättningen. Genbanksansvarig och administratör kan **Koppla bort
 kontot**; kontot finns kvar, men kopplingen till medlemskapet och dess besättningar tas bort.
 Under läget står
 inbjudans läge: **Inbjudan skickad**, **Inbjudan studsade**, **Inbjudan misslyckades** eller
