@@ -254,9 +254,7 @@ class TestPendingLitters(ReportRequestTest):
         """Not after the approval, on Slutför: mated in a herd before the seller's, after the sale, or with rabbits."""
         first = db.Herd.create(genebank=self.gotland, herd="G9005", is_active=True)
         db.HerdTracking.update(herd=first).where(db.HerdTracking.individual == self.a).execute()
-        ht_row(
-            "TRANSFER", individual=self.a, from_herd=first, herd=self.seller, herd_tracking_date=date(2025, 4, 20)
-        )
+        ht_row("TRANSFER", individual=self.a, from_herd=first, herd=self.seller, herd_tracking_date=date(2025, 4, 20))
         mating = db.Breeding.create(breeding_herd_id=first, mother=self.a, father=self.b, breed_date=date(2025, 4, 13))
 
         def refused(born="2025-05-14"):

@@ -306,9 +306,7 @@ class TestBuyerTakesOverMating(LitterTest):
         response = self.client.post(URL, json=self.body())
         self.assertEqual((response.status_code, response.get_json()["detail"]), (409, elsewhere))
         self.login(self.manager.email)
-        born = self.client.post(
-            f"/api/v2/breeding/{self.mating.id}/birth", json={"date": str(BORN), "litter_size": 5}
-        )
+        born = self.client.post(f"/api/v2/breeding/{self.mating.id}/birth", json={"date": str(BORN), "litter_size": 5})
         self.assertEqual(born.status_code, 400, born.get_json())
         self.untouched()
 
