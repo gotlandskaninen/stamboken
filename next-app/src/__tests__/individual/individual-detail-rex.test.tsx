@@ -214,6 +214,44 @@ describe("individual-detail namn och kön (#368)", () => {
     ).toBe(true);
   });
 
+  describe("ett utkast med kön när ett könsärende redan väntar (#676)", () => {
+    const waiting = {
+      ...individual,
+      is_registered: true,
+      sex: "female",
+      sex_by_request: true,
+      sex_request: {
+        item_id: 7,
+        before: "female",
+        after: "male",
+        received_at: "2026-12-01T10:00:00Z",
+        sender: null,
+      },
+    } as Individual;
+
+    it("öppnar inte formuläret igen vid nästa besök efter Avbryt", () => {
+      search.value = "";
+      saveFormData("prod-G1-2401", { sex: "male", id: 1 });
+      render(ui(waiting));
+      fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+      expect(loadFormData("prod-G1-2401")).toBeNull();
+      cleanup();
+      render(ui(waiting));
+      expect(screen.getByRole("button", { name: "Redigera" })).toBeDefined();
+      expect(screen.queryByRole("button", { name: "Avbryt" })).toBeNull();
+    });
+
+    it("behåller utkastets andra ändringar", () => {
+      search.value = "";
+      saveFormData("prod-G1-2401", { name: "Nytt", sex: "male", id: 1 });
+      render(ui(waiting));
+      expect(
+        screen.getByText(/Du har ändringar som inte är sparade/),
+      ).toBeDefined();
+      expect(loadFormData("prod-G1-2401")).toEqual({ name: "Nytt", id: 1 });
+    });
+  });
+
   it("ett fel från ärendet visas och kaninens övriga ändringar är sparade", async () => {
     updateIndividual.mockResolvedValue({ success: true });
     requestSexChange.mockResolvedValue({ success: false, error: "Nej" });

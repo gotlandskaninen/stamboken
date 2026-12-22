@@ -634,7 +634,14 @@ export function IndividualDetail({
     }
     if (Object.keys(saved).length > 0) {
       const differing = Object.entries(saved).filter(
-        ([key, value]) => !isUnchanged(individual, key, value),
+        ([key, value]) =>
+          !isUnchanged(individual, key, value) &&
+          // A sex that already waits for a decision can be neither saved nor asked for again.
+          !(
+            key === "sex" &&
+            individual.sex_by_request &&
+            individual.sex_request
+          ),
       );
       // A draft the server has caught up with must not reopen the form on every visit.
       if (differing.length === 0) clearFormData(draftKey);
