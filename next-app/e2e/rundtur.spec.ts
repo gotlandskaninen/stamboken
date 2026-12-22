@@ -172,14 +172,14 @@ test.describe("Rundtur för en vanlig medlem", () => {
         const box = (await tourPopover(page).boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(375);
-        if (title === "Årsrapport" || title === "Profil")
+        if (["Årsrapport", "Profil", "Tyck till"].includes(title))
           await expect(page.locator(".driver-active-element")).toHaveAttribute(
             "data-tour",
             "menu",
           );
       });
       expect(titles).toEqual(
-        expect.arrayContaining(["Kaniner", "Årsrapport", "Profil"]),
+        expect.arrayContaining(["Kaniner", "Årsrapport", "Profil", "Tyck till"]),
       );
     });
   });

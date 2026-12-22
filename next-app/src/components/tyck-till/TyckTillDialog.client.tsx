@@ -904,7 +904,9 @@ export function TyckTillLink({
 // Always at the right edge of every page (Jonas 2026-11-24), as the old site's feedback tab.
 // While a dialog is open the tab moves into it (#537): MUI covers the rest of the page, hides it
 // from screen readers and keeps focus in the dialog.
-export function TyckTillTab() {
+// Inside Stamboken the floating tab is left out on phones, where it covered buttons (#477); Tyck till
+// is then in the menu and the footer. The row inside a dialog stays.
+export function TyckTillTab({ hideOnPhone }: { hideOnPhone?: boolean }) {
   const [host, setHost] = useState<Element | null>(null);
   useEffect(() => {
     const find = () => setHost(openDialog());
@@ -916,7 +918,11 @@ export function TyckTillTab() {
   return (
     <TyckTillLink
       host={host}
-      className={styles.sidetab}
+      className={
+        hideOnPhone && !host
+          ? `${styles.sidetab} ${styles.notOnPhone}`
+          : styles.sidetab
+      }
       label="Tyck till om sidan"
       tour="tyck-till"
     >

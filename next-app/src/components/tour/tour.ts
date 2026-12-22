@@ -120,7 +120,8 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: "tyckTill",
-    target: '[data-tour="tyck-till"]',
+    // The tab is hidden on phones; Tyck till is then in the menu.
+    target: '[data-tour="tyck-till"], [data-tour="menu"]',
     href: `${MANUAL_PATH}#tyck-till`,
   },
 ];

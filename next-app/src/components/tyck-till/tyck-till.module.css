@@ -516,6 +516,11 @@ textarea.input {
 :global(body[data-tyck-pointing]) .sidetab {
   display: none;
 }
+@media (max-width: 719px) {
+  .sidetab.notOnPhone {
+    display: none;
+  }
+}
 @media print {
   .sidetab {
     display: none;
