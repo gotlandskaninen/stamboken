@@ -193,12 +193,15 @@ function noteFonts(root: HTMLElement): () => void {
 
 /**
  * Undoes what the copy's inline styles do to the look: text of another size
- * breaks elsewhere, a placeholder gets the colour of typed text, and a progress
- * bar with a background or a border, even none, is drawn without its own look.
+ * breaks elsewhere, a width rounded down wraps the last button of a row that just
+ * holds them, a placeholder gets the colour of typed text, and a progress bar with
+ * a background or a border, even none, is drawn without its own look.
  */
 function lookAsShown(copy: XMLDocument, fields: Element[]) {
   copy.querySelectorAll<HTMLElement>(`[${FONT}]`).forEach((n) => {
     n.style.fontSize = n.getAttribute(FONT)!;
+    if (n.style.flexWrap === "wrap")
+      n.style.minWidth = `calc(${n.style.width} + 0.1px)`;
   });
   copy.querySelectorAll<HTMLElement>("progress").forEach((n) => {
     for (const name of [...n.style])

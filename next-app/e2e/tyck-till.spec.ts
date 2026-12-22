@@ -770,6 +770,26 @@ test.describe("Tyck till, utloggad", () => {
       expect(await isMagenta(img, width + 3, 30, 375)).toBe(false);
     });
 
+    // As the buttons of the tour's invitation on Min besättning.
+    test("a row that just holds its buttons does not wrap", async ({
+      page,
+    }) => {
+      await page.goto("/stamboken-online");
+      await openSheet(page);
+      await page.evaluate((color) => {
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          `<div style="position:fixed;top:0;left:0;z-index:9999;display:flex;flex-wrap:wrap">
+            <div style="width:92.421875px;height:40px;background:#fff"></div>
+            <div style="width:81.484375px;height:40px;background:${color}"></div>
+          </div>`,
+        );
+      }, MAGENTA);
+      const img = await take(page);
+      expect(await isMagenta(img, 130, 20, 375)).toBe(true);
+      expect(await isMagenta(img, 40, 60, 375)).toBe(false);
+    });
+
     test("the row of a picture that is being taken has its text on one line", async ({
       page,
     }) => {
