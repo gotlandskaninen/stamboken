@@ -41,7 +41,11 @@ import {
   TyckTillTab,
 } from "../TyckTillDialog.client";
 
-const member = { id: 1, email: "anna@exempel.se" } as UserContext;
+const member = {
+  id: 1,
+  email: "anna@exempel.se",
+  fullname: "Anna Exempel",
+} as UserContext;
 
 // jsdom has no showModal.
 beforeAll(() => {
@@ -84,9 +88,55 @@ describe("TyckTillDialog", () => {
       screen.getByText("Vem får läsa det du skriver?"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Vi svarar till anna@exempel.se/),
+      screen.getByText(
+        "Föreningen får ditt namn och din e-postadress, så att vi kan svara dig. De läggs aldrig ut på GitHub.",
+      ),
     ).toBeInTheDocument();
-    expect(screen.queryByLabelText("Din e-postadress")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Behöver vi svara skriver vi till anna@exempel.se, adressen på ditt konto/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Din e-postadress/)).not.toBeInTheDocument();
+  });
+
+  it("promises no address it does not have, and takes one if the member gives it", async () => {
+    send.mockResolvedValue({
+      ok: false,
+      status: 400,
+      field: "email",
+      error: "Skriv en giltig e-postadress.",
+    });
+    render(ui({ ...member, email: "" }));
+    expect(
+      screen.getByText(
+        "Föreningen får ditt namn. Det läggs aldrig ut på GitHub.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/din e-postadress, så att/)).toBeNull();
+    await fill();
+    const field = screen.getByLabelText("Din e-postadress (frivillig)");
+    fireEvent.change(field, { target: { value: "inte en adress" } });
+    fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+    expect(field).toHaveFocus();
+    expect(send).not.toHaveBeenCalled();
+    // An address the browser takes and the server does not: its message, not "logged out".
+    fireEvent.change(field, { target: { value: "anna@exempel" } });
+    fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+    expect(
+      await screen.findByText("Skriv en giltig e-postadress."),
+    ).toBeInTheDocument();
+    expect(send.mock.calls[0][0].get("kontakt")).toBe("1");
+  });
+
+  it("does not name a name the account lacks", () => {
+    render(ui({ ...member, fullname: null }));
+    expect(
+      screen.getByText(
+        "Föreningen får din e-postadress, så att vi kan svara dig. Den läggs aldrig ut på GitHub.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("shows field errors and focuses the first, sending nothing", () => {
@@ -215,12 +265,13 @@ describe("TyckTillDialog", () => {
       screen.getByText("Bara föreningen kan läsa den."),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Vi svarar till anna@exempel.se."),
+      screen.getByText("Behöver vi svara skriver vi till anna@exempel.se."),
     ).toBeInTheDocument();
     const fd: FormData = send.mock.calls[0][0];
     expect(fd.get("typ")).toBe("fel");
     expect(fd.get("text")).toBe("Knappen gör inget");
     expect(fd.get("vem")).toBe("privat");
+    expect(fd.get("kontakt")).toBe("1");
     expect(fd.get("sida")).toBe("/stamboken/min-besattning");
     expect(fd.get("inskick_id")).toMatch(/^[0-9a-f-]{36}$/);
     expect(fd.get("webbplats")).toBe("");

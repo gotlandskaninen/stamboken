@@ -352,7 +352,11 @@ function Sheet({
     const emailField = form.elements.namedItem(
       "email",
     ) as HTMLInputElement | null;
-    if (!loggedIn && !(email && emailField?.checkValidity()))
+    if (
+      loggedIn
+        ? email && !emailField?.checkValidity()
+        : !(email && emailField?.checkValidity())
+    )
       next.email = "Skriv en e-postadress, till exempel namn@exempel.se.";
     if (shots.reduce((n, s) => n + (s.blob?.size ?? 0), 0) > MAX_TOTAL)
       next.file = TOO_LARGE;
@@ -403,7 +407,7 @@ function Sheet({
       return;
     }
     const detail = res.error;
-    if (res.status === 400 && res.field === "email" && loggedIn)
+    if (res.status === 400 && res.field === "email" && loggedIn && !email)
       return setErrors({ send: SIGNED_OUT });
     if (
       res.status === 400 &&
@@ -527,7 +531,9 @@ function Sheet({
               {done.images > 0 && (
                 <p>Bilderna skickas till föreningen med mejl.</p>
               )}
-              {done.replyTo && <p>Vi svarar till {done.replyTo}.</p>}
+              {done.replyTo && (
+                <p>Behöver vi svara skriver vi till {done.replyTo}.</p>
+              )}
             </div>
             <div className={styles.foot}>
               <button
@@ -748,23 +754,46 @@ function Sheet({
                       </span>
                     </label>
                   </fieldset>
-                  <div className={styles.field}>
-                    <label className={styles.check}>
-                      <input type="checkbox" name="kontakt" value="1" />
-                      <span>
-                        Skicka med mina kontaktuppgifter, jag vill ha svar
-                        <small>
-                          Vi svarar till {user?.email}, adressen på ditt konto.
-                        </small>
-                      </span>
-                    </label>
-                  </div>
                 </>
-              ) : (
+              ) : null}
+
+              {user && (
                 <div className={styles.field}>
-                  <label htmlFor={id("tt-email")}>Din e-postadress</label>
+                  {/* Logged in, the account's name and address always go to the association, never to GitHub. */}
+                  <input type="hidden" name="kontakt" value="1" />
+                  {user.email ? (
+                    <>
+                      <p>
+                        {user.fullname
+                          ? "Föreningen får ditt namn och din e-postadress, så att vi kan svara dig. De läggs aldrig ut på GitHub."
+                          : "Föreningen får din e-postadress, så att vi kan svara dig. Den läggs aldrig ut på GitHub."}
+                      </p>
+                      <p className={styles.hint}>
+                        Behöver vi svara skriver vi till {user.email}, adressen
+                        på ditt konto.
+                      </p>
+                    </>
+                  ) : (
+                    <p>
+                      {user.fullname
+                        ? "Föreningen får ditt namn. Det läggs aldrig ut på GitHub."
+                        : "Föreningen ser vilket konto du skickar från. Det läggs aldrig ut på GitHub."}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {!user?.email && (
+                <div className={styles.field}>
+                  <label htmlFor={id("tt-email")}>
+                    {loggedIn
+                      ? "Din e-postadress (frivillig)"
+                      : "Din e-postadress"}
+                  </label>
                   <p className={styles.hint} id={id("tt-email-hint")}>
-                    Vi använder den bara för att svara dig.
+                    {loggedIn
+                      ? "Ditt konto har ingen e-postadress. Skriv en om vi ska kunna svara dig."
+                      : "Vi använder den bara för att svara dig."}
                   </p>
                   <input
                     className={styles.input}

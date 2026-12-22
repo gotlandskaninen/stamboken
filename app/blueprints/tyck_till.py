@@ -139,7 +139,7 @@ def _fields():
         raise _Refused(_invalid("Skriv en giltig e-postadress.", "email"))
     # Logged out is always private, whatever is sent: the public repo takes only what a logged-in member chose.
     visibility = "publik" if logged_in and form.get("vem") == "publik" else "privat"
-    contact = logged_in and not email and form.get("kontakt") == "1"
+    contact = logged_in and form.get("kontakt") == "1"
     return {
         "kind": kind,
         "visibility": visibility,

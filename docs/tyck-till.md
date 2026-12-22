@@ -63,7 +63,8 @@ Det är grinden: ingen separat flagga slår funktionen på eller av.
    Formuläret är öppet och kroppen läses före IP-gränsen, så gränsen hålls låg.
 2. Fälten kontrolleras: `typ` (`fel` eller `onskemal`), `text` (1 till 5000
    tecken), `inskick_id` (UUID från webbläsaren), `email` (krävs när man inte är
-   inloggad, och används om den fylls i). Utloggad blir alltid privat.
+   inloggad, och används om den fylls i), `kontakt` (`1` från den inloggades
+   formulär). Utloggad blir alltid privat.
 3. Finns ett sparat svar, eller en köpost för inskicket, returneras det. Annars
    reserveras mappen `PRIVATE_UPLOAD_FOLDER/tyck-till/<inskick_id>/` med ett
    `flock`; ett inskick som redan pågår ger 409. Inget av detta drar på gränserna.
@@ -86,7 +87,13 @@ Det är grinden: ingen separat flagga slår funktionen på eller av.
    `inskick_id` kan skickas igen.
 
 Mejlet (`tyck_till.inskick`) har ämnet `[Tyck till] <repo>#<nummer> <referens>`
-och bilderna som bilagor. `Reply-To` är adressen medlemmen vill ha svar till.
+och bilderna som bilagor. Raden `Från:` har avsändarens namn och e-postadress,
+och `Reply-To` är adressen. Med `kontakt=1` tas namn och adress från kontot när
+mejlet byggs. Formuläret skickar det alltid för inloggade och visar det i en text
+i stället för ett val. Ett konto utan e-postadress kan skriva en, frivilligt. En
+sida som öppnades före ändringen och har det gamla krysset tomt skickar inte
+`kontakt`, och då går varken namn eller kontots adress med. Det gäller också det
+utloggade formuläret på den publika webbplatsen, även för den som är inloggad.
 
 ## Vad som hamnar var
 

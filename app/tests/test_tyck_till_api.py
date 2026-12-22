@@ -15,6 +15,7 @@ from unittest import mock
 import blueprints.tyck_till as blueprint
 import utils.database as db
 import utils.github_app as github_app
+import utils.mail as mail
 import utils.settings as settings
 import utils.tyck_till as tt
 from herdbook import APP, limiter
@@ -188,6 +189,31 @@ class TestChecks(TyckTillTest):
         self.send(inskick_id=str(inskick_id), email=None, kontakt="1")
         saved = self.saved(inskick_id)
         self.assertEqual((saved["email"], saved["contact"]), ("", True))
+
+    def test_a_members_name_and_address_go_to_the_mail_and_never_to_the_issue(self):
+        self.login("hjalp")  # by the old address, so before it is changed
+        real = {"fullname": "Hjalpnamn Testsson", "email": "Hjalp@example.org"}
+        db.User.update(real).where(db.User.id == self.helper.id).execute()
+        address = db.User.get_by_id(self.helper.id).email
+        for visibility in ("privat", "publik"):
+            with self.subTest(visibility):
+                response = self.send(vem=visibility, email=None, kontakt="1")
+                self.assertEqual(response.get_json()["reply_to"], address.lower())
+                built = mail._tyck_till(self.mails()[-1].params)
+                self.assertEqual(
+                    (built["name"], built["email"], built["reply_to"]),
+                    ("Hjalpnamn Testsson", address.lower(), address.lower()),
+                )
+                issue = self.github.created[-1]
+                for private in ("Hjalpnamn", "Testsson", address):
+                    self.assertNotIn(private, issue["title"] + issue["body"])
+
+    def test_a_page_opened_before_the_change_sends_no_contacts_when_its_box_is_empty(self):
+        self.login("hjalp")
+        response = self.send(email=None)
+        self.assertIsNone(response.get_json()["reply_to"])
+        built = mail._tyck_till(self.mails()[0].params)
+        self.assertEqual((built["name"], built["email"], built["reply_to"]), (None, None, None))
 
     def test_access_rules_enforced_account_without_prod_access_gets_202(self):
         user = self.user("utanprod")
