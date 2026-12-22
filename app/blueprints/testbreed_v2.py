@@ -43,10 +43,9 @@ class _Invalid(Exception):
 
 
 def _verdict(offspring_f, thresholds):
-    """By the genebank's limits (#671); without an upper one nothing is "high"."""
     if offspring_f <= thresholds["good_max"]:
         return "good"
-    if thresholds["check_max"] is None or offspring_f <= thresholds["check_max"]:
+    if offspring_f <= thresholds["check_max"]:
         return "check"
     return "high"
 
@@ -394,7 +393,9 @@ def testbreed():
     except _Invalid as exc:
         return problem(400, "Ogiltig begäran", str(exc))
 
-    thresholds = Genebank.get_by_id(genebank_id).inbreeding_limits()
+    thresholds = Genebank.get_by_id(genebank_id).inbreeding_limits()  # the genebank's own (#671)
+    if thresholds["check_max"] is None:
+        thresholds["check_max"] = 100.0  # no F is above it, and the answer keeps its format: always a number
 
     # One shared, batched traversal for every animal (<= MAX_ANCESTOR_GENERATIONS + 1 queries).
     seeds = {}

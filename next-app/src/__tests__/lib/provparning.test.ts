@@ -49,7 +49,7 @@ describe("describeThresholds", () => {
     expect(describeThresholds({ good_max: 4.5, check_max: 6.25 })).toBe(
       "bra upp till 4,5\u00a0%, utred närmare upp till 6,25\u00a0%, över det hög inavel",
     );
-    expect(describeThresholds({ good_max: 15, check_max: null })).toBe(
+    expect(describeThresholds({ good_max: 15, check_max: 100 })).toBe(
       "bra upp till 15\u00a0%, över det utred närmare",
     );
   });
@@ -57,7 +57,7 @@ describe("describeThresholds", () => {
 
 describe("verdictFor", () => {
   it("never says high without an upper limit", () => {
-    const mellerud = { good_max: 15, check_max: null };
+    const mellerud = { good_max: 15, check_max: 100 };
     expect(verdictFor(10, mellerud)).toBe("good");
     expect(verdictFor(16, mellerud)).toBe("check");
     expect(verdictFor(50, mellerud)).toBe("check");
@@ -95,6 +95,13 @@ describe("Swedish number formatting", () => {
     // 4,04 is "Utred närmare"; "4,0" next to that badge would read as "Bra".
     expect(formatOffspringF(4.04, T)).toBe("4,04 %");
     expect(formatOffspringF(6.04, T)).toBe("6,04 %");
+    // toFixed(1) rounds these two down, Math.round up
+    expect(formatOffspringF(15.35, { good_max: 15.3, check_max: 100 })).toBe(
+      "15,35\u00a0%",
+    );
+    expect(formatOffspringF(6.35, { good_max: 4, check_max: 6.3 })).toBe(
+      "6,35\u00a0%",
+    );
   });
 });
 

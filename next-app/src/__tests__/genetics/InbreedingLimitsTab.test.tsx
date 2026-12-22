@@ -5,6 +5,7 @@ import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 
 import { apiSlice } from "@/redux/api/apiSlice";
+import { MODE_COOKIE, type Mode } from "@/lib/mode";
 import { ModeProvider } from "@/lib/mode-context";
 import InbreedingLimitsTab from "@/components/genetics/InbreedingLimitsTab";
 
@@ -34,10 +35,10 @@ const makeStore = () =>
     middleware: (getDefault) => getDefault().concat(apiSlice.middleware),
   });
 
-function open(genebankId = 1, store = makeStore()) {
+function open(genebankId = 1, store = makeStore(), mode: Mode = "prod") {
   return render(
     <Provider store={store}>
-      <ModeProvider mode="prod">
+      <ModeProvider mode={mode}>
         <InbreedingLimitsTab genebankId={genebankId} />
       </ModeProvider>
     </Provider>,
@@ -87,6 +88,7 @@ describe("InbreedingLimitsTab", () => {
   });
   afterEach(() => {
     cleanup();
+    document.cookie = `${MODE_COOKIE}=; max-age=0`;
     vi.unstubAllGlobals();
     vi.clearAllMocks();
   });
@@ -150,6 +152,25 @@ describe("InbreedingLimitsTab", () => {
     expect(screen.getByText(/Skriv ett tal i procent/)).toBeDefined();
     expect(sent).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["prod", "demo"],
+    ["demo", "prod"],
+  ] as const)(
+    "sends nothing from a %s page after a switch to %s in another tab",
+    async (page, now) => {
+      document.cookie = `${MODE_COOKIE}=${page}`;
+      open(1, makeStore(), page);
+      type(await good(), "5");
+      document.cookie = `${MODE_COOKIE}=${now}`;
+      save();
+      expect((await screen.findByRole("alert")).textContent).toBe(
+        "Miljön har bytts. Ladda om sidan.",
+      );
+      expect(sent).not.toHaveBeenCalled();
+      expect((await good()).value).toBe("5");
+    },
+  );
 
   it("asks the server again each time it is opened", async () => {
     const store = makeStore();

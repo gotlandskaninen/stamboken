@@ -8,11 +8,7 @@ import {
 import { User } from "@/types/auth";
 import { sessionExpired } from "@/redux/slices/authSlice";
 import { readModeCookieClient, type Mode } from "@/lib/mode";
-import type {
-  TestbreedRequest,
-  TestbreedResponse,
-  Thresholds,
-} from "@/lib/provparning";
+import type { TestbreedRequest, TestbreedResponse } from "@/lib/provparning";
 import { rememberAccessDenial } from "./geneticsAccess";
 
 // NEXT_PUBLIC_* is inlined into the client bundle at build time, so this is a
@@ -348,6 +344,13 @@ export interface GeneticsArg {
   mode: Mode;
 }
 
+/** The genebank's limits for the verdict in Provparning, in percent (#671). */
+export interface InbreedingLimits {
+  good_max: number;
+  /** null: no upper limit. */
+  check_max: number | null;
+}
+
 export interface BreedingSuggestionsParams {
   genebankId: number;
   mode: Mode;
@@ -397,7 +400,8 @@ const demoBaseQuery = fetchBaseQuery({
 
 // A query whose cache key carries the mode (the genetics queries) names its
 // dataset, and the request follows it: key and backend always agree, whatever
-// another browser tab did to the cookie since the page rendered.
+// another browser tab did to the cookie since the page rendered. A write is
+// refused after such a switch, as fetchApi() does with expectedMode.
 type DatasetArgs = FetchArgs & { dataset?: Mode };
 
 // Route each request to /api-test ONLY when mode=demo AND a client test URL is
@@ -413,6 +417,13 @@ export const modeAwareBaseQuery: BaseQueryFn<
   let mode = readModeCookieClient();
   if (typeof args === "object" && args.dataset !== undefined) {
     const { dataset, ...fetchArgs } = args;
+    if ((args.method ?? "GET") !== "GET" && dataset !== mode)
+      return {
+        error: {
+          status: 400,
+          data: { detail: "Miljön har bytts. Ladda om sidan." },
+        },
+      };
     mode = dataset;
     args = fetchArgs;
   }
@@ -638,7 +649,7 @@ export const apiSlice = createApi({
     }),
     // The genebank's limits for the verdict in Provparning (#671). Never cached: the form is always opened with,
     // and sends back as `shown`, what the server holds now.
-    fetchInbreedingLimits: builder.query<Thresholds, GeneticsArg>({
+    fetchInbreedingLimits: builder.query<InbreedingLimits, GeneticsArg>({
       query: ({ genebankId, mode }) => ({
         url: `/v2/genetics/${genebankId}/inbreeding-limits`,
         dataset: mode,
@@ -647,8 +658,8 @@ export const apiSlice = createApi({
       onQueryStarted: rememberAccessDenial,
     }),
     setInbreedingLimits: builder.mutation<
-      Thresholds,
-      GeneticsArg & { limits: Thresholds; shown: Thresholds }
+      InbreedingLimits,
+      GeneticsArg & { limits: InbreedingLimits; shown: InbreedingLimits }
     >({
       query: ({ genebankId, mode, limits, shown }) => ({
         url: `/v2/genetics/${genebankId}/inbreeding-limits`,

@@ -35,8 +35,8 @@ class TestVerdict(unittest.TestCase):
             self.assertEqual(_verdict(offspring_f, limits), verdict, offspring_f)
 
     def test_without_an_upper_limit_nothing_is_high(self):
-        limits = {"good_max": 15.0, "check_max": None}
-        for offspring_f, verdict in ((10.0, "good"), (15.0, "good"), (15.01, "check"), (16.0, "check"), (50, "check")):
+        limits = {"good_max": 15.0, "check_max": 100.0}  # as the endpoint sends "no upper limit"
+        for offspring_f, verdict in ((10.0, "good"), (15.0, "good"), (15.01, "check"), (16.0, "check"), (100.0, "check")):
             self.assertEqual(_verdict(offspring_f, limits), verdict, offspring_f)
 
 
@@ -432,7 +432,8 @@ class TestTestbreedV2(DatabaseTest):
         self._login("admin")
         self.assertEqual(self._single("G1-S1F", "G1-H1M")["results"][0]["verdict"], "high")
         data = self._single("M3-DOTTER", "M3-HALVBROR", self.genebanks[1])
-        self.assertEqual(data["thresholds"], {"good_max": 15.0, "check_max": None})
+        # a number also without an upper limit: a tab opened before #671 calls check_max.toFixed()
+        self.assertEqual(data["thresholds"], {"good_max": 15.0, "check_max": 100.0})
         self.assertEqual((data["results"][0]["offspring_f"], data["results"][0]["verdict"]), (12.5, "good"))
         res = self._single("M3-DOTTER", "M3-BROR", self.genebanks[1])["results"][0]
         self.assertEqual((res["offspring_f"], res["verdict"]), (25.0, "check"))

@@ -14,8 +14,8 @@ export type Relation = "parent_child" | "full_siblings" | "half_siblings";
 /** The genebank's own limits in percent, set on Genetik (#671). */
 export interface Thresholds {
   good_max: number;
-  /** null: no upper limit, everything above good_max is "check". */
-  check_max: number | null;
+  /** 100 when there is no upper limit: everything above good_max is "check". */
+  check_max: number;
 }
 
 export interface AnimalSummary {
@@ -109,8 +109,7 @@ export function pickedFromIndividual(
 
 export function verdictFor(f: number, thresholds: Thresholds): Verdict {
   if (f <= thresholds.good_max) return "good";
-  if (thresholds.check_max === null || f <= thresholds.check_max)
-    return "check";
+  if (f <= thresholds.check_max) return "check";
   return "high";
 }
 
@@ -130,7 +129,7 @@ export function describeThresholds({
   check_max,
 }: Thresholds): string {
   const limit = (value: number) => `${String(value).replace(".", ",")}\u00a0%`;
-  return check_max === null
+  return check_max >= 100
     ? `bra upp till ${limit(good_max)}, över det utred närmare`
     : `bra upp till ${limit(good_max)}, utred närmare upp till ${limit(check_max)}, över det hög inavel`;
 }
@@ -141,7 +140,7 @@ export function describeThresholds({
  * (4,04 % is "Utred närmare" — "4,0 %" next to that badge would look wrong).
  */
 export function formatOffspringF(f: number, thresholds: Thresholds): string {
-  const rounded = Math.round(f * 10) / 10;
+  const rounded = Number(f.toFixed(1)); // as formatPercent rounds it
   const same = verdictFor(rounded, thresholds) === verdictFor(f, thresholds);
   return formatPercent(f, same ? 1 : 2);
 }

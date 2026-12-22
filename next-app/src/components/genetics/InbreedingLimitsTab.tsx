@@ -10,12 +10,12 @@ import {
 } from "@mui/material";
 
 import {
+  type InbreedingLimits,
   useFetchInbreedingLimitsQuery,
   useSetInbreedingLimitsMutation,
 } from "@/redux/api/apiSlice";
 import { useMode } from "@/lib/mode-context";
 import type { Mode } from "@/lib/mode";
-import type { Thresholds } from "@/lib/provparning";
 import { useQueryView } from "./queryView";
 import GeneticsError from "./GeneticsError";
 
@@ -37,7 +37,7 @@ function LimitsForm({
 }: {
   genebankId: number;
   mode: Mode;
-  limits: Thresholds;
+  limits: InbreedingLimits;
 }) {
   const [shown, setShown] = useState(limits); // what the server compares with (409)
   const [goodMax, setGoodMax] = useState(asText(limits.good_max));
