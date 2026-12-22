@@ -25,7 +25,7 @@ KIND = inbox.SEX_CHANGE  # the item's ref_type
 SEXES = ("female", "male")
 REASON_MAX = 1000
 WAITING = "Ett ärende om kön väntar redan hos genbanksansvarig."
-UNCERTIFIED = "Kaninen har inget intyg. Ändra könet under Redigera."
+UNCERTIFIED = "Kaninen har inget intyg. Ändra könet under Ändra uppgifter på kaninens sida."
 SAME = "Kaninen har redan det könet."
 DECIDED = "Ärendet är redan avgjort."
 CHANGED = "Kaninen har bytt kön sedan ärendet skickades. Avslå ärendet."
@@ -44,7 +44,7 @@ def decides(user, individual) -> bool:
 
 
 def changes_directly(user, individual) -> bool:
-    """The policy's ChangeSex row: the sex is changed under Redigera, no request."""
+    """The policy's ChangeSex row: the sex is changed under Ändra uppgifter, no request."""
     return bool(user) and allowed("ChangeSex", roles_for(user, individual), state_for(individual))
 
 
@@ -75,7 +75,7 @@ def request_sex(user, individual_id, sex) -> InboxItem:
         if not (user.owns_herd_of(rabbit.current_herd) or decides(user, rabbit)):  # by id, never by herd code
             raise SexRequestError(403, "Du får inte ändra den här kaninen.")
         if changes_directly(user, rabbit):
-            raise SexRequestError(409, "Ändra könet under Redigera." if state_for(rabbit).certified else UNCERTIFIED)
+            raise SexRequestError(409, "Ändra könet under Ändra uppgifter på kaninens sida." if state_for(rabbit).certified else UNCERTIFIED)
         if rabbit.sex == sex:
             raise SexRequestError(409, SAME)
         if parent_sex_conflict(rabbit.id, sex):

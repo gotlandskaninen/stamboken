@@ -106,7 +106,7 @@ test.describe("Rundtur för en vanlig medlem", () => {
     await expect(tourPopover(page)).toHaveCount(0);
   });
 
-  test("on a rabbit's page the tour shows Redigera, then photo and certificate", async ({
+  test("on a rabbit's page the tour shows Ändra uppgifter, then photo and certificate", async ({
     page,
   }) => {
     await page.goto("/stamboken/individ/G1274-2112");
@@ -114,7 +114,9 @@ test.describe("Rundtur för en vanlig medlem", () => {
       timeout: 15000,
     });
     await startTourFromMenu(page);
-    await expect(page.locator(".driver-popover-title")).toHaveText("Redigera");
+    await expect(page.locator(".driver-popover-title")).toHaveText(
+      "Ändra uppgifter",
+    );
     await expect(page.locator(".driver-active-element")).toHaveAttribute(
       "data-tour",
       "edit-rabbit",

@@ -52,22 +52,28 @@ const renderActions = (
 describe("CardActions", () => {
   it("offers Provpara to a non-editor, and nothing that edits", () => {
     renderActions(false);
-    expect(screen.queryByRole("button", { name: "Redigera" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Ändra uppgifter" }),
+    ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Fler åtgärder" }));
     const item = screen.getByRole("menuitem", { name: "Provpara" });
     expect(item.getAttribute("href")).toBe("/stamboken/provparning?hona=G1-1");
     expect(screen.queryByText("Rapportera död")).toBeNull();
-    expect(screen.queryByText("Redigera")).toBeNull();
+    expect(screen.queryByText("Ändra uppgifter")).toBeNull();
   });
 
   it("an editor still gets the edit button and the edit-only items", () => {
     renderActions(true);
-    expect(screen.getByRole("button", { name: "Redigera" })).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: "Ändra uppgifter" }),
+    ).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Fler åtgärder" }));
     expect(screen.getByRole("menuitem", { name: "Provpara" })).toBeDefined();
     expect(screen.getByText("Rapportera död")).toBeDefined();
-    // #676: the button beside the name is the only Redigera.
-    expect(screen.queryByRole("menuitem", { name: "Redigera" })).toBeNull();
+    // #676: the button beside the name is the only Ändra uppgifter.
+    expect(
+      screen.queryByRole("menuitem", { name: "Ändra uppgifter" }),
+    ).toBeNull();
   });
 
   it("offers 'Ångra försäljning' to the seller who can no longer edit the rabbit (Review Focus 1)", () => {

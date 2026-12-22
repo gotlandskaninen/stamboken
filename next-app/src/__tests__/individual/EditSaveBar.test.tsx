@@ -69,7 +69,7 @@ describe("EditSaveBar", () => {
     const status = screen.getByRole("status");
     rerender(bar(true));
     expect(screen.getByRole("status")).toBe(status);
-    expect(status.textContent).toBe("Osparade ändringar");
+    expect(status.textContent).toBe("Ändringar som inte är sparade");
     expect(
       (screen.getByRole("button", { name: "Spara" }) as HTMLButtonElement)
         .disabled,
@@ -138,6 +138,9 @@ describe("EditSaveBar", () => {
       expect(i18n.t("individual.edit.draftNotice")).toContain(cancel);
       expect(i18n.t("individual.edit.draftNotice")).toContain(save);
       expect(i18n.t("tour.steps.redigera.text")).toContain(save);
+      expect(i18n.t("tour.steps.redigera.text")).toContain(
+        i18n.t("individual.edit.editButton"),
+      );
       expect(screen.getByRole("status").textContent).toBe(noChanges);
     },
   );

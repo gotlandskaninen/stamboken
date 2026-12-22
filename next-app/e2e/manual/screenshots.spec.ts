@@ -106,7 +106,7 @@ const SHOTS: Shot[] = [
     role: "owner",
     path: "/stamboken/individ/G1274-2117",
     // The page scrolls to the fields.
-    actions: ["click:Redigera", "wait:1500"],
+    actions: ["click:Ändra uppgifter", "wait:1500"],
   },
   {
     name: "rapportera-dod",

@@ -437,20 +437,20 @@
     },
     "unnamed": "Ohne Namen",
     "edit": {
-      "editButton": "Bearbeiten",
-      "heading": "Kaninchen bearbeiten",
+      "editButton": "Angaben ändern",
+      "heading": "Angaben ändern",
       "draftNotice": "Sie haben Änderungen, die nicht gespeichert sind. Drücken Sie auf Speichern oder Abbrechen.",
       "keepEditing": "Weiter bearbeiten",
       "moreActions": "Weitere Aktionen",
       "sellIndividual": "Individuum verkaufen",
       "annualReport": "Jahresbericht",
       "comingSoon": "Demnächst",
-      "unsavedChanges": "Nicht gespeicherte Änderungen",
+      "unsavedChanges": "Änderungen, die nicht gespeichert sind",
       "noChanges": "Noch keine Änderungen",
       "testMate": "Probepaaren",
       "saving": "Speichern...",
       "discardTitle": "Änderungen verwerfen?",
-      "discardMessage": "Sie haben nicht gespeicherte Änderungen. Möchten Sie diese verwerfen?",
+      "discardMessage": "Sie haben Änderungen, die nicht gespeichert sind. Möchten Sie diese verwerfen?",
       "discardConfirm": "Verwerfen",
       "deathDate": "Todesdatum",
       "deathNote": "Todesursache",
@@ -988,8 +988,8 @@
         "text": "Hier tragen Sie Paarungen und Würfe ein. Stamboken berechnet, wann die Jungen erwartet werden."
       },
       "redigera": {
-        "title": "Bearbeiten",
-        "text": "Möchten Sie den Namen ändern? Drücken Sie auf Bearbeiten, schreiben Sie den neuen Namen und drücken Sie auf Speichern."
+        "title": "Angaben ändern",
+        "text": "Möchten Sie den Namen ändern? Drücken Sie auf Angaben ändern, schreiben Sie den neuen Namen und drücken Sie auf Speichern."
       },
       "kanin": {
         "title": "Das Kaninchen",

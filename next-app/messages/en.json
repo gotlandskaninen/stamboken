@@ -574,20 +574,20 @@
     },
     "unnamed": "Unnamed",
     "edit": {
-      "editButton": "Edit",
-      "heading": "Edit rabbit",
+      "editButton": "Edit details",
+      "heading": "Edit details",
       "draftNotice": "You have changes that are not saved. Press Save or Cancel.",
       "keepEditing": "Keep editing",
       "moreActions": "More actions",
       "sellIndividual": "Sell individual",
       "annualReport": "Annual report",
       "comingSoon": "Coming soon",
-      "unsavedChanges": "Unsaved changes",
+      "unsavedChanges": "Changes that are not saved",
       "noChanges": "No changes yet",
       "testMate": "Test mate",
       "saving": "Saving...",
       "discardTitle": "Discard changes?",
-      "discardMessage": "You have unsaved changes. Do you want to discard them?",
+      "discardMessage": "You have changes that are not saved. Do you want to discard them?",
       "discardConfirm": "Discard",
       "deathDate": "Death date",
       "deathNote": "Cause of death",
@@ -1143,8 +1143,8 @@
         "text": "Here you enter matings and litters. Stamboken works out when the young are due."
       },
       "redigera": {
-        "title": "Edit",
-        "text": "Want to change the name? Press Edit, type the new name and press Save."
+        "title": "Edit details",
+        "text": "Want to change the name? Press Edit details, type the new name and press Save."
       },
       "kanin": {
         "title": "The rabbit",

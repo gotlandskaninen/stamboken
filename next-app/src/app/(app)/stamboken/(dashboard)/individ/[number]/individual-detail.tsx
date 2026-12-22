@@ -705,7 +705,7 @@ export function IndividualDetail({
     }
   }, [formData, isDirty, draftKey, individual.id]);
 
-  // Opening scrolls to the fields, which sit below the photo on a phone; closing returns to Redigera.
+  // Opening scrolls to the fields, which sit below the photo on a phone; closing returns to the edit button.
   const wasEditing = React.useRef(false);
   useEffect(() => {
     if (isEditing === wasEditing.current) return;
@@ -1248,15 +1248,12 @@ export function IndividualDetail({
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDiscardDialogOpen(false)}>
+          {/* Focus starts here: Enter must never throw the draft away. */}
+          <Button onClick={() => setDiscardDialogOpen(false)} autoFocus>
             {t("individual.edit.keepEditing")}
           </Button>
           {/* sx: the theme's text buttons are dark whatever their color prop says. */}
-          <Button
-            onClick={handleConfirmDiscard}
-            sx={{ color: "error.main" }}
-            autoFocus
-          >
+          <Button onClick={handleConfirmDiscard} sx={{ color: "error.main" }}>
             {t("individual.edit.discardConfirm")}
           </Button>
         </DialogActions>

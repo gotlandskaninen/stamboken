@@ -47,7 +47,7 @@ rättelser, ändringshistorik, genetiksidan och delar av adminpanelen.
 
 1. Sök upp kaninen i **Alla kaniner** och öppna dess sida. Är kaninen inte aktiv,
    välj **Alla** under **Status** först.
-2. Klicka **Redigera**, ändra och klicka **Spara**.
+2. Klicka **Ändra uppgifter**, ändra och klicka **Spara**.
 
 Samma knappar som uppfödaren har: **Fler åtgärder** ger dig **Rapportera död** och
 **Sälj individ** för alla kaniner i din genbank, även de i GX1/MX1. En kanin i GX1/MX1

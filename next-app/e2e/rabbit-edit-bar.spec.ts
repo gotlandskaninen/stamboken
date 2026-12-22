@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 // #660: Spara och Avbryt syns hela redigeringen. Sparar ingenting, så seeden rörs inte.
 test("redigeringsraden syns före första ändringen", async ({ page }) => {
   await page.goto("/stamboken/individ/G1274-1911");
-  await page.getByRole("button", { name: "Redigera" }).click();
+  await page.getByRole("button", { name: "Ändra uppgifter" }).click();
 
   const status = page.getByRole("status").filter({ hasText: /ändringar/ });
   const save = page.getByRole("button", { name: "Spara", exact: true });
@@ -14,7 +14,7 @@ test("redigeringsraden syns före första ändringen", async ({ page }) => {
   const note = page.getByRole("textbox", { name: "Färganteckning" });
   await expect(note).toHaveValue("");
   await note.fill("x");
-  await expect(status).toHaveText("Osparade ändringar");
+  await expect(status).toHaveText("Ändringar som inte är sparade");
   await expect(save).toBeEnabled();
   await note.fill("");
   await expect(status).toHaveText("Inga ändringar än");
@@ -28,12 +28,15 @@ for (const [label, width, height] of [
   ["mobil", 375, 812],
   ["dator", 1280, 900],
 ] as const) {
-  test(`redigeringen öppnas vid Namn och lämnar fokus på Redigera (${label})`, async ({
+  test(`redigeringen öppnas vid Namn och lämnar fokus på Ändra uppgifter (${label})`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/stamboken/individ/G1274-1911");
-    const edit = page.getByRole("button", { name: "Redigera", exact: true });
+    const edit = page.getByRole("button", {
+      name: "Ändra uppgifter",
+      exact: true,
+    });
     await edit.click();
 
     const name = page.getByRole("textbox", { name: "Namn", exact: true });
@@ -70,7 +73,9 @@ test.describe("pekskärm", () => {
   // Focus on a text field would open the keyboard over half the page.
   test("fokus hamnar på Identitet, inte i ett textfält", async ({ page }) => {
     await page.goto("/stamboken/individ/G1274-1911");
-    await page.getByRole("button", { name: "Redigera", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Ändra uppgifter", exact: true })
+      .click();
     await expect(page.locator("#identity")).toBeFocused();
     await expect(
       page.getByRole("textbox", { name: "Namn", exact: true }),
@@ -78,19 +83,33 @@ test.describe("pekskärm", () => {
   });
 });
 
-// #676: namnet på ett ställe, och Redigera syns utan att man rullar.
+// #676: namnet på ett ställe, och Ändra uppgifter syns utan att man rullar.
 for (const [width, height] of [
   [1366, 625],
   [1093, 500],
+  [1080, 500],
   [375, 812],
+  [360, 740],
 ] as const) {
-  test(`namnet står en gång och Redigera syns direkt (${width}×${height})`, async ({
+  test(`namnet står en gång och Ändra uppgifter syns direkt (${width}×${height})`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/stamboken/individ/G1274-1911");
-    const edit = page.getByRole("button", { name: "Redigera", exact: true });
+    const edit = page.getByRole("button", {
+      name: "Ändra uppgifter",
+      exact: true,
+    });
     await expect(edit).toBeInViewport({ ratio: 1 });
+    // one line, and nothing to scroll sideways
+    expect((await edit.boundingBox())!.height).toBeLessThan(40);
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+    ).toBe(0);
     const heading = page.getByRole("heading", { level: 1 });
     const name = (await heading.innerText()).trim();
     const card = page.locator('[data-tour="rabbit-card"]');
@@ -98,7 +117,8 @@ for (const [width, height] of [
     await expect(card).not.toContainText("G1274-1911");
 
     await edit.click();
-    await expect(heading).toHaveText("Redigera kanin");
+    await expect(heading).toHaveText("Ändra uppgifter");
+    await expect(page.getByText("G1274-1911", { exact: true })).toBeVisible();
     await expect(
       page.getByRole("textbox", { name: "Namn", exact: true }),
     ).toBeInViewport({ ratio: 1 });
@@ -142,7 +162,7 @@ test("ett utkast som kommer tillbaka säger att det inte är sparat", async ({
   page,
 }) => {
   await page.goto("/stamboken/individ/G1274-1911");
-  await page.getByRole("button", { name: "Redigera" }).click();
+  await page.getByRole("button", { name: "Ändra uppgifter" }).click();
   await page.getByRole("textbox", { name: "Färganteckning" }).fill("x");
   await page.reload();
   await expect(
@@ -153,7 +173,10 @@ test("ett utkast som kommer tillbaka säger att det inte är sparat", async ({
 
   await page.getByRole("button", { name: "Avbryt" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Fortsätt redigera" }).click();
+  const keep = dialog.getByRole("button", { name: "Fortsätt redigera" });
+  // Enter must never throw away what the member wrote.
+  await expect(keep).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(dialog).toBeHidden();
   await page.getByRole("button", { name: "Avbryt" }).click();
   const discard = dialog.getByRole("button", { name: "Kasta bort" });
@@ -162,6 +185,6 @@ test("ett utkast som kommer tillbaka säger att det inte är sparat", async ({
   await discard.click();
   await expect(page.getByText("Du har ändringar")).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Redigera", exact: true }),
+    page.getByRole("button", { name: "Ändra uppgifter", exact: true }),
   ).toBeFocused();
 });

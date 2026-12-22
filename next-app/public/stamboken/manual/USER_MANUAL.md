@@ -195,7 +195,7 @@ eller till guiden för matrikeln. Du startar rundturen med **Visa runt** i konto
 - **Nästa** och **Tillbaka** flyttar mellan stegen.
 - **Klar** på sista steget, krysset **Stäng rundturen** eller Esc avslutar.
 - Rundturen visar bara det som finns på sidan. Starta den på Min besättning för att se
-  flikarna, och på en kanins sida för att se **Redigera**, foto och intyg.
+  flikarna, och på en kanins sida för att se **Ändra uppgifter**, foto och intyg.
 
 Första gången du kommer till din startsida (Min besättning, eller utan besättning
 Adminpanelen eller Alla kaniner) frågar Stamboken om du vill se rundturen.
@@ -626,7 +626,7 @@ kan spärra både ångra och rättelse. Det gör också en köpbegäran, ett fö
 ett ärende om kön som väntar på svar. Spärren gäller också genbanksansvarig.
 För registreringar från gamla appen eller från tiden innan funktionen infördes
 saknas båda knapparna. Sådana registreringar går inte att ångra. Ändra det du kan
-under **Redigera** på kaninens sida. Kontakta genbanksansvarig om du behöver hjälp.
+under **Ändra uppgifter** på kaninens sida. Kontakta genbanksansvarig om du behöver hjälp.
 
 ### Lägga till en kanin utan registrerad kull
 
@@ -880,12 +880,12 @@ Du kan ändra namnet, könet, färguppgifterna och anteckningarna på dina kanin
 också när kaninen har intyg. En kanin som är förälder i en kull byter inte kön.
 Nummer, föräldrar och födelsedatum rättas av genbanksansvarig.
 
-1. Öppna kaninens sida och klicka **Redigera**, bredvid namnet överst på sidan (i mobilen
-   under det). Rubriken blir **Redigera kanin**, och namnet ändrar du i rutan **Namn**.
+1. Öppna kaninens sida och klicka **Ändra uppgifter**, bredvid namnet överst på sidan (i mobilen
+   under det). Rubriken blir **Ändra uppgifter**, och namnet ändrar du i rutan **Namn**.
 2. Ändra i **Namn**, **Kön** (**Hona** eller **Hane**), **Färg**, **Ögonfärg**, **Klofärg**, **Bukfärg**, **Päls** (**Normal** eller
    **Rex**), **Hårlag**, **Färganteckning** och **Anteckningar**.
 3. Klicka **Spara** längst ned. **Spara** går att klicka när du har ändrat något,
-   och då står det "Osparade ändringar" bredvid i stället för "Inga ändringar än".
+   och då står det "Ändringar som inte är sparade" bredvid i stället för "Inga ändringar än".
    Bekräftelsen "G1274-2117 har uppdaterats." visas. **Avbryt** stänger
    redigeringen, och frågar först om du har ändrat något.
 
@@ -904,7 +904,7 @@ intyget det gamla könet tills uppfödaren klickar **Uppdatera intyget** under
 intyget.
 
 Har kaninen bytt besättning sparas inte det nya könet direkt, utan ändringen
-skickas som ett ärende till genbanksansvarig. Under **Redigera** står
+skickas som ett ärende till genbanksansvarig. Under **Ändra uppgifter** står
 vid **Kön** att ändringen väntar, och ärendet syns under **Mina inskick**. När
 genbanksansvarig har godkänt eller avslagit ändringen får du en notis och ett mejl, och under
 **Mina inskick** står beslutet, med skälet om ändringen avslogs.
@@ -942,7 +942,7 @@ Vill du ångra: klicka **Avbryt** och sedan **Kasta bort** i frågan "Kasta bort
 påbörjad redigering öppnas igen nästa gång du besöker sidan, med texten "Du har ändringar
 som inte är sparade. Tryck på Spara eller Avbryt."
 
-![Redigera kanin](individ-redigera-mobil.png)
+![Ändra uppgifter](individ-redigera-mobil.png)
 
 ### Rapportera en kanin som död
 
@@ -1470,12 +1470,12 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
   (GX1 och MX1) har ingen sådan länk, utan länkarna går till din egen besättning;
   genbanksansvarig och administratören får den.
 - **Sidhuvudet** – nummer och namn (**Namnlös** om kaninen inte har något), och bredvid
-  (i mobilen under) knappen **Redigera** och menyn **Fler åtgärder** (**Provpara**,
+  (i mobilen under) knappen **Ändra uppgifter** och menyn **Fler åtgärder** (**Provpara**,
   **Ångra försäljning**, **Ångra registreringen**, **Rätta registreringen**, för
   genbanksansvarig och administratören **Rätta nummer, kull eller föräldrar**,
   **Rapportera död** / **Ångra dödsrapportering** eller **Ändra i
   årsrapporten**, **Sälj individ**, **Skriv ut försäljningsbevis** och **Årsrapportera** – kommer snart).
-  Kameraknappen, **Redigera**, **Rapportera död** och **Sälj individ** finns bara för den som har
+  Kameraknappen, **Ändra uppgifter**, **Rapportera död** och **Sälj individ** finns bara för den som har
   kaninen, genbanksansvarig och administratören. Menyn visar bara de val som gäller kaninen och dig.
 - **Kortet** till vänster (överst på mobilen): foto med kameraknappen **Ladda upp
   foto**, märken för kön, ålder, status, intyg, kastrering

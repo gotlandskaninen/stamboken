@@ -237,7 +237,9 @@ describe("individual-detail namn och kön (#368)", () => {
       expect(loadFormData("prod-G1-2401")).toBeNull();
       cleanup();
       render(ui(waiting));
-      expect(screen.getByRole("button", { name: "Redigera" })).toBeDefined();
+      expect(
+        screen.getByRole("button", { name: "Ändra uppgifter" }),
+      ).toBeDefined();
       expect(screen.queryByRole("button", { name: "Avbryt" })).toBeNull();
     });
 
@@ -396,12 +398,12 @@ describe("individual-detail namn och kön (#368)", () => {
     expect(localStorage.getItem("herdbook-edit-prod-G1-2401")).toBeNull();
   });
 
-  it("en skötare öppnar Redigera och sparar namn och kön när kaninen saknar intyg", async () => {
+  it("en skötare öppnar Ändra uppgifter och sparar namn och kön när kaninen saknar intyg", async () => {
     updateIndividual.mockResolvedValue({ success: true });
     search.value = "";
     user.value = { is_owner: ["G1"] }; // is_owner lists the herds the user may edit, a caretaker's too
     render(ui({ ...individual, is_registered: false, sex: "female" }));
-    fireEvent.click(screen.getByRole("button", { name: "Redigera" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ändra uppgifter" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Namn" }), {
       target: { value: "Prefix Fullt Namn" },
     });
@@ -563,6 +565,21 @@ describe("raden om intyget efter ett nytt kön (#368)", () => {
   });
 });
 
+describe("frågan om att kasta bort", () => {
+  it("börjar på Fortsätt redigera, så att Enter inte kastar något", () => {
+    search.value = "";
+    saveFormData("prod-G1-2401", { name: "Nytt", id: 1 });
+    render(ui(individual));
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Fortsätt redigera" }),
+    );
+    expect(screen.getByRole("dialog").textContent).toContain(
+      "ändringar som inte är sparade",
+    );
+  });
+});
+
 describe("utkastet stannar i sin miljö", () => {
   it("ett utkast från produktion öppnas inte i testmiljön, och tvärtom", async () => {
     search.value = "";
@@ -570,7 +587,7 @@ describe("utkastet stannar i sin miljö", () => {
     mode.value = "demo";
     render(ui({ ...individual, is_registered: true, sex: "female" }));
     expect(
-      await screen.findByRole("button", { name: /Redigera/ }),
+      await screen.findByRole("button", { name: /Ändra uppgifter/ }),
     ).toBeDefined();
     expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
     cleanup();
@@ -584,7 +601,7 @@ describe("utkastet stannar i sin miljö", () => {
     saveFormData("G1-2401", { sex: "male", id: 1 }); // either environment could have written it
     render(ui({ ...individual, is_registered: true, sex: "female" }));
     expect(
-      await screen.findByRole("button", { name: /Redigera/ }),
+      await screen.findByRole("button", { name: /Ändra uppgifter/ }),
     ).toBeDefined();
     expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
   });
@@ -1001,15 +1018,15 @@ describe("individual-detail namnet på ett ställe (#676)", () => {
     },
   );
 
-  it("lämnar fokus på Redigera efter Spara", async () => {
+  it("lämnar fokus på Ändra uppgifter efter Spara", async () => {
     updateIndividual.mockResolvedValue({ success: true });
     render(ui({ ...individual, name: "Saga" }));
-    expect(heading()).toBe("Redigera kanin");
+    expect(heading()).toBe("Ändra uppgifter");
     fireEvent.click(screen.getByRole("radio", { name: "Rex" }));
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        screen.getByRole("button", { name: "Redigera" }),
+        screen.getByRole("button", { name: "Ändra uppgifter" }),
       ),
     );
     expect(heading()).toBe("Saga");

@@ -712,20 +712,20 @@
     },
     "unnamed": "Namnlös",
     "edit": {
-      "editButton": "Redigera",
-      "heading": "Redigera kanin",
+      "editButton": "Ändra uppgifter",
+      "heading": "Ändra uppgifter",
       "draftNotice": "Du har ändringar som inte är sparade. Tryck på Spara eller Avbryt.",
       "keepEditing": "Fortsätt redigera",
       "moreActions": "Fler åtgärder",
       "sellIndividual": "Sälj individ",
       "annualReport": "Årsrapportera",
       "comingSoon": "Kommer snart",
-      "unsavedChanges": "Osparade ändringar",
+      "unsavedChanges": "Ändringar som inte är sparade",
       "noChanges": "Inga ändringar än",
       "testMate": "Provpara",
       "saving": "Sparar...",
       "discardTitle": "Kasta bort ändringar?",
-      "discardMessage": "Du har osparade ändringar. Vill du kasta bort dem?",
+      "discardMessage": "Du har ändringar som inte är sparade. Vill du kasta bort dem?",
       "discardConfirm": "Kasta bort",
       "deathDate": "Dödsdatum",
       "deathNote": "Dödsorsak",
@@ -1285,8 +1285,8 @@
         "text": "Här skriver du in parningar och kullar. Stamboken räknar ut när ungarna väntas."
       },
       "redigera": {
-        "title": "Redigera",
-        "text": "Vill du ändra namnet? Tryck på Redigera, skriv det nya namnet och tryck på Spara."
+        "title": "Ändra uppgifter",
+        "text": "Vill du ändra namnet? Tryck på Ändra uppgifter, skriv det nya namnet och tryck på Spara."
       },
       "kanin": {
         "title": "Kaninen",

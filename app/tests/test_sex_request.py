@@ -260,7 +260,7 @@ class TestSexRequest(FlaskTest):
         self.assertEqual(self.app.patch("/api/individual", json=body).get_json().get("status"), "success")
         self.assertEqual(self.sex(), "female")
         response = self.ask()
-        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, "Ändra könet under Redigera."))
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, "Ändra könet under Ändra uppgifter på kaninens sida."))
 
     def test_the_queue_neither_closes_nor_reopens_it(self):
         """Only the decision closes a request (Codex r1): the queue's …/lage would hide it or a second one."""

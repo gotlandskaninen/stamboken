@@ -49,7 +49,7 @@ for (const { width, height } of [
     }
 
     const name = `Visby Test-08 ${width}-${Date.now() % 100000}`;
-    await page.getByRole("button", { name: "Redigera" }).click();
+    await page.getByRole("button", { name: "Ändra uppgifter" }).click();
     await page.getByRole("textbox", { name: "Namn", exact: true }).fill(name);
     await page.getByRole("button", { name: "Spara", exact: true }).click();
     await expect(
