@@ -855,8 +855,10 @@ Nummer, föräldrar och födelsedatum rättas av genbanksansvarig.
 1. Öppna kaninens sida och klicka **Redigera**.
 2. Ändra i **Namn**, **Kön** (**Hona** eller **Hane**), **Färg**, **Ögonfärg**, **Klofärg**, **Bukfärg**, **Päls** (**Normal** eller
    **Rex**), **Hårlag**, **Färganteckning** och **Anteckningar**.
-3. Klicka **Spara** i fältet "Osparade ändringar" längst ned. Bekräftelsen
-   "G1274-2117 har uppdaterats." visas.
+3. Klicka **Spara** längst ned. **Spara** går att klicka när du har ändrat något,
+   och då står det "Osparade ändringar" bredvid i stället för "Inga ändringar än".
+   Bekräftelsen "G1274-2117 har uppdaterats." visas. **Avbryt** stänger
+   redigeringen, och frågar först om du har ändrat något.
 
 Har kaninen ett digitalt intyg visar intyget namnet från när det utfärdades, och
 Stamboken visar det nya namnet. Sidan säger det när du har sparat ett nytt namn.

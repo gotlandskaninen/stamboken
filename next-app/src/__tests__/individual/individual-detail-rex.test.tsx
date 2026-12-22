@@ -207,7 +207,10 @@ describe("individual-detail namn och kön (#368)", () => {
         sex_by_request: true,
       }),
     );
-    expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
+    expect(
+      (screen.getByRole("button", { name: "Spara" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
   });
 
   it("ett fel från ärendet visas och kaninens övriga ändringar är sparade", async () => {

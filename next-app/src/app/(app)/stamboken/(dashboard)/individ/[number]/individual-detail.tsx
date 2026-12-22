@@ -657,10 +657,11 @@ export function IndividualDetail({
       ? formSex
       : null;
 
-  // Dirty = a field that would be saved differs from the original
+  // Dirty = a field that would be saved differs from the original. An emptied field equals a missing one.
   const patchDirty = Object.entries(toSave).some(
     ([key, val]) =>
-      val !== (individual as unknown as Record<string, unknown>)?.[key],
+      (val ?? "") !==
+      ((individual as unknown as Record<string, unknown>)?.[key] ?? ""),
   );
   const isDirty = patchDirty || !!requestedSex;
 
