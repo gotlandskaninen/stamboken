@@ -1127,7 +1127,7 @@
     "shortcutMatingFound": "Det finns en parning från {{date}} utan födsel. Födseln registreras på den, och kaninen läggs i den kullen.",
     "saveWithBirth": "Registrera födsel och kanin",
     "rowTitle": "Raden i kullistan har andra uppgifter",
-    "rowHolds": "{{number}} hör till rad {{row}}, {{kit}}{{sex}}.",
+    "rowHolds": "{{number}} hör till rad {{row}}, {{kit}}{{details}}.",
     "rowKit": "en unge",
     "rowSexFemale": "Kaninen du registrerar är en hona.",
     "rowSexMale": "Kaninen du registrerar är en hane.",

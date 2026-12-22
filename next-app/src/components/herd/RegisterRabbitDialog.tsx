@@ -1093,6 +1093,13 @@ function NewRegistrationDialog({
         entry.position;
     return { entry, sexDiff, colorDiff, fateDiff, resolution, number };
   };
+  // Both shown: a row that changes from one differing colour to another is another question
+  const rowDetails = ({ observed_sex, observed_color }: RowAsk["entry"]) => {
+    const kit = observed_sex === "male" ? "kitMale" : "kitFemale";
+    const details = [observed_sex && t(`litterRoster.${kit}`), observed_color];
+    const shown = details.filter(Boolean).join(", ");
+    return shown && ` (${shown})`;
+  };
   // What a yes to the question is for: the row with its details, the number and the form's sex and colour
   const rowKey = ({ entry, number }: RowAsk) =>
     JSON.stringify([entry, number, sex, color]);
@@ -2390,9 +2397,7 @@ function NewRegistrationDialog({
                 number: rowAsk.number,
                 row: rowAsk.entry.row,
                 kit: rowAsk.entry.label || t("addRabbit.rowKit"),
-                sex: rowAsk.entry.observed_sex
-                  ? ` (${t(rowAsk.entry.observed_sex === "male" ? "litterRoster.kitMale" : "litterRoster.kitFemale")})`
-                  : "",
+                details: rowDetails(rowAsk.entry),
               })}
             </DialogContentText>
             {rowAsk.sexDiff && (

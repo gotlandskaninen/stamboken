@@ -939,7 +939,7 @@
     "shortcutHelp": "For a rabbit whose litter is not in the herdbook. The litter is created automatically, with the mating date 31 days before the birth.",
     "shortcutLitterFound": "The litter already exists (litter {{number}}). The rabbit is added to it.",
     "rowTitle": "The row in the litter list has other details",
-    "rowHolds": "{{number}} belongs to row {{row}}, {{kit}}{{sex}}.",
+    "rowHolds": "{{number}} belongs to row {{row}}, {{kit}}{{details}}.",
     "rowKit": "a kit",
     "rowSexFemale": "The rabbit you are registering is a doe.",
     "rowSexMale": "The rabbit you are registering is a buck.",

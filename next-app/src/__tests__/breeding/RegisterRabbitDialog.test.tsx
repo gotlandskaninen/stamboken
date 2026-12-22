@@ -2254,7 +2254,7 @@ describe("RegisterRabbitDialog on a litter row that holds the number (no named r
     fireEvent.click(save);
     await screen.findByText("Raden i kullistan har andra uppgifter");
     expect(
-      screen.getByText("G1-2511 hör till rad 3, Stina (hane)."),
+      screen.getByText("G1-2511 hör till rad 3, Stina (hane, Viltgrå)."),
     ).toBeTruthy();
     expect(screen.getByText("Kaninen du registrerar är en hona.")).toBeTruthy();
     expect(
@@ -2314,7 +2314,9 @@ describe("RegisterRabbitDialog on a litter row that holds the number (no named r
     fireEvent.click(save);
     try {
       expect(
-        await screen.findByText("G1-2572 hör till rad 2, Stina (hane)."),
+        await screen.findByText(
+          "G1-2572 hör till rad 2, Stina (hane, Viltgrå).",
+        ),
       ).toBeTruthy();
     } finally {
       answer({ success: false, error: "x" });
@@ -2474,15 +2476,16 @@ describe("RegisterRabbitDialog when the row changes while its question is open",
   }, 20000);
 
   it.each([
-    ["fate", { fate: "died" }, "Rad 1 är markerad som död."],
+    ["fate", { fate: "died" }, "Rad 1 är markerad som död.", "hane"],
     [
       "colour",
       { observed_color: "Svart" },
       "Kaninen du registrerar är Viltgrå.",
+      "hane, Svart",
     ],
   ])(
     "sends nothing when the row got another %s, and asks about that",
-    async (_what, change, asked) => {
+    async (_what, change, asked, details) => {
       const answer = await openWithReread();
       await clickInAct("Registrera");
       expect(screen.queryByText(asked)).toBeNull();
@@ -2492,6 +2495,9 @@ describe("RegisterRabbitDialog when the row changes while its question is open",
       expect(await screen.findByText(changed)).toBeTruthy();
       await clickInAct("Registrera");
       expect(screen.getByText(asked)).toBeTruthy();
+      expect(screen.getByText(/ hör till rad 1, /).textContent).toBe(
+        `G1-2511 hör till rad 1, Stina (${details}).`,
+      );
       await clickInAct("Registrera ändå");
       expect(registerIndividual.mock.calls[0][0]).toMatchObject({
         expected_row: 11,

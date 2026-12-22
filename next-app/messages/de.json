@@ -830,7 +830,7 @@
     "shortcutHelp": "Für ein Kaninchen, dessen Wurf nicht im Herdbuch steht. Der Wurf wird automatisch angelegt, mit dem Deckdatum 31 Tage vor der Geburt.",
     "shortcutLitterFound": "Der Wurf existiert bereits (Wurf {{number}}). Das Kaninchen wird ihm hinzugefügt.",
     "rowTitle": "Die Zeile in der Wurfliste hat andere Angaben",
-    "rowHolds": "{{number}} gehört zu Zeile {{row}}, {{kit}}{{sex}}.",
+    "rowHolds": "{{number}} gehört zu Zeile {{row}}, {{kit}}{{details}}.",
     "rowKit": "ein Jungtier",
     "rowSexFemale": "Das Kaninchen, das Sie registrieren, ist eine Häsin.",
     "rowSexMale": "Das Kaninchen, das Sie registrieren, ist ein Rammler.",
