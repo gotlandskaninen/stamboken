@@ -239,8 +239,9 @@ den här texten. Skriv alltid med året: adresslistan till tryckeriet sätter
 Under **Medlemskap** kan du byta **Status** och skriva in eller ändra
 **Medlemsnummer**. Klicka **Spara**. Alla ändringar sparas i en logg. Skriver
 du ett nummer som är högre än något som har delats ut, fortsätter nästa
-automatiska nummer efter det. Detsamma gäller när någon skapar en besättning med ett högre
-nummer. Ge inte ett nummer som har använts tidigare:
+automatiska nummer efter det. Detsamma gäller när du skapar en besättning med ett högre
+nummer med **Ny besättning** på medlemskapets sida, men inte när besättningen skapas i
+adminpanelen. Ge inte ett nummer som har använts tidigare:
 Stamboken kontrollerar bara att inget annat medlemskap har numret just nu.
 
 Under **Medlemskap** finns också rutan **Juridisk person (organisation)**.
@@ -309,7 +310,8 @@ för en person som är avslutad, eller vars medlemskap är inaktivt eller ett
 friexemplar.
 
 - Ändrar du adressen gäller den nya genast, och den gamla slutar fungera för
-  inloggning. Den gamla adressen får ett mejl om bytet.
+  inloggning. Den gamla adressen får ett mejl om bytet, men inte när personen är
+  familjemedlem eller skötare utan konto. Berätta själv för hen.
 - Byter du till en annan adress gör det personens oanvända koder ogiltiga.
   Har personen ett konto kopplat till sin rad loggas kontot också ut överallt
   där det är inloggat, också ett konto som loggar in med föreningskontot. Det
@@ -317,8 +319,11 @@ friexemplar.
   eller små bokstäver händer inget av det. Vill du logga ut ett konto i de
   fallen ber du administratören om **Logga ut överallt**.
 - En adress kan bara vara inloggningsadress för en person. Kan en annan person
-  redan logga in med adressen går ändringen inte att spara. Stamboken visar då
-  "En annan medlem kan redan logga in med e-postadressen". Samma slags besked
+  redan logga in med adressen går ändringen inte att spara för en huvudmedlem
+  eller någon med konto. Stamboken visar då
+  "En annan medlem kan redan logga in med e-postadressen". En familjemedlem eller
+  skötare utan konto kan däremot få samma adress som någon annan, men kan då inte
+  logga in med kod. Samma slags besked
   kan komma när du lägger in ett nytt medlemskap, byter huvudmedlem eller
   kopplar ett konto.
 

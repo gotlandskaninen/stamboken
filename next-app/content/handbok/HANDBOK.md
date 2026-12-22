@@ -417,7 +417,8 @@ Annars, eller om adressen inte finns i matrikeln, står du själv som avsändare
    - **Pappersintyg på en kanin som finns**: skriv kaninens nummer vid **Individnummer i
      Stamboken**. Då visar I Stamboken det Stamboken har om kaninen, rad för rad, så att du ser om
      pappret stämmer med den. Bara de tre numren överst sparas. Får kaninen sitt första intyg och
-     saknar kullen antal födda eller levande efter 6 veckor sparas också antalen. Har kaninen en
+     saknar kullen ett bekräftat antal levande efter 6 veckor sparas också antalen från pappret.
+     Saknas bara antal födda fyller du i det på kullen. Har kaninen en
      platshållare från det gamla registret i stället för intyg (SAKNAS-… eller FOUNDER-…) står **intyg saknas**, och
      ett ledigt intygsnummer ersätter platshållaren.
 
@@ -449,8 +450,9 @@ Annars, eller om adressen inte finns i matrikeln, står du själv som avsändare
    födda), mor och far. Pappersintyg på en kanin som finns behöver de tre numren överst. Går
    intyget inte att läsa letar du fram uppgifterna innan kaninen sparas: **Spara och nästa** går
    inte att klicka förrän allt obligatoriskt är ifyllt, och under knappen står "Kvar att fylla i"
-   med det som fattas. För en ny kanin hindrar en rad som skiljer sig från registret inte att du
-   sparar; för en kanin som finns gäller **Vad gäller?** ovan.
+   med det som fattas. För en ny kanin kan du spara fast en rad skiljer sig från registret, men
+   inte när kullen redan har andra antal i Stamboken: ta reda på vilka som stämmer först. För en
+   kanin som finns gäller **Vad gäller?** ovan.
    När allt obligatoriskt är ifyllt står **När du sparar** ovanför knappen. Där står vad Stamboken
    kommer att göra: Stamboken provar att spara, läser av vad som skulle sparas och ångrar sedan
    allt. För en ny kanin står det vilket nummer den får, om den läggs i en kull som redan finns
@@ -546,8 +548,9 @@ Annars, eller om adressen inte finns i matrikeln, står du själv som avsändare
    medlemmen.** och välja medlemmen. Kontaktuppgifterna raderas då, och försäljningen pekar
    på medlemmen. Är kontaktuppgifterna redan sparade för alla kaninerna på beviset frågar
    Stamboken inte efter köparen igen.
-7. Ett foto som inte ska sparas: **Avfärda**. Blev det fel: **Ångra avfärda**, medan ärendet är
-   ditt. På ett intyg går **Hoppa över** till nästa dokument utan att spara.
+7. Ett foto som inte ska sparas: **Avfärda**. Blev det fel klickar du **Ångra avfärda**. Har
+   ärendet stängts måste genbanksansvarig eller administratören öppna det igen först. **Hoppa
+   över** går till nästa dokument utan att spara.
 8. Rutan **Klart när** visar vad som återstår för varje dokument: för ett intyg att kaninen är
    sparad och att bilden ligger på kaninens sida, för andra dokument att det är inlagt. Knappen
    **Gör ärendet klart** finns alltid på ett ärende som är ditt. Den är grå tills allt är gjort, och
@@ -664,8 +667,9 @@ Sparades en bild i ett mejl inte, till exempel för att filen var för stor, kan
 **Be avsändaren bifoga bilden** i ärendet bredvid listan och skriva ett **Meddelande till
 avsändaren**. Det går när ärendet är ditt och avsändaren är känd. När du
 klickar **Skicka** blir ärendet Väntar på komplettering, och avsändaren kan svara på mejlet med
-bilden. Ett ärende som väntar på komplettering raderas efter 12 månader. Avsändaren får en
-påminnelse efter 11.
+bilden. Avsändaren får en påminnelse när ärendet har väntat på komplettering i 11 månader. Efter
+12 månader raderas det. Har något i ärendet redan lagts in i Stamboken kan ärendet stå kvar, men
+utan foton och text. Ett nytt svar börjar om tiden.
 
 En genbankshjälpare sparar bara det en uppfödare får spara: en ny kanin, pappersintyget
 på en kanin som saknar intyg och en försäljning med datum efter kaninens senaste
@@ -820,7 +824,8 @@ inbjudan går till och hur många som saknar e-post och får blanketten med post
 **Skicka provmejl till mig** skickar inbjudan till din egen adress. I provmejlet finns länken
 `/rapport#prov`, som bara visar att länken fungerar; den riktiga länken skapas först i det
 riktiga mejlet. Inbjudningarna skickas klockan 07 på rundans första dag, med registerutdraget
-som PDF. Aktiverar du senare än så skickas de nästa gång klockan är 07. Därefter står aktiveringen på en rad, med dagen då inbjudningarna skickades, och
+som PDF. Aktiverar du senare än så skickas de nästa gång klockan är 07, om rundan inte har
+stängt då. Därefter står aktiveringen på en rad, med dagen då inbjudningarna skickades, och
 **Ändra datum** öppnar datumen igen. Aktivera, ändra datum och provmejl kan bara
 genbanksansvarig och administratör; hjälpare ser bara listan och antalen.
 

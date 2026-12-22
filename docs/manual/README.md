@@ -76,7 +76,7 @@ bilder i manualen, handboken och guiden.
   sidan för länken och Skapa mitt konto. Fixturen är densamma som i
   `public-code-login.spec.ts`. Den lägger in ett medlemskap och en besättning och
   körs därför sist (projektet `login`).
-  Samma spec körs två gånger: projektet `manual` tar uppfödarens och den publika
+  `screenshots.spec.ts` körs två gånger: projektet `manual` tar uppfödarens och den publika
   manualens bilder, projektet `handbok` tar genbanksansvarigs och administratörens
   (rollerna `manager` och `admin`) och lägger dem i `next-app/content/handbok/`.
 - `e2e/manual/matrikel-guide-screenshots.spec.ts` tar guidens bilder, se nedan.

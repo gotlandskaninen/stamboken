@@ -295,7 +295,8 @@ utfärdar; den har en QR-kod som vem som helst kan skanna för att kontrollera �
 **GX1 och MX1** – "besättningarna" för kaniner som sålts ut ur genbanken, till exempel
 till någon som håller kanin som sällskapsdjur. GX1 för gotlandskanin, MX1 för mellerudskanin.
 
-**Aktiv kanin** – registrerad, levande och inte kastrerad, i en aktiv besättning. Den ska också
+**Aktiv kanin** – registrerad med intyg, levande och inte kastrerad, i en aktiv besättning i
+genbanken (inte GX1 eller MX1). Den ska också
 ha fötts, bytt besättning, årsrapporterats eller fått sitt första intyg i Stamboken, på papper
 eller digitalt, de senaste 13 månaderna. **Inaktiv** – allt annat som inte är dött.
 
@@ -411,7 +412,9 @@ Väljer du **Papper** som intyg frågar Stamboken inte, för då står numret p�
 
 När en unge i kullen har fått intyg kan bara genbanksansvarig ändra kullens föräldrar och födelsedatum. Antal födda och anteckningar kan du fortfarande ändra själv.
 Mor och far ändras inte här. Har kullen registrerade kaniner ber du genbanksansvarig rätta
-kullen, annars tar du bort den och registrerar den igen.
+kullen. Annars tar du bort den och registrerar den igen. Skriv först av kullistan, för
+ungarna och anteckningarna där försvinner. Frågar Stamboken om parningen väljer du **Ta bort
+parningen också**, annars ligger parningen med fel föräldrar kvar.
 
 Är du varken ägare eller skötare av besättningen och ändrar födelsedatum på en kull med
 registrerade kaniner, fyller du i **Anledning**. Skriv inga personuppgifter. Anledningen
@@ -780,8 +783,9 @@ texten i rutan och kopierar den själv.
 3. Beskär bilden i rutan **Beskär foto**: dra bilden och använd reglaget **Zoom**.
 4. Klicka **Använd**. Bekräftelsen "Foto uppladdat!" visas.
 
-Bilden skalas ned till högst 1600 pixlar och sparas som JPEG. Tappar du nätet mitt i
-sparas bilden i webbläsaren. Den laddas upp när nätet är tillbaka och du har en kaninsida öppen.
+Bilden skalas ned till högst 1600 pixlar och sparas som JPEG. Tappar du nätet kan
+uppladdningen misslyckas. Titta på kaninens sida när nätet är tillbaka. Syns inte bilden
+laddar du upp den igen.
 
 ### Ladda upp pappersintyget för en kanin i Stamboken
 
@@ -960,8 +964,8 @@ flera år. Bara du vet vad som hände med dem. Listan finns i Gotlandsbesättnin
      om du vet det** om du vet det. Klicka **Spara**. Kaninen blir död utan datum. Det
      går att ångra på kaninens sida med **Ångra dödsrapportering**.
    - **Lever**: kaninen sparas som levande i dag. Raden som visas efteråt säger om den
-     kommer med i årsrapporten: det gör den bara om den har intyg. Du kan ångra i kaninens
-     historik inom sju dagar.
+     kommer med i årsrapporten: det gör den bara om den har intyg. Blev det fel kan du som
+     sparade ångra i kaninens historik inom sju dagar, om inget nyare står där.
    - **Såld utanför genbanken**: ange **År** och **Månad**, och **Dag** om du vet den.
      Ingenting sparas om köparen. Gäller försäljningen 2027 eller senare väljer du
      också varför försäljningsbeviset saknas. Klicka **Spara**.
@@ -1052,7 +1056,8 @@ föreningen frågar dialogen inte efter någon anledning. Bekräftelsen "Försä
 Efter sju dagar hjälper genbanksansvarig dig.
 
 Menyvalet **Sälj individ** är grått när kaninen är död. Det saknas när du inte har åtkomst till
-besättningen kaninen står i, eller när kaninen redan står i GX1/MX1. En familjemedlem
+besättningen kaninen står i. En kanin i GX1/MX1 kan bara genbanksansvarig och
+administratören flytta. En familjemedlem
 eller skötare med åtkomst säljer på samma sätt som huvudmedlemmen.
 
 **Skriva ut försäljningsbeviset.** Beviset skrivs ut före försäljningen och fylls i
@@ -1116,7 +1121,8 @@ genbanksansvarig, och rutan visar "hos genbanksansvarig". Dit går den också di
 inte kan få frågan i Stamboken, till exempel när säljaren saknar e-post eller kaninen står utanför
 genbanken, eller när säljaren har svarat att kaninen finns kvar på säljdatumet eller senare, till
 exempel med **Finns kvar** den 31 december i årsrapporten. Genbanksansvarig godkänner
-eller avvisar i säljarens ställe, och säljarens huvudmedlem får ett mejl om beslutet.
+eller avvisar i säljarens ställe. Säljarens huvudmedlem får ett mejl om beslutet, om hen har
+en e-postadress i matrikeln.
 
 **Du är säljaren.** Begäran visas under **Att göra** med märket **Försäljning**, till
 exempel "G9001 (Anna Andersson) ber dig godkänna försäljningen av G9002-2512 Kanel."
@@ -1750,8 +1756,9 @@ och du får ett mejl om det. **Byt e-postadress** skickar en kod till den nya ad
 när adressen är bytt loggas du ut, så skicka rapporten först. Är du ägare eller skötare
 men inte huvudmedlem står bara att huvudmedlemmen ändrar uppgifterna.
 
-Via länken i inbjudan kan du ladda ner **Registerutdraget (PDF)** överst. Lämnar du sidan öppen
-stängs den efter två timmar av säkerhetsskäl; öppna då länken i mejlet igen. Avsnittet om dina
+Via länken i inbjudan kan du ladda ner **Registerutdraget (PDF)** överst. Har du inte använt
+sidan på två timmar kan du behöva öppna länken i mejlet igen. Använder andra samma dator eller
+telefon stänger du sidan själv när du är klar. Avsnittet om dina
 uppgifter heter **Har något ändrats?** där, och sidan visar inte uppgifterna. Knapparna **Ny adress eller telefon**, **Ny e-postadress**, **Nytt konto för
 stödet** och **Svar om Koharen** öppnar tomma fält. Ett Nej om Koharen, eller färre
 uppgifter i listan, gäller direkt. Allt annat gäller först när det bekräftats på sidan
@@ -1913,7 +1920,7 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | --- | --- | --- |
 | Sessionen har gått ut | Överallt | Klicka **Logga in igen**. |
 | Ditt konto finns inte i testmiljön ännu | Testmiljön | Dina medlemsuppgifter är oftast nyare än kopian. Klicka **Logga ut** och mejla <stamboken@gotlandskaninen.se>. |
-| Miljön har bytts. Ladda om sidan. | Årsrapport, Ladda upp intyg | Du har bytt mellan testmiljön och riktiga stamboken i en annan flik. Inget sparades. Ladda om sidan. |
+| Miljön har bytts. Ladda om sidan. | När du sparar eller skickar | Du har bytt mellan testmiljön och riktiga stamboken i en annan flik. Inget sparades. Ladda om sidan. |
 | Du har inte behörighet | Parning, kull | Du äger inte besättningen. Kontakta genbanksansvarig. |
 | Parningen är redan registrerad | Ny parning | Samma par och datum finns redan. |
 | Honan har en parning … utan registrerad födsel | Ny parning, ny kull | Kontrollera datumen. Kom kullen från den parningen, registrera födseln på den. Blev parningen ingen kull, ta bort den. |
