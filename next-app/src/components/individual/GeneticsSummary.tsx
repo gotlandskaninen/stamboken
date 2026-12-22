@@ -58,12 +58,16 @@ export function GeneticsSummary({
     (data.band_reason == null ||
       data.band_reason === "incomplete_pedigree" ||
       data.band_reason === "small_reference");
+  // A band being recalculated may change; a castrated rabbit has no kits.
+  const judgeBand = !data.stale && !castrated;
   return (
     <div className={styles.root}>
       <div className={styles.row}>
         {data.band && (
-          <span className={BAND_CLASS[data.band]}>
-            {data.band} · {BAND_LABELS[data.band]}
+          <span className={judgeBand ? BAND_CLASS[data.band] : "sb-badge"}>
+            {judgeBand
+              ? `${data.band} · ${BAND_LABELS[data.band]}`
+              : `Band ${data.band}`}
           </span>
         )}
         {reasonText && <span className="sb-meta">{reasonText}</span>}
@@ -97,8 +101,7 @@ export function GeneticsSummary({
                 Bandet A–E delar in avelsstammen i fem lika stora grupper efter
                 medelsläktskapet. A är minst släkt med de andra, E mest.
               </p>
-              {/* A band being recalculated may change; a castrated rabbit has no kits. */}
-              {!data.stale && !castrated && (
+              {judgeBand && (
                 <>
                   <p>För kaninen: {BAND_ADVICE[data.band][0]}</p>
                   <p>Det här kan du göra: {BAND_ADVICE[data.band][1]}</p>
@@ -117,7 +120,9 @@ export function GeneticsSummary({
                 Hur nära släkt kaninen i genomsnitt är med kaninerna i
                 avelsstammen.
                 {/* Without a band the pedigree may be incomplete, which also lowers MK. */}
-                {data.band && " Ju lägre tal, desto ovanligare gener."}
+                {data.band &&
+                  !data.stale &&
+                  " Ju lägre tal, desto ovanligare gener."}
               </p>
             </>
           )}

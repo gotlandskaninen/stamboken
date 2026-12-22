@@ -127,6 +127,7 @@ describe("GeneticsSummary", () => {
     expect(screen.getByText(/fem lika stora grupper/)).toBeTruthy();
     expect(screen.queryByText(/För kaninen:/)).toBeNull();
     expect(screen.queryByText(/Det här kan du göra:/)).toBeNull();
+    expect(screen.queryByText(/ovanligare gener/)).toBeNull();
   });
 
   it("gives no breeding advice for a castrated rabbit", () => {
@@ -135,6 +136,15 @@ describe("GeneticsSummary", () => {
     expect(screen.getByText(/fem lika stora grupper/)).toBeTruthy();
     expect(screen.queryByText(/föra vidare|värd att avla på/)).toBeNull();
     expect(screen.queryByText(/För ungarna/)).toBeNull();
+  });
+
+  it.each([
+    ["being recalculated", true, false],
+    ["of a castrated rabbit", false, true],
+  ])("shows a band %s without judging it", (_, stale, castrated) => {
+    render(<GeneticsSummary data={{ ...base, stale }} castrated={castrated} />);
+    expect(screen.getByText("Band B").className).toBe("sb-badge");
+    expect(screen.queryByText(/Värdefull/)).toBeNull();
   });
 
   // A small reference hides an incomplete pedigree: its reason comes first.
