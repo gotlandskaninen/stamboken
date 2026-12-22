@@ -394,6 +394,23 @@ describe("PersonerClient — vem som redan har åtkomst (#661)", () => {
     expect(dialog.getByRole("button", { name: "Ändra åtkomst" })).toBeDefined();
   });
 
+  it("closes the grant dialog when the membership becomes active", async () => {
+    const view = (status: MembershipStatus) => (
+      <ThemeProvider theme={stambokenTheme}>
+        <PersonerClient
+          isMainMember
+          membershipStatus={status}
+          persons={[main]}
+          herds={herds}
+        />
+      </ThemeProvider>
+    );
+    const { rerender } = render(view("pending"));
+    openDialog();
+    rerender(view("active"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("names a revoked extra grant of the huvudmedlem as extra", () => {
     show([{ ...main, grants: [{ ...grant, revoked_at: "2026-01-01" }] }]);
     expect(screen.getByText("G6: extra åtkomst återkallad")).toBeDefined();

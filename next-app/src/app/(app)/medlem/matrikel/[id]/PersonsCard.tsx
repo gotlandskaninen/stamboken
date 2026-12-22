@@ -129,9 +129,18 @@ export function PersonsCard({
   // Grant dialog
   // The id only: a grant revoked or changed meanwhile must show in the open dialog.
   const [grantPersonId, setGrantPersonId] = useState<number | null>(null);
+  // Gone, and the dialog with it, once the role gives the herds.
   const grantPerson =
-    membership.persons.find((p) => p.id === grantPersonId && !p.end_date) ??
-    null;
+    membership.persons.find(
+      (p) =>
+        p.id === grantPersonId &&
+        !p.end_date &&
+        !mainMemberAccess(
+          p.role,
+          membership.membership_status,
+          p.user !== null,
+        ),
+    ) ?? null;
   const [grantHerd, setGrantHerd] = useState<number | "">("");
   const [grantValidUntil, setGrantValidUntil] = useState("");
 
@@ -179,7 +188,7 @@ export function PersonsCard({
       }
       setPersonOpen(false);
       setGrantPersonId(null);
-      setConfirm(null);
+      closeConfirm();
     });
   };
 
@@ -275,9 +284,19 @@ export function PersonsCard({
   // An extra grant on a herd the role already gives: revoking it takes nothing away.
   const extraAccess = (p: Person, g: Grant) =>
     membership.herds.some((h) => h.id === g.herd_id) ? roleAccess(p) : null;
-  const confirmRevoke = (p: Person, g: Grant) => {
+  // Ids only: the text must follow a role or grant that changes while the dialog is open.
+  const [revoking, setRevoking] = useState<{
+    personId: number;
+    grantId: number;
+  } | null>(null);
+  const revokeConfirmation = () => {
+    const p = membership.persons.find((x) => x.id === revoking?.personId);
+    const g = p?.grants.find(
+      (x) => x.id === revoking?.grantId && !x.revoked_at,
+    );
+    if (!p || !g) return null;
     const access = extraAccess(p, g);
-    setConfirm({
+    return {
       title: access ? "Återkalla extra åtkomst?" : "Återkalla åtkomst?",
       text:
         access === "now"
@@ -288,7 +307,12 @@ export function PersonsCard({
       run: () => revokeGrant(membership.id, g.id, env),
       errorTitle: "Kunde inte återkalla åtkomsten",
       success: access ? "Extra åtkomst återkallad" : "Åtkomst återkallad",
-    });
+    };
+  };
+  const shownConfirm = revoking ? revokeConfirmation() : confirm;
+  const closeConfirm = () => {
+    setConfirm(null);
+    setRevoking(null);
   };
 
   const openGrant = (p: Person) => {
@@ -438,7 +462,9 @@ export function PersonsCard({
                             type="button"
                             className={`sb-btn ${styles.btnDanger} ${styles.btnXs}`}
                             disabled={pending}
-                            onClick={() => confirmRevoke(p, g)}
+                            onClick={() =>
+                              setRevoking({ personId: p.id, grantId: g.id })
+                            }
                           >
                             Återkalla
                           </button>
@@ -744,14 +770,14 @@ export function PersonsCard({
       />
 
       <ConfirmDialog
-        open={confirm !== null}
+        open={shownConfirm !== null}
         busy={pending}
-        title={confirm?.title ?? ""}
-        body={confirm?.text ?? ""}
+        title={shownConfirm?.title ?? ""}
+        body={shownConfirm?.text ?? ""}
         confirmLabel="Bekräfta"
         confirmColor="error"
-        onConfirm={() => confirm && run(confirm)}
-        onClose={() => setConfirm(null)}
+        onConfirm={() => shownConfirm && run(shownConfirm)}
+        onClose={closeConfirm}
       />
     </section>
   );

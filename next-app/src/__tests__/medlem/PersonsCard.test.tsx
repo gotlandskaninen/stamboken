@@ -601,6 +601,29 @@ describe("PersonsCard — vem som redan har åtkomst (#661)", () => {
     ).toBeInTheDocument();
   });
 
+  it("rewrites the revoke confirmation when the role changes under it", () => {
+    const view = (p: Person) => (
+      <PersonsCard membership={{ ...MEMBERSHIP, persons: [p] }} canEdit />
+    );
+    const extra = { ...main, grants: [grant] };
+    const { rerender } = render(view(extra));
+    fireEvent.click(screen.getByRole("button", { name: "Återkalla" }));
+    rerender(view({ ...extra, role: "familjemedlem" }));
+    expect(
+      screen.getByText("Personens åtkomst till G1274 återkallas direkt."),
+    ).toBeInTheDocument();
+  });
+
+  it("closes the grant dialog when the role comes to give the herds", async () => {
+    const view = (p: Person) => (
+      <PersonsCard membership={{ ...MEMBERSHIP, persons: [p] }} canEdit />
+    );
+    const { rerender } = render(view(keeper));
+    openDialog();
+    rerender(view({ ...keeper, role: "huvudmedlem" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("gives a family member without a grant a new one", () => {
     show([person({ id: 12, user_id: 5 })]);
     const dialog = openDialog();

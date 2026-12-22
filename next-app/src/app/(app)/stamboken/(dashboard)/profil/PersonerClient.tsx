@@ -82,7 +82,13 @@ export function PersonerClient({
   const [form, setForm] = useState(EMPTY_FORM);
   // The id only: a grant revoked or changed meanwhile must show in the open dialog.
   const [grantPersonId, setGrantPersonId] = useState<number | null>(null);
-  const grantPerson = persons.find((p) => p.id === grantPersonId) ?? null;
+  // Gone, and the dialog with it, once the role gives the herds.
+  const grantPerson =
+    persons.find(
+      (p) =>
+        p.id === grantPersonId &&
+        !mainMemberAccess(p.role, membershipStatus, p.user_id !== null),
+    ) ?? null;
   const [grantHerd, setGrantHerd] = useState<number | "">("");
   const [personToRemove, setPersonToRemove] = useState<MyPerson | null>(null);
 
