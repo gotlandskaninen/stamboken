@@ -43,6 +43,7 @@ it("shows each event and its before and after on open", () => {
   render(
     <MatrikelAuditClient
       rows={rows}
+      refs={{ user_id: { "11": "Tova Testsson (konto 11)" } }}
       total={2}
       page={1}
       perPage={50}
@@ -65,7 +66,8 @@ it("shows each event and its before and after on open", () => {
   expect(linked).toHaveTextContent("Nattlig gallring");
   fireEvent.click(linked);
   expect(screen.getByText("Konto")).toBeInTheDocument();
-  expect(screen.getByText("11")).toBeInTheDocument();
+  expect(screen.getByText("Tova Testsson (konto 11)")).toBeInTheDocument();
+  expect(screen.getByText("Matrikeln")).toBeInTheDocument();
 });
 
 it("keeps the source and the filters in the form and the page links", () => {

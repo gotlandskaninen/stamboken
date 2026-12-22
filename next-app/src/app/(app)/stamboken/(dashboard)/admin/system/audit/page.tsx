@@ -7,6 +7,7 @@ import { SystemPillNav } from "../../_components/SystemPillNav";
 import { requireAdmin } from "../../_lib/requireAdmin";
 import { AuditLogClient, type AuditRow } from "./AuditLogClient";
 import { MatrikelAuditClient } from "./MatrikelAuditClient";
+import type { AuditRefs } from "../../_lib/auditValues";
 import type { MatrikelAuditPage } from "@/app/(app)/medlem/matrikel/types";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../../admin.module.css";
@@ -15,6 +16,8 @@ export const dynamic = "force-dynamic";
 
 interface AuditLogResponse {
   rows: AuditRow[];
+  refs: AuditRefs;
+  titles: Record<string, string>;
   total: number;
   page: number;
   per_page: number;
@@ -115,6 +118,7 @@ async function matrikelAudit(sp: Record<string, string | undefined>) {
       )}
       <MatrikelAuditClient
         rows={body.rows}
+        refs={body.refs}
         total={body.total}
         page={body.page}
         perPage={body.per_page}
@@ -196,6 +200,8 @@ export default async function AuditPage({
           </div>
           <AuditLogClient
             rows={body.rows}
+            refs={body.refs}
+            titles={body.titles}
             total={body.total}
             page={body.page}
             perPage={body.per_page}

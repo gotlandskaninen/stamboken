@@ -25,6 +25,8 @@ export interface WithoutPhotoNote {
 export interface AuditLogResponse {
   status: string;
   data: AuditLogEntry[];
+  /** What the numbers in the entries point at (#663): AuditRefs in admin/_lib/auditValues.ts. */
+  refs?: Record<string, Record<string, string>>;
   /** Only for an individual. */
   without_photo?: WithoutPhotoNote | null;
   total: number;

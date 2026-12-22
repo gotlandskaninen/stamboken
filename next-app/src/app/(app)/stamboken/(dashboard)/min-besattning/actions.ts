@@ -6,7 +6,7 @@ import type {
   RegistrationStatus,
 } from "@/components/individual/RegistrationBox";
 import type { Mode } from "@/lib/mode";
-import type { AuditLogEntry } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types";
+import type { AuditLogResponse } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types";
 
 interface Breeding {
   id: number;
@@ -885,15 +885,14 @@ export async function addBunnies(
 export async function getAuditHistory(
   tableName: string,
   recordId: number,
-): Promise<AuditLogEntry[]> {
+): Promise<Pick<AuditLogResponse, "data" | "refs">> {
   try {
-    const result = await fetchApi<{ status: string; data: AuditLogEntry[] }>(
+    return await fetchApi<AuditLogResponse>(
       `/audit-log/${tableName}/${recordId}`,
     );
-    return result.data ?? [];
   } catch {
     // 403 for non-managers — the history section simply stays hidden
-    return [];
+    return { data: [] };
   }
 }
 

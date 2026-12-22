@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Avatar, FormControlLabel, Switch } from "@mui/material";
 import type { AdminUserDetail, PrivilegeEntry } from "../../_lib/types";
-import { operationLabel, rowTitle } from "../../_lib/auditLabels";
+import { fieldLabel, operationLabel, rowTitle } from "../../_lib/auditLabels";
+import { LEVEL_TEXT } from "../../_lib/auditValues";
 import { ConfirmDialog } from "../../_components/ConfirmDialog";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../../admin.module.css";
@@ -29,6 +30,7 @@ import {
 } from "../actions";
 
 export type AuditRow = {
+  id: number;
   changed_at: string;
   operation: string;
   changed_by: string;
@@ -73,6 +75,7 @@ export function UserEditClient({
   genebanks,
   herds,
   recentAudit,
+  auditTitles,
   concurrentEditWarning,
 }: {
   detail: AdminUserDetail;
@@ -80,6 +83,8 @@ export function UserEditClient({
   genebanks: GenebankOption[];
   herds: HerdWithActive[];
   recentAudit: AuditRow[];
+  /** Vad varje rad gäller, {radens id: titel}. */
+  auditTitles?: Record<string, string>;
   concurrentEditWarning: string | null;
 }) {
   const router = useRouter();
@@ -141,14 +146,6 @@ export function UserEditClient({
 
   // Handoff nivåbadge (README:45): Administratör skog, Genbanksansvarig
   // mossa, Besättningsägare himmel, Läsrätt neutral.
-  const LEVEL_TEXT: Record<PrivilegeEntry["level"], string> = {
-    admin: "Administratör",
-    matrikel_admin: "Matrikeladministratör",
-    manager: "Genbanksansvarig",
-    helper: "Genbankshjälpare",
-    viewer: "Läsrätt",
-    owner: "Besättningsägare",
-  };
   const LEVEL_BADGE: Record<PrivilegeEntry["level"], string> = {
     admin: "sb-badge-skog",
     matrikel_admin: "sb-badge-lera",
@@ -566,14 +563,18 @@ export function UserEditClient({
                     </span>
                     <div className={styles["ad-activity-body"]}>
                       <div className={styles["ad-activity-title"]}>
-                        {rowTitle(r.table_name, r.record_id)}
+                        {rowTitle(
+                          r.table_name,
+                          r.record_id,
+                          auditTitles?.[r.id],
+                        )}
                       </div>
                       <div className="sb-meta">
                         {new Date(r.changed_at).toLocaleString("sv-SE", {
                           timeZone: "Europe/Stockholm",
                         })}
                         {r.changed_fields?.length
-                          ? ` · ${r.changed_fields.join(", ")}`
+                          ? ` · ${r.changed_fields.map((f) => fieldLabel(f, r.table_name)).join(", ")}`
                           : ""}
                       </div>
                     </div>

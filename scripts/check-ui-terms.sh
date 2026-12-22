@@ -21,6 +21,7 @@
 #   Var kaninen funnits            Besättningshistorik — inte "Besättningshistoria"
 #   Föräldrarna                    Mor, Far — inte "Moder"/"Fader" (pappersintygets PDF-mall i app/ undantagen)
 #   Fritext om döden               Dödsorsak — inte "Dödsnotering" eller "Dödsanteckning"
+#   Ringen runt benet              Benring — inte "Fotring"
 #   Okänt kön                      Okänt (kön är ett t-ord); Okänd bara om ett en-ord (okänd mor, okänd kanin)
 #   Registrerad kanin              inskriven i stamboken med intyg (papper eller digitalt) och därmed individnummer
 #   Avgiften för medlemskapet      Medlemsavgift — inte "Årsavgift"
@@ -40,6 +41,7 @@ FORBIDDEN+='|kullar & parningar|besättningshistoria|rapportera som död|dödsno
 FORBIDDEN+='|försäljningsdatum|köpdatum|lista över individer|årsavgift'
 FORBIDDEN+='|förslag|torrkörning|kodinnehavare'
 FORBIDDEN+='|(min|din|utan) genbank\b|aktiva genbanker|granskare'
+FORBIDDEN+='|fotring'
 FORBIDDEN+='|founder-[[:alpha:]]|\bkritiska?\b'
 # Versal mitt i menyvalet, och Moder/Fader som hel etikett: i en sträng eller JSX-text
 # ("Moder", >Moder<) eller ensam på raden, så att moderId och "Moder Jord" inte träffas.

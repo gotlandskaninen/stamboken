@@ -124,6 +124,7 @@ export default async function IndividualPage({
           history={history}
           registration={status}
           auditEntries={auditData?.data ?? []}
+          auditRefs={auditData?.refs}
           withoutPhoto={auditData?.without_photo ?? null}
           offspring={offspring}
           hasPaperCertificate={hasPaperCertificate}

@@ -9,6 +9,8 @@ import {
   rowTitle,
   tableLabel,
 } from "../../_lib/auditLabels";
+import type { AuditRefs } from "../../_lib/auditValues";
+import { AuditDiff } from "@/components/audit/AuditDiff";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../../admin.module.css";
 
@@ -51,15 +53,6 @@ function asRecord(v: unknown): Record<string, unknown> | null {
     : null;
 }
 
-// Ja/Nej för booleaner, tankstreck för tomt — motsvarar adFmtValue i
-// stamboken-drift:docs/design/design_handoff_admin/surfaces/admin-ui.jsx:23.
-function fmtValue(v: unknown): string {
-  if (v === null || v === undefined || v === "") return "—";
-  if (v === true) return "Ja";
-  if (v === false) return "Nej";
-  return String(v);
-}
-
 // surfaces/admin-ui.jsx:15-20. DELETE använder modulklassen; SYSTEM/REDACT
 // får den neutrala .sb-badge.
 const OP_BADGE: Record<string, string> = {
@@ -72,7 +65,15 @@ function opBadgeClass(op: string): string {
   return OP_BADGE[op] ?? "";
 }
 
-function Row({ row }: { row: AuditRow }) {
+function Row({
+  row,
+  refs,
+  title,
+}: {
+  row: AuditRow;
+  refs?: AuditRefs;
+  title?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState(false);
   const oldData = asRecord(row.old_data);
@@ -106,12 +107,12 @@ function Row({ row }: { row: AuditRow }) {
         {/* Hela radtiteln i EN sammanhängande textnod — textbaserade
             e2e-selektorer (14:72-73) hänger på det. */}
         <span className={styles["ad-audit-title"]}>
-          {rowTitle(row.table_name, row.record_id)}
+          {rowTitle(row.table_name, row.record_id, title)}
         </span>
         <span className={styles["ad-audit-fields"]}>
           {fields.map((f) => (
             <span key={f} className={styles["ad-field-chip"]}>
-              {fieldLabel(f)}
+              {fieldLabel(f, row.table_name)}
             </span>
           ))}
         </span>
@@ -143,49 +144,15 @@ function Row({ row }: { row: AuditRow }) {
             </p>
           ) : (
             <>
-              <div className={styles["ad-diff-scroll"]}>
-                <table className={styles["ad-diff"]}>
-                  <thead>
-                    <tr>
-                      <th>Fält</th>
-                      {oldData && <th>Före</th>}
-                      {oldData && newData && <th aria-hidden="true" />}
-                      {newData && <th>Efter</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {fields.map((f) => (
-                      <tr key={f}>
-                        <td className={styles["ad-diff-field"]}>
-                          {fieldLabel(f)}
-                        </td>
-                        {oldData && (
-                          <td>
-                            <span className={styles["ad-diff-old"]}>
-                              {fmtValue(oldData[f])}
-                            </span>
-                          </td>
-                        )}
-                        {oldData && newData && (
-                          <td
-                            className={styles["ad-diff-arrow"]}
-                            aria-hidden="true"
-                          >
-                            →
-                          </td>
-                        )}
-                        {newData && (
-                          <td>
-                            <span className={styles["ad-diff-new"]}>
-                              {fmtValue(newData[f])}
-                            </span>
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <AuditDiff
+                fields={fields.map((f) => ({
+                  key: f,
+                  label: fieldLabel(f, row.table_name),
+                }))}
+                before={oldData}
+                after={newData}
+                refs={refs}
+              />
               {/* Rådata är aldrig förvalt läge (README rad 53). */}
               <button
                 type="button"
@@ -220,12 +187,17 @@ function Row({ row }: { row: AuditRow }) {
 
 export function AuditLogClient({
   rows,
+  refs,
+  titles,
   total,
   page,
   perPage,
   filters,
 }: {
   rows: AuditRow[];
+  /** Vad numren i raderna pekar på, och vad varje rad gäller ({radens id: titel}). */
+  refs?: AuditRefs;
+  titles?: Record<string, string>;
   total: number;
   page: number;
   perPage: number;
@@ -322,7 +294,7 @@ export function AuditLogClient({
         </form>
         <div>
           {rows.map((r) => (
-            <Row key={r.id} row={r} />
+            <Row key={r.id} row={r} refs={refs} title={titles?.[r.id]} />
           ))}
           {rows.length === 0 && (
             <p className={ds["ad-empty-note"]}>
