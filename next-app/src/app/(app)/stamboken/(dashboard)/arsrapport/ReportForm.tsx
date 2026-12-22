@@ -1407,6 +1407,9 @@ function ReportFormBody({
     setFailTick((t) => t + 1);
   };
   const showRowRefusals = (rs: Refusal[]) => {
+    // #627: the server saw the move before this page did. The new view offers Ta bort svaret, or drops the row.
+    if (rs.some((r) => ["senare_handelse", "okand_kanin"].includes(r.code)))
+      refreshView();
     const half = halfDone.current;
     const ids = new Set(half.map((r) => r.individual_id));
     showRefusals([

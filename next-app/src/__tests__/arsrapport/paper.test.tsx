@@ -370,6 +370,94 @@ describe("ReportForm on paper", () => {
     },
   );
 
+  it.each(["the dry run", "Skicka"])(
+    "reads the page again when %s finds the move first, so the answer can go (#627)",
+    async (by) => {
+      const { a, move } = movable();
+      if (by === "Skicka") {
+        a.dryRun.mockImplementation(() =>
+          ok({ ok: true, refusals: [], warnings: [] }),
+        );
+        a.submitReport.mockImplementationOnce(() =>
+          Promise.resolve({
+            ok: false as const,
+            problem: {
+              status: 422,
+              title: "t",
+              detail: "x",
+              extensions: {
+                refusals: [
+                  { individual_id: 2, code: "senare_handelse", message: "x" },
+                ],
+              },
+            },
+          }),
+        );
+      }
+      refresh.mockImplementation(move); // the new view, as from the server
+      answer2("3,1");
+      fireEvent.click(sendButton());
+      await screen.findByRole("link", { name: /G9001-2/ });
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(within(row(2)).getByText(/senare händelse/)).toBeTruthy();
+      expect(within(row(2)).getByLabelText("Vikt")).toHaveProperty(
+        "value",
+        "3,1",
+      );
+      a.submitReport.mockClear();
+      fireEvent.click(
+        within(row(2)).getByRole("button", { name: "Ta bort svaret" }),
+      );
+      fireEvent.click(sendButton());
+      await waitFor(() => expect(a.submitReport).toHaveBeenCalled());
+      expect(
+        (a.submitReport.mock.calls[0][2] as Submission).rabbits["2"],
+      ).toBeUndefined();
+    },
+  );
+
+  it("reads the page again when the server no longer lists an answered rabbit (#627)", async () => {
+    const a = actions();
+    const form = (v: ReportView) => (
+      <ReportForm
+        env="demo"
+        view={v}
+        actions={a}
+        post={5}
+        paper={paperProps()}
+      />
+    );
+    const { rerender } = render(form(paperView()));
+    a.dryRun.mockImplementation((...args: unknown[]) => {
+      const refused = !!(args[2] as Submission).rabbits["2"];
+      return ok({
+        ok: !refused,
+        refusals: refused
+          ? [
+              {
+                individual_id: 2,
+                code: "okand_kanin",
+                message: "Inte i listan",
+              },
+            ]
+          : [],
+        warnings: [],
+      });
+    });
+    refresh.mockImplementation(() =>
+      rerender(form(paperView({ rabbits: [rabbit(1)] }))),
+    );
+    answer2("3,1");
+    fireEvent.click(sendButton());
+    await screen.findByRole("link", { name: /G9001-2|Kanin 2/ });
+    await waitFor(() =>
+      expect(screen.queryByRole("group", { name: /G9001-2/ })).toBeNull(),
+    );
+    expect(screen.getByText(/Inte i listan/)).toBeTruthy(); // says why the row went
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(a.submitReport).toHaveBeenCalled());
+  });
+
   it("drops a rabbit's missing choice when it moves: no red row without choices (#627)", async () => {
     const { a, move } = movable();
     a.dryRun.mockImplementation(() =>
