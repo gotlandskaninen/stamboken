@@ -89,7 +89,7 @@ vi.mock("@/contexts/NotificationContext", () => ({
 }));
 
 import { IndividualDetail } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/individual-detail";
-import { saveFormData } from "@/utils/editFormStorage";
+import { loadFormData, saveFormData } from "@/utils/editFormStorage";
 
 beforeAll(async () => {
   await import("@/i18n");
@@ -805,5 +805,44 @@ describe("individual-detail dödsrapportering", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     open();
     expect(screen.queryByTestId("death-error")).toBeNull();
+  });
+});
+
+describe("vad Avbryt och Spara rör (#660)", () => {
+  const draft = () => loadFormData("prod-G1-2401");
+
+  it("Avbryt i ett orört formulär lämnar en annan fliks utkast", () => {
+    render(ui(individual));
+    saveFormData("prod-G1-2401", { name: "Från andra fliken", id: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(screen.queryByRole("button", { name: "Avbryt" })).toBeNull();
+    expect(draft()?.name).toBe("Från andra fliken");
+  });
+
+  // A draft the server has caught up with must not reopen edit mode on every visit.
+  it("Avbryt tar bort det egna utkastet när det inte längre skiljer sig", () => {
+    search.value = "";
+    saveFormData("prod-G1-2401", { name: "Samma", id: 1 });
+    render(ui({ ...individual, name: "Samma" }));
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(draft()).toBeNull();
+  });
+
+  it.each([
+    ["ett tömt tomt fält skickas inte med", undefined, {}],
+    ["ett värde som töms med avsikt sparas", "Vit fläck", { color_note: "" }],
+  ])("%s", async (_, before, expected) => {
+    search.value = "";
+    updateIndividual.mockResolvedValue({ success: true });
+    saveFormData("prod-G1-2401", { color_note: "", rex: true, id: 1 });
+    render(ui({ ...individual, color_note: before } as Individual));
+    fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
+    expect(updateIndividual.mock.calls[0][1]).toEqual({
+      ...expected,
+      rex: true,
+      herd: "G1",
+      id: 1,
+    });
   });
 });

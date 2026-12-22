@@ -236,6 +236,7 @@ export function CardActions({
         startIcon={isEditing ? <EditOffIcon /> : <EditIcon />}
         onClick={onToggleEdit}
         aria-pressed={isEditing}
+        data-edit-toggle
       >
         {isEditing
           ? t("individual.edit.exitButton")
@@ -382,6 +383,8 @@ export function IndividualDetail({
   const { addNotification } = useNotifications();
   const { t } = useTranslation();
   const [isPending, startTransition] = useTransition();
+  // Its own, so the save bar says "Sparar..." only while it saves.
+  const [isSaving, startSaving] = useTransition();
   const mode = useMode();
   // Demo and production share the browser's storage, and the rabbit's number and id: a draft stays in its own.
   // A draft from before drafts carried the environment is not restored in either.
@@ -614,11 +617,13 @@ export function IndividualDetail({
     [individual.genebank_id],
   );
 
-  // Restore form state from localStorage on mount, also when ?edit=true opened the form
-  const draftRestored = React.useRef(false);
+  // Restore form state from localStorage once per rabbit and environment, also when ?edit=true opened the form.
+  // Not when the form closes: a draft stored by then is another tab's and must not reopen this one.
+  const draftRestored = React.useRef<string | null>(null);
   useEffect(() => {
-    if (isEditing && draftRestored.current) return;
-    draftRestored.current = true;
+    const restoring = `${draftKey}/${individual.id}`;
+    if (draftRestored.current === restoring) return;
+    draftRestored.current = restoring;
     const { id: draftId, ...saved } = loadFormData(draftKey) ?? {};
     // A draft from a rabbit that had this number before a renumber is not this rabbit's; one without an id
     // (saved before drafts carried it) cannot tell, so it goes too.
@@ -630,7 +635,7 @@ export function IndividualDetail({
       setFormData(saved);
       setIsEditing(true);
     }
-  }, [draftKey, individual.id, isEditing]);
+  }, [draftKey, individual.id]);
 
   // Every write names the rabbit by id too: the server refuses if its number has passed to another rabbit.
   const save = (data: Record<string, unknown>) =>
@@ -657,12 +662,15 @@ export function IndividualDetail({
       ? formSex
       : null;
 
-  // Dirty = a field that would be saved differs from the original. An emptied field equals a missing one.
-  const patchDirty = Object.entries(toSave).some(
-    ([key, val]) =>
-      (val ?? "") !==
-      ((individual as unknown as Record<string, unknown>)?.[key] ?? ""),
-  );
+  // What is saved, and what makes the form dirty: the fields that differ. An emptied field equals a missing one.
+  const changed = Object.fromEntries(
+    Object.entries(toSave).filter(
+      ([key, val]) =>
+        (val ?? "") !==
+        ((individual as unknown as Record<string, unknown>)?.[key] ?? ""),
+    ),
+  ) as typeof toSave;
+  const patchDirty = Object.keys(changed).length > 0;
   const isDirty = patchDirty || !!requestedSex;
 
   // Auto-save to localStorage when formData changes
@@ -675,15 +683,41 @@ export function IndividualDetail({
     }
   }, [formData, isDirty, isEditing, draftKey, individual.id]);
 
+  // Opening scrolls to the fields, which sit below the photo on a phone; closing returns to Redigera.
+  const wasEditing = React.useRef(false);
+  useEffect(() => {
+    if (isEditing === wasEditing.current) return;
+    wasEditing.current = isEditing;
+    if (!isEditing) {
+      document.querySelector<HTMLElement>("[data-edit-toggle]")?.focus();
+      return;
+    }
+    const card = document.getElementById("identity");
+    const name = document.getElementById("identity-name");
+    if (!card || !name) return;
+    const matches = (query: string) => !!window.matchMedia?.(query).matches;
+    const { top, bottom } = name.getBoundingClientRect();
+    if (top < 72 || bottom > window.innerHeight - 80) {
+      card.scrollIntoView?.({
+        block: "start",
+        behavior: matches("(prefers-reduced-motion: reduce)")
+          ? "auto"
+          : "smooth",
+      });
+    }
+    // A focused text field opens the keyboard on a touch screen.
+    (matches("(pointer: coarse)") ? card : name).focus({ preventScroll: true });
+  }, [isEditing]);
+
   const handleSave = () => {
-    startTransition(async () => {
+    startSaving(async () => {
       const message = (error: string) =>
         error === "unexpected_error"
           ? t("individual.edit.unexpectedError")
           : error || t("individual.edit.saveError");
       const failure = (error: string) => showSnackbar(message(error), "error");
       if (patchDirty) {
-        const result = await save({ ...toSave, herd: individual.herd });
+        const result = await save({ ...changed, herd: individual.herd });
         if (!result.success) return failure(result.error);
         showSnackbar(
           t("individual.edit.saveSuccess", { number: individual.number }),
@@ -692,12 +726,12 @@ export function IndividualDetail({
         // Read from the rabbit as saved, so a certificate issued while the form was open counts.
         const saved = result.individual as unknown as Individual | undefined;
         setRenamed(
-          "name" in toSave &&
-            (toSave.name ?? "") !== (individual.name ?? "") &&
+          "name" in changed &&
+            (changed.name ?? "") !== (individual.name ?? "") &&
             !!(saved?.digital_certificate || saved?.current_certificate),
         );
         const sexChanged =
-          "sex" in toSave && (toSave.sex ?? "") !== (individual.sex ?? "");
+          "sex" in changed && (changed.sex ?? "") !== (individual.sex ?? "");
         setResexed(
           !sexChanged
             ? null
@@ -751,6 +785,8 @@ export function IndividualDetail({
         setDiscardDialogOpen(true);
         return;
       }
+      // Untouched: the stored draft, if any, is another tab's.
+      if (Object.keys(formData).length === 0) return setIsEditing(false);
       handleCancel();
     } else {
       setIsEditing(true);
@@ -1092,7 +1128,7 @@ export function IndividualDetail({
                   undoOpen={undoOpen}
                   onUndoOpenChange={setUndoOpen}
                   onCorrect={
-                    registration.values && !isPending
+                    registration.values && !isPending && !isSaving
                       ? openRegistration
                       : undefined
                   }
@@ -1140,7 +1176,7 @@ export function IndividualDetail({
       {isEditing && (
         <EditSaveBar
           isDirty={isDirty}
-          isSaving={isPending}
+          isSaving={isSaving}
           onSave={handleSave}
           onCancel={handleToggleEdit}
         />
