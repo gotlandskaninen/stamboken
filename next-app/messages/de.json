@@ -689,7 +689,7 @@
     "assign": "Zuweisen",
     "herdTitle": "Einen ganzen Bestand einer Person zuweisen",
     "herd": "Bestand",
-    "example": "z. B. G1274",
+    "example": "z. B. G/MXXXX",
     "count_one": "{{count}} offener Vorgang in {{herd}}",
     "count_other": "{{count}} offene Vorgänge in {{herd}}",
     "others_one": ", davon ist {{count}} bereits {{names}} zugewiesen",
@@ -858,14 +858,15 @@
     "shortcutHelp": "Für ein Kaninchen, dessen Wurf nicht im Herdbuch steht. Der Wurf wird automatisch angelegt, mit dem Deckdatum 31 Tage vor der Geburt.",
     "shortcutLitterFound": "Der Wurf existiert bereits (Wurf {{number}}). Das Kaninchen wird ihm hinzugefügt.",
     "rowTitle": "Die Zeile in der Wurfliste hat andere Angaben",
-    "rowHolds": "{{number}} gehört zu Zeile {{row}}, {{kit}}{{sex}}.",
+    "rowHolds": "{{number}} gehört zu Zeile {{row}}, {{kit}}{{details}}.",
     "rowKit": "ein Jungtier",
     "rowSexFemale": "Das Kaninchen, das Sie registrieren, ist eine Häsin.",
     "rowSexMale": "Das Kaninchen, das Sie registrieren, ist ein Rammler.",
     "rowColor": "Das Kaninchen, das Sie registrieren, ist {{color}}.",
     "rowFate": "Zeile {{row}} ist als {{fate}} markiert.",
     "rowReplace": "Wenn Sie es registrieren, werden Geschlecht und Farbe in Zeile {{row}} ersetzt.",
-    "rowYes": "Trotzdem registrieren"
+    "rowYes": "Trotzdem registrieren",
+    "rowChanged": "Die Nummer des Kaninchens oder seine Zeile in der Wurfliste hat sich geändert, seit die Frage angezeigt wurde. Prüfen Sie die Nummer und registrieren Sie erneut."
   },
   "bunnyEdit": {
     "title": "Jungtier bearbeiten",

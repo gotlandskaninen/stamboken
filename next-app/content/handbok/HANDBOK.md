@@ -277,7 +277,8 @@ blir 2, kull 4 blir 3."
 
 ### Använda genetiksidan
 
-**Genetik** i menyn visar populationsgenetiken för din genbank. Sidan räknar om vid
+**Genetik** i menyn, som bara genbanksansvariga och administratörer har, visar
+populationsgenetiken för din genbank. Sidan räknar om vid
 första anropet och kan ta upp till en minut.
 
 1. Välj **Genbank** om du ansvarar för flera. Genbanken och fliken står i adressen, så
@@ -682,8 +683,8 @@ händelse. En korrigering lämnar hjälparen till genbanksansvarig.
 <!-- route: /stamboken/genetik -->
 
 Rubriken **Genetik** med rullgardinen **Genbank** och flikarna **Översikt**,
-**Avelsprioritet** och **Parningsförslag**. Uppfödare utan ansvar för någon genbank ser
-sidan men får ingen genbank att välja. Se [Använda genetiksidan](#använda-genetiksidan).
+**Avelsprioritet** och **Parningsförslag**. Den som inte ansvarar för någon genbank har
+inte **Genetik** i menyn. Öppnas adressen ändå säger sidan vem den är till för. Se [Använda genetiksidan](#använda-genetiksidan).
 
 ![Genetik, översikt](genetik-oversikt-desktop.png)
 

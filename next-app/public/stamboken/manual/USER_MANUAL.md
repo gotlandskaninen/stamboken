@@ -150,13 +150,14 @@ Under formuläret leder länken **Kom igång** till introduktionen för nya anv�
 
 ### Hitta i Stamboken
 
-Högst upp finns menyn med länkarna **Min besättning**, **Alla kaniner**, **Genetik**,
-**Provparning** och **Årsrapport**. Arbetar du med inläsningen av intyg finns också
-**Inkorg**. Under **Resurser** finns **Färgatlas** och **Avelsråd**. Har du en roll i
+Högst upp finns menyn med länkarna **Min besättning**, **Alla kaniner**,
+**Provparning** och **Årsrapport**. Genbanksansvariga och administratörer har också
+**Genetik**. Arbetar du med inläsningen av intyg finns också **Inkorg**. Under
+**Resurser** finns **Färgatlas** och **Avelsråd**. Har du en besättning, eller är
+genbanksansvarig eller administratör, finns också **Blanketter** där. Har du en roll i
 föreningen finns **Administrera**, med **Registrera kanin** och **Handbok** (om du arbetar i
 inkorgen), **Adminpanel** (om du har rollen) och **Medlemsansökningar**, **Matrikel** och
-**Statistik** (om du hanterar medlemsregistret). Har du en besättning, eller är genbanksansvarig
-eller administratör, finns också **Blanketter** under **Resurser**.
+**Statistik** (om du hanterar medlemsregistret).
 
 Logotypen **Stamboken** tar dig till din startsida, samma sida som du kommer till när du
 loggar in: Min besättning. Har du ingen besättning syns inte Min besättning, och
@@ -653,7 +654,10 @@ kaninen redan är märkt med det. Nummer som redan är registrerade går inte at
 Hör numret till en rad i kullens kullista läggs kaninen på den raden. Har raden andra
 uppgifter (ett annat kön eller en annan färg, eller ett öde som Död) frågar Stamboken
 **Raden i kullistan har andra uppgifter**. Klicka **Registrera ändå** om kaninen ska
-ersätta radens kön och färg, annars **Avbryt**.
+ersätta radens kön och färg, annars **Avbryt**. Har kaninens nummer, rad eller radens
+uppgifter ändrats medan frågan var öppen registreras inget. Kontrollera då numret som
+Stamboken visar och klicka **Registrera** igen. Kan Stamboken inte hämta numret heter
+knappen **Försök igen**. Klicka på den, så hämtas numret och det du har fyllt i står kvar.
 
 En ny kull får parningsdatum 31 dagar före födseln, eller samma dag som honans förra
 kull om den föddes närmare, och ett kullnummer som passar födelsedatumet (se
@@ -1441,6 +1445,7 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
   kaninen, genbanksansvarig och administratören. Menyn visar bara de val som gäller kaninen och dig.
   Dessutom visar kortet märken för kön, ålder, status, intyg, kastrering
   och **Köpt**, genetikbandet A–E med **F** (inavelsgrad) och knappen **Om genetiken**,
+  som förklarar vad värdena betyder för kaninen och vad du kan göra,
   samt föräldrarnas nummer (M och F).
 - **Intyget** – under märkena i kortet, när kaninen har ett digitalt intyg. Kaninens
   ägare, uppfödaren och genbanksansvarig klickar **Visa intyg** för att öppna PDF:en i

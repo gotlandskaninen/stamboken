@@ -545,10 +545,11 @@
 }
 .saleSearch {
   display: flex;
+  flex-wrap: wrap; /* on a phone Sök goes below, so the field's form is not cut */
   gap: var(--sb-s-2);
 }
 .saleSearch input {
-  flex: 1;
+  flex: 1 1 15rem;
   min-width: 0;
 }
 .submitRow > :first-child {
