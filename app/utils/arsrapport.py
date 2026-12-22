@@ -2925,7 +2925,7 @@ def _last_sign(individual_id, ops):
     """
     The latest day the rabbit is known alive as (day, strict, month_only), or None: its active life-sign rows outside
     `ops` (D3b) and the births of its litters as the mother. Strict on a 31/12 attestation, a report's: the rabbit
-    lived that day. One no report wrote (gamla_kaniner's "Lever") is strict only when written after that day.
+    lived that day. One a user logged by the end of the day without a report ("Lever") is not: it may have died after.
     `month_only` on a purchase given without its day, which counts from the first of its month.
     """
     rows = HerdTracking.select().where(
@@ -2941,8 +2941,10 @@ def _last_sign(individual_id, ops):
             signs.append((first, False, first != day))
             continue
         strict = row.kind == "ATTESTATION" and (day.month, day.day) == (12, 31)  # legacy attested any day
-        if strict and row.yearly_herd_report_id is None:
-            strict = row.created_at.astimezone(STOCKHOLM).date() > day
+        if strict and row.yearly_herd_report_id is None:  # the command log's time: an old row's own can be made up
+            midnight = datetime.combine(day + timedelta(days=1), datetime.min.time(), STOCKHOLM)
+            logged = IndividualCommand.select().where(IndividualCommand.operation_id == row.operation_id)
+            strict = not logged.where(IndividualCommand.created_at < midnight).exists()
         signs.append((day, strict, False))
     litter = Breeding.select(fn.MAX(Breeding.birth_date)).where(Breeding.mother == individual_id).scalar()
     if litter is not None:

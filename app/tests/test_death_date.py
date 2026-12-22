@@ -10,7 +10,7 @@ import utils.arsrapport as arsrapport
 import utils.data_checks as data_checks
 import utils.database as db
 import utils.sale_proposal as sale_proposal
-from utils.individual_commands import RecordDeath, execute, record_sale
+from utils.individual_commands import RecordAttestation, RecordDeath, execute, record_sale
 
 from tests.arsrapport_fixtures import ArsrapportTest
 from tests.ht_helpers import _void, ht_row, make_individual
@@ -138,17 +138,24 @@ class TestDeathOnTheRabbitPage(DeathDateCase):
 
     def test_attested_and_dead_on_new_years_eve(self):
         """An attestation no report wrote ("Lever" for an old rabbit) has no report to change: that day is possible."""
-        for on in (date(2026, 12, 31), date(2027, 1, 1)):
+        eve, morning = date(2026, 12, 31), datetime(2026, 12, 31, 9, tzinfo=arsrapport.STOCKHOLM)
+        manager = db.User.get_by_id(self.manager.id)
+        for on in (eve, date(2027, 1, 1)):
             with self.subTest(on=on):
                 (rabbit,) = self.rabbits(self.h, 1, born=BORN)
-                row = ht_row("ATTESTATION", herd=self.h, individual=rabbit, herd_tracking_date=date(2026, 12, 31))
-                db.HerdTracking.update(created_at=datetime(2026, 12, 31, 9, tzinfo=arsrapport.STOCKHOLM)).where(
-                    db.HerdTracking.id == row.id
+                execute(manager, rabbit.id, lambda ctx: [RecordAttestation("G1", eve.isoformat())])
+                db.IndividualCommand.update(created_at=morning).where(
+                    db.IndividualCommand.individual == rabbit.id
                 ).execute()
                 self.at(on)
                 text = "Stamboken visar att kaninen levde 31 december 2026. Dödsdatumet kan inte vara tidigare."
                 self.assert_refused(self.patch(rabbit, death_date="2026-12-30"), f"{text} {WAY_ON}")
                 self.assertEqual(self.patch(rabbit, death_date="2026-12-31").status_code, 200)
+
+        # the old register's reports: no command, and a time of writing that the migration may have made of the date
+        ht_row("ATTESTATION", herd=self.h, individual=self.rabbit, herd_tracking_date=eve, created_at=morning)
+        text = f"Kaninen levde 31 december 2026 enligt en årsrapport. Välj ett senare datum. {WAY_ON}"
+        self.assert_refused(self.patch(death_date="2026-12-31"), text)
 
     def test_every_editor_meets_the_rule_and_others_the_same_no_as_before(self):
         membership = self.main_member(self.h).membership
