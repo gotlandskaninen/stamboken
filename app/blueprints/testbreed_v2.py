@@ -13,16 +13,20 @@ from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from peewee import JOIN
 from utils import genetics_service
-from utils.database import Breeding, Herd, HerdTracking, Individual, ht_not_voided, ht_order_desc, not_voided
+from utils.database import (
+    Breeding,
+    Genebank,
+    Herd,
+    HerdTracking,
+    Individual,
+    ht_not_voided,
+    ht_order_desc,
+    not_voided,
+)
 
 from .common import json_login_required, problem
 
 testbreed_v2_bp = Blueprint("testbreed_v2", __name__, url_prefix="/api")
-
-# Offspring inbreeding (percent) at or below which a mating is "good" / "check".
-# Returned in every response so the frontend never hard-codes them (and so they
-# can become a per-genebank setting later).
-THRESHOLDS = {"good_max": 4.0, "check_max": 6.0}
 
 MAX_MALES = 10
 # Ancestors are listed up to this many generations back on each side
@@ -38,10 +42,11 @@ class _Invalid(Exception):
     """User error → 400 problem+json with a Swedish ``detail``."""
 
 
-def _verdict(offspring_f):
-    if offspring_f <= THRESHOLDS["good_max"]:
+def _verdict(offspring_f, thresholds):
+    """By the genebank's limits (#671); without an upper one nothing is "high"."""
+    if offspring_f <= thresholds["good_max"]:
         return "good"
-    if offspring_f <= THRESHOLDS["check_max"]:
+    if thresholds["check_max"] is None or offspring_f <= thresholds["check_max"]:
         return "check"
     return "high"
 
@@ -389,6 +394,8 @@ def testbreed():
     except _Invalid as exc:
         return problem(400, "Ogiltig begäran", str(exc))
 
+    thresholds = Genebank.get_by_id(genebank_id).inbreeding_limits()
+
     # One shared, batched traversal for every animal (<= MAX_ANCESTOR_GENERATIONS + 1 queries).
     seeds = {}
     for plan in plans:
@@ -426,7 +433,7 @@ def testbreed():
                 {
                     "male": _animal_summary(side, inbreeding, mean_kinship),
                     "offspring_f": offspring_f,
-                    "verdict": _verdict(offspring_f),
+                    "verdict": _verdict(offspring_f, thresholds),
                     "relation": _relation(female_side, side),
                     "common_ancestors": _common_ancestors(female_side, side, graph),
                 }
@@ -435,7 +442,7 @@ def testbreed():
     return jsonify(
         {
             "genebank_id": genebank_id,
-            "thresholds": THRESHOLDS,
+            "thresholds": thresholds,
             "female": _animal_summary(female_side, inbreeding, mean_kinship),
             "results": results,
         }

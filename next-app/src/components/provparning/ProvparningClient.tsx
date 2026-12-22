@@ -21,6 +21,7 @@ import {
   effectiveSelection,
   emptySlot,
   EMPTY_LAYOUT,
+  describeThresholds,
   formatPercent,
   layoutFor,
   paramsFromSearch,
@@ -576,12 +577,9 @@ function ProvparningForm({
                 })}
 
                 <p className={styles.thresholds}>
-                  Bedömning efter avkomman F: bra upp till{" "}
-                  {formatPercent(shown.data.thresholds.good_max, 0)}, utred
-                  närmare upp till{" "}
-                  {formatPercent(shown.data.thresholds.check_max, 0)}, över det
-                  hög inavel. Det är ett stöd – andra faktorer kan tala för en
-                  parning trots högre värde.
+                  Bedömning efter avkomman F:{" "}
+                  {describeThresholds(shown.data.thresholds)}. Det är ett stöd –
+                  andra faktorer kan tala för en parning trots högre värde.
                 </p>
               </div>
             </div>

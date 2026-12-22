@@ -1171,6 +1171,10 @@ Innan du parar kan du se vilken inavelsgrad avkomman skulle få.
    och listan **Gemensamma förfäder**. **Visa släktträd** ritar den tänkta avkommans
    stamtavla med gemensamma förfäder markerade.
 
+Varje ras har sina egna gränser för omdömet, och de står under resultatet. Har rasen ingen övre
+gräns blir omdömet aldrig **Hög inavel**, utan **Utred närmare** för allt över den första gränsen.
+Genbanksansvarig ställer in gränserna.
+
 Är honan eller hanen ännu inte registrerad klickar du **Honan är inte registrerad än**
 respektive **Hanen är inte registrerad än** och väljer djurets mor och far i stället.
 
@@ -1552,8 +1556,9 @@ för kaninens sida.
 <!-- route: /stamboken/provparning -->
 
 Formuläret **Välj djur** (**Genbank**, **Hona**, **Hane**, **Lägg till en hane till**)
-och ett resultatkort per hane. Under korten står gränserna: "Bedömning efter
-avkomman F: bra upp till N %, utred närmare upp till M %, över det hög inavel." Länken
+och ett resultatkort per hane. Under korten står rasens gränser: "Bedömning efter
+avkomman F: bra upp till N %, utred närmare upp till M %, över det hög inavel." Har rasen
+ingen övre gräns står det "bra upp till N %, över det utred närmare." Länken
 **Avelsråd** öppnar föreningens [avelsråd](#avelsråd) i en ny flik, så att provparningen
 ligger kvar. Se [Provpara](#provpara).
 
@@ -1982,6 +1987,7 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Du har inte behörighet att se genetiken för den här genbanken. | Genetik | Du är inte genbanksansvarig för vald genbank. |
 | Beräkningen gick inte att hämta. Försök igen om en stund. | Genetik | Tillfälligt fel; klicka **Försök igen** eller ladda om sidan om en stund. |
 | Du är utloggad. Logga in igen för att se beräkningen. | Genetik | Logga in igen. |
+| Gränserna har ändrats sedan sidan öppnades. Ladda om sidan och försök igen. | Genetik, Inavelsgränser | Någon annan ändrade gränserna medan du hade sidan öppen. Inget är sparat. Ladda om sidan och se de nya gränserna innan du ändrar. |
 
 ### Kontakt
 

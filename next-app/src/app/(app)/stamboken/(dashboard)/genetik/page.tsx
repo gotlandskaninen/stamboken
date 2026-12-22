@@ -20,8 +20,14 @@ import { genebanksFor } from "@/components/shell/nav-items";
 import OverviewTab from "@/components/genetics/OverviewTab";
 import PrioritiesTab from "@/components/genetics/PrioritiesTab";
 import BreedingSuggestionsTab from "@/components/genetics/BreedingSuggestionsTab";
+import InbreedingLimitsTab from "@/components/genetics/InbreedingLimitsTab";
 
-const TABS = ["oversikt", "prioriteringar", "parningsforslag"] as const;
+const TABS = [
+  "oversikt",
+  "prioriteringar",
+  "parningsforslag",
+  "inavelsgranser",
+] as const;
 type TabValue = (typeof TABS)[number];
 
 const genebankNames: Record<number, string> = {
@@ -126,10 +132,16 @@ function GenetikPage() {
           )
         ) : (
           <>
-            <Tabs value={activeTab} onChange={handleTabChange}>
+            <Tabs
+              value={activeTab}
+              onChange={handleTabChange}
+              variant="scrollable" // four tabs do not fit a phone
+              allowScrollButtonsMobile
+            >
               <Tab label="Översikt" value="oversikt" />
               <Tab label="Avelsprioritet" value="prioriteringar" />
               <Tab label="Parningsförslag" value="parningsforslag" />
+              <Tab label="Inavelsgränser" value="inavelsgranser" />
             </Tabs>
 
             <TabPanel value={activeTab} index="oversikt">
@@ -148,6 +160,11 @@ function GenetikPage() {
                 key={genebankId}
                 genebankId={genebankId}
               />
+            </TabPanel>
+
+            <TabPanel value={activeTab} index="inavelsgranser">
+              {/* keyed so one genebank's limits are never saved for another */}
+              <InbreedingLimitsTab key={genebankId} genebankId={genebankId} />
             </TabPanel>
           </>
         )}

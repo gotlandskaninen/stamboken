@@ -1,0 +1,173 @@
+import React from "react";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import {
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
+import { Provider } from "react-redux";
+import { configureStore } from "@reduxjs/toolkit";
+
+import { apiSlice } from "@/redux/api/apiSlice";
+import { ModeProvider } from "@/lib/mode-context";
+import InbreedingLimitsTab from "@/components/genetics/InbreedingLimitsTab";
+
+type Limits = { good_max: number; check_max: number | null };
+
+const answer = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "content-type":
+        status < 400 ? "application/json" : "application/problem+json",
+    },
+  });
+
+// The server: what a GET answers, and what a PUT answers and was sent.
+let stored: Limits;
+let put: (body: Limits & { shown: Limits }) => Response;
+const sent = vi.fn();
+
+function open(genebankId = 1) {
+  const store = configureStore({
+    // baseQueryWithErrorHandling reads the login state on a 401
+    reducer: {
+      [apiSlice.reducerPath]: apiSlice.reducer,
+      auth: () => ({ isAuthenticated: false }),
+    },
+    middleware: (getDefault) => getDefault().concat(apiSlice.middleware),
+  });
+  return render(
+    <Provider store={store}>
+      <ModeProvider mode="prod">
+        <InbreedingLimitsTab genebankId={genebankId} />
+      </ModeProvider>
+    </Provider>,
+  );
+}
+
+const good = () => screen.findByLabelText<HTMLInputElement>(/Bra upp till/);
+const check = () => screen.getByLabelText<HTMLInputElement>(/Utred närmare/);
+const type = (field: HTMLElement, value: string) =>
+  fireEvent.change(field, { target: { value } });
+const save = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+
+describe("InbreedingLimitsTab", () => {
+  beforeEach(() => {
+    stored = { good_max: 4, check_max: 6 };
+    put = ({ good_max, check_max }) => answer(200, { good_max, check_max });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        if (request.method !== "PUT") return answer(200, stored);
+        const body = JSON.parse(await request.text());
+        sent(request.url, body);
+        return put(body);
+      }),
+    );
+    // fetchBaseQuery's timeout signal is rejected by undici's Request under jsdom (see apiSlice.test.ts).
+    vi.stubGlobal(
+      "Request",
+      class {
+        url: string;
+        method: string;
+        body: string;
+        constructor(url: string, init: { method?: string; body?: string }) {
+          this.url = url;
+          this.method = init.method ?? "GET";
+          this.body = init.body ?? "";
+        }
+        clone() {
+          return this;
+        }
+        async text() {
+          return this.body;
+        }
+      },
+    );
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it("shows an empty upper limit and saves it as none", async () => {
+    stored = { good_max: 15, check_max: null };
+    open(2);
+    expect((await good()).value).toBe("15");
+    expect(check().value).toBe("");
+    type(await good(), "14,5");
+    save();
+    await screen.findByText(/Gränserna är sparade/);
+    expect(sent).toHaveBeenCalledWith(
+      expect.stringContaining("/v2/genetics/2/inbreeding-limits"),
+      { good_max: 14.5, check_max: null, shown: stored },
+    );
+  });
+
+  it("sends the limits it was opened with, and after a save the saved ones", async () => {
+    open();
+    type(await good(), "5");
+    save();
+    await screen.findByText(/Gränserna är sparade/);
+    type(check(), "7");
+    expect(screen.queryByText(/Gränserna är sparade/)).toBeNull();
+    save();
+    await screen.findByText(/Gränserna är sparade/);
+    expect(sent.mock.calls.map(([, body]) => body)).toEqual([
+      { good_max: 5, check_max: 6, shown: { good_max: 4, check_max: 6 } },
+      { good_max: 5, check_max: 7, shown: { good_max: 5, check_max: 6 } },
+    ]);
+  });
+
+  it("says why the server refused, and keeps what was typed", async () => {
+    put = () =>
+      answer(409, {
+        detail:
+          "Gränserna har ändrats sedan sidan öppnades. Ladda om sidan och försök igen.",
+      });
+    open();
+    type(await good(), "5");
+    save();
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Ladda om sidan",
+    );
+    expect((await good()).value).toBe("5");
+  });
+
+  it("never sends text that is not a number: an unreadable upper limit is not 'none'", async () => {
+    open();
+    for (const text of ["sex", "-6", "6 %", "1e1"]) {
+      type(await good(), "4");
+      type(check(), text);
+      save();
+      expect(screen.getByText(/Skriv ett tal i procent/)).toBeDefined();
+      expect(check().getAttribute("aria-invalid")).toBe("true");
+    }
+    type(check(), "6");
+    type(await good(), "");
+    save();
+    expect(screen.getByText(/Skriv ett tal i procent/)).toBeDefined();
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("asks the server again each time it is opened", async () => {
+    const { unmount } = open();
+    await good();
+    unmount();
+    stored = { good_max: 5, check_max: null };
+    open();
+    await waitFor(async () => expect((await good()).value).toBe("5"));
+  });
+
+  it("shows no form when the limits cannot be read", async () => {
+    vi.stubGlobal("fetch", async () => answer(403, { detail: "Nej" }));
+    open();
+    expect(await screen.findByText(/inte behörighet/)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
+  });
+});

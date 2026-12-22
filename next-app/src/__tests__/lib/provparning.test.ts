@@ -3,6 +3,7 @@ import {
   buildTestbreedRequest,
   createSequence,
   describeGenerations,
+  describeThresholds,
   formatDecimal,
   formatOffspringF,
   formatPercent,
@@ -40,7 +41,30 @@ const animal = (patch: Partial<AnimalInput> = {}): AnimalInput => ({
   ...patch,
 });
 
+describe("describeThresholds", () => {
+  it("names the genebank's limits as they are set, and no upper one when there is none", () => {
+    expect(describeThresholds(T)).toBe(
+      "bra upp till 4\u00a0%, utred närmare upp till 6\u00a0%, över det hög inavel",
+    );
+    expect(describeThresholds({ good_max: 4.5, check_max: 6.25 })).toBe(
+      "bra upp till 4,5\u00a0%, utred närmare upp till 6,25\u00a0%, över det hög inavel",
+    );
+    expect(describeThresholds({ good_max: 15, check_max: null })).toBe(
+      "bra upp till 15\u00a0%, över det utred närmare",
+    );
+  });
+});
+
 describe("verdictFor", () => {
+  it("never says high without an upper limit", () => {
+    const mellerud = { good_max: 15, check_max: null };
+    expect(verdictFor(10, mellerud)).toBe("good");
+    expect(verdictFor(16, mellerud)).toBe("check");
+    expect(verdictFor(50, mellerud)).toBe("check");
+    expect(formatOffspringF(15.04, mellerud)).toBe("15,04\u00a0%");
+    expect(formatOffspringF(50, mellerud)).toBe("50,0\u00a0%");
+  });
+
   it("applies the 4 / 6 % boundaries (inclusive upper bounds)", () => {
     expect(verdictFor(0, T)).toBe("good");
     expect(verdictFor(4, T)).toBe("good");

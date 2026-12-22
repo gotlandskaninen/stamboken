@@ -11,9 +11,11 @@ export const MAX_MALES = 10;
 export type Verdict = "good" | "check" | "high";
 export type Relation = "parent_child" | "full_siblings" | "half_siblings";
 
+/** The genebank's own limits in percent, set on Genetik (#671). */
 export interface Thresholds {
   good_max: number;
-  check_max: number;
+  /** null: no upper limit, everything above good_max is "check". */
+  check_max: number | null;
 }
 
 export interface AnimalSummary {
@@ -107,7 +109,8 @@ export function pickedFromIndividual(
 
 export function verdictFor(f: number, thresholds: Thresholds): Verdict {
   if (f <= thresholds.good_max) return "good";
-  if (f <= thresholds.check_max) return "check";
+  if (thresholds.check_max === null || f <= thresholds.check_max)
+    return "check";
   return "high";
 }
 
@@ -119,6 +122,17 @@ export function formatDecimal(value: number, decimals = 1): string {
 /** "3,1 %" with a non-breaking space before the percent sign. */
 export function formatPercent(value: number, decimals = 1): string {
   return `${formatDecimal(value, decimals)} %`;
+}
+
+/** The sentence under the results: the genebank's limits, exactly as they are set. */
+export function describeThresholds({
+  good_max,
+  check_max,
+}: Thresholds): string {
+  const limit = (value: number) => `${String(value).replace(".", ",")}\u00a0%`;
+  return check_max === null
+    ? `bra upp till ${limit(good_max)}, över det utred närmare`
+    : `bra upp till ${limit(good_max)}, utred närmare upp till ${limit(check_max)}, över det hög inavel`;
 }
 
 /**

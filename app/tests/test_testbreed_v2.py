@@ -5,6 +5,7 @@ isort:skip_file
 
 import json
 import os
+import unittest
 from datetime import date
 from unittest import mock
 
@@ -12,7 +13,7 @@ os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), 
 
 import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
-from blueprints.testbreed_v2 import MAX_ANCESTOR_GENERATIONS, THRESHOLDS, _verdict  # noqa: E402
+from blueprints.testbreed_v2 import MAX_ANCESTOR_GENERATIONS, _verdict  # noqa: E402
 from herdbook import APP, limiter  # noqa: E402
 from utils import genetics_service  # noqa: E402
 
@@ -25,16 +26,18 @@ limiter.enabled = False
 URL = "/api/v2/testbreed"
 
 
-class TestVerdict(DatabaseTest):
-    """Threshold boundaries (4 % / 6 %)."""
+class TestVerdict(unittest.TestCase):
+    """The boundaries belong to the lower verdict."""
 
     def test_boundaries(self):
-        self.assertEqual(THRESHOLDS, {"good_max": 4.0, "check_max": 6.0})
-        self.assertEqual(_verdict(0.0), "good")
-        self.assertEqual(_verdict(4.0), "good")
-        self.assertEqual(_verdict(4.01), "check")
-        self.assertEqual(_verdict(6.0), "check")
-        self.assertEqual(_verdict(6.01), "high")
+        limits = {"good_max": 4.0, "check_max": 6.0}
+        for offspring_f, verdict in ((0.0, "good"), (4.0, "good"), (4.01, "check"), (6.0, "check"), (6.01, "high")):
+            self.assertEqual(_verdict(offspring_f, limits), verdict, offspring_f)
+
+    def test_without_an_upper_limit_nothing_is_high(self):
+        limits = {"good_max": 15.0, "check_max": None}
+        for offspring_f, verdict in ((10.0, "good"), (15.0, "good"), (15.01, "check"), (50.0, "check")):
+            self.assertEqual(_verdict(offspring_f, limits), verdict, offspring_f)
 
 
 class TestTestbreedV2(DatabaseTest):
@@ -414,6 +417,25 @@ class TestTestbreedV2(DatabaseTest):
         self.assertEqual(res["offspring_f"], 25.0)
         self.assertEqual(res["verdict"], "high")
         self.assertEqual(res["relation"], "full_siblings")
+
+    def test_the_verdict_follows_the_genebanks_own_limits(self):
+        """Half siblings, 12,5 %: high in gotlandskanin, good in mellerudskanin (15 % and no upper limit, #671)."""
+        db.Genebank.update(inbreeding_good_max=15.0, inbreeding_check_max=None).where(
+            db.Genebank.id == self.genebanks[1].id
+        ).execute()
+        herd = self.herds[2]
+        mother = self._ind("M3-MOR", "female", herd=herd)
+        fathers = [self._ind(f"M3-FAR{n}", "male", herd=herd) for n in (1, 2)]
+        self._ind("M3-DOTTER", "female", self._breed(mother, fathers[0], herd), herd)
+        self._ind("M3-HALVBROR", "male", self._breed(mother, fathers[1], herd), herd)
+        self._ind("M3-BROR", "male", self._breed(mother, fathers[0], herd), herd)
+        self._login("admin")
+        self.assertEqual(self._single("G1-S1F", "G1-H1M")["results"][0]["verdict"], "high")
+        data = self._single("M3-DOTTER", "M3-HALVBROR", self.genebanks[1])
+        self.assertEqual(data["thresholds"], {"good_max": 15.0, "check_max": None})
+        self.assertEqual((data["results"][0]["offspring_f"], data["results"][0]["verdict"]), (12.5, "good"))
+        res = self._single("M3-DOTTER", "M3-BROR", self.genebanks[1])["results"][0]
+        self.assertEqual((res["offspring_f"], res["verdict"]), (25.0, "check"))
 
     def test_half_siblings(self):
         self._login()

@@ -8,7 +8,11 @@ import {
 import { User } from "@/types/auth";
 import { sessionExpired } from "@/redux/slices/authSlice";
 import { readModeCookieClient, type Mode } from "@/lib/mode";
-import type { TestbreedRequest, TestbreedResponse } from "@/lib/provparning";
+import type {
+  TestbreedRequest,
+  TestbreedResponse,
+  Thresholds,
+} from "@/lib/provparning";
 import { rememberAccessDenial } from "./geneticsAccess";
 
 // NEXT_PUBLIC_* is inlined into the client bundle at build time, so this is a
@@ -632,6 +636,27 @@ export const apiSlice = createApi({
       }) => response.data,
       providesTags: ["Genetics"],
     }),
+    // The genebank's limits for the verdict in Provparning (#671). Never cached: the form is always opened with,
+    // and sends back as `shown`, what the server holds now.
+    fetchInbreedingLimits: builder.query<Thresholds, GeneticsArg>({
+      query: ({ genebankId, mode }) => ({
+        url: `/v2/genetics/${genebankId}/inbreeding-limits`,
+        dataset: mode,
+      }),
+      keepUnusedDataFor: 0,
+      onQueryStarted: rememberAccessDenial,
+    }),
+    setInbreedingLimits: builder.mutation<
+      Thresholds,
+      GeneticsArg & { limits: Thresholds; shown: Thresholds }
+    >({
+      query: ({ genebankId, mode, limits, shown }) => ({
+        url: `/v2/genetics/${genebankId}/inbreeding-limits`,
+        method: "PUT",
+        body: { ...limits, shown },
+        dataset: mode,
+      }),
+    }),
     // [Next.js] Paginated individual list for Rabbit Explorer
     fetchIndividuals: builder.query<
       PaginatedIndividualsResponse,
@@ -683,6 +708,8 @@ export const {
   useFetchFounderStatisticsQuery,
   useFetchFoundersAtRiskQuery,
   useFetchGeneticsTrendsQuery,
+  useFetchInbreedingLimitsQuery,
+  useSetInbreedingLimitsMutation,
   useFetchGeneticPrioritiesQuery,
   useFetchBreedingSuggestionsQuery,
   useFetchIndividualsQuery,
