@@ -19,7 +19,7 @@ export default function MedlemsforumPage() {
       <PageHeader
         section="Medlemsforum"
         title="Medlemsforum"
-        lede="En sluten mötesplats för dig som är medlem. Här pratar vi avel, jämför erfarenheter från egna kullar och håller kontakten med andra som föder upp gotlands- och mellerudskaniner."
+        lede="En mötesplats för dig som är medlem. Här pratar vi avel, jämför erfarenheter från egna kullar och håller kontakten med andra som föder upp gotlands- och mellerudskaniner."
         image={{
           src: "/stamboken/hero-kustvandring.jpg",
           alt: "Medlemmar på vandring längs kusten under föreningens utflykt",
@@ -80,10 +80,10 @@ export default function MedlemsforumPage() {
             sx={{ fontSize: "17px", lineHeight: 1.65, color: "ink.2" }}
           >
             Mellan tidningsutskicken och årsmötena behöver vi ett ställe att
-            prata på. Det är vad forumet är till för – en sluten mötesplats för
-            dig som är registrerad medlem. Här ställer du frågor om avel, jämför
-            hur dina kullar utvecklats och får råd av andra uppfödare som hållit
-            på länge.
+            prata på. Det är vad forumet är till för – en mötesplats för dig som
+            är registrerad medlem. Här ställer du frågor om avel, jämför hur
+            dina kullar utvecklats och får råd av andra uppfödare som hållit på
+            länge.
           </Typography>
           <Typography
             sx={{ mt: 4, fontSize: "17px", lineHeight: 1.65, color: "ink.2" }}
