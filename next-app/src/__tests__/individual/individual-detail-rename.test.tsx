@@ -202,4 +202,43 @@ describe("Ändra namn bredvid namnet under fotot (#672)", () => {
     expect((rename() as HTMLButtonElement).disabled).toBe(false);
     expect((nameField() as HTMLInputElement).value).toBe("Nytt");
   });
+
+  it.each([
+    ["en lyckad sparning stänger redigeringen utan fråga", true],
+    ["efter en misslyckad sparning går Avsluta att använda igen", false],
+  ])(
+    "Avsluta kan inte kasta namnet medan det sparas: %s",
+    async (_, success) => {
+      type Result = Awaited<ReturnType<typeof updateIndividual>>;
+      let answer!: (result: Result) => void;
+      vi.mocked(updateIndividual).mockReturnValue(
+        new Promise<Result>((resolve) => (answer = resolve)),
+      );
+      show(owner);
+      fireEvent.click(rename()!);
+      fireEvent.change(nameField(), { target: { value: "Nytt" } });
+      fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+      await screen.findByRole("button", { name: "Sparar..." });
+      fireEvent.click(screen.getByRole("button", { name: "Avsluta" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+
+      await act(async () =>
+        answer(
+          (success
+            ? { success, individual: { ...rabbit, name: "Nytt" } }
+            : { success, error: "fel" }) as Result,
+        ),
+      );
+      if (success) {
+        const edit = await screen.findByRole("button", { name: "Redigera" });
+        expect(document.activeElement).toBe(edit);
+        expect(screen.queryByRole("dialog")).toBeNull();
+      } else {
+        await screen.findByRole("button", { name: "Spara" });
+        expect((nameField() as HTMLInputElement).value).toBe("Nytt");
+        fireEvent.click(screen.getByRole("button", { name: "Avsluta" }));
+        expect(screen.getByRole("dialog")).toBeDefined();
+      }
+    },
+  );
 });

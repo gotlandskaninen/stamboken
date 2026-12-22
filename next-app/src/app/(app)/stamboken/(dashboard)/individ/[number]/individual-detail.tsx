@@ -109,6 +109,7 @@ import { useTranslation } from "react-i18next";
 export function CardActions({
   canEdit,
   isEditing,
+  isSaving = false,
   onToggleEdit,
   isAlive,
   onReportDeath,
@@ -125,6 +126,7 @@ export function CardActions({
 }: {
   canEdit: boolean;
   isEditing: boolean;
+  isSaving?: boolean;
   onToggleEdit: () => void;
   isAlive: boolean;
   onReportDeath: () => void;
@@ -236,6 +238,8 @@ export function CardActions({
         size="small"
         startIcon={isEditing ? <EditOffIcon /> : <EditIcon />}
         onClick={onToggleEdit}
+        // Only while editing: the save that closes the form moves the focus here.
+        disabled={isEditing && isSaving}
         aria-pressed={isEditing}
         data-edit-toggle
       >
@@ -1093,6 +1097,7 @@ export function IndividualDetail({
                   <CardActions
                     canEdit={!!canEdit}
                     isEditing={isEditing}
+                    isSaving={isSaving}
                     onUndoRegistration={
                       mayUndo ? () => setUndoOpen(true) : undefined
                     }

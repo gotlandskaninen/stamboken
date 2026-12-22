@@ -91,6 +91,7 @@ test("medan det sparas går namnet inte att skriva i", async ({ page }) => {
   await page.getByRole("button", { name: "Spara", exact: true }).click();
   await expect(page.getByRole("button", { name: "Sparar..." })).toBeVisible();
   await expect(page.getByRole("button", { name: "Ändra namn" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Avsluta" })).toBeDisabled();
   const field = page.locator("#identity-name");
   await field.click({ force: true });
   await page.keyboard.type("Andra");
