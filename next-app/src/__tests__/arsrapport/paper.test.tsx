@@ -25,6 +25,7 @@ import {
   toDraft,
   type Receipt,
   type ReportView,
+  type Submission,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
 import { rabbit, view, waiting } from "./fixtures";
 import "@/i18n";
@@ -278,6 +279,172 @@ describe("ReportForm on paper", () => {
       });
     },
   );
+
+  // #627: answered while the rabbit moves. As the server's check: any answer for a moved rabbit is refused.
+  const moved = {
+    state: "via_flytt",
+    later: { kind: "TRANSFER", date: "2027-01-05" },
+  } as const;
+  const movable = () => {
+    const a = actions();
+    const form = (v: ReportView) => (
+      <ReportForm
+        env="demo"
+        view={v}
+        actions={a}
+        post={5}
+        paper={paperProps()}
+      />
+    );
+    const { rerender } = render(form(paperView()));
+    a.dryRun.mockImplementation((...args: unknown[]) => {
+      const refused = !!(args[2] as Submission).rabbits["2"];
+      return ok({
+        ok: !refused,
+        refusals: refused
+          ? [{ individual_id: 2, code: "senare_handelse", message: "x" }]
+          : [],
+        warnings: [],
+      });
+    });
+    return {
+      a,
+      move: () =>
+        rerender(form(paperView({ rabbits: [rabbit(1), rabbit(2, moved)] }))),
+    };
+  };
+  const answer2 = (weight: string) => {
+    fireEvent.click(within(row(2)).getByLabelText("Finns kvar"));
+    fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
+      target: { value: weight },
+    });
+  };
+
+  it.each([
+    ["an unreadable weight in the rest", () => answer2("ca 3"), /Ange vikten/],
+    ["a good weight in the rest", () => answer2("3,1"), /senare händelse/],
+    [
+      "a row typed in by number",
+      () => {
+        typeNumber("2");
+        answer2("3,1");
+      },
+      /senare händelse i Stamboken. Klicka Ta bort svaret/,
+    ],
+    [
+      "the rest marked as not stated",
+      () =>
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: "Markera som ej angivna på blanketten",
+          }),
+        ),
+      /senare händelse i Stamboken. Klicka Ta bort svaret/,
+    ],
+  ])(
+    "lets a moved rabbit's answer go, so that Skicka works: %s (#627)",
+    async (_, answer, text) => {
+      const { a, move } = movable();
+      answer();
+      expect(
+        screen.queryByRole("button", { name: "Ta bort svaret" }),
+      ).toBeNull(); // still to answer
+      move();
+      // says so before Skicka does
+      expect(
+        within(row(2)).getByText(/Flyttad 5 januari 2027, räknas via flytten/),
+      ).toBeTruthy();
+      expect(within(row(2)).queryByText("✓ Klar")).toBeNull();
+      fireEvent.click(sendButton());
+      const link = await screen.findByRole("link", { name: /G9001-2/ });
+      expect(a.submitReport).not.toHaveBeenCalled();
+      fireEvent.click(link);
+      expect(row(2).contains(document.activeElement)).toBe(true);
+      expect(within(row(2)).getByText(text)).toBeTruthy();
+      fireEvent.click(
+        within(row(2)).getByRole("button", { name: "Ta bort svaret" }),
+      );
+      expect(screen.queryByRole("group", { name: /G9001-2/ })).toBeNull();
+      expect(screen.queryByText("1 kanin är inte klar")).toBeNull();
+      fireEvent.click(sendButton());
+      await waitFor(() => expect(a.submitReport).toHaveBeenCalled());
+      expect(
+        (a.submitReport.mock.calls[0][2] as Submission).rabbits["2"],
+      ).toBeUndefined();
+    },
+  );
+
+  it("asks for a reload when the server sees the move first, and then the answer can go (#627)", async () => {
+    const { a } = movable();
+    answer2("3,1");
+    fireEvent.click(sendButton());
+    await screen.findByRole("link", { name: /G9001-2/ });
+    expect(
+      within(row(2)).getByText(
+        "Kaninen har en senare händelse i Stamboken. Ladda om sidan. Fyll sedan i datumen och Uppgifter på blanketten igen. Hjälper inte det kan genbanksansvarig rätta.",
+      ),
+    ).toBeTruthy();
+    expect(refresh).not.toHaveBeenCalled();
+    // the reload: the helper's own draft, saved by now, on a page that knows of the move
+    cleanup();
+    window.localStorage.clear();
+    forgetTabWrites();
+    const form = emptyState();
+    form.rabbits[2] = { ...EMPTY_ENTRY, val: "kvar", vikt: "3,1" };
+    renderPaper(
+      paperView({
+        rabbits: [rabbit(1), rabbit(2, moved)],
+        draft: {
+          data: toDraft(form),
+          updated_at: "2027-01-03T10:00:00+00:00",
+          submission_key: null,
+          own: true,
+        },
+      }),
+      a,
+    );
+    fireEvent.click(
+      within(row(2)).getByRole("button", { name: "Ta bort svaret" }),
+    );
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(a.submitReport).toHaveBeenCalled());
+    expect(
+      (a.submitReport.mock.calls[0][2] as Submission).rabbits["2"],
+    ).toBeUndefined();
+  });
+
+  it("asks for a reload when the server's list is newer than the page's (#627)", async () => {
+    const { a } = renderPaper(
+      paperView({ rabbits: [rabbit(1), rabbit(2, moved), rabbit(3)] }),
+    );
+    a.dryRun.mockImplementation(() =>
+      ok({
+        ok: false,
+        refusals: [
+          { individual_id: 1, code: "inte_klar", message: "x" }, // the page can answer this one
+          { individual_id: 2, code: "inte_klar", message: "x" }, // its sale was undone
+          { individual_id: 3, code: "okand_kanin", message: "x" }, // sold in the year
+          { individual_id: 99, code: "inte_klar", message: "x" }, // new in the herd
+        ],
+        warnings: [],
+      }),
+    );
+    fireEvent.click(sendButton());
+    const reload =
+      "Listan har ändrats i Stamboken. Ladda om sidan. Fyll sedan i datumen och Uppgifter på blanketten igen.";
+    await screen.findByText("4 kaniner är inte klara");
+    const box = screen.getByRole("alert");
+    expect(
+      within(box)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
+      "G9001-1 Kanin1: Välj Finns kvar, Död eller Såld.",
+      `G9001-2 Kanin2: ${reload}`,
+      `G9001-3 Kanin3: ${reload}`,
+      `Kanin 99: ${reload}`,
+    ]);
+  });
 
   it("takes a full number from another herd as written", () => {
     renderPaper(
