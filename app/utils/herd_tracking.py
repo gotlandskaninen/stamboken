@@ -996,21 +996,30 @@ def report_owners(op_ids):
     return {op: s.report for s in submissions for op in s.operation_ids if op in wanted}
 
 
-def latest_death_op(individual_id):
-    """The operation id of the rabbit's latest RecordDeath that no Undo names (ADR-0017), or None."""
+def death_ops(individual_id, dated=False):
+    """
+    The operation ids of the rabbit's RecordDeaths that no Undo names (ADR-0017), the latest first. `dated`: those
+    that wrote the death date, as one that changed the note or butchered alone logs no date.
+    """
     undone = IndividualCommand.select(IndividualCommand.undoes).where(
         IndividualCommand.individual == individual_id, IndividualCommand.undoes.is_null(False)
     )
-    return (
+    query = (
         IndividualCommand.select(IndividualCommand.operation_id)
         .where(
             IndividualCommand.individual == individual_id,
             IndividualCommand.command == "RecordDeath",
             IndividualCommand.operation_id.not_in(undone),
+            *([IndividualCommand.after.has_key("death_date")] if dated else []),
         )
         .order_by(IndividualCommand.created_at.desc(), IndividualCommand.id.desc())
-        .scalar()
     )
+    return [op for (op,) in query.tuples()]
+
+
+def latest_death_op(individual_id, dated=False):
+    """The latest of death_ops, or None."""
+    return next(iter(death_ops(individual_id, dated)), None)
 
 
 def void_denial(user, row, active_rows, individual, seller_herds=None, owners=None):
@@ -1282,6 +1291,22 @@ def _refuse_buyerless_sales_outside(parsed, pairs):
             raise HerdTrackingInvalid(f"Händelse {index + 1}: en försäljning utanför föreningen: {hint}.")
 
 
+def _refuse_sales_after_death(individual, parsed, voided):
+    """
+    #428: a sale (TRANSFER) after the rabbit's death is refused. One on the day of a move it takes the place of
+    (`voided`) is no new one: an old wrong sale can still be given its right herd.
+    """
+    from utils.arsrapport import sold_after_death  # pylint: disable=import-outside-toplevel,cyclic-import
+
+    if individual.death_date is None:
+        return
+    old = {coerce_date(row.herd_tracking_date) for row in voided if row.kind in MOVES}
+    for event in parsed:
+        if event["kind"] == "TRANSFER" and event["date"] not in old:
+            if text := sold_after_death(individual.id, coerce_date(individual.death_date), event["date"]):
+                raise HerdTrackingInvalid(text)
+
+
 def correct_herd_tracking(
     individual, user, operation_id, void_ids, events, reason=None, notify=False, buyer_stored=False
 ):
@@ -1342,6 +1367,7 @@ def correct_herd_tracking(
                     if r.kind == "BIRTH"
                 ],
             )
+        _refuse_sales_after_death(ind, parsed, [by_id[v] for v in void_ids])
         pairs = _outside_pairs([by_id[v] for v in void_ids], parsed)
         _refuse_buyerless_sales_outside(parsed, pairs)
         carried = {

@@ -13,7 +13,6 @@ from weasyprint import HTML
 
 import utils.arsrapport as arsrapport
 from utils.database import Breeding, HerdTracking, Individual, Weight, ht_not_voided
-from utils.herd_tracking import latest_death_op
 
 _TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates" / "arsrapport"
 # nosemgrep: python.flask.security.xss.audit.direct-use-of-jinja2.direct-use-of-jinja2
@@ -83,7 +82,7 @@ def _sold_and_dead(herd, round_):
     ]
     deaths = Individual.select(Individual.id, Individual.death_date).where(Individual.death_date.between(first, last))
     dead = [
-        (row.id, row.death_date, arsrapport.death_precision(row.id, latest_death_op(row.id)))
+        (row.id, row.death_date, arsrapport.death_precision(row.id))
         for row in deaths.order_by(Individual.death_date, Individual.id)
         if arsrapport._holder_on(row.id, row.death_date, set()) == herd.id  # pylint: disable=protected-access
     ]
