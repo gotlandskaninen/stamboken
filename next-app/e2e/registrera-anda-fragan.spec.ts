@@ -31,6 +31,17 @@ async function pickParent(
     .click();
 }
 
+// also after a timeout, or the retry could not create the litter again
+let litter: number | undefined;
+test.afterEach(async ({ page }) => {
+  if (litter === undefined) return;
+  const res = await page.request.delete(
+    `/api/v2/breeding/${litter}?roster=3&mating=delete`,
+  );
+  litter = undefined;
+  expect(res.status()).toBe(204);
+});
+
 test("Registrera ändå skickar inget när numret ändrats medan frågan var öppen", async ({
   page,
 }) => {
@@ -39,101 +50,97 @@ test("Registrera ändå skickar inget när numret ändrats medan frågan var öp
     expect(res.ok(), await res.text()).toBeTruthy();
     return res.json();
   };
-  const { id } = await post("", {
+  ({ id: litter } = await post("", {
     breeding_herd: "G1274",
     mother: MOTHER.number,
     father: FATHER.number,
     date: "2023-10-31",
+  }));
+  await post(`/${litter}/birth`, {
+    date: BIRTH_DATE,
+    litter_size: 3,
+    litter_size6w: 3,
   });
-  try {
-    await post(`/${id}/birth`, {
-      date: BIRTH_DATE,
-      litter_size: 3,
-      litter_size6w: 3,
-    });
-    // the birth gives the litter its rows: the first, whose number the next rabbit gets, is another kit
-    const { roster } = await (
-      await page.request.get(`/api/v2/breeding/${id}/roster`)
-    ).json();
-    const row = await page.request.patch(`/api/v2/bunny/${roster[0].id}`, {
-      data: { label: "Prov", observed_sex: "male", observed_color: "Svart" },
-    });
-    expect(row.ok(), await row.text()).toBeTruthy();
+  // the birth gives the litter its rows: the first, whose number the next rabbit gets, is another kit
+  const { roster } = await (
+    await page.request.get(`/api/v2/breeding/${litter}/roster`)
+  ).json();
+  const row = await page.request.patch(`/api/v2/bunny/${roster[0].id}`, {
+    data: { label: "Prov", observed_sex: "male", observed_color: "Svart" },
+  });
+  expect(row.ok(), await row.text()).toBeTruthy();
 
-    const dialog = page.getByRole("dialog", {
-      name: /Lägg till kanin|Registrera kanin/,
+  const dialog = page.getByRole("dialog", {
+    name: /Lägg till kanin|Registrera kanin/,
+  });
+  const question = page.getByRole("dialog", {
+    name: "Raden i kullistan har andra uppgifter",
+  });
+  const register = dialog.getByRole("button", {
+    name: "Registrera",
+    exact: true,
+  });
+  await expect(async () => {
+    await page.goto("/stamboken/min-besattning?tab=individuals", {
+      waitUntil: "domcontentloaded",
     });
-    const question = page.getByRole("dialog", {
-      name: "Raden i kullistan har andra uppgifter",
-    });
-    const register = dialog.getByRole("button", {
-      name: "Registrera",
-      exact: true,
-    });
-    await expect(async () => {
-      await page.goto("/stamboken/min-besattning?tab=individuals", {
-        waitUntil: "domcontentloaded",
-      });
-      await expect(page.getByText("Laddar…")).toBeHidden({ timeout: 20000 });
-    }).toPass({ timeout: 90000 });
-    await page
-      .getByRole("button", { name: "+ Lägg till kanin" })
-      .click({ timeout: 60000 });
-    await pickParent(page, /^Mor/, MOTHER);
-    await pickParent(page, /^Far/, FATHER);
-    const born = page.getByRole("group", { name: /Födelsedatum/ });
-    await born.locator('[data-sectionindex="0"]').click();
-    await born.pressSequentially(BIRTH_DATE.replace(/-/g, ""));
-    await born.press("Tab");
-    await dialog.getByLabel(/Antal födda/).fill("3");
-    await dialog.getByLabel(/Levande i kullen efter 6 veckor/).fill("3");
-    const title = page.locator("#register-rabbit-title");
-    await expect(title).toHaveText(/G1274-23\d+/, { timeout: 15000 });
-    const stamboken = (await title.textContent())!.match(/G1274-\d+/)![0];
-    // the paper names the same place in the litter before
-    const paper = `G1274-23${Number(stamboken.slice(8, -1)) - 1}${stamboken.slice(-1)}`;
+    await expect(page.getByText("Laddar…")).toBeHidden({ timeout: 20000 });
+  }).toPass({ timeout: 90000 });
+  await page
+    .getByRole("button", { name: "+ Lägg till kanin" })
+    .click({ timeout: 60000 });
+  await pickParent(page, /^Mor/, MOTHER);
+  await pickParent(page, /^Far/, FATHER);
+  const born = page.getByRole("group", { name: /Födelsedatum/ });
+  await born.locator('[data-sectionindex="0"]').click();
+  await born.pressSequentially(BIRTH_DATE.replace(/-/g, ""));
+  await born.press("Tab");
+  await dialog.getByLabel(/Antal födda/).fill("3");
+  await dialog.getByLabel(/Levande i kullen efter 6 veckor/).fill("3");
+  const title = page.locator("#register-rabbit-title");
+  await expect(title).toHaveText(/G1274-23\d+/, { timeout: 15000 });
+  const stamboken = (await title.textContent())!.match(/G1274-\d+/)![0];
+  // the paper names the same place in the litter before
+  const paper = `G1274-23${Number(stamboken.slice(8, -1)) - 1}${stamboken.slice(-1)}`;
 
-    await dialog.getByRole("combobox").filter({ hasText: "Hona" }).click();
-    await page.getByRole("option", { name: "Hona" }).click();
-    await dialog.getByRole("combobox", { name: /^Färg/ }).fill("Viltgrå");
-    await page.getByRole("option", { name: /^\d+ Viltgrå(\s|$)/ }).click();
-    await dialog.getByRole("combobox").filter({ hasText: "Digitalt" }).click();
-    await page.getByRole("option", { name: "Papper" }).click();
-    await dialog
-      .getByRole("textbox", { name: /^Intygsnummer/ })
-      .fill("E2E-FRAGAN");
-    await attachCertificatePhoto(page, dialog);
+  await dialog.getByRole("combobox").filter({ hasText: "Hona" }).click();
+  await page.getByRole("option", { name: "Hona" }).click();
+  await dialog.getByRole("combobox", { name: /^Färg/ }).fill("Viltgrå");
+  await page.getByRole("option", { name: /^\d+ Viltgrå(\s|$)/ }).click();
+  await dialog.getByRole("combobox").filter({ hasText: "Digitalt" }).click();
+  await page.getByRole("option", { name: "Papper" }).click();
+  await dialog
+    .getByRole("textbox", { name: /^Intygsnummer/ })
+    .fill("E2E-FRAGAN");
+  await attachCertificatePhoto(page, dialog);
 
-    let answer = () => {};
-    const asked = new Promise<void>((resolve) => (answer = resolve));
-    let registrations = 0;
-    await page.route("**/stamboken/min-besattning**", async (route) => {
-      const body = route.request().postData() ?? "";
-      if (body.includes("registration_key")) registrations++;
-      else if (body.includes(paper)) await asked;
-      await route.continue();
-    });
-    await dialog.getByLabel(/Individnummer på pappret/).fill(paper);
-    await register.click();
-    await expect(question).toContainText(
-      `${paper} hör till rad 1, Prov (hane, Svart).`,
-    );
-    answer();
-    await expect(title).toContainText(stamboken);
-    await question.getByRole("button", { name: "Registrera ändå" }).click();
+  let answer = () => {};
+  const asked = new Promise<void>((resolve) => (answer = resolve));
+  let registrations = 0;
+  await page.route("**/stamboken/min-besattning**", async (route) => {
+    const body = route.request().postData() ?? "";
+    if (body.includes("registration_key")) registrations++;
+    else if (body.includes(paper)) await asked;
+    await route.continue();
+  });
+  await dialog.getByLabel(/Individnummer på pappret/).fill(paper);
+  await register.click();
+  await expect(question).toContainText(
+    `${paper} hör till rad 1, Prov (hane, Svart).`,
+  );
+  answer();
+  await expect(title).toContainText(stamboken);
+  await question.getByRole("button", { name: "Registrera ändå" }).click();
 
-    await expect(question).toBeHidden();
-    await expect(
-      dialog.getByText(
-        "Kaninens nummer eller rad i kullistan har ändrats sedan frågan visades. Kontrollera numret och registrera igen.",
-      ),
-    ).toBeInViewport();
-    await register.click();
-    await expect(question).toContainText(
-      `${stamboken} hör till rad 1, Prov (hane, Svart).`,
-    );
-    expect(registrations).toBe(0);
-  } finally {
-    await page.request.delete(`/api/v2/breeding/${id}?roster=3&mating=delete`);
-  }
+  await expect(question).toBeHidden();
+  await expect(
+    dialog.getByText(
+      "Kaninens nummer eller rad i kullistan har ändrats sedan frågan visades. Kontrollera numret och registrera igen.",
+    ),
+  ).toBeInViewport();
+  await register.click();
+  await expect(question).toContainText(
+    `${stamboken} hör till rad 1, Prov (hane, Svart).`,
+  );
+  expect(registrations).toBe(0);
 });
