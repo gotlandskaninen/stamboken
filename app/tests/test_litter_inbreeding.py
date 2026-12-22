@@ -98,6 +98,12 @@ class TestLitterInbreeding(LitterInbreedingTest):
         mean = gs.litter_inbreeding(self.own)  # (25 + 12,5 + 0 + 0 + 0 + 25) / 6 = 10,41…
         self.assertEqual((mean["mean"], mean["litters"]), (10.4, 6))
 
+    def test_a_mean_halfway_between_two_decimals_is_rounded_up(self):
+        self.family()
+        self.litter(self.sister, self.half, date(2025, 6, 1))
+        self.litter(self.dam, self.unrelated, date(2025, 7, 1))
+        self.assertEqual(gs.litter_inbreeding(self.own)["mean"], 6.3)  # (12,5 + 0) / 2 = 6,25
+
     def test_only_litters_born_in_the_genebank_that_year(self):
         self.family()
         self.litters()

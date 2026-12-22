@@ -7,6 +7,7 @@ metrics using the Python implementation (replacing R-API).
 
 import hashlib
 import logging
+import math
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -445,7 +446,8 @@ def litter_inbreeding(genebank_id: int, today: date | None = None) -> dict:
         animals, position = np.unique(pairs, return_inverse=True)
         position = position.reshape(-1, 2)
         kinship = reference_block(snap.sire, snap.dam, snap.F, animals)
-        mean = round(float(kinship[position[:, 0], position[:, 1]].mean()) * 100, 1)
+        # A tie goes up, as in the work list: round() would make 6,25 % into 6,2 %.
+        mean = math.floor(float(kinship[position[:, 0], position[:, 1]].mean()) * 1000 + 0.5) / 10
     return {"year": year, "mean": mean, "litters": len(pairs), "uncounted": len(litters) - len(pairs)}
 
 
