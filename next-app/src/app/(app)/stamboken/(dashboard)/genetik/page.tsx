@@ -137,6 +137,12 @@ function GenetikPage() {
               onChange={handleTabChange}
               variant="scrollable" // four tabs do not fit a phone
               allowScrollButtonsMobile
+              // Always there on a phone: arrows that appear after MUI has scrolled to
+              // the selected tab narrow the row and cut the tab off.
+              scrollButtons
+              sx={{
+                "& .MuiTabs-scrollButtons": { display: { sm: "none" } },
+              }}
             >
               <Tab label="Översikt" value="oversikt" />
               <Tab label="Avelsprioritet" value="prioriteringar" />
