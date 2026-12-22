@@ -544,8 +544,18 @@ export const apiSlice = createApi({
     // [Next.js] Provparning — live offspring-F calculation, a POST that only
     // reads (no cache tags). Interactive per-selection call, sanctioned by
     // ADR-0008; app/blueprints/testbreed_v2.py.
-    testbreed: builder.mutation<TestbreedResponse, TestbreedRequest>({
-      query: (body) => ({ url: "/v2/testbreed", method: "POST", body }),
+    // Refused after a switch of environment: the verdict follows the genebank's
+    // own limits, and they can differ between the two (#671).
+    testbreed: builder.mutation<
+      TestbreedResponse,
+      { mode: Mode; request: TestbreedRequest }
+    >({
+      query: ({ mode, request }) => ({
+        url: "/v2/testbreed",
+        method: "POST",
+        body: request,
+        dataset: mode,
+      }),
     }),
     updateIndividual: builder.mutation<
       { status: string; message: string },

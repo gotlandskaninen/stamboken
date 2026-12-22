@@ -1965,7 +1965,7 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | --- | --- | --- |
 | Sessionen har gått ut | Överallt | Klicka **Logga in igen**. |
 | Ditt konto finns inte i testmiljön ännu | Testmiljön | Dina medlemsuppgifter är oftast nyare än kopian. Klicka **Logga ut** och mejla <stamboken@gotlandskaninen.se>. |
-| Miljön har bytts. Ladda om sidan. | När du sparar eller skickar | Du har bytt mellan testmiljön och riktiga stamboken i en annan flik. Inget sparades. Ladda om sidan. |
+| Miljön har bytts. Ladda om sidan. | När du sparar, skickar eller provparar | Du har bytt mellan testmiljön och riktiga stamboken i en annan flik. Inget sparades. Ladda om sidan. |
 | Du har inte behörighet | Parning, kull | Du äger inte besättningen. Kontakta genbanksansvarig. |
 | Parningen är redan registrerad | Ny parning | Samma par och datum finns redan. |
 | Parningen … är redan registrerad i besättning … (eller i en annan besättning) | Ny parning, ny kull | Besättningen som sålde honan har registrerat parningen. Föddes kullen innan honan flyttade är det den besättningen som registrerar den. |
