@@ -111,6 +111,31 @@ class TestMembershipList(MatrikelApiTest):
         data = self.client.get("/api/v2/members", query_string={"search": "norr kaninföreningen"}).get_json()
         self.assertEqual([i["member_number"] for i in data["items"]], [30])
 
+    def test_search_words_may_match_the_household_city(self):
+        """#362: every word matches the person or the city, so "Anna Örebro" finds Anna in Örebro."""
+        db.Membership.update(city="Örebro").where(db.Membership.id == self.ms1.id).execute()
+        _mk_membership(number=30, organization_name="Kaninföreningen Norr", city="Åmål")
+        self.login()
+        for search, numbers in (
+            ("örebro", [6]),
+            ("Anna ÖREBRO", [6]),
+            ("örebro frida andersson", [6]),
+            ("6 örebro", [6]),
+            ("Bo Örebro", []),
+            ("Anna Bengtsson Örebro", []),
+            ("norr åmål", [30]),
+        ):
+            data = self.client.get("/api/v2/members", query_string={"search": search}).get_json()
+            self.assertEqual([i["member_number"] for i in data["items"]], numbers, search)
+
+    def test_sort_newest_puts_the_highest_number_first_and_no_number_last(self):
+        self.login("man")
+        data = self.client.get("/api/v2/members?sort=newest").get_json()
+        self.assertEqual([i["member_number"] for i in data["items"]], [7, 6, None])
+        data = self.client.get("/api/v2/members?sort=newest&per_page=1&page=2").get_json()
+        self.assertEqual([i["member_number"] for i in data["items"]], [6])
+        self.assertEqual(self.client.get("/api/v2/members?sort=oldest").status_code, 400)
+
     def test_search_wildcards_match_themselves(self):
         """% and _ are characters to find, not LIKE wildcards that match every row."""
         self.login()
@@ -547,27 +572,87 @@ class TestSelfService(MatrikelApiTest):
         # refused PATCH must not have written "Box 1" back.
         self.assertIsNone(db.Membership.get_by_id(self.ms.id).address)
 
-    def test_non_main_member_is_read_only(self):
-        """Spec: non-main persons see their entry read-only — both mutation
-        endpoints refuse them; GET stays available."""
-        family_user = da.register_user("family@example.com", "pass", username="family")
-        _mk_person(self.ms, "Familj", "User", "family@example.com", role="familjemedlem", user=family_user)
-        self.login("family")
+    OTHER_ROLES = ("familjemedlem", "skotare")
 
-        self.assertEqual(self.client.get("/api/v2/members/me").status_code, 200)
-        resp = self.client.patch(
-            "/api/v2/members/me/contact",
-            data=json.dumps({"phone": "+46700000000"}),
-            content_type="application/json",
-        )
-        self.assertEqual(resp.status_code, 403, resp.data)
-        resp = self.client.patch(
-            "/api/v2/members/me/consent",
-            data=json.dumps(_consent({"email": True})),
-            content_type="application/json",
-        )
-        self.assertEqual(resp.status_code, 403, resp.data)
-        self.assertEqual(db.Membership.get_by_id(self.ms.id).address, "Gata 2")
+    def _login_other(self, role):
+        """A person in the main member's membership with an account of their own, logged in."""
+        user = da.register_user(f"{role}@example.com", "pass", username=role)
+        person = _mk_person(self.ms, role.title(), "Person", f"{role}@example.com", role=role, user=user)
+        self.client.get("/api/logout")  # a login while logged in keeps the earlier account
+        self.login(role)
+        return person
+
+    def test_a_family_member_and_a_keeper_change_their_own_phone(self):
+        """#139: every person changes their own phone; the main member's row stays as it was."""
+        for role in self.OTHER_ROLES:
+            with self.subTest(role=role):
+                person = self._login_other(role)
+                resp = self.client.patch("/api/v2/members/me/contact", json={"phone": " 070-0000001 "})
+                self.assertEqual(resp.status_code, 200, resp.data)
+                self.assertEqual((resp.get_json()["id"], resp.get_json()["phone"]), (person.id, "070-0000001"))
+                self.assertEqual(db.Member.get_by_id(person.id).phone, "070-0000001")
+                self.assertIsNone(db.Member.get_by_id(self.person.id).phone)
+                audit = db.MatrikelAudit.select().order_by(db.MatrikelAudit.id.desc()).first()
+                self.assertEqual((audit.action, audit.actor_id), ("kontakt_andrad", person.user_id))
+                self.assertEqual(audit.payload, {"person_id": person.id, "fields": ["phone"], "source": "profil"})
+
+    def test_only_the_main_member_changes_the_household(self):
+        """The address and the Koharen answer belong to the household: 403, and nothing in the same body is saved,
+        neither a phone nor a code for a new e-mail address."""
+        for role in self.OTHER_ROLES:
+            person = self._login_other(role)
+            for path, body in (
+                ("contact", {"address": "Box 1", "phone": "070-0000001"}),
+                ("contact", {"postal_code": "62355", "email": "ny@example.org"}),
+                ("contact", {"city": None}),
+                ("consent", _consent({"email": True})),
+            ):
+                with self.subTest(role=role, body=body):
+                    resp = self.client.patch(f"/api/v2/members/me/{path}", json=body)
+                    self.assertEqual((resp.status_code, resp.get_json()["title"]), (403, "Endast huvudmedlem"))
+                    ms = db.Membership.get_by_id(self.ms.id)
+                    self.assertEqual(
+                        (ms.address, ms.postal_code, ms.city, ms.publication_consent), ("Gata 2", None, None, {})
+                    )
+                    self.assertIsNone(db.Member.get_by_id(person.id).phone)
+                    self.assertFalse(db.LoginCode.select().exists())
+
+    def test_a_page_left_from_before_a_change_of_login_saves_nothing(self):
+        """The form names the person it showed: neither a phone nor a code for a new address goes to another one."""
+        shown = self.person.id
+        for role in self.OTHER_ROLES:
+            person = self._login_other(role)
+            for body in ({"phone": "070-0000001"}, {"email": "ny@example.org"}):
+                with self.subTest(role=role, body=body):
+                    resp = self.client.patch("/api/v2/members/me/contact", json={"person_id": shown, **body})
+                    self.assertEqual((resp.status_code, resp.get_json()["title"]), (409, "Annan inloggning"))
+                    self.assertIsNone(db.Member.get_by_id(person.id).phone)
+                    self.assertFalse(db.LoginCode.select().exists())
+            resp = self.client.patch(
+                "/api/v2/members/me/contact", json={"person_id": person.id, "phone": "070-0000001"}
+            )
+            self.assertEqual(resp.status_code, 200, resp.data)
+
+    def test_an_address_changed_since_the_page_was_shown_is_not_mixed(self):
+        """The three parts are one address: a correction made on an old one is refused, with the whole request."""
+        self.login("linked")
+        shown = {"address": "Gata 2", "postal_code": "", "city": ""}  # None is shown as an empty field
+        new = {"address": "Gata 3", "postal_code": "", "city": ""}
+        resp = self.client.patch("/api/v2/members/me/contact", json={**new, "shown_address": shown})
+        self.assertEqual(resp.status_code, 200, resp.data)
+        db.Membership.update(address="Nygatan 1", postal_code="623 55", city="Visby").where(
+            db.Membership.id == self.ms.id
+        ).execute()
+        for stale in (new, "Gata 3"):
+            with self.subTest(stale=stale):
+                resp = self.client.patch(
+                    "/api/v2/members/me/contact",
+                    json={**new, "address": "Gata 4", "phone": "070-0000001", "shown_address": stale},
+                )
+                self.assertEqual((resp.status_code, resp.get_json()["title"]), (409, "Adressen har ändrats"))
+                ms = db.Membership.get_by_id(self.ms.id)
+                self.assertEqual((ms.address, ms.postal_code, ms.city), ("Nygatan 1", "623 55", "Visby"))
+                self.assertIsNone(db.Member.get_by_id(self.person.id).phone)
 
     def test_get_me_carries_structured_address_and_main_member_name(self):
         self.ms.postal_code, self.ms.city = "623 55", "Visby"
@@ -741,8 +826,8 @@ class TestSelfService(MatrikelApiTest):
                 self.assertEqual(ms.publication_consent, {})
 
     def test_self_service_writes_refuse_a_demotion_committed_under_the_lock(self):
-        """The pre-lock role gate is stale: a main-member swap that commits in
-        between would leave an ex-huvudmedlem writing the household's address
+        """The role read at request start is stale: a main-member swap that commits
+        in between would leave an ex-huvudmedlem writing the household's address
         and publication consent."""
         self.login("linked")
         other = _mk_person(self.ms, "Ny", "Huvud", "ny@example.com", role="familjemedlem")

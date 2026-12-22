@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 
@@ -18,10 +19,12 @@ vi.mock(
   "@/app/(app)/stamboken/(dashboard)/profil/MedlemskapCard",
   stub("MedlemskapCard"),
 );
-vi.mock(
-  "@/app/(app)/stamboken/(dashboard)/profil/KontaktClient",
-  stub("KontaktClient"),
-);
+// Keeps what it was first shown with, as the form does.
+vi.mock("@/app/(app)/stamboken/(dashboard)/profil/KontaktClient", () => ({
+  KontaktClient: ({ initial }: { initial: { phone: string } }) => (
+    <p>Telefon {useState(initial.phone)[0]}</p>
+  ),
+}));
 vi.mock(
   "@/app/(app)/stamboken/(dashboard)/profil/PersonerClient",
   stub("PersonerClient"),
@@ -46,9 +49,12 @@ import ProfilPage from "@/app/(app)/stamboken/(dashboard)/profil/page";
 
 afterEach(cleanup);
 
-const show = async (hasActiveHerd: boolean, ja = false) => {
+const page = (hasActiveHerd: boolean, ja = false, person = {}) => {
   const membership = { id: 1 };
   const me = {
+    id: 5,
+    phone: "070-1",
+    ...person,
     role: "huvudmedlem",
     membership,
     has_active_herd: hasActiveHerd,
@@ -66,8 +72,17 @@ const show = async (hasActiveHerd: boolean, ja = false) => {
         ? { membership: { ...membership, persons: [], herds: [] } }
         : null,
   );
-  render(await ProfilPage());
+  return ProfilPage();
 };
+const show = async (hasActiveHerd: boolean, ja = false) =>
+  render(await page(hasActiveHerd, ja));
+
+it("shows the new person's contact when the page is read again after a change of login", async () => {
+  const { rerender } = await show(true);
+  expect(screen.getByText("Telefon 070-1")).toBeTruthy();
+  rerender(await page(true, false, { id: 6, phone: "070-2" }));
+  expect(screen.getByText("Telefon 070-2")).toBeTruthy();
+});
 
 describe("ProfilPage's Koharen card", () => {
   it("asks about the herd when the membership has an active one", async () => {

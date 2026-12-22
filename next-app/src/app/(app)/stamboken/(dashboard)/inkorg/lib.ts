@@ -636,14 +636,15 @@ export const accountOrLink = (item: {
       : null);
 
 // Who sent the item: its account, else the link or the account its arrival names (a purchase notice has no
-// sender_user: a link's history says `via`, an account's is the event's user), else the mail's address.
+// sender_user: a link's history says `via`, an account's is the event's user), else the mail's address. The user of a
+// forwarded mail's arrival (#601) only passed it on.
 export function senderText(item: InboxDetail): string | null {
   const arrived = item.events.find((e) => e.kind === "inkommen");
   const via = arrived?.detail?.via;
   return (
     item.sender?.name ??
     (typeof via === "string" ? via : null) ??
-    arrived?.user?.name ??
+    (arrived?.detail?.forwarded ? null : arrived?.user?.name) ??
     accountOrLink(item) ??
     item.sender_address
   );

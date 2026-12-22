@@ -138,6 +138,19 @@ def lookup_individual_number(number):
 _warned_missing = set()  # (genebank, number) already warned about in this process
 
 
+# [Next.js] Litters and registered offspring of one rabbit (#52).
+@individuals_bp.route("/v2/individual/<number>/offspring", methods=["GET"])
+@json_login_required
+def get_individual_offspring_v2(number):
+    """Same access and 404 as /v2/individual/<number>."""
+    user_uuid = session.get("user_id")
+    with snapshot_read():  # the access check and the list from one state: the number may pass to another rabbit
+        individual = da.get_individual(number, user_uuid)
+        if individual is None:
+            return problem(404, "Not Found", f"No accessible individual with number {number}")
+        return jsonify(da.get_offspring(individual["id"], da.fetch_user_info(user_uuid))), 200
+
+
 def _warn_missing_once(genebank_id, number):
     """Should be unreachable: warn once per animal and process, then stay quiet."""
     if (genebank_id, number) in _warned_missing:

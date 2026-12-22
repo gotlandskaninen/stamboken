@@ -621,7 +621,29 @@ export const REFUSAL_TEXT: Record<string, string> = {
   orsak_kravs: "Skriv varför rapporten ändras.",
   orsak_kopare: "Skriv inte köparens namn i orsaken.",
 };
+// #627: senare_handelse on a row the form shows as moved, with a new answer or a changed sent one
+export const MOVED_CLEAR_TEXT =
+  "Kaninen har en senare händelse i Stamboken. Klicka Ta bort svaret.";
+export const MOVED_SENT_TEXT =
+  "Kaninen har en senare händelse i Stamboken. Ändra tillbaka till det svar som är inskickat, eller kontakta genbanksansvarig.";
+// A paper form's page holds its dates and contact part in memory only.
+const reloadText = (paper: boolean) =>
+  `Ladda om sidan.${paper ? " Fyll sedan i datumen och Uppgifter på blanketten igen." : ""}`;
+// The same code on a row the form shows as still to answer: a move this page has not seen, or a date the register refuses
+export const laterReloadText = (paper: boolean) =>
+  `Kaninen har en senare händelse i Stamboken. ${reloadText(paper)} Hjälper inte det kan genbanksansvarig rätta.`;
+// The server's list of rabbits is newer than this page's
+export const staleRowText = (paper: boolean) =>
+  `Listan har ändrats i Stamboken. ${reloadText(paper)}`;
 export const CONFLICT_TEXT = "Rapporten har ändrats på en annan enhet";
+export const CONFLICT_UNSENT_TEXT =
+  "Det du ändrade här är inte skickat. Klicka Ändra och fyll i det igen.";
+// A draft remains, the member's own or another user's: its answers can differ from the report shown.
+export const CONFLICT_DRAFT_TEXT =
+  "Det du ändrade här är inte skickat. Klicka Fortsätt ändra och kontrollera svaren innan du skickar.";
+// The paper form keeps what was entered as a local copy, offered once the report is open again.
+export const CONFLICT_KEPT_TEXT =
+  "Det du fyllde i här är inte skickat. Klicka Ändra rapporten och välj om du vill använda det.";
 // A sale through the link is a proposal (5.9).
 export const ENDS_MEMBERSHIP_MAIN_ONLY =
   "Bara huvudmedlemmen väljer vad som händer med medlemskapet.";

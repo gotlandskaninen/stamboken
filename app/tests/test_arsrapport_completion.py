@@ -399,6 +399,24 @@ class TestDraft(CompletionTest):
         self.assertEqual(stale.status_code, 409)  # an autosave from before the answer
         self.assertNotEqual(str(kept.submission_key), body["submission_key"])
 
+    def test_an_autosave_from_before_the_answer_is_refused_also_when_the_draft_stood_still(self):  # #647
+        draft = self.draft(**dict([self.kvar(self.buck, vikt=9.9)]))  # the member had answered it: the draft stays
+        self.open_link()
+        self.assertEqual(self.answer(self.kvar(self.buck, vikt=3.1))[0].status_code, 200)
+        kept = db.YearlyReportDraft.get_by_id(draft.id)
+        self.assertEqual(kept.updated_at, draft.updated_at)
+        save = {
+            "data": {"rabbits": {}},
+            "updated_at": draft.updated_at.isoformat(),
+            "submission_key": str(draft.submission_key),
+        }
+        stale = self.api("PUT", f"{PATH}/utkast", **save, revision=1)
+        self.assertEqual(stale.status_code, 409, stale.get_json())
+        # the draft comes with the report's revision, so the form that takes it over can go on
+        body = stale.get_json()
+        self.assertEqual((body["revision"], body["draft"]["data"]["message"]), (2, "Utkast"))
+        self.assertEqual(self.api("PUT", f"{PATH}/utkast", **save, revision=body["revision"]).status_code, 200)
+
     def test_the_draft_keeps_its_author(self):  # review 4: a helper's paper draft stays the helper's own
         draft = self.draft()
         db.YearlyReportDraft.update(updated_by_access_code=None, updated_by_user=self.helper.id).execute()

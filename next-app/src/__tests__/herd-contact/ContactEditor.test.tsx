@@ -305,6 +305,21 @@ describe("ContactView answers", () => {
     expect(screen.getByText("Egna för besättningen")).toBeTruthy();
     expect(screen.getByText(/ändrar Anna själv under/)).toBeTruthy();
   });
+
+  it("names a family member as the one who changes her own details", () => {
+    render(
+      <ContactView
+        herd={herd}
+        contact={{ ...contact(), contact_member: persons[1] }}
+      />,
+    );
+    // Whether she has an account is not in the contact: the foot says who corrects them otherwise.
+    expect(
+      screen.getByText(
+        /ändrar Ida själv under.*Kan Ida inte logga in rättar matrikeladmin dem\./,
+      ),
+    ).toBeTruthy();
+  });
 });
 
 describe("review fixes", () => {
