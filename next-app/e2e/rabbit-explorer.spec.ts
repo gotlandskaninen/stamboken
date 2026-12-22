@@ -108,17 +108,13 @@ test.describe("Rabbit Explorer — /alla-kaniner", () => {
       ).filter((name) => /^Visby (Blixt|Dimma|Storm)$/.test(name));
 
     // Default sort is birth date desc. One click sorts by name asc.
-    await expect.poll(order).toEqual([
-      "Visby Dimma",
-      "Visby Storm",
-      "Visby Blixt",
-    ]);
+    await expect
+      .poll(order)
+      .toEqual(["Visby Dimma", "Visby Storm", "Visby Blixt"]);
     await page.locator('.MuiDataGrid-columnHeader:has-text("Namn")').click();
-    await expect.poll(order).toEqual([
-      "Visby Blixt",
-      "Visby Dimma",
-      "Visby Storm",
-    ]);
+    await expect
+      .poll(order)
+      .toEqual(["Visby Blixt", "Visby Dimma", "Visby Storm"]);
   });
 
   test("opens on Gotlandskanin, Aktiv and newest first", async ({ page }) => {
