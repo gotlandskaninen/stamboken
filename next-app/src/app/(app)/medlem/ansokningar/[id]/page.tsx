@@ -4,6 +4,7 @@ import { ApiError, fetchApi } from "@/lib/api";
 import { Masthead } from "@/components/shell/Masthead";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../../medlem.module.css";
+import { NoAccess } from "../../NoAccess";
 import { BillingAddressRows } from "../../matrikel/BillingAddressRows";
 import { hasBillingAddress } from "../../matrikel/types";
 import type { BillingAddress } from "../../matrikel/types";
@@ -35,7 +36,8 @@ export default async function ApplicationDetailPage({
   try {
     app = await fetchApi<Application>(`/v2/member-applications/${id}`);
   } catch (err) {
-    // Only 404 should trigger notFound. 403, 500, network errors etc.
+    if (err instanceof ApiError && err.status === 403) return <NoAccess />;
+    // Only 404 should trigger notFound. 500, network errors etc.
     // should bubble up to Next.js error boundaries so the user sees a
     // real error — not a misleading "not found" page.
     if (err instanceof ApiError && err.status === 404) notFound();

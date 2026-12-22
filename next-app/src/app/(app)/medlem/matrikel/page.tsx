@@ -14,6 +14,7 @@ import {
 } from "@/components/admin/ListFilters";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../medlem.module.css";
+import { NoAccess, nullOn403 } from "../NoAccess";
 import { MembershipsGridClient } from "./MembershipsGridClient";
 import { positiveInt } from "./query";
 import { NewMembershipButton } from "./NewMembershipDialog";
@@ -61,7 +62,10 @@ export default async function MembershipsListPage({
   if (sort) qs.set("sort", sort);
   qs.set("per_page", String(perPage));
   qs.set("page", String(requestedPage));
-  const body = await fetchApi<ListResponse>(`/v2/members?${qs.toString()}`);
+  const body = await fetchApi<ListResponse>(
+    `/v2/members?${qs.toString()}`,
+  ).catch(nullOn403);
+  if (!body) return <NoAccess />;
   const lastPage = Math.max(1, Math.ceil(body.total / perPage));
   if (requestedPage > lastPage) {
     // Clamp out-of-range pages — a shareable URL never renders an

@@ -6,6 +6,7 @@ import { statusBadge } from "@/lib/membershipStatus";
 import { Masthead } from "@/components/shell/Masthead";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../../medlem.module.css";
+import { NoAccess } from "../../NoAccess";
 import { MembershipFormCard } from "./MembershipFormCard";
 import { OversiktCard } from "./OversiktCard";
 import { PersonsCard } from "./PersonsCard";
@@ -29,14 +30,7 @@ export default async function MembershipDetailPage({
     // A reader without matrikel rights gets told so (#474). Only 404 is
     // notFound; other errors bubble to the Next.js error boundary.
     if (err instanceof ApiError && err.status === 403) {
-      return (
-        <div className={styles.container}>
-          <p className={ds["ad-hint"]}>
-            Du har ingen behörighet till matrikeln.{" "}
-            <Link href="/stamboken">Till Stamboken</Link>
-          </p>
-        </div>
-      );
+      return <NoAccess />;
     }
     if (err instanceof ApiError && err.status === 404) notFound();
     throw err;
