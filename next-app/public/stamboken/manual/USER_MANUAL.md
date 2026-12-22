@@ -1742,7 +1742,9 @@ skriv varje kanins nummer efter besättningens prefix och tryck Enter. Tangent 1
 väljer **Finns kvar**, **Död** och **Såld**; Enter går vidare till nästa
 fält och sist till nästa rad. Kaniner som inte står på blanketten ligger under **Kvar i
 Stamboken men inte på blanketten**, där **Markera som ej angivna på blanketten** tar alla
-på en gång. Under **Uppgifter på blanketten** skriver du in svaret om Koharen och nya
+på en gång. Flyttas en kanin som du redan har svarat för medan du matar in, klicka **Ta bort
+svaret** på raden, så räknas den via flytten.
+Under **Uppgifter på blanketten** skriver du in svaret om Koharen och nya
 kontouppgifter; de sparas direkt i matrikeln när du skickar, och sidan visar aldrig de
 nuvarande värdena, bara de två sista siffrorna i kontot. Har medlemmen påbörjat rapporten
 frågar sidan om du vill fortsätta på utkastet eller börja från blanketten. Är besättningen

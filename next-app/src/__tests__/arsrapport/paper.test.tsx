@@ -386,6 +386,27 @@ describe("ReportForm on paper", () => {
     expect(screen.queryByRole("group", { name: /G9001-2/ })).toBeNull();
   });
 
+  it("shows what the server refuses for a rabbit the page does not know is to be answered (#627)", async () => {
+    const { a } = renderPaper(
+      paperView({ rabbits: [rabbit(1), rabbit(2, moved)] }),
+    );
+    a.dryRun.mockImplementation(() =>
+      ok({
+        ok: false,
+        refusals: [2, 99].map((individual_id) => ({
+          individual_id,
+          code: "inte_klar",
+          message: "x",
+        })),
+        warnings: [],
+      }),
+    );
+    fireEvent.click(sendButton());
+    await screen.findByText("2 kaniner är inte klara");
+    expect(screen.getByRole("link", { name: "Kanin 99" })).toBeTruthy();
+    expect(row(2)).toBeTruthy(); // the link's target
+  });
+
   it("takes a full number from another herd as written", () => {
     renderPaper(
       paperView({ rabbits: [rabbit(1), rabbit(2, { number: "G9002-77" })] }),

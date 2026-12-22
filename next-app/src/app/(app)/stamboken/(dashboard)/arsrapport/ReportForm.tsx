@@ -560,20 +560,26 @@ function ReportFormBody({
     view.draft ? fmtTime(view.draft.updated_at) : null,
   );
   const [phase, setPhase] = React.useState<Phase>("idle");
-  const [allRefusals, setRefusals] = React.useState<FormRefusal[] | null>(null);
-  // #627: a rabbit that has moved or left the list since needs no choice
-  const refusals = React.useMemo(() => {
-    const left = allRefusals?.filter(
-      (r) =>
-        r.code !== "inte_klar" ||
-        r.individual_id === null ||
-        state.rabbits[r.individual_id]?.val ||
-        view.rabbits.some(
-          (x) => x.id === r.individual_id && x.state === "att_valja",
-        ),
+  const [refusals, setRefusals] = React.useState<FormRefusal[] | null>(null);
+  // #627: a rabbit that a new view has moved or taken off the list needs no choice. Only then: what the server
+  // refuses for a rabbit this view does not know about must show.
+  const [seenRabbits, setSeenRabbits] = React.useState(view.rabbits);
+  if (seenRabbits !== view.rabbits) {
+    const toAnswer = (rs: RabbitView[]) =>
+      new Set(rs.filter((r) => r.state === "att_valja").map((r) => r.id));
+    const before = toAnswer(seenRabbits);
+    const now = toAnswer(view.rabbits);
+    const left = refusals?.filter(
+      ({ code, individual_id: id }) =>
+        code !== "inte_klar" ||
+        id === null ||
+        state.rabbits[id]?.val ||
+        !before.has(id) ||
+        now.has(id),
     );
-    return left?.length ? left : null;
-  }, [allRefusals, state.rabbits, view.rabbits]);
+    setSeenRabbits(view.rabbits);
+    setRefusals(left?.length ? left : null);
+  }
   // counts failed Skicka attempts: the error box takes focus then, never when
   // an edit clears some of its errors
   const [failTick, setFailTick] = React.useState(0);
@@ -2406,11 +2412,13 @@ function ReportFormBody({
   const shownIds = new Set(visible.map((r) => r.id)); // the filter of the error box
   const onFilter = (id: number) => filter === "alla" || shownIds.has(id);
   const enteredRabbits = entered.flatMap((id) => byId.get(id) ?? []);
-  // #627: a row with an answer stays when the rabbit moves meanwhile: it may stop Skicka.
+  // #627: a row with an answer or an error stays when the rabbit moves meanwhile: it may stop Skicka.
   const allRest = view.rabbits.filter(
     (r) =>
       !enteredSet.has(r.id) &&
-      ((r.state === "att_valja" && !r.frivillig) || state.rabbits[r.id]?.val),
+      ((r.state === "att_valja" && !r.frivillig) ||
+        state.rabbits[r.id]?.val ||
+        rowErrors.has(r.id)),
   );
   const restRabbits = allRest.filter((r) => onFilter(r.id));
   const unchosen = unanswered.filter((r) => !enteredSet.has(r.id));
