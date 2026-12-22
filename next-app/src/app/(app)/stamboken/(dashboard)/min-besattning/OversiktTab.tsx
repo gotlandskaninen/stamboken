@@ -192,7 +192,7 @@ export default function OversiktTab({
   const held = new Set(individuals.map((i) => i.number));
   for (const b of matings) {
     // Sold before a birth here was possible: the buyer registers it (#355). The mating stays under Kullar och parningar.
-    if (b.mother_moved) continue;
+    if (b.mother_moved && !held.has(b.mother)) continue;
     const day = Math.floor(
       (now - new Date(b.breed_date as string).getTime()) / 86400000,
     );

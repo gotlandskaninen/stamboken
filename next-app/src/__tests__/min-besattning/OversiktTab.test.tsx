@@ -111,6 +111,13 @@ describe("OversiktTab Att göra (#169)", () => {
     expect(screen.getByRole("link", { name: /Majros/ })).toBeInTheDocument();
   });
 
+  it("reminds the buyer of a mating taken over, whose doe came late in the gestation (#355)", () => {
+    renderTab(undefined, [{ ...breedings[1], mother_moved: true }]);
+    expect(
+      screen.getByRole("link", { name: /Lilja × Bruno/ }),
+    ).toHaveTextContent("Registrera födsel eller ta bort parningen.");
+  });
+
   it("still reminds the seller of a doe sold after she may have littered, without asking to remove the mating (#355)", () => {
     renderTab(
       [{ number: "G9001-2101" }],

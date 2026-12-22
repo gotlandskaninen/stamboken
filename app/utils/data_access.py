@@ -3418,7 +3418,7 @@ def get_breeding_events_with_ind(herd_id, user_uuid, matches=None):
                 b["individuals"] = individuals_dict
                 b["bunnies_decided"], b["bunnies_undecided"] = roster_counts.get(breedings.id, (0, 0))
                 b["registration_closed"] = registration_closed(herd_id, breedings)
-                # An open mating whose doe left before a litter of it could be born: the buyer registers it (#355)
+                # An open mating whose doe was elsewhere on the first day a litter could be born: the buyer's (#355)
                 b["mother_moved"] = bool(
                     breedings.mother_id
                     and breedings.breed_date
