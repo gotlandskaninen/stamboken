@@ -74,7 +74,8 @@ test("ett påbörjat namn finns kvar, också efter ett nekat Spara och Ladda om"
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(375);
 
-  await page.route(`**${RABBIT}*`, (route) =>
+  const oldPagesOnly = `**${RABBIT}*`;
+  await page.route(oldPagesOnly, (route) =>
     route.request().method() === "POST"
       ? route.fulfill({
           status: 409,
@@ -88,6 +89,7 @@ test("ett påbörjat namn finns kvar, också efter ett nekat Spara och Ladda om"
   await expect(row(page)).toContainText("det du gjorde nyss sparades inte");
   await expect(page.locator("#identity-name")).toHaveValue(name);
 
+  await page.unroute(oldPagesOnly); // the page that loads now is the new build's, and its calls are answered
   await row(page).getByRole("button", { name: "Ladda om" }).click();
   await expect.poll(() => isOldPage(page).catch(() => true)).toBe(false);
   await expect(page.locator("#identity-name")).toHaveValue(name);
