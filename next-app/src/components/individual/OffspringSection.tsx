@@ -62,6 +62,7 @@ export function OffspringSection({ data }: { data: OffspringData | null }) {
         ? "individual.offspring.bornPartly"
         : "individual.offspring.born",
       {
+        count: data.litter_count,
         born: data.born_count,
         known: data.born_litter_count,
         litters: data.litter_count,
@@ -196,6 +197,16 @@ export function OffspringSection({ data }: { data: OffspringData | null }) {
                     </Box>
                   );
                 })}
+                {data.litter_count > litters.size && (
+                  <Typography
+                    variant="body2"
+                    sx={{ mt: 2, color: "text.secondary" }}
+                  >
+                    {t("individual.offspring.littersNotListed", {
+                      litters: data.litter_count - litters.size,
+                    })}
+                  </Typography>
+                )}
               </Box>
             )}
           </>

@@ -79,6 +79,7 @@ describe("OffspringSection", () => {
       screen.getByText("Kull född 2022-04-01 · med Pelle G1-1002"),
     ).toBeTruthy();
     expect(screen.getByText("Kull utan födelsedatum")).toBeTruthy();
+    expect(screen.queryByText(/Kullar utan avkommor/)).toBeNull();
     expect(
       screen.getByRole("link", { name: /Namn G1-2201.*Aktiv/ }),
     ).toHaveProperty("href", expect.stringContaining("/individ/G1-2201"));
@@ -91,6 +92,17 @@ describe("OffspringSection", () => {
     expect(
       screen.getByRole("button", { name: /Dölj avkommorna/ }),
     ).toBeTruthy();
+  });
+
+  it("accounts for the counted litters that have no heading in the list", () => {
+    render(
+      <OffspringSection
+        data={data([kit("G1-2201"), kit("G1-2301", { litter_id: 2 })], 3)}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Visa avkommorna/ }));
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(2);
+    expect(screen.getByText("Kullar utan avkommor i listan: 1")).toBeTruthy();
   });
 
   it("says which litters the born count is for, and never a false zero", () => {
@@ -119,7 +131,7 @@ describe("OffspringSection", () => {
     expect(
       screen.getByText("Kullar: 1 · Avkommor i Stamboken: 0"),
     ).toBeTruthy();
-    expect(screen.getByText("Födda i kullarna: 2")).toBeTruthy();
+    expect(screen.getByText("Födda i kullen: 2")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
     cleanup();
 
