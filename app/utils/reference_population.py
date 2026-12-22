@@ -199,6 +199,11 @@ def is_closed(report_year: int, today: date) -> bool:
     return as_of is not None and as_of <= today
 
 
+def last_closed_year(today: date) -> int:
+    """The latest closed report year, by the rule the genetics trends show their years by."""
+    return max(closed_years(range(2000, today.year + 1), today))
+
+
 def history_window(report_year: int, definition: ReferenceDefinition = CURRENT_DEFINITION) -> tuple[date, date] | None:
     """``(start, as_of)`` for a history year, or ``None`` while its round has no end date."""
     as_of = history_as_of(report_year)

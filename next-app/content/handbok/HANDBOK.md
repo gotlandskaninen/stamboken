@@ -354,6 +354,20 @@ resultatet i Provparning. De styr inget annat: **Max inavel (F)** under Parnings
 administratören kan ändra. Vem som ändrade och vad står i aktivitetsloggen. Har någon annan
 ändrat medan du hade sidan öppen sparas inget; ladda om sidan och försök igen.
 
+Ovanför rutorna står kullarnas genomsnittliga inavelsgrad det senaste avslutade rapportåret, att
+jämföra gränserna med. Talet är ingen regel från föreningen, och avelsråden är inte ändrade.
+
+- Ett rapportår är avslutat dagen efter att årets rapportrunda har stängt. Har året ingen runda är
+  det avslutat den 1 april året efter. Talet ändras alltså inte medan rapporterna kommer in.
+- Varje kull räknas en gång, oavsett antal ungar. Inavelsgraden räknas ur föräldrarnas stamtavlor,
+  som i Provparning.
+- Kullar där en förälder saknas räknas inte med, och det står hur många de är. Finns det inga
+  kullar att räkna på står det i stället för talet.
+
+Klicka **Använd som gräns** för att skriva talet i **Bra upp till (%)**. Gränsen ändras först när
+du klickar **Spara**. Är talet högre än **Utred närmare upp till (%)** sparas inget. Höj då den
+gränsen också, eller lämna den tom.
+
 ### Skapa och redigera besättningar i din genbank
 
 Via **Administrera** → **Adminpanel** når du **Besättningar i Gotlandskanin** (eller din

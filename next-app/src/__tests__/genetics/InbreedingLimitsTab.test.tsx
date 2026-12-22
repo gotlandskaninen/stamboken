@@ -24,6 +24,9 @@ const answer = (status: number, body: unknown) =>
 let stored: Limits;
 let put: (body: Limits & { shown: Limits }) => Response;
 const sent = vi.fn();
+let litters: () => Response; // what the litters' mean answers
+const mean = (body: object) => () =>
+  answer(200, { year: 2025, mean: 4.6, litters: 210, uncounted: 0, ...body });
 
 const makeStore = () =>
   configureStore({
@@ -55,10 +58,12 @@ const save = () =>
 describe("InbreedingLimitsTab", () => {
   beforeEach(() => {
     stored = { good_max: 4, check_max: 6 };
+    litters = mean({});
     put = ({ good_max, check_max }) => answer(200, { good_max, check_max });
     vi.stubGlobal(
       "fetch",
       vi.fn(async (request: Request) => {
+        if (request.url.endsWith("/litter-inbreeding")) return litters();
         if (request.method !== "PUT") return answer(200, stored);
         const body = JSON.parse(await request.text());
         sent(request.url, body);
@@ -180,6 +185,75 @@ describe("InbreedingLimitsTab", () => {
     await new Promise((resolve) => setTimeout(resolve, 10)); // the entry is dropped in a timer
     stored = { good_max: 5, check_max: null };
     open(1, store);
+    expect((await good()).value).toBe("5");
+  });
+
+  const use = () => screen.findByRole("button", { name: "Använd som gräns" });
+
+  it("shows the litters' mean, and the button only fills in the field", async () => {
+    litters = mean({ uncounted: 3 });
+    open();
+    fireEvent.click(await use());
+    expect(document.body.textContent).toContain(
+      "Kullarna som föddes 2025 har i genomsnitt inavelsgraden 4,6\u00a0%. Det bygger på 210 kullar. 3 kullar där en förälder saknas räknas inte med.",
+    );
+    expect(screen.getByText(/inte en regel från föreningen/)).toBeDefined();
+    expect((await good()).value).toBe("4,6");
+    expect(check().value).toBe("6");
+    expect(sent).not.toHaveBeenCalled();
+    save();
+    await screen.findByText(/Gränserna är sparade/);
+    expect(sent.mock.calls[0][1]).toEqual({
+      good_max: 4.6,
+      check_max: 6,
+      shown: { good_max: 4, check_max: 6 },
+    });
+    // the next click is about other values than the saved ones
+    fireEvent.click(await use());
+    expect(screen.queryByText(/Gränserna är sparade/)).toBeNull();
+  });
+
+  it("says that a mean above the upper limit was refused", async () => {
+    litters = mean({ mean: 7.2 });
+    put = () =>
+      answer(400, {
+        detail: "Utred närmare upp till kan inte vara lägre än Bra upp till.",
+      });
+    open();
+    fireEvent.click(await use());
+    save();
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "kan inte vara lägre",
+    );
+    expect(screen.queryByText(/Gränserna är sparade/)).toBeNull();
+    expect((await good()).value).toBe("7,2");
+  });
+
+  it("offers no button without a litter to count", async () => {
+    litters = mean({ mean: null, litters: 0, uncounted: 1 });
+    open();
+    expect(
+      await screen.findByText(
+        "Det finns inga kullar från 2025 att räkna på. 1 kull där en förälder saknas räknas inte med.",
+      ),
+    ).toBeDefined();
+    expect(
+      screen.queryByRole("button", { name: "Använd som gräns" }),
+    ).toBeNull();
+  });
+
+  it("keeps the form when the mean cannot be read, and tries again", async () => {
+    litters = () => answer(503, { detail: "Inte beräknat" });
+    open();
+    expect(
+      await screen.findByText(/Kullarnas genomsnitt gick inte att hämta/),
+    ).toBeDefined();
+    type(await good(), "5");
+    litters = mean({ mean: 4, litters: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Försök igen" }));
+    expect(
+      await screen.findByText(/4,0\s%\. Det bygger på 1 kull\./),
+    ).toBeDefined();
     expect((await good()).value).toBe("5");
   });
 

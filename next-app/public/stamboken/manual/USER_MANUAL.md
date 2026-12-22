@@ -1988,6 +1988,8 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Du har inte behörighet att se genetiken för den här genbanken. | Genetik | Du är inte genbanksansvarig för vald genbank. |
 | Beräkningen gick inte att hämta. Försök igen om en stund. | Genetik | Tillfälligt fel; klicka **Försök igen** eller ladda om sidan om en stund. |
 | Du är utloggad. Logga in igen för att se beräkningen. | Genetik | Logga in igen. |
+| Kullarnas genomsnitt gick inte att hämta. Försök igen om en stund. | Genetik, Inavelsgränser | Tillfälligt fel. Gränserna går ändå att ändra. Klicka **Försök igen** om en stund. |
+| Utred närmare upp till kan inte vara lägre än Bra upp till. | Genetik, Inavelsgränser | Den andra gränsen är lägre än den första. Inget är sparat. Höj den andra eller lämna den tom. |
 | Gränserna har ändrats sedan sidan öppnades. Ladda om sidan och försök igen. | Genetik, Inavelsgränser | Någon annan ändrade gränserna medan du hade sidan öppen. Inget är sparat. Ladda om sidan och se de nya gränserna innan du ändrar. |
 
 ### Kontakt

@@ -21,6 +21,7 @@ from utils import pedigree_snapshot as ps
 from utils import reference_population as rp
 from utils.database import DB_PROXY as DATABASE
 from utils.database import (
+    OUTSIDE_GENEBANK_HERDS,
     Breeding,
     GeneticMetricsHistory,
     GeneticsHistoryState,
@@ -51,7 +52,7 @@ from utils.genetics import (
     identify_founders_at_risk,
     suggest_breeding_pairs,
 )
-from utils.pedigree_math import band_for, mk_to_reference
+from utils.pedigree_math import band_for, mk_to_reference, reference_block
 from utils.reference_population import (
     CURRENT_DEFINITION,
     live_members,
@@ -403,6 +404,42 @@ def calculate_testbreed(
             base_cache[key] = val
 
     return result
+
+
+def litter_inbreeding(genebank_id: int, today: date | None = None) -> dict:
+    """The mean F of the litters born in the genebank in the last closed report year, each litter once (#681).
+
+    ``{"year", "mean", "litters", "uncounted"}``: ``mean`` in percent with one decimal, None without a litter to
+    count. ``uncounted`` litters lack a parent in the genebank's pedigree: unknown or voided.
+    A litter's F is the kinship of its parents, the number calculate_testbreed gives, for all litters at once: one
+    call per litter takes a minute for a year's litters and leaves the kinships in the cache every test mating copies.
+    Raises SnapshotNotReady like calculate_testbreed.
+    """
+    year = rp.last_closed_year(today or date.today())
+    Mother, Father = DBIndividual.alias(), DBIndividual.alias()
+    litters = list(
+        Breeding.select(Mother.number, Father.number)
+        .join(Herd, on=(Breeding.breeding_herd_id == Herd.id))
+        .switch(Breeding)
+        .join(Mother, JOIN.LEFT_OUTER, on=((Breeding.mother == Mother.id) & not_voided(Mother)))
+        .switch(Breeding)
+        .join(Father, JOIN.LEFT_OUTER, on=((Breeding.father == Father.id) & not_voided(Father)))
+        .where(
+            Herd.genebank == genebank_id,
+            Herd.herd.not_in(OUTSIDE_GENEBANK_HERDS),
+            Breeding.birth_date.between(date(year, 1, 1), date(year, 12, 31)),
+        )
+        .tuples()
+    )
+    snap = snapshot_with(genebank_id, {number for parents in litters for number in parents})
+    pairs = [(snap.index[m], snap.index[f]) for m, f in litters if m in snap.index and f in snap.index]
+    mean = None
+    if pairs:
+        animals, position = np.unique(pairs, return_inverse=True)
+        position = position.reshape(-1, 2)
+        kinship = reference_block(snap.sire, snap.dam, snap.F, animals)
+        mean = round(float(kinship[position[:, 0], position[:, 1]].mean()) * 100, 1)
+    return {"year": year, "mean": mean, "litters": len(pairs), "uncounted": len(litters) - len(pairs)}
 
 
 INCOMPLETE_PEDIGREE_BELOW = 0.8  # known ancestor share, generations 1–5
