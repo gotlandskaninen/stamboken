@@ -140,6 +140,35 @@ describe("NewVersion (#679)", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  // Next lets a navigation pass a Server Action, so its refusal can meet the next shell.
+  it("tells in the next shell of a save refused after the page was left, and does not reload that one", async () => {
+    const { unmount } = render(<Page />);
+    let refuse!: (res: Response) => void;
+    server = () => new Promise<Response>((done) => (refuse = done)) as never;
+    const save = window.fetch("/stamboken/a", { method: "POST" });
+    await flush();
+    server = versionAnswer("ny");
+    unmount();
+    render(<Page />);
+    asked.mockClear();
+    refuse(
+      new Response("Server Action unavailable.", {
+        status: 409,
+        headers: { "x-nextjs-action-not-found": "1" },
+      }),
+    );
+    await flush();
+    expect(reload).not.toHaveBeenCalled();
+    expect(asked).not.toHaveBeenCalled();
+    expect((await save).status).toBe(409);
+    expect(row()?.textContent).toContain("det du gjorde nyss sparades inte");
+
+    await act(() => vi.advanceTimersByTimeAsync(FIVE_MINUTES));
+    expect(asked).toHaveBeenCalledTimes(1); // no timer left by the first shell
+    expect(reload).not.toHaveBeenCalled();
+    expect(row()?.textContent).toContain("det du gjorde nyss sparades inte");
+  });
+
   it("asks every five minutes while the tab shows, never in a hidden one", async () => {
     server = versionAnswer("gammal");
     render(<Page />);

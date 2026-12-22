@@ -9,6 +9,7 @@ import styles from "./new-version.module.css";
 
 const EVERY = 5 * 60_000;
 const RELOADED = "sb-reloaded-for";
+const REFUSED_LATE = "sb-refused-late";
 
 const OPEN = [
   '.MuiModal-root:not([aria-hidden="true"])',
@@ -80,10 +81,18 @@ export function NewVersion({ version }: { version: string }) {
       }
       touched.current.add(e.target);
     };
+    // A save from a page that is gone was refused: this one tells, and does not reload the message away.
+    const late = () => {
+      touched.current.add(document.body);
+      setRefused(true);
+    };
     const events = ["input", "change", "drop", "paste", "click", "keydown"];
     events.forEach((name) => document.addEventListener(name, note, true));
-    return () =>
+    window.addEventListener(REFUSED_LATE, late);
+    return () => {
       events.forEach((name) => document.removeEventListener(name, note, true));
+      window.removeEventListener(REFUSED_LATE, late);
+    };
   }, []);
 
   useEffect(() => {
@@ -127,12 +136,18 @@ export function NewVersion({ version }: { version: string }) {
     // page that a button asks for is loaded in full instead.
     const { fetch: original } = window;
     let stuck = false;
+    let gone = false;
     const watching: typeof fetch = async (...args) => {
       const page = stuck && pageAsked(args);
       if (page) window.location.assign(page);
       else {
         const res = await original(...args);
         if (res.headers.get("x-nextjs-action-not-found") !== "1") return res;
+        if (gone) {
+          // Next let a navigation pass the call: no form here to keep, and what is typed in the next shell is unknown.
+          window.dispatchEvent(new Event(REFUSED_LATE));
+          return res;
+        }
         stuck = true;
         setRefused(true);
         void check();
@@ -141,6 +156,7 @@ export function NewVersion({ version }: { version: string }) {
     };
     window.fetch = watching;
     return () => {
+      gone = true;
       clearTimeout(timer);
       asked.abort();
       document.removeEventListener("visibilitychange", check);
