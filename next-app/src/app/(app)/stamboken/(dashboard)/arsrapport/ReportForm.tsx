@@ -15,6 +15,9 @@ import {
   caseText,
   requestStateText,
   CONFLICT_TEXT,
+  CONFLICT_DRAFT_TEXT,
+  CONFLICT_KEPT_TEXT,
+  CONFLICT_UNSENT_TEXT,
   DISEASES,
   EMPTY_ENTRY,
   detailsBody,
@@ -34,6 +37,10 @@ import {
   newKey,
   paperKey,
   refusalText,
+  laterReloadText,
+  MOVED_CLEAR_TEXT,
+  MOVED_SENT_TEXT,
+  staleRowText,
   reportLinkPath,
   incompleteText,
   individualItem,
@@ -172,6 +179,14 @@ const startFrom = (v: ReportView, isPaper: boolean) =>
       ? fromBody(v.draft.data, v, [])
       : emptyState()
     : fromBody(v.draft?.data ?? v.report?.submitted ?? {}, v);
+// #627: an answer for a rabbit that has moved since is refused, unless it is a sent one, unchanged. A sent Ej angiven
+// says nothing about the rabbit, and the server takes it from no member's form: it can go.
+const movedUnsent = (v: ReportView, r: RabbitView) =>
+  r.state !== "att_valja" &&
+  (v.report?.submitted?.rabbits?.[r.id]?.val ?? "ej_angiven") === "ej_angiven";
+// #541, #627: the answers Ta bort svaret takes back
+const clearable = (v: ReportView, r: RabbitView) =>
+  r.frivillig || movedUnsent(v, r);
 const gateOf = (v: ReportView, isPaper: boolean): Gate =>
   !isPaper
     ? null
@@ -644,6 +659,11 @@ function ReportFormBody({
   if (keyRef.current === null)
     keyRef.current = view.draft?.submission_key ?? newKey();
   const updatedAt = React.useRef<string | null>(view.draft?.updated_at ?? null);
+  // #647: the report revision the answers were edited from, null for none. It follows them, never a view that is only
+  // read again under them: the server then answers 409 to a change of a report that another user has changed.
+  const baseRevision = React.useRef<number | null>(
+    view.report?.revision ?? null,
+  );
   const frozen = React.useRef<Submission | null>(null);
   const frozenCompletion = React.useRef<Completion | null>(null);
   const keepMissingEdits = React.useRef(false);
@@ -781,6 +801,23 @@ function ReportFormBody({
       clock();
     });
   }, [key, refreshView]);
+  // Another user changed or sent the report. What was entered from paper stays as a local copy to choose afterwards.
+  const reloadChanged = () => {
+    if (isPaper) {
+      keepLocal.current = true;
+      writeLocal(store, herd.herd, year, {
+        data: toDraft(
+          stateRef.current,
+          waitingRef.current,
+          viewRef.current.rabbits,
+        ),
+        updated_at: updatedAt.current,
+        revision: baseRevision.current,
+        writer,
+      });
+    }
+    reload();
+  };
   const reloadWaiting = () => {
     waitingEdits.current = stateRef.current;
     setVersion(0); // the new view starts autosave again, even after a single edit
@@ -795,20 +832,32 @@ function ReportFormBody({
     setSyncTimeout(false);
     setSyncing(false);
     // A transfer changes which list holds the answer. The buyer stays in memory across the reload.
-    const next = waitingEdits.current ?? startFrom(view, isPaper);
+    const kept = waitingEdits.current;
+    const revision = view.report?.revision ?? null;
+    // the answers go on in the open form, unless another user has changed the report
+    const goOn = !!kept && revision === baseRevision.current;
+    const next = kept ?? startFrom(view, isPaper);
     setState(next);
     setEntered(enteredFrom(view.rabbits, next));
-    setGate(gateOf(view, isPaper));
+    setGate((current) => (goOn ? current : gateOf(view, isPaper)));
     setMode((current) =>
-      current === "missing" && view.report ? "missing" : initialMode,
+      current === "missing" && view.report
+        ? "missing"
+        : goOn
+          ? "form"
+          : initialMode,
     );
-    setVersion(waitingEdits.current ? 1 : 0);
+    setVersion(kept ? 1 : 0);
+    // answers kept across the reload (#647) keep the versions they were edited from
+    if (!kept) {
+      baseRevision.current = revision;
+      updatedAt.current = view.draft?.updated_at ?? null;
+    } else if (!goOn) setSaveState("conflict");
     waitingEdits.current = null;
     setReceipt(null);
     setPhase("idle");
     setLocalCopy(false);
     keyRef.current = view.draft?.submission_key ?? newKey();
-    updatedAt.current = view.draft?.updated_at ?? null;
     lastDraft.set(key, updatedAt.current);
     setSavedAt(view.draft ? fmtTime(view.draft.updated_at) : null);
     frozen.current = null;
@@ -883,7 +932,7 @@ function ReportFormBody({
               sent,
               updatedAt.current,
               keyRef.current!,
-              viewRef.current.report?.revision ?? null,
+              baseRevision.current,
               env,
               post,
             ),
@@ -915,7 +964,7 @@ function ReportFormBody({
                 viewRef.current.rabbits,
               ),
               updated_at: res.data.updated_at,
-              revision: viewRef.current.report?.revision ?? null,
+              revision: baseRevision.current,
               writer,
             });
           continue;
@@ -923,8 +972,10 @@ function ReportFormBody({
         const p = res.problem;
         const ext = p.extensions ?? {};
         if (p.status === 409 && "draft" in ext) {
-          if (ext.draft) adoptDraft(ext.draft as ServerDraft);
-          else reload();
+          // a draft of another revision is read only with that report's view (#647)
+          if (ext.draft && ext.revision === baseRevision.current)
+            adoptDraft(ext.draft as ServerDraft);
+          else reloadChanged();
           setSaveState("conflict");
         } else if (p.status === 400 && ext.code === "vantande_andrade") {
           reloadWaiting();
@@ -976,7 +1027,7 @@ function ReportFormBody({
           viewRef.current.rabbits,
         ),
         updated_at: updatedAt.current,
-        revision: viewRef.current.report?.revision ?? null,
+        revision: baseRevision.current,
         writer,
       });
     copiedVersion.current = version;
@@ -1016,24 +1067,49 @@ function ReportFormBody({
 
   const rowErrors = React.useMemo(() => {
     const m = new Map<number, string>();
+    // #627: what the person can do when the rabbit has moved, or the server's list is newer than this page's. The page
+    // is not read again here: the old answers would go with the new report's revision, over another user's change.
+    const rowText = ({ code, individual_id: id }: Refusal) => {
+      const row = view.rabbits.find((x) => x.id === id);
+      const moved = !!row && row.state !== "att_valja";
+      if (code === "senare_handelse" && !missing)
+        return !moved
+          ? laterReloadText(isPaper)
+          : clearable(view, row)
+            ? MOVED_CLEAR_TEXT
+            : MOVED_SENT_TEXT;
+      if (
+        code === "okand_kanin" ||
+        (code === "inte_klar" && (row ? moved : !state.rabbits[id!]))
+      )
+        return staleRowText(isPaper);
+      return null;
+    };
     for (const r of refusals ?? [])
       if (r.individual_id !== null && !m.has(r.individual_id))
         m.set(
           r.individual_id,
           (r.code === "inte_klar" &&
             incompleteText(state.rabbits[r.individual_id])) ||
+            rowText(r) ||
             refusalText(r),
         );
     return m;
-  }, [refusals, state.rabbits]);
+  }, [refusals, state.rabbits, view, missing, isPaper]);
   // A row the server refused is not klar until its error settles (#481): never both the error and "Klar".
   const done = React.useMemo(() => {
     const m = new Map<number, boolean>();
     for (const r of view.rabbits) {
       const entry = state.rabbits[r.id];
+      // a sent Ej angiven, unchanged: the server takes it from an editor and from paper
+      const kept =
+        (editor || isPaper) &&
+        entry?.val === "ej_angiven" &&
+        view.report?.submitted?.rabbits?.[r.id]?.val === "ej_angiven";
       m.set(
         r.id,
         !rowErrors.has(r.id) &&
+          !(entry?.val && !kept && movedUnsent(view, r)) &&
           (!missing ||
             (answeredHere.has(r.id) &&
               !!entry?.val &&
@@ -1049,14 +1125,14 @@ function ReportFormBody({
     }
     return m;
   }, [
-    view.rabbits,
+    view,
     state.rabbits,
     state.ending,
-    view.report,
-    view.can_sell,
     missing,
     answeredHere,
     rowErrors,
+    editor,
+    isPaper,
   ]);
   const notDone = rabbits.filter((r) => !done.get(r.id));
   // A sale outside the genebank that is not klar for want of its buyer says so on its row (fynd G).
@@ -1295,12 +1371,7 @@ function ReportFormBody({
       refreshView(); // a lost answer may hide a sale that went through
       return reportError("Försäljningen", "registreras", res.problem);
     }
-    edit((st) => {
-      const rabbits = { ...st.rabbits };
-      delete rabbits[id];
-      return { ...st, rabbits };
-    });
-    setEntered((e) => e.filter((x) => x !== id));
+    clearPaperRow(id); // its error too: a sold rabbit needs no answer
     setSoldFor(null);
     refreshView();
     if (isPaper) focusLater("paper-number"); // the next row
@@ -1441,7 +1512,7 @@ function ReportFormBody({
     else if (p.status === 409) {
       // Someone changed or sent the report: show the current one.
       setSaveState("conflict");
-      reload();
+      reloadChanged();
     } else
       showProblem({
         individual_id: null,
@@ -1485,6 +1556,7 @@ function ReportFormBody({
       if (ownsLocal()) writeLocal(store, herd.herd, year, null);
       setLocalCopy(false);
       setVersion(0); // nothing is edited since: Ändra must not save an unchanged draft (#563)
+      setSaveState("saved"); // a conflict before it is over
       setReceipt(res.data);
       setMode("receipt");
       setWithdrawn(null);
@@ -1510,14 +1582,14 @@ function ReportFormBody({
     let body = toBody(
       state,
       keyRef.current!,
-      view.report?.revision ?? null,
+      baseRevision.current,
       view.rabbits.map((r) => r.id),
       view.sales.map((s) => s.individual_id),
       waiting,
     );
     // toBody omits a half-filled death or sale, an impossible day too, and a report that ends the herd needs no
     // answer for its row: the server would take it without the death or sale. Show what the row still needs.
-    // Only a row still to answer: a moved one counts by its move, and may not be on the paper form's page.
+    // Only a row still to answer: a moved one counts by its move.
     const incomplete = view.rabbits
       .filter((r) => {
         const e = state.rabbits[r.id];
@@ -1630,6 +1702,13 @@ function ReportFormBody({
     if (!dry.ok) {
       return handle(dry.problem);
     }
+    // #647: a reason is asked for and the form has no Orsak: another user sent the report while it was entered
+    if (
+      isPaper &&
+      !needReason &&
+      dry.data.refusals.some((r) => r.code === "orsak_kravs")
+    )
+      return handle({ status: 409, detail: "" });
     // A half answer never goes, but the dry run without it says what else is missing: one box for all of it,
     // which agrees with the counter (#536).
     if (!dry.data.ok || halfDone.current.length) {
@@ -1660,6 +1739,7 @@ function ReportFormBody({
     setWithdrawing(false);
     if (res.ok) {
       keyRef.current = keyAfter("withdrawn", keyRef.current!);
+      baseRevision.current = null; // the report is gone
       keepMissingEdits.current = false;
       const d = res.data.draft;
       if (d) {
@@ -1704,6 +1784,7 @@ function ReportFormBody({
       }
     setState(next);
     updatedAt.current = view.draft?.updated_at ?? null;
+    baseRevision.current = view.report?.revision ?? null;
     if (local?.older) {
       setOlderCopy(local.older);
       setVersion(0); // nothing is saved before the choice
@@ -1838,7 +1919,8 @@ function ReportFormBody({
           className={`sb-btn ${styles.btn}`}
           onClick={() => {
             const s = fromBody(olderCopy, view, waiting);
-            setState(s);
+            baseRevision.current = view.report?.revision ?? null; // the user's choice, over the version shown
+            setState({ ...s, reason: state.reason || s.reason }); // the one just typed at the paper gate goes first
             setEntered(enteredFrom(view.rabbits, s));
             setLocalCopy(true);
             setOlderCopy(null);
@@ -1905,6 +1987,12 @@ function ReportFormBody({
           <ReportStatus status={{ kind: "editor", herd: herd.herd }} />
         )}
         {syncNote}
+        {/* #647: the receipt is another user's report, so it says that this one's changes did not go */}
+        {saveState === "conflict" && !syncing && !olderCopy && (
+          <ReportStatus status={{ kind: "conflict" }}>
+            <p>{view.draft ? CONFLICT_DRAFT_TEXT : CONFLICT_UNSENT_TEXT}</p>
+          </ReportStatus>
+        )}
         {olderNotice}
         <Receipt
           view={view}
@@ -1987,68 +2075,85 @@ function ReportFormBody({
             </div>
           </MbCard>
         ) : (
-          <MbCard title="Redan rapporterad">
-            <p>Redan rapporterad den {fmtDate(view.report!.received_at)}.</p>
-            <label className={styles.label}>
-              Varför ändras rapporten?
-              <textarea
-                className={styles.field}
-                rows={2}
-                maxLength={500}
-                value={state.reason}
-                onChange={(e) =>
-                  setState((s) => ({ ...s, reason: e.target.value }))
-                }
-              />
-            </label>
-            {archiveError && (
-              <p className={styles.errorText} role="alert">
-                {archiveError}
-              </p>
+          <>
+            {saveState === "conflict" && (
+              <ReportStatus status={{ kind: "conflict" }}>
+                <p>{olderCopy ? CONFLICT_KEPT_TEXT : CONFLICT_UNSENT_TEXT}</p>
+              </ReportStatus>
             )}
-            <div className={styles.actions}>
-              <button
-                type="button"
-                className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
-                disabled={archiving}
-                onClick={archive}
-              >
-                Arkivera blanketten
-              </button>
-              <button
-                type="button"
-                className={`sb-btn ${styles.btn}`}
-                disabled={archiving || !state.reason.trim()}
-                onClick={() => {
-                  const base = fromBody(
-                    view.draft?.own
-                      ? view.draft.data
-                      : (view.report!.submitted ?? {}),
-                    view,
-                    waiting,
-                  );
-                  setState({ ...base, reason: state.reason });
-                  setEntered(enteredFrom(view.rabbits, base));
-                  setGate(null);
-                }}
-              >
-                Ändra rapporten
-              </button>
-            </div>
-          </MbCard>
+            <MbCard title="Redan rapporterad">
+              <p>Redan rapporterad den {fmtDate(view.report!.received_at)}.</p>
+              <label className={styles.label}>
+                Varför ändras rapporten?
+                <textarea
+                  className={styles.field}
+                  rows={2}
+                  maxLength={500}
+                  value={state.reason}
+                  onChange={(e) =>
+                    setState((s) => ({ ...s, reason: e.target.value }))
+                  }
+                />
+              </label>
+              {archiveError && (
+                <p className={styles.errorText} role="alert">
+                  {archiveError}
+                </p>
+              )}
+              <div className={styles.actions}>
+                <button
+                  type="button"
+                  className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
+                  disabled={archiving}
+                  onClick={archive}
+                >
+                  Arkivera blanketten
+                </button>
+                <button
+                  type="button"
+                  className={`sb-btn ${styles.btn}`}
+                  disabled={archiving || !state.reason.trim()}
+                  onClick={() => {
+                    const base = localCopy
+                      ? state // adopted at the mount, at the server's version
+                      : fromBody(
+                          view.draft?.own
+                            ? view.draft.data
+                            : (view.report!.submitted ?? {}),
+                          view,
+                          waiting,
+                        );
+                    baseRevision.current = view.report!.revision;
+                    setState({ ...base, reason: state.reason });
+                    setEntered(enteredFrom(view.rabbits, base));
+                    setGate(null);
+                  }}
+                >
+                  Ändra rapporten
+                </button>
+              </div>
+            </MbCard>
+          </>
         )}
       </div>
     );
   }
 
-  const rabbitErrors = [
-    ...new Set(
-      (refusals ?? [])
-        .filter((r) => r.individual_id !== null)
-        .map((r) => r.individual_id),
-    ),
-  ];
+  const rabbitErrors = [...rowErrors.keys()];
   const byId = new Map(view.rabbits.map((r) => [r.id, r]));
+  // #636: the counter leaves these parts out, so the box says how many stand there
+  const uncounted =
+    isPaper || missing
+      ? []
+      : [
+          ["Äldre kaniner", older.filter((r) => rowErrors.has(r.id)).length],
+          [
+            "Väntande kaniner",
+            waiting.filter((r) => rowErrors.has(r.individual_id)).length,
+          ],
+        ]
+          .filter(([, n]) => n)
+          .map(([part, n]) => `${n} under ${part}`);
   const lonely = (refusals ?? []).filter((r) => r.individual_id === null);
   const emailRefusal = lonely.find(
     (r) => refusalField[r.code] === "paper-email",
@@ -2072,21 +2177,21 @@ function ReportFormBody({
     >
       <h2>
         {rabbitErrors.length > 0
-          ? `${rabbitErrors.length} ${wordForm(rabbitErrors.length, "kanin är inte klar", "kaniner är inte klara")}`
+          ? `${rabbitErrors.length} ${wordForm(rabbitErrors.length, "kanin är inte klar", "kaniner är inte klara")}${uncounted.length ? ` (${uncounted.join(", ")})` : ""}`
           : "Rapporten kan inte skickas"}
       </h2>
       <ul>
         {rabbitErrors.map((id) => {
           const r =
-            byId.get(id!) ?? view.vantande.find((r) => r.individual_id === id);
-          const text = rowErrors.get(id!);
+            byId.get(id) ?? view.vantande.find((r) => r.individual_id === id);
+          const text = rowErrors.get(id);
           return (
             <li key={id}>
               <a
                 href={`#rabbit-${id}`}
                 onClick={(e) => {
                   e.preventDefault();
-                  reveal(id!);
+                  reveal(id);
                 }}
               >
                 {r ? `${r.number} ${r.name ?? ""}` : `Kanin ${id}`}
@@ -2155,7 +2260,7 @@ function ReportFormBody({
           : undefined
       }
       onNextWeight={onNextWeight}
-      onClear={r.frivillig && !missing ? clearRow : undefined}
+      onClear={clearable(view, r) && !missing ? clearRow : undefined}
     />
   );
   const saleDialogs = (
@@ -2376,8 +2481,13 @@ function ReportFormBody({
   const shownIds = new Set(visible.map((r) => r.id)); // the filter of the error box
   const onFilter = (id: number) => filter === "alla" || shownIds.has(id);
   const enteredRabbits = entered.flatMap((id) => byId.get(id) ?? []);
-  const allRest = rabbits.filter(
-    (r) => r.state === "att_valja" && !enteredSet.has(r.id),
+  // #627: a row with an answer or an error stays when the rabbit moves meanwhile: it may stop Skicka.
+  const allRest = view.rabbits.filter(
+    (r) =>
+      !enteredSet.has(r.id) &&
+      ((r.state === "att_valja" && !r.frivillig) ||
+        state.rabbits[r.id]?.val ||
+        rowErrors.has(r.id)),
   );
   const restRabbits = allRest.filter((r) => onFilter(r.id));
   const unchosen = unanswered.filter((r) => !enteredSet.has(r.id));
@@ -2621,7 +2731,9 @@ function ReportFormBody({
                           onChange={onRow}
                           onSell={onSell}
                           onNextWeight={noop}
-                          onClear={r.frivillig ? clearPaperRow : undefined}
+                          onClear={
+                            clearable(view, r) ? clearPaperRow : undefined
+                          }
                         />
                       ))}
                     <NumberRow
@@ -2661,6 +2773,7 @@ function ReportFormBody({
                         onChange={onRow}
                         onSell={onSell}
                         onNextWeight={noop}
+                        onClear={clearable(view, r) ? clearPaperRow : undefined}
                       />
                     ))}
                   </div>
