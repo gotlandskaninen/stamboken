@@ -48,7 +48,7 @@ class TestIssue(unittest.TestCase):
         for element, expected in (
             ("knappen ”Konto: Anna Bo Exempelsson”", "knappen ”Konto: [namn]”"),
             ("texten ”AEANNA”", "texten ”AE[namn]”"),
-            ("raden ”Ägare och uppfödare av kaninen: Anna Bo Exemp…”", "raden ”Ägare och uppfödare av kaninen: [namn]…”"),
+            ("raden ”Uppfödare av kaninen: Anna Bo Exemp…”", "raden ”Uppfödare av kaninen: [namn]…”"),
             ("rubriken ”Boken”", "rubriken ”Boken”"),
             ("raden ”Konto 42, 420 kaniner”", "raden ”Konto [id], 420 kaniner”"),
         ):
