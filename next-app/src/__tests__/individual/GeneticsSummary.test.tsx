@@ -32,7 +32,7 @@ describe("GeneticsSummary", () => {
   it("opens the info panel on tap with MK, completeness and the preliminary rule", () => {
     render(<GeneticsSummary data={base} />);
     fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
-    expect(screen.getByText(/MK 1,4\s%/)).toBeTruthy();
+    expect(screen.getByText(/\(MK\) 1,4\s%/)).toBeTruthy();
     expect(screen.getByText(/97 % känd stamtavla/)).toBeTruthy();
     expect(screen.getByText(/820 djur/)).toBeTruthy();
     expect(screen.getByText(/preliminär regel/)).toBeTruthy();
@@ -46,7 +46,7 @@ describe("GeneticsSummary", () => {
     fireEvent.click(btn);
     const id = btn.getAttribute("aria-controls");
     expect(id).toBeTruthy();
-    expect(document.getElementById(id!)?.textContent).toMatch(/MK 1,4/);
+    expect(document.getElementById(id!)?.textContent).toMatch(/\(MK\) 1,4/);
   });
 
   it("explains a non-member, with or without a band", () => {
@@ -105,6 +105,32 @@ describe("GeneticsSummary", () => {
       <GeneticsSummary data={{ ...base, band: null, band_reason: reason }} />,
     );
     expect(screen.getByText(text)).toBeTruthy();
+  });
+
+  it.each([
+    ["A", /värd att avla på/],
+    ["B", /värd att avla på/],
+    ["C", /som rasen i genomsnitt/],
+    ["D", /redan liknande gener/],
+    ["E", /redan liknande gener/],
+  ] as const)("explains band %s and what to do", (band, meaning) => {
+    render(<GeneticsSummary data={{ ...base, band }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
+    const panel = document.querySelector("[id]")!.textContent!;
+    expect(panel).toMatch(meaning);
+    expect(panel).toContain("Provparning");
+  });
+
+  it("explains F and MK but no band when there is none", () => {
+    render(
+      <GeneticsSummary
+        data={{ ...base, band: null, band_reason: "incomplete_pedigree" }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
+    expect(screen.getByText(/Hur inavlad kaninen är/)).toBeTruthy();
+    expect(screen.getByText(/Ju lägre tal/)).toBeTruthy();
+    expect(screen.queryByText(/fem lika stora grupper/)).toBeNull();
   });
 
   it("shows only F for a dead animal", () => {

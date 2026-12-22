@@ -5,6 +5,14 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Medlemsforum" };
 
+const tapTarget = {
+  "@media (pointer: coarse)": {
+    display: "inline-block",
+    minHeight: 44,
+    lineHeight: "44px",
+  },
+};
+
 export default function MedlemsforumPage() {
   return (
     <>
@@ -36,20 +44,29 @@ export default function MedlemsforumPage() {
                 color: "ink.2",
               }}
             >
-              Forumet finns på forum.gotlandskaninen.se. Logga in med ditt
-              föreningskonto. Det är en e-postadress på gotlandskaninen.se som
-              föreningen skapar åt dig som medlem. Behöver du hjälp med kontot
-              eller inloggningen? Mejla{" "}
+              Forumet finns på forum.gotlandskaninen.se. Alla kan läsa
+              annonserna där utan konto. Vill du annonsera hör du av dig till{" "}
+              <Link href="/kontakt" color="inherit" sx={tapTarget}>
+                genbanksansvarig
+              </Link>{" "}
+              för din ras, så lägger vi in annonsen. En annonsfunktion byggs i
+              nya Stamboken.
+            </Typography>
+            <Typography
+              sx={{
+                mt: 2,
+                maxWidth: "36rem",
+                fontSize: "15px",
+                lineHeight: 1.65,
+                color: "ink.2",
+              }}
+            >
+              Har du redan ett föreningskonto loggar du in med det. Behöver du
+              hjälp med kontot eller inloggningen? Mejla{" "}
               <Link
                 href="mailto:stamboken@gotlandskaninen.se"
                 color="inherit"
-                sx={{
-                  "@media (pointer: coarse)": {
-                    display: "inline-block",
-                    minHeight: 44,
-                    lineHeight: "44px",
-                  },
-                }}
+                sx={tapTarget}
               >
                 stamboken@gotlandskaninen.se
               </Link>

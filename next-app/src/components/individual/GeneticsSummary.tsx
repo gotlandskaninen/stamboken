@@ -10,6 +10,25 @@ import {
 } from "@/lib/genetics";
 import styles from "./GeneticsSummary.module.css";
 
+const LOW_MK =
+  "Kaninen bär ovanliga gener som är viktiga att föra vidare till nästa generation.";
+const HIGH_MK = "Många i avelsstammen har redan liknande gener.";
+const CHECK_PAIR =
+  "Prova paret i Provparning innan du parar, så ser du ungarnas inavelskoefficient.";
+const BREED_ON = `Kaninen är värd att avla på. ${CHECK_PAIR}`;
+
+// What the band means for the rabbit, and what to do with it.
+const BAND_ADVICE: Record<Band, [string, string]> = {
+  A: [LOW_MK, BREED_ON],
+  B: [LOW_MK, BREED_ON],
+  C: [
+    "Kaninen är ungefär lika släkt med de andra som rasen i genomsnitt.",
+    CHECK_PAIR,
+  ],
+  D: [HIGH_MK, CHECK_PAIR],
+  E: [HIGH_MK, CHECK_PAIR],
+};
+
 const BAND_CLASS: Record<Band, string> = {
   A: "sb-badge sb-badge-skog",
   B: "sb-badge sb-badge-mossa",
@@ -63,14 +82,56 @@ export function GeneticsSummary({ data }: { data: IndividualGeneticsData }) {
       )}
       {open && data.alive && (
         <div id={panelId} className={styles.panel}>
-          {data.mean_kinship != null && <p>MK {percent(data.mean_kinship)}</p>}
+          {data.band && (
+            <>
+              <p>
+                <strong>Bandet {data.band}</strong>
+              </p>
+              <p>
+                Bandet A–E delar in avelsstammen i fem lika stora grupper efter
+                medelsläktskapet. A är minst släkt med de andra, E mest.
+              </p>
+              <p>För kaninen: {BAND_ADVICE[data.band][0]}</p>
+              <p>Det här kan du göra: {BAND_ADVICE[data.band][1]}</p>
+            </>
+          )}
+          {data.mean_kinship != null && (
+            <>
+              <p>
+                <strong>
+                  Medelsläktskap (MK) {percent(data.mean_kinship)}
+                </strong>
+              </p>
+              <p>
+                Hur nära släkt kaninen i genomsnitt är med kaninerna i
+                avelsstammen. Ju lägre tal, desto ovanligare gener.
+              </p>
+            </>
+          )}
           <p>
-            {Math.round(data.pedigree_completeness * 100)} % känd stamtavla (5
-            generationer)
+            <strong>Inavelskoefficient (F) {percent(data.inbreeding)}</strong>
           </p>
           <p>
-            Avelsstammen just nu: {data.reference_size} djur. Bandet jämför med
-            den.
+            Hur inavlad kaninen är. Talet blir högre ju närmare släkt
+            föräldrarna är.
+          </p>
+          <p>
+            Det går inte att ändra för kaninen. För ungarna beror det på vem du
+            parar den med.
+          </p>
+          <p>
+            <strong>
+              {Math.round(data.pedigree_completeness * 100)} % känd stamtavla (5
+              generationer)
+            </strong>
+          </p>
+          <p>
+            Så stor del av förfäderna finns i stamboken. Saknas många är värdena
+            mindre säkra.
+          </p>
+          <p>
+            Avelsstammen just nu: {data.reference_size} djur. Det är de kaniner
+            som värdena jämförs med.
           </p>
           {data.preliminary && (
             <p>Avelsstammen bestäms av en preliminär regel.</p>
