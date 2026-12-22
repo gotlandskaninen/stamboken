@@ -282,6 +282,19 @@ class TestReviewRound2(RosterNumbersTest):
         response = self._digital(self._digital_body(litter, expected_row=first.id, expected_number=number(1)))
         self.assertEqual(response.status_code, 201, response.get_json())
 
+    def test_a_paper_registration_without_a_row_checks_the_number_the_user_confirmed(self):
+        """#548: the dialog's question named another number than the one the paper's now gives on the same row."""
+        litter = self._litter(litter_size=2, litter_size6w=2)
+        first, _ = self._rows(litter, ["undecided"] * 2)
+        self._login()
+        body = {**self._body(litter, paper_number=number(1)), "expected_row": first.id}
+        response = self.client.post(URL, json={**body, "expected_number": number(1, litter=2)})
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "number_changed"))
+        self.assertEqual(response.get_json()["number"], number(1))
+        self.assertFalse(db.Individual.select().where(db.Individual.breeding == litter).exists())
+        response = self.client.post(URL, json={**body, "expected_number": number(1)})
+        self.assertEqual(response.status_code, 201, response.get_json())
+
     def test_expected_number_must_be_text(self):
         litter = self._litter(litter_size=2, litter_size6w=2)
         rows = self._rows(litter, ["undecided"] * 2)

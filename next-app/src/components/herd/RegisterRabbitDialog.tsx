@@ -420,7 +420,7 @@ function NewRegistrationDialog({
   const [litterVersion, setLitterVersion] = useState(0);
   // The kullista row that holds the number has other details: asked before it is replaced
   const [rowAsk, setRowAsk] = useState<RowAsk | null>(null);
-  // The row and number the user already said yes to: not asked again after a number conflict
+  // The question (rowKey) the user already said yes to: not asked again after a number conflict
   const confirmedRow = useRef<string | null>(null);
   const [selectedPosition, setSelectedPosition] = useState<number | null>(null);
   const [renumber, setRenumber] = useState<RenumberFlow<ConflictState>>({
@@ -830,6 +830,7 @@ function NewRegistrationDialog({
     resolution?: NumberResolution,
   ): Promise<boolean> => {
     const checkNumber = !afterRenumber.current;
+    const row = rowNow(resolution);
     const answered = numberGiven.current ? undefined : litterNumber;
     afterRenumber.current = false;
     numberGiven.current = false;
@@ -906,6 +907,14 @@ function NewRegistrationDialog({
                   ? { expected_number: previewNumber }
                   : {}
                 : {}),
+              // paper: the number the user said yes to, when it is Stamboken's and not the paper's own text (#548)
+              ...(paper &&
+              checkNumber &&
+              numberCheck?.stamboken_number &&
+              row &&
+              confirmedRow.current === rowKey(row)
+                ? { expected_number: row.number }
+                : {}),
               without_photo_reason: withoutPhotoReason,
             },
             mode,
@@ -955,8 +964,10 @@ function NewRegistrationDialog({
       await fetchSuggestion();
       await runNumberCheck(); // the paper's answer may have named the row that moved
     }
-    if (!rowMode && result.errorTitle === "number_changed")
+    if (!rowMode && result.errorTitle === "number_changed") {
       await fetchSuggestion();
+      await runNumberCheck();
+    }
     if (!paper && result.errorTitle === "litter_numbers_changed") {
       numbersChanged.current = true;
       setLitterVersion((v) => v + 1); // whether to ask, and up to which number, is read again
@@ -1075,6 +1086,9 @@ function NewRegistrationDialog({
         entry.position;
     return { entry, sexDiff, colorDiff, fateDiff, resolution, number };
   };
+  // What a yes to the question is for: the row with its details, the number and the form's sex and colour
+  const rowKey = ({ entry, number }: RowAsk) =>
+    JSON.stringify([entry, number, sex, color]);
 
   const handleSubmit = (resolution?: NumberResolution, rowChecked = false) => {
     if (!rowMode && !rowChecked) {
@@ -1082,8 +1096,7 @@ function NewRegistrationDialog({
       if (
         mismatch &&
         (mismatch.sexDiff || mismatch.colorDiff || mismatch.fateDiff) &&
-        confirmedRow.current !==
-          `${mismatch.entry.id}:${mismatch.number}:${sex}:${color}`
+        confirmedRow.current !== rowKey(mismatch)
       ) {
         setRowAsk(mismatch);
         return;
@@ -2411,20 +2424,15 @@ function NewRegistrationDialog({
               onClick={() => {
                 const { resolution } = rowAsk;
                 const now = rowNow(resolution);
-                if (
-                  !now ||
-                  now.entry.id !== rowAsk.entry.id ||
-                  now.entry.position !== rowAsk.entry.position ||
-                  now.number !== rowAsk.number
-                ) {
-                  // the answer was for the number shown (#548): back to the form, which shows the one now
+                if (!now || rowKey(now) !== rowKey(rowAsk)) {
+                  // the answer was for the row and number shown (#548): back to the form, which shows the number now
                   setRowAsk(null);
                   setConflict(null);
                   numbersChanged.current = true; // a later read of the suggestion keeps the message
                   if (suggestion || !error) setError(t("addRabbit.rowChanged"));
                   return;
                 }
-                confirmedRow.current = `${rowAsk.entry.id}:${rowAsk.number}:${sex}:${color}`;
+                confirmedRow.current = rowKey(rowAsk);
                 setRowAsk(null);
                 handleSubmit(resolution, true);
               }}

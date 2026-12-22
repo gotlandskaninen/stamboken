@@ -539,7 +539,7 @@ export async function registerIndividual(
     registration_key?: string;
     /** The kullista row (bunny id, 0 for none) the dialog thinks holds the number: another one is a 409 row_changed */
     expected_row?: number;
-    /** A digital certificate: the number the dialog showed; another one is a 409 number_changed */
+    /** The number the dialog showed (paper: in the question about the row); another one is a 409 number_changed */
     expected_number?: string;
   },
   env: Mode,

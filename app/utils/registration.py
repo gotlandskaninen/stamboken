@@ -895,8 +895,9 @@ def register_rabbit(
     `registration_key`: a UUID per registration, reused on a retry; a known key answers with its rabbit
     (Registered.replayed) and writes nothing. `expected_number`: the number the dialog showed for the named row; a
     row whose number has moved since is a 409 number_changed (#454); without a named row, the number the dialog
-    showed for a digital certificate. `expected_row`: without a named row, the
-    kullista row the dialog showed for the number (0: none); another is a 409 row_changed. `litter_number`: the one
+    showed for a digital certificate, or on paper in its question about the row (#548). `expected_row`: without a
+    named row, the kullista row the dialog showed for the number (0: none); another is a 409 row_changed.
+    `litter_number`: the one
     the user chose for a litter without a number (first_litter_choice), for a digital certificate only, as a paper
     says its own; a litter that cannot take it, or has another by now, is a 409 litter_numbers_changed. `source`:
     where the registration came from, for its post (registration_post; None: the app's dialog).
