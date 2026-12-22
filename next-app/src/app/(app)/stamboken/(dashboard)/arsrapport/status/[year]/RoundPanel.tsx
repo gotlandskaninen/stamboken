@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Mode } from "@/lib/mode";
 import { activateGenebank, saveRound, sendTestMail } from "../../actions";
@@ -8,6 +8,7 @@ import {
   defaultRoundDates,
   fmtDate,
   nextInvitationDay,
+  todayStockholm,
   type Round,
 } from "../../lib";
 import styles from "../../arsrapport.module.css";
@@ -40,14 +41,25 @@ export function RoundPanel({
 }) {
   const router = useRouter();
   const activation = round?.genebanks.find((g) => g.genebank_id === genebankId);
-  const sendDay =
-    activation?.send_at && !activation.sent_at
-      ? nextInvitationDay(
-          activation.send_at,
-          round?.start_date ?? null,
-          round?.end_date ?? null,
-        )
-      : null;
+  // When this round data came: a later render must not move the day past a run the data cannot know of.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const asOf = useMemo(() => new Date(), [round]);
+  // What an activation not yet sent says of its invitations (send_due_invitations: both dates, not past the last).
+  const unsent = () => {
+    if (!round?.start_date || !round.end_date)
+      return "Inbjudningarna skickas inte förrän rundan har första och sista dag";
+    if (round.end_date < todayStockholm(asOf))
+      return "Inbjudningarna skickades inte innan rundan stängde";
+    const day = nextInvitationDay(
+      activation!.send_at!,
+      round.start_date,
+      round.end_date,
+      asOf,
+    );
+    return day
+      ? `Inbjudningarna skickas ${fmtDate(day)} kl. 07`
+      : "Inbjudningarna har inte skickats, och rundan stänger före nästa utskick";
+  };
   // A date the round lacks shows the default the server would give it.
   const defaults = defaultRoundDates(year);
   const [dates, setDates] = useState({
@@ -231,10 +243,7 @@ export function RoundPanel({
         {round?.end_date && ` · stänger ${fmtDate(round.end_date)}`}
         {activation.sent_at
           ? `. Inbjudningarna skickades ${fmtDate(activation.sent_at)}`
-          : activation.send_at &&
-            (sendDay
-              ? `. Inbjudningarna skickas ${fmtDate(sendDay)} kl. 07`
-              : ". Inbjudningarna har inte skickats, och rundan stänger före nästa utskick")}
+          : activation.send_at && `. ${unsent()}`}
       </p>
       {!activation.sent_at && invitation}
       {canEdit && (

@@ -4246,6 +4246,30 @@ describe("ReportForm", () => {
 });
 
 describe("Ej vägd without a reason (#654)", () => {
+  it("drops the ask for a weight or reason once the herd ends", async () => {
+    const a = actions();
+    a.dryRun.mockImplementation(() =>
+      ok({
+        ok: false,
+        refusals: [
+          { individual_id: 1, code: "vikt_saknas", message: "x" },
+          { individual_id: 2, code: "vikt_ogiltig", message: "x" },
+        ],
+        warnings: [],
+      }),
+    );
+    render(<ReportForm env="demo" view={view()} actions={a} />);
+    choose(1, "Finns kvar");
+    fireEvent.click(within(row(1)).getByRole("button", { name: "Ej vägd" }));
+    send();
+    await within(row(1)).findByText("Välj varför kaninen inte är vägd.");
+    fireEvent.click(screen.getByLabelText("Jag avslutar min besättning"));
+    expect(screen.queryByText("Välj varför kaninen inte är vägd.")).toBeNull();
+    expect(
+      within(row(2)).getByText("Ange vikten i kilo, till exempel 2,8."),
+    ).toBeTruthy();
+  });
+
   it("asks for the reason at the row and in the box, and points at the reason, not the weight", async () => {
     const a = actions();
     a.dryRun.mockImplementation(() =>

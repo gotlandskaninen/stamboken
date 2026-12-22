@@ -1407,8 +1407,8 @@ export const fmtDayOrMonth = (
           timeZone: "UTC",
         }).format(new Date(iso));
 // Today's calendar date in Stockholm, "YYYY-MM-DD" (sv-SE formats that way).
-export const todayStockholm = (): string =>
-  new Intl.DateTimeFormat("sv-SE", { timeZone: STOCKHOLM }).format(new Date());
+export const todayStockholm = (now = new Date()): string =>
+  new Intl.DateTimeFormat("sv-SE", { timeZone: STOCKHOLM }).format(now);
 export const fmtTime = (iso: string): string =>
   new Intl.DateTimeFormat("sv-SE", {
     hour: "2-digit",

@@ -31,6 +31,32 @@ const props = (over: Partial<RabbitRowProps> = {}): RabbitRowProps => ({
 });
 
 describe("RabbitRow", () => {
+  it.each([
+    ["Välj varför kaninen inte är vägd.", "", "Hann inte väga"],
+    ["Vuxna kaniner behöver vikt eller Ej vägd.", null, "Vikt"],
+  ])(
+    "points a waiting rabbit, which has no `adult`, at what %s asks for (#654)",
+    (error, ej_vagd, target) => {
+      const { adult, ...waiting } = rabbit(1);
+      void adult;
+      const { container } = render(
+        <RabbitRow
+          {...props({
+            r: waiting as RabbitRowProps["r"],
+            entry: { ...EMPTY_ENTRY, val: "kvar", ej_vagd },
+            error,
+          })}
+        />,
+      );
+      const need = container.querySelector("[data-need]");
+      expect(need).toBe(
+        target === "Vikt"
+          ? screen.getByLabelText("Vikt")
+          : screen.getByRole("button", { name: target }),
+      );
+    },
+  );
+
   it("says a sale outside the genebank lacks its buyer only where Ändra can reach it (Opus on fynd G)", () => {
     const needs = "Fyll i köparen, eller välj såld utanför genbanken.";
     const entry = {

@@ -270,3 +270,62 @@ describe("RoundPanel invitation day (#654)", () => {
     expect(screen.queryByText((t) => t.includes("kl. 07"))).toBeNull();
   });
 });
+
+describe("RoundPanel invitation line and the clock (#654)", () => {
+  afterEach(() => vi.useRealTimers());
+  const panel = (r: Round) => (
+    <RoundPanel
+      year={2026}
+      genebankId={1}
+      genebankName="Gotland"
+      round={r}
+      canEdit
+      recipients={null}
+      env="demo"
+    />
+  );
+  const says = (text: string) =>
+    screen.getByText((t) => t.includes(text), { selector: "p" });
+
+  it("keeps the day of the round data when rendered again after 07", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-03-01T05:59:00Z"));
+    const { rerender } = render(panel(round));
+    vi.setSystemTime(new Date("2027-03-01T06:01:00Z"));
+    rerender(panel(round));
+    expect(says("Inbjudningarna skickas 1 mars 2027 kl. 07")).toBeTruthy();
+  });
+
+  it("counts an activation read after 07 from then, on a page opened before", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-10T05:59:00Z"));
+    const { rerender } = render(panel({ ...round, genebanks: [] }));
+    vi.setSystemTime(new Date("2027-01-10T06:01:00Z"));
+    rerender(panel({ ...round }));
+    expect(says("Inbjudningarna skickas 11 januari 2027 kl. 07")).toBeTruthy();
+  });
+
+  it.each(["start_date", "end_date"] as const)(
+    "promises no day without %s",
+    (key) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-20T12:00:00Z"));
+      render(panel({ ...round, [key]: null }));
+      expect(
+        says(
+          "Inbjudningarna skickas inte förrän rundan har första och sista dag",
+        ),
+      ).toBeTruthy();
+      expect(screen.queryByText((t) => t.includes("kl. 07"))).toBeNull();
+    },
+  );
+
+  it("says a closed round never sent them", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-03-02T12:00:00Z"));
+    render(panel(round));
+    expect(
+      says("Inbjudningarna skickades inte innan rundan stängde"),
+    ).toBeTruthy();
+  });
+});

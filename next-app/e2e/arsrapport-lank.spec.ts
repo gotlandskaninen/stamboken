@@ -73,6 +73,8 @@ async function fillAllAndSend(page: Page) {
   // #654: Ej vägd without a reason asks for it and marks the reason buttons; the weights below untick it
   const first = rows(page).filter({ hasText: "M9201-2411" });
   await kvar(first).check();
+  await weight(first).fill("2,8"); // unticks Ej vägd from the report before (step 3)
+  await weight(first).fill("");
   await first.getByRole("button", { name: "Ej vägd" }).click();
   await page.getByRole("button", { name: SEND }).click();
   await expect(
@@ -82,7 +84,8 @@ async function fillAllAndSend(page: Page) {
     "border-top-color",
     "rgb(162, 58, 42)",
   ); // --sb-danger
-  for (const n of [2411, 2412, 2413, 2414, 2415]) {
+  await first.getByRole("button", { name: "Har ingen våg" }).click();
+  for (const n of [2412, 2413, 2414, 2415]) {
     const r = rows(page).filter({ hasText: `M9201-${n}` });
     await kvar(r).check();
     await weight(r).fill("2,8");
@@ -91,6 +94,12 @@ async function fillAllAndSend(page: Page) {
   await page.getByRole("radio", { name: NO_DISEASE }).check();
   await page.getByRole("button", { name: SEND }).click();
   await expect(page.getByText(/^Inskickad/)).toBeVisible({ timeout: 30_000 });
+  // #654: at 375 px the receipt shows Anmärkning without scrolling sideways. boundingBox scrolls nothing.
+  const note = page.locator("#rapport-kvar ~ div td", {
+    hasText: "Har ingen våg",
+  });
+  const box = (await note.last().boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(375);
 }
 
 // Steps 1-5 are one browser: the code session lives in its cookie.

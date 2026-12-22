@@ -293,7 +293,11 @@ function RabbitRowImpl({
               className={`${styles.field} ${styles.weight}`}
               inputMode="decimal"
               data-need={
-                (r.adult && !e.vikt.trim() && e.ej_vagd === null) || undefined
+                // a waiting rabbit comes without `adult`: the row's error says it needs a weight
+                ((r.adult || error === REFUSAL_TEXT.vikt_saknas) &&
+                  !e.vikt.trim() &&
+                  e.ej_vagd === null) ||
+                undefined
               }
               enterKeyHint="next"
               autoComplete="off"
@@ -379,7 +383,10 @@ function RabbitRowImpl({
                   id={i === 0 ? `ejvagd-reason-${r.id}` : undefined}
                   data-paper-field="reason"
                   data-need={
-                    (i === 0 && r.adult && !annat && e.ej_vagd === "") ||
+                    (i === 0 &&
+                      (r.adult || noReason) &&
+                      !annat &&
+                      e.ej_vagd === "") ||
                     undefined
                   }
                   className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
@@ -413,7 +420,9 @@ function RabbitRowImpl({
                   className={styles.field}
                   aria-label="Annat skäl"
                   aria-invalid={noReason || undefined}
-                  data-need={(r.adult && !e.ej_vagd?.trim()) || undefined}
+                  data-need={
+                    ((r.adult || noReason) && !e.ej_vagd?.trim()) || undefined
+                  }
                   maxLength={200}
                   value={e.ej_vagd ?? ""}
                   onChange={(ev) => {
