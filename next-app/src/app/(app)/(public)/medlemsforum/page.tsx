@@ -5,13 +5,21 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Medlemsforum" };
 
+const tapTarget = {
+  "@media (pointer: coarse)": {
+    display: "inline-block",
+    minHeight: 44,
+    lineHeight: "44px",
+  },
+};
+
 export default function MedlemsforumPage() {
   return (
     <>
       <PageHeader
         section="Medlemsforum"
         title="Medlemsforum"
-        lede="En sluten mötesplats för dig som är medlem. Här pratar vi avel, jämför erfarenheter från egna kullar och håller kontakten med andra som föder upp gotlands- och mellerudskaniner."
+        lede="En mötesplats för dig som är medlem. Här pratar vi avel, jämför erfarenheter från egna kullar och håller kontakten med andra som föder upp gotlands- och mellerudskaniner."
         image={{
           src: "/stamboken/hero-kustvandring.jpg",
           alt: "Medlemmar på vandring längs kusten under föreningens utflykt",
@@ -36,20 +44,29 @@ export default function MedlemsforumPage() {
                 color: "ink.2",
               }}
             >
-              Forumet finns på forum.gotlandskaninen.se. Logga in med ditt
-              föreningskonto. Det är en e-postadress på gotlandskaninen.se som
-              föreningen skapar åt dig som medlem. Behöver du hjälp med kontot
-              eller inloggningen? Mejla{" "}
+              Forumet finns på forum.gotlandskaninen.se. Alla kan läsa
+              annonserna där utan konto. Vill du annonsera hör du av dig till{" "}
+              <Link href="/kontakt" color="inherit" sx={tapTarget}>
+                genbanksansvarig
+              </Link>{" "}
+              för din ras, så lägger vi in annonsen. En annonsfunktion byggs i
+              nya Stamboken.
+            </Typography>
+            <Typography
+              sx={{
+                mt: 2,
+                maxWidth: "36rem",
+                fontSize: "15px",
+                lineHeight: 1.65,
+                color: "ink.2",
+              }}
+            >
+              Har du redan ett föreningskonto loggar du in med det. Behöver du
+              hjälp med kontot eller inloggningen? Mejla{" "}
               <Link
                 href="mailto:stamboken@gotlandskaninen.se"
                 color="inherit"
-                sx={{
-                  "@media (pointer: coarse)": {
-                    display: "inline-block",
-                    minHeight: 44,
-                    lineHeight: "44px",
-                  },
-                }}
+                sx={tapTarget}
               >
                 stamboken@gotlandskaninen.se
               </Link>
@@ -63,10 +80,10 @@ export default function MedlemsforumPage() {
             sx={{ fontSize: "17px", lineHeight: 1.65, color: "ink.2" }}
           >
             Mellan tidningsutskicken och årsmötena behöver vi ett ställe att
-            prata på. Det är vad forumet är till för – en sluten mötesplats för
-            dig som är registrerad medlem. Här ställer du frågor om avel, jämför
-            hur dina kullar utvecklats och får råd av andra uppfödare som hållit
-            på länge.
+            prata på. Det är vad forumet är till för – en mötesplats för dig som
+            är registrerad medlem. Här ställer du frågor om avel, jämför hur
+            dina kullar utvecklats och får råd av andra uppfödare som hållit på
+            länge.
           </Typography>
           <Typography
             sx={{ mt: 4, fontSize: "17px", lineHeight: 1.65, color: "ink.2" }}
