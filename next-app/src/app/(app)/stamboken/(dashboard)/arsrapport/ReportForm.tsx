@@ -15,6 +15,7 @@ import {
   caseText,
   requestStateText,
   CONFLICT_TEXT,
+  CONFLICT_UNSENT_TEXT,
   DISEASES,
   EMPTY_ENTRY,
   detailsBody,
@@ -656,6 +657,11 @@ function ReportFormBody({
   if (keyRef.current === null)
     keyRef.current = view.draft?.submission_key ?? newKey();
   const updatedAt = React.useRef<string | null>(view.draft?.updated_at ?? null);
+  // #647: the report revision the answers were edited from, null for none. It follows them, never a view that is only
+  // read again under them: the server then answers 409 to a change of a report that another user has changed.
+  const baseRevision = React.useRef<number | null>(
+    view.report?.revision ?? null,
+  );
   const frozen = React.useRef<Submission | null>(null);
   const frozenCompletion = React.useRef<Completion | null>(null);
   const keepMissingEdits = React.useRef(false);
@@ -815,12 +821,17 @@ function ReportFormBody({
       current === "missing" && view.report ? "missing" : initialMode,
     );
     setVersion(waitingEdits.current ? 1 : 0);
+    // answers kept across the reload (#647) keep the versions they were edited from
+    if (!waitingEdits.current) {
+      baseRevision.current = view.report?.revision ?? null;
+      updatedAt.current = view.draft?.updated_at ?? null;
+    } else if ((view.report?.revision ?? null) !== baseRevision.current)
+      setSaveState("conflict");
     waitingEdits.current = null;
     setReceipt(null);
     setPhase("idle");
     setLocalCopy(false);
     keyRef.current = view.draft?.submission_key ?? newKey();
-    updatedAt.current = view.draft?.updated_at ?? null;
     lastDraft.set(key, updatedAt.current);
     setSavedAt(view.draft ? fmtTime(view.draft.updated_at) : null);
     frozen.current = null;
@@ -895,7 +906,7 @@ function ReportFormBody({
               sent,
               updatedAt.current,
               keyRef.current!,
-              viewRef.current.report?.revision ?? null,
+              baseRevision.current,
               env,
               post,
             ),
@@ -927,7 +938,7 @@ function ReportFormBody({
                 viewRef.current.rabbits,
               ),
               updated_at: res.data.updated_at,
-              revision: viewRef.current.report?.revision ?? null,
+              revision: baseRevision.current,
               writer,
             });
           continue;
@@ -988,7 +999,7 @@ function ReportFormBody({
           viewRef.current.rabbits,
         ),
         updated_at: updatedAt.current,
-        revision: viewRef.current.report?.revision ?? null,
+        revision: baseRevision.current,
         writer,
       });
     copiedVersion.current = version;
@@ -1517,6 +1528,7 @@ function ReportFormBody({
       if (ownsLocal()) writeLocal(store, herd.herd, year, null);
       setLocalCopy(false);
       setVersion(0); // nothing is edited since: Ändra must not save an unchanged draft (#563)
+      setSaveState("saved"); // a conflict before it is over
       setReceipt(res.data);
       setMode("receipt");
       setWithdrawn(null);
@@ -1542,7 +1554,7 @@ function ReportFormBody({
     let body = toBody(
       state,
       keyRef.current!,
-      view.report?.revision ?? null,
+      baseRevision.current,
       view.rabbits.map((r) => r.id),
       view.sales.map((s) => s.individual_id),
       waiting,
@@ -1692,6 +1704,7 @@ function ReportFormBody({
     setWithdrawing(false);
     if (res.ok) {
       keyRef.current = keyAfter("withdrawn", keyRef.current!);
+      baseRevision.current = null; // the report is gone
       keepMissingEdits.current = false;
       const d = res.data.draft;
       if (d) {
@@ -1736,6 +1749,7 @@ function ReportFormBody({
       }
     setState(next);
     updatedAt.current = view.draft?.updated_at ?? null;
+    baseRevision.current = view.report?.revision ?? null;
     if (local?.older) {
       setOlderCopy(local.older);
       setVersion(0); // nothing is saved before the choice
@@ -1870,6 +1884,7 @@ function ReportFormBody({
           className={`sb-btn ${styles.btn}`}
           onClick={() => {
             const s = fromBody(olderCopy, view, waiting);
+            baseRevision.current = view.report?.revision ?? null; // the user's choice, over the version shown
             setState(s);
             setEntered(enteredFrom(view.rabbits, s));
             setLocalCopy(true);
@@ -1937,6 +1952,12 @@ function ReportFormBody({
           <ReportStatus status={{ kind: "editor", herd: herd.herd }} />
         )}
         {syncNote}
+        {/* #647: the receipt is another user's report, so it says that this one's changes did not go */}
+        {saveState === "conflict" && !syncing && !olderCopy && (
+          <ReportStatus status={{ kind: "conflict" }}>
+            <p>{CONFLICT_UNSENT_TEXT}</p>
+          </ReportStatus>
+        )}
         {olderNotice}
         <Receipt
           view={view}
@@ -2059,6 +2080,7 @@ function ReportFormBody({
                     view,
                     waiting,
                   );
+                  baseRevision.current = view.report!.revision;
                   setState({ ...base, reason: state.reason });
                   setEntered(enteredFrom(view.rabbits, base));
                   setGate(null);

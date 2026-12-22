@@ -1724,6 +1724,9 @@ gäller det, och då går det inte att ändra. Står det **Ladda om sidan** vid 
 Stamboken ändrats sedan du öppnade rapporten. Ladda om, så hämtas listan på nytt och dina
 svar finns kvar. Köparens uppgifter sparas först när du skickar, så dem fyller du i igen.
 Detsamma gäller ändringar i **Dina uppgifter** om du rapporterar via länken i inbjudan.
+Har någon annan ändrat och skickat samma rapport medan du hade den öppen, visar sidan deras
+rapport när du skickar, med texten **Rapporten har ändrats på en annan enhet**. Det du ändrade
+är då inte skickat. Klicka **Ändra** och fyll i det igen.
 Har du en besättning till som du inte har rapporterat för säger kvittot det och länkar dit.
 Raden visas när du är inloggad, inte via länken i inbjudan.
 Under **Villkor för stödet** förklaras varje ✗, med råd om hur du lägger till en kanin

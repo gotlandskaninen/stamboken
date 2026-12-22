@@ -636,6 +636,8 @@ export const laterReloadText = (paper: boolean) =>
 export const staleRowText = (paper: boolean) =>
   `Listan har ändrats i Stamboken. ${reloadText(paper)}`;
 export const CONFLICT_TEXT = "Rapporten har ändrats på en annan enhet";
+export const CONFLICT_UNSENT_TEXT =
+  "Det du ändrade här är inte skickat. Klicka Ändra och fyll i det igen.";
 // A sale through the link is a proposal (5.9).
 export const ENDS_MEMBERSHIP_MAIN_ONLY =
   "Bara huvudmedlemmen väljer vad som händer med medlemskapet.";
