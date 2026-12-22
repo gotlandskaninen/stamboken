@@ -943,6 +943,7 @@ function NewRegistrationDialog({
           (!status || status >= 500)));
 
     if (result.success) {
+      setError(null); // the one above is in the transition, which can end after the receipt is shown
       setConflict(null);
       const ind = result.data.individual;
       setSuccess({

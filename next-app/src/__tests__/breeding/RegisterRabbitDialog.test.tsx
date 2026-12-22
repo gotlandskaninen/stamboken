@@ -2132,6 +2132,53 @@ describe("RegisterRabbitDialog Registrera en till", () => {
     expect(second).toBeTruthy();
     expect(second).not.toBe(first);
   }, 20000);
+
+  it("shows the receipt without the error of the try before, also while the page is read again", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: { ...suggestion, breeding_id: 4, can_issue_certificate: true },
+    });
+    registerIndividual.mockResolvedValueOnce({
+      success: false,
+      error: "Kullistan har ändrats.",
+      errorTitle: "row_changed",
+      errorStatus: 409,
+    });
+    let pageRead = () => {};
+    registerIndividual.mockImplementationOnce(async () => {
+      // Next reads the page again in a transition of its own, and React holds every transition until it ends
+      React.startTransition(
+        () => new Promise<void>((resolve) => (pageRead = resolve)),
+      );
+      return {
+        success: true,
+        data: {
+          litter_full: false,
+          individual: { id: 1, number: "G1-2511", name: null },
+          certificate: "100500",
+          certificate_error: null,
+        },
+      };
+    });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        breeding={{ id: 4, litter_size: 5, litter_size6w: 4 }}
+      />,
+    );
+    await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
+    fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
+      target: { value: "Viltgrå" },
+    });
+    await clickInAct("Registrera");
+    expect(await screen.findByText("Kullistan har ändrats.")).toBeTruthy();
+    await clickInAct("Registrera");
+    await screen.findByText("Kanin registrerad som G1-2511");
+    expect(screen.queryByText("Kullistan har ändrats.")).toBeNull();
+    await act(async () => pageRead());
+  }, 20000);
 });
 
 describe("RegisterRabbitDialog on a litter row that holds the number (no named row)", () => {
