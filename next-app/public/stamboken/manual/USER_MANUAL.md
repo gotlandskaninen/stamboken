@@ -1419,6 +1419,11 @@ nu G1274-2535." Har en annan kanin numret i dag leder det till den kaninen.
   en länk till den kaninen om du får se den.
 - **Släktträd** – tre generationer med länkar till varje förfader; okända visas som
   "Okänd". Under trädet "Kullstorlek: N (vid 6v: M)".
+- **Kullar och avkommor** – antalet kullar där kaninen är mor eller far, och antalet
+  avkommor i Stamboken. **Visa avkommorna** visar hur många som föddes i kullarna, hur många
+  avkommor som är aktiva, inaktiva, döda eller utanför genbanken, och en lista kull för kull
+  med den andra föräldern, kön, besättning och status. Klicka en avkomma för dess sida.
+  **Dölj avkommorna** fäller ihop listan. En parning utan födsel räknas inte som kull.
 - **Hälsa & Mått** – senaste vikt och hull om sådana registrerats.
 - **Besättningshistorik** – var kaninen funnits, med **Född här**, **Flyttad hit** och
   antal årsrapporter. **Visa allt** listar varje händelse med datum; där finns också

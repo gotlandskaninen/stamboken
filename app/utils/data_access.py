@@ -2801,6 +2801,89 @@ def get_individuals(genebank_id, user_uuid=None):
         return []
 
 
+def get_offspring(individual_id, user):
+    """
+    The litters and registered offspring of the rabbit with database id `individual_id` (#52). The caller has
+    checked that `user` may see the rabbit; each offspring is listed and counted only if `user` may see it too.
+
+    A litter is a breeding with a birth date or a registered offspring: a mating without a birth is none.
+    `status` is the explorer's, except "outside_genebank" for a living rabbit sold out of the genebank
+    (the order of the genetics' `band_reason`: dead first).
+    """
+    mine = (Breeding.father == individual_id) | (Breeding.mother == individual_id)
+    current_herd = latest_ht_per_individual().alias("current_herd")
+    Father = Individual.alias()
+    Mother = Individual.alias()
+    rows = (
+        Individual.select(
+            Individual,
+            Breeding.id.alias("litter_id"),
+            Breeding.birth_date,
+            Breeding.father_id.alias("father_id"),
+            Father.number.alias("father_number"),
+            Father.name.alias("father_name"),
+            Mother.number.alias("mother_number"),
+            Mother.name.alias("mother_name"),
+            current_herd.c.life_sign_date,
+            Herd.herd,
+            Herd.is_active.alias("herd_active"),
+        )
+        .join(Breeding)
+        .join(Father, JOIN.LEFT_OUTER, on=(Father.id == Breeding.father_id))
+        .join(Mother, JOIN.LEFT_OUTER, on=(Mother.id == Breeding.mother_id))
+        .join(
+            current_herd,
+            JOIN.LEFT_OUTER,
+            on=((Individual.id == current_herd.c.i_id) & (current_herd.c.rank == 1)),
+        )
+        .join(Herd, on=(Herd.id == fn.COALESCE(current_herd.c.herd, Individual.origin_herd_id)))
+        .where(mine, not_voided(), Herd.genebank.in_(user.accessible_genebanks))
+        .order_by(Breeding.birth_date, Breeding.id, Individual.number)
+        .dicts()
+    )
+    max_report_time = (datetime.now() - timedelta(days=ACTIVE_WINDOW_DAYS)).date()
+    offspring, counts = [], {"active": 0, "inactive": 0, "dead": 0, "outside_genebank": 0}
+    for row in rows:
+        status = individual_death_status(row)
+        group = "dead" if status else None
+        if not status:
+            outside = row["herd"] in OUTSIDE_GENEBANK_HERDS
+            status = group = "outside_genebank" if outside else _derive_individual_status(row, max_report_time)
+        counts[group] += 1
+        other = "mother" if row["father_id"] == individual_id else "father"
+        offspring.append(
+            {
+                "number": row["number"],
+                "name": row["name"],
+                "sex": row["sex"],
+                "birth_date": row["birth_date"].isoformat() if row["birth_date"] else None,
+                "litter_id": row["litter_id"],
+                "other_parent": (
+                    {"number": row[f"{other}_number"], "name": row[f"{other}_name"]} if row[f"{other}_number"] else None
+                ),
+                "status": status,
+                "herd": row["herd"],
+            }
+        )
+
+    registered = Individual.select(Individual.breeding).where(Individual.breeding.is_null(False), not_voided())
+    litters = list(
+        Breeding.select(Breeding.litter_size)
+        .where(mine, Breeding.birth_date.is_null(False) | Breeding.id.in_(registered))
+        .tuples()
+    )
+    return {
+        "litter_count": len(litters),
+        "born_count": sum(size or 0 for (size,) in litters),
+        "offspring_count": len(offspring),
+        "active_count": counts["active"],
+        "inactive_count": counts["inactive"],
+        "dead_count": counts["dead"],
+        "outside_count": counts["outside_genebank"],
+        "offspring": offspring,
+    }
+
+
 def individual_death_status(ind):
     """The v2 list's status for a dead or missing rabbit, or None for a living rabbit."""
     note = (ind.get("death_note") or "").lower()

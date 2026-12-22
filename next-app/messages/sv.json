@@ -372,6 +372,28 @@
     "litterChipTooltip": "Kullens nummer i besättningen det året — ingår i ungarnas individnummer."
   },
   "individual": {
+    "offspring": {
+      "title": "Kullar och avkommor",
+      "counts": "Kullar:\u00a0{{litters}} · Avkommor i Stamboken:\u00a0{{offspring}}",
+      "show": "Visa avkommorna",
+      "hide": "Dölj avkommorna",
+      "summary": "Födda i kullarna:\u00a0{{born}} · Aktiva:\u00a0{{active}} · Inaktiva:\u00a0{{inactive}} · Döda:\u00a0{{dead}} · Utanför genbanken:\u00a0{{outside}}",
+      "litter": "Kull född {{date}}",
+      "litterUndated": "Kull utan födelsedatum",
+      "with": "med {{parent}}",
+      "herd": "besättning {{herd}}",
+      "unnamed": "Namnlös",
+      "loadError": "Avkommorna kan inte visas just nu",
+      "status": {
+        "active": "Aktiv",
+        "inactive": "Inaktiv",
+        "död": "Död",
+        "slaktad": "Slaktad",
+        "avlivad": "Avlivad",
+        "försvunnen": "Försvunnen",
+        "outside_genebank": "Utanför genbanken"
+      }
+    },
     "correction": {
       "menu": "Rätta nummer, kull eller föräldrar",
       "title": "Rätta nummer, kull eller föräldrar",

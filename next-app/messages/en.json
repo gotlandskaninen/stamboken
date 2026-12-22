@@ -372,6 +372,28 @@
     "litterChipTooltip": "The litter's number within the herd that year — part of the kits' genebank numbers."
   },
   "individual": {
+    "offspring": {
+      "title": "Litters and offspring",
+      "counts": "Litters:\u00a0{{litters}} · Offspring in Stamboken:\u00a0{{offspring}}",
+      "show": "Show offspring",
+      "hide": "Hide offspring",
+      "summary": "Born in the litters:\u00a0{{born}} · Active:\u00a0{{active}} · Inactive:\u00a0{{inactive}} · Dead:\u00a0{{dead}} · Outside the genebank:\u00a0{{outside}}",
+      "litter": "Litter born {{date}}",
+      "litterUndated": "Litter without a birth date",
+      "with": "with {{parent}}",
+      "herd": "herd {{herd}}",
+      "unnamed": "Unnamed",
+      "loadError": "The offspring cannot be shown right now",
+      "status": {
+        "active": "Active",
+        "inactive": "Inactive",
+        "död": "Dead",
+        "slaktad": "Slaughtered",
+        "avlivad": "Euthanised",
+        "försvunnen": "Missing",
+        "outside_genebank": "Outside the genebank"
+      }
+    },
     "registration": {
       "correctTitle": "Correct the registration",
       "saveCorrection": "Save correction",

@@ -1,0 +1,98 @@
+import React from "react";
+import { describe, it, expect, afterEach, beforeAll } from "vitest";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import {
+  OffspringSection,
+  type Offspring,
+  type OffspringData,
+} from "@/components/individual/OffspringSection";
+
+beforeAll(async () => {
+  await import("@/i18n");
+});
+afterEach(cleanup);
+
+const kit = (number: string, extra: Partial<Offspring> = {}): Offspring => ({
+  number,
+  name: `Namn ${number}`,
+  sex: "female",
+  birth_date: "2022-04-01",
+  litter_id: 1,
+  other_parent: { number: "G1-1002", name: "Pelle" },
+  status: "active",
+  herd: "G1",
+  ...extra,
+});
+
+const data = (offspring: Offspring[], litters = 0): OffspringData => ({
+  litter_count: litters,
+  born_count: 9,
+  offspring_count: offspring.length,
+  active_count: 1,
+  inactive_count: 0,
+  dead_count: 1,
+  outside_count: 1,
+  offspring,
+});
+
+describe("OffspringSection", () => {
+  it("shows zeros and no button or list without offspring", () => {
+    render(<OffspringSection data={data([])} />);
+    expect(
+      screen.getByText("Kullar: 0 · Avkommor i Stamboken: 0"),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("shows the numbers first and the list, by litter, on request", () => {
+    render(
+      <OffspringSection
+        data={data(
+          [
+            kit("G1-2201"),
+            kit("G1-2203", { status: "död", name: null, sex: null }),
+            kit("G1-2301", {
+              status: "outside_genebank",
+              herd: "GX1",
+              litter_id: 2,
+              birth_date: null,
+              other_parent: null,
+            }),
+          ],
+          2,
+        )}
+      />,
+    );
+    expect(
+      screen.getByText("Kullar: 2 · Avkommor i Stamboken: 3"),
+    ).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Visa avkommorna/ }));
+
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(2);
+    expect(
+      screen.getByText("Kull född 2022-04-01 · med Pelle G1-1002"),
+    ).toBeTruthy();
+    expect(screen.getByText("Kull utan födelsedatum")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: /Namn G1-2201.*Aktiv/ }),
+    ).toHaveProperty("href", expect.stringContaining("/individ/G1-2201"));
+    expect(screen.getByRole("link", { name: /Namnlös.*Död/ })).toBeTruthy();
+    expect(
+      screen.getByRole("link", {
+        name: /besättning GX1.*Utanför genbanken/,
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /Dölj avkommorna/ }),
+    ).toBeTruthy();
+  });
+
+  it("says so when the offspring cannot be read", () => {
+    render(<OffspringSection data={null} />);
+    expect(screen.getByText("Avkommorna kan inte visas just nu")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});
