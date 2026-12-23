@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 import utils.data_access as da
 import utils.genetics_service as genetics_service
+import utils.rabbit_question as rabbit_question
 import utils.settings as settings
 import utils.sex_request as sex_request
 from flask import Blueprint, jsonify, request, session
@@ -107,6 +108,7 @@ def _individual_v2(number):
 
     individual["paper_certificate_checked"] = None
     individual["paper_certificate_photo"] = None
+    individual["inactive_reason"] = None  # why is_active is false, for a living rabbit (#676)
     try:
         ind = IndividualModel.get_by_id(individual["id"])  # the rabbit checked above: the number may have moved
         if ind.updated_at:
@@ -119,6 +121,7 @@ def _individual_v2(number):
             individual["paper_certificate_checked"] = checked.isoformat()
         if shown:  # Ladda upp intyg (#532), for the one who keeps the rabbit and its breeder
             individual["paper_certificate_photo"] = paper_photo_state(current_user, ind)
+        individual["inactive_reason"] = ind.inactive_reason
         individual["former_numbers"] = da.former_numbers(ind, user_uuid)
     except IndividualModel.DoesNotExist:
         pass
@@ -605,6 +608,28 @@ def request_sex_v2(number):
     except HerdTrackingError as exc:  # 409 from the lock helper: the rabbit's litter changed meanwhile
         return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
     return jsonify({"item_id": item.id}), 201
+
+
+# [Next.js] "Skriv till genbanksansvarig" (#676): the owner's question about what the page does not let them change.
+@individuals_bp.route("/v2/individual/<number>/fraga", methods=["POST"])
+@json_login_required
+def ask_about_individual_v2(number):
+    user_uuid = session.get("user_id")
+    individual = da.get_individual(number, user_uuid)
+    if individual is None:
+        return problem(404, "Not Found", f"No accessible individual with number {number}")
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return problem(400, "Bad Request", "Request body must be a JSON object")
+    if body.get("id") != individual["id"]:
+        return problem(409, "Conflict", "Numret hör nu till en annan kanin. Ingenting skickades.")
+    try:
+        item = rabbit_question.ask_about(da.fetch_user_info(user_uuid), individual["id"], body.get("text"))
+    except rabbit_question.RabbitQuestionError as exc:
+        return problem(exc.status, _TITLES[exc.status], exc.detail)
+    except HerdTrackingError as exc:  # 409 from the lock helper: the rabbit's litter changed meanwhile
+        return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
+    return jsonify({"id": item.id}), 201
 
 
 # [Next.js] The genebank's manager or an admin approves or rejects the request (#368).

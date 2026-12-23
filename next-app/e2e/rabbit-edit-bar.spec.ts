@@ -206,6 +206,41 @@ test("länken om det som saknas öppnar formuläret vid den rutan", async ({
   await expect(field).toBeInViewport({ ratio: 1 });
 });
 
+// #676: what the owner cannot change goes to the genebank's queue, as a message about the rabbit.
+test("Skriv till genbanksansvarig blir ett ärende i inkorgen", async ({
+  page,
+  browser,
+}) => {
+  const text = `Fel födelsedatum, ska vara 1 maj (${Date.now()})`;
+  await page.goto("/stamboken/individ/G1274-1911?edit=true");
+  const dialog = page.getByRole("dialog");
+  await expect(async () => {
+    await page
+      .getByRole("button", { name: "Skriv till genbanksansvarig" })
+      .first()
+      .click();
+    await expect(dialog).toBeVisible({ timeout: 2000 });
+  }).toPass();
+  await dialog.getByRole("textbox", { name: "Din fråga" }).fill(text);
+  await dialog.getByRole("button", { name: "Skicka" }).click();
+  const answer = dialog.getByText(/Vi har fått din fråga \(ärende \d+\)/);
+  await expect(answer).toBeVisible();
+  const item = (await answer.innerText()).match(/ärende (\d+)/)![1];
+
+  const manager = await browser.newContext({
+    storageState: "e2e/.auth/gk-manager.json",
+  });
+  const inbox = await manager.newPage();
+  await inbox.goto(`/stamboken/inkorg/${item}`);
+  await expect(
+    inbox.getByText(`Fråga om G1274-1911: ${text}`).first(),
+  ).toBeVisible();
+  await expect(
+    inbox.getByRole("link", { name: "G1274-1911" }).first(),
+  ).toHaveAttribute("href", "/stamboken/individ/G1274-1911");
+  await manager.close();
+});
+
 // #676: the phone's Back closes what is open, and the page stays where it was.
 test.describe("Bakåt på telefonen", () => {
   test.use({ viewport: { width: 375, height: 812 } });

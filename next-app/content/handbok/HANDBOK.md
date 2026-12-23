@@ -826,6 +826,10 @@ På ett dokument av typen Årsblankett finns **Mata in årsrapporten**, när är
 besättning. Knappen öppnar blanketten
 bredvid rapportformuläret, se [Årsrapport för en besättning](https://gotlandskaninen.se/stamboken-online/manual#årsrapport-för-en-besättning).
 
+En medlem som ser något fel i sin kanins uppgifter kan klicka **Skriv till genbanksansvarig** på kaninens
+sida. Frågan kommer hit som ett meddelande, "Fråga om G1274-2512: …", med en länk till kaninen. Rätta kaninen
+på dess sida och svara medlemmen från ärendet.
+
 Ärenden av typen Kontroll ser lite annorlunda ut:
 
 - **Anmält köp** – en medlem har anmält ett köp i årsrapporten. Kortet visar **Kanin**,

@@ -1100,6 +1100,22 @@ class Individual(BaseModel):
         )
 
     @property
+    def inactive_reason(self):
+        """Why `active` is false for a rabbit with no recorded death, else None: the first of its conditions that fails,
+        those nobody can do anything about first."""
+        if self.active or self.death_date or self.death_note:
+            return None
+        if self.castration_date:
+            return "castrated"
+        if self.current_herd.herd in OUTSIDE_GENEBANK_HERDS:
+            return "outside"
+        if not (self.certificate or self.digital_certificate):
+            return "no_certificate"
+        if not self.current_herd.is_active:
+            return "herd"
+        return "not_reported"
+
+    @property
     def alive(self):
         """
         Returns if an indivdual is alive

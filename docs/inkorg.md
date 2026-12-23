@@ -2172,6 +2172,19 @@ Om notiserna också ska komma per mejl, i det dagliga sammandraget. `PUT` med
 `{"mail_enabled": false}`. **Svar 200:** `{"mail_enabled": false}`. Standard är `true`. Notiserna
 syns i Stamboken oavsett.
 
+## Fråga om en kanin
+
+`POST /api/v2/individual/<nummer>/fraga` med `{"id": 123, "text": "…"}` är **Skriv till genbanksansvarig** på
+kaninens sida (#676): det som ägaren inte kan ändra där, som födelsedatum och föräldrar. **Svar 201:** `{"id": 12}`,
+ärendets nummer. Den som har åtkomst till besättningen där kaninen finns får fråga, högst 2000 tecken och högst
+fem gånger per kanin och besättning (sedan 409). Samma fråga igen medan ärendet är öppet ger samma ärende. `id` är
+kaninen som sidan visar; har numret gått till en annan kanin blir svaret 409.
+
+Ärendet har `kind` `meddelande`, utan bilder, med `ref_data.kaninfraga` `{individual_id}` och texten "Fråga om
+G1-2511: …". Numret blir en länk till kaninen (`mentioned_individuals`). Genbanksansvarig svarar med
+[Svara avsändaren](#svara-avsändaren-och-fråga-uppfödaren) och rättar kaninen på dess egen sida. Ärendet gallras som
+andra meddelanden, 13 månader efter att det stängts.
+
 ## Mejl
 
 Mejlen går genom mejlkön ([mejl.md](mejl.md)) och köas i samma transaktion som ändringen.
@@ -2194,6 +2207,8 @@ Mejlen går genom mejlkön ([mejl.md](mejl.md)) och köas i samma transaktion so
   Ett textärende från årsrapporten (en förälder som saknas eller Få hjälp, se
   [årsrapporten](arsrapport.md#få-hjälp-473)) får texten "Vi har fått ditt meddelande. Genbanksansvarig
   läser det och svarar dig." med ämnesraden "Vi har fått ditt meddelande (ärende 12)".
+  Samma kvitto får den som har klickat **Skriv till genbanksansvarig** på kaninens sida, se
+  [Fråga om en kanin](#fråga-om-en-kanin).
 - **`inlasning.fraga`** till avsändaren eller besättningens innehavare, se
   [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren).
 - **`inlasning.kon`** till avsändaren av ett ärende om kön när det är avgjort, se
