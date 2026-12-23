@@ -115,6 +115,13 @@ describe("HerdHistorySection", () => {
       ],
     });
 
+  it("a sale entered as a correction is still a sale", () => {
+    const gone = history();
+    gone.periods[1].start_kind = "CORRECTION";
+    render(<HerdHistorySection history={gone} />);
+    expect(sentences()[0]).toBe("Såld utanför genbankenSåldes 2025-09-30.");
+  });
+
   it("does not call a rabbit sold that came from outside the genebank", () => {
     render(
       <HerdHistorySection

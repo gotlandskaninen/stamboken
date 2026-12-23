@@ -253,8 +253,6 @@ def _with_viewer_rights(individual, user_uuid):
         if current
         else None
     )
-    if current and individual.get("inactive_reason") == "no_certificate":
-        individual["inactive_reason"] = None  # its number was lost, not the certificate
     # Not in the test environment: it shows no stored certificate, so neither what one says (drift #117 p3).
     corrector = individual["can_correct_certificate"] and current is not None and not settings.service.demo_instance
     entry = open_correction(model) if corrector else None

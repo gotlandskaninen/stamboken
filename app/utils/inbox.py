@@ -1795,6 +1795,8 @@ def _rabbit_numbers(item, events, user):
             texts.append(detail.get("text"))
     mentions = _MENTION.finditer(" ".join(text for text in texts if text))
     numbers = {match[0].upper() for match in mentions if parse_number(match[0])}
+    if about is not None:  # the number it had then means the rabbit asked about, wherever it is repeated
+        numbers -= {match[0].upper() for match in _MENTION.finditer((item.message or "").partition(": ")[0])}
     if not numbers and about is None:
         return []
     accessible = user.accessible_genebanks

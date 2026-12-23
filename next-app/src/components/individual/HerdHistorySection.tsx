@@ -48,8 +48,11 @@ function Period({
   const say = (key: string, options: Record<string, unknown>) =>
     t(`individual.history.${key}`, options);
   const start = { date: date(period.from_date) };
-  // GX1/MX1 hold the sold rabbits, and those that came from outside
-  const imported = herd.outside_genebank && kind !== "TRANSFER";
+  // GX1/MX1 hold the sold rabbits, and those that came from outside. A sale can also be entered as a correction
+  const imported =
+    herd.outside_genebank &&
+    kind !== "TRANSFER" &&
+    (!from || from.herd.outside_genebank);
   const arrived = herd.outside_genebank
     ? say(imported ? "outsideFrom" : "outside", start)
     : kind === "BIRTH"

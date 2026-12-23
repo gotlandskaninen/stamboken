@@ -56,8 +56,8 @@ export function rabbitAge(rabbit: Individual, t: TFunction): string | null {
     else if (last) {
       end = new Date(last);
       end.setFullYear(end.getFullYear() + 1); // it died some time after its last report
-      if (end.getTime() > Date.now()) end = new Date();
     } else return null;
+    if (end.getTime() > Date.now()) end = new Date();
     about = true;
   }
   const days = Math.floor(

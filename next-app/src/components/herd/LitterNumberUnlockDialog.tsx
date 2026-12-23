@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useImperativeHandle, useState, type Ref } from "react";
 import {
   Alert,
   Box,
@@ -23,7 +23,13 @@ import {
   type LitterNumberInfo,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
+export interface LitterNumberUnlockHandle {
+  /** The browser's Back: as Escape */
+  back: () => void;
+}
+
 interface LitterNumberUnlockDialogProps {
+  ref?: Ref<LitterNumberUnlockHandle>;
   breedingId: number;
   /** The individual number up to the litter number, e.g. "G1274-25". */
   prefix: string;
@@ -42,6 +48,7 @@ interface LitterNumberUnlockDialogProps {
  * only the genebank manager or admin may make it (the PATCH's rule, read from the server).
  */
 export function LitterNumberUnlockDialog({
+  ref,
   breedingId,
   prefix,
   position,
@@ -56,6 +63,11 @@ export function LitterNumberUnlockDialog({
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  useImperativeHandle(ref, () => ({
+    back: () => {
+      if (!saving) onClose();
+    },
+  }));
 
   useEffect(() => {
     let live = true;

@@ -154,11 +154,10 @@ describe("individual-detail namn och kön (#368)", () => {
     updateIndividual.mockResolvedValue({ success: true });
     requestSexChange.mockResolvedValue({ success: true });
     search.value = ""; // the draft is restored when the page opens outside edit mode
-    saveFormData("prod-G1-2401", {
+    saveFormData("prod-1", {
       name: "Nytt",
       sex: "male",
       notes: "ny",
-      id: 1,
     });
     render(
       ui({
@@ -188,7 +187,7 @@ describe("individual-detail namn och kön (#368)", () => {
   it("ett utkast med bara kön begär könet utan att spara något annat", async () => {
     requestSexChange.mockResolvedValue({ success: true });
     search.value = "";
-    saveFormData("prod-G1-2401", { sex: "male", id: 1 });
+    saveFormData("prod-1", { sex: "male" });
     render(
       ui({
         ...individual,
@@ -212,7 +211,7 @@ describe("individual-detail namn och kön (#368)", () => {
 
   it("ett utkast med samma kön som kaninen har är ingen ändring", () => {
     search.value = "";
-    saveFormData("prod-G1-2401", { sex: "female", id: 1 });
+    saveFormData("prod-1", { sex: "female" });
     render(
       ui({
         ...individual,
@@ -244,10 +243,10 @@ describe("individual-detail namn och kön (#368)", () => {
 
     it("öppnar inte formuläret igen vid nästa besök efter Avbryt", () => {
       search.value = "";
-      saveFormData("prod-G1-2401", { sex: "male", id: 1 });
+      saveFormData("prod-1", { sex: "male" });
       render(ui(waiting));
       fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
-      expect(loadFormData("prod-G1-2401")).toBeNull();
+      expect(loadFormData("prod-1")).toBeNull();
       cleanup();
       render(ui(waiting));
       expect(
@@ -258,12 +257,12 @@ describe("individual-detail namn och kön (#368)", () => {
 
     it("behåller utkastets andra ändringar", () => {
       search.value = "";
-      saveFormData("prod-G1-2401", { name: "Nytt", sex: "male", id: 1 });
+      saveFormData("prod-1", { name: "Nytt", sex: "male" });
       render(ui(waiting));
       expect(
         screen.getByText(/Du har ändringar som inte är sparade/),
       ).toBeDefined();
-      expect(loadFormData("prod-G1-2401")).toEqual({ name: "Nytt", id: 1 });
+      expect(loadFormData("prod-1")).toEqual({ name: "Nytt" });
     });
   });
 
@@ -271,7 +270,7 @@ describe("individual-detail namn och kön (#368)", () => {
     updateIndividual.mockResolvedValue({ success: true });
     requestSexChange.mockResolvedValue({ success: false, error: "Nej" });
     search.value = "";
-    saveFormData("prod-G1-2401", { name: "Nytt", sex: "male", id: 1 });
+    saveFormData("prod-1", { name: "Nytt", sex: "male" });
     render(
       ui({
         ...individual,
@@ -292,7 +291,7 @@ describe("individual-detail namn och kön (#368)", () => {
   it("genbanksansvarig sparar könet i PATCH utan ärende", async () => {
     updateIndividual.mockResolvedValue({ success: true });
     search.value = "";
-    saveFormData("prod-G1-2401", { sex: "male", id: 1 });
+    saveFormData("prod-1", { sex: "male" });
     render(
       ui({
         ...individual,
@@ -400,15 +399,11 @@ describe("individual-detail namn och kön (#368)", () => {
     expect(screen.queryByRole("button", { name: "Godkänn" })).toBeNull();
   });
 
-  it.each([
-    ["en annan kanin med samma nummer", { id: 999 }],
-    ["före utkasten bar kaninens id", {}],
-  ])("ett utkast från %s kastas", (_, draft) => {
+  it("ett utkast sparat på numret öppnas inte: ett syskon kan ha haft det", () => {
     search.value = "";
-    saveFormData("prod-G1-2401", { name: "Den förra kaninens namn", ...draft });
+    saveFormData("prod-G1-2401", { name: "Syskonets namn" });
     render(ui({ ...individual, is_registered: false }));
     expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
-    expect(localStorage.getItem("herdbook-edit-prod-G1-2401")).toBeNull();
   });
 
   it("en skötare öppnar Ändra uppgifter och sparar namn och kön när kaninen saknar intyg", async () => {
@@ -467,7 +462,7 @@ describe("påminnelsen om intyget efter Spara (#368, #676)", () => {
       individual: { ...page, ...values, ...saved },
     });
     search.value = "";
-    saveFormData("prod-G1-2401", { ...values, id: 1 });
+    saveFormData("prod-1", { ...values });
     render(ui(page));
     fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
     await screen.findByRole("button", { name: "Ändra uppgifter" });
@@ -547,6 +542,32 @@ describe("påminnelsen om intyget efter Spara (#368, #676)", () => {
     expect(await next("Namn", "Nyast")).toContain("Namnet: Gammal → Nyast");
   });
 
+  it.each([
+    ["namnet har ändrats i en annan flik", { name: "Senare" }, "Senare"],
+    [
+      "intyget har bytts ut",
+      { current_certificate: { ...V2, issued_at: "2026-02-02" } },
+      null,
+    ],
+  ])("när %s räknas det i nästa påminnelse", async (_, saved, name) => {
+    await save(digital, { name: "Nytt" });
+    expect((await notice()).textContent).toContain("Gammal → Nytt");
+    updateIndividual.mockResolvedValue({
+      success: true,
+      individual: { ...digital, name: "Nytt", eye_color: "Brun", ...saved },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ändra uppgifter" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Ögonfärg" }), {
+      target: { value: "Brun" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await screen.findByRole("button", { name: "Ändra uppgifter" });
+    const text = (await notice()).textContent;
+    expect(text).toContain("Brun");
+    if (name) expect(text).toContain(`Gammal → ${name}`);
+    else expect(text).not.toContain("Gammal");
+  });
+
   it("hårlag står inte på ett digitalt intyg", async () => {
     await save(digital, { hair_notes: "Lång" });
     expect(screen.queryByRole("status")).toBeNull();
@@ -612,7 +633,7 @@ describe("påminnelsen om intyget efter Spara (#368, #676)", () => {
 describe("frågan om att kasta bort", () => {
   it("börjar på Fortsätt redigera, så att Enter inte kastar något", async () => {
     search.value = "";
-    saveFormData("prod-G1-2401", { name: "Nytt", id: 1 });
+    saveFormData("prod-1", { name: "Nytt" });
     render(ui(individual));
     fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
     await waitFor(() =>
@@ -629,7 +650,7 @@ describe("frågan om att kasta bort", () => {
 describe("utkastet stannar i sin miljö", () => {
   it("ett utkast från produktion öppnas inte i testmiljön, och tvärtom", async () => {
     search.value = "";
-    saveFormData("prod-G1-2401", { sex: "male", id: 1 });
+    saveFormData("prod-1", { sex: "male" });
     mode.value = "demo";
     render(ui({ ...individual, is_registered: true, sex: "female" }));
     expect(
@@ -644,7 +665,7 @@ describe("utkastet stannar i sin miljö", () => {
 
   it("ett utkast från innan utkasten bar miljön öppnas inte", async () => {
     search.value = "";
-    saveFormData("G1-2401", { sex: "male", id: 1 }); // either environment could have written it
+    saveFormData("1", { sex: "male", id: 1 }); // either environment could have written it
     render(ui({ ...individual, is_registered: true, sex: "female" }));
     expect(
       await screen.findByRole("button", { name: /Ändra uppgifter/ }),
@@ -689,12 +710,12 @@ describe("köpanmälans länk och utkast vid ?edit=true", () => {
   });
 
   it("sidan öppnad med ?edit=true tar fram utkastet", () => {
-    saveFormData("prod-G1-2401", { name: "Nytt", id: 1 }); // search is edit=true
+    saveFormData("prod-1", { name: "Nytt" }); // search is edit=true
     render(ui({ ...individual, is_registered: false }));
     expect(
       (screen.getByRole("textbox", { name: "Namn" }) as HTMLInputElement).value,
     ).toBe("Nytt");
-    expect(localStorage.getItem("herdbook-edit-prod-G1-2401")).not.toBeNull();
+    expect(localStorage.getItem("herdbook-edit-prod-1")).not.toBeNull();
   });
 });
 
@@ -900,11 +921,11 @@ describe("individual-detail dödsrapportering", () => {
 });
 
 describe("vad Avbryt och Spara rör (#660)", () => {
-  const draft = () => loadFormData("prod-G1-2401");
+  const draft = () => loadFormData("prod-1");
 
   it("Avbryt i ett orört formulär lämnar en annan fliks utkast", () => {
     render(ui(individual));
-    saveFormData("prod-G1-2401", { name: "Från andra fliken", id: 1 });
+    saveFormData("prod-1", { name: "Från andra fliken" });
     fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
     expect(screen.queryByRole("button", { name: "Avbryt" })).toBeNull();
     expect(draft()?.name).toBe("Från andra fliken");
@@ -913,7 +934,7 @@ describe("vad Avbryt och Spara rör (#660)", () => {
   // A draft the server has caught up with must not reopen edit mode on every visit.
   it("Avbryt tar bort det egna utkastet när det inte längre skiljer sig", () => {
     search.value = "";
-    saveFormData("prod-G1-2401", { name: "Samma", id: 1 });
+    saveFormData("prod-1", { name: "Samma" });
     render(ui({ ...individual, name: "Samma" }));
     fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
     expect(draft()).toBeNull();
@@ -925,7 +946,7 @@ describe("vad Avbryt och Spara rör (#660)", () => {
   ])("%s", async (_, before, expected) => {
     search.value = "";
     updateIndividual.mockResolvedValue({ success: true });
-    saveFormData("prod-G1-2401", { color_note: "", rex: true, id: 1 });
+    saveFormData("prod-1", { color_note: "", rex: true });
     render(ui({ ...individual, color_note: before } as Individual));
     fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
     await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
@@ -939,14 +960,13 @@ describe("vad Avbryt och Spara rör (#660)", () => {
 });
 
 describe("utkastet bär bara avsedda ändringar (#660)", () => {
-  const draft = () => loadFormData("prod-G1-2401");
+  const draft = () => loadFormData("prod-1");
   const named = (name: string) => ({ ...individual, name }) as Individual;
   const type = (value: string) =>
     fireEvent.change(screen.getByRole("textbox", { name: "Namn" }), {
       target: { value },
     });
-  const otherTab = () =>
-    saveFormData("prod-G1-2401", { name: "Från andra fliken", id: 1 });
+  const otherTab = () => saveFormData("prod-1", { name: "Från andra fliken" });
   const cancel = () =>
     fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
 
@@ -995,7 +1015,7 @@ describe("utkastet bär bara avsedda ändringar (#660)", () => {
     ["efter ett återläst utkast utan skillnader", true],
   ])("Avbryt rör inte en annan fliks utkast %s", (_, restored) => {
     if (restored) {
-      saveFormData("prod-G1-2401", { name: "Gammalt", id: 1 });
+      saveFormData("prod-1", { name: "Gammalt" });
     }
     render(ui(named("Gammalt")));
     if (!restored) {
@@ -1030,10 +1050,9 @@ describe("individual-detail namnet på ett ställe (#676)", () => {
     "den som har förlorat redigeringsrätten %s ser serverns värden, inte utkastet",
     (when) => {
       search.value = "";
-      saveFormData("prod-G1-2401", {
+      saveFormData("prod-1", {
         eye_color: "Röd",
         notes: "Osparad anteckning",
-        id: 1,
       });
       const saga = { ...individual, eye_color: "Brun" } as Individual;
       const sold = { is_owner: ["G2"] };
@@ -1096,6 +1115,26 @@ describe("individual-detail namnet på ett ställe (#676)", () => {
       (screen.getByRole("button", { name: "Spara" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+  });
+
+  it("ett mellanslag sist i namnet återställer inte ett gammalt namn", async () => {
+    const saga = { ...individual, name: "Saga" } as Individual;
+    const { rerender } = render(ui(saga));
+    const type = (label: string, value: string) =>
+      fireEvent.change(screen.getByRole("textbox", { name: label }), {
+        target: { value },
+      });
+    type("Namn", "Saga ");
+    type("Ögonfärg", "Brun");
+    await waitFor(() =>
+      expect(loadFormData("prod-1")).toEqual({ eye_color: "Brun" }),
+    );
+    fireEvent.blur(screen.getByRole("textbox", { name: "Namn" }));
+    rerender(ui({ ...saga, name: "Kant" })); // saved in another tab
+    updateIndividual.mockResolvedValue({ success: true });
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
+    expect(updateIndividual.mock.calls[0][1]).not.toHaveProperty("name");
   });
 
   it("låser formuläret medan det sparas", async () => {

@@ -18,7 +18,10 @@ import {
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { IndividualAutocomplete } from "@/components/herd/IndividualAutocomplete";
-import { LitterNumberUnlockDialog } from "@/components/herd/LitterNumberUnlockDialog";
+import {
+  LitterNumberUnlockDialog,
+  type LitterNumberUnlockHandle,
+} from "@/components/herd/LitterNumberUnlockDialog";
 import { RenumberExplanation } from "@/components/herd/RenumberExplanation";
 import type {
   CorrectionAnswer,
@@ -40,6 +43,8 @@ export interface FamilyReceipt {
 }
 
 interface Args {
+  /** The litter number's dialog on top, for Back */
+  unlock: React.Ref<LitterNumberUnlockHandle>;
   rabbit: { id: number; number: string; name: string | null };
   genebankId: number | null;
   call: (body: CorrectionBody) => Promise<CorrectionResult>;
@@ -56,6 +61,7 @@ const C = "individual.correction.";
 type Phase = "form" | "tiles" | "review";
 
 export function useFamilyCorrection({
+  unlock,
   rabbit,
   genebankId,
   call,
@@ -429,6 +435,7 @@ export function useFamilyCorrection({
         {err}
         {numbering && (
           <LitterNumberUnlockDialog
+            ref={unlock}
             breedingId={numbering.id}
             prefix={`${numbering.herd}-${String(numbering.year).slice(2)}`}
             position={null}

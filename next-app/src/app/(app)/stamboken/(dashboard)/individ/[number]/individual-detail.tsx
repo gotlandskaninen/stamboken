@@ -143,6 +143,11 @@ function isUnchanged(rabbit: Individual, key: string, value: unknown): boolean {
   return (written(key, value) ?? "") === (original ?? "");
 }
 
+const differing = <T extends object>(rabbit: Individual, data: T) =>
+  Object.fromEntries(
+    Object.entries(data).filter(([key, val]) => !isUnchanged(rabbit, key, val)),
+  );
+
 export function IndividualDetail({
   individual: read,
   pedigree,
@@ -174,9 +179,9 @@ export function IndividualDetail({
   // Its own, so the save bar says "Sparar..." only while it saves.
   const [isSaving, startSaving] = useTransition();
   const mode = useMode();
-  // Demo and production share the browser's storage, and the rabbit's number and id: a draft stays in its own.
-  // A draft from before drafts carried the environment is not restored in either.
-  const draftKey = `${mode}-${individual.number || ""}`;
+  // Demo and production share the browser's storage and the rabbit's id: a draft stays in its own. By id, since
+  // two siblings can swap numbers. A draft from before, by number, is not restored.
+  const draftKey = `${mode}-${individual.id}`;
   const undoableSale = latestUndoableSale(history);
   const [undoOpen, setUndoOpen] = React.useState(false);
   const mayUndo = registration?.blocked === null && registration.can_undo;
@@ -213,6 +218,7 @@ export function IndividualDetail({
   const [printed, setPrinted] = React.useState<{
     duty: CertificateDuty;
     changes: PrintedChange[];
+    certificate: string;
   } | null>(null);
   // A request to change the sex of a rabbit with a certificate went to the genebank manager (#368).
   const [sexSent, setSexSent] = React.useState(false);
@@ -422,16 +428,9 @@ export function IndividualDetail({
   // Not when the form closes: a draft stored by then is another tab's and must not reopen this one.
   const draftRestored = React.useRef<string | null>(null);
   useEffect(() => {
-    const restoring = `${draftKey}/${individual.id}`;
-    if (draftRestored.current === restoring) return;
-    draftRestored.current = restoring;
-    const { id: draftId, ...saved } = loadFormData(draftKey) ?? {};
-    // A draft from a rabbit that had this number before a renumber is not this rabbit's; one without an id
-    // (saved before drafts carried it) cannot tell, so it goes too.
-    if (draftId !== individual.id) {
-      clearFormData(draftKey);
-      return;
-    }
+    if (draftRestored.current === draftKey) return;
+    draftRestored.current = draftKey;
+    const saved = loadFormData(draftKey) ?? {};
     if (Object.keys(saved).length > 0) {
       const differing = Object.entries(saved).filter(
         ([key, value]) =>
@@ -498,7 +497,7 @@ export function IndividualDetail({
   const ownDraft = React.useRef<string | null>(null);
   useEffect(() => {
     if (isDirty) {
-      saveFormData(draftKey, { ...formData, id: individual.id });
+      saveFormData(draftKey, differing(individual, formData));
       ownDraft.current = readRawFormData(draftKey);
     } else if (ownDraft.current) {
       // Typed back to the saved values: this tab's draft goes, another tab's stays.
@@ -507,7 +506,7 @@ export function IndividualDetail({
       }
       ownDraft.current = null;
     }
-  }, [formData, isDirty, draftKey, individual.id]);
+  }, [formData, isDirty, draftKey, individual]);
 
   // Opening scrolls to the fields, which sit below the photo on a phone; closing returns to the edit button.
   const wasEditing = React.useRef(false);
@@ -570,8 +569,18 @@ export function IndividualDetail({
           !!saved?.digital_certificate,
         );
         // Until it is dismissed or the certificate is updated, an earlier save's changes are still to be written.
-        const all = mergeChanges(printed?.changes ?? [], changes);
-        setPrinted(duty && all.length ? { duty, changes: all } : null);
+        // Not those a certificate issued since then already has.
+        const certificate = JSON.stringify([
+          saved?.certificate,
+          saved?.digital_certificate,
+          saved?.current_certificate?.issued_at,
+        ]);
+        const earlier =
+          printed?.certificate === certificate ? printed.changes : [];
+        const all = mergeChanges(earlier, changes, saved);
+        setPrinted(
+          duty && all.length ? { duty, changes: all, certificate } : null,
+        );
       }
       if (requestedSex) {
         const sent = await requestSexChange(
@@ -944,7 +953,12 @@ export function IndividualDetail({
 
         {isEditing ? (
           // What is typed while it saves would be lost with the answer.
-          <div className={styles.form} inert={isSaving}>
+          <div
+            className={styles.form}
+            inert={isSaving}
+            // "Stina " that never got its second word is no change
+            onBlur={() => setFormData((prev) => differing(individual, prev))}
+          >
             <IdentitySection
               individual={individual}
               formData={formData}
@@ -1223,14 +1237,6 @@ export function IndividualDetail({
           genebankId={individual.genebank_id ?? null}
           onClose={(newNumber) => {
             navigating.current = !!newNumber;
-            if (newNumber && isDirty) {
-              // The page with the new number opens the form with what is not saved.
-              saveFormData(`${mode}-${newNumber}`, {
-                ...formData,
-                id: individual.id,
-              });
-              clearFormData(draftKey);
-            }
             setCorrectNumberOpen(false);
           }}
         />

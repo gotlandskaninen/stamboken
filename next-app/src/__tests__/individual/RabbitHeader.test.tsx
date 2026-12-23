@@ -90,6 +90,17 @@ describe("RabbitHeader: vad kaninen är", () => {
     expect(sentence()).toMatch(/cirka 2 år[^0-9]/);
   });
 
+  it("dog den i år är åldern inte räknad till ett datum som inte har varit", () => {
+    vi.useFakeTimers({ now: new Date("2027-01-15"), toFake: ["Date"] });
+    show({
+      birth_date: "2026-11-01",
+      alive: false,
+      death_note: "2027, slaktad",
+    } as Partial<Individual>);
+    vi.useRealTimers();
+    expect(sentence()).toContain("cirka 2 mån");
+  });
+
   it("ett nytt foto visas fast det förra inte gick att läsa", () => {
     const photo = (updated_at: string) => (
       <RabbitHeader

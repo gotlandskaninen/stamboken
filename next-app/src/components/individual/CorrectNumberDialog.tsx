@@ -4,7 +4,7 @@
 // place (or the litter, FamilyCorrection), check the preview the server computed by running the save and rolling it
 // back, then save.
 
-import React, { useEffect, useImperativeHandle, useState } from "react";
+import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -29,7 +29,10 @@ import {
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
 import { numberForm } from "@/components/herd/NumberConflictDialog";
-import { LitterNumberUnlockDialog } from "@/components/herd/LitterNumberUnlockDialog";
+import {
+  LitterNumberUnlockDialog,
+  type LitterNumberUnlockHandle,
+} from "@/components/herd/LitterNumberUnlockDialog";
 import { useFamilyCorrection } from "@/components/individual/FamilyCorrection";
 import { correctIndividualNumber } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
 import type {
@@ -331,7 +334,9 @@ export function CorrectNumberDialog({
     return null;
   };
 
+  const unlock = useRef<LitterNumberUnlockHandle>(null);
   const family = useFamilyCorrection({
+    unlock,
     rabbit,
     genebankId,
     call,
@@ -360,6 +365,10 @@ export function CorrectNumberDialog({
   useImperativeHandle(ref, () => ({
     back: () => {
       if (busy || family.busy) return true;
+      if (unlock.current) {
+        unlock.current.back();
+        return true;
+      }
       if (quit) {
         setQuit(false);
         return true;
@@ -508,6 +517,7 @@ export function CorrectNumberDialog({
         )}
         {numbering && unnumbered && (
           <LitterNumberUnlockDialog
+            ref={unlock}
             breedingId={unnumbered.id}
             prefix={`${unnumbered.herd}-${String(unnumbered.year).slice(2)}`}
             position={null}

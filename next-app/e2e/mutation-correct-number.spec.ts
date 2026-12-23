@@ -167,7 +167,7 @@ async function correctFromForm(page: Page, from: string, to: string) {
   ).toBeVisible();
   await page.goBack();
   await expect(ear).toHaveValue("G1274-9999");
-  await page.keyboard.press("Escape");
+  await ear.press("Escape");
   await dialog.getByRole("button", { name: "Stäng utan att spara" }).click();
 
   await open.click();

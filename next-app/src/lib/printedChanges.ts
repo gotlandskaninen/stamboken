@@ -26,12 +26,21 @@ export interface PrintedChange {
   onEveryPaper: boolean;
 }
 
-/** Two saves in a row: from what the certificate says to what was saved last, and nothing for a value put back. */
+/**
+ * Two saves in a row: from what the certificate says to what the rabbit has now, which another tab may have changed
+ * too, and nothing for a value put back.
+ */
 export function mergeChanges(
   earlier: PrintedChange[],
   later: PrintedChange[],
+  saved: Partial<Individual> = {},
 ): PrintedChange[] {
-  const byField = new Map(earlier.map((change) => [change.field, change]));
+  const byField = new Map(
+    earlier.map((change) => [
+      change.field,
+      change.field in saved ? { ...change, to: saved[change.field] } : change,
+    ]),
+  );
   for (const change of later)
     byField.set(change.field, {
       ...change,

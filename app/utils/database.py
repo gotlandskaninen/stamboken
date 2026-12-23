@@ -1086,8 +1086,6 @@ class Individual(BaseModel):
         ATTESTATION) or the certificate date within ACTIVE_WINDOW_DAYS, and held by an active in-genebank herd.
         """
         herd = self.current_herd
-        life_sign = latest_activity_date(latest_life_sign_date(self.id), self.certificate_date)
-        cutoff = (datetime.now() - timedelta(days=ACTIVE_WINDOW_DAYS)).date()
         return bool(
             herd.is_active
             and herd.herd not in OUTSIDE_GENEBANK_HERDS
@@ -1095,8 +1093,7 @@ class Individual(BaseModel):
             and not self.death_note
             and not self.castration_date
             and (self.certificate or self.digital_certificate)
-            and life_sign is not None
-            and life_sign > cutoff
+            and self._recently_seen()
         )
 
     @property
@@ -1109,11 +1106,25 @@ class Individual(BaseModel):
             return "castrated"
         if self.current_herd.herd in OUTSIDE_GENEBANK_HERDS:
             return "outside"
-        if not (self.certificate or self.digital_certificate):
+        no_number = not (self.certificate or self.digital_certificate)
+        if no_number and not self._has_current_certificate():
             return "no_certificate"
         if not self.current_herd.is_active:
             return "herd"
-        return "not_reported"
+        # a certificate whose number was lost: nothing here the owner can do about it
+        return None if no_number and self._recently_seen() else "not_reported"
+
+    def _has_current_certificate(self):
+        return (
+            DigitalCertificateV2.select()
+            .where(DigitalCertificateV2.individual == self.id, DigitalCertificateV2.is_current)
+            .exists()
+        )
+
+    def _recently_seen(self):
+        """A life sign or the certificate date within ACTIVE_WINDOW_DAYS."""
+        life_sign = latest_activity_date(latest_life_sign_date(self.id), self.certificate_date)
+        return life_sign is not None and life_sign > (datetime.now() - timedelta(days=ACTIVE_WINDOW_DAYS)).date()
 
     @property
     def alive(self):
@@ -1125,11 +1136,8 @@ class Individual(BaseModel):
 
     def cert_state(self):
         """The certificate state (utils/certificate_lifecycle.py) of this instance's columns and the stored rows."""
-        current = DigitalCertificateV2.select().where(
-            DigitalCertificateV2.individual == self.id, DigitalCertificateV2.is_current
-        )
         try:
-            return state_of(self.certificate, self.digital_certificate, current.exists())
+            return state_of(self.certificate, self.digital_certificate, self._has_current_certificate())
         except ValueError:
             # No state allows it: both numbers (the old backend), or a current PDF row whose number was lost
             # (migrate_37_to_38 leaves those). check() does not judge a writer that starts here.

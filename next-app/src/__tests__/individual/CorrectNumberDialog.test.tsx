@@ -1,6 +1,7 @@
 import React from "react";
 import { describe, it, expect, afterEach, beforeAll, vi } from "vitest";
 import {
+  act,
   render,
   screen,
   cleanup,
@@ -339,7 +340,21 @@ describe("Rätta nummer, kull eller föräldrar", () => {
     fireEvent.change(await screen.findByLabelText(/Kullnummer/), {
       target: { value: "2" },
     });
+    // Back closes the dialog on top only, and not while it saves (#676)
+    const back = () =>
+      act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    const unlock = () => screen.queryByText("Lås upp kullnumret?");
+    back();
+    await waitFor(() => expect(unlock()).toBeNull());
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ge kullen ett nummer" }),
+    );
+    fireEvent.change(await screen.findByLabelText(/Kullnummer/), {
+      target: { value: "2" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /Ändra kullnumret/ }));
+    back();
+    expect(unlock()).not.toBeNull();
     // the probe again: now the places of the numbered litter
     await waitFor(() => expect(correct).toHaveBeenCalledTimes(2));
     await waitFor(() =>

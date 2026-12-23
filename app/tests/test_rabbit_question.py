@@ -116,6 +116,17 @@ class TestRabbitQuestion(FlaskTest):
         self.assertEqual(shown["mentioned_individuals"], [self.rabbit.number])
         self.assertEqual(self.ask().get_json()["id"], item_id)  # the same question, sent again from the new page
 
+    def test_the_number_repeated_in_the_question_is_not_the_siblings(self):
+        sibling, old = self.individuals[0], self.rabbit.number
+        text = f"{old} har fel födelsedatum, {sibling.number} har rätt"
+        item_id = self.ask(text).get_json()["id"]
+        self.login(self.manager)
+        read = lambda: self.app.get(f"/api/v2/inkorg/{item_id}").get_json()["mentioned_individuals"]  # noqa: E731
+        self.assertEqual(read(), sorted([old, sibling.number]))
+        db.Individual.update(number="G1-9999").where(db.Individual.id == self.rabbit.id).execute()
+        db.Individual.update(number=old).where(db.Individual.id == sibling.id).execute()
+        self.assertEqual(read(), ["G1-9999"])
+
     def test_the_number_changes_while_the_question_is_sent(self):
         with self.assertRaises(rabbit_question.RabbitQuestionError) as refused:
             rabbit_question.ask_about(self.owner, self.rabbit.id, "G1-9999", "Fel datum")
@@ -175,7 +186,13 @@ class TestInactiveReason(FlaskTest):
         current = db.DigitalCertificateV2.create(
             individual=self.rabbit, issued_by=self.admin, file_path="x.pdf", checksum="0"
         )
-        self.assertIsNone(self.said())  # it has one, only the number was lost
+        self.assertEqual(self.said(), "herd")  # it has one, only the number was lost: the next reason
+        db.Herd.update(is_active=True).where(db.Herd.id == herd.id).execute()
+        self.assertEqual(self.said(), "not_reported")
+        self.update(certificate_date=date.today())
+        self.assertIsNone(self.said())
+        self.update(certificate_date=long_ago)
+        db.Herd.update(is_active=False).where(db.Herd.id == herd.id).execute()
         current.delete_instance()
         db.Herd.update(herd="GX1").where(db.Herd.id == herd.id).execute()
         self.assertEqual(self.reason(), "outside")
