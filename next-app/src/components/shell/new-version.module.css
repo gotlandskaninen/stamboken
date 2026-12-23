@@ -21,3 +21,8 @@
   margin: 0;
   max-width: 70ch;
 }
+
+/* OldPageError has taken the page's place and says it already. */
+:global(main:has([data-old-page])) .row {
+  display: none;
+}

@@ -8,10 +8,12 @@ export function OldPageError() {
     <Alert
       severity="warning"
       sx={{ mt: 4 }}
+      data-old-page="" // new-version.module.css: the row would ask for the same thing
       action={
         <Button
           color="inherit"
           size="small"
+          sx={{ whiteSpace: "nowrap" }}
           onClick={() => window.location.reload()}
         >
           Ladda om
