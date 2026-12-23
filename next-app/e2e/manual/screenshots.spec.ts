@@ -214,14 +214,6 @@ const SHOTS: Shot[] = [
     actions: ["wait:3000", "click:Beräkna", "wait:8000"],
   },
   {
-    name: "genetik-inavelsgranser",
-    role: "manager",
-    path: "/stamboken/genetik?genebank=1&tab=inavelsgranser",
-    setup: makeLitterToAverage,
-    actions: ["see:Använd som gräns"],
-    fullPage: true,
-  },
-  {
     name: "individ-andringshistorik",
     role: "manager",
     path: "/stamboken/individ/G1274-2117",
@@ -303,7 +295,16 @@ if (process.env.MANUAL_CERT_UUID) {
   });
 }
 
-// Last: the moved rabbit and the waiting case are in no other picture.
+// Last: the new litter, the moved rabbit and the waiting case are in no other
+// picture (the activity log, the admin pages).
+SHOTS.push({
+  name: "genetik-inavelsgranser",
+  role: "manager",
+  path: "/stamboken/genetik?genebank=1&tab=inavelsgranser",
+  setup: makeLitterToAverage,
+  actions: ["see:Använd som gräns"],
+  fullPage: true,
+});
 SHOTS.push({
   name: "inkorg-kon",
   role: "manager",
