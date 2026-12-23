@@ -29,9 +29,9 @@ async function makeLitterToAverage(page: Page, context: BrowserContext) {
   await login(page, context, "manager");
   const mating = await page.request.post("/api/v2/breeding", {
     data: {
-      breeding_herd: "G1274",
-      mother: "G1274-2111",
-      father: "G1274-2311",
+      breeding_herd: "G1398",
+      mother: "G1274-2312",
+      father: "G1274-2111", // her uncle: a mean above zero
       date: "2024-04-01",
     },
   });
