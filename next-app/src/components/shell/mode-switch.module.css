@@ -1,8 +1,8 @@
-/* Under the topbar (56px, z 50) and over the row about a new version (45), which sticks under this one. */
+/* First on the page, over the topbar (50) and the row about a new version (45), which stick under it. */
 .sticky {
   position: sticky;
-  top: 56px;
-  z-index: 46;
+  top: 0;
+  z-index: 51;
 }
 
 /* What gets focus or is jumped to stops under the band; pages with bars of their own add to it. */

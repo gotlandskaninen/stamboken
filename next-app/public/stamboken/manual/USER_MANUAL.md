@@ -264,7 +264,8 @@ Stamboken finns i två utgåvor med samma utseende:
 - **Testmiljön** – en kopia där du kan öva. Skrivs över varje natt med riktiga
   stambokens innehåll, så inget du gör där finns kvar nästa dag. Sidan är rosa. En gul
   rad högst upp, "Testmiljö. Här kan du öva fritt. Allt återställs varje natt.", visar att
-  du är där. Raden följer med när du rullar på sidan.
+  du är där. Raden ligger kvar överst när du rullar på sidan. Menyn
+  rullar med sidan, så rulla upp för att nå den.
 
 När du loggar in hamnar du i riktiga stamboken. Vill du prova något utan att ändra på
 riktigt byter du till testmiljön:

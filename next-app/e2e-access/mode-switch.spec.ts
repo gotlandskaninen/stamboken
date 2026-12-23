@@ -62,6 +62,10 @@ test("there from Min besättning and back from the band, which stays in view", a
   await page.goto("/stamboken/alla-kaniner");
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await expect(toProd(page)).toBeInViewport({ ratio: 1 });
+  expect((await band(page).boundingBox())!.y).toBe(0);
+  // Only the band: the top bar gives its room to the page.
+  const topbar = page.locator("header").first();
+  await expect(topbar).not.toBeInViewport();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
@@ -74,6 +78,8 @@ test("there from Min besättning and back from the band, which stays in view", a
     .click();
   await expect(band(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/stamboken\/alla-kaniner/);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(topbar).toBeInViewport();
 });
 
 test("the tabs of Min besättning stick right under the band", async ({

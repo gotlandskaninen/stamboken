@@ -44,11 +44,11 @@ export function DashboardShell({
   return (
     <ModeSwitchProvider>
       <TourProvider>
-        <div className={styles.appShell}>
+        <div className={styles.appShell} data-mode={mode}>
           <ModeHtmlAttribute />
+          <ModeBand />
           <Topbar inbox={inbox} />
           <main className={styles.appMain}>
-            <ModeBand />
             <NewVersion version={version} />
             <TourOffer />
             <ProdAccessGate>{children}</ProdAccessGate>

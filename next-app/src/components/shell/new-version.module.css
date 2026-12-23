@@ -1,4 +1,4 @@
-/* Under the topbar (56px, z 50), in testmiljön under its band (46), and its menus, so never over a save bar at the bottom. */
+/* Under the topbar (56px, z 50), in testmiljön under the yellow band, and its menus, so never over a save bar at the bottom. */
 .row {
   position: sticky;
   top: var(--new-version-top, var(--shell-top));

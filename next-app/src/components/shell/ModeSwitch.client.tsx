@@ -172,7 +172,7 @@ function publishHeight(band: HTMLDivElement | null) {
   };
 }
 
-/** Under the topbar: that this is testmiljön and the way back, and in either one that another tab has switched. */
+/** First on the page: that this is testmiljön and the way back, and in either one that another tab has switched. */
 export function ModeBand() {
   const { t } = useTranslation();
   const mode = useMode();
