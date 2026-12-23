@@ -28,6 +28,10 @@ const cases: [StatusKind, string][] = [
     "Inte sparat än, ingen anslutning. Det du fyllt i finns kvar i webbläsaren.",
   ],
   [
+    { kind: "elsewhere", device: "webbläsaren" },
+    "Inte sparat: du har bytt läge i en annan flik. Det du fyllt i finns kvar i webbläsaren. Byt tillbaka för att spara här.",
+  ],
+  [
     { kind: "conflict" },
     "Rapporten har ändrats på en annan enhet. Vi har läst in den senaste.",
   ],

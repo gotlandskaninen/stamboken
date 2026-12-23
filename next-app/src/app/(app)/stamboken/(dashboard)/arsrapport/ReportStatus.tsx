@@ -10,6 +10,7 @@ export type StatusKind =
   | { kind: "saved"; at: string | null; changing: boolean }
   | { kind: "saving" }
   | { kind: "offline"; device: "telefonen" | "webbläsaren" }
+  | { kind: "elsewhere"; device: "telefonen" | "webbläsaren" }
   | { kind: "loggedout"; href: string | null; autosave?: boolean }
   | { kind: "conflict" }
   | { kind: "sending" }
@@ -26,6 +27,7 @@ const TONE: Record<StatusKind["kind"], string> = {
   saved: "",
   saving: "",
   offline: styles.warning,
+  elsewhere: styles.warning,
   loggedout: styles.warning,
   conflict: styles.info,
   sending: "",
@@ -51,6 +53,8 @@ function text(s: StatusKind): React.ReactNode {
       return "Sparar …";
     case "offline":
       return `Inte sparat än, ingen anslutning. Det du fyllt i finns kvar i ${s.device}.`;
+    case "elsewhere":
+      return `Inte sparat: du har bytt läge i en annan flik. Det du fyllt i finns kvar i ${s.device}. Byt tillbaka för att spara här.`;
     case "loggedout":
       // Through the personal link (no href) the page was closed after two hours.
       if (s.href === null)
@@ -102,7 +106,7 @@ export function ReportStatus({
   status: StatusKind;
   children?: React.ReactNode;
 }) {
-  const urgent = status.kind === "offline" || status.kind === "timeout";
+  const urgent = ["offline", "elsewhere", "timeout"].includes(status.kind);
   return (
     <div
       className={`${styles.status} ${TONE[status.kind]}`}

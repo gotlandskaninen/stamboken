@@ -216,6 +216,7 @@ type SaveState =
   | "saved"
   | "saving"
   | "offline"
+  | "elsewhere"
   | "loggedout"
   | "conflict"
   | "closed";
@@ -915,7 +916,11 @@ function ReportFormBody({
         again.current = false;
         if (submitting.current) return false;
         if (!link && readModeCookieClient() !== env) {
-          stopped.current = true; // never save into the other environment
+          // Never into the other environment. The copy in the browser is kept, and saving goes on if the tab's own
+          // environment comes back.
+          autosavePending.current = true;
+          setSaveState("elsewhere");
+          setTimeout(() => setRetry((n) => n + 1), 5000);
           return false;
         }
         const mine = versionRef.current;
@@ -1815,23 +1820,25 @@ function ReportFormBody({
         ? { kind: "sending" }
         : saveState === "offline"
           ? { kind: "offline", device }
-          : saveState === "loggedout"
-            ? {
-                kind: "loggedout",
-                autosave: !missing,
-                href: link
-                  ? null
-                  : `/auth/sign-in?return_to=${encodeURIComponent(typeof window === "undefined" ? "/stamboken/arsrapport" : window.location.pathname)}`,
-              }
-            : saveState === "conflict"
-              ? { kind: "conflict" }
-              : saveState === "closed"
-                ? { kind: "closed" }
-                : withdrawn && version === 0
-                  ? { kind: "withdrawn", date: withdrawn }
-                  : saveState === "saving"
-                    ? { kind: "saving" }
-                    : { kind: "saved", at: savedAt, changing: !!view.report };
+          : saveState === "elsewhere"
+            ? { kind: "elsewhere", device }
+            : saveState === "loggedout"
+              ? {
+                  kind: "loggedout",
+                  autosave: !missing,
+                  href: link
+                    ? null
+                    : `/auth/sign-in?return_to=${encodeURIComponent(typeof window === "undefined" ? "/stamboken/arsrapport" : window.location.pathname)}`,
+                }
+              : saveState === "conflict"
+                ? { kind: "conflict" }
+                : saveState === "closed"
+                  ? { kind: "closed" }
+                  : withdrawn && version === 0
+                    ? { kind: "withdrawn", date: withdrawn }
+                    : saveState === "saving"
+                      ? { kind: "saving" }
+                      : { kind: "saved", at: savedAt, changing: !!view.report };
   const timeoutAlert = syncTimeout && (
     <div role="alert" className={styles.errorBox}>
       <h2>Det gick inte att hämta senaste versionen</h2>
@@ -1863,13 +1870,15 @@ function ReportFormBody({
         ? "Sparar …"
         : status.kind === "offline"
           ? `Offline, sparas i ${status.device}`
-          : status.kind === "loggedout"
-            ? link
-              ? "Sidan stängdes, sparas i webbläsaren"
-              : "Utloggad, sparas i webbläsaren"
-            : status.kind === "conflict"
-              ? "Ändrad på en annan enhet"
-              : null;
+          : status.kind === "elsewhere"
+            ? "Sparas inte, läget är bytt"
+            : status.kind === "loggedout"
+              ? link
+                ? "Sidan stängdes, sparas i webbläsaren"
+                : "Utloggad, sparas i webbläsaren"
+              : status.kind === "conflict"
+                ? "Ändrad på en annan enhet"
+                : null;
   const deadline: StatusKind | null = round.deadline
     ? round.deadline < todayStockholm()
       ? { kind: "late", deadline: fmtDate(round.deadline), paper: isPaper }
