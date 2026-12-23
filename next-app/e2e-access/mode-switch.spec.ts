@@ -24,7 +24,7 @@ async function signIn(
 }
 
 const band = (page: Page) =>
-  page.getByRole("alert").filter({ hasText: "Återställs varje natt." });
+  page.getByRole("alert").filter({ hasText: /återställs varje natt\./i });
 const toProd = (page: Page) =>
   band(page).getByRole("button", { name: "Byt till riktiga stamboken" });
 const toDemo = (page: Page) =>
@@ -33,8 +33,9 @@ const toDemo = (page: Page) =>
 /** Again until the question shows: the page may not be hydrated yet. */
 const ask = async (page: Page, button: ReturnType<typeof toDemo>) => {
   await expect(async () => {
-    await button.click({ timeout: 1000 });
-    await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1000 });
+    const dialog = page.getByRole("dialog");
+    if (!(await dialog.isVisible())) await button.click({ timeout: 1000 });
+    await expect(dialog).toBeVisible({ timeout: 1000 });
   }).toPass();
 };
 const goToDemo = async (page: Page) => {
@@ -113,6 +114,62 @@ test("asking and saying no leaves the page where it was", async ({ page }) => {
   await expect(toProd(page)).toBeFocused();
   expect(await scrolled()).toBe(400);
 });
+
+// A rabbit registered today is not in last night's copy.
+test("a page that testmiljön lacks still says where you are", async ({
+  page,
+}) => {
+  await signIn(page, PROMOTED);
+  await goToDemo(page);
+  await page.goto("/stamboken/individ/G1274-9999");
+  await expect(
+    page.getByRole("heading", { name: "Sidan kunde inte hittas" }),
+  ).toBeVisible();
+  await expect(page.getByText(/Den finns inte i testmiljön/)).toBeVisible();
+  await expect(toProd(page)).toBeInViewport({ ratio: 1 });
+});
+
+for (const [width, height] of [
+  [375, 812],
+  [1280, 900],
+])
+  test(`the band, the row about a new version and the save bar leave each other room (${width} px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await signIn(page, PROMOTED);
+    await goToDemo(page);
+    await page.route("**/stamboken/version.json", (route) =>
+      route.fulfill({ json: { version: "nästa" } }),
+    );
+    await page.goto("/stamboken/individ/G1274-1911");
+    const name = page.getByRole("textbox", { name: "Namn", exact: true });
+    await expect(async () => {
+      if (!(await name.isVisible()))
+        await page
+          .getByRole("button", { name: "Ändra uppgifter", exact: true })
+          .click({ timeout: 1000 });
+      await expect(name).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await name.pressSequentially("x");
+    const row = page
+      .getByRole("alert")
+      .filter({ hasText: "Stamboken har uppdaterats" });
+    const save = page.getByRole("button", { name: "Spara", exact: true });
+    await expect(row).toBeVisible();
+    await expect(async () => {
+      await page.evaluate(() => window.scrollTo(0, 400));
+      const [above, middle, below] = [
+        (await band(page).boundingBox())!,
+        (await row.boundingBox())!,
+        (await save.boundingBox())!,
+      ];
+      expect(above.y).toBe(0);
+      expect(middle.y).toBeGreaterThanOrEqual(above.y + above.height - 1);
+      expect(below.y).toBeGreaterThan(middle.y + middle.height);
+    }).toPass();
+    await expect(save).toBeInViewport({ ratio: 1 });
+  });
 
 test("a switch that fails says so and changes nothing", async ({ page }) => {
   await signIn(page, PROMOTED);
