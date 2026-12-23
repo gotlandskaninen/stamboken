@@ -1420,7 +1420,9 @@ under rubriken. Sidan har fyra flikar.
 
 **Kaniner**
 
-Alla dina kaniner som kort eller lista (**Kort** / **Lista**). Sökrutan söker i nummer,
+Alla dina kaniner som kort eller lista (**Kort** / **Lista**). Klicka på ett kort för att öppna
+kaninens sida. **Ändra uppgifter** på kortet öppnar formuläret direkt, och under **Mer** finns
+**Sälj eller flytta** och **Rapportera död**. Sökrutan söker i nummer,
 namn, mor, far, färg och intyg. Mellanslag och bindestreck i numret spelar ingen roll,
 och skriver du flera ord måste alla stämma, till exempel nummer och namn. Filtren
 **Aktiva (N)**, **Alla (N)** och **Med intyg (N)** visar antalet träffar i varje grupp.
@@ -1527,10 +1529,12 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
     kaninen eller födde upp den. Se
     [Ladda upp pappersintyget för en kanin i Stamboken](#ladda-upp-pappersintyget-för-en-kanin-i-stamboken).
     Väntar ett foto på kontroll står det där i stället.
+- **Anteckningar** – det du själv vill skriva om kaninen. Är det tomt klickar du **Skriv en
+  anteckning**.
 - **Övriga uppgifter** – en rad var för dödsorsak, ögonfärg, klofärg, bukfärg, hårlag,
-  färganteckning, vikt, hull och anteckningar. Bara det som är ifyllt visas. **Fyll i … som
-  saknas** öppnar formuläret vid den första tomma rutan. **Visa alla mätvärden** visar äldre
-  vikter och hull.
+  färganteckning, vikt och hull. Bara det som är ifyllt visas. **Fyll i … som saknas** öppnar
+  formuläret vid den första tomma rutan. **Visa alla mätvärden** visar alla vikter och hull,
+  med en rad per dag.
   **Tidigare nummer** visar numren kaninen har haft, eftersom ett gammalt intyg kan ha
   ett av dem. Har en annan kanin haft eller har ett av numren står det vid numret, med
   en länk till den kaninen om du får se den.

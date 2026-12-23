@@ -29,12 +29,10 @@ import {
 import { LockedFacts } from "@/components/individual/LockedFacts";
 import {
   RabbitFacts,
-  type ExpectedField,
+  type FormField,
 } from "@/components/individual/RabbitFacts";
-import {
-  RabbitHeader,
-  type RabbitAction,
-} from "@/components/individual/RabbitHeader";
+import type { RabbitAction } from "@/components/individual/MoreActions";
+import { RabbitHeader } from "@/components/individual/RabbitHeader";
 import { printedChanges, type PrintedChange } from "@/lib/printedChanges";
 import { certificateName } from "@/lib/rabbit";
 import { PhotoUpload } from "@/components/individual/PhotoUpload";
@@ -364,28 +362,35 @@ export function IndividualDetail({
   const [formData, setFormData] = React.useState<Partial<Individual>>({});
   const [discardDialogOpen, setDiscardDialogOpen] = React.useState(false);
   const keepEditingRef = React.useRef<HTMLButtonElement>(null);
-  const [deathDialogOpen, setDeathDialogOpen] = React.useState(false);
+  const [deathDialogOpen, setDeathDialogOpen] = React.useState(
+    searchParams.get("dod") === "1",
+  );
   const [deathError, setDeathError] = React.useState<string | null>(null);
-  // ?salj=1&till=<herd>&datum=<date>&miljo=<env>: the queue's purchase notice opens the sale, filled in
-  // (Registrera försäljningen), only in the environment the notice was shown in.
-  const saleLink =
-    searchParams.get("salj") === "1" && searchParams.get("miljo") === mode;
-  const [sellDialogOpen, setSellDialogOpen] = React.useState(saleLink);
-  const [sellError, setSellError] = React.useState<string | null>(null);
-  const [certificateOpen, setCertificateOpen] = React.useState(false);
-  // The notice's link opens the sale once: a remount after an environment switch must not open it again, filled in.
-  const closeSale = () => {
-    setSellDialogOpen(false);
-    // The address as it is now: a sale that returns after the user left must not clear the next page's.
+  // Links that open something on the page: ?salj=1&till=<herd>&datum=<date>&miljo=<env> the sale (the queue's
+  // purchase notice fills it in, and only in the environment it was shown in), ?dod=1 Rapportera död on the rabbit's
+  // card, ?edit=true the form. Read once and taken out of the address, so that neither a reload, a remount after an
+  // environment switch nor Back opens it again. In a layout effect: before BackStep adds its entry on top.
+  const [saleLink] = React.useState(() =>
+    searchParams.get("salj") === "1" && searchParams.get("miljo") === mode
+      ? { herd: searchParams.get("till"), date: searchParams.get("datum") }
+      : null,
+  );
+  React.useLayoutEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (!params.has("salj")) return;
-    for (const key of ["salj", "till", "datum", "miljo"]) params.delete(key);
+    const links = ["salj", "till", "datum", "miljo", "dod", "edit"];
+    if (!links.some((key) => params.has(key))) return;
+    for (const key of links) params.delete(key);
     window.history.replaceState(
       null,
       "",
       params.toString() ? `?${params}` : window.location.pathname,
     );
-  };
+  }, []);
+  const [sellDialogOpen, setSellDialogOpen] = React.useState(!!saleLink);
+  const [sellError, setSellError] = React.useState<string | null>(null);
+  const [certificateOpen, setCertificateOpen] = React.useState(false);
+  const closeSale = () => setSellDialogOpen(false);
+  const closeDeath = () => setDeathDialogOpen(false);
 
   const displayName = individual.name || individual.number || "";
   const herdName =
@@ -495,7 +500,7 @@ export function IndividualDetail({
 
   // Opening scrolls to the fields, which sit below the photo on a phone; closing returns to the edit button.
   const wasEditing = React.useRef(false);
-  const openAt = React.useRef<"name" | ExpectedField>("name");
+  const openAt = React.useRef<FormField>("name");
   useEffect(() => {
     if (isEditing === wasEditing.current) return;
     wasEditing.current = isEditing;
@@ -624,7 +629,7 @@ export function IndividualDetail({
       };
       const result = await save(payload);
       if (result.success) {
-        setDeathDialogOpen(false);
+        closeDeath();
         const msg = t("individual.death.reported", { name: displayName });
         showSnackbar(msg, "success");
         addNotification({
@@ -706,7 +711,7 @@ export function IndividualDetail({
     });
   };
 
-  const openForm = (field: "name" | ExpectedField = "name") => {
+  const openForm = (field: FormField = "name") => {
     openAt.current = field;
     setIsEditing(true);
   };
@@ -720,7 +725,7 @@ export function IndividualDetail({
     [discardDialogOpen, () => setDiscardDialogOpen(false)],
     [certificateOpen && canPrintCertificate, () => setCertificateOpen(false)],
     [sellDialogOpen && canSell, closeSale],
-    [deathDialogOpen, () => setDeathDialogOpen(false)],
+    [deathDialogOpen && individual.alive, closeDeath],
     [voidTarget !== null, () => setVoidTarget(null)],
     [correctionOpen, () => setCorrectionOpen(false)],
     [undoOpen, () => setUndoOpen(false)],
@@ -1110,8 +1115,8 @@ export function IndividualDetail({
       </Dialog>
 
       <ReportDeathDialog
-        open={deathDialogOpen}
-        onClose={() => setDeathDialogOpen(false)}
+        open={deathDialogOpen && individual.alive}
+        onClose={closeDeath}
         onConfirm={handleReportDeath}
         individualName={individual.name || ""}
         individualNumber={individual.number || ""}
@@ -1147,10 +1152,7 @@ export function IndividualDetail({
 
       <SellRabbitDialog
         open={sellDialogOpen && canSell}
-        initial={{
-          herd: saleLink ? searchParams.get("till") : null,
-          date: saleLink ? searchParams.get("datum") : null,
-        }}
+        initial={saleLink ?? { herd: null, date: null }}
         onClose={closeSale}
         onConfirm={handleSell}
         loadHerds={loadHerds}

@@ -831,6 +831,8 @@
       "waiting": "Fotot av intyget väntar på kontroll hos genbanksansvarig."
     },
     "view": {
+      "date": "Datum",
+      "writeNote": "Skriv en anteckning",
       "back": "Kaninerna i min besättning",
       "backHerd": "Kaninerna i {{herd}}",
       "editName": "Ändra namnet",

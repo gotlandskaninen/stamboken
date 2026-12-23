@@ -24,6 +24,7 @@ export function NotesSection({
           {t("individual.edit.notes")}
         </Typography>
         <TextField
+          id="identity-notes"
           label={t("individual.edit.notes")}
           value={notes || ""}
           onChange={(e) => onFieldChange("notes", e.target.value)}

@@ -163,6 +163,38 @@ test("ett tryck på namnet öppnar formuläret vid Namn", async ({ page }) => {
   ).toBeFocused();
 });
 
+test("Ändra uppgifter på kortet i besättningen öppnar formuläret (375 px)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(
+    "/stamboken/min-besattning?tab=individuals&q=G1274-1911&filter=all",
+  );
+  // the search finds its kits too
+  const card = page.getByRole("article").filter({
+    has: page.getByRole("link", { name: "Visby Stamfar", exact: true }),
+  });
+  await expect(card).toHaveCount(1);
+  await card.getByRole("link", { name: /^Ändra uppgifter/ }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Namn", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+
+  // The card itself opens the page, and its menu the dialog.
+  await page.goto(
+    "/stamboken/min-besattning?tab=individuals&q=G1274-1911&filter=all",
+  );
+  await card.click({ position: { x: 40, y: 40 } });
+  await expect(page).toHaveURL(/\/individ\/G1274-1911$/);
+  await page.goBack();
+  await card.getByRole("button", { name: /^Mer/ }).click();
+  await page.getByRole("menuitem", { name: "Rapportera död" }).click();
+  const dialog = page.getByRole("dialog", { name: "Rapportera död" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Avbryt" }).click();
+  await expect(page).toHaveURL(/\/individ\/G1274-1911$/);
+});
+
 test("länken om det som saknas öppnar formuläret vid den rutan", async ({
   page,
 }) => {

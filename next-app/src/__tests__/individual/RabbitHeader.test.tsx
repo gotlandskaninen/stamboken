@@ -2,10 +2,8 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@/i18n";
-import {
-  RabbitHeader,
-  type RabbitAction,
-} from "@/components/individual/RabbitHeader";
+import type { RabbitAction } from "@/components/individual/MoreActions";
+import { RabbitHeader } from "@/components/individual/RabbitHeader";
 import type { Individual } from "@/redux/api/apiSlice";
 
 afterEach(cleanup);

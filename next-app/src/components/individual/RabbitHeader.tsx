@@ -1,19 +1,12 @@
 "use client";
 
 import React from "react";
-import NextLink from "next/link";
-import { ListItemText, Menu, MenuItem } from "@mui/material";
-import { ExpandMore as ExpandMoreIcon } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import type { Individual } from "@/redux/api/apiSlice";
 import { rabbitAge, rabbitState } from "@/lib/rabbit";
+import { MoreActions, type RabbitAction } from "./MoreActions";
+import { SexBadge } from "./SexBadge";
 import styles from "./rabbit.module.css";
-
-/** A choice under Mer: a link, or something the page does. */
-export type RabbitAction = { label: string } & (
-  | { href: string }
-  | { onClick: () => void }
-);
 
 const herdOf = (herd: Individual["herd"] | null | undefined) =>
   typeof herd === "object" ? herd?.herd : herd;
@@ -21,22 +14,11 @@ const herdOf = (herd: Individual["herd"] | null | undefined) =>
 function Badges({ rabbit }: { rabbit: Individual }) {
   const { t } = useTranslation();
   const { state } = rabbitState(rabbit);
-  const { sex, certificate, digital_certificate: digital } = rabbit;
+  const { certificate, digital_certificate: digital } = rabbit;
   const origin = herdOf(rabbit.origin_herd);
   return (
     <div className={styles.badges}>
-      {sex === "female" || sex === "male" ? (
-        <span
-          className={`sb-badge ${sex === "female" ? "sb-badge-lera" : "sb-badge-himmel"}`}
-        >
-          <span aria-hidden="true" className={styles.sexSign}>
-            {sex === "female" ? "♀" : "♂"}
-          </span>
-          {t(`individual.edit.${sex}`)}
-        </span>
-      ) : (
-        <span className="sb-badge">{t("individual.view.unknownSex")}</span>
-      )}
+      <SexBadge sex={rabbit.sex} />
       <span
         className={`sb-badge${state === "active" ? " sb-badge-mossa" : ""}`}
       >
@@ -110,68 +92,6 @@ function Sentence({ rabbit }: { rabbit: Individual }) {
         </>
       )}
     </p>
-  );
-}
-
-function More({ actions }: { actions: RabbitAction[] }) {
-  const { t } = useTranslation();
-  const [anchor, setAnchor] = React.useState<HTMLElement | null>(null);
-  const button = `sb-btn sb-btn-secondary ${styles.button}`;
-  if (!actions.length) return null;
-  // One choice needs no menu to look in
-  if (actions.length === 1) {
-    const [only] = actions;
-    return "href" in only ? (
-      <NextLink className={button} href={only.href}>
-        {only.label}
-      </NextLink>
-    ) : (
-      <button type="button" className={button} onClick={only.onClick}>
-        {only.label}
-      </button>
-    );
-  }
-  const close = () => setAnchor(null);
-  return (
-    <>
-      <button
-        type="button"
-        className={button}
-        aria-haspopup="menu"
-        aria-expanded={!!anchor}
-        onClick={(event) => setAnchor(event.currentTarget)}
-      >
-        {t("individual.edit.moreActions")}
-        <ExpandMoreIcon fontSize="small" aria-hidden />
-      </button>
-      <Menu anchorEl={anchor} open={!!anchor} onClose={close}>
-        {actions.map((action) => {
-          const text = <ListItemText>{action.label}</ListItemText>;
-          return "href" in action ? (
-            <MenuItem
-              key={action.label}
-              component={NextLink}
-              href={action.href}
-              onClick={close}
-              sx={{ minHeight: 48 }}
-            >
-              {text}
-            </MenuItem>
-          ) : (
-            <MenuItem
-              key={action.label}
-              onClick={() => {
-                close();
-                action.onClick();
-              }}
-              sx={{ minHeight: 48 }}
-            >
-              {text}
-            </MenuItem>
-          );
-        })}
-      </Menu>
-    </>
   );
 }
 
@@ -269,7 +189,7 @@ export function RabbitHeader({
               {t("individual.death.reportAction")}
             </button>
           )}
-          <More actions={more} />
+          <MoreActions actions={more} />
         </div>
       )}
     </header>

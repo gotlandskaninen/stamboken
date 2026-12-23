@@ -266,6 +266,26 @@
   overflow-wrap: anywhere;
 }
 
+.measurements {
+  width: 100%;
+  margin: 4px 0;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.measurements th,
+.measurements td {
+  padding: 8px 12px 8px 0;
+  border-top: 1px solid var(--sb-line);
+  font-weight: 400;
+}
+
+.measurements thead th {
+  border-top: 0;
+  color: var(--sb-ink-3);
+  font-size: 15px;
+}
+
 @media (max-width: 599px) {
   .head .actions > * {
     flex: 1 1 auto;

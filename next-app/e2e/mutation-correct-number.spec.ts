@@ -152,7 +152,9 @@ for (const width of [375, 1280]) {
     expect(moved).not.toBe(original);
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.locator(".sb-eyebrow").first()).toHaveText(moved);
-    await expect(page.getByText("Tidigare nummer", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Tidigare nummer", { exact: true }),
+    ).toBeVisible();
     await expect(page.getByText(original).first()).toBeVisible();
 
     // Back again: the place it left is offered as the rabbit's former number

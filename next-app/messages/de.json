@@ -538,6 +538,8 @@
       "male": "Rammler"
     },
     "view": {
+      "date": "Datum",
+      "writeNote": "Notiz schreiben",
       "back": "Die Kaninchen in meinem Bestand",
       "backHerd": "Die Kaninchen in {{herd}}",
       "editName": "Namen ändern",

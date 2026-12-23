@@ -55,7 +55,7 @@ function FormerNumbers({ numbers }: { numbers: FormerNumber[] }) {
 
 /** The form's fields that every rabbit has something to write in; hårlag and färganteckning are for the unusual. */
 const EXPECTED = ["eye_color", "claw_color", "belly_color"] as const;
-export type ExpectedField = (typeof EXPECTED)[number];
+export type FormField = "name" | "notes" | (typeof EXPECTED)[number];
 
 /** What Stamboken knows about the rabbit, one row each (#676). What is not filled in has no row. */
 export function RabbitFacts({
@@ -67,7 +67,7 @@ export function RabbitFacts({
   /** The certificate's picture and actions */
   certificate: React.ReactNode;
   /** Opens the form at the first field that is missing; undefined for someone who may not edit */
-  onFillIn?: (field: ExpectedField) => void;
+  onFillIn?: (field: FormField) => void;
 }) {
   const { t } = useTranslation();
   const missing = EXPECTED.filter((field) => !rabbit[field]);
@@ -101,6 +101,20 @@ export function RabbitFacts({
           )}
           {certificate}
         </Row>
+        {/* What the member writes about the rabbit herself, so near the top and never out of sight (drift #234) */}
+        {rabbit.notes || !onFillIn ? (
+          text(t("individual.edit.notes"), rabbit.notes)
+        ) : (
+          <Row label={t("individual.edit.notes")}>
+            <button
+              type="button"
+              className={styles.textButton}
+              onClick={() => onFillIn("notes")}
+            >
+              {t("individual.view.writeNote")}
+            </button>
+          </Row>
+        )}
         {text(t("individual.edit.deathNote"), rabbit.death_note)}
         {text(t("individual.edit.eyeColor"), rabbit.eye_color)}
         {text(t("individual.edit.clawColor"), rabbit.claw_color)}
@@ -125,7 +139,6 @@ export function RabbitFacts({
             )}
           </Row>
         )}
-        {text(t("individual.edit.notes"), rabbit.notes)}
       </dl>
       <HealthSection individual={rabbit} />
       {onFillIn && rabbit.alive && missing.length > 0 && (

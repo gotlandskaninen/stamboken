@@ -693,6 +693,8 @@
       "waiting": "The photo of the certificate is waiting for the genebank manager to check it."
     },
     "view": {
+      "date": "Date",
+      "writeNote": "Write a note",
       "back": "The rabbits in my herd",
       "backHerd": "The rabbits in {{herd}}",
       "editName": "Edit the name",

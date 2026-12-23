@@ -41,12 +41,12 @@ describe("RabbitFacts", () => {
     );
     expect(rows()).toEqual([
       "Intyg: Pappersintyg 12Kontrollerat 2026-11-26",
+      "Anteckningar: Snäll",
       "Dödsorsak: Ålder",
       "Ögonfärg: Brun",
       "Hårlag: Lång",
       "Vikt: 3.2 kg (2024-03-15)",
       "Hull: Mager (2024-03-15)",
-      "Anteckningar: Snäll",
     ]);
   });
 
@@ -68,10 +68,25 @@ describe("RabbitFacts", () => {
   it.each([
     ["en läsare", rabbit, undefined],
     ["en död kanin", { ...rabbit, alive: false }, vi.fn()],
-  ])("tjatar inte på %s", (_, shown, onFillIn) => {
+  ])("tjatar inte på %s om det som saknas", (_, shown, onFillIn) => {
     render(
       <RabbitFacts rabbit={shown} certificate={null} onFillIn={onFillIn} />,
     );
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Fyll i/ })).toBeNull();
+  });
+
+  it("har anteckningarna direkt under intyget, också när det inte står något där (drift #234)", () => {
+    const onFillIn = vi.fn();
+    render(
+      <RabbitFacts rabbit={rabbit} certificate={null} onFillIn={onFillIn} />,
+    );
+    expect(rows()[1]).toBe("Anteckningar: Skriv en anteckning");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Skriv en anteckning" }),
+    );
+    expect(onFillIn).toHaveBeenCalledWith("notes");
+    cleanup();
+    render(<RabbitFacts rabbit={rabbit} certificate={null} />); // a reader
+    expect(rows()).toEqual(["Intyg: Inget intyg"]);
   });
 });
