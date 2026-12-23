@@ -1,4 +1,10 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { view } from "./fixtures";
 
@@ -6,7 +12,10 @@ const requestHeaders = new Headers();
 const fetchApi = vi.fn();
 vi.mock("next/headers", () => ({ headers: async () => requestHeaders }));
 vi.mock("@/lib/api", () => ({ fetchApi, ApiError: Error }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({}),
+  usePathname: () => "/rapport",
+}));
 vi.mock("@/lib/code-login-enabled", () => ({
   codeLoginEnabled: async () => false,
 }));
@@ -14,6 +23,9 @@ vi.mock("@/lib/code-login-enabled", () => ({
 afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+  history.replaceState(null, "", "/");
 });
 
 it("hides the sign-in tip on the configured test host", async () => {
@@ -32,4 +44,64 @@ it("hides the sign-in tip on the configured test host", async () => {
     expect(!!screen.queryByRole("link", { name: "Logga in" })).toBe(show);
     cleanup();
   }
+});
+
+// #686: the page behind the link after a deploy. The server answers with another build's version.
+const newBuild = async () => {
+  await import("@/i18n");
+  const reload = vi.fn();
+  const asked = vi.fn();
+  vi.stubGlobal("location", { ...location, hash: location.hash, reload });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      asked(url);
+      if (url !== "/stamboken/version.json") throw new Error("offline");
+      return Response.json({ version: "ny" });
+    }),
+  );
+  const comeBack = () =>
+    act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      await new Promise((r) => setTimeout(r));
+    });
+  return { reload, asked, comeBack };
+};
+const openReport = async () => {
+  const { default: RapportPage } = await import("@/app/(app)/rapport/page");
+  fetchApi.mockResolvedValueOnce([
+    { code_id: 1, herd: "G9001", year: 2026, login_tip: false },
+  ]);
+  fetchApi.mockResolvedValueOnce(view({ access: "code", source: "link" }));
+  render(await RapportPage({ searchParams: Promise.resolve({}) }));
+};
+const row = () => screen.queryByText(/^Stamboken har uppdaterats/);
+
+it("an untouched report reloads by itself after a deploy", async () => {
+  const { reload, comeBack } = await newBuild();
+  await openReport();
+  await comeBack();
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it("a report with an answer gets the row instead", async () => {
+  const { reload, comeBack } = await newBuild();
+  await openReport();
+  fireEvent.click(screen.getAllByRole("radio", { name: "Finns kvar" })[0]);
+  await comeBack();
+  expect(row()).toBeTruthy();
+  expect(reload).not.toHaveBeenCalled();
+});
+
+it("nothing reloads while the link's token is only in memory", async () => {
+  const { reload, asked, comeBack } = await newBuild();
+  location.hash = "#1.hemlig";
+  await openReport();
+  // The exchange fails, as it does mid-deploy: "Försök igen" needs the token.
+  expect(
+    await screen.findByRole("button", { name: "Försök igen" }),
+  ).toBeTruthy();
+  await comeBack();
+  expect(asked).not.toHaveBeenCalledWith("/stamboken/version.json");
+  expect(reload).not.toHaveBeenCalled();
 });

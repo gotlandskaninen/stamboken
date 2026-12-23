@@ -1,7 +1,7 @@
 /* Under the topbar (56px, z 50) and its menus, so never over a save bar at the bottom. */
 .row {
   position: sticky;
-  top: 56px;
+  top: var(--new-version-top, 56px);
   z-index: 45;
   display: flex;
   flex-wrap: wrap;
@@ -36,6 +36,22 @@
 @media (max-width: 720px) {
   :global(body):has(.row) :global(.MuiDialog-container) {
     padding-top: 108px;
+  }
+}
+
+/* The yearly report has a bar of its own at the top: it sticks under the row (#686). Its page behind the personal link
+   has no topbar. !important: ReportForm sets the offset inline. */
+:global(main):has(.row):has(:global([data-report-root="bare"])) {
+  --new-version-top: 0px;
+}
+
+:global(main):has(.row) :global([data-report-root]) {
+  --report-sticky-top: calc(var(--new-version-top, 56px) + 62px) !important;
+}
+
+@media (max-width: 720px) {
+  :global(main):has(.row) :global([data-report-root]) {
+    --report-sticky-top: calc(var(--new-version-top, 56px) + 106px) !important;
   }
 }
 

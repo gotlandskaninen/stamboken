@@ -2,6 +2,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isTestHost } from "@/lib/mode";
 import { codeLoginEnabled } from "@/lib/code-login-enabled";
+import { buildId } from "@/lib/buildId";
+import { NewVersion } from "@/components/shell/NewVersion.client";
 import { LinkGate, type Missing } from "./LinkGate";
 import {
   addLitter,
@@ -113,19 +115,27 @@ export default async function RapportPage({
   const accountOffer = !testHost && (await codeLoginEnabled());
   return (
     <LinkGate>
-      <ReportForm
-        key={`${entry.herd}-${entry.year}`}
-        link
-        loginTip={(entry.login_tip && !testHost) || undefined}
-        env="prod"
-        accountOffer={accountOffer}
-        view={report.data}
-        actions={{
-          ...actions,
-          getGenebankHerds: getGenebankHerds.bind(null, entry.herd, entry.year),
-        }}
-        stickyTop={0}
-      />
+      {/* Only beside the form: elsewhere under /rapport the link's token may still be in memory, and a reload drops it. */}
+      <main>
+        <NewVersion version={buildId()} />
+        <ReportForm
+          key={`${entry.herd}-${entry.year}`}
+          link
+          loginTip={(entry.login_tip && !testHost) || undefined}
+          env="prod"
+          accountOffer={accountOffer}
+          view={report.data}
+          actions={{
+            ...actions,
+            getGenebankHerds: getGenebankHerds.bind(
+              null,
+              entry.herd,
+              entry.year,
+            ),
+          }}
+          stickyTop={0}
+        />
+      </main>
     </LinkGate>
   );
 }

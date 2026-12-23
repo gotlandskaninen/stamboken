@@ -524,3 +524,73 @@ test("11. Få hjälp sends a question to the genebank's manager, also after the 
   ).toHaveValue("");
   await context.close();
 });
+
+// #686: the open page after a deploy. CI has one build, so the server's answer about its version and its refusal of an
+// older page's calls are mocked, as in ny-version.spec.ts.
+test("10. The open report gets the new version and keeps the answers", async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const isOld = () =>
+    page.evaluate(() => !!(window as unknown as { old?: boolean }).old);
+  const markOld = () =>
+    page.evaluate(() => {
+      (window as unknown as { old: boolean }).old = true;
+    });
+  await page.goto(links["M9203"]);
+  await expect(rows(page)).toHaveCount(6);
+  await hydrated(page);
+
+  await markOld();
+  await page.route("**/stamboken/version.json", (route) =>
+    route.fulfill({ json: { version: "nästa" } }),
+  );
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  // Untouched: it reloads, and the session opens it without the link's token.
+  await expect.poll(() => isOld().catch(() => true)).toBe(false);
+  await expect(rows(page)).toHaveCount(6);
+  await hydrated(page);
+
+  await markOld();
+  await page.route("**/rapport?*", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 409,
+          contentType: "text/plain",
+          headers: { "x-nextjs-action-not-found": "1" },
+          body: "Server Action unavailable.",
+        })
+      : route.fallback(),
+  );
+  const third = rows(page).filter({ hasText: "M9203-2413" });
+  await kvar(third).check();
+  await weight(third).fill("3,1");
+  const row = page
+    .getByRole("alert")
+    .filter({ hasText: "Ladda om sidan innan du fortsätter" });
+  await expect(row).toBeVisible();
+  await expect(
+    page.getByText(/Offline, sparas i/).filter({ visible: true }),
+  ).toBeVisible({ timeout: 30_000 }); // refused
+
+  // The report's own bar sticks under the row.
+  await rows(page).last().scrollIntoViewIfNeeded();
+  const counter = page.getByText(/^\d+ av \d+ klara$/);
+  const [rowBox, counterBox] = [
+    (await row.boundingBox())!,
+    (await counter.boundingBox())!,
+  ];
+  expect(rowBox.y).toBe(0);
+  expect(counterBox.y).toBeGreaterThanOrEqual(rowBox.y + rowBox.height);
+  expect(counterBox.y).toBeLessThan(200);
+
+  await page.unroute("**/rapport?*"); // the page that loads now is the new build's
+  await row.getByRole("button", { name: "Ladda om" }).click();
+  await expect.poll(() => isOld().catch(() => true)).toBe(false);
+  await expect(weight(third)).toHaveValue("3,1");
+  await expect(kvar(third)).toBeChecked();
+  await context.close();
+});
