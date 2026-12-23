@@ -547,10 +547,11 @@ test("12. The open report gets the new version and keeps the answers", async ({
     route.fulfill({ json: { version: "nästa" } }),
   );
   // Untouched: it reloads, and the session opens it without the link's token. Again until it takes: the page may not
-  // listen yet.
+  // listen yet. Never on the page that comes: see comeBack in ny-version.spec.ts.
   await expect(async () => {
     await page.evaluate(() => {
-      document.dispatchEvent(new Event("visibilitychange"));
+      if ((window as unknown as { old?: boolean }).old)
+        document.dispatchEvent(new Event("visibilitychange"));
     });
     expect(await isOld()).toBe(false);
   }).toPass();
