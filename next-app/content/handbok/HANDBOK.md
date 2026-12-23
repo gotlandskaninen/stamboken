@@ -731,6 +731,8 @@ och [Ändra inavelsgränserna i Provparning](#ändra-inavelsgränserna-i-provpar
 
 ![Genetik, parningsförslag](genetik-parningsforslag-desktop.png)
 
+![Genetik, inavelsgränser](genetik-inavelsgranser-desktop.png)
+
 #### Registrera kanin
 
 <!-- route: /stamboken/registrera -->
@@ -852,6 +854,8 @@ bredvid rapportformuläret, se [Årsrapport för en besättning](https://gotland
     beskriva med ord. Kan personen inte få mejl finns ingen sådan knapp.
   - Bara genbanksansvarig för kaninens genbank och admin har knapparna. Ett avgjort ärende säger vad som
     beslutades, av vem och när.
+
+![Inkorgen, ett ärende om ändring av kön](inkorg-kon-desktop.png)
 
 En administratör kan klicka på kontonamnen i ärendet och kommer då till kontot i
 adminpanelen.

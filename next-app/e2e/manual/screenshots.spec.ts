@@ -28,6 +28,8 @@ type Shot = {
   fullPage?: boolean;
   /** A heading that must be on the page, where a 200 can still be an error page. */
   heading?: string;
+  /** What the seed lacks, made through the API before the page is opened. */
+  setup?: (page: Page, context: BrowserContext) => Promise<void>;
 };
 
 const SHOTS: Shot[] = [
@@ -164,6 +166,13 @@ const SHOTS: Shot[] = [
     actions: ["wait:3000", "click:Beräkna", "wait:8000"],
   },
   {
+    name: "genetik-inavelsgranser",
+    role: "manager",
+    path: "/stamboken/genetik?genebank=1&tab=inavelsgranser",
+    actions: ["wait:8000"],
+    fullPage: true,
+  },
+  {
     name: "individ-andringshistorik",
     role: "manager",
     path: "/stamboken/individ/G1274-2117",
@@ -245,6 +254,40 @@ if (process.env.MANUAL_CERT_UUID) {
   });
 }
 
+// Vill ändra kön (#682): a rabbit born in G1398 is moved to the owner's herd, and
+// the owner, who did not breed it, asks for its sex to be changed. Once for both widths.
+let sexRequestMade = false;
+async function makeSexRequest(page: Page, context: BrowserContext) {
+  if (sexRequestMade) return;
+  await login(page, context, "manager");
+  const moved = await page.request.patch("/api/individual/G1398-2211", {
+    data: {
+      herd: "G1274",
+      selling_date: new Date().toISOString().slice(0, 10),
+    },
+  });
+  expect(moved.ok(), await moved.text()).toBeTruthy();
+  await login(page, context, "owner");
+  const asked = await page.request.post("/api/v2/individual/G1398-2211/kon", {
+    data: {
+      sex: "male",
+      reason: "Jag har kontrollerat kaninen igen, och det är en hane.",
+    },
+  });
+  expect(asked.status(), await asked.text()).toBe(201);
+  sexRequestMade = true;
+}
+// Last: the moved rabbit and the waiting case are in no other picture.
+SHOTS.push({
+  name: "inkorg-kon",
+  role: "manager",
+  path: "/stamboken/inkorg",
+  setup: makeSexRequest,
+  actions: ["link:Vill ändra kön"],
+  heading: "vill ändra kön på",
+  fullPage: true,
+});
+
 async function login(page: Page, context: BrowserContext, role: Role) {
   await context.clearCookies();
   if (role === "anonymous") return;
@@ -292,6 +335,9 @@ async function act(page: Page, action: string) {
       await page.getByRole("dialog").getByLabel(label).fill(value);
       break;
     }
+    case "link":
+      await page.getByRole("link", { name: arg }).first().click();
+      break;
     case "menuitem":
       await page.getByRole("menuitem", { name: arg }).click();
       break;
@@ -331,16 +377,13 @@ for (const shot of SHOTS) {
         "taken by the other project",
       );
       await page.setViewportSize(viewport);
+      await shot.setup?.(page, context);
       await login(page, context, shot.role);
       const res = await page.goto(shot.path, { waitUntil: "networkidle" });
       // A 404 or a redirect to sign-in must fail, not become a picture.
       expect(res?.status(), shot.path).toBeLessThan(400);
       if (shot.role !== "anonymous")
         expect(new URL(page.url()).pathname).not.toBe("/auth/sign-in");
-      if (shot.heading)
-        await expect(
-          page.getByRole("heading", { name: shot.heading }),
-        ).toBeVisible();
       await page
         .getByText("Laddar")
         .first()
@@ -351,6 +394,10 @@ for (const shot of SHOTS) {
         content: "nextjs-portal { display: none !important; }",
       });
       for (const a of shot.actions ?? []) await act(page, a);
+      if (shot.heading)
+        await expect(
+          page.getByRole("heading", { name: shot.heading }),
+        ).toBeVisible();
       await page.waitForTimeout(500);
       await expect(page).toHaveScreenshot(`${shot.name}-${suffix}.png`, {
         fullPage: shot.fullPage ?? false,
