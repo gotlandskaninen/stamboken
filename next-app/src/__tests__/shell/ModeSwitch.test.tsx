@@ -178,6 +178,8 @@ describe("the switch", () => {
     ).toBeDisabled();
     expect(button("Avbryt")).toBeDisabled();
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    // Longer than a dialog takes to close.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await act(async () => answer());
   });
