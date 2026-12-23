@@ -54,6 +54,7 @@ export function NewVersion({ version }: { version: string }) {
     let settling: ReturnType<typeof setTimeout> | undefined;
     const check = async () => {
       if (document.visibilityState !== "visible") return;
+      const confirms = settled; // only a question asked after the minute
       try {
         const res = await fetch("/stamboken/version.json", {
           cache: "no-store",
@@ -73,7 +74,11 @@ export function NewVersion({ version }: { version: string }) {
         }
         if (current === version) return;
         if (!nothingToLose()) setNewer(true);
-        else if (settled && document.visibilityState === "visible") {
+        else if (
+          confirms &&
+          settled &&
+          document.visibilityState === "visible"
+        ) {
           if (firstReloadFor(current)) window.location.reload();
           else setNewer(true);
         }

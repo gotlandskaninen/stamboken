@@ -208,6 +208,19 @@ describe("NewVersion (#679)", () => {
       expect(reload).not.toHaveBeenCalled();
     });
 
+    it("does not reload on an answer to a question from before the minute was over", async () => {
+      render(<Page />);
+      await comeBack();
+      await answers[0]("ny");
+      await act(() => vi.advanceTimersByTimeAsync(59_000));
+      await comeBack(); // asks: answers[1]
+      await act(() => vi.advanceTimersByTimeAsync(1_000)); // asks: answers[2]
+      await answers[1]("ny");
+      expect(reload).not.toHaveBeenCalled();
+      await answers[2]("ny");
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
     it("does not reload a tab that was hidden before the answer", async () => {
       render(<Page />);
       await comeBack();
