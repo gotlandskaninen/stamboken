@@ -1522,3 +1522,13 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* The request's title is a sentence (#682), not a section label. */
+.caseSection h3.sexTitle,
+h3.sexTitle {
+  margin: 0 0 10px;
+  font-size: 18px;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--sb-ink);
+}
