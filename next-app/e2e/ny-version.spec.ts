@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { shortWait } from "../e2e-shared/newVersion";
 
 // #679: an open page after a deploy, at 375 px. The dev server has one build, so the server's answer about its
 // version and its refusal of an older page's save are mocked. Nothing is saved.
@@ -53,6 +54,7 @@ const editName = async (page: Page, name: string) => {
 };
 
 test("en orörd sida laddas om av sig själv, en gång", async ({ page }) => {
+  await shortWait(page);
   await page.goto(RABBIT);
   // The menu stays from page to page: opening it is not work that a reload would lose.
   const menu = page.getByRole("button", { name: /^Meny/ });
