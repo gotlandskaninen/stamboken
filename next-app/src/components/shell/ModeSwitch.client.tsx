@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import {
   Button,
@@ -156,6 +156,13 @@ export function ModeSwitchButton({
   );
 }
 
+/** What an account can do about a page that only riktiga stamboken has. */
+export function ModeSwitchHint() {
+  return useModeSwitch().label
+    ? "Du är i testmiljön. Byt till den riktiga stamboken för att öppna adminpanelen."
+    : "Du är i testmiljön, och ditt konto har inte tillgång till den riktiga stamboken.";
+}
+
 /**
  * Whether another tab has switched since this page was rendered: every tab shares the cookie. A page opened after that
  * is read from the other environment, so the layout is taken along: it must never show riktiga stamboken's page under
@@ -164,6 +171,7 @@ export function ModeSwitchButton({
 function useSwitchedElsewhere(mode: Mode): boolean {
   const [switched, setSwitched] = React.useState(false);
   const pathname = usePathname();
+  const search = useSearchParams().toString(); // a tab or a filter reads the data again too
   const router = useRouter();
   // No cookie is a signed-out session, not a switch.
   const elsewhere = React.useCallback(
@@ -182,7 +190,7 @@ function useSwitchedElsewhere(mode: Mode): boolean {
   }, [elsewhere]);
   React.useEffect(() => {
     if (elsewhere()) router.refresh();
-  }, [pathname, elsewhere, router]);
+  }, [pathname, search, elsewhere, router]);
   return switched;
 }
 
@@ -215,7 +223,7 @@ export function ModeBand() {
         <DemoBanner action={<ModeSwitchButton to="prod" />} />
       )}
       {switched && (
-        <div role="alert" className={styles.elsewhere}>
+        <div role="alert" className={styles.elsewhere} data-mode-elsewhere>
           <p>{t(`mode.${mode}.switchedElsewhere`)}</p>
           <button
             type="button"

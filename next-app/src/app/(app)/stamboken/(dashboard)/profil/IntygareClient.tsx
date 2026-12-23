@@ -37,7 +37,7 @@ export function IntygareClient({ initial }: { initial: boolean | null }) {
           exempel &quot;Uppfödaren&quot;. Valet gäller alla intyg du har
           utfärdat och kan ändras när som helst. På själva intyget står ditt
           namn alltid. Valet gäller dina riktiga intyg, också när du provar
-          Stamboken i testläget.
+          Stamboken i testmiljön.
         </p>
         {show === null ? (
           <>

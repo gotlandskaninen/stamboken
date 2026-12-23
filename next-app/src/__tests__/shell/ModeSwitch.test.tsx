@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => {
     setMode: vi.fn<(mode: string) => Promise<void>>(),
     dispatch: vi.fn(),
     pathname: "/stamboken/a",
+    search: "",
   };
 });
 vi.mock("@/lib/user-context", () => ({ useUser: () => mocks.user }));
@@ -47,6 +48,7 @@ vi.mock("@/app/(app)/(auth)/actions", () => ({ setMode: mocks.setMode }));
 vi.mock("next/navigation", () => ({
   useRouter: () => mocks.router,
   usePathname: () => mocks.pathname,
+  useSearchParams: () => new URLSearchParams(mocks.search),
 }));
 
 const TO_PROD = "Byt till riktiga stamboken";
@@ -63,6 +65,7 @@ const Page = () => (
 const show = (mode: "demo" | "prod") => {
   mocks.mode = mode;
   mocks.pathname = "/stamboken/a";
+  mocks.search = "";
   cookie(mode);
   return render(<Page />);
 };
@@ -240,12 +243,15 @@ describe("a switch in another tab", () => {
   });
 
   // The page opened next is read from the other environment: without this it shows under the wrong band.
-  it("takes the tab along when it goes to another page", () => {
+  it.each([
+    ["another page", "pathname", "/stamboken/arsrapport"],
+    ["another tab or filter of the page", "search", "tab=breeding"],
+  ] as const)("takes the tab along when it goes to %s", (_, part, value) => {
     const { rerender } = show("demo");
     cookie("prod");
     rerender(<Page />);
     expect(mocks.refresh).not.toHaveBeenCalled(); // not under what is being typed
-    mocks.pathname = "/stamboken/arsrapport";
+    mocks[part] = value;
     rerender(<Page />);
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });

@@ -41,6 +41,20 @@ export async function getUser(forceProd = false): Promise<UserContext | null> {
   return fetchUserWithRetry(forceProd);
 }
 
+/**
+ * Access to riktiga stamboken as production has it. Testmiljön's copy is last night's: it does not know access given
+ * or taken today, and the way back hangs on it. A slow production does not hold up the page: then the copy decides.
+ */
+export async function hasProdAccess(user: UserContext): Promise<boolean> {
+  const mode = parseMode((await cookies()).get(MODE_COOKIE)?.value);
+  if (mode === "prod") return !!user.v2_prod_access;
+  const real = await fetchApi<UserContext>("/user", {
+    forceProd: true,
+    timeout: 2000,
+  }).catch(() => user);
+  return !!real.v2_prod_access;
+}
+
 /** Sign-in URL preserving the current destination for post-login return. */
 async function signInUrl(): Promise<string> {
   const headersList = await headers();

@@ -25,12 +25,14 @@
    its top is to be copied. */
 :global(body:has(.MuiDialog-root)) .row {
   position: fixed;
-  inset: 0 0 auto;
+  inset: var(--over-dialog-top, 0px) 0 auto;
   z-index: 1301;
 }
 
 :global(body):has(.row) :global(.MuiDialog-container) {
-  padding-top: calc(var(--new-version-height) + 2px);
+  padding-top: calc(
+    var(--over-dialog-top, 0px) + var(--new-version-height) + 2px
+  );
 }
 
 /* The row's height with its text on two lines, three on the narrowest phones; the larger button of a touch screen

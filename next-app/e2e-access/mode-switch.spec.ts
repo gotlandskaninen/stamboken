@@ -106,9 +106,7 @@ test("a switch that fails says so and changes nothing", async ({ page }) => {
   await expect(page.getByRole("dialog")).toContainText(
     "Det gick inte att byta. Du är kvar i riktiga stamboken. Försök igen.",
   );
-  await expect(
-    page.getByText("Allt återställs varje natt", { exact: true }),
-  ).toHaveCount(0);
+  await expect(band(page)).toHaveCount(0);
 
   await page.unroute("**/stamboken/**");
   await yes.click();

@@ -4,7 +4,11 @@ import { notFound } from "next/navigation";
 import { getUser } from "@/lib/auth";
 import { fetchApi } from "@/lib/api";
 import { MODE_COOKIE, parseMode } from "@/lib/mode";
-import { ModeSwitchButton } from "@/components/shell/ModeSwitch.client";
+import { RequireMode } from "@/lib/mode-context";
+import {
+  ModeSwitchButton,
+  ModeSwitchHint,
+} from "@/components/shell/ModeSwitch.client";
 import { AdminTabs } from "./_components/AdminTabs";
 import { adminRoleLine, hasAnyVisible } from "./_components/navConfig";
 import ds from "@/styles/ds-admin.module.css";
@@ -29,9 +33,7 @@ export default async function AdminLayout({
             Adminpanelen finns i den riktiga stamboken.
           </h1>
           <p className={ds["ad-hint"]}>
-            {(await getUser())?.v2_prod_access
-              ? "Du är i testmiljön. Byt till den riktiga stamboken för att öppna adminpanelen."
-              : "Du är i testmiljön, och ditt konto har inte tillgång till den riktiga stamboken."}
+            <ModeSwitchHint />
           </p>
           <div className={styles["ad-prompt-actions"]}>
             <ModeSwitchButton to="prod" className="sb-btn" />
@@ -71,7 +73,7 @@ export default async function AdminLayout({
   const roleLine = adminRoleLine(user, gbNames);
 
   return (
-    <>
+    <RequireMode mode="prod">
       <header className={styles["ad-masthead"]}>
         <div className={styles["ad-container"]}>
           <div className={`sb-eyebrow ${styles["ad-masthead-eyebrow"]}`}>
@@ -87,6 +89,6 @@ export default async function AdminLayout({
       <div className={`${styles["ad-container"]} ${styles["ad-main"]}`}>
         {children}
       </div>
-    </>
+    </RequireMode>
   );
 }

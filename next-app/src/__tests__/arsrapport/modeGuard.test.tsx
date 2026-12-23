@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   fetchApi: vi.fn(),
   getUser: vi.fn(),
+  access: vi.fn(),
   session: { kind: "ok", user: { v2_prod_access: false } },
 }));
 vi.mock("next/headers", () => ({
@@ -26,7 +27,9 @@ vi.mock("@/lib/api", async (original) => ({
 }));
 vi.mock("@/lib/auth", () => ({
   getUser: mocks.getUser,
+  hasProdAccess: mocks.access,
   requireDashboardSession: async () => mocks.session,
+  requireUser: async () => mocks.session.user,
 }));
 vi.mock("@/lib/inkorg-server", () => ({ getInboxCount: async () => ({}) }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm", () => ({
@@ -35,6 +38,16 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm", () => ({
 vi.mock(
   "@/app/(app)/stamboken/(dashboard)/arsrapport/[herd]/[year]/PaperEntry",
   () => ({ PaperEntry: ({ env }: { env: string }) => <p>rapport {env}</p> }),
+);
+vi.mock(
+  "@/app/(app)/stamboken/(dashboard)/min-besattning/min-besattning-content",
+  () => ({ default: () => <p>besättningen</p> }),
+);
+vi.mock(
+  "@/app/(app)/stamboken/(dashboard)/admin/_components/AdminTabs",
+  () => ({
+    AdminTabs: () => null,
+  }),
 );
 vi.mock("@/app/(app)/client-providers", () => ({
   ClientProviders: ({ children }: { children: React.ReactNode }) => children,
@@ -86,18 +99,58 @@ it.each([
   expect(screen.getByText("rapport prod")).toBeTruthy();
 });
 
-// The copy in testmiljön is last night's: access given today must still show the way back.
-it.each([
-  ["given today", { v2_prod_access: true }, "demo true"],
-  ["not given", { v2_prod_access: false }, "demo false"],
-  ["unknown, production does not answer", null, "demo false"],
-])("access in testmiljön is production's: %s", async (_, real, text) => {
-  mocks.cookie = "demo";
-  mocks.getUser.mockResolvedValue(real);
-  const { default: Layout } = await import(
-    "@/app/(app)/stamboken/(dashboard)/layout"
+const PROD_ONLY = { is_admin: true, is_owner: ["G9001"], v2_prod_access: true };
+it("the admin pages show only under riktiga stamboken", async () => {
+  mocks.cookie = "prod";
+  mocks.getUser.mockResolvedValue(PROD_ONLY);
+  const { default: Admin } = await import(
+    "@/app/(app)/stamboken/(dashboard)/admin/layout"
   );
-  render(await Layout({ children: null }));
-  expect(screen.getByText(text)).toBeTruthy();
-  expect(mocks.getUser).toHaveBeenCalledWith(true);
+  const show = async (layout: Mode) =>
+    render(
+      <ModeProvider mode={layout}>
+        {await Admin({ children: <p>editor</p> })}
+      </ModeProvider>,
+    );
+  await show("demo");
+  expect(screen.queryByText("editor")).toBeNull();
+  expect(screen.queryByText("Adminpanel")).toBeNull();
+  cleanup();
+  await show("prod");
+  expect(screen.getByText("editor")).toBeTruthy();
 });
+
+// Its rows are deleted and changed by id, and an id is another mating in the other environment.
+it("Min besättning shows only under the environment of its rows", async () => {
+  mocks.cookie = "demo";
+  mocks.getUser.mockResolvedValue(PROD_ONLY);
+  mocks.fetchApi.mockResolvedValue({ breedings: [], reports: [] });
+  const { default: Page } = await import(
+    "@/app/(app)/stamboken/(dashboard)/min-besattning/page"
+  );
+  const show = async (layout: Mode) =>
+    render(
+      <ModeProvider mode={layout}>
+        {await Page({ searchParams: Promise.resolve({ tab: "breeding" }) })}
+      </ModeProvider>,
+    );
+  await show("prod");
+  expect(screen.queryByText("besättningen")).toBeNull();
+  cleanup();
+  await show("demo");
+  expect(screen.getByText("besättningen")).toBeTruthy();
+});
+
+it.each(["(dashboard)", "medlem"])(
+  "the layout of %s has production's access, not the copy's",
+  async (which) => {
+    mocks.cookie = "demo";
+    mocks.access.mockResolvedValue(true);
+    const { default: Layout } =
+      which === "medlem"
+        ? await import("@/app/(app)/medlem/layout")
+        : await import("@/app/(app)/stamboken/(dashboard)/layout");
+    render(await Layout({ children: null }));
+    expect(screen.getByText("demo true")).toBeTruthy();
+  },
+);
