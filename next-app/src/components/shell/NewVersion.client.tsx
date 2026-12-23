@@ -49,9 +49,10 @@ export function NewVersion({ version }: { version: string }) {
       touched.current.size === 0 && !document.querySelector(OPEN);
 
     let gone = false;
+    let seen = version; // the server's latest answer, and whether a minute has passed since it changed
+    let settled = false;
     let settling: ReturnType<typeof setTimeout> | undefined;
-    // `settled`: the version that the server gave a minute ago
-    const check = async (settled?: string) => {
+    const check = async () => {
       if (document.visibilityState !== "visible") return;
       try {
         const res = await fetch("/stamboken/version.json", {
@@ -59,16 +60,23 @@ export function NewVersion({ version }: { version: string }) {
         });
         if (!res.ok) return; // mid-deploy: unknown, asked again later
         const { version: current } = await res.json();
-        if (typeof current !== "string" || current === version) return;
+        if (typeof current !== "string") return;
         if (gone) return; // a late answer: this shell cannot tell what is typed in the next one
-        if (!nothingToLose()) setNewer(true);
-        else if (current !== settled)
-          settling ??= setTimeout(() => {
-            settling = undefined;
-            void check(current);
+        if (current !== seen) {
+          seen = current;
+          settled = false;
+          clearTimeout(settling);
+          settling = setTimeout(() => {
+            settled = true;
+            void check();
           }, SETTLE);
-        else if (firstReloadFor(current)) window.location.reload();
-        else setNewer(true);
+        }
+        if (current === version) return;
+        if (!nothingToLose()) setNewer(true);
+        else if (settled && document.visibilityState === "visible") {
+          if (firstReloadFor(current)) window.location.reload();
+          else setNewer(true);
+        }
       } catch {
         // offline or mid-deploy: unknown, asked again later
       }
@@ -78,12 +86,12 @@ export function NewVersion({ version }: { version: string }) {
       if (e.target.closest(LEADS_ON)) return;
       if (e.type === "keydown" && (e as KeyboardEvent).key === "Tab") return;
       touched.current.add(e.target);
+      if (seen !== version) setNewer(true); // begun during the wait
       // A Spara from before an update is refused, and what the form then says, if anything, is to try again.
       if (e.type === "click") void check();
     };
-    const ask = () => void check();
-    const timer = setInterval(ask, EVERY);
-    document.addEventListener("visibilitychange", ask);
+    const timer = setInterval(check, EVERY);
+    document.addEventListener("visibilitychange", check);
     // Clicks and keys too: a chip, a calendar day or a stepped date changes a form without an input event.
     const events = ["input", "change", "drop", "paste", "click", "keydown"];
     events.forEach((name) => document.addEventListener(name, note, true));
@@ -91,7 +99,7 @@ export function NewVersion({ version }: { version: string }) {
       gone = true;
       clearInterval(timer);
       clearTimeout(settling);
-      document.removeEventListener("visibilitychange", ask);
+      document.removeEventListener("visibilitychange", check);
       events.forEach((name) => document.removeEventListener(name, note, true));
     };
   }, [version]);

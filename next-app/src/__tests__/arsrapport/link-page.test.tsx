@@ -83,7 +83,9 @@ it("an untouched report reloads by itself after a deploy", async () => {
   await openReport();
   vi.useFakeTimers();
   document.dispatchEvent(new Event("visibilitychange"));
-  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  await act(() => vi.advanceTimersByTimeAsync(59_000));
+  expect(reload).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
   expect(reload).toHaveBeenCalledTimes(1);
 });
 
