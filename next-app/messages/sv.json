@@ -1461,7 +1461,7 @@
       },
       "mode": {
         "title": "Riktiga stamboken och testmiljön",
-        "text": "I din meny byter du mellan riktiga stamboken och testmiljön. I testmiljön kan du öva fritt. Allt där återställs varje natt."
+        "text": "I din meny byter du mellan riktiga stamboken och testmiljön. I testmiljön kan du öva fritt. Allt där återställs varje natt. Knappen i den gula raden högst upp tar dig också tillbaka."
       },
       "roles": {
         "title": "Din roll",
@@ -1491,5 +1491,29 @@
   "newVersion": {
     "available": "Stamboken har uppdaterats. Ladda om sidan innan du fortsätter. Kopiera först text som du vill ha kvar.",
     "reload": "Ladda om"
+  },
+  "mode": {
+    "cancel": "Avbryt",
+    "pending": "Byter …",
+    "reload": "Ladda om sidan",
+    "demo": {
+      "name": "Testmiljö.",
+      "band": "Här kan du öva fritt. Allt återställs varje natt.",
+      "bandShort": "Återställs varje natt.",
+      "switch": "Byt till testmiljön",
+      "ask": "Byta till testmiljön?",
+      "text": "I testmiljön kan du prova vad du vill. Riktiga stamboken ändras inte. Allt återställs varje natt, så det du sparar i testmiljön försvinner.",
+      "confirm": "Ja, byt till testmiljön",
+      "failed": "Det gick inte att byta. Du är kvar i riktiga stamboken. Försök igen.",
+      "switchedElsewhere": "Du har bytt till riktiga stamboken i en annan flik. Den här sidan visar fortfarande testmiljön. Ladda om den innan du fortsätter. Kopiera först text som du vill ha kvar."
+    },
+    "prod": {
+      "switch": "Byt till riktiga stamboken",
+      "ask": "Byta till riktiga stamboken?",
+      "text": "I riktiga stamboken gäller det du sparar, och andra ser det. Det du har gjort i testmiljön följer inte med.",
+      "confirm": "Ja, byt till riktiga stamboken",
+      "failed": "Det gick inte att byta. Du är kvar i testmiljön. Försök igen.",
+      "switchedElsewhere": "Du har bytt till testmiljön i en annan flik. Den här sidan visar fortfarande riktiga stamboken. Ladda om den innan du fortsätter. Kopiera först text som du vill ha kvar."
+    }
   }
 }

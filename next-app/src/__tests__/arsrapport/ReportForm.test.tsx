@@ -3265,6 +3265,35 @@ describe("ReportForm", () => {
     document.cookie = "sb_mode=; max-age=0";
   });
 
+  // Another tab switched and switched back: what is typed after that must be saved, not only look saved.
+  it("goes on saving when the tab's own environment comes back", async () => {
+    vi.useFakeTimers();
+    const a = actions();
+    render(<ReportForm env="demo" view={view()} actions={a} />);
+    const wait = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    choose(1, "Finns kvar");
+    document.cookie = "sb_mode=prod";
+    await wait(2100);
+    expect(a.saveDraft).not.toHaveBeenCalled();
+    expect(screen.getByText(/Inte sparat: du har bytt läge/)).toBeTruthy();
+
+    choose(2, "Finns kvar"); // still kept in the browser
+    expect(window.localStorage.getItem("arsrapport:demo:G9001:2026")).toContain(
+      '"2"',
+    );
+    document.cookie = "sb_mode=demo";
+    await wait(8000);
+    expect(a.saveDraft).toHaveBeenCalled();
+    expect(Object.keys(a.saveDraft.mock.calls.at(-1)![2].rabbits)).toEqual(
+      expect.arrayContaining(["1", "2"]),
+    );
+    expect(screen.queryByText(/Inte sparat: du har bytt läge/)).toBeNull();
+    document.cookie = "sb_mode=; max-age=0";
+  });
+
   it("keeps the server's newer draft over an older local copy until the user chooses", async () => {
     vi.useFakeTimers(); // Codex 1: autosave never sends the old copy with the new updated_at
     const draft = {

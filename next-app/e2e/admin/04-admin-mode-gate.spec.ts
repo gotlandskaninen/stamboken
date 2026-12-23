@@ -20,10 +20,16 @@ test("demo mode renders mode-switch prompt; switching enters the panel", async (
   await page.goto("/stamboken/admin");
   await expect(page.getByText(MODE_PROMPT_HEADING)).toBeVisible();
   await expect(
-    page.getByRole("button", { name: MODE_PROMPT_BUTTON }),
+    page.getByRole("main").getByRole("button", { name: MODE_PROMPT_BUTTON }),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: MODE_PROMPT_BUTTON }).click();
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: MODE_PROMPT_BUTTON })
+    .click();
+  await page
+    .getByRole("button", { name: "Ja, byt till riktiga stamboken" })
+    .click();
   await expect(
     page.getByRole("heading", { name: PANEL_HEADING }),
   ).toBeVisible();

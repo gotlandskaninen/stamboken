@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { ApiError, fetchApi } from "@/lib/api";
 import { MODE_COOKIE, parseMode } from "@/lib/mode";
+import { RequireMode } from "@/lib/mode-context";
 import {
   addLitter,
   askForHelp,
@@ -62,31 +63,33 @@ export default async function ReportPage({
     // The queue item behind the paper form: its pages and its other documents.
     const item = await fetchApi<InboxDetail>(`/v2/inkorg/${post}`);
     return (
-      <PaperEntry
-        key={`${env}:${post}`}
-        env={env}
-        view={view}
-        item={item}
-        post={post}
-        actions={{
-          saveDraft,
-          dryRun,
-          submitReport,
-          withdrawReport,
-          reportPurchase,
-          sendPurchasePhotos,
-          findPurchaseRabbit,
-          searchPurchaseRabbits,
-          requestPurchase,
-          getGenebankHerds,
-          addLitter,
-          changeLitter,
-          getFathers,
-          getMothers,
-          sellNow,
-          undoSale,
-        }}
-      />
+      <RequireMode mode={env}>
+        <PaperEntry
+          key={`${env}:${post}`}
+          env={env}
+          view={view}
+          item={item}
+          post={post}
+          actions={{
+            saveDraft,
+            dryRun,
+            submitReport,
+            withdrawReport,
+            reportPurchase,
+            sendPurchasePhotos,
+            findPurchaseRabbit,
+            searchPurchaseRabbits,
+            requestPurchase,
+            getGenebankHerds,
+            addLitter,
+            changeLitter,
+            getFathers,
+            getMothers,
+            sellNow,
+            undoSale,
+          }}
+        />
+      </RequireMode>
     );
   }
   // #565: the receipt names the member's other herds. Not for another's herd, and never worth the page.
@@ -97,36 +100,38 @@ export default async function ReportPage({
     ? mine.filter((m) => m.herd !== herd && m.open && m.due).map((m) => m.herd)
     : [];
   return (
-    <ReportForm
-      key={env}
-      others={others}
-      env={env}
-      view={view}
-      actions={{
-        askForHelp,
-        saveDraft,
-        dryRun,
-        dryRunCompletion,
-        submitReport,
-        submitCompletion,
-        withdrawReport,
-        reportMissingParent,
-        reportPurchase,
-        sendPurchasePhotos,
-        findPurchaseRabbit,
-        searchPurchaseRabbits,
-        requestPurchase,
-        getGenebankHerds,
-        addLitter,
-        changeLitter,
-        deletePendingLitter,
-        sendKit,
-        getFathers,
-        getMothers,
-        sellNow,
-        undoSale,
-      }}
-      post={post}
-    />
+    <RequireMode mode={env}>
+      <ReportForm
+        key={env}
+        others={others}
+        env={env}
+        view={view}
+        actions={{
+          askForHelp,
+          saveDraft,
+          dryRun,
+          dryRunCompletion,
+          submitReport,
+          submitCompletion,
+          withdrawReport,
+          reportMissingParent,
+          reportPurchase,
+          sendPurchasePhotos,
+          findPurchaseRabbit,
+          searchPurchaseRabbits,
+          requestPurchase,
+          getGenebankHerds,
+          addLitter,
+          changeLitter,
+          deletePendingLitter,
+          sendKit,
+          getFathers,
+          getMothers,
+          sellNow,
+          undoSale,
+        }}
+        post={post}
+      />
+    </RequireMode>
   );
 }

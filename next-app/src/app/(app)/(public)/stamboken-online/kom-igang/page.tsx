@@ -49,7 +49,7 @@ const STEPS: Array<{
   },
   {
     title: "Öva i testmiljön",
-    text: "När du loggar in hamnar du i riktiga stamboken. Vill du prova något utan att ändra på riktigt kan du byta till testmiljön i kontomenyn (knappen med ditt namn) eller i menyn på mobilen. Där kan du öva fritt, och allt återställs varje natt.",
+    text: "När du loggar in hamnar du i riktiga stamboken. Vill du prova något utan att ändra på riktigt klickar du på Byt till testmiljön på sidan Min besättning. Valet finns också i kontomenyn (knappen med ditt namn) och i menyn på mobilen. I testmiljön kan du öva fritt, och allt återställs varje natt. Knappen i den gula raden högst upp tar dig tillbaka.",
     link: {
       href: `${MANUAL_PATH}#testmiljön-och-riktiga-stamboken`,
       label: "Om testmiljön",

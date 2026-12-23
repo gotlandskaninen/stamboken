@@ -40,6 +40,10 @@
   flex-wrap: wrap;
 }
 
+.herdSwitch:empty {
+  display: none;
+}
+
 .herdChip {
   font-family: var(--sb-mono);
   font-size: 12px;
@@ -65,7 +69,7 @@
 
 .tabsWrap {
   position: sticky;
-  top: 56px;
+  top: var(--shell-top);
   z-index: 40;
   background: var(--sb-paper);
   border-bottom: 1px solid var(--sb-line);
@@ -159,9 +163,16 @@
 }
 
 .appShell {
+  /* What sticks at the top: a row from ModeBand and the topbar. */
+  --shell-top: calc(56px + var(--mode-band-height, 0px));
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+}
+
+/* In testmiljön only the yellow band sticks, so that the page keeps its room. */
+.appShell[data-mode="demo"] {
+  --shell-top: var(--mode-band-height, 0px);
 }
 
 .appMain {

@@ -35,6 +35,12 @@ const userState = vi.hoisted(() => ({
 vi.mock("@/lib/user-context", () => ({
   useUser: () => userState.user,
 }));
+// Its own tests: shell/ModeSwitch.test.tsx.
+vi.mock("@/components/shell/ModeSwitch.client", () => ({
+  ModeSwitchButton: ({ to }: { to: string }) => (
+    <button type="button">Byt till {to}</button>
+  ),
+}));
 vi.mock("@/contexts/NotificationContext", () => ({
   useNotifications: () => ({ addNotification: vi.fn() }),
 }));
@@ -185,6 +191,28 @@ describe("the herd switcher (#398)", () => {
     expect(screen.getByRole("link", { name: "G9002 (inaktiv)" })).toBeVisible();
     expect(screen.getByRole("link", { name: "G9001" })).toBeVisible();
   });
+});
+
+// #690
+it.each([
+  ["the member's own herd", { is_owner: ["G9001"] }, true],
+  ["another member's herd", { is_owner: ["G9002"] }, false],
+  [
+    "a herd of the managed genebank",
+    { is_owner: null, is_manager: [1] },
+    false,
+  ],
+])("has the way to testmiljön on %s: %s", (_, user, shown) => {
+  userState.user = user;
+  render(
+    <MinBesattningContent
+      herd={{ herd: "G9001", individuals: [], genebank: 1 }}
+      breedings={[]}
+      herdNumber="G9001"
+      initialTab={null}
+    />,
+  );
+  expect(!!screen.queryByRole("button", { name: "Byt till demo" })).toBe(shown);
 });
 
 describe("deleting a litter from Kullar och parningar", () => {

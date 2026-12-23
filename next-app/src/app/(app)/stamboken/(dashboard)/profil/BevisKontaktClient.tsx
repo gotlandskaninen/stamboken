@@ -169,7 +169,7 @@ function OwnChoice({ profile }: { profile: BevisProfile }) {
           "du har inga kontaktuppgifter ifyllda än."
         )}{" "}
         Valet gäller dina riktiga bevis, också när du provar Stamboken i
-        testläget.
+        testmiljön.
       </p>
       <Choice
         initial={profile.show}
@@ -194,7 +194,8 @@ function FamilyChoice({ profile }: { profile: BevisProfile }) {
       <p className={styles.note}>
         Familjemedlemmar som skriver ut ett försäljningsbevis kan få
         besättningens kontaktuppgifter med: hushållets adress och din telefon
-        och e-post. Utan ditt ja fyller de i dem för hand.
+        och e-post. Utan ditt ja fyller de i dem för hand. Valet gäller era
+        riktiga bevis, också när du provar Stamboken i testmiljön.
       </p>
       {/* No undecided state: without a yes the family writes by hand, which is what a no prints too */}
       <Choice

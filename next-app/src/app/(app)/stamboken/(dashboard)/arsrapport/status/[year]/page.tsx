@@ -5,6 +5,7 @@ import { ApiError, fetchApi } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
 import { requireQueueWorker } from "@/lib/inkorg-server";
 import { MODE_COOKIE, parseMode } from "@/lib/mode";
+import { RequireMode } from "@/lib/mode-context";
 import { Masthead } from "@/components/shell/Masthead";
 import { manages, type QueueList } from "../../../inkorg/lib";
 import {
@@ -135,7 +136,7 @@ export default async function StatusPage({
       : null;
 
   return (
-    <>
+    <RequireMode mode={env}>
       <Masthead
         eyebrow="Årsrapport"
         title={`Status ${year}`}
@@ -184,6 +185,6 @@ export default async function StatusPage({
           />
         )}
       </div>
-    </>
+    </RequireMode>
   );
 }

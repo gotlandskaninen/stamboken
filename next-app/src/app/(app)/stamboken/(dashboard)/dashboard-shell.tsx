@@ -8,8 +8,11 @@ import { useMode } from "@/lib/mode-context";
 import { Topbar } from "@/components/shell/Topbar";
 import { ShellFooter } from "@/components/shell/ShellFooter";
 import { TyckTillTab } from "@/components/tyck-till/TyckTillDialog.client";
-import { DemoBanner } from "@/components/public/DemoBanner.client";
 import { ProdAccessGate } from "@/components/shell/ProdAccessGate";
+import {
+  ModeBand,
+  ModeSwitchProvider,
+} from "@/components/shell/ModeSwitch.client";
 import { NewVersion } from "@/components/shell/NewVersion.client";
 import { ModeHtmlAttribute } from "@/components/public/ModeHtmlAttribute.client";
 import SessionExpiredModal from "@/components/auth/SessionExpiredModal";
@@ -39,20 +42,22 @@ export function DashboardShell({
     cachedMode = mode;
   }, [mode, dispatch]);
   return (
-    <TourProvider>
-      <div className={styles.appShell}>
-        <ModeHtmlAttribute />
-        <Topbar inbox={inbox} />
-        <main className={styles.appMain}>
-          <NewVersion version={version} />
-          {mode === "demo" && <DemoBanner />}
-          <TourOffer />
-          <ProdAccessGate>{children}</ProdAccessGate>
-        </main>
-        <ShellFooter />
-        <TyckTillTab hideOnPhone />
-        <SessionExpiredModal />
-      </div>
-    </TourProvider>
+    <ModeSwitchProvider>
+      <TourProvider>
+        <div className={styles.appShell} data-mode={mode}>
+          <ModeHtmlAttribute />
+          <ModeBand />
+          <Topbar inbox={inbox} />
+          <main className={styles.appMain}>
+            <NewVersion version={version} />
+            <TourOffer />
+            <ProdAccessGate>{children}</ProdAccessGate>
+          </main>
+          <ShellFooter />
+          <TyckTillTab hideOnPhone />
+          <SessionExpiredModal />
+        </div>
+      </TourProvider>
+    </ModeSwitchProvider>
   );
 }
