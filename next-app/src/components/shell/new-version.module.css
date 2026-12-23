@@ -30,29 +30,39 @@
 }
 
 :global(body):has(.row) :global(.MuiDialog-container) {
-  padding-top: 64px;
+  padding-top: calc(var(--new-version-height) + 2px);
+}
+
+/* The row's height with its text on two lines, three on the narrowest phones; the larger button of a touch screen
+   goes into the padding of what is under it. */
+:global(html):has(.row) {
+  --new-version-height: 62px;
 }
 
 @media (max-width: 720px) {
-  :global(body):has(.row) :global(.MuiDialog-container) {
-    padding-top: 108px;
+  :global(html):has(.row) {
+    --new-version-height: 106px;
   }
 }
 
-/* The yearly report has a bar of its own at the top: it sticks under the row (#686). Its page behind the personal link
-   has no topbar. !important: ReportForm sets the offset inline. */
-:global(main):has(.row):has(:global([data-report-root="bare"])) {
-  --new-version-top: 0px;
-}
-
-:global(main):has(.row) :global([data-report-root]) {
-  --report-sticky-top: calc(var(--new-version-top, 56px) + 62px) !important;
-}
-
-@media (max-width: 720px) {
-  :global(main):has(.row) :global([data-report-root]) {
-    --report-sticky-top: calc(var(--new-version-top, 56px) + 106px) !important;
+@media (max-width: 359px) {
+  :global(html):has(.row) {
+    --new-version-height: 126px;
   }
+}
+
+/* The yearly report has bars and a photo that stick at the top: they stick under the row (#686), and what gets focus
+   stops under them. The page behind the personal link has no topbar and sets --new-version-top. !important: ReportForm
+   sets the offset inline. */
+:global(main):has(.row),
+:global(main):has(.row) :global([style*="--report-sticky-top"]) {
+  --report-sticky-top: calc(
+    var(--new-version-top, 56px) + var(--new-version-height)
+  ) !important;
+}
+
+:global(html):has(.row):has(:global([data-report-root])) {
+  scroll-padding-top: calc(var(--new-version-height) + 128px);
 }
 
 /* OldPageError has taken the page's place and says it already. */

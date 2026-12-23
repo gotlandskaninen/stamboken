@@ -527,7 +527,7 @@ test("11. Få hjälp sends a question to the genebank's manager, also after the 
 
 // #686: the open page after a deploy. CI has one build, so the server's answer about its version and its refusal of an
 // older page's calls are mocked, as in ny-version.spec.ts.
-test("10. The open report gets the new version and keeps the answers", async ({
+test("12. The open report gets the new version and keeps the answers", async ({
   browser,
 }) => {
   const context = await browser.newContext();

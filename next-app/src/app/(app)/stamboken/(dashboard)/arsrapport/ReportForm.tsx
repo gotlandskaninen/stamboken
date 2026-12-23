@@ -557,17 +557,22 @@ function ReportFormBody({
   );
   const missing = mode === "missing";
   const [answerSaved, setAnswerSaved] = React.useState(false);
+  // The rows answered on the focused page: only they are sent, never a draft's value the member did not touch there.
+  const [answeredHere, setAnsweredHere] = React.useState<ReadonlySet<number>>(
+    () => new Set(),
+  );
   // On the link page a typed buyer and changed member details live only in memory until Skicka:
-  // closing the tab, or following the sign-in tip, would lose them.
+  // closing the tab, or following the sign-in tip, would lose them. So do the focused page's answers, in either login.
   useLeaveWarning(
-    !!link &&
-      mode === "form" &&
-      (Object.values(state.rabbits).some(
-        // Nej, såld utanför genbanken holds nothing to lose: the draft keeps it (fynd G)
-        (e) =>
-          e.val === "sald" && e.sald?.kopare && !notRecorded(e.sald.kopare),
-      ) ||
-        !!detailsBody(view.member_details, fields)),
+    (missing && !!view.report?.not_stated.some((id) => answeredHere.has(id))) ||
+      (!!link &&
+        mode === "form" &&
+        (Object.values(state.rabbits).some(
+          // Nej, såld utanför genbanken holds nothing to lose: the draft keeps it (fynd G)
+          (e) =>
+            e.val === "sald" && e.sald?.kopare && !notRecorded(e.sald.kopare),
+        ) ||
+          !!detailsBody(view.member_details, fields))),
   );
   const [version, setVersion] = React.useState(0);
   const [retry, setRetry] = React.useState(0);
@@ -668,10 +673,6 @@ function ReportFormBody({
   const frozen = React.useRef<Submission | null>(null);
   const frozenCompletion = React.useRef<Completion | null>(null);
   const keepMissingEdits = React.useRef(false);
-  // The rows answered on the focused page: only they are sent, never a draft's value the member did not touch there.
-  const [answeredHere, setAnsweredHere] = React.useState<ReadonlySet<number>>(
-    () => new Set(),
-  );
   const visibleIds = React.useRef<number[]>([]);
   const boxRef = React.useRef<HTMLDivElement>(null);
   const stopped = React.useRef(false);

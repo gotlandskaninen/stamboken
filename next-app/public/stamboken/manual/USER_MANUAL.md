@@ -1824,7 +1824,8 @@ sidan på två timmar kan du behöva öppna länken i mejlet igen. Använder and
 telefon stänger du sidan själv när du är klar. Uppdateras Stamboken medan du fyller i kan samma
 rad som i [När Stamboken uppdateras](#när-stamboken-uppdateras) synas överst. Det du svarat om
 kaninerna finns kvar när du klickat **Ladda om**, men köparens uppgifter och det du skrivit under
-**Har något ändrats?** sparas inte i webbläsaren. Det fyller du i en gång till. Avsnittet om dina
+**Har något ändrats?** sparas inte i webbläsaren. Det gör inte heller svar som du inte har skickat
+under **Kaniner som saknas på blanketten**. Det fyller du i en gång till. Avsnittet om dina
 uppgifter heter **Har något ändrats?** där, och sidan visar inte uppgifterna. Knapparna **Ny adress eller telefon**, **Ny e-postadress**, **Nytt konto för
 stödet** och **Svar om Koharen** öppnar tomma fält. Ett Nej om Koharen, eller färre
 uppgifter i listan, gäller direkt. Allt annat gäller först när det bekräftats på sidan

@@ -116,7 +116,7 @@ export default async function RapportPage({
   return (
     <LinkGate>
       {/* Only beside the form: elsewhere under /rapport the link's token may still be in memory, and a reload drops it. */}
-      <main>
+      <main style={{ "--new-version-top": "0px" } as React.CSSProperties}>
         <NewVersion version={buildId()} />
         <ReportForm
           key={`${entry.herd}-${entry.year}`}
