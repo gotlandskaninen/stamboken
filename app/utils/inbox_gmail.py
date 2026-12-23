@@ -36,6 +36,7 @@ import utils.inbox_interpreter as interpreter
 import utils.mail as mail
 import utils.report_code as report_code
 import utils.settings as settings
+import utils.sex_request as sex_request
 from utils.database import (
     DB_PROXY,
     GmailProcessed,
@@ -44,6 +45,7 @@ from utils.database import (
     InboxDocument,
     InboxEvent,
     InboxItem,
+    Individual,
     MailMessage,
     Member,
     User,
@@ -74,6 +76,7 @@ _DATE_LINE = re.compile(r"^\*?(?:Date|Datum):", re.I | re.M)
 _FROM_LINE = re.compile(r"^[>* \t]*(?:From|Från|Avsändare):", re.I | re.M)
 _BLANK_LINE = re.compile(r"\n[ \t\r]*\n")
 _REPLY = re.compile(r"(?:re|sv|svar)\s*:", re.I)
+NO_PHOTOS_HERE = "Foton sparas inte i ett ärende om kön. Be avsändaren ladda upp intyget på kaninens sida."
 OWN_MAIL = "own_mail"  # _replied_item's "mailed" for a reply to the sender's own mail that made the item (#578)
 # Authentication-Results (RFC 8601) as Gmail writes it: "spf=pass (comment) smtp.mailfrom=<envelope sender>",
 # "dkim=pass header.i=@<signing domain> header.s=… header.b=…".
@@ -392,6 +395,9 @@ def read_message(gmail_id, raw, received_at=None):
             replied, answers, mailed = _replied_item(msg, sender)
             reply_sender = _reply_sender(msg, sender, replied, mailed)
             if reply_sender is not None:
+                if replied.ref_type == inbox.SEX_CHANGE:  # no document: nothing there works or purges one
+                    skipped += [{"name": "Foto", "reason": NO_PHOTOS_HERE} for _ in stored]
+                    stored = []
                 _attach_reply(replied, reply_sender, subject, text, stored, skipped, answers=answers)
                 _processed(gmail_id, "reply", replied)
             else:
@@ -801,7 +807,7 @@ def _reply_identity(msg, sender, item, mailed):
     """_reply_sender's who: the sender to record for erasure, {} for an unmatched original sender, or None."""
     if item is None or item.state in inbox.CLOSED_STATES or not authenticated(msg, sender):
         return None
-    if item.ref_type in inbox.DECIDED_ELSEWHERE:  # decided outside the queue, where an answer would go unseen (#368)
+    if item.ref_type == inbox.SALE_REQUEST_ITEM:  # its item shows no answer (#374)
         return None
     # Our mail to the uploader, answered from their address: theirs, whoever else has the address, and the one answer
     # Mina inskick shows them (`uploader`). An address alone can be shared, so nothing else is marked.
@@ -995,7 +1001,19 @@ def _receipt_mail(params):
         found = found and account is not None and inbox.mail_enabled(account)
     if not found:
         return None
-    return {"item_id": params["item_id"], "images": params["images"], "message": params.get("message")}
+    built = {"item_id": params["item_id"], "images": params["images"], "message": params.get("message"), "sex": None}
+    item = InboxItem.get_by_id(params["item_id"])
+    if item.ref_type == inbox.SEX_CHANGE:  # which rabbit and what was asked, never the reason (#682)
+        change = inbox.sex_change(item)
+        name = Individual.select(Individual.name).where(Individual.id == item.ref_id).scalar()
+        words = {"female": "hona", "male": "hane"}
+        built["sex"] = {
+            "number": change["number"],
+            "name": name,
+            "before": words.get(change["before"]),
+            "after": words[change["after"]],
+        }
+    return built
 
 
 def ask_breeder(
@@ -1010,10 +1028,19 @@ def ask_breeder(
     answer. The answer comes back through read_message. The frame comes with the rotation
     and straighten it was drawn in, which must still be the document's: it is cut from the photo turned by them.
     """
-    inbox.require_handler(item, user)
-    inbox.not_a_sex_request(item)  # its answer would become a new item, leaving this one waiting
-    if item.state != "tagen":
-        raise inbox.InboxError(409, "Posten väntar. Arbeta vidare med den för att skicka en fråga.")
+    sex = item.ref_type == inbox.SEX_CHANGE
+    if sex:  # never taken (not_a_sex_request): whoever decides it asks its sender, and it stays as it is (#682)
+        if to != "avsandaren":
+            inbox.not_a_sex_request(item)
+        if not sex_request.decides(user, Individual.get_by_id(item.ref_id)):
+            raise inbox.InboxError(403, "Bara genbanksansvarig eller admin frågar i ärendet.")
+        if item.state in inbox.CLOSED_STATES:
+            raise inbox.InboxError(409, sex_request.DECIDED)
+    else:
+        inbox.require_handler(item, user)
+        inbox.not_a_sex_request(item)  # its answer would become a new item, leaving this one waiting
+        if item.state != "tagen":
+            raise inbox.InboxError(409, "Posten väntar. Arbeta vidare med den för att skicka en fråga.")
     if not isinstance(text, str) or not text.strip() or len(text) > inbox.MAX_NOTE:
         raise inbox.InboxError(400, f"Skriv frågan, högst {inbox.MAX_NOTE} tecken.")
     detail = {"text": mask_tokens(text.strip()), "to": to}
@@ -1067,8 +1094,9 @@ def ask_breeder(
             genebank=item.genebank_id,
             created_by=user.id,
         )
-    inbox._set_state(item, "vantar_uppfodare")  # pylint: disable=protected-access
-    item.save()
+    if not sex:  # a waiting state is a handler's, and a sex request has none
+        inbox._set_state(item, "vantar_uppfodare")  # pylint: disable=protected-access
+        item.save()
 
 
 def _cropped(document, rect, rotation, straighten):

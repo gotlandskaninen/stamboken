@@ -52,6 +52,7 @@ EVENT_TEXT_FIELDS = [
 ]
 OPENED_MONTHS = 13
 MESSAGE_MONTHS = 13
+SEX_REASON_MONTHS = 12  # the free text of a sex request after it closed (#682), as proposed for #402
 JUNK_AFTER = timedelta(days=30)
 GMAIL_PROCESSED_AFTER = timedelta(days=60)
 CHANGE_REQUEST_AFTER = timedelta(days=30)  # the mail queue's limit (spec 6)
@@ -409,6 +410,15 @@ def purge_messages(now):
     return _delete_items(kinds & closed & no_documents)
 
 
+def purge_sex_reasons(now):
+    """A closed sex request's reason, and the text of its questions and answers, 12 months after it closed (#682)."""
+    old = (InboxItem.ref_type == inbox.SEX_CHANGE) & InboxItem.state.in_(inbox.CLOSED_STATES)
+    old &= InboxItem.closed_at < now - inbox.months(SEX_REASON_MONTHS)
+    with DB_PROXY.atomic():
+        ids = _lock(InboxItem.select(InboxItem.id).where(old))
+        return _clear_text(InboxItem.select(InboxItem.id).where(InboxItem.id.in_(ids)))
+
+
 def purge_opened(now):
     """The log of who opened an item, after 13 months."""
     old = now - inbox.months(OPENED_MONTHS)
@@ -494,6 +504,7 @@ RULES = (
     purge_junk,
     purge_held,
     purge_messages,
+    purge_sex_reasons,
     purge_opened,
     purge_gmail_processed,
     purge_change_requests,

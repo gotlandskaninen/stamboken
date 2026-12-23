@@ -430,6 +430,7 @@ def items_json(items):
             .group_by(InboxDocument.item)
         )
         counts.update({item_id: (total, finished) for item_id, total, finished in query.tuples()})
+    asked = _asked_sex(items)
     return [
         {
             "id": item.id,
@@ -453,9 +454,20 @@ def items_json(items):
             "maybe_blurry": item.id in blurry,
             "documents": counts[item.id][0],
             "documents_done": counts[item.id][1],
+            "sex_change": asked.get(item.id),
         }
         for item in items
     ]
+
+
+def _asked_sex(items):
+    """{item id: {number, before, after}} for the requests to change a sex among `items` (#682)."""
+    asked = [item for item in items if item.ref_type == SEX_CHANGE]
+    if not asked:
+        return {}
+    rabbits = Individual.select(Individual.id, Individual.number)
+    numbers = dict(rabbits.where(Individual.id.in_([item.ref_id for item in asked])).tuples())
+    return {item.id: {**item.ref_data, "number": numbers.get(item.ref_id)} for item in asked}
 
 
 def state_context(items):
@@ -2000,7 +2012,7 @@ def item_detail(item, user):
             for e in events
         ],
         "registered": registered_rabbit(item),
-        "sex_change": sex_change(item) if item.ref_type == SEX_CHANGE else None,
+        "sex_change": _sex_case(item, user) if item.ref_type == SEX_CHANGE else None,
     }
 
 
@@ -2276,7 +2288,7 @@ SEX_CHANGE = "kon"  # sex_request.KIND, which imports this module
 SALE_REQUEST_ITEM = "forsaljningsbegaran"  # sale_request.KIND: a sale request at genbanksansvarig (#374 step 3)
 # Items decided outside the queue's actions (not_a_sex_request), and where.
 DECIDED_ELSEWHERE = {
-    SEX_CHANGE: "Ärendet om kön avgörs på kaninens sida.",
+    SEX_CHANGE: "Ärendet om kön avgörs med Godkänn eller Avslå.",
     SALE_REQUEST_ITEM: "Försäljningsbegäran avgörs med Godkänn eller Avvisa i ärendet.",
 }
 
@@ -2288,6 +2300,23 @@ def sex_change(item):
     outcome, reason = decision(item) or (None, None)
     number = Individual.select(Individual.number).where(Individual.id == item.ref_id).scalar()
     return {**item.ref_data, "number": number, "decision": outcome, "reason": reason}
+
+
+def _sex_case(item, user):
+    """
+    The request as its item shows it (#682): sex_change, the rabbit's name, the herd it has moved to since (else
+    None), and whether this reader decides it, by the same rule as the decision. The reason is the item's message.
+    """
+    from utils.sex_request import decides  # pylint: disable=import-outside-toplevel  # it imports us
+
+    rabbit = Individual.get_by_id(item.ref_id)
+    herd = rabbit.current_herd
+    return {
+        **sex_change(item),
+        "name": rabbit.name,
+        "moved_to": herd.herd if herd is not None and herd.id != item.herd_id else None,
+        "may_decide": item.state in OPEN_STATES and decides(user, rabbit),
+    }
 
 
 def _notice_rabbit_numbers(user, notices):
@@ -2426,7 +2455,7 @@ def add_answer(item, detail):
 def commentable(item):
     return (
         item.state not in CLOSED_STATES
-        and item.ref_type not in DECIDED_ELSEWHERE
+        and item.ref_type != SALE_REQUEST_ITEM
         and not (item.ref_data or {}).get(PURPOSE)
     )
 
@@ -2434,8 +2463,8 @@ def commentable(item):
 def comment(item, user, text, limit):
     """
     The sender's own text on an open item of theirs, shown to the handler as an answer from them (`uploader`, as a
-    reply to our mail is). Refused on someone else's item (404, as if it did not exist), a closed one, one decided
-    elsewhere (#368) and a held photo.
+    reply to our mail is). Refused on someone else's item (404, as if it did not exist), a closed one, a sale request
+    (#374) and a held photo.
     """
     if item.sender_user_id != user.id:
         raise InboxError(404, "Posten finns inte.")

@@ -1,4 +1,37 @@
 {
+  "sexCase": {
+    "kind": "Change of sex",
+    "subject": "Wants to change sex: {{number}}, {{before}} to {{after}}",
+    "sex": {
+      "female": "female",
+      "male": "male",
+      "eunuch": "castrate",
+      "unknown": "unknown"
+    },
+    "someone": "Someone",
+    "title": "{{name}} wants to change the sex of {{rabbit}}",
+    "from": "From",
+    "to": "to",
+    "why": "Why:",
+    "noReason": "No explanation given",
+    "sent": "{{name}} keeps the rabbit in herd {{herd}} and sent this from the rabbit's page on {{date}} at {{time}}.",
+    "youApprove": "The sex is on the certificate, so you need to approve the change.",
+    "managerApproves": "The sex is on the certificate, so the genebank manager needs to approve the change.",
+    "moved": "The rabbit has since moved to herd {{herd}}.",
+    "approved": "Approved by {{name}} on {{date}} at {{time}}.",
+    "rejected": "Rejected by {{name}} on {{date}} at {{time}}.",
+    "reason": "Reason: {{reason}}",
+    "rabbitPage": "Open the rabbit's page",
+    "approve": "Approve",
+    "reject": "Reject",
+    "ask": "Ask {{name}}",
+    "noMail": "The sender cannot get mail, so you cannot ask from here.",
+    "question": "Question to {{name}}",
+    "rejectWhy": "Why is the change not approved?",
+    "send": "Send the question",
+    "sendReject": "Send the rejection",
+    "error": "Could not save. Try again."
+  },
   "codeLogin": {
     "email": "Email address in the membership register",
     "send": "Send code",

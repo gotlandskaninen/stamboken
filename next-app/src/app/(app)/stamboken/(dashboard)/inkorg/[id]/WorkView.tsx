@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import { formatTime, sexChangeText } from "@/lib/inkorg";
+import { formatTime } from "@/lib/inkorg";
+import { SexCase } from "../SexCase";
 import { useMode } from "@/lib/mode-context";
 import type { GenebankHerd } from "@/utils/saleRules";
 import {
@@ -1327,26 +1328,7 @@ export function WorkView({
               )}
             </p>
           )}
-          {sexChange && (
-            <p className={styles.note}>
-              {sexChangeText(sexChange)}.{" "}
-              {sexChange.decision === "godkand" ? (
-                "Godkänt."
-              ) : sexChange.decision === "avslagen" ? (
-                `Avslaget: ${sexChange.reason ?? ""}`
-              ) : (
-                <>
-                  Avgörs på{" "}
-                  <Link
-                    href={`/stamboken/individ/${encodeURIComponent(sexChange.number)}`}
-                  >
-                    kaninens sida
-                  </Link>
-                  .
-                </>
-              )}
-            </p>
-          )}
+          {sexChange && <SexCase key={item.id} item={item} />}
           {escalatedSale && <EscalatedSaleCard sale={escalatedSale} />}
           {kit && (
             <p className={styles.note}>

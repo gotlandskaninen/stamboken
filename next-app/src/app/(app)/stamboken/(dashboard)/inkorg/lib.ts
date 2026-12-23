@@ -24,6 +24,8 @@ export type ItemState =
 export type Person = { id: number; name: string };
 
 export interface InboxItem {
+  /** A sex request's rabbit and sexes (#682); null for other items. */
+  sex_change?: Pick<SexChange, "number" | "before" | "after"> | null;
   id: number;
   kind: string;
   subject?: string | null;
@@ -371,8 +373,14 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
     | null;
   /** A sale proposal's round year, or that of the proposal a purchase notice matches. Null for other items. */
   report_year?: number | null;
-  /** A sex-change request (ref_type "kon", #368); null for other items. */
-  sex_change?: SexChange | null;
+  /** A sex-change request (ref_type "kon", #368) as its item shows it (#682); null for other items. */
+  sex_change?:
+    | (SexChange & {
+        name: string | null;
+        moved_to: string | null;
+        may_decide: boolean;
+      })
+    | null;
   /** A sale request at genbanksansvarig (ref_type "forsaljningsbegaran", #374), for those who work the item. */
   sale_request?: EscalatedSale | null;
   /** A purchase notice's fields (ref_type "kopanmalan"), or a bought rabbit's sent photos (an upload, S7). */
@@ -534,9 +542,15 @@ export const WARNING_LABEL: Record<string, string> = {
 export const kindLabel = (kind: string) => KIND_LABEL[kind] ?? kind;
 
 export const queueSubject = (
-  item: Pick<InboxItem, "subject" | "kind">,
+  item: Pick<InboxItem, "subject" | "kind" | "sex_change">,
   t: TFunction,
 ) =>
+  (item.sex_change &&
+    t("sexCase.subject", {
+      number: item.sex_change.number,
+      before: t(`sexCase.sex.${item.sex_change.before || "unknown"}`),
+      after: t(`sexCase.sex.${item.sex_change.after}`),
+    })) ||
   item.subject?.trim() ||
   t(`queue.kinds.${item.kind}`, { defaultValue: kindLabel(item.kind) });
 
