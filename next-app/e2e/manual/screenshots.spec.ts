@@ -11,6 +11,11 @@ import { answerTourOffer } from "./answer-tour-offer";
 const USERS = {
   member: { username: "test-member", password: "test-member-pass" },
   owner: { username: "test-gk-owner", password: "test-gk-owner-pass" },
+  // The same herd with access to riktiga stamboken, as every member has: the switch to testmiljön shows.
+  ownerPromoted: {
+    username: "test-gk-owner-promoted",
+    password: "test-gk-owner-promoted-pass",
+  },
   manager: { username: "test-gk-manager", password: "test-gk-pass" },
   admin: { username: "test-admin", password: "test-admin-pass" },
 } as const;
@@ -34,41 +39,41 @@ const SHOTS: Shot[] = [
   { name: "logga-in", role: "anonymous", path: "/auth/sign-in" },
   {
     name: "min-besattning-oversikt",
-    role: "owner",
+    role: "ownerPromoted",
     path: "/stamboken/min-besattning",
     fullPage: true,
   },
   {
     name: "min-besattning-kaniner",
-    role: "owner",
+    role: "ownerPromoted",
     path: "/stamboken/min-besattning?tab=individuals",
   },
   {
     name: "min-besattning-kullar",
-    role: "owner",
+    role: "ownerPromoted",
     path: "/stamboken/min-besattning?tab=breeding",
   },
   {
     name: "ny-kull",
-    role: "owner",
+    role: "ownerPromoted",
     path: "/stamboken/min-besattning?tab=breeding",
     actions: ["click:+ Ny kull"],
   },
   {
     name: "ny-parning",
-    role: "owner",
+    role: "ownerPromoted",
     path: "/stamboken/min-besattning?tab=breeding",
     actions: ["click:Ny parning"],
   },
   {
     name: "kullista",
-    role: "owner",
+    role: "ownerPromoted",
     path: "/stamboken/min-besattning?tab=breeding",
     actions: ["click:Jag vet hur det fungerar", "card:Född 2025", "wait:1500"],
   },
   {
     name: "registrera-kanin",
-    role: "owner",
+    role: "ownerPromoted",
     path: "/stamboken/min-besattning?tab=breeding",
     actions: [
       "click:Jag vet hur det fungerar",
@@ -80,12 +85,12 @@ const SHOTS: Shot[] = [
   },
   {
     name: "min-besattning-slakttrad",
-    role: "owner",
+    role: "ownerPromoted",
     path: "/stamboken/min-besattning?tab=pedigree",
   },
   {
     name: "besattningsuppgifter",
-    role: "owner",
+    role: "ownerPromoted",
     path: "/stamboken/min-besattning",
     actions: ["click:Redigera", "scroll:Kontakt för besättningen"],
   },
