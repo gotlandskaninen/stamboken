@@ -7,7 +7,7 @@ import {
   fireEvent,
   act,
 } from "@testing-library/react";
-import { BackStep, useBackStep } from "@/hooks/useBackStep";
+import { BackStep, leavePage, useBackStep } from "@/hooks/useBackStep";
 
 function Dialog({ onBack }: { onBack: () => boolean }) {
   const leave = useBackStep(onBack);
@@ -85,4 +85,93 @@ describe("BackStep", () => {
     expect(window.history.state?.next).toBe(true);
     expect(navigating.current).toBe(false);
   });
+
+  it.each([
+    ["a link to another page", "/alla-kaniner", {}, true],
+    ["a link in a new tab", "/alla-kaniner", { ctrlKey: true }, false],
+    ["a link on the same page", "#historik", {}, false],
+    ["a menu that calls router.push", leavePage, {}, true],
+    [
+      "a new address",
+      () => fireEvent(window, new Event("beforeunload")),
+      {},
+      true,
+    ],
+  ])(
+    "takes no entry back after %s, when the page is leaving",
+    async (_, go, keys, stays) => {
+      window.history.pushState({ page: true }, "");
+      const view = (open: boolean) => (
+        <>
+          <a
+            href={typeof go === "string" ? go : "#"}
+            onClick={(event) => event.preventDefault()}
+          >
+            Länk
+          </a>
+          <Page open={open} />
+        </>
+      );
+      const { rerender } = render(view(true));
+      if (typeof go === "string")
+        fireEvent.click(screen.getByRole("link"), keys);
+      else go();
+      rerender(view(false));
+      await landed();
+      expect(!!window.history.state?.backStep).toBe(stays);
+
+      // the next dialog takes its entry back as usual
+      window.history.pushState({ page: true }, "");
+      rerender(view(true));
+      rerender(view(false));
+      await landed();
+      expect(window.history.state?.page).toBe(true);
+    },
+  );
+
+  it("a mail link does not hide that a page is already on its way", async () => {
+    const { rerender } = render(
+      <>
+        <a href="mailto:x@example.com" onClick={(e) => e.preventDefault()}>
+          Mejl
+        </a>
+        <Page open />
+      </>,
+    );
+    leavePage();
+    fireEvent.click(screen.getByRole("link"));
+    fireEvent(window, new Event("beforeunload"));
+    await landed();
+    rerender(<Page open={false} />);
+    await landed();
+    expect(window.history.state?.backStep).toBe(true);
+  });
+
+  it.each(["a mail link", "Back while the new page loads"])(
+    "the page stays after %s: closing the dialog takes the entry",
+    async (how) => {
+      window.history.pushState({ page: true }, "");
+      const onBack = vi.fn(() => true); // the dialog asks before it closes
+      const view = (open: boolean) => (
+        <>
+          <a
+            href={how === "a mail link" ? "mailto:x@example.com" : "/annan"}
+            onClick={(event) => event.preventDefault()}
+          >
+            Länk
+          </a>
+          {open && <BackStep onBack={onBack} />}
+        </>
+      );
+      const { rerender } = render(view(true));
+      fireEvent.click(screen.getByRole("link"));
+      if (how === "a mail link") fireEvent(window, new Event("beforeunload"));
+      else act(() => window.history.back());
+      await landed();
+      expect(window.history.state?.backStep).toBe(true);
+      rerender(view(false));
+      await landed();
+      expect(window.history.state?.page).toBe(true);
+    },
+  );
 });

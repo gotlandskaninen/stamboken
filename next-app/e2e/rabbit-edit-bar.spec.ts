@@ -305,6 +305,77 @@ test.describe("Bakåt på telefonen", () => {
   });
 });
 
+// The save's answer closes the form, which took its history entry back: that stopped the page on its way.
+for (const how of ["en länk i menyn", "en ny adress"]) {
+  test(`${how} medan formuläret sparas leder dit, och det skrivna är sparat`, async ({
+    page,
+  }) => {
+    const away = "/stamboken/alla-kaniner";
+    const coat = page.getByRole("textbox", { name: "Hårlag" });
+    await page.goto("/stamboken/individ/G1274-1911?edit=true");
+    const before = await coat.inputValue();
+    const written = before === "Tät" ? "Mycket tät" : "Tät";
+    await expect(async () => {
+      await coat.fill(written);
+      await expect(
+        page.getByRole("button", { name: "Spara", exact: true }),
+      ).toBeEnabled({ timeout: 1000 });
+    }).toPass();
+
+    // the save is answered once the new page is on its way, and the new page once the form has closed
+    const gate = () => {
+      let open = () => {};
+      return { passed: new Promise<void>((done) => (open = done)), open };
+    };
+    const asked = gate();
+    const closed = gate();
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (request.method() === "POST") await asked.passed;
+      else if (
+        new URL(request.url()).pathname === away &&
+        !request.headers()["next-router-prefetch"]
+      ) {
+        asked.open();
+        await closed.passed;
+      }
+      await route.continue();
+    });
+    // seen from inside the page: Playwright reads nothing while a new address loads
+    await page.exposeFunction("formClosed", closed.open);
+    await coat.evaluate((field) => {
+      const { pathname } = window.location;
+      new MutationObserver((_, observer) => {
+        if (field.isConnected || window.location.pathname !== pathname) return;
+        observer.disconnect();
+        // a back() comes just after the form has closed
+        setTimeout(
+          () => (window as unknown as { formClosed(): void }).formClosed(),
+          200,
+        );
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await page.getByRole("button", { name: "Spara", exact: true }).click();
+    if (how === "en ny adress")
+      await page.goto(away, { waitUntil: "domcontentloaded" });
+    else
+      await page
+        .getByRole("navigation", { name: "Huvudmeny" })
+        .getByRole("link", { name: "Alla kaniner" })
+        .click();
+    await closed.passed;
+    await expect(page).toHaveURL(away);
+
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.goto("/stamboken/individ/G1274-1911");
+    // a draft that was never saved would open the form
+    await expect(
+      page.getByRole("button", { name: "Ändra uppgifter" }),
+    ).toBeVisible();
+    await expect(page.getByText(written, { exact: true })).toBeVisible();
+  });
+}
+
 test("ett utkast som kommer tillbaka säger att det inte är sparat", async ({
   page,
 }) => {

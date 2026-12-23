@@ -80,9 +80,10 @@ test("köparens kull läggs på säljarens parning", async ({ page, context }) =
     await typeDate(page, /Säljdatum/, sold);
     await page.getByRole("checkbox", { name: /^Jag har tagit del/ }).check();
     await page.getByRole("button", { name: "Bekräfta försäljning" }).click();
-    await expect(
-      page.getByRole("button", { name: "Bekräfta försäljning" }),
-    ).toBeHidden({ timeout: 30_000 });
+    // not the button: it says "Sparar…" while the sale is still being saved
+    await expect(page.getByText(/ är såld till /).first()).toBeVisible({
+      timeout: 30_000,
+    });
   });
 
   await test.step("Köparen registrerar kullen", async () => {

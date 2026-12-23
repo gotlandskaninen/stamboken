@@ -43,17 +43,20 @@ async function openStaleCorrection(page: Page, number: string) {
   await stale.goto(`/stamboken/individ/${number}`, {
     waitUntil: "domcontentloaded",
   });
-  await stale
+  const correct = stale
     .locator("section")
     .filter({
       has: stale.getByRole("heading", { name: "Registreringen", exact: true }),
     })
-    .getByRole("button", { name: "Rätta" })
-    .click();
+    .getByRole("button", { name: "Rätta" });
   const dialog = stale.getByRole("dialog", { name: "Rätta registreringen" });
-  await expect(
-    dialog.getByRole("button", { name: "Byt rad eller kull" }),
-  ).toBeVisible();
+  // a click before React has hydrated the button is lost
+  await expect(async () => {
+    if (!(await dialog.isVisible())) await correct.click({ timeout: 2000 });
+    await expect(
+      dialog.getByRole("button", { name: "Byt rad eller kull" }),
+    ).toBeVisible({ timeout: 5000 });
+  }).toPass({ timeout: 30_000 });
   return dialog;
 }
 

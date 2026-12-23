@@ -4,6 +4,7 @@ import React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { Menu, MenuItem } from "@mui/material";
+import { leavePage } from "@/hooks/useBackStep";
 import { useUser } from "@/lib/user-context";
 import {
   hasAnyVisible,
@@ -39,6 +40,7 @@ export function AdminMenu({
     pathname.startsWith("/medlem");
   const go = (href: string) => () => {
     setAnchor(null);
+    leavePage();
     router.push(href);
   };
   // Array (not Fragment) children: MUI Menu walks direct children for focus.
