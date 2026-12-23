@@ -327,7 +327,6 @@ eller digitalt, de senaste 13 månaderna. **Inaktiv** – allt annat som inte ä
 **Årsrapport** – den årliga bekräftelsen att kaninen finns kvar hos dig. När föreningen
 öppnar en runda gör du den under **Årsrapport** i menyn, se [Årsrapport](#årsrapport),
 eller på pappersblanketten.
-Menyvalet **Årsrapportera** på kaninens sida är grått och visar "Kommer snart".
 
 **Päls** – **Normal** eller **Rex**. Du väljer päls när du registrerar en kanin, och
 **Normal** är förvalt. **Hårlag** (i registreringen **Avvikande hårlag**) är ett eget
@@ -607,7 +606,7 @@ Meddelanden som stoppar registreringen:
 Huvudmedlemmen, familjemedlemmar och skötare i besättningen kan ångra och rätta
 inom sju dagar från den första registreringen. En rättelse startar ingen ny period.
 Knapparna finns på kvittot direkt efter registreringen. På kaninens sida finns de
-under **Registreringen**, där du också ser sista dagen. I menyn med tre prickar
+under **Registreringen**, där du också ser sista dagen. Under **Mer** överst
 på samma sida heter valen **Ångra registreringen** och **Rätta registreringen**.
 
 - **Rätta** när du vill ändra något på samma kanin. Formuläret är redan
