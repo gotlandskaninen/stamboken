@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
 // #660: Spara och Avbryt syns hela redigeringen. Sparar ingenting, så seeden rörs inte.
 test("redigeringsraden syns före första ändringen", async ({ page }) => {
@@ -23,7 +23,7 @@ test("redigeringsraden syns före första ändringen", async ({ page }) => {
   await expect(save).toBeHidden();
 });
 
-// The fields sit below the photo on a phone: editing opens at them.
+// Editing opens at the name.
 for (const [label, width, height] of [
   ["mobil", 375, 812],
   ["dator", 1280, 900],
@@ -83,80 +83,160 @@ test.describe("pekskärm", () => {
   });
 });
 
-// #676: namnet på ett ställe, och Ändra uppgifter syns utan att man rullar.
+const LONG = "Visby Stammors Långörade Silvergrå Solstrålen XXII"; // 50 characters, the longest there is
+const overflow = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+
+// #676: namnet på ett ställe, och det man oftast gör syns utan att man rullar.
 for (const [width, height] of [
   [1366, 625],
   [1093, 500],
   [1080, 500],
+  [899, 500],
+  [600, 500],
   [375, 812],
   [360, 740],
 ] as const) {
-  test(`namnet står en gång och Ändra uppgifter syns direkt (${width}×${height})`, async ({
+  test(`namnet står en gång och knapparna syns direkt (${width}×${height})`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/stamboken/individ/G1274-1911");
+    const heading = page.getByRole("heading", { level: 1 });
     const edit = page.getByRole("button", {
       name: "Ändra uppgifter",
       exact: true,
     });
-    await expect(edit).toBeInViewport({ ratio: 1 });
-    // one line, and nothing to scroll sideways
-    expect((await edit.boundingBox())!.height).toBeLessThan(48);
-    expect(
-      await page.evaluate(
-        () =>
-          document.documentElement.scrollWidth -
-          document.documentElement.clientWidth,
-      ),
-    ).toBe(0);
-    const heading = page.getByRole("heading", { level: 1 });
+    const buttons = [
+      edit,
+      page.getByRole("button", { name: "Sälj eller flytta" }),
+      page.getByRole("button", { name: "Rapportera död" }),
+      page.getByRole("button", { name: "Mer", exact: true }),
+    ];
+    const allInView = async () => {
+      for (const button of buttons) {
+        await expect(button).toBeInViewport({ ratio: 1 });
+        // one line each, and room for a finger
+        const { height: tall } = (await button.boundingBox())!;
+        expect(tall).toBeGreaterThanOrEqual(44);
+        expect(tall).toBeLessThan(52);
+      }
+      expect(await overflow(page)).toBe(0);
+    };
+    await allInView();
     const name = (await heading.innerText()).trim();
-    const card = page.locator('[data-tour="rabbit-card"]');
-    await expect(card).not.toContainText(name);
-    await expect(card).not.toContainText("G1274-1911");
+    await expect(page.getByText(name, { exact: true })).toHaveCount(1);
+    await expect(page.getByText("G1274-1911", { exact: true })).toHaveCount(1);
+    await heading.getByRole("button").evaluate((el, long) => {
+      el.textContent = long;
+    }, LONG);
+    await allInView();
 
     await edit.click();
     await expect(heading).toHaveText("Ändra uppgifter");
-    await expect(page.getByText("G1274-1911", { exact: true })).toBeVisible();
     await expect(
       page.getByRole("textbox", { name: "Namn", exact: true }),
     ).toBeInViewport({ ratio: 1 });
-    await expect(edit).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Avsluta" })).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Fler åtgärder" }),
-    ).toHaveCount(0);
-    if (width < 900) await expect(card).toBeHidden();
-    else await expect(card).toBeVisible();
-    // Anteckningar comes right after Identitet while editing.
-    await expect(page.getByRole("heading", { level: 2 }).nth(1)).toHaveText(
+    // The form has nothing but the form.
+    for (const button of buttons) await expect(button).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+      "Identitet",
       "Anteckningar",
-    );
+      "Går inte att ändra här",
+    ]);
+    expect(await overflow(page)).toBe(0);
 
     await page.getByRole("button", { name: "Avbryt" }).click();
     await expect(edit).toBeFocused();
   });
 }
 
-// #676: the photo must leave room for what follows it, in one column and in two.
-for (const width of [1366, 1093, 1080, 979, 899, 768, 600]) {
-  test(`hela bilden och början av uppgifterna syns i ett lågt fönster (${width}×500)`, async ({
+test("ett tryck på namnet öppnar formuläret vid Namn", async ({ page }) => {
+  await page.goto("/stamboken/individ/G1274-1911");
+  await page.getByRole("heading", { level: 1 }).getByRole("button").click();
+  await expect(
+    page.getByRole("textbox", { name: "Namn", exact: true }),
+  ).toBeFocused();
+});
+
+test("länken om det som saknas öppnar formuläret vid den rutan", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/stamboken/individ/G1274-1911");
+  await page.getByRole("button", { name: /^Fyll i \d uppgift/ }).click();
+  const field = page.getByRole("textbox", { name: "Ögonfärg" });
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport({ ratio: 1 });
+});
+
+// #676: the phone's Back closes what is open, and the page stays where it was.
+test.describe("Bakåt på telefonen", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+  const url = /\/individ\/G1274-1911$/;
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/stamboken/min-besattning?tab=individuals");
+    await page.goto("/stamboken/individ/G1274-1911");
+  });
+
+  for (const name of [
+    "Sälj eller flytta",
+    "Rapportera död",
+    "Skriv till genbanksansvarig",
+  ])
+    test(`stänger ${name}, och nästa Bakåt lämnar sidan`, async ({ page }) => {
+      const button = page.getByRole("button", { name });
+      const dialog = page.getByRole("dialog");
+      await button.scrollIntoViewIfNeeded();
+      await expect(async () => {
+        await button.click();
+        await expect(dialog).toBeVisible({ timeout: 2000 });
+      }).toPass();
+      const at = await page.evaluate(() => scrollY);
+      await page.goBack();
+      await expect(dialog).toBeHidden();
+      await expect(page).toHaveURL(url);
+      expect(await page.evaluate(() => scrollY)).toBe(at);
+
+      // Closed by its own button it leaves no extra step either.
+      await button.click();
+      await dialog.getByRole("button", { name: "Avbryt" }).click();
+      await expect(dialog).toBeHidden();
+      await page.goBack();
+      await expect(page).toHaveURL(/min-besattning/);
+    });
+
+  test("från formuläret till sidan, och frågar först om något är skrivet", async ({
     page,
   }) => {
-    await page.setViewportSize({ width, height: 500 });
-    await page.goto("/stamboken/individ/G1274-1911");
-    const card = page.locator('[data-tour="rabbit-card"]');
-    const photo = card.getByRole("img").first();
-    await expect(photo).toBeInViewport({ ratio: 1 });
-    await expect(card.getByText("Hane", { exact: true })).toBeInViewport({
-      ratio: 1,
-    });
-    // The placeholder is square: cover would cut its ears off.
-    await expect(photo).toHaveAttribute("src", /placeholder-rabbit/);
-    await expect(photo).toHaveCSS("object-fit", "contain");
+    const edit = page.getByRole("button", { name: "Ändra uppgifter" });
+    const note = page.getByRole("textbox", { name: "Färganteckning" });
+    await edit.click();
+    await expect(note).toBeVisible();
+    await page.goBack();
+    await expect(note).toBeHidden();
+    await expect(page).toHaveURL(url);
+
+    await edit.click();
+    await note.fill("x");
+    await page.goBack();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Kasta bort ändringar?");
+    await page.goBack();
+    await expect(dialog).toBeHidden();
+    await expect(note).toHaveValue("x");
+    await page.goBack();
+    await dialog.getByRole("button", { name: "Kasta bort" }).click();
+    await expect(edit).toBeFocused();
+    await page.goBack();
+    await expect(page).toHaveURL(/min-besattning/);
   });
-}
+});
 
 test("ett utkast som kommer tillbaka säger att det inte är sparat", async ({
   page,
@@ -187,18 +267,4 @@ test("ett utkast som kommer tillbaka säger att det inte är sparat", async ({
   await expect(
     page.getByRole("button", { name: "Ändra uppgifter", exact: true }),
   ).toBeFocused();
-});
-
-// A name of 50 characters, the longest there is, must not wrap the button.
-test("Ändra uppgifter står på en rad bredvid ett långt namn", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1080, height: 500 });
-  await page.goto("/stamboken/individ/G1274-1911");
-  const edit = page.getByRole("button", { name: "Ändra uppgifter" });
-  await expect(edit).toBeVisible();
-  await page.getByRole("heading", { level: 1 }).evaluate((h) => {
-    h.textContent = "Visby Stammors Långörade Silvergrå Solstrålen XXII";
-  });
-  expect((await edit.boundingBox())!.height).toBeLessThan(48);
 });

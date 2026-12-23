@@ -107,7 +107,7 @@ async function registeredRabbit(
 async function openCorrection(page: Page): Promise<void> {
   const item = page.getByRole("menuitem", { name: MENU });
   await expect(async () => {
-    await page.getByRole("button", { name: "Fler åtgärder" }).click();
+    await page.getByRole("button", { name: "Mer", exact: true }).click();
     await expect(item).toBeVisible({ timeout: 2000 });
   }).toPass();
   await item.click();

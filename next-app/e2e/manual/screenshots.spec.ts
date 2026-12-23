@@ -99,7 +99,7 @@ const SHOTS: Shot[] = [
     name: "individ-fler-atgarder",
     role: "owner",
     path: "/stamboken/individ/G1274-2117",
-    actions: ["click:Fler åtgärder"],
+    actions: ["click:Mer"],
   },
   {
     name: "individ-redigera",
@@ -112,13 +112,13 @@ const SHOTS: Shot[] = [
     name: "rapportera-dod",
     role: "owner",
     path: "/stamboken/individ/G1274-2117",
-    actions: ["click:Fler åtgärder", "menuitem:Rapportera död"],
+    actions: ["click:Rapportera död"],
   },
   {
     name: "salj-individ",
     role: "owner",
     path: "/stamboken/individ/G1274-2117",
-    actions: ["click:Fler åtgärder", "menuitem:Sälj individ"],
+    actions: ["click:Sälj eller flytta"],
   },
   {
     name: "alla-kaniner",

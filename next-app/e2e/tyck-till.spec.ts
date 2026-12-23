@@ -141,13 +141,13 @@ test.describe("Tyck till, inloggad", () => {
     });
   });
 
-  test("on a phone nothing lies over Fler åtgärder or the photo button", async ({
+  test("on a phone nothing lies over Mer or the photo button", async ({
     page,
   }) => {
     await page.goto("/stamboken/individ/G1274-2113");
     const buttons = [
-      page.getByRole("button", { name: "Fler åtgärder" }),
-      page.getByRole("button", { name: "Ladda upp foto" }),
+      page.getByRole("button", { name: "Mer", exact: true }),
+      page.getByRole("button", { name: "Lägg till foto" }),
     ];
     for (const button of buttons) {
       await expect(button).toBeVisible();
@@ -345,7 +345,7 @@ test.describe("Tyck till, över en öppen dialog", () => {
     await page.goto("/stamboken/individ/G1274-2113");
     // A click before React has hydrated the button is lost.
     await expect(async () => {
-      await page.getByRole("button", { name: "Fler åtgärder" }).click();
+      await page.getByRole("button", { name: "Mer", exact: true }).click();
       await expect(item).toBeVisible({ timeout: 2000 });
     }).toPass();
     await item.click();
@@ -460,14 +460,13 @@ test.describe("Tyck till, över en öppen dialog", () => {
     page,
   }) => {
     await keepCopy(page);
-    const item = page.getByRole("menuitem", { name: "Sälj individ" });
+    const herd = page.getByRole("combobox", { name: "Ny besättning" });
     await page.goto("/stamboken/individ/G1274-2113");
     await expect(async () => {
-      await page.getByRole("button", { name: "Fler åtgärder" }).click();
-      await expect(item).toBeVisible({ timeout: 2000 });
+      await page.getByRole("button", { name: "Sälj eller flytta" }).click();
+      await expect(herd).toBeVisible({ timeout: 2000 });
     }).toPass();
-    await item.click();
-    await page.getByRole("combobox", { name: "Ny besättning" }).fill("GX1");
+    await herd.fill("GX1");
     await page.getByRole("option", { name: /GX1/ }).first().click();
     await page
       .getByRole("radio", { name: "Nej, men köparen har e-post" })

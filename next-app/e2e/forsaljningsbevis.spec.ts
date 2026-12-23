@@ -13,7 +13,7 @@ test.describe("Försäljningsbevis", () => {
     });
     expect(val.status()).toBe(200);
     await page.goto("/stamboken/individ/G1274-2311");
-    await page.getByRole("button", { name: "Fler åtgärder" }).click();
+    await page.getByRole("button", { name: "Mer", exact: true }).click();
     await page
       .getByRole("menuitem", { name: "Skriv ut försäljningsbevis" })
       .click();
