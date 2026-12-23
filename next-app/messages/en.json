@@ -287,7 +287,8 @@
     "contactSupport": "If the problem persists, contact admin@gotlandskaninen.se",
     "sessionExpired": "Session expired",
     "sessionExpiredMessage": "Your session has expired. Please sign in again to continue.",
-    "loginAgain": "Sign in again"
+    "loginAgain": "Sign in again",
+    "signOutFailed": "Could not sign out. You may still be signed in. Try again in a moment."
   },
   "status": {
     "active": "Active",
@@ -1199,5 +1200,9 @@
     "onlyTwo": "Then it becomes litter 2.",
     "failed": "The year's litters could not be loaded.",
     "retry": "Try again"
+  },
+  "newVersion": {
+    "available": "Stamboken has been updated. Reload the page before you continue. First copy any text you want to keep.",
+    "reload": "Reload"
   }
 }

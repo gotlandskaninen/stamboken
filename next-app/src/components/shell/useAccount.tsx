@@ -2,6 +2,7 @@
 
 import React from "react";
 import { useRouter } from "next/navigation";
+import { useTranslation } from "react-i18next";
 import {
   Button,
   Dialog,
@@ -11,11 +12,12 @@ import {
   DialogTitle,
   useMediaQuery,
 } from "@mui/material";
+import { useSnackbar } from "@/components/SnackbarProvider";
 import { useUser } from "@/lib/user-context";
 import { useMode } from "@/lib/mode-context";
 import { TRIED_DEMO_KEY } from "@/lib/constants";
 import { isMemberAdmin } from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
-import { logout, setMode } from "@/app/(app)/(auth)/actions";
+import { setMode } from "@/app/(app)/(auth)/actions";
 import { apiSlice } from "@/redux/api/apiSlice";
 import { usePendingMemberApplicationCountQuery } from "@/redux/api/memberApplicationsEndpoints";
 import { useAppDispatch } from "@/hooks/useAppDispatch";
@@ -44,12 +46,23 @@ export function useAccount() {
   return { user, displayName, initials, profilePicture };
 }
 
-export async function signOut() {
-  if (typeof window !== "undefined" && window.google) {
-    window.google.accounts.id.disableAutoSelect();
-  }
-  await logout();
-  window.location.href = "/";
+/** Signs out and leaves the page, or says that the session may still be open. */
+export function useSignOut() {
+  const { showSnackbar } = useSnackbar();
+  const { t } = useTranslation();
+  return async () => {
+    if (typeof window !== "undefined" && window.google) {
+      window.google.accounts.id.disableAutoSelect();
+    }
+    // Not the Server Action: a page older than the server's build gets that refused, and would stay signed in (#679).
+    const res = await fetch("/auth/logga-ut", {
+      method: "POST",
+      keepalive: true, // goes through also if NewVersion reloads the page meanwhile
+    }).catch(() => null);
+    // Only the route's own answer: mid-deploy a proxy may send a page with 200.
+    if (res?.status === 204) window.location.href = "/";
+    else showSnackbar(t("auth.signOutFailed"), "error", 15_000);
+  };
 }
 
 /** Closes a top-bar menu when the layout drops below WIDE_NAV and its button hides. */

@@ -1,7 +1,7 @@
 "use client";
 
 import { Box, Button, Link, Paper, Typography } from "@mui/material";
-import { logout } from "@/app/(app)/(auth)/actions";
+import { useSignOut } from "@/components/shell/useAccount";
 
 /**
  * Friendly demo-lockout page (code review CR-02, user-approved copy).
@@ -13,16 +13,7 @@ import { logout } from "@/app/(app)/(auth)/actions";
  * whose only interactivity is the logout button.
  */
 export function DemoAccountMissing() {
-  const handleSignOut = async () => {
-    // Mirror AvatarMenu's logout flow: disable Google auto-select and
-    // do a full reload so Google Identity Services state resets.
-    if (typeof window !== "undefined" && window.google) {
-      window.google.accounts.id.disableAutoSelect();
-    }
-    await logout();
-    window.location.href = "/";
-  };
-
+  const signOut = useSignOut();
   return (
     <Box
       sx={{
@@ -50,7 +41,7 @@ export function DemoAccountMissing() {
           </Link>
           .
         </Typography>
-        <Button variant="contained" onClick={handleSignOut}>
+        <Button variant="contained" onClick={signOut}>
           Logga ut
         </Button>
       </Paper>

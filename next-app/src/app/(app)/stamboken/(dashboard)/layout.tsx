@@ -4,6 +4,7 @@ import { requireDashboardSession } from "@/lib/auth";
 import { NO_INBOX } from "@/lib/inkorg";
 import { getInboxCount } from "@/lib/inkorg-server";
 import { UserProvider } from "@/lib/user-context";
+import { buildId } from "@/lib/buildId";
 import { MODE_COOKIE, parseMode } from "@/lib/mode";
 import { ModeProvider } from "@/lib/mode-context";
 import { DemoAccountMissing } from "@/components/public/DemoAccountMissing.client";
@@ -63,7 +64,9 @@ export default async function DashboardLayout({
       >
         {/* A refresh after a switch in another tab remounts the page: no form typed in one environment saves in the other. */}
         <ModeProvider key={mode} mode={mode}>
-          <DashboardShell inbox={inbox}>{children}</DashboardShell>
+          <DashboardShell inbox={inbox} version={buildId()}>
+            {children}
+          </DashboardShell>
         </ModeProvider>
       </UserProvider>
     </ClientProviders>

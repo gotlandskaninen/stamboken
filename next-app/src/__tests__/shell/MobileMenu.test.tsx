@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import type { UserContext } from "@/lib/user-context";
+import { SnackbarProvider } from "@/components/SnackbarProvider";
 import { MobileMenu } from "@/components/shell/MobileMenu";
 
 const mocks = vi.hoisted(() => ({
@@ -27,7 +28,6 @@ vi.mock("@/redux/api/memberApplicationsEndpoints", () => ({
 vi.mock("@/redux/api/apiSlice", () => ({ apiSlice: { util: {} } }));
 vi.mock("@/hooks/useAppDispatch", () => ({ useAppDispatch: () => vi.fn() }));
 vi.mock("@/app/(app)/(auth)/actions", () => ({
-  logout: vi.fn(),
   setMode: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
@@ -61,7 +61,9 @@ function userFixture(overrides: Partial<UserContext> = {}): UserContext {
 }
 
 function renderMenu(props: Partial<Parameters<typeof MobileMenu>[0]> = {}) {
-  render(<MobileMenu onNavigate={vi.fn()} onTyckTill={vi.fn()} {...props} />);
+  render(<MobileMenu onNavigate={vi.fn()} onTyckTill={vi.fn()} {...props} />, {
+    wrapper: SnackbarProvider,
+  });
   return screen.getByRole("navigation", { name: "Mobilmeny" });
 }
 

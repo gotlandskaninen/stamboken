@@ -287,7 +287,8 @@
     "contactSupport": "Om problemet kvarstår, kontakta admin@gotlandskaninen.se",
     "sessionExpired": "Sessionen har gått ut",
     "sessionExpiredMessage": "Din inloggning har gått ut. Logga in igen för att fortsätta.",
-    "loginAgain": "Logga in igen"
+    "loginAgain": "Logga in igen",
+    "signOutFailed": "Det gick inte att logga ut. Du kan fortfarande vara inloggad. Försök igen om en stund."
   },
   "status": {
     "active": "Aktiv",
@@ -1341,5 +1342,9 @@
     "onlyTwo": "Då blir den kull 2.",
     "failed": "Årets kullar kunde inte hämtas.",
     "retry": "Försök igen"
+  },
+  "newVersion": {
+    "available": "Stamboken har uppdaterats. Ladda om sidan innan du fortsätter. Kopiera först text som du vill ha kvar.",
+    "reload": "Ladda om"
   }
 }
