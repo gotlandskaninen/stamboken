@@ -12,10 +12,12 @@ import {
 import {
   type InbreedingLimits,
   useFetchInbreedingLimitsQuery,
+  useFetchLitterInbreedingQuery,
   useSetInbreedingLimitsMutation,
 } from "@/redux/api/apiSlice";
 import { useMode } from "@/lib/mode-context";
 import type { Mode } from "@/lib/mode";
+import { formatPercent } from "@/lib/provparning";
 import { useQueryView } from "./queryView";
 import GeneticsError from "./GeneticsError";
 
@@ -29,6 +31,62 @@ const asNumber = (text: string) =>
   /^\d+([.,]\d+)?$/.test(text.trim())
     ? Number(text.trim().replace(",", "."))
     : undefined;
+
+/** The mean of last year's litters, to compare the limits with; the button only fills in the field (#681). */
+function LastLitters({
+  genebankId,
+  mode,
+  disabled,
+  onUse,
+}: {
+  genebankId: number;
+  mode: Mode;
+  disabled: boolean;
+  onUse: (mean: number) => void;
+}) {
+  const query = useFetchLitterInbreedingQuery({ genebankId, mode });
+  const { data, failed } = useQueryView(query);
+
+  if (failed)
+    return (
+      <GeneticsError
+        error={query.error ?? { status: 403 }}
+        onRetry={() => query.refetch()}
+        message="Kullarnas genomsnitt gick inte att hämta. Försök igen om en stund."
+      />
+    );
+  if (!data) return <Skeleton variant="rounded" height={100} sx={{ mb: 4 }} />;
+
+  const { year, mean, litters, uncounted } = data;
+  const count = (n: number) => (n === 1 ? "1 kull" : `${n} kullar`);
+  return (
+    <Box sx={{ mb: 4, maxWidth: 640 }}>
+      <Typography variant="body2">
+        {mean === null
+          ? `Det finns inga kullar från ${year} att räkna på.`
+          : `Kullarna som föddes ${year} har i genomsnitt inavelsgraden ${formatPercent(mean)}. Det bygger på ${count(litters)}.`}
+        {uncounted > 0 &&
+          ` ${count(uncounted)} där en förälder saknas räknas inte med.`}
+      </Typography>
+      {mean !== null && (
+        <>
+          <Typography variant="body2" sx={{ mt: 1, mb: 2 }}>
+            Talet är en jämförelse, inte en regel från föreningen. Avelsråden är
+            inte ändrade. Knappen skriver talet i rutan Bra upp till, och
+            gränsen ändras först när du sparar.
+          </Typography>
+          <Button
+            variant="outlined"
+            disabled={disabled}
+            onClick={() => onUse(mean)}
+          >
+            Använd som gräns
+          </Button>
+        </>
+      )}
+    </Box>
+  );
+}
 
 function LimitsForm({
   genebankId,
@@ -72,6 +130,12 @@ function LimitsForm({
 
   return (
     <Box component="form" noValidate onSubmit={handleSubmit}>
+      <LastLitters
+        genebankId={genebankId}
+        mode={mode}
+        disabled={isLoading}
+        onUse={(mean) => edit(setGoodMax)(asText(mean))}
+      />
       <Box sx={{ display: "flex", gap: 3, flexWrap: "wrap", mb: 3 }}>
         <TextField
           label="Bra upp till (%)"
