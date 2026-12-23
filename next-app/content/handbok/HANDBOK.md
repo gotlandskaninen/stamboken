@@ -997,8 +997,8 @@ I kortet **Status och åtkomst** på användarens sida:
 
 - **Tillgång till den riktiga stamboken i den nya versionen** – är på för alla aktiva
   konton, och ett konto som en medlem skapar själv får den direkt. Med tillgång hamnar
-  användaren i riktiga stamboken vid inloggningen och byter till testmiljön i
-  kontomenyn. Utan tillgång hamnar kontot i testmiljön och har inget val **Byt till
+  användaren i riktiga stamboken vid inloggningen och byter till testmiljön med
+  knappen på Min besättning eller i kontomenyn. Utan tillgång hamnar kontot i testmiljön och har inget val **Byt till
   riktiga stamboken**.
 - **Webbkurs genomförd (validerad)** – i produktion frågar nya Stamboken inte efter den.
   Gamla Stamboken kräver den, både vid Google-inloggning och för att visa kaninerna

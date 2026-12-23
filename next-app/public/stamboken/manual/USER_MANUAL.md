@@ -262,20 +262,38 @@ Stamboken finns i två utgåvor med samma utseende:
 
 - **Riktiga stamboken** – det som gäller. Allt du sparar syns för alla.
 - **Testmiljön** – en kopia där du kan öva. Skrivs över varje natt med riktiga
-  stambokens innehåll, så inget du gör där finns kvar nästa dag. En gul rad högst upp,
-  "TESTMILJÖ – här kan du öva fritt. Allt återställs varje natt.", visar att du är där.
+  stambokens innehåll, så inget du gör där finns kvar nästa dag. Sidan är rosa. En gul
+  rad högst upp, "Testmiljö. Här kan du öva fritt. Allt återställs varje natt.", visar att
+  du är där. Raden följer med när du rullar på sidan.
 
-När du loggar in hamnar du i riktiga stamboken. Vill du prova något utan att
-ändra på riktigt byter du till testmiljön i kontomenyn (på mobilen i menyn): **Byt till testmiljön**,
-bekräfta med **Ja, byt till testmiljön**. Där kan du klicka runt fritt. Samma väg
-tillbaka: **Byt till riktiga stamboken**.
+När du loggar in hamnar du i riktiga stamboken. Vill du prova något utan att ändra på
+riktigt byter du till testmiljön:
+
+1. Klicka **Byt till testmiljön**. Knappen finns på Min besättning, vid besättningens
+   namn. Valet finns också i kontomenyn, på mobilen i menyn.
+2. Bekräfta med **Ja, byt till testmiljön**.
+
+Så kommer du tillbaka:
+
+1. Klicka **Byt till riktiga stamboken** i den gula raden högst upp. Valet finns också i
+   kontomenyn, på mobilen i menyn.
+2. Bekräfta med **Ja, byt till riktiga stamboken**.
+
+Har ditt konto inte tillgång till riktiga stamboken ser du ingen knapp för att byta.
+
+Står det "Det gick inte att byta" är du kvar där du var. Klicka på knappen en gång till.
+
+Bytet gäller alla flikar i webbläsaren. Har du Stamboken öppen i en flik till står det
+överst i den att du har bytt i en annan flik. Klicka **Ladda om sidan** innan du
+fortsätter där.
 
 Testmiljön har en egen adress, sb.gotlandskaninen.se. Där hamnar du alltid i
 testmiljön, och **Byt till riktiga stamboken** tar dig till gotlandskaninen.se.
 
 Ett nytt konto läggs in i testmiljön automatiskt första gången du går dit, med läsrätt och
 din koppling till medlemskapet som i riktiga stamboken, men utan andra roller. Är dina medlemsuppgifter nyare än testmiljöns kopia går
-det inte, och sidan "Ditt konto finns inte i testmiljön ännu" visas. Kontakta då
+det inte, och sidan "Ditt konto finns inte i testmiljön ännu" visas. Klicka **Byt till
+riktiga stamboken** för att komma tillbaka. Vill du komma in i testmiljön mejlar du
 <stamboken@gotlandskaninen.se>.
 
 Ser du "Ditt konto har inte tillgång till riktiga stamboken än" i stället för en sida,
@@ -1364,9 +1382,8 @@ under rubriken. Sidan har fyra flikar.
   den första parningen och **Prova i testmiljön**) som bockas av när de är gjorda.
   Startdjuren räknas som klara när besättningen har en levande, okastrerad hane och
   hona. Steget **Prova i testmiljön** säger "Vill du prova utan att ändra något på
-  riktigt? Byt till testmiljön i kontomenyn (knappen med ditt namn) eller i menyn på
-  mobilen. Där kan du klicka runt fritt, och
-  allt återställs varje natt." Länken **Om testmiljön** leder till
+  riktigt? I testmiljön kan du klicka runt fritt. Allt återställs varje natt." och har
+  knappen **Byt till testmiljön**. Länken **Om testmiljön** leder till
   [Testmiljön och riktiga stamboken](#testmiljön-och-riktiga-stamboken). Steget visas
   för konton med tillgång till riktiga stamboken, och det bockas av när du har bytt till
   testmiljön i den här webbläsaren. Knappen **Ny parning** visas
@@ -1990,7 +2007,9 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | --- | --- | --- |
 | Sessionen har gått ut | Överallt | Klicka **Logga in igen**. |
 | Det gick inte att logga ut. Du kan fortfarande vara inloggad. … | Överallt | Vänta en stund och klicka **Logga ut** igen. Lämna inte en delad dator innan du är utloggad. |
-| Ditt konto finns inte i testmiljön ännu | Testmiljön | Dina medlemsuppgifter är oftast nyare än kopian. Klicka **Logga ut** och mejla <stamboken@gotlandskaninen.se>. |
+| Ditt konto finns inte i testmiljön ännu | Testmiljön | Dina medlemsuppgifter är oftast nyare än kopian. Klicka **Byt till riktiga stamboken**. Finns inte knappen klickar du **Logga ut**. Mejla <stamboken@gotlandskaninen.se> om du vill komma in i testmiljön. |
+| Det gick inte att byta. Du är kvar i … | När du byter mellan testmiljön och riktiga stamboken | Klicka på knappen en gång till. Går det ändå inte, kontrollera att du har internet. |
+| Du har bytt till … i en annan flik. … | Överst på sidan | Klicka **Ladda om sidan** innan du fortsätter. |
 | Miljön har bytts. Ladda om sidan. | När du sparar, skickar eller provparar | Du har bytt mellan testmiljön och riktiga stamboken i en annan flik. Inget sparades. Ladda om sidan. |
 | Stamboken har uppdaterats, och det senaste du gjorde sparades inte. … | Överallt | Se [När Stamboken uppdateras](#när-stamboken-uppdateras). |
 | Du har inte behörighet | Parning, kull | Du äger inte besättningen. Kontakta genbanksansvarig. |

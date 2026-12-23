@@ -14,6 +14,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { setMode } from "@/app/(app)/(auth)/actions";
 import { SnackbarProvider } from "@/components/SnackbarProvider";
 import { DemoAccountMissing } from "@/components/public/DemoAccountMissing.client";
 import { AvatarMenu } from "@/components/shell/AvatarMenu";
@@ -109,3 +110,20 @@ describe("sign-out (#679)", () => {
     expect(window.location.href).toBe("/stamboken");
   });
 });
+
+// #690: an account with access must not have to sign out to leave a testmiljö that lacks it.
+it.each([[true], [false]])(
+  "the page about a missing account has a way back for one with access: %s",
+  async (canSwitch) => {
+    render(<DemoAccountMissing canSwitch={canSwitch} />, {
+      wrapper: SnackbarProvider,
+    });
+    const back = screen.queryByRole("button", {
+      name: "Byt till riktiga stamboken",
+    });
+    expect(!!back).toBe(canSwitch);
+    if (!back) return;
+    fireEvent.click(back);
+    await waitFor(() => expect(setMode).toHaveBeenCalledWith("prod"));
+  },
+);

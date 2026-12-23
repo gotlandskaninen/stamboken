@@ -17,9 +17,9 @@ Bilderna är tagna med påhittade personer.
   (Google)** och välj föreningskontot. Ett konto med en roll kan inte logga in
   med kod eller lösenord.
 - **Riktiga stamboken.** När du loggar in hamnar du i riktiga stamboken, om
-  ditt konto har tillgång till den. Ser du en gul rad överst med "TESTMILJÖ" är
-  du i testmiljön: ändra inget där, utan be administratören om tillgång till
-  riktiga stamboken. Adressen sb.gotlandskaninen.se är alltid testmiljön. Vill du öva väljer du **Byt till testmiljön** i
+  ditt konto har tillgång till den. Ser du en gul rad överst med "Testmiljö" är
+  du i testmiljön. Klicka **Byt till riktiga stamboken** i den gula raden. Finns
+  ingen knapp där ber du administratören om tillgång till riktiga stamboken. Adressen sb.gotlandskaninen.se är alltid testmiljön. Vill du öva väljer du **Byt till testmiljön** i
   kontomenyn, knappen med ditt namn uppe till höger (på mobilen i menyn). Allt
   du gör i testmiljön försvinner nästa natt.
 - **Hitta sidorna.** Klicka på **Administrera** i menyn högst upp. Där finns

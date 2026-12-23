@@ -1,0 +1,49 @@
+/* Under the topbar (56px, z 50) and over the row about a new version (45), which sticks under this one. */
+.sticky {
+  position: sticky;
+  top: 56px;
+  z-index: 46;
+}
+
+/* What gets focus or is jumped to stops under the band; pages with bars of their own add to it. */
+:global(html):has(.sticky) {
+  scroll-padding-top: var(--mode-band-height, 0px);
+}
+
+/* A phone on its side: the band would take a fifth of the page. It scrolls away, and nothing leaves room for it. */
+@media (max-height: 480px) {
+  .sticky {
+    position: static;
+  }
+
+  :global(html):has(.sticky) {
+    --mode-band-height: 0px !important;
+  }
+}
+
+.elsewhere {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 20px;
+  padding: 10px var(--sb-page-pad);
+  background: var(--sb-ink);
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.elsewhere p {
+  margin: 0;
+}
+
+.elsewhere button {
+  --bg: #fff;
+}
+
+.failed {
+  margin: 12px 0 0;
+  color: var(--sb-danger);
+  font-weight: 500;
+}

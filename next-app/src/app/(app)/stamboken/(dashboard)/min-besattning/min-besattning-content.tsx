@@ -22,6 +22,7 @@ import { useSnackbar } from "@/components/SnackbarProvider";
 import { useTranslation } from "react-i18next";
 
 import { Masthead } from "@/components/shell/Masthead";
+import { ModeSwitchButton } from "@/components/shell/ModeSwitch.client";
 import { HerdSwitcher } from "@/components/shell/HerdSwitcher";
 import { TabBar } from "@/components/shell/TabBar";
 import { MB_TABS, TabPanel, type TabValue } from "./min-besattning-ui";
@@ -652,17 +653,22 @@ export default function MinBesattningContent({
           </React.Fragment>
         }
         actions={
-          user?.is_owner && user.is_owner.length > 1 ? (
-            <HerdSwitcher
-              herds={user.is_owner.map((id) => ({
-                id,
-                label: user.inactive_herds?.includes(id)
-                  ? `${id} (${t("herdPage.inactive")})`
-                  : id,
-              }))}
-              active={userHerdId}
-            />
-          ) : undefined
+          <React.Fragment>
+            {user?.is_owner && user.is_owner.length > 1 && (
+              <HerdSwitcher
+                herds={user.is_owner.map((id) => ({
+                  id,
+                  label: user.inactive_herds?.includes(id)
+                    ? `${id} (${t("herdPage.inactive")})`
+                    : id,
+                }))}
+                active={userHerdId}
+              />
+            )}
+            {user?.is_owner?.includes(userHerdId) && (
+              <ModeSwitchButton to="demo" />
+            )}
+          </React.Fragment>
         }
       />
       {tabBar}

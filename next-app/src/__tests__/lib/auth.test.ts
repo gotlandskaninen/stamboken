@@ -86,10 +86,11 @@ describe("requireDashboardSession", () => {
     setCookies({ session: "abc", sb_mode: "demo" });
     fetchApiMock
       .mockRejectedValueOnce(unauthorized()) // demo backend: no row yet
-      .mockResolvedValueOnce({ username: "new-user" }); // prod: valid session
+      .mockResolvedValueOnce({ username: "new-user", v2_prod_access: true }); // prod: valid session
 
     await expect(requireDashboardSession()).resolves.toEqual({
       kind: "missing-in-demo",
+      canSwitch: true,
     });
     expect(redirectMock).not.toHaveBeenCalled();
     // The re-check must bypass mode routing (prod is the source of truth).

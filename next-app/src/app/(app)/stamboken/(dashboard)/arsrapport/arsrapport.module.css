@@ -13,7 +13,7 @@
 /* The module class cannot be named inside :global, so the root carries a data
    attribute: with the dashboard shell (topbar and sticky row) and without it. */
 :global(html:has([data-report-root="shell"])) {
-  scroll-padding-top: 128px;
+  scroll-padding-top: calc(128px + var(--mode-band-height, 0px));
 }
 :global(html:has([data-report-root="bare"])) {
   scroll-padding-top: 72px;

@@ -1912,7 +1912,7 @@ function ReportFormBody({
     </button>
   );
   const root = {
-    "--report-sticky-top": `${stickyTop}px`,
+    "--report-sticky-top": `calc(${stickyTop}px + var(--mode-band-height, 0px))`,
   } as React.CSSProperties;
   const olderNotice = olderCopy && (
     <MbCard title="Osparade ändringar på den här enheten">

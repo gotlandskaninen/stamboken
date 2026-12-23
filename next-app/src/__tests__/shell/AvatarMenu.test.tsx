@@ -1,9 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import "@/i18n";
 import type { UserContext } from "@/lib/user-context";
 import { SnackbarProvider } from "@/components/SnackbarProvider";
 import { AvatarMenu } from "@/components/shell/AvatarMenu";
+import { ModeSwitchProvider } from "@/components/shell/ModeSwitch.client";
 
 const mocks = vi.hoisted(() => ({
   user: null as UserContext | null,
@@ -13,7 +15,10 @@ const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(),
   push: vi.fn(),
   refresh: vi.fn(),
-  setMode: vi.fn(async () => undefined),
+  // As the server action: the answer carries the cookie.
+  setMode: vi.fn(async (mode: string) => {
+    document.cookie = `sb_mode=${mode}`;
+  }),
   resetApiState: vi.fn(() => ({ type: "api/resetApiState" })),
 }));
 
@@ -87,7 +92,12 @@ function userFixture(overrides: Partial<UserContext> = {}): UserContext {
 }
 
 function openMenu() {
-  render(<AvatarMenu />, { wrapper: SnackbarProvider });
+  render(
+    <ModeSwitchProvider>
+      <AvatarMenu />
+    </ModeSwitchProvider>,
+    { wrapper: SnackbarProvider },
+  );
   fireEvent.click(screen.getByRole("button", { name: /^Konto/ }));
 }
 

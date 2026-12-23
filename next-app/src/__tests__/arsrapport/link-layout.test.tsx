@@ -1,6 +1,7 @@
 import React from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import "@/i18n";
 import { LinkApiBase } from "@/app/(app)/rapport/apiBase";
 
 const requestHeaders = new Headers();
@@ -23,7 +24,7 @@ it("sends the test host's calls to the test API, with the banner", async () => {
     requestHeaders.set("host", host);
     render(await Layout({ children: <Base /> }));
     expect(screen.getByText(base)).toBeTruthy();
-    expect(!!screen.queryByText(/TESTMILJÖ/)).toBe(banner);
+    expect(!!screen.queryByText(/Allt återställs varje natt/)).toBe(banner);
     cleanup();
   }
 });

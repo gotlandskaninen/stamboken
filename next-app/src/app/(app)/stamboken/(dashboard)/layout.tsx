@@ -32,7 +32,7 @@ export default async function DashboardLayout({
   if (session.kind === "missing-in-demo") {
     return (
       <ClientProviders>
-        <DemoAccountMissing />
+        <DemoAccountMissing canSwitch={session.canSwitch} />
       </ClientProviders>
     );
   }

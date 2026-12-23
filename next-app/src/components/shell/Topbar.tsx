@@ -19,7 +19,8 @@ import { LanguageToggle } from "./LanguageToggle";
 import { NotificationBell } from "./NotificationBell";
 import { AvatarMenu } from "./AvatarMenu";
 import { AdminMenu } from "./AdminMenu";
-import { useAccount, useModeSwitch } from "./useAccount";
+import { useModeSwitch } from "./ModeSwitch.client";
+import { useAccount } from "./useAccount";
 import { useStartTour } from "@/components/tour/Tour.client";
 import {
   adminRoleLine,
@@ -202,7 +203,6 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
           unread={inbox.unread}
         />
       </Drawer>
-      {modeSwitch.dialog}
       <TyckTillDialog
         open={tyckTillOpen}
         onClose={() => setTyckTillOpen(false)}

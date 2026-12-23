@@ -1046,7 +1046,7 @@
       },
       "mode": {
         "title": "Echtes Stammbuch und Testumgebung",
-        "text": "In Ihrem Menü wechseln Sie zwischen dem echten Stammbuch und der Testumgebung. In der Testumgebung können Sie frei üben. Alles dort wird jede Nacht zurückgesetzt."
+        "text": "In Ihrem Menü wechseln Sie zwischen dem echten Stammbuch und der Testumgebung. In der Testumgebung können Sie frei üben. Alles dort wird jede Nacht zurückgesetzt. Zurück kommen Sie auch mit der Schaltfläche in der gelben Zeile ganz oben."
       },
       "roles": {
         "title": "Ihre Rolle",
@@ -1076,5 +1076,29 @@
   "newVersion": {
     "available": "Stamboken wurde aktualisiert. Lade die Seite neu, bevor du weitermachst. Kopiere vorher Text, den du behalten möchtest.",
     "reload": "Neu laden"
+  },
+  "mode": {
+    "cancel": "Abbrechen",
+    "pending": "Wechselt …",
+    "reload": "Seite neu laden",
+    "demo": {
+      "name": "Testumgebung.",
+      "band": "Hier können Sie frei üben. Alles wird jede Nacht zurückgesetzt.",
+      "bandShort": "Wird jede Nacht zurückgesetzt.",
+      "switch": "Zur Testumgebung wechseln",
+      "ask": "Zur Testumgebung wechseln?",
+      "text": "In der Testumgebung können Sie alles ausprobieren. Das echte Stammbuch ändert sich nicht. Alles wird jede Nacht zurückgesetzt, was Sie dort speichern, verschwindet also.",
+      "confirm": "Ja, zur Testumgebung wechseln",
+      "failed": "Der Wechsel hat nicht geklappt. Sie sind noch im echten Stammbuch. Versuchen Sie es noch einmal.",
+      "switchedElsewhere": "Sie haben in einem anderen Tab zum echten Stammbuch gewechselt. Diese Seite zeigt noch die Testumgebung. Laden Sie sie neu, bevor Sie weitermachen."
+    },
+    "prod": {
+      "switch": "Zum echten Stammbuch wechseln",
+      "ask": "Zum echten Stammbuch wechseln?",
+      "text": "Im echten Stammbuch gilt, was Sie speichern, und andere sehen es. Was Sie in der Testumgebung gemacht haben, kommt nicht mit.",
+      "confirm": "Ja, zum echten Stammbuch wechseln",
+      "failed": "Der Wechsel hat nicht geklappt. Sie sind noch in der Testumgebung. Versuchen Sie es noch einmal.",
+      "switchedElsewhere": "Sie haben in einem anderen Tab zur Testumgebung gewechselt. Diese Seite zeigt noch das echte Stammbuch. Laden Sie sie neu, bevor Sie weitermachen."
+    }
   }
 }

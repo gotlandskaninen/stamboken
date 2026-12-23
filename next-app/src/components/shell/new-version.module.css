@@ -1,7 +1,7 @@
-/* Under the topbar (56px, z 50) and its menus, so never over a save bar at the bottom. */
+/* Under the topbar (56px, z 50), in testmiljön under its band (46), and its menus, so never over a save bar at the bottom. */
 .row {
   position: sticky;
-  top: var(--new-version-top, 56px);
+  top: var(--new-version-top, var(--shell-top));
   z-index: 45;
   display: flex;
   flex-wrap: wrap;
@@ -57,12 +57,14 @@
 :global(main):has(.row),
 :global(main):has(.row) :global([style*="--report-sticky-top"]) {
   --report-sticky-top: calc(
-    var(--new-version-top, 56px) + var(--new-version-height)
+    var(--new-version-top, var(--shell-top)) + var(--new-version-height)
   ) !important;
 }
 
 :global(html):has(.row):has(:global([style*="--report-sticky-top"])) {
-  scroll-padding-top: calc(var(--new-version-height) + 128px);
+  scroll-padding-top: calc(
+    var(--new-version-height) + var(--mode-band-height, 0px) + 128px
+  );
 }
 
 /* OldPageError has taken the page's place and says it already. */

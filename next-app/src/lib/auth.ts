@@ -61,7 +61,7 @@ export async function requireUser(forceProd = false): Promise<UserContext> {
 
 export type DashboardSession =
   | { kind: "ok"; user: UserContext }
-  | { kind: "missing-in-demo" };
+  | { kind: "missing-in-demo"; canSwitch: boolean };
 
 /**
  * Dashboard session resolution with the CR-02 demo-lockout guard.
@@ -87,7 +87,8 @@ export async function requireDashboardSession(): Promise<DashboardSession> {
   const mode = parseMode(cookieStore.get(MODE_COOKIE)?.value);
   if (mode === "demo") {
     const prodUser = await fetchUserWithRetry(true);
-    if (prodUser) return { kind: "missing-in-demo" };
+    if (prodUser)
+      return { kind: "missing-in-demo", canSwitch: !!prodUser.v2_prod_access };
   }
 
   redirect(await signInUrl());

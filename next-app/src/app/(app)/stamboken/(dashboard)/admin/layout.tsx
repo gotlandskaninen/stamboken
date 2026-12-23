@@ -29,8 +29,8 @@ export default async function AdminLayout({
             Adminpanelen finns i den riktiga stamboken.
           </h1>
           <p className={ds["ad-hint"]}>
-            Du använder just nu demoversionen. Byt till den riktiga stamboken
-            för att öppna adminpanelen.
+            Du är i testmiljön. Byt till den riktiga stamboken för att öppna
+            adminpanelen.
           </p>
           <div className={styles["ad-prompt-actions"]}>
             <form action={setMode.bind(null, "prod")}>
