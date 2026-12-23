@@ -20,6 +20,54 @@ type Role = keyof typeof USERS | "anonymous";
 // administratörens sidor; the manual's ("manual") are everyone else's.
 const HANDBOOK_ROLES: Role[] = ["manager", "admin"];
 
+// The seed has no litter with two parents in the last closed report year (2024,
+// its 2025 round stays open), so the tab would have no mean to show (#681).
+// Once for both widths, as the request below.
+let litterMade = false;
+async function makeLitterToAverage(page: Page, context: BrowserContext) {
+  if (litterMade) return;
+  await login(page, context, "manager");
+  const mating = await page.request.post("/api/v2/breeding", {
+    data: {
+      breeding_herd: "G1274",
+      mother: "G1274-2111",
+      father: "G1274-2311",
+      date: "2024-04-01",
+    },
+  });
+  expect(mating.status(), await mating.text()).toBe(201);
+  const { id } = await mating.json();
+  const birth = await page.request.post(`/api/v2/breeding/${id}/birth`, {
+    data: { date: "2024-05-02", litter_size: 4, litter_size6w: 4 },
+  });
+  expect(birth.ok(), await birth.text()).toBeTruthy();
+  litterMade = true;
+}
+
+// Vill ändra kön (#682): a rabbit born in G1398 is moved to the owner's herd, and
+// the owner, who did not breed it, asks for its sex to be changed. Once for both widths.
+let sexRequestMade = false;
+async function makeSexRequest(page: Page, context: BrowserContext) {
+  if (sexRequestMade) return;
+  await login(page, context, "manager");
+  const moved = await page.request.patch("/api/individual/G1398-2211", {
+    data: {
+      herd: "G1274",
+      selling_date: new Date().toISOString().slice(0, 10),
+    },
+  });
+  expect(moved.ok(), await moved.text()).toBeTruthy();
+  await login(page, context, "owner");
+  const asked = await page.request.post("/api/v2/individual/G1398-2211/kon", {
+    data: {
+      sex: "male",
+      reason: "Jag har kontrollerat kaninen igen, och det är en hane.",
+    },
+  });
+  expect(asked.status(), await asked.text()).toBe(201);
+  sexRequestMade = true;
+}
+
 type Shot = {
   name: string;
   role: Role;
@@ -169,7 +217,8 @@ const SHOTS: Shot[] = [
     name: "genetik-inavelsgranser",
     role: "manager",
     path: "/stamboken/genetik?genebank=1&tab=inavelsgranser",
-    actions: ["wait:8000"],
+    setup: makeLitterToAverage,
+    actions: ["see:Använd som gräns"],
     fullPage: true,
   },
   {
@@ -254,36 +303,14 @@ if (process.env.MANUAL_CERT_UUID) {
   });
 }
 
-// Vill ändra kön (#682): a rabbit born in G1398 is moved to the owner's herd, and
-// the owner, who did not breed it, asks for its sex to be changed. Once for both widths.
-let sexRequestMade = false;
-async function makeSexRequest(page: Page, context: BrowserContext) {
-  if (sexRequestMade) return;
-  await login(page, context, "manager");
-  const moved = await page.request.patch("/api/individual/G1398-2211", {
-    data: {
-      herd: "G1274",
-      selling_date: new Date().toISOString().slice(0, 10),
-    },
-  });
-  expect(moved.ok(), await moved.text()).toBeTruthy();
-  await login(page, context, "owner");
-  const asked = await page.request.post("/api/v2/individual/G1398-2211/kon", {
-    data: {
-      sex: "male",
-      reason: "Jag har kontrollerat kaninen igen, och det är en hane.",
-    },
-  });
-  expect(asked.status(), await asked.text()).toBe(201);
-  sexRequestMade = true;
-}
 // Last: the moved rabbit and the waiting case are in no other picture.
 SHOTS.push({
   name: "inkorg-kon",
   role: "manager",
   path: "/stamboken/inkorg",
   setup: makeSexRequest,
-  actions: ["link:Vill ändra kön"],
+  // The full-page picture puts the sticky header where the page is scrolled to.
+  actions: ["link:Vill ändra kön", "top:"],
   heading: "vill ändra kön på",
   fullPage: true,
 });
@@ -335,6 +362,12 @@ async function act(page: Page, action: string) {
       await page.getByRole("dialog").getByLabel(label).fill(value);
       break;
     }
+    case "see":
+      await expect(page.getByRole("button", { name: arg })).toBeVisible();
+      break;
+    case "top":
+      await page.evaluate(() => window.scrollTo(0, 0));
+      break;
     case "link":
       await page.getByRole("link", { name: arg }).first().click();
       break;
