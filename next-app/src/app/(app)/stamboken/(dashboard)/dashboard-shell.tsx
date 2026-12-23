@@ -10,6 +10,7 @@ import { ShellFooter } from "@/components/shell/ShellFooter";
 import { TyckTillTab } from "@/components/tyck-till/TyckTillDialog.client";
 import { DemoBanner } from "@/components/public/DemoBanner.client";
 import { ProdAccessGate } from "@/components/shell/ProdAccessGate";
+import { NewVersion } from "@/components/shell/NewVersion.client";
 import { ModeHtmlAttribute } from "@/components/public/ModeHtmlAttribute.client";
 import SessionExpiredModal from "@/components/auth/SessionExpiredModal";
 import { TourOffer, TourProvider } from "@/components/tour/Tour.client";
@@ -23,9 +24,11 @@ let cachedMode: Mode | undefined;
 export function DashboardShell({
   children,
   inbox,
+  version,
 }: {
   children: React.ReactNode;
   inbox?: InboxCount;
+  version: string;
 }) {
   const mode = useMode();
   const dispatch = useDispatch();
@@ -41,6 +44,7 @@ export function DashboardShell({
         <ModeHtmlAttribute />
         <Topbar inbox={inbox} />
         <main className={styles.appMain}>
+          <NewVersion version={version} />
           {mode === "demo" && <DemoBanner />}
           <TourOffer />
           <ProdAccessGate>{children}</ProdAccessGate>

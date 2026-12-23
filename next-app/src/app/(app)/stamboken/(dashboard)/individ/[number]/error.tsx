@@ -1,6 +1,8 @@
 "use client";
 
 import { Alert, Button, Box } from "@mui/material";
+import { unstable_isUnrecognizedActionError as isFromOldPage } from "next/navigation";
+import { OldPageError } from "@/components/shell/OldPageError";
 
 export default function IndividualError({
   error,
@@ -9,6 +11,7 @@ export default function IndividualError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  if (isFromOldPage(error)) return <OldPageError />;
   return (
     <Box
       sx={{

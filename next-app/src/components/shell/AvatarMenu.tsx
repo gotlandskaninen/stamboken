@@ -12,10 +12,10 @@ import {
 } from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
 import { useStartTour } from "@/components/tour/Tour.client";
 import {
-  signOut,
   useAccount,
   useCloseWhenNarrow,
   useModeSwitch,
+  useSignOut,
 } from "./useAccount";
 import { badgeLabel } from "./nav-items";
 import styles from "./topbar.module.css";
@@ -32,6 +32,7 @@ export function AvatarMenu({ unread = 0 }: { unread?: number }) {
   const router = useRouter();
   const { user, displayName, initials, profilePicture } = useAccount();
   const modeSwitch = useModeSwitch();
+  const signOut = useSignOut();
 
   const closeMenu = () => setAnchor(null);
   useCloseWhenNarrow(Boolean(anchor), closeMenu);
@@ -160,7 +161,14 @@ export function AvatarMenu({ unread = 0 }: { unread?: number }) {
           </MenuItem>,
         ]}
         <Divider />
-        <MenuItem onClick={signOut}>Logga ut</MenuItem>
+        <MenuItem
+          onClick={() => {
+            closeMenu(); // an open menu hides an error message from screen readers
+            void signOut();
+          }}
+        >
+          Logga ut
+        </MenuItem>
       </Menu>
       <TyckTillDialog
         open={tyckTillOpen}

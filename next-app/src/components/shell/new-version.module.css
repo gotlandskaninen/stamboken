@@ -1,0 +1,45 @@
+/* Under the topbar (56px, z 50) and its menus, so never over a save bar at the bottom. */
+.row {
+  position: sticky;
+  top: 56px;
+  z-index: 45;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  padding: 10px var(--sb-page-pad);
+  background: var(--sb-warning-soft);
+  border-bottom: 1px solid var(--sb-line-strong);
+  color: var(--sb-ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.row p {
+  margin: 0;
+  max-width: 70ch;
+}
+
+/* Over the topbar while a MUI dialog (1300) is open, where most saves are made. The dialog makes room: what is typed at
+   its top is to be copied. */
+:global(body:has(.MuiDialog-root)) .row {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1301;
+}
+
+:global(body):has(.row) :global(.MuiDialog-container) {
+  padding-top: 64px;
+}
+
+@media (max-width: 720px) {
+  :global(body):has(.row) :global(.MuiDialog-container) {
+    padding-top: 108px;
+  }
+}
+
+/* OldPageError has taken the page's place and says it already. */
+:global(main:has([data-old-page])) .row {
+  display: none;
+}

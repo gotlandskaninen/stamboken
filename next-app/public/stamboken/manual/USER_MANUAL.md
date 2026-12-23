@@ -14,7 +14,7 @@ en egen handbok inne i Stamboken, se [Handböcker](#handböcker).
 
 - [Del 0 – Komma igång](#del-0--komma-igång)
   - [Logga in](#logga-in)
-  - [Hitta i Stamboken](#hitta-i-stamboken), [Visa runt](#visa-runt), [Tyck till](#tyck-till)
+  - [Hitta i Stamboken](#hitta-i-stamboken), [Visa runt](#visa-runt), [Tyck till](#tyck-till), [När Stamboken uppdateras](#när-stamboken-uppdateras)
   - [Testmiljön och riktiga stamboken](#testmiljön-och-riktiga-stamboken)
   - [Ordlista](#ordlista)
 - [Del 1 – Uppfödare](#del-1--uppfödare)
@@ -244,6 +244,17 @@ efter din e-postadress, också när du är inloggad.
 
 Är du inte inloggad finns inget val om vem som får läsa. Det du skriver går bara till
 föreningen. Skriv **Din e-postadress**, så att föreningen kan svara dig.
+
+#### När Stamboken uppdateras
+
+Ibland uppdateras Stamboken medan du har en sida öppen. Har du inte skrivit eller klickat
+på något laddas sidan om av sig själv. Annars syns en rad överst: "Stamboken har uppdaterats.
+Ladda om sidan innan du fortsätter. Kopiera först text som du vill ha kvar." Klicka
+**Ladda om** när du har kopierat det du behöver.
+
+Sparar du från den gamla sidan utan att ladda om går det oftast inte igenom. Då kan det stå
+"Stamboken har uppdaterats, och det senaste du gjorde sparades inte." Klicka **Ladda om**
+och försök igen. Det du skrev på sidan kan du behöva fylla i en gång till.
 
 ### Testmiljön och riktiga stamboken
 
@@ -1971,8 +1982,10 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Text | Var | Gör så här |
 | --- | --- | --- |
 | Sessionen har gått ut | Överallt | Klicka **Logga in igen**. |
+| Det gick inte att logga ut. Du kan fortfarande vara inloggad. … | Överallt | Vänta en stund och klicka **Logga ut** igen. Lämna inte en delad dator innan du är utloggad. |
 | Ditt konto finns inte i testmiljön ännu | Testmiljön | Dina medlemsuppgifter är oftast nyare än kopian. Klicka **Logga ut** och mejla <stamboken@gotlandskaninen.se>. |
 | Miljön har bytts. Ladda om sidan. | När du sparar, skickar eller provparar | Du har bytt mellan testmiljön och riktiga stamboken i en annan flik. Inget sparades. Ladda om sidan. |
+| Stamboken har uppdaterats, och det senaste du gjorde sparades inte. … | Överallt | Se [När Stamboken uppdateras](#när-stamboken-uppdateras). |
 | Du har inte behörighet | Parning, kull | Du äger inte besättningen. Kontakta genbanksansvarig. |
 | Parningen är redan registrerad | Ny parning | Samma par och datum finns redan. |
 | Parningen … är redan registrerad i besättning … (eller i en annan besättning) | Ny parning, ny kull | Besättningen som sålde honan har registrerat parningen. Föddes kullen innan honan flyttade är det den besättningen som registrerar den. |

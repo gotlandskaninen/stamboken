@@ -17,7 +17,7 @@ import {
   resurserFor,
 } from "./nav-items";
 import { SbIcon, type SbIconName } from "./SbIcon";
-import { signOut, usePendingCount } from "./useAccount";
+import { usePendingCount, useSignOut } from "./useAccount";
 import styles from "./topbar.module.css";
 
 export function MobileMenu({
@@ -42,6 +42,7 @@ export function MobileMenu({
   const { t } = useTranslation();
   const user = useUser();
   const pending = usePendingCount();
+  const signOut = useSignOut();
   const hasHerd = !!user?.is_owner?.length;
   const panel = user ? hasAnyVisible(user) : false;
   const member = user ? isMemberAdmin(user) : false;
@@ -177,7 +178,10 @@ export function MobileMenu({
         </>
       )}
       <hr className={styles.mobileSep} />
-      {action("logout", "Logga ut", signOut)}
+      {action("logout", "Logga ut", () => {
+        onNavigate(); // an open menu hides an error message from screen readers
+        void signOut();
+      })}
     </nav>
   );
 }

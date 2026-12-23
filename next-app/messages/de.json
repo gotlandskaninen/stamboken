@@ -221,7 +221,8 @@
     "contactSupport": "Wenn das Problem weiterhin besteht, kontaktieren Sie admin@gotlandskaninen.se",
     "sessionExpired": "Sitzung abgelaufen",
     "sessionExpiredMessage": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an, um fortzufahren.",
-    "loginAgain": "Erneut anmelden"
+    "loginAgain": "Erneut anmelden",
+    "signOutFailed": "Die Abmeldung ist fehlgeschlagen. Sie sind möglicherweise noch angemeldet. Versuchen Sie es gleich noch einmal."
   },
   "status": {
     "active": "Aktiv",
@@ -1036,5 +1037,9 @@
     "onlyTwo": "Dann wird es Wurf 2.",
     "failed": "Die Würfe des Jahres konnten nicht geladen werden.",
     "retry": "Erneut versuchen"
+  },
+  "newVersion": {
+    "available": "Stamboken wurde aktualisiert. Lade die Seite neu, bevor du weitermachst. Kopiere vorher Text, den du behalten möchtest.",
+    "reload": "Neu laden"
   }
 }
