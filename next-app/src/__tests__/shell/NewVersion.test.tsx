@@ -14,17 +14,10 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import {
-  UnrecognizedActionError,
-  unstable_isUnrecognizedActionError,
-} from "next/dist/client/components/unrecognized-action-error";
 import { NewVersion } from "@/components/shell/NewVersion.client";
 
 const mocks = vi.hoisted(() => ({ path: "/stamboken/a" }));
-vi.mock("next/navigation", () => ({
-  usePathname: () => mocks.path,
-  unstable_isUnrecognizedActionError,
-}));
+vi.mock("next/navigation", () => ({ usePathname: () => mocks.path }));
 
 beforeAll(async () => {
   await import("@/i18n");
@@ -255,23 +248,14 @@ describe("NewVersion (#679)", () => {
     expect(row()).toBeNull();
   });
 
-  it("shows the row when a refused call is caught by nothing on the page", async () => {
+  it("shows the row right after a click on the page, whatever the form says of a refused save", async () => {
     render(<Page />);
-    const rejected = (reason: Error) =>
-      act(async () => {
-        window.dispatchEvent(
-          Object.assign(new Event("unhandledrejection"), { reason }),
-        );
-      });
-    await rejected(new Error("annat"));
-    expect(row()).toBeNull();
-    await rejected(new UnrecognizedActionError("x"));
+    fireEvent.click(screen.getByText("Länk")); // Next loads the new build itself
+    await flush();
+    expect(asked).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Död"));
+    await flush();
     expect(row()).not.toBeNull();
-    server = versionAnswer("gammal"); // asked before the update, answered after the refusal
-    await comeBack();
-    expect(row()).not.toBeNull();
-    server = versionAnswer("ny");
-    await comeBack();
     expect(reload).not.toHaveBeenCalled();
   });
 });
