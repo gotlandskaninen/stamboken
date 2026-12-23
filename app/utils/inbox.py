@@ -2287,8 +2287,8 @@ def _waiting_for_sender(items):
 
 def _unanswered_sex(items):
     """
-    The open sex requests whose latest question has no answer: a question leaves their state as it is (#682). Answered
-    as the item shows it (MailThread): by a reply to that question's mail, or later without `question` at all (a comment).
+    The open sex requests whose latest question has no answer (a question leaves their state as it is, #682).
+    Answered as MailThread shows it: by a reply to that mail, or later without `question` at all (a comment).
     """
     asked = [item.id for item in items if item.ref_type == SEX_CHANGE and item.state in OPEN_STATES]
     if not asked:
