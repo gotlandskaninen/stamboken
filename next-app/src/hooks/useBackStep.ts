@@ -14,8 +14,9 @@ const onClick = (event: MouseEvent) => {
   const link = (event.target as Element | null)?.closest?.("a");
   if (link?.protocol === "mailto:") {
     // the page stays, but Chrome sends a beforeunload
+    const before = pageLeaving;
     setTimeout(() => {
-      pageLeaving = false;
+      pageLeaving = before;
     });
     return;
   }

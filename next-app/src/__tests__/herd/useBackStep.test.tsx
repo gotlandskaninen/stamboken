@@ -129,6 +129,24 @@ describe("BackStep", () => {
     },
   );
 
+  it("a mail link does not hide that a page is already on its way", async () => {
+    const { rerender } = render(
+      <>
+        <a href="mailto:x@example.com" onClick={(e) => e.preventDefault()}>
+          Mejl
+        </a>
+        <Page open />
+      </>,
+    );
+    leavePage();
+    fireEvent.click(screen.getByRole("link"));
+    fireEvent(window, new Event("beforeunload"));
+    await landed();
+    rerender(<Page open={false} />);
+    await landed();
+    expect(window.history.state?.backStep).toBe(true);
+  });
+
   it.each(["a mail link", "Back while the new page loads"])(
     "the page stays after %s: closing the dialog takes the entry",
     async (how) => {

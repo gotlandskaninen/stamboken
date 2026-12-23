@@ -332,7 +332,10 @@ for (const how of ["en länk i menyn", "en ny adress"]) {
     await page.route("**/*", async (route) => {
       const request = route.request();
       if (request.method() === "POST") await asked.passed;
-      else if (new URL(request.url()).pathname === away) {
+      else if (
+        new URL(request.url()).pathname === away &&
+        !request.headers()["next-router-prefetch"]
+      ) {
         asked.open();
         await closed.passed;
       }
