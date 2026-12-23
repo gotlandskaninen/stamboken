@@ -26,10 +26,22 @@ i dialogen och täcker därför ingenting. En ny dialog behöver ingen egen kod 
 
 ## Bilden av sidan
 
-"Peka på sidan" tar en bild av sidan, eller av bara den översta dialogen om en är
-öppen. Allt som döljs byts ut i kopian som blir bilden (`captureAround` och
-`hideFilledIn` i `next-app/src/components/tyck-till/pointing.ts`); sidan ändras
-aldrig. Avsändaren ser bilden i formuläret före Skicka.
+"Ta bild av sidan" tar en bild av det som syns i fönstret vid nuvarande rullning,
+också en öppen dialog och sidan bakom den. Är sidan förstorad med två fingrar när
+Tyck till öppnas visar bilden bara den del som syntes då, också om sidan rullas
+medan rutan är öppen. "Peka på sidan" tar en bild runt det
+man pekar på, av sidan eller av bara den översta dialogen om en är öppen. Allt som
+döljs byts ut i kopian som blir bilden (`captureView`, `captureAround` och
+`hideFilledIn` i `next-app/src/components/tyck-till/pointing.ts`). Själva rutan
+(`data-tyck-own`) kommer inte med. Avsändaren ser bilden i formuläret före Skicka.
+
+Kopian ritas orullad. Vid "Ta bild av sidan" flyttas därför det som är fast,
+klistrat eller rullat i kopian till där fönstret visar det; sidan får
+`data-tyck-pin` och `data-tyck-scroll` medan kopian görs och är sedan som förut.
+Med båda knapparna får den också `data-tyck-font`: html-to-image gör texten i
+kopian mindre, och `lookAsShown` ger den tillbaka sin storlek så att raderna bryts
+som i fönstret. Samma funktion ger platshållare och `<progress>` tillbaka sitt
+utseende.
 
 - **Ifyllda fält** visar bara ordet "ifyllt", oavsett sort: `input`, `textarea`,
   `contenteditable`, sökfält med förslag och MUI:s datumfält. Ett fält av okänd sort
