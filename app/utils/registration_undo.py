@@ -241,7 +241,7 @@ def undo_block(individual, posts, shown_number=None):
     if Breeding.select().where((Breeding.mother == individual.id) | (Breeding.father == individual.id)).exists():
         return "has_offspring", "Kaninen är förälder i en kull eller en parning. Registreringen kan inte ångras."
     if open_request(individual.id) is not None:
-        return "sex_request_open", "Ett ärende om kön väntar på kaninen. Avgör det på kaninens sida först."
+        return "sex_request_open", "Ett ärende om kön väntar på kaninen. Avgör det i inkorgen först."
     if SaleRequest.select().where(SaleRequest.individual == individual.id, SaleRequest.state == "vantar").exists():
         return "sale_request_open", "En köpbegäran väntar. Avvisa den först, så kan registreringen ångras."
     proposed = SaleProposal.select().where(SaleProposal.individual == individual.id, SaleProposal.state == "foreslagen")

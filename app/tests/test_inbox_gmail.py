@@ -639,11 +639,11 @@ class TestSorting(GmailTest):
         self.read()
         self.assertEqual(self.items()[-1].events.get().detail["maybe_item"], item.id)
 
-    def test_a_reply_to_a_sex_request_becomes_a_new_item(self):
-        """#368: the request is decided on the rabbit's page, which shows no answer: the queue gets it instead."""
+    def test_a_reply_to_a_sale_request_becomes_a_new_item(self):
+        """#374: an escalated request's item shows no answer, so the queue gets it; a sex request's does (#682)."""
         self.holder(self.herds[0])
         item = self.waiting()
-        db.InboxItem.update(ref_type=inbox.SEX_CHANGE).where(db.InboxItem.id == item.id).execute()
+        db.InboxItem.update(ref_type=inbox.SALE_REQUEST_ITEM).where(db.InboxItem.id == item.id).execute()
         self.fake.deliver(message(In_Reply_To=self.our_mail(item)))
         self.read()
         self.assertEqual(self.items()[-1].events.get().detail["maybe_item"], item.id)

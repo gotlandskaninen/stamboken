@@ -430,6 +430,7 @@ def items_json(items):
             .group_by(InboxDocument.item)
         )
         counts.update({item_id: (total, finished) for item_id, total, finished in query.tuples()})
+    asked = _asked_sex(items)
     return [
         {
             "id": item.id,
@@ -453,9 +454,20 @@ def items_json(items):
             "maybe_blurry": item.id in blurry,
             "documents": counts[item.id][0],
             "documents_done": counts[item.id][1],
+            "sex_change": asked.get(item.id),
         }
         for item in items
     ]
+
+
+def _asked_sex(items):
+    """{item id: {number, before, after}} for the requests to change a sex among `items` (#682)."""
+    asked = [item for item in items if item.ref_type == SEX_CHANGE]
+    if not asked:
+        return {}
+    rabbits = Individual.select(Individual.id, Individual.number)
+    numbers = dict(rabbits.where(Individual.id.in_([item.ref_id for item in asked])).tuples())
+    return {item.id: {**item.ref_data, "number": numbers.get(item.ref_id)} for item in asked}
 
 
 def state_context(items):
@@ -870,7 +882,7 @@ def undo_assignments(receipts, user):
 
 def not_a_sex_request(item):
     """
-    #368: a sex request is decided on the rabbit's page by its genebank's manager, and a sale request at
+    #368: a sex request is decided by its genebank's manager (in the item or on the rabbit's page), a sale request at
     genbanksansvarig (#374) in its item. The queue neither takes, gives, asks about, closes nor reopens them: a
     reopened one would hide a second request, the others leave it waiting.
     """
@@ -2000,7 +2012,7 @@ def item_detail(item, user):
             for e in events
         ],
         "registered": registered_rabbit(item),
-        "sex_change": sex_change(item) if item.ref_type == SEX_CHANGE else None,
+        "sex_change": _sex_case(item, user) if item.ref_type == SEX_CHANGE else None,
     }
 
 
@@ -2140,11 +2152,12 @@ def my_uploads(user):
     asked = {item.id: sex_change(item) for item in items if item.ref_type == SEX_CHANGE}
     exchange = _sender_exchange(items)
     waiting = _waiting_for_sender(items)
+    unanswered = _unanswered_sex(items)
     shown = _sender_documents(items)
     return [
         {
             "id": item.id,
-            "status": _plain_state(item, *shown.get(item.id, ([], 0))),
+            "status": "fragat" if item.id in unanswered else _plain_state(item, *shown.get(item.id, ([], 0))),
             "received_at": listed[item.id]["received_at"],
             "herd": listed[item.id]["herd"],
             "documents": listed[item.id]["documents"],
@@ -2269,14 +2282,33 @@ def _waiting_for_sender(items):
         .order_by(InboxEvent.item, InboxEvent.at.desc(), InboxEvent.id.desc())
     )
     waiting = {event.item_id for event in last if (event.detail or {}).get("to") == "avsandaren"} if asking else set()
-    return waiting | {item.id for item in items if item.state == "ofullstandig"}
+    return waiting | {item.id for item in items if item.state == "ofullstandig"} | _unanswered_sex(items)
+
+
+def _unanswered_sex(items):
+    """
+    The open sex requests whose latest question has no answer (a question leaves their state as it is, #682).
+    Answered as MailThread shows it: by a reply to that mail, or later without `question` at all (a comment).
+    """
+    asked = [item.id for item in items if item.ref_type == SEX_CHANGE and item.state in OPEN_STATES]
+    if not asked:
+        return set()
+    events = InboxEvent.select().where(InboxEvent.item.in_(asked) & InboxEvent.kind.in_(("fraga", "svar")))
+    open_question = {}  # item id: its latest question, while unanswered
+    for event in events.order_by(InboxEvent.at, InboxEvent.id):
+        detail = event.detail or {}
+        if event.kind == "fraga":
+            open_question[event.item_id] = event.id
+        elif "question" not in detail or detail["question"] == open_question.get(event.item_id):
+            open_question.pop(event.item_id, None)
+    return set(open_question)
 
 
 SEX_CHANGE = "kon"  # sex_request.KIND, which imports this module
 SALE_REQUEST_ITEM = "forsaljningsbegaran"  # sale_request.KIND: a sale request at genbanksansvarig (#374 step 3)
 # Items decided outside the queue's actions (not_a_sex_request), and where.
 DECIDED_ELSEWHERE = {
-    SEX_CHANGE: "Ärendet om kön avgörs på kaninens sida.",
+    SEX_CHANGE: "Ärendet om kön avgörs med Godkänn eller Avslå.",
     SALE_REQUEST_ITEM: "Försäljningsbegäran avgörs med Godkänn eller Avvisa i ärendet.",
 }
 
@@ -2288,6 +2320,27 @@ def sex_change(item):
     outcome, reason = decision(item) or (None, None)
     number = Individual.select(Individual.number).where(Individual.id == item.ref_id).scalar()
     return {**item.ref_data, "number": number, "decision": outcome, "reason": reason}
+
+
+def _sex_case(item, user):
+    """
+    The request as its item shows it (#682): sex_change, the rabbit's name, the herd it has moved to since (else
+    None), and whether this reader decides it, by the same rule as the decision. The reason is the item's message.
+    """
+    from utils.sex_request import decides  # pylint: disable=import-outside-toplevel  # it imports us
+
+    rabbit = Individual.get_or_none(Individual.id == item.ref_id)
+    herd = rabbit.current_herd if rabbit else None
+    # the whole queue reads the item, but the register's rabbit only those with its genebank (as _rabbit_numbers)
+    if herd is not None and herd.genebank_id not in user.accessible_genebanks:
+        rabbit = herd = None
+    return {
+        **sex_change(item),
+        "name": rabbit.name if rabbit else None,
+        "reason_purged": bool(item.closed_at and item.closed_at < now() - months(12) and not item.message),
+        "moved_to": herd.herd if herd is not None and herd.id != item.herd_id else None,
+        "may_decide": rabbit is not None and item.state in OPEN_STATES and decides(user, rabbit),
+    }
 
 
 def _notice_rabbit_numbers(user, notices):
@@ -2418,6 +2471,10 @@ def add_answer(item, detail):
         handlers = [item.assigned_to_id]
     else:
         handlers = [user.id for user in queue_workers(item.genebank_id, managers_only=True)]
+    if item.ref_type == SEX_CHANGE:  # no handler: also whoever asked, an admin among them
+        asked = InboxEvent.select(InboxEvent.user).where((InboxEvent.item == item.id) & (InboxEvent.kind == "fraga"))
+        handlers += [event.user_id for event in asked if event.user_id and event.user_id not in handlers]
+        handlers = list(dict.fromkeys(handlers))
     for handler in handlers:
         if handler != detail.get("sender_user"):  # not a notice about their own text
             notify(handler, "svar", item)
@@ -2426,7 +2483,7 @@ def add_answer(item, detail):
 def commentable(item):
     return (
         item.state not in CLOSED_STATES
-        and item.ref_type not in DECIDED_ELSEWHERE
+        and item.ref_type != SALE_REQUEST_ITEM
         and not (item.ref_data or {}).get(PURPOSE)
     )
 
@@ -2434,8 +2491,8 @@ def commentable(item):
 def comment(item, user, text, limit):
     """
     The sender's own text on an open item of theirs, shown to the handler as an answer from them (`uploader`, as a
-    reply to our mail is). Refused on someone else's item (404, as if it did not exist), a closed one, one decided
-    elsewhere (#368) and a held photo.
+    reply to our mail is). Refused on someone else's item (404, as if it did not exist), a closed one, a sale request
+    (#374) and a held photo.
     """
     if item.sender_user_id != user.id:
         raise InboxError(404, "Posten finns inte.")

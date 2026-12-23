@@ -388,8 +388,8 @@ kopplas direkt. Rollen ger administratören, se
 Medlemmarna fotograferar sina pappersintyg och bevis och laddar upp fotona eller mejlar
 dem till föreningens Stamboken-adress. Varje uppladdning och varje mejl blir ett ärende i
 **Inkorg**: typen **Uppladdning**, **Mejl** med bilagor och **Meddelande** utan. Ärenden av
-typen **Kontroll** kommer från Stamboken, till exempel ett anmält köp i årsrapporten eller en
-ändring av kön. Inkorgen är för
+typen **Kontroll** kommer från Stamboken, till exempel ett anmält köp i årsrapporten. Ett
+ärende om ändring av kön står i listan som **Vill ändra kön**. Inkorgen är för
 administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se hela kön.
 
 Ett ärende hör till den genbank som kaninens nummer på intyget anger, inte avsändarens
@@ -842,9 +842,16 @@ bredvid rapportformuläret, se [Årsrapport för en besättning](https://gotland
 - En försäljning från länken i inbjudan – ärendet säger "Avgörs i
   årsrapportens statusvy." med länken **Öppna statusvyn**, där du godkänner eller
   avvisar den, se [Status för årsrapporten](#status-för-årsrapporten).
-- **Ändring av kön** på en kanin som har bytt besättning – ärendet länkar till kaninens sida, där
-  du klickar **Godkänn** eller **Avslå**, se
-  [Redigera en kanin](https://gotlandskaninen.se/stamboken-online/manual#redigera-en-kanin).
+- **Ändring av kön** på en kanin som har bytt besättning – i listan står det "Vill ändra kön: G1274-2512,
+  hane till hona". Ärendet säger vem som ber om det, vad som ska ändras, varför (eller **Ingen förklaring
+  lämnad**) och när det skickades. Har kaninen flyttat sedan dess står det också.
+  - **Godkänn** ändrar könet. **Avslå** kräver att du skriver varför och klickar **Skicka avslaget**. Skälet
+    visas för den som frågade.
+  - **Fråga** (med personens namn) skickar din fråga med mejl. Svaret hamnar i ärendet, som du fortfarande kan
+    avgöra. Foton i ett mejlsvar sparas inte: be personen
+    beskriva med ord. Kan personen inte få mejl finns ingen sådan knapp.
+  - Bara genbanksansvarig för kaninens genbank och admin har knapparna. Ett avgjort ärende säger vad som
+    beslutades, av vem och när.
 
 En administratör kan klicka på kontonamnen i ärendet och kommer då till kontot i
 adminpanelen.

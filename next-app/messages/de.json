@@ -1,4 +1,38 @@
 {
+  "sexCase": {
+    "kind": "Geschlechtsänderung",
+    "subject": "Möchte das Geschlecht ändern: {{number}}, {{before}} zu {{after}}",
+    "sex": {
+      "female": "weiblich",
+      "male": "männlich",
+      "eunuch": "Kastrat",
+      "unknown": "unbekannt"
+    },
+    "someone": "Jemand",
+    "title": "{{name}} möchte das Geschlecht von {{rabbit}} ändern",
+    "from": "Von",
+    "to": "zu",
+    "why": "Warum:",
+    "noReason": "Keine Erklärung angegeben",
+    "sent": "{{name}} hält das Kaninchen im Bestand {{herd}} und hat dies am {{date}} um {{time}} von der Seite des Kaninchens gesendet.",
+    "sentThen": "{{name}} hielt das Kaninchen im Bestand {{herd}} und hat dies am {{date}} um {{time}} von der Seite des Kaninchens gesendet.",
+    "youApprove": "Das Geschlecht steht im Zertifikat, deshalb müssen Sie die Änderung genehmigen.",
+    "managerApproves": "Das Geschlecht steht im Zertifikat, deshalb muss die Genbankleitung die Änderung genehmigen.",
+    "moved": "Das Kaninchen ist seitdem in den Bestand {{herd}} gewechselt.",
+    "approved": "Genehmigt von {{name}} am {{date}} um {{time}}.",
+    "rejected": "Abgelehnt von {{name}} am {{date}} um {{time}}.",
+    "reason": "Grund: {{reason}}",
+    "rabbitPage": "Seite des Kaninchens öffnen",
+    "approve": "Genehmigen",
+    "reject": "Ablehnen",
+    "ask": "{{name}} fragen",
+    "noMail": "Der Absender kann keine E-Mail erhalten, deshalb kann man hier nicht fragen.",
+    "question": "Frage an {{name}}",
+    "rejectWhy": "Warum wird die Änderung nicht genehmigt?",
+    "send": "Frage senden",
+    "sendReject": "Ablehnung senden",
+    "error": "Speichern fehlgeschlagen. Bitte erneut versuchen."
+  },
   "codeLogin": {
     "email": "E-Mail-Adresse im Mitgliederverzeichnis",
     "send": "Code senden",
@@ -520,6 +554,7 @@
     "sexRequest": {
       "asks": "{{sender}} bittet, das Geschlecht von {{before}} auf {{after}} zu ändern (Vorgang {{item}}, {{date}}).",
       "asksOwner": "Der Besitzer bittet, das Geschlecht von {{before}} auf {{after}} zu ändern (Vorgang {{item}}, {{date}}).",
+      "openCase": "Erklärung und Antworten im Posteingang lesen",
       "approve": "Genehmigen",
       "reject": "Ablehnen",
       "reason": "Grund",

@@ -339,7 +339,7 @@ def unpromote_bunny(bunny_id):
         # the rabbit's lock, which a new request takes too.
         if open_request(individual.id) is not None:
             raise RosterActionError(
-                409, "sex_request_open", "Ett ärende om kön väntar på kaninen. Avgör det på kaninens sida först."
+                409, "sex_request_open", "Ett ärende om kön väntar på kaninen. Avgör det i inkorgen först."
             )
         # A voided parent drops out of the genetics pedigree while its kits still name it.
         if Breeding.select().where((Breeding.mother == individual) | (Breeding.father == individual)).exists():
