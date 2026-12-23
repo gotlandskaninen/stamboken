@@ -1,4 +1,38 @@
 {
+  "sexCase": {
+    "kind": "Ändring av kön",
+    "subject": "Vill ändra kön: {{number}}, {{before}} till {{after}}",
+    "sex": {
+      "female": "hona",
+      "male": "hane",
+      "eunuch": "kastrat",
+      "unknown": "okänt"
+    },
+    "someone": "Någon",
+    "title": "{{name}} vill ändra kön på {{rabbit}}",
+    "from": "Från",
+    "to": "till",
+    "why": "Varför:",
+    "noReason": "Ingen förklaring lämnad",
+    "sent": "{{name}} har kaninen i besättning {{herd}} och skickade detta från kaninens sida den {{date}} kl. {{time}}.",
+    "sentThen": "{{name}} hade kaninen i besättning {{herd}} och skickade detta från kaninens sida den {{date}} kl. {{time}}.",
+    "youApprove": "Könet står på intyget, därför behöver du godkänna ändringen.",
+    "managerApproves": "Könet står på intyget, därför behöver genbanksansvarig godkänna ändringen.",
+    "moved": "Kaninen har sedan dess flyttat till besättning {{herd}}.",
+    "approved": "Godkänd av {{name}} den {{date}} kl. {{time}}.",
+    "rejected": "Avslagen av {{name}} den {{date}} kl. {{time}}.",
+    "reason": "Skäl: {{reason}}",
+    "rabbitPage": "Öppna kaninens sida",
+    "approve": "Godkänn",
+    "reject": "Avslå",
+    "ask": "Fråga {{name}}",
+    "noMail": "Avsändaren kan inte få mejl, så det går inte att fråga härifrån.",
+    "question": "Fråga till {{name}}",
+    "rejectWhy": "Varför godkänns inte ändringen?",
+    "send": "Skicka frågan",
+    "sendReject": "Skicka avslaget",
+    "error": "Det gick inte att spara. Försök igen."
+  },
   "codeLogin": {
     "email": "E-postadress i matrikeln",
     "send": "Skicka kod",
@@ -795,6 +829,7 @@
     "sexRequest": {
       "asks": "{{sender}} ber att få ändra kön från {{before}} till {{after}} (ärende {{item}}, {{date}}).",
       "asksOwner": "Ägaren ber att få ändra kön från {{before}} till {{after}} (ärende {{item}}, {{date}}).",
+      "openCase": "Läs förklaringen och svaren i inkorgen",
       "approve": "Godkänn",
       "reject": "Avslå",
       "reason": "Skäl",

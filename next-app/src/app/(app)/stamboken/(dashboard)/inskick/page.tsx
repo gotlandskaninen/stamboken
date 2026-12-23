@@ -88,7 +88,7 @@ export default async function MinaInskickPage() {
                     {sexChangeText(it.sex_change)}
                     {it.sex_change.decision === "godkand" && ". Godkänd"}
                     {it.sex_change.decision === "avslagen" &&
-                      `. Avslagen: ${it.sex_change.reason ?? ""}`}
+                      `. Avslagen${it.sex_change.reason ? `: ${it.sex_change.reason}` : ""}`}
                   </p>
                 )}
                 {!it.sex_change &&

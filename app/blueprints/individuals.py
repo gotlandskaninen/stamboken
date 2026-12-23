@@ -597,7 +597,9 @@ def request_sex_v2(number):
     if body.get("id", individual["id"]) != individual["id"]:
         return problem(409, "Conflict", "Numret hör nu till en annan kanin. Ingenting sparades.")
     try:
-        item = sex_request.request_sex(da.fetch_user_info(user_uuid), individual["id"], body.get("sex"))
+        item = sex_request.request_sex(
+            da.fetch_user_info(user_uuid), individual["id"], body.get("sex"), body.get("reason")
+        )
     except sex_request.SexRequestError as exc:
         return problem(exc.status, _TITLES[exc.status], exc.detail)
     except HerdTrackingError as exc:  # 409 from the lock helper: the rabbit's litter changed meanwhile

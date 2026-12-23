@@ -20,6 +20,7 @@ const { changeState } = vi.hoisted(() => ({ changeState: vi.fn() }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => ({
   changeState,
 }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/ItemControls", () => ({
   ItemControls: () => null,
 }));
@@ -324,5 +325,30 @@ describe("CasePane", () => {
     fireEvent.click(screen.getByRole("button", { name: "Foto 3" }));
     expect(screen.getByText("Originalet är raderat.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Zooma in" })).toBeNull();
+  });
+});
+
+describe("CasePane: a sex request (#682)", () => {
+  it("shows the case, and its reason once, under Varför?", () => {
+    view({
+      kind: "kontroll",
+      state: "ny",
+      ref_type: "kon",
+      message: "Hon har byggt bo.",
+      events: [],
+      sex_change: {
+        before: "female",
+        after: "male",
+        number: "G9001-2611",
+        decision: null,
+        reason: null,
+        name: null,
+        moved_to: null,
+        may_decide: true,
+      },
+    });
+    expect(screen.getByRole("button", { name: "Godkänn" })).toBeVisible();
+    expect(screen.getAllByText(/Hon har byggt bo\./)).toHaveLength(1);
+    expect(screen.getByText("Ändring av kön")).toBeVisible();
   });
 });

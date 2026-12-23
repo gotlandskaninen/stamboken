@@ -2,7 +2,8 @@
 A change of sex on a rabbit with a certificate that has left its origin herd (#368, Jonas 2026-12-04): the owner or
 caretaker asks, and the genebank's manager or an admin decides. The breeder changes it directly (ChangeSex). The
 request is a `kontroll` item in the queue (ref_type KIND, ref_id the rabbit, ref_data the sex before and after),
-decided on the rabbit's page, as a sale proposal is decided in the report's status view. Locks: a request takes the
+decided on the rabbit's page or in the
+item (#682), both by decide(). Its sender's optional reason is the item's message. Locks: a request takes the
 rabbit; a decision takes the item, then the rabbit.
 """
 
@@ -20,6 +21,7 @@ from utils.individual_commands import (
     state_for,
 )
 from utils.individual_policy import allowed
+from utils.log_masking import mask_tokens
 
 KIND = inbox.SEX_CHANGE  # the item's ref_type
 SEXES = ("female", "male")
@@ -59,13 +61,18 @@ def open_request(individual_id):
     )
 
 
-def request_sex(user, individual_id, sex) -> InboxItem:
+def request_sex(user, individual_id, sex, reason=None) -> InboxItem:
     """
     The owner's or caretaker's request to change a certified rabbit's sex. A manager or admin changes it directly
     instead (PATCH), so they get 409 here too, as for a rabbit without a certificate.
     """
     if sex not in SEXES:
         raise SexRequestError(400, "Kön ska vara hona eller hane.")
+    if not isinstance(reason, (str, type(None))):
+        raise SexRequestError(400, "Förklaringen ska vara text.")
+    reason = (reason or "").strip()
+    if len(reason) > REASON_MAX:
+        raise SexRequestError(400, f"Förklaringen får vara högst {REASON_MAX} tecken.")
     with DB_PROXY.atomic():
         if not lock_individual_for_edit(individual_id):
             raise SexRequestError(404, "Kaninen finns inte.")
@@ -91,11 +98,13 @@ def request_sex(user, individual_id, sex) -> InboxItem:
             ref_type=KIND,
             ref_id=rabbit.id,
             ref_data={"before": rabbit.sex, "after": sex},
+            message=mask_tokens(reason) or None,
         )
         inbox.log_event(item, user, "inkommen", documents=0)
         for worker in inbox.queue_workers(item.genebank_id, managers_only=True):  # only they decide
             if worker.id != user.id:
                 inbox.notify(worker, "ny_post", item)
+        inbox.receipt(item, 0)  # one per item, and a second request is refused above
     return item
 
 

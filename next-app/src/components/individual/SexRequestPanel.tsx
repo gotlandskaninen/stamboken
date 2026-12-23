@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
+import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import type { Individual } from "@/redux/api/apiSlice";
 import { useMode } from "@/lib/mode-context";
@@ -64,6 +65,15 @@ export function SexRequestPanel({
             }),
           },
         )}
+      </p>
+      <p style={{ margin: "0 0 var(--sb-s-3)" }}>
+        <Link
+          href={`/stamboken/inkorg/${request.item_id}`}
+          className="sb-link"
+          prefetch={false}
+        >
+          {t("individual.sexRequest.openCase")}
+        </Link>
       </p>
       {rejecting && (
         <div style={{ marginBottom: "var(--sb-s-3)" }}>

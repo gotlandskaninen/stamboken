@@ -1,9 +1,9 @@
-{% block subject %}{% if images %}Vi har fått dina bilder{% elif message %}Vi har fått ditt meddelande{% else %}Vi har tagit emot din köpanmälan{% endif %} (ärende {{ item_id }}){% endblock %}
+{% block subject %}{% if sex %}Vi har fått din begäran om kön på {{ sex.number }}{% elif images %}Vi har fått dina bilder{% elif message %}Vi har fått ditt meddelande{% else %}Vi har tagit emot din köpanmälan{% endif %} (ärende {{ item_id }}){% endblock %}
 
 {% block body %}
 Hej!
 
-{% if images %}Vi har fått {{ images }} {{ "bild" if images == 1 else "bilder" }}. Genbanksansvarig lägger in {{ "den" if images == 1 else "dem" }} i Stamboken.{% elif message %}Vi har fått ditt meddelande. Genbanksansvarig läser det och svarar dig.{% else %}Vi har tagit emot din köpanmälan. Genbanksansvarig går igenom den.{% endif %}
+{% if sex %}Vi har fått din begäran om att ändra kön på {% if sex.name %}{{ sex.name }}, {% endif %}{{ sex.number }}{% if sex.before %} från {{ sex.before }}{% endif %} till {{ sex.after }}. Genbanksansvarig avgör den. Könet är inte ändrat än. Du får ett mejl när den är avgjord.{% elif images %}Vi har fått {{ images }} {{ "bild" if images == 1 else "bilder" }}. Genbanksansvarig lägger in {{ "den" if images == 1 else "dem" }} i Stamboken.{% elif message %}Vi har fått ditt meddelande. Genbanksansvarig läser det och svarar dig.{% else %}Vi har tagit emot din köpanmälan. Genbanksansvarig går igenom den.{% endif %}
 
-Svara på det här mejlet om du vill lägga till något. Ärendet har nummer {{ item_id }}.
+Svara på det här mejlet om du vill lägga till något.{% if sex %} Foton sparas inte i det här ärendet: beskriv i stället med ord.{% endif %} Ärendet har nummer {{ item_id }}.
 {% endblock %}

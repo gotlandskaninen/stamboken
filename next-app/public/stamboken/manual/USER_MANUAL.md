@@ -922,10 +922,13 @@ vid **Kön** att ändringen väntar, och ärendet syns under **Mina inskick**. N
 genbanksansvarig har godkänt eller avslagit ändringen får du en notis och ett mejl, och under
 **Mina inskick** står beslutet, med skälet om ändringen avslogs.
 
-Är du genbanksansvarig ändrar du könet direkt. Ett ärende om kön visas på
-kaninens sida. Där klickar du **Godkänn**, eller **Avslå**, skriver varför och klickar
-**Skicka avslag**.
-Ärendet finns också i inkorgen, med en länk till kaninen.
+Du får också ett mejl som kvitto när ärendet har skickats. Det säger vilken kanin och vilken ändring det
+gäller, och att könet inte är ändrat än. Har genbanksansvarig en fråga får du den med mejl. Svara på mejlet,
+eller skriv en kommentar vid ärendet under **Mina inskick**.
+
+Är du genbanksansvarig ändrar du könet direkt. Ett ärende om kön avgör du i **Inkorg** eller på
+kaninens sida. På kaninens sida klickar du
+**Godkänn**, eller **Avslå**, skriver varför och klickar **Skicka avslag**.
 
 Kan eller får uppfödaren inte uppdatera intyget, till exempel efter ett godkänt
 könsbyte på en såld kanin eller när uppfödaren har slutat, rättar du som genbanksansvarig
