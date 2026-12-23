@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { shortWait } from "../e2e-shared/newVersion";
 
 // #679: an open page after a deploy, at 375 px. The dev server has one build, so the server's answer about its
 // version and its refusal of an older page's save are mocked. Nothing is saved.
@@ -10,10 +11,19 @@ const newBuild = (page: Page) =>
   page.route("**/stamboken/version.json", (route) =>
     route.fulfill({ json: { version: "nästa" } }),
   );
+// Only on the page that markOld marked. `next dev` opens its WebSocket anew at this event, and a page that is still
+// connecting then never hydrates: the page that the reload brings must not get it.
 const comeBack = (page: Page) =>
   page.evaluate(() => {
-    document.dispatchEvent(new Event("visibilitychange"));
+    if ((window as unknown as { old?: boolean }).old)
+      document.dispatchEvent(new Event("visibilitychange"));
   });
+const hydrated = (page: Page) =>
+  page.waitForFunction(() =>
+    Object.keys(document.querySelector("[data-edit-toggle]") ?? {}).some((k) =>
+      k.startsWith("__reactFiber"),
+    ),
+  );
 const markOld = (page: Page) =>
   page.evaluate(() => {
     (window as unknown as { old: boolean }).old = true;
@@ -44,6 +54,7 @@ const editName = async (page: Page, name: string) => {
 };
 
 test("en orörd sida laddas om av sig själv, en gång", async ({ page }) => {
+  await shortWait(page);
   await page.goto(RABBIT);
   // The menu stays from page to page: opening it is not work that a reload would lose.
   const menu = page.getByRole("button", { name: /^Meny/ });
@@ -60,7 +71,7 @@ test("en orörd sida laddas om av sig själv, en gång", async ({ page }) => {
     await comeBack(page);
     expect(await isOldPage(page)).toBe(false);
   }).toPass();
-  await page.waitForLoadState();
+  await hydrated(page); // the page after the reload works
   await markOld(page);
   await expect(async () => {
     await comeBack(page);
