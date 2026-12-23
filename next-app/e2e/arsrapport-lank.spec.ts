@@ -546,11 +546,14 @@ test("12. The open report gets the new version and keeps the answers", async ({
   await page.route("**/stamboken/version.json", (route) =>
     route.fulfill({ json: { version: "nästa" } }),
   );
-  await page.evaluate(() => {
-    document.dispatchEvent(new Event("visibilitychange"));
-  });
-  // Untouched: it reloads, and the session opens it without the link's token.
-  await expect.poll(() => isOld().catch(() => true)).toBe(false);
+  // Untouched: it reloads, and the session opens it without the link's token. Again until it takes: the page may not
+  // listen yet.
+  await expect(async () => {
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(await isOld()).toBe(false);
+  }).toPass();
   await expect(rows(page)).toHaveCount(6);
   await hydrated(page);
 
