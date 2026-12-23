@@ -1,5 +1,6 @@
 .band {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 10px 24px;
@@ -35,6 +36,7 @@
 @media (max-width: 720px) {
   .band {
     justify-content: space-between;
+    gap: 8px 12px;
     padding-block: 8px;
     font-size: 14px;
   }

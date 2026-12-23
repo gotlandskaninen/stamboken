@@ -6,12 +6,13 @@
 }
 
 /* What gets focus or is jumped to stops under the band; pages with bars of their own add to it. */
-:global(html):has(.sticky) {
+/* :where: the yearly report's own offset wins. */
+:where(:global(html)):has(.sticky) {
   scroll-padding-top: var(--mode-band-height, 0px);
 }
 
 /* A phone on its side: the band would take a fifth of the page. It scrolls away, and nothing leaves room for it. */
-@media (max-height: 480px) {
+@media (max-height: 480px) and (orientation: landscape) and (pointer: coarse) {
   .sticky {
     position: static;
   }
