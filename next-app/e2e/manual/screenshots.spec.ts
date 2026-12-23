@@ -20,25 +20,29 @@ type Role = keyof typeof USERS | "anonymous";
 // administratörens sidor; the manual's ("manual") are everyone else's.
 const HANDBOOK_ROLES: Role[] = ["manager", "admin"];
 
-// The seed has no litter with two parents in the last closed report year (2024,
-// its 2025 round stays open), so the tab would have no mean to show (#681).
+// The seed has no litter with two parents in the last closed report year, so the
+// tab would have no mean to show (#681). The server says which year that is: it
+// moves on 1 April.
 // Once for both widths, as the request below.
 let litterMade = false;
 async function makeLitterToAverage(page: Page, context: BrowserContext) {
   if (litterMade) return;
   await login(page, context, "manager");
+  const shown = await page.request.get("/api/v2/genetics/1/litter-inbreeding");
+  expect(shown.ok(), await shown.text()).toBeTruthy();
+  const { year } = await shown.json();
   const mating = await page.request.post("/api/v2/breeding", {
     data: {
       breeding_herd: "G1398",
       mother: "G1274-2312",
       father: "G1274-2111", // her uncle: a mean above zero
-      date: "2024-04-01",
+      date: `${year}-04-01`,
     },
   });
   expect(mating.status(), await mating.text()).toBe(201);
   const { id } = await mating.json();
   const birth = await page.request.post(`/api/v2/breeding/${id}/birth`, {
-    data: { date: "2024-05-02", litter_size: 4, litter_size6w: 4 },
+    data: { date: `${year}-05-02`, litter_size: 4, litter_size6w: 4 },
   });
   expect(birth.ok(), await birth.text()).toBeTruthy();
   litterMade = true;
@@ -59,10 +63,8 @@ async function makeSexRequest(page: Page, context: BrowserContext) {
   expect(moved.ok(), await moved.text()).toBeTruthy();
   await login(page, context, "owner");
   const asked = await page.request.post("/api/v2/individual/G1398-2211/kon", {
-    data: {
-      sex: "male",
-      reason: "Jag har kontrollerat kaninen igen, och det är en hane.",
-    },
+    // No reason: the rabbit page has no field for one yet (#680).
+    data: { sex: "male" },
   });
   expect(asked.status(), await asked.text()).toBe(201);
   sexRequestMade = true;
