@@ -213,7 +213,7 @@ function Case({
             </button>
             <button
               type="button"
-              className="sb-btn sb-btn-secondary"
+              className="sb-btn sb-btn-ghost"
               disabled={pending}
               onClick={() => show(null)}
             >

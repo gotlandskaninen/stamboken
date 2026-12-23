@@ -397,6 +397,7 @@ def read_message(gmail_id, raw, received_at=None):
             if reply_sender is not None:
                 if replied.ref_type == inbox.SEX_CHANGE:  # no document: nothing there works or purges one
                     skipped += [{"name": "Foto", "reason": NO_PHOTOS_HERE} for _ in stored]
+                    inbox.remove_files(path for path, _, _ in stored)
                     stored = []
                 _attach_reply(replied, reply_sender, subject, text, stored, skipped, answers=answers)
                 _processed(gmail_id, "reply", replied)

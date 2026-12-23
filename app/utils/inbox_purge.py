@@ -416,7 +416,10 @@ def purge_sex_reasons(now):
     old &= InboxItem.closed_at < now - inbox.months(SEX_REASON_MONTHS)
     with DB_PROXY.atomic():
         ids = _lock(InboxItem.select(InboxItem.id).where(old))
-        return _clear_text(InboxItem.select(InboxItem.id).where(InboxItem.id.in_(ids)))
+        cleared = _clear_text(InboxItem.select(InboxItem.id).where(InboxItem.id.in_(ids)))
+        # the rejection's reason too: free text, only here (EVENT_TEXT_FIELDS is every item's)
+        events = InboxEvent.update(detail=SQL("detail - %s", ["reason"]))
+        return cleared + events.where(InboxEvent.item.in_(ids) & SQL("detail ?| %s::text[]", [["reason"]])).execute()
 
 
 def purge_opened(now):

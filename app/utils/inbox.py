@@ -2309,13 +2309,13 @@ def _sex_case(item, user):
     """
     from utils.sex_request import decides  # pylint: disable=import-outside-toplevel  # it imports us
 
-    rabbit = Individual.get_by_id(item.ref_id)
-    herd = rabbit.current_herd
+    rabbit = Individual.get_or_none(Individual.id == item.ref_id)
+    herd = rabbit.current_herd if rabbit else None
     return {
         **sex_change(item),
-        "name": rabbit.name,
+        "name": rabbit.name if rabbit else None,
         "moved_to": herd.herd if herd is not None and herd.id != item.herd_id else None,
-        "may_decide": item.state in OPEN_STATES and decides(user, rabbit),
+        "may_decide": rabbit is not None and item.state in OPEN_STATES and decides(user, rabbit),
     }
 
 

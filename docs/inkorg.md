@@ -1941,7 +1941,7 @@ Hos genbanksansvarig betyder en post i köpets genbank: `kind` `kontroll`, `ref_
 `ref_id` begärans id, köparens besättning som `herd` och `ref_data` `{"why": "frist"}`, utan avsändare och
 utan dokument. Det finns högst en sådan post per begäran. Genbanksansvariga i genbanken får notisen `ny_post`.
 Posten avgörs i sig själv, inte med köns knappar: `…/ta`, `…/ta-over`, `…/tilldela`, `…/lage`,
-`…/fraga-besattning` och `…/svara` ger 409, som för ett byte av kön, och "Tilldela besättning" tar inte med den.
+`…/fraga-besattning` och `…/svara` ger 409, och "Tilldela besättning" tar inte med den.
 `GET /api/v2/inkorg/{id}` ger `ref_data` `null` för posten, så att skälet bara syns för dem som arbetar
 genbanken, och för dem `sale_request`, med begärans fält som i Min besättnings lista
 (`id`, `number`, `name`, `sale_date`, `state`, `reason`, `herd` och `holder_name` för köparen, `escalated`),

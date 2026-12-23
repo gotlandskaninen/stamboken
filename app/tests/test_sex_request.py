@@ -467,6 +467,13 @@ class TestSexRequest(FlaskTest):
         self.assertIn(f"{number} från hona till hane. Genbanksansvarig avgör den. Könet är inte ändrat än.", text)
         self.assertNotIn("byggt bo", text)
 
+    def test_the_receipt_of_a_rabbit_without_a_name(self):
+        db.Individual.update(name=None).where(db.Individual.id == self.rabbit.id).execute()
+        self.assertEqual(self.ask().status_code, 201)
+        (row,) = self.mails("inlasning.kvitto")
+        _, text = mail.render(row.kind, mail.MAIL_KINDS[row.kind].build(row.params))
+        self.assertIn(f"ändra kön på {self.rabbit.number} från hona", text)
+
     def test_no_receipt_without_an_address_or_with_mail_off(self):
         for name, off in (("no address", True), ("mail off", False)):
             with self.subTest(name):
@@ -549,10 +556,10 @@ class TestSexRequest(FlaskTest):
         self.question(item_id)
         item = db.InboxItem.get_by_id(item_id)
         self.assertEqual(inbox_purge.purge_sex_reasons(item.received_at + inbox.months(24)), 0)  # open: kept
-        self.decide(item_id, approve=True)
+        self.decide(item_id, approve=False, reason="Kaninen är en hona.")
         closed = db.InboxItem.get_by_id(item_id).closed_at
         self.assertEqual(inbox_purge.purge_sex_reasons(closed + inbox.months(11)), 0)
         self.assertGreater(inbox_purge.purge_sex_reasons(closed + inbox.months(12.1)), 0)
         self.assertIsNone(db.InboxItem.get_by_id(item_id).message)
         texts = [e.detail for e in db.InboxEvent.select().where(db.InboxEvent.item == item_id) if e.detail]
-        self.assertFalse([d for d in texts if "text" in d])
+        self.assertFalse([d for d in texts if "text" in d or "reason" in d])

@@ -388,8 +388,8 @@ kopplas direkt. Rollen ger administratören, se
 Medlemmarna fotograferar sina pappersintyg och bevis och laddar upp fotona eller mejlar
 dem till föreningens Stamboken-adress. Varje uppladdning och varje mejl blir ett ärende i
 **Inkorg**: typen **Uppladdning**, **Mejl** med bilagor och **Meddelande** utan. Ärenden av
-typen **Kontroll** kommer från Stamboken, till exempel ett anmält köp i årsrapporten eller en
-ändring av kön. Inkorgen är för
+typen **Kontroll** kommer från Stamboken, till exempel ett anmält köp i årsrapporten. Ett
+ärende om ändring av kön står i listan som **Vill ändra kön**. Inkorgen är för
 administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se hela kön.
 
 Ett ärende hör till den genbank som kaninens nummer på intyget anger, inte avsändarens
