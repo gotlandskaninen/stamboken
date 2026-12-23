@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { getUser } from "@/lib/auth";
 import { fetchApi } from "@/lib/api";
 import { MODE_COOKIE, parseMode } from "@/lib/mode";
-import { setMode } from "@/app/(app)/(auth)/actions";
+import { ModeSwitchButton } from "@/components/shell/ModeSwitch.client";
 import { AdminTabs } from "./_components/AdminTabs";
 import { adminRoleLine, hasAnyVisible } from "./_components/navConfig";
 import ds from "@/styles/ds-admin.module.css";
@@ -29,15 +29,12 @@ export default async function AdminLayout({
             Adminpanelen finns i den riktiga stamboken.
           </h1>
           <p className={ds["ad-hint"]}>
-            Du är i testmiljön. Byt till den riktiga stamboken för att öppna
-            adminpanelen.
+            {(await getUser())?.v2_prod_access
+              ? "Du är i testmiljön. Byt till den riktiga stamboken för att öppna adminpanelen."
+              : "Du är i testmiljön, och ditt konto har inte tillgång till den riktiga stamboken."}
           </p>
           <div className={styles["ad-prompt-actions"]}>
-            <form action={setMode.bind(null, "prod")}>
-              <button type="submit" className="sb-btn">
-                Byt till riktiga stamboken
-              </button>
-            </form>
+            <ModeSwitchButton to="prod" className="sb-btn" />
             <Link href="/stamboken" className="sb-btn sb-btn-secondary">
               Tillbaka
             </Link>

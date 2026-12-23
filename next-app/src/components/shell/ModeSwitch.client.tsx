@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import {
   Button,
@@ -21,6 +21,23 @@ import { useMode } from "@/lib/mode-context";
 import { useUser } from "@/lib/user-context";
 import { apiSlice } from "@/redux/api/apiSlice";
 import styles from "./mode-switch.module.css";
+
+/**
+ * Whether the browser now is in `to`. The cookie tells, not the answer: setMode stays in testmiljön without an error
+ * when production does not confirm the access, and an answer that breaks off may have brought the cookie already.
+ */
+export async function switchMode(
+  to: Mode,
+): Promise<"switched" | "leaving" | "failed"> {
+  try {
+    await setMode(to);
+  } catch (err) {
+    // On the test host the browser is on its way to production.
+    if ((err as { digest?: string })?.digest?.startsWith("NEXT_REDIRECT"))
+      return "leaving";
+  }
+  return readModeCookieClient() === to ? "switched" : "failed";
+}
 
 /** The environment the switch goes to, its label (null: no switch for this account) and the question before it. */
 type ModeSwitch = { to: Mode; label: string | null; ask: () => void };
@@ -59,16 +76,11 @@ export function ModeSwitchProvider({
   const confirm = async () => {
     setPending(true);
     setFailed(false);
-    try {
-      await setMode(to);
-      // setMode stays in testmiljön, without an error, when production does not confirm the access.
-      if (readModeCookieClient() !== to) throw new Error("mode not switched");
-    } catch (err) {
+    const outcome = await switchMode(to);
+    if (outcome !== "switched") {
       setPending(false);
-      // On the test host the browser is on its way to production.
-      if ((err as { digest?: string })?.digest?.startsWith("NEXT_REDIRECT"))
-        setOpen(false);
-      else setFailed(true);
+      if (outcome === "failed") setFailed(true);
+      else setOpen(false);
       return;
     }
     if (to === "demo") {
@@ -92,10 +104,17 @@ export function ModeSwitchProvider({
   return (
     <ModeSwitchCtx.Provider value={value}>
       {children}
-      <Dialog open={open} onClose={close} aria-labelledby="mode-dialog-title">
+      <Dialog
+        open={open}
+        onClose={close}
+        aria-labelledby="mode-dialog-title"
+        aria-describedby="mode-dialog-text"
+      >
         <DialogTitle id="mode-dialog-title">{t(`mode.${to}.ask`)}</DialogTitle>
         <DialogContent>
-          <DialogContentText>{t(`mode.${to}.text`)}</DialogContentText>
+          <DialogContentText id="mode-dialog-text">
+            {t(`mode.${to}.text`)}
+          </DialogContentText>
           {failed && (
             <p role="alert" className={styles.failed}>
               {t(`mode.${to}.failed`)}
@@ -121,29 +140,38 @@ export function ModeSwitchProvider({
 }
 
 /** The switch as a button on the page, for the accounts that have it and only where it goes to `to`. */
-export function ModeSwitchButton({ to }: { to: Mode }) {
+export function ModeSwitchButton({
+  to,
+  className = "sb-btn sb-btn-secondary sb-btn-sm",
+}: {
+  to: Mode;
+  className?: string;
+}) {
   const modeSwitch = useModeSwitch();
   if (!modeSwitch.label || modeSwitch.to !== to) return null;
   return (
-    <button
-      type="button"
-      className="sb-btn sb-btn-secondary sb-btn-sm"
-      onClick={modeSwitch.ask}
-    >
+    <button type="button" className={className} onClick={modeSwitch.ask}>
       {modeSwitch.label}
     </button>
   );
 }
 
-/** Whether another tab has switched since this page was rendered: every tab shares the cookie. */
+/**
+ * Whether another tab has switched since this page was rendered: every tab shares the cookie. A page opened after that
+ * is read from the other environment, so the layout is taken along: it must never show riktiga stamboken's page under
+ * the band of testmiljön. What was typed on the page before is gone already.
+ */
 function useSwitchedElsewhere(mode: Mode): boolean {
   const [switched, setSwitched] = React.useState(false);
+  const pathname = usePathname();
+  const router = useRouter();
+  // No cookie is a signed-out session, not a switch.
+  const elsewhere = React.useCallback(
+    () => rawModeCookie() !== undefined && readModeCookieClient() !== mode,
+    [mode],
+  );
   React.useEffect(() => {
-    // No cookie is a signed-out session, not a switch.
-    const check = () =>
-      setSwitched(
-        rawModeCookie() !== undefined && readModeCookieClient() !== mode,
-      );
+    const check = () => setSwitched(elsewhere());
     // focus too: of two windows side by side, both stay visible.
     window.addEventListener("focus", check);
     document.addEventListener("visibilitychange", check);
@@ -151,7 +179,10 @@ function useSwitchedElsewhere(mode: Mode): boolean {
       window.removeEventListener("focus", check);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [mode]);
+  }, [elsewhere]);
+  React.useEffect(() => {
+    if (elsewhere()) router.refresh();
+  }, [pathname, elsewhere, router]);
   return switched;
 }
 

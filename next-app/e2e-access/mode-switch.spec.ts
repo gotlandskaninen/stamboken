@@ -135,6 +135,27 @@ test("a tab that shows the other one says so and reloads into it", async ({
   await expect(notice).toHaveCount(0);
 });
 
+// The page a stale tab opens is read from the environment of the cookie: riktiga stamboken's yearly report must not
+// show, and be saved, under the band of testmiljön.
+test("a tab that goes to another page after a switch elsewhere is taken along", async ({
+  page,
+  context,
+}) => {
+  await signIn(page, PROMOTED);
+  await goToDemo(page);
+  await context.addCookies([
+    { name: "sb_mode", value: "prod", url: new URL(page.url()).origin },
+  ]);
+  await expect(toProd(page)).toBeVisible(); // it knows nothing yet
+  await page.getByRole("button", { name: /^Meny/ }).click();
+  await page
+    .getByLabel("Mobilmeny")
+    .getByRole("link", { name: "Årsrapport" })
+    .click();
+  await page.waitForURL(/\/stamboken\/arsrapport/);
+  await expect(band(page)).toHaveCount(0);
+});
+
 test("an account without access sees testmiljön and no switch", async ({
   page,
 }) => {
@@ -143,5 +164,10 @@ test("an account without access sees testmiljön and no switch", async ({
   await expect(page.getByRole("button", { name: /^Byt till/ })).toHaveCount(0);
   await page.getByRole("button", { name: /^Meny/ }).click();
   await expect(page.getByLabel("Mobilmeny")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Byt till/ })).toHaveCount(0);
+  await page.goto("/stamboken/admin");
+  await expect(
+    page.getByText(/har inte tillgång till den riktiga/),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: /^Byt till/ })).toHaveCount(0);
 });

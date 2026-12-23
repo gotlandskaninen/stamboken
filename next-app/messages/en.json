@@ -1245,7 +1245,7 @@
       "text": "In the test environment you can try anything. The real stamboken is not changed. Everything is reset every night, so what you save in the test environment disappears.",
       "confirm": "Yes, switch to the test environment",
       "failed": "The switch did not work. You are still in the real stamboken. Try again.",
-      "switchedElsewhere": "You switched to the real stamboken in another tab. This page still shows the test environment. Reload it before you continue."
+      "switchedElsewhere": "You switched to the real stamboken in another tab. This page still shows the test environment. Reload it before you continue. First copy any text you want to keep."
     },
     "prod": {
       "switch": "Switch to the real stamboken",
@@ -1253,7 +1253,7 @@
       "text": "In the real stamboken what you save counts, and others see it. What you did in the test environment does not come along.",
       "confirm": "Yes, switch to the real stamboken",
       "failed": "The switch did not work. You are still in the test environment. Try again.",
-      "switchedElsewhere": "You switched to the test environment in another tab. This page still shows the real stamboken. Reload it before you continue."
+      "switchedElsewhere": "You switched to the test environment in another tab. This page still shows the real stamboken. Reload it before you continue. First copy any text you want to keep."
     }
   }
 }

@@ -23,13 +23,18 @@ import {
   ModeSwitchProvider,
 } from "@/components/shell/ModeSwitch.client";
 
-const mocks = vi.hoisted(() => ({
-  user: { v2_prod_access: true },
-  mode: "demo",
-  setMode: vi.fn<(mode: string) => Promise<void>>(),
-  refresh: vi.fn(),
-  dispatch: vi.fn(),
-}));
+const mocks = vi.hoisted(() => {
+  const refresh = vi.fn();
+  return {
+    refresh,
+    router: { refresh }, // one object, as Next's
+    user: { v2_prod_access: true },
+    mode: "demo",
+    setMode: vi.fn<(mode: string) => Promise<void>>(),
+    dispatch: vi.fn(),
+    pathname: "/stamboken/a",
+  };
+});
 vi.mock("@/lib/user-context", () => ({ useUser: () => mocks.user }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => mocks.mode }));
 vi.mock("@/hooks/useAppDispatch", () => ({
@@ -40,7 +45,8 @@ vi.mock("@/redux/api/apiSlice", () => ({
 }));
 vi.mock("@/app/(app)/(auth)/actions", () => ({ setMode: mocks.setMode }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: mocks.refresh }),
+  useRouter: () => mocks.router,
+  usePathname: () => mocks.pathname,
 }));
 
 const TO_PROD = "Byt till riktiga stamboken";
@@ -48,15 +54,17 @@ const TO_DEMO = "Byt till testmiljön";
 const TRIED = "sb-onboarding-tried-demo";
 const cookie = (mode: string) => (document.cookie = `sb_mode=${mode}`);
 const button = (name: string) => screen.queryByRole("button", { name });
+const Page = () => (
+  <ModeSwitchProvider>
+    <ModeBand />
+    <ModeSwitchButton to="demo" />
+  </ModeSwitchProvider>
+);
 const show = (mode: "demo" | "prod") => {
   mocks.mode = mode;
+  mocks.pathname = "/stamboken/a";
   cookie(mode);
-  render(
-    <ModeSwitchProvider>
-      <ModeBand />
-      <ModeSwitchButton to="demo" />
-    </ModeSwitchProvider>,
-  );
+  return render(<Page />);
 };
 /** Asks from the button on the page and answers yes. */
 const switchFrom = (name: string) => {
@@ -146,6 +154,25 @@ describe("the switch", () => {
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
   });
 
+  it("takes an answer that broke off after the cookie for a switch", async () => {
+    show("demo");
+    mocks.setMode.mockImplementation(async (mode) => {
+      cookie(mode);
+      throw new TypeError("network error");
+    });
+    switchFrom(TO_PROD);
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
+    expect(screen.queryByText(/Du är kvar i testmiljön/)).toBeNull();
+  });
+
+  it("reads out what the switch means, not only the question", () => {
+    show("demo");
+    fireEvent.click(button(TO_PROD)!);
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      /gäller det du sparar, och andra ser det/,
+    );
+  });
+
   it("does not tick the kom igång step when the way to testmiljön fails", async () => {
     show("prod");
     mocks.setMode.mockRejectedValue(new TypeError("Failed to fetch"));
@@ -210,6 +237,17 @@ describe("a switch in another tab", () => {
     cookie(page); // switched back over there
     comeBack(event);
     expect(screen.queryByText(text)).toBeNull();
+  });
+
+  // The page opened next is read from the other environment: without this it shows under the wrong band.
+  it("takes the tab along when it goes to another page", () => {
+    const { rerender } = show("demo");
+    cookie("prod");
+    rerender(<Page />);
+    expect(mocks.refresh).not.toHaveBeenCalled(); // not under what is being typed
+    mocks.pathname = "/stamboken/arsrapport";
+    rerender(<Page />);
+    expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 
   it("does not take a sign-out for a switch", () => {

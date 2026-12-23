@@ -1,8 +1,10 @@
 "use client";
 
 import { Box, Button, Link, Paper, Typography } from "@mui/material";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
-import { setMode } from "@/app/(app)/(auth)/actions";
+import { switchMode } from "@/components/shell/ModeSwitch.client";
 import { useSignOut } from "@/components/shell/useAccount";
 
 /**
@@ -16,6 +18,16 @@ import { useSignOut } from "@/components/shell/useAccount";
  */
 export function DemoAccountMissing({ canSwitch }: { canSwitch?: boolean }) {
   const { t } = useTranslation();
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [failed, setFailed] = useState(false);
+  const goBack = () =>
+    start(async () => {
+      setFailed(false);
+      const outcome = await switchMode("prod");
+      if (outcome === "switched") router.refresh();
+      setFailed(outcome === "failed");
+    });
   const signOut = useSignOut();
   return (
     <Box
@@ -53,11 +65,9 @@ export function DemoAccountMissing({ canSwitch }: { canSwitch?: boolean }) {
           }}
         >
           {canSwitch && (
-            <form action={() => setMode("prod")}>
-              <Button type="submit" variant="contained">
-                {t("mode.prod.switch")}
-              </Button>
-            </form>
+            <Button variant="contained" onClick={goBack} disabled={pending}>
+              {pending ? t("mode.pending") : t("mode.prod.switch")}
+            </Button>
           )}
           <Button
             variant={canSwitch ? "outlined" : "contained"}
@@ -66,6 +76,11 @@ export function DemoAccountMissing({ canSwitch }: { canSwitch?: boolean }) {
             Logga ut
           </Button>
         </Box>
+        {failed && (
+          <Typography role="alert" color="error" sx={{ mt: 2 }}>
+            {t("mode.prod.failed")}
+          </Typography>
+        )}
       </Paper>
     </Box>
   );

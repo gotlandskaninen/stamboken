@@ -285,8 +285,13 @@ Har ditt konto inte tillgång till riktiga stamboken ser du ingen knapp för att
 Står det "Det gick inte att byta" är du kvar där du var. Klicka på knappen en gång till.
 
 Bytet gäller alla flikar i webbläsaren. Har du Stamboken öppen i en flik till står det
-överst i den att du har bytt i en annan flik. Klicka **Ladda om sidan** innan du
-fortsätter där.
+överst i den att du har bytt i en annan flik. Kopiera först text som du vill ha kvar.
+Klicka sedan **Ladda om sidan** innan du fortsätter där. Går du till en annan sida i den
+fliken följer den med till det läge du bytte till.
+
+Tre val under **Profil** gäller på riktigt också när du gör dem i testmiljön: om ditt namn
+visas på intygens kontrollsida, om dina kontaktuppgifter står på försäljningsbevis och om
+familjemedlemmar får skriva ut dem. Det står i rutorna där du väljer.
 
 Testmiljön har en egen adress, sb.gotlandskaninen.se. Där hamnar du alltid i
 testmiljön, och **Byt till riktiga stamboken** tar dig till gotlandskaninen.se.

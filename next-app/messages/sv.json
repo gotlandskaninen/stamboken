@@ -1387,7 +1387,7 @@
       "text": "I testmiljön kan du prova vad du vill. Riktiga stamboken ändras inte. Allt återställs varje natt, så det du sparar i testmiljön försvinner.",
       "confirm": "Ja, byt till testmiljön",
       "failed": "Det gick inte att byta. Du är kvar i riktiga stamboken. Försök igen.",
-      "switchedElsewhere": "Du har bytt till riktiga stamboken i en annan flik. Den här sidan visar fortfarande testmiljön. Ladda om den innan du fortsätter."
+      "switchedElsewhere": "Du har bytt till riktiga stamboken i en annan flik. Den här sidan visar fortfarande testmiljön. Ladda om den innan du fortsätter. Kopiera först text som du vill ha kvar."
     },
     "prod": {
       "switch": "Byt till riktiga stamboken",
@@ -1395,7 +1395,7 @@
       "text": "I riktiga stamboken gäller det du sparar, och andra ser det. Det du har gjort i testmiljön följer inte med.",
       "confirm": "Ja, byt till riktiga stamboken",
       "failed": "Det gick inte att byta. Du är kvar i testmiljön. Försök igen.",
-      "switchedElsewhere": "Du har bytt till testmiljön i en annan flik. Den här sidan visar fortfarande riktiga stamboken. Ladda om den innan du fortsätter."
+      "switchedElsewhere": "Du har bytt till testmiljön i en annan flik. Den här sidan visar fortfarande riktiga stamboken. Ladda om den innan du fortsätter. Kopiera först text som du vill ha kvar."
     }
   }
 }

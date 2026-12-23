@@ -27,6 +27,9 @@ test("demo mode renders mode-switch prompt; switching enters the panel", async (
     .getByRole("main")
     .getByRole("button", { name: MODE_PROMPT_BUTTON })
     .click();
+  await page
+    .getByRole("button", { name: "Ja, byt till riktiga stamboken" })
+    .click();
   await expect(
     page.getByRole("heading", { name: PANEL_HEADING }),
   ).toBeVisible();

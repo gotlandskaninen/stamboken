@@ -1090,7 +1090,7 @@
       "text": "In der Testumgebung können Sie alles ausprobieren. Das echte Stammbuch ändert sich nicht. Alles wird jede Nacht zurückgesetzt, was Sie dort speichern, verschwindet also.",
       "confirm": "Ja, zur Testumgebung wechseln",
       "failed": "Der Wechsel hat nicht geklappt. Sie sind noch im echten Stammbuch. Versuchen Sie es noch einmal.",
-      "switchedElsewhere": "Sie haben in einem anderen Tab zum echten Stammbuch gewechselt. Diese Seite zeigt noch die Testumgebung. Laden Sie sie neu, bevor Sie weitermachen."
+      "switchedElsewhere": "Sie haben in einem anderen Tab zum echten Stammbuch gewechselt. Diese Seite zeigt noch die Testumgebung. Laden Sie sie neu, bevor Sie weitermachen. Kopieren Sie vorher Text, den Sie behalten möchten."
     },
     "prod": {
       "switch": "Zum echten Stammbuch wechseln",
@@ -1098,7 +1098,7 @@
       "text": "Im echten Stammbuch gilt, was Sie speichern, und andere sehen es. Was Sie in der Testumgebung gemacht haben, kommt nicht mit.",
       "confirm": "Ja, zum echten Stammbuch wechseln",
       "failed": "Der Wechsel hat nicht geklappt. Sie sind noch in der Testumgebung. Versuchen Sie es noch einmal.",
-      "switchedElsewhere": "Sie haben in einem anderen Tab zur Testumgebung gewechselt. Diese Seite zeigt noch das echte Stammbuch. Laden Sie sie neu, bevor Sie weitermachen."
+      "switchedElsewhere": "Sie haben in einem anderen Tab zur Testumgebung gewechselt. Diese Seite zeigt noch das echte Stammbuch. Laden Sie sie neu, bevor Sie weitermachen. Kopieren Sie vorher Text, den Sie behalten möchten."
     }
   }
 }
