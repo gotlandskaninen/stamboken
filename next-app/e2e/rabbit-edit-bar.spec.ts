@@ -322,18 +322,36 @@ for (const how of ["en länk i menyn", "en ny adress"]) {
       ).toBeEnabled({ timeout: 1000 });
     }).toPass();
 
-    // the save takes 1 s and the new page 2 s, so the answer comes while the page is on its way
+    // the save is answered once the new page is on its way, and the new page once the form has closed
+    const gate = () => {
+      let open = () => {};
+      return { passed: new Promise<void>((done) => (open = done)), open };
+    };
+    const asked = gate();
+    const closed = gate();
     await page.route("**/*", async (route) => {
       const request = route.request();
-      const { pathname } = new URL(request.url());
-      const wait =
-        request.method() === "POST" ? 1000 : pathname === away ? 2000 : 0;
-      if (wait) await new Promise((done) => setTimeout(done, wait));
+      if (request.method() === "POST") await asked.passed;
+      else if (new URL(request.url()).pathname === away) {
+        asked.open();
+        await closed.passed;
+      }
       await route.continue();
     });
-    const saved = page.waitForResponse(
-      (r) => r.request().method() === "POST" && r.url().includes("/individ/"),
-    );
+    // seen from inside the page: Playwright reads nothing while a new address loads
+    await page.exposeFunction("formClosed", closed.open);
+    await coat.evaluate((field) => {
+      const { pathname } = window.location;
+      new MutationObserver((_, observer) => {
+        if (field.isConnected || window.location.pathname !== pathname) return;
+        observer.disconnect();
+        // a back() comes just after the form has closed
+        setTimeout(
+          () => (window as unknown as { formClosed(): void }).formClosed(),
+          200,
+        );
+      }).observe(document.body, { childList: true, subtree: true });
+    });
     await page.getByRole("button", { name: "Spara", exact: true }).click();
     if (how === "en ny adress")
       await page.goto(away, { waitUntil: "domcontentloaded" });
@@ -342,11 +360,16 @@ for (const how of ["en länk i menyn", "en ny adress"]) {
         .getByRole("navigation", { name: "Huvudmeny" })
         .getByRole("link", { name: "Alla kaniner" })
         .click();
-    await saved;
+    await closed.passed;
     await expect(page).toHaveURL(away);
+
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    await page.goto("/stamboken/individ/G1274-1911?edit=true");
-    await expect(coat).toHaveValue(written);
+    await page.goto("/stamboken/individ/G1274-1911");
+    // a draft that was never saved would open the form
+    await expect(
+      page.getByRole("button", { name: "Ändra uppgifter" }),
+    ).toBeVisible();
+    await expect(page.getByText(written, { exact: true })).toBeVisible();
   });
 }
 

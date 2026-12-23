@@ -12,6 +12,13 @@ export const leavePage = () => {
 
 const onClick = (event: MouseEvent) => {
   const link = (event.target as Element | null)?.closest?.("a");
+  if (link?.protocol === "mailto:") {
+    // the page stays, but Chrome sends a beforeunload
+    setTimeout(() => {
+      pageLeaving = false;
+    });
+    return;
+  }
   if (
     link?.href &&
     !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) &&
@@ -58,6 +65,7 @@ export function useBackStep(onBack: () => boolean): () => void {
         return;
       }
       if (entry.current !== "pushed") return;
+      pageLeaving = false; // Back stops a page on its way
       entry.current = "none";
       if (onBackRef.current()) {
         window.history.pushState({ backStep: true }, "");

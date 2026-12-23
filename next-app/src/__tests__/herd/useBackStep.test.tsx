@@ -128,4 +128,32 @@ describe("BackStep", () => {
       expect(window.history.state?.page).toBe(true);
     },
   );
+
+  it.each(["a mail link", "Back while the new page loads"])(
+    "the page stays after %s: closing the dialog takes the entry",
+    async (how) => {
+      window.history.pushState({ page: true }, "");
+      const onBack = vi.fn(() => true); // the dialog asks before it closes
+      const view = (open: boolean) => (
+        <>
+          <a
+            href={how === "a mail link" ? "mailto:x@example.com" : "/annan"}
+            onClick={(event) => event.preventDefault()}
+          >
+            Länk
+          </a>
+          {open && <BackStep onBack={onBack} />}
+        </>
+      );
+      const { rerender } = render(view(true));
+      fireEvent.click(screen.getByRole("link"));
+      if (how === "a mail link") fireEvent(window, new Event("beforeunload"));
+      else act(() => window.history.back());
+      await landed();
+      expect(window.history.state?.backStep).toBe(true);
+      rerender(view(false));
+      await landed();
+      expect(window.history.state?.page).toBe(true);
+    },
+  );
 });
