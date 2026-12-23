@@ -63,8 +63,10 @@ async function makeSexRequest(page: Page, context: BrowserContext) {
   expect(moved.ok(), await moved.text()).toBeTruthy();
   await login(page, context, "owner");
   const asked = await page.request.post("/api/v2/individual/G1398-2211/kon", {
-    // No reason: the rabbit page has no field for one yet (#680).
-    data: { sex: "male" },
+    data: {
+      sex: "male",
+      reason: "Jag har kontrollerat kaninen igen, och det är en hane.",
+    },
   });
   expect(asked.status(), await asked.text()).toBe(201);
   sexRequestMade = true;
