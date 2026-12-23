@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { Avatar, Divider, Menu, MenuItem } from "@mui/material";
 import AccountCircleIcon from "@mui/icons-material/AccountCircle";
+import { leavePage } from "@/hooks/useBackStep";
 import { TyckTillDialog } from "@/components/tyck-till/TyckTillDialog.client";
 import {
   adminRoleLine,
@@ -38,6 +39,7 @@ export function AvatarMenu({ unread = 0 }: { unread?: number }) {
   useCloseWhenNarrow(Boolean(anchor), closeMenu);
   const go = (href: string) => () => {
     closeMenu();
+    leavePage();
     router.push(href);
   };
   const avatarSx = { width: 24, height: 24 };

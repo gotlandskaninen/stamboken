@@ -305,6 +305,51 @@ test.describe("Bakåt på telefonen", () => {
   });
 });
 
+// The save's answer closes the form, which took its history entry back: that stopped the page on its way.
+for (const how of ["en länk i menyn", "en ny adress"]) {
+  test(`${how} medan formuläret sparas leder dit, och det skrivna är sparat`, async ({
+    page,
+  }) => {
+    const away = "/stamboken/alla-kaniner";
+    const coat = page.getByRole("textbox", { name: "Hårlag" });
+    await page.goto("/stamboken/individ/G1274-1911?edit=true");
+    const before = await coat.inputValue();
+    const written = before === "Tät" ? "Mycket tät" : "Tät";
+    await expect(async () => {
+      await coat.fill(written);
+      await expect(
+        page.getByRole("button", { name: "Spara", exact: true }),
+      ).toBeEnabled({ timeout: 1000 });
+    }).toPass();
+
+    // the save takes 1 s and the new page 2 s, so the answer comes while the page is on its way
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      const wait =
+        request.method() === "POST" ? 1000 : pathname === away ? 2000 : 0;
+      if (wait) await new Promise((done) => setTimeout(done, wait));
+      await route.continue();
+    });
+    const saved = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().includes("/individ/"),
+    );
+    await page.getByRole("button", { name: "Spara", exact: true }).click();
+    if (how === "en ny adress")
+      await page.goto(away, { waitUntil: "domcontentloaded" });
+    else
+      await page
+        .getByRole("navigation", { name: "Huvudmeny" })
+        .getByRole("link", { name: "Alla kaniner" })
+        .click();
+    await saved;
+    await expect(page).toHaveURL(away);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.goto("/stamboken/individ/G1274-1911?edit=true");
+    await expect(coat).toHaveValue(written);
+  });
+}
+
 test("ett utkast som kommer tillbaka säger att det inte är sparat", async ({
   page,
 }) => {
