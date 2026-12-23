@@ -101,6 +101,9 @@ describe("stepsFor", () => {
     const onPage = new Set(['[data-tour="rabbit-card"]']);
     const find = (sel: string) => (onPage.has(sel) ? document.body : null);
     expect(ids(member, find)).toEqual(["kanin"]);
+    // #676: Redigera comes first, only where the button is on the page.
+    onPage.add('[data-tour="edit-rabbit"]');
+    expect(ids(member, find)).toEqual(["redigera", "kanin"]);
     expect(ids(member, () => null)).toEqual([]);
   });
 });

@@ -99,26 +99,26 @@ const SHOTS: Shot[] = [
     name: "individ-fler-atgarder",
     role: "owner",
     path: "/stamboken/individ/G1274-2117",
-    actions: ["click:Fler åtgärder"],
+    actions: ["click:Mer"],
   },
   {
     name: "individ-redigera",
     role: "owner",
     path: "/stamboken/individ/G1274-2117",
     // The page scrolls to the fields.
-    actions: ["click:Redigera", "wait:1500"],
+    actions: ["click:Ändra uppgifter", "wait:1500"],
   },
   {
     name: "rapportera-dod",
     role: "owner",
     path: "/stamboken/individ/G1274-2117",
-    actions: ["click:Fler åtgärder", "menuitem:Rapportera död"],
+    actions: ["click:Rapportera död"],
   },
   {
     name: "salj-individ",
     role: "owner",
     path: "/stamboken/individ/G1274-2117",
-    actions: ["click:Fler åtgärder", "menuitem:Sälj individ"],
+    actions: ["click:Sälj eller flytta"],
   },
   {
     name: "alla-kaniner",
@@ -167,7 +167,7 @@ const SHOTS: Shot[] = [
     name: "individ-andringshistorik",
     role: "manager",
     path: "/stamboken/individ/G1274-2117",
-    actions: ["scroll:Ändringshistorik"],
+    actions: ["open:Ändringshistorik"],
   },
   { name: "admin", role: "admin", path: "/stamboken/admin" },
   {
@@ -303,6 +303,14 @@ async function act(page: Page, action: string) {
         .first()
         .getByRole("button", { name: "Detaljer" })
         .click();
+      break;
+    case "open":
+      await page
+        .locator("summary", { hasText: arg })
+        .evaluate((summary: HTMLElement) => {
+          summary.click();
+          summary.scrollIntoView();
+        });
       break;
     case "scroll":
       await page

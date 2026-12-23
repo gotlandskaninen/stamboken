@@ -52,22 +52,28 @@ test.describe("Pedigree tree visualization", () => {
     await expect(unknownNodes.first()).toBeVisible();
   });
 
-  test("375px viewport: tree is scrollable and nodes readable", async ({
+  test("375px viewport: the parents first, and the whole tree without scrolling sideways", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto(`/stamboken/individ/${INDIVIDUAL}`);
 
     const tree = page.locator('[data-testid="pedigree-tree"]');
-    await expect(tree).toBeVisible({ timeout: 15000 });
+    const whole = page.getByRole("button", { name: "Visa hela släktträdet" });
+    await expect(whole).toBeVisible({ timeout: 15000 });
+    await expect(tree).toBeHidden();
+    await expect(page.getByRole("link", { name: "Visby Vilda" })).toBeVisible();
 
-    // The tree container should be scrollable (parent has overflow-x: auto)
-    const scrollContainer = tree.locator("..");
-    const scrollWidth = await scrollContainer.evaluate((el) => el.scrollWidth);
-    const clientWidth = await scrollContainer.evaluate((el) => el.clientWidth);
-    expect(scrollWidth).toBeGreaterThan(clientWidth);
-
-    // Parent node should still be readable
-    await expect(tree.getByText("G1274-2112").first()).toBeVisible();
+    await whole.click();
+    await expect(tree.getByText("G1274-1921")).toBeVisible();
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+    ).toBe(0);
+    await page.getByRole("button", { name: "Visa bara föräldrarna" }).click();
+    await expect(tree).toBeHidden();
   });
 });

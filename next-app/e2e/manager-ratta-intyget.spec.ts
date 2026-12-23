@@ -49,7 +49,7 @@ for (const { width, height } of [
     }
 
     const name = `Visby Test-08 ${width}-${Date.now() % 100000}`;
-    await page.getByRole("button", { name: "Redigera" }).click();
+    await page.getByRole("button", { name: "Ändra uppgifter" }).click();
     await page.getByRole("textbox", { name: "Namn", exact: true }).fill(name);
     await page.getByRole("button", { name: "Spara", exact: true }).click();
     await expect(
@@ -58,7 +58,10 @@ for (const { width, height } of [
 
     await correct.click();
     await expect(page.getByText("Det här ändras på intyget")).toBeVisible();
-    const change = page.getByRole("listitem").filter({ hasText: name });
+    const change = page
+      .locator("form")
+      .getByRole("listitem")
+      .filter({ hasText: name });
     await expect(change).toContainText("Namn");
     await page.getByRole("button", { name: "Spara rättat intyg" }).click();
     await expect(

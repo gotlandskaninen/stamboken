@@ -342,16 +342,22 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
       await expect(finish).toHaveCount(0);
     });
 
-    await test.step("6. Uppfödaren ser Pappersintyg på kaninen och ärendet som klart", async () => {
+    await test.step("6. Uppfödaren ser pappersintyget på kaninen och ärendet som klart", async () => {
       await page.goto(`/stamboken/individ/${rabbit}`);
-      await expect(
-        page.getByRole("heading", { name: "Pappersintyg" }),
-      ).toBeVisible({ timeout: 30000 });
-      await expect(
-        page.getByRole("img", {
-          name: /Pappersintyg, klicka för full storlek/,
-        }),
-      ).toBeVisible();
+      await page
+        .getByRole("button", { name: "Visa intyget" })
+        .click({ timeout: 30000 });
+      const sheet = page.getByRole("img", { name: "Bild av pappersintyget" });
+      await expect(sheet).toBeVisible();
+      expect(
+        await sheet.evaluate((img: HTMLImageElement) => img.naturalWidth),
+      ).toBeGreaterThan(0);
+      // Back closes the picture, and the page is where it was (#676)
+      await page.goBack();
+      await expect(sheet).toBeHidden();
+      await expect(page).toHaveURL(
+        (url) => url.pathname === `/stamboken/individ/${rabbit}`,
+      );
       await page.goto("/stamboken/inskick");
       const card = page.locator(`#arende-${itemId}`);
       await expect(card).toContainText("Klart");

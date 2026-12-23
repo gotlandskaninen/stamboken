@@ -1,19 +1,14 @@
 "use client";
 
 import React, { useEffect, useRef, useState, useTransition } from "react";
-import {
-  Box,
-  IconButton,
-  LinearProgress,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { CameraAlt as CameraIcon } from "@mui/icons-material";
+import { LinearProgress, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { useMode } from "@/lib/mode-context";
 import { uploadPhoto } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/photo-upload-action";
+import { BackStep } from "@/hooks/useBackStep";
 import { CropDialog } from "./CropDialog";
+import styles from "./rabbit.module.css";
 import {
   savePendingUpload,
   retryPendingUploads,
@@ -57,11 +52,13 @@ async function compressImage(
 interface PhotoUploadProps {
   individualNumber: string;
   individualId: number;
+  hasPhoto: boolean;
 }
 
 export function PhotoUpload({
   individualNumber,
   individualId,
+  hasPhoto,
 }: PhotoUploadProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -196,55 +193,33 @@ export function PhotoUpload({
         onChange={handleFileChange}
       />
 
-      <Tooltip title={t("upload.label")} arrow>
-        <IconButton
-          onClick={handleClick}
-          disabled={isPending}
-          sx={{
-            position: "absolute",
-            bottom: 8,
-            right: 8,
-            bgcolor: "rgba(255,255,255,0.85)",
-            "&:hover": { bgcolor: "rgba(255,255,255,0.95)" },
-            zIndex: 1,
-          }}
-          aria-label={t("upload.label")}
-        >
-          <CameraIcon />
-        </IconButton>
-      </Tooltip>
+      <button
+        type="button"
+        className={`${styles.textButton} ${styles.photoButton}`}
+        onClick={handleClick}
+        disabled={isPending}
+      >
+        {t(
+          hasPhoto ? "individual.view.changePhoto" : "individual.view.addPhoto",
+        )}
+      </button>
 
-      {isPending && (
-        <LinearProgress
-          sx={{
-            position: "absolute",
-            bottom: 0,
-            left: 0,
-            right: 0,
-            zIndex: 1,
-          }}
-        />
-      )}
+      {isPending && <LinearProgress />}
 
       {error && (
-        <Typography
-          variant="caption"
-          color="error"
-          sx={{
-            position: "absolute",
-            bottom: isPending ? 4 : 0,
-            left: 0,
-            right: 0,
-            bgcolor: "rgba(255,255,255,0.9)",
-            px: 1,
-            py: 0.5,
-            zIndex: 1,
-          }}
-        >
+        <Typography variant="caption" color="error" role="alert">
           {error}
         </Typography>
       )}
 
+      {cropImageUrl && (
+        <BackStep
+          onBack={() => {
+            handleCropCancel();
+            return false;
+          }}
+        />
+      )}
       <CropDialog
         open={!!cropImageUrl}
         imageUrl={cropImageUrl ?? ""}

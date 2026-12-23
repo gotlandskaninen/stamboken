@@ -152,6 +152,7 @@ WAITING_FOR_LITTER = "vantar_kull"
 MISSING_PARENT = "foralder"  # ref_data's key on a report's missing-parent text item (#551): number, year, reason
 HELP = "hjalp"  # ref_data's key on a report's "Få hjälp" question (#473): year, page
 REGISTRATION_HELP = "registreringshjalp"  # "Få hjälp" at registration (#484): the litter's mother, father, born
+RABBIT_QUESTION = "kaninfraga"  # "Skriv till genbanksansvarig" on a rabbit's page (#676): individual_id
 PURPOSES = ("kop", "inskick")
 HELD_RABBIT = "kanin"  # PURPOSE of a photo for "Lägg till kanin", held until Spara registers the rabbit (not sent)
 # An item left "ofullstandig" is deleted this long after its retention_start (utils/inbox_purge.py),
@@ -1781,7 +1782,11 @@ _LETTERED = re.compile(r"\s*([A-Za-z])\s*\d")  # the letter before a number read
 
 def _rabbit_numbers(item, events, user):
     """Numbers mentioned in incoming mail that this reader can open, as in get_individual."""
-    texts = [item.message] if item.kind in ("mail", "meddelande") else []
+    about = ((item.ref_data or {}).get(RABBIT_QUESTION) or {}).get("individual_id")
+    message = item.message
+    if about is not None and message:  # its rabbit by id: the number in front may be another rabbit's by now
+        message = message.partition(": ")[2]
+    texts = [message] if item.kind in ("mail", "meddelande") else []
     for event in events:
         detail = event.detail or {}
         if event.kind in ("inkommen", "svar"):
@@ -1790,10 +1795,12 @@ def _rabbit_numbers(item, events, user):
             texts.append(detail.get("text"))
     mentions = _MENTION.finditer(" ".join(text for text in texts if text))
     numbers = {match[0].upper() for match in mentions if parse_number(match[0])}
-    if not numbers:
+    if about is not None:  # the number it had then means the rabbit asked about, wherever it is repeated
+        numbers -= {match[0].upper() for match in _MENTION.finditer((item.message or "").partition(": ")[0])}
+    if not numbers and about is None:
         return []
     accessible = user.accessible_genebanks
-    rabbits = Individual.select().where(Individual.number.in_(numbers), not_voided())
+    rabbits = Individual.select().where(Individual.number.in_(numbers) | (Individual.id == about), not_voided())
     return sorted(r.number for r in rabbits if r.current_herd.genebank_id in accessible)
 
 
@@ -2163,6 +2170,7 @@ def my_uploads(user):
             "documents": listed[item.id]["documents"],
             "individuals": [asked[item.id]["number"]] if item.id in asked else rabbits.get(item.id, []),
             "sex_change": asked.get(item.id),
+            "question": item.message if RABBIT_QUESTION in (item.ref_data or {}) else None,
             "exchange": exchange.get(item.id, []),
             "waiting_for_you": item.id in waiting,
             "can_comment": commentable(item),

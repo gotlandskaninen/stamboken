@@ -245,10 +245,47 @@ export async function requestSexChange(
   id: number,
   sex: "female" | "male",
   expectedMode: Mode,
+  reason?: string,
 ): Promise<ActionResult> {
-  return sexAction(number, "", { id, sex }, "requestSexChange", {
-    expectedMode,
-  });
+  return sexAction(
+    number,
+    "",
+    { id, sex, ...(reason ? { reason } : {}) },
+    "requestSexChange",
+    { expectedMode },
+  );
+}
+
+/** "Skriv till genbanksansvarig" (#676): a question about the rabbit, to the genebank's queue. */
+export async function askAboutRabbit(
+  number: string,
+  id: number,
+  text: string,
+  expectedMode: Mode,
+): Promise<
+  | { ok: true; data: { id: number } }
+  | {
+      ok: false;
+      problem: { status: number; title: string; detail: string };
+    }
+> {
+  try {
+    const data = await fetchApi<{ id: number }>(
+      `/v2/individual/${encodeURIComponent(number)}/fraga`,
+      { method: "POST", body: JSON.stringify({ id, text }), expectedMode },
+    );
+    return { ok: true, data };
+  } catch (e) {
+    const { status, title, detail } =
+      e instanceof ApiError
+        ? e
+        : {
+            status: 502,
+            title: "Bad Gateway",
+            detail: "Det gick inte att nå servern. Försök igen.",
+          };
+    return { ok: false, problem: { status, title, detail } };
+  }
 }
 
 /** The breeder updates the digital certificate after correcting the sex (#368); a v1 one keeps its original. */

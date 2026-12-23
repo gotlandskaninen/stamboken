@@ -48,7 +48,6 @@ function renderFor(
   fields: Partial<Individual>,
   mode: Mode = "prod",
   onUpdated?: () => void,
-  isEditing?: boolean,
 ) {
   const individual = {
     id: 7,
@@ -61,11 +60,7 @@ function renderFor(
   } as Individual;
   return render(
     <ModeProvider mode={mode}>
-      <DigitalCertificate
-        individual={individual}
-        onUpdated={onUpdated}
-        isEditing={isEditing}
-      />
+      <DigitalCertificate individual={individual} onUpdated={onUpdated} />
     </ModeProvider>,
   );
 }
@@ -323,12 +318,6 @@ describe("Rätta intyget (#375, #593)", () => {
     renderFor(corrector, "demo");
     expect(button()).toBeNull();
   });
-
-  it("väntar medan sidan redigeras", () => {
-    renderFor(corrector, "prod", undefined, true);
-    expect(button()).toHaveProperty("disabled", true);
-    screen.getByText("Spara eller avbryt ändringen först.");
-  });
 });
 
 describe("Ångra rättelsen (#593)", () => {
@@ -578,14 +567,6 @@ describe("Utfärda digitalt intyg (#391)", () => {
         .getByRole("link", { name: "Öppna Kullar i Min besättning" })
         .getAttribute("href"),
     ).toBe("/stamboken/min-besattning?herd=G1274&tab=breeding&breeding=31");
-  });
-
-  it("väntar medan sidan redigeras", () => {
-    renderFor(NONE, "prod", undefined, true);
-    expect(button()).toHaveProperty("disabled", true);
-    expect(
-      screen.getByText("Spara eller avbryt ändringen först."),
-    ).toBeDefined();
   });
 
   it.each([

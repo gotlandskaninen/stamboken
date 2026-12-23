@@ -29,7 +29,7 @@ filer), inte som hårdkodade strängar.
 **REGEL:** Status, badges och ikoner ska vara begripliga utan förkunskap:
 kort text, och en förklaring (tooltip eller hjälptext) där betydelsen inte
 är självklar. Exempel: "Registrerade och årsrapporterade inom 13 månader".
-Individkortet (`components/herd/IndividualCard.tsx`) är referens.
+Märkena i kaninens sidhuvud (`components/individual/RabbitHeader.tsx`) är referens.
 
 ### 3. **Smart Default-värden**
 
@@ -87,6 +87,15 @@ personer) i repot ([ADR-0013](adr/0013-public-code-private-operations.md)).
 sedan kortvy, filtrering och statusdetektering var för sig, inte "komplett
 sida" i en commit.
 
+### 7. **Vem vi bygger för**
+
+Många medlemmar är ovana vid datorer och letar inte runt, så sidan ska själv visa vägen.
+
+- Det man ser är det man klickar på.
+- Det viktigaste syns utan att rulla i 1366×625, 1093×500 och 375×812.
+- En rundtur eller manual ersätter aldrig en tydlig sida.
+- Fråga aldrig efter skärmdumpar.
+
 ---
 
 ## Svensk Terminologi
@@ -140,14 +149,14 @@ En kanin är **aktiv** (`is_active`, beräknas på servern) när allt stämmer:
 Aktiv betyder alltså mer än "årsrapporterad inom 13 månader"; inaktiv
 omfattar även döda, kastrerade och oregistrerade kaniner.
 
-**Statusetikett** i `getStatusInfo` (individsidan), prioritetsordning:
+**Statusetikett** i `rabbitState` (`lib/rabbit.ts`, kaninens sida), prioritetsordning:
 `death_date` -> Försvunnen -> Slaktad -> Avlivad -> Död ca ÅÅÅÅ (från
 `death_note`) -> Inaktiv -> Aktiv. Med `death_date` blir etiketten Slaktad
 eller Avlivad om anteckningen har nyckelord, annars Död. Servern har en
 motsvarighet (`_derive_individual_status`, Alla kaniner) och Min besättning
 en förenklad (`rabbitStatus`); ändra alla tre tillsammans.
 
-**`death_note`-tolkning** (`IndividualCard.tsx`, `app/utils/genetics.py`):
+**`death_note`-tolkning** (`lib/rabbit.ts`, `app/utils/genetics.py`):
 
 - år först: `/^(19\d{2}|20\d{2})[\s,]/`; ålder räknas till 1 juli det året,
   med reserv senaste `herd_tracking` + 1 år

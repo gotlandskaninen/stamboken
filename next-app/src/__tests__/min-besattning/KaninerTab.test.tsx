@@ -6,6 +6,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import "@/i18n";
 
@@ -14,6 +15,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(nav.search),
 }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 // The add dialog is loaded with next/dynamic; a stub is enough here.
 vi.mock("next/dynamic", () => ({
   default: () => () => <div role="dialog" aria-label="Lägg till kanin" />,
@@ -224,5 +226,56 @@ describe("KaninerTab in another member's herd (#594)", () => {
     expect(screen.queryByRole("link", { name: /intyg/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Lägg till/ })).toBeNull();
     expect(screen.getByRole("searchbox")).toBeDefined();
+  });
+});
+
+describe("KaninerTab, the cards (#676)", () => {
+  const cards = () => screen.getAllByRole("article");
+  const show = (visitor = false) => {
+    window.localStorage.setItem("minBesattning.kaninerView", "cards");
+    nav.search = "tab=individuals&filter=all";
+    render(
+      <KaninerTab
+        individuals={herd}
+        herdNumber="G9001"
+        genebankId={1}
+        visitor={visitor}
+      />,
+    );
+  };
+  const href = (name: string | RegExp, card: HTMLElement) =>
+    within(card).getByRole("link", { name }).getAttribute("href");
+
+  it("opens the rabbit from its name, and the form from Ändra uppgifter", () => {
+    show();
+    const [stina] = cards();
+    expect(href("Stina", stina)).toBe("/stamboken/individ/G9001-2312");
+    expect(href("Ändra uppgifter, Stina", stina)).toBe(
+      "/stamboken/individ/G9001-2312?edit=true",
+    );
+    fireEvent.click(within(stina).getByRole("button", { name: "Mer, Stina" }));
+    expect(
+      screen
+        .getAllByRole("menuitem")
+        .map((item) => [item.textContent, item.getAttribute("href")]),
+    ).toEqual([
+      ["Sälj eller flytta", "/stamboken/individ/G9001-2312?salj=1&miljo=prod"],
+      ["Rapportera död", "/stamboken/individ/G9001-2312?dod=1"],
+    ]);
+  });
+
+  it("neither sells nor buries a dead rabbit", () => {
+    show();
+    const dead = cards()[2];
+    expect(within(dead).getByText("Död")).toBeVisible();
+    expect(href(/^Ändra uppgifter/, dead)).toContain("G9001-1904?edit=true");
+    expect(within(dead).queryByRole("button")).toBeNull();
+  });
+
+  it("only opens the rabbit in another member's herd", () => {
+    show(true);
+    const [stina] = cards();
+    expect(within(stina).getAllByRole("link")).toHaveLength(1);
+    expect(within(stina).queryByRole("button")).toBeNull();
   });
 });

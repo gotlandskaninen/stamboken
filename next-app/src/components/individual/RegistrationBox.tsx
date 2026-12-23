@@ -6,6 +6,7 @@ import { undoRegistration } from "@/app/(app)/stamboken/(dashboard)/individ/[num
 import { useMode } from "@/lib/mode-context";
 import { useUser } from "@/lib/user-context";
 import type { Individual } from "@/redux/api/apiSlice";
+import styles from "./rabbit.module.css";
 import { UndoRegistrationDialog } from "./UndoRegistrationDialog";
 
 export type CorrectionValues = {
@@ -103,7 +104,7 @@ export function RegistrationBox({
         overflowWrap: "anywhere",
       }}
     >
-      <h2 style={{ marginTop: 0 }}>{t("individual.registration.title")}</h2>
+      <h2 className={styles.h2}>{t("individual.registration.title")}</h2>
       {blocked ? (
         <p>{blocked.detail}</p>
       ) : (
