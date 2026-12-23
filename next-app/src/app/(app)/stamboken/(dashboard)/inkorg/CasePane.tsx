@@ -28,6 +28,7 @@ import {
   type QueueUser,
 } from "./lib";
 import styles from "./inkorg.module.css";
+import { SexCase } from "./SexCase";
 
 export function CasePane({
   item,
@@ -50,6 +51,7 @@ export function CasePane({
   const subject = queueSubject(
     {
       kind: item.kind,
+      sex_change: item.sex_change,
       subject:
         item.subject?.trim() ||
         (typeof arrivalSubject === "string" ? arrivalSubject : null),
@@ -161,6 +163,7 @@ export function CasePane({
           )}
         </section>
       ))}
+      <SexCase key={item.id} item={item} />
       <MailThread item={item} paneT={t} />
       {mentioned.length > 0 && (
         <section className={styles.caseSection}>
@@ -184,9 +187,11 @@ export function CasePane({
           </dd>
           <dt>{t("queueDetail.kind")}</dt>
           <dd>
-            {t(`queue.kinds.${item.kind}`, {
-              defaultValue: kindLabel(item.kind),
-            })}
+            {item.sex_change
+              ? t("sexCase.kind")
+              : t(`queue.kinds.${item.kind}`, {
+                  defaultValue: kindLabel(item.kind),
+                })}
           </dd>
           <dt>{t("queueDetail.received")}</dt>
           <dd>{formatTime(item.received_at)}</dd>

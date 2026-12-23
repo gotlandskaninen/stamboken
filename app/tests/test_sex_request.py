@@ -1,14 +1,21 @@
 """#368: the sex on a certificate is the breeder's to change; a buyer asks the genebank's manager."""
 
+import io
+import uuid
+from unittest import mock
+
 import utils.data_access as da
 import utils.database as db
 import utils.inbox as inbox
 import utils.inbox_gmail as inbox_gmail
 import utils.inbox_purge as inbox_purge
 import utils.mail as mail
+import utils.settings as settings
 import utils.sex_request as sex_request
+from PIL import Image
 
-from tests.test_endpoints import FlaskTest
+from tests.test_endpoints import APP, FlaskTest
+from tests.test_inbox_gmail import message
 
 
 class TestSexRequest(FlaskTest):
@@ -19,7 +26,12 @@ class TestSexRequest(FlaskTest):
         db.Individual.update(certificate="T-368", sex="female", origin_herd=self.herds[1]).where(
             db.Individual.id == self.rabbit.id
         ).execute()
+        db.User.update(email="owner@example.com").where(db.User.id == self.owner.id).execute()
+        self.owner = db.User.get_by_id(self.owner.id)
         self.url = f"/api/v2/individual/{self.rabbit.number}/kon"
+        patch = mock.patch.object(settings.mail, "link_secret", "test-secret-682")  # our mails' Message-ID
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def login(self, user):
         self.app.get("/api/logout")
@@ -285,7 +297,7 @@ class TestSexRequest(FlaskTest):
         item = db.InboxItem.get_by_id(item_id)
         with self.assertRaises(inbox.InboxError) as refused:  # its answer would become another item (Codex r2)
             inbox_gmail.ask_breeder(item, self.manager, "Är det en hane?")
-        self.assertEqual(refused.exception.detail, "Ärendet om kön avgörs på kaninens sida.")
+        self.assertEqual(refused.exception.detail, "Ärendet om kön avgörs med Godkänn eller Avslå.")
         self.assertEqual(db.InboxItem.get_by_id(item_id).state, "tagen")
         self.assertEqual(self.decide(item_id, approve=False, reason="Nej.").status_code, 200)
         with self.assertRaises(inbox.InboxError) as refused:
@@ -398,7 +410,7 @@ class TestSexRequest(FlaskTest):
         row = db.DATABASE.execute_sql(
             "SELECT row_to_json(t) FROM breeding t WHERE breeding_id = %s", (litter.id,)
         ).fetchone()[0]
-        for old, message in (
+        for old, refusal in (
             ({"mother_id": father.id, "father_id": self.rabbit.id}, "Fel kön för föräldraroll"),
             ({"mother_id": father.id}, "Samma individ kan inte vara både mor och far"),
         ):
@@ -411,8 +423,196 @@ class TestSexRequest(FlaskTest):
                     new_data=row,
                     changed_fields=list(old),
                 )
-                refused = ({"status": "error", "message": message}, 409)
+                refused = ({"status": "error", "message": refusal}, 409)
                 self.assertEqual(da.revert_audit_entry(entry.id, fields=list(old), is_admin=True), refused)
                 self.assertEqual(da.restore_record("breeding", litter.id, entry.id, is_admin=True), refused)
                 stored = db.Breeding.get_by_id(litter.id)
                 self.assertEqual((stored.mother_id, stored.father_id), (self.rabbit.id, father.id))
+
+    # #682: the request is read, asked about and decided in its item
+
+    def ask_why(self, reason, sex="male"):
+        self.login(self.owner)
+        return self.app.post(self.url, json={"id": self.rabbit.id, "sex": sex, "reason": reason})
+
+    def shown(self, item_id, user=None):
+        self.login(user or self.manager)
+        response = self.app.get(f"/api/v2/inkorg/{item_id}")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        return response.get_json()
+
+    def mails(self, kind):
+        return list(db.MailMessage.select().where(db.MailMessage.kind == kind).order_by(db.MailMessage.id))
+
+    def question(self, item_id, user=None, route="svara"):
+        self.login(user or self.manager)
+        return self.app.post(f"/api/v2/inkorg/{item_id}/{route}", json={"text": "Hur vet du det?", "herd": "G1"})
+
+    def test_the_reason_stays_in_the_item_only(self):
+        for reason in ("x" * (sex_request.REASON_MAX + 1), 5):
+            with self.subTest(reason=reason):
+                self.assertEqual(self.ask_why(reason).status_code, 400)
+        item_id = self.ask_why("  Hon har byggt bo.  ").get_json()["item_id"]
+        item = db.InboxItem.get_by_id(item_id)
+        self.assertEqual((item.message, item.ref_data), ("Hon har byggt bo.", {"before": "female", "after": "male"}))
+        for row in db.MailMessage.select():
+            self.assertNotIn("byggt bo", str(row.params))
+        self.assertEqual(self.shown(item_id)["message"], "Hon har byggt bo.")
+
+    def test_one_receipt_also_when_pressed_twice(self):
+        item_id = self.ask_why("Hon har byggt bo.").get_json()["item_id"]
+        self.assertEqual(self.ask_why("Hon har byggt bo.").status_code, 409)
+        (row,) = self.mails("inlasning.kvitto")
+        self.assertEqual((row.recipient_kind, row.recipient_id, row.ref_id), ("user", self.owner.id, item_id))
+        subject, text = mail.render(row.kind, mail.MAIL_KINDS[row.kind].build(row.params))
+        number = self.rabbit.number
+        self.assertEqual(subject, f"Vi har fått din begäran om kön på {number} (ärende {item_id})")
+        self.assertIn(f"{number} från hona till hane. Genbanksansvarig avgör den. Könet är inte ändrat än.", text)
+        self.assertNotIn("byggt bo", text)
+
+    def test_the_receipt_of_a_rabbit_without_a_name(self):
+        db.Individual.update(name=None).where(db.Individual.id == self.rabbit.id).execute()
+        self.assertEqual(self.ask().status_code, 201)
+        (row,) = self.mails("inlasning.kvitto")
+        _, text = mail.render(row.kind, mail.MAIL_KINDS[row.kind].build(row.params))
+        self.assertIn(f"ändra kön på {self.rabbit.number} från hona", text)
+
+    def test_no_receipt_without_an_address_or_with_mail_off(self):
+        for name, off in (("no address", True), ("mail off", False)):
+            with self.subTest(name):
+                db.InboxItem.delete().where(db.InboxItem.ref_type == "kon").execute()
+                if off:
+                    db.User.update(email="inte-en-adress").where(db.User.id == self.owner.id).execute()
+                    owner = db.User.get_by_id(self.owner.id)
+                    self.assertEqual(sex_request.request_sex(owner, self.rabbit.id, "male").sender_user_id, owner.id)
+                    db.User.update(email=self.owner.email).where(db.User.id == self.owner.id).execute()
+                else:
+                    inbox.set_mail_enabled(self.owner, False)
+                    self.assertEqual(self.ask().status_code, 201)
+                self.assertEqual(self.mails("inlasning.kvitto"), [])
+
+    def test_the_list_and_the_item_say_what_was_asked(self):
+        item_id = self.ask().get_json()["item_id"]
+        asked = {"before": "female", "after": "male", "number": self.rabbit.number}
+        self.login(self.manager)
+        rows = self.app.get("/api/v2/inkorg").get_json()["items"]
+        self.assertEqual([r["sex_change"] for r in rows if r["id"] == item_id], [asked])
+        helper = da.register_user("hjalpare", "pass")
+        helper.add_role("helper", self.genebanks[0].id)
+        for user, may in ((self.manager, True), (self.admin, True), (helper, False)):
+            with self.subTest(user=user.email):
+                case = self.shown(item_id, user)["sex_change"]
+                self.assertEqual((case["may_decide"], case["moved_to"], case["name"]), (may, None, self.rabbit.name))
+
+    def test_a_rabbit_sold_meanwhile_says_where_it_is(self):
+        item_id = self.ask().get_json()["item_id"]
+        db.HerdTracking.create(
+            herd=self.herds[1],
+            individual=self.rabbit,
+            herd_tracking_date="2030-01-01",
+            kind="TRANSFER",
+            operation_id=uuid.uuid4(),
+        )
+        case = self.shown(item_id)["sex_change"]
+        self.assertEqual(case["moved_to"], self.herds[1].herd)
+        self.assertTrue(case["may_decide"])
+
+    def test_the_decider_asks_and_the_answer_comes_to_the_item(self):
+        item_id = self.ask().get_json()["item_id"]
+        for route in ("fraga-besattning", "fraga-genbanksansvarig"):
+            with self.subTest(route):
+                self.assertEqual(self.question(item_id, route=route).status_code, 409)
+        self.assertIn(self.question(item_id, user=self.owner).status_code, (403, 404))
+        response = self.question(item_id)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        item = db.InboxItem.get_by_id(item_id)
+        self.assertEqual((item.state, item.assigned_to_id), ("ny", None))  # still to decide, by anyone who may
+        (asked,) = self.mails("inlasning.fraga")
+        self.assertEqual((asked.recipient_kind, asked.recipient_id), ("user", self.owner.id))
+        photo = io.BytesIO()
+        Image.new("RGB", (1200, 1200), "white").save(photo, "JPEG")
+        reply = message(
+            sender=f"<{self.owner.email}>",
+            auth=f"spf=pass smtp.mailfrom={self.owner.email}",
+            body="Hon fick ungar.",
+            files=[("foto.jpg", "image/jpeg", photo.getvalue())],
+            In_Reply_To=mail.message_id(asked.id),
+        )
+        with APP.app_context():
+            inbox_gmail.read_message("svar-682", reply.as_bytes())
+        shown = self.shown(item_id)
+        (answer,) = [e for e in shown["events"] if e["kind"] == "svar"]
+        self.assertEqual(answer["detail"]["text"], "Hon fick ungar.")
+        self.assertEqual((shown["documents"], shown["has_skipped"]), ([], True))  # no document: nothing purges it
+        self.assertEqual(self.decide(item_id, approve=True).status_code, 200)
+        self.assertEqual(self.question(item_id).get_json()["detail"], sex_request.DECIDED)
+
+    def test_the_sender_may_comment_in_mina_inskick(self):
+        item_id = self.ask().get_json()["item_id"]
+        self.login(self.owner)
+        response = self.app.post(f"/api/v2/inkorg/mina-inskick/{item_id}/kommentar", json={"text": "Hon fick ungar."})
+        self.assertLess(response.status_code, 300, response.get_json())
+        self.assertIn("svar", [e["kind"] for e in self.shown(item_id)["events"]])
+
+    def test_the_free_text_goes_12_months_after_it_closed(self):
+        item_id = self.ask_why("Hon har byggt bo.").get_json()["item_id"]
+        self.question(item_id)
+        item = db.InboxItem.get_by_id(item_id)
+        self.assertEqual(inbox_purge.purge_sex_reasons(item.received_at + inbox.months(24)), 0)  # open: kept
+        self.decide(item_id, approve=False, reason="Kaninen är en hona.")
+        closed = db.InboxItem.get_by_id(item_id).closed_at
+        self.assertEqual(inbox_purge.purge_sex_reasons(closed + inbox.months(11)), 0)
+        self.assertGreater(inbox_purge.purge_sex_reasons(closed + inbox.months(12.1)), 0)
+        self.assertIsNone(db.InboxItem.get_by_id(item_id).message)
+        texts = [e.detail for e in db.InboxEvent.select().where(db.InboxEvent.item == item_id) if e.detail]
+        self.assertFalse([d for d in texts if "text" in d or "reason" in d])
+        quoting = [*self.mails("inlasning.kon"), *self.mails("inlasning.fraga")]
+        self.assertEqual([row.trash_sent_copy for row in quoting], [True, True])
+        db.MailMessage.update(trash_sent_copy=False).execute()
+        self.assertEqual(inbox_purge.purge_sex_reasons(closed + inbox.months(13)), 0)  # once: nothing marked again
+        self.assertFalse(db.MailMessage.select().where(db.MailMessage.trash_sent_copy).exists())
+
+    def test_a_late_receipt_or_question_is_not_sent_after_the_decision(self):
+        item_id = self.ask().get_json()["item_id"]
+        self.question(item_id)
+        self.decide(item_id, approve=True)
+        for kind in ("inlasning.kvitto", "inlasning.fraga"):
+            with self.subTest(kind):
+                (row,) = self.mails(kind)
+                self.assertIsNone(mail.MAIL_KINDS[kind].build(row.params))
+
+    def test_the_other_genebanks_queue_does_not_follow_the_rabbit(self):
+        item_id = self.ask().get_json()["item_id"]
+        helper = da.register_user("mellerud", "pass")
+        helper.add_role("helper", self.genebanks[1].id)
+        case = inbox.item_detail(db.InboxItem.get_by_id(item_id), db.User.get_by_id(helper.id))["sex_change"]
+        self.assertEqual((case["name"], case["moved_to"], case["may_decide"]), (None, None, False))
+
+    def test_mina_inskick_says_that_an_answer_is_awaited(self):
+        item_id = self.ask().get_json()["item_id"]
+
+        def mine():
+            self.login(self.owner)
+            [row] = self.app.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
+            return row["status"], row["waiting_for_you"]
+
+        self.assertEqual(mine(), ("mottaget", False))
+        self.question(item_id)
+        self.assertEqual(mine(), ("fragat", True))
+        (asked,) = self.mails("inlasning.fraga")
+        _, text = mail.render(asked.kind, mail.MAIL_KINDS[asked.kind].build(asked.params))
+        self.assertIn("Foton sparas inte i det här ärendet: beskriv i stället med ord.", text)
+        self.question(item_id)
+        first, latest = db.InboxEvent.select().where(db.InboxEvent.kind == "fraga").order_by(db.InboxEvent.id)
+        for answered in (first.id, None):  # the older question's mail, and the receipt
+            inbox.add_answer(db.InboxItem.get_by_id(item_id), {"text": "Ja.", "question": answered, "uploader": True})
+            self.assertEqual(mine(), ("fragat", True))
+        self.app.post(f"/api/v2/inkorg/mina-inskick/{item_id}/kommentar", json={"text": "Hon fick ungar."})
+        self.assertEqual(mine(), ("mottaget", False))
+
+    def test_an_admin_who_asked_hears_the_answer(self):
+        item_id = self.ask().get_json()["item_id"]
+        self.question(item_id, user=self.admin)
+        inbox.add_answer(db.InboxItem.get_by_id(item_id), {"text": "Ja.", "sender_user": self.owner.id})
+        told = db.Notice.select().where(db.Notice.item == item_id, db.Notice.kind == "svar")
+        self.assertEqual(sorted(n.user_id for n in told), sorted([self.manager.id, self.admin.id]))

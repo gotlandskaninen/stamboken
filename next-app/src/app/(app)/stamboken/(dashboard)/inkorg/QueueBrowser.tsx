@@ -107,8 +107,13 @@ function QueueRow({
           ) : (
             t("queue.unknownHerd")
           )}{" "}
-          · {kind.toLocaleLowerCase()} ·{" "}
-          {t("queue.photos", { count: item.documents })}
+          {!item.sex_change && (
+            <>
+              {" "}
+              · {kind.toLocaleLowerCase()} ·{" "}
+              {t("queue.photos", { count: item.documents })}
+            </>
+          )}
         </div>
       </div>
       <div className={styles.rowSide}>

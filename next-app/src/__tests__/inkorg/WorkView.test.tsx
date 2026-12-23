@@ -2136,46 +2136,26 @@ describe("WorkView: the item's sale requests (#450)", () => {
   });
 });
 
-describe("WorkView: a sex-change request (#368)", () => {
-  const request = (sex_change: InboxDetail["sex_change"]) =>
-    item({
-      kind: "kontroll",
-      state: "ny",
-      assigned_to: null,
-      ref_type: "kon",
-      documents: [],
-      sex_change,
-    });
-  const open = {
-    before: "female",
-    after: "male",
-    number: "G1-2401",
-    decision: null,
-    reason: null,
-  } as const;
-
-  it("says what changes and links to the rabbit's page", () => {
-    render(view(request(open), boss, false, []));
-    expect(
-      screen.getByText(/Ändring av kön på G1-2401: hona till hane/),
-    ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "kaninens sida" })).toHaveAttribute(
-      "href",
-      "/stamboken/individ/G1-2401",
-    );
+it("shows a sex request's case at the top of the working view (#682)", () => {
+  const request = item({
+    kind: "kontroll",
+    state: "ny",
+    assigned_to: null,
+    ref_type: "kon",
+    documents: [],
+    sex_change: {
+      before: "female",
+      after: "male",
+      number: "G1-2401",
+      decision: null,
+      reason: null,
+      name: null,
+      moved_to: null,
+      may_decide: true,
+    },
   });
-
-  it("shows a rejection with its reason", () => {
-    render(
-      view(
-        request({ ...open, decision: "avslagen", reason: "Fel kön" }),
-        boss,
-        false,
-        [],
-      ),
-    );
-    expect(screen.getByText(/Avslaget: Fel kön/)).toBeTruthy();
-  });
+  render(view(request, boss, false, []));
+  expect(screen.getByRole("button", { name: "Godkänn" })).toBeInTheDocument();
 });
 
 it("shows a sold kit and its buyer in the certificate case", () => {

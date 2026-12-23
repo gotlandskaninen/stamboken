@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import { formatTime, sexChangeText } from "@/lib/inkorg";
+import { formatTime } from "@/lib/inkorg";
+import { SexCase } from "../SexCase";
 import { useMode } from "@/lib/mode-context";
 import type { GenebankHerd } from "@/utils/saleRules";
 import {
@@ -826,6 +827,12 @@ export function WorkView({
       )}
       {/* A purchase notice has no form: its photo takes the room of both. */}
       <div className={styles.work} data-documents={!!doc && !purchase}>
+        {/* A sex request reads from its top: what is asked, then the questions and answers (#682). */}
+        {sexChange && (
+          <div className={`sb-card ${styles.card} ${styles.mailThread}`}>
+            <SexCase key={item.id} item={item} />
+          </div>
+        )}
         <MailThread item={item} />
         {/* Left: documents, the item and its actions */}
         <aside className={`sb-card ${styles.card}`} aria-label="Ärendet">
@@ -1303,13 +1310,7 @@ export function WorkView({
           aria-label="Registrering"
           hidden={
             purchase ||
-            !(
-              doc ||
-              saleProposal ||
-              sexChange ||
-              purchaseUpload ||
-              escalatedSale
-            )
+            !(doc || saleProposal || purchaseUpload || escalatedSale)
           }
         >
           {saleProposal && (
@@ -1323,26 +1324,6 @@ export function WorkView({
                   >
                     Öppna statusvyn
                   </Link>
-                </>
-              )}
-            </p>
-          )}
-          {sexChange && (
-            <p className={styles.note}>
-              {sexChangeText(sexChange)}.{" "}
-              {sexChange.decision === "godkand" ? (
-                "Godkänt."
-              ) : sexChange.decision === "avslagen" ? (
-                `Avslaget: ${sexChange.reason ?? ""}`
-              ) : (
-                <>
-                  Avgörs på{" "}
-                  <Link
-                    href={`/stamboken/individ/${encodeURIComponent(sexChange.number)}`}
-                  >
-                    kaninens sida
-                  </Link>
-                  .
                 </>
               )}
             </p>

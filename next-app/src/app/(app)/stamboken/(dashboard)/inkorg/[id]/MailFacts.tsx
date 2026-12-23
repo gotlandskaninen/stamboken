@@ -108,7 +108,10 @@ export function MailThread({ item, paneT }: MailProps) {
         meta,
       };
     }),
-  ].filter((m) => m.subject || m.text || m.meta);
+  ]
+    // A sex request's message is its reason, shown as "Varför?" (#682).
+    .filter((m) => !(m.id === 0 && item.ref_type === "kon"))
+    .filter((m) => m.subject || m.text || m.meta);
   if (!messages.length) return null;
   const Heading = paneT ? "h3" : "h2";
   return (
