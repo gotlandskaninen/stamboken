@@ -49,8 +49,8 @@ rättelser, ändringshistorik, genetiksidan och delar av adminpanelen.
    välj **Alla** under **Status** först.
 2. Klicka **Ändra uppgifter**, ändra och klicka **Spara**.
 
-Samma knappar som uppfödaren har: **Fler åtgärder** ger dig **Rapportera död** och
-**Sälj individ** för alla kaniner i din genbank, även de i GX1/MX1. En kanin i GX1/MX1
+Samma knappar som uppfödaren har: du kan klicka **Rapportera död** och
+**Sälj eller flytta** för alla kaniner i din genbank, även de i GX1/MX1. En kanin i GX1/MX1
 kan du också sälja vidare till GX1/MX1, när en köpare utanför föreningen säljer den till
 en annan. När du säljer till GX1/MX1 är **Postadress** frivillig, till exempel för
 gamla papper utan adress.
@@ -91,7 +91,7 @@ Med **Ångra** kan du spara dokumentet på nytt. Var ärendet stängt öppnas de
 ### Rätta en kanins nummer
 
 Har en registrerad kanin fått fel nummer rättar genbanksansvarig eller administratören det
-på kaninens sida. Uppfödaren ser inte valet. Öppna menyn **⋮** och välj **Rätta nummer,
+på kaninens sida. Uppfödaren ser inte valet. Öppna **Mer** och välj **Rätta nummer,
 kull eller föräldrar**.
 
 1. **Vad är fel?** Välj ett av valen:
@@ -214,7 +214,7 @@ sparas inget, och dialogen visar raden som den blir nu.
 
 När en flytt registrerats fel eller saknas rättar du historiken på kaninens sida.
 
-1. Öppna kaninens sida och klicka **Visa allt** under **Besättningshistorik**.
+1. Öppna kaninens sida och klicka **Visa alla händelser** under **Besättningshistorik**.
    Kryssrutan **Visa ångrade** visar även ångrade händelser.
 2. **Ångra en händelse**: klicka **Ångra** på raden, skriv **Anledning** och bekräfta
    med **Ångra**. Hör raden till en större åtgärd finns **Ångra hela åtgärden**.
@@ -236,7 +236,7 @@ text som innehåller e-postadress eller telefonnummer.
 
 ### Läsa och ångra i ändringshistoriken
 
-Längst ned på kaninens sida finns **Ändringshistorik**: varje ändring med tidpunkt,
+Längst ned på kaninens sida finns **Ändringshistorik**. Klicka på raden för att öppna den. Där står varje ändring med tidpunkt,
 vem som gjorde den och vilka fält som ändrades. Klicka posten för att se **Före** och
 **Efter**: det borttagna är överstruket och det nya understruket. Poster från gamla Stamboken är märkta "Gamla Stamboken". En kanin som
 registrerats med **Registrera utan foto** har posten "Registrerad utan foto" med anledningen,
@@ -844,7 +844,7 @@ bredvid rapportformuläret, se [Årsrapport för en besättning](https://gotland
   avvisar den, se [Status för årsrapporten](#status-för-årsrapporten).
 - **Ändring av kön** på en kanin som har bytt besättning – ärendet länkar till kaninens sida, där
   du klickar **Godkänn** eller **Avslå**, se
-  [Redigera en kanin](https://gotlandskaninen.se/stamboken-online/manual#redigera-en-kanin).
+  [Ändra en kanins uppgifter](https://gotlandskaninen.se/stamboken-online/manual#ändra-en-kanins-uppgifter).
 
 En administratör kan klicka på kontonamnen i ärendet och kommer då till kontot i
 adminpanelen.
@@ -1236,7 +1236,7 @@ eller **Inaktiv**. Kortet **Sessioner** har två knappar:
 
 Sök köpare utanför föreningen på namn eller ort, kanin, säljarens besättning och
 **Sålda mellan** (två datum), och se vilka kaniner de har köpt, när och av vem. Här säljer
-du ingen kanin: det gör du på kaninens sida, ⋮ **Fler åtgärder** → **Sälj individ**. Har
+du ingen kanin: det gör du på kaninens sida med **Sälj eller flytta**. Har
 köparen ingen besättning än, väljer du **Medlem utan besättning**. Varje köpare du ser
 loggas.
 Knappen **Ta bort köparens uppgifter** raderar uppgifterna för den försäljningen, efter

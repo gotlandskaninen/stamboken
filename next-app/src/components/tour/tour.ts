@@ -68,7 +68,7 @@ export const TOUR_STEPS: TourStep[] = [
     // The button is there only for those who may edit, and only while viewing.
     id: "redigera",
     target: '[data-tour="edit-rabbit"]',
-    href: `${MANUAL_PATH}#redigera-en-kanin`,
+    href: `${MANUAL_PATH}#ändra-en-kanins-uppgifter`,
   },
   {
     id: "kanin",

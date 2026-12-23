@@ -356,7 +356,7 @@ När en kanin byter besättning registrerar säljaren försäljningen: ny besät
 säljdatum. Datumet får inte ligga i framtiden och tidigast 43 dagar efter födseln. Kaninen flyttas
 till köparens besättning, och säljaren kan sedan inte ändra den. Samma väg används när kaninen byter
 besättning utan att säljas, till exempel när en hona lånas ut för avel.\
-Kod: `HerdTracking` (`kind` TRANSFER) · Legacy-manual: "sälja", "försäljningsdatum" · Legacy: "Sälj individ", "Sälj", "Köpdatum" · Nytt UI: "Sälj individ", "Säljdatum", "Försäljning", "är såld till"
+Kod: `HerdTracking` (`kind` TRANSFER) · Legacy-manual: "sälja", "försäljningsdatum" · Legacy: "Sälj individ", "Sälj", "Köpdatum" · Nytt UI: "Sälj eller flytta", "Säljdatum", "Försäljning", "är såld till"
 
 **Testmiljön**\
 Se riktiga stamboken / testmiljön.\
@@ -430,7 +430,7 @@ ordet i `scripts/check-ui-terms.sh`, med datum om det beslutades 2026-10-30 (se 
 | Intygstyp | "pappersintyg" (manual:116), "digitalt intyg" (manual:165) | "Papper", "Digital", "Inget intyg" (cert_autocomplete.tsx:31–33), "Typ av intyg" (cert_autocomplete.tsx:73) | samma som nu | "Papper", "Digitalt" (`addRabbit.certificatePaper`, `addRabbit.certificateDigital`); "Pappersintyg", "Digitalt intyg" (KaninerTab.tsx:92–93) | Pappersintyg, Digitalt intyg (valet ej ändrat) |
 | Utfärda digitalt intyg | "Skapa nytt intyg" (manual:147), "Beställ intyg" (manual:167) | "Skapa nytt intyg" (individual_view.tsx:338), "Beställ intyg" (individual_certificate.tsx:485) | samma som nu | "Digitalt" i Registrera (RegisterRabbitDialog.tsx), "Skapa genbanksintyg" (OversiktTab.tsx:220, avstängd), "Utfärda digitalt intyg" (`addRabbit.issueCertificate`, används inte) | Öppen fråga |
 | Sälja: rubrik | "Rapportera som död eller sälja kanin" (manual:211) | "Sälja {namn} {nummer}" (individual_sell.tsx:168) | "{{name}} byter hem" (`individual.sell.title`), "Flytta eller sälja" (`individual.sell.badge`) | "Sälj {{name}}", "Försäljning" (samma nycklar) | Sälj |
-| Sälja: menyval | "sälj individ" (manual:216), "Sälj kanin" (manual:218) | "Sälj individ" (individual_view.tsx:467) | samma som nu | "Sälj individ" (`individual.edit.sellIndividual`) | Öppen fråga |
+| Sälja: menyval | "sälj individ" (manual:216), "Sälj kanin" (manual:218) | "Sälj individ" (individual_view.tsx:467) | samma som nu | "Sälj eller flytta" (`individual.edit.sellIndividual`, en knapp på kaninens sida, #676) | Öppen fråga |
 | Sälja: knapp | "Sälj" (manual:222) | "Sälj" (individual_sell.tsx:233) | "Bekräfta flytt" (`individual.sell.confirmButton`) | "Bekräfta försäljning" (`individual.sell.confirmButton`) | Sälj |
 | Säljdatum | "försäljningsdatum" (manual:219) | "Köpdatum" (individual_sellingform.tsx:101), "Säljdatum" (felmeddelande, individual_add.tsx:428) | "Försäljningsdatum" (`individual.sell.dateLabel`) | "Säljdatum" (`individual.sell.dateLabel`) | Säljdatum (beslut 2026-10-30) |
 | Såld | "dit kaninen ska flytta", "flyttat" (manual:219–220) | "Individen har flyttats till besättning" (individual_sell.tsx:249), "flyttas till ... för flytten" (individual_sell.tsx:174–175) | "{{name}} har flyttats till {{herd}}." (`individual.sell.moved`) | "{{name}} är såld till {{herd}}." (`individual.sell.moved`); "Flytt", "Flyttad hit" i historiken (herdTracking.ts:58, 65) | Såld; flytt bara i historiken |
