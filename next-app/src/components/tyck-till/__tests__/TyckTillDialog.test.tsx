@@ -28,10 +28,12 @@ vi.mock("next/navigation", () => ({
 
 const shrinkMock = vi.hoisted(() => vi.fn());
 const captureMock = vi.hoisted(() => vi.fn());
+const viewMock = vi.hoisted(() => vi.fn());
 vi.mock("../pointing", async (orig) => ({
   ...(await orig<typeof import("../pointing")>()),
   shrink: (...a: unknown[]) => shrinkMock(...a),
   captureAround: (...a: unknown[]) => captureMock(...a),
+  captureView: (...a: unknown[]) => viewMock(...a),
 }));
 
 import { Dialog } from "@mui/material";
@@ -67,6 +69,7 @@ beforeAll(() => {
 beforeEach(() => {
   send.mockReset();
   shrinkMock.mockReset();
+  viewMock.mockReset();
   URL.createObjectURL = vi.fn(() => "blob:x");
   URL.revokeObjectURL = vi.fn();
 });
@@ -562,5 +565,152 @@ describe("while a dialog is open (#537)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tyck till" }));
     fireEvent.keyDown(sheet()!, { key: "Escape" });
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("Ta bild av sidan", () => {
+  const picture = () => new Blob(["x"], { type: "image/jpeg" });
+  const take = (name = "Ta bild av sidan") =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  const img = () =>
+    screen.queryByRole("img", { name: "Bild av det som syntes i fönstret" });
+  const send_ = () => screen.getByRole("button", { name: "Skicka" });
+  const fillIn = () => {
+    fireEvent.click(screen.getByLabelText("Något fungerar inte"));
+    fireEvent.change(screen.getByLabelText("Beskriv med egna ord"), {
+      target: { value: "Fel" },
+    });
+  };
+
+  it("holds Skicka while it is taken, and sends it with nothing pointed at", async () => {
+    let finish = (_: Blob) => {};
+    viewMock.mockReturnValueOnce(new Promise((r) => (finish = r)));
+    send.mockResolvedValue({ ok: true, images: 1, replyTo: null });
+    render(ui(member));
+    fillIn();
+    take();
+    expect(send_()).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Peka på sidan" }),
+    ).toBeDisabled();
+    await act(async () => finish(picture()));
+    expect(img()).toBeInTheDocument();
+    await act(async () => fireEvent.click(send_()));
+    const fd = send.mock.calls[0][0] as FormData;
+    expect(fd.getAll("bilder")).toHaveLength(1);
+    expect(fd.has("pekat")).toBe(false);
+  });
+
+  it("takes the place of the last one, also when four are attached", async () => {
+    viewMock.mockResolvedValue(picture());
+    shrinkMock.mockResolvedValue(picture());
+    render(ui(member));
+    await act(async () => take());
+    await act(async () => take("Ta om bilden"));
+    await act(async () => take("Ta om"));
+    expect(
+      screen.getAllByRole("button", { name: "Ta bort bilden" }),
+    ).toHaveLength(1);
+    const files = [1, 2, 3].map(
+      (n) => new File(["x"], `${n}.png`, { type: "image/png" }),
+    );
+    await act(async () =>
+      fireEvent.change(document.querySelector('input[type="file"]')!, {
+        target: { files },
+      }),
+    );
+    expect(screen.getByRole("button", { name: "Ta om bilden" })).toBeEnabled();
+  });
+
+  it("does not bring back a picture removed while it was taken", async () => {
+    let finish = (_: Blob) => {};
+    viewMock.mockReturnValueOnce(new Promise((r) => (finish = r)));
+    render(ui(member));
+    take();
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort bilden" }));
+    await act(async () => finish(picture()));
+    expect(img()).toBeNull();
+    expect(screen.queryByText(/syntes i fönstret/)).toBeNull();
+  });
+
+  it("says so when no picture can be taken, keeps the old one and lets it be sent", async () => {
+    viewMock.mockResolvedValueOnce(picture()).mockResolvedValue(null);
+    send.mockResolvedValue({ ok: true, images: 1, replyTo: null });
+    render(ui(member));
+    fillIn();
+    await act(async () => take());
+    await act(async () => take("Ta om bilden"));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Det går att skicka ändå",
+    );
+    expect(img()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort bilden" }));
+    await act(async () => take());
+    expect(screen.queryByRole("button", { name: "Ta bort bilden" })).toBeNull();
+    await act(async () => fireEvent.click(send_()));
+    expect(send).toHaveBeenCalled();
+  });
+
+  it("locks the pictures while they are sent, and opens them if it fails", async () => {
+    let answer = (_: unknown) => {};
+    viewMock.mockResolvedValue(picture());
+    send.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    render(ui(member));
+    fillIn();
+    await act(async () => take());
+    const buttons = () =>
+      [
+        "Ta om bilden",
+        "Ta om",
+        "Peka på sidan",
+        "Bifoga bild",
+        "Ta bort bilden",
+      ].map((name) => screen.getByRole("button", { name }));
+    buttons().forEach((b) => expect(b).toBeEnabled());
+    await act(async () => fireEvent.click(send_()));
+    buttons().forEach((b) => expect(b).toBeDisabled());
+    await act(async () => answer({ ok: false, status: 503, error: "" }));
+    buttons().forEach((b) => expect(b).toBeEnabled());
+  });
+
+  it("takes the part that was zoomed in on as it opened, not what the sheet was zoomed to", async () => {
+    const zoom = {
+      scale: 2,
+      offsetLeft: 40,
+      offsetTop: 80,
+      width: 188,
+      height: 370,
+    };
+    vi.stubGlobal("visualViewport", zoom);
+    vi.stubGlobal("scrollY", 600);
+    viewMock.mockResolvedValue(picture());
+    render(ui(member));
+    vi.stubGlobal("visualViewport", { ...zoom, scale: 3, offsetLeft: 0 });
+    vi.stubGlobal("scrollY", 800);
+    await act(async () => take());
+    vi.unstubAllGlobals();
+    expect(viewMock).toHaveBeenCalledWith({
+      left: 40,
+      top: 80,
+      width: 188,
+      height: 370,
+      scrollX: 0,
+      scrollY: 600,
+    });
+  });
+
+  it("takes the whole window when only the keyboard has made the view lower", async () => {
+    vi.stubGlobal("visualViewport", {
+      scale: 1,
+      offsetLeft: 0,
+      offsetTop: 0,
+      width: 375,
+      height: 380,
+    });
+    viewMock.mockResolvedValue(picture());
+    render(ui(member));
+    await act(async () => take());
+    vi.unstubAllGlobals();
+    expect(viewMock).toHaveBeenCalledWith(null);
   });
 });

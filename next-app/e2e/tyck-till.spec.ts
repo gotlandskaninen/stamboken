@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
 // Tyck till (docs/tyck-till.md). The API runs with TYCK_TILL_GITHUB=logg, a
 // fake GitHub that always succeeds. Runs as the owner from the project's
@@ -234,6 +234,41 @@ test.describe("Tyck till, inloggad", () => {
     ).toBeVisible();
   });
 
+  // #673: the stuck topbar is where it shows, not where it lies in the unscrolled copy.
+  test("Ta bild av sidan keeps the stuck topbar at the top of a scrolled page", async ({
+    page,
+  }) => {
+    await page.goto(APP);
+    await page
+      .getByRole("contentinfo")
+      .getByRole("button", { name: "Tyck till" })
+      .click();
+    await expect(dialog(page)).toBeVisible();
+    // A page long enough to scroll, however far the herd has loaded.
+    await page.evaluate(() => {
+      document.querySelector("main")!.style.minHeight = "2000px";
+      window.scrollTo(0, 600);
+      const bar = document.querySelector("header")!;
+      bar.style.background = "rgb(255, 0, 255)";
+      bar.style.backdropFilter = "none";
+    });
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(600);
+    await dialog(page)
+      .getByRole("button", { name: "Ta bild av sidan" })
+      .click();
+    const img = dialog(page).getByRole("img", {
+      name: "Bild av det som syntes i fönstret",
+    });
+    // The whole page is copied: slower than the default wait on a busy machine.
+    await expect(img).toBeVisible({ timeout: 20000 });
+    expect(await isMagenta(img, 4, 4, 375)).toBe(true);
+    await expect(
+      dialog(page).getByRole("button", { name: "Ta om bilden" }),
+    ).toBeEnabled();
+    await dialog(page).getByRole("button", { name: "Ta bort bilden" }).click();
+    await expect(img).toBeHidden();
+  });
+
   test("a private submission says that only the association reads it", async ({
     page,
   }) => {
@@ -269,6 +304,29 @@ test.describe("Tyck till, inloggad", () => {
     );
   });
 });
+
+// The preview's width over its height, from the JPEG itself.
+const shapeOf = (img: Locator) =>
+  img.evaluate((el: HTMLImageElement) => el.naturalWidth / el.naturalHeight);
+
+// The colour of the JPEG where the window, `width` wide, has the point x, y.
+const colorAt = (img: Locator, x: number, y: number, width: number) =>
+  img.evaluate(
+    (el: HTMLImageElement, at) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = el.naturalWidth;
+      canvas.height = el.naturalHeight;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(el, 0, 0);
+      const k = el.naturalWidth / at.width;
+      return [...ctx.getImageData(at.x * k, at.y * k, 1, 1).data].slice(0, 3);
+    },
+    { x, y, width },
+  );
+const isMagenta = async (...at: Parameters<typeof colorAt>) => {
+  const [r, g, b] = await colorAt(...at);
+  return r > 240 && g < 20 && b > 240;
+};
 
 // #537: a dialog lies over the page, keeps focus and closes on Escape.
 test.describe("Tyck till, över en öppen dialog", () => {
@@ -433,6 +491,57 @@ test.describe("Tyck till, över en öppen dialog", () => {
     expect(copy).toContain("Bekräfta försäljning");
     // Nothing is sold: the dialog is left open and the page reloaded.
   });
+
+  // #673. The sheet is open while the picture is taken, with its own fields typed in.
+  for (const width of [375, 1280])
+    test(`${width} px: Ta bild av sidan shows the window, the dialog and the page behind it`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await keepCopy(page);
+      await openBevis(page);
+      // The page behind is scrolled, and the dialog gets a colour to find in the picture.
+      const paper = await page.evaluate(() => {
+        document.querySelector("main")!.style.minHeight = "2000px";
+        window.scrollTo(0, 600);
+        const el = document.querySelector<HTMLElement>(".MuiDialog-paper")!;
+        el.style.background = "rgb(255, 0, 255)";
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top };
+      });
+      await tab(page).click();
+      await dialog(page)
+        .getByLabel("Beskriv med egna ord")
+        .fill("Skrivet i Tyck till");
+      await dialog(page)
+        .getByRole("button", { name: "Ta bild av sidan" })
+        .click();
+      const img = dialog(page).getByRole("img", {
+        name: "Bild av det som syntes i fönstret",
+      });
+      await expect(img).toBeVisible({ timeout: 20000 });
+      const copy = (await page.locator("html").getAttribute("data-copy"))!;
+      expect(copy).toContain("Vet du köparens namn och adress?");
+      expect(copy).toContain("<main"); // the page behind the dialog
+      expect(copy).toContain('value="ifyllt"');
+      for (const unseen of [
+        NAME,
+        "Påhittade gatan",
+        "Skrivet i Tyck till",
+        TITLE,
+      ])
+        expect(copy).not.toContain(unseen);
+      expect(await shapeOf(img)).toBeCloseTo(width / 740, 2);
+      // Inside the paper's corner, where the window has it.
+      expect(await isMagenta(img, paper.left + 8, paper.top + 8, width)).toBe(
+        true,
+      );
+      if (paper.left > 16)
+        expect(await isMagenta(img, paper.left - 8, paper.top + 8, width)).toBe(
+          false,
+        );
+      await noHorizontalScroll(page);
+    });
 });
 
 test.describe("Tyck till, utloggad", () => {
@@ -487,5 +596,283 @@ test.describe("Tyck till, utloggad", () => {
     await expect(
       dialog(page).getByText("Bara föreningen kan läsa den."),
     ).toBeVisible();
+  });
+
+  // #673: what is on the page here is put there by the test.
+  test.describe("Ta bild av sidan", () => {
+    const VIEW = "Bild av det som syntes i fönstret";
+    const MAGENTA = "rgb(255, 0, 255)";
+    // In a zoomed window a click lands beside the button: the events go straight to it.
+    async function openSheet(page: Page) {
+      const opener = page
+        .locator("p", { hasText: "Kommer du inte in?" })
+        .getByRole("button", { name: "Tyck till" });
+      await expect(async () => {
+        await opener.dispatchEvent("click");
+        await expect(dialog(page)).toBeVisible({ timeout: 2000 });
+      }).toPass();
+    }
+    async function take(page: Page, button = "Ta bild av sidan") {
+      await dialog(page)
+        .getByRole("button", { name: button, exact: true })
+        .dispatchEvent("click");
+      // Done, with or without a picture: the button waits while it is taken.
+      await expect(
+        dialog(page).getByRole("button", { name: /^(Ta om bilden|Ta bild)/ }),
+      ).toBeEnabled({ timeout: 20000 });
+      const img = dialog(page).getByRole("img", { name: VIEW });
+      await expect(img).toBeVisible();
+      return img;
+    }
+
+    test("a picture on the page that cannot be fetched does not stop it", async ({
+      page,
+    }) => {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"/>`;
+      let shown = false;
+      await page.route("**/e2e-bild/**", (route) => {
+        const url = route.request().url();
+        if (url.endsWith("/500")) return route.fulfill({ status: 500 });
+        // Shown on the page, and gone when it is fetched for the copy.
+        if (url.endsWith("/borta") && !shown) {
+          shown = true;
+          return route.fulfill({ contentType: "image/svg+xml", body: svg });
+        }
+        return route.fulfill({ status: 404 });
+      });
+      await page.goto("/stamboken-online");
+      await openSheet(page);
+      await page.evaluate(async () => {
+        const add = (name: string, css = "", lazy = false) => {
+          const img = new Image(60, 60);
+          if (lazy) img.loading = "lazy";
+          img.style.cssText = css;
+          img.src = `/e2e-bild/${name}`;
+          document.body.append(img);
+          return new Promise((r) => (img.onload = img.onerror = r));
+        };
+        await Promise.all([add("500"), add("borta")]);
+        void add("lat/500", "position:absolute;top:20000px", true);
+      });
+      await take(page);
+    });
+
+    // The error page of the second one fails the first copy: both keep their places in the next.
+    for (const names of [["404"], ["404", "500"]])
+      test(`missing pictures keep their places: ${names.join(" and ")}`, async ({
+        page,
+      }) => {
+        await page.route("**/e2e-bild/*", (route) =>
+          route.fulfill({ status: Number(route.request().url().slice(-3)) }),
+        );
+        await page.goto("/stamboken-online");
+        await openSheet(page);
+        await page.evaluate(
+          async ({ color, names }) => {
+            const card = document.createElement("div");
+            card.style.cssText = "position:fixed;top:0;left:0;z-index:9999";
+            for (const name of names) {
+              const img = new Image();
+              img.style.cssText = "display:block;width:60px;height:60px";
+              img.src = `/e2e-bild/${name}`;
+              card.append(img);
+            }
+            card.insertAdjacentHTML(
+              "beforeend",
+              `<div style="width:60px;height:60px;background:${color}"></div>`,
+            );
+            document.body.append(card);
+            await Promise.all(
+              [...card.querySelectorAll("img")].map(
+                (img) => new Promise((r) => (img.onerror = r)),
+              ),
+            );
+          },
+          { color: MAGENTA, names },
+        );
+        const img = await take(page);
+        const below = names.length * 60;
+        expect(await isMagenta(img, 30, below - 30, 375)).toBe(false);
+        expect(await isMagenta(img, 30, below + 30, 375)).toBe(true);
+      });
+
+    test("each picture on the page is itself, also in Ta om bilden", async ({
+      page,
+    }) => {
+      await page.route("**/e2e-bild?*", (route) =>
+        route.fulfill({
+          contentType: "image/svg+xml",
+          body: `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="${new URL(route.request().url()).searchParams.get("farg")}"/></svg>`,
+        }),
+      );
+      await page.goto("/stamboken-online");
+      await openSheet(page);
+      await page.evaluate(() =>
+        Promise.all(
+          ["magenta", "lime", "blue"].map((color, i) => {
+            const img = new Image(60, 60);
+            img.style.cssText = `position:fixed;top:0;left:${i * 100}px;z-index:9999`;
+            img.src = `/e2e-bild?farg=${color}`;
+            document.body.append(img);
+            return new Promise((r) => (img.onload = r));
+          }),
+        ),
+      );
+      for (const button of ["Ta bild av sidan", "Ta om bilden"]) {
+        const img = await take(page, button);
+        const magenta = [];
+        for (const x of [30, 130, 230])
+          magenta.push(await isMagenta(img, x, 30, 375));
+        expect(magenta, button).toEqual([true, false, false]);
+      }
+    });
+
+    // The copy's inline styles took the browser's own look from both (Chromium).
+    test("an empty progress bar and an empty field do not look filled in", async ({
+      page,
+    }) => {
+      await page.goto("/stamboken-online");
+      await openSheet(page);
+      await page.evaluate((color) => {
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          `<style>.e2e-falt::placeholder { color: ${color}; opacity: 1; }</style>
+          <div style="position:fixed;top:0;left:0;z-index:9999;background:#fff">
+            <progress max="24" value="0" style="display:block;width:300px;height:60px"></progress>
+            <input class="e2e-falt" placeholder="████" style="display:block;width:300px;height:60px;padding:0;border:0;font-size:60px;color:#000">
+          </div>`,
+        );
+      }, MAGENTA);
+      const img = await take(page);
+      const bar = await colorAt(img, 150, 30, 375);
+      expect(Math.min(...bar), `the bar is rgb(${bar})`).toBeGreaterThan(220);
+      expect(await isMagenta(img, 20, 90, 375)).toBe(true);
+    });
+
+    // A size a little too small lets more words onto a line than the window has.
+    test("text is as wide as in the window, also at a size with decimals", async ({
+      page,
+    }) => {
+      await page.goto("/stamboken-online");
+      await openSheet(page);
+      const width = await page.evaluate((color) => {
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          `<div style="position:fixed;inset:0 0 auto 0;height:60px;z-index:9999;background:#fff;font-size:31.9px;line-height:60px;white-space:nowrap">
+            <span id="e2e-rad" style="color:${color};background:${color}">Omkring 400 medlem</span>
+          </div>`,
+        );
+        return document.querySelector("#e2e-rad")!.getBoundingClientRect()
+          .width;
+      }, MAGENTA);
+      const img = await take(page);
+      expect(await isMagenta(img, width - 4, 30, 375)).toBe(true);
+      expect(await isMagenta(img, width + 3, 30, 375)).toBe(false);
+    });
+
+    // As the buttons of the tour's invitation on Min besättning.
+    test("a row that just holds its buttons does not wrap", async ({
+      page,
+    }) => {
+      await page.goto("/stamboken-online");
+      await openSheet(page);
+      await page.evaluate((color) => {
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          `<div style="position:fixed;top:0;left:0;z-index:9999;display:flex;flex-wrap:wrap">
+            <div style="width:92.421875px;height:40px;background:#fff"></div>
+            <div style="width:81.484375px;height:40px;background:${color}"></div>
+          </div>`,
+        );
+      }, MAGENTA);
+      const img = await take(page);
+      expect(await isMagenta(img, 130, 20, 375)).toBe(true);
+      expect(await isMagenta(img, 40, 60, 375)).toBe(false);
+    });
+
+    test("the row of a picture that is being taken has its text on one line", async ({
+      page,
+    }) => {
+      await page.goto("/stamboken-online");
+      await openSheet(page);
+      // The picture is never finished.
+      await page.evaluate(() => {
+        HTMLImageElement.prototype.decode = () => new Promise(() => {});
+      });
+      await dialog(page)
+        .getByRole("button", { name: "Ta bild av sidan" })
+        .click();
+      const text = dialog(page).getByText("Tar bild av sidan …");
+      const { height } = (await text.boundingBox())!;
+      expect(height).toBeLessThan(30);
+    });
+
+    // As the inbox's undo bar, in the case pane that scrolls.
+    test("a fixed bar in a scrolled box is where the window has it", async ({
+      page,
+    }) => {
+      await page.goto("/stamboken-online");
+      await openSheet(page);
+      await page.evaluate((color) => {
+        const box = document.createElement("div");
+        box.style.cssText =
+          "position:absolute;top:0;left:0;width:200px;height:200px;overflow:auto;z-index:9999";
+        box.innerHTML = `<div style="height:1000px"><div style="position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:100px;height:40px;background:${color}"></div></div>`;
+        document.body.append(box);
+        box.scrollTop = 300;
+      }, MAGENTA);
+      const img = await take(page);
+      const middle = 740 - 16 - 20;
+      expect(await isMagenta(img, 375 / 2, middle, 375)).toBe(true);
+      expect(await isMagenta(img, 375 / 2, middle - 40, 375)).toBe(false);
+    });
+
+    test.describe("zoomed in with two fingers", () => {
+      test.use({ isMobile: true, hasTouch: true });
+      test("shows only the part of the window that was in view", async ({
+        page,
+      }) => {
+        await page.goto("/stamboken-online");
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send("Input.synthesizePinchGesture", {
+          x: 250,
+          y: 500,
+          scaleFactor: 2,
+        });
+        // Magenta exactly where the zoom shows the page: the upper half is fixed in
+        // the window, the lower lies in the page.
+        const seen = await page.evaluate((color) => {
+          document.body.style.minHeight = "3000px";
+          window.scrollTo(0, 600);
+          const v = window.visualViewport!;
+          const half = v.height / 2;
+          for (const [position, top] of [
+            ["fixed", v.offsetTop],
+            ["absolute", window.scrollY + v.offsetTop + half],
+          ]) {
+            const mark = document.createElement("div");
+            mark.style.cssText = `position:${position};z-index:9999;left:${v.offsetLeft}px;top:${top}px;width:${v.width}px;height:${half}px;background:${color}`;
+            document.body.append(mark);
+          }
+          return { x: v.offsetLeft, y: v.offsetTop, w: v.width, h: v.height };
+        }, MAGENTA);
+        expect(seen.w).toBeLessThan(250);
+        expect(Math.min(seen.x, seen.y)).toBeGreaterThan(20);
+        await openSheet(page);
+        // Zoomed out and the page scrolled in the sheet: the picture is of what was in view before it.
+        await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+        await page.evaluate(() => window.scrollTo(0, 800));
+        const img = await take(page);
+        expect(await page.evaluate(() => window.scrollY)).toBe(800);
+        expect(await shapeOf(img)).toBeCloseTo(seen.w / seen.h, 1);
+        for (const [x, y] of [
+          [4, 4],
+          [seen.w - 4, 4],
+          [4, seen.h - 4],
+          [seen.w - 4, seen.h - 4],
+        ])
+          expect(await isMagenta(img, x, y, seen.w), `${x}, ${y}`).toBe(true);
+      });
+    });
   });
 });

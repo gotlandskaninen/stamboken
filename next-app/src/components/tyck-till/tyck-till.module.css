@@ -293,15 +293,20 @@ textarea.input {
   color: var(--sb-ink-2);
 }
 
+/* Three in a row also at 375 px: the icon above its label. */
 .imgBtns {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
-@media (min-width: 440px) {
-  .imgBtns {
-    grid-template-columns: 1fr 1fr;
-  }
+.imgBtns :global(.sb-btn) {
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 4px;
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: center;
 }
 .shots {
   display: flex;
@@ -344,6 +349,10 @@ textarea.input {
   color: var(--sb-ink-2);
   min-width: 0;
   overflow-wrap: anywhere;
+}
+/* No picture before it, not yet or not at all: the text takes its column too. */
+.shotSmall .shotCap:first-child {
+  grid-column: 1 / 3;
 }
 .shotActions {
   display: flex;
