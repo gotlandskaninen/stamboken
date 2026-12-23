@@ -30,7 +30,7 @@ vi.mock("@/components/SnackbarProvider", () => ({
   useSnackbar: () => ({ showSnackbar }),
 }));
 
-function renderFor(fields: Partial<Individual>, isEditing = false) {
+function renderFor(fields: Partial<Individual>) {
   const individual = {
     id: 7,
     number: "G1274-2301",
@@ -47,7 +47,7 @@ function renderFor(fields: Partial<Individual>, isEditing = false) {
   } as Individual;
   return render(
     <ModeProvider mode="prod">
-      <PaperCertificatePhoto individual={individual} isEditing={isEditing} />
+      <PaperCertificatePhoto individual={individual} />
     </ModeProvider>,
   );
 }
@@ -88,14 +88,6 @@ describe("PaperCertificatePhoto (#532)", () => {
     expect(screen.queryByRole("button", { name: "Ladda upp intyg" })).toBe(
       null,
     );
-  });
-
-  it("is not opened while the page is edited", () => {
-    renderFor({}, true);
-    const button = screen.getByRole("button", {
-      name: "Ladda upp intyg",
-    }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
   });
 
   it("shows the registry's rows to compare with the paper", () => {

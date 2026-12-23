@@ -8,7 +8,8 @@ vi.mock("@/lib/api", () => ({
   ApiError: class extends Error {},
 }));
 import { fetchApi } from "@/lib/api";
-import { IndividualCard } from "@/components/herd/IndividualCard";
+import "@/i18n";
+import { PedigreeSection } from "@/components/individual/PedigreeSection";
 import { GeneticsSummary } from "@/components/individual/GeneticsSummary";
 import { IndividualGenetics } from "@/components/individual/IndividualGenetics";
 import type { Individual } from "@/redux/api/apiSlice";
@@ -67,11 +68,12 @@ const deadGenetics: IndividualGeneticsData = {
   stale: false,
 };
 
-function renderCard(slot: React.ReactNode) {
+function renderFamily(slot: React.ReactNode) {
   return render(
     <ThemeProvider theme={createTheme()}>
-      <IndividualCard
+      <PedigreeSection
         individual={dead}
+        pedigree={null}
         geneticsSlot={
           <Suspense fallback={<p>Hämtar genetik…</p>}>{slot}</Suspense>
         }
@@ -91,10 +93,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("IndividualCard with the genetics slot", () => {
+describe("PedigreeSection with the genetics slot", () => {
   it("renders a dead animal's genetics without a key warning", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-    renderCard(<GeneticsSummary data={deadGenetics} />);
+    renderFamily(<GeneticsSummary data={deadGenetics} />);
     expect(screen.getByText(/F 3,1\s%/)).toBeTruthy();
     expect(keyWarnings(spy)).toEqual([]);
   });
@@ -102,7 +104,7 @@ describe("IndividualCard with the genetics slot", () => {
   it("renders a failed genetics fetch without a key warning", async () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(fetchApi).mockRejectedValueOnce(new Error("503"));
-    renderCard(await IndividualGenetics({ number: "G1274-2301" }));
+    renderFamily(await IndividualGenetics({ number: "G1274-2301" }));
     expect(screen.getByText("Genetiken kan inte visas just nu")).toBeTruthy();
     expect(keyWarnings(spy)).toEqual([]);
   });
@@ -110,9 +112,9 @@ describe("IndividualCard with the genetics slot", () => {
 
 // Root cause: on the real page the slot reaches the client as a not yet
 // resolved lazy reference (streamed Server Component). The static-children
-// key check in IndividualCard cannot mark it validated, so React warns when
+// key check in PedigreeSection cannot mark it validated, so React warns when
 // the lazy later resolves to an unkeyed element inside the Box's children.
-describe("IndividualCard with a streamed (lazy) genetics slot", () => {
+describe("PedigreeSection with a streamed (lazy) genetics slot", () => {
   it("renders without a key warning once the slot resolves", async () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     // A lazy resolving to an element, as a streamed Server Component does.
@@ -124,7 +126,11 @@ describe("IndividualCard with a streamed (lazy) genetics slot", () => {
     render(
       <ThemeProvider theme={createTheme()}>
         <Suspense fallback={null}>
-          <IndividualCard individual={dead} geneticsSlot={slot} />
+          <PedigreeSection
+            individual={dead}
+            pedigree={null}
+            geneticsSlot={slot}
+          />
         </Suspense>
       </ThemeProvider>,
     );

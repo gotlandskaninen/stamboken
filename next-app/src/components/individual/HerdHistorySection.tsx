@@ -2,11 +2,12 @@
 
 import React from "react";
 import Link from "next/link";
+import { useTranslation } from "react-i18next";
 import {
   KIND_LABELS,
   reportHref,
-  PERIOD_START_LABELS,
   type HerdTrackingHistory,
+  type HerdTrackingPeriod,
   type HerdTrackingRow,
 } from "@/lib/herdTracking";
 import styles from "./HerdHistorySection.module.css";
@@ -16,6 +17,84 @@ interface HerdHistorySectionProps {
   onVoid?: (row: HerdTrackingRow) => void;
   onUndoOperation?: (row: HerdTrackingRow) => void;
   onCorrect?: () => void;
+  /** The rabbit is dead: it lives nowhere now. Its day, when known */
+  dead?: boolean;
+  deathDate?: string | null;
+}
+
+/** "G2009 – -": the herd's name is a dash nobody filled in. */
+const herdLabel = ({ label }: { label: string }) =>
+  label.replace(/ – [-–.\s]*$/, "");
+
+/** One herd the rabbit lived in, in whole sentences: "Kom hit 2026-08-02 från G1909 – Allans." */
+function Period({
+  period,
+  from,
+  next,
+  dead,
+  deathDate,
+}: {
+  period: HerdTrackingPeriod;
+  /** The period before and after this one */
+  from?: HerdTrackingPeriod;
+  next?: HerdTrackingPeriod;
+  dead?: boolean;
+  deathDate?: string | null;
+}) {
+  const { t } = useTranslation();
+  const { herd, start_kind: kind } = period;
+  // A date never breaks over two lines
+  const date = <T extends string>(day: T) => day.replace(/-/g, "\u2011");
+  const say = (key: string, options: Record<string, unknown>) =>
+    t(`individual.history.${key}`, options);
+  const start = { date: date(period.from_date) };
+  const arrived = herd.outside_genebank
+    ? say("outside", start)
+    : kind === "BIRTH"
+      ? say("born", start)
+      : kind === "CORRECTION"
+        ? say("corrected", start)
+        : kind === "ATTESTATION"
+          ? say("reported", start)
+          : !from?.herd.herd
+            ? say("movedUnknown", start)
+            : from.herd.outside_genebank
+              ? say("movedOutside", start)
+              : say("moved", { ...start, herd: herdLabel(from.herd) });
+  const ended = next
+    ? say(next.herd.outside_genebank ? "leftOutside" : "left", {
+        date: date(next.from_date),
+      })
+    : deathDate
+      ? say("died", { date: date(deathDate) })
+      : null;
+  const reports = period.attestation_ids.length;
+  return (
+    <li data-testid="ht-period" className={styles.period}>
+      <div className={styles.periodHerd}>
+        {herd.herd && !herd.outside_genebank ? (
+          <Link
+            className="sb-link sb-link-tap"
+            href={`/stamboken/min-besattning?herd=${encodeURIComponent(herd.herd)}`}
+          >
+            {herdLabel(herd)}
+          </Link>
+        ) : (
+          herdLabel(herd)
+        )}
+        {!next && !dead && !herd.outside_genebank && (
+          <span className="sb-badge sb-badge-mossa">
+            {t("individual.history.here")}
+          </span>
+        )}
+      </div>
+      <div>
+        {[arrived, ended, reports > 0 && say("reports", { count: reports })]
+          .filter(Boolean)
+          .join(" ")}
+      </div>
+    </li>
+  );
 }
 
 export const HEADING_ID = "herd-history-heading";
@@ -26,7 +105,10 @@ export function HerdHistorySection({
   onVoid,
   onUndoOperation,
   onCorrect,
+  dead,
+  deathDate,
 }: HerdHistorySectionProps) {
+  const { t } = useTranslation();
   const [showAll, setShowAll] = React.useState(false);
   // "Visa ångrade" is off for owners, on for genebank managers/admin.
   const [showVoided, setShowVoided] = React.useState(
@@ -35,16 +117,13 @@ export function HerdHistorySection({
 
   const heading = (
     <h2 id={HEADING_ID} tabIndex={-1} className="sb-h6">
-      Besättningshistorik
+      {t("individual.history.title")}
     </h2>
   );
 
   if (!history) {
     return (
-      <section
-        className={`sb-card ${styles.section}`}
-        aria-labelledby={HEADING_ID}
-      >
+      <section className={styles.section} aria-labelledby={HEADING_ID}>
         {heading}
         <p className="sb-meta">Besättningshistoriken kunde inte hämtas.</p>
       </section>
@@ -63,10 +142,7 @@ export function HerdHistorySection({
 
   if (history.rows.length === 0) {
     return (
-      <section
-        className={`sb-card ${styles.section}`}
-        aria-labelledby={HEADING_ID}
-      >
+      <section className={styles.section} aria-labelledby={HEADING_ID}>
         <div className={styles.header}>
           {heading}
           {correctButton}
@@ -80,10 +156,7 @@ export function HerdHistorySection({
   const rows = history.rows.filter((r) => showVoided || r.voided_at === null);
 
   return (
-    <section
-      className={`sb-card ${styles.section}`}
-      aria-labelledby={HEADING_ID}
-    >
+    <section className={styles.section} aria-labelledby={HEADING_ID}>
       <div className={styles.header}>
         {heading}
         {correctButton}
@@ -115,7 +188,7 @@ export function HerdHistorySection({
                 >
                   <span className="sb-meta">{row.date}</span>
                   <span>{KIND_LABELS[row.kind]}</span>
-                  <span>{row.herd.label}</span>
+                  <span>{herdLabel(row.herd)}</span>
                   {row.voided_at && <span className="sb-badge">Ångrad</span>}
                   {row.confirmed === false && (
                     <span className="sb-badge sb-badge-lera">ej bekräftad</span>
@@ -177,27 +250,16 @@ export function HerdHistorySection({
         </>
       ) : (
         <ol className={styles.list} aria-label="Perioder">
-          {periods.map((period) => {
-            const reports = period.attestation_ids.length;
-            return (
-              <li
-                key={period.start_row_id}
-                data-testid="ht-period"
-                className={styles.row}
-              >
-                <span>{period.herd.label}</span>
-                <span className="sb-meta">
-                  {period.from_date} – {period.to_date ?? "nu"}
-                </span>
-                <span className="sb-meta">
-                  {PERIOD_START_LABELS[period.start_kind]}
-                  {reports > 0
-                    ? ` · ${reports} ${reports === 1 ? "årsrapport" : "årsrapporter"}`
-                    : ""}
-                </span>
-              </li>
-            );
-          })}
+          {periods.map((period, i) => (
+            <Period
+              key={period.start_row_id}
+              period={period}
+              from={periods[i + 1]} // newest first
+              next={periods[i - 1]}
+              dead={dead}
+              deathDate={deathDate}
+            />
+          ))}
         </ol>
       )}
 
@@ -207,7 +269,11 @@ export function HerdHistorySection({
         aria-expanded={showAll}
         onClick={() => setShowAll(!showAll)}
       >
-        {showAll ? "Visa perioder" : "Visa allt"}
+        {t(
+          showAll
+            ? "individual.history.showPeriods"
+            : "individual.history.showAll",
+        )}
       </button>
     </section>
   );

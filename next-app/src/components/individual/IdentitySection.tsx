@@ -5,135 +5,52 @@ import {
   Card,
   CardContent,
   Typography,
-  Box,
   TextField,
   Grid,
   MenuItem,
 } from "@mui/material";
-import NextLink from "next/link";
 import { useTranslation } from "react-i18next";
 import { CoatChoice } from "@/components/herd/CoatChoice";
-import type { FormerNumber, Individual } from "@/redux/api/apiSlice";
+import type { Individual } from "@/redux/api/apiSlice";
 import { ColorPicker, colorsFor } from "@/components/herd/ColorPicker";
 import {
   getColors,
   type ColorOption,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
+const SEX_REASON_MAX = 1000; // the server's REASON_MAX
+
 interface IdentitySectionProps {
   individual: Individual;
-  isEditing: boolean;
   formData: Partial<Individual>;
   onFieldChange: (field: string, value: string | boolean | null) => void;
+  /** Why the sex should change, for the genebank manager who decides (#682); optional */
+  sexReason: string;
+  onSexReasonChange: (reason: string) => void;
+  /** As ColorPicker's: Back closes the colour guide, not the form */
+  onDialogOpen?: (close: (() => void) | null) => void;
 }
 
-interface FieldRowProps {
-  label: string;
-  value: string | null | undefined;
-  field?: string;
-  isEditing: boolean;
-  formData: Partial<Individual>;
-  onFieldChange: (field: string, value: string | null) => void;
-  disabled?: boolean;
-}
+type TextKey =
+  | "eye_color"
+  | "claw_color"
+  | "belly_color"
+  | "hair_notes"
+  | "color_note";
 
-function FieldRow({
-  label,
-  value,
-  field,
-  isEditing,
-  formData,
-  onFieldChange,
-  disabled,
-}: FieldRowProps) {
-  const displayValue =
-    field && field in formData
-      ? (formData as Record<string, any>)[field]
-      : value;
-
-  if (isEditing && field && !disabled) {
-    return (
-      <TextField
-        label={label}
-        value={displayValue || ""}
-        onChange={(e) => onFieldChange(field, e.target.value)}
-        fullWidth
-        size="small"
-        margin="none"
-      />
-    );
-  }
-
-  return (
-    <Box>
-      <Typography
-        variant="caption"
-        component="span"
-        sx={{
-          color: "text.secondary",
-          mr: 0.5,
-        }}
-      >
-        {label}:
-      </Typography>
-      <Typography variant="body2" component="span">
-        {displayValue || "—"}
-      </Typography>
-    </Box>
-  );
-}
-
-/** "Tidigare nummer" (#484): an old certificate may show one of them. A number another rabbit has or had says so,
- * with a link only when the reader may see that rabbit. */
-function FormerNumbers({ numbers }: { numbers: FormerNumber[] }) {
-  return (
-    <Box>
-      <Typography
-        variant="caption"
-        component="span"
-        sx={{ color: "text.secondary", mr: 0.5 }}
-      >
-        Tidigare nummer:
-      </Typography>
-      {numbers.map((former, i) => (
-        <Typography key={former.number} variant="body2" component="span">
-          {i > 0 && ", "}
-          {former.number}
-          {former.other_rabbit && (
-            <>
-              {" "}
-              (numret har också använts för en annan kanin
-              {former.other_number && (
-                <>
-                  , som i dag har nummer{" "}
-                  <NextLink
-                    className="sb-link sb-link-tap"
-                    href={`/stamboken/individ/${encodeURIComponent(former.other_number)}`}
-                  >
-                    {former.other_number}
-                  </NextLink>
-                </>
-              )}
-              )
-            </>
-          )}
-        </Typography>
-      ))}
-    </Box>
-  );
-}
-
+/** The form's fields (#676); what the page shows of the rabbit is in RabbitHeader and RabbitFacts. */
 export function IdentitySection({
   individual,
-  isEditing,
   formData,
   onFieldChange,
+  sexReason,
+  onSexReasonChange,
+  onDialogOpen,
 }: IdentitySectionProps) {
   const { t } = useTranslation();
   const [colorOptions, setColorOptions] = useState<ColorOption[]>([]);
   const [colorsLoading, setColorsLoading] = useState(true);
   useEffect(() => {
-    if (!isEditing) return;
     getColors()
       .then((all) =>
         setColorOptions(
@@ -148,7 +65,7 @@ export function IdentitySection({
       )
       .catch(() => setColorOptions([]))
       .finally(() => setColorsLoading(false));
-  }, [isEditing, individual.genebank, individual.herd]);
+  }, [individual.genebank, individual.herd]);
 
   const rex = "rex" in formData ? !!formData.rex : !!individual.rex;
   // Only Hona and Hane: the save ignores a null, and the legacy values (eunuch, unknown) are not offered.
@@ -167,145 +84,98 @@ export function IdentitySection({
       ? t("individual.edit.sexByRequest")
       : undefined;
   const colorName = "color" in formData ? formData.color : individual.color;
-  const colorDisplay =
-    colorName && individual.color_id && colorName === individual.color
-      ? `${individual.color_id} ${colorName}`
-      : colorName;
+  const asksForSex =
+    !!individual.sex_by_request &&
+    !sexWaits &&
+    (sex === "female" || sex === "male") &&
+    sex !== individual.sex;
+  const textField = (field: TextKey, label: string) => (
+    <Grid size={{ xs: 6, sm: 4 }}>
+      <TextField
+        id={`identity-${field}`}
+        label={label}
+        value={(field in formData ? formData[field] : individual[field]) || ""}
+        onChange={(e) => onFieldChange(field, e.target.value)}
+        fullWidth
+        size="small"
+      />
+    </Grid>
+  );
 
   return (
     // Editing opens here (individual-detail); the margin keeps the sticky top bar off the fields.
     <Card id="identity" tabIndex={-1} sx={{ scrollMarginTop: "72px" }}>
       <CardContent sx={{ "&:last-child": { pb: 2 } }}>
         <Typography variant="h6" component="h2" gutterBottom>
-          Identitet
+          {t("individual.edit.identity")}
         </Typography>
 
-        <Grid container spacing={isEditing ? 2 : 1}>
-          {isEditing && (
-            <Grid size={{ xs: 12, sm: 8 }}>
-              <TextField
-                id="identity-name"
-                label={t("individual.edit.name")}
-                value={
-                  ("name" in formData ? formData.name : individual.name) ?? ""
-                }
-                onChange={(e) => onFieldChange("name", e.target.value)}
-                fullWidth
-                size="small"
-                slotProps={{ htmlInput: { maxLength: 50 } }}
-              />
-            </Grid>
-          )}
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12, sm: 8 }}>
+            <TextField
+              id="identity-name"
+              label={t("individual.edit.name")}
+              value={
+                ("name" in formData ? formData.name : individual.name) ?? ""
+              }
+              onChange={(e) => onFieldChange("name", e.target.value)}
+              fullWidth
+              size="small"
+              slotProps={{ htmlInput: { maxLength: 50 } }}
+            />
+          </Grid>
           {/* Kön on a certificate is requested from the genebank manager, who changes it directly (#368) */}
-          {isEditing && (
-            <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField
-                label={t("individual.edit.sex")}
-                select
-                value={sex === "female" || sex === "male" ? sex : ""}
-                onChange={(e) => onFieldChange("sex", e.target.value)}
-                disabled={sexWaits}
-                helperText={sexHint}
-                fullWidth
-                size="small"
-              >
-                <MenuItem value="female">
-                  {t("individual.edit.female")}
-                </MenuItem>
-                <MenuItem value="male">{t("individual.edit.male")}</MenuItem>
-              </TextField>
-            </Grid>
-          )}
-          <Grid size={{ xs: isEditing ? 12 : 6, sm: 4 }}>
-            {isEditing ? (
-              <ColorPicker
-                options={colorOptions}
-                loading={colorsLoading}
-                value={colorName ?? ""}
-                valueId={
-                  colorName === individual.color ? individual.color_id : null
-                }
-                onChange={(name) => onFieldChange("color", name)}
-                genebank={individual.genebank ?? ""}
-              />
-            ) : (
-              <FieldRow
-                label="Färg"
-                value={colorDisplay}
-                isEditing={false}
-                formData={formData}
-                onFieldChange={onFieldChange}
-              />
-            )}
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <TextField
+              label={t("individual.edit.sex")}
+              select
+              value={sex === "female" || sex === "male" ? sex : ""}
+              onChange={(e) => onFieldChange("sex", e.target.value)}
+              disabled={sexWaits}
+              helperText={sexHint}
+              fullWidth
+              size="small"
+            >
+              <MenuItem value="female">{t("individual.edit.female")}</MenuItem>
+              <MenuItem value="male">{t("individual.edit.male")}</MenuItem>
+            </TextField>
           </Grid>
-          <Grid size={{ xs: 6, sm: 4 }}>
-            <FieldRow
-              label="Ögonfärg"
-              value={individual.eye_color}
-              field="eye_color"
-              isEditing={isEditing}
-              formData={formData}
-              onFieldChange={onFieldChange}
-            />
-          </Grid>
-          <Grid size={{ xs: 6, sm: 4 }}>
-            <FieldRow
-              label="Klofärg"
-              value={individual.claw_color}
-              field="claw_color"
-              isEditing={isEditing}
-              formData={formData}
-              onFieldChange={onFieldChange}
-            />
-          </Grid>
-          <Grid size={{ xs: 6, sm: 4 }}>
-            <FieldRow
-              label="Bukfärg"
-              value={individual.belly_color}
-              field="belly_color"
-              isEditing={isEditing}
-              formData={formData}
-              onFieldChange={onFieldChange}
-            />
-          </Grid>
-          <Grid size={{ xs: isEditing ? 12 : 6, sm: 4 }}>
-            {isEditing ? (
-              <CoatChoice rex={rex} onChange={(v) => onFieldChange("rex", v)} />
-            ) : (
-              <FieldRow
-                label={t("coat.label")}
-                value={rex ? t("coat.rex") : t("coat.normal")}
-                isEditing={false}
-                formData={formData}
-                onFieldChange={onFieldChange}
-              />
-            )}
-          </Grid>
-          <Grid size={{ xs: 6, sm: 4 }}>
-            <FieldRow
-              label="Hårlag"
-              value={individual.hair_notes}
-              field="hair_notes"
-              isEditing={isEditing}
-              formData={formData}
-              onFieldChange={onFieldChange}
-            />
-          </Grid>
-          <Grid size={{ xs: 6, sm: 4 }}>
-            <FieldRow
-              label="Färganteckning"
-              value={individual.color_note}
-              field="color_note"
-              isEditing={isEditing}
-              formData={formData}
-              onFieldChange={onFieldChange}
-            />
-          </Grid>
-          {!isEditing && !!individual.former_numbers?.length && (
+          {asksForSex && (
             <Grid size={12}>
-              <FormerNumbers numbers={individual.former_numbers} />
+              <TextField
+                id="identity-sex-reason"
+                label={t("individual.edit.sexReason")}
+                value={sexReason}
+                onChange={(e) => onSexReasonChange(e.target.value)}
+                fullWidth
+                multiline
+                minRows={2}
+                size="small"
+                slotProps={{ htmlInput: { maxLength: SEX_REASON_MAX } }}
+              />
             </Grid>
           )}
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <ColorPicker
+              options={colorOptions}
+              loading={colorsLoading}
+              value={colorName ?? ""}
+              valueId={
+                colorName === individual.color ? individual.color_id : null
+              }
+              onChange={(name) => onFieldChange("color", name)}
+              genebank={individual.genebank ?? ""}
+              onDialogOpen={onDialogOpen}
+            />
+          </Grid>
+          {textField("eye_color", t("individual.edit.eyeColor"))}
+          {textField("claw_color", t("individual.edit.clawColor"))}
+          {textField("belly_color", t("individual.edit.bellyColor"))}
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <CoatChoice rex={rex} onChange={(v) => onFieldChange("rex", v)} />
+          </Grid>
+          {textField("hair_notes", t("individual.edit.hairNotes"))}
+          {textField("color_note", t("individual.edit.colorNote"))}
         </Grid>
       </CardContent>
     </Card>

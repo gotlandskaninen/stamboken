@@ -78,13 +78,6 @@ export const KIND_LABELS: Record<HerdTrackingKind, string> = {
   CORRECTION: "Korrigering",
 };
 
-export const PERIOD_START_LABELS: Record<HerdTrackingKind, string> = {
-  BIRTH: "Född här",
-  TRANSFER: "Flyttad hit",
-  CORRECTION: "Korrigerad",
-  ATTESTATION: "Rapporterad",
-};
-
 export const reportHref = (r: ReportRef) =>
   `/stamboken/arsrapport/${r.herd}/${r.year}`;
 

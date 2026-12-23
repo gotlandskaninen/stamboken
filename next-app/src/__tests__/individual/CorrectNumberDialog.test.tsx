@@ -65,14 +65,12 @@ vi.mock("@/components/herd/IndividualAutocomplete", () => ({
     />
   ),
 }));
-vi.mock("@/components/herd/IndividualCard", () => ({
-  IndividualCard: () => null,
-}));
 vi.mock("@/components/individual/PedigreeSection", () => ({
   PedigreeSection: () => null,
 }));
 vi.mock("@/components/individual/HealthSection", () => ({
   HealthSection: () => null,
+  latest: () => undefined,
 }));
 vi.mock("@/components/individual/HerdHistorySection", () => ({
   HEADING_ID: "herd-history-heading",
@@ -80,6 +78,9 @@ vi.mock("@/components/individual/HerdHistorySection", () => ({
 }));
 vi.mock("@/components/individual/NotesSection", () => ({
   NotesSection: () => null,
+}));
+vi.mock("@/components/tyck-till/TyckTillDialog.client", () => ({
+  TyckTillLink: () => null,
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
@@ -120,8 +121,8 @@ const openMenu = () => {
       <IndividualDetail individual={individual} history={null} />
     </ThemeProvider>,
   );
-  // a viewer with no action at all gets no menu button
-  const more = screen.queryByRole("button", { name: "Fler åtgärder" });
+  // a single choice stands on the page itself, and a viewer with none has no menu either
+  const more = screen.queryByRole("button", { name: "Mer" });
   if (more) fireEvent.click(more);
 };
 
@@ -171,7 +172,7 @@ const problem = (title: string, extra = {}) => ({
 });
 
 const openDialog = async () => {
-  fireEvent.click(await screen.findByRole("menuitem", { name: MENU }));
+  fireEvent.click(await screen.findByRole("button", { name: MENU }));
   await screen.findByText("Vad är fel?");
 };
 const toTiles = async () => {
@@ -191,7 +192,7 @@ describe("Rätta nummer, kull eller föräldrar", () => {
       user.value = u;
       correct.mockResolvedValue(ok(answer));
       openMenu();
-      expect(!!screen.queryByRole("menuitem", { name: MENU })).toBe(shown);
+      expect(!!screen.queryByRole("button", { name: MENU })).toBe(shown);
       cleanup();
     }
   });

@@ -1,7 +1,6 @@
 .section {
   display: grid;
   gap: var(--sb-s-3);
-  padding: var(--sb-s-4);
 }
 
 .section h2 {
@@ -33,6 +32,25 @@
 
 .row:first-child {
   border-top: 0;
+}
+
+.period {
+  display: grid;
+  gap: 2px;
+  padding: var(--sb-s-3) 0;
+  border-top: 1px solid var(--sb-line);
+}
+
+.period:first-child {
+  border-top: 0;
+}
+
+.periodHerd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sb-s-2);
+  font-weight: 600;
 }
 
 .voided {

@@ -1,11 +1,13 @@
 import React from "react";
 import { describe, it, expect, afterEach, beforeAll, vi } from "vitest";
 import {
+  act,
   render,
   screen,
   cleanup,
   fireEvent,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import type { RegistrationStatus } from "@/components/individual/RegistrationBox";
@@ -18,6 +20,7 @@ const {
   requestSexChange,
   decideSexChange,
   updateCertificate,
+  askAboutRabbit,
   showSnackbar,
   search,
   mode,
@@ -28,6 +31,7 @@ const {
   requestSexChange: vi.fn(),
   decideSexChange: vi.fn(),
   updateCertificate: vi.fn(),
+  askAboutRabbit: vi.fn(),
   search: { value: "edit=true" },
   mode: { value: "prod" },
   user: { value: { is_admin: true } as Record<string, unknown> },
@@ -41,6 +45,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
   requestSexChange,
   decideSexChange,
   updateCertificate,
+  askAboutRabbit,
 }));
 vi.mock(
   "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types",
@@ -56,14 +61,12 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
     .mockResolvedValue({ success: true, data: { available_positions: [1] } }),
 }));
 vi.mock("@/components/audit/AuditTimeline", () => ({ default: () => null }));
-vi.mock("@/components/herd/IndividualCard", () => ({
-  IndividualCard: () => null,
-}));
 vi.mock("@/components/individual/PedigreeSection", () => ({
   PedigreeSection: () => null,
 }));
 vi.mock("@/components/individual/HealthSection", () => ({
   HealthSection: () => null,
+  latest: () => undefined,
 }));
 vi.mock("@/components/individual/HerdHistorySection", () => ({
   HEADING_ID: "herd-history-heading",
@@ -73,6 +76,9 @@ vi.mock("@/components/individual/NotesSection", () => ({
   NotesSection: ({ formData }: { formData: Partial<Individual> }) => (
     <p>{formData.notes}</p>
   ),
+}));
+vi.mock("@/components/tyck-till/TyckTillDialog.client", () => ({
+  TyckTillLink: () => null,
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
@@ -137,7 +143,7 @@ describe("individual-detail päls", () => {
       );
       // Omläsning: servern ger tillbaka individen med rex true
       rerender(ui({ ...individual, rex: true }));
-      await waitFor(() => expect(screen.getByText("Rex")).toBeDefined());
+      await waitFor(() => expect(screen.getByText("Rex.")).toBeDefined());
       expect(screen.queryByRole("radio")).toBeNull(); // redigeringen stängd efter sparat
     },
   );
@@ -167,9 +173,15 @@ describe("individual-detail namn och kön (#368)", () => {
     const payload = updateIndividual.mock.calls[0][1];
     expect(payload).not.toHaveProperty("sex");
     expect(payload).toMatchObject({ name: "Nytt", notes: "ny", herd: "G1" });
-    expect(requestSexChange).toHaveBeenCalledWith("G1-2401", 1, "male", "prod");
+    expect(requestSexChange).toHaveBeenCalledWith(
+      "G1-2401",
+      1,
+      "male",
+      "prod",
+      "",
+    );
     expect(
-      await screen.findByText(/Ändringen av kön har skickats/),
+      await screen.findByText(/Din begäran är skickad till genbanksansvarig/),
     ).toBeDefined();
   });
 
@@ -192,6 +204,7 @@ describe("individual-detail namn och kön (#368)", () => {
         1,
         "male",
         "prod",
+        "",
       ),
     );
     expect(updateIndividual).not.toHaveBeenCalled();
@@ -269,7 +282,7 @@ describe("individual-detail namn och kön (#368)", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
     await waitFor(() => expect(requestSexChange).toHaveBeenCalled());
-    expect(screen.queryByText(/har skickats/)).toBeNull();
+    expect(screen.queryByText(/är skickad/)).toBeNull();
     expect(showSnackbar).toHaveBeenLastCalledWith(
       "De andra ändringarna är sparade, men könet skickades inte: Nej",
       "error",
@@ -424,144 +437,157 @@ describe("individual-detail namn och kön (#368)", () => {
   });
 });
 
-describe("raden om intyget efter ett nytt namn (#368)", () => {
-  const certified = {
+describe("påminnelsen om intyget efter Spara (#368, #676)", () => {
+  const V2 = { verification_token: "t", issued_at: "2026-01-01" };
+  const digital = {
     ...individual,
     is_registered: true,
     name: "Gammal",
-    digital_certificate: "100001",
-    current_certificate: { verification_token: "t", issued_at: "2026-01-01" },
-  } as Individual;
-  const line = /Intyget visar namnet från när det utfärdades/;
-
-  // `page` is the rabbit the page shows; the server answers with the rabbit as saved.
-  async function rename(page: Individual, saved: Partial<Individual> = {}) {
-    updateIndividual.mockResolvedValue({
-      success: true,
-      individual: { ...page, name: "Nytt namn", ...saved },
-    });
-    render(ui(page));
-    fireEvent.change(screen.getByRole("textbox", { name: "Namn" }), {
-      target: { value: "Nytt namn" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
-    await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
-  }
-
-  it.each([
-    ["ett v2-intyg", {}],
-    ["ett v1-intyg", { current_certificate: null }],
-    ["en v2-rad utan intygsnummer", { digital_certificate: null }],
-  ])("%s får raden", async (_, saved) => {
-    await rename(certified, saved);
-    expect(await screen.findByText(line)).toBeDefined();
-  });
-
-  it("ett pappersintyg får ingen rad", async () => {
-    await rename({
-      ...certified,
-      certificate: "12345",
-      digital_certificate: null,
-      current_certificate: null,
-    });
-    expect(screen.queryByText(line)).toBeNull();
-  });
-
-  it("ett intyg som utfärdats medan formuläret var öppet ger raden", async () => {
-    await rename({ ...individual, name: "Gammal" } as Individual, {
-      digital_certificate: "100002",
-    });
-    expect(await screen.findByText(line)).toBeDefined();
-  });
-
-  it("en sparad anteckning ger ingen rad, också när namnet bytts i en annan flik", async () => {
-    updateIndividual.mockResolvedValue({
-      success: true,
-      individual: { ...certified, name: "Från andra fliken", notes: "ny" },
-    });
-    search.value = "";
-    saveFormData("prod-G1-2401", { notes: "ny", id: 1 });
-    render(ui(certified));
-    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
-    await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
-    expect(screen.queryByText(line)).toBeNull();
-  });
-});
-
-describe("raden om intyget efter ett nytt kön (#368)", () => {
-  const breeder = {
-    ...individual,
-    is_registered: true,
     sex: "female",
     digital_certificate: "100001",
+    current_certificate: V2,
     can_issue_certificate: true,
   } as Individual;
+  const paper = {
+    ...digital,
+    certificate: "12345",
+    digital_certificate: null,
+    current_certificate: null,
+  } as Individual;
+  const notice = () => screen.findByRole("status");
 
-  // The draft has the new sex; the server answers with the rabbit as saved.
-  async function saveSex(page: Individual) {
+  // `page` is the rabbit the page shows; the server answers with the rabbit as saved.
+  async function save(
+    page: Individual,
+    values: Partial<Individual>,
+    saved: Partial<Individual> = {},
+  ) {
     updateIndividual.mockResolvedValue({
       success: true,
-      individual: { ...page, sex: "male" },
+      individual: { ...page, ...values, ...saved },
     });
     search.value = "";
-    saveFormData("prod-G1-2401", { sex: "male", id: 1 });
+    saveFormData("prod-G1-2401", { ...values, id: 1 });
     render(ui(page));
     fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
-    await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
+    await screen.findByRole("button", { name: "Ändra uppgifter" });
   }
 
-  it("uppfödaren får veta att ett digitalt intyg visar det gamla könet", async () => {
-    await saveSex(breeder);
-    expect(
-      await screen.findByText("Intyget visar det gamla könet."),
-    ).toBeDefined();
+  it("frågar uppfödaren, och uppdaterar det digitala intyget", async () => {
+    updateCertificate.mockResolvedValue({ success: true });
+    await save(digital, { name: "Nytt namn", sex: "male" });
+    const { textContent } = await notice();
+    expect(textContent).toContain("Vill du uppdatera intyget också?");
+    expect(textContent).toContain("Du har ändrat namnet och könet.");
+    expect(textContent).toContain("Namnet: Gammal → Nytt namn");
+    expect(textContent).toContain("Könet: Hona → Hane");
+    // the certificate card has the button too
+    fireEvent.click(
+      within(await notice()).getByRole("button", {
+        name: "Uppdatera intyget",
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    expect(updateCertificate).toHaveBeenCalledWith("G1-2401", 1, "prod");
   });
 
-  it("ett pappersintyg rättas för hand", async () => {
-    await saveSex({
-      ...breeder,
-      certificate: "12345",
-      digital_certificate: null,
-    } as Individual);
-    expect(
-      await screen.findByText("Rätta könet på pappersintyget också."),
-    ).toBeDefined();
+  it("behåller frågan när intyget inte gick att uppdatera", async () => {
+    updateCertificate.mockResolvedValue({ success: false, error: "Nej" });
+    await save(digital, { name: "Nytt namn" });
+    fireEvent.click(
+      within(await notice()).getByRole("button", {
+        name: "Uppdatera intyget",
+      }),
+    );
+    await waitFor(() =>
+      expect(showSnackbar).toHaveBeenLastCalledWith("Nej", "error"),
+    );
+    expect(screen.getByRole("status")).toBeDefined();
   });
 
-  it("den som inte får utfärda intyg får veta att intyget behåller könet", async () => {
-    await saveSex({ ...breeder, can_issue_certificate: false });
-    expect(
-      await screen.findByText("Intyget visar könet från när det utfärdades."),
-    ).toBeDefined();
+  it.each([
+    ["namn", { name: "Nytt" }],
+    ["kön", { sex: "male" }],
+    ["färg", { color: "Blå" }],
+    ["färganteckning", { color_note: "Vit fläck" }],
+    ["ögonfärg", { eye_color: "Brun" }],
+    ["klofärg", { claw_color: "Mörk" }],
+    ["bukfärg", { belly_color: "Ljus" }],
+    ["päls", { rex: true }],
+    ["anteckningar", { notes: "Snäll" }],
+  ] as [string, Partial<Individual>][])(
+    "påminner om pappret när %s har ändrats",
+    async (_, values) => {
+      await save(paper, values);
+      const { textContent } = await notice();
+      expect(textContent).toContain("Ändra på pappersintyget också");
+      expect(textContent).toContain("pappersintyg 12345");
+      // only some paper forms have a box for the rest
+      expect(textContent?.includes("Saknar pappret en ruta")).toBe(
+        !("name" in values || "sex" in values || "color" in values),
+      );
+    },
+  );
+
+  it("hårlag står inte på ett digitalt intyg", async () => {
+    await save(digital, { hair_notes: "Lång" });
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("genbanksansvarig som får rätta intyget får veta att det visar det gamla könet (#375)", async () => {
-    const certificate = { verification_token: "t", issued_at: "2026-01-01" };
-    await saveSex({
-      ...breeder,
-      can_issue_certificate: false,
-      can_correct_certificate: true,
-      current_certificate: certificate,
-    } as Individual);
+  it.each([
+    [
+      "köparen får veta att uppfödaren gör det",
+      { can_issue_certificate: false },
+      "Bara uppfödaren kan uppdatera intyget.",
+    ],
+    [
+      "genbanksansvarig hänvisas till Rätta intyget (#375)",
+      { can_issue_certificate: false, can_correct_certificate: true },
+      "Med Rätta intyget, vid Intyg",
+    ],
+    [
+      "ett gällande intyg vars nummer har tappats går inte att uppdatera",
+      { digital_certificate: null },
+      "Intyget visar uppgifterna från när det utfärdades.",
+    ],
+  ])("%s", async (_, page, text) => {
+    await save({ ...digital, ...page } as Individual, { name: "Nytt" });
+    expect((await notice()).textContent).toContain(text);
     expect(
-      await screen.findByText("Intyget visar det gamla könet."),
-    ).toBeDefined();
+      within(await notice()).queryByRole("button", {
+        name: "Uppdatera intyget",
+      }),
+    ).toBeNull();
   });
 
-  it("ett gällande intyg vars nummer har tappats behåller könet", async () => {
-    await saveSex({
-      ...breeder,
-      digital_certificate: null,
-      current_certificate: { verification_token: "t", issued_at: "2026-01-01" },
-    } as Individual);
-    expect(
-      await screen.findByText("Intyget visar könet från när det utfärdades."),
-    ).toBeDefined();
+  it("testmiljön uppdaterar inga intyg", async () => {
+    mode.value = "demo";
+    updateIndividual.mockResolvedValue({ success: true, individual: digital });
+    render(ui(digital));
+    fireEvent.click(screen.getByRole("radio", { name: "Rex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    expect((await notice()).textContent).toContain(
+      "I testmiljön uppdateras inga intyg.",
+    );
   });
 
-  it("en kanin utan intyg får ingen rad", async () => {
-    await saveSex({ ...breeder, digital_certificate: null } as Individual);
-    expect(screen.queryByText(/Intyget visar|pappersintyget/)).toBeNull();
+  it("ett intyg som utfärdats medan formuläret var öppet räknas", async () => {
+    await save(
+      { ...digital, digital_certificate: null, current_certificate: null },
+      { name: "Nytt" },
+      { digital_certificate: "100002", current_certificate: V2 },
+    );
+    expect((await notice()).textContent).toContain("Vill du uppdatera");
+  });
+
+  it("en kanin utan intyg får ingen påminnelse", async () => {
+    await save({ ...paper, certificate: null }, { name: "Nytt" });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("ett nytt namn från en annan flik är inte den här flikens ändring", async () => {
+    await save(digital, { notes: "ny" }, { name: "Från andra fliken" });
+    expect((await notice()).textContent).not.toContain("namnet");
   });
 });
 
@@ -656,38 +682,29 @@ describe("köpanmälans länk och utkast vid ?edit=true", () => {
 
 describe("individual-detail länkar till egen besättning (#398)", () => {
   const hrefs = () =>
-    ["Min besättning", "Alla kaniner"].map((name) =>
-      screen.getByRole("link", { name }).getAttribute("href"),
-    );
+    screen
+      .getByRole("link", { name: "Kaninerna i min besättning" })
+      .getAttribute("href");
 
   it("länkar till användarens egen besättning, inte den kaninen står i nu", () => {
     search.value = "";
     user.value = { is_admin: false, is_owner: ["G7"] };
     render(ui({ ...individual, herd: "GX1" }));
-    expect(hrefs()).toEqual([
-      "/stamboken/min-besattning?herd=G7",
-      "/stamboken/min-besattning?herd=G7&tab=individuals",
-    ]);
+    expect(hrefs()).toBe("/stamboken/min-besattning?herd=G7&tab=individuals");
   });
 
   it("med två besättningar länkar den till den kaninen står i", () => {
     search.value = "";
     user.value = { is_admin: false, is_owner: ["G7", "G8"] };
     render(ui({ ...individual, herd: "G8" }));
-    expect(hrefs()).toEqual([
-      "/stamboken/min-besattning?herd=G8",
-      "/stamboken/min-besattning?herd=G8&tab=individuals",
-    ]);
+    expect(hrefs()).toBe("/stamboken/min-besattning?herd=G8&tab=individuals");
   });
 
   it("utan egen besättning länkar den till Min besättning utan besättning", () => {
     search.value = "";
     user.value = { is_admin: false, is_owner: null };
     render(ui({ ...individual, herd: "GX1" })); // no herd page to open (#594)
-    expect(hrefs()).toEqual([
-      "/stamboken/min-besattning",
-      "/stamboken/min-besattning?tab=individuals",
-    ]);
+    expect(hrefs()).toBe("/stamboken/min-besattning?tab=individuals");
   });
 });
 
@@ -720,7 +737,7 @@ describe("registreringen i kaninens meny", () => {
     },
   };
   const openMenu = () =>
-    fireEvent.click(screen.getByRole("button", { name: "Fler åtgärder" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mer" }));
 
   it.each([true, false])(
     "öppnar båda registreringsåtgärderna när canEdit är %s",
@@ -764,11 +781,10 @@ describe("registreringen i kaninens meny", () => {
         }}
       />,
     );
-    openMenu();
+    // one choice is left, so it stands on the page without a menu
+    expect(screen.queryByRole("button", { name: "Mer" })).toBeNull();
     expect(
-      screen.queryByRole("menuitem", {
-        name: /Ångra registreringen|Rätta registreringen/,
-      }),
+      screen.queryByText(/Ångra registreringen|Rätta registreringen/),
     ).toBeNull();
   });
 });
@@ -804,35 +820,36 @@ describe("individual-detail länken till kaninens besättning (#594)", () => {
 
   it("en egen kanin leder till Min besättning för den besättningen", () => {
     show({ is_owner: ["G2", "G1"] }, inHerd("G1"));
-    expect(href("Min besättning")).toBe("/stamboken/min-besattning?herd=G1");
-    expect(href("Alla kaniner")).toBe(
+    expect(href("Kaninerna i min besättning")).toBe(
       "/stamboken/min-besattning?herd=G1&tab=individuals",
     );
   });
 
   it("en annans kanin leder till dess besättning med nummer och namn", () => {
     show({ is_owner: ["G2"] }, inHerd("G1"));
-    expect(href("Besättning G1 · Testgården")).toBe(
-      "/stamboken/min-besattning?herd=G1",
-    );
-    expect(href("Alla kaniner")).toBe(
+    expect(href("Kaninerna i G1 · Testgården")).toBe(
       "/stamboken/min-besattning?herd=G1&tab=individuals",
     );
-    expect(screen.queryByRole("link", { name: "Min besättning" })).toBeNull();
   });
 
   it("utan besättningsnamn står bara numret", () => {
     show({ is_owner: null }, inHerd("G1", null));
-    expect(href("Besättning G1")).toBe("/stamboken/min-besattning?herd=G1");
+    expect(href("Kaninerna i G1")).toBe(
+      "/stamboken/min-besattning?herd=G1&tab=individuals",
+    );
   });
 
   it("GX1 har ingen länk för en medlem, men för genbanksansvarig", () => {
     show({ is_owner: ["G2"] }, inHerd("GX1", null));
     expect(screen.queryByRole("link", { name: /GX1/ })).toBeNull();
-    expect(href("Min besättning")).toBe("/stamboken/min-besattning?herd=G2");
+    expect(href("Kaninerna i min besättning")).toBe(
+      "/stamboken/min-besattning?herd=G2&tab=individuals",
+    );
     cleanup();
     show({ is_manager: [1] }, inHerd("GX1", null));
-    expect(href("Besättning GX1")).toBe("/stamboken/min-besattning?herd=GX1");
+    expect(href("Kaninerna i GX1")).toBe(
+      "/stamboken/min-besattning?herd=GX1&tab=individuals",
+    );
   });
 });
 
@@ -847,10 +864,8 @@ describe("individual-detail dödsrapportering", () => {
         {ui(individual)}
       </LocalizationProvider>,
     );
-    const open = () => {
-      fireEvent.click(screen.getByRole("button", { name: "Fler åtgärder" }));
-      fireEvent.click(screen.getByRole("menuitem", { name: "Rapportera död" }));
-    };
+    const open = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Rapportera död" }));
     open();
     fireEvent.click(
       screen.getByRole("button", { name: "Bekräfta dödsrapportering" }),
@@ -1032,5 +1047,160 @@ describe("individual-detail namnet på ett ställe (#676)", () => {
       ),
     );
     expect(heading()).toBe("Saga");
+  });
+
+  it("tar bort mellanslag runt namnet, och bara mellanslag är inget namn", async () => {
+    updateIndividual.mockResolvedValue({ success: true });
+    render(ui({ ...individual, name: "Saga" }));
+    const name = () => screen.getByRole("textbox", { name: "Namn" });
+    fireEvent.change(name(), { target: { value: "  Kant " } });
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(heading()).toBe("Kant"));
+    expect(updateIndividual.mock.calls[0][1]).toMatchObject({ name: "Kant" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Ändra uppgifter" }));
+    fireEvent.change(name(), { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(heading()).toBe("Namnlös"));
+    expect(updateIndividual.mock.calls[1][1]).toMatchObject({ name: "" });
+  });
+
+  it("visar det nya namnet direkt efter Spara, och serverns när sidan har lästs om", async () => {
+    updateIndividual.mockResolvedValue({ success: true });
+    const saga = { ...individual, name: "Saga" } as Individual;
+    const { rerender } = render(ui(saga));
+    fireEvent.change(screen.getByRole("textbox", { name: "Namn" }), {
+      target: { value: "Kant" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(heading()).toBe("Kant")); // the page still has the old props
+    rerender(ui({ ...saga, name: "Kant af Lau" }));
+    expect(heading()).toBe("Kant af Lau");
+  });
+
+  it("namnet öppnar formuläret, bara för den som får redigera", () => {
+    search.value = "";
+    const { unmount } = render(ui({ ...individual, name: "Saga" }));
+    fireEvent.click(screen.getByRole("button", { name: "Saga" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("textbox", { name: "Namn" }),
+    );
+    unmount();
+    user.value = { is_owner: ["G2"] };
+    render(ui({ ...individual, name: "Saga" }));
+    expect(heading()).toBe("Saga");
+    expect(screen.queryByRole("button", { name: "Saga" })).toBeNull();
+  });
+});
+
+describe("det som inte går att ändra (#676)", () => {
+  const asOwner = () => {
+    user.value = { is_owner: ["G1"] };
+    render(
+      ui({
+        ...individual,
+        name: "Saga",
+        birth_date: "2024-05-01",
+        certificate: "12345",
+        mother: { number: "G1-2201", name: "Mira" },
+        father: null,
+      } as Individual),
+    );
+  };
+
+  it("står under formuläret, och ägaren skriver till genbanksansvarig därifrån", async () => {
+    askAboutRabbit.mockResolvedValue({ ok: true, data: { id: 77 } });
+    asOwner();
+    const locked = screen.getByText("Går inte att ändra här").parentElement!;
+    for (const text of [
+      "G1-2401",
+      "2024-05-01",
+      "Mira · G1-2201",
+      "Okänd",
+      "Pappersintyg 12345",
+    ])
+      expect(within(locked).getByText(text)).toBeDefined();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Skriv till genbanksansvarig" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toContain("Vad är fel på Saga, G1-2401");
+    fireEvent.change(within(dialog).getByRole("textbox"), {
+      target: { value: "Fel far" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Skicka" }));
+    expect(await screen.findByText(/ärende 77/)).toBeDefined();
+    expect(askAboutRabbit).toHaveBeenCalledWith(
+      "G1-2401",
+      1,
+      "Fel far",
+      "prod",
+    );
+  });
+
+  it("genbanksansvarig rättar i stället för att fråga", () => {
+    user.value = { is_manager: [1] };
+    render(ui(individual));
+    expect(
+      screen.getByRole("button", {
+        name: "Rätta nummer, kull eller föräldrar",
+      }),
+    ).toBeDefined();
+    expect(
+      screen.queryByRole("button", { name: "Skriv till genbanksansvarig" }),
+    ).toBeNull();
+  });
+
+  it("knappen finns också på kaninens sida, inte för den som bara läser", () => {
+    const ask = () =>
+      screen.queryByRole("button", { name: "Skriv till genbanksansvarig" });
+    search.value = "";
+    asOwner();
+    expect(ask()).not.toBeNull();
+    cleanup();
+    user.value = { is_owner: ["G2"] };
+    render(ui(individual));
+    expect(ask()).toBeNull();
+  });
+});
+
+describe("Bakåt stänger det som är öppet (#676)", () => {
+  const goBack = () =>
+    act(async () => {
+      window.history.back();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+  const press = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+
+  it("stänger ett orört formulär, och frågar först när något är skrivet", async () => {
+    search.value = "";
+    render(ui({ ...individual, name: "Saga" }));
+    press("Ändra uppgifter");
+    await goBack();
+    expect(screen.queryByRole("textbox", { name: "Namn" })).toBeNull();
+
+    press("Ändra uppgifter");
+    fireEvent.change(screen.getByRole("textbox", { name: "Namn" }), {
+      target: { value: "Kant" },
+    });
+    await goBack();
+    expect(screen.getByRole("dialog").textContent).toContain("Kasta bort");
+    await goBack(); // the question, not the form
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(
+      (screen.getByRole("textbox", { name: "Namn" }) as HTMLInputElement).value,
+    ).toBe("Kant");
+    press("Avbryt");
+    press("Kasta bort");
+  });
+
+  it("stänger frågan till genbanksansvarig och låter formuläret stå", async () => {
+    user.value = { is_owner: ["G1"] };
+    render(ui(individual));
+    press("Skriv till genbanksansvarig");
+    await goBack();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("textbox", { name: "Namn" })).toBeDefined();
   });
 });

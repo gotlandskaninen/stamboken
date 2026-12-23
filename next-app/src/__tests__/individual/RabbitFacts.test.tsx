@@ -1,0 +1,77 @@
+import React from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import "@/i18n";
+import { RabbitFacts } from "@/components/individual/RabbitFacts";
+import type { Individual } from "@/redux/api/apiSlice";
+
+afterEach(cleanup);
+
+const rabbit = { id: 1, number: "G1-2301", alive: true } as Individual;
+const rows = () =>
+  [...document.querySelectorAll("dl > div")].map((row) =>
+    [...row.children].map((cell) => cell.textContent).join(": "),
+  );
+
+describe("RabbitFacts", () => {
+  it("visar bara det som är ifyllt, inga tomma rader", () => {
+    render(<RabbitFacts rabbit={rabbit} certificate={null} />);
+    expect(rows()).toEqual(["Intyg: Inget intyg"]);
+    cleanup();
+    render(
+      <RabbitFacts
+        rabbit={
+          {
+            ...rabbit,
+            certificate: "12",
+            paper_certificate_checked: "2026-11-25T23:30:00+00:00", // the 26th in Sweden
+            death_note: "Ålder",
+            eye_color: "Brun",
+            hair_notes: "Lång",
+            weights: [
+              { date: "2023-09-01", weight: 2.8 },
+              { date: "2024-03-15", weight: 3.2 },
+            ],
+            bodyfat: [{ date: "2024-03-15", bodyfat: "low" }],
+            notes: "Snäll",
+          } as Individual
+        }
+        certificate={null}
+      />,
+    );
+    expect(rows()).toEqual([
+      "Intyg: Pappersintyg 12Kontrollerat 2026-11-26",
+      "Dödsorsak: Ålder",
+      "Ögonfärg: Brun",
+      "Hårlag: Lång",
+      "Vikt: 3.2 kg (2024-03-15)",
+      "Hull: Mager (2024-03-15)",
+      "Anteckningar: Snäll",
+    ]);
+  });
+
+  it("öppnar formuläret vid det första som saknas, och räknar inte hårlag och färganteckning", () => {
+    const onFillIn = vi.fn();
+    render(
+      <RabbitFacts
+        rabbit={{ ...rabbit, eye_color: "Brun" }}
+        certificate={null}
+        onFillIn={onFillIn}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Fyll i 2 uppgifter som saknas" }),
+    );
+    expect(onFillIn).toHaveBeenCalledWith("claw_color");
+  });
+
+  it.each([
+    ["en läsare", rabbit, undefined],
+    ["en död kanin", { ...rabbit, alive: false }, vi.fn()],
+  ])("tjatar inte på %s", (_, shown, onFillIn) => {
+    render(
+      <RabbitFacts rabbit={shown} certificate={null} onFillIn={onFillIn} />,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});

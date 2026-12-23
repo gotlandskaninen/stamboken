@@ -1,0 +1,322 @@
+/* The rabbit's page (#676): header, facts, family, certificate and the form's notices. */
+.head {
+  padding: 24px var(--sb-page-pad) 20px;
+  border-bottom: 1px solid var(--sb-line);
+}
+
+.back {
+  font-size: var(--sb-fs-sm);
+}
+
+.headRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.thumb {
+  flex: none;
+  width: 96px;
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.noPhoto {
+  aspect-ratio: 4 / 3;
+  border-radius: 6px;
+  text-align: center;
+}
+
+.titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  margin: 0;
+  font-family: var(--sb-display);
+  font-size: var(--sb-fs-2xl);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.nameButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--sb-line-strong);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.nameButton:hover {
+  text-decoration-color: var(--sb-skog);
+}
+
+.sentence {
+  max-width: 65ch;
+  margin: 6px 0 0;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sexSign {
+  margin-right: 4px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.head .actions {
+  margin-top: 16px;
+}
+
+.button {
+  min-height: 48px;
+}
+
+.danger {
+  color: var(--sb-danger);
+}
+
+.body {
+  padding: 24px var(--sb-page-pad) 64px;
+}
+
+.columns {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+
+.columns > * {
+  min-width: 0;
+}
+
+.narrow {
+  max-width: 860px;
+}
+
+.h2 {
+  margin: 0 0 10px;
+  font-family: var(--sb-body);
+  font-size: var(--sb-fs-lg);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.rows {
+  margin: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: center;
+  min-height: 48px;
+  padding: 8px 0;
+  border-top: 1px solid var(--sb-line);
+}
+
+.row:first-child {
+  border-top: 0;
+}
+
+.row dt {
+  color: var(--sb-ink-3);
+  font-size: 15px;
+}
+
+.row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.text {
+  white-space: pre-wrap;
+}
+
+.muted {
+  color: var(--sb-ink-3);
+}
+
+.textButton {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sb-skog);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.paper {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.paper img {
+  width: 56px;
+  height: 76px;
+  border: 1px solid var(--sb-line-strong);
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.sheet {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100dvh - 210px);
+  margin: 0 auto;
+}
+
+.sheetLarge {
+  display: block;
+  width: 100%;
+  max-width: none;
+}
+
+.section {
+  margin-top: 20px;
+  padding: 24px 0 12px;
+  border-top: 1px solid var(--sb-line);
+}
+
+.tree {
+  display: none;
+}
+
+.treeOpen {
+  display: block;
+}
+
+.wrong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.details {
+  margin-top: 8px;
+  border-top: 1px solid var(--sb-line);
+}
+
+.details > summary {
+  min-height: 52px;
+  padding-top: 12px;
+  font-size: var(--sb-fs-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.card {
+  padding: 18px 20px;
+}
+
+.notice {
+  max-width: 860px;
+  margin-bottom: 24px;
+  border-color: var(--sb-warning);
+}
+
+.notice p {
+  margin: 0 0 10px;
+}
+
+.changes {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 599px) {
+  .head .actions > * {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .head .actions > .edit {
+    flex-basis: 100%;
+  }
+}
+
+@media (min-width: 600px) {
+  .tree {
+    display: block;
+  }
+
+  .phone {
+    display: none;
+  }
+}
+
+@media (min-width: 900px) {
+  .headRow {
+    gap: 20px;
+  }
+
+  .name {
+    font-size: var(--sb-fs-3xl);
+  }
+
+  .thumb {
+    width: 176px;
+  }
+}
+
+@media (min-width: 1000px) {
+  .columns {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 40px;
+  }
+}
+
+.photoButton {
+  font-size: var(--sb-fs-sm);
+}
+
+.message {
+  margin: 0 0 16px;
+}
+
+.form {
+  display: grid;
+  gap: 16px;
+  max-width: 860px;
+}

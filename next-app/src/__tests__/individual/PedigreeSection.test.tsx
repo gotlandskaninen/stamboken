@@ -34,7 +34,14 @@ const mockPedigree: PedigreeNode = {
     name: "Mamma",
     number: "G1-1911",
     sex: "female",
-    mother: null,
+    mother: {
+      id: 4,
+      name: "Mormor",
+      number: "G1-1711",
+      sex: "female",
+      mother: null,
+      father: null,
+    },
     father: null,
   },
   father: {
@@ -76,8 +83,9 @@ describe("PedigreeSection", () => {
     renderWithTheme(
       <PedigreeSection individual={mockIndividual} pedigree={mockPedigree} />,
     );
-    expect(screen.getByText(/Kullstorlek: 6/)).toBeDefined();
-    expect(screen.getByText(/vid 6v: 5/)).toBeDefined();
+    expect(
+      screen.getByText("Född i en kull med 6 ungar. 5 levde vid 6 veckor."),
+    ).toBeDefined();
   });
 
   it("hides litter size when not available", () => {
@@ -89,6 +97,41 @@ describe("PedigreeSection", () => {
     renderWithTheme(
       <PedigreeSection individual={noLitter as Individual} pedigree={null} />,
     );
-    expect(screen.queryByText(/Kullstorlek/)).toBeNull();
+    expect(screen.queryByText(/Född i en kull/)).toBeNull();
+  });
+
+  it("names the parents instead of a tree when no grandparent is known (#676)", () => {
+    const parentsOnly = {
+      ...mockPedigree,
+      mother: { ...mockPedigree.mother!, mother: null },
+    };
+    renderWithTheme(
+      <PedigreeSection
+        individual={mockIndividual}
+        pedigree={parentsOnly}
+        geneticsSlot={<p>genetik</p>}
+      />,
+    );
+    expect(screen.queryByTestId("pedigree-tree")).toBeNull();
+    expect(screen.queryByText("Okänd")).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Mamma" }).getAttribute("href"),
+    ).toBe("/stamboken/individ/G1-1911");
+    expect(screen.getByRole("link", { name: "Pansen" })).toBeDefined();
+    expect(screen.getByText("genetik")).toBeDefined();
+  });
+
+  it("says that the parents are not registered, and then shows no inbreeding", () => {
+    renderWithTheme(
+      <PedigreeSection
+        individual={
+          { ...mockIndividual, mother: null, father: null } as Individual
+        }
+        pedigree={{ ...mockPedigree, mother: null, father: null }}
+        geneticsSlot={<p>genetik</p>}
+      />,
+    );
+    expect(screen.getByText("Inte registrerade")).toBeDefined();
+    expect(screen.queryByText("genetik")).toBeNull();
   });
 });

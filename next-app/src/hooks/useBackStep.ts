@@ -58,3 +58,23 @@ export function useBackStep(onBack: () => boolean): () => void {
     }
   };
 }
+
+/**
+ * `{open && <BackStep onBack={…} />}`: useBackStep for a dialog that has no component of its own to call it in, or
+ * for a page whose dialogs share one chain. Closing the dialog any other way takes the entry back, unless the page
+ * itself was left: then the entry is behind the new page.
+ */
+export function BackStep({ onBack }: { onBack: () => boolean }) {
+  const leave = useBackStep(onBack);
+  const leaveRef = useRef(leave);
+  useEffect(() => {
+    leaveRef.current = leave;
+  });
+  useEffect(() => {
+    const { pathname } = window.location;
+    return () => {
+      if (window.location.pathname === pathname) leaveRef.current();
+    };
+  }, []);
+  return null;
+}
