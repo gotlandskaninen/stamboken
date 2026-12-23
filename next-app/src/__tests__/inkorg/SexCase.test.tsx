@@ -63,12 +63,15 @@ const click = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
 
 beforeEach(() => {
+  // the year is left out only for this year's dates
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-23T12:00:00Z") });
   actions.decideSexChange.mockResolvedValue({ success: true });
   actions.askBreeder.mockResolvedValue({ ok: true });
 });
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
 describe("SexCase (#682)", () => {
@@ -184,6 +187,11 @@ describe("SexCase (#682)", () => {
     show(item({ sex_change: { ...change, moved_to: "G3" } }));
     expect(screen.getByRole("note")).toHaveTextContent("besättning G3");
     expect(screen.getByText(/hade kaninen i besättning G2/)).toBeVisible();
+  });
+
+  it("names the year of an older case", () => {
+    show(item({ received_at: "2025-12-22T10:49:00Z" }));
+    expect(screen.getByText(/den 22 december 2025 kl/)).toBeVisible();
   });
 
   it("names the request in the list", () => {

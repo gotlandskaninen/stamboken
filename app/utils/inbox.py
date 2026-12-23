@@ -2286,17 +2286,22 @@ def _waiting_for_sender(items):
 
 
 def _unanswered_sex(items):
-    """The open sex requests whose latest question has no answer: a question leaves their state as it is (#682)."""
+    """
+    The open sex requests whose latest question has no answer: a question leaves their state as it is (#682). Answered
+    as the item shows it (MailThread): by a reply to that question's mail, or later without `question` at all (a comment).
+    """
     asked = [item.id for item in items if item.ref_type == SEX_CHANGE and item.state in OPEN_STATES]
     if not asked:
         return set()
-    last = (
-        InboxEvent.select(InboxEvent.item, InboxEvent.kind)
-        .where(InboxEvent.item.in_(asked) & InboxEvent.kind.in_(("fraga", "svar")))
-        .distinct(InboxEvent.item)
-        .order_by(InboxEvent.item, InboxEvent.at.desc(), InboxEvent.id.desc())
-    )
-    return {event.item_id for event in last if event.kind == "fraga"}
+    events = InboxEvent.select().where(InboxEvent.item.in_(asked) & InboxEvent.kind.in_(("fraga", "svar")))
+    open_question = {}  # item id: its latest question, while unanswered
+    for event in events.order_by(InboxEvent.at, InboxEvent.id):
+        detail = event.detail or {}
+        if event.kind == "fraga":
+            open_question[event.item_id] = event.id
+        elif "question" not in detail or detail["question"] == open_question.get(event.item_id):
+            open_question.pop(event.item_id, None)
+    return set(open_question)
 
 
 SEX_CHANGE = "kon"  # sex_request.KIND, which imports this module
