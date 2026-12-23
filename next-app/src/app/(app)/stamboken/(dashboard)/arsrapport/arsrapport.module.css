@@ -684,8 +684,8 @@ button.confirmDanger:hover:not(:disabled) {
   }
   .photoPane {
     position: sticky;
-    top: calc(56px + var(--sb-notice, 0px) + 16px);
-    height: calc(100vh - 120px - var(--sb-notice, 0px));
+    top: calc(var(--report-sticky-top, 56px) + 16px);
+    height: calc(100vh - 120px);
     overflow: auto;
   }
   button.photoToggle {

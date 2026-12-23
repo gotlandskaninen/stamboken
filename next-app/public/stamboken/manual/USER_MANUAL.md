@@ -243,14 +243,14 @@ föreningen. Skriv **Din e-postadress**, så att föreningen kan svara dig.
 
 Ibland uppdateras Stamboken medan du har en sida öppen. Har du inte skrivit eller valt
 något laddas sidan om av sig själv på samma ställe. Annars syns en rad överst: "Stamboken
-har uppdaterats. Spara det du håller på med och ladda sedan om sidan." Klicka **Ladda om**
-när du är klar.
+har uppdaterats. Ladda om sidan innan du fortsätter. Kopiera först text som du vill ha
+kvar." Klicka **Ladda om** när du har kopierat det du behöver.
 
-Försöker du spara från den gamla sidan kan raden i stället säga att det du gjorde nyss inte
-sparades. Det gäller även om det står "Sparar" eller "Skickar" på sidan. Klicka **Ladda om**
-och försök igen. Ändringar på kaninens sida och svaren i årsrapporten finns kvar efteråt,
-men köparens uppgifter fyller du i igen och bilder i Ladda upp intyg väljer du igen. Text
-på andra sidor kopierar du först.
+Sparar du från den gamla sidan utan att ladda om går det oftast inte igenom. Då kan det stå
+"Stamboken har uppdaterats, och det senaste du gjorde sparades inte." Klicka **Ladda om**
+och försök igen. Ändringar på kaninens sida och de flesta svar i årsrapporten finns kvar
+efteråt. Köparens uppgifter i årsrapporten, bilder i Ladda upp intyg och text på andra
+sidor fyller du i igen.
 
 ### Testmiljön och riktiga stamboken
 
@@ -1981,7 +1981,7 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Det gick inte att logga ut. Du kan fortfarande vara inloggad. … | Överallt | Vänta en stund och klicka **Logga ut** igen. Lämna inte en delad dator innan du är utloggad. |
 | Ditt konto finns inte i testmiljön ännu | Testmiljön | Dina medlemsuppgifter är oftast nyare än kopian. Klicka **Logga ut** och mejla <stamboken@gotlandskaninen.se>. |
 | Miljön har bytts. Ladda om sidan. | När du sparar, skickar eller provparar | Du har bytt mellan testmiljön och riktiga stamboken i en annan flik. Inget sparades. Ladda om sidan. |
-| Stamboken har uppdaterats, och det du gjorde nyss sparades inte. … | Överallt | Se [När Stamboken uppdateras](#när-stamboken-uppdateras). |
+| Stamboken har uppdaterats, och det senaste du gjorde sparades inte. … | Överallt | Se [När Stamboken uppdateras](#när-stamboken-uppdateras). |
 | Du har inte behörighet | Parning, kull | Du äger inte besättningen. Kontakta genbanksansvarig. |
 | Parningen är redan registrerad | Ny parning | Samma par och datum finns redan. |
 | Parningen … är redan registrerad i besättning … (eller i en annan besättning) | Ny parning, ny kull | Besättningen som sålde honan har registrerat parningen. Föddes kullen innan honan flyttade är det den besättningen som registrerar den. |

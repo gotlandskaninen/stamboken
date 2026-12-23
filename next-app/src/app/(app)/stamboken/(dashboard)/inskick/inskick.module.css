@@ -82,10 +82,6 @@
   line-height: 1.4;
   color: var(--sb-ink-2);
 }
-/* Refused, since the page is from before an update (NewVersion.client.tsx): its row asks for a reload instead. */
-:global(html[data-save-refused]) .sending {
-  display: none;
-}
 .fieldError {
   margin: 0;
   font-size: 14px;

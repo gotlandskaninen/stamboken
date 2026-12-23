@@ -14,11 +14,6 @@
   }
 }
 
-/* What a link or the keyboard jumps to stops below the row about a new version (NewVersion.client.tsx). */
-html {
-  scroll-padding-top: var(--sb-notice, 0px);
-}
-
 /* Page content that has no container of its own (Alla kaniner, Genetik, the
    rabbit page) lines up with the masthead through this class. */
 .sb-page {

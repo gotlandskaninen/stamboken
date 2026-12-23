@@ -1194,8 +1194,7 @@
     "retry": "Try again"
   },
   "newVersion": {
-    "available": "Stamboken has been updated. Save what you are working on, then reload the page.",
-    "refused": "Stamboken has been updated, and what you just did was not saved. This is so even if the page says \"Saving\" or \"Sending\". Reload the page and try again. First copy any text you want to be sure to keep.",
+    "available": "Stamboken has been updated. Reload the page before you continue. First copy any text you want to keep.",
     "reload": "Reload"
   }
 }

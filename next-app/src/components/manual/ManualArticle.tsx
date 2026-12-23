@@ -271,7 +271,7 @@ export async function ManualArticle({
         sx={{
           display: { xs: "none", lg: "block" },
           position: "sticky",
-          top: "calc(96px + var(--sb-notice, 0px))",
+          top: "96px",
         }}
       >
         <Box

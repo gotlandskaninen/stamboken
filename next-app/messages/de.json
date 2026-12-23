@@ -1039,8 +1039,7 @@
     "retry": "Erneut versuchen"
   },
   "newVersion": {
-    "available": "Stamboken wurde aktualisiert. Speichere, woran du gerade arbeitest, und lade dann die Seite neu.",
-    "refused": "Stamboken wurde aktualisiert, und was du gerade getan hast, wurde nicht gespeichert. Das gilt auch, wenn auf der Seite „Speichern“ oder „Senden“ steht. Lade die Seite neu und versuche es noch einmal. Kopiere vorher Text, den du sicher behalten möchtest.",
+    "available": "Stamboken wurde aktualisiert. Lade die Seite neu, bevor du weitermachst. Kopiere vorher Text, den du behalten möchtest.",
     "reload": "Neu laden"
   }
 }

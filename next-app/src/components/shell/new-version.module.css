@@ -1,9 +1,9 @@
-/* Under the topbar (56px, z 50), so never over a save bar at the bottom. Sticky rows on the page add its height,
-   --sb-notice, to their own top. */
+/* Under the topbar (56px), so never over a save bar at the bottom, and above an open MUI dialog (1300), where most
+   saves are made. */
 .row {
   position: sticky;
   top: 56px;
-  z-index: 45;
+  z-index: 1301;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -20,11 +20,4 @@
 .row p {
   margin: 0;
   max-width: 70ch;
-}
-
-/* First in the dialog, above its title. */
-.inDialog {
-  order: -1;
-  flex: none;
-  top: 0;
 }
