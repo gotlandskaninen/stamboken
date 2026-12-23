@@ -355,7 +355,9 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
       // Back closes the picture, and the page is where it was (#676)
       await page.goBack();
       await expect(sheet).toBeHidden();
-      await expect(page).toHaveURL(new RegExp(`/stamboken/individ/${rabbit}`));
+      await expect(page).toHaveURL(
+        (url) => url.pathname === `/stamboken/individ/${rabbit}`,
+      );
       await page.goto("/stamboken/inskick");
       const card = page.locator(`#arende-${itemId}`);
       await expect(card).toContainText("Klart");

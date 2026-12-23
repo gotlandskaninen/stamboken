@@ -713,6 +713,7 @@ export function IndividualDetail({
 
   // Back closes what is open, the topmost first, and the page is where it was (#676). A dialog that is saving stays.
   const closeColor = React.useRef<(() => void) | null>(null);
+  const navigating = React.useRef(false);
   const closers: [boolean, () => void][] = [
     [askOpen, () => setAskOpen(false)],
     [correctNumberOpen, () => setCorrectNumberOpen(false)],
@@ -807,7 +808,9 @@ export function IndividualDetail({
 
   return (
     <Box sx={{ pb: isEditing ? 10 : 0 }}>
-      {(openCount > 0 || isEditing) && <BackStep onBack={onBack} />}
+      {(openCount > 0 || isEditing) && (
+        <BackStep onBack={onBack} navigating={navigating} />
+      )}
       {isEditing ? (
         <Masthead
           eyebrow={individual.number || "Individ"}
@@ -1176,7 +1179,10 @@ export function IndividualDetail({
             name: individual.name ?? null,
           }}
           genebankId={individual.genebank_id ?? null}
-          onClose={() => setCorrectNumberOpen(false)}
+          onClose={(leaving) => {
+            navigating.current = !!leaving;
+            setCorrectNumberOpen(false);
+          }}
         />
       )}
       {/* Mounted only while open: it loads the herd's rabbits, which the page has no other use for */}

@@ -167,7 +167,7 @@ const SHOTS: Shot[] = [
     name: "individ-andringshistorik",
     role: "manager",
     path: "/stamboken/individ/G1274-2117",
-    actions: ["scroll:Ändringshistorik"],
+    actions: ["open:Ändringshistorik"],
   },
   { name: "admin", role: "admin", path: "/stamboken/admin" },
   {
@@ -303,6 +303,14 @@ async function act(page: Page, action: string) {
         .first()
         .getByRole("button", { name: "Detaljer" })
         .click();
+      break;
+    case "open":
+      await page
+        .locator("summary", { hasText: arg })
+        .evaluate((summary: HTMLElement) => {
+          summary.click();
+          summary.scrollIntoView();
+        });
       break;
     case "scroll":
       await page

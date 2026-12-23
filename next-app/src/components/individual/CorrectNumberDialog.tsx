@@ -60,7 +60,8 @@ interface Receipt {
 }
 
 interface Props {
-  onClose: () => void;
+  /** `navigating`: the page is on its way to the rabbit's new number */
+  onClose: (navigating?: boolean) => void;
   rabbit: { id: number; number: string; name: string | null };
   /** For the mother and father pickers of Fel kull and Hela kullen */
   genebankId?: number | null;
@@ -283,12 +284,13 @@ export function CorrectNumberDialog({
   };
 
   const finish = () => {
+    // replace: the dialog's own history entry becomes the page with the new number (BackStep)
     if (receipt?.newNumber)
-      router.push(
+      router.replace(
         `/stamboken/individ/${encodeURIComponent(receipt.newNumber)}`,
       );
     else router.refresh();
-    onClose();
+    onClose(!!receipt?.newNumber);
   };
   const requestClose = () => {
     if (busy || family.busy) return;
@@ -406,7 +408,7 @@ export function CorrectNumberDialog({
     );
     foot = (
       <>
-        {text(t(`${K}quit.leave`), onClose)}
+        {text(t(`${K}quit.leave`), () => onClose())}
         <Button variant="contained" onClick={() => setQuit(false)}>
           {t(`${K}quit.stay`)}
         </Button>
