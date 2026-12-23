@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import styles from "./new-version.module.css";
 
 const EVERY = 5 * 60_000;
+// A deploy swaps the servers in 20-40 s. A page loaded in the middle of it can lack a script, and then nothing works.
+const SETTLE = 60_000;
 const RELOADED = "sb-reloaded-for";
 const OPEN = '[role="dialog"], dialog[open]';
 // The page and what it opens, not the topbar's buttons or the menus: opening one is no work to lose.
@@ -27,7 +29,8 @@ function firstReloadFor(version: string): boolean {
 /**
  * An open page gets the new version after a deploy (#679). `version` is the build that rendered the page. The server
  * is asked when the tab comes into view, every five minutes while it shows and at a click on the page. A page where
- * nothing has been touched reloads by itself; otherwise, and whenever that is unsure, a row asks the member to.
+ * nothing has been touched reloads by itself, once the server has given the same answer for a minute (#693); otherwise,
+ * and whenever that is unsure, a row asks the member to.
  */
 export function NewVersion({ version }: { version: string }) {
   const { t } = useTranslation();
@@ -46,7 +49,9 @@ export function NewVersion({ version }: { version: string }) {
       touched.current.size === 0 && !document.querySelector(OPEN);
 
     let gone = false;
-    const check = async () => {
+    let settling: ReturnType<typeof setTimeout> | undefined;
+    // `settled`: the version that the server gave a minute ago
+    const check = async (settled?: string) => {
       if (document.visibilityState !== "visible") return;
       try {
         const res = await fetch("/stamboken/version.json", {
@@ -56,8 +61,13 @@ export function NewVersion({ version }: { version: string }) {
         const { version: current } = await res.json();
         if (typeof current !== "string" || current === version) return;
         if (gone) return; // a late answer: this shell cannot tell what is typed in the next one
-        if (nothingToLose() && firstReloadFor(current))
-          window.location.reload();
+        if (!nothingToLose()) setNewer(true);
+        else if (current !== settled)
+          settling ??= setTimeout(() => {
+            settling = undefined;
+            void check(current);
+          }, SETTLE);
+        else if (firstReloadFor(current)) window.location.reload();
         else setNewer(true);
       } catch {
         // offline or mid-deploy: unknown, asked again later
@@ -71,15 +81,17 @@ export function NewVersion({ version }: { version: string }) {
       // A Spara from before an update is refused, and what the form then says, if anything, is to try again.
       if (e.type === "click") void check();
     };
-    const timer = setInterval(check, EVERY);
-    document.addEventListener("visibilitychange", check);
+    const ask = () => void check();
+    const timer = setInterval(ask, EVERY);
+    document.addEventListener("visibilitychange", ask);
     // Clicks and keys too: a chip, a calendar day or a stepped date changes a form without an input event.
     const events = ["input", "change", "drop", "paste", "click", "keydown"];
     events.forEach((name) => document.addEventListener(name, note, true));
     return () => {
       gone = true;
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", check);
+      clearTimeout(settling);
+      document.removeEventListener("visibilitychange", ask);
       events.forEach((name) => document.removeEventListener(name, note, true));
     };
   }, [version]);

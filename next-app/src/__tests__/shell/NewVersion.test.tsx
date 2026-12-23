@@ -36,6 +36,7 @@ const comeBack = async () => {
   document.dispatchEvent(new Event("visibilitychange"));
   await flush();
 };
+const settle = () => act(() => vi.advanceTimersByTimeAsync(60_000));
 const row = () => screen.queryByRole("alert");
 
 const Page = () => (
@@ -107,7 +108,64 @@ describe("NewVersion (#679)", () => {
     fireEvent.click(menu.firstElementChild!);
     fireEvent.click(screen.getByText("Länk"));
     await comeBack();
+    await settle();
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits a minute and asks again before it reloads, however often it is asked", async () => {
+    render(<Page />);
+    await comeBack();
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    await comeBack();
+    await act(() => vi.advanceTimersByTimeAsync(29_999));
+    expect(reload).not.toHaveBeenCalled();
+    expect(sessionStorage.length).toBe(0); // the one reload is not used up yet
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(asked).toHaveBeenCalledTimes(3);
+    await settle();
+    expect(asked).toHaveBeenCalledTimes(3); // one wait, not one per question
+  });
+
+  it.each<[string, () => void]>([
+    [
+      "the server is away",
+      () => (server = () => new Response("", { status: 502 })),
+    ],
+    ["the old version is back", () => (server = versionAnswer("gammal"))],
+    ["yet another version has come", () => (server = versionAnswer("nyare"))],
+    ["the tab is hidden", () => (visibility = "hidden")],
+  ])("does not reload after the wait when %s, but later", async (_, change) => {
+    render(<Page />);
+    await comeBack();
+    change();
+    await settle();
+    expect(reload).not.toHaveBeenCalled();
+    expect(row()).toBeNull();
+    visibility = "visible";
+    server = versionAnswer("nyare");
+    await comeBack();
+    await settle();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the row when something is typed during the wait", async () => {
+    render(<Page />);
+    await comeBack();
+    fireEvent.input(screen.getByLabelText("Fält"));
+    await settle();
+    expect(reload).not.toHaveBeenCalled();
+    expect(row()).not.toBeNull();
+  });
+
+  it("does not reload after the wait when the shell is gone", async () => {
+    const { unmount } = render(<Page />);
+    await comeBack();
+    unmount();
+    asked.mockClear();
+    await settle();
+    expect(asked).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it("drops an answer that comes after the shell was replaced", async () => {
@@ -191,6 +249,7 @@ describe("NewVersion (#679)", () => {
     mocks.path = "/stamboken/b";
     rerender(<Page />);
     await comeBack();
+    await settle();
     expect(reload).toHaveBeenCalledTimes(1);
 
     sessionStorage.clear();
@@ -198,15 +257,18 @@ describe("NewVersion (#679)", () => {
     mocks.path = "/stamboken/c";
     rerender(<Page />);
     await comeBack();
+    await settle();
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("reloads once per version when the servers answer differently", async () => {
     render(<Page />);
     await comeBack();
+    await settle();
     cleanup();
     render(<Page />); // the reload met the old server again
     await comeBack();
+    await settle();
     expect(reload).toHaveBeenCalledTimes(1);
     expect(row()).not.toBeNull();
   });
@@ -217,6 +279,7 @@ describe("NewVersion (#679)", () => {
     });
     render(<Page />);
     await comeBack();
+    await settle();
     expect(reload).not.toHaveBeenCalled();
     expect(row()).not.toBeNull();
   });
@@ -234,6 +297,7 @@ describe("NewVersion (#679)", () => {
     server = answer;
     render(<Page />);
     await comeBack();
+    await settle();
     expect(reload).not.toHaveBeenCalled();
     expect(row()).toBeNull();
   });

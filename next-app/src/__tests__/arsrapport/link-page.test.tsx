@@ -22,6 +22,7 @@ vi.mock("@/lib/code-login-enabled", () => ({
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   sessionStorage.clear();
@@ -78,9 +79,11 @@ const openReport = async () => {
 const row = () => screen.queryByText(/^Stamboken har uppdaterats/);
 
 it("an untouched report reloads by itself after a deploy", async () => {
-  const { reload, comeBack } = await newBuild();
+  const { reload } = await newBuild();
   await openReport();
-  await comeBack();
+  vi.useFakeTimers();
+  document.dispatchEvent(new Event("visibilitychange"));
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
   expect(reload).toHaveBeenCalledTimes(1);
 });
 
