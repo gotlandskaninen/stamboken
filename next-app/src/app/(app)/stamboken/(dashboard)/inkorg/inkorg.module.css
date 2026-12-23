@@ -879,7 +879,7 @@
   margin: 0;
 }
 .queueGrid {
-  --sticky-top: calc(68px + env(safe-area-inset-top, 0px));
+  --sticky-top: calc(var(--shell-top) + 12px + env(safe-area-inset-top, 0px));
   display: grid;
   grid-template-columns: clamp(172px, 15vw, 220px) minmax(320px, 0.95fr) minmax(
       0,

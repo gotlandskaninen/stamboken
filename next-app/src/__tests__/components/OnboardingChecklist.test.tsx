@@ -1,7 +1,13 @@
 import "@testing-library/jest-dom/vitest";
 import "@/i18n";
 import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
-import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  fireEvent,
+  within,
+} from "@testing-library/react";
 const mocks = vi.hoisted(() => ({
   user: { is_owner: ["G9999", "G9998", "G9997"], v2_prod_access: true } as {
     is_owner: string[] | null;
@@ -9,6 +15,12 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 vi.mock("@/lib/user-context", () => ({ useUser: () => mocks.user }));
+// Its own tests: shell/ModeSwitch.test.tsx.
+vi.mock("@/components/shell/ModeSwitch.client", () => ({
+  ModeSwitchButton: ({ to }: { to: string }) => (
+    <button type="button">Byt till {to}</button>
+  ),
+}));
 
 import OnboardingChecklist, {
   onboardingSteps,
@@ -71,9 +83,9 @@ describe("OnboardingChecklist", () => {
     renderList({});
     const step = screen.getAllByRole("listitem")[3];
     expect(step).toHaveTextContent("Prova i testmiljön");
-    expect(step).toHaveTextContent(
-      "Byt till testmiljön i kontomenyn (knappen med ditt namn) eller i menyn på mobilen.",
-    );
+    expect(
+      within(step).getByRole("button", { name: "Byt till demo" }),
+    ).toBeInTheDocument();
     expect(step).not.toHaveTextContent("Klart");
     expect(screen.getByRole("link", { name: "Om testmiljön" })).toHaveAttribute(
       "href",
@@ -96,7 +108,7 @@ describe("OnboardingChecklist", () => {
   });
 
   it("ticks the test environment step once the menu has switched there", () => {
-    // Written by AvatarMenu on "Ja, byt till testmiljön".
+    // Written by ModeSwitchProvider on "Ja, byt till testmiljön".
     localStorage.setItem("sb-onboarding-tried-demo", "1");
     renderList({});
     expect(screen.getAllByRole("listitem")[3]).toHaveTextContent("Klart");

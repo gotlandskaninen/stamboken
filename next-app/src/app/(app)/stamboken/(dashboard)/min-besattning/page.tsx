@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
 import { MODE_COOKIE, parseMode } from "@/lib/mode";
+import { RequireMode } from "@/lib/mode-context";
 import { fetchApi } from "@/lib/api";
 import type { MyReport } from "../arsrapport/lib";
 import type { SaleRequests } from "./actions";
@@ -21,8 +22,8 @@ export default async function MinBesattningPage({
   const [user, params] = await Promise.all([getUser(), searchParams]);
 
   // No herd: Min besättning has nothing to show, so land on the user's real start page.
+  const mode = parseMode((await cookies()).get(MODE_COOKIE)?.value);
   if (user && !params.herd && !user.is_owner?.length) {
-    const mode = parseMode((await cookies()).get(MODE_COOKIE)?.value);
     redirect(startPage(user, mode !== "prod"));
   }
 
@@ -79,16 +80,19 @@ export default async function MinBesattningPage({
 
   return (
     <Suspense>
-      <MinBesattningContent
-        key={userHerdNumber} // another herd starts afresh: no open form, dialog or search from the last one
-        herd={herd}
-        breedings={breedings}
-        herdNumber={userHerdNumber}
-        initialTab={initialTab}
-        reportTodo={reportTodo}
-        saleRequests={saleRequests}
-        herdFetchFailed={herdResult.status === "rejected"}
-      />
+      {/* The rows are the cookie's: never shown, or acted on by id, under the other environment. */}
+      <RequireMode mode={mode}>
+        <MinBesattningContent
+          key={userHerdNumber} // another herd starts afresh: no open form, dialog or search from the last one
+          herd={herd}
+          breedings={breedings}
+          herdNumber={userHerdNumber}
+          initialTab={initialTab}
+          reportTodo={reportTodo}
+          saleRequests={saleRequests}
+          herdFetchFailed={herdResult.status === "rejected"}
+        />
+      </RequireMode>
     </Suspense>
   );
 }

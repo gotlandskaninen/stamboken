@@ -4,6 +4,7 @@ import { render, screen, cleanup } from "@testing-library/react";
 // jest-dom matchers work without a global `expect` (this project's
 // vitest.config has no `globals: true` / setupFiles).
 import "@testing-library/jest-dom/vitest";
+import "@/i18n";
 import { DemoBanner } from "@/components/public/DemoBanner.client";
 
 describe("DemoBanner", () => {
@@ -11,12 +12,11 @@ describe("DemoBanner", () => {
     cleanup();
   });
 
-  it("shows the exact Swedish demo text", () => {
+  it("says where the member is and what happens to what they save", () => {
     render(<DemoBanner />);
+    expect(screen.getByText("Testmiljö.")).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "TESTMILJÖ – här kan du öva fritt. Allt återställs varje natt.",
-      ),
+      screen.getByText("Här kan du öva fritt. Allt återställs varje natt."),
     ).toBeInTheDocument();
   });
 

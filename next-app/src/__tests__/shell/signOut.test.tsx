@@ -14,6 +14,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { setMode } from "@/app/(app)/(auth)/actions";
 import { SnackbarProvider } from "@/components/SnackbarProvider";
 import { DemoAccountMissing } from "@/components/public/DemoAccountMissing.client";
 import { AvatarMenu } from "@/components/shell/AvatarMenu";
@@ -27,8 +28,9 @@ vi.mock("@/redux/api/memberApplicationsEndpoints", () => ({
 vi.mock("@/redux/api/apiSlice", () => ({ apiSlice: { util: {} } }));
 vi.mock("@/hooks/useAppDispatch", () => ({ useAppDispatch: () => vi.fn() }));
 vi.mock("@/app/(app)/(auth)/actions", () => ({ setMode: vi.fn() }));
+const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), refresh }),
   usePathname: () => "/stamboken",
 }));
 
@@ -38,7 +40,7 @@ beforeAll(async () => {
 
 const post = vi.fn<() => Promise<Response>>();
 beforeEach(() => {
-  vi.stubGlobal("location", { href: "/stamboken" });
+  vi.stubGlobal("location", { href: "/stamboken", hostname: "localhost" });
   vi.stubGlobal("fetch", post);
 });
 afterEach(() => {
@@ -107,5 +109,48 @@ describe("sign-out (#679)", () => {
     click("Logga ut");
     await screen.findByRole("alert");
     expect(window.location.href).toBe("/stamboken");
+  });
+});
+
+// #690: an account with access must not have to sign out to leave a testmiljö that lacks it.
+describe("the page about an account missing in testmiljön", () => {
+  const TO_PROD = "Byt till riktiga stamboken";
+  const show = (canSwitch: boolean) =>
+    render(<DemoAccountMissing canSwitch={canSwitch} />, {
+      wrapper: SnackbarProvider,
+    });
+  afterEach(() => {
+    document.cookie = "sb_mode=; max-age=0";
+    vi.mocked(setMode).mockReset();
+  });
+
+  it("has no way back without access", () => {
+    show(false);
+    expect(screen.queryByRole("button", { name: TO_PROD })).toBeNull();
+  });
+
+  it("goes back", async () => {
+    document.cookie = "sb_mode=demo";
+    vi.mocked(setMode).mockImplementation(async (mode) => {
+      document.cookie = `sb_mode=${mode}`;
+    });
+    show(true);
+    click(TO_PROD);
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(setMode).toHaveBeenCalledWith("prod");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    ["no answer", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["an answer that did not switch", () => Promise.resolve()],
+  ])("says so when it fails: %s", async (_, answer) => {
+    document.cookie = "sb_mode=demo";
+    vi.mocked(setMode).mockImplementation(answer);
+    show(true);
+    click(TO_PROD);
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /Det gick inte att byta. Du är kvar i testmiljön/,
+    );
   });
 });

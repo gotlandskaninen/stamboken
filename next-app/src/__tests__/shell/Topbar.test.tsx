@@ -9,7 +9,6 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/components/shell/useAccount", () => ({
   useAccount: () => ({ user: mocks.user, displayName: "", initials: "" }),
-  useModeSwitch: () => ({ label: null, ask: vi.fn(), dialog: null }),
 }));
 vi.mock("@/components/tour/Tour.client", () => ({ useStartTour: () => null }));
 vi.mock("@/components/tyck-till/TyckTillDialog.client", () => ({

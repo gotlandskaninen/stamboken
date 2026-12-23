@@ -41,8 +41,8 @@ test.describe("Demo banner — non-promoted user", () => {
     const banner = page.getByRole("alert").filter({ hasText: BANNER_TEXT });
     await expect(banner).toBeVisible();
 
-    // ...and unmissable: the DemoBanner MUI Alert carries no dismiss/close
-    // control.
+    // ...and unmissable: no dismiss/close control. Without access to riktiga
+    // stamboken there is no switch in it either.
     await expect(banner.locator("button")).toHaveCount(0);
 
     // Open the user dropdown — a non-promoted user must NOT see the mode toggle.

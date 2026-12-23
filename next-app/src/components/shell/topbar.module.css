@@ -1,10 +1,15 @@
 .topbar {
   position: sticky;
-  top: 0;
+  top: var(--mode-band-height, 0px);
   z-index: 50;
-  background: rgba(244, 241, 234, 0.94);
+  background: color-mix(in srgb, var(--sb-paper) 94%, transparent);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--sb-line);
+}
+
+/* Testmiljön: the yellow band alone sticks (shell.module.css). */
+:global([data-mode="demo"]) .topbar {
+  position: static;
 }
 
 .inner {

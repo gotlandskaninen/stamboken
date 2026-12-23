@@ -45,7 +45,7 @@ vi.mock("next/headers", () => ({
 
 vi.mock("next/navigation", () => ({ redirect: redirectMock }));
 
-import { requireDashboardSession } from "@/lib/auth";
+import { hasProdAccess, requireDashboardSession } from "@/lib/auth";
 
 function setCookies(values: Record<string, string>) {
   cookieGetMock.mockImplementation((name: string) =>
@@ -86,10 +86,11 @@ describe("requireDashboardSession", () => {
     setCookies({ session: "abc", sb_mode: "demo" });
     fetchApiMock
       .mockRejectedValueOnce(unauthorized()) // demo backend: no row yet
-      .mockResolvedValueOnce({ username: "new-user" }); // prod: valid session
+      .mockResolvedValueOnce({ username: "new-user", v2_prod_access: true }); // prod: valid session
 
     await expect(requireDashboardSession()).resolves.toEqual({
       kind: "missing-in-demo",
+      canSwitch: true,
     });
     expect(redirectMock).not.toHaveBeenCalled();
     // The re-check must bypass mode routing (prod is the source of truth).
@@ -118,5 +119,34 @@ describe("requireDashboardSession", () => {
       /REDIRECT:\/auth\/sign-in/,
     );
     expect(fetchApiMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("hasProdAccess", () => {
+  const user = (v2_prod_access: boolean) => ({ v2_prod_access }) as never;
+  beforeEach(() => {
+    fetchApiMock.mockReset();
+  });
+
+  it("asks production in testmiljön, once and briefly", async () => {
+    setCookies({ session: "s", sb_mode: "demo" });
+    fetchApiMock.mockResolvedValue({ v2_prod_access: true });
+    expect(await hasProdAccess(user(false))).toBe(true);
+    expect(fetchApiMock.mock.calls).toEqual([
+      ["/user", { forceProd: true, timeout: 2000 }],
+    ]);
+  });
+
+  it("falls back to the copy after one failure", async () => {
+    setCookies({ session: "s", sb_mode: "demo" });
+    fetchApiMock.mockRejectedValue(new MockApiError({ status: 504 }));
+    expect(await hasProdAccess(user(true))).toBe(true);
+    expect(fetchApiMock).toHaveBeenCalledOnce();
+  });
+
+  it("asks nothing in riktiga stamboken", async () => {
+    setCookies({ session: "s", sb_mode: "prod" });
+    expect(await hasProdAccess(user(true))).toBe(true);
+    expect(fetchApiMock).not.toHaveBeenCalled();
   });
 });

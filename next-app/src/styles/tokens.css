@@ -120,7 +120,10 @@
   --sb-line:         #E58AB7;
   --sb-line-strong:  #C9609A;
   --sb-line-faint:   #F2B3D3;
+  --sb-ink-3:        var(--sb-ink-2); /* #6F6A5F is too faint on the pink */
 }
+/* The MUI theme paints body beige. */
+[data-mode="demo"] body { background-color: var(--sb-paper); }
 
 /* =========================================================================
    Base (root-scoped in the handoff; the app applies them globally)

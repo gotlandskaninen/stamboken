@@ -1,6 +1,10 @@
 "use client";
 
 import { Box, Button, Link, Paper, Typography } from "@mui/material";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useTranslation } from "react-i18next";
+import { switchMode } from "@/components/shell/ModeSwitch.client";
 import { useSignOut } from "@/components/shell/useAccount";
 
 /**
@@ -9,10 +13,21 @@ import { useSignOut } from "@/components/shell/useAccount";
  * Rendered by the dashboard layout INSTEAD of the dashboard when the session is
  * valid in prod but herdbook_demo has no account for it and api-test could not
  * add one (#364), usually because the member row is newer than the demo's copy. The session/mode decision is made
- * server-side (requireDashboardSession, ADR-0008); this is a static client leaf
- * whose only interactivity is the logout button.
+ * server-side (requireDashboardSession, ADR-0008). `canSwitch`: the account has
+ * access to riktiga stamboken, so the way out is back there.
  */
-export function DemoAccountMissing() {
+export function DemoAccountMissing({ canSwitch }: { canSwitch?: boolean }) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [failed, setFailed] = useState(false);
+  const goBack = () =>
+    start(async () => {
+      setFailed(false);
+      const outcome = await switchMode("prod");
+      if (outcome === "switched") router.refresh();
+      setFailed(outcome === "failed");
+    });
   const signOut = useSignOut();
   return (
     <Box
@@ -41,9 +56,31 @@ export function DemoAccountMissing() {
           </Link>
           .
         </Typography>
-        <Button variant="contained" onClick={signOut}>
-          Logga ut
-        </Button>
+        <Box
+          sx={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 2,
+            justifyContent: "center",
+          }}
+        >
+          {canSwitch && (
+            <Button variant="contained" onClick={goBack} disabled={pending}>
+              {pending ? t("mode.pending") : t("mode.prod.switch")}
+            </Button>
+          )}
+          <Button
+            variant={canSwitch ? "outlined" : "contained"}
+            onClick={signOut}
+          >
+            Logga ut
+          </Button>
+        </Box>
+        {failed && (
+          <Typography role="alert" color="error" sx={{ mt: 2 }}>
+            {t("mode.prod.failed")}
+          </Typography>
+        )}
       </Paper>
     </Box>
   );

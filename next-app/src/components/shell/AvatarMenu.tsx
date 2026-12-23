@@ -12,12 +12,8 @@ import {
   isMemberAdmin,
 } from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
 import { useStartTour } from "@/components/tour/Tour.client";
-import {
-  useAccount,
-  useCloseWhenNarrow,
-  useModeSwitch,
-  useSignOut,
-} from "./useAccount";
+import { useModeSwitch } from "./ModeSwitch.client";
+import { useAccount, useCloseWhenNarrow, useSignOut } from "./useAccount";
 import { badgeLabel } from "./nav-items";
 import styles from "./topbar.module.css";
 
@@ -176,7 +172,6 @@ export function AvatarMenu({ unread = 0 }: { unread?: number }) {
         open={tyckTillOpen}
         onClose={() => setTyckTillOpen(false)}
       />
-      {modeSwitch.dialog}
     </>
   );
 }
