@@ -10,10 +10,12 @@ import { visibleTarget } from "@/components/tour/tour";
 import { sendTyckTill, type TyckTillResult } from "./actions";
 import {
   captureAround,
+  captureView,
   describe,
   openDialog,
   pickable,
   shrink,
+  zoomedPart,
 } from "./pointing";
 import styles from "./tyck-till.module.css";
 
@@ -27,6 +29,8 @@ const SEND_FAILED =
   "Det gick inte att skicka just nu. Texten finns kvar, så du kan försöka igen om en stund.";
 const SIGNED_OUT =
   "Du har blivit utloggad. Logga in i en ny flik och tryck sedan Skicka igen. Texten finns kvar här.";
+const VIEW_FAILED =
+  "Det gick inte att ta en bild i den här webbläsaren. Det går att skicka ändå, så beskriv gärna vad du ser.";
 const HINT = {
   fel: "Vad gjorde du, och vad hände?",
   onskemal: "Vad vill du kunna göra, och varför?",
@@ -35,7 +39,7 @@ const HINT = {
 type Shot = {
   id: number;
   pending?: boolean;
-  kind: "pek" | "fil";
+  kind: "vy" | "pek" | "fil";
   blob: Blob | null;
   url: string | null;
   cap: string;
@@ -102,6 +106,8 @@ function Sheet({
   // Counts the pointings: a picture finished after its pointing ended is dropped.
   const pointings = useRef(0);
   const openerRef = useRef<Element | null>(null);
+  // The zoom as the sheet opened: one made in it, to reach a field, is not of the page.
+  const zoomed = useRef<ReturnType<typeof zoomedPart>>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const touchY = useRef(0);
@@ -119,6 +125,7 @@ function Sheet({
     if (open && !pointing) {
       if (dlg.open) return;
       openerRef.current ??= document.activeElement;
+      zoomed.current = zoomedPart();
       // A MUI dialog that opened after the first use has hidden this one from screen readers.
       dlg.removeAttribute("aria-hidden");
       dlg.showModal();
@@ -161,7 +168,48 @@ function Sheet({
 
   // ---- images ----
   const pek = shots.find((s) => s.kind === "pek");
+  const vy = shots.find((s) => s.kind === "vy");
   const full = shots.length >= MAX_IMAGES;
+
+  // A new picture of the window takes the place of the last one.
+  const takeView = async () => {
+    clearError("file");
+    const old = vy;
+    const id = nextId.current++;
+    const taking: Shot = {
+      blob: null,
+      url: null,
+      ...old,
+      id,
+      kind: "vy",
+      pending: true,
+      cap: "Tar bild av sidan …",
+    };
+    setShots((prev) =>
+      old ? prev.map((x) => (x.id === old.id ? taking : x)) : [...prev, taking],
+    );
+    const blob = await captureView(zoomed.current);
+    // Removed while it was taken: nothing to bring back.
+    if (removedIds.current.has(id)) return;
+    if (!blob) {
+      setErrors((e) => ({ ...e, file: VIEW_FAILED }));
+      setShots((prev) =>
+        old
+          ? prev.map((x) => (x.id === id ? { ...old, id } : x))
+          : prev.filter((x) => x.id !== id),
+      );
+      return;
+    }
+    if (old?.url) URL.revokeObjectURL(old.url);
+    const done: Shot = {
+      id,
+      kind: "vy",
+      blob,
+      url: URL.createObjectURL(blob),
+      cap: "Bild av det som syntes i fönstret.",
+    };
+    setShots((prev) => prev.map((x) => (x.id === id ? done : x)));
+  };
 
   const addFiles = async (files: FileList | null) => {
     setErrors((e) => ({ ...e, file: undefined }));
@@ -513,6 +561,7 @@ function Sheet({
       <dialog
         ref={dlgRef}
         className={styles.sheet}
+        data-tyck-own=""
         aria-labelledby={id(done ? "tt-done-title" : "tt-title")}
         // A link to Tyck till inside a dialog is its React child: Escape must not close that one too.
         onKeyDown={(e) => e.stopPropagation()}
@@ -650,7 +699,8 @@ function Sheet({
                 )}
               </div>
 
-              <div className={styles.field}>
+              {/* What is sent was read when Skicka was pressed: a change now would be lost. */}
+              <fieldset className={styles.field} disabled={sending}>
                 <span className={styles.label} id={id("tt-bild-label")}>
                   Bild, om du vill
                 </span>
@@ -662,7 +712,19 @@ function Sheet({
                   <button
                     type="button"
                     className="sb-btn sb-btn-secondary"
-                    disabled={full && !pek}
+                    disabled={vy?.pending || (full && !vy)}
+                    onClick={takeView}
+                  >
+                    <Icon>
+                      <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+                      <circle cx="12" cy="13" r="3.5" />
+                    </Icon>
+                    <span>{vy ? "Ta om bilden" : "Ta bild av sidan"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="sb-btn sb-btn-secondary"
+                    disabled={vy?.pending || (full && !pek)}
                     onClick={startPointing}
                   >
                     <Icon>
@@ -705,18 +767,31 @@ function Sheet({
                         <img
                           src={s.url}
                           alt={
-                            s.kind === "pek"
-                              ? "Bild av sidan med det du pekade på inringat"
-                              : "Bifogad bild"
+                            {
+                              vy: "Bild av det som syntes i fönstret",
+                              pek: "Bild av sidan med det du pekade på inringat",
+                              fil: "Bifogad bild",
+                            }[s.kind]
                           }
                         />
                       )}
                       <p className={styles.shotCap}>{s.cap}</p>
                       <div className={styles.shotActions}>
+                        {s.kind === "vy" && (
+                          <button
+                            type="button"
+                            className="sb-btn sb-btn-ghost"
+                            disabled={s.pending}
+                            onClick={takeView}
+                          >
+                            Ta om
+                          </button>
+                        )}
                         {s.kind === "pek" && (
                           <button
                             type="button"
                             className="sb-btn sb-btn-ghost"
+                            disabled={vy?.pending}
                             onClick={startPointing}
                           >
                             Peka om
@@ -749,7 +824,7 @@ function Sheet({
                   sidan kan synas. Vill du visa vad du skrev, skriv det i
                   texten.
                 </p>
-              </div>
+              </fieldset>
 
               {loggedIn ? (
                 <>

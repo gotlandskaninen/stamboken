@@ -1,6 +1,6 @@
 """
 The genetics work list and its export, for Next.js, whose every read is logged (log_export), and the genebank's
-limits for the verdict in Provparning (#671).
+limits for the verdict in Provparning (#671) with the litters' mean to compare them with (#681).
 
 The calculations and their cache stay in herdbook.py, which this module never imports
 (ADR-0007): herdbook.py hands over the memoized priorities as APP.extensions["genetic_priorities"].
@@ -23,6 +23,13 @@ genetics_bp = Blueprint("genetics", __name__, url_prefix="/api")
 logger = logging.getLogger(__name__)
 
 
+def _unavailable():
+    body, status, headers = problem(
+        503, "Inte beräknat", "Genetiken kan inte beräknas just nu. Försök igen om en stund."
+    )
+    return body, status, {**headers, "Retry-After": "30"}
+
+
 def _not_computed(genebank_id):
     """503 when the genebank's snapshot could not be built, else None.
 
@@ -34,12 +41,7 @@ def _not_computed(genebank_id):
     except Exception:  # pylint: disable=broad-except  # a cold build that failed
         logger.warning("The genetics snapshot of genebank %s could not be read", genebank_id, exc_info=True)
         built = False
-    if built:
-        return None
-    body, status, headers = problem(
-        503, "Inte beräknat", "Genetiken kan inte beräknas just nu. Försök igen om en stund."
-    )
-    return body, status, {**headers, "Retry-After": "30"}
+    return None if built else _unavailable()
 
 
 def _head_refused():
@@ -185,3 +187,22 @@ def set_inbreeding_limits(genebank_id):
         genebank.inbreeding_check_max = None if body["check_max"] is None else float(body["check_max"])
         genebank.save(only=[Genebank.inbreeding_good_max, Genebank.inbreeding_check_max])
     return jsonify(genebank.inbreeding_limits())
+
+
+@genetics_bp.route("/v2/genetics/<int:genebank_id>/litter-inbreeding", methods=["GET"])
+@json_login_required
+def litter_inbreeding(genebank_id):
+    """The mean F of the last closed report year's litters, to compare the limits with (#681).
+
+    {year, mean, litters, uncounted}, see genetics_service.litter_inbreeding. Admin or the genebank's manager
+    (ADR-0014).
+    """
+    refused = check_genebank_access(genebank_id)
+    if refused:
+        return refused
+    if not Genebank.select().where(Genebank.id == genebank_id).exists():
+        return _no_genebank(genebank_id)
+    try:
+        return jsonify(genetics_service.litter_inbreeding(genebank_id))
+    except genetics_service.SnapshotNotReady:
+        return _unavailable()

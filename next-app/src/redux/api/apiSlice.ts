@@ -351,6 +351,16 @@ export interface InbreedingLimits {
   check_max: number | null;
 }
 
+/** The mean F of the litters born in the last closed report year (#681). */
+export interface LitterInbreeding {
+  year: number;
+  /** Percent, one decimal; null without a litter to count. */
+  mean: number | null;
+  litters: number;
+  /** Litters that lack a parent, not in the mean. */
+  uncounted: number;
+}
+
 export interface BreedingSuggestionsParams {
   genebankId: number;
   mode: Mode;
@@ -667,6 +677,15 @@ export const apiSlice = createApi({
       keepUnusedDataFor: 0,
       onQueryStarted: rememberAccessDenial,
     }),
+    fetchLitterInbreeding: builder.query<LitterInbreeding, GeneticsArg>({
+      query: ({ genebankId, mode }) => ({
+        url: `/v2/genetics/${genebankId}/litter-inbreeding`,
+        dataset: mode,
+        timeout: 120000,
+      }),
+      keepUnusedDataFor: 0, // the button puts the mean in the form: never one from before a correction
+      onQueryStarted: rememberAccessDenial,
+    }),
     setInbreedingLimits: builder.mutation<
       InbreedingLimits,
       GeneticsArg & { limits: InbreedingLimits; shown: InbreedingLimits }
@@ -730,6 +749,7 @@ export const {
   useFetchFoundersAtRiskQuery,
   useFetchGeneticsTrendsQuery,
   useFetchInbreedingLimitsQuery,
+  useFetchLitterInbreedingQuery,
   useSetInbreedingLimitsMutation,
   useFetchGeneticPrioritiesQuery,
   useFetchBreedingSuggestionsQuery,

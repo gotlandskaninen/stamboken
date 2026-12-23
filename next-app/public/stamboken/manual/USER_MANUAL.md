@@ -215,13 +215,19 @@ rutan finns kvar när du stänger Tyck till.
 
 1. Välj under **Vad gäller det?**: **Något fungerar inte** eller **Jag önskar något**.
 2. Skriv i rutan **Beskriv med egna ord**.
-3. Vill du visa vad du menar: klicka **Peka på sidan**, tryck på det som är fel och
-   klicka **Använd**. Då tar Stamboken en bild av sidan, eller av rutan om en är öppen.
+3. Vill du visa hur det ser ut: klicka **Ta bild av sidan**. Då tar Stamboken en bild av
+   det som syns i fönstret bakom Tyck till, också en öppen ruta. Rulla så att felet syns
+   innan du öppnar Tyck till. Vill du ta en ny bild klickar du **Ta om bilden**.
+
+   Vill du hellre visa en viss sak: klicka **Peka på sidan**, tryck på det som är fel och
+   klicka **Använd**. Då blir bilden av området runt det du pekade på, från sidan eller från
+   rutan om en är öppen.
+
    Det du har skrivit i fälten syns inte i bilden: där står bara "ifyllt". Köparens namn
    och adress i rutorna för köp och försäljning syns inte heller. Annan text på sidan kan
    synas, så titta på bilden innan du skickar. Vill du visa vad du skrev, skriv det i
-   texten. Med **Bifoga bild** lägger du till en egen bild. Du kan skicka högst fyra bilder. Bilderna mejlas
-   bara till föreningen och läggs aldrig ut öppet.
+   texten. Med **Bifoga bild** lägger du till en egen bild. Du kan skicka högst fyra
+   bilder. Bilderna mejlas bara till föreningen och läggs aldrig ut öppet.
 4. Välj under **Vem får läsa det du skriver?**:
    - **Bara föreningen** – de som utvecklar Stamboken läser den.
    - **Alla** – texten läggs ut öppet på GitHub, utan ditt namn. Skriv inte andras
@@ -1994,6 +2000,8 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Du har inte behörighet att se genetiken för den här genbanken. | Genetik | Du är inte genbanksansvarig för vald genbank. |
 | Beräkningen gick inte att hämta. Försök igen om en stund. | Genetik | Tillfälligt fel; klicka **Försök igen** eller ladda om sidan om en stund. |
 | Du är utloggad. Logga in igen för att se beräkningen. | Genetik | Logga in igen. |
+| Kullarnas genomsnitt gick inte att hämta. Försök igen om en stund. | Genetik, Inavelsgränser | Tillfälligt fel. Gränserna går ändå att ändra. Klicka **Försök igen** om en stund. |
+| Utred närmare upp till kan inte vara lägre än Bra upp till. | Genetik, Inavelsgränser | Den andra gränsen är lägre än den första. Inget är sparat. Höj den andra eller lämna den tom. |
 | Gränserna har ändrats sedan sidan öppnades. Ladda om sidan och försök igen. | Genetik, Inavelsgränser | Någon annan ändrade gränserna medan du hade sidan öppen. Inget är sparat. Ladda om sidan och se de nya gränserna innan du ändrar. |
 
 ### Kontakt
