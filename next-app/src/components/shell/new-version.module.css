@@ -21,9 +21,22 @@
   max-width: 70ch;
 }
 
-/* Above an open MUI dialog (1300), where most saves are made. */
+/* Over the topbar while a MUI dialog (1300) is open, where most saves are made. The dialog makes room: what is typed at
+   its top is to be copied. */
 :global(body:has(.MuiDialog-root)) .row {
+  position: fixed;
+  inset: 0 0 auto;
   z-index: 1301;
+}
+
+:global(body):has(.row) :global(.MuiDialog-container) {
+  padding-top: 64px;
+}
+
+@media (max-width: 720px) {
+  :global(body):has(.row) :global(.MuiDialog-container) {
+    padding-top: 108px;
+  }
 }
 
 /* OldPageError has taken the page's place and says it already. */

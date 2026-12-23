@@ -241,8 +241,8 @@ föreningen. Skriv **Din e-postadress**, så att föreningen kan svara dig.
 
 #### När Stamboken uppdateras
 
-Ibland uppdateras Stamboken medan du har en sida öppen. Har du inte skrivit eller valt
-något laddas sidan om av sig själv. Annars syns en rad överst: "Stamboken har uppdaterats.
+Ibland uppdateras Stamboken medan du har en sida öppen. Har du inte skrivit eller klickat
+på något laddas sidan om av sig själv. Annars syns en rad överst: "Stamboken har uppdaterats.
 Ladda om sidan innan du fortsätter. Kopiera först text som du vill ha kvar." Klicka
 **Ladda om** när du har kopierat det du behöver.
 
