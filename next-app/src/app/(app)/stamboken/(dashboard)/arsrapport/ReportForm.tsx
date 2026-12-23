@@ -562,9 +562,10 @@ function ReportFormBody({
     () => new Set(),
   );
   // On the link page a typed buyer and changed member details live only in memory until Skicka:
-  // closing the tab, or following the sign-in tip, would lose them. So do the focused page's answers, in either login.
+  // closing the tab, or following the sign-in tip, would lose them. So do the focused page's answers, also behind the receipt.
   useLeaveWarning(
-    (missing && !!view.report?.not_stated.some((id) => answeredHere.has(id))) ||
+    (mode !== "form" &&
+      !!view.report?.not_stated.some((id) => answeredHere.has(id))) ||
       (!!link &&
         mode === "form" &&
         (Object.values(state.rabbits).some(

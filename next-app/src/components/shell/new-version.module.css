@@ -61,7 +61,7 @@
   ) !important;
 }
 
-:global(html):has(.row):has(:global([data-report-root])) {
+:global(html):has(.row):has(:global([style*="--report-sticky-top"])) {
   scroll-padding-top: calc(var(--new-version-height) + 128px);
 }
 

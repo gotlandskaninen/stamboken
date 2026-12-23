@@ -227,10 +227,13 @@ describe("paper omissions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Skicka svar" }));
 
   // #686: these answers are neither drafted nor stored in the browser.
-  it("warns before the page is left with an answer that is not sent", async () => {
-    const actions = completionActions();
-    const { rerender } = render(
-      <ReportForm env="demo" view={missingView()} actions={actions} />,
+  it("warns before the page is left with an answer that is not sent", () => {
+    render(
+      <ReportForm
+        env="demo"
+        view={missingView()}
+        actions={completionActions()}
+      />,
     );
     const leave = () => {
       const e = new Event("beforeunload", { cancelable: true });
@@ -240,6 +243,25 @@ describe("paper omissions", () => {
     expect(leave()).toBe(false);
     fireEvent.click(within(row(1)).getByLabelText("Finns kvar"));
     expect(leave()).toBe(true);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Visa hela rapporten" }),
+    );
+    expect(leave()).toBe(true); // kept in memory behind the receipt
+    cleanup();
+    expect(leave()).toBe(false);
+  });
+
+  it("does not warn once the answer is sent", async () => {
+    const actions = completionActions();
+    const { rerender } = render(
+      <ReportForm env="demo" view={missingView()} actions={actions} />,
+    );
+    const leave = () => {
+      const e = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    fireEvent.click(within(row(1)).getByLabelText("Finns kvar"));
     fireEvent.change(within(row(1)).getByLabelText("Vikt"), {
       target: { value: "2,8" },
     });
