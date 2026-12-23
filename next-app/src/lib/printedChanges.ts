@@ -26,6 +26,22 @@ export interface PrintedChange {
   onEveryPaper: boolean;
 }
 
+/** Two saves in a row: from what the certificate says to what was saved last, and nothing for a value put back. */
+export function mergeChanges(
+  earlier: PrintedChange[],
+  later: PrintedChange[],
+): PrintedChange[] {
+  const byField = new Map(earlier.map((change) => [change.field, change]));
+  for (const change of later)
+    byField.set(change.field, {
+      ...change,
+      from: (byField.get(change.field) ?? change).from,
+    });
+  return [...byField.values()].filter(
+    ({ from, to }) => (from || "") !== (to || ""),
+  );
+}
+
 /** What a save changed that the rabbit's certificate shows. The digital one prints Päls, not Hårlag. */
 export function printedChanges(
   before: Individual,

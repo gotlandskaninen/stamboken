@@ -134,4 +134,16 @@ describe("PedigreeSection", () => {
     expect(screen.getByText("Inte registrerade")).toBeDefined();
     expect(screen.queryByText("genetik")).toBeNull();
   });
+
+  it("says how many lived at 6 weeks when the number born is unknown", () => {
+    renderWithTheme(
+      <PedigreeSection
+        individual={{ ...mockIndividual, litter_size: null } as Individual}
+        pedigree={null}
+      />,
+    );
+    expect(
+      screen.getByText("5 ungar i kullen levde vid 6 veckor."),
+    ).toBeDefined();
+  });
 });

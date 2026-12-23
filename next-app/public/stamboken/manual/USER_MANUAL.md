@@ -918,7 +918,7 @@ webbläsaren stängs formuläret på samma sätt som med **Avbryt**. Bakåt stä
 Under **Går inte att ändra här** står numret, födelsedatumet, föräldrarna och intygets
 nummer. Är något av det fel klickar du **Skriv till genbanksansvarig**, skriver vad som är
 fel och vad som är rätt och klickar **Skicka**. Du får ett ärendenummer, och
-genbanksansvarig svarar via mejl. Samma knapp finns längst ned på kaninens sida. Du kan
+genbanksansvarig svarar via mejl. Frågan står också under **Mina inskick**. Samma knapp finns längst ned på kaninens sida. Du kan
 skicka högst fem frågor om samma kanin. Är du genbanksansvarig har du i stället
 **Rätta nummer, kull eller föräldrar**.
 

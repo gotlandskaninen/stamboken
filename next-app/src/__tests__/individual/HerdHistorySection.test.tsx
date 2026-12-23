@@ -115,6 +115,17 @@ describe("HerdHistorySection", () => {
       ],
     });
 
+  it("does not call a rabbit sold that came from outside the genebank", () => {
+    render(
+      <HerdHistorySection
+        history={history({
+          periods: [period({ herd: herd("GX1", "Utanför", true) })],
+        })}
+      />,
+    );
+    expect(sentences()).toEqual(["Utanför genbankenFrån 2024-01-01."]);
+  });
+
   it("tells where the rabbit has lived in sentences, newest first, the outside without a link", () => {
     render(<HerdHistorySection history={history()} />);
     expect(sentences()).toEqual([

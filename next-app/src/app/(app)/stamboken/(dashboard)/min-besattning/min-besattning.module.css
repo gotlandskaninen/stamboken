@@ -214,6 +214,7 @@
   font-weight: 400;
   line-height: 1.15;
   margin: 2px 0 8px;
+  overflow-wrap: anywhere;
 }
 .mb-chip-row {
   display: flex;

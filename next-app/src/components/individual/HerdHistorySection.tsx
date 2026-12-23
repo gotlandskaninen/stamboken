@@ -48,8 +48,10 @@ function Period({
   const say = (key: string, options: Record<string, unknown>) =>
     t(`individual.history.${key}`, options);
   const start = { date: date(period.from_date) };
+  // GX1/MX1 hold the sold rabbits, and those that came from outside
+  const imported = herd.outside_genebank && kind !== "TRANSFER";
   const arrived = herd.outside_genebank
-    ? say("outside", start)
+    ? say(imported ? "outsideFrom" : "outside", start)
     : kind === "BIRTH"
       ? say("born", start)
       : kind === "CORRECTION"
@@ -79,6 +81,8 @@ function Period({
           >
             {herdLabel(herd)}
           </Link>
+        ) : imported ? (
+          t("individual.history.outsideHerd")
         ) : (
           herdLabel(herd)
         )}

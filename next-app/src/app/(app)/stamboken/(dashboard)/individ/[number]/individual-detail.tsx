@@ -33,7 +33,11 @@ import {
 } from "@/components/individual/RabbitFacts";
 import type { RabbitAction } from "@/components/individual/MoreActions";
 import { RabbitHeader } from "@/components/individual/RabbitHeader";
-import { printedChanges, type PrintedChange } from "@/lib/printedChanges";
+import {
+  mergeChanges,
+  printedChanges,
+  type PrintedChange,
+} from "@/lib/printedChanges";
 import { certificateName } from "@/lib/rabbit";
 import { PhotoUpload } from "@/components/individual/PhotoUpload";
 import { IdentitySection } from "@/components/individual/IdentitySection";
@@ -55,7 +59,10 @@ import {
   RegistrationBox,
   type RegistrationStatus,
 } from "@/components/individual/RegistrationBox";
-import { CorrectNumberDialog } from "@/components/individual/CorrectNumberDialog";
+import {
+  CorrectNumberDialog,
+  type CorrectNumberHandle,
+} from "@/components/individual/CorrectNumberDialog";
 import { NotesSection } from "@/components/individual/NotesSection";
 import { PaperCertificate } from "@/components/individual/PaperCertificate";
 import { PaperCertificatePhoto } from "@/components/individual/PaperCertificatePhoto";
@@ -363,7 +370,7 @@ export function IndividualDetail({
   const [discardDialogOpen, setDiscardDialogOpen] = React.useState(false);
   const keepEditingRef = React.useRef<HTMLButtonElement>(null);
   const [deathDialogOpen, setDeathDialogOpen] = React.useState(
-    searchParams.get("dod") === "1",
+    searchParams.get("dod") === "1" && !!canEdit && !!individual.alive,
   );
   const [deathError, setDeathError] = React.useState<string | null>(null);
   // Links that open something on the page: ?salj=1&till=<herd>&datum=<date>&miljo=<env> the sale (the queue's
@@ -456,7 +463,11 @@ export function IndividualDetail({
   const handleFieldChange = (field: string, value: string | boolean | null) => {
     setFormData((prev) => {
       const next: Record<string, unknown> = { ...prev, [field]: value };
-      if (isUnchanged(individual, field, value)) delete next[field];
+      // As typed: "Stina " is on its way to a second word, and is trimmed when it is saved.
+      const original = (individual as unknown as Record<string, unknown>)[
+        field
+      ];
+      if ((value ?? "") === (original ?? "")) delete next[field];
       return next;
     });
   };
@@ -558,7 +569,9 @@ export function IndividualDetail({
           changed,
           !!saved?.digital_certificate,
         );
-        setPrinted(duty && changes.length ? { duty, changes } : null);
+        // Until it is dismissed or the certificate is updated, an earlier save's changes are still to be written.
+        const all = mergeChanges(printed?.changes ?? [], changes);
+        setPrinted(duty && all.length ? { duty, changes: all } : null);
       }
       if (requestedSex) {
         const sent = await requestSexChange(
@@ -664,7 +677,12 @@ export function IndividualDetail({
       if (result.success) {
         closeSale();
         setJustSold(true);
-        const msg = t("individual.sell.moved", { name: displayName, herd });
+        const msg = t(
+          isOutsideGenebankHerd(herd)
+            ? "individual.sell.movedOutside"
+            : "individual.sell.moved",
+          { name: displayName, herd },
+        );
         showSnackbar(msg, "success");
         addNotification({ title: msg, message: sellingDate, type: "success" });
       } else {
@@ -719,9 +737,18 @@ export function IndividualDetail({
   // Back closes what is open, the topmost first, and the page is where it was (#676). A dialog that is saving stays.
   const closeColor = React.useRef<(() => void) | null>(null);
   const navigating = React.useRef(false);
-  const closers: [boolean, () => void][] = [
-    [askOpen, () => setAskOpen(false)],
-    [correctNumberOpen, () => setCorrectNumberOpen(false)],
+  const correctNumber = React.useRef<CorrectNumberHandle>(null);
+  const asking = React.useRef(false);
+  // true: it stays open (it saves, or asks first)
+  const closers: [boolean, () => boolean | void][] = [
+    [
+      askOpen,
+      () => {
+        if (asking.current) return true;
+        setAskOpen(false);
+      },
+    ],
+    [correctNumberOpen, () => correctNumber.current?.back()],
     [discardDialogOpen, () => setDiscardDialogOpen(false)],
     [certificateOpen && canPrintCertificate, () => setCertificateOpen(false)],
     [sellDialogOpen && canSell, closeSale],
@@ -735,8 +762,7 @@ export function IndividualDetail({
     if (isPending || isSaving) return true;
     const top = closers.find(([open]) => open);
     if (top) {
-      top[1]();
-      return openCount > 1 || isEditing;
+      return !!top[1]() || openCount > 1 || isEditing;
     }
     if (closeColor.current) {
       closeColor.current();
@@ -870,10 +896,12 @@ export function IndividualDetail({
             className={`sb-card ${styles.card} ${styles.message} ${styles.wrong}`}
           >
             <span>
-              {t("individual.sell.moved", {
-                name: displayName,
-                herd: undoableSale.herd.label,
-              })}
+              {t(
+                undoableSale.herd.outside_genebank
+                  ? "individual.sell.movedOutside"
+                  : "individual.sell.moved",
+                { name: displayName, herd: undoableSale.herd.label },
+              )}
             </span>
             <button
               type="button"
@@ -915,7 +943,8 @@ export function IndividualDetail({
         )}
 
         {isEditing ? (
-          <div className={styles.form}>
+          // What is typed while it saves would be lost with the answer.
+          <div className={styles.form} inert={isSaving}>
             <IdentitySection
               individual={individual}
               formData={formData}
@@ -1068,9 +1097,19 @@ export function IndividualDetail({
             <TyckTillLink /> (felkod {status ?? "KS-01"}).
           </>
         )}
-        send={(text) =>
-          askAboutRabbit(individual.number || "", individual.id!, text, mode)
-        }
+        send={async (text) => {
+          asking.current = true;
+          try {
+            return await askAboutRabbit(
+              individual.number || "",
+              individual.id!,
+              text,
+              mode,
+            );
+          } finally {
+            asking.current = false;
+          }
+        }}
       />
 
       {isEditing && (
@@ -1175,14 +1214,23 @@ export function IndividualDetail({
       {/* Mounted only while open: it asks the server about the litter when it opens */}
       {correctNumberOpen && (
         <CorrectNumberDialog
+          ref={correctNumber}
           rabbit={{
             id: individual.id as number,
             number: individual.number || "",
             name: individual.name ?? null,
           }}
           genebankId={individual.genebank_id ?? null}
-          onClose={(leaving) => {
-            navigating.current = !!leaving;
+          onClose={(newNumber) => {
+            navigating.current = !!newNumber;
+            if (newNumber && isDirty) {
+              // The page with the new number opens the form with what is not saved.
+              saveFormData(`${mode}-${newNumber}`, {
+                ...formData,
+                id: individual.id,
+              });
+              clearFormData(draftKey);
+            }
             setCorrectNumberOpen(false);
           }}
         />

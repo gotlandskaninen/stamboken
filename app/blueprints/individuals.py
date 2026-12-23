@@ -253,6 +253,8 @@ def _with_viewer_rights(individual, user_uuid):
         if current
         else None
     )
+    if current and individual.get("inactive_reason") == "no_certificate":
+        individual["inactive_reason"] = None  # its number was lost, not the certificate
     # Not in the test environment: it shows no stored certificate, so neither what one says (drift #117 p3).
     corrector = individual["can_correct_certificate"] and current is not None and not settings.service.demo_instance
     entry = open_correction(model) if corrector else None
@@ -624,7 +626,9 @@ def ask_about_individual_v2(number):
     if body.get("id") != individual["id"]:
         return problem(409, "Conflict", "Numret hör nu till en annan kanin. Ingenting skickades.")
     try:
-        item = rabbit_question.ask_about(da.fetch_user_info(user_uuid), individual["id"], body.get("text"))
+        item = rabbit_question.ask_about(
+            da.fetch_user_info(user_uuid), individual["id"], individual["number"], body.get("text")
+        )
     except rabbit_question.RabbitQuestionError as exc:
         return problem(exc.status, _TITLES[exc.status], exc.detail)
     except HerdTrackingError as exc:  # 409 from the lock helper: the rabbit's litter changed meanwhile

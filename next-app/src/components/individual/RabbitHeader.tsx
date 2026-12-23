@@ -4,6 +4,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import type { Individual } from "@/redux/api/apiSlice";
 import { rabbitAge, rabbitState } from "@/lib/rabbit";
+import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import { MoreActions, type RabbitAction } from "./MoreActions";
 import { SexBadge } from "./SexBadge";
 import styles from "./rabbit.module.css";
@@ -16,6 +17,7 @@ function Badges({ rabbit }: { rabbit: Individual }) {
   const { state } = rabbitState(rabbit);
   const { certificate, digital_certificate: digital } = rabbit;
   const origin = herdOf(rabbit.origin_herd);
+  const herd = herdOf(rabbit.herd);
   return (
     <div className={styles.badges}>
       <SexBadge sex={rabbit.sex} />
@@ -37,7 +39,8 @@ function Badges({ rabbit }: { rabbit: Individual }) {
           {t("individual.view.checked")}
         </span>
       )}
-      {origin && origin !== herdOf(rabbit.herd) && (
+      {/* Sold out of the genebank it was not bought by the one who reads this */}
+      {origin && origin !== herd && !isOutsideGenebankHerd(herd ?? "") && (
         <span className="sb-badge sb-badge-himmel">
           {t("individual.view.bought", { herd: origin })}
         </span>
@@ -118,7 +121,9 @@ export function RabbitHeader({
   photoUpload?: React.ReactNode;
 }) {
   const { t } = useTranslation();
-  const [broken, setBroken] = React.useState(false);
+  // The server's own text: a time parsed here differs between the server's zone and the browser's
+  const photo = `/uppladdningar/kaniner/${rabbit.number}.jpg?v=${encodeURIComponent(rabbit.updated_at ?? "")}`;
+  const [broken, setBroken] = React.useState<string | null>(null);
   const name = rabbit.name || t("individual.unnamed");
   const button = `sb-btn sb-btn-secondary ${styles.button}`;
   return (
@@ -126,14 +131,13 @@ export function RabbitHeader({
       {back}
       <div className={styles.headRow}>
         <div className={styles.thumb}>
-          {rabbit.has_photo && !broken ? (
+          {rabbit.has_photo && broken !== photo ? (
             // eslint-disable-next-line @next/next/no-img-element -- served by nginx, not for next/image
             <img
               className={styles.photo}
-              // The server's own text: a time parsed here differs between the server's zone and the browser's
-              src={`/uppladdningar/kaniner/${rabbit.number}.jpg?v=${encodeURIComponent(rabbit.updated_at ?? "")}`}
+              src={photo}
               alt={rabbit.name || rabbit.number || ""}
-              onError={() => setBroken(true)}
+              onError={() => setBroken(photo)}
             />
           ) : (
             <div className={`sb-placeholder ${styles.noPhoto}`}>

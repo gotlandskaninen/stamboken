@@ -108,6 +108,9 @@ export function PedigreeSection({
           )}
         </p>
       )}
+      {size == null && alive != null && (
+        <p>{t("individual.view.only6w", { count: alive })}</p>
+      )}
       {/* Without parents the inbreeding is 0,0 %, which reads as good news */}
       {known && geneticsSlot && (
         // A streamed slot is an unresolved lazy node, which the static-children key check cannot mark validated

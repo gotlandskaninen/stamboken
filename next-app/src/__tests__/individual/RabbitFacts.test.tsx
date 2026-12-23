@@ -89,4 +89,15 @@ describe("RabbitFacts", () => {
     render(<RabbitFacts rabbit={rabbit} certificate={null} />); // a reader
     expect(rows()).toEqual(["Intyg: Inget intyg"]);
   });
+
+  it("a digital certificate whose number was lost is still a certificate", () => {
+    const current = { verification_token: "t", issued_at: "2026-01-01" };
+    render(
+      <RabbitFacts
+        rabbit={{ ...rabbit, certificate: null, current_certificate: current }}
+        certificate={null}
+      />,
+    );
+    expect(screen.getByText("Digitalt intyg, numret saknas")).toBeDefined();
+  });
 });

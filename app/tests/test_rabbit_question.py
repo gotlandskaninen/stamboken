@@ -7,6 +7,7 @@ import utils.database as db
 import utils.inbox as inbox
 import utils.inbox_purge as inbox_purge
 import utils.mail as mail
+import utils.rabbit_question as rabbit_question
 from utils.arsrapport import HELP_LIMIT
 
 from tests.test_endpoints import FlaskTest
@@ -103,6 +104,30 @@ class TestRabbitQuestion(FlaskTest):
         )
         self.assertEqual(self.ask().status_code, 403)
 
+    def test_the_number_changes_after_the_question(self):
+        """The number in the text may be another rabbit's by then: the item still leads to the one asked about."""
+        sibling, old = self.individuals[0], self.rabbit.number
+        item_id = self.ask().get_json()["id"]
+        for number, rabbit in (("G1-9999", sibling), (sibling.number, self.rabbit), (old, sibling)):
+            db.Individual.update(number=number).where(db.Individual.id == rabbit.id).execute()
+        self.rabbit = db.Individual.get_by_id(self.rabbit.id)
+        self.login(self.manager)
+        shown = self.app.get(f"/api/v2/inkorg/{item_id}").get_json()
+        self.assertEqual(shown["mentioned_individuals"], [self.rabbit.number])
+        self.assertEqual(self.ask().get_json()["id"], item_id)  # the same question, sent again from the new page
+
+    def test_the_number_changes_while_the_question_is_sent(self):
+        with self.assertRaises(rabbit_question.RabbitQuestionError) as refused:
+            rabbit_question.ask_about(self.owner, self.rabbit.id, "G1-9999", "Fel datum")
+        self.assertEqual(refused.exception.status, 409)
+        self.assertEqual(self.questions().count(), 0)
+
+    def test_the_sender_reads_the_question_under_mina_inskick(self):
+        self.ask()
+        mine = self.app.get("/api/v2/inkorg/mina-inskick").get_json()
+        rows = mine if isinstance(mine, list) else mine["items"]
+        self.assertEqual(rows[0]["question"], f"Fråga om {self.rabbit.number}: Fel födelsedatum, ska vara 1 maj.")
+
     def test_purged_with_the_other_messages(self):
         item_id = self.ask().get_json()["id"]
         now = datetime.now()
@@ -114,6 +139,9 @@ class TestRabbitQuestion(FlaskTest):
 
 
 class TestInactiveReason(FlaskTest):
+    def said(self):
+        return self.app.get(f"/api/v2/individual/{self.rabbit.number}").get_json()["inactive_reason"]
+
     def reason(self):
         self.app.get("/api/logout")
         self.app.post("/api/login", json={"username": self.owner.email, "password": "pass"})
@@ -144,6 +172,11 @@ class TestInactiveReason(FlaskTest):
         self.assertEqual(self.reason(), "herd")
         self.update(certificate=None)
         self.assertEqual(self.reason(), "no_certificate")
+        current = db.DigitalCertificateV2.create(
+            individual=self.rabbit, issued_by=self.admin, file_path="x.pdf", checksum="0"
+        )
+        self.assertIsNone(self.said())  # it has one, only the number was lost
+        current.delete_instance()
         db.Herd.update(herd="GX1").where(db.Herd.id == herd.id).execute()
         self.assertEqual(self.reason(), "outside")
         self.update(castration_date=date.today())

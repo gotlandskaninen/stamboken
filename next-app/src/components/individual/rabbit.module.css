@@ -287,6 +287,10 @@
 }
 
 @media (max-width: 599px) {
+  .head {
+    padding-top: 12px;
+  }
+
   .head .actions > * {
     flex: 1 1 auto;
     justify-content: center;

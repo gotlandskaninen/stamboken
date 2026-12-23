@@ -56,6 +56,7 @@ export function rabbitAge(rabbit: Individual, t: TFunction): string | null {
     else if (last) {
       end = new Date(last);
       end.setFullYear(end.getFullYear() + 1); // it died some time after its last report
+      if (end.getTime() > Date.now()) end = new Date();
     } else return null;
     about = true;
   }
@@ -85,4 +86,6 @@ export const certificateName = (rabbit: Individual, t: TFunction) =>
     ? t("individual.view.digital", { number: rabbit.digital_certificate })
     : rabbit.certificate
       ? t("individual.view.paper", { number: rabbit.certificate })
-      : null;
+      : rabbit.current_certificate // an old one whose number was lost
+        ? t("individual.view.digitalNoNumber")
+        : null;

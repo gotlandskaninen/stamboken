@@ -529,6 +529,24 @@ describe("påminnelsen om intyget efter Spara (#368, #676)", () => {
     },
   );
 
+  it("minns en tidigare ändring när något annat sparas sedan", async () => {
+    await save(paper, { name: "Nytt" });
+    await notice();
+    const next = async (label: string, value: string) => {
+      fireEvent.click(screen.getByRole("button", { name: "Ändra uppgifter" }));
+      fireEvent.change(screen.getByRole("textbox", { name: label }), {
+        target: { value },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+      await screen.findByRole("button", { name: "Ändra uppgifter" });
+      return (await notice()).textContent;
+    };
+    const both = await next("Ögonfärg", "Brun");
+    expect(both).toContain("Namnet: Gammal → Nytt");
+    expect(both).toContain("Brun");
+    expect(await next("Namn", "Nyast")).toContain("Namnet: Gammal → Nyast");
+  });
+
   it("hårlag står inte på ett digitalt intyg", async () => {
     await save(digital, { hair_notes: "Lång" });
     expect(screen.queryByRole("status")).toBeNull();
@@ -1065,6 +1083,57 @@ describe("individual-detail namnet på ett ställe (#676)", () => {
     expect(updateIndividual.mock.calls[1][1]).toMatchObject({ name: "" });
   });
 
+  it("ett andra ord går att skriva efter namnet", () => {
+    render(ui({ ...individual, name: "Saga" }));
+    const name = screen.getByRole("textbox", {
+      name: "Namn",
+    }) as HTMLInputElement;
+    for (const key of [" ", "I", "I"])
+      fireEvent.change(name, { target: { value: name.value + key } });
+    expect(name.value).toBe("Saga II");
+    fireEvent.change(name, { target: { value: "Saga " } }); // no change to save
+    expect(
+      (screen.getByRole("button", { name: "Spara" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  });
+
+  it("låser formuläret medan det sparas", async () => {
+    let answer = (_: { success: boolean; error?: string }) => {};
+    updateIndividual.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    render(ui({ ...individual, name: "Saga" }));
+    const name = () => screen.getByRole("textbox", { name: "Namn" });
+    fireEvent.change(name(), { target: { value: "Kant" } });
+    expect(name().closest("[inert]")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await waitFor(() =>
+      expect(
+        document.querySelector("#identity-name")?.closest("[inert]"),
+      ).not.toBeNull(),
+    );
+    await act(async () => answer({ success: false, error: "Nej" }));
+    expect((name() as HTMLInputElement).value).toBe("Kant");
+    expect(name().closest("[inert]")).toBeNull();
+  });
+
+  it("?dod=1 öppnar Rapportera död bara för den som får redigera", () => {
+    search.value = "dod=1";
+    const { unmount } = render(
+      <LocalizationProvider dateAdapter={AdapterDateFns}>
+        {ui(individual)}
+      </LocalizationProvider>,
+    );
+    expect(screen.getByRole("dialog")).toBeDefined();
+    unmount();
+    user.value = { is_owner: ["G2"] };
+    render(ui(individual));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("visar det nya namnet direkt efter Spara, och serverns när sidan har lästs om", async () => {
     updateIndividual.mockResolvedValue({ success: true });
     const saga = { ...individual, name: "Saga" } as Individual;
@@ -1202,5 +1271,25 @@ describe("Bakåt stänger det som är öppet (#676)", () => {
     await goBack();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByRole("textbox", { name: "Namn" })).toBeDefined();
+  });
+
+  it("frågan står kvar medan den skickas", async () => {
+    let answer = (_: unknown) => {};
+    askAboutRabbit.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    user.value = { is_owner: ["G1"] };
+    render(ui(individual));
+    press("Skriv till genbanksansvarig");
+    fireEvent.change(screen.getByRole("textbox", { name: "Din fråga" }), {
+      target: { value: "Fel datum" },
+    });
+    press("Skicka");
+    await goBack();
+    expect(screen.getByRole("dialog")).toBeDefined();
+    await act(async () => answer({ ok: true, data: { id: 7 } }));
+    expect(screen.getByRole("dialog").textContent).toContain("ärende 7");
   });
 });

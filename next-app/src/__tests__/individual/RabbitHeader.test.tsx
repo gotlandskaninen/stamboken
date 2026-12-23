@@ -70,6 +70,41 @@ describe("RabbitHeader: vad kaninen är", () => {
     expect(badges()).toEqual(expected);
   });
 
+  it("en kanin utanför genbanken är inte köpt av den som läser", () => {
+    show({
+      herd: { herd: "GX1", herd_name: "", id: 9 },
+      origin_herd: { herd: "G1", herd_name: "", id: 1 },
+    });
+    expect(badges()).toEqual(["♀Hona", "Aktiv"]);
+  });
+
+  it("dog den en okänd dag kan den inte ha blivit äldre än i dag", () => {
+    const born = new Date();
+    born.setFullYear(born.getFullYear() - 2);
+    show({
+      birth_date: born.toISOString().slice(0, 10),
+      alive: false,
+      death_note: "Död, datum okänt",
+      herd_tracking: [{ date: new Date().toISOString().slice(0, 10) }],
+    } as Partial<Individual>);
+    expect(sentence()).toMatch(/cirka 2 år[^0-9]/);
+  });
+
+  it("ett nytt foto visas fast det förra inte gick att läsa", () => {
+    const photo = (updated_at: string) => (
+      <RabbitHeader
+        rabbit={{ ...rabbit, has_photo: true, updated_at }}
+        back={null}
+        more={[]}
+      />
+    );
+    const { rerender } = render(photo("2026-12-01"));
+    fireEvent.error(screen.getByRole("img"));
+    expect(screen.queryByRole("img")).toBeNull();
+    rerender(photo("2026-12-02"));
+    expect(screen.getByRole("img")).toBeDefined();
+  });
+
   it("säger varför en kanin är inaktiv bara när servern har sagt det", () => {
     show({ is_active: false, inactive_reason: "herd" });
     expect(sentence()).toContain("Inaktiv: besättningen är inte aktiv.");

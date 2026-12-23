@@ -4,7 +4,7 @@
 // place (or the litter, FamilyCorrection), check the preview the server computed by running the save and rolling it
 // back, then save.
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useImperativeHandle, useState } from "react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -59,9 +59,15 @@ interface Receipt {
   newNumber: string | null;
 }
 
+export interface CorrectNumberHandle {
+  /** The browser's Back: as Escape, and true when the dialog stays open */
+  back: () => boolean;
+}
+
 interface Props {
-  /** `navigating`: the page is on its way to the rabbit's new number */
-  onClose: (navigating?: boolean) => void;
+  /** `newNumber`: the page is on its way to it */
+  onClose: (newNumber?: string) => void;
+  ref?: React.Ref<CorrectNumberHandle>;
   rabbit: { id: number; number: string; name: string | null };
   /** For the mother and father pickers of Fel kull and Hela kullen */
   genebankId?: number | null;
@@ -73,6 +79,7 @@ export function CorrectNumberDialog({
   onClose,
   rabbit,
   genebankId = null,
+  ref,
 }: Props) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -159,29 +166,11 @@ export function CorrectNumberDialog({
   const me = rabbit.name || rabbit.number;
   const places = answer?.places ?? [];
   const chosen = places.find((p) => p.position === pos);
-  const dirty = () =>
-    pos !== null ||
-    reason.trim() !== "" ||
-    ear.trim() !== "" ||
-    (step === "family" && family.dirty);
   const numberLitter = rabbit.number.match(/^.+-\d\d(\d+)\d$/)?.[1] ?? "?";
 
   // Numrera om for the litter's year, and back to this rabbit by the number it has then
   const orderHref = (l: CorrectionLitter) =>
     `/stamboken/min-besattning?herd=${encodeURIComponent(l.herd)}&tab=breeding&numrera_om=${l.year}&tillbaka=individ:${rabbit.id}`;
-
-  const pick = (k: Kind) => {
-    setKind(k);
-    setError(null);
-    setChanged(null);
-    if (k === "litter" || k === "parents") {
-      family.begin(k, litter ?? unnumbered);
-      setStep("family");
-    } else if (k === "place" || k === "follow") {
-      setPos(k === "follow" ? (answer?.suggested ?? null) : null);
-      setStep("tiles");
-    } else setStep(k);
-  };
 
   const toReview = async () => {
     if (pos === null || kind === "tattoo" || kind === "order") return;
@@ -290,15 +279,8 @@ export function CorrectNumberDialog({
         `/stamboken/individ/${encodeURIComponent(receipt.newNumber)}`,
       );
     else router.refresh();
-    onClose(!!receipt?.newNumber);
+    onClose(receipt?.newNumber ?? undefined);
   };
-  const requestClose = () => {
-    if (busy || family.busy) return;
-    if (step === "receipt") finish();
-    else if (dirty()) setQuit(true);
-    else onClose();
-  };
-
   const copy = async () => {
     try {
       await navigator.clipboard.writeText((receipt?.todo ?? []).join("\n"));
@@ -362,6 +344,43 @@ export function CorrectNumberDialog({
       setStep("receipt");
     },
   });
+
+  const dirty = () =>
+    pos !== null ||
+    reason.trim() !== "" ||
+    ear.trim() !== "" ||
+    (step === "family" && family.dirty);
+  function requestClose() {
+    if (busy || family.busy) return;
+    if (step === "receipt") finish();
+    else if (dirty()) setQuit(true);
+    else onClose();
+  }
+
+  useImperativeHandle(ref, () => ({
+    back: () => {
+      if (busy || family.busy) return true;
+      if (quit) {
+        setQuit(false);
+        return true;
+      }
+      requestClose();
+      return step !== "receipt" && dirty();
+    },
+  }));
+
+  const pick = (k: Kind) => {
+    setKind(k);
+    setError(null);
+    setChanged(null);
+    if (k === "litter" || k === "parents") {
+      family.begin(k, litter ?? unnumbered);
+      setStep("family");
+    } else if (k === "place" || k === "follow") {
+      setPos(k === "follow" ? (answer?.suggested ?? null) : null);
+      setStep("tiles");
+    } else setStep(k);
+  };
 
   // --- what each step shows
   const sub = litter
