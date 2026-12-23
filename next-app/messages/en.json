@@ -15,6 +15,7 @@
     "why": "Why:",
     "noReason": "No explanation given",
     "sent": "{{name}} keeps the rabbit in herd {{herd}} and sent this from the rabbit's page on {{date}} at {{time}}.",
+    "sentThen": "{{name}} kept the rabbit in herd {{herd}} and sent this from the rabbit's page on {{date}} at {{time}}.",
     "youApprove": "The sex is on the certificate, so you need to approve the change.",
     "managerApproves": "The sex is on the certificate, so the genebank manager needs to approve the change.",
     "moved": "The rabbit has since moved to herd {{herd}}.",
@@ -690,6 +691,7 @@
     "sexRequest": {
       "asks": "{{sender}} asks to change the sex from {{before}} to {{after}} (case {{item}}, {{date}}).",
       "asksOwner": "The owner asks to change the sex from {{before}} to {{after}} (case {{item}}, {{date}}).",
+      "openCase": "Read the explanation and the answers in the inbox",
       "approve": "Approve",
       "reject": "Reject",
       "reason": "Reason",

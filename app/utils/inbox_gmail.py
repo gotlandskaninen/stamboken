@@ -1005,6 +1005,8 @@ def _receipt_mail(params):
     built = {"item_id": params["item_id"], "images": params["images"], "message": params.get("message"), "sex": None}
     item = InboxItem.get_by_id(params["item_id"])
     if item.ref_type == inbox.SEX_CHANGE:  # which rabbit and what was asked, never the reason (#682)
+        if item.state in inbox.CLOSED_STATES:  # sent late: the decision's mail has said it
+            return None
         change = inbox.sex_change(item)
         name = Individual.select(Individual.name).where(Individual.id == item.ref_id).scalar()
         words = {"female": "hona", "male": "hane"}
@@ -1126,7 +1128,8 @@ def _question_mail(params):
         return None
     to_sender = event.detail.get("to") == "avsandaren"  # a question from before #377 has no "to": the holder's
     to_manager = event.detail.get("to") == "genbanksansvarig"
-    if event.item.state in inbox.CLOSED_STATES and not to_sender:
+    # a closed sex request's answer would become a new item, so its question is not worth sending either
+    if event.item.state in inbox.CLOSED_STATES and (not to_sender or event.item.ref_type == inbox.SEX_CHANGE):
         return None
     if to_manager:
         genebank = event.item.genebank_id
@@ -1147,5 +1150,6 @@ def _question_mail(params):
         "crop": bool(attachments),
         "to_sender": to_sender,
         "to_manager": to_manager,
+        "sex": event.item.ref_type == inbox.SEX_CHANGE,
         "attachments": attachments,
     }

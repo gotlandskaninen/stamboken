@@ -15,6 +15,11 @@ const day = (at: string) =>
   new Date(at).toLocaleDateString("sv-SE", {
     day: "numeric",
     month: "long",
+    // an old, decided case is read up to 13 months later
+    year:
+      at.slice(0, 4) === String(new Date().getFullYear())
+        ? undefined
+        : "numeric",
     timeZone: TZ,
   });
 const clock = (at: string) =>
@@ -99,12 +104,14 @@ function Case({
         {t("sexCase.from")} <strong>{sex(change.before)}</strong>{" "}
         {t("sexCase.to")} <strong>{sex(change.after)}</strong>
       </p>
-      <p data-tyck-till="dolj" style={{ whiteSpace: "pre-wrap" }}>
-        <strong>{t("sexCase.why")}</strong>{" "}
-        {item.message ? `”${item.message}”` : t("sexCase.noReason")}
-      </p>
+      {!change.reason_purged && (
+        <p data-tyck-till="dolj" style={{ whiteSpace: "pre-wrap" }}>
+          <strong>{t("sexCase.why")}</strong>{" "}
+          {item.message ? `”${item.message}”` : t("sexCase.noReason")}
+        </p>
+      )}
       <p data-tyck-till="dolj">
-        {t("sexCase.sent", {
+        {t(decided || change.moved_to ? "sexCase.sentThen" : "sexCase.sent", {
           name,
           herd: item.herd,
           date: day(item.received_at),
@@ -173,7 +180,7 @@ function Case({
                 disabled={pending}
                 onClick={() => show("ask")}
               >
-                {t("sexCase.ask", { name })}
+                <span data-tyck-till="dolj">{t("sexCase.ask", { name })}</span>
               </button>
             )}
           </div>
@@ -190,9 +197,11 @@ function Case({
           }}
         >
           <label className="sb-label">
-            {open === "ask"
-              ? t("sexCase.question", { name })
-              : t("sexCase.rejectWhy")}
+            <span data-tyck-till="dolj">
+              {open === "ask"
+                ? t("sexCase.question", { name })
+                : t("sexCase.rejectWhy")}
+            </span>
             <textarea
               className="sb-input"
               rows={3}

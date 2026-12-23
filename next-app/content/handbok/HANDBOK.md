@@ -848,7 +848,8 @@ bredvid rapportformuläret, se [Årsrapport för en besättning](https://gotland
   - **Godkänn** ändrar könet. **Avslå** kräver att du skriver varför och klickar **Skicka avslaget**. Skälet
     visas för den som frågade.
   - **Fråga** (med personens namn) skickar din fråga med mejl. Svaret hamnar i ärendet, som du fortfarande kan
-    avgöra. Kan personen inte få mejl finns ingen sådan knapp.
+    avgöra. Foton i ett mejlsvar sparas inte: be personen
+    ladda upp intyget på kaninens sida. Kan personen inte få mejl finns ingen sådan knapp.
   - Bara genbanksansvarig för kaninens genbank och admin har knapparna. Ett avgjort ärende säger vad som
     beslutades, av vem och när.
 

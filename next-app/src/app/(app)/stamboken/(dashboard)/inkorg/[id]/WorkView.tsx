@@ -827,6 +827,12 @@ export function WorkView({
       )}
       {/* A purchase notice has no form: its photo takes the room of both. */}
       <div className={styles.work} data-documents={!!doc && !purchase}>
+        {/* A sex request reads from its top: what is asked, then the questions and answers (#682). */}
+        {sexChange && (
+          <div className={`sb-card ${styles.card} ${styles.mailThread}`}>
+            <SexCase key={item.id} item={item} />
+          </div>
+        )}
         <MailThread item={item} />
         {/* Left: documents, the item and its actions */}
         <aside className={`sb-card ${styles.card}`} aria-label="Ärendet">
@@ -1304,13 +1310,7 @@ export function WorkView({
           aria-label="Registrering"
           hidden={
             purchase ||
-            !(
-              doc ||
-              saleProposal ||
-              sexChange ||
-              purchaseUpload ||
-              escalatedSale
-            )
+            !(doc || saleProposal || purchaseUpload || escalatedSale)
           }
         >
           {saleProposal && (
@@ -1328,7 +1328,6 @@ export function WorkView({
               )}
             </p>
           )}
-          {sexChange && <SexCase key={item.id} item={item} />}
           {escalatedSale && <EscalatedSaleCard sale={escalatedSale} />}
           {kit && (
             <p className={styles.note}>

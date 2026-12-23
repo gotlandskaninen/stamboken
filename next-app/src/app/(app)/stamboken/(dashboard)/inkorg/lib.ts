@@ -378,6 +378,8 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
     | (SexChange & {
         name: string | null;
         moved_to: string | null;
+        /** the reason was purged: say nothing about it */
+        reason_purged?: boolean;
         may_decide: boolean;
       })
     | null;
@@ -732,8 +734,8 @@ type ItemFacts = Pick<InboxItem, "state" | "assigned_to" | "genebank_id"> & {
   sales_waiting?: boolean;
 };
 
-// Decided outside the queue's actions, which all answer 409 (inbox.DECIDED_ELSEWHERE): a sex request (#368) on
-// the rabbit's page, a sale request at genbanksansvarig (#374) in its item.
+// Decided outside the queue's actions, which all answer 409 (inbox.DECIDED_ELSEWHERE): a sex request (#368) by
+// Godkänn or Avslå, a sale request at genbanksansvarig (#374) in its item.
 const DECIDED_ELSEWHERE = ["kon", "forsaljningsbegaran"];
 
 export const shownAssignment = (

@@ -563,3 +563,41 @@ class TestSexRequest(FlaskTest):
         self.assertIsNone(db.InboxItem.get_by_id(item_id).message)
         texts = [e.detail for e in db.InboxEvent.select().where(db.InboxEvent.item == item_id) if e.detail]
         self.assertFalse([d for d in texts if "text" in d or "reason" in d])
+        quoting = [*self.mails("inlasning.kon"), *self.mails("inlasning.fraga")]
+        self.assertEqual([row.trash_sent_copy for row in quoting], [True, True])
+        db.MailMessage.update(trash_sent_copy=False).execute()
+        self.assertEqual(inbox_purge.purge_sex_reasons(closed + inbox.months(13)), 0)  # once: nothing marked again
+        self.assertFalse(db.MailMessage.select().where(db.MailMessage.trash_sent_copy).exists())
+
+    def test_a_late_receipt_or_question_is_not_sent_after_the_decision(self):
+        item_id = self.ask().get_json()["item_id"]
+        self.question(item_id)
+        self.decide(item_id, approve=True)
+        for kind in ("inlasning.kvitto", "inlasning.fraga"):
+            with self.subTest(kind):
+                (row,) = self.mails(kind)
+                self.assertIsNone(mail.MAIL_KINDS[kind].build(row.params))
+
+    def test_the_other_genebanks_queue_does_not_follow_the_rabbit(self):
+        item_id = self.ask().get_json()["item_id"]
+        helper = da.register_user("mellerud", "pass")
+        helper.add_role("helper", self.genebanks[1].id)
+        case = inbox.item_detail(db.InboxItem.get_by_id(item_id), db.User.get_by_id(helper.id))["sex_change"]
+        self.assertEqual((case["name"], case["moved_to"], case["may_decide"]), (None, None, False))
+
+    def test_mina_inskick_says_that_an_answer_is_awaited(self):
+        item_id = self.ask().get_json()["item_id"]
+
+        def mine():
+            self.login(self.owner)
+            [row] = self.app.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
+            return row["status"], row["waiting_for_you"]
+
+        self.assertEqual(mine(), ("mottaget", False))
+        self.question(item_id)
+        self.assertEqual(mine(), ("fragat", True))
+        (asked,) = self.mails("inlasning.fraga")
+        _, text = mail.render(asked.kind, mail.MAIL_KINDS[asked.kind].build(asked.params))
+        self.assertIn("Foton i svaret sparas inte", text)
+        self.app.post(f"/api/v2/inkorg/mina-inskick/{item_id}/kommentar", json={"text": "Hon fick ungar."})
+        self.assertEqual(mine(), ("mottaget", False))

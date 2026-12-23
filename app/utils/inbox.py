@@ -882,7 +882,7 @@ def undo_assignments(receipts, user):
 
 def not_a_sex_request(item):
     """
-    #368: a sex request is decided on the rabbit's page by its genebank's manager, and a sale request at
+    #368: a sex request is decided by its genebank's manager (in the item or on the rabbit's page), a sale request at
     genbanksansvarig (#374) in its item. The queue neither takes, gives, asks about, closes nor reopens them: a
     reopened one would hide a second request, the others leave it waiting.
     """
@@ -2152,11 +2152,12 @@ def my_uploads(user):
     asked = {item.id: sex_change(item) for item in items if item.ref_type == SEX_CHANGE}
     exchange = _sender_exchange(items)
     waiting = _waiting_for_sender(items)
+    unanswered = _unanswered_sex(items)
     shown = _sender_documents(items)
     return [
         {
             "id": item.id,
-            "status": _plain_state(item, *shown.get(item.id, ([], 0))),
+            "status": "fragat" if item.id in unanswered else _plain_state(item, *shown.get(item.id, ([], 0))),
             "received_at": listed[item.id]["received_at"],
             "herd": listed[item.id]["herd"],
             "documents": listed[item.id]["documents"],
@@ -2281,7 +2282,21 @@ def _waiting_for_sender(items):
         .order_by(InboxEvent.item, InboxEvent.at.desc(), InboxEvent.id.desc())
     )
     waiting = {event.item_id for event in last if (event.detail or {}).get("to") == "avsandaren"} if asking else set()
-    return waiting | {item.id for item in items if item.state == "ofullstandig"}
+    return waiting | {item.id for item in items if item.state == "ofullstandig"} | _unanswered_sex(items)
+
+
+def _unanswered_sex(items):
+    """The open sex requests whose latest question has no answer: a question leaves their state as it is (#682)."""
+    asked = [item.id for item in items if item.ref_type == SEX_CHANGE and item.state in OPEN_STATES]
+    if not asked:
+        return set()
+    last = (
+        InboxEvent.select(InboxEvent.item, InboxEvent.kind)
+        .where(InboxEvent.item.in_(asked) & InboxEvent.kind.in_(("fraga", "svar")))
+        .distinct(InboxEvent.item)
+        .order_by(InboxEvent.item, InboxEvent.at.desc(), InboxEvent.id.desc())
+    )
+    return {event.item_id for event in last if event.kind == "fraga"}
 
 
 SEX_CHANGE = "kon"  # sex_request.KIND, which imports this module
@@ -2311,9 +2326,13 @@ def _sex_case(item, user):
 
     rabbit = Individual.get_or_none(Individual.id == item.ref_id)
     herd = rabbit.current_herd if rabbit else None
+    # the whole queue reads the item, but the register's rabbit only those with its genebank (as _rabbit_numbers)
+    if herd is not None and herd.genebank_id not in user.accessible_genebanks:
+        rabbit = herd = None
     return {
         **sex_change(item),
         "name": rabbit.name if rabbit else None,
+        "reason_purged": bool(item.closed_at and item.closed_at < now() - months(12) and not item.message),
         "moved_to": herd.herd if herd is not None and herd.id != item.herd_id else None,
         "may_decide": rabbit is not None and item.state in OPEN_STATES and decides(user, rabbit),
     }

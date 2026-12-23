@@ -3,7 +3,7 @@ A change of sex on a rabbit with a certificate that has left its origin herd (#3
 caretaker asks, and the genebank's manager or an admin decides. The breeder changes it directly (ChangeSex). The
 request is a `kontroll` item in the queue (ref_type KIND, ref_id the rabbit, ref_data the sex before and after),
 decided on the rabbit's page or in the
-item (#682), by the same decide(). Its sender's optional reason is the item's message. Locks: a request takes the
+item (#682), both by decide(). Its sender's optional reason is the item's message. Locks: a request takes the
 rabbit; a decision takes the item, then the rabbit.
 """
 

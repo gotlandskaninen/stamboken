@@ -183,6 +183,7 @@ describe("SexCase (#682)", () => {
     cleanup();
     show(item({ sex_change: { ...change, moved_to: "G3" } }));
     expect(screen.getByRole("note")).toHaveTextContent("besättning G3");
+    expect(screen.getByText(/hade kaninen i besättning G2/)).toBeVisible();
   });
 
   it("names the request in the list", () => {

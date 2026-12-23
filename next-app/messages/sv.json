@@ -15,6 +15,7 @@
     "why": "Varför:",
     "noReason": "Ingen förklaring lämnad",
     "sent": "{{name}} har kaninen i besättning {{herd}} och skickade detta från kaninens sida den {{date}} kl. {{time}}.",
+    "sentThen": "{{name}} hade kaninen i besättning {{herd}} och skickade detta från kaninens sida den {{date}} kl. {{time}}.",
     "youApprove": "Könet står på intyget, därför behöver du godkänna ändringen.",
     "managerApproves": "Könet står på intyget, därför behöver genbanksansvarig godkänna ändringen.",
     "moved": "Kaninen har sedan dess flyttat till besättning {{herd}}.",
@@ -828,6 +829,7 @@
     "sexRequest": {
       "asks": "{{sender}} ber att få ändra kön från {{before}} till {{after}} (ärende {{item}}, {{date}}).",
       "asksOwner": "Ägaren ber att få ändra kön från {{before}} till {{after}} (ärende {{item}}, {{date}}).",
+      "openCase": "Läs förklaringen och svaren i inkorgen",
       "approve": "Godkänn",
       "reject": "Avslå",
       "reason": "Skäl",

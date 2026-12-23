@@ -15,6 +15,7 @@
     "why": "Warum:",
     "noReason": "Keine Erklärung angegeben",
     "sent": "{{name}} hält das Kaninchen im Bestand {{herd}} und hat dies am {{date}} um {{time}} von der Seite des Kaninchens gesendet.",
+    "sentThen": "{{name}} hielt das Kaninchen im Bestand {{herd}} und hat dies am {{date}} um {{time}} von der Seite des Kaninchens gesendet.",
     "youApprove": "Das Geschlecht steht im Zertifikat, deshalb müssen Sie die Änderung genehmigen.",
     "managerApproves": "Das Geschlecht steht im Zertifikat, deshalb muss die Genbankleitung die Änderung genehmigen.",
     "moved": "Das Kaninchen ist seitdem in den Bestand {{herd}} gewechselt.",
@@ -553,6 +554,7 @@
     "sexRequest": {
       "asks": "{{sender}} bittet, das Geschlecht von {{before}} auf {{after}} zu ändern (Vorgang {{item}}, {{date}}).",
       "asksOwner": "Der Besitzer bittet, das Geschlecht von {{before}} auf {{after}} zu ändern (Vorgang {{item}}, {{date}}).",
+      "openCase": "Erklärung und Antworten im Posteingang lesen",
       "approve": "Genehmigen",
       "reject": "Ablehnen",
       "reason": "Grund",
