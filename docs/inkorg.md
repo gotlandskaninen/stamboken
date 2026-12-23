@@ -1673,7 +1673,8 @@ allt i registret är oförändrat sedan dess.
 
 ### `POST /api/v2/inkorg/{id}/fraga-besattning`, `…/svara` och `…/fraga-genbanksansvarig`
 
-**Vem:** handläggaren, med posten i läget `tagen`.
+**Vem:** handläggaren, med posten i läget `tagen`. Ett [byte av kön](#byte-av-kön-på-en-kanin-med-intyg) har ingen
+handläggare: där får den som avgör det använda `…/svara` medan ärendet är öppet, och läget ändras inte.
 
 `…/fraga-besattning` är "Fråga uppfödaren" och mejlar innehavaren av besättningen som handläggaren
 väljer, i en genbank där handläggaren arbetar.
@@ -1814,7 +1815,7 @@ Postens detalj och Mina inskick har `sex_change`:
 `{"before": "female", "after": "male", "number": "G1-2112", "decision": "avslagen", "reason": "…"}`.
 `number` är kaninens nummer nu; `decision` och `reason` (avslagets skäl) är `null` tills ärendet är avgjort.
 Postens detalj har dessutom `name` (kaninens namn), `moved_to` (besättningen kaninen har flyttat till sedan
-ärendet skickades, annars `null`) och `may_decide` (`true` för den som får avgöra ett öppet ärende). Listan har
+ärendet skickades, annars `null`) och `may_decide` (`true` för den som får avgöra ett öppet ärende), `reason_purged` (`true` när förklaringen är gallrad). Listan har
 på samma post `sex_change` med `number`, `before` och `after`.
 
 ## Försäljningsbegäran från en post (#374)

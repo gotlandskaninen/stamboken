@@ -2136,6 +2136,28 @@ describe("WorkView: the item's sale requests (#450)", () => {
   });
 });
 
+it("shows a sex request's case at the top of the working view (#682)", () => {
+  const request = item({
+    kind: "kontroll",
+    state: "ny",
+    assigned_to: null,
+    ref_type: "kon",
+    documents: [],
+    sex_change: {
+      before: "female",
+      after: "male",
+      number: "G1-2401",
+      decision: null,
+      reason: null,
+      name: null,
+      moved_to: null,
+      may_decide: true,
+    },
+  });
+  render(view(request, boss, false, []));
+  expect(screen.getByRole("button", { name: "Godkänn" })).toBeInTheDocument();
+});
+
 it("shows a sold kit and its buyer in the certificate case", () => {
   const kit = item({
     kind: "upload",

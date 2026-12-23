@@ -10,5 +10,5 @@ Hej!
 Bilden i mejlet visar den del av fotot som {% if to_sender %}det gäller{% else %}frågan gäller{% endif %}.
 {% endif %}
 Svara på det här mejlet och behåll ärendenumret i ämnesraden.{% if sex %}
-Foton sparas inte i det här ärendet: ladda upp dem på kaninens sida.{% endif %}
+Foton sparas inte i det här ärendet: beskriv i stället med ord.{% endif %}
 {% endblock %}

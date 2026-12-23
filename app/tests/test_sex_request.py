@@ -598,7 +598,7 @@ class TestSexRequest(FlaskTest):
         self.assertEqual(mine(), ("fragat", True))
         (asked,) = self.mails("inlasning.fraga")
         _, text = mail.render(asked.kind, mail.MAIL_KINDS[asked.kind].build(asked.params))
-        self.assertIn("Foton sparas inte i det här ärendet", text)
+        self.assertIn("Foton sparas inte i det här ärendet: beskriv i stället med ord.", text)
         self.question(item_id)
         first, latest = db.InboxEvent.select().where(db.InboxEvent.kind == "fraga").order_by(db.InboxEvent.id)
         for answered in (first.id, None):  # the older question's mail, and the receipt
@@ -606,3 +606,10 @@ class TestSexRequest(FlaskTest):
             self.assertEqual(mine(), ("fragat", True))
         self.app.post(f"/api/v2/inkorg/mina-inskick/{item_id}/kommentar", json={"text": "Hon fick ungar."})
         self.assertEqual(mine(), ("mottaget", False))
+
+    def test_an_admin_who_asked_hears_the_answer(self):
+        item_id = self.ask().get_json()["item_id"]
+        self.question(item_id, user=self.admin)
+        inbox.add_answer(db.InboxItem.get_by_id(item_id), {"text": "Ja.", "sender_user": self.owner.id})
+        told = db.Notice.select().where(db.Notice.item == item_id, db.Notice.kind == "svar")
+        self.assertEqual(sorted(n.user_id for n in told), sorted([self.manager.id, self.admin.id]))

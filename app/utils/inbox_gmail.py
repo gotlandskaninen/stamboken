@@ -76,7 +76,7 @@ _DATE_LINE = re.compile(r"^\*?(?:Date|Datum):", re.I | re.M)
 _FROM_LINE = re.compile(r"^[>* \t]*(?:From|Från|Avsändare):", re.I | re.M)
 _BLANK_LINE = re.compile(r"\n[ \t\r]*\n")
 _REPLY = re.compile(r"(?:re|sv|svar)\s*:", re.I)
-NO_PHOTOS_HERE = "Foton sparas inte i ett ärende om kön. Be avsändaren ladda upp intyget på kaninens sida."
+NO_PHOTOS_HERE = "Foton sparas inte i ett ärende om kön. Be avsändaren beskriva med ord."
 OWN_MAIL = "own_mail"  # _replied_item's "mailed" for a reply to the sender's own mail that made the item (#578)
 # Authentication-Results (RFC 8601) as Gmail writes it: "spf=pass (comment) smtp.mailfrom=<envelope sender>",
 # "dkim=pass header.i=@<signing domain> header.s=… header.b=…".

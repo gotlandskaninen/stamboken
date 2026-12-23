@@ -89,10 +89,14 @@ function Case({
   const ask = () =>
     start(async () => {
       setError(null);
-      const r = await askBreeder(item.id, text, mode, null, "avsandaren");
-      if (r.ok) show(null);
-      else setError(r.problem.detail);
-      router.refresh();
+      try {
+        const r = await askBreeder(item.id, text, mode, null, "avsandaren");
+        if (r.ok) show(null);
+        else setError(r.problem.detail);
+        router.refresh();
+      } catch {
+        setError(t("sexCase.error")); // the typed question stays
+      }
     });
 
   return (

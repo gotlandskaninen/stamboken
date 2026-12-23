@@ -2471,6 +2471,10 @@ def add_answer(item, detail):
         handlers = [item.assigned_to_id]
     else:
         handlers = [user.id for user in queue_workers(item.genebank_id, managers_only=True)]
+    if item.ref_type == SEX_CHANGE:  # no handler: also whoever asked, an admin among them
+        asked = InboxEvent.select(InboxEvent.user).where((InboxEvent.item == item.id) & (InboxEvent.kind == "fraga"))
+        handlers += [event.user_id for event in asked if event.user_id and event.user_id not in handlers]
+        handlers = list(dict.fromkeys(handlers))
     for handler in handlers:
         if handler != detail.get("sender_user"):  # not a notice about their own text
             notify(handler, "svar", item)
