@@ -62,9 +62,10 @@ test.describe("Audit Timeline — Manager view", () => {
 
   test("audit timeline shows operation chips", async ({ page }) => {
     await page.goto(`/stamboken/individ/${testIndividualNumber}`);
-    await expect(
-      page.getByText("Ändringshistorik", { exact: true }),
-    ).toBeVisible({ timeout: 30000 });
+    // Closed until someone asks for it (#676)
+    await page
+      .getByText("Ändringshistorik", { exact: true })
+      .click({ timeout: 30000 });
 
     // Should show at least one operation chip (Ändrad or Skapad)
     const chip = page

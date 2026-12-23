@@ -81,8 +81,10 @@ export default async function MinaInskickPage() {
                 <p className="sb-meta" style={{ margin: "6px 0 0" }}>
                   Besättning {it.herd}
                   {!it.sex_change &&
+                    !it.question &&
                     `, ${it.documents} ${it.documents === 1 ? "bild" : "bilder"}`}
                 </p>
+                {it.question && <p className={styles.message}>{it.question}</p>}
                 {it.sex_change && (
                   <p className={styles.individuals}>
                     {sexChangeText(it.sex_change)}

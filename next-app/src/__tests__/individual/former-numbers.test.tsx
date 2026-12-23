@@ -6,7 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import "@/i18n";
 import IndividualPage from "@/app/(app)/stamboken/(dashboard)/individ/[number]/page";
 import VerifieraPage from "@/app/(app)/stamboken/verifiera/[uuid]/page";
-import { IdentitySection } from "@/components/individual/IdentitySection";
+import { RabbitFacts } from "@/components/individual/RabbitFacts";
 import type { Individual } from "@/redux/api/apiSlice";
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -128,15 +128,8 @@ describe("Tidigare nummer on the rabbit page", () => {
         { number: "G1-2612", other_rabbit: true, other_number: null },
       ],
     } as unknown as Individual;
-    render(
-      <IdentitySection
-        individual={individual}
-        isEditing={false}
-        formData={{}}
-        onFieldChange={() => {}}
-      />,
-    );
-    expect(screen.getByText("Tidigare nummer:")).toBeDefined();
+    render(<RabbitFacts rabbit={individual} certificate={null} />);
+    expect(screen.getByText("Tidigare nummer")).toBeDefined();
     expect(screen.queryByText(/G1-2621/)).toBeNull();
     const link = screen.getByRole("link", { name: "G1-2635" });
     expect(link.getAttribute("href")).toBe("/stamboken/individ/G1-2635");

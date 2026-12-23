@@ -4,7 +4,7 @@
 // place (or the litter, FamilyCorrection), check the preview the server computed by running the save and rolling it
 // back, then save.
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -29,7 +29,10 @@ import {
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
 import { numberForm } from "@/components/herd/NumberConflictDialog";
-import { LitterNumberUnlockDialog } from "@/components/herd/LitterNumberUnlockDialog";
+import {
+  LitterNumberUnlockDialog,
+  type LitterNumberUnlockHandle,
+} from "@/components/herd/LitterNumberUnlockDialog";
 import { useFamilyCorrection } from "@/components/individual/FamilyCorrection";
 import { correctIndividualNumber } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
 import type {
@@ -59,8 +62,15 @@ interface Receipt {
   newNumber: string | null;
 }
 
+export interface CorrectNumberHandle {
+  /** The browser's Back: as Escape, and true when the dialog stays open */
+  back: () => boolean;
+}
+
 interface Props {
-  onClose: () => void;
+  /** `newNumber`: the page is on its way to it */
+  onClose: (newNumber?: string) => void;
+  ref?: React.Ref<CorrectNumberHandle>;
   rabbit: { id: number; number: string; name: string | null };
   /** For the mother and father pickers of Fel kull and Hela kullen */
   genebankId?: number | null;
@@ -72,6 +82,7 @@ export function CorrectNumberDialog({
   onClose,
   rabbit,
   genebankId = null,
+  ref,
 }: Props) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -158,29 +169,11 @@ export function CorrectNumberDialog({
   const me = rabbit.name || rabbit.number;
   const places = answer?.places ?? [];
   const chosen = places.find((p) => p.position === pos);
-  const dirty = () =>
-    pos !== null ||
-    reason.trim() !== "" ||
-    ear.trim() !== "" ||
-    (step === "family" && family.dirty);
   const numberLitter = rabbit.number.match(/^.+-\d\d(\d+)\d$/)?.[1] ?? "?";
 
   // Numrera om for the litter's year, and back to this rabbit by the number it has then
   const orderHref = (l: CorrectionLitter) =>
     `/stamboken/min-besattning?herd=${encodeURIComponent(l.herd)}&tab=breeding&numrera_om=${l.year}&tillbaka=individ:${rabbit.id}`;
-
-  const pick = (k: Kind) => {
-    setKind(k);
-    setError(null);
-    setChanged(null);
-    if (k === "litter" || k === "parents") {
-      family.begin(k, litter ?? unnumbered);
-      setStep("family");
-    } else if (k === "place" || k === "follow") {
-      setPos(k === "follow" ? (answer?.suggested ?? null) : null);
-      setStep("tiles");
-    } else setStep(k);
-  };
 
   const toReview = async () => {
     if (pos === null || kind === "tattoo" || kind === "order") return;
@@ -283,20 +276,14 @@ export function CorrectNumberDialog({
   };
 
   const finish = () => {
+    // replace: the dialog's own history entry becomes the page with the new number (BackStep)
     if (receipt?.newNumber)
-      router.push(
+      router.replace(
         `/stamboken/individ/${encodeURIComponent(receipt.newNumber)}`,
       );
     else router.refresh();
-    onClose();
+    onClose(receipt?.newNumber ?? undefined);
   };
-  const requestClose = () => {
-    if (busy || family.busy) return;
-    if (step === "receipt") finish();
-    else if (dirty()) setQuit(true);
-    else onClose();
-  };
-
   const copy = async () => {
     try {
       await navigator.clipboard.writeText((receipt?.todo ?? []).join("\n"));
@@ -347,7 +334,9 @@ export function CorrectNumberDialog({
     return null;
   };
 
+  const unlock = useRef<LitterNumberUnlockHandle>(null);
   const family = useFamilyCorrection({
+    unlock,
     rabbit,
     genebankId,
     call,
@@ -360,6 +349,47 @@ export function CorrectNumberDialog({
       setStep("receipt");
     },
   });
+
+  const dirty = () =>
+    pos !== null ||
+    reason.trim() !== "" ||
+    ear.trim() !== "" ||
+    (step === "family" && family.dirty);
+  function requestClose() {
+    if (busy || family.busy) return;
+    if (step === "receipt") finish();
+    else if (dirty()) setQuit(true);
+    else onClose();
+  }
+
+  useImperativeHandle(ref, () => ({
+    back: () => {
+      if (busy || family.busy) return true;
+      if (unlock.current) {
+        unlock.current.back();
+        return true;
+      }
+      if (quit) {
+        setQuit(false);
+        return true;
+      }
+      requestClose();
+      return step !== "receipt" && dirty();
+    },
+  }));
+
+  const pick = (k: Kind) => {
+    setKind(k);
+    setError(null);
+    setChanged(null);
+    if (k === "litter" || k === "parents") {
+      family.begin(k, litter ?? unnumbered);
+      setStep("family");
+    } else if (k === "place" || k === "follow") {
+      setPos(k === "follow" ? (answer?.suggested ?? null) : null);
+      setStep("tiles");
+    } else setStep(k);
+  };
 
   // --- what each step shows
   const sub = litter
@@ -406,7 +436,7 @@ export function CorrectNumberDialog({
     );
     foot = (
       <>
-        {text(t(`${K}quit.leave`), onClose)}
+        {text(t(`${K}quit.leave`), () => onClose())}
         <Button variant="contained" onClick={() => setQuit(false)}>
           {t(`${K}quit.stay`)}
         </Button>
@@ -487,6 +517,7 @@ export function CorrectNumberDialog({
         )}
         {numbering && unnumbered && (
           <LitterNumberUnlockDialog
+            ref={unlock}
             breedingId={unnumbered.id}
             prefix={`${unnumbered.herd}-${String(unnumbered.year).slice(2)}`}
             position={null}

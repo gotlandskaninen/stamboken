@@ -1,219 +1,83 @@
 "use client";
 
 import React from "react";
-import {
-  Card,
-  CardContent,
-  Typography,
-  Box,
-  Button,
-  Collapse,
-} from "@mui/material";
-import { ExpandMore as ExpandMoreIcon } from "@mui/icons-material";
+import { useTranslation } from "react-i18next";
 import type { Individual } from "@/redux/api/apiSlice";
 import { bodyfatLabels } from "@/lib/bodyfatLabels";
+import styles from "./rabbit.module.css";
 
-interface HealthSectionProps {
-  individual: Individual;
-}
+const newestFirst = <T extends { date: string }>(
+  values: T[] | null | undefined,
+): T[] =>
+  [...(values ?? [])].sort(
+    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+  );
 
-export function HealthSection({ individual }: HealthSectionProps) {
+export const latest = <T extends { date: string }>(
+  values: T[] | null | undefined,
+): T | undefined => newestFirst(values)[0];
+
+/**
+ * All weights and body condition scores, on request; the latest of each is a row in RabbitFacts. One row a day, so
+ * the weight stands beside the condition it explains (drift #235).
+ */
+export function HealthSection({ individual }: { individual: Individual }) {
+  const { t } = useTranslation();
   const [expanded, setExpanded] = React.useState(false);
-
-  const weights = [...(individual.weights || [])].sort(
-    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+  const weights = individual.weights ?? [];
+  const bodyfats = individual.bodyfat ?? [];
+  if (weights.length < 2 && bodyfats.length < 2) return null;
+  const on = <T extends { date: string }>(values: T[], date: string) =>
+    values.filter((value) => value.date === date);
+  const dates = newestFirst(
+    [...new Set([...weights, ...bodyfats].map(({ date }) => date))].map(
+      (date) => ({ date }),
+    ),
   );
-
-  const bodyfats = [...(individual.bodyfat || [])].sort(
-    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-  );
-
-  const latestWeight = weights[0];
-  const latestBodyfat = bodyfats[0];
-  const hasHistory = weights.length > 1 || bodyfats.length > 1;
-  const hasAnyData = weights.length > 0 || bodyfats.length > 0;
-
-  if (!hasAnyData) {
-    return (
-      <Card>
-        <CardContent sx={{ "&:last-child": { pb: 2 } }}>
-          <Typography variant="h6" gutterBottom>
-            Hälsa &amp; Mått
-          </Typography>
-          <Typography
-            variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
-          >
-            Inga mätvärden registrerade.
-          </Typography>
-        </CardContent>
-      </Card>
-    );
-  }
 
   return (
-    <Card>
-      <CardContent sx={{ "&:last-child": { pb: 2 } }}>
-        <Typography variant="h6" gutterBottom>
-          Hälsa &amp; Mått
-        </Typography>
-
-        {/* Latest values — always visible */}
-        <Box
-          sx={{
-            display: "flex",
-            gap: 3,
-            flexWrap: "wrap",
-          }}
-        >
-          {latestWeight && (
-            <Box>
-              <Typography
-                variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
-              >
-                Senaste vikt
-              </Typography>
-              <Typography variant="body2">
-                {`${latestWeight.weight} kg`}
-                <Typography
-                  component="span"
-                  variant="caption"
-                  sx={{
-                    color: "text.secondary",
-                    ml: 0.5,
-                  }}
-                >
-                  ({latestWeight.date})
-                </Typography>
-              </Typography>
-            </Box>
-          )}
-          {latestBodyfat && (
-            <Box>
-              <Typography
-                variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
-              >
-                Senaste hull
-              </Typography>
-              <Typography variant="body2">
-                {bodyfatLabels[latestBodyfat.bodyfat] || latestBodyfat.bodyfat}
-                <Typography
-                  component="span"
-                  variant="caption"
-                  sx={{
-                    color: "text.secondary",
-                    ml: 0.5,
-                  }}
-                >
-                  ({latestBodyfat.date})
-                </Typography>
-              </Typography>
-            </Box>
-          )}
-        </Box>
-
-        {/* Expandable full history */}
-        {hasHistory && (
-          <>
-            <Collapse in={expanded}>
-              <Box
-                sx={{
-                  mt: 2,
-                }}
-              >
-                {weights.length > 1 && (
-                  <>
-                    <Typography variant="subtitle2" gutterBottom>
-                      Alla vikter
-                    </Typography>
-                    <Box
-                      component="ul"
-                      sx={{ listStyle: "none", p: 0, m: 0, mb: 2 }}
-                    >
-                      {weights.map((w, i) => (
-                        <Box
-                          component="li"
-                          key={i}
-                          sx={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            py: 0.25,
-                          }}
-                        >
-                          <Typography
-                            variant="body2"
-                            sx={{
-                              color: "text.secondary",
-                            }}
-                          >
-                            {w.date}
-                          </Typography>
-                          <Typography variant="body2">{`${w.weight} kg`}</Typography>
-                        </Box>
-                      ))}
-                    </Box>
-                  </>
-                )}
-                {bodyfats.length > 1 && (
-                  <>
-                    <Typography variant="subtitle2" gutterBottom>
-                      Alla hullbedömningar
-                    </Typography>
-                    <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0 }}>
-                      {bodyfats.map((bf, i) => (
-                        <Box
-                          component="li"
-                          key={i}
-                          sx={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            py: 0.25,
-                          }}
-                        >
-                          <Typography
-                            variant="body2"
-                            sx={{
-                              color: "text.secondary",
-                            }}
-                          >
-                            {bf.date}
-                          </Typography>
-                          <Typography variant="body2">
-                            {bodyfatLabels[bf.bodyfat] || bf.bodyfat}
-                          </Typography>
-                        </Box>
-                      ))}
-                    </Box>
-                  </>
-                )}
-              </Box>
-            </Collapse>
-            <Button
-              size="small"
-              onClick={() => setExpanded(!expanded)}
-              endIcon={
-                <ExpandMoreIcon
-                  sx={{
-                    transform: expanded ? "rotate(180deg)" : "none",
-                    transition: "transform 0.2s",
-                  }}
-                />
-              }
-              sx={{ mt: 1 }}
-            >
-              {expanded ? "Dölj historik" : "Visa alla mätvärden"}
-            </Button>
-          </>
+    <div>
+      {expanded && (
+        <table className={styles.measurements}>
+          <thead>
+            <tr>
+              <th scope="col">{t("individual.view.date")}</th>
+              <th scope="col">{t("individual.view.weight")}</th>
+              <th scope="col">{t("individual.view.bodyfat")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {dates.map(({ date }) => (
+              <tr key={date}>
+                <th scope="row">{date}</th>
+                {/* Weighed twice in a day: both */}
+                <td>
+                  {on(weights, date)
+                    .map(({ weight }) => `${weight} kg`)
+                    .join(", ")}
+                </td>
+                <td>
+                  {on(bodyfats, date)
+                    .map(({ bodyfat }) => bodyfatLabels[bodyfat] || bodyfat)
+                    .join(", ")}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <button
+        type="button"
+        className={styles.textButton}
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {t(
+          expanded
+            ? "individual.view.fewerMeasurements"
+            : "individual.view.allMeasurements",
         )}
-      </CardContent>
-    </Card>
+      </button>
+    </div>
   );
 }

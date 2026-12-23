@@ -26,13 +26,12 @@ describe("Köpare (#618)", () => {
     expect(
       screen.getByText(/Här söker du bland köpare som redan finns\./),
     ).toHaveTextContent(
-      "En kanin säljer du på kaninens sida: ⋮ Fler åtgärder → Sälj individ. Har köparen ingen besättning än, väljer du Medlem utan besättning.",
+      "En kanin säljer du på kaninens sida med Sälj eller flytta. Har köparen ingen besättning än, väljer du Medlem utan besättning.",
     );
   });
 
-  it("names the sale menu and the member choice as the rabbit page does", () => {
-    expect(sv.individual.edit.moreActions).toBe("Fler åtgärder");
-    expect(sv.individual.edit.sellIndividual).toBe("Sälj individ");
+  it("names the sale button and the member choice as the rabbit page does", () => {
+    expect(sv.individual.edit.sellIndividual).toBe("Sälj eller flytta");
     expect(sv.individual.sell.buyerIsMember).toBe("Medlem utan besättning");
   });
 

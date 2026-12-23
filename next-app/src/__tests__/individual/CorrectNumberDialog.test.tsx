@@ -1,6 +1,7 @@
 import React from "react";
 import { describe, it, expect, afterEach, beforeAll, vi } from "vitest";
 import {
+  act,
   render,
   screen,
   cleanup,
@@ -65,15 +66,12 @@ vi.mock("@/components/herd/IndividualAutocomplete", () => ({
     />
   ),
 }));
-vi.mock("@/components/herd/IndividualCard", () => ({
-  IndividualCard: ({ actions }: { actions?: React.ReactNode }) =>
-    actions ?? null,
-}));
 vi.mock("@/components/individual/PedigreeSection", () => ({
   PedigreeSection: () => null,
 }));
 vi.mock("@/components/individual/HealthSection", () => ({
   HealthSection: () => null,
+  latest: () => undefined,
 }));
 vi.mock("@/components/individual/HerdHistorySection", () => ({
   HEADING_ID: "herd-history-heading",
@@ -81,6 +79,9 @@ vi.mock("@/components/individual/HerdHistorySection", () => ({
 }));
 vi.mock("@/components/individual/NotesSection", () => ({
   NotesSection: () => null,
+}));
+vi.mock("@/components/tyck-till/TyckTillDialog.client", () => ({
+  TyckTillLink: () => null,
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
@@ -121,8 +122,8 @@ const openMenu = () => {
       <IndividualDetail individual={individual} history={null} />
     </ThemeProvider>,
   );
-  // a viewer with no action at all gets no menu button
-  const more = screen.queryByRole("button", { name: "Fler åtgärder" });
+  // a single choice stands on the page itself, and a viewer with none has no menu either
+  const more = screen.queryByRole("button", { name: "Mer" });
   if (more) fireEvent.click(more);
 };
 
@@ -172,7 +173,7 @@ const problem = (title: string, extra = {}) => ({
 });
 
 const openDialog = async () => {
-  fireEvent.click(await screen.findByRole("menuitem", { name: MENU }));
+  fireEvent.click(await screen.findByRole("button", { name: MENU }));
   await screen.findByText("Vad är fel?");
 };
 const toTiles = async () => {
@@ -192,7 +193,7 @@ describe("Rätta nummer, kull eller föräldrar", () => {
       user.value = u;
       correct.mockResolvedValue(ok(answer));
       openMenu();
-      expect(!!screen.queryByRole("menuitem", { name: MENU })).toBe(shown);
+      expect(!!screen.queryByRole("button", { name: MENU })).toBe(shown);
       cleanup();
     }
   });
@@ -339,7 +340,21 @@ describe("Rätta nummer, kull eller föräldrar", () => {
     fireEvent.change(await screen.findByLabelText(/Kullnummer/), {
       target: { value: "2" },
     });
+    // Back closes the dialog on top only, and not while it saves (#676)
+    const back = () =>
+      act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    const unlock = () => screen.queryByText("Lås upp kullnumret?");
+    back();
+    await waitFor(() => expect(unlock()).toBeNull());
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ge kullen ett nummer" }),
+    );
+    fireEvent.change(await screen.findByLabelText(/Kullnummer/), {
+      target: { value: "2" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /Ändra kullnumret/ }));
+    back();
+    expect(unlock()).not.toBeNull();
     // the probe again: now the places of the numbered litter
     await waitFor(() => expect(correct).toHaveBeenCalledTimes(2));
     await waitFor(() =>

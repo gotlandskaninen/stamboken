@@ -32,31 +32,6 @@ const mockIndividual = {
 afterEach(cleanup);
 
 describe("IdentitySection", () => {
-  it("renders color fields", () => {
-    renderWithTheme(
-      <IdentitySection
-        individual={mockIndividual}
-        isEditing={false}
-        formData={{}}
-        onFieldChange={() => {}}
-      />,
-    );
-    expect(screen.getAllByText("Svart")).toHaveLength(2); // color + claw_color
-    expect(screen.getByText("Vit bröstfläck")).toBeDefined();
-  });
-
-  it("IdentitySection visar numret före namnet", () => {
-    renderWithTheme(
-      <IdentitySection
-        individual={{ ...mockIndividual, color: "Viltgrå", color_id: 22 }}
-        isEditing={false}
-        formData={{}}
-        onFieldChange={() => {}}
-      />,
-    );
-    expect(screen.getByText("22 Viltgrå")).toBeDefined();
-  });
-
   it("redigeringsläget visar den sparade färgen även när listan saknas", () => {
     renderWithTheme(
       <IdentitySection
@@ -66,7 +41,8 @@ describe("IdentitySection", () => {
           color_id: 22,
           herd: "G1",
         }}
-        isEditing={true}
+        sexReason=""
+        onSexReasonChange={() => {}}
         formData={{}}
         onFieldChange={() => {}}
       />,
@@ -76,31 +52,13 @@ describe("IdentitySection", () => {
     ).toBe("22 Viltgrå");
   });
 
-  it("shows empty fields with dash", () => {
-    const emptyIndividual = {
-      ...mockIndividual,
-      eye_color: null,
-      belly_color: null,
-    } as Individual;
-    renderWithTheme(
-      <IdentitySection
-        individual={emptyIndividual}
-        isEditing={false}
-        formData={{}}
-        onFieldChange={() => {}}
-      />,
-    );
-    // Empty fields should show dash instead of being hidden
-    const dashes = screen.getAllByText("—");
-    expect(dashes.length).toBeGreaterThanOrEqual(2);
-  });
-
   it("Päls: valet Rex anropar onFieldChange med true, Normal med false", () => {
     const onFieldChange = vi.fn();
     const { rerender } = renderWithTheme(
       <IdentitySection
         individual={{ ...mockIndividual, rex: false }}
-        isEditing={true}
+        sexReason=""
+        onSexReasonChange={() => {}}
         formData={{}}
         onFieldChange={onFieldChange}
       />,
@@ -112,7 +70,8 @@ describe("IdentitySection", () => {
       <ThemeProvider theme={theme}>
         <IdentitySection
           individual={{ ...mockIndividual, rex: false }}
-          isEditing={true}
+          sexReason=""
+          onSexReasonChange={() => {}}
           formData={{ rex: true }}
           onFieldChange={onFieldChange}
         />
@@ -133,7 +92,8 @@ describe("IdentitySection", () => {
           name: "Kort",
           sex: "female",
         }}
-        isEditing={true}
+        sexReason=""
+        onSexReasonChange={() => {}}
         formData={{}}
         onFieldChange={onFieldChange}
       />,
@@ -153,7 +113,8 @@ describe("IdentitySection", () => {
     renderWithTheme(
       <IdentitySection
         individual={{ ...mockIndividual, name: "Intygsnamn" }}
-        isEditing={true}
+        sexReason=""
+        onSexReasonChange={() => {}}
         formData={{}}
         onFieldChange={() => {}}
       />,
@@ -162,18 +123,6 @@ describe("IdentitySection", () => {
       (screen.getByRole("textbox", { name: "Namn" }) as HTMLInputElement).value,
     ).toBe("Intygsnamn");
   });
-
-  it("Päls visas som text utanför redigering", () => {
-    renderWithTheme(
-      <IdentitySection
-        individual={{ ...mockIndividual, rex: true }}
-        isEditing={false}
-        formData={{}}
-        onFieldChange={() => {}}
-      />,
-    );
-    expect(screen.getByText("Rex")).toBeDefined();
-  });
 });
 
 describe("IdentitySection kön på intyg (#368)", () => {
@@ -181,7 +130,8 @@ describe("IdentitySection kön på intyg (#368)", () => {
     renderWithTheme(
       <IdentitySection
         individual={{ ...mockIndividual, sex: "female", ...individual }}
-        isEditing={true}
+        sexReason=""
+        onSexReasonChange={() => {}}
         formData={{}}
         onFieldChange={() => {}}
       />,
@@ -196,6 +146,35 @@ describe("IdentitySection kön på intyg (#368)", () => {
         "Könet står på intyget. Ändringen skickas till genbanksansvarig.",
       ),
     ).toBeDefined();
+  });
+
+  it("frågar varför när köparen har valt ett annat kön, och bara då (#682)", () => {
+    const onSexReasonChange = vi.fn();
+    const form = (sex?: string) => (
+      <ThemeProvider theme={theme}>
+        <IdentitySection
+          individual={{
+            ...mockIndividual,
+            sex: "female",
+            sex_by_request: true,
+          }}
+          formData={sex ? { sex } : {}}
+          onFieldChange={() => {}}
+          sexReason=""
+          onSexReasonChange={onSexReasonChange}
+        />
+      </ThemeProvider>
+    );
+    const { rerender } = render(form());
+    const why = { name: "Varför? (frivilligt)" };
+    expect(screen.queryByRole("textbox", why)).toBeNull();
+    rerender(form("male"));
+    fireEvent.change(screen.getByRole("textbox", why), {
+      target: { value: "Fel vid födseln" },
+    });
+    expect(onSexReasonChange).toHaveBeenCalledWith("Fel vid födseln");
+    rerender(form("female"));
+    expect(screen.queryByRole("textbox", why)).toBeNull();
   });
 
   it("ett öppet ärende stänger väljaren och säger att det väntar", () => {

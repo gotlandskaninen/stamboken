@@ -7,10 +7,8 @@ for (const width of [375, 1280]) {
   }) => {
     await page.setViewportSize({ width, height: 812 });
     await page.goto("/stamboken/individ/G1274-2311");
-    const open = async () => {
-      await page.getByRole("button", { name: "Fler åtgärder" }).click();
-      await page.getByRole("menuitem", { name: "Rapportera död" }).click();
-    };
+    const report = page.getByRole("button", { name: "Rapportera död" });
+    const open = () => report.click();
     await open();
     const dialog = page.getByRole("dialog", { name: "Rapportera död" });
     const date = dialog.getByRole("group", { name: /Dödsdatum/ });
@@ -39,9 +37,6 @@ for (const width of [375, 1280]) {
     await expect(dialog).toBeVisible();
     await expect(error).toHaveCount(0);
     await page.reload();
-    await page.getByRole("button", { name: "Fler åtgärder" }).click();
-    await expect(
-      page.getByRole("menuitem", { name: "Rapportera död" }),
-    ).toBeVisible();
+    await expect(report).toBeVisible();
   });
 }

@@ -29,22 +29,21 @@ rymning) och `alive` kan vara `false` utan `death_date`.
 ## Beslut
 
 Valt alternativ: "Intelligent parsing med prioritetsordning", eftersom det
-ger mest nytta av befintlig data. Logiken finns i `getStatusInfo` och `getAge`
-i `next-app/src/components/herd/IndividualCard.tsx` och används på
-individsidan. Min besättning visar en förenklad status (Aktiv, Såld, Död,
+ger mest nytta av befintlig data. Logiken finns i `rabbitState` och `rabbitAge`
+i `next-app/src/lib/rabbit.ts` och används på kaninens sida. Min besättning visar en förenklad status (Aktiv, Såld, Död,
 Inaktiv) via `rabbitStatus` i `min-besattning-ui.tsx`
 ([ADR-0009](0009-stamboken-design-system.md)).
 
 1. Statusprioritet, högst först:
 
    ```text
-   1. death_date finns        → "Död YYYY-MM-DD" / "Slaktad …" / "Avlivad …" (error)
-   2. Försvunnen keywords     → "Försvunnen ~YYYY" (warning)
-   3. Slaktad keywords        → "Slaktad ~YYYY" (error)
-   4. Avlivad keywords        → "Avlivad ~YYYY" (error)
-   5. death_note + !alive     → "Död ~YYYY" (error)
-   6. !is_active              → "Inaktiv" (default, neutral)
-   7. is_active               → "Aktiv" (success)
+   1. death_date finns        → "Död YYYY-MM-DD" / "Slaktad …" / "Avlivad …"
+   2. Försvunnen keywords     → "Försvunnen cirka YYYY"
+   3. Slaktad keywords        → "Slaktad cirka YYYY"
+   4. Avlivad keywords        → "Avlivad cirka YYYY"
+   5. death_note + !alive     → "Död cirka YYYY"
+   6. !is_active              → "Inaktiv"
+   7. is_active               → "Aktiv"
    ```
 
 2. Keywords (gemener): Försvunnen: "rymt", "rymde", "försvann", "stulen".
@@ -53,9 +52,8 @@ Inaktiv) via `rabbitStatus` i `min-besattning-ui.tsx`
    komma (regex `^(19\d{2}|20\d{2})[\s,]`). Årtal mitt i texten ignoreras.
 4. Åldern för döda kaniner räknas till dödsdatumet. Saknas det, och kaninen är
    död med `death_note`, uppskattas slutet: mitten av året i anteckningen,
-   annars senaste årsrapporten plus ett år, annars dagens datum. Har
-   årsrapporterna inga datum blir åldern okänd. Uppskattningar markeras med
-   "~" och förklaras i tooltipen.
+   annars senaste händelsen i besättningshistoriken plus ett år. Finns inget av
+   dem visas ingen ålder. Uppskattningar skrivs med "cirka".
 
 ### Konsekvenser
 
@@ -63,7 +61,7 @@ Inaktiv) via `rabbitStatus` i `min-besattning-ui.tsx`
 * Bra, eftersom ungefärlig ålder beräknas även utan exakt dödsdatum.
 * Dåligt, eftersom `death_note` kan feltolkas och nya formuleringar inte
   fångas utan underhåll.
-* Dåligt, eftersom "~YYYY" kan missförstås som exakt datum.
+* Bra, eftersom "cirka YYYY" inte kan läsas som ett exakt datum.
 
 ## Mer information
 
@@ -77,3 +75,4 @@ Inaktiv) via `rabbitStatus` i `min-besattning-ui.tsx`
 | 2025-12 | Jonas | Beslutat |
 | 2026-10-27 | Jonas | Baslinje inför publik export |
 | 2026-11-06 | Jonas | MADR-format, kortad |
+| 2026-12-23 | Jonas | Texten skrivs ut på sidan i stället för i en tooltip (#676) |

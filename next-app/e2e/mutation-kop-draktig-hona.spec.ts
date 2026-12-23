@@ -70,15 +70,12 @@ test("köparens kull läggs på säljarens parning", async ({ page, context }) =
 
   await test.step("Säljaren säljer honan", async () => {
     await page.goto(`/stamboken/individ/${doe}`);
-    const sell = page.getByRole("menuitem", { name: "Sälj individ" });
+    const herd = page.getByRole("combobox", { name: "Ny besättning" });
     await expect(async () => {
-      await page.getByRole("button", { name: "Fler åtgärder" }).click();
-      await expect(sell).toBeVisible({ timeout: 2000 });
+      await page.getByRole("button", { name: "Sälj eller flytta" }).click();
+      await expect(herd).toBeVisible({ timeout: 2000 });
     }).toPass();
-    await sell.click();
-    await page
-      .getByRole("combobox", { name: "Ny besättning" })
-      .fill(buyer.herd);
+    await herd.fill(buyer.herd);
     await page.getByRole("option", { name: buyer.herd }).click();
     await typeDate(page, /Säljdatum/, sold);
     await page.getByRole("checkbox", { name: /^Jag har tagit del/ }).check();

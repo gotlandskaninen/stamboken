@@ -185,7 +185,7 @@ test("Sälja kanin (och ångra)", async ({ page }) => {
     await expect(
       page.getByRole("heading", { name: "Visby Test-15" }),
     ).toBeVisible({ timeout: 60000 });
-    await page.getByRole("button", { name: "Fler åtgärder" }).click();
+    await page.getByRole("button", { name: "Mer", exact: true }).click();
     const undo = page.getByRole("menuitem", { name: "Ångra försäljning" });
     if (await undo.isVisible().catch(() => false)) {
       await undo.click();
@@ -195,17 +195,16 @@ test("Sälja kanin (och ångra)", async ({ page }) => {
       await page.keyboard.press("Escape");
     }
   });
-  await test.step('2. Öppna "Fler åtgärder" och välj "Sälj individ"', async () => {
+  await test.step('2. Klicka "Sälj eller flytta"', async () => {
     // Direkt efter en ångrad försäljning kan sidan en kort stund visa den gamla
-    // behörigheten (menyvalet grått); ladda om tills det går att välja.
+    // behörigheten (knappen saknas); ladda om tills det går att välja.
     await expect(async () => {
       await page.reload({ waitUntil: "domcontentloaded" });
-      await page.getByRole("button", { name: "Fler åtgärder" }).click();
       await expect(
-        page.getByRole("menuitem", { name: "Sälj individ" }),
+        page.getByRole("button", { name: "Sälj eller flytta" }),
       ).toBeEnabled({ timeout: 3000 });
     }).toPass({ timeout: 30000 });
-    await page.getByRole("menuitem", { name: "Sälj individ" }).click();
+    await page.getByRole("button", { name: "Sälj eller flytta" }).click();
     await expect(
       page.getByRole("dialog", { name: /byter hem|^Sälj / }),
     ).toBeVisible();

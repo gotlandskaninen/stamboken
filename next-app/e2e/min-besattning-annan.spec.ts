@@ -8,7 +8,11 @@ test("a rabbit's page leads to its herd, which is read only", async ({
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/stamboken/individ/G1398-2011");
 
-  await page.getByRole("link", { name: /^Besättning G1398/ }).click();
+  // The herd it lives in is a link in its history (#676)
+  await page
+    .getByRole("link", { name: /^G1398/ })
+    .first()
+    .click();
   await expect(page).toHaveURL("/stamboken/min-besattning?herd=G1398");
 
   await expect(

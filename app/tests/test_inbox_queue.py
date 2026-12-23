@@ -691,6 +691,7 @@ class TestUploaderAndNotices(InboxTest):
                     "documents": 1,
                     "individuals": [],
                     "sex_change": None,
+                    "question": None,
                     "exchange": [],
                     "waiting_for_you": False,
                     "can_comment": True,

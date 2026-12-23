@@ -65,6 +65,12 @@ export const TOUR_STEPS: TourStep[] = [
     href: `${MANUAL_PATH}#registrera-en-parning`,
   },
   {
+    // The button is there only for those who may edit, and only while viewing.
+    id: "redigera",
+    target: '[data-tour="edit-rabbit"]',
+    href: `${MANUAL_PATH}#ändra-en-kanins-uppgifter`,
+  },
+  {
     id: "kanin",
     target: '[data-tour="rabbit-card"]',
     href: `${MANUAL_PATH}#ladda-upp-ett-foto`,
