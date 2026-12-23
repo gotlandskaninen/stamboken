@@ -113,7 +113,7 @@ describe("NewVersion (#679)", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it("drops an answer that comes after the shell was replaced, or in a hidden tab", async () => {
+  it("drops an answer that comes after the shell was replaced", async () => {
     const answers: ((res: Response) => void)[] = [];
     vi.stubGlobal(
       "fetch",
@@ -125,14 +125,6 @@ describe("NewVersion (#679)", () => {
     render(<Page />);
     fireEvent.input(screen.getByLabelText("Fält"));
     answers[0](Response.json({ version: "ny" }));
-    await flush();
-    expect(reload).not.toHaveBeenCalled();
-
-    cleanup();
-    render(<Page />);
-    await comeBack();
-    visibility = "hidden";
-    answers[1](Response.json({ version: "ny" }));
     await flush();
     expect(reload).not.toHaveBeenCalled();
   });
@@ -208,7 +200,9 @@ describe("NewVersion (#679)", () => {
 
   it("forgets what was typed on a page that is gone, not in a field that is still there", async () => {
     const { rerender } = render(<Page />);
-    const gone = document.body.appendChild(document.createElement("input"));
+    const gone = screen
+      .getByRole("main")
+      .appendChild(document.createElement("input"));
     fireEvent.input(gone);
     gone.remove();
     mocks.path = "/stamboken/b";

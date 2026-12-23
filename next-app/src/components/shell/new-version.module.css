@@ -1,9 +1,8 @@
-/* Under the topbar (56px), so never over a save bar at the bottom, and above an open MUI dialog (1300), where most
-   saves are made. */
+/* Under the topbar (56px, z 50) and its menus, so never over a save bar at the bottom. */
 .row {
   position: sticky;
   top: 56px;
-  z-index: 1301;
+  z-index: 45;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -20,6 +19,11 @@
 .row p {
   margin: 0;
   max-width: 70ch;
+}
+
+/* Above an open MUI dialog (1300), where most saves are made. */
+:global(body:has(.MuiDialog-root)) .row {
+  z-index: 1301;
 }
 
 /* OldPageError has taken the page's place and says it already. */

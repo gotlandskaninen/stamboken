@@ -76,8 +76,7 @@ export function NewVersion({ version }: { version: string }) {
         if (!res.ok) return; // mid-deploy: unknown, asked again later
         const { version: current } = await res.json();
         if (typeof current !== "string" || current === version) return;
-        // A late answer: this shell is gone and cannot tell what is typed in the next one, or the tab is hidden.
-        if (gone || document.visibilityState !== "visible") return;
+        if (gone) return; // a late answer: this shell cannot tell what is typed in the next one
         if (nothingToLose() && firstReloadFor(current))
           window.location.reload();
         else setNewer(true); // and stays: a late answer must not take back what a refused call said
