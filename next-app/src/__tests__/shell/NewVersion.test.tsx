@@ -232,9 +232,6 @@ describe("NewVersion (#679)", () => {
     await comeBack();
     expect(reload).toHaveBeenCalledTimes(1);
     expect(row()).not.toBeNull();
-    server = versionAnswer("gammal");
-    await comeBack();
-    expect(row()).toBeNull();
   });
 
   it("shows the row when the tab cannot remember a reload", async () => {
@@ -276,6 +273,11 @@ describe("NewVersion (#679)", () => {
     expect(row()).toBeNull();
     await rejected(new UnrecognizedActionError("x"));
     expect(row()).not.toBeNull();
+    server = versionAnswer("gammal"); // asked before the update, answered after the refusal
+    await comeBack();
+    expect(row()).not.toBeNull();
+    server = versionAnswer("ny");
+    await comeBack();
     expect(reload).not.toHaveBeenCalled();
   });
 });

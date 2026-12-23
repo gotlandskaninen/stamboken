@@ -55,9 +55,10 @@ export function useSignOut() {
       window.google.accounts.id.disableAutoSelect();
     }
     // Not the Server Action: a page older than the server's build gets that refused, and would stay signed in (#679).
-    const res = await fetch("/auth/logga-ut", { method: "POST" }).catch(
-      () => null,
-    );
+    const res = await fetch("/auth/logga-ut", {
+      method: "POST",
+      keepalive: true, // goes through also if NewVersion reloads the page meanwhile
+    }).catch(() => null);
     // Only the route's own answer: mid-deploy a proxy may send a page with 200.
     if (res?.status === 204) window.location.href = "/";
     else showSnackbar(t("auth.signOutFailed"), "error", 15_000);

@@ -85,7 +85,10 @@ describe("sign-out (#679)", () => {
         "Det gick inte att logga ut. Du kan fortfarande vara inloggad.",
       );
       expect(window.location.href).toBe("/stamboken");
-      expect(post).toHaveBeenCalledWith("/auth/logga-ut", { method: "POST" });
+      expect(post).toHaveBeenCalledWith("/auth/logga-ut", {
+        method: "POST",
+        keepalive: true,
+      });
 
       post.mockResolvedValueOnce(new Response(null, { status: 204 }));
       signOut();
