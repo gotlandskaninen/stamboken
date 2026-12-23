@@ -10,6 +10,7 @@ import {
 } from "@playwright/test";
 import { changeReport } from "../e2e-shared/arsrapport";
 import { loginInline } from "../e2e-shared/auth";
+import { shortWait } from "../e2e-shared/newVersion";
 
 // The yearly report through the personal link /rapport#<token> (step 3), on the Mellerud herds M9201, M9202 and M9203
 // of `flask seed arsrapport`, whose links `flask seed arsrapport-lankar` writes to e2e/.auth/arsrapport-lankar.json.
@@ -538,6 +539,7 @@ test("12. The open report gets the new version and keeps the answers", async ({
     page.evaluate(() => {
       (window as unknown as { old: boolean }).old = true;
     });
+  await shortWait(page);
   await page.goto(links["M9203"]);
   await expect(rows(page)).toHaveCount(6);
   await hydrated(page);
@@ -547,10 +549,11 @@ test("12. The open report gets the new version and keeps the answers", async ({
     route.fulfill({ json: { version: "nästa" } }),
   );
   // Untouched: it reloads, and the session opens it without the link's token. Again until it takes: the page may not
-  // listen yet.
+  // listen yet. Never on the page that comes: see comeBack in ny-version.spec.ts.
   await expect(async () => {
     await page.evaluate(() => {
-      document.dispatchEvent(new Event("visibilitychange"));
+      if ((window as unknown as { old?: boolean }).old)
+        document.dispatchEvent(new Event("visibilitychange"));
     });
     expect(await isOld()).toBe(false);
   }).toPass();
