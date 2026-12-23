@@ -11,6 +11,11 @@
   scroll-padding-top: var(--mode-band-height, 0px);
 }
 
+/* Not for the band's own button: it lies in that room, and focus on it would send the page to the top. */
+:global(html):has(.sticky:focus-within) {
+  scroll-padding-top: 0 !important;
+}
+
 /* A phone on its side: the band would take a fifth of the page. It scrolls away, and nothing leaves room for it. */
 @media (max-height: 480px) and (orientation: landscape) and (pointer: coarse) {
   .sticky {
@@ -25,8 +30,7 @@
 /* Another tab has switched: over an open MUI dialog (1300) too, where most saves are made. The dialog and the row about
    a new version make room. */
 :global(body:has(.MuiDialog-root)) .sticky:has(.elsewhere) {
-  position: fixed;
-  inset: 0 0 auto;
+  position: sticky; /* on a phone on its side too */
   z-index: 1302;
 }
 

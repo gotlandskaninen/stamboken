@@ -95,6 +95,25 @@ test("the tabs of Min besättning stick right under the band", async ({
   }).toPass();
 });
 
+test("asking and saying no leaves the page where it was", async ({ page }) => {
+  await signIn(page, PROMOTED);
+  await goToDemo(page);
+  const scrolled = () => page.evaluate(() => window.scrollY);
+  await expect(async () => {
+    await page.evaluate(() => window.scrollTo(0, 400));
+    expect(await scrolled()).toBe(400);
+  }).toPass();
+  // The mouse, not click(): that scrolls by itself.
+  const box = (await toProd(page).boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  expect(await scrolled()).toBe(400);
+  await page.getByRole("button", { name: "Avbryt" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(toProd(page)).toBeFocused();
+  expect(await scrolled()).toBe(400);
+});
+
 test("a switch that fails says so and changes nothing", async ({ page }) => {
   await signIn(page, PROMOTED);
   await ask(page, toDemo(page));
