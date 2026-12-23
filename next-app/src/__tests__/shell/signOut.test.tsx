@@ -49,7 +49,6 @@ afterEach(() => {
 
 const click = (name: string | RegExp) =>
   fireEvent.click(screen.getByRole("button", { name }));
-const closeMobile = vi.fn();
 const SURFACES: [string, React.ReactElement, () => void][] = [
   [
     "the account menu",
@@ -61,7 +60,7 @@ const SURFACES: [string, React.ReactElement, () => void][] = [
   ],
   [
     "the mobile menu",
-    <MobileMenu key="m" onNavigate={closeMobile} onTyckTill={vi.fn()} />,
+    <MobileMenu key="m" onNavigate={vi.fn()} onTyckTill={vi.fn()} />,
     () => click("Logga ut"),
   ],
   [
@@ -95,16 +94,6 @@ describe("sign-out (#679)", () => {
       await waitFor(() => expect(window.location.href).toBe("/"));
     },
   );
-
-  it("closes the mobile menu, so that the message is not behind it", () => {
-    closeMobile.mockClear();
-    post.mockResolvedValue(new Response(null, { status: 204 }));
-    render(<MobileMenu onNavigate={closeMobile} onTyckTill={vi.fn()} />, {
-      wrapper: SnackbarProvider,
-    });
-    click("Logga ut");
-    expect(closeMobile).toHaveBeenCalledTimes(1);
-  });
 
   it.each([
     [

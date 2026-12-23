@@ -243,13 +243,12 @@ föreningen. Skriv **Din e-postadress**, så att föreningen kan svara dig.
 
 Ibland uppdateras Stamboken medan du har en sida öppen. Har du inte skrivit eller valt
 något laddas sidan om av sig själv. Annars syns en rad överst: "Stamboken har uppdaterats.
-Ladda om sidan innan du fortsätter. Kopiera först text som du vill ha kvar." Klicka **Ladda om** när du har kopierat det du behöver.
+Ladda om sidan innan du fortsätter. Kopiera först text som du vill ha kvar." Klicka
+**Ladda om** när du har kopierat det du behöver.
 
 Sparar du från den gamla sidan utan att ladda om går det oftast inte igenom. Då kan det stå
 "Stamboken har uppdaterats, och det senaste du gjorde sparades inte." Klicka **Ladda om**
-och försök igen. Ändringar på kaninens sida och de flesta svar i årsrapporten finns kvar
-efteråt. Köparens uppgifter i årsrapporten, bilder i Ladda upp intyg och text på andra
-sidor fyller du i igen.
+och försök igen. Det du skrev på sidan kan du behöva fylla i en gång till.
 
 ### Testmiljön och riktiga stamboken
 

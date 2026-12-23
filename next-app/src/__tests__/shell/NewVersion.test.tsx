@@ -76,7 +76,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   document.body.innerHTML = "";
-  document.body.removeAttribute("data-tyck-pointing");
   sessionStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -101,6 +100,11 @@ describe("NewVersion (#679)", () => {
     const drawer = document.body.appendChild(document.createElement("div"));
     drawer.className = "MuiModal-root MuiDrawer-root";
     fireEvent.keyDown(drawer, { key: "Escape" });
+    // A click beside an open menu; the account menu's backdrop stays in the document (keepMounted).
+    const menu = document.body.appendChild(document.createElement("div"));
+    menu.className = "MuiModal-root";
+    menu.innerHTML = '<div class="MuiBackdrop-root"></div>';
+    fireEvent.click(menu.firstElementChild!);
     fireEvent.click(screen.getByText("Länk"));
     await comeBack();
     expect(reload).toHaveBeenCalledTimes(1);
@@ -157,10 +161,6 @@ describe("NewVersion (#679)", () => {
       () => fireEvent.keyDown(screen.getByText("dag"), { key: "ArrowUp" }),
     ],
     [
-      "a pointing for Tyck till",
-      () => document.body.setAttribute("data-tyck-pointing", ""),
-    ],
-    [
       "a picture taken in Tyck till, closed since",
       () => {
         const sheet = document.body.appendChild(
@@ -179,16 +179,6 @@ describe("NewVersion (#679)", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Ladda om" }));
     expect(reload).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows the row where a page warns before leaving", async () => {
-    const warn = (e: Event) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    render(<Page />);
-    await comeBack();
-    window.removeEventListener("beforeunload", warn);
-    expect(reload).not.toHaveBeenCalled();
-    expect(row()).not.toBeNull();
   });
 
   it("forgets what was typed on a page that is gone, not in a field that is still there", async () => {

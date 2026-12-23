@@ -7,11 +7,10 @@ import styles from "./new-version.module.css";
 
 const EVERY = 5 * 60_000;
 const RELOADED = "sb-reloaded-for";
-// Tyck till closes its sheet while one points.
-const OPEN = '[role="dialog"], dialog[open], [data-tyck-pointing]';
+const OPEN = '[role="dialog"], dialog[open]';
 // The page and what it opens, not the topbar's buttons or the menus: opening one is no work to lose.
 const PAGE = "main, dialog, .MuiModal-root, .MuiPopper-root";
-const LEADS_ON = 'a[href], [role="menu"], .MuiDrawer-root';
+const LEADS_ON = 'a[href], [role="menu"], .MuiDrawer-root, .MuiBackdrop-root';
 
 /** One automatic reload per version and tab, so servers that answer differently during a deploy make no loop. */
 function firstReloadFor(version: string): boolean {
@@ -27,8 +26,8 @@ function firstReloadFor(version: string): boolean {
 
 /**
  * An open page gets the new version after a deploy (#679). `version` is the build that rendered the page. The server
- * is asked when the tab comes into view, every five minutes while it shows and at a click on the page. A page where nothing has been touched
- * reloads by itself; otherwise, and whenever that is unsure, a row asks the member to.
+ * is asked when the tab comes into view, every five minutes while it shows and at a click on the page. A page where
+ * nothing has been touched reloads by itself; otherwise, and whenever that is unsure, a row asks the member to.
  */
 export function NewVersion({ version }: { version: string }) {
   const { t } = useTranslation();
@@ -44,10 +43,7 @@ export function NewVersion({ version }: { version: string }) {
 
   useEffect(() => {
     const nothingToLose = () =>
-      touched.current.size === 0 &&
-      !document.querySelector(OPEN) &&
-      // useLeaveWarning's listeners answer for what they hold
-      window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+      touched.current.size === 0 && !document.querySelector(OPEN);
 
     let gone = false;
     const check = async () => {
