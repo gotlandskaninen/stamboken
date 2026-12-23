@@ -120,9 +120,7 @@ for (const width of [375, 1280]) {
     });
     if (stale) await checkMobileError(stale);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(
-      page.getByRole("heading", { level: 1, name: corrected, exact: true }),
-    ).toBeVisible();
+    await expect(page.locator(".sb-eyebrow").first()).toHaveText(corrected);
 
     // The number belongs to this particular row, even when the rabbit leaves it.
     const rowFor = (number: string) => rows.nth(Number(number.slice(-1)) - 1);

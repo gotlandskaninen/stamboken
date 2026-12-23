@@ -44,12 +44,9 @@ const LITTER_RULES = ["roster_alive_exceeds_6w", "certificate_quota_exceeded"];
 export function DigitalCertificate({
   individual,
   onUpdated,
-  isEditing,
 }: {
   individual: Individual;
   onUpdated?: () => void;
-  /** The certificate prints the saved data: no first one while the page is edited. */
-  isEditing?: boolean;
 }) {
   const { t } = useTranslation();
   const mode = useMode();
@@ -164,13 +161,7 @@ export function DigitalCertificate({
       </div>
     );
     const attester = (
-      <p className={styles.note}>
-        {t(
-          isEditing
-            ? "individual.certificate.saveFirst"
-            : "addRabbit.certificateAttester",
-        )}
-      </p>
+      <p className={styles.note}>{t("addRabbit.certificateAttester")}</p>
     );
 
     if (askCount)
@@ -209,7 +200,7 @@ export function DigitalCertificate({
             <button
               type="submit"
               className="sb-btn sb-btn-sm"
-              disabled={isPending || isEditing}
+              disabled={isPending}
             >
               {t(
                 isPending
@@ -238,7 +229,7 @@ export function DigitalCertificate({
           type="button"
           className="sb-btn sb-btn-secondary sb-btn-sm"
           onClick={() => issue()}
-          disabled={isPending || isEditing}
+          disabled={isPending}
         >
           {t(
             isPending
@@ -383,7 +374,7 @@ export function DigitalCertificate({
               <button
                 type="submit"
                 className="sb-btn sb-btn-sm"
-                disabled={isPending || isEditing}
+                disabled={isPending}
               >
                 {t(
                   isPending
@@ -408,7 +399,7 @@ export function DigitalCertificate({
               type="button"
               className="sb-btn sb-btn-secondary sb-btn-sm"
               onClick={() => setStep("correct")}
-              disabled={isPending || isEditing}
+              disabled={isPending}
             >
               {t("individual.certificate.correct")}
             </button>
@@ -461,7 +452,7 @@ export function DigitalCertificate({
               <button
                 type="submit"
                 className="sb-btn sb-btn-sm"
-                disabled={isPending || isEditing}
+                disabled={isPending}
               >
                 {t("individual.certificate.undoCorrection")}
               </button>
@@ -491,15 +482,12 @@ export function DigitalCertificate({
                 });
                 setStep("undo");
               }}
-              disabled={isPending || isEditing}
+              disabled={isPending}
             >
               {t("individual.certificate.undoCorrection")}
             </button>
           </>
         ))}
-      {corrector && isEditing && (compared?.correctable || correction) && (
-        <p className={styles.note}>{t("individual.certificate.saveFirst")}</p>
-      )}
     </div>
   );
 }

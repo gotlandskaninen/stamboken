@@ -304,7 +304,7 @@ test.describe("Provparning", () => {
   }) => {
     // A: "Provpara" from Vilda's individual page.
     await page.goto("/stamboken/individ/G1274-2112");
-    await page.getByRole("button", { name: "Fler åtgärder" }).click();
+    await page.getByRole("button", { name: "Mer", exact: true }).click();
     await page.getByRole("menuitem", { name: "Provpara" }).click();
     await page.waitForURL(/\/stamboken\/provparning\?/);
     const female = page.getByRole("combobox", { name: "Hona", exact: true });

@@ -50,7 +50,12 @@ test("Min besättning: Bakåt, + Lägg till kanin på Översikt och sökningen",
     await page.getByRole("searchbox").fill("1274 2113");
     await expect(page).toHaveURL(/tab=individuals/);
     await expect(page).toHaveURL(/q=1274\+2113/);
-    await page.getByText(RABBIT, { exact: true }).first().click();
+    // the card's link covers it, so the click lands on the card wherever it is
+    await page
+      .getByRole("article")
+      .filter({ hasText: RABBIT })
+      .first()
+      .click({ position: { x: 40, y: 40 } });
     await expect(page).toHaveURL(/\/stamboken\/individ\//);
     await page.goBack();
     await expect(page.getByRole("searchbox")).toHaveValue("1274 2113", {

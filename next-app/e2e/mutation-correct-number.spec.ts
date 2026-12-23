@@ -107,15 +107,22 @@ async function registeredRabbit(
 async function openCorrection(page: Page): Promise<void> {
   const item = page.getByRole("menuitem", { name: MENU });
   await expect(async () => {
-    await page.getByRole("button", { name: "Fler åtgärder" }).click();
+    await page.getByRole("button", { name: "Mer", exact: true }).click();
     await expect(item).toBeVisible({ timeout: 2000 });
   }).toPass();
   await item.click();
 }
 
-/** Opens the correction, picks the tile `tile`, saves with a reason and returns the new number. */
-async function correct(page: Page, tile: RegExp): Promise<string> {
-  await openCorrection(page);
+/**
+ * Picks the tile `tile` in the correction, opened from the menu unless it is `open`, saves with a reason and returns
+ * the new number. The receipt closes with Klar, or with the browser's Back.
+ */
+async function correct(
+  page: Page,
+  tile: RegExp,
+  { open = false, back = false } = {},
+): Promise<string> {
+  if (!open) await openCorrection(page);
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: /Fel plats i kullen/ }).click();
   await dialog.getByRole("radio", { name: tile }).first().check();
@@ -129,11 +136,47 @@ async function correct(page: Page, tile: RegExp): Promise<string> {
   await expect(
     dialog.getByRole("heading").filter({ hasText: `har nu nummer ${chosen}` }),
   ).toBeVisible({ timeout: 30000 });
-  await dialog.getByRole("button", { name: "Klar" }).click();
+  if (back) await page.goBack();
+  else await dialog.getByRole("button", { name: "Klar" }).click();
   await expect(page).toHaveURL(`/stamboken/individ/${chosen}`, {
     timeout: 30000,
   });
   return chosen;
+}
+
+/** #676: the correction from the form with something unsaved, and the phone's Back at each step. */
+async function correctFromForm(page: Page, from: string, to: string) {
+  const eyes = page.getByRole("textbox", { name: "Ögonfärg" });
+  const dialog = page.getByRole("dialog");
+  const ear = dialog.getByRole("textbox");
+  const open = page.getByRole("button", { name: MENU });
+  await page.goto(`/stamboken/individ/${from}?edit=true`);
+  await expect(async () => {
+    await eyes.fill("Osparad");
+    await expect(page.getByRole("button", { name: "Spara" })).toBeEnabled({
+      timeout: 1000,
+    });
+  }).toPass();
+
+  await open.click();
+  await dialog.getByRole("button", { name: /feltatuerad/ }).click();
+  await ear.fill("G1274-9999");
+  await page.goBack();
+  await expect(
+    dialog.getByText("Det du har fyllt i sparas inte."),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(ear).toHaveValue("G1274-9999");
+  await ear.press("Escape");
+  await dialog.getByRole("button", { name: "Stäng utan att spara" }).click();
+
+  await open.click();
+  const back = { open: true, back: true };
+  expect(await correct(page, /kaninens förra nummer/, back)).toBe(to);
+  await expect(eyes).toHaveValue("Osparad");
+  await page.getByRole("button", { name: "Avbryt" }).click();
+  await dialog.getByRole("button", { name: "Kasta bort" }).click();
+  await expect(dialog).toBeHidden();
 }
 
 for (const width of [375, 1280]) {
@@ -151,18 +194,18 @@ for (const width of [375, 1280]) {
     const moved = await correct(page, /ledig/);
     expect(moved).not.toBe(original);
     await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.locator(".sb-eyebrow").first()).toHaveText(moved);
     await expect(
-      page.getByRole("heading", { level: 1, name: moved, exact: true }),
+      page.getByText("Tidigare nummer", { exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("Tidigare nummer:")).toBeVisible();
     await expect(page.getByText(original).first()).toBeVisible();
 
     // Back again: the place it left is offered as the rabbit's former number
-    expect(await correct(page, /kaninens förra nummer/)).toBe(original);
+    if (width === 1280)
+      expect(await correct(page, /kaninens förra nummer/)).toBe(original);
+    else await correctFromForm(page, moved, original);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(
-      page.getByRole("heading", { level: 1, name: original, exact: true }),
-    ).toBeVisible();
+    await expect(page.locator(".sb-eyebrow").first()).toHaveText(original);
   });
 }
 
@@ -231,9 +274,7 @@ for (const width of [375, 1280]) {
     const moved = await moveToLitter(page, RIGHT_MOTHER);
     expect(moved).not.toBe(original);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(
-      page.getByRole("heading", { level: 1, name: moved, exact: true }),
-    ).toBeVisible();
+    await expect(page.locator(".sb-eyebrow").first()).toHaveText(moved);
     await expect(page.getByText(RIGHT_MOTHER[1]).first()).toBeVisible();
     // the history names the litters and never shows the renumber's number moved aside ("~…")
     await expect(
@@ -253,8 +294,6 @@ for (const width of [375, 1280]) {
     // Back to the litter it came from: the open row it left, with its number, is the one suggested
     expect(await moveToLitter(page, WRONG_LITTER.mother)).toBe(original);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(
-      page.getByRole("heading", { level: 1, name: original, exact: true }),
-    ).toBeVisible();
+    await expect(page.locator(".sb-eyebrow").first()).toHaveText(original);
   });
 }

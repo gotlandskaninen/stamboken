@@ -144,6 +144,14 @@ export interface Individual extends LimitedIndividual {
   herd_tracking: Array<HerdTrackingEntry> | null;
   herd_active: boolean;
   is_active: boolean;
+  /** Why it is not active (v2 GET only); null for an active or dead rabbit. */
+  inactive_reason?:
+    | "castrated"
+    | "no_certificate"
+    | "outside"
+    | "herd"
+    | "not_reported"
+    | null;
   is_registered: boolean;
   /** Decides requests to change the sex (genebank manager, admin; #368). */
   sex_editor?: boolean;

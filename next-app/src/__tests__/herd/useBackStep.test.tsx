@@ -1,3 +1,4 @@
+import React from "react";
 import { describe, it, expect, afterEach, vi } from "vitest";
 import {
   render,
@@ -6,7 +7,7 @@ import {
   fireEvent,
   act,
 } from "@testing-library/react";
-import { useBackStep } from "@/hooks/useBackStep";
+import { BackStep, useBackStep } from "@/hooks/useBackStep";
 
 function Dialog({ onBack }: { onBack: () => boolean }) {
   const leave = useBackStep(onBack);
@@ -55,5 +56,33 @@ describe("useBackStep", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stäng" }));
     await landed();
     expect(window.history.state?.kullista).toBe(true); // the next one had no entry yet: not past the page
+  });
+});
+
+describe("BackStep", () => {
+  const Page = ({
+    open,
+    navigating,
+  }: {
+    open: boolean;
+    navigating?: React.RefObject<boolean>;
+  }) => open && <BackStep onBack={() => false} navigating={navigating} />;
+
+  it("takes its entry back when the dialog closes, but not when the page is on its way elsewhere (#676)", async () => {
+    window.history.pushState({ page: true }, "");
+    const { rerender } = render(<Page open />);
+    expect(window.history.state?.backStep).toBe(true);
+    rerender(<Page open={false} />);
+    await landed();
+    expect(window.history.state?.page).toBe(true);
+
+    const navigating = { current: false };
+    rerender(<Page open navigating={navigating} />);
+    navigating.current = true; // router.replace has been called, and lands after the dialog has closed
+    rerender(<Page open={false} navigating={navigating} />);
+    window.history.replaceState({ next: true }, "");
+    await landed();
+    expect(window.history.state?.next).toBe(true);
+    expect(navigating.current).toBe(false);
   });
 });

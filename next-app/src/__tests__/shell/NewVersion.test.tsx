@@ -36,6 +36,7 @@ const comeBack = async () => {
   document.dispatchEvent(new Event("visibilitychange"));
   await flush();
 };
+const settle = () => act(() => vi.advanceTimersByTimeAsync(60_000));
 const row = () => screen.queryByRole("alert");
 
 const Page = () => (
@@ -107,22 +108,150 @@ describe("NewVersion (#679)", () => {
     fireEvent.click(menu.firstElementChild!);
     fireEvent.click(screen.getByText("Länk"));
     await comeBack();
+    await settle();
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it("drops an answer that comes after the shell was replaced", async () => {
-    const answers: ((res: Response) => void)[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => new Promise<Response>((done) => answers.push(done))),
-    );
+  it("waits a minute and asks again before it reloads, however often it is asked", async () => {
+    render(<Page />);
+    await comeBack();
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    await comeBack();
+    await act(() => vi.advanceTimersByTimeAsync(29_999));
+    expect(reload).not.toHaveBeenCalled();
+    expect(sessionStorage.length).toBe(0); // the one reload is not used up yet
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(asked).toHaveBeenCalledTimes(3);
+    await settle();
+    expect(asked).toHaveBeenCalledTimes(3); // one wait, not one per question
+  });
+
+  // `again`: a new wait before the reload, since the server's answer had changed
+  it.each<[string, () => void, boolean]>([
+    [
+      "the server is away",
+      () => (server = () => new Response("", { status: 502 })),
+      false,
+    ],
+    ["the tab is hidden", () => (visibility = "hidden"), false],
+    ["the old version is back", () => (server = versionAnswer("gammal")), true],
+    ["another version has come", () => (server = versionAnswer("nyare")), true],
+  ])(
+    "does not reload after the wait when %s, but later",
+    async (_, change, again) => {
+      render(<Page />);
+      await comeBack();
+      change();
+      await settle();
+      expect(reload).not.toHaveBeenCalled();
+      expect(sessionStorage.length).toBe(0);
+      expect(row()).toBeNull();
+      visibility = "visible";
+      server = versionAnswer("ny");
+      await comeBack();
+      expect(reload).toHaveBeenCalledTimes(again ? 0 : 1);
+      await settle();
+      expect(reload).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("counts the minute from the latest change", async () => {
+    render(<Page />);
+    await comeBack();
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    server = versionAnswer("nyare");
+    await comeBack();
+    await act(() => vi.advanceTimersByTimeAsync(59_999));
+    expect(reload).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the row at once when something is typed during the wait", async () => {
+    render(<Page />);
+    await comeBack();
+    act(() => {
+      fireEvent.input(screen.getByLabelText("Fält"));
+    });
+    expect(row()).not.toBeNull();
+    await settle();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  describe("with answers that take time", () => {
+    let answers: ((version: string) => Promise<void>)[];
+    beforeEach(() => {
+      answers = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          () =>
+            new Promise<Response>((done) =>
+              answers.push(async (version) => {
+                done(Response.json({ version }));
+                await flush();
+              }),
+            ),
+        ),
+      );
+    });
+
+    it("does not reload on an answer that came after a newer one", async () => {
+      render(<Page />);
+      await comeBack();
+      await answers[0]("ny");
+      await settle(); // asks: answers[1]
+      await comeBack();
+      await answers[2]("nyare");
+      await answers[1]("ny");
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it("does not reload on an answer to a question from before the minute was over", async () => {
+      render(<Page />);
+      await comeBack();
+      await answers[0]("ny");
+      await act(() => vi.advanceTimersByTimeAsync(59_000));
+      await comeBack(); // asks: answers[1]
+      await act(() => vi.advanceTimersByTimeAsync(1_000)); // asks: answers[2]
+      await answers[1]("ny");
+      expect(reload).not.toHaveBeenCalled();
+      await answers[2]("ny");
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not reload a tab that was hidden before the answer", async () => {
+      render(<Page />);
+      await comeBack();
+      await answers[0]("ny");
+      await settle();
+      visibility = "hidden";
+      await answers[1]("ny");
+      expect(reload).not.toHaveBeenCalled();
+      expect(sessionStorage.length).toBe(0);
+    });
+
+    it("drops an answer that comes after the shell was replaced", async () => {
+      const { unmount } = render(<Page />);
+      await comeBack();
+      unmount();
+      render(<Page />);
+      fireEvent.input(screen.getByLabelText("Fält"));
+      await answers[0]("ny");
+      await settle();
+      expect(answers).toHaveLength(1); // no wait was started
+      expect(reload).not.toHaveBeenCalled();
+    });
+  });
+
+  it("does not reload after the wait when the shell is gone", async () => {
     const { unmount } = render(<Page />);
     await comeBack();
     unmount();
-    render(<Page />);
-    fireEvent.input(screen.getByLabelText("Fält"));
-    answers[0](Response.json({ version: "ny" }));
-    await flush();
+    asked.mockClear();
+    await settle();
+    expect(asked).not.toHaveBeenCalled();
     expect(reload).not.toHaveBeenCalled();
   });
 
@@ -191,6 +320,7 @@ describe("NewVersion (#679)", () => {
     mocks.path = "/stamboken/b";
     rerender(<Page />);
     await comeBack();
+    await settle();
     expect(reload).toHaveBeenCalledTimes(1);
 
     sessionStorage.clear();
@@ -198,15 +328,18 @@ describe("NewVersion (#679)", () => {
     mocks.path = "/stamboken/c";
     rerender(<Page />);
     await comeBack();
+    await settle();
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("reloads once per version when the servers answer differently", async () => {
     render(<Page />);
     await comeBack();
+    await settle();
     cleanup();
     render(<Page />); // the reload met the old server again
     await comeBack();
+    await settle();
     expect(reload).toHaveBeenCalledTimes(1);
     expect(row()).not.toBeNull();
   });
@@ -217,6 +350,7 @@ describe("NewVersion (#679)", () => {
     });
     render(<Page />);
     await comeBack();
+    await settle();
     expect(reload).not.toHaveBeenCalled();
     expect(row()).not.toBeNull();
   });
@@ -234,6 +368,7 @@ describe("NewVersion (#679)", () => {
     server = answer;
     render(<Page />);
     await comeBack();
+    await settle();
     expect(reload).not.toHaveBeenCalled();
     expect(row()).toBeNull();
   });

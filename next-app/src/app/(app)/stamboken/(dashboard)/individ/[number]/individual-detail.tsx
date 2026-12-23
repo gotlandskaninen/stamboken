@@ -3,16 +3,8 @@
 import React, { useEffect, useTransition } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  Grid,
-  Typography,
-  Divider,
   Box,
   Button,
-  IconButton,
-  Menu,
-  MenuItem,
-  ListItemIcon,
-  ListItemText,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -20,29 +12,36 @@ import {
   DialogActions,
 } from "@mui/material";
 import NextLink from "next/link";
-import {
-  Edit as EditIcon,
-  EditOff as EditOffIcon,
-  EditNote as CorrectIcon,
-  MoreVert as MoreIcon,
-  LocalShipping as SellIcon,
-  EventNote as ReportIcon,
-  HeartBroken as DeathIcon,
-  Undo as UndoIcon,
-  FavoriteBorder as TestMateIcon,
-  Print as PrintIcon,
-} from "@mui/icons-material";
 import type { Individual, PedigreeNode } from "@/redux/api/apiSlice";
 import { useUser } from "@/lib/user-context";
 import { useMode } from "@/lib/mode-context";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { Masthead } from "@/components/shell/Masthead";
-import { IndividualCard } from "@/components/herd/IndividualCard";
+import { AskHelpDialog } from "@/components/herd/AskHelpDialog";
+import { TyckTillLink } from "@/components/tyck-till/TyckTillDialog.client";
+import { BackStep } from "@/hooks/useBackStep";
+import {
+  CertificateNotice,
+  certificateDuty,
+  type CertificateDuty,
+} from "@/components/individual/CertificateNotice";
+import { LockedFacts } from "@/components/individual/LockedFacts";
+import {
+  RabbitFacts,
+  type FormField,
+} from "@/components/individual/RabbitFacts";
+import type { RabbitAction } from "@/components/individual/MoreActions";
+import { RabbitHeader } from "@/components/individual/RabbitHeader";
+import {
+  mergeChanges,
+  printedChanges,
+  type PrintedChange,
+} from "@/lib/printedChanges";
+import { certificateName } from "@/lib/rabbit";
 import { PhotoUpload } from "@/components/individual/PhotoUpload";
 import { IdentitySection } from "@/components/individual/IdentitySection";
 import { PedigreeSection } from "@/components/individual/PedigreeSection";
-import { HealthSection } from "@/components/individual/HealthSection";
 import {
   OffspringSection,
   type OffspringData,
@@ -60,7 +59,10 @@ import {
   RegistrationBox,
   type RegistrationStatus,
 } from "@/components/individual/RegistrationBox";
-import { CorrectNumberDialog } from "@/components/individual/CorrectNumberDialog";
+import {
+  CorrectNumberDialog,
+  type CorrectNumberHandle,
+} from "@/components/individual/CorrectNumberDialog";
 import { NotesSection } from "@/components/individual/NotesSection";
 import { PaperCertificate } from "@/components/individual/PaperCertificate";
 import { PaperCertificatePhoto } from "@/components/individual/PaperCertificatePhoto";
@@ -103,250 +105,10 @@ import {
   correctHerdTracking,
   undoHerdTrackingOperation,
   requestSexChange,
+  askAboutRabbit,
 } from "./actions";
 import { useTranslation } from "react-i18next";
-
-export function CardActions({
-  canEdit,
-  isEditing,
-  onToggleEdit,
-  isAlive,
-  onReportDeath,
-  onUndoDeath,
-  canSell,
-  onSell,
-  onPrintCertificate,
-  testMateHref,
-  onUndoSale,
-  onUndoRegistration,
-  onCorrectRegistration,
-  onCorrectNumber,
-  deathReportHref,
-}: {
-  canEdit: boolean;
-  isEditing: boolean;
-  onToggleEdit: () => void;
-  isAlive: boolean;
-  onReportDeath: () => void;
-  onUndoDeath: () => void;
-  canSell: boolean;
-  onSell: () => void;
-  /** The pre-filled sales certificate (#340); null where there is no seller to print (GX1/MX1). */
-  onPrintCertificate?: (() => void) | null;
-  testMateHref: string | null;
-  onUndoSale: (() => void) | null;
-  onUndoRegistration?: () => void;
-  onCorrectRegistration?: () => void;
-  /** Genebank manager or admin (#484): "Rätta nummer, kull eller föräldrar" */
-  onCorrectNumber?: () => void;
-  /** The report that wrote the death: changed there, not undone here. */
-  deathReportHref?: string | null;
-}) {
-  const [menuAnchor, setMenuAnchor] = React.useState<null | HTMLElement>(null);
-  const { t } = useTranslation();
-
-  const registrationItems = (
-    [
-      [
-        "individual.registration.undoRegistration",
-        onUndoRegistration,
-        UndoIcon,
-      ],
-      [
-        "individual.registration.correctRegistration",
-        onCorrectRegistration,
-        CorrectIcon,
-      ],
-      ["individual.correction.menu", onCorrectNumber, CorrectIcon],
-    ] as const
-  ).map(
-    ([label, action, Icon]) =>
-      action && (
-        <MenuItem
-          key={label}
-          onClick={() => {
-            setMenuAnchor(null);
-            action();
-          }}
-        >
-          <ListItemIcon>
-            <Icon fontSize="small" />
-          </ListItemIcon>
-          <ListItemText>{t(label)}</ListItemText>
-        </MenuItem>
-      ),
-  );
-
-  // Test mating is read-only: available to every viewer, not just editors.
-  const testMateItem = testMateHref ? (
-    <MenuItem
-      component={NextLink}
-      href={testMateHref}
-      onClick={() => setMenuAnchor(null)}
-    >
-      <ListItemIcon>
-        <TestMateIcon fontSize="small" />
-      </ListItemIcon>
-      <ListItemText>{t("individual.edit.testMate")}</ListItemText>
-    </MenuItem>
-  ) : null;
-
-  // The seller keeps this after the sale even though they can no longer edit (Review Focus 1).
-  const undoSaleItem = onUndoSale ? (
-    <MenuItem
-      onClick={() => {
-        setMenuAnchor(null);
-        onUndoSale();
-      }}
-    >
-      <ListItemIcon>
-        <UndoIcon fontSize="small" />
-      </ListItemIcon>
-      <ListItemText>{t("individual.history.undoSale")}</ListItemText>
-    </MenuItem>
-  ) : null;
-
-  if (!canEdit) {
-    return (
-      <>
-        <IconButton
-          size="small"
-          onClick={(e) => setMenuAnchor(e.currentTarget)}
-          aria-label={t("individual.edit.moreActions")}
-        >
-          <MoreIcon />
-        </IconButton>
-        <Menu
-          anchorEl={menuAnchor}
-          open={Boolean(menuAnchor)}
-          onClose={() => setMenuAnchor(null)}
-        >
-          {testMateItem}
-          {undoSaleItem}
-          {registrationItems}
-        </Menu>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <Button
-        variant={isEditing ? "contained" : "outlined"}
-        size="small"
-        startIcon={isEditing ? <EditOffIcon /> : <EditIcon />}
-        onClick={onToggleEdit}
-        aria-pressed={isEditing}
-        data-edit-toggle
-      >
-        {isEditing
-          ? t("individual.edit.exitButton")
-          : t("individual.edit.editButton")}
-      </Button>
-      <IconButton
-        size="small"
-        onClick={(e) => setMenuAnchor(e.currentTarget)}
-        aria-label={t("individual.edit.moreActions")}
-      >
-        <MoreIcon />
-      </IconButton>
-      <Menu
-        anchorEl={menuAnchor}
-        open={Boolean(menuAnchor)}
-        onClose={() => setMenuAnchor(null)}
-      >
-        {!isEditing && (
-          <MenuItem
-            onClick={() => {
-              setMenuAnchor(null);
-              onToggleEdit();
-            }}
-          >
-            <ListItemIcon>
-              <EditIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>{t("individual.edit.editButton")}</ListItemText>
-          </MenuItem>
-        )}
-        {testMateItem}
-        {undoSaleItem}
-        {registrationItems}
-        {isAlive ? (
-          <MenuItem
-            onClick={() => {
-              setMenuAnchor(null);
-              onReportDeath();
-            }}
-          >
-            <ListItemIcon>
-              <DeathIcon fontSize="small" color="error" />
-            </ListItemIcon>
-            <ListItemText sx={{ color: "error.main" }}>
-              {t("individual.death.reportAction")}
-            </ListItemText>
-          </MenuItem>
-        ) : deathReportHref ? (
-          <MenuItem
-            component={NextLink}
-            href={deathReportHref}
-            onClick={() => setMenuAnchor(null)}
-          >
-            <ListItemIcon>
-              <ReportIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>Ändra i årsrapporten</ListItemText>
-          </MenuItem>
-        ) : (
-          <MenuItem
-            onClick={() => {
-              setMenuAnchor(null);
-              onUndoDeath();
-            }}
-          >
-            <ListItemIcon>
-              <UndoIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>{t("individual.death.undoAction")}</ListItemText>
-          </MenuItem>
-        )}
-        <MenuItem
-          disabled={!canSell}
-          onClick={() => {
-            setMenuAnchor(null);
-            onSell();
-          }}
-        >
-          <ListItemIcon>
-            <SellIcon fontSize="small" />
-          </ListItemIcon>
-          <ListItemText>{t("individual.edit.sellIndividual")}</ListItemText>
-        </MenuItem>
-        {onPrintCertificate && (
-          <MenuItem
-            onClick={() => {
-              setMenuAnchor(null);
-              onPrintCertificate();
-            }}
-          >
-            <ListItemIcon>
-              <PrintIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>{t("individual.bevis.print")}</ListItemText>
-          </MenuItem>
-        )}
-        <MenuItem disabled>
-          <ListItemIcon>
-            <ReportIcon fontSize="small" />
-          </ListItemIcon>
-          <ListItemText>{t("individual.edit.annualReport")}</ListItemText>
-          <Typography variant="caption" color="text.disabled" sx={{ ml: 1 }}>
-            {t("individual.edit.comingSoon")}
-          </Typography>
-        </MenuItem>
-      </Menu>
-    </>
-  );
-}
+import styles from "@/components/individual/rabbit.module.css";
 
 import type {
   AuditLogEntry,
@@ -371,14 +133,23 @@ interface Props {
   renamedFrom?: string | null;
 }
 
+/** Only spaces is no name, and the ones around it are not part of it. */
+const written = (key: string, value: unknown) =>
+  key === "name" && typeof value === "string" ? value.trim() : value;
+
 /** An emptied field equals a missing one. */
 function isUnchanged(rabbit: Individual, key: string, value: unknown): boolean {
   const original = (rabbit as unknown as Record<string, unknown>)[key];
-  return (value ?? "") === (original ?? "");
+  return (written(key, value) ?? "") === (original ?? "");
 }
 
+const differing = <T extends object>(rabbit: Individual, data: T) =>
+  Object.fromEntries(
+    Object.entries(data).filter(([key, val]) => !isUnchanged(rabbit, key, val)),
+  );
+
 export function IndividualDetail({
-  individual,
+  individual: read,
   pedigree,
   history,
   registration,
@@ -395,13 +166,22 @@ export function IndividualDetail({
   const { showSnackbar } = useSnackbar();
   const { addNotification } = useNotifications();
   const { t } = useTranslation();
+  // What a save changed, until the page has read the rabbit again: the old name must not come back for a moment.
+  const [savedOver, setSavedOver] = React.useState<{
+    read: Individual;
+    values: Partial<Individual>;
+  } | null>(null);
+  const individual = React.useMemo(
+    () => (savedOver?.read === read ? { ...read, ...savedOver.values } : read),
+    [read, savedOver],
+  );
   const [isPending, startTransition] = useTransition();
   // Its own, so the save bar says "Sparar..." only while it saves.
   const [isSaving, startSaving] = useTransition();
   const mode = useMode();
-  // Demo and production share the browser's storage, and the rabbit's number and id: a draft stays in its own.
-  // A draft from before drafts carried the environment is not restored in either.
-  const draftKey = `${mode}-${individual.number || ""}`;
+  // Demo and production share the browser's storage and the rabbit's id: a draft stays in its own. By id, since
+  // two siblings can swap numbers. A draft from before, by number, is not restored.
+  const draftKey = `${mode}-${individual.id}`;
   const undoableSale = latestUndoableSale(history);
   const [undoOpen, setUndoOpen] = React.useState(false);
   const mayUndo = registration?.blocked === null && registration.can_undo;
@@ -434,14 +214,16 @@ export function IndividualDetail({
     });
   };
   const [justSold, setJustSold] = React.useState(false);
-  // A new name on a rabbit with a digital certificate, which keeps the name it was issued with (#368).
-  const [renamed, setRenamed] = React.useState(false);
+  // What the save changed on the rabbit's certificate, and whose move it is (#368, #676).
+  const [printed, setPrinted] = React.useState<{
+    duty: CertificateDuty;
+    changes: PrintedChange[];
+    certificate: string;
+  } | null>(null);
   // A request to change the sex of a rabbit with a certificate went to the genebank manager (#368).
   const [sexSent, setSexSent] = React.useState(false);
-  // A new sex saved on a rabbit with a certificate: the paper one is corrected by hand, a digital one updated (#368).
-  const [resexed, setResexed] = React.useState<"paper" | "old" | "kept" | null>(
-    null,
-  );
+  const [sexReason, setSexReason] = React.useState("");
+  const [askOpen, setAskOpen] = React.useState(false);
   const [voidTarget, setVoidTarget] = React.useState<{
     row: HerdTrackingRow;
     mode: VoidMode;
@@ -583,33 +365,45 @@ export function IndividualDetail({
     user.is_manager?.includes(individual.genebank_id) ||
     user.is_owner?.includes(herdId);
 
-  const [isEditing, setIsEditing] = React.useState(
+  const [editOpen, setIsEditing] = React.useState(
     searchParams.get("edit") === "true",
   );
+  // ?edit=true and a stored draft open the form, but only for someone who may save it.
+  const isEditing = editOpen && !!canEdit;
+  // Set when a stored draft came back: the page says it is not saved (#676).
+  const [restored, setRestored] = React.useState(false);
   const [formData, setFormData] = React.useState<Partial<Individual>>({});
   const [discardDialogOpen, setDiscardDialogOpen] = React.useState(false);
-  const [deathDialogOpen, setDeathDialogOpen] = React.useState(false);
+  const keepEditingRef = React.useRef<HTMLButtonElement>(null);
+  const [deathDialogOpen, setDeathDialogOpen] = React.useState(
+    searchParams.get("dod") === "1" && !!canEdit && !!individual.alive,
+  );
   const [deathError, setDeathError] = React.useState<string | null>(null);
-  // ?salj=1&till=<herd>&datum=<date>&miljo=<env>: the queue's purchase notice opens the sale, filled in
-  // (Registrera försäljningen), only in the environment the notice was shown in.
-  const saleLink =
-    searchParams.get("salj") === "1" && searchParams.get("miljo") === mode;
-  const [sellDialogOpen, setSellDialogOpen] = React.useState(saleLink);
-  const [sellError, setSellError] = React.useState<string | null>(null);
-  const [certificateOpen, setCertificateOpen] = React.useState(false);
-  // The notice's link opens the sale once: a remount after an environment switch must not open it again, filled in.
-  const closeSale = () => {
-    setSellDialogOpen(false);
-    // The address as it is now: a sale that returns after the user left must not clear the next page's.
+  // Links that open something on the page: ?salj=1&till=<herd>&datum=<date>&miljo=<env> the sale (the queue's
+  // purchase notice fills it in, and only in the environment it was shown in), ?dod=1 Rapportera död on the rabbit's
+  // card, ?edit=true the form. Read once and taken out of the address, so that neither a reload, a remount after an
+  // environment switch nor Back opens it again. In a layout effect: before BackStep adds its entry on top.
+  const [saleLink] = React.useState(() =>
+    searchParams.get("salj") === "1" && searchParams.get("miljo") === mode
+      ? { herd: searchParams.get("till"), date: searchParams.get("datum") }
+      : null,
+  );
+  React.useLayoutEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (!params.has("salj")) return;
-    for (const key of ["salj", "till", "datum", "miljo"]) params.delete(key);
+    const links = ["salj", "till", "datum", "miljo", "dod", "edit"];
+    if (!links.some((key) => params.has(key))) return;
+    for (const key of links) params.delete(key);
     window.history.replaceState(
       null,
       "",
       params.toString() ? `?${params}` : window.location.pathname,
     );
-  };
+  }, []);
+  const [sellDialogOpen, setSellDialogOpen] = React.useState(!!saleLink);
+  const [sellError, setSellError] = React.useState<string | null>(null);
+  const [certificateOpen, setCertificateOpen] = React.useState(false);
+  const closeSale = () => setSellDialogOpen(false);
+  const closeDeath = () => setDeathDialogOpen(false);
 
   const displayName = individual.name || individual.number || "";
   const herdName =
@@ -634,23 +428,24 @@ export function IndividualDetail({
   // Not when the form closes: a draft stored by then is another tab's and must not reopen this one.
   const draftRestored = React.useRef<string | null>(null);
   useEffect(() => {
-    const restoring = `${draftKey}/${individual.id}`;
-    if (draftRestored.current === restoring) return;
-    draftRestored.current = restoring;
-    const { id: draftId, ...saved } = loadFormData(draftKey) ?? {};
-    // A draft from a rabbit that had this number before a renumber is not this rabbit's; one without an id
-    // (saved before drafts carried it) cannot tell, so it goes too.
-    if (draftId !== individual.id) {
-      clearFormData(draftKey);
-      return;
-    }
+    if (draftRestored.current === draftKey) return;
+    draftRestored.current = draftKey;
+    const saved = loadFormData(draftKey) ?? {};
     if (Object.keys(saved).length > 0) {
       const differing = Object.entries(saved).filter(
-        ([key, value]) => !isUnchanged(individual, key, value),
+        ([key, value]) =>
+          !isUnchanged(individual, key, value) &&
+          // A sex that already waits for a decision can be neither saved nor asked for again.
+          !(
+            key === "sex" &&
+            individual.sex_by_request &&
+            individual.sex_request
+          ),
       );
       // A draft the server has caught up with must not reopen the form on every visit.
       if (differing.length === 0) clearFormData(draftKey);
       setFormData(Object.fromEntries(differing));
+      setRestored(differing.length > 0);
       setIsEditing(true);
     }
   }, [draftKey, individual]);
@@ -667,7 +462,11 @@ export function IndividualDetail({
   const handleFieldChange = (field: string, value: string | boolean | null) => {
     setFormData((prev) => {
       const next: Record<string, unknown> = { ...prev, [field]: value };
-      if (isUnchanged(individual, field, value)) delete next[field];
+      // As typed: "Stina " is on its way to a second word, and is trimmed when it is saved.
+      const original = (individual as unknown as Record<string, unknown>)[
+        field
+      ];
+      if ((value ?? "") === (original ?? "")) delete next[field];
       return next;
     });
   };
@@ -687,9 +486,9 @@ export function IndividualDetail({
 
   // What is saved, and what makes the form dirty: the fields that differ.
   const changed = Object.fromEntries(
-    Object.entries(toSave).filter(
-      ([key, val]) => !isUnchanged(individual, key, val),
-    ),
+    Object.entries(toSave)
+      .filter(([key, val]) => !isUnchanged(individual, key, val))
+      .map(([key, val]) => [key, written(key, val)]),
   ) as typeof toSave;
   const patchDirty = Object.keys(changed).length > 0;
   const isDirty = patchDirty || !!requestedSex;
@@ -698,7 +497,7 @@ export function IndividualDetail({
   const ownDraft = React.useRef<string | null>(null);
   useEffect(() => {
     if (isDirty) {
-      saveFormData(draftKey, { ...formData, id: individual.id });
+      saveFormData(draftKey, differing(individual, formData));
       ownDraft.current = readRawFormData(draftKey);
     } else if (ownDraft.current) {
       // Typed back to the saved values: this tab's draft goes, another tab's stays.
@@ -707,10 +506,11 @@ export function IndividualDetail({
       }
       ownDraft.current = null;
     }
-  }, [formData, isDirty, draftKey, individual.id]);
+  }, [formData, isDirty, draftKey, individual]);
 
-  // Opening scrolls to the fields, which sit below the photo on a phone; closing returns to Redigera.
+  // Opening scrolls to the fields, which sit below the photo on a phone; closing returns to the edit button.
   const wasEditing = React.useRef(false);
+  const openAt = React.useRef<FormField>("name");
   useEffect(() => {
     if (isEditing === wasEditing.current) return;
     wasEditing.current = isEditing;
@@ -719,20 +519,22 @@ export function IndividualDetail({
       return;
     }
     const card = document.getElementById("identity");
-    const name = document.getElementById("identity-name");
-    if (!card || !name) return;
+    const field = document.getElementById(`identity-${openAt.current}`);
+    if (!card || !field) return;
     const matches = (query: string) => !!window.matchMedia?.(query).matches;
-    const { top, bottom } = name.getBoundingClientRect();
+    const { top, bottom } = field.getBoundingClientRect();
     if (top < 72 || bottom > window.innerHeight - 80) {
-      card.scrollIntoView?.({
-        block: "start",
+      (openAt.current === "name" ? card : field).scrollIntoView?.({
+        block: openAt.current === "name" ? "start" : "center",
         behavior: matches("(prefers-reduced-motion: reduce)")
           ? "auto"
           : "smooth",
       });
     }
     // A focused text field opens the keyboard on a touch screen.
-    (matches("(pointer: coarse)") ? card : name).focus({ preventScroll: true });
+    (matches("(pointer: coarse)") ? card : field).focus({
+      preventScroll: true,
+    });
   }, [isEditing]);
 
   const handleSave = () => {
@@ -751,28 +553,33 @@ export function IndividualDetail({
         );
         // Read from the rabbit as saved, so a certificate issued while the form was open counts.
         const saved = result.individual as unknown as Individual | undefined;
-        setRenamed(
-          "name" in changed &&
-            (changed.name ?? "") !== (individual.name ?? "") &&
-            !!(saved?.digital_certificate || saved?.current_certificate),
+        setSavedOver({
+          read,
+          values: {
+            ...changed,
+            ...("color" in changed && { color_id: saved?.color_id ?? null }),
+          },
+        });
+        const duty = saved
+          ? certificateDuty(saved, individual, mode === "demo")
+          : null;
+        const changes = printedChanges(
+          individual,
+          changed,
+          !!saved?.digital_certificate,
         );
-        const sexChanged =
-          "sex" in changed && (changed.sex ?? "") !== (individual.sex ?? "");
-        setResexed(
-          !sexChanged
-            ? null
-            : saved?.digital_certificate
-              ? (individual.can_issue_certificate ||
-                  (individual.can_correct_certificate &&
-                    saved.current_certificate)) &&
-                mode !== "demo"
-                ? "old" // the breeder updates it, or the manager corrects it (#375), on the certificate card
-                : "kept"
-              : saved?.current_certificate
-                ? "kept" // its number was lost: no update for it
-                : saved?.certificate
-                  ? "paper"
-                  : null,
+        // Until it is dismissed or the certificate is updated, an earlier save's changes are still to be written.
+        // Not those a certificate issued since then already has.
+        const certificate = JSON.stringify([
+          saved?.certificate,
+          saved?.digital_certificate,
+          saved?.current_certificate?.issued_at,
+        ]);
+        const earlier =
+          printed?.certificate === certificate ? printed.changes : [];
+        const all = mergeChanges(earlier, changes, saved);
+        setPrinted(
+          duty && all.length ? { duty, changes: all, certificate } : null,
         );
       }
       if (requestedSex) {
@@ -781,6 +588,7 @@ export function IndividualDetail({
           individual.id!,
           requestedSex,
           mode,
+          sexReason.trim(),
         );
         if (!sent.success) {
           if (!patchDirty) return failure(sent.error);
@@ -792,9 +600,11 @@ export function IndividualDetail({
           );
         }
         setSexSent(true);
+        setSexReason("");
       }
       clearFormData(draftKey);
       setFormData({});
+      setRestored(false);
       setIsEditing(false);
     });
   };
@@ -802,21 +612,20 @@ export function IndividualDetail({
   const handleCancel = () => {
     clearFormData(draftKey);
     setFormData({});
+    setSexReason("");
+    setRestored(false);
     setIsEditing(false);
   };
 
-  const handleToggleEdit = () => {
-    if (isEditing) {
-      if (isDirty) {
-        setDiscardDialogOpen(true);
-        return;
-      }
-      // Nothing to discard here: a stored draft is another tab's.
-      setFormData({});
-      setIsEditing(false);
-    } else {
-      setIsEditing(true);
+  const handleCancelClick = () => {
+    if (isDirty) {
+      setDiscardDialogOpen(true);
+      return;
     }
+    // Nothing to discard here: a stored draft is another tab's.
+    setFormData({});
+    setRestored(false);
+    setIsEditing(false);
   };
 
   const handleConfirmDiscard = () => {
@@ -842,7 +651,7 @@ export function IndividualDetail({
       };
       const result = await save(payload);
       if (result.success) {
-        setDeathDialogOpen(false);
+        closeDeath();
         const msg = t("individual.death.reported", { name: displayName });
         showSnackbar(msg, "success");
         addNotification({
@@ -877,7 +686,12 @@ export function IndividualDetail({
       if (result.success) {
         closeSale();
         setJustSold(true);
-        const msg = t("individual.sell.moved", { name: displayName, herd });
+        const msg = t(
+          isOutsideGenebankHerd(herd)
+            ? "individual.sell.movedOutside"
+            : "individual.sell.moved",
+          { name: displayName, herd },
+        );
         showSnackbar(msg, "success");
         addNotification({ title: msg, message: sellingDate, type: "success" });
       } else {
@@ -924,45 +738,163 @@ export function IndividualDetail({
     });
   };
 
+  const openForm = (field: FormField = "name") => {
+    openAt.current = field;
+    setIsEditing(true);
+  };
+
+  // Back closes what is open, the topmost first, and the page is where it was (#676). A dialog that is saving stays.
+  const closeColor = React.useRef<(() => void) | null>(null);
+  const navigating = React.useRef(false);
+  const correctNumber = React.useRef<CorrectNumberHandle>(null);
+  const asking = React.useRef(false);
+  // true: it stays open (it saves, or asks first)
+  const closers: [boolean, () => boolean | void][] = [
+    [
+      askOpen,
+      () => {
+        if (asking.current) return true;
+        setAskOpen(false);
+      },
+    ],
+    [correctNumberOpen, () => correctNumber.current?.back()],
+    [discardDialogOpen, () => setDiscardDialogOpen(false)],
+    [certificateOpen && canPrintCertificate, () => setCertificateOpen(false)],
+    [sellDialogOpen && canSell, closeSale],
+    [deathDialogOpen && individual.alive, closeDeath],
+    [voidTarget !== null, () => setVoidTarget(null)],
+    [correctionOpen, () => setCorrectionOpen(false)],
+    [undoOpen, () => setUndoOpen(false)],
+  ];
+  const openCount = closers.filter(([open]) => open).length;
+  const onBack = () => {
+    if (isPending || isSaving) return true;
+    const top = closers.find(([open]) => open);
+    if (top) {
+      return !!top[1]() || openCount > 1 || isEditing;
+    }
+    if (closeColor.current) {
+      closeColor.current();
+      return true;
+    }
+    handleCancelClick();
+    return isDirty; // the question is open, and so is the form
+  };
+
+  const back = (
+    <NextLink
+      className={`sb-link sb-link-tap ${styles.back}`}
+      href={
+        linkHerd
+          ? `/stamboken/min-besattning?herd=${encodeURIComponent(linkHerd)}&tab=individuals`
+          : "/stamboken/min-besattning?tab=individuals"
+      }
+    >
+      <span aria-hidden="true">← </span>
+      {isOtherHerd
+        ? t("individual.view.backHerd", {
+            herd: [herdId, herdName].filter(Boolean).join(" · "),
+          })
+        : t("individual.view.back")}
+    </NextLink>
+  );
+
+  const reportOfDeath =
+    history?.death_report && !history.viewer.can_manage
+      ? reportHref(history.death_report)
+      : null;
+  const more: RabbitAction[] = [
+    // Test mating is read-only: available to every viewer, not just editors.
+    testMateHref && {
+      label: t("individual.edit.testMate"),
+      href: testMateHref,
+    },
+    canEdit &&
+      canPrintCertificate && {
+        label: t("individual.bevis.print"),
+        onClick: () => setCertificateOpen(true),
+      },
+    // The seller keeps this after the sale even though they can no longer edit.
+    undoableSale && {
+      label: t("individual.history.undoSale"),
+      onClick: () => openVoid(undoableSale, "undoSale"),
+    },
+    mayUndo && {
+      label: t("individual.registration.undoRegistration"),
+      onClick: () => setUndoOpen(true),
+    },
+    mayCorrect && {
+      label: t("individual.registration.correctRegistration"),
+      onClick: openRegistration,
+    },
+    // Genebank manager or admin (#484)
+    mayCorrectNumber && {
+      label: t("individual.correction.menu"),
+      onClick: () => setCorrectNumberOpen(true),
+    },
+    // The report that wrote the death: changed there, not undone here.
+    canEdit &&
+      !individual.alive &&
+      (reportOfDeath
+        ? { label: "Ändra i årsrapporten", href: reportOfDeath }
+        : {
+            label: t("individual.death.undoAction"),
+            onClick: handleUndoDeath,
+          }),
+  ].filter((action): action is RabbitAction => !!action);
+  // Whoever corrects numbers themselves has no one to ask.
+  const onAsk =
+    canEdit && !mayCorrectNumber ? () => setAskOpen(true) : undefined;
+
   return (
     <Box sx={{ pb: isEditing ? 10 : 0 }}>
-      <Masthead
-        eyebrow={individual.number || "Individ"}
-        title={displayName}
-        meta={
-          <>
-            <NextLink
-              className="sb-link sb-link-tap"
-              href={
-                linkHerd
-                  ? `/stamboken/min-besattning?herd=${encodeURIComponent(linkHerd)}`
-                  : "/stamboken/min-besattning"
-              }
-            >
-              {isOtherHerd
-                ? [t("individual.breadcrumb.herd", { herd: herdId }), herdName]
-                    .filter(Boolean)
-                    .join(" · ")
-                : t("individual.breadcrumb.myHerd")}
-            </NextLink>
-            {" · "}
-            <NextLink
-              className="sb-link sb-link-tap"
-              href={
-                linkHerd
-                  ? `/stamboken/min-besattning?herd=${encodeURIComponent(linkHerd)}&tab=individuals`
-                  : "/stamboken/min-besattning?tab=individuals"
-              }
-            >
-              {t("individual.breadcrumb.allRabbits")}
-            </NextLink>
-          </>
-        }
-      />
+      {(openCount > 0 || isEditing) && (
+        <BackStep onBack={onBack} navigating={navigating} />
+      )}
+      {isEditing ? (
+        <Masthead
+          eyebrow={individual.number || "Individ"}
+          title={t("individual.edit.heading")}
+          meta={back}
+        />
+      ) : (
+        <RabbitHeader
+          rabbit={individual}
+          back={back}
+          onEdit={canEdit ? () => openForm() : undefined}
+          onSell={
+            canEdit && canSell
+              ? () => {
+                  setSellError(null);
+                  setSellDialogOpen(true);
+                }
+              : undefined
+          }
+          onReportDeath={
+            canEdit && individual.alive
+              ? () => {
+                  setDeathError(null);
+                  setDeathDialogOpen(true);
+                }
+              : undefined
+          }
+          more={more}
+          photoUpload={
+            canEdit && individual.id != null && individual.number ? (
+              <PhotoUpload
+                key={individual.id}
+                individualNumber={individual.number}
+                individualId={individual.id}
+                hasPhoto={individual.has_photo}
+              />
+            ) : undefined
+          }
+        />
+      )}
 
-      <div className="sb-page">
+      <div className={styles.body}>
         {renamedFrom && (
-          <p role="status" style={{ margin: "0 0 var(--sb-s-4)" }}>
+          <p role="status" className={styles.message}>
             {renamedFrom} är nu {individual.number}.
           </p>
         )}
@@ -970,21 +902,15 @@ export function IndividualDetail({
         {justSold && undoableSale && (
           <div
             role="status"
-            className="sb-card"
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: 12,
-              alignItems: "center",
-              padding: "var(--sb-s-4)",
-              marginBottom: "var(--sb-s-4)",
-            }}
+            className={`sb-card ${styles.card} ${styles.message} ${styles.wrong}`}
           >
             <span>
-              {t("individual.sell.moved", {
-                name: displayName,
-                herd: undoableSale.herd.label,
-              })}
+              {t(
+                undoableSale.herd.outside_genebank
+                  ? "individual.sell.movedOutside"
+                  : "individual.sell.moved",
+                { name: displayName, herd: undoableSale.herd.label },
+              )}
             </span>
             <button
               type="button"
@@ -998,7 +924,7 @@ export function IndividualDetail({
         )}
 
         {sexSent && (
-          <p role="status" style={{ margin: "0 0 var(--sb-s-4)" }}>
+          <p role="status" className={styles.message}>
             {t("individual.edit.sexRequestSent")}
           </p>
         )}
@@ -1010,133 +936,99 @@ export function IndividualDetail({
           />
         )}
 
-        {renamed && (
-          <p role="status" style={{ margin: "0 0 var(--sb-s-4)" }}>
-            {t("individual.edit.certificateKeepsName")}
+        {printed && !isEditing && (
+          <CertificateNotice
+            rabbit={individual}
+            duty={printed.duty}
+            changes={printed.changes}
+            onDone={() => setPrinted(null)}
+          />
+        )}
+
+        {isEditing && restored && isDirty && (
+          <p role="status" className={styles.message}>
+            {t("individual.edit.draftNotice")}
           </p>
         )}
 
-        {resexed && (
-          <p role="status" style={{ margin: "0 0 var(--sb-s-4)" }}>
-            {t(
-              resexed === "paper"
-                ? "individual.edit.correctPaperSex"
-                : resexed === "old"
-                  ? "individual.edit.certificateOldSex"
-                  : "individual.edit.certificateKeepsSex",
-            )}
-          </p>
-        )}
-
-        <Grid container spacing={6}>
-          {/* Sidebar / Header card */}
-          <Grid size={{ xs: 12, lg: 4 }} data-tour="rabbit-card">
-            <IndividualCard
+        {isEditing ? (
+          // What is typed while it saves would be lost with the answer.
+          <div
+            className={styles.form}
+            inert={isSaving}
+            // "Stina " that never got its second word is no change
+            onBlur={() => setFormData((prev) => differing(individual, prev))}
+          >
+            <IdentitySection
               individual={individual}
-              geneticsSlot={geneticsSlot}
-              certificateSlot={
-                <>
-                  <DigitalCertificate
-                    individual={individual}
-                    isEditing={isEditing}
-                    onUpdated={() => {
-                      setResexed(null);
-                      setRenamed(false); // the new certificate has the new name too
-                    }}
-                  />
-                  <PaperCertificatePhoto
-                    key={individual.id} // a number passed to another rabbit leaves no photo or tick behind
-                    individual={individual}
-                    isEditing={isEditing}
-                  />
-                </>
-              }
-              actions={
-                canEdit ||
-                testMateHref ||
-                undoableSale ||
-                mayUndo ||
-                mayCorrectNumber ||
-                mayCorrect ? (
-                  <CardActions
-                    canEdit={!!canEdit}
-                    isEditing={isEditing}
-                    onUndoRegistration={
-                      mayUndo ? () => setUndoOpen(true) : undefined
-                    }
-                    onCorrectRegistration={
-                      mayCorrect ? openRegistration : undefined
-                    }
-                    onCorrectNumber={
-                      mayCorrectNumber
-                        ? () => setCorrectNumberOpen(true)
-                        : undefined
-                    }
-                    onToggleEdit={handleToggleEdit}
-                    isAlive={individual.alive}
-                    onReportDeath={() => {
-                      setDeathError(null);
-                      setDeathDialogOpen(true);
-                    }}
-                    onUndoDeath={handleUndoDeath}
-                    canSell={canSell}
-                    onSell={() => {
-                      setSellError(null);
-                      setSellDialogOpen(true);
-                    }}
-                    onPrintCertificate={
-                      canPrintCertificate
-                        ? () => setCertificateOpen(true)
-                        : null
-                    }
-                    testMateHref={testMateHref}
-                    deathReportHref={
-                      history?.death_report && !history.viewer.can_manage
-                        ? reportHref(history.death_report)
-                        : null
-                    }
-                    onUndoSale={
-                      undoableSale
-                        ? () => openVoid(undoableSale, "undoSale")
-                        : null
-                    }
-                  />
-                ) : undefined
-              }
-              onPhotoUpload={
-                canEdit && individual.id != null && individual.number ? (
-                  <PhotoUpload
-                    key={individual.id}
-                    individualNumber={individual.number}
-                    individualId={individual.id}
-                  />
-                ) : undefined
+              formData={formData}
+              onFieldChange={handleFieldChange}
+              sexReason={sexReason}
+              onSexReasonChange={setSexReason}
+              onDialogOpen={(close) => {
+                closeColor.current = close;
+              }}
+            />
+            <NotesSection
+              individual={individual}
+              formData={formData}
+              onFieldChange={handleFieldChange}
+            />
+            <LockedFacts
+              rabbit={individual}
+              onAsk={onAsk}
+              onCorrect={
+                mayCorrectNumber ? () => setCorrectNumberOpen(true) : undefined
               }
             />
-          </Grid>
-          {/* Main content */}
-          <Grid size={{ xs: 12, lg: 8 }}>
-            <Box
-              sx={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 3,
-              }}
-            >
-              <IdentitySection
-                individual={individual}
-                isEditing={isEditing}
-                formData={formData}
-                onFieldChange={handleFieldChange}
+          </div>
+        ) : (
+          <>
+            <div className={styles.columns}>
+              <RabbitFacts
+                rabbit={individual}
+                onFillIn={canEdit ? openForm : undefined}
+                certificate={
+                  <>
+                    {individual.number && hasPaperCertificate && (
+                      <PaperCertificate
+                        number={individual.number}
+                        title={
+                          certificateName(individual, t) ??
+                          t("individual.view.certificate")
+                        }
+                      />
+                    )}
+                    <DigitalCertificate
+                      individual={individual}
+                      // the new certificate has the new details
+                      onUpdated={() => setPrinted(null)}
+                    />
+                    <PaperCertificatePhoto
+                      key={individual.id} // a number passed to another rabbit leaves no photo or tick behind
+                      individual={individual}
+                    />
+                  </>
+                }
               />
               <PedigreeSection
                 individual={individual}
                 pedigree={pedigree ?? null}
+                geneticsSlot={geneticsSlot}
               />
-              {offspring !== undefined && <OffspringSection data={offspring} />}
-              <HealthSection individual={individual} />
+            </div>
+            {/* null: could not be read, which the section says */}
+            {offspring !== undefined &&
+              (offspring === null || offspring.litter_count > 0) && (
+                <div className={styles.section}>
+                  <OffspringSection data={offspring} />
+                </div>
+              )}
+            <div className={styles.section}>
               <HerdHistorySection
                 history={history}
+                dead={!individual.alive}
+                deathDate={individual.death_date}
                 onVoid={(row) =>
                   openVoid(row, row.can_undo_sale ? "undoSale" : "void")
                 }
@@ -1147,65 +1039,99 @@ export function IndividualDetail({
                   setCorrectionOpen(true);
                 }}
               />
-              {registration && (
-                <RegistrationBox
-                  individual={individual}
-                  status={registration}
-                  undoOpen={undoOpen}
-                  onUndoOpenChange={setUndoOpen}
-                  onCorrect={
-                    registration.values && !isPending && !isSaving
-                      ? openRegistration
-                      : undefined
-                  }
-                />
-              )}
-              {registrationCorrection && (
-                <RegisterRabbitDialog
-                  open
-                  herdId={registrationCorrection.number.split("-")[0]}
-                  correct={registrationCorrection}
-                  onClose={() => setRegistrationCorrection(null)}
-                />
-              )}
-              {individual.number && hasPaperCertificate && (
-                <PaperCertificate number={individual.number} />
-              )}
-              <NotesSection
+            </div>
+            {onAsk && (
+              <div className={`${styles.section} ${styles.wrong}`}>
+                <span>{t("individual.locked.wrong")}</span>
+                <button
+                  type="button"
+                  className={`sb-btn sb-btn-secondary ${styles.button}`}
+                  onClick={onAsk}
+                >
+                  {t("individual.locked.button")}
+                </button>
+              </div>
+            )}
+            {registration && (
+              <RegistrationBox
                 individual={individual}
-                isEditing={isEditing}
-                formData={formData}
-                onFieldChange={handleFieldChange}
+                status={registration}
+                undoOpen={undoOpen}
+                onUndoOpenChange={setUndoOpen}
+                onCorrect={
+                  registration.values && !isPending && !isSaving
+                    ? openRegistration
+                    : undefined
+                }
               />
-              {(user?.is_admin ||
-                (user?.is_manager && user.is_manager.length > 0)) &&
-                (auditEntries.length > 0 || withoutPhoto) && (
-                  <>
-                    <Divider sx={{ my: 4 }} />
-                    <Typography variant="h6" gutterBottom>
-                      Ändringshistorik
-                    </Typography>
-                    <AuditTimeline
-                      tableName="individual"
-                      recordId={individual.id!}
-                      entries={auditEntries}
-                      refs={auditRefs}
-                      withoutPhoto={withoutPhoto}
-                      revalidatePath={`/stamboken/individ/${individual.number}`}
-                    />
-                  </>
-                )}
-            </Box>
-          </Grid>
-        </Grid>
+            )}
+            {registrationCorrection && (
+              <RegisterRabbitDialog
+                open
+                herdId={registrationCorrection.number.split("-")[0]}
+                correct={registrationCorrection}
+                onClose={() => setRegistrationCorrection(null)}
+              />
+            )}
+            {(user?.is_admin ||
+              (user?.is_manager && user.is_manager.length > 0)) &&
+              (auditEntries.length > 0 || withoutPhoto) && (
+                <details className={styles.details}>
+                  <summary>{t("individual.view.changes")}</summary>
+                  <AuditTimeline
+                    tableName="individual"
+                    recordId={individual.id!}
+                    entries={auditEntries}
+                    refs={auditRefs}
+                    withoutPhoto={withoutPhoto}
+                    revalidatePath={`/stamboken/individ/${individual.number}`}
+                  />
+                </details>
+              )}
+          </>
+        )}
       </div>
+
+      <AskHelpDialog
+        open={askOpen}
+        onClose={() => setAskOpen(false)}
+        intro={
+          <p>
+            {t("individual.locked.intro", {
+              rabbit: [individual.name, individual.number]
+                .filter(Boolean)
+                .join(", "),
+            })}
+          </p>
+        }
+        failed={(status) => (
+          <>
+            Frågan kunde inte skickas på grund av ett fel hos oss. Det du skrev
+            finns kvar. Försök igen om en stund, eller rapportera felet via{" "}
+            <TyckTillLink /> (felkod {status ?? "KS-01"}).
+          </>
+        )}
+        send={async (text) => {
+          asking.current = true;
+          try {
+            return await askAboutRabbit(
+              individual.number || "",
+              individual.id!,
+              text,
+              mode,
+            );
+          } finally {
+            asking.current = false;
+          }
+        }}
+      />
 
       {isEditing && (
         <EditSaveBar
           isDirty={isDirty}
           isSaving={isSaving}
           onSave={handleSave}
-          onCancel={handleToggleEdit}
+          onCancel={handleCancelClick}
         />
       )}
 
@@ -1214,6 +1140,10 @@ export function IndividualDetail({
         onClose={() => setDiscardDialogOpen(false)}
         aria-labelledby="discard-dialog-title"
         aria-describedby="discard-dialog-description"
+        // Enter must never throw the draft away. Not autoFocus: the focus trap takes it back.
+        slotProps={{
+          transition: { onEntered: () => keepEditingRef.current?.focus() },
+        }}
       >
         <DialogTitle id="discard-dialog-title">
           {t("individual.edit.discardTitle")}
@@ -1224,18 +1154,22 @@ export function IndividualDetail({
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDiscardDialogOpen(false)}>
-            {t("common.cancel")}
+          <Button
+            ref={keepEditingRef}
+            onClick={() => setDiscardDialogOpen(false)}
+          >
+            {t("individual.edit.keepEditing")}
           </Button>
-          <Button onClick={handleConfirmDiscard} color="error" autoFocus>
+          {/* sx: the theme's text buttons are dark whatever their color prop says. */}
+          <Button onClick={handleConfirmDiscard} sx={{ color: "error.main" }}>
             {t("individual.edit.discardConfirm")}
           </Button>
         </DialogActions>
       </Dialog>
 
       <ReportDeathDialog
-        open={deathDialogOpen}
-        onClose={() => setDeathDialogOpen(false)}
+        open={deathDialogOpen && individual.alive}
+        onClose={closeDeath}
         onConfirm={handleReportDeath}
         individualName={individual.name || ""}
         individualNumber={individual.number || ""}
@@ -1271,10 +1205,7 @@ export function IndividualDetail({
 
       <SellRabbitDialog
         open={sellDialogOpen && canSell}
-        initial={{
-          herd: saleLink ? searchParams.get("till") : null,
-          date: saleLink ? searchParams.get("datum") : null,
-        }}
+        initial={saleLink ?? { herd: null, date: null }}
         onClose={closeSale}
         onConfirm={handleSell}
         loadHerds={loadHerds}
@@ -1297,13 +1228,17 @@ export function IndividualDetail({
       {/* Mounted only while open: it asks the server about the litter when it opens */}
       {correctNumberOpen && (
         <CorrectNumberDialog
+          ref={correctNumber}
           rabbit={{
             id: individual.id as number,
             number: individual.number || "",
             name: individual.name ?? null,
           }}
           genebankId={individual.genebank_id ?? null}
-          onClose={() => setCorrectNumberOpen(false)}
+          onClose={(newNumber) => {
+            navigating.current = !!newNumber;
+            setCorrectNumberOpen(false);
+          }}
         />
       )}
       {/* Mounted only while open: it loads the herd's rabbits, which the page has no other use for */}

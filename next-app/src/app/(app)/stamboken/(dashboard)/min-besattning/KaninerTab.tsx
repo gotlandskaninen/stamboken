@@ -6,12 +6,13 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import type { Individual } from "@/redux/api/apiSlice";
+import { useMode } from "@/lib/mode-context";
+import { MoreActions } from "@/components/individual/MoreActions";
+import { SexBadge } from "@/components/individual/SexBadge";
 import {
-  MbSex,
   MbStatus,
   MbRabbitRow,
   mbAge,
-  mbPressable,
   rabbitMatches,
   rabbitStatus,
 } from "./min-besattning-ui";
@@ -42,7 +43,8 @@ interface KaninerTabProps {
 
 function photoUrl(ind: Individual): string | null {
   if (!ind.has_photo || !ind.number) return null;
-  const v = ind.updated_at ? `?v=${new Date(ind.updated_at).getTime()}` : "";
+  // The server's own text: a time parsed here differs between the server's zone and the browser's
+  const v = ind.updated_at ? `?v=${encodeURIComponent(ind.updated_at)}` : "";
   return `/uppladdningar/kaniner/${ind.number}.jpg${v}`;
 }
 
@@ -91,15 +93,20 @@ function MbPhoto({ ind }: { ind: Individual }) {
   );
 }
 
+/** The whole card opens the rabbit; whoever keeps it changes it straight from here (#676). */
 function MbRabbitCard({
   ind,
   herdNumber,
-  onClick,
+  mayEdit,
 }: {
   ind: Individual;
   herdNumber: string;
-  onClick: () => void;
+  mayEdit: boolean;
 }) {
+  const { t } = useTranslation();
+  const mode = useMode();
+  const page = `/stamboken/individ/${encodeURIComponent(ind.number || "")}`;
+  const name = ind.name || `Kanin ${ind.number}`;
   const status = rabbitStatus(ind);
   const digital = ind.digital_certificate != null;
   const cert = ind.digital_certificate || ind.certificate;
@@ -107,18 +114,17 @@ function MbRabbitCard({
     typeof ind.origin_herd === "object" ? ind.origin_herd?.herd : null;
   const bought = originHerd && originHerd !== herdNumber ? originHerd : null;
   return (
-    <article
-      className={`sb-card ${styles["mb-rabbit-card"]}`}
-      {...mbPressable(onClick)}
-    >
+    <article className={`sb-card ${styles["mb-rabbit-card"]}`}>
       <MbPhoto ind={ind} />
       <div className={styles["mb-rabbit-card-body"]}>
         <div className="sb-meta">{ind.number}</div>
-        <div className={styles["mb-rabbit-name"]}>
-          {ind.name || `Kanin ${ind.number}`}
-        </div>
+        <h3 className={styles["mb-rabbit-name"]}>
+          <Link href={page} className={styles["mb-rabbit-link"]}>
+            {name}
+          </Link>
+        </h3>
         <div className={styles["mb-chip-row"]}>
-          <MbSex sex={ind.sex} />
+          <SexBadge sex={ind.sex} />
           <span className={styles["mb-age"]}>{mbAge(ind.birth_date)}</span>
         </div>
         <div className={styles["mb-chip-row"]} style={{ marginTop: 8 }}>
@@ -143,6 +149,32 @@ function MbRabbitCard({
         {(ind.mother?.number || ind.father?.number) && (
           <div className={`sb-meta ${styles["mb-parents"]}`}>
             M {ind.mother?.number || "—"} · F {ind.father?.number || "—"}
+          </div>
+        )}
+        {mayEdit && (
+          <div className={styles["mb-rabbit-actions"]}>
+            <Link
+              href={`${page}?edit=true`}
+              className="sb-btn sb-btn-secondary"
+              aria-label={`${t("individual.edit.editButton")}, ${name}`}
+            >
+              {t("individual.edit.editButton")}
+            </Link>
+            {status !== "Död" && (
+              <MoreActions
+                of={name}
+                actions={[
+                  {
+                    label: t("individual.edit.sellIndividual"),
+                    href: `${page}?salj=1&miljo=${mode}`,
+                  },
+                  {
+                    label: t("individual.death.reportAction"),
+                    href: `${page}?dod=1`,
+                  },
+                ]}
+              />
+            )}
           </div>
         )}
       </div>
@@ -357,7 +389,7 @@ export default function KaninerTab({
               key={r.number}
               ind={r}
               herdNumber={herdNumber}
-              onClick={() => goTo(r)}
+              mayEdit={!visitor}
             />
           ))}
         </div>

@@ -18,6 +18,7 @@ import {
   useTheme,
 } from "@mui/material";
 import type { Individual } from "@/redux/api/apiSlice";
+import { BackStep } from "@/hooks/useBackStep";
 import { useMode } from "@/lib/mode-context";
 import { MAX_BYTES } from "@/lib/inkorg";
 import { useSnackbar } from "@/components/SnackbarProvider";
@@ -38,10 +39,8 @@ const NOTE_MAX = 500; // the server's MAX_NOTE
  */
 export function PaperCertificatePhoto({
   individual,
-  isEditing = false,
 }: {
   individual: Individual;
-  isEditing?: boolean;
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -176,10 +175,17 @@ export function PaperCertificatePhoto({
         type="button"
         className="sb-btn sb-btn-secondary sb-btn-sm"
         onClick={() => setOpen(true)}
-        disabled={isEditing}
       >
         {t("individual.paperPhoto.button")}
       </button>
+      {open && (
+        <BackStep
+          onBack={() => {
+            close();
+            return isPending; // a photo on its way keeps the dialog
+          }}
+        />
+      )}
       <Dialog
         open={open}
         onClose={close}

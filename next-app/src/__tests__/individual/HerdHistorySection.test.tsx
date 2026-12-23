@@ -1,10 +1,12 @@
 import React from "react";
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import "@/i18n";
 import { HerdHistorySection } from "@/components/individual/HerdHistorySection";
 import type {
   HerdRef,
   HerdTrackingHistory,
+  HerdTrackingPeriod,
   HerdTrackingRow,
 } from "@/lib/herdTracking";
 
@@ -86,18 +88,126 @@ const history = (
 });
 
 describe("HerdHistorySection", () => {
-  it("shows periods by default, newest first, with the outside label and an open end", () => {
-    render(<HerdHistorySection history={history()} />);
-    const periods = screen.getAllByTestId("ht-period");
-    expect(periods[0].textContent).toContain("Såld utanför genbanken");
-    expect(periods[0].textContent).toContain("2025-09-30 – nu");
-    expect(periods[1].textContent).toContain("G1274 – Lundbergs");
-    expect(periods[1].textContent).toContain("1 årsrapport");
+  // The dates carry non-breaking hyphens
+  const sentences = () =>
+    screen
+      .getAllByTestId("ht-period")
+      .map((period) => period.textContent?.replace(/\u2011/g, "-"));
+  const period = (over: Partial<HerdTrackingPeriod>): HerdTrackingPeriod => ({
+    herd: herd("G1274", "Lundbergs"),
+    from_date: "2024-01-01",
+    to_date: null,
+    start_kind: "BIRTH",
+    start_row_id: 1,
+    attestation_ids: [],
+    ...over,
+  });
+  const moved = (from: HerdRef, to: HerdRef) =>
+    history({
+      periods: [
+        period({ herd: from, to_date: "2026-08-02" }),
+        period({
+          herd: to,
+          from_date: "2026-08-02",
+          start_kind: "TRANSFER",
+          start_row_id: 2,
+        }),
+      ],
+    });
+
+  it("a sale entered as a correction is still a sale", () => {
+    const gone = history();
+    gone.periods[1].start_kind = "CORRECTION";
+    render(<HerdHistorySection history={gone} />);
+    expect(sentences()[0]).toBe("Såld utanför genbankenSåldes 2025-09-30.");
   });
 
-  it("'Visa allt' lists rows in the server's order and hides voided rows for owners", () => {
+  it("does not call a rabbit sold that came from outside the genebank", () => {
+    render(
+      <HerdHistorySection
+        history={history({
+          periods: [period({ herd: herd("GX1", "Utanför", true) })],
+        })}
+      />,
+    );
+    expect(sentences()).toEqual(["Utanför genbankenFrån 2024-01-01."]);
+  });
+
+  it("tells where the rabbit has lived in sentences, newest first, the outside without a link", () => {
     render(<HerdHistorySection history={history()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Visa allt" }));
+    expect(sentences()).toEqual([
+      "Såld utanför genbankenSåldes 2025-09-30.",
+      "G1274 – LundbergsFödd här 2024-01-01. Såldes härifrån 2025-09-30. 1 årsrapport.",
+    ]);
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+  });
+
+  it("says where a moved rabbit came from and links both herds; a name that is only a dash is none (#676)", () => {
+    render(
+      <HerdHistorySection
+        history={moved(herd("G1909", "Allans"), herd("G2009", "-"))}
+      />,
+    );
+    expect(sentences()).toEqual([
+      "G2009Bor här nuKom hit 2026-08-02 från G1909 – Allans.",
+      "G1909 – AllansFödd här 2024-01-01. Flyttade härifrån 2026-08-02.",
+    ]);
+    expect(
+      screen
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      ["G2009", "/stamboken/min-besattning?herd=G2009"],
+      ["G1909 – Allans", "/stamboken/min-besattning?herd=G1909"],
+    ]);
+  });
+
+  it("does not name who had the rabbit outside the genebank", () => {
+    render(
+      <HerdHistorySection
+        history={moved(herd("GX1", "Annas", true), herd("G2009", null))}
+      />,
+    );
+    expect(sentences()[0]).toBe(
+      "G2009Bor här nuKom hit 2026-08-02 från en ägare utanför genbanken.",
+    );
+  });
+
+  it.each([
+    ["a known day", "2024-08-01", "Född här 2024-01-01. Dog 2024-08-01."],
+    ["an unknown day", null, "Född här 2024-01-01."],
+  ])("a rabbit that died on %s lives nowhere now", (_, deathDate, text) => {
+    render(
+      <HerdHistorySection
+        history={history({ periods: [period({})] })}
+        dead
+        deathDate={deathDate}
+      />,
+    );
+    expect(sentences()).toEqual([`G1274 – Lundbergs${text}`]);
+  });
+
+  it.each([
+    ["CORRECTION" as const, "Här från 2024-01-01."],
+    ["ATTESTATION" as const, "Rapporterad här 2024-01-01."],
+    ["TRANSFER" as const, "Kom hit 2024-01-01."],
+  ])(
+    "a first period that begins with %s says only what is known",
+    (kind, text) => {
+      render(
+        <HerdHistorySection
+          history={history({ periods: [period({ start_kind: kind })] })}
+        />,
+      );
+      expect(sentences()).toEqual([`G1274 – LundbergsBor här nu${text}`]);
+    },
+  );
+
+  it("'Visa alla händelser' lists rows in the server's order and hides voided rows for owners", () => {
+    render(<HerdHistorySection history={history()} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Visa alla händelser" }),
+    );
     const rows = screen.getAllByTestId("ht-row");
     expect(rows.map((r) => r.textContent?.slice(0, 10))).toEqual([
       "2025-09-30",
@@ -116,7 +226,9 @@ describe("HerdHistorySection", () => {
         history={history({ viewer: { can_manage: true } })}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Visa allt" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Visa alla händelser" }),
+    );
     expect(screen.getByText("Fel köpare")).toBeDefined();
   });
 
@@ -133,7 +245,9 @@ describe("HerdHistorySection", () => {
       ],
     });
     render(<HerdHistorySection history={sameDay} />);
-    fireEvent.click(screen.getByRole("button", { name: "Visa allt" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Visa alla händelser" }),
+    );
     const rows = screen.getAllByTestId("ht-row");
     expect(rows[0].textContent).toContain("Flytt");
     expect(rows[1].textContent).toContain("Född");
@@ -147,7 +261,9 @@ describe("HerdHistorySection", () => {
         })}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Visa allt" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Visa alla händelser" }),
+    );
     expect(screen.getByText("ej bekräftad")).toBeDefined();
   });
 
@@ -160,7 +276,9 @@ describe("HerdHistorySection", () => {
     const { rerender } = render(
       <HerdHistorySection history={history({ rows: [row(outside)] })} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Visa allt" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Visa alla händelser" }),
+    );
     expect(screen.queryByText(/Köpare:/)).toBeNull();
     rerender(
       <HerdHistorySection
@@ -173,7 +291,9 @@ describe("HerdHistorySection", () => {
   it("offers Ångra only where the server allows it", () => {
     const onVoid = vi.fn();
     render(<HerdHistorySection history={history()} onVoid={onVoid} />);
-    fireEvent.click(screen.getByRole("button", { name: "Visa allt" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Visa alla händelser" }),
+    );
     const buttons = screen.getAllByRole("button", { name: "Ångra" });
     expect(buttons).toHaveLength(1);
     fireEvent.click(buttons[0]);
@@ -189,7 +309,9 @@ describe("HerdHistorySection", () => {
     };
     h.rows[1] = { ...h.rows[1], report: { herd: "G1", year: 2024 } }; // voided: no link
     render(<HerdHistorySection history={h} onVoid={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Visa allt" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Visa alla händelser" }),
+    );
     const links = screen.getAllByRole("link", { name: "Ändra i årsrapporten" });
     expect(links).toHaveLength(1);
     expect(links[0].getAttribute("href")).toBe("/stamboken/arsrapport/G1/2025");
@@ -260,7 +382,9 @@ describe("HerdHistorySection", () => {
       ],
     });
     render(<HerdHistorySection history={voided} />);
-    fireEvent.click(screen.getByRole("button", { name: "Visa allt" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Visa alla händelser" }),
+    );
     expect(screen.queryAllByTestId("ht-row")).toHaveLength(0);
     expect(
       screen.getByText("Ingen besättningshistorik registrerad."),
@@ -287,11 +411,15 @@ describe("HerdHistorySection", () => {
         history={sale({ member: true, name: "Anna Testsson" })}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Visa allt" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Visa alla händelser" }),
+    );
     expect(screen.getByText("Köpt av medlemmen Anna Testsson")).toBeDefined();
     unmount();
     render(<HerdHistorySection history={sale({ member: true, name: null })} />);
-    fireEvent.click(screen.getByRole("button", { name: "Visa allt" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Visa alla händelser" }),
+    );
     expect(screen.getByText("Köpt av en medlem")).toBeDefined();
   });
 });

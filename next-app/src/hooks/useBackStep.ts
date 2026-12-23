@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 // leave()'s history.back() calls not landed yet: their popstate is no Back
 let leaving = 0;
@@ -57,4 +57,33 @@ export function useBackStep(onBack: () => boolean): () => void {
       window.history.back();
     }
   };
+}
+
+/**
+ * `{open && <BackStep onBack={…} />}`: useBackStep for a dialog that has no component of its own to call it in, or
+ * for a page whose dialogs share one chain. Closing the dialog any other way takes the entry back, unless the page
+ * itself was left: then the entry is behind the new page. `navigating`: set it when the dialog closes with a
+ * router.replace on its way, which takes the entry over; a back() would undo it.
+ */
+export function BackStep({
+  onBack,
+  navigating,
+}: {
+  onBack: () => boolean;
+  navigating?: RefObject<boolean>;
+}) {
+  const leave = useBackStep(onBack);
+  const leaveRef = useRef(leave);
+  useEffect(() => {
+    leaveRef.current = leave;
+  });
+  useEffect(() => {
+    const { pathname } = window.location;
+    return () => {
+      if (!navigating?.current && window.location.pathname === pathname)
+        leaveRef.current();
+      if (navigating) navigating.current = false;
+    };
+  }, [navigating]);
+  return null;
 }
