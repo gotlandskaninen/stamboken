@@ -184,7 +184,13 @@ class TestVisibility(InboxTest):
 
         number = rabbit.number
         self.assertEqual(listed(), {photo.id: number, notice.id: number, unbound.id: None, closed.id: number})
-        self.assertEqual(listed("ref_type=kopanmalan"), {notice.id: number})  # #258
+        fields = {"number": "G1-9999", "from_herd": "G2", "date": "2026-05-14"}
+        sent = db.InboxItem.create(kind="upload", genebank=self.genebanks[0], ref_data=fields)
+        escalated = case("forsaljningsbegaran")
+        bought = {notice.id: number, sent.id: None, escalated.id: None}
+        self.assertEqual(listed("state=alla&bought=1"), bought)  # #258
+        sent.delete_instance()
+        escalated.delete_instance()
         self.assertEqual(self.client.get(f"/api/v2/inkorg/{photo.id}").get_json()["rabbit_number"], number)
         db.Individual.update(voided=True).where(db.Individual.id == rabbit.id).execute()
         self.assertEqual(set(listed().values()), {None})

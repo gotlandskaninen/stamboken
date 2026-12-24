@@ -321,12 +321,12 @@ export function QueueBrowser({
               </Link>
             ))}
           </nav>
-          {params.get("ref_type") === "kopanmalan" && (
+          {params.get("bought") === "1" && (
             // #258: the annual report's "Köp anmält" opens the list so; say it, and how to leave it
             <p>
               {t("queue.onlyPurchases")}{" "}
               <Link
-                href={filterHref({ ref_type: null })}
+                href={filterHref({ bought: null })}
                 prefetch={false}
                 scroll={false}
                 className="sb-link"
@@ -405,7 +405,7 @@ export function QueueBrowser({
           <div className={`sb-card ${styles.emptyList}`}>
             <p>{t("queue.empty")}</p>
             <Link
-              href={filterHref({ mode: null, herd: null })}
+              href={filterHref({ mode: null, herd: null, bought: null })}
               className="sb-btn sb-btn-secondary"
               prefetch={false}
             >

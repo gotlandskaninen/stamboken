@@ -35,21 +35,25 @@ function Task({ item, user, sort }: Props & { sort: string }) {
   const page = `/stamboken/inkorg/${item.id}`;
   let text: string = sort;
   let step: [label: string, href: string] | null = null;
-  if (sort === "individual") {
+  if (!item.rabbit_number) {
+    // removed or undone: nothing to compare or sell, and the server would refuse it
+    text = "gone";
+    step = ["open", page];
+  } else if (sort === "individual") {
     text = item.registered?.existing ? "individualExisting" : "individual";
     step = ["compare", page];
   } else if (sort === "kopanmalan") {
     const data =
       item.ref_data && "from_herd" in item.ref_data ? item.ref_data : null;
     const sale = data && purchaseStep(item, data, miljo);
-    if (sale?.pending) {
+    // a helper neither approves a proposed sale nor writes to a rabbit through a notice
+    if (!manages(user, item.genebank_id)) {
+      text = sale?.pending ? "kopanmalanPendingOther" : "kopanmalanOther";
+    } else if (sale?.pending) {
       text = "kopanmalanPending";
       step = ["status", sale.href];
-    } else if (sale && item.rabbit_number) {
+    } else if (sale) {
       step = ["sell", sale.href];
-    } else {
-      text = "kopanmalanGone";
-      step = ["open", page];
     }
   } else if (sort === "sale_proposal") {
     if (item.report_year && manages(user, item.genebank_id))

@@ -500,8 +500,11 @@ def queue():
         query = query.where(InboxItem.herd.in_(matching))
     if args.get("kind"):
         query = query.where(InboxItem.kind == args["kind"])
-    if args.get("ref_type"):
-        query = query.where(InboxItem.ref_type == args["ref_type"])
+    if args.get("bought") == "1":  # #258: the cases behind the annual report's "Köp anmält"
+        query = query.where(
+            InboxItem.ref_type.in_((purchase_notice.KIND, sale_request.KIND))
+            | ((InboxItem.kind == "upload") & InboxItem.ref_data.contains_all("number", "from_herd", "date"))
+        )
     if args.get("paper_entry") == "1":
         query = query.where(inbox.paper_entry_filter(current_user.id))
     counts = dict(query.select(InboxItem.state, fn.COUNT(InboxItem.id)).group_by(InboxItem.state).tuples())

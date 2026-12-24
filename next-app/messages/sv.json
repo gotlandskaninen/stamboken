@@ -209,7 +209,7 @@
       }
     },
     "handler": "Handläggare {{name}}",
-    "onlyPurchases": "Visar bara anmälda köp.",
+    "onlyPurchases": "Visar bara anmälda köp. Ett köp som väntar på säljarens svar har inget ärende än.",
     "showAllCases": "Visa alla ärenden",
     "cases": {
       "individual": {
@@ -238,11 +238,13 @@
       "individualExisting": "Ett foto av kaninens pappersintyg har skickats in från kaninens sida. Kontrollera att uppgifterna stämmer och maska kopian.",
       "kopanmalan": "En köpare har anmält köpet. Registrera försäljningen.",
       "kopanmalanPending": "En köpare har anmält köpet, och säljarens försäljning väntar. Godkänn den i årsrapportens statusvy.",
-      "kopanmalanGone": "En köpare har anmält ett köp, men kaninen är borttagen. Öppna ärendet och se vad som har hänt.",
       "sale_proposal": "En försäljning har rapporterats i årsrapporten. Godkänn eller avvisa den i statusvyn.",
       "sale_proposalOther": "En försäljning har rapporterats i årsrapporten. Genbanksansvarig godkänner eller avvisar den.",
       "forsaljningsbegaran": "En köpare vill att försäljningen registreras. Godkänn eller avvisa begäran.",
-      "forsaljningsbegaranOther": "En köpare vill att försäljningen registreras. Genbanksansvarig avgör."
+      "forsaljningsbegaranOther": "En köpare vill att försäljningen registreras. Genbanksansvarig avgör.",
+      "gone": "Kaninen finns inte längre i Stamboken. Öppna ärendet och se vad som har hänt.",
+      "kopanmalanOther": "En köpare har anmält köpet. Genbanksansvarig registrerar försäljningen.",
+      "kopanmalanPendingOther": "En köpare har anmält köpet, och säljarens försäljning väntar. Genbanksansvarig godkänner eller avvisar den."
     },
     "steps": {
       "compare": "Öppna och jämför",
@@ -452,16 +454,16 @@
   "individual": {
     "offspring": {
       "title": "Kullar och avkommor",
-      "counts": "Kullar: {{litters}} · Avkommor i Stamboken: {{offspring}}",
+      "counts": "Kullar:\u00a0{{litters}} · Avkommor i Stamboken:\u00a0{{offspring}}",
       "show": "Visa avkommorna",
       "hide": "Dölj avkommorna",
-      "born_one": "Födda i kullen: {{born}}",
-      "born_other": "Födda i kullarna: {{born}}",
-      "bornPartly": "Födda i {{known}} av {{litters}} kullar: {{born}}",
-      "summary": "Aktiva: {{active}} · Inaktiva: {{inactive}} · Döda eller försvunna: {{dead}} · Utanför genbanken: {{outside}}",
+      "born_one": "Födda i kullen:\u00a0{{born}}",
+      "born_other": "Födda i kullarna:\u00a0{{born}}",
+      "bornPartly": "Födda i {{known}} av {{litters}} kullar:\u00a0{{born}}",
+      "summary": "Aktiva:\u00a0{{active}} · Inaktiva:\u00a0{{inactive}} · Döda eller försvunna:\u00a0{{dead}} · Utanför genbanken:\u00a0{{outside}}",
       "litter": "Kull född {{date}}",
       "litterUndated": "Kull utan födelsedatum",
-      "littersNotListed": "Kullar utan avkommor i listan: {{litters}}",
+      "littersNotListed": "Kullar utan avkommor i listan:\u00a0{{litters}}",
       "with": "med {{parent}}",
       "herd": "besättning {{herd}}",
       "unnamed": "Namnlös",

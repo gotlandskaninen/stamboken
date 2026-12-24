@@ -45,7 +45,7 @@ export default async function InkorgPage({
     filters.set("mode", sp.mode!);
   if (sp.herd?.trim()) filters.set("herd", sp.herd.trim().toUpperCase());
   if (sp.order === "newest") filters.set("order", sp.order);
-  if (sp.ref_type === "kopanmalan") filters.set("ref_type", sp.ref_type);
+  if (sp.bought === "1") filters.set("bought", sp.bought);
   if (/^[1-9]\d*$/.test(sp.offset ?? "")) filters.set("offset", sp.offset!);
   const selected = /^[1-9]\d*$/.test(sp.arende ?? "")
     ? Number(sp.arende)
@@ -86,6 +86,7 @@ export default async function InkorgPage({
               herd: null,
               order: null,
               offset: null,
+              bought: null,
               arende: next,
             },
       )

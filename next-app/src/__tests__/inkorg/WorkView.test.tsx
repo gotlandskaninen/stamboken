@@ -2213,6 +2213,7 @@ describe("WorkView: a purchase notice (4a Task 5)", () => {
     ref_type: "kopanmalan",
     ref_id: null,
     documents: [],
+    rabbit_number: "G9002-2501",
     report_year: null,
     ref_data: {
       number: "G9002-2501",

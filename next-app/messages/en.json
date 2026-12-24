@@ -209,7 +209,7 @@
       }
     },
     "handler": "Handler {{name}}",
-    "onlyPurchases": "Showing reported purchases only.",
+    "onlyPurchases": "Showing reported purchases only. A purchase waiting for the seller's answer has no case yet.",
     "showAllCases": "Show all cases",
     "cases": {
       "individual": {
@@ -238,11 +238,13 @@
       "individualExisting": "A photo of the rabbit's paper certificate was sent from the rabbit's page. Check that the details are right and mask the copy.",
       "kopanmalan": "A buyer has reported the purchase. Register the sale.",
       "kopanmalanPending": "A buyer has reported the purchase, and the seller's sale is waiting. Approve it in the annual report's status view.",
-      "kopanmalanGone": "A buyer has reported a purchase, but the rabbit has been removed. Open the case to see what happened.",
       "sale_proposal": "A sale was reported in the annual report. Approve or reject it in the status view.",
       "sale_proposalOther": "A sale was reported in the annual report. The genebank manager approves or rejects it.",
       "forsaljningsbegaran": "A buyer wants the sale registered. Approve or reject the request.",
-      "forsaljningsbegaranOther": "A buyer wants the sale registered. The genebank manager decides."
+      "forsaljningsbegaranOther": "A buyer wants the sale registered. The genebank manager decides.",
+      "gone": "The rabbit is no longer in Stamboken. Open the case to see what happened.",
+      "kopanmalanOther": "A buyer has reported the purchase. The genebank manager registers the sale.",
+      "kopanmalanPendingOther": "A buyer has reported the purchase, and the seller's sale is waiting. The genebank manager approves or rejects it."
     },
     "steps": {
       "compare": "Open and compare",
@@ -452,16 +454,16 @@
   "individual": {
     "offspring": {
       "title": "Litters and offspring",
-      "counts": "Litters: {{litters}} · Offspring in Stamboken: {{offspring}}",
+      "counts": "Litters:\u00a0{{litters}} · Offspring in Stamboken:\u00a0{{offspring}}",
       "show": "Show offspring",
       "hide": "Hide offspring",
-      "born_one": "Born in the litter: {{born}}",
-      "born_other": "Born in the litters: {{born}}",
-      "bornPartly": "Born in {{known}} of {{litters}} litters: {{born}}",
-      "summary": "Active: {{active}} · Inactive: {{inactive}} · Dead or missing: {{dead}} · Outside the genebank: {{outside}}",
+      "born_one": "Born in the litter:\u00a0{{born}}",
+      "born_other": "Born in the litters:\u00a0{{born}}",
+      "bornPartly": "Born in {{known}} of {{litters}} litters:\u00a0{{born}}",
+      "summary": "Active:\u00a0{{active}} · Inactive:\u00a0{{inactive}} · Dead or missing:\u00a0{{dead}} · Outside the genebank:\u00a0{{outside}}",
       "litter": "Litter born {{date}}",
       "litterUndated": "Litter without a birth date",
-      "littersNotListed": "Litters with no offspring in the list: {{litters}}",
+      "littersNotListed": "Litters with no offspring in the list:\u00a0{{litters}}",
       "with": "with {{parent}}",
       "herd": "herd {{herd}}",
       "unnamed": "Unnamed",

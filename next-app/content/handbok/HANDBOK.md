@@ -796,7 +796,9 @@ länge" visar vad som behöver ses över. Upp- och nedpil flyttar markeringen, o
 läget, vem som har det, besättningen och hur länge sedan det kom in. För ett öppet ärende från
 Stamboken står sedan vad som har hänt och vad som ska göras, med knappen **Öppna och jämför**,
 **Registrera försäljningen**, **Öppna statusvyn** eller **Öppna ärendet**. Står det att
-genbanksansvarig godkänner eller avgör finns ingen knapp. Den som bara får läsa ärendet, och ett
+genbanksansvarig registrerar, godkänner eller avgör finns ingen knapp; så är det för en
+genbankshjälpare vid ett anmält köp och en försäljning i årsrapporten. Finns kaninen inte längre i
+Stamboken står det, med knappen **Öppna ärendet**. Den som bara får läsa ärendet, och ett
 stängt ärende, har inte den delen. Knapparna
 **Börja registrera**, **Ta över från** och ett namn, **Lägg tillbaka** och **Nästa
 ärende**. Sedan fotona, mejlet, **Nämnda kaniner** (länkar till kaninerna som mejlet
@@ -917,7 +919,9 @@ besättningen (koden öppnar rapporten), läget, villkoren för stöd (**Hane**,
 Bland flaggorna ser du också hur många kaniner som väntar på att köpet registreras och hur många
 kullar som väntar i rundan. Till exempel visas **2 väntande kaniner** och
 **1 kull väntar på modern**. Varje antal visas bara när det är större än noll.
-**Köp anmält** öppnar inkorgen med bara besättningens anmälda köp; **Visa alla ärenden** ovanför
+**Köp anmält** öppnar inkorgen med bara besättningens anmälda köp: köpanmälningar, skickade foton
+av en kanin som saknas och försäljningsbegäranden hos genbanksansvarig. En begäran som väntar på
+säljarens svar har inget ärende än. **Visa alla ärenden** ovanför
 sökrutan tar bort urvalet.
 Flaggorna är **Ingen e-post**, **Preliminärt antal**, **Oskickad ändring**, till exempel **3 ej angivna** (med
 "(påverkar stödet)" när det gäller), **Försäljning väntar**, **Försäljning avvisad,

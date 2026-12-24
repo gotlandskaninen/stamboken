@@ -1240,24 +1240,32 @@ class TestForwardedMail(GmailTest):
 
     def test_a_colleagues_forwarded_mail_stays_the_forwarders(self):
         """#698: the original sender works in the queue too, so the one who forwarded it is the sender."""
-        colleague = self.holder(self.herds[1], address="kollega@example.org")
-        db.Member.update(user=self.manager.id).where(db.Member.id == colleague.id).execute()
-        db.User.update(email="konto@example.org", google_email="google@example.org").where(
-            db.User.id == self.manager.id
-        ).execute()
-        for address in ("kollega@example.org", "konto@example.org", "google@example.org"):
-            # the register knows it, or the rule of #601 would not apply at all
-            db.Member.update(workspace_email=address).where(db.Member.id == colleague.id).execute()
-            with self.subTest(address, where="text"):
-                item, _ = self.forward(self.block(f"Kollega <{address}>"))
-                self.assert_as_before(item)
-                self.assertEqual(item.documents.count(), 1)
-            with self.subTest(address, where="attachment"):
-                msg = message(sender=self.WORKER, subject="Fwd: Intyg", body="Se bilagan.", auth=self.AUTH)
-                msg.add_attachment(message(sender=address, files=[("a.jpg", JPEG, encoded(photo()))]))
-                self.fake.deliver(msg)
-                self.read()
-                self.assert_as_before(self.items()[-1])
+        address = "kollega@example.org"
+        member = self.holder(self.herds[1], address=address)  # known in the register, so #601 alone would apply
+        other = self.holder(self.herds[2], address="annan@example.org")
+        worker = db.User.update(email="x@example.org", google_email=None).where(db.User.id == self.manager.id)
+        worker.execute()
+        known = {
+            "account": (db.User.update(email=address), self.manager.id),
+            "google": (db.User.update(google_email=address), self.manager.id),
+            "member": (db.Member.update(user=self.manager.id), member.id),
+            "workspace": (db.Member.update(user=self.manager.id, workspace_email=address), other.id),
+        }
+        for name, (query, target) in known.items():
+            with db.DATABASE.atomic() as transaction:
+                key = db.User.id if query.model is db.User else db.Member.id
+                query.where(key == target).execute()
+                with self.subTest(name, where="text"):
+                    item, _ = self.forward(self.block(f"Kollega <{address}>"))
+                    self.assert_as_before(item)
+                    self.assertEqual(item.documents.count(), 1)
+                with self.subTest(name, where="attachment"):
+                    msg = message(sender=self.WORKER, subject="Fwd: Intyg", body="Se bilagan.", auth=self.AUTH)
+                    msg.add_attachment(message(sender=address, files=[("a.jpg", JPEG, encoded(photo()))]))
+                    self.fake.deliver(msg)
+                    self.read()
+                    self.assert_as_before(self.items()[-1])
+                transaction.rollback()
 
     def test_an_address_the_register_does_not_know_changes_nothing(self):
         self.assert_as_before(self.forward(self.block("Någon <okand@example.org>"))[0])

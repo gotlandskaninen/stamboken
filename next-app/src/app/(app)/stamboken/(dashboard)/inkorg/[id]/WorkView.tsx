@@ -211,7 +211,9 @@ function PurchaseCard({
         <dt>Datum</dt>
         <dd>{fmtDate(data.date)}</dd>
       </dl>
-      {step.pending ? (
+      {!step ? (
+        <p>Kaninen finns inte längre i Stamboken.</p>
+      ) : step.pending ? (
         <p>
           Säljarens försäljning väntar. Godkänn den i årsrapportens statusvy.{" "}
           <Link href={step.href}>Öppna statusvyn</Link>

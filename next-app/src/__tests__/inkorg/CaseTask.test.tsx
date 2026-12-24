@@ -28,7 +28,8 @@ const item = (changes: Record<string, unknown>) =>
   ({ ...photo, ...changes }) as InboxDetail;
 const notice = {
   ref_type: "kopanmalan",
-  ref_data: { number: "G1274-2511", from_herd: "G9002", date: "2026-05-14" },
+  // renumbered since the notice: the sale opens on the number the rabbit has now
+  ref_data: { number: "G1274-2510", from_herd: "G9002", date: "2026-05-14" },
 };
 
 const view = (
@@ -98,9 +99,9 @@ describe("CaseTask", () => {
       "/stamboken/arsrapport/status/2025?genebank_id=1",
     ],
     [
-      "a purchase of a removed rabbit",
-      { ...notice, rabbit_number: null },
-      /kaninen är borttagen/,
+      "an undone registration's photo",
+      { rabbit_number: null },
+      /finns inte längre/,
       "Öppna ärendet",
       "/stamboken/inkorg/12",
     ],
@@ -128,6 +129,8 @@ describe("CaseTask", () => {
   });
 
   it.each([
+    [notice],
+    [{ ...notice, report_year: 2025 }],
     [{ ref_type: "sale_proposal", report_year: 2025 }],
     [{ ref_type: "forsaljningsbegaran", sale_request: { decides: false } }],
   ])("leaves what is the manager's to the manager: %o", (changes) => {

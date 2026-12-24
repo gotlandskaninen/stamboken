@@ -661,7 +661,7 @@ Kölistan, äldst först (`received_at`). Ett foto från årsrapporten eller dia
 | `herd=<besättningsnummer>` | en besättning |
 | `state=<läge>[,<läge>…]` | ett eller flera lägen; utan `state` gäller vald vy, annars alla öppna; `state=alla` lägger inte till något lägesfilter |
 | `kind=<typ>` | posttyp |
-| `ref_type=<sort>` | det posten gäller, till exempel `kopanmalan` (årsrapportens länk "Köp anmält", #258) |
+| `bought=1` | anmälda köp, för årsrapportens länk "Köp anmält" (#258): `ref_type` `kopanmalan` eller `forsaljningsbegaran`, och uppladdningar med skickade foton av en kanin som saknas |
 | `paper_entry=1` | ärenden med besättning och en oavslutad årsblankett, utan annan ärendekoppling, som är nya och otilldelade eller i läget `tagen` hos anroparen |
 | `limit`, `offset` | sidindelning; `limit` 1–200, standard 50 |
 

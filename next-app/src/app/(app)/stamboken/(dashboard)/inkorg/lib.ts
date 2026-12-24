@@ -569,8 +569,11 @@ export const caseTitle = (
 
 /** Where a purchase notice's sale is made: the status view while the seller's waits, else the rabbit's page. */
 export const purchaseStep = (
-  item: Pick<InboxDetail, "report_year" | "genebank_id" | "herd">,
-  data: { number: string; date: string },
+  item: Pick<
+    InboxDetail,
+    "report_year" | "genebank_id" | "herd" | "rabbit_number"
+  >,
+  data: { date: string },
   miljo: string,
 ) => {
   if (item.report_year && item.genebank_id)
@@ -578,6 +581,8 @@ export const purchaseStep = (
       pending: true as const,
       href: `/stamboken/arsrapport/status/${item.report_year}?genebank_id=${item.genebank_id}`,
     };
+  // The number the rabbit has now, never the notice's: that one may be another rabbit's since a renumbering.
+  if (!item.rabbit_number) return null;
   const sale = new URLSearchParams({
     salj: "1",
     till: item.herd ?? "",
@@ -586,7 +591,7 @@ export const purchaseStep = (
   });
   return {
     pending: false as const,
-    href: `/stamboken/individ/${encodeURIComponent(data.number)}?${sale}`,
+    href: `/stamboken/individ/${encodeURIComponent(item.rabbit_number)}?${sale}`,
   };
 };
 
