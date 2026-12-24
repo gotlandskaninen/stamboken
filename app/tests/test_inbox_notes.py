@@ -226,7 +226,7 @@ class TestWaiting(NoteTest):
         self.assertEqual(purge.remind_waiting(NOW + timedelta(days=8)), 1)
 
     def test_the_text_of_the_notice_and_the_nightly_job(self):
-        item = self.waiting(8)
+        self.waiting(8)
         purge.run(NOW)
         texts = [row["text"] for row in inbox.notices_json(self.helper, unread_only=True, limit=10, offset=0)]
         self.assertIn("Ett ärende har väntat i 7 dagar", texts)
