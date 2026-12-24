@@ -99,6 +99,8 @@ NOTICE_TEXTS = {
     "klar": "Ditt inskick är klart",
     "svar": "Ett svar har kommit in",
     "star_still": "En post har stått still i 14 dagar",
+    "vantat_7": "Ärende {item} har väntat i 7 dagar",  # #407
+    "vantat_14": "Ärende {item} har väntat i 14 dagar",
     "kopare_borttagen": "En köpare har tagit bort sina uppgifter",
     "forsaljning_begard": "En köpare ber dig godkänna en försäljning",
     "forsaljning_godkand": "Försäljningen är godkänd",  # by the seller, or genbanksansvarig in their place (#374)
@@ -2416,7 +2418,7 @@ def _notice_text(notice, number):
     if notice.kind in LITTER_NOTICES:  # the doe is the buyer's
         doe = notice.individual
         return LITTER_NOTICES[notice.kind].format(number=doe.number, name=doe.name or doe.number)
-    return NOTICE_TEXTS.get(notice.kind, notice.kind)
+    return NOTICE_TEXTS.get(notice.kind, notice.kind).format(item=notice.item_id)
 
 
 def _sale_request_herds(user, notices):

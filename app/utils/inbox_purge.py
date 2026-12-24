@@ -53,6 +53,11 @@ EVENT_TEXT_FIELDS = [
 OPENED_MONTHS = 13
 MESSAGE_MONTHS = 13
 SEX_REASON_MONTHS = 12  # the free text of a sex request after it closed (#682), as proposed for #402
+NOTE_MONTHS = 12  # an internal note and a "Varför?", from when it was written (#402, #403)
+# #407: a waiting item reminds its handler after a week, and the genebank's managers too after two.
+WAITING_STATES = ("vantar_uppfodare", "ofullstandig", "hos_genbanksansvarig")
+REMIND_WAITING_AFTER = timedelta(days=7)
+ESCALATE_WAITING_AFTER = timedelta(days=14)
 JUNK_AFTER = timedelta(days=30)
 GMAIL_PROCESSED_AFTER = timedelta(days=60)
 CHANGE_REQUEST_AFTER = timedelta(days=30)  # the mail queue's limit (spec 6)
@@ -503,6 +508,41 @@ def mark_stalled(now):
     return len(stalled)
 
 
+def remind_waiting(now):
+    """
+    #407: an item waiting for an answer, a completion or genbanksansvarig for 7 days since it got there reminds its
+    handler (without one, the genebank's managers), and after 14 days the managers too; once each per wait.
+    """
+    with DB_PROXY.atomic():
+        query = InboxItem.select().where(
+            InboxItem.state.in_(WAITING_STATES)
+            & (InboxItem.state_changed_at <= now - REMIND_WAITING_AFTER)
+            & inbox.not_held()
+        )
+        reminded = 0
+        for item in query.order_by(InboxItem.id).for_update():
+            since, last = item.state_changed_at, item.reminded_at
+            first = last is None or last < since
+            late = since <= now - ESCALATE_WAITING_AFTER and (first or last < since + ESCALATE_WAITING_AFTER)
+            if not (first or late):
+                continue
+            managers = inbox.queue_workers(item.genebank_id, managers_only=True)
+            users = {}
+            if first:
+                handler = item.assigned_to if item.assigned_to_id else None
+                if handler is not None and inbox.can_handle(handler, item.genebank_id):
+                    users = {handler.id: handler}
+                else:
+                    users = {m.id: m for m in managers}
+            if late:
+                users.update({m.id: m for m in managers})
+            for user in users.values():
+                inbox.notify(user, "vantat_14" if late else "vantat_7", item)
+            InboxItem.update(reminded_at=now).where(InboxItem.id == item.id).execute()
+            reminded += 1
+    return reminded
+
+
 # The Gmail job sweeps sender addresses too, but it runs only with the reading on.
 RULES = (
     inbox_gmail.release_senders,
@@ -520,6 +560,7 @@ RULES = (
     purge_gmail_processed,
     purge_change_requests,
     mark_stalled,
+    remind_waiting,
     remove_orphans,
 )
 
