@@ -6,6 +6,7 @@ isort:skip_file
 """
 
 from datetime import timedelta
+from unittest import mock
 
 import utils.database as db  # noqa: E402
 import utils.inbox as inbox  # noqa: E402
@@ -131,12 +132,15 @@ class TestRetention(NoteTest):
         item = self.taken()
         kept = self.note(item, at=self.limit + MINUTE)
         gone = self.note(item, at=self.limit - MINUTE)
-        why = inbox.log_event(item, self.helper, "lage", **{"from": "tagen", "to": "skrap", "why": SECRET})
+        why = inbox.log_event(item, self.helper, "lage", **{"from": "tagen", "to": "skrap", "varfor": SECRET})
         missing = inbox.log_event(item, self.helper, "lage", **{"from": "tagen", "to": "ofullstandig", "note": "x"})
-        db.InboxEvent.update(at=self.limit - MINUTE).where(db.InboxEvent.id.in_([why.id, missing.id])).execute()
+        seller = inbox.log_event(item, None, "saljaren_svarade", why="avvisad")  # #542's own `why`
+        old = [why.id, missing.id, seller.id]
+        db.InboxEvent.update(at=self.limit - MINUTE).where(db.InboxEvent.id.in_(old)).execute()
 
         purge.purge_notes(NOW)
 
+        self.assertEqual(db.InboxEvent.get_by_id(seller.id).detail, {"why": "avvisad"})
         self.assertEqual([n.id for n in self.notes(item)], [kept.id])
         self.assertIsNone(db.InboxEvent.get_or_none(db.InboxEvent.id == gone.id))
         self.assertEqual(db.InboxEvent.get_by_id(why.id).detail, {"from": "tagen", "to": "skrap"})
@@ -156,6 +160,15 @@ class TestRetention(NoteTest):
         with db.DATABASE.atomic():
             purge.erase_person_from_inbox(self.member)
         self.assertEqual([n.id for n in self.notes(item)], [other.id])
+
+    def test_the_night_takes_a_note_written_during_the_erasure(self):
+        item = self.taken()
+        self.note(item, "innehavaren")
+        db.Member.update(first_name="Raderad", last_name="Person").where(db.Member.id == self.member.id).execute()
+        with mock.patch("utils.matrikel.ANONYMIZED_FIRST_NAME", "Raderad"):
+            with mock.patch("utils.matrikel.ANONYMIZED_LAST_NAME", "Person"):
+                purge.purge_erased_members(NOW)
+        self.assertEqual(self.notes(item), [])
 
     def test_erasing_the_account_that_sent_removes_notes_about_the_sender(self):
         item = self.taken()
@@ -197,6 +210,13 @@ class TestWaiting(NoteTest):
         self.assertEqual(
             self.told(), [(self.manager.id, item.id, "vantat_14"), (self.manager.id, item.id, "vantat_7")]
         )
+
+    def test_with_nobody_to_tell_it_is_tried_again(self):
+        item = self.waiting(7, handler=False)
+        with mock.patch.object(inbox, "queue_workers", return_value=[]):
+            self.assertEqual(purge.remind_waiting(NOW), 0)
+        self.assertEqual(purge.remind_waiting(NOW), 1)
+        self.assertEqual(self.told(), [(self.manager.id, item.id, "vantat_7")])
 
     def test_a_new_wait_starts_the_clock_again(self):
         item = self.waiting(7)

@@ -157,7 +157,7 @@ function eventText(e: InboxEvent): string {
       : "";
   const label = EVENT_LABEL[e.kind] ?? e.kind;
   if (e.kind === "lage")
-    return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.without_sale ? `, utan försäljning av ${[d.without_sale].flat().join(" och ")}` : ""}${d.note || d.why ? ` (${d.note || d.why})` : ""}`;
+    return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.without_sale ? `, utan försäljning av ${[d.without_sale].flat().join(" och ")}` : ""}${d.note || d.varfor ? ` (${d.note || d.varfor})` : ""}`;
   if (e.kind === "sparad")
     // attested (#463): the breeder ticked in the registration dialog that the data matches the paper; from the
     // rabbit's page (#532, "pappersintyg") the member ticked that the registry's rows match it

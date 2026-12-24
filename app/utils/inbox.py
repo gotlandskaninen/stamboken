@@ -77,7 +77,8 @@ TRANSITIONS = {
     "skrap": HELD_STATES,
 }
 MESSAGE_DONE_FROM = HELD_STATES
-# The states whose optional "Varför?" (#402) is the event's `why`, not its `note`: it has a retention of its own.
+# The states whose optional "Varför?" (#402) is the event's `varfor`, not its `note`: it has a retention of its own.
+# (`why` is taken: saljaren_svarade says why the seller's answer sent the item back, #542.)
 WHY_STATES = ("hos_genbanksansvarig", "dubblett", "skrap")
 NOTE_EVENT = "anteckning"  # an internal note (#403): never mailed, never shown to the sender
 NOTE_ABOUT = ("avsandaren", "innehavaren", "ingen")
@@ -955,7 +956,7 @@ def change_state(item, user, state, *, note=None, duplicate_of=None, without_sal
         require_handler(item, user)
     if note is not None and (not isinstance(note, str) or len(note) > MAX_NOTE):
         raise InboxError(400, f"Anteckningen ska vara text, högst {MAX_NOTE} tecken.")
-    key = "why" if state in WHY_STATES else "note"
+    key = "varfor" if state in WHY_STATES else "note"
     detail = {"from": item.state, "to": state, **({key: mask_tokens(note.strip())} if note and note.strip() else {})}
     if state == "ofullstandig" and "note" not in detail:
         raise InboxError(400, "Skriv vad som saknas.")
@@ -2038,8 +2039,8 @@ def item_detail(item, user):
     if not handles:  # notes and reasons are for those who work the item's genebank
         events = [e for e in events if e.kind != NOTE_EVENT]
         for e in events:
-            if e.detail and "why" in e.detail:
-                e.detail = {k: v for k, v in e.detail.items() if k != "why"}
+            if e.detail and "varfor" in e.detail:
+                e.detail = {k: v for k, v in e.detail.items() if k != "varfor"}
     arrived = next((e.detail or {} for e in events if e.kind == "inkommen"), {})
     mail = (e.detail for e in events if e.detail and e.kind in ("inkommen", "svar"))
     sent = questions_sent(item)

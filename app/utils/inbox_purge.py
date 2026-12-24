@@ -114,8 +114,8 @@ def _clear_text(items):
 def _erase_notes(where):
     """The internal notes matching `where` go, and the reasons ("Varför?") of the matching events."""
     gone = InboxEvent.delete().where((InboxEvent.kind == inbox.NOTE_EVENT) & where).execute()
-    events = InboxEvent.update(detail=SQL("detail - %s", ["why"]))
-    return gone + events.where(where & SQL("detail ?| %s::text[]", [["why"]])).execute()
+    events = InboxEvent.update(detail=SQL("detail - %s", ["varfor"]))
+    return gone + events.where(where & SQL("detail ?| %s::text[]", [["varfor"]])).execute()
 
 
 def remove_originals(paths, folder="inkorg/original"):
@@ -348,6 +348,10 @@ def purge_erased_members(now):  # pylint: disable=unused-argument  # every rule 
     }
     for field in (InboxDocument.seller_member, InboxDocument.buyer_member):
         named |= {m for (m,) in InboxDocument.select(field).where(kept & field.in_(erased)).tuples()}
+    # a note written in the same moment as the erasure (#403)
+    notes = InboxEvent.select(InboxEvent.detail).where(InboxEvent.kind == inbox.NOTE_EVENT)
+    about = {e.detail.get("about_member") for e in notes} - {None}
+    named |= {m for (m,) in erased.where(Member.id.in_(list(about))).tuples()} if about else set()
     paths = []
     with DB_PROXY.atomic():
         for member in Member.select().where(Member.id.in_(sorted(named))) if named else []:
@@ -550,6 +554,8 @@ def remind_waiting(now):
                     users = {m.id: m for m in managers}
             if late:
                 users.update({m.id: m for m in managers})
+            if not users:  # nobody to tell: tried again the next night
+                continue
             for user in users.values():
                 inbox.notify(user, "vantat_14" if late else "vantat_7", item)
             InboxItem.update(reminded_at=now).where(InboxItem.id == item.id).execute()
@@ -702,6 +708,7 @@ def erase_buyer_from_document(document_id):
     shown = InboxDocument.id == document_id
     paths = _null_originals(shown)
     _clear_text(InboxDocument.select(InboxDocument.item).where(shown))
+    _erase_notes(InboxEvent.item.in_(InboxDocument.select(InboxDocument.item).where(shown)))
     return paths
 
 
