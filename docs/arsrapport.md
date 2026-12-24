@@ -61,8 +61,9 @@ som PDF. Reglerna finns i `app/utils/arsrapport.py` och endpointsen i
     i rapportåret till besättningen, där kaninen saknas i rapportens senaste inskick. En kanin som sedan
     såldes vidare eller makulerades räknas inte. Bara köparens eget val för kaninen tar bort
     flaggan; ett avvisningsinskick kopierar det senaste inskicket och lägger inte till kaninen.
-  - `kop_anmalt` är antalet öppna köpanmälningar daterade under året som inget väntande
-    försäljningsförslag matchar och vars köp inte är registrerat (se nedan).
+  - `kop_anmalt` är antalet öppna köpanmälningar och skickade foton av en saknad kanin daterade under
+    året, som inget väntande försäljningsförslag matchar och vars köp inte är registrerat (se nedan),
+    plus besättningens väntande försäljningsbegäranden som köpare.
 - **Konto:** statusvyn har inga kontouppgifter. En blankettpost visar bara kontots två sista siffror
   (`item.account_end`) i rapportvyn.
 

@@ -45,12 +45,16 @@ export default async function InkorgPage({
     filters.set("mode", sp.mode!);
   if (sp.herd?.trim()) filters.set("herd", sp.herd.trim().toUpperCase());
   if (sp.order === "newest") filters.set("order", sp.order);
+  if (sp.bought === "1") filters.set("bought", sp.bought);
+  if (sp.exact === "1") filters.set("exact", sp.exact);
   if (/^[1-9]\d*$/.test(sp.offset ?? "")) filters.set("offset", sp.offset!);
   const selected = /^[1-9]\d*$/.test(sp.arende ?? "")
     ? Number(sp.arende)
     : null;
   const api = new URLSearchParams(filters);
-  if (filters.has("herd")) {
+  // "Köp anmält" names one herd (G12 is not G120) until the reader types in the search box
+  api.delete("exact");
+  if (filters.has("herd") && !filters.has("exact")) {
     api.set("herd_prefix", filters.get("herd")!);
     api.delete("herd");
   }
@@ -85,6 +89,8 @@ export default async function InkorgPage({
               herd: null,
               order: null,
               offset: null,
+              bought: null,
+              exact: null,
               arende: next,
             },
       )

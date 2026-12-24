@@ -1,0 +1,77 @@
+import "@testing-library/jest-dom/vitest";
+import "@/i18n";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ModeProvider } from "@/lib/mode-context";
+import { QueueUndoProvider } from "@/app/(app)/stamboken/(dashboard)/inkorg/QueueUndo";
+import { ItemControls } from "@/app/(app)/stamboken/(dashboard)/inkorg/ItemControls";
+
+vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => ({
+  takeItem: vi.fn(),
+  releaseItem: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
+afterEach(cleanup);
+
+const me = { id: 1, is_manager: [1], is_admin: false };
+const other = { id: 9, name: "Konto Nio" };
+const view = (changes: Record<string, unknown>) =>
+  render(
+    <ModeProvider mode="prod">
+      <QueueUndoProvider>
+        <ItemControls
+          item={{
+            id: 12,
+            state: "ny",
+            genebank_id: 1,
+            assigned_to: null,
+            assigned_at: null,
+            rabbit_number: "G1274-2511",
+            ...changes,
+          }}
+          user={me}
+          myGenebanks={[1]}
+        />
+      </QueueUndoProvider>
+    </ModeProvider>,
+  );
+const mine = { state: "tagen", assigned_to: { id: 1, name: "Konto 1" } };
+const button = (name: string) => screen.getByRole("button", { name });
+const filled = (e: HTMLElement) => !e.classList.contains("sb-btn-secondary");
+
+describe("the buttons of a case (#697)", () => {
+  it("a photo check's step takes it, and opens it once taken", () => {
+    view({ ref_type: "individual" });
+    expect(filled(button("Börja jämföra"))).toBe(true);
+    cleanup();
+    view({ ref_type: "individual", ...mine });
+    expect(screen.getByRole("link", { name: "Börja jämföra" })).toHaveAttribute(
+      "href",
+      "/stamboken/inkorg/12",
+    );
+  });
+
+  it("a photo check another has keeps Ta över", () => {
+    view({ ref_type: "individual", state: "tagen", assigned_to: other });
+    expect(filled(button("Ta över från Konto"))).toBe(true);
+  });
+
+  it.each([
+    ["kopanmalan", "G1274-2511"],
+    ["sale_proposal", "G1274-2511"],
+    ["individual", null],
+  ])("%s with rabbit %s is taken by a plain button", (ref_type, number) => {
+    view({ ref_type, rabbit_number: number });
+    expect(filled(button("Jag tar den"))).toBe(false);
+    expect(screen.queryByText("Börja registrera")).not.toBeInTheDocument();
+    cleanup();
+    view({ ref_type, rabbit_number: number, ...mine });
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("an upload is unchanged", () => {
+    view({ ref_type: null });
+    expect(filled(button("Börja registrera"))).toBe(true);
+  });
+});

@@ -432,6 +432,7 @@ def items_json(items):
         )
         counts.update({item_id: (total, finished) for item_id, total, finished in query.tuples()})
     asked = _asked_sex(items)
+    rabbits = _case_rabbits(items)
     return [
         {
             "id": item.id,
@@ -456,9 +457,34 @@ def items_json(items):
             "documents": counts[item.id][0],
             "documents_done": counts[item.id][1],
             "sex_change": asked.get(item.id),
+            "rabbit_number": rabbits.get(item.id),  # #697: the title of a case about one rabbit
         }
         for item in items
     ]
+
+
+def _case_rabbits(items):
+    """
+    {item id: the number its rabbit has now} for a report photo, a purchase notice, a proposed sale and an escalated
+    sale request among `items` (#697); none for a rabbit removed since. One query per sort, never one per item.
+    """
+    found = {}  # item id: individual id
+    for sort, model in (("sale_proposal", SaleProposal), (SALE_REQUEST_ITEM, SaleRequest)):
+        of_sort = [item for item in items if item.ref_type == sort and item.ref_id]
+        if of_sort:
+            rows = model.select(model.id, model.individual).where(model.id.in_([item.ref_id for item in of_sort]))
+            rabbit_of = dict(rows.tuples())
+            found.update({item.id: rabbit_of.get(item.ref_id) for item in of_sort})
+    for item in items:
+        if report_photo(item):
+            found[item.id] = item.ref_id
+        elif item.ref_type == "kopanmalan":
+            found[item.id] = (item.ref_data or {}).get("individual_id")
+    if not found:
+        return {}
+    rabbits = Individual.select(Individual.id, Individual.number)
+    numbers = dict(rabbits.where(Individual.id.in_([i for i in found.values() if i]), not_voided()).tuples())
+    return {item_id: numbers.get(rabbit) for item_id, rabbit in found.items()}
 
 
 def _asked_sex(items):

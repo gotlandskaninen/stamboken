@@ -2213,6 +2213,7 @@ describe("WorkView: a purchase notice (4a Task 5)", () => {
     ref_type: "kopanmalan",
     ref_id: null,
     documents: [],
+    rabbit_number: "G9002-2501",
     report_year: null,
     ref_data: {
       number: "G9002-2501",
@@ -2242,6 +2243,20 @@ describe("WorkView: a purchase notice (4a Task 5)", () => {
       "/stamboken/individ/G9002-2501?salj=1&till=G9001&datum=2025-05-14&miljo=prod",
     );
     expect(screen.queryByRole("link", { name: "Öppna statusvyn" })).toBeNull();
+  });
+
+  it("offers a helper no sale, which is genbanksansvarig's (#697)", () => {
+    for (const report_year of [null, 2025]) {
+      render(view({ ...notice, report_year }, helper, false, [2026]));
+      expect(screen.getByText(/Genbanksansvarig registrerar/)).toBeTruthy();
+      expect(
+        screen.queryByRole("link", { name: "Registrera försäljningen" }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("link", { name: "Öppna statusvyn" }),
+      ).toBeNull();
+      cleanup();
+    }
   });
 
   it("says a sale registered at once was registered, not a request ended (Jonas 2026-12-08)", () => {

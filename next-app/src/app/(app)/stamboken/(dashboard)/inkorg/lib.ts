@@ -26,6 +26,8 @@ export type Person = { id: number; name: string };
 export interface InboxItem {
   /** A sex request's rabbit and sexes (#682); null for other items. */
   sex_change?: Pick<SexChange, "number" | "before" | "after"> | null;
+  /** #697: the rabbit of a photo check, purchase notice, proposed sale or sale request; null when it is removed. */
+  rabbit_number?: string | null;
   id: number;
   kind: string;
   subject?: string | null;
@@ -474,7 +476,7 @@ export const KIND_LABEL: Record<string, string> = {
   upload: "Uppladdning",
   mail: "Mejl",
   meddelande: "Meddelande",
-  kontroll: "Kontroll",
+  kontroll: "Ärende",
   avisering: "Avisering",
 };
 
@@ -543,8 +545,59 @@ export const WARNING_LABEL: Record<string, string> = {
 
 export const kindLabel = (kind: string) => KIND_LABEL[kind] ?? kind;
 
+// #697: the sorts of a `kontroll` item whose title names the case and its rabbit (a sex request has its own).
+const CASE_SORTS = [
+  "individual",
+  "kopanmalan",
+  "sale_proposal",
+  "forsaljningsbegaran",
+];
+
+export const caseSort = (item: { ref_type?: string | null }) =>
+  item.ref_type && CASE_SORTS.includes(item.ref_type) ? item.ref_type : null;
+
+export const caseTitle = (
+  item: Partial<Pick<InboxItem, "ref_type" | "rabbit_number">>,
+  t: TFunction,
+) => {
+  const sort = caseSort(item);
+  if (!sort) return null;
+  return item.rabbit_number
+    ? t(`queue.cases.${sort}.title`, { number: item.rabbit_number })
+    : t(`queue.cases.${sort}.bare`);
+};
+
+/** Where a purchase notice's sale is made: the status view while the seller's waits, else the rabbit's page. */
+export const purchaseStep = (
+  item: Pick<
+    InboxDetail,
+    "report_year" | "genebank_id" | "herd" | "rabbit_number"
+  >,
+  data: { date: string },
+  miljo: string,
+) => {
+  if (item.report_year && item.genebank_id)
+    return {
+      pending: true as const,
+      href: `/stamboken/arsrapport/status/${item.report_year}?genebank_id=${item.genebank_id}`,
+    };
+  // The number the rabbit has now, never the notice's: that one may be another rabbit's since a renumbering.
+  if (!item.rabbit_number) return null;
+  const sale = new URLSearchParams({
+    salj: "1",
+    till: item.herd ?? "",
+    datum: data.date,
+    miljo, // the rabbit page opens the sale only in the notice's environment
+  });
+  return {
+    pending: false as const,
+    href: `/stamboken/individ/${encodeURIComponent(item.rabbit_number)}?${sale}`,
+  };
+};
+
 export const queueSubject = (
-  item: Pick<InboxItem, "subject" | "kind" | "sex_change">,
+  item: Pick<InboxItem, "subject" | "kind" | "sex_change"> &
+    Partial<Pick<InboxItem, "ref_type" | "rabbit_number">>,
   t: TFunction,
 ) =>
   (item.sex_change &&
@@ -553,6 +606,7 @@ export const queueSubject = (
       before: t(`sexCase.sex.${item.sex_change.before || "unknown"}`),
       after: t(`sexCase.sex.${item.sex_change.after}`),
     })) ||
+  caseTitle(item, t) ||
   item.subject?.trim() ||
   t(`queue.kinds.${item.kind}`, { defaultValue: kindLabel(item.kind) });
 

@@ -9,7 +9,7 @@ import {
 } from "@/lib/inkorg-server";
 import { NO_INBOX } from "@/lib/inkorg";
 import { RefreshBadge } from "@/components/shell/RefreshBadge";
-import { Masthead } from "@/components/shell/Masthead";
+import { CaseMasthead } from "./CaseMasthead";
 import type { ColorOption } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import type { GenebankHerd } from "@/utils/saleRules";
 import {
@@ -91,9 +91,8 @@ export default async function InkorgItemPage({
   return (
     <>
       <RefreshBadge unread={unread} />
-      <Masthead
-        eyebrow="Inkorg"
-        title={`Ärende ${item.id}`}
+      <CaseMasthead
+        item={item}
         meta={`${item.herd ?? "Okänd besättning"} · ${STATE_LABEL[item.state] ?? item.state}`}
         actions={
           <Link

@@ -139,10 +139,53 @@
       "upload": "Upload",
       "mail": "E-Mail",
       "meddelande": "Nachricht",
-      "kontroll": "Prüfung",
+      "kontroll": "Vorgang",
       "avisering": "Benachrichtigung"
     },
-    "handler": "Bearbeiter {{name}}"
+    "handler": "Bearbeiter {{name}}",
+    "onlyPurchases": "Nur gemeldete Käufe. Eine Anfrage, die der Käufer selbst gestellt hat und die auf den Verkäufer wartet, hat noch keinen Vorgang.",
+    "showAllCases": "Alle Vorgänge anzeigen",
+    "cases": {
+      "individual": {
+        "title": "Bescheinigung mit {{number}} vergleichen",
+        "bare": "Eine Papierbescheinigung vergleichen",
+        "kind": "Foto der Papierbescheinigung"
+      },
+      "kopanmalan": {
+        "title": "Gemeldeter Kauf: {{number}}",
+        "bare": "Gemeldeter Kauf",
+        "kind": "Gemeldeter Kauf"
+      },
+      "sale_proposal": {
+        "title": "Verkauf im Jahresbericht: {{number}}",
+        "bare": "Verkauf im Jahresbericht",
+        "kind": "Verkauf im Jahresbericht"
+      },
+      "forsaljningsbegaran": {
+        "title": "Verkaufsanfrage: {{number}}",
+        "bare": "Verkaufsanfrage",
+        "kind": "Verkaufsanfrage"
+      }
+    },
+    "tasks": {
+      "individual": "Ein Mitglied hat das Kaninchen anhand eines Fotos der Papierbescheinigung registriert. Prüfen Sie die Angaben und schwärzen Sie die Kopie.",
+      "individualExisting": "Ein Foto der Papierbescheinigung wurde von der Seite des Kaninchens eingeschickt. Prüfen Sie die Angaben und schwärzen Sie die Kopie.",
+      "kopanmalan": "Ein Käufer hat den Kauf gemeldet. Registrieren Sie den Verkauf.",
+      "kopanmalanPending": "Ein Käufer hat den Kauf gemeldet, und der Verkauf des Verkäufers wartet. Genehmigen Sie ihn in der Statusansicht des Jahresberichts.",
+      "sale_proposal": "Im Jahresbericht wurde ein Verkauf gemeldet. Genehmigen Sie ihn in der Statusansicht oder lehnen Sie ihn ab.",
+      "sale_proposalOther": "Im Jahresbericht wurde ein Verkauf gemeldet. Der Genbankverantwortliche entscheidet darüber.",
+      "forsaljningsbegaran": "Ein Käufer möchte, dass der Verkauf registriert wird. Genehmigen Sie die Anfrage oder lehnen Sie sie ab.",
+      "forsaljningsbegaranOther": "Ein Käufer möchte, dass der Verkauf registriert wird. Der Genbankverantwortliche entscheidet.",
+      "gone": "Das Kaninchen ist nicht mehr in Stamboken. Es gibt nichts zu vergleichen oder zu verkaufen. Öffnen Sie den Vorgang.",
+      "kopanmalanOther": "Ein Käufer hat den Kauf gemeldet. Der Genbankverantwortliche registriert den Verkauf.",
+      "kopanmalanPendingOther": "Ein Käufer hat den Kauf gemeldet, und der Verkauf des Verkäufers wartet. Der Genbankverantwortliche entscheidet darüber."
+    },
+    "steps": {
+      "compare": "Vergleich beginnen",
+      "sell": "Verkauf registrieren",
+      "status": "Statusansicht öffnen",
+      "open": "Vorgang öffnen"
+    }
   },
   "queueDetail": {
     "back": "Zurück zur Liste",
@@ -825,6 +868,7 @@
     }
   },
   "queueAssignment": {
+    "takeIt": "Ich übernehme ihn",
     "register": "Erfassung beginnen",
     "takeOver": "Von {{name}} übernehmen",
     "release": "Zurücklegen",

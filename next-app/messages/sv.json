@@ -143,7 +143,7 @@
       "upload": "Uppladdning",
       "mail": "Mejl",
       "meddelande": "Meddelande",
-      "kontroll": "Kontroll",
+      "kontroll": "Ärende",
       "avisering": "Avisering"
     },
     "and": "och",
@@ -208,7 +208,50 @@
         "text": "Stängt utan registrering."
       }
     },
-    "handler": "Handläggare {{name}}"
+    "handler": "Handläggare {{name}}",
+    "onlyPurchases": "Visar bara anmälda köp. En begäran som köparen själv har gjort och som väntar på säljaren har inget ärende än.",
+    "showAllCases": "Visa alla ärenden",
+    "cases": {
+      "individual": {
+        "title": "Jämför intyget med {{number}}",
+        "bare": "Jämför ett pappersintyg",
+        "kind": "Foto av pappersintyget"
+      },
+      "kopanmalan": {
+        "title": "Anmält köp: {{number}}",
+        "bare": "Anmält köp",
+        "kind": "Anmält köp"
+      },
+      "sale_proposal": {
+        "title": "Försäljning i årsrapporten: {{number}}",
+        "bare": "Försäljning i årsrapporten",
+        "kind": "Försäljning i årsrapporten"
+      },
+      "forsaljningsbegaran": {
+        "title": "Försäljningsbegäran: {{number}}",
+        "bare": "Försäljningsbegäran",
+        "kind": "Försäljningsbegäran"
+      }
+    },
+    "tasks": {
+      "individual": "En medlem har registrerat kaninen från ett foto av pappersintyget. Kontrollera att uppgifterna stämmer och maska kopian.",
+      "individualExisting": "Ett foto av kaninens pappersintyg har skickats in från kaninens sida. Kontrollera att uppgifterna stämmer och maska kopian.",
+      "kopanmalan": "En köpare har anmält köpet. Registrera försäljningen.",
+      "kopanmalanPending": "En köpare har anmält köpet, och säljarens försäljning väntar. Godkänn den i årsrapportens statusvy.",
+      "sale_proposal": "En försäljning har rapporterats i årsrapporten. Godkänn eller avvisa den i statusvyn.",
+      "sale_proposalOther": "En försäljning har rapporterats i årsrapporten. Genbanksansvarig godkänner eller avvisar den.",
+      "forsaljningsbegaran": "En köpare vill att försäljningen registreras. Godkänn eller avvisa begäran.",
+      "forsaljningsbegaranOther": "En köpare vill att försäljningen registreras. Genbanksansvarig avgör.",
+      "gone": "Kaninen finns inte längre i Stamboken. Det finns inget att jämföra eller sälja. Öppna ärendet.",
+      "kopanmalanOther": "En köpare har anmält köpet. Genbanksansvarig registrerar försäljningen.",
+      "kopanmalanPendingOther": "En köpare har anmält köpet, och säljarens försäljning väntar. Genbanksansvarig godkänner eller avvisar den."
+    },
+    "steps": {
+      "compare": "Börja jämföra",
+      "sell": "Registrera försäljningen",
+      "status": "Öppna statusvyn",
+      "open": "Öppna ärendet"
+    }
   },
   "queueDetail": {
     "back": "Tillbaka till listan",
@@ -1118,6 +1161,7 @@
     }
   },
   "queueAssignment": {
+    "takeIt": "Jag tar den",
     "register": "Börja registrera",
     "takeOver": "Ta över från {{name}}",
     "release": "Lägg tillbaka",

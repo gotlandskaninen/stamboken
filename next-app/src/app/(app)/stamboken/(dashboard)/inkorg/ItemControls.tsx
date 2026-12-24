@@ -8,6 +8,7 @@ import { useState, useTransition } from "react";
 import { releaseItem, takeItem } from "./actions";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "./QueueUndo";
 import {
+  caseSort,
   itemActions,
   lacksRole,
   shownAssignment,
@@ -25,7 +26,8 @@ export function ItemControls({
   item: Pick<
     InboxItem,
     "id" | "assigned_to" | "assigned_at" | "genebank_id" | "state"
-  >;
+  > &
+    Partial<Pick<InboxItem, "ref_type" | "rabbit_number">>;
   user: QueueUser;
   myGenebanks: number[] | null;
 }) {
@@ -38,6 +40,14 @@ export function ItemControls({
   const href = `/stamboken/inkorg/${item.id}`;
   const actions = itemActions(item, user, myGenebanks);
   const mine = item.assigned_to?.id === user.id;
+  // #697: one filled button, the step. A photo check's step is here, as it takes the item; another case's step is
+  // CaseTask's, and these are plain.
+  const sort = caseSort(item);
+  const compare = sort === "individual" && Boolean(item.rabbit_number);
+  const style = !sort || compare ? "sb-btn" : "sb-btn sb-btn-secondary";
+  const label = compare
+    ? t("queue.steps.compare")
+    : t("queueAssignment.register");
   if (
     !OPEN_STATES.includes(item.state) ||
     lacksRole(user, item.genebank_id, myGenebanks)
@@ -66,7 +76,8 @@ export function ItemControls({
         t(`queueAssignment.${message[action]}`, { id: item.id }),
       );
       focusCaseHeading();
-      if (action === "take") router.push(href);
+      // "Jag tar den" on a case stays in the list: its step has its own button.
+      if (action === "take" && (!sort || compare)) router.push(href);
     });
   }
 
@@ -74,9 +85,11 @@ export function ItemControls({
     <>
       {mine ? (
         <>
-          <Link className="sb-btn" href={href} prefetch={false}>
-            {t("queueAssignment.register")}
-          </Link>
+          {(!sort || compare) && (
+            <Link className="sb-btn" href={href} prefetch={false}>
+              {label}
+            </Link>
+          )}
           {item.state === "tagen" && (
             <button
               type="button"
@@ -91,17 +104,17 @@ export function ItemControls({
       ) : actions.includes("ta") ? (
         <button
           type="button"
-          className="sb-btn"
+          className={style}
           disabled={pending}
           onClick={() => change("take")}
         >
-          {t("queueAssignment.register")}
+          {sort && !compare ? t("queueAssignment.takeIt") : label}
         </button>
       ) : (
         actions.includes("ta_over") && (
           <button
             type="button"
-            className="sb-btn"
+            className={style}
             disabled={pending}
             onClick={() => change("over")}
           >

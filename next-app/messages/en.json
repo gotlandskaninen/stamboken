@@ -143,7 +143,7 @@
       "upload": "Upload",
       "mail": "Email",
       "meddelande": "Message",
-      "kontroll": "Check",
+      "kontroll": "Case",
       "avisering": "Notification"
     },
     "and": "and",
@@ -208,7 +208,50 @@
         "text": "Closed without anything registered."
       }
     },
-    "handler": "Handler {{name}}"
+    "handler": "Handler {{name}}",
+    "onlyPurchases": "Showing reported purchases only. A request the buyer made themselves and that waits for the seller has no case yet.",
+    "showAllCases": "Show all cases",
+    "cases": {
+      "individual": {
+        "title": "Compare the certificate with {{number}}",
+        "bare": "Compare a paper certificate",
+        "kind": "Photo of the paper certificate"
+      },
+      "kopanmalan": {
+        "title": "Reported purchase: {{number}}",
+        "bare": "Reported purchase",
+        "kind": "Reported purchase"
+      },
+      "sale_proposal": {
+        "title": "Sale in the annual report: {{number}}",
+        "bare": "Sale in the annual report",
+        "kind": "Sale in the annual report"
+      },
+      "forsaljningsbegaran": {
+        "title": "Sale request: {{number}}",
+        "bare": "Sale request",
+        "kind": "Sale request"
+      }
+    },
+    "tasks": {
+      "individual": "A member has registered the rabbit from a photo of the paper certificate. Check that the details are right and mask the copy.",
+      "individualExisting": "A photo of the rabbit's paper certificate was sent from the rabbit's page. Check that the details are right and mask the copy.",
+      "kopanmalan": "A buyer has reported the purchase. Register the sale.",
+      "kopanmalanPending": "A buyer has reported the purchase, and the seller's sale is waiting. Approve it in the annual report's status view.",
+      "sale_proposal": "A sale was reported in the annual report. Approve or reject it in the status view.",
+      "sale_proposalOther": "A sale was reported in the annual report. The genebank manager approves or rejects it.",
+      "forsaljningsbegaran": "A buyer wants the sale registered. Approve or reject the request.",
+      "forsaljningsbegaranOther": "A buyer wants the sale registered. The genebank manager decides.",
+      "gone": "The rabbit is no longer in Stamboken. There is nothing to compare or sell. Open the case.",
+      "kopanmalanOther": "A buyer has reported the purchase. The genebank manager registers the sale.",
+      "kopanmalanPendingOther": "A buyer has reported the purchase, and the seller's sale is waiting. The genebank manager approves or rejects it."
+    },
+    "steps": {
+      "compare": "Start comparing",
+      "sell": "Register the sale",
+      "status": "Open the status view",
+      "open": "Open the case"
+    }
   },
   "queueDetail": {
     "back": "Back to list",
@@ -934,6 +977,7 @@
     }
   },
   "queueAssignment": {
+    "takeIt": "I'll take it",
     "register": "Start registration",
     "takeOver": "Take over from {{name}}",
     "release": "Put back",
