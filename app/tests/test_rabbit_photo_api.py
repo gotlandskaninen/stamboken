@@ -346,7 +346,7 @@ class TestPost(ApiTest):
         resp = self.post(self.client(self.owner), b"\xff\xd8\xff" + b"\0" * MAX_FILE_REQUEST)
         self.assertEqual((resp.status_code, resp.mimetype), (413, "application/problem+json"))
 
-    def test_sixty_an_hour(self):
+    def test_two_hundred_an_hour(self):
         limiter.reset()
         self.addCleanup(limiter.reset)
         client = self.client(self.owner)
@@ -356,7 +356,7 @@ class TestPost(ApiTest):
                 self.assertEqual([a.status_code for a in answers], [201] * rp.MAX_PHOTOS)
                 for photo in rp.photos(self.rabbit):
                     rp.remove(photo, self.seller)
-            codes = {self.post(client, b"text").status_code for _ in range(60 - 2 * rp.MAX_PHOTOS)}
+            codes = {self.post(client, b"text").status_code for _ in range(200 - 2 * rp.MAX_PHOTOS)}
             self.assertEqual(codes, {415})
             resp = self.post(client)
         self.assertEqual((resp.status_code, resp.mimetype), (429, "application/problem+json"))

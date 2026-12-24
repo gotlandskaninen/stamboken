@@ -115,7 +115,7 @@ def list_photos(number):
 
 @rabbit_photos_bp.route("/individual/<number>/foton", methods=["POST"])  # [Next.js]
 @json_login_required
-@limiter.limit("60 per hour", key_func=lambda: str(current_user.id))  # as the certificate photos' upload
+@limiter.limit("200 per hour", key_func=lambda: str(current_user.id))  # a whole season of kits at one sitting
 def add_photo(number):
     request.max_content_length = MAX_FILE_REQUEST  # before the body is read: the app's limit is lower
     if settings.service.demo_instance:
