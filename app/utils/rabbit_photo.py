@@ -107,6 +107,8 @@ def replace_first(individual, user, image):
         _require_may_change(user, ind)
         old = _first(rows, herd_id)
         if old is not None and old.herd_id == herd_id:
+            if not old.stored:
+                _mark_public_as_going(ind)
             replaced = old.id
             old.delete_instance()
         elif old is not None:
@@ -330,7 +332,8 @@ def _first(rows, herd_id):
         query = HerdTracking.select(HerdTracking.herd).where(
             HerdTracking.individual == marked[0].individual_id, ht_not_voided()
         )
-        held = {row.herd_id for row in query}
+        # the origin herd holds a rabbit without rows (current_herd), and its sale writes only the buyer's row
+        held = {row.herd_id for row in query} | {Individual.get_by_id(marked[0].individual_id).origin_herd_id}
         earlier = [r for r in marked if r.uploaded_by_id is None or r.herd_id in held]
         if earlier:
             return earlier[-1]

@@ -341,6 +341,24 @@ class TestMirror(PhotoTest):
         rp.nightly(NOW)
         self.assertEqual(os.listdir(self.kaniner), [])
 
+    def test_an_unfinished_renumbering_refuses_to_replace_a_photo_from_before(self):
+        old = self.legacy(RED)
+        shutil.copyfile(self.public(), self.public(number="~" + self.NUMBER))
+        self.refused(409, rp.replace_first, self.rabbit, self.seller, image(GREEN))
+        self.assertIsNotNone(self.fresh(old))
+        self.assertEqual(db.RabbitPhoto.select().count(), 1)
+
+    def test_a_replaced_photo_from_before_goes_even_if_the_mirror_never_runs(self):
+        self.legacy(RED)
+        self.age_public()
+        with db.DB_PROXY.atomic():
+            new = rp.replace_first(self.rabbit, self.seller, image(GREEN))
+        with db.DB_PROXY.atomic():
+            rp.remove(new, self.seller)
+        self.assertEqual(self.shown(), RED)
+        rp.nightly(NOW)
+        self.assertEqual(os.listdir(self.kaniner), [])
+
     def test_a_changed_public_file_bumps_updated_at(self):
         with mock.patch.object(rp, "sync_mirror"):
             photo = self.add(RED)
@@ -468,6 +486,40 @@ class TestSale(PhotoTest):
         self.assertEqual(os.listdir(self.kaniner), [])
         rp.remove(theirs, self.buyer)  # hidden, and theirs
         self.assertIsNone(self.fresh(theirs))
+
+    def test_a_rabbit_without_rows_keeps_its_photo_when_sold(self):
+        # herd_tracking rows are never deleted: a new rabbit that never had one
+        breeding = db.Breeding.create(
+            breed_date=date(2026, 1, 1), birth_date=date(2026, 2, 1), litter_size=1, breeding_herd_id=self.g1
+        )
+        self.rabbit = db.Individual.create(
+            number="G1-2651", origin_herd=self.g1, breeding=breeding, sex="female", certificate="G1-2651"
+        )
+        photo = self.add(RED)
+        self.sell()
+
+        self.assertEqual(self.ids(rp.photos(self.rabbit)), [photo.id])
+        self.assertTrue(self.has_photo())
+        self.assertEqual(self.shown("G1-2651"), RED)
+        rp.nightly(NOW)
+        rp.nightly(NOW + timedelta(days=40))
+        self.assertIsNotNone(self.fresh(photo))
+
+        theirs = self.add(GREEN, self.buyer)
+        rp.change(theirs, self.buyer, first=True)
+        self.undo_sale()
+        self.assertEqual(self.ids(rp.photos(self.rabbit)), [photo.id])
+        self.assertEqual(self.shown("G1-2651"), RED)
+
+    def test_a_voided_move_to_the_same_herd_code_gives_none_of_its_photos(self):
+        twin = db.Herd.create(genebank=self.genebanks[1], herd="G1", herd_name="Tvillingen", is_active=True)
+        theirs_user = self._user("twin", "owner", twin.id)
+        move = ht_row("TRANSFER", individual=self.rabbit, from_herd=self.g1, herd=twin, herd_tracking_date=date.today())
+        self.add(RED, theirs_user)
+        herd_tracking.void_herd_tracking(move.id, self.admin, "Fel besättning")
+
+        self.assertEqual(rp.photos(self.rabbit), [])
+        self.assertEqual(os.listdir(self.kaniner), [])
 
     def test_a_photo_from_before_placed_at_the_buyer_stays_after_an_undo(self):
         self.sell()

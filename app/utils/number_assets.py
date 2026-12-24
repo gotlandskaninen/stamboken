@@ -15,7 +15,8 @@ The v1 certificate lives in S3 at ``{number}/certificate.pdf``, the photo on dis
 
 The number locks are PostgreSQL session advisory locks, so they outlive the commit: another rename or
 a photo upload touching the same number waits until the files are in place. Lock order: row locks
-first, then number locks; ``finish()`` takes no row locks.
+first, then number locks. ``finish()`` moves the files without row locks; after releasing the number locks it lets the
+photos of rabbits with a new holder follow (utils.rabbit_photo), which locks each row and number in a new transaction.
 """
 
 import functools
