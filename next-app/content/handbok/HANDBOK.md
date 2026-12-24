@@ -474,6 +474,13 @@ sina egna kaniner blir du alltså avsändare.
      som skiljer; kryssa i **Bifoga utsnitt**, rama in dem på fotot och skicka. Det öppnar inget: när uppfödaren har svarat
      väljer du antingen det första alternativet eller rättar kaninen på dess sida så att raden stämmer.
      Ändrar du en rad efter valet låser den igen. Valet sparas i ärendets historik.
+   - Skiljer **bara namnet**, och stämmer intyget, klicka **Intyget stämmer: ändra namnet i
+     Stamboken till …**. Namnet ändras när du sparar, i samma steg som intyget, och **När du
+     sparar** visar namnet före och efter. Det är det namn du själv har skrivit av som sparas, så
+     jämför det med fotot. **Ändra inte namnet** tar valet tillbaka. Har kaninen inget namn i
+     Stamboken heter knappen **Lägg in namnet … i Stamboken**. Samma personer får ändra namnet här
+     som på kaninens sida. Får du inte, står det under **Vad gäller?**: lämna då ärendet till
+     genbanksansvarig. Namnbytet syns i kaninens ändringshistorik och i ärendets historik.
 
    Kaninen söks i den genbank som bokstaven i dess nummer anger, också när ärendet ligger i den
    andra genbanken. Arbetar du i båda jämförs kaninen som vanligt, och en kontroll säger att du
@@ -629,7 +636,10 @@ någon annan, eller från en avsändare som inte gick att bekräfta, blir ett eg
 **Köpt kanin.** Gäller intyget en kanin som redan står i Stamboken hos en annan besättning än
 ärendets, behöver avsändaren en försäljning. Välj då **Köpt kanin** under **Det intyget visar**,
 bredvid **Ny kanin** och **Pappersintyg på en kanin som finns**. Valet är redan gjort när
-Stamboken har hittat kaninen hos en annan besättning, eller när fotot är ett digitalt intyg. Där
+Stamboken har hittat kaninen hos en annan besättning, eller när fotot är ett digitalt intyg. Har en
+kollega som arbetar i inkorgen skickat in fotot är det aldrig förvalt, ingen försäljning
+efterfrågas, och **Försäljningen till** visas inte för en ny kanin. Har kollegan ändå köpt
+kaninen väljer du **Köpt kanin** själv; efter sparandet ligger rutan bakom **Är kaninen köpt?**. Där
 står till exempel "G9002-2512 Kanel står i besättning G9002." Har Stamboken inte hittat kaninen,
 skriver du individnumret eller intygsnumret från fotot och klickar **Sök**. Har du redan sparat
 intyget visas samma ruta, **Köpt kanin**, under maskningen. När ärendet är ditt och
