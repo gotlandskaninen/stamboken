@@ -128,7 +128,8 @@ def record(individual_id, old_number, new_number, has_certificate):
             src = os.path.join(folder, move["old"] + suffix)
             if os.path.exists(src):
                 move["staged"].add(("photo" + suffix, new_number))  # before the copy: a partial file is ours
-                shutil.copyfile(src, os.path.join(folder, "~" + new_number + suffix))
+                # copy2 keeps the age that utils.rabbit_photo's nightly job reads
+                shutil.copy2(src, os.path.join(folder, "~" + new_number + suffix))
     except Exception as exc:
         raise AssetMoveError(f"{move['old']} -> {new_number}: {exc}") from exc
 

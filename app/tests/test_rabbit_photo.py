@@ -280,6 +280,42 @@ class TestMirror(PhotoTest):
         rp.nightly(NOW)
         self.assertEqual(os.listdir(self.kaniner), [])
 
+    def _old_public_file(self, number=None):
+        """A photo uploaded before has_photo was set: public files from long ago, no flag, no row."""
+        then = datetime(2020, 1, 1).timestamp()
+        for suffix in ("", "_thumb"):
+            file = self.public(suffix, number)
+            image(RED).save(file, "JPEG")
+            os.utime(file, (then, then))
+
+    def test_nightly_keeps_an_old_unflagged_public_file(self):
+        self._old_public_file()
+        with self.assertLogs(rp.logger, "WARNING") as logs:
+            rp.nightly(NOW)
+        self.assertEqual(self.shown(), RED)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("2 ", logs.output[0])
+        self.assertNotIn(self.NUMBER, logs.output[0])
+
+    def test_nightly_keeps_the_old_file_when_the_last_hidden_row_goes(self):
+        self._old_public_file()
+        db.RabbitPhoto.create(id=uuid.uuid4(), individual=self.rabbit, herd=self.g2, hidden_at=NOW - timedelta(days=31))
+        self.assertEqual(rp.nightly(NOW), 1)
+        self.assertEqual(self.shown(), RED)
+
+    def test_nightly_deletes_no_public_file_without_the_migration_date(self):
+        version = db.SchemaHistory.version == 81
+        applied = db.SchemaHistory.get(version).applied
+        self.addCleanup(lambda: db.SchemaHistory.update(applied=applied).where(version).execute())
+        with mock.patch.object(rp, "sync_mirror"):
+            photo = self.add(RED)
+        rp.sync_mirror(self.rabbit.id)
+        with mock.patch.object(rp, "sync_mirror"):
+            rp.remove(photo, self.seller)
+        db.SchemaHistory.update(applied=None).where(version).execute()
+        rp.nightly(NOW)
+        self.assertEqual(self.shown(), RED)
+
     def test_nightly_does_nothing_in_the_demo(self):
         with mock.patch.object(rp, "sync_mirror"):
             self.add(RED)
@@ -340,6 +376,43 @@ class TestSale(PhotoTest):
         self.assertEqual(self.shown(), GREEN)
         self.assertEqual(colour_of(rp.path(self.fresh(old), "stor")), RED)
         self.assertEqual(self.ids(rp.own_hidden(self.rabbit, self.seller)), [old.id])
+
+    def test_an_undone_sale_after_the_buyer_removed_the_photo(self):
+        first = self.add(RED)
+        oldest = self.add(GREEN)
+        later = self.add(BLUE)
+        self.sell()
+        rp.remove(first, self.buyer)
+        self.assertEqual(rp.photos(self.rabbit), [], "the buyer has no photo of their own")
+
+        self.undo_sale()
+        self.assertEqual(self.ids(rp.photos(self.rabbit)), [oldest.id, later.id])
+        rp.nightly(NOW)
+        self.assertEqual(self.shown(), GREEN)
+        self.assertTrue(self.has_photo())
+        self.assertEqual([r.id for r in db.RabbitPhoto.select().where(db.RabbitPhoto.is_first)], [oldest.id])
+        self.sell()
+        self.assertEqual(self.ids(rp.photos(self.rabbit)), [oldest.id], "and it follows the next sale")
+
+    def test_the_uploader_takes_the_tick_back_after_the_sale(self):
+        keeper = self._user("keeper", "owner", self.g1.id)
+        first = self.add(RED, allowed=True)
+        self.sell()
+
+        for user in (keeper, self._user("other", "owner", self.herds[2].id)):
+            self.refused(403, rp.change, first, user, allowed=False)
+        self.refused(403, rp.change, first, self.seller, allowed=True)
+        self.refused(403, rp.change, first, self.seller, first=True)
+        self.refused(403, rp.change, first, self.seller, allowed=False, first=True)
+        self.refused(403, rp.change, first, self.seller, allowed=False, photographer="Någon")
+        self.refused(403, rp.remove, first, self.seller)
+        self.assertIsNotNone(self.fresh(first).allowed_at)
+
+        rp.change(first, self.seller, allowed=False)
+        self.assertIsNone(self.fresh(first).allowed_at)
+        self.assertFalse(os.path.exists(rp.path(first, "original")))
+        self.assertEqual(self.ids(rp.photos(self.rabbit)), [first.id])
+        self.assertEqual(self.shown(), RED)
 
     def test_the_buyer_cannot_touch_a_hidden_photo(self):
         self.add(RED)
@@ -618,6 +691,15 @@ class TestConcurrencyAndNumbers(PhotoTest):
         self.assertEqual(self.shown("G1-2621"), GREEN)
         self.assertIsNone(self.shown())
         self.assertEqual(colour_of(rp.path(photo, "stor")), RED)
+
+    def test_a_renumbered_old_file_still_counts_as_old(self):
+        then = datetime(2020, 1, 1).timestamp()
+        for suffix in ("", "_thumb"):
+            image(RED).save(self.public(suffix), "JPEG")
+            os.utime(self.public(suffix), (then, then))
+        new = self._renumber()
+        rp.nightly(NOW)
+        self.assertEqual(self.shown(new), RED)
 
     def test_a_renumbering_between_commit_and_mirror(self):
         with mock.patch.object(rp, "sync_mirror"):
