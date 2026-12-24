@@ -81,6 +81,7 @@ _TABLES_TO_TRUNCATE = [
     "individualfile",
     "bunny",
     "digitalcertificatev2",
+    "rabbit_photo",
     "individual",
     "breeding",
     "color",

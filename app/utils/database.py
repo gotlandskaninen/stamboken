@@ -130,7 +130,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # rabbit had, individual_former_number (77) + a buyer who is a member without a herd in the genebank,
 # herd_tracking.buyer_member, and a proof's second rabbit, inbox_document.second_individual (78) + each genebank's
 # limits for the verdict in Provparning, genebank.inbreeding_good_max and inbreeding_check_max (79).
-CURRENT_SCHEMA_VERSION = 80
+CURRENT_SCHEMA_VERSION = 81
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -3066,6 +3066,42 @@ class IndividualFormerNumber(BaseModel):
         indexes = ((("individual", "tx"), True),)
 
 
+class RabbitPhoto(BaseModel):
+    """
+    A rabbit's photo (#703); rules in utils/rabbit_photo.py. Not in AUDITED_TABLES: an erased photographer's name
+    must not stay in audit_log.
+    """
+
+    id = UUIDField(primary_key=True)
+    individual = ForeignKeyField(Individual, on_delete="CASCADE", backref="+")
+    herd = ForeignKeyField(Herd, backref="+")
+    is_first = BooleanField(default=False)
+    stored = BooleanField(default=True)  # False: from before #703, only at the public address
+    uploaded_by = ForeignKeyField(User, null=True, on_delete="SET NULL", backref="+")
+    created_at = TimestampTZField(default=_utcnow)
+    hidden_at = TimestampTZField(null=True)
+    allowed_at = TimestampTZField(null=True)
+    allowed_by = ForeignKeyField(User, null=True, on_delete="SET NULL", backref="+")
+    allowed_text = TextField(null=True)
+    photographer = CharField(80, null=True)
+    large = BooleanField(default=False)
+
+    class Meta:
+        table_name = "rabbit_photo"
+        only_save_dirty = True
+
+
+RabbitPhoto.add_index(
+    RabbitPhoto.index(
+        RabbitPhoto.individual,
+        RabbitPhoto.herd,
+        name="rabbit_photo_one_first",
+        unique=True,
+        where=RabbitPhoto.is_first,
+    )
+)
+
+
 def former_positions(breeding_id) -> list:
     """
     The places in the litter that a rabbit had and left (#484), given out last, the last left last: an open row
@@ -3206,6 +3242,7 @@ MODELS = [
     SaleRequest,
     PendingLitter,
     IndividualFormerNumber,
+    RabbitPhoto,
 ]
 
 
@@ -6247,6 +6284,31 @@ def migrate_79_to_80():
         ).execute()
 
 
+# The rows of a rabbit that had a photo before #703, in the herd that holds it (ht_order_desc), else its origin.
+# scripts/sync-demo-db.sh runs the same INSERT: the demo copies no photo rows.
+RABBIT_PHOTO_BACKFILL_SQL = """
+INSERT INTO rabbit_photo (id, individual_id, herd_id, is_first, stored, created_at, large)
+SELECT gen_random_uuid(), i.individual_id, COALESCE(
+    (SELECT t.herd_id FROM herd_tracking t WHERE t.individual_id = i.individual_id AND t.voided_at IS NULL
+     ORDER BY t.herd_tracking_date DESC, (t.kind = 'BIRTH') ASC, t.herd_tracking_id DESC LIMIT 1),
+    i.origin_herd_id), true, false, now(), false
+FROM individual i
+WHERE i.has_photo AND NOT EXISTS (SELECT 1 FROM rabbit_photo p WHERE p.individual_id = i.individual_id)
+"""
+
+
+def migrate_80_to_81():
+    """rabbit_photo (#703): several photos per rabbit; one row for each photo there already is."""
+    with DATABASE.atomic():
+        created = "rabbit_photo" not in DATABASE.get_tables()
+        DATABASE.create_tables([RabbitPhoto], safe=True)
+        if created and not isinstance(DATABASE, SqliteDatabase):
+            DATABASE.execute_sql(RABBIT_PHOTO_BACKFILL_SQL)
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=81, comment="rabbit_photo", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -6798,6 +6860,7 @@ MIGRATIONS = {
     (77, 78): migrate_77_to_78,  # herd_tracking.buyer_member, inbox_document second rabbit
     (78, 79): migrate_78_to_79,  # genebank.inbreeding_good_max, inbreeding_check_max
     (79, 80): migrate_79_to_80,  # inbox_item.reminded_at
+    (80, 81): migrate_80_to_81,  # rabbit_photo
 }
 
 

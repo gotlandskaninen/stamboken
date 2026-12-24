@@ -177,7 +177,8 @@ docker exec "$CONTAINER" psql -U "$DB_USER" -d postgres -v ON_ERROR_STOP=1 -c \
 # have no place in the test environment.
 # The yearly report's drafts, change requests and sale proposals hold unsent text or buyer data; a buyer's
 # request (#374) holds a seller's free-text reason, and the demo must not act on production's open requests.
-SKIP_QUEUE_DATA="--exclude-table-data='mail_*' --exclude-table-data='inbox_*' --exclude-table-data=notice --exclude-table-data='gmail_*' --exclude-table-data=login_code --exclude-table-data=member_previous_address --exclude-table-data=yearly_report_draft --exclude-table-data=member_change_request --exclude-table-data=sale_proposal --exclude-table-data=sale_request --exclude-table-data=pending_litter"
+# Photo rows (#703) carry ticks and photographers' names: the demo makes its own from has_photo after the load.
+SKIP_QUEUE_DATA="--exclude-table-data='mail_*' --exclude-table-data='inbox_*' --exclude-table-data=notice --exclude-table-data='gmail_*' --exclude-table-data=login_code --exclude-table-data=member_previous_address --exclude-table-data=yearly_report_draft --exclude-table-data=member_change_request --exclude-table-data=sale_proposal --exclude-table-data=sale_request --exclude-table-data=pending_litter --exclude-table-data=rabbit_photo"
 echo "Syncing $SOURCE_DB -> $STAGING_DB via pg_dump..."
 # ON_ERROR_STOP=1 aborts psql on the first SQL error; the
 # outer set -Eeo pipefail then fires the ERR trap so the failure telemetry row
@@ -205,6 +206,10 @@ docker exec "$CONTAINER" bash -c "
 DROP_BUYERS_SQL="DO \$\$ BEGIN IF to_regclass('buyer_contact') IS NOT NULL THEN UPDATE herd_tracking SET buyer_removed = true WHERE holder_contact_id IS NOT NULL; DELETE FROM buyer_contact; END IF; IF to_regclass('sale_proposal') IS NOT NULL THEN DELETE FROM sale_proposal; END IF; IF to_regclass('report_access_code') IS NOT NULL THEN UPDATE report_access_code SET revoked_at = now() WHERE revoked_at IS NULL; END IF; IF to_regclass('yearly_report_round_genebank') IS NOT NULL THEN UPDATE yearly_report_round_genebank SET sent_at = now() WHERE sent_at IS NULL; END IF; END \$\$;"
 echo "Deleting the buyers and closing the report links in $STAGING_DB..."
 docker exec "$CONTAINER" psql -U "$DB_USER" -d "$STAGING_DB" -v ON_ERROR_STOP=1 -q -c "$DROP_BUYERS_SQL"
+
+# The same INSERT as RABBIT_PHOTO_BACKFILL_SQL in app/utils/database.py. An older schema gets it from its migration.
+BACKFILL_PHOTOS_SQL="DO \$\$ BEGIN IF to_regclass('rabbit_photo') IS NOT NULL THEN INSERT INTO rabbit_photo (id, individual_id, herd_id, is_first, stored, created_at, large) SELECT gen_random_uuid(), i.individual_id, COALESCE((SELECT t.herd_id FROM herd_tracking t WHERE t.individual_id = i.individual_id AND t.voided_at IS NULL ORDER BY t.herd_tracking_date DESC, (t.kind = 'BIRTH') ASC, t.herd_tracking_id DESC LIMIT 1), i.origin_herd_id), true, false, now(), false FROM individual i WHERE i.has_photo AND NOT EXISTS (SELECT 1 FROM rabbit_photo p WHERE p.individual_id = i.individual_id); END IF; END \$\$;"
+docker exec "$CONTAINER" psql -U "$DB_USER" -d "$STAGING_DB" -v ON_ERROR_STOP=1 -q -c "$BACKFILL_PHOTOS_SQL"
 
 if [ -n "$MAIL_SEQ" ]; then
 	docker exec "$CONTAINER" psql -U "$DB_USER" -d "$STAGING_DB" -v ON_ERROR_STOP=1 -qtAc \
