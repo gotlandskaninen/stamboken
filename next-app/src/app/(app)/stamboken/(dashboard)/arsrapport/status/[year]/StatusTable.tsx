@@ -487,7 +487,7 @@ function Row({
             {f.kop_anmalt > 0 && (
               // purchase notices with no pending sale: registered from the queue (4a Task 5)
               <Link
-                href={`/stamboken/inkorg?herd=${row.herd}&kind=kontroll`}
+                href={`/stamboken/inkorg?herd=${row.herd}&ref_type=kopanmalan`}
                 className="sb-badge"
               >
                 {f.kop_anmalt === 1

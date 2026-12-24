@@ -51,6 +51,7 @@ import {
   manages,
   nextOpenDocument,
   namesSender,
+  purchaseStep,
   queueStatus,
   senderText,
   shownAssignment,
@@ -196,13 +197,7 @@ function PurchaseCard({
   item: InboxDetail;
   data: Extract<InboxDetail["ref_data"], { from_herd: string }>;
 }) {
-  const pendingSale = !!(item.report_year && item.genebank_id);
-  const sale = new URLSearchParams({
-    salj: "1",
-    till: item.herd ?? "",
-    datum: data.date,
-    miljo: useMode(), // the rabbit page opens the sale only in the notice's environment
-  });
+  const step = purchaseStep(item, data, useMode());
   return (
     <div className={styles.purchase}>
       <h2 className={styles.cardTitle}>Anmält köp</h2>
@@ -216,20 +211,13 @@ function PurchaseCard({
         <dt>Datum</dt>
         <dd>{fmtDate(data.date)}</dd>
       </dl>
-      {pendingSale ? (
+      {step.pending ? (
         <p>
           Säljarens försäljning väntar. Godkänn den i årsrapportens statusvy.{" "}
-          <Link
-            href={`/stamboken/arsrapport/status/${item.report_year}?genebank_id=${item.genebank_id}`}
-          >
-            Öppna statusvyn
-          </Link>
+          <Link href={step.href}>Öppna statusvyn</Link>
         </p>
       ) : (
-        <Link
-          className="sb-btn"
-          href={`/stamboken/individ/${encodeURIComponent(data.number)}?${sale}`}
-        >
+        <Link className="sb-btn" href={step.href}>
           Registrera försäljningen
         </Link>
       )}

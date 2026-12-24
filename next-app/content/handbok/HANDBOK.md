@@ -387,9 +387,11 @@ kopplas direkt. Rollen ger administratören, se
 
 Medlemmarna fotograferar sina pappersintyg och bevis och laddar upp fotona eller mejlar
 dem till föreningens Stamboken-adress. Varje uppladdning och varje mejl blir ett ärende i
-**Inkorg**: typen **Uppladdning**, **Mejl** med bilagor och **Meddelande** utan. Ärenden av
-typen **Kontroll** kommer från Stamboken, till exempel ett anmält köp i årsrapporten. Ett
-ärende om ändring av kön står i listan som **Vill ändra kön**. Inkorgen är för
+**Inkorg**: typen **Uppladdning**, **Mejl** med bilagor och **Meddelande** utan. Andra ärenden
+kommer från Stamboken, och rubriken säger vad de gäller och vilken kanin: **Jämför intyget med**,
+**Anmält köp**, **Försäljning i årsrapporten**, **Försäljningsbegäran** och **Vill ändra kön**.
+Överst i ärendet bredvid listan står vad som har hänt och vad du ska göra, med knappen dit.
+Inkorgen är för
 administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se hela kön.
 
 Ett ärende hör till den genbank som kaninens nummer på intyget anger, inte avsändarens
@@ -407,7 +409,10 @@ och under avsändaren står **Vidarebefordrat av** och ditt namn. **Svara avsän
 medlemmen. Medlemmen får inget kvitto när du vidarebefordrar, och det du skriver ovanför mejlet
 syns bara i inkorgen. Skicka från en adress som hör till ditt konto eller står på dig i matrikeln.
 Det fungerar när du vidarebefordrar från Gmail, som vanligt eller som bilaga, ett mejl i taget.
-Annars, eller om adressen inte finns i matrikeln, står du själv som avsändare.
+Annars, eller om adressen inte finns i matrikeln, står du själv som avsändare. Du står också
+själv som avsändare när den som skrev mejlet arbetar i inkorgen, till exempel en kollega: då får
+ärendet din besättning, och kvittot och svaren går till dig. Skriver någon i inkorgen till dig om
+sina egna kaniner blir du alltså avsändare.
 
 1. Öppna **Inkorg** i menyn och klicka på ett ärende i listan. Ärendet visas bredvid
    listan. Klicka **Börja registrera**: då tar du ärendet och kommer till registreringen.
@@ -661,7 +666,7 @@ begäran är besvarad.
 **Försäljningsbegäran hos genbanksansvarig.** En begäran som säljaren inte har svarat på inom 14
 dagar, som säljaren inte kan få, som säljaren har avvisat, eller där säljaren har svarat att
 kaninen finns kvar på säljdatumet eller senare (till exempel **Finns kvar** den 31 december), blir
-ett ärende av typen **Kontroll** i kön, med "Försäljningsbegäran från besättning" och köparens
+ett ärende **Försäljningsbegäran** med kaninens nummer i kön, med köparens
 besättning som avsändare. Det visar kaninen, köparen, säljaren,
 säljdatumet och varför begäran har kommit hit, och säljarens skäl när säljaren har avvisat den.
 Har säljaren angett ett annat säljdatum än köparen står det också.
@@ -776,7 +781,9 @@ genbanksansvarig eller hjälpare, och ärenden utan genbank) eller **Alla**. Uta
 **Mina genbanker** för genbanksansvariga och hjälpare och **Alla** för administratörer.
 Sedan **Sök besättning**, **Ordning** (**Äldst först** eller **Nyast först**) och antalet
 ärenden. Valen ligger i adressen, så en lista går att länka. Varje rad visar numret och
-ämnet, avsändaren, besättningen, typen och antalet foton. Till höger står läget (till exempel
+ämnet, avsändaren, besättningen, typen och antalet foton. För ärenden från Stamboken är ämnet
+vad ärendet gäller och vilken kanin, och typen står inte en gång till. Har kaninen tagits bort
+saknas numret. Till höger står läget (till exempel
 **Ny**, **Pågår (du)**, **Väntar på svar från G9002** eller **Hos Per Provberg · gotlandskanin**)
 och hur länge ärendet har väntat. Färgen säger vem som ska göra något härnäst: blå när ärendet
 är nytt eller pågår, gul när vi väntar på avsändaren, uppfödaren eller en förälder, lila för
@@ -786,7 +793,11 @@ länge" visar vad som behöver ses över. Upp- och nedpil flyttar markeringen, o
 öppnar ärendet. Listan visar 50 ärenden i taget; **Nästa** och **Föregående** bläddrar. Är listan tom står det "Inga ärenden här." med länken **Visa alla öppna**.
 
 **Det valda ärendet** till höger ("Välj ett ärende i listan." tills du väljer): ämnet,
-läget, vem som har det, besättningen och hur länge sedan det kom in. Knapparna
+läget, vem som har det, besättningen och hur länge sedan det kom in. För ett öppet ärende från
+Stamboken står sedan vad som har hänt och vad som ska göras, med knappen **Öppna och jämför**,
+**Registrera försäljningen**, **Öppna statusvyn** eller **Öppna ärendet**. Står det att
+genbanksansvarig godkänner eller avgör finns ingen knapp. Den som bara får läsa ärendet, och ett
+stängt ärende, har inte den delen. Knapparna
 **Börja registrera**, **Ta över från** och ett namn, **Lägg tillbaka** och **Nästa
 ärende**. Sedan fotona, mejlet, **Nämnda kaniner** (länkar till kaninerna som mejlet
 nämner) och **Om ärendet** med **Skickat av**, **Typ** och **Inkommet**. Länken **Visa
@@ -832,7 +843,8 @@ En medlem som ser något fel i sin kanins uppgifter kan klicka **Skriv till genb
 sida. Frågan kommer hit som ett meddelande, "Fråga om G1274-2512: …", med en länk till kaninen. Rätta kaninen
 på dess sida och svara medlemmen från ärendet.
 
-Ärenden av typen Kontroll ser lite annorlunda ut:
+Ärenden från Stamboken ser lite annorlunda ut. Utom vid ändring av kön är sidans rubrik
+densamma som i listan, med ärendets nummer ovanför:
 
 - **Anmält köp** – en medlem har anmält ett köp i årsrapporten. Kortet visar **Kanin**,
   **Säljare**, **Köpare** och **Datum**. **Registrera försäljningen** öppnar kaninens sida
@@ -905,6 +917,8 @@ besättningen (koden öppnar rapporten), läget, villkoren för stöd (**Hane**,
 Bland flaggorna ser du också hur många kaniner som väntar på att köpet registreras och hur många
 kullar som väntar i rundan. Till exempel visas **2 väntande kaniner** och
 **1 kull väntar på modern**. Varje antal visas bara när det är större än noll.
+**Köp anmält** öppnar inkorgen med bara besättningens anmälda köp; **Visa alla ärenden** ovanför
+sökrutan tar bort urvalet.
 Flaggorna är **Ingen e-post**, **Preliminärt antal**, **Oskickad ändring**, till exempel **3 ej angivna** (med
 "(påverkar stödet)" när det gäller), **Försäljning väntar**, **Försäljning avvisad,
 medlemmen väljer igen**, **Köpt efter inskick**, **Köp anmält**, **Ändring väntar på bekräftelse**, **Kontobyte väntar

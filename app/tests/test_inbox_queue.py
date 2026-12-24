@@ -166,6 +166,29 @@ class TestVisibility(InboxTest):
         self.assertEqual((body["counts"], body["total"]), ({"ny": 2, "tagen": 1}, 1))
         self.assertEqual(self.client.get("/api/v2/inkorg?state=okand").status_code, 400)
 
+    def test_a_photo_check_and_a_purchase_notice_name_their_rabbit(self):
+        rabbit = self.individuals[0]
+
+        def case(ref_type, **fields):
+            return db.InboxItem.create(kind="kontroll", ref_type=ref_type, genebank=self.genebanks[0], **fields)
+
+        photo = case("individual", ref_id=rabbit.id)
+        notice = case("kopanmalan", ref_data={"individual_id": rabbit.id, "number": rabbit.number})
+        unbound, closed = case("individual"), case("individual", ref_id=rabbit.id, state="klar", closed_at=inbox.now())
+        self.login("mhjalp")  # reads the other genebank's cases, and works none of them
+
+        def listed(query="state=alla"):
+            resp = self.client.get(f"/api/v2/inkorg?scope=alla&{query}")
+            self.assertEqual(resp.status_code, 200, resp.get_json())
+            return {i["id"]: i["rabbit_number"] for i in resp.get_json()["items"]}
+
+        number = rabbit.number
+        self.assertEqual(listed(), {photo.id: number, notice.id: number, unbound.id: None, closed.id: number})
+        self.assertEqual(listed("ref_type=kopanmalan"), {notice.id: number})  # #258
+        self.assertEqual(self.client.get(f"/api/v2/inkorg/{photo.id}").get_json()["rabbit_number"], number)
+        db.Individual.update(voided=True).where(db.Individual.id == rabbit.id).execute()
+        self.assertEqual(set(listed().values()), {None})
+
     def test_mail_summary_uses_original_subject_and_includes_skipped_replies_until_purged(self):
         item = db.InboxItem.create(kind="meddelande", sender_address="inkorg@example.org")
         start = inbox.log_event(item, None, "inkommen", subject="Intyg")

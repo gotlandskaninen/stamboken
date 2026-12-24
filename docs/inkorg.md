@@ -241,6 +241,9 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
   `kontroll` för det som avgörs någon annanstans (`ref_type`: ett försäljningsförslag, en köpanmälan,
   ett foto från årsrapporten eller från registreringsdialogen, ett [byte av kön](#byte-av-kön-på-en-kanin-med-intyg) eller en
   [försäljningsbegäran hos genbanksansvarig](#hos-genbanksansvarig)).
+- `rabbit_number`: kaninens nummer nu, för en `kontroll`-post med `ref_type` `individual`,
+  `kopanmalan`, `sale_proposal` eller `forsaljningsbegaran` (#697), och annars `null`; också `null`
+  när kaninen är borttagen. Gränssnittet bygger rubriken av `ref_type` och numret.
 - `herd`: besättningsnumret uppladdaren valde. För ett mejl gissningen från avsändarens adress i
   matrikeln, och `null` (okänd) när adressen inte finns där eller medlemskapet har flera
   besättningar; `genebank_id` är då också `null` om besättningarna ligger i olika genbanker.
@@ -658,6 +661,7 @@ Kölistan, äldst först (`received_at`). Ett foto från årsrapporten eller dia
 | `herd=<besättningsnummer>` | en besättning |
 | `state=<läge>[,<läge>…]` | ett eller flera lägen; utan `state` gäller vald vy, annars alla öppna; `state=alla` lägger inte till något lägesfilter |
 | `kind=<typ>` | posttyp |
+| `ref_type=<sort>` | det posten gäller, till exempel `kopanmalan` (årsrapportens länk "Köp anmält", #258) |
 | `paper_entry=1` | ärenden med besättning och en oavslutad årsblankett, utan annan ärendekoppling, som är nya och otilldelade eller i läget `tagen` hos anroparen |
 | `limit`, `offset` | sidindelning; `limit` 1–200, standard 50 |
 
@@ -2003,6 +2007,8 @@ och annars blir posten den vidarebefordrandes som vanligt:
 - adressen hör till ett aktivt konto som arbetar i kön (kontots `email` eller `google_email`, eller
   `email` eller `workspace_email` på kontots medlem);
 - den ursprungliga adressen finns hos en aktiv medlem i matrikeln;
+- den ursprungliga adressen hör inte till någon som arbetar i kön (samma fyra adresser som ovan,
+  #698): en kollegas mejl som skickas vidare är den vidarebefordrandes;
 - mejlet anger en enda ursprunglig avsändare: Från-raden i Gmails block "Forwarded message", bara det
   yttersta, och From i de bifogade mejlen (`message/rfc822`). Texten i ett vidarebefordrat mejl är
   skriven av någon annan, så två olika adresser, en Från-rad från ett annat mejlprogram ovanför

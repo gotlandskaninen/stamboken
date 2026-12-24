@@ -21,6 +21,7 @@ import {
   lacksRole,
   namesSender,
   queueStatus,
+  caseSort,
   queueSubject,
   queueWait,
   senderText,
@@ -29,6 +30,7 @@ import {
 } from "./lib";
 import styles from "./inkorg.module.css";
 import { SexCase } from "./SexCase";
+import { CaseTask } from "./CaseTask";
 
 export function CasePane({
   item,
@@ -52,6 +54,8 @@ export function CasePane({
     {
       kind: item.kind,
       sex_change: item.sex_change,
+      ref_type: item.ref_type,
+      rabbit_number: item.rabbit_number,
       subject:
         item.subject?.trim() ||
         (typeof arrivalSubject === "string" ? arrivalSubject : null),
@@ -126,6 +130,7 @@ export function CasePane({
           })}
         </span>
       </div>
+      <CaseTask item={item} user={user} myGenebanks={myGenebanks} />
       <div className={styles.caseActions}>
         <ItemControls item={item} user={user} myGenebanks={myGenebanks} />
         {nextHref ? (
@@ -189,9 +194,11 @@ export function CasePane({
           <dd>
             {item.sex_change
               ? t("sexCase.kind")
-              : t(`queue.kinds.${item.kind}`, {
-                  defaultValue: kindLabel(item.kind),
-                })}
+              : caseSort(item)
+                ? t(`queue.cases.${item.ref_type}.kind`)
+                : t(`queue.kinds.${item.kind}`, {
+                    defaultValue: kindLabel(item.kind),
+                  })}
           </dd>
           <dt>{t("queueDetail.received")}</dt>
           <dd>{formatTime(item.received_at)}</dd>

@@ -14,6 +14,7 @@ import utils.arsrapport as arsrapport
 import utils.buyer_contact as buyer_contact
 import utils.buyer_mail as buyer_mail
 import utils.database as db
+import utils.inbox as inbox
 import utils.mail as mail
 import utils.report_code as report_code
 import utils.sale_proposal as sp
@@ -64,6 +65,7 @@ class ProposalTest(ArsrapportTest):
             (item.kind, item.state, item.ref_type, item.ref_id), ("kontroll", "ny", "sale_proposal", proposal.id)
         )
         self.assertEqual((item.herd_id, item.genebank_id), (self.h.id, self.gotland.id))
+        self.assertEqual(inbox.items_json([item])[0]["rabbit_number"], self.rabbit.number)
         self.assertEqual([p.id for p in sp.pending(self.report)], [proposal.id])
         with self.assertRaises(arsrapport.ArsrapportError) as ctx:  # one open proposal per rabbit and report
             self.propose()

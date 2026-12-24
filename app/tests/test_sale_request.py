@@ -1416,6 +1416,7 @@ class TestEscalation(SaleRequestCase):
                 self.assertEqual(response.status_code, 201, response.get_json())
                 self.assertTrue(response.get_json()["escalated"])
                 item = self.escalation()
+                self.assertEqual(inbox.items_json([item])[0]["rabbit_number"], self.rabbit.number)
                 self.assertEqual(
                     (item.kind, item.state, item.genebank_id, item.herd_id, item.ref_id, item.ref_data),
                     ("kontroll", "ny", self.gotland.id, self.buyer_herd.id, response.get_json()["id"], {"why": why}),

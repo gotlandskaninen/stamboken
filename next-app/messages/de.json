@@ -139,10 +139,51 @@
       "upload": "Upload",
       "mail": "E-Mail",
       "meddelande": "Nachricht",
-      "kontroll": "Prüfung",
+      "kontroll": "Vorgang",
       "avisering": "Benachrichtigung"
     },
-    "handler": "Bearbeiter {{name}}"
+    "handler": "Bearbeiter {{name}}",
+    "onlyPurchases": "Nur gemeldete Käufe.",
+    "showAllCases": "Alle Vorgänge anzeigen",
+    "cases": {
+      "individual": {
+        "title": "Bescheinigung mit {{number}} vergleichen",
+        "bare": "Eine Papierbescheinigung vergleichen",
+        "kind": "Foto der Papierbescheinigung"
+      },
+      "kopanmalan": {
+        "title": "Gemeldeter Kauf: {{number}}",
+        "bare": "Gemeldeter Kauf",
+        "kind": "Gemeldeter Kauf"
+      },
+      "sale_proposal": {
+        "title": "Verkauf im Jahresbericht: {{number}}",
+        "bare": "Verkauf im Jahresbericht",
+        "kind": "Verkauf im Jahresbericht"
+      },
+      "forsaljningsbegaran": {
+        "title": "Verkaufsanfrage: {{number}}",
+        "bare": "Verkaufsanfrage",
+        "kind": "Verkaufsanfrage"
+      }
+    },
+    "tasks": {
+      "individual": "Ein Mitglied hat das Kaninchen anhand eines Fotos der Papierbescheinigung registriert. Prüfen Sie die Angaben und schwärzen Sie die Kopie.",
+      "individualExisting": "Ein Foto der Papierbescheinigung wurde von der Seite des Kaninchens eingeschickt. Prüfen Sie die Angaben und schwärzen Sie die Kopie.",
+      "kopanmalan": "Ein Käufer hat den Kauf gemeldet. Registrieren Sie den Verkauf.",
+      "kopanmalanPending": "Ein Käufer hat den Kauf gemeldet, und der Verkauf des Verkäufers wartet. Genehmigen Sie ihn in der Statusansicht des Jahresberichts.",
+      "kopanmalanGone": "Ein Käufer hat einen Kauf gemeldet, aber das Kaninchen wurde entfernt. Öffnen Sie den Vorgang.",
+      "sale_proposal": "Im Jahresbericht wurde ein Verkauf gemeldet. Genehmigen Sie ihn in der Statusansicht oder lehnen Sie ihn ab.",
+      "sale_proposalOther": "Im Jahresbericht wurde ein Verkauf gemeldet. Der Genbankverantwortliche entscheidet darüber.",
+      "forsaljningsbegaran": "Ein Käufer möchte, dass der Verkauf registriert wird. Genehmigen Sie die Anfrage oder lehnen Sie sie ab.",
+      "forsaljningsbegaranOther": "Ein Käufer möchte, dass der Verkauf registriert wird. Der Genbankverantwortliche entscheidet."
+    },
+    "steps": {
+      "compare": "Öffnen und vergleichen",
+      "sell": "Verkauf registrieren",
+      "status": "Statusansicht öffnen",
+      "open": "Vorgang öffnen"
+    }
   },
   "queueDetail": {
     "back": "Zurück zur Liste",
@@ -344,16 +385,16 @@
   "individual": {
     "offspring": {
       "title": "Würfe und Nachkommen",
-      "counts": "Würfe:\u00a0{{litters}} · Nachkommen in Stamboken:\u00a0{{offspring}}",
+      "counts": "Würfe: {{litters}} · Nachkommen in Stamboken: {{offspring}}",
       "show": "Nachkommen anzeigen",
       "hide": "Nachkommen ausblenden",
-      "born_one": "Im Wurf geboren:\u00a0{{born}}",
-      "born_other": "In den Würfen geboren:\u00a0{{born}}",
-      "bornPartly": "In {{known}} von {{litters}} Würfen geboren:\u00a0{{born}}",
-      "summary": "Aktiv:\u00a0{{active}} · Inaktiv:\u00a0{{inactive}} · Tot oder vermisst:\u00a0{{dead}} · Außerhalb der Genbank:\u00a0{{outside}}",
+      "born_one": "Im Wurf geboren: {{born}}",
+      "born_other": "In den Würfen geboren: {{born}}",
+      "bornPartly": "In {{known}} von {{litters}} Würfen geboren: {{born}}",
+      "summary": "Aktiv: {{active}} · Inaktiv: {{inactive}} · Tot oder vermisst: {{dead}} · Außerhalb der Genbank: {{outside}}",
       "litter": "Wurf geboren {{date}}",
       "litterUndated": "Wurf ohne Geburtsdatum",
-      "littersNotListed": "Würfe ohne Nachkommen in der Liste:\u00a0{{litters}}",
+      "littersNotListed": "Würfe ohne Nachkommen in der Liste: {{litters}}",
       "with": "mit {{parent}}",
       "herd": "Bestand {{herd}}",
       "unnamed": "Ohne Namen",

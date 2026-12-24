@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import {
   QUEUE_MODES,
   accountOrLink,
+  caseSort,
   kindLabel,
   queueHref,
   namesSender,
@@ -110,7 +111,8 @@ function QueueRow({
           {!item.sex_change && (
             <>
               {" "}
-              · {kind.toLocaleLowerCase()} ·{" "}
+              {/* a case's title already says its sort (#697) */}
+              {!caseSort(item) && <>· {kind.toLocaleLowerCase()} </>}·{" "}
               {t("queue.photos", { count: item.documents })}
             </>
           )}
@@ -319,6 +321,20 @@ export function QueueBrowser({
               </Link>
             ))}
           </nav>
+          {params.get("ref_type") === "kopanmalan" && (
+            // #258: the annual report's "Köp anmält" opens the list so; say it, and how to leave it
+            <p>
+              {t("queue.onlyPurchases")}{" "}
+              <Link
+                href={filterHref({ ref_type: null })}
+                prefetch={false}
+                scroll={false}
+                className="sb-link"
+              >
+                {t("queue.showAllCases")}
+              </Link>
+            </p>
+          )}
           <form
             className={styles.herdSearch}
             role="search"
