@@ -7,6 +7,7 @@ from datetime import date
 
 import utils.database as db
 import utils.inbox as inbox
+from utils.sale_request import sender_works_queue
 
 from tests.test_inbox_reconcile import ReconcileTest
 
@@ -30,7 +31,8 @@ class TestRename(ReconcileTest):
         return f"/{self.queue_item.id}/dokument/{self.document.id}/{name}"
 
     def save(self, new=NEW, seen="Elsa", **extra):
-        body = {**PAPER, "compared": {"name": new}, "registry_changed": {"name": seen}, **extra}
+        changed = {"name": seen, "rabbit": self.rabbit().id}
+        body = {**PAPER, "compared": {"name": new}, "registry_changed": changed, **extra}
         return self.post(self.path("spara"), **body)
 
     def rabbit(self):
@@ -44,10 +46,10 @@ class TestRename(ReconcileTest):
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertEqual((self.rabbit().name, self.rabbit().certificate), (NEW, "620801"))
         sparad = db.InboxEvent.get(db.InboxEvent.kind == "sparad", db.InboxEvent.item == self.queue_item.id).detail
-        self.assertEqual((sparad["name_from"], sparad["name_to"]), (before, NEW))
+        self.assertEqual((sparad["name_to"], "name_from" in sparad), (NEW, False))
         self.assertNotIn("registry_kept", sparad)
         command = db.IndividualCommand.get(db.IndividualCommand.command == "EditDescription")
-        self.assertEqual(command.after, {"name": NEW})
+        self.assertEqual((command.before["name"] or "", command.after), (before, {"name": NEW}))
 
     def test_the_name_is_changed_with_the_certificate(self):
         self.assert_renamed(self.save())
@@ -80,6 +82,8 @@ class TestRename(ReconcileTest):
             {"compared": {}},
             {"registry_changed": {"sex": "Hona"}},
             {"registry_changed": "Elsa"},
+            {"registry_changed": {"name": "Elsa"}},
+            {"registry_kept": {"name": "Elsa"}},
         ):
             with self.subTest(extra):
                 self.assertEqual(self.save(**extra).status_code, 400)
@@ -118,8 +122,29 @@ class TestRename(ReconcileTest):
         self.assertEqual(resp.status_code, 403, resp.get_json())
         self.assertEqual(db.Individual.get_by_id(other.id).name, "Elsa")
 
+    def test_a_rabbit_that_got_the_number_meanwhile_is_not_renamed(self):
+        resp = self.save(registry_changed={"name": "Elsa", "rabbit": self.r["G9001-2211"].id})
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.untouched()
+
+    def test_an_owner_of_the_same_herd_code_in_the_other_genebank_may_not(self):
+        db.Individual.update(certificate=None).where(db.Individual.number == NUMBER).execute()
+        twin = db.Herd.create(genebank=self.genebanks[1], herd="G9001", herd_name="Tvilling")
+        self.helper.add_role("owner", twin.id)
+        inbox.take(self.queue_item, self.helper, over=True)
+        self.login("hjalp")
+        resp = self.save()
+        self.assertEqual(resp.status_code, 403, resp.get_json())
+        self.untouched(certificate=None)
+
+    def test_the_plan_of_a_certificate_already_there_says_nothing_replaces_it(self):
+        db.Individual.update(certificate="620801").where(db.Individual.number == NUMBER).execute()
+        body = {**PAPER, "compared": {"name": NEW}, "registry_changed": {"name": "Elsa", "rabbit": self.rabbit().id}}
+        plan = self.post(self.path("provspara"), **body).get_json()["plan"]
+        self.assertTrue(plan[0].startswith(f"{NUMBER} har redan intyget 620801."), plan)
+
     def test_the_trial_says_the_name_before_and_after(self):
-        body = {**PAPER, "compared": {"name": NEW}, "registry_changed": {"name": "Elsa"}}
+        body = {**PAPER, "compared": {"name": NEW}, "registry_changed": {"name": "Elsa", "rabbit": self.rabbit().id}}
         plan = self.post(self.path("provspara"), **body).get_json()["plan"]
         self.assertIn(f"Namnet ändras från Elsa till {NEW}.", plan)
         self.assertIn("Kön, färg, kull och föräldrar jämförs bara. De ändras inte på kaninen.", plan)
@@ -130,6 +155,7 @@ class TestAColleagueSends(ReconcileTest):
     """The item's sender works the queue: nothing bought is assumed of it."""
 
     def sends(self, **sender):
+        db.InboxEvent.delete().where(db.InboxEvent.item == self.queue_item.id).execute()  # an item from before #701
         db.InboxItem.update(**sender).where(db.InboxItem.id == self.queue_item.id).execute()
         resp = self.client.get(f"/api/v2/inkorg/{self.queue_item.id}")
         return resp.get_json()["sender_works_queue"]
@@ -146,3 +172,15 @@ class TestAColleagueSends(ReconcileTest):
         ):
             with self.subTest(name):
                 self.assertIs(self.sends(**{"sender_authenticated": None, **sender}), expected)
+
+    def test_it_is_judged_when_the_item_comes_in(self):
+        item = self.item(sender=self.helper)
+        db.InboxItem.update(sender_user=None).where(db.InboxItem.id == item.id).execute()  # as a forgotten address
+        self.assertTrue(sender_works_queue(self.reload(item)))
+
+    def test_a_purchase_announced_in_the_report_is_one(self):
+        item = self.item(sender=self.helper)
+        db.InboxItem.update(ref_data={"number": NUMBER, "from_herd": "G9001", "date": "2026-01-01"}).where(
+            db.InboxItem.id == item.id
+        ).execute()
+        self.assertFalse(sender_works_queue(self.reload(item)))

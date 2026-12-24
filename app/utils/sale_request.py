@@ -27,6 +27,7 @@ from peewee import JOIN, IntegrityError, fn
 import utils.arsrapport as arsrapport
 import utils.inbox as inbox
 import utils.inbox_reconcile as inbox_reconcile
+import utils.purchase_notice as purchase_notice
 from utils.buyer_mail import sv_date
 from utils.data_access import individual_death_status
 from utils.database import (
@@ -1392,17 +1393,15 @@ def _held_json(item, rabbit, holder, user):
 
 def sender_works_queue(item):
     """
-    #701: a colleague sent the item in (papers missing in the register), so no rabbit in it is assumed bought. Never
-    an address Gmail did not confirm: anyone can write another's From. A member's mail a colleague passed on is the
-    member's (#698).
+    #701: a colleague sent the item in (papers missing in the register), so no rabbit in it is assumed bought. As
+    judged when it came in: the address is forgotten and roles change later; an older item is judged now. A purchase
+    announced in the report (#542) is one, whoever sent it.
     """
-    from utils.inbox_gmail import _queue_worker  # pylint: disable=import-outside-toplevel  # it imports much
-
-    if item.sender_authenticated is False:
+    if purchase_notice.sent(item):
         return False
-    if item.sender_user_id is not None and item.sender_user_id in {u.id for u in inbox.queue_workers(None)}:
-        return True
-    return bool(item.sender_address) and _queue_worker(item.sender_address.strip().lower()) is not None
+    arrived = item.events.where(InboxEvent.kind == "inkommen").first()
+    stored = (arrived.detail or {}).get("colleague") if arrived is not None else None
+    return inbox.is_colleague(item) if stored is None else stored
 
 
 def sales_missing(item):

@@ -283,7 +283,7 @@ function NewCertificateForm({
     canBuy &&
     (choice ??
       (!touched &&
-        !fromColleague &&
+        (!fromColleague || !!doc.held_elsewhere?.waiting) &&
         (doc.held_elsewhere != null ||
           DIGITAL_FORMATS.includes(doc.cert_format ?? ""))));
   const readOf = (key: string) =>
@@ -402,7 +402,11 @@ function NewCertificateForm({
             DATA_ROWS.map((key) => [key, (values[key] ?? "").trim()]),
           ),
           registry_kept: keptRows,
-          ...(renaming ? { registry_changed: { name: rename.raw } } : {}),
+          ...(renaming
+            ? {
+                registry_changed: { name: rename.raw, rabbit: nameRow?.rabbit },
+              }
+            : {}),
         }
       : {};
   const draft = `Hej! Vi lägger in pappersintyget för ${form.individual.trim()} i Stamboken. Intyget och Stamboken skiljer sig åt:\n${differs
@@ -618,6 +622,7 @@ function NewCertificateForm({
       </div>
     </>
   );
+  const dropTrial = () => setAnswer((a) => a && { ...a, trial: undefined });
   const skiljer = (
     <SkiljerBox
       locked={locked}
@@ -627,13 +632,18 @@ function NewCertificateForm({
       renaming={renaming}
       onRename={() => {
         setRenameId(rename?.id ?? null);
+        dropTrial(); // "När du sparar" is asked again
         setAsking(null);
       }}
-      onUndoRename={() => setRenameId(null)}
+      onUndoRename={() => {
+        setRenameId(null);
+        dropTrial();
+      }}
       asking={asking === form.individual.trim()}
       onAsk={() => setAsking(form.individual.trim())}
       onKeep={() => {
         setKept((k) => [...k, ...locked.map((r) => r.id)]);
+        if (locked.some((r) => r.key === "name")) setRenameId(null);
         setAsking(null); // the question is for rows still to decide
       }}
       onUndo={() => {

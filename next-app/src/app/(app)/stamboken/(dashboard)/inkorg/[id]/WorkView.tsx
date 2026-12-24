@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useRef,
-  useState,
-  useTransition,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
 import { formatTime } from "@/lib/inkorg";
@@ -154,29 +148,6 @@ function withoutSaleText(
     : `${where} står kvar där. Ärendet blir klart utan att försäljningarna till ${herd} registreras.`;
 }
 
-/** #701: a colleague's item asks for no sale, so the card waits to be opened. */
-function SaleCard({
-  folded,
-  children,
-}: {
-  folded?: boolean;
-  children: ReactNode;
-}) {
-  if (folded)
-    return (
-      <details className={styles.history}>
-        <summary>Är kaninen köpt?</summary>
-        {children}
-      </details>
-    );
-  return (
-    <div className={styles.card}>
-      <h2 className={styles.cardTitle}>Köpt kanin</h2>
-      {children}
-    </div>
-  );
-}
-
 function eventText(e: InboxEvent): string {
   const d = (e.detail ?? {}) as Record<string, string>;
   // #617: the handler let the registry stand for these rows of the table
@@ -185,9 +156,7 @@ function eventText(e: InboxEvent): string {
       ? `. Stamboken gäller för ${(d.registry_kept as string[]).map((k) => labelOf(k as RowKey).toLowerCase()).join(" och ")}`
       : "";
   // #701: the certificate's save changed the rabbit's name
-  const renamed = d.name_to
-    ? `. Namnet ändrades ${d.name_from ? `från ${d.name_from} ` : ""}till ${d.name_to}`
-    : "";
+  const renamed = d.name_to ? `. Namnet ändrades till ${d.name_to}` : "";
   const label = EVENT_LABEL[e.kind] ?? e.kind;
   if (e.kind === "lage")
     return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.without_sale ? `, utan försäljning av ${[d.without_sale].flat().join(" och ")}` : ""}${d.note || d.varfor ? ` (${d.note || d.varfor})` : ""}`;
@@ -2108,8 +2077,11 @@ export function WorkView({
           {doc?.doc_type === "intyg" &&
             !purchase &&
             doc.held_elsewhere &&
+            // #701: nothing bought is assumed of a colleague's item; a request already sent is shown
+            (!item.sender_works_queue || doc.held_elsewhere.waiting) &&
             (doc.status === "sparad" || doc.status === "klar") && (
-              <SaleCard folded={item.sender_works_queue}>
+              <div className={styles.card}>
+                <h2 className={styles.cardTitle}>Köpt kanin</h2>
                 <SaleRequestFromItem
                   key={JSON.stringify([doc.id, item.herd, doc.held_elsewhere])}
                   itemId={item.id}
@@ -2121,7 +2093,7 @@ export function WorkView({
                   canRetract={editable}
                   search={false}
                 />
-              </SaleCard>
+              </div>
             )}
         </section>
       </div>

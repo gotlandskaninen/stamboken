@@ -398,10 +398,24 @@ def create_upload(
         )
         for path, sha256, quality in stored
     ]
-    log_event(item, user, "inkommen", documents=len(documents), **detail)
+    log_event(item, user, "inkommen", documents=len(documents), colleague=is_colleague(item), **detail)
     if notify_workers and not report_photo(item):
         _notify_workers(item, user)
     return item, documents
+
+
+def is_colleague(item):
+    """
+    #701: the item's sender works the queue. Never an address Gmail did not confirm: anyone can write another's From.
+    A member's mail a colleague passed on has the member as its sender (#698).
+    """
+    from utils.inbox_gmail import _queue_worker  # pylint: disable=import-outside-toplevel  # it imports us
+
+    if item.sender_authenticated is False:
+        return False
+    if item.sender_user_id is not None and item.sender_user_id in {u.id for u in queue_workers(None)}:
+        return True
+    return bool(item.sender_address) and _queue_worker(item.sender_address.strip().lower()) is not None
 
 
 def _notify_workers(item, user):
@@ -3087,8 +3101,8 @@ def saved(item, document, user, individual, action, paper_number=None, attested=
     extra = {"attested": True} if attested else {}  # the dialog's tick: the data matches the paper
     if registry_kept:  # #617: the handler let the registry stand for these rows of the table
         extra["registry_kept"] = list(registry_kept)
-    if renamed:  # #701: (the name before, the name after)
-        extra["name_from"], extra["name_to"] = renamed
+    if renamed:  # #701. Not the name before: the event is read by the whole queue, also of the other genebank
+        extra["name_to"] = renamed
     log_event(item, user, "sparad", document=document.id, action=action, individual=individual.number, **extra)
 
 

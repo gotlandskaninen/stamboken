@@ -1261,12 +1261,14 @@ vid sparandet. Saknas `compared` beter sig anropet som förut (ADR-0006). Hände
 för; nyckeln finns bara när listan inte är tom.
 
 **Namnet efter pappret (#701).** `…/spara` och `…/provspara` tar också `registry_changed`:
-`{"name": "<namnet handläggaren såg, \"\" för inget>"}`. Då byter sparandet kaninens namn till `compared.name`
+`{"name": "<namnet handläggaren såg, \"\" för inget>", "rabbit": <id ur avstämningens rad name>}`. Då byter sparandet kaninens namn till `compared.name`
 (1–50 tecken, annars 400) med kommandot `EditDescription`, i samma transaktion som intyget, och raden `name`
 behöver inte stå i `registry_kept`. Vem som får är samma regel som på kaninens sida (`User.can_edit`), inte
 handläggarens rätt genom posten: en genbankshjälpare utan egen rätt får 403 och inget sparas. Är namnet i
 Stamboken ett annat än det sedda blir det 409. `…/avstamning` ger `may_change` på raden `name` för en kanin som
-finns. Händelsen `sparad` får `name_from` och `name_to`. `…/forsaljningsbegaran` byter aldrig namn.
+finns. Har numret gått till en annan kanin sedan dess blir det 409, och en rad i
+både `registry_kept` och `registry_changed` 400. Händelsen `sparad` får `name_to` (namnet före står bara i
+kaninens historik: hela kön läser händelsen, också den andra genbankens). `…/forsaljningsbegaran` byter aldrig namn.
 
 `…/forsaljningsbegaran` tar samma två fält och kontrollerar
 dem mot kaninen som begäran gäller (den som `number` pekar ut, vare sig det är individnummer eller
@@ -1879,12 +1881,15 @@ finns** (Jonas 2026-12-06). Det är förvalt när dokumentet har `held_elsewhere
 intyg (`cert_format` `digitalt_v2` eller `v1_pdf`), och visar kaninen, säljdatum och knappen som skickar begäran.
 Förvalet följer en inläsning som kommer senare, tills handläggaren har valt eller skrivit något.
 
-**En kollega som skickar in har inte köpt något (#701).** Arbetar avsändaren i inkorgen
-(`sender_works_queue` i detaljen: uppladdarens konto, eller en adress som Gmail har bekräftat och som hör till
-någon som arbetar i kön) är **Köpt kanin** aldrig förvalt, `sale_missing` är `null` så att posten kan göras
-klar utan försäljning, och en ny kanin född i en annan besättning sparas utan **Försäljningen till**. Panelen
-under maskningen ligger hopfälld bakom **Är kaninen köpt?**. **Köpt kanin** går att välja som vanligt. En
-medlems mejl som en kollega har skickat vidare är medlemmens (#698). Ett sparat eller
+**En kollega som skickar in har inte köpt något (#701).** Arbetar avsändaren i inkorgen när posten kommer in
+(uppladdarens konto, eller en adress som Gmail har bekräftat och som hör till någon som arbetar i kön) får
+händelsen `inkommen` `colleague: true`, så att svaret står kvar när adressen är raderad; en äldre post bedöms
+när den läses. Detaljen ger `sender_works_queue`: då är **Köpt kanin** aldrig förvalt, `sale_missing` är `null`,
+en ny kanin född i en annan besättning sparas utan **Försäljningen till**, och panelen **Köpt kanin** under
+maskningen visas bara för en begäran som väntar. **Köpt kanin** går att välja som vanligt. Ett köp anmält i
+årsrapporten (`ref_data.from_herd`) räknas aldrig så. Regeln går på vem som skickade, inte på vems papperet är:
+en medlems mejl som en kollega har skickat vidare är medlemmens bara när adressen finns i matrikeln (#698),
+och en kollegas uppladdning för en medlems besättning räknas som kollegans. Ett sparat eller
 klart intyg med `held_elsewhere` visar samma panel under maskningen. Ett dokument ger en begäran: medan den väntar
 svarar POST 409. Ett dokument bär också en försäljning: när en försäljning är registrerad genom det
 (`…/overlat`) eller en begäran från det är godkänd, finns ingen `held_elsewhere`, och POST svarar 409.

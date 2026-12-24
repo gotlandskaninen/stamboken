@@ -802,7 +802,7 @@ class TestItemsFromMail(GmailTest):
         for document in documents:
             with Image.open(self.stored(document)) as image:
                 self.assertEqual(image.format, "JPEG")
-        self.assertEqual(item.events.get().detail, {"documents": 2, "subject": "Intyg"})
+        self.assertEqual(item.events.get().detail, {"documents": 2, "subject": "Intyg", "colleague": False})
         self.assertEqual(self.notified(), sorted([self.manager.id, self.helper.id]))  # Gotland's workers
 
     def test_an_unknown_sender_is_seen_by_every_queue_worker(self):

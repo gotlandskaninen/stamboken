@@ -639,7 +639,10 @@ bredvid **Ny kanin** och **Pappersintyg på en kanin som finns**. Valet är reda
 Stamboken har hittat kaninen hos en annan besättning, eller när fotot är ett digitalt intyg. Har en
 kollega som arbetar i inkorgen skickat in fotot är det aldrig förvalt, ingen försäljning
 efterfrågas, och **Försäljningen till** visas inte för en ny kanin. Har kollegan ändå köpt
-kaninen väljer du **Köpt kanin** själv; efter sparandet ligger rutan bakom **Är kaninen köpt?**. Där
+kaninen väljer du **Köpt kanin** innan du sparar; efter sparandet finns **Visar intyget en
+försäljning?** under maskningen. Det är vem som skickade som avgör, inte vems papperet är: laddar en
+kollega upp en medlems intyg, eller skickar vidare från en adress som inte finns i matrikeln, får du
+själv se efter att ingen försäljning fattas. Ett köp som är anmält i årsrapporten räknas alltid. Där
 står till exempel "G9002-2512 Kanel står i besättning G9002." Har Stamboken inte hittat kaninen,
 skriver du individnumret eller intygsnumret från fotot och klickar **Sök**. Har du redan sparat
 intyget visas samma ruta, **Köpt kanin**, under maskningen. När ärendet är ditt och

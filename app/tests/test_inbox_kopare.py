@@ -468,6 +468,8 @@ class TestAHandTypedNumber(BuyerTest):
 class TestAColleaguesItem(BuyerTest):
     def test_no_sale_is_asked_of_a_rabbit_a_colleague_sent_in(self):  # #701
         self.save()  # the rabbit stays in G9001, not the item's herd
-        db.InboxItem.update(sender_user=self.helper).where(db.InboxItem.id == self.queue_item.id).execute()
+        db.InboxEvent.update(detail={"colleague": True}).where(
+            (db.InboxEvent.item == self.queue_item.id) & (db.InboxEvent.kind == "inkommen")
+        ).execute()
         self.assertIsNone(self.detail()["sale_missing"])
         self.assertEqual(self.masked().state, "klar")

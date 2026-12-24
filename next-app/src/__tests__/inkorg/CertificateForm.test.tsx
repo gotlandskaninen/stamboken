@@ -2229,7 +2229,7 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
     const CHANGE = "Intyget stämmer: ändra namnet i Stamboken till Ängens Elsa";
 
     it("changes the name with the save once chosen, and can be taken back", async () => {
-      await named({ may_change: true });
+      await named({ may_change: true, rabbit: 5 });
       fireEvent.click(screen.getByRole("button", { name: CHANGE }));
       expect(
         screen.getByText(/Namnet ändras från Elsa till Ängens Elsa när du/),
@@ -2241,7 +2241,7 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       fireEvent.click(screen.getByRole("button", { name: CHANGE }));
       await wait(250);
       expect(vi.mocked(trySave).mock.lastCall?.[2]).toMatchObject({
-        registry_changed: { name: "Elsa" },
+        registry_changed: { name: "Elsa", rabbit: 5 },
         compared: { name: "Ängens Elsa" },
         registry_kept: {},
       });

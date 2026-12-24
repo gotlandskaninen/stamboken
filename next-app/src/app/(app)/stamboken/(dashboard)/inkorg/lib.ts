@@ -1074,6 +1074,8 @@ export type ReconciledRow = {
   near?: NearRabbit[];
   /** #701: the name row of a rabbit in Stamboken: whether this handler may change its name. */
   may_change?: boolean;
+  /** That rabbit's id, sent back with a change of its name. */
+  rabbit?: number;
 };
 export type Reconciliation = {
   rows: Partial<Record<RowKey, ReconciledRow>>;

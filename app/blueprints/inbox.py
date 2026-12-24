@@ -3,6 +3,7 @@ The intake queue (inläsningskön): uploads, the queue, its notices and the pape
 docs/inkorg.md is the API; the rules live in utils/inbox.py (ADR-0007).
 """
 
+import copy
 import datetime
 import logging
 import os
@@ -1167,18 +1168,40 @@ def _is_count(value):
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
+class _TraceOnly:
+    """
+    The inbox grant's trace without its role: a name is changed with the user's own roles, which go by herd id
+    (User.can_edit goes by herd code, which the other genebank may have too).
+    """
+
+    def __init__(self, grant):
+        self.grant = grant
+
+    def roles(self, user, individual):
+        return frozenset()
+
+    def roles_in(self, user, herd):
+        return frozenset()
+
+    def record(self, ctx):
+        for row in ctx.log_rows:
+            copy.copy(self.grant).trace(row["operation_id"])
+
+
 def _rename(individual, rename, user, grant):
     """
     #701: the rabbit's name as the paper has it, in the certificate's save. The rabbit page's command and its rule
     for who (#368), not the grant's: the grant only traces it. Called with the rabbit locked.
     """
-    seen, new = rename
+    seen, new, rabbit = rename
+    if rabbit != individual.id:
+        raise inbox.InboxError(409, f"{individual.number} är en annan kanin än när du valde. Ladda om sidan.")
     if not user.can_edit(individual.id):
         raise inbox.InboxError(403, f"Du får inte ändra namnet på {individual.number}.")
     if (Individual.get_by_id(individual.id).name or "") != seen:
         raise inbox.InboxError(409, "Stamboken har ändrats för namn sedan du valde. Ladda om sidan.")
     try:
-        execute(user, individual.id, lambda ctx: [EditDescription({"name": new})], grant=grant)
+        execute(user, individual.id, lambda ctx: [EditDescription({"name": new})], grant=_TraceOnly(grant))
     except (IndividualRefused, HerdTrackingError, ValueError) as exc:
         raise _Refused(_command_problem(exc)) from None
     return Individual.get_by_id(individual.id)
@@ -1287,7 +1310,8 @@ def _save(item_id, document_id, body, user):
         result = _assign_certificate(body, user, grant, document, rename)
     else:
         raise inbox.InboxError(400, 'action är "ny_kanin" eller "pappersintyg".')
-    inbox.saved(item, document, user, result[1], action, body.get("paper_number"), registry_kept=kept, renamed=rename)
+    renamed = rename[1] if rename else None
+    inbox.saved(item, document, user, result[1], action, body.get("paper_number"), registry_kept=kept, renamed=renamed)
     if action == "ny_kanin" and "sale" in body:
         _sell_bought(item, document, user, result[1], body["sale"], grant)
         result = {**result[0], "individual": Individual.get_by_id(result[1].id).as_dict()}, result[1]  # in the buyer's
