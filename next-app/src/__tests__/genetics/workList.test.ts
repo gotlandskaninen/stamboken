@@ -234,6 +234,7 @@ describe("downloadExport", () => {
       "Åke-G1-1.jpg",
     ],
     [`attachment; filename="x.csv"`, "x.csv"],
+    [`attachment; filename=Ake.jpg; filename*=UTF-8''%E5ke.jpg`, "Ake.jpg"],
   ])("names the file as %s says", async (disposition, expected) => {
     let name = "";
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (

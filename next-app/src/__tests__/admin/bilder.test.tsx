@@ -145,6 +145,15 @@ describe("PhotoList", () => {
     ).toBeInTheDocument();
   });
 
+  it("promises no loss of a large format that is not there, and keeps its text while it closes", () => {
+    render(<PhotoList photos={[{ ...photo, large: false }]} />);
+    open();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("inte använda bilden mer. Det går inte");
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(dialog).toHaveTextContent("för bilden på Testnamn?");
+  });
+
   it("shows a failed withdrawal in the dialog, also when the card is gone", async () => {
     vi.mocked(fetchApi).mockRejectedValue(
       new ApiError({ status: 404, title: "x", detail: "Bilden finns inte." }),

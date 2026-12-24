@@ -27,6 +27,7 @@ const GRID = {
 
 export function PhotoList({ photos }: { photos: Photo[] }) {
   const [target, setTarget] = useState<Photo | null>(null);
+  const [open, setOpen] = useState(false); // apart from target: the text stays while the dialog fades out
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState("");
   const [refused, setRefused] = useState<{ id: string; why: string } | null>(
@@ -39,11 +40,11 @@ export function PhotoList({ photos }: { photos: Photo[] }) {
 
   // The card with the button that opened the dialog is gone: focus what happened instead.
   useEffect(() => {
-    if (done && !target) doneRef.current?.focus();
-  }, [done, target, photos]);
+    if (done && !open) doneRef.current?.focus();
+  }, [done, open, photos]);
 
   const close = () => {
-    setTarget(null);
+    setOpen(false);
     setError(null);
   };
   const confirm = () =>
@@ -124,6 +125,7 @@ export function PhotoList({ photos }: { photos: Photo[] }) {
                   onClick={() => {
                     setDone("");
                     setTarget(p);
+                    setOpen(true);
                   }}
                 >
                   Ta tillbaka tillåtelsen
@@ -135,9 +137,9 @@ export function PhotoList({ photos }: { photos: Photo[] }) {
         })}
       </ul>
       <ConfirmDialog
-        open={target !== null}
+        open={open}
         title={`Ta tillbaka tillåtelsen för bilden på ${shortName}?`}
-        body="Föreningen får då inte använda bilden mer, och den stora versionen raderas. Det går inte att ångra här."
+        body={`Föreningen får då inte använda bilden mer${target?.large ? ", och den stora versionen raderas" : ""}. Det går inte att ångra här.`}
         confirmLabel="Ta tillbaka tillåtelsen"
         confirmColor="error"
         busy={pending}

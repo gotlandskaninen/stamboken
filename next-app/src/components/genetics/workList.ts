@@ -160,9 +160,13 @@ export async function downloadExport(
   }
   const disposition = res.headers.get("Content-Disposition") ?? "";
   const utf8 = /filename\*=UTF-8''([^;]+)/.exec(disposition)?.[1];
-  const name = utf8
-    ? decodeURIComponent(utf8)
-    : (/filename="?([^";]+)/.exec(disposition)?.[1] ?? "avelsprioritet.csv");
+  let name =
+    /filename="?([^";]+)/.exec(disposition)?.[1] ?? "avelsprioritet.csv";
+  try {
+    if (utf8) name = decodeURIComponent(utf8);
+  } catch {
+    // not UTF-8: the plain name will do
+  }
   // The page or its mode changed while the file came: nothing is saved.
   if (signal?.aborted) return null;
   if (rawModeCookie() === "demo") return SWITCHED_TO_DEMO;
