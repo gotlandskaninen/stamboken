@@ -405,7 +405,13 @@ def read_message(gmail_id, raw, received_at=None):
                 maybe = replied.id if replied is not None else None
                 verified = authenticated(msg, sender)
                 forwarder = None
-                if verified and forwarded_from != sender and _known_member(forwarded_from):
+                # #698: a colleague's mail passed on is the forwarder's own
+                if (
+                    verified
+                    and forwarded_from != sender
+                    and _known_member(forwarded_from)
+                    and not _queue_worker(forwarded_from)
+                ):
                     forwarder = _queue_worker(sender)
                 item = _new_item(
                     gmail_id,

@@ -1238,6 +1238,27 @@ class TestForwardedMail(GmailTest):
         self.assert_as_before(item)
         self.assertFalse(item.sender_authenticated)
 
+    def test_a_colleagues_forwarded_mail_stays_the_forwarders(self):
+        """#698: the original sender works in the queue too, so the one who forwarded it is the sender."""
+        colleague = self.holder(self.herds[1], address="kollega@example.org")
+        db.Member.update(user=self.manager.id).where(db.Member.id == colleague.id).execute()
+        db.User.update(email="konto@example.org", google_email="google@example.org").where(
+            db.User.id == self.manager.id
+        ).execute()
+        for address in ("kollega@example.org", "konto@example.org", "google@example.org"):
+            # the register knows it, or the rule of #601 would not apply at all
+            db.Member.update(workspace_email=address).where(db.Member.id == colleague.id).execute()
+            with self.subTest(address, where="text"):
+                item, _ = self.forward(self.block(f"Kollega <{address}>"))
+                self.assert_as_before(item)
+                self.assertEqual(item.documents.count(), 1)
+            with self.subTest(address, where="attachment"):
+                msg = message(sender=self.WORKER, subject="Fwd: Intyg", body="Se bilagan.", auth=self.AUTH)
+                msg.add_attachment(message(sender=address, files=[("a.jpg", JPEG, encoded(photo()))]))
+                self.fake.deliver(msg)
+                self.read()
+                self.assert_as_before(self.items()[-1])
+
     def test_an_address_the_register_does_not_know_changes_nothing(self):
         self.assert_as_before(self.forward(self.block("Någon <okand@example.org>"))[0])
         db.Member.update(end_date=date(2026, 1, 1)).where(db.Member.id == self.member.id).execute()  # left
