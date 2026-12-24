@@ -1,0 +1,223 @@
+"""Internal notes (#403), "Varför?" (#402) and the reminders of a waiting item (#407).
+
+Synthetic data only.
+
+isort:skip_file
+"""
+
+from datetime import timedelta
+
+import utils.database as db  # noqa: E402
+import utils.inbox as inbox  # noqa: E402
+import utils.inbox_purge as purge  # noqa: E402
+import utils.mail as mail  # noqa: E402
+
+from tests.test_inbox_purge import MINUTE, NOW, PurgeTest  # noqa: E402
+
+SECRET = "lovade skicka baksidan"
+
+
+class NoteTest(PurgeTest):
+    def setUp(self):
+        super().setUp()
+        self.member = db.Member.create(
+            first_name="Notis",
+            last_name="Test",
+            email="notis@example.com",
+            role="huvudmedlem",
+            membership=db.Membership.create(member_number=991),
+        )
+        db.Herd.update(membership=self.member.membership).where(db.Herd.id == self.herds[0].id).execute()
+
+    def taken(self, state="tagen", **fields):
+        item = self.item()
+        db.InboxItem.update(state=state, assigned_to=self.helper, **fields).where(db.InboxItem.id == item.id).execute()
+        return self.reload(item)
+
+    def note(self, item, about="ingen", text=SECRET, at=None):
+        event = inbox.add_note(item, self.helper, text, about)
+        if at:
+            db.InboxEvent.update(at=at).where(db.InboxEvent.id == event.id).execute()
+        return event
+
+    def notes(self, item):
+        return list(item.events.where(db.InboxEvent.kind == "anteckning"))
+
+
+class TestNotes(NoteTest):
+    def test_a_helper_without_the_item_writes_and_it_changes_nothing_else(self):
+        item = self.taken()
+        db.InboxItem.update(assigned_to=self.manager).where(db.InboxItem.id == item.id).execute()
+        self.login("hjalp")
+        resp = self.post(f"/{item.id}/anteckning", text=f"  {SECRET} ", about="avsandaren")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        after = self.reload(item)
+        self.assertEqual((after.state, after.assigned_to_id), ("tagen", self.manager.id))
+        detail = self.notes(item)[0].detail
+        self.assertEqual(detail["anteckning"], SECRET)
+        self.assertEqual(detail["about_user"], self.owner.id)
+
+    def test_the_holder_is_stored_by_id_from_the_item_not_the_request(self):
+        item = self.taken()
+        self.login("hjalp")
+        resp = self.post(f"/{item.id}/anteckning", text=SECRET, about="innehavaren", about_member=999999)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(self.notes(item)[0].detail["about_member"], self.member.id)
+
+    def test_refusals(self):
+        item = self.taken()
+        self.login("mhjalp")  # reads the whole queue, works the other genebank
+        self.assertEqual(self.post(f"/{item.id}/anteckning", text=SECRET, about="ingen").status_code, 403)
+        self.login("owner")
+        self.assertEqual(self.post(f"/{item.id}/anteckning", text=SECRET, about="ingen").status_code, 403)
+        self.login("hjalp")
+        for body in ({"text": "  ", "about": "ingen"}, {"text": SECRET}, {"text": "x" * 2001, "about": "ingen"}):
+            self.assertEqual(self.post(f"/{item.id}/anteckning", **body).status_code, 400, body)
+        self.assertEqual(self.notes(item), [])
+
+    def test_only_those_who_work_the_genebank_see_it_and_never_the_sender(self):
+        item = self.taken()
+        self.note(item, "avsandaren")
+        inbox.change_state(item, self.helper, "hos_genbanksansvarig", note="vet inte vem uppfödaren är")
+        self.login("hjalp")
+        seen = str(self.client.get(f"/api/v2/inkorg/{item.id}").get_json())
+        self.assertIn(SECRET, seen)
+        self.assertIn("vet inte vem", seen)
+        self.login("mhjalp")
+        resp = self.client.get(f"/api/v2/inkorg/{item.id}")
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotIn(SECRET, str(resp.get_json()))
+        self.assertNotIn("vet inte vem", str(resp.get_json()))
+        self.assertIsNone(resp.get_json()["note_choices"])
+        self.login("owner")
+        mine = str(self.client.get("/api/v2/inkorg/mina-inskick").get_json())
+        self.assertNotIn(SECRET, mine)
+        self.assertNotIn("vet inte vem", mine)
+
+    def test_no_mail_quotes_it(self):
+        item = self.taken()
+        self.note(item, "avsandaren")
+        def mails():
+            return [str(mail.MAIL_KINDS[m.kind].build(m.params)) for m in db.MailMessage.select()]
+
+        db.User.update(email="owner@example.com").where(db.User.id == self.owner.id).execute()
+        inbox.change_state(item, self.helper, "ofullstandig", note="Baksidan saknas")
+        built = mails()  # while the item still is incomplete
+        self.login("hjalp")
+        self.post(f"/{item.id}/ta")
+        resp = self.post(f"/{item.id}/svara", text="Hej, kan du skicka den?")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        built += mails()
+        self.assertIn("kan du skicka", " ".join(built))
+        self.assertIn("Baksidan saknas", " ".join(built))
+        self.assertNotIn(SECRET, " ".join(built))
+
+    def test_a_note_keeps_a_colleagues_undo_and_the_stall(self):
+        item = self.taken()
+        self.login("hjalp")
+        undo = self.post(f"/{item.id}/slapp").get_json()["undo"]
+        self.note(self.reload(item))
+        self.assertEqual(self.client.post("/api/v2/inkorg/angra", json={"undo": undo}).status_code, 200)
+        db.InboxItem.update(state_changed_at=NOW - timedelta(days=15)).where(db.InboxItem.id == item.id).execute()
+        db.InboxEvent.update(at=NOW - timedelta(days=15)).where(db.InboxEvent.kind != "anteckning").execute()
+        db.InboxEvent.update(at=NOW - MINUTE).where(db.InboxEvent.kind == "anteckning").execute()
+        self.assertEqual(purge.mark_stalled(NOW), 1)
+
+
+class TestRetention(NoteTest):
+    limit = NOW - inbox.months(12)
+
+    def test_notes_and_reasons_go_12_months_after_they_were_written(self):
+        item = self.taken()
+        kept = self.note(item, at=self.limit + MINUTE)
+        gone = self.note(item, at=self.limit - MINUTE)
+        why = inbox.log_event(item, self.helper, "lage", **{"from": "tagen", "to": "skrap", "why": SECRET})
+        missing = inbox.log_event(item, self.helper, "lage", **{"from": "tagen", "to": "ofullstandig", "note": "x"})
+        db.InboxEvent.update(at=self.limit - MINUTE).where(db.InboxEvent.id.in_([why.id, missing.id])).execute()
+
+        purge.purge_notes(NOW)
+
+        self.assertEqual([n.id for n in self.notes(item)], [kept.id])
+        self.assertIsNone(db.InboxEvent.get_or_none(db.InboxEvent.id == gone.id))
+        self.assertEqual(db.InboxEvent.get_by_id(why.id).detail, {"from": "tagen", "to": "skrap"})
+        self.assertEqual(db.InboxEvent.get_by_id(missing.id).detail["note"], "x")  # its own rules
+        self.assertIdempotent(purge.purge_notes)
+
+    def test_a_fresh_note_on_an_old_item_survives_the_items_own_purge(self):
+        item = self.make(NOW - inbox.months(20))
+        self.note(item, at=NOW - MINUTE)
+        purge.purge_originals(NOW)
+        self.assertEqual(self.notes(item)[0].detail["anteckning"], SECRET)
+
+    def test_anonymizing_the_person_it_concerns_removes_it(self):
+        item = self.taken()
+        other = self.note(item)
+        self.note(item, "innehavaren")
+        with db.DATABASE.atomic():
+            purge.erase_person_from_inbox(self.member)
+        self.assertEqual([n.id for n in self.notes(item)], [other.id])
+
+    def test_erasing_the_account_that_sent_removes_notes_about_the_sender(self):
+        item = self.taken()
+        self.note(item, "avsandaren")
+        with db.DATABASE.atomic():
+            purge.erase_user_from_inbox(self.owner.id)
+        self.assertEqual(list(db.InboxEvent.select().where(db.InboxEvent.kind == "anteckning")), [])
+
+
+class TestWaiting(NoteTest):
+    def waiting(self, days, state="ofullstandig", handler=True):
+        item = self.taken(state, state_changed_at=NOW - timedelta(days=days))
+        if not handler:
+            db.InboxItem.update(assigned_to=None).where(db.InboxItem.id == item.id).execute()
+        return self.reload(item)
+
+    def told(self):
+        query = db.Notice.select().where(db.Notice.kind.startswith("vantat")).order_by(db.Notice.id)
+        return sorted((n.user_id, n.item_id, n.kind) for n in query)
+
+    def test_the_handler_after_7_days_and_the_managers_after_14_once_each(self):
+        self.waiting(6)
+        item = self.waiting(7, "vantar_uppfodare")
+        self.assertEqual(purge.remind_waiting(NOW), 1)
+        self.assertEqual(self.told(), [(self.helper.id, item.id, "vantat_7")])
+        self.assertIdempotent(purge.remind_waiting)
+        db.Notice.delete().execute()
+        purge.remind_waiting(NOW + timedelta(days=7))
+        self.assertIn((self.manager.id, item.id, "vantat_14"), self.told())
+        self.assertNotIn((self.helper.id, item.id, "vantat_14"), self.told())
+        db.Notice.delete().execute()
+        purge.remind_waiting(NOW + timedelta(days=30))
+        self.assertEqual([t for t in self.told() if t[1] == item.id], [])
+
+    def test_without_a_handler_the_managers_both_times(self):
+        item = self.waiting(7, "hos_genbanksansvarig", handler=False)
+        purge.remind_waiting(NOW)
+        purge.remind_waiting(NOW + timedelta(days=7))
+        self.assertEqual(
+            self.told(), [(self.manager.id, item.id, "vantat_14"), (self.manager.id, item.id, "vantat_7")]
+        )
+
+    def test_a_new_wait_starts_the_clock_again(self):
+        item = self.waiting(7)
+        purge.remind_waiting(NOW)
+        db.InboxItem.update(state_changed_at=NOW + MINUTE).where(db.InboxItem.id == item.id).execute()
+        self.assertEqual(purge.remind_waiting(NOW + timedelta(days=6)), 0)
+        self.assertEqual(purge.remind_waiting(NOW + timedelta(days=8)), 1)
+
+    def test_the_text_of_the_notice_and_the_nightly_job(self):
+        item = self.waiting(8)
+        purge.run(NOW)
+        texts = [row["text"] for row in inbox.notices_json(self.helper, unread_only=True, limit=10, offset=0)]
+        self.assertIn(f"Ärende {item.id} har väntat i 7 dagar", texts)
+
+    def test_the_migration_counts_old_waits_as_reminded(self):
+        now = inbox.now()
+        old = self.taken("ofullstandig", state_changed_at=now - timedelta(days=20))
+        young = self.taken("ofullstandig", state_changed_at=now - timedelta(days=2))
+        db.DATABASE.execute_sql("ALTER TABLE inbox_item DROP COLUMN reminded_at")
+        db.SchemaHistory.delete().where(db.SchemaHistory.version == 80).execute()
+        db.migrate_79_to_80()
+        self.assertIsNotNone(self.reload(old).reminded_at)
+        self.assertIsNone(self.reload(young).reminded_at)
+        self.assertEqual(purge.remind_waiting(now), 0)

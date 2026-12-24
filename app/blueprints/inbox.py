@@ -766,6 +766,19 @@ def change_state(item_id):
     return _locked(item_id, _then_item(change))
 
 
+# [Next.js] An internal note on the item (#403).
+@inbox_bp.route("/inkorg/<int:item_id>/anteckning", methods=["POST"])
+@json_login_required
+@_queue_worker
+def add_note(item_id):
+    body = _body()
+
+    def change(item):
+        inbox.add_note(item, current_user, body.get("text"), body.get("about"))
+
+    return _locked(item_id, _then_item(change))
+
+
 @inbox_bp.route("/inkorg/<int:item_id>/dokument/<int:document_id>", methods=["PATCH"])
 @json_login_required
 @_queue_worker

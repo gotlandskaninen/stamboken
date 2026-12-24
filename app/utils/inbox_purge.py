@@ -64,7 +64,6 @@ CHANGE_REQUEST_AFTER = timedelta(days=30)  # the mail queue's limit (spec 6)
 STALLED_AFTER = timedelta(days=14)
 ORPHAN_AFTER = timedelta(days=1)  # an upload in progress has written its files but not committed its rows
 HELD_AFTER = timedelta(days=1)  # a report photo held for a purchase or a rabbit whose dialog was left
-VIEWS = ("oppnad", "original_visat")  # looking at an item is not something happening to it
 
 
 def _lock(items):
@@ -110,6 +109,13 @@ def _clear_text(items):
     """The items' text: the message, and the free text in their events (the events, kinds, times and users stay)."""
     cleared = InboxItem.update(message=None).where(InboxItem.id.in_(items) & InboxItem.message.is_null(False))
     return cleared.execute() + _clear_event_text(InboxEvent.item.in_(items))
+
+
+def _erase_notes(where):
+    """The internal notes matching `where` go, and the reasons ("Varför?") of the matching events."""
+    gone = InboxEvent.delete().where((InboxEvent.kind == inbox.NOTE_EVENT) & where).execute()
+    events = InboxEvent.update(detail=SQL("detail - %s", ["why"]))
+    return gone + events.where(where & SQL("detail ?| %s::text[]", [["why"]])).execute()
 
 
 def remove_originals(paths, folder="inkorg/original"):
@@ -181,6 +187,8 @@ def _delete_rows(where, *, erasure=False):
     if kept:
         paths += _null_originals(InboxDocument.item.in_(kept))
         _clear_text(kept)
+        if erasure:
+            _erase_notes(InboxEvent.item.in_(kept))
     return gone, paths
 
 
@@ -435,6 +443,11 @@ def purge_sex_reasons(now):
     return cleared
 
 
+def purge_notes(now):
+    """Internal notes and "Varför?" reasons 12 months after they were written (#402, #403)."""
+    return _erase_notes(InboxEvent.at < now - inbox.months(NOTE_MONTHS))
+
+
 def purge_opened(now):
     """The log of who opened an item, after 13 months."""
     old = now - inbox.months(OPENED_MONTHS)
@@ -496,7 +509,7 @@ def mark_stalled(now):
     managers a notice, once per stall; the flag goes when something has happened.
     """
     since = now - STALLED_AFTER
-    recent = InboxEvent.select(InboxEvent.item).where((InboxEvent.at > since) & InboxEvent.kind.not_in(VIEWS))
+    recent = InboxEvent.select(InboxEvent.item).where((InboxEvent.at > since) & InboxEvent.kind.not_in(inbox.QUIET_EVENTS))
     still = (InboxItem.state == "tagen") & (InboxItem.state_changed_at < since) & InboxItem.id.not_in(recent)
     with DB_PROXY.atomic():
         InboxItem.update(stalled=False).where(InboxItem.stalled & ~still).execute()
@@ -556,6 +569,7 @@ RULES = (
     purge_held,
     purge_messages,
     purge_sex_reasons,
+    purge_notes,
     purge_opened,
     purge_gmail_processed,
     purge_change_requests,
@@ -620,6 +634,8 @@ def erase_person_from_inbox(member, user_id=None, bought=()):
         shown |= InboxDocument.herd_tracking_id.in_(bought) | InboxDocument.second_herd_tracking_id.in_(bought)
     paths = _null_originals(shown)
     _clear_text(InboxDocument.select(InboxDocument.item).where(shown))
+    about = InboxEvent.detail.contains({"about_member": member.id})
+    _erase_notes(about | InboxEvent.item.in_(InboxDocument.select(InboxDocument.item).where(shown)))
     sent = InboxItem.member == member.id
     replies = InboxEvent.detail.contains({"sender_member": member.id})
     if user_id is not None:
@@ -640,6 +656,8 @@ def erase_user_from_inbox(user_id):
 def _erase_sent(sent, replies, user_id):
     """The items matching `sent` and the reply events matching `replies`; returns the paths of the deleted files."""
     _clear_event_text((InboxEvent.kind == "svar") & replies)
+    if user_id is not None:
+        _erase_notes(InboxEvent.detail.contains({"about_user": user_id}))
     ids = [item_id for (item_id,) in InboxItem.select(InboxItem.id).where(sent).tuples()]
     if not ids:
         return []
@@ -669,6 +687,7 @@ def erase_document(item, document, user):
     """
     paths = _null_originals(InboxDocument.id == document.id)
     _clear_text([item.id])
+    _erase_notes(InboxEvent.item == item.id)
     inbox.log_event(item, user, "original_raderat", document=document.id)
     return paths
 
@@ -757,4 +776,6 @@ def erase_buyer_from_inbox(herd_tracking_id, whole_items=False, leaving=()):
                 shown &= InboxDocument.id != proof.id
     paths = _null_originals(shown)
     _clear_text(InboxDocument.select(InboxDocument.item).where(shown))
+    if whole_items:
+        _erase_notes(InboxEvent.item.in_(InboxDocument.select(InboxDocument.item).where(shown)))
     return paths

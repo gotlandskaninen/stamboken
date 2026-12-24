@@ -636,6 +636,9 @@ class TestStates(InboxTest):
         resp = self.post(f"/{item.id}/lage", state="hos_genbanksansvarig", note="Datum före senaste rad")
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertIsNone(resp.get_json()["assigned_to"])
+        event = db.InboxEvent.select().where(db.InboxEvent.kind == "lage").get()
+        self.assertEqual(event.detail["why"], "Datum före senaste rad")  # #402: not the note
+        self.assertNotIn("note", event.detail)
         notices = db.Notice.select().where(db.Notice.kind == "lamnad")
         self.assertEqual([n.user_id for n in notices], [self.manager.id])
         self.login("man")
