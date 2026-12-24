@@ -191,6 +191,21 @@ export async function changeState(
   return call<InboxItem>(id, `/${id}/lage`, "POST", env, body);
 }
 
+/** An internal note on the item (#403). */
+export async function addNote(
+  id: number,
+  text: string,
+  about: string,
+  env: Mode,
+) {
+  if (!isId(id) || typeof text !== "string" || typeof about !== "string")
+    return refused("Ogiltig anteckning.");
+  return call<InboxItem>(id, `/${id}/anteckning`, "POST", env, {
+    text,
+    about,
+  });
+}
+
 /** "Välj besättning": one of the sender's herds for an item without one. */
 export async function chooseHerd(id: number, herd: string, env: Mode) {
   if (!isId(id) || typeof herd !== "string" || !herd)

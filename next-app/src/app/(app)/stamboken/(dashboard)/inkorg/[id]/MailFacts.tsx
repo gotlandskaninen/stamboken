@@ -54,7 +54,7 @@ export function MailThread({ item, paneT }: MailProps) {
   const arrived = item.events.find((e) => e.kind === "inkommen");
   const mail = item.kind === "mail" || item.kind === "meddelande";
   const exchange = item.events.filter(
-    (e) => e.kind === "fraga" || e.kind === "svar",
+    (e) => e.kind === "fraga" || e.kind === "svar" || e.kind === "anteckning",
   );
   const messages = [
     {
@@ -68,6 +68,34 @@ export function MailThread({ item, paneT }: MailProps) {
     },
     ...exchange.map((e, i) => {
       const date = formatTime(e.at);
+      if (e.kind === "anteckning") {
+        const about = e.detail?.about as string;
+        const concerns =
+          about === "innehavaren"
+            ? `innehavaren av ${e.detail?.herd}`
+            : about === "avsandaren"
+              ? "avsändaren"
+              : null;
+        return {
+          id: e.id,
+          note: true,
+          label:
+            paneT?.("inboxNote.heading", { date }) ?? `Anteckning · ${date}`,
+          subject: undefined,
+          text: e.detail?.anteckning,
+          meta:
+            [
+              e.user?.name,
+              concerns &&
+                (paneT?.(`inboxNote.concerns.${about}`, {
+                  herd: e.detail?.herd,
+                }) ??
+                  `Gäller ${concerns}`),
+            ]
+              .filter(Boolean)
+              .join(" · ") || null,
+        };
+      }
       if (e.kind === "svar")
         return {
           id: e.id,
@@ -121,8 +149,12 @@ export function MailThread({ item, paneT }: MailProps) {
         paneT ? styles.caseMail : `sb-card ${styles.card} ${styles.mailThread}`
       }
     >
-      {messages.map(({ id, label, subject, text, meta }) => (
-        <article key={id} data-tyck-till="dolj">
+      {messages.map(({ id, label, subject, text, meta, ...m }) => (
+        <article
+          key={id}
+          data-tyck-till="dolj"
+          className={"note" in m ? styles.note : undefined}
+        >
           <Heading className={paneT ? undefined : styles.cardTitle}>
             {label}
           </Heading>

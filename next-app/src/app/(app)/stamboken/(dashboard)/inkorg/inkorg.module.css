@@ -271,6 +271,34 @@
   border: 1px solid var(--sb-line);
   border-radius: var(--sb-r-3);
 }
+/* #403: an internal note, apart from what was sent and received */
+.caseMail article.note,
+.mailThread article.note {
+  background: var(--sb-warning-soft);
+  border-left: 4px solid var(--sb-warning);
+  border-radius: var(--sb-r-3);
+  padding: 12px 14px;
+}
+.noteButton {
+  margin: 16px 0 0;
+}
+.noteForm {
+  margin-top: 16px;
+}
+.noteForm textarea {
+  width: 100%;
+}
+.noteAbout {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.noteAbout label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+}
 .history summary {
   cursor: pointer;
   min-height: 44px;

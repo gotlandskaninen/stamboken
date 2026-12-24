@@ -1559,5 +1559,24 @@
       "failed": "Det gick inte att byta. Du är kvar i testmiljön. Försök igen.",
       "switchedElsewhere": "Du har bytt till testmiljön i en annan flik. Den här sidan visar fortfarande riktiga stamboken. Ladda om den innan du fortsätter. Kopiera först text som du vill ha kvar."
     }
+  },
+  "inboxNote": {
+    "write": "Skriv anteckning",
+    "label": "Anteckning",
+    "hint": "Skriv bara det som behövs, så som du kan visa personen. Aldrig hälsa, personnummer eller omdömen.",
+    "private": "Anteckningen mejlas aldrig, och avsändaren ser den inte.",
+    "about": "Vem gäller anteckningen?",
+    "choice": {
+      "avsandaren": "Avsändaren",
+      "innehavaren": "Innehavaren av {{herd}}",
+      "ingen": "Ingen särskild person"
+    },
+    "concerns": {
+      "avsandaren": "Gäller avsändaren",
+      "innehavaren": "Gäller innehavaren av {{herd}}"
+    },
+    "heading": "Anteckning · {{date}}",
+    "save": "Spara anteckningen",
+    "cancel": "Avbryt"
   }
 }
