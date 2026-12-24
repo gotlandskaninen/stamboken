@@ -12,7 +12,6 @@ from datetime import date
 
 import utils.forsaljningsbevis as forsaljningsbevis
 import utils.inbox as inbox
-import utils.settings as settings
 from flask import Blueprint, current_app, jsonify, make_response, request, send_file
 from flask_login import current_user
 from utils.cert_acess import content_disposition, download_filename
@@ -29,7 +28,7 @@ from utils.database import (
     snapshot_read,
 )
 
-from .common import json_login_required, log_export, problem
+from .common import json_login_required, log_export, problem, test_environment
 
 blanketter_bp = Blueprint("blanketter", __name__, url_prefix="/api/v2")
 logger = logging.getLogger("herdbook.blanketter")
@@ -51,7 +50,7 @@ def blankett_pdf(blankett):
     # A herd of one's own or by access (is_owner); managers and admins too, who answer for the forms.
     if not (current_user.is_owner or current_user.is_manager or current_user.is_admin):
         return problem(403, "Åtkomst nekad", "Blanketterna är för dig som har en besättning.")
-    if _test_environment():
+    if test_environment():
         return problem(403, "Inte i testmiljön", "Hämta blanketterna i den riktiga Stamboken.")
     filename = BLANKETTER.get(blankett)
     path = inbox.private_path(f"blanketter/{filename}") if filename else None
@@ -82,20 +81,13 @@ def forsaljningsbevis_blank_pdf():
     )
 
 
-def _test_environment():
-    """The demo's audit rows go at the nightly sync, and nginx sends /api/ on the test host to production, so that
-    host is refused too (the same TEST_HOST as next-app/src/lib/mode.ts)."""
-    test_host = (os.environ.get("TEST_HOST") or "sb.gotlandskaninen.se").lower()
-    return settings.service.demo_instance or request.host.split(":")[0].lower() == test_host
-
-
 # [Next.js] The print dialog and the sale dialog post the rabbits, the herd they were listed in, the account it
 # showed and what is known of the buyer and the day: in the body, so a buyer's details never sit in an address or a log.
 @blanketter_bp.route("/forsaljningsbevis.pdf", methods=["POST"])
 @json_login_required
 def forsaljningsbevis_pdf():
     """The sales certificate with the rabbits and the seller filled in, for whoever may sell them (#340)."""
-    if _test_environment():
+    if test_environment():
         return problem(403, "Inte i testmiljön", "Skriv ut försäljningsbeviset i den riktiga Stamboken.")
     body = request.get_json(silent=True)
     if not isinstance(body, dict):

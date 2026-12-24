@@ -234,6 +234,7 @@ export const FIELD_LABELS: Record<string, string> = {
   // rader som koden skriver själv: uttag, köpare och intyg
   action: "Händelse",
   actor_id: "Konto",
+  photo_id: "Bild",
   individual: "Kanin",
   individuals: "Kaniner",
   numbers: "Individnummer",

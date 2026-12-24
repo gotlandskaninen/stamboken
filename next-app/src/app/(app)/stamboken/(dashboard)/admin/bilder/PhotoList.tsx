@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { DialogContentText } from "@mui/material";
+import { downloadExport } from "@/components/genetics/workList";
 import { ConfirmDialog } from "../_components/ConfirmDialog";
 import ds from "@/styles/ds-admin.module.css";
 import { withdrawPermission } from "./actions";
@@ -26,35 +28,62 @@ const GRID = {
 export function PhotoList({ photos }: { photos: Photo[] }) {
   const [target, setTarget] = useState<Photo | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState("");
+  const [refused, setRefused] = useState<{ id: string; why: string } | null>(
+    null,
+  );
+  const [downloading, setDownloading] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const doneRef = useRef<HTMLParagraphElement>(null);
+  const shortName = target && (target.name ?? target.number);
 
-  if (photos.length === 0)
-    return (
-      <p className={`sb-card ${ds["ad-empty-note"]}`}>
-        Det finns inga bilder här ännu. En bild visas när den som laddar upp den
-        har kryssat i rutan Föreningen får använda bilderna.
-      </p>
-    );
+  // The card with the button that opened the dialog is gone: focus what happened instead.
+  useEffect(() => {
+    if (done && !target) doneRef.current?.focus();
+  }, [done, target, photos]);
 
+  const close = () => {
+    setTarget(null);
+    setError(null);
+  };
   const confirm = () =>
     start(async () => {
       const res = await withdrawPermission(target!.id);
-      setError(res?.error ?? null);
-      setTarget(null);
+      if (res?.error) return setError(res.error);
+      setDone(`Tillåtelsen för bilden på ${shortName} är borttagen.`);
+      close();
     });
+  // Fetched, not linked: a refusal is shown here instead of replacing the page. Every fetch is logged.
+  const download = async (id: string) => {
+    setDownloading(id);
+    setRefused(null);
+    const why = await downloadExport(`/api/v2/foton/${id}/original`);
+    if (why) setRefused({ id, why });
+    setDownloading(null);
+  };
 
   return (
     <>
-      {error && <p role="alert">{error}</p>}
+      <p role="status" tabIndex={-1} ref={doneRef}>
+        {done}
+      </p>
+      {photos.length === 0 && (
+        <p className={`sb-card ${ds["ad-empty-note"]}`}>
+          Det finns inga bilder här ännu. En bild visas när den som laddar upp
+          den har kryssat i rutan Föreningen får använda bilderna.
+        </p>
+      )}
       <ul style={GRID}>
-        {photos.map((p) => {
+        {photos.map((p, i) => {
           const rabbit = [p.name, p.number].filter(Boolean).join(" ");
+          // Two photos of one rabbit have the same heading: the place in the list tells them apart.
+          const which = `bild ${i + 1}, ${rabbit}`;
           return (
             <li key={p.id} className="sb-card" style={{ padding: 16 }}>
               {/* eslint-disable-next-line @next/next/no-img-element -- behind the login: next/image would fetch it without the cookie */}
               <img
-                src={`/api/v2/foton/${p.id}/stor`}
-                alt={rabbit}
+                src={`/api/v2/foton/${p.id}/liten`}
+                alt={`${rabbit}, bild ${i + 1}`}
                 loading="lazy"
                 data-tyck-till="dolj"
                 style={{
@@ -79,35 +108,52 @@ export function PhotoList({ photos }: { photos: Photo[] }) {
                 </p>
               )}
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                {/* A plain link: every fetch of this address is logged, so nothing may prefetch it. */}
-                <a
-                  href={`/api/v2/foton/${p.id}/original`}
-                  className="sb-btn sb-btn-secondary"
-                >
-                  Ladda ned
-                </a>
                 <button
                   type="button"
                   className="sb-btn sb-btn-secondary"
-                  onClick={() => setTarget(p)}
+                  aria-label={`Ladda ned ${which}`}
+                  disabled={downloading === p.id}
+                  onClick={() => download(p.id)}
+                >
+                  Ladda ned
+                </button>
+                <button
+                  type="button"
+                  className="sb-btn sb-btn-secondary"
+                  aria-label={`Ta tillbaka tillåtelsen för ${which}`}
+                  onClick={() => {
+                    setDone("");
+                    setTarget(p);
+                  }}
                 >
                   Ta tillbaka tillåtelsen
                 </button>
               </div>
+              {refused?.id === p.id && <p role="alert">{refused.why}</p>}
             </li>
           );
         })}
       </ul>
       <ConfirmDialog
         open={target !== null}
-        title="Ta tillbaka tillåtelsen?"
-        body="Bilden försvinner från den här sidan. Det som redan är tryckt finns kvar."
+        title={`Ta tillbaka tillåtelsen för bilden på ${shortName}?`}
+        body="Föreningen får då inte använda bilden mer, och den stora versionen raderas. Det går inte att ångra här. Bara den som laddade upp bilden kan ge tillåtelsen igen."
         confirmLabel="Ta tillbaka tillåtelsen"
         confirmColor="error"
         busy={pending}
         onConfirm={confirm}
-        onClose={() => setTarget(null)}
-      />
+        onClose={close}
+      >
+        <DialogContentText sx={{ mt: 2 }}>
+          Syns bilden på kaninens sida ligger den kvar där. Annars kan den
+          raderas helt. Det som redan är tryckt finns kvar.
+        </DialogContentText>
+        {error && (
+          <DialogContentText role="alert" color="error" sx={{ mt: 2 }}>
+            {error}
+          </DialogContentText>
+        )}
+      </ConfirmDialog>
     </>
   );
 }

@@ -158,10 +158,11 @@ export async function downloadExport(
     const problem = await res.json().catch(() => null);
     return problem?.detail ?? failed;
   }
-  const name =
-    /filename="([^"]+)"/.exec(
-      res.headers.get("Content-Disposition") ?? "",
-    )?.[1] ?? "avelsprioritet.csv";
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const utf8 = /filename\*=UTF-8''([^;]+)/.exec(disposition)?.[1];
+  const name = utf8
+    ? decodeURIComponent(utf8)
+    : (/filename="?([^";]+)/.exec(disposition)?.[1] ?? "avelsprioritet.csv");
   // The page or its mode changed while the file came: nothing is saved.
   if (signal?.aborted) return null;
   if (rawModeCookie() === "demo") return SWITCHED_TO_DEMO;

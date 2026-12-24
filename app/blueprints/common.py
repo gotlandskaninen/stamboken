@@ -5,11 +5,13 @@ Blueprints import from here instead of herdbook.py to avoid circular imports.
 See ADR-0007 for details.
 """
 
+import os
 import re
 from datetime import datetime, timezone
 from functools import wraps
 
-from flask import jsonify
+import utils.settings as settings
+from flask import jsonify, request
 from flask_login import current_user, login_required  # noqa: F401 — re-exported for blueprints
 from utils.database import AuditLog
 
@@ -19,6 +21,13 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 # The demo is a nightly copy of production: an export there would carry real data
 # while its audit row is gone at the next sync.
 DEMO_EXPORT_REFUSED = "Exporten går bara att göra i den riktiga Stamboken, där varje uttag loggas."
+
+
+def test_environment():
+    """The demo's audit rows go at the nightly sync, and nginx sends /api/ on the test host to production, so that
+    host is refused too (the same TEST_HOST as next-app/src/lib/mode.ts)."""
+    test_host = (os.environ.get("TEST_HOST") or "sb.gotlandskaninen.se").lower()
+    return settings.service.demo_instance or request.host.split(":")[0].lower() == test_host
 
 
 def log_export(model, action, **details):

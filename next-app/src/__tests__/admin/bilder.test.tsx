@@ -16,7 +16,8 @@ import {
 } from "@/app/(app)/stamboken/(dashboard)/admin/bilder/PhotoList";
 import { withdrawPermission } from "@/app/(app)/stamboken/(dashboard)/admin/bilder/actions";
 
-const { requireHerdAdmin, redirect } = vi.hoisted(() => ({
+const { requireHerdAdmin, redirect, downloadExport } = vi.hoisted(() => ({
+  downloadExport: vi.fn(),
   requireHerdAdmin: vi.fn(),
   redirect: vi.fn((to: string) => {
     throw new Error(`redirect ${to}`);
@@ -34,6 +35,7 @@ vi.mock(
   "@/app/(app)/stamboken/(dashboard)/admin/_lib/requireAdminProdMode",
   () => ({ requireAdminProdMode: vi.fn() }),
 );
+vi.mock("@/components/genetics/workList", () => ({ downloadExport }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect }));
 
@@ -53,25 +55,42 @@ const SMALL =
   "Bilden finns bara i mindre format och kan vara för liten för tryck.";
 const WITHDRAW = "Ta tillbaka tillåtelsen";
 
+const other: Photo = {
+  ...photo,
+  id: "22222222-2222-2222-2222-222222222222",
+};
+const WITHDRAW_1 = "Ta tillbaka tillåtelsen för bild 1, Testnamn G1-2111";
+const DOWNLOAD_1 = "Ladda ned bild 1, Testnamn G1-2111";
+const open = () =>
+  fireEvent.click(screen.getByRole("button", { name: WITHDRAW_1 }));
+const confirm = () =>
+  fireEvent.click(screen.getByRole("button", { name: WITHDRAW }));
+
 describe("PhotoList", () => {
-  it("shows the photo, whose it is and how to download it", () => {
+  it("shows the small photo and whose it is", () => {
     render(<PhotoList photos={[photo]} />);
     expect(screen.getByRole("img")).toHaveAttribute(
       "src",
-      `/api/v2/foton/${photo.id}/stor`,
+      `/api/v2/foton/${photo.id}/liten`,
     );
-    expect(screen.getByRole("img")).toHaveAccessibleName("Testnamn G1-2111");
     expect(screen.getByText("Viltgrå · 2026-12-01")).toBeInTheDocument();
     expect(screen.getByText("Foto: Testfotografen")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ladda ned" })).toHaveAttribute(
-      "href",
-      `/api/v2/foton/${photo.id}/original`,
-    );
     expect(screen.queryByText(SMALL)).toBeNull();
     // 44 px: the small button is 36
-    expect(screen.getByRole("button", { name: WITHDRAW })).not.toHaveClass(
+    expect(screen.getByRole("button", { name: WITHDRAW_1 })).not.toHaveClass(
       "sb-btn-sm",
     );
+  });
+
+  it("tells two photos of one rabbit apart", () => {
+    render(<PhotoList photos={[photo, other]} />);
+    expect(
+      screen.getAllByRole("img").map((i) => i.getAttribute("alt")),
+    ).toEqual(["Testnamn G1-2111, bild 1", "Testnamn G1-2111, bild 2"]);
+    const names = screen
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label"));
+    expect(new Set(names).size).toBe(4);
   });
 
   it("says when only the smaller format exists", () => {
@@ -88,20 +107,70 @@ describe("PhotoList", () => {
     expect(screen.getByRole("heading")).toHaveTextContent(/^G1-2111$/);
     expect(screen.getByText("2026-12-01")).toBeInTheDocument();
     expect(screen.getByText("Fotograf ej angiven")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Ta tillbaka/ }));
+    expect(
+      screen.getByText("Ta tillbaka tillåtelsen för bilden på G1-2111?"),
+    ).toBeInTheDocument();
   });
 
-  it("takes the permission back only after saying what happens", async () => {
-    vi.mocked(fetchApi).mockResolvedValue(undefined);
+  it("downloads with the server's reason for a refusal on the card", async () => {
+    downloadExport.mockResolvedValue("Exporten går inte här.");
     render(<PhotoList photos={[photo]} />);
-    fireEvent.click(screen.getByRole("button", { name: WITHDRAW }));
+    expect(downloadExport).not.toHaveBeenCalled(); // every fetch is logged
+    fireEvent.click(screen.getByRole("button", { name: DOWNLOAD_1 }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Exporten går inte här.",
+    );
+    expect(downloadExport).toHaveBeenCalledWith(
+      `/api/v2/foton/${photo.id}/original`,
+    );
+  });
+
+  it("says what is lost before it takes the permission back", () => {
+    render(<PhotoList photos={[photo]} />);
+    open();
     expect(fetchApi).not.toHaveBeenCalled();
     expect(
+      screen.getByText("Ta tillbaka tillåtelsen för bilden på Testnamn?"),
+    ).toBeInTheDocument();
+    expect(
       screen.getByText(
-        "Bilden försvinner från den här sidan. Det som redan är tryckt finns kvar.",
+        "Föreningen får då inte använda bilden mer, och den stora versionen raderas. Det går inte att ångra här. Bara den som laddade upp bilden kan ge tillåtelsen igen.",
       ),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: WITHDRAW }));
-    await waitFor(() => expect(fetchApi).toHaveBeenCalledTimes(1));
+    expect(
+      screen.getByText(
+        "Syns bilden på kaninens sida ligger den kvar där. Annars kan den raderas helt. Det som redan är tryckt finns kvar.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a failed withdrawal in the dialog, also when the card is gone", async () => {
+    vi.mocked(fetchApi).mockRejectedValue(
+      new ApiError({ status: 404, title: "x", detail: "Bilden finns inte." }),
+    );
+    const view = render(<PhotoList photos={[photo]} />);
+    open();
+    confirm();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Bilden finns inte.");
+    expect(screen.getByRole("dialog")).toContainElement(alert);
+    view.rerender(<PhotoList photos={[]} />); // the reloaded list
+    expect(screen.getByRole("dialog")).toHaveTextContent("Bilden finns inte.");
+  });
+
+  it("moves focus to what happened once the card is gone", async () => {
+    vi.mocked(fetchApi).mockResolvedValue(undefined);
+    const view = render(<PhotoList photos={[photo]} />);
+    open();
+    confirm();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    view.rerender(<PhotoList photos={[]} />);
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(
+      "Tillåtelsen för bilden på Testnamn är borttagen.",
+    );
+    expect(status).toHaveFocus();
   });
 
   it("says why it is empty", () => {
@@ -120,6 +189,20 @@ describe("withdrawPermission", () => {
       forceProd: true,
     });
     expect(revalidatePath).toHaveBeenCalledWith("/stamboken/admin/bilder");
+  });
+
+  it("reloads the list when the photo is gone, not on other failures", async () => {
+    for (const [status, reloads] of [
+      [404, 1],
+      [500, 0],
+    ]) {
+      vi.mocked(revalidatePath).mockClear();
+      vi.mocked(fetchApi).mockRejectedValue(
+        new ApiError({ status, title: "x", detail: "y" }),
+      );
+      await withdrawPermission(photo.id);
+      expect(revalidatePath).toHaveBeenCalledTimes(reloads);
+    }
   });
 
   it("hands the API's refusal to the page", async () => {

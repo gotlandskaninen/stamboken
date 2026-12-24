@@ -18,7 +18,7 @@ import utils.settings as settings
 from extensions import limiter
 from flask import Blueprint, jsonify, request, send_file
 from flask_login import current_user
-from peewee import JOIN, fn
+from peewee import JOIN, Case
 from utils.cert_acess import filename_part
 from utils.database import Color, Herd, Individual, RabbitPhoto, latest_ht_per_individual, not_voided
 from utils.inbox import jpeg_bytes
@@ -31,6 +31,7 @@ from .common import (
     log_export,
     manager_required,
     problem,
+    test_environment,
 )
 from .inbox import _PDFIUM, _each_image, _kind, _Refused
 from .uploads import MAX_FILE_REQUEST, PHOTOS_NOT_IN_DEMO
@@ -69,7 +70,8 @@ def _may_edit(individual):
 def _rabbit(number):
     """The rabbit, if the user may see it, else None."""
     individual = Individual.get_or_none((Individual.number == number) & not_voided())
-    if individual is None or da.get_individual(number, current_user.uuid) is None:
+    # held nowhere known: not seen (data_access._visible), and get_individual would fail on it
+    if individual is None or individual.current_herd is None or da.get_individual(number, current_user.uuid) is None:
         return None
     return individual
 
@@ -225,10 +227,12 @@ def _private(response):
 
 
 @rabbit_photos_bp.route("/foton/<uuid:photo_id>/<any(liten, stor):size>", methods=["GET"])  # [Next.js]
+@limiter.exempt  # as the colour atlas's photos: a page is 48 of them, and members behind one address share the limit
 @json_login_required
 def photo_file(photo_id, size):
     photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo_id)
-    if photo is None or not (_association_reads(photo) or _sees(photo)):
+    # The association's own right is to the small picture of its page: the full file goes through the logged download.
+    if photo is None or not ((size == "liten" and _association_reads(photo)) or _sees(photo)):
         return _no_photo()
     try:  # abspath: send_file would read a relative folder from the app's own
         return _private(send_file(os.path.abspath(rp.path(photo, size)), mimetype="image/jpeg", max_age=0))
@@ -254,11 +258,12 @@ def allowed_photos():
         .join(Color, JOIN.LEFT_OUTER, on=(Individual.color == Color.id))
         .switch(Individual)
         .join(holder, JOIN.LEFT_OUTER, on=(Individual.id == holder.c.i_id))
-        .join(Herd, on=(Herd.id == fn.COALESCE(holder.c.herd, Individual.origin_herd_id)))
+        # no row: the origin herd holds it; a row without a herd: held nowhere known, as is_staff says
+        .join(Herd, on=(Herd.id == Case(None, [(holder.c.i_id.is_null(), Individual.origin_herd_id)], holder.c.herd)))
         .where(RabbitPhoto.allowed_at.is_null(False), not_voided(), Herd.genebank == genebank_id)
         .order_by(RabbitPhoto.created_at.desc(), RabbitPhoto.id)
     )
-    page = max(request.args.get("sida", 1, type=int), 1)
+    page = min(max(request.args.get("sida", 1, type=int), 1), 10**9)  # or the offset overflows bigint
     photos = [
         {
             "id": str(row["id"]),
@@ -281,7 +286,7 @@ def download_photo(photo_id):
     if photo is None or not _association_reads(photo):
         return _no_photo()
     # The cookie too, as the priorities export: a saved link while the user believes they are in the testmiljö.
-    if settings.service.demo_instance or request.cookies.get("sb_mode") == "demo":
+    if test_environment() or request.cookies.get("sb_mode") == "demo":
         return problem(403, "Inte i testmiljön", DEMO_EXPORT_REFUSED)
     rabbit = Individual.get_by_id(photo.individual_id)
     filename = "-".join(filter(None, map(filename_part, (rabbit.name, rabbit.number)))) + ".jpg"

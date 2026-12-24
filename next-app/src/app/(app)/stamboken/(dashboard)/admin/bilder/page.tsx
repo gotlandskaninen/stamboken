@@ -79,7 +79,7 @@ export default async function BilderPage({
           ))}
         </nav>
       )}
-      <PhotoList photos={photos} />
+      <PhotoList key={`${genebank.id}-${page}`} photos={photos} />
       {pages > 1 && (
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           {page > 1 && (

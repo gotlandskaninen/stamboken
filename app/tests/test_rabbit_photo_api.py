@@ -165,6 +165,7 @@ class TestPhotos(ApiTest):
                 client = self.client(user)
                 # the association shows the picture on its page while the tick is there; nothing else is widened
                 self.assertEqual(client.get(self.url(photo, "liten")).status_code, 200 if status == 204 else 404)
+                self.assertEqual(client.get(self.url(photo, "stor")).status_code, 404)  # only Ladda ned, logged
                 self.assertEqual(client.delete(self.url(photo)).status_code, 404)
                 self.assertEqual(client.patch(self.url(photo), json={"first": True}).status_code, 404)
                 resp = client.patch(self.url(photo), json={"allowed": False})
@@ -431,6 +432,39 @@ class TestTheAssociationsPage(ApiTest):
     def other_manager(self):
         return self._user("other", "manager", self.genebanks[1].id)
 
+    def test_of_a_hidden_photo_staff_see_the_small_picture_only(self):
+        photo = self.add(RED, allowed=True)
+        self.add(GREEN)
+        rp.change(rp.photos(self.rabbit)[1], self.seller, first=True)
+        self.sell()  # the ticked one is hidden
+        for user in (self.manager, self.admin):
+            with self.subTest(user=user.email):
+                client = self.client(user)
+                self.assert_no_store(client.get(self.url(photo, "liten")))
+                self.assertEqual(client.get(self.url(photo, "stor")).status_code, 404)
+                self.assert_no_store(client.get(self.url(photo, "original")))
+
+    def test_a_page_of_pictures_is_not_rate_limited(self):
+        photo = self.add(RED, allowed=True)
+        limiter.reset()
+        self.addCleanup(limiter.reset)
+        client = self.client(self.manager)
+        with mock.patch.object(limiter, "enabled", True):
+            codes = {client.get(self.url(photo, "liten")).status_code for _ in range(101)}
+        self.assertEqual(codes, {200})
+
+    def test_a_rabbit_whose_latest_row_has_no_herd(self):
+        """Old rows can lack it: held nowhere known, so neither listed nor opened, and nothing fails."""
+        photo = self.add(RED, allowed=True)
+        ht_row("TRANSFER", individual=self.rabbit, herd=None, herd_tracking_date=datetime.now().date())
+        for user in (self.manager, self.admin):
+            with self.subTest(user=user.email):
+                client = self.client(user)
+                self.assertEqual(self.listed(client), [])
+                statuses = [client.get(self.url(photo, size)).status_code for size in ("liten", "stor", "original")]
+                statuses.append(client.patch(self.url(photo), json={"allowed": False}).status_code)
+                self.assertEqual(statuses, [404] * 4)
+
     def test_a_photo_without_the_tick_is_never_listed_or_downloaded(self):
         self.add(RED, allowed=True)
         unticked = self.add(GREEN)
@@ -526,6 +560,8 @@ class TestTheAssociationsPage(ApiTest):
         self.assertEqual((len(first["photos"]), len(second["photos"]), second["total"]), (48, 1, 49))
         self.assertNotIn(second["photos"][0], first["photos"])
         self.assertEqual(self.tillatna(client, sida="x").get_json()["photos"], first["photos"])
+        beyond = self.tillatna(client, sida=10**30)
+        self.assertEqual((beyond.status_code, beyond.get_json()["photos"], beyond.get_json()["total"]), (200, [], 49))
 
     def test_the_tick_taken_back_leaves_the_list_at_once(self):
         photo = self.add(RED, allowed=True)
@@ -581,6 +617,8 @@ class TestTheAssociationsPage(ApiTest):
         client.set_cookie("sb_mode", "demo")  # a saved link, while the user believes they are in the testmiljö
         answers = [client.get(self.url(photo, "original"))]
         client.delete_cookie("sb_mode")
+        with mock.patch.dict(os.environ, {"TEST_HOST": "localhost"}):  # nginx sends the test host's /api/ to production
+            answers.append(client.get(self.url(photo, "original")))
         with client.session_transaction() as session:
             session["demo_login"] = True
         demo = mock.patch.object(settings.service, "demo_instance", True)

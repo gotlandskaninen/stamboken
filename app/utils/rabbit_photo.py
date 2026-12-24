@@ -368,7 +368,7 @@ def _locked(individual_id):
     """(rabbit, holding herd's id, photo rows), read under the rabbit's row lock."""
     database.lock_individuals([individual_id])
     ind = Individual.get_or_none(Individual.id == individual_id)
-    if ind is None:
+    if ind is None or ind.current_herd is None:
         raise PhotoError(404, "Kaninen finns inte.")
     return ind, ind.current_herd.id, _rows(ind.id)
 
@@ -391,7 +391,8 @@ def require_may_change(user, ind):
 
 def is_staff(user, ind):
     """An admin, or a manager of the genebank of the herd that holds the rabbit."""
-    return bool(user.is_admin or ind.current_herd.genebank_id in (user.is_manager or []))
+    herd = ind.current_herd  # None for an old row without one: held nowhere known, nobody's to read
+    return bool(herd and (user.is_admin or herd.genebank_id in (user.is_manager or [])))
 
 
 def _allowance(user):

@@ -116,6 +116,7 @@ describe("export rows (log_export)", () => {
       rowTitle("rabbit_photo", "export-bild-2026-12-24T08:00:00+00:00"),
     ).toBe("Uttag: en bild till föreningen");
     expect(tableLabel("rabbit_photo")).toBe("Bilder");
+    expect(fieldLabel("photo_id")).toBe("Bild");
     expect(
       rowTitle("membership", "export-nytt-2026-11-25T08:00:00+00:00"),
     ).toBe("Uttag: nytt");

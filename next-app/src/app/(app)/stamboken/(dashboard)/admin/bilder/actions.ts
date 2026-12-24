@@ -16,8 +16,10 @@ export async function withdrawPermission(
       forceProd: true,
     });
   } catch (e) {
-    if (e instanceof ApiError) return { error: e.detail };
-    throw e;
+    if (!(e instanceof ApiError)) throw e;
+    // Gone meanwhile: the list loses the stale card.
+    if (e.status === 404) revalidatePath("/stamboken/admin/bilder");
+    return { error: e.detail };
   }
   revalidatePath("/stamboken/admin/bilder");
 }
