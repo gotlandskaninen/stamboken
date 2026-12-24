@@ -98,6 +98,7 @@ class TestNotes(NoteTest):
     def test_no_mail_quotes_it(self):
         item = self.taken()
         self.note(item, "avsandaren")
+
         def mails():
             return [str(mail.MAIL_KINDS[m.kind].build(m.params)) for m in db.MailMessage.select()]
 
@@ -207,9 +208,7 @@ class TestWaiting(NoteTest):
         item = self.waiting(7, "hos_genbanksansvarig", handler=False)
         purge.remind_waiting(NOW)
         purge.remind_waiting(NOW + timedelta(days=7))
-        self.assertEqual(
-            self.told(), [(self.manager.id, item.id, "vantat_14"), (self.manager.id, item.id, "vantat_7")]
-        )
+        self.assertEqual(self.told(), [(self.manager.id, item.id, "vantat_14"), (self.manager.id, item.id, "vantat_7")])
 
     def test_with_nobody_to_tell_it_is_tried_again(self):
         item = self.waiting(7, handler=False)
