@@ -72,6 +72,8 @@ test("a sale request's title and task", async ({ page, baseURL }) => {
     await page.reload();
     await expect(page.getByText(note)).toBeVisible();
     expect(errors.filter((e) => e.includes("same key"))).toEqual([]);
+    // a click on the link while the reloaded page is still hydrating does not navigate
+    await page.waitForLoadState("networkidle");
     await step.click();
     await expect(
       page.getByRole("heading", { level: 1, name: title }),
