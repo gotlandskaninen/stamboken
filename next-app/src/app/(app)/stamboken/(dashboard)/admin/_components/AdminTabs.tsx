@@ -28,6 +28,7 @@ const TAB_META: Record<
   GENBANKER: { label: "Genbanker", icon: "rabbit" },
   KÖPARE: { label: "Köpare", icon: "users" },
   UTSKICK: { label: "Utskick", icon: "mail" },
+  BILDER: { label: "Bilder", icon: "camera" },
   SYSTEM: { label: "System", icon: "cog" },
 };
 

@@ -45,6 +45,7 @@ const CARD_TITLES: Record<string, string> = {
   GENBANKER: "Genbanker",
   KÖPARE: "Köpare",
   UTSKICK: "Utskick",
+  BILDER: "Bilder",
   SYSTEM: "System",
 };
 
@@ -75,7 +76,7 @@ describe("AdminLandingPage", () => {
     const admin = makeUser({ is_admin: true });
     getUserMock.mockResolvedValue(admin);
     render(await AdminLandingPage());
-    expect(expectedTitles(admin)).toHaveLength(6); // all groups visible
+    expect(expectedTitles(admin)).toHaveLength(7); // all groups visible
     for (const title of expectedTitles(admin)) {
       expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
     }

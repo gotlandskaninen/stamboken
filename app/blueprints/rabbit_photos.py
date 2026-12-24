@@ -1,5 +1,6 @@
 """
-A rabbit's photos (#703): list, add, change, remove and serve them, and the digital certificate as a picture.
+A rabbit's photos (#703): list, add, change, remove and serve them, the ones the association may use, and the
+digital certificate as a picture.
 
 The rules are utils/rabbit_photo.py's. Who sees the photos: whoever sees the rabbit, as for its paper certificate.
 """
@@ -8,6 +9,7 @@ import io
 import logging
 import os
 import uuid
+from zoneinfo import ZoneInfo
 
 import pypdfium2
 import utils.data_access as da
@@ -16,11 +18,20 @@ import utils.settings as settings
 from extensions import limiter
 from flask import Blueprint, jsonify, request, send_file
 from flask_login import current_user
-from utils.database import Individual, RabbitPhoto, not_voided
+from peewee import JOIN, fn
+from utils.cert_acess import filename_part
+from utils.database import Color, Herd, Individual, RabbitPhoto, latest_ht_per_individual, not_voided
 from utils.inbox import jpeg_bytes
 
 from .certificates import requested_certificate_pdf
-from .common import json_login_required, problem
+from .common import (
+    DEMO_EXPORT_REFUSED,
+    check_genebank_access,
+    json_login_required,
+    log_export,
+    manager_required,
+    problem,
+)
 from .inbox import _PDFIUM, _each_image, _kind, _Refused
 from .uploads import MAX_FILE_REQUEST, PHOTOS_NOT_IN_DEMO
 
@@ -30,6 +41,7 @@ rabbit_photos_bp = Blueprint("rabbit_photos", __name__, url_prefix="/api/v2")
 
 _TITLES = {400: "Bad Request", 403: "Forbidden", 404: "Not Found", 409: "Conflict"}
 _PATCH_TYPES = {"allowed": bool, "photographer": str, "first": bool}
+PER_PAGE = 48
 
 
 @rabbit_photos_bp.errorhandler(rp.PhotoError)
@@ -76,6 +88,14 @@ def _sees(photo):
     if individual is None or photo not in rp.photos(individual) + rp.own_hidden(individual, current_user):
         return None
     return individual
+
+
+def _association_reads(photo):
+    """A ticked photo is the association's to see, also hidden on the rabbit: its genebank's managers and admins."""
+    if not photo.allowed_at:
+        return False
+    individual = Individual.get_or_none((Individual.id == photo.individual_id) & not_voided())
+    return individual is not None and rp.is_staff(current_user, individual)
 
 
 def _listed(individual, photos):
@@ -208,12 +228,74 @@ def _private(response):
 @json_login_required
 def photo_file(photo_id, size):
     photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo_id)
-    if photo is None or _sees(photo) is None:
+    if photo is None or not (_association_reads(photo) or _sees(photo)):
         return _no_photo()
     try:  # abspath: send_file would read a relative folder from the app's own
         return _private(send_file(os.path.abspath(rp.path(photo, size)), mimetype="image/jpeg", max_age=0))
     except FileNotFoundError:
         return _no_photo()
+
+
+@rabbit_photos_bp.route("/foton/tillatna", methods=["GET"])  # [Next.js]
+@json_login_required
+@manager_required
+def allowed_photos():
+    genebank_id = request.args.get("genebank", type=int)
+    if genebank_id is None:
+        return problem(400, "Bad Request", "Ange genbanken.")
+    refused = check_genebank_access(genebank_id)
+    if refused:
+        return refused
+
+    holder = latest_ht_per_individual(distinct_on=True).alias("holder")
+    query = (
+        RabbitPhoto.select(RabbitPhoto, Individual.number, Individual.name, Color.name.alias("color"))
+        .join(Individual, on=(RabbitPhoto.individual == Individual.id), attr="rabbit")
+        .join(Color, JOIN.LEFT_OUTER, on=(Individual.color == Color.id))
+        .switch(Individual)
+        .join(holder, JOIN.LEFT_OUTER, on=(Individual.id == holder.c.i_id))
+        .join(Herd, on=(Herd.id == fn.COALESCE(holder.c.herd, Individual.origin_herd_id)))
+        .where(RabbitPhoto.allowed_at.is_null(False), not_voided(), Herd.genebank == genebank_id)
+        .order_by(RabbitPhoto.created_at.desc(), RabbitPhoto.id)
+    )
+    page = max(request.args.get("sida", 1, type=int), 1)
+    photos = [
+        {
+            "id": str(row["id"]),
+            "number": row["number"],
+            "name": row["name"],
+            "color": row["color"],
+            "photographer": row["photographer"],
+            "date": row["created_at"].astimezone(ZoneInfo("Europe/Stockholm")).date().isoformat(),
+            "large": row["large"],
+        }
+        for row in query.paginate(page, PER_PAGE).dicts()
+    ]
+    return jsonify({"photos": photos, "total": query.count(), "per_page": PER_PAGE})
+
+
+@rabbit_photos_bp.route("/foton/<uuid:photo_id>/original", methods=["GET"])  # [Next.js]
+@json_login_required
+def download_photo(photo_id):
+    photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo_id)
+    if photo is None or not _association_reads(photo):
+        return _no_photo()
+    # The cookie too, as the priorities export: a saved link while the user believes they are in the testmiljö.
+    if settings.service.demo_instance or request.cookies.get("sb_mode") == "demo":
+        return problem(403, "Inte i testmiljön", DEMO_EXPORT_REFUSED)
+    rabbit = Individual.get_by_id(photo.individual_id)
+    filename = "-".join(filter(None, map(filename_part, (rabbit.name, rabbit.number)))) + ".jpg"
+    path = os.path.abspath(rp.path(photo, "original" if photo.large else "stor"))
+    if not os.path.isfile(path):
+        return _no_photo()
+    # As blankett_pdf: never conditional, so no 304 or part of the file is logged as a download of it.
+    response = send_file(
+        path, mimetype="image/jpeg", as_attachment=True, download_name=filename, conditional=False, etag=False
+    )
+    response.headers.pop("Last-Modified", None)
+    if request.method == "GET":  # a HEAD sends no file
+        log_export(RabbitPhoto, "bild", photo_id=str(photo.id), actor_id=current_user.id)  # raises: no log, no file
+    return _private(response)
 
 
 def _first_page(pdf_bytes):

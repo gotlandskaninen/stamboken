@@ -156,7 +156,7 @@ def change(photo, user, *, allowed=None, photographer=None, first=None):
             pass
         elif photo in _visible(rows, herd_id):
             require_may_change(user, ind)
-        elif allowed or first or not (rights or (photographer is None and _is_staff(user, ind))):
+        elif allowed or first or not (rights or (photographer is None and is_staff(user, ind))):
             # hidden: its herd may untick it, and so may the association, for someone who asks it to
             raise _forbidden()
         if allowed or photographer is not None:
@@ -389,7 +389,8 @@ def require_may_change(user, ind):
         raise _forbidden()
 
 
-def _is_staff(user, ind):
+def is_staff(user, ind):
+    """An admin, or a manager of the genebank of the herd that holds the rabbit."""
     return bool(user.is_admin or ind.current_herd.genebank_id in (user.is_manager or []))
 
 

@@ -58,6 +58,7 @@ describe("AdminTabs (ersätter den gamla sidomenyn)", () => {
       { name: "Genbanker", href: "/stamboken/admin/genbanker" },
       { name: "Köpare", href: "/stamboken/admin/kopare" },
       { name: "Utskick", href: "/stamboken/admin/utskick" },
+      { name: "Bilder", href: "/stamboken/admin/bilder" },
       { name: "System", href: "/stamboken/admin/system/online" },
     ]);
   });
@@ -76,6 +77,7 @@ describe("AdminTabs (ersätter den gamla sidomenyn)", () => {
       "Genbanker",
       "Köpare",
       "Utskick",
+      "Bilder",
     ]);
   });
 

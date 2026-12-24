@@ -8,6 +8,7 @@ import io
 import os
 import unittest
 import uuid
+from datetime import datetime, timezone
 from unittest import mock
 
 import herdbook
@@ -16,12 +17,14 @@ import utils.data_access as da
 import utils.database as db
 import utils.rabbit_photo as rp
 import utils.settings as settings
+from blueprints.common import DEMO_EXPORT_REFUSED
 from blueprints.uploads import MAX_FILE_REQUEST
 from herdbook import APP, limiter
 from pdfrw import PdfReader
 from PIL import Image
 from utils.cert_acess import get_certificate, get_certificate_data
 
+from tests.ht_helpers import ht_row
 from tests.inbox_fixtures import encoded, pdf
 from tests.test_rabbit_photo import BLUE, GREEN, RED, PhotoTest, colour_of, image
 from tests.test_uploads import _bomb_png
@@ -130,7 +133,7 @@ class TestPhotos(ApiTest):
         self.assertEqual(client.get(self.url(photo, "liten")).data, open(self.public("_thumb"), "rb").read())
         os.remove(self.public())
         self.assertEqual(client.get(self.url(photo, "stor")).status_code, 404)
-        self.assertEqual(client.get(self.url(photo, "original")).status_code, 404)  # task 3
+        self.assertEqual(client.get(self.url(photo, "original")).status_code, 404)  # unticked: no download
 
     def test_a_known_id_after_the_sale(self):
         self.add(RED)
@@ -160,7 +163,8 @@ class TestPhotos(ApiTest):
         for (user, status), photo in zip(cases, hidden, strict=True):
             with self.subTest(user=user.email):
                 client = self.client(user)
-                self.assertEqual(client.get(self.url(photo, "liten")).status_code, 404)
+                # the association shows the picture on its page while the tick is there; nothing else is widened
+                self.assertEqual(client.get(self.url(photo, "liten")).status_code, 200 if status == 204 else 404)
                 self.assertEqual(client.delete(self.url(photo)).status_code, 404)
                 self.assertEqual(client.patch(self.url(photo), json={"first": True}).status_code, 404)
                 resp = client.patch(self.url(photo), json={"allowed": False})
@@ -168,6 +172,7 @@ class TestPhotos(ApiTest):
                 if status == 204:
                     self.assertEqual(resp.data, b"")
                     self.assertIsNone(self.fresh(photo).allowed_at)
+                    self.assertEqual(client.get(self.url(photo, "liten")).status_code, 404)
                 else:
                     self.assertEqual(resp.get_json()["detail"], "Bilden finns inte.")
                     self.assertIsNotNone(self.fresh(photo).allowed_at)
@@ -405,6 +410,186 @@ class TestTheDemo(ApiTest):
             ):
                 self.assertEqual((resp.status_code, resp.get_json()["detail"]), (403, DEMO))
         self.assertIsNotNone(self.fresh(photo).allowed_at)
+
+
+class TestTheAssociationsPage(ApiTest):
+    """GET /foton/tillatna and /foton/<id>/original: the photos the association may use."""
+
+    def tillatna(self, client, genebank=0, **query):
+        query = {"genebank": self.genebanks[genebank].id, **query}
+        return client.get("/api/v2/foton/tillatna", query_string=query)
+
+    def listed(self, client, genebank=0):
+        resp = self.tillatna(client, genebank)
+        self.assertEqual(resp.status_code, 200, resp.data)
+        return [item["id"] for item in resp.get_json()["photos"]]
+
+    def logged(self):
+        query = db.AuditLog.select().where(db.AuditLog.table_name == "rabbit_photo").order_by(db.AuditLog.id)
+        return list(query)
+
+    def other_manager(self):
+        return self._user("other", "manager", self.genebanks[1].id)
+
+    def test_a_photo_without_the_tick_is_never_listed_or_downloaded(self):
+        self.add(RED, allowed=True)
+        unticked = self.add(GREEN)
+        for user in (self.manager, self.admin):
+            with self.subTest(user=user.email):
+                client = self.client(user)
+                self.assertNotIn(str(unticked.id), self.listed(client))
+                self.assertEqual(client.get(self.url(unticked, "original")).status_code, 404)
+        self.sell()  # hidden, so only the tick could let the association read it
+        for user in (self.manager, self.admin):
+            with self.subTest("hidden", user=user.email):
+                client = self.client(user)
+                for size in ("liten", "stor", "original"):
+                    self.assertEqual(client.get(self.url(unticked, size)).status_code, 404, size)
+        self.assertEqual(self.logged(), [])
+
+    def test_a_voided_rabbits_photo_is_gone(self):
+        photo = self.add(RED, allowed=True)
+        db.Individual.update(voided=True).where(db.Individual.id == self.rabbit.id).execute()
+        client = self.client(self.manager)
+        self.assertEqual(self.listed(client), [])
+        for size in ("liten", "original"):
+            self.assertEqual(client.get(self.url(photo, size)).status_code, 404, size)
+
+    def test_the_manager_sees_her_own_genebank(self):
+        photo = self.add(RED, allowed=True)
+        other = self.other_manager()
+        self.assertEqual(self.listed(self.client(self.manager)), [str(photo.id)])
+        self.assertEqual(self.listed(self.client(other), 1), [])
+        self.assertEqual(self.listed(self.client(self.admin)), [str(photo.id)])
+        self.assertEqual(self.listed(self.client(self.admin), 1), [])
+        for user, genebank in ((self.manager, 1), (other, 0), (self.owner, 0), (self.caretaker(), 0)):
+            with self.subTest(user=user.email):
+                resp = self.tillatna(self.client(user), genebank)
+                self.assertEqual((resp.status_code, "photos" in resp.get_json()), (403, False))
+        self.assertEqual(self.tillatna(self.client()).status_code, 401)
+        self.assertEqual(self.client(self.admin).get("/api/v2/foton/tillatna").status_code, 400)
+        for user in (other, self.owner, self.buyer):
+            with self.subTest("download", user=user.email):
+                self.assertEqual(self.client(user).get(self.url(photo, "original")).status_code, 404)
+        self.assertEqual(self.client().get(self.url(photo, "original")).status_code, 401)
+        self.assertEqual(self.logged(), [])
+
+    def test_the_list_follows_the_current_herd(self):
+        """A rabbit's genebank is its holder's, as change() decides. No sale crosses genebanks: the row is made."""
+        photo = self.add(RED, allowed=True)
+        other_herd = db.Herd.create(genebank=self.genebanks[1], herd="M900", is_active=True)
+        ht_row(
+            "TRANSFER",
+            individual=self.rabbit,
+            from_herd=self.g1,
+            herd=other_herd,
+            herd_tracking_date=datetime.now().date(),
+        )
+        other = self.client(self.other_manager())
+        self.assertEqual(self.listed(other, 1), [str(photo.id)])
+        self.assertEqual(self.listed(self.client(self.manager)), [])
+        self.assertEqual(self.client(self.manager).get(self.url(photo, "original")).status_code, 404)
+
+    def test_what_the_list_carries(self):
+        color = db.Color.create(name="Testfärg", genebank=self.genebanks[0])
+        db.Individual.update(name="Testnamn", color=color).where(db.Individual.id == self.rabbit.id).execute()
+        older = self.add(RED, allowed=True, photographer="Testfotografen")
+        newer = self.add(GREEN, allowed=True)
+        db.RabbitPhoto.update(created_at=datetime(2026, 1, 1, 23, 30, tzinfo=timezone.utc), large=False).where(
+            db.RabbitPhoto.id == older.id
+        ).execute()
+        self.sell()  # both are shown here also when the rabbit hides them
+        body = self.tillatna(self.client(self.manager)).get_json()
+        self.assertEqual((body["total"], body["per_page"]), (2, 48))
+        self.assertEqual([item["id"] for item in body["photos"]], [str(newer.id), str(older.id)])
+        self.assertEqual(
+            body["photos"][1],
+            {
+                "id": str(older.id),
+                "number": self.NUMBER,
+                "name": "Testnamn",
+                "color": "Testfärg",
+                "photographer": "Testfotografen",
+                "date": "2026-01-02",  # the day in Sweden
+                "large": False,
+            },
+        )
+
+    def test_forty_eight_a_page(self):
+        for _ in range(49):
+            db.RabbitPhoto.create(
+                id=uuid.uuid4(), individual=self.rabbit, herd=self.g1, allowed_at=datetime.now(timezone.utc)
+            )
+        client = self.client(self.manager)
+        first = self.tillatna(client).get_json()
+        second = self.tillatna(client, sida=2).get_json()
+        self.assertEqual((len(first["photos"]), len(second["photos"]), second["total"]), (48, 1, 49))
+        self.assertNotIn(second["photos"][0], first["photos"])
+        self.assertEqual(self.tillatna(client, sida="x").get_json()["photos"], first["photos"])
+
+    def test_the_tick_taken_back_leaves_the_list_at_once(self):
+        photo = self.add(RED, allowed=True)
+        client = self.client(self.manager)
+        self.assertEqual(client.patch(self.url(photo), json={"allowed": False}).status_code, 200)
+        self.assertEqual(self.listed(client), [])
+        self.assertEqual(client.get(self.url(photo, "original")).status_code, 404)
+
+    def test_each_download_is_logged(self):
+        photo = self.add(RED, allowed=True, size=(2000, 1000))
+        client = self.client(self.manager)
+        resp = client.get(self.url(photo, "original"))
+        self.assert_no_store(resp)
+        with Image.open(io.BytesIO(resp.data)) as img:
+            self.assertEqual(img.size, (2000, 1000))  # the large one, not the 1600 one
+        self.assertEqual(resp.headers["Content-Disposition"], f"attachment; filename={self.NUMBER}.jpg")
+        self.assertNotIn("Last-Modified", resp.headers)
+        self.assertNotIn("ETag", resp.headers)
+        self.assertEqual(client.head(self.url(photo, "original")).status_code, 200)  # sends no file
+        (row,) = self.logged()
+        part = client.get(self.url(photo, "original"), headers={"Range": "bytes=0-9"})  # a whole file, logged
+        self.assertEqual((part.status_code, part.data), (200, resp.data))
+        self.assertEqual(self.logged()[1].new_data, row.new_data)
+        self.assertEqual((row.operation, row.changed_by), ("READ", self.manager.email))
+        self.assertEqual(row.new_data, {"action": "bild", "photo_id": str(photo.id), "actor_id": self.manager.id})
+        with (
+            mock.patch.dict(APP.config, {"PROPAGATE_EXCEPTIONS": False}),
+            mock.patch("blueprints.rabbit_photos.log_export", side_effect=RuntimeError("audit down")),
+        ):
+            failed = client.get(self.url(photo, "original"))
+        self.assertEqual(failed.status_code, 500)
+        self.assertNotIn(resp.data[:200], failed.data)
+        os.remove(rp.path(photo, "original"))
+        self.assertEqual(client.get(self.url(photo, "original")).status_code, 404)
+        self.assertEqual(len(self.logged()), 2)
+
+    def test_the_file_is_named_by_the_rabbit(self):
+        db.Individual.update(name='Åke "Lill"/..\r\n').where(db.Individual.id == self.rabbit.id).execute()
+        photo = self.add(RED, allowed=True)
+        resp = self.client(self.admin).get(self.url(photo, "original"))
+        header = f"attachment; filename=Ake-Lill-{self.NUMBER}.jpg; filename*=UTF-8''%C3%85ke-Lill-{self.NUMBER}.jpg"
+        self.assertEqual(resp.headers["Content-Disposition"], header)
+
+    def test_a_photo_from_before_downloads_the_public_file(self):
+        photo = self.legacy(GREEN)
+        db.RabbitPhoto.update(allowed_at=datetime.now(timezone.utc)).where(db.RabbitPhoto.id == photo.id).execute()
+        resp = self.client(self.manager).get(self.url(photo, "original"))
+        self.assertEqual(resp.data, open(self.public(), "rb").read())
+
+    def test_no_download_in_the_demo(self):
+        photo = self.add(RED, allowed=True)
+        client = self.client(self.manager)
+        client.set_cookie("sb_mode", "demo")  # a saved link, while the user believes they are in the testmiljö
+        answers = [client.get(self.url(photo, "original"))]
+        client.delete_cookie("sb_mode")
+        with client.session_transaction() as session:
+            session["demo_login"] = True
+        demo = mock.patch.object(settings.service, "demo_instance", True)
+        rules = mock.patch.object(settings.service, "access_rules", "off")
+        with demo, rules:
+            answers.append(client.get(self.url(photo, "original")))
+        for resp in answers:
+            self.assertEqual((resp.status_code, resp.get_json()["detail"]), (403, DEMO_EXPORT_REFUSED))
+        self.assertEqual(self.logged(), [])
 
 
 class TestCertificatePicture(ApiTest):
