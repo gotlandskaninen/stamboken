@@ -172,7 +172,11 @@ export function CasePane({
       <SexCase key={item.id} item={item} />
       <MailThread item={item} paneT={t} />
       {item.note_choices && (
-        <WriteNote key={item.id} itemId={item.id} choices={item.note_choices} />
+        <WriteNote
+          key={`note-${item.id}`}
+          itemId={item.id}
+          choices={item.note_choices}
+        />
       )}
       {mentioned.length > 0 && (
         <section className={styles.caseSection}>

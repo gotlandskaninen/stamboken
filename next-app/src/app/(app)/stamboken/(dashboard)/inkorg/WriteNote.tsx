@@ -101,7 +101,11 @@ export function WriteNote({
         >
           {t("inboxNote.save")}
         </button>
-        <button type="button" className="sb-btn sb-btn-ghost" onClick={close}>
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary"
+          onClick={close}
+        >
           {t("inboxNote.cancel")}
         </button>
       </div>

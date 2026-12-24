@@ -1084,7 +1084,7 @@ export function WorkView({
           <QueueUndoStatus />
           {item.note_choices && (
             <WriteNote
-              key={item.id}
+              key={`note-${item.id}`}
               itemId={item.id}
               choices={item.note_choices}
             />
