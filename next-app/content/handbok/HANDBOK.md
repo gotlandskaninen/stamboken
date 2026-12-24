@@ -851,7 +851,8 @@ densamma som i listan, med ärendets nummer ovanför:
 - **Anmält köp** – en medlem har anmält ett köp i årsrapporten. Kortet visar **Kanin**,
   **Säljare**, **Köpare** och **Datum**. **Registrera försäljningen** öppnar kaninens sida
   med säljdialogen ifylld. Väntar säljarens egen försäljning står det i stället att du
-  godkänner den i årsrapportens statusvy, med länken **Öppna statusvyn**.
+  godkänner den i årsrapportens statusvy, med länken **Öppna statusvyn**. En genbankshjälpare
+  har varken knappen eller länken.
 - **Intyget mot registreringen** – uppfödaren har registrerat en kanin från ett foto i
   årsrapporten eller i Lägg till kanin, eller en medlem har laddat upp fotot från kaninens
   sida. Då står det om medlemmen kryssade i att raderna stämmer, och det medlemmen skrev

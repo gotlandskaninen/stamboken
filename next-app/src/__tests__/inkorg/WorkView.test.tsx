@@ -2245,6 +2245,20 @@ describe("WorkView: a purchase notice (4a Task 5)", () => {
     expect(screen.queryByRole("link", { name: "Öppna statusvyn" })).toBeNull();
   });
 
+  it("offers a helper no sale, which is genbanksansvarig's (#697)", () => {
+    for (const report_year of [null, 2025]) {
+      render(view({ ...notice, report_year }, helper, false, [2026]));
+      expect(screen.getByText(/Genbanksansvarig registrerar/)).toBeTruthy();
+      expect(
+        screen.queryByRole("link", { name: "Registrera försäljningen" }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("link", { name: "Öppna statusvyn" }),
+      ).toBeNull();
+      cleanup();
+    }
+  });
+
   it("says a sale registered at once was registered, not a request ended (Jonas 2026-12-08)", () => {
     const at = "2026-12-08T10:00:00Z";
     const events = [

@@ -193,7 +193,10 @@ function eventText(e: InboxEvent): string {
 function PurchaseCard({
   item,
   data,
+  mayAct,
 }: {
+  /** A helper neither approves a proposed sale nor writes to a rabbit through a notice. */
+  mayAct: boolean;
   item: InboxDetail;
   data: Extract<InboxDetail["ref_data"], { from_herd: string }>;
 }) {
@@ -211,8 +214,10 @@ function PurchaseCard({
         <dt>Datum</dt>
         <dd>{fmtDate(data.date)}</dd>
       </dl>
-      {!step ? (
+      {!item.rabbit_number ? (
         <p>Kaninen finns inte längre i Stamboken.</p>
+      ) : !mayAct || !step ? (
+        <p>Genbanksansvarig registrerar eller godkänner försäljningen.</p>
       ) : step.pending ? (
         <p>
           Säljarens försäljning väntar. Godkänn den i årsrapportens statusvy.{" "}
@@ -1059,7 +1064,11 @@ export function WorkView({
           hidden={!doc && !(purchase && item.ref_data)}
         >
           {purchase && purchaseData && (
-            <PurchaseCard item={item} data={purchaseData} />
+            <PurchaseCard
+              item={item}
+              data={purchaseData}
+              mayAct={!noRole && manages(user, item.genebank_id)}
+            />
           )}
           {doc && (
             <>
