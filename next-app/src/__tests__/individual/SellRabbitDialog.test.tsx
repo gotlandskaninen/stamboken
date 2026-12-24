@@ -74,6 +74,17 @@ describe("SellRabbitDialog", () => {
     expect(screen.queryByTestId("sell-certificate")).toBeNull();
   });
 
+  it("says that the other photos go, only when there are any (#703)", async () => {
+    const sentence = "Dina andra bilder av kaninen tas bort efter 30 dagar.";
+    const { unmount } = render(dialog({ hasOtherPhotos: async () => true }));
+    await screen.findByText(sentence, { exact: false });
+    unmount();
+    const none = vi.fn(async () => false);
+    render(dialog({ hasOtherPhotos: none }));
+    await waitFor(() => expect(none).toHaveBeenCalled());
+    expect(screen.queryByText(sentence, { exact: false })).toBeNull();
+  });
+
   it("shows the title and offers other herds, not the current one", async () => {
     renderDialog(true);
     expect(screen.getByText("Sälj Majken")).toBeTruthy();

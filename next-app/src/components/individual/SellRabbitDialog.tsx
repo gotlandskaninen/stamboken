@@ -67,6 +67,8 @@ interface SellRabbitDialogProps {
   onPrintCertificate?: () => void;
   /** The buyer may be a member without a herd in the genebank (#507): who may search, and where. */
   memberLookup?: MemberLookupAccess;
+  /** Whether the rabbit has photos of the seller's that the sale removes later (#703) */
+  hasOtherPhotos?: () => Promise<boolean>;
 }
 
 const herdText = (herd: string, name?: string | null) =>
@@ -111,6 +113,7 @@ function SellRabbitDialogContent({
   initial,
   onPrintCertificate,
   memberLookup,
+  hasOtherPhotos,
 }: SellRabbitDialogProps) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -146,6 +149,18 @@ function SellRabbitDialogContent({
       cancelled = true;
     };
   }, [open, herdsResult, loadHerds]);
+  // Asked at each opening, as the herds: photos may have been added since the page came.
+  const [otherPhotos, setOtherPhotos] = React.useState(false);
+  React.useEffect(() => {
+    if (!open || !hasOtherPhotos) return;
+    let cancelled = false;
+    hasOtherPhotos().then((has) => {
+      if (!cancelled) setOtherPhotos(has);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, hasOtherPhotos]);
   const herds = herdsResult?.success ? herdsResult.herds : null;
   const herdsError = herdsResult !== null && !herdsResult.success;
 
@@ -448,6 +463,15 @@ function SellRabbitDialogContent({
                 {t("individual.sell.summaryOutside")}
               </Box>
             )}
+          </Box>
+        )}
+
+        {otherPhotos && (
+          <Box
+            component="p"
+            sx={{ fontSize: 13.5, color: "var(--sb-ink-2)", mt: 2, mb: 0 }}
+          >
+            {t("individual.sell.otherPhotos")}
           </Box>
         )}
 

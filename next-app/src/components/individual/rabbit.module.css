@@ -20,6 +20,15 @@
   width: 96px;
 }
 
+.photoOpen {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
 .photo {
   display: block;
   width: 100%;
@@ -182,33 +191,6 @@
   cursor: pointer;
 }
 
-.paper {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.paper img {
-  width: 56px;
-  height: 76px;
-  border: 1px solid var(--sb-line-strong);
-  border-radius: 4px;
-  object-fit: cover;
-}
-
-.sheet {
-  display: block;
-  max-width: 100%;
-  max-height: calc(100dvh - 210px);
-  margin: 0 auto;
-}
-
-.sheetLarge {
-  display: block;
-  width: 100%;
-  max-width: none;
-}
-
 .section {
   margin-top: 20px;
   padding: 24px 0 12px;
@@ -330,10 +312,6 @@
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     gap: 40px;
   }
-}
-
-.photoButton {
-  font-size: var(--sb-fs-sm);
 }
 
 .message {

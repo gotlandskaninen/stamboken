@@ -44,9 +44,12 @@ const LITTER_RULES = ["roster_alive_exceeds_6w", "certificate_quota_exceeded"];
 export function DigitalCertificate({
   individual,
   onUpdated,
+  onView,
 }: {
   individual: Individual;
   onUpdated?: () => void;
+  /** Shows the certificate's picture on the page; without it the button opens the PDF */
+  onView?: () => void;
 }) {
   const { t } = useTranslation();
   const mode = useMode();
@@ -274,19 +277,29 @@ export function DigitalCertificate({
       )}
       {individual.can_view_certificate && !demo ? (
         <div className={styles.actions}>
-          <a
-            className="sb-btn sb-btn-secondary sb-btn-sm"
-            href={`/api/v2/certificates/${encodeURIComponent(individual.number)}`}
-            target="_blank"
-            rel="noopener"
-          >
-            <PictureAsPdfOutlined fontSize="small" aria-hidden />
-            {t("individual.certificate.view")}
-            <span className={styles.srOnly}>
-              {" "}
-              {t("individual.certificate.newTab")}
-            </span>
-          </a>
+          {onView ? (
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              onClick={onView}
+            >
+              {t("individual.view.showCertificate")}
+            </button>
+          ) : (
+            <a
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              href={`/api/v2/certificates/${encodeURIComponent(individual.number)}`}
+              target="_blank"
+              rel="noopener"
+            >
+              <PictureAsPdfOutlined fontSize="small" aria-hidden />
+              {t("individual.certificate.view")}
+              <span className={styles.srOnly}>
+                {" "}
+                {t("individual.certificate.newTab")}
+              </span>
+            </a>
+          )}
           {verify}
         </div>
       ) : (

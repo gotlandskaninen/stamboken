@@ -109,7 +109,7 @@ export function RabbitHeader({
   onSell,
   onReportDeath,
   more,
-  photoUpload,
+  onPhoto,
 }: {
   rabbit: Individual;
   back: React.ReactNode;
@@ -118,7 +118,8 @@ export function RabbitHeader({
   onSell?: () => void;
   onReportDeath?: () => void;
   more: RabbitAction[];
-  photoUpload?: React.ReactNode;
+  /** Opens the photo in full size */
+  onPhoto?: () => void;
 }) {
   const { t } = useTranslation();
   // The server's own text: a time parsed here differs between the server's zone and the browser's
@@ -132,19 +133,25 @@ export function RabbitHeader({
       <div className={styles.headRow}>
         <div className={styles.thumb}>
           {rabbit.has_photo && broken !== photo ? (
-            // eslint-disable-next-line @next/next/no-img-element -- served by nginx, not for next/image
-            <img
-              className={styles.photo}
-              src={photo}
-              alt={rabbit.name || rabbit.number || ""}
-              onError={() => setBroken(photo)}
-            />
+            <button
+              type="button"
+              className={styles.photoOpen}
+              aria-label={t("photos.enlarge")}
+              onClick={onPhoto}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- served by nginx, not for next/image */}
+              <img
+                className={styles.photo}
+                src={photo}
+                alt={rabbit.name || rabbit.number || ""}
+                onError={() => setBroken(photo)}
+              />
+            </button>
           ) : (
             <div className={`sb-placeholder ${styles.noPhoto}`}>
               {t("individual.view.noPhoto")}
             </div>
           )}
-          {photoUpload}
         </div>
         <div className={styles.titles}>
           <div className="sb-eyebrow">{rabbit.number}</div>

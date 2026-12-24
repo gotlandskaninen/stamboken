@@ -36,6 +36,18 @@ const {
   mode: { value: "prod" },
   user: { value: { is_admin: true } as Record<string, unknown> },
 }));
+const { listPhotos } = vi.hoisted(() => ({
+  listPhotos: vi.fn(async () => ({
+    ok: true,
+    data: {
+      photos: [] as unknown[],
+      own_hidden: [],
+      may_edit: false,
+      max: 8,
+    },
+  })),
+}));
+vi.mock("@/components/individual/photo-actions", () => ({ listPhotos }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
   updateIndividual,
   getGenebankHerds: vi.fn(() => new Promise(() => {})),
@@ -1330,5 +1342,132 @@ describe("Bakåt stänger det som är öppet (#676)", () => {
     expect(screen.getByRole("dialog")).toBeDefined();
     await act(async () => answer({ ok: true, data: { id: 7 } }));
     expect(screen.getByRole("dialog").textContent).toContain("ärende 7");
+  });
+});
+
+describe("individual-detail bilder och intyget (#703)", () => {
+  const certified = {
+    ...individual,
+    digital_certificate: 12,
+    current_certificate: {
+      issued_at: "2026-05-04T10:00:00",
+      verification_token: "t",
+    },
+    can_view_certificate: true,
+  } as unknown as Individual;
+  const show = (ind: Individual, hasPaperCertificate = false) => {
+    search.value = "";
+    return render(
+      <ThemeProvider theme={createTheme()}>
+        <IndividualDetail
+          individual={ind}
+          history={null}
+          hasPaperCertificate={hasPaperCertificate}
+        />
+      </ThemeProvider>,
+    );
+  };
+  const pictures = () =>
+    screen.queryAllByRole("img").map((img) => img.getAttribute("src"));
+  const visa = () => screen.queryByRole("button", { name: "Visa intyget" });
+  const photos = () => screen.findByRole("heading", { name: /^Bilder/ });
+
+  it("without the right to the certificate there is no trace of it", async () => {
+    listPhotos.mockResolvedValueOnce({
+      ok: true,
+      data: { photos: [], own_hidden: [], may_edit: true, max: 8 },
+    });
+    show({ ...certified, can_view_certificate: false });
+    await photos();
+    expect(pictures()).toEqual([]);
+    expect(visa()).toBeNull();
+  });
+
+  it("shows no paper copy either without the right", async () => {
+    show(
+      { ...individual, certificate: "8812", can_view_certificate: false },
+      true,
+    );
+    await act(async () => {});
+    expect(pictures()).toEqual([]);
+    expect(visa()).toBeNull();
+  });
+
+  it("shows none in the test environment", async () => {
+    mode.value = "demo";
+    show(certified);
+    await act(async () => {});
+    expect(pictures()).toEqual([]);
+    expect(visa()).toBeNull();
+  });
+
+  it("Visa intyget among the facts opens the digital one, with its PDF", async () => {
+    show(certified);
+    await photos();
+    expect(pictures()).toEqual(["/api/v2/certificates/G1-2401/bild"]);
+    expect(screen.queryByRole("link", { name: /Visa intyg/ })).toBeNull();
+    fireEvent.click(visa()!);
+    const viewer = screen.getByRole("dialog", { name: "Intyg" });
+    expect(
+      within(viewer)
+        .getByRole("link", { name: /Öppna som PDF/ })
+        .getAttribute("href"),
+    ).toBe("/api/v2/certificates/G1-2401");
+  });
+
+  it("keeps the link to the PDF when its picture cannot be drawn", async () => {
+    show(certified);
+    await photos();
+    fireEvent.error(screen.getByRole("img"));
+    expect(pictures()).toEqual([]);
+    expect(visa()).toBeNull();
+    expect(
+      screen.getByRole("link", { name: /Visa intyg/ }).getAttribute("href"),
+    ).toBe("/api/v2/certificates/G1-2401");
+  });
+
+  it("shows the paper certificate's masked copy, and Visa intyget opens it", async () => {
+    show(
+      {
+        ...individual,
+        certificate: "8812",
+        can_view_certificate: true,
+      } as Individual,
+      true,
+    );
+    await photos();
+    expect(pictures()).toEqual([
+      "/api/v2/individual/G1-2401/paper-certificate",
+    ]);
+    fireEvent.click(visa()!);
+    expect(screen.getByRole("dialog", { name: "Intyg" })).toBeTruthy();
+  });
+
+  it("opens the photo in full size from the top of the page", async () => {
+    listPhotos.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        photos: [
+          {
+            id: "p1",
+            first: true,
+            allowed: false,
+            photographer: null,
+            large: false,
+            may_tick: false,
+            may_untick: false,
+          },
+        ],
+        own_hidden: [],
+        may_edit: false,
+        max: 8,
+      },
+    });
+    show({ ...individual, has_photo: true } as Individual);
+    await photos();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Förstora bilden" })[0],
+    );
+    expect(screen.getByRole("dialog", { name: "Bild 1 av 1" })).toBeTruthy();
   });
 });
