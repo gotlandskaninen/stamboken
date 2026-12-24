@@ -13,12 +13,13 @@ import pypdfium2
 import utils.data_access as da
 import utils.rabbit_photo as rp
 import utils.settings as settings
+from extensions import limiter
 from flask import Blueprint, jsonify, request, send_file
 from flask_login import current_user
 from utils.database import Individual, RabbitPhoto, not_voided
 from utils.inbox import jpeg_bytes
 
-from .certificates import current_certificate_pdf
+from .certificates import requested_certificate_pdf
 from .common import json_login_required, problem
 from .inbox import _PDFIUM, _each_image, _kind, _Refused
 from .uploads import MAX_FILE_REQUEST, PHOTOS_NOT_IN_DEMO
@@ -34,6 +35,23 @@ _PATCH_TYPES = {"allowed": bool, "photographer": str, "first": bool}
 @rabbit_photos_bp.errorhandler(rp.PhotoError)
 def _photo_error(exc):
     return problem(exc.status, _TITLES[exc.status], exc.detail)
+
+
+@rabbit_photos_bp.errorhandler(413)
+def too_large(_exc):
+    """A body over the request limit (werkzeug's 413 is HTML) as problem+json."""
+    return problem(413, "Payload Too Large", "Filen är för stor. Max 25 MB.")
+
+
+@rabbit_photos_bp.errorhandler(429)
+def rate_limited(exc):
+    """The limiter's 429 as problem+json, as in inbox.py."""
+    return problem(429, "För många anrop", f"För många bilder: högst {exc.description}.", type="rate-limit-exceeded")
+
+
+def _may_edit(individual):
+    """What the page offers: nothing in the demo, where every write is refused."""
+    return not settings.service.demo_instance and current_user.can_transfer(individual.id)
 
 
 def _rabbit(number):
@@ -63,7 +81,8 @@ def _sees(photo):
 def _listed(individual, photos):
     """The photos as the page gets them; the flags say what `change` and `remove` will let this user do."""
     shown = rp.photos(individual)
-    may_edit = current_user.can_transfer(individual.id)
+    may_edit = _may_edit(individual)
+    demo = settings.service.demo_instance
     return [
         {
             "id": str(photo.id),
@@ -72,7 +91,7 @@ def _listed(individual, photos):
             "photographer": photo.photographer,
             "large": photo.large,
             "may_tick": photo in shown and may_edit and rp.speaks_for(photo, current_user),
-            "may_untick": photo not in shown or may_edit or rp.ticker(photo) == current_user.id,
+            "may_untick": not demo and (photo not in shown or may_edit or rp.ticker(photo) == current_user.id),
         }
         for photo in photos
     ]
@@ -88,7 +107,7 @@ def list_photos(number):
         {
             "photos": _listed(individual, rp.photos(individual)),
             "own_hidden": _listed(individual, rp.own_hidden(individual, current_user)),
-            "may_edit": current_user.can_transfer(individual.id),
+            "may_edit": _may_edit(individual),
             "max": rp.MAX_PHOTOS,
         }
     )
@@ -96,6 +115,7 @@ def list_photos(number):
 
 @rabbit_photos_bp.route("/individual/<number>/foton", methods=["POST"])  # [Next.js]
 @json_login_required
+@limiter.limit("60 per hour", key_func=lambda: str(current_user.id))  # as the certificate photos' upload
 def add_photo(number):
     request.max_content_length = MAX_FILE_REQUEST  # before the body is read: the app's limit is lower
     if settings.service.demo_instance:
@@ -201,6 +221,7 @@ def _first_page(pdf_bytes):
     with _PDFIUM:  # pdfium is not thread-safe
         pdf = pypdfium2.PdfDocument(pdf_bytes)
         try:
+            pdf.init_forms()  # a v1 certificate keeps its values in form fields, drawn only with this
             page = pdf[0]
             bitmap = page.render(scale=rp.SIDE / max(page.get_size()))
             image = bitmap.to_pil().convert("RGB")
@@ -214,7 +235,7 @@ def _first_page(pdf_bytes):
 @rabbit_photos_bp.route("/certificates/<number>/bild", methods=["GET"])  # [Next.js]
 @json_login_required
 def certificate_picture(number):
-    _, pdf_bytes, refusal = current_certificate_pdf(number)
+    _, pdf_bytes, refusal = requested_certificate_pdf(number)
     if refusal:
         return refusal
     try:

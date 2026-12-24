@@ -13,6 +13,7 @@ Lock order: the rabbit's row, then its number.
 import logging
 import math
 import os
+import struct
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -80,18 +81,18 @@ def speaks_for(photo, user):
 
 
 def add(individual, user, image, photo_id, allowed, photographer):
-    """Adds `image` to the rabbit; a repeated `photo_id` returns the photo it made the first time."""
-    photo_id = uuid.UUID(str(photo_id))
+    """
+    Adds `image` to the rabbit. The row's id is derived from the caller's `photo_id`, the user and the rabbit: a
+    repeated call returns the photo it made the first time, and nobody can hit, or learn of, another's photo.
+    """
+    photo_id = uuid.uuid5(uuid.UUID(str(photo_id)), f"{user.id}:{individual.id}")
     photographer = _photographer(photographer)
     image = _upright(image)
     with DB_PROXY.atomic():
         ind, herd_id, rows = _locked(individual.id)
         require_may_change(user, ind)
         photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo_id)
-        if photo is not None:
-            if photo.individual_id != ind.id or photo.uploaded_by_id != user.id:
-                raise PhotoError(409, "Bilden har redan laddats upp.")
-        else:
+        if photo is None:
             if len(_visible(rows, herd_id)) >= MAX_PHOTOS:
                 raise PhotoError(409, "Kaninen har redan åtta bilder.")
             photo = RabbitPhoto(
@@ -398,6 +399,8 @@ def _allowance(user):
 
 def _photographer(value):
     value = (value or "").strip()
+    if "\0" in value:  # Postgres refuses it
+        raise PhotoError(400, "Fotografens namn innehåller ett otillåtet tecken.")
     if len(value) > PHOTOGRAPHER_MAX:
         raise PhotoError(400, "Fotografens namn får vara högst 80 tecken.")
     return value or None
@@ -470,7 +473,11 @@ def _copy_private(photo, ind):
 
 def _upright(image):
     """Turned as the camera held it, and RGB."""
-    return ImageOps.exif_transpose(image).convert("RGB")
+    try:
+        image = ImageOps.exif_transpose(image)
+    except (SyntaxError, struct.error, ValueError, TypeError, OSError):
+        pass  # damaged metadata, the pixels are fine (as blueprints/inbox.py)
+    return image.convert("RGB")
 
 
 def _write_sizes(photo, image):

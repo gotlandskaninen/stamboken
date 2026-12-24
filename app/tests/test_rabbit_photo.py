@@ -727,10 +727,11 @@ class TestRules(PhotoTest):
 
     def test_the_ninth_is_refused(self):
         for _ in range(rp.MAX_PHOTOS):
-            last = self.add(RED)
+            sent = uuid.uuid4()
+            last = self.add(RED, photo_id=sent)
         self.refused(409, self.add, GREEN)
         self.assertEqual(db.RabbitPhoto.select().count(), rp.MAX_PHOTOS)
-        self.assertEqual(self.add(RED, photo_id=last.id).id, last.id, "a retry is no ninth")
+        self.assertEqual(self.add(RED, photo_id=sent).id, last.id, "a retry is no ninth")
 
     def test_the_same_id_twice_is_one_photo(self):
         photo_id = str(uuid.uuid4())
@@ -740,8 +741,12 @@ class TestRules(PhotoTest):
         self.assertEqual(again.id, first.id)
         self.assertEqual(db.RabbitPhoto.select().count(), 1)
         self.assertEqual(colour_of(rp.path(first, "stor")), RED)
-        self.refused(409, self.add, GREEN, self.admin, photo_id=photo_id)
-        self.refused(409, self.add, GREEN, rabbit=self._rabbit("G1-2642"), photo_id=photo_id)
+        # the same id from another user, or for another rabbit, is another photo: it tells nothing about this one
+        others = [
+            self.add(GREEN, self.admin, photo_id=photo_id),
+            self.add(GREEN, rabbit=self._rabbit("G1-2642"), photo_id=photo_id),
+        ]
+        self.assertEqual(len({first.id, *(o.id for o in others)}), 3)
         self.assertEqual(colour_of(rp.path(first, "stor")), RED)
 
     def test_photographer_is_at_most_80_characters(self):

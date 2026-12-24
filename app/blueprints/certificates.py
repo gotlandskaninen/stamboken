@@ -6,7 +6,6 @@ See ADR-0007 for conventions. Each route marked # [Next.js].
 """
 
 import logging
-import os
 
 import utils.data_access as da
 import utils.database as db
@@ -14,6 +13,7 @@ import utils.settings as settings
 from botocore.exceptions import BotoCoreError, ClientError
 from flask import Blueprint, jsonify, request, session
 from peewee import DoesNotExist
+from utils.cert_acess import current_certificate_pdf as stored_certificate_pdf
 from utils.cert_acess import current_row
 from utils.cert_service_v2 import (
     ATTESTER_GONE,
@@ -493,7 +493,7 @@ def undo_certificate_correction(i_number):
     return jsonify(_cert_entity(restored)), 200
 
 
-def current_certificate_pdf(i_number):
+def requested_certificate_pdf(i_number):
     """(rabbit, the latest v2 certificate's PDF, None) for who may download it, else (None, None, the refusal)."""
     user_id = session.get("user_id", None)
 
@@ -510,7 +510,6 @@ def current_certificate_pdf(i_number):
         return None, None, problem(403, "Forbidden", "Bara ägaren, uppfödaren och genbanksansvarig kan hämta intyget")
 
     if settings.service.demo_instance:  # never a stored certificate (stamboken-drift #117 p3)
-        from utils.cert_acess import current_row
         from utils.cert_service_v2 import demo_certificate_pdf
 
         if individual.digital_certificate is None and current_row(individual) is None:
@@ -518,50 +517,25 @@ def current_certificate_pdf(i_number):
 
         return individual, demo_certificate_pdf(individual, ind_dict, user_id), None
 
+    # Legacy fallback only for v1-certified individuals. Before step A of stamboken-drift #69 the v2 pipeline
+    # uploaded to S3 before the DB commit, so a rolled-back issuance may have left an orphaned legacy-key PDF:
+    # without stored_certificate_pdf's guard that orphan would be served here.
     try:
-        cert = (
-            db.DigitalCertificateV2.select()
-            .where(
-                (db.DigitalCertificateV2.individual == individual) & (db.DigitalCertificateV2.is_current == True)  # noqa: E712
-            )
-            .get()
-        )
-    except DoesNotExist:
-        # Legacy fallback only for v1-certified individuals. Before step A of
-        # stamboken-drift #69 the v2 pipeline uploaded to S3 before the DB commit,
-        # so a rolled-back issuance may have left an orphaned legacy-key PDF —
-        # without this guard that orphan would be served here.
-        if individual.digital_certificate is None:
-            return None, None, problem(404, "Not Found", "Inget certifikat finns")
-
-        from utils.cert_acess import download_certificate_s3
-
-        try:
-            return individual, download_certificate_s3(i_number), None
-        except Exception:
-            logger.exception("S3 certificate download failed for %s", i_number)
-            return None, None, problem(404, "Not Found", "Inget certifikat finns")
-
-    full_path = os.path.join("uppladdningar", cert.file_path)
-    if not os.path.exists(full_path):
-        # Disk copy lost — try the token-named S3 copy before giving up.
-        from utils.cert_acess import download_certificate_v2
-
-        try:
-            return individual, download_certificate_v2(cert.verification_token), None
-        except Exception:
-            logger.exception("S3 v2 certificate fallback failed for %s", i_number)
-            return None, None, problem(404, "Not Found", "Certifikatfil saknas")
-
-    with open(full_path, "rb") as f:
-        return individual, f.read(), None
+        pdf_bytes = stored_certificate_pdf(individual)
+    except Exception:
+        logger.exception("Certificate download failed for %s", i_number)
+        missing = "Certifikatfil saknas" if current_row(individual) else "Inget certifikat finns"
+        return None, None, problem(404, "Not Found", missing)
+    if pdf_bytes is None:
+        return None, None, problem(404, "Not Found", "Inget certifikat finns")
+    return individual, pdf_bytes, None
 
 
 @certificates_bp.route("/v2/certificates/<i_number>")  # [Next.js]
 @json_login_required
 def download_certificate(i_number):
     """Download the latest v2 certificate PDF."""
-    individual, pdf_bytes, refusal = current_certificate_pdf(i_number)
+    individual, pdf_bytes, refusal = requested_certificate_pdf(i_number)
     if refusal:
         return refusal
 

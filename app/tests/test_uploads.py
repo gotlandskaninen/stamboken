@@ -187,7 +187,7 @@ class TestUploadPhotoEndpoint(UploadFlaskTest):
         self.assertTrue(os.path.isfile(os.path.join(kaniner_dir, "G1-2111.jpg")))
         self.assertTrue(os.path.isfile(os.path.join(kaniner_dir, "G1-2111_thumb.jpg")))
 
-        # Verify thumbnail is actually <=200px
+        # Verify the thumbnail is no larger than THUMB_SIDE
         with Image.open(os.path.join(kaniner_dir, "G1-2111_thumb.jpg")) as thumb:
             self.assertLessEqual(thumb.width, rabbit_photo.THUMB_SIDE)
             self.assertLessEqual(thumb.height, rabbit_photo.THUMB_SIDE)

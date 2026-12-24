@@ -16,8 +16,11 @@ import utils.data_access as da
 import utils.database as db
 import utils.rabbit_photo as rp
 import utils.settings as settings
-from herdbook import APP
+from blueprints.uploads import MAX_FILE_REQUEST
+from herdbook import APP, limiter
+from pdfrw import PdfReader
 from PIL import Image
+from utils.cert_acess import get_certificate, get_certificate_data
 
 from tests.inbox_fixtures import encoded, pdf
 from tests.test_rabbit_photo import BLUE, GREEN, RED, PhotoTest, colour_of, image
@@ -265,6 +268,8 @@ class TestPost(ApiTest):
         for fmt in ("JPEG", "HEIF"):
             with self.subTest(fmt):
                 data = encoded(source, fmt, exif=exif.tobytes())
+                if fmt == "HEIF":
+                    self.assertIn(b"irot", data)  # stored unturned, as an iPhone does: pillow-heif turns it
                 with Image.open(io.BytesIO(data)) as sent:  # or the test proves nothing
                     self.assertTrue(sent.getexif().get_ifd(0x8825))
                 resp = self.post(client, data, allowed="true")
@@ -305,6 +310,57 @@ class TestPost(ApiTest):
         self.assertEqual(first.get_json(), second.get_json())
         self.assertEqual(db.RabbitPhoto.select().count(), 1)
 
+    def test_damaged_exif(self):
+        """Both calls took such a file or must: the pixels are fine, only the metadata is broken."""
+        client = self.client(self.owner)
+        for name, exif in (("garbage", b"Exif\0\0garbagegarbage"), ("cut off", b"Exif\0\0II*\0")):
+            data = encoded(image(RED), exif=exif)
+            old = client.post(f"/api/v2/upload/photo/{self.NUMBER}", data={"file": (io.BytesIO(data), "a.jpg")})
+            new = self.post(client, data)
+            with self.subTest(name):
+                self.assertEqual((old.status_code, new.status_code), (201, 201))
+                served = client.get(f"/api/v2/foton/{new.get_json()['id']}/stor").data
+                with Image.open(io.BytesIO(served)) as img:
+                    self.assertEqual(dict(img.getexif()), {})
+
+    def test_an_id_reveals_nothing(self):
+        self.add(RED)
+        sent = uuid.uuid4()
+        hidden = self.add(GREEN, photo_id=sent)
+        self.sell()
+        client = self.client(self.buyer)
+        for known in (sent, hidden.id):
+            resp = self.post(client, jpeg(BLUE), photo_id=known)
+            self.assertEqual(resp.status_code, 201, resp.get_json())
+            self.assertNotEqual(resp.get_json()["id"], str(hidden.id))
+        self.assertEqual(self.fresh(hidden).uploaded_by_id, self.seller.id)
+        self.assertEqual(colour_of(rp.path(hidden, "stor")), GREEN)
+
+    def test_a_nul_in_the_photographer(self):
+        client = self.client(self.owner)
+        self.assertEqual(self.post(client, photographer="a\0b").status_code, 400)
+        photo = self.add(RED)
+        self.assertEqual(client.patch(self.url(photo), json={"photographer": "a\0b"}).status_code, 400)
+
+    def test_a_body_over_the_limit(self):
+        resp = self.post(self.client(self.owner), b"\xff\xd8\xff" + b"\0" * MAX_FILE_REQUEST)
+        self.assertEqual((resp.status_code, resp.mimetype), (413, "application/problem+json"))
+
+    def test_sixty_an_hour(self):
+        limiter.reset()
+        self.addCleanup(limiter.reset)
+        client = self.client(self.owner)
+        with mock.patch.object(limiter, "enabled", True):
+            for _ in range(2):  # eight at once, twice over
+                answers = [self.post(client) for _ in range(rp.MAX_PHOTOS)]
+                self.assertEqual([a.status_code for a in answers], [201] * rp.MAX_PHOTOS)
+                for photo in rp.photos(self.rabbit):
+                    rp.remove(photo, self.seller)
+            codes = {self.post(client, b"text").status_code for _ in range(60 - 2 * rp.MAX_PHOTOS)}
+            self.assertEqual(codes, {415})
+            resp = self.post(client)
+        self.assertEqual((resp.status_code, resp.mimetype), (429, "application/problem+json"))
+
     def test_the_form(self):
         client = self.client(self.owner)
         for form in ({"id": "1"}, {"id": ""}, {"allowed": "on"}, {"allowed": ""}, {"individual_id": ""}):
@@ -338,7 +394,9 @@ class TestTheDemo(ApiTest):
         demo = mock.patch.object(settings.service, "demo_instance", True)
         rules = mock.patch.object(settings.service, "access_rules", "off")
         with demo, rules:
-            self.assertEqual(self.listing(client).status_code, 200)
+            body = self.listing(client).get_json()
+            flags = [body["may_edit"], body["photos"][0]["may_tick"], body["photos"][0]["may_untick"]]
+            self.assertEqual(flags, [False, False, False])
             self.assert_no_store(client.get(self.url(photo, "liten")))
             for resp in (
                 self.post(client),
@@ -384,6 +442,24 @@ class TestCertificatePicture(ApiTest):
         refused = self.picture(member)
         self.assertEqual((refused.status_code, refused.get_json()), (403, self.download(member).get_json()))
         self.assertEqual(self.picture(None).status_code, 401)
+
+    def test_a_v1_certificate_shows_its_values(self):
+        """v1 keeps the values in form fields, which pdfium draws only with a form environment."""
+        db.Individual.update(digital_certificate=100000).where(db.Individual.id == self.rabbit.id).execute()
+        data = dict(da.get_individual(self.NUMBER, self.admin.uuid), birth_date="2026-02-01")
+        v1 = get_certificate(get_certificate_data(data, self.admin.uuid)).getvalue()
+        (field,) = [a for a in PdfReader(fdata=v1).pages[0].Annots if a.T and a.T.to_unicode() == "IdGenbanksNummer"]
+        self.assertTrue(field.V.to_unicode())
+        with mock.patch("utils.cert_acess.download_certificate_s3", return_value=v1):
+            resp = self.picture(self.owner)
+        self.assert_no_store(resp)
+        x0, y0, x1, y1 = (float(v) for v in field.Rect)
+        with Image.open(io.BytesIO(resp.data)) as img:
+            _, _, width, height = (float(v) for v in PdfReader(fdata=v1).pages[0].inheritable.MediaBox)
+            scale = img.height / height
+            box = (x0 * scale + 3, (height - y1) * scale + 3, x1 * scale - 3, (height - y0) * scale - 3)
+            darkest = img.convert("L").crop(tuple(round(v) for v in box)).getextrema()[0]
+        self.assertLess(darkest, 120)
 
     def test_a_pdf_that_cannot_be_drawn(self):
         self.certificate(b"%PDF-1.7\nbroken")
