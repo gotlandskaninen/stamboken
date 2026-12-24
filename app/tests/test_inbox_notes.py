@@ -229,7 +229,7 @@ class TestWaiting(NoteTest):
         item = self.waiting(8)
         purge.run(NOW)
         texts = [row["text"] for row in inbox.notices_json(self.helper, unread_only=True, limit=10, offset=0)]
-        self.assertIn(f"Ärende {item.id} har väntat i 7 dagar", texts)
+        self.assertIn("Ett ärende har väntat i 7 dagar", texts)
 
     def test_the_migration_counts_old_waits_as_reminded(self):
         now = inbox.now()

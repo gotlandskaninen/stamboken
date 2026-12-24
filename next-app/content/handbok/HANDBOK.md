@@ -722,13 +722,13 @@ utan foton och text. Ett nytt svar börjar om tiden.
 besättningens innehavare eller ingen särskild person) och klickar **Spara anteckningen**. Det går
 för alla som arbetar i ärendets genbank, utan att ta över ärendet, också när det är stängt.
 Anteckningen står bland mejlen med gul bakgrund och rubriken **Anteckning** och datumet. Den mejlas
-aldrig, avsändaren ser den inte, och den som bara får läsa ärendet (den andra genbanken) ser den
+aldrig och syns inte under Mina inskick, och den som bara får läsa ärendet (den andra genbanken) ser den
 inte. Skriv bara det som behövs, så som du kan visa personen, aldrig hälsa, personnummer eller
 omdömen. Anteckningar och skälen i **Varför?** tas bort efter 12 månader. Begär någon att få se sina
 uppgifter ska anteckningar om personen med, men inte det som står om andra.
 
 **Påminnelser.** Har ett ärende väntat i 7 dagar på svar, på komplettering eller hos
-genbanksansvarig får handläggaren notisen "Ärende 41 har väntat i 7 dagar". Har ärendet ingen
+genbanksansvarig får handläggaren notisen "Ett ärende har väntat i 7 dagar" med ärendets nummer. Har ärendet ingen
 handläggare går den till genbanksansvariga. Efter 14 dagar får genbanksansvariga en notis. Varje
 notis kommer en gång, och notiserna är med i morgonsammandraget.
 

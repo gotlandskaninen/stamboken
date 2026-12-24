@@ -261,7 +261,8 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
   sedan den kom dit (`state_changed_at`) ger handläggaren notisen `vantat_7`; saknas handläggare, eller
   får hen inte längre arbeta med posten, får postens genbanksansvariga den. Efter 14 dagar får
   genbanksansvariga `vantat_14`. Varje notis går en gång per väntan (`inbox_item.reminded_at`). En ny
-  fråga på en post som redan väntar börjar om klockan. Vid migration 80 räknades det som redan hade
+  fråga på en post som redan väntar börjar om klockan, men en ny försäljningsbegäran gör det inte (den
+  har säljarens egna påminnelser). Vid migration 80 räknades det som redan hade
   väntat en vecka som påmint.
 - `sender_authenticated`: för en mejlad post `true` när Gmail har godkänt avsändaradressens domän (SPF
   eller DKIM, samma kontroll som kvittot) och annars `false`; `null` för en uppladdning. Mejlen om posten
@@ -2156,8 +2157,8 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `svar` | Ett svar har kommit in | handläggaren; genbanksansvariga i postens genbank när posten saknar handläggare |
 | `klar` | Ditt inskick är klart, eller Ditt inskick är behandlat när något av uppladdarens dokument är avfärdat; då har notisen `lines`, samma rader som `dismissed` i [Mina inskick](#mina-inskick) ("Intyg 2: Avfärdat. …") | uppladdaren; länka till Mina inskick, inte till kön |
 | `star_still` | En post har stått still i 14 dagar | genbanksansvariga i postens genbank (alla genbanksansvariga och admin när genbanken är okänd) |
-| `vantat_7` | Ärende {id} har väntat i 7 dagar | handläggaren; genbanksansvariga i postens genbank när posten saknar handläggare (#407) |
-| `vantat_14` | Ärende {id} har väntat i 14 dagar | genbanksansvariga i postens genbank (#407) |
+| `vantat_7` | Ett ärende har väntat i 7 dagar | handläggaren; genbanksansvariga i postens genbank när posten saknar handläggare (#407) |
+| `vantat_14` | Ett ärende har väntat i 14 dagar | genbanksansvariga i postens genbank (#407) |
 | `kopare_borttagen` | En köpare har tagit bort sina uppgifter | genbanksansvariga i försäljningens genbank, med kaninens nummer i `individual_number` och utan `item_id`; se [Raderingslänken](mejl.md#raderingslänken) |
 | `forsaljning_begard` | En köpare ber dig godkänna en försäljning | kontot för huvudmedlemmen i besättningen som har kaninen (#374), med kaninens nummer och utan `item_id`; länkar till Min besättning |
 | `forsaljning_godkand` | Försäljningen är godkänd | köparen som skickade begäran, med kaninens nummer, när säljaren eller genbanksansvarig har godkänt; länkar till kaninen |

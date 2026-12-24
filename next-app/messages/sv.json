@@ -1564,7 +1564,7 @@
     "write": "Skriv anteckning",
     "label": "Anteckning",
     "hint": "Skriv bara det som behövs, så som du kan visa personen. Aldrig hälsa, personnummer eller omdömen.",
-    "private": "Anteckningen mejlas aldrig, och avsändaren ser den inte.",
+    "private": "Anteckningen mejlas aldrig och syns inte under Mina inskick.",
     "about": "Vem gäller anteckningen?",
     "choice": {
       "avsandaren": "Avsändaren",

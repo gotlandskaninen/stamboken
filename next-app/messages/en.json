@@ -1422,7 +1422,7 @@
     "write": "Write a note",
     "label": "Note",
     "hint": "Write only what is needed, in words you could show the person. Never health, personal identity numbers or opinions about them.",
-    "private": "The note is never mailed, and the sender does not see it.",
+    "private": "The note is never mailed and does not show under My uploads.",
     "about": "Who is the note about?",
     "choice": {
       "avsandaren": "The sender",

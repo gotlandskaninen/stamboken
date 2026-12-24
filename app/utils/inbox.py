@@ -81,7 +81,6 @@ MESSAGE_DONE_FROM = HELD_STATES
 # (`why` is taken: saljaren_svarade says why the seller's answer sent the item back, #542.)
 WHY_STATES = ("hos_genbanksansvarig", "dubblett", "skrap")
 NOTE_EVENT = "anteckning"  # an internal note (#403): never mailed, never shown to the sender
-NOTE_ABOUT = ("avsandaren", "innehavaren", "ingen")
 # Events that are not something happening to the item: looking at it, and writing a note about it.
 QUIET_EVENTS = ("oppnad", "original_visat", NOTE_EVENT)
 # What "Mina inskick" shows the uploader instead of the queue's state.
@@ -106,8 +105,8 @@ NOTICE_TEXTS = {
     "klar": "Ditt inskick är klart",
     "svar": "Ett svar har kommit in",
     "star_still": "En post har stått still i 14 dagar",
-    "vantat_7": "Ärende {item} har väntat i 7 dagar",  # #407
-    "vantat_14": "Ärende {item} har väntat i 14 dagar",
+    "vantat_7": "Ett ärende har väntat i 7 dagar",  # #407; the list and the digest add its number
+    "vantat_14": "Ett ärende har väntat i 14 dagar",
     "kopare_borttagen": "En köpare har tagit bort sina uppgifter",
     "forsaljning_begard": "En köpare ber dig godkänna en försäljning",
     "forsaljning_godkand": "Försäljningen är godkänd",  # by the seller, or genbanksansvarig in their place (#374)
@@ -2465,7 +2464,7 @@ def _notice_text(notice, number):
     if notice.kind in LITTER_NOTICES:  # the doe is the buyer's
         doe = notice.individual
         return LITTER_NOTICES[notice.kind].format(number=doe.number, name=doe.name or doe.number)
-    return NOTICE_TEXTS.get(notice.kind, notice.kind).format(item=notice.item_id)
+    return NOTICE_TEXTS.get(notice.kind, notice.kind)
 
 
 def _sale_request_herds(user, notices):

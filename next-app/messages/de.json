@@ -1267,7 +1267,7 @@
     "write": "Notiz schreiben",
     "label": "Notiz",
     "hint": "Schreiben Sie nur das Nötige, so wie Sie es der Person zeigen können. Nie Gesundheit, Personennummer oder Werturteile.",
-    "private": "Die Notiz wird nie per E-Mail versendet, und der Absender sieht sie nicht.",
+    "private": "Die Notiz wird nie per E-Mail versendet und erscheint nicht unter den eigenen Einsendungen.",
     "about": "Wen betrifft die Notiz?",
     "choice": {
       "avsandaren": "Den Absender",
