@@ -5,6 +5,19 @@ import { TEST_USERS } from "../e2e-shared/auth";
 // sale request that goes straight to genbanksansvarig (the seller has no e-mail); it is taken back afterwards.
 test.use({ viewport: { width: 375, height: 812 } });
 
+// WCAG contrast of two "rgb(r, g, b)" colours.
+const contrast = (a: string, b: string) => {
+  const [x, y] = [a, b].map((color) => {
+    const [r, g, bl] = color
+      .match(/\d+/g)!
+      .slice(0, 3)
+      .map((v) => +v / 255)
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl + 0.05;
+  });
+  return Math.max(x, y) / Math.min(x, y);
+};
+
 const RABBIT = "G1398-2211";
 
 test("a sale request's title and task", async ({ page, baseURL }) => {
@@ -33,7 +46,14 @@ test("a sale request's title and task", async ({ page, baseURL }) => {
     await expect(
       page.getByText("En köpare vill att försäljningen registreras."),
     ).toBeVisible();
-    await page.getByRole("link", { name: "Öppna ärendet" }).click();
+    const step = page.getByRole("link", { name: "Öppna ärendet" });
+    // the pane's link colour once made the button's text unreadable
+    const [text, fill] = await step.evaluate((a) => [
+      getComputedStyle(a).color,
+      getComputedStyle(a).backgroundColor,
+    ]);
+    expect(contrast(text, fill)).toBeGreaterThan(4.5);
+    await step.click();
     await expect(
       page.getByRole("heading", { level: 1, name: title }),
     ).toBeVisible();

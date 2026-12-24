@@ -69,7 +69,7 @@ function Task({ item, user, sort }: Props & { sort: string }) {
   }
 
   return (
-    <div className={styles.caseSection}>
+    <div className={styles.caseTask}>
       <p>{t(`queue.tasks.${text}`)}</p>
       {step && (
         <Link href={step[1]} prefetch={false} className="sb-btn">

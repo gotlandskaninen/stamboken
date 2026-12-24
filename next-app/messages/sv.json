@@ -242,7 +242,7 @@
       "sale_proposalOther": "En försäljning har rapporterats i årsrapporten. Genbanksansvarig godkänner eller avvisar den.",
       "forsaljningsbegaran": "En köpare vill att försäljningen registreras. Godkänn eller avvisa begäran.",
       "forsaljningsbegaranOther": "En köpare vill att försäljningen registreras. Genbanksansvarig avgör.",
-      "gone": "Kaninen finns inte längre i Stamboken. Öppna ärendet och se vad som har hänt.",
+      "gone": "Kaninen finns inte längre i Stamboken. Det finns inget att jämföra eller sälja. Öppna ärendet.",
       "kopanmalanOther": "En köpare har anmält köpet. Genbanksansvarig registrerar försäljningen.",
       "kopanmalanPendingOther": "En köpare har anmält köpet, och säljarens försäljning väntar. Genbanksansvarig godkänner eller avvisar den."
     },

@@ -323,7 +323,7 @@ export function QueueBrowser({
           </nav>
           {params.get("bought") === "1" && (
             // #258: the annual report's "Köp anmält" opens the list so; say it, and how to leave it
-            <p>
+            <p className={styles.listFilter}>
               {t("queue.onlyPurchases")}{" "}
               <Link
                 href={filterHref({ bought: null })}

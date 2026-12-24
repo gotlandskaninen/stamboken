@@ -176,7 +176,7 @@
       "sale_proposalOther": "Im Jahresbericht wurde ein Verkauf gemeldet. Der Genbankverantwortliche entscheidet darüber.",
       "forsaljningsbegaran": "Ein Käufer möchte, dass der Verkauf registriert wird. Genehmigen Sie die Anfrage oder lehnen Sie sie ab.",
       "forsaljningsbegaranOther": "Ein Käufer möchte, dass der Verkauf registriert wird. Der Genbankverantwortliche entscheidet.",
-      "gone": "Das Kaninchen ist nicht mehr in Stamboken. Öffnen Sie den Vorgang.",
+      "gone": "Das Kaninchen ist nicht mehr in Stamboken. Es gibt nichts zu vergleichen oder zu verkaufen. Öffnen Sie den Vorgang.",
       "kopanmalanOther": "Ein Käufer hat den Kauf gemeldet. Der Genbankverantwortliche registriert den Verkauf.",
       "kopanmalanPendingOther": "Ein Käufer hat den Kauf gemeldet, und der Verkauf des Verkäufers wartet. Der Genbankverantwortliche entscheidet darüber."
     },

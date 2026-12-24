@@ -242,7 +242,7 @@
       "sale_proposalOther": "A sale was reported in the annual report. The genebank manager approves or rejects it.",
       "forsaljningsbegaran": "A buyer wants the sale registered. Approve or reject the request.",
       "forsaljningsbegaranOther": "A buyer wants the sale registered. The genebank manager decides.",
-      "gone": "The rabbit is no longer in Stamboken. Open the case to see what happened.",
+      "gone": "The rabbit is no longer in Stamboken. There is nothing to compare or sell. Open the case.",
       "kopanmalanOther": "A buyer has reported the purchase. The genebank manager registers the sale.",
       "kopanmalanPendingOther": "A buyer has reported the purchase, and the seller's sale is waiting. The genebank manager approves or rejects it."
     },

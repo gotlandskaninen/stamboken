@@ -1335,6 +1335,14 @@
   margin-right: var(--sb-s-3);
   font-family: var(--sb-mono);
 }
+/* #697: its own class, so the step button keeps the button's colour and stands apart from the actions below */
+.caseTask {
+  margin: 20px 0 var(--sb-s-4);
+}
+.listFilter {
+  grid-column: 1 / -1;
+  margin: 0;
+}
 .caseSkipped {
   background: var(--sb-lera-soft);
   padding: var(--sb-s-3);
