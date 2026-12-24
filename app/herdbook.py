@@ -89,6 +89,7 @@ from utils import buyer_contact  # isort:skip
 from utils import sale_request  # isort:skip
 from utils import data_checks  # isort:skip
 from utils import tyck_till  # isort:skip
+from utils import rabbit_photo  # isort:skip
 from utils.inbox_interpreter import interpret_next  # isort:skip
 from utils.members import try_auto_link_member  # isort:skip
 from utils.matrikel import anonymize_ended_persons  # isort:skip
@@ -341,6 +342,16 @@ def _purge_tyck_till():
         tyck_till.purge(datetime.datetime.now(datetime.timezone.utc))
     except Exception:  # pylint: disable=broad-except
         APP.logger.exception("The Tyck till purge failed")
+    finally:
+        genetics.ps._close_db_connection()  # pylint: disable=protected-access
+
+
+def _tidy_rabbit_photos():
+    """Nightly leader job (#703), built as _purge_tyck_till."""
+    try:
+        rabbit_photo.nightly(datetime.datetime.now(datetime.timezone.utc))
+    except Exception:  # pylint: disable=broad-except
+        APP.logger.exception("Tidying the rabbit photos failed")
     finally:
         genetics.ps._close_db_connection()  # pylint: disable=protected-access
 
@@ -3359,6 +3370,19 @@ def initialize_app():
             coalesce=True,
             misfire_grace_time=3600,
         )
+
+        # The rabbits' photos (#703); never in the demo, which shares the public files with production.
+        if not settings.service.demo_instance:
+            scheduler.add_job(
+                _tidy_rabbit_photos,
+                "cron",
+                hour=4,
+                minute=35,
+                id="rabbit_photos",
+                max_instances=1,
+                coalesce=True,
+                misfire_grace_time=3600,
+            )
 
         # Sends committed mail from the queue (docs/mejl.md); only the leader ever sends.
         scheduler.add_job(

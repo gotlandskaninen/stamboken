@@ -7,12 +7,13 @@ RFC 9457 Problem Details for all error responses per ADR-0008.
 """
 
 import os
-import uuid
 
+import utils.rabbit_photo as rabbit_photo
+import utils.settings as settings
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from PIL import Image
-from utils.number_assets import PHOTO_SUFFIXES, kaniner_path, lock_number
+from utils.number_assets import kaniner_path
 
 from blueprints.common import json_login_required, problem
 
@@ -27,6 +28,7 @@ _WEBP_SIG = b"WEBP"
 MAX_FILE_SIZE = 25 * 1024 * 1024  # a file: as large as Gmail lets a sender attach
 MAX_FILE_REQUEST = MAX_FILE_SIZE + 1024 * 1024  # a request with one file and its form fields
 MAX_PIXELS = 40_000_000  # decoded size, not bytes: a 20 KB PNG can decode to hundreds of MB
+PHOTOS_NOT_IN_DEMO = "Bilder går bara att ändra i riktiga Stamboken."
 
 
 def _validate_magic_bytes(file_stream):
@@ -71,12 +73,15 @@ def _too_many_pixels():
 def upload_photo(individual_number):
     """Upload a photo for an individual rabbit.
 
-    Validates ownership, magic bytes, and file size. Converts PNG/WebP to JPEG
-    and generates a 200px thumbnail. Returns RFC 9457 errors on failure.
+    Validates ownership, magic bytes, and file size; the photo takes the first
+    photo's place (rabbit_photo.replace_first). Returns RFC 9457 errors on failure.
     """
     request.max_content_length = MAX_FILE_REQUEST  # before the body is read: the app's limit is lower
     # Import here to avoid circular imports (database models import from herdbook)
-    from utils.database import DB_PROXY, Individual, lock_individuals
+    from utils.database import Individual
+
+    if settings.service.demo_instance:  # it shares the public photos with production
+        return problem(403, "Forbidden", PHOTOS_NOT_IN_DEMO)
 
     # Validate ownership
     if not current_user.can_edit(individual_number):
@@ -108,54 +113,29 @@ def upload_photo(individual_number):
     except Individual.DoesNotExist:
         return problem(404, "Not Found", "Individen hittades inte.")
     shown_id = request.form.get("individual_id")
+    os.makedirs(kaniner_path(), exist_ok=True)
 
-    # Ensure upload directory exists
-    upload_dir = kaniner_path()
-    os.makedirs(upload_dir, exist_ok=True)
-
-    # Save and convert to JPEG, under a temporary name: the rabbit may be renumbered meanwhile.
-    tmp = os.path.join(upload_dir, f"~upload-{uuid.uuid4().hex}")
     try:
-        try:
-            if file_type == "webp" and _webp_pixels(file.read(30)) > MAX_PIXELS:
-                return _too_many_pixels()
-            file.seek(0)
-            with Image.open(file) as img:
-                if img.width * img.height > MAX_PIXELS:  # for JPEG/PNG, Image.open reads only the header
-                    return _too_many_pixels()
-                img.load()  # Force full decode — catches truncated/malformed files
-                # Convert to RGB (PNG may have alpha channel)
-                if img.mode != "RGB":
-                    img = img.convert("RGB")
-                img.save(tmp + ".jpg", "JPEG", quality=85)
-
-                # Generate 200px thumbnail
-                img.thumbnail((200, 200))
-                img.save(tmp + "_thumb.jpg", "JPEG", quality=85)
-        except Image.DecompressionBombError:  # Pillow's own limit (~179 MP) trips inside Image.open
+        if file_type == "webp" and _webp_pixels(file.read(30)) > MAX_PIXELS:
             return _too_many_pixels()
-        except Exception:
-            return problem(422, "Unprocessable Content", "Bildfilen kunde inte bearbetas. Filen kan vara skadad.")
+        file.seek(0)
+        with Image.open(file) as img:
+            if img.width * img.height > MAX_PIXELS:  # for JPEG/PNG, Image.open reads only the header
+                return _too_many_pixels()
+            img.load()  # Force full decode — catches truncated/malformed files
+            # Convert to RGB (PNG may have alpha channel)
+            image = img.convert("RGB")
+    except Image.DecompressionBombError:  # Pillow's own limit (~179 MP) trips inside Image.open
+        return _too_many_pixels()
+    except Exception:
+        return problem(422, "Unprocessable Content", "Bildfilen kunde inte bearbetas. Filen kan vara skadad.")
 
-        # Store under the rabbit's number as of now, while no renumber can commit (row lock) or be
-        # moving its files (number lock).
-        with DB_PROXY.atomic():
-            lock_individuals([individual.id])
-            number = Individual.get_by_id(individual.id).number
-            if shown_id is not None and (shown_id != str(individual.id) or number != individual_number):
-                return problem(409, "Conflict", "Numret hör nu till en annan kanin. Ladda om sidan.")
-            # Authorized again under the lock: a sale may have completed while the image was processed.
-            if not current_user.can_edit(individual.id):
-                return problem(403, "Forbidden", "Du har inte behörighet att ladda upp foto för denna individ.")
-            lock_number(number, xact=True)
-            for suffix in PHOTO_SUFFIXES:
-                os.replace(tmp + suffix, os.path.join(upload_dir, number + suffix))
-            # Only this column: a full save would write back whatever changed while the image was processed.
-            individual.has_photo = True
-            individual.save(only=[Individual.has_photo, Individual.updated_at])
-    finally:
-        for suffix in PHOTO_SUFFIXES:
-            if os.path.exists(tmp + suffix):
-                os.remove(tmp + suffix)
+    if shown_id is not None and shown_id != str(individual.id):
+        return problem(409, "Conflict", "Numret hör nu till en annan kanin. Ladda om sidan.")
+    try:  # authorizes again under the rabbit's lock: a sale may have completed while the image was processed
+        shown_number = None if shown_id is None else individual_number
+        rabbit_photo.replace_first(individual, current_user, image, shown_number)
+    except rabbit_photo.PhotoError as exc:
+        return problem(exc.status, {403: "Forbidden", 404: "Not Found"}.get(exc.status, "Conflict"), exc.detail)
 
-    return jsonify({"filename": f"{number}.jpg"}), 201
+    return jsonify({"filename": f"{Individual.get_by_id(individual.id).number}.jpg"}), 201

@@ -1,0 +1,422 @@
+"""
+The endpoints for a rabbit's photos (#703), blueprints/rabbit_photos.py. All photos are generated here.
+
+isort:skip_file
+"""
+
+import io
+import os
+import unittest
+import uuid
+from unittest import mock
+
+import herdbook
+import pillow_heif
+import utils.data_access as da
+import utils.database as db
+import utils.rabbit_photo as rp
+import utils.settings as settings
+from herdbook import APP
+from PIL import Image
+
+from tests.inbox_fixtures import encoded, pdf
+from tests.test_rabbit_photo import BLUE, GREEN, RED, PhotoTest, colour_of, image
+from tests.test_uploads import _bomb_png
+
+pillow_heif.register_heif_opener()
+
+DEMO = "Bilder går bara att ändra i riktiga Stamboken."
+
+
+def jpeg(colour=RED, size=(64, 48)):
+    return encoded(image(colour, size))
+
+
+class ApiTest(PhotoTest):
+    def setUp(self):
+        # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
+        APP.config["TESTING"] = True
+        super().setUp()
+
+    def client(self, user=None):
+        client = APP.test_client(use_cookies=True)
+        if user is not None:
+            resp = client.post("/api/login", json={"username": user.email, "password": "pass"})
+            self.assertEqual(resp.status_code, 200)
+        return client
+
+    def post(self, client, data=None, *, number=None, photo_id=None, **form):
+        fields = {"id": str(photo_id or uuid.uuid4()), "individual_id": str(self.rabbit.id), **form}
+        fields["file"] = (io.BytesIO(jpeg() if data is None else data), "photo.jpg")
+        return client.post(f"/api/v2/individual/{number or self.NUMBER}/foton", data=fields)
+
+    def listing(self, client, number=None):
+        return client.get(f"/api/v2/individual/{number or self.NUMBER}/foton")
+
+    def url(self, photo, size=None):
+        return f"/api/v2/foton/{photo.id}" + (f"/{size}" if size else "")
+
+    def caretaker(self):
+        membership = db.Membership.create(member_number=6, membership_status="active")
+        self.g1.membership = membership
+        self.g1.save()
+        user = self._user("skotare", "viewer", self.genebanks[0].id)
+        member = db.Member.create(
+            membership=membership, first_name="Test", last_name="Skötare", role="skotare", user=user
+        )
+        db.HerdAccessGrant.create(member=member, herd=self.g1, granted_by=self.admin)
+        return user
+
+    def assert_no_store(self, resp):
+        self.assertEqual((resp.status_code, resp.mimetype), (200, "image/jpeg"), resp.data[:200])
+        self.assertEqual(resp.headers["Cache-Control"], "no-store, private")
+
+
+class TestPhotos(ApiTest):
+    def test_who_may_see_and_change(self):
+        photo = self.add(RED)
+        other_genebank = self._user("other", "manager", self.genebanks[1].id)
+        for user, may_edit in (
+            (self.owner, True),
+            (self.caretaker(), True),
+            (self.buyer, False),  # another herd of the genebank: sees, changes nothing
+            (self.manager, True),
+        ):
+            with self.subTest(user=user.email):
+                client = self.client(user)
+                body = self.listing(client).get_json()
+                self.assertEqual((body["may_edit"], body["max"], body["own_hidden"]), (may_edit, 8, []))
+                # the uploader alone may tick; who may edit may take the tick back
+                expected = {
+                    "id": str(photo.id),
+                    "first": True,
+                    "allowed": False,
+                    "photographer": None,
+                    "large": False,
+                    "may_tick": user == self.owner,
+                    "may_untick": may_edit,
+                }
+                self.assertEqual(body["photos"], [expected])
+                self.assert_no_store(client.get(self.url(photo, "liten")))
+                self.assert_no_store(client.get(self.url(photo, "stor")))
+                ticked = client.patch(self.url(photo), json={"allowed": True})
+                self.assertEqual(ticked.status_code, 200 if user == self.owner else 403)
+                changed = client.patch(self.url(photo), json={"first": True})
+                self.assertEqual(changed.status_code, 200 if may_edit else 403)
+                self.assertEqual(self.post(client).status_code, 201 if may_edit else 403)
+                for extra in rp.photos(self.rabbit)[1:]:
+                    rp.remove(extra, self.seller)
+                rp.change(photo, self.seller, allowed=False)
+        for user, status in ((other_genebank, 404), (None, 401)):
+            with self.subTest(user=user and user.email):
+                client = self.client(user)
+                statuses = [
+                    self.listing(client).status_code,
+                    self.post(client).status_code,
+                    client.get(self.url(photo, "liten")).status_code,
+                    client.patch(self.url(photo), json={"first": True}).status_code,
+                    client.delete(self.url(photo)).status_code,
+                ]
+                self.assertEqual(statuses, [status] * 5)
+        self.assertIsNotNone(self.fresh(photo))
+
+    def test_a_photo_from_before_is_served_from_the_public_file(self):
+        photo = self.legacy(GREEN)
+        client = self.client(self.owner)
+        self.assertEqual(client.get(self.url(photo, "stor")).data, open(self.public(), "rb").read())
+        self.assertEqual(client.get(self.url(photo, "liten")).data, open(self.public("_thumb"), "rb").read())
+        os.remove(self.public())
+        self.assertEqual(client.get(self.url(photo, "stor")).status_code, 404)
+        self.assertEqual(client.get(self.url(photo, "original")).status_code, 404)  # task 3
+
+    def test_a_known_id_after_the_sale(self):
+        self.add(RED)
+        hidden = self.add(GREEN, allowed=True)
+        self.sell()
+        client = self.client(self.buyer)
+        unknown = client.get(f"/api/v2/foton/{uuid.uuid4()}/liten")
+        self.assertEqual(unknown.status_code, 404)
+        answers = [
+            client.get(self.url(hidden, "liten")),
+            client.get(self.url(hidden, "stor")),
+            client.patch(self.url(hidden), json={"first": True}),
+            client.patch(self.url(hidden), json={"allowed": False}),
+            client.delete(self.url(hidden)),
+        ]
+        for resp in answers:
+            self.assertEqual((resp.status_code, resp.get_json()), (404, unknown.get_json()))
+        self.assertIsNotNone(self.fresh(hidden).allowed_at)
+        self.assertEqual(self.listing(client).get_json()["own_hidden"], [])
+
+    def test_the_association_takes_back_the_tick_on_a_hidden_photo(self):
+        other_genebank = self._user("other", "manager", self.genebanks[1].id)
+        self.add(RED)
+        cases = [(self.manager, 204), (self.admin, 204), (other_genebank, 404), (self.buyer, 404)]
+        hidden = [self.add(GREEN, allowed=True) for _ in cases]
+        self.sell()
+        for (user, status), photo in zip(cases, hidden, strict=True):
+            with self.subTest(user=user.email):
+                client = self.client(user)
+                self.assertEqual(client.get(self.url(photo, "liten")).status_code, 404)
+                self.assertEqual(client.delete(self.url(photo)).status_code, 404)
+                self.assertEqual(client.patch(self.url(photo), json={"first": True}).status_code, 404)
+                resp = client.patch(self.url(photo), json={"allowed": False})
+                self.assertEqual(resp.status_code, status, resp.data)
+                if status == 204:
+                    self.assertEqual(resp.data, b"")
+                    self.assertIsNone(self.fresh(photo).allowed_at)
+                else:
+                    self.assertEqual(resp.get_json()["detail"], "Bilden finns inte.")
+                    self.assertIsNotNone(self.fresh(photo).allowed_at)
+
+    def test_the_uploader_unticks_without_access_to_the_rabbit(self):
+        uploader = self._user("gone", "owner", self.g1.id)
+        self.add(RED)
+        hidden = self.add(GREEN, uploader, allowed=True)
+        self.sell()
+        uploader.remove_role("owner", self.g1.id)
+        client = self.client(uploader)
+        self.assertEqual(self.listing(client).status_code, 404)
+        for body in ({"allowed": False, "first": True}, {"allowed": False, "photographer": ""}):
+            self.assertEqual(client.patch(self.url(hidden), json=body).status_code, 404, body)
+        self.assertIsNotNone(self.fresh(hidden).allowed_at)
+        resp = client.patch(self.url(hidden), json={"allowed": False})
+        self.assertEqual((resp.status_code, resp.data), (204, b""))
+        self.assertIsNone(self.fresh(hidden).allowed_at)
+        self.assertEqual(client.delete(self.url(hidden)).status_code, 404)
+
+    def test_the_seller_unticks_and_removes_a_hidden_photo(self):
+        self.add(RED)
+        hidden = self.add(GREEN, allowed=True)
+        self.sell()
+        client = self.client(self.seller)
+        (mine,) = self.listing(client).get_json()["own_hidden"]
+        self.assertEqual(
+            (mine["id"], mine["first"], mine["may_tick"], mine["may_untick"]), (str(hidden.id), False, False, True)
+        )
+        self.assert_no_store(client.get(self.url(hidden, "stor")))
+        self.assertEqual(client.patch(self.url(hidden), json={"first": True}).status_code, 403)
+        resp = client.patch(self.url(hidden), json={"allowed": False})
+        self.assertEqual((resp.status_code, resp.get_json()["allowed"]), (200, False))
+        self.assertEqual(client.delete(self.url(hidden)).status_code, 204)
+        self.assertIsNone(self.fresh(hidden))
+
+    def test_the_herd_takes_back_the_tick_on_a_photo_another_uploaded(self):
+        self.add(RED)
+        self.add(GREEN, self.admin, allowed=True)
+        self.sell()
+        (mine,) = self.listing(self.client(self.seller)).get_json()["own_hidden"]
+        self.assertEqual((mine["may_tick"], mine["may_untick"]), (False, True))
+
+    def test_no_tick_on_a_hidden_photo_even_with_the_right_to_the_rabbit(self):
+        """Sold between the user's own two herds: the old herd's photos are hidden."""
+        self.seller.add_role("owner", self.g2.id)
+        self.add(RED)
+        hidden = self.add(GREEN)
+        self.sell()
+        client = self.client(self.seller)
+        body = self.listing(client).get_json()
+        (mine,) = body["own_hidden"]
+        self.assertEqual((body["may_edit"], mine["may_tick"]), (True, False))
+        self.assertEqual(client.patch(self.url(hidden), json={"allowed": True}).status_code, 403)
+
+    def test_the_seller_unticks_the_photo_the_buyer_shows(self):
+        shown = self.add(RED, allowed=True)
+        self.sell()
+        client = self.client(self.seller)
+        (mine,) = self.listing(client).get_json()["photos"]
+        self.assertEqual((mine["may_tick"], mine["may_untick"]), (False, True))
+        (theirs,) = self.listing(self.client(self.buyer)).get_json()["photos"]
+        self.assertEqual((theirs["may_tick"], theirs["may_untick"]), (False, True))
+        resp = client.patch(self.url(shown), json={"allowed": False})
+        self.assertEqual((resp.status_code, resp.get_json()["allowed"]), (200, False))
+
+    def test_the_body_of_a_patch(self):
+        photo = self.add(RED)
+        client = self.client(self.owner)
+        for body in (
+            None,
+            [],
+            {},
+            {"allowed": "false"},
+            {"allowed": 0},
+            {"allowed": None},
+            {"first": False},
+            {"first": "true"},
+            {"photographer": 1},
+            {"large": True},
+            {"allowed": True, "herd": 1},
+        ):
+            self.assertEqual(client.patch(self.url(photo), json=body).status_code, 400, body)
+        self.assertEqual(client.patch(self.url(photo), data="x").status_code, 400)
+        resp = client.patch(self.url(photo), json={"allowed": True, "photographer": "Testfotografen"})
+        body = resp.get_json()
+        self.assertEqual((body["allowed"], body["photographer"]), (True, "Testfotografen"))
+        self.assertEqual(client.patch(self.url(photo), json={"photographer": "x" * 81}).status_code, 400)
+
+
+class TestPost(ApiTest):
+    def test_no_gps_and_the_right_way_up(self):
+        client = self.client(self.owner)
+        source = image(RED, (40, 20))
+        exif = source.getexif()
+        exif[0x0112] = 6  # turned a quarter
+        exif.get_ifd(0x8825)[1] = "N"
+        for fmt in ("JPEG", "HEIF"):
+            with self.subTest(fmt):
+                data = encoded(source, fmt, exif=exif.tobytes())
+                with Image.open(io.BytesIO(data)) as sent:  # or the test proves nothing
+                    self.assertTrue(sent.getexif().get_ifd(0x8825))
+                resp = self.post(client, data, allowed="true")
+                self.assertEqual(resp.status_code, 201, resp.get_json())
+                body = resp.get_json()
+                self.assertEqual((body["allowed"], body["large"]), (True, True))
+                for size in ("liten", "stor"):
+                    served = client.get(f"/api/v2/foton/{body['id']}/{size}").data
+                    with Image.open(io.BytesIO(served)) as img:
+                        self.assertEqual(img.size, (20, 40))
+                        self.assertEqual(dict(img.getexif()), {})
+
+    def test_broken_files(self):
+        client = self.client(self.owner)
+        unreadable = b"\xff\xd8\xff\xe0" + b"\x00" * 100
+        for name, data, status in (
+            ("empty", b"", 415),
+            ("text", b"not a photo", 415),
+            ("pdf", pdf(image(RED)), 415),
+            ("41 megapixels", _bomb_png(6500, 6400).getvalue(), 413),
+            ("damaged", unreadable, 422),
+            ("too big", b"\xff\xd8\xff" + b"\x00" * (25 * 1024 * 1024), 413),
+        ):
+            with self.subTest(name):
+                resp = self.post(client, data)
+                self.assertEqual(resp.status_code, status, resp.get_json())
+                self.assertTrue(resp.get_json()["detail"])
+        self.assertEqual(db.RabbitPhoto.select().count(), 0)
+        for fmt in ("PNG", "WEBP"):
+            self.assertEqual(self.post(client, encoded(image(BLUE), fmt)).status_code, 201, fmt)
+
+    def test_the_same_post_twice(self):
+        client = self.client(self.owner)
+        photo_id = uuid.uuid4()
+        first = self.post(client, photo_id=photo_id, photographer="Testfotografen")
+        second = self.post(client, photo_id=photo_id, photographer="Testfotografen")
+        self.assertEqual((first.status_code, second.status_code), (201, 201))
+        self.assertEqual(first.get_json(), second.get_json())
+        self.assertEqual(db.RabbitPhoto.select().count(), 1)
+
+    def test_the_form(self):
+        client = self.client(self.owner)
+        for form in ({"id": "1"}, {"id": ""}, {"allowed": "on"}, {"allowed": ""}, {"individual_id": ""}):
+            fields = {"id": str(uuid.uuid4()), "individual_id": str(self.rabbit.id), **form}
+            fields["file"] = (io.BytesIO(jpeg()), "photo.jpg")
+            resp = client.post(f"/api/v2/individual/{self.NUMBER}/foton", data=fields)
+            self.assertEqual(resp.status_code, 400, form)
+        resp = client.post(f"/api/v2/individual/{self.NUMBER}/foton", data={"id": str(uuid.uuid4())})
+        self.assertEqual(resp.status_code, 400)
+        other = self.post(client, individual_id=str(self.rabbit.id + 1))
+        self.assertEqual(other.status_code, 409)
+        self.assertEqual(db.RabbitPhoto.select().count(), 0)
+        unticked = self.post(client, allowed="false").get_json()
+        self.assertEqual((unticked["allowed"], unticked["large"]), (False, False))
+
+    def test_the_ninth_and_remove(self):
+        client = self.client(self.owner)
+        photos = [self.add(RED) for _ in range(8)]
+        self.assertEqual(self.post(client).status_code, 409)
+        self.assertEqual(client.delete(self.url(photos[0])).status_code, 204)
+        self.assertEqual(self.post(client).status_code, 201)
+        self.assertEqual(colour_of(self.public()), RED)
+
+
+class TestTheDemo(ApiTest):
+    def test_the_demo_refuses_every_write(self):
+        photo = self.add(RED, allowed=True)
+        client = self.client(self.owner)
+        with client.session_transaction() as session:
+            session["demo_login"] = True
+        demo = mock.patch.object(settings.service, "demo_instance", True)
+        rules = mock.patch.object(settings.service, "access_rules", "off")
+        with demo, rules:
+            self.assertEqual(self.listing(client).status_code, 200)
+            self.assert_no_store(client.get(self.url(photo, "liten")))
+            for resp in (
+                self.post(client),
+                client.patch(self.url(photo), json={"allowed": False}),
+                client.delete(self.url(photo)),
+            ):
+                self.assertEqual((resp.status_code, resp.get_json()["detail"]), (403, DEMO))
+        self.assertIsNotNone(self.fresh(photo).allowed_at)
+
+
+class TestCertificatePicture(ApiTest):
+    def certificate(self, data):
+        path = os.path.join(self._dir, "cert.pdf")
+        with open(path, "wb") as file:
+            file.write(data)
+        db.DigitalCertificateV2.create(individual=self.rabbit, issued_by=self.admin, file_path=path, checksum="0" * 64)
+        update = db.Individual.update(certificate=None, digital_certificate=1)
+        update.where(db.Individual.id == self.rabbit.id).execute()
+
+    def picture(self, user):
+        return self.client(user).get(f"/api/v2/certificates/{self.NUMBER}/bild")
+
+    def download(self, user):
+        return self.client(user).get(f"/api/v2/certificates/{self.NUMBER}")
+
+    def test_the_picture_of_the_certificate(self):
+        for resp in (self.picture(self.owner), self.download(self.owner)):
+            self.assertEqual((resp.status_code, resp.get_json()["detail"]), (404, "Inget certifikat finns"))
+        data = pdf(image(RED, (300, 600)), image(BLUE, (300, 600)))
+        self.certificate(data)
+        member = self._user("member", "viewer", self.genebanks[0].id)
+        self.sell()
+        for user in (self.seller, self.buyer, self.manager):  # the breeder, the keeper, the genebank manager
+            with self.subTest(user=user.email):
+                resp = self.picture(user)
+                self.assert_no_store(resp)
+                with Image.open(io.BytesIO(resp.data)) as img:
+                    self.assertEqual(img.size, (800, 1600))  # the first page
+                    self.assertGreater(img.convert("RGB").getpixel((400, 800))[0], 150)
+                download = self.download(user)
+                answer = (download.status_code, download.mimetype, download.data)
+                self.assertEqual(answer, (200, "application/pdf", data))
+        refused = self.picture(member)
+        self.assertEqual((refused.status_code, refused.get_json()), (403, self.download(member).get_json()))
+        self.assertEqual(self.picture(None).status_code, 401)
+
+    def test_a_pdf_that_cannot_be_drawn(self):
+        self.certificate(b"%PDF-1.7\nbroken")
+        with self.assertLogs("herdbook.photos", "ERROR"):
+            self.assertEqual(self.picture(self.owner).status_code, 404)
+
+    def test_the_demo_draws_the_demo_certificate(self):
+        self.certificate(b"never read")
+        client = self.client(self.owner)
+        with client.session_transaction() as session:
+            session["demo_login"] = True
+        demo = mock.patch.object(settings.service, "demo_instance", True)
+        rules = mock.patch.object(settings.service, "access_rules", "off")
+        stamped = mock.patch("utils.cert_service_v2.demo_certificate_pdf", return_value=pdf(image(GREEN)))
+        with demo, rules, stamped:
+            resp = client.get(f"/api/v2/certificates/{self.NUMBER}/bild")
+        self.assert_no_store(resp)
+
+
+class TestJobs(ApiTest):
+    def test_erasing_the_account_takes_the_tick(self):
+        photo = self.add(RED, allowed=True, photographer="Testfotografen")
+        with db.DB_PROXY.atomic():
+            da.erase_account(self.seller)
+        photo = self.fresh(photo)
+        self.assertEqual((photo.allowed_at, photo.photographer, photo.uploaded_by_id), (None, None, None))
+
+    def test_the_nightly_job(self):
+        with mock.patch.object(rp, "nightly") as nightly:
+            herdbook._tidy_rabbit_photos()
+        ((now,), _) = nightly.call_args
+        self.assertIsNotNone(now.tzinfo)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -23,7 +23,8 @@ from utils.inbox import jpeg_bytes, private_path
 from utils.number_assets import PHOTO_SUFFIXES, kaniner_path, lock_number
 
 from utils.database import DB_PROXY, HerdTracking, Individual, RabbitPhoto, SchemaHistory  # isort: skip
-from utils.database import ht_not_voided, lock_individuals  # isort: skip
+from utils.database import ht_not_voided  # isort: skip
+import utils.database as database  # isort: skip
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +67,18 @@ def path(photo, size):
     return private_path(f"foton/{photo.id}_{size}.jpg")
 
 
+def ticker(photo):
+    """Who may always take the tick back: the uploader; without one, whoever ticked."""
+    return photo.uploaded_by_id or photo.allowed_by_id
+
+
+def speaks_for(photo, user):
+    """Who may tick and name the photographer: the uploader; without one, the photo's herd."""
+    if photo.uploaded_by_id:
+        return photo.uploaded_by_id == user.id
+    return photo.herd_id in user.effective_herd_ids()
+
+
 def add(individual, user, image, photo_id, allowed, photographer):
     """Adds `image` to the rabbit; a repeated `photo_id` returns the photo it made the first time."""
     photo_id = uuid.UUID(str(photo_id))
@@ -73,7 +86,7 @@ def add(individual, user, image, photo_id, allowed, photographer):
     image = _upright(image)
     with DB_PROXY.atomic():
         ind, herd_id, rows = _locked(individual.id)
-        _require_may_change(user, ind)
+        require_may_change(user, ind)
         photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo_id)
         if photo is not None:
             if photo.individual_id != ind.id or photo.uploaded_by_id != user.id:
@@ -98,13 +111,18 @@ def add(individual, user, image, photo_id, allowed, photographer):
     return photo
 
 
-def replace_first(individual, user, image):
-    """The old upload call: `image` takes the place of the holder's first photo, also when the rabbit is full."""
+def replace_first(individual, user, image, shown_number=None):
+    """
+    The old upload call: `image` takes the place of the holder's first photo, also when the rabbit is full.
+    `shown_number` is the number the caller's page named the rabbit by: 409 if it has another one now.
+    """
     image = _upright(image)
     replaced = None
     with DB_PROXY.atomic():
         ind, herd_id, rows = _locked(individual.id)
-        _require_may_change(user, ind)
+        if shown_number is not None and ind.number != shown_number:
+            raise PhotoError(409, "Numret hör nu till en annan kanin. Ladda om sidan.")
+        require_may_change(user, ind)
         old = _first(rows, herd_id)
         if old is not None and old.herd_id == herd_id:
             if not old.stored:
@@ -132,18 +150,17 @@ def change(photo, user, *, allowed=None, photographer=None, first=None):
         photo = _among(rows, photo)
         rights = photo.herd_id in user.effective_herd_ids()
         # taking the tick back is as easy as giving it, also when the photo has followed the rabbit to a buyer
-        ticker = photo.uploaded_by_id or photo.allowed_by_id  # without an uploader, whoever ticked
-        own_untick = allowed is False and photographer is None and not first and ticker == user.id
+        own_untick = allowed is False and photographer is None and not first and ticker(photo) == user.id
         if own_untick:
             pass
         elif photo in _visible(rows, herd_id):
-            _require_may_change(user, ind)
+            require_may_change(user, ind)
         elif allowed or first or not (rights or (photographer is None and _is_staff(user, ind))):
             # hidden: its herd may untick it, and so may the association, for someone who asks it to
             raise _forbidden()
         if allowed or photographer is not None:
             # only who uploaded it speaks for the photographer; a photo without an uploader, its herd
-            if not (photo.uploaded_by_id == user.id if photo.uploaded_by_id else rights):
+            if not speaks_for(photo, user):
                 raise PhotoError(403, "Bara den som laddade upp bilden kan kryssa i rutan och ange fotograf.")
         if photographer and not photo.uploaded_by_id:
             # without an uploader the name is erased with the account that ticked, so it comes only with its tick
@@ -183,7 +200,7 @@ def remove(photo, user):
         photo = _among(rows, photo)
         rights = photo.herd_id in user.effective_herd_ids()
         if photo in _visible(rows, herd_id):
-            _require_may_change(user, ind)
+            require_may_change(user, ind)
         elif not rights:
             raise _forbidden()
         if not photo.stored:
@@ -243,7 +260,7 @@ def _sync(individual_id, since=None):
     if DB_PROXY.transaction_depth() > 0:
         return kept  # never inside a caller's transaction; the nightly job catches up
     with DB_PROXY.atomic():
-        lock_individuals([individual_id])
+        database.lock_individuals([individual_id])
         ind = Individual.get_or_none(Individual.id == individual_id)
         if ind is None or not ind.number:
             return kept
@@ -348,7 +365,7 @@ def _visible(rows, herd_id):
 
 def _locked(individual_id):
     """(rabbit, holding herd's id, photo rows), read under the rabbit's row lock."""
-    lock_individuals([individual_id])
+    database.lock_individuals([individual_id])
     ind = Individual.get_or_none(Individual.id == individual_id)
     if ind is None:
         raise PhotoError(404, "Kaninen finns inte.")
@@ -366,7 +383,7 @@ def _forbidden():
     return PhotoError(403, "Du har inte behörighet att ändra bilderna för den här kaninen.")
 
 
-def _require_may_change(user, ind):
+def require_may_change(user, ind):
     if not user.can_transfer(ind.id):
         raise _forbidden()
 
