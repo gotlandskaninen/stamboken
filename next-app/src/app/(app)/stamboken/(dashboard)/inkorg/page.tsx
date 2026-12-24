@@ -51,7 +51,8 @@ export default async function InkorgPage({
     ? Number(sp.arende)
     : null;
   const api = new URLSearchParams(filters);
-  if (filters.has("herd")) {
+  // "Köp anmält" names one herd: G12 is not G120
+  if (filters.has("herd") && !filters.has("bought")) {
     api.set("herd_prefix", filters.get("herd")!);
     api.delete("herd");
   }

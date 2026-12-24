@@ -247,7 +247,7 @@
       "kopanmalanPendingOther": "En köpare har anmält köpet, och säljarens försäljning väntar. Genbanksansvarig godkänner eller avvisar den."
     },
     "steps": {
-      "compare": "Öppna och jämför",
+      "compare": "Börja jämföra",
       "sell": "Registrera försäljningen",
       "status": "Öppna statusvyn",
       "open": "Öppna ärendet"
@@ -1161,6 +1161,7 @@
     }
   },
   "queueAssignment": {
+    "takeIt": "Jag tar den",
     "register": "Börja registrera",
     "takeOver": "Ta över från {{name}}",
     "release": "Lägg tillbaka",

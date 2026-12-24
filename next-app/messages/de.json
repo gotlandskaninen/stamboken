@@ -181,7 +181,7 @@
       "kopanmalanPendingOther": "Ein Käufer hat den Kauf gemeldet, und der Verkauf des Verkäufers wartet. Der Genbankverantwortliche entscheidet darüber."
     },
     "steps": {
-      "compare": "Öffnen und vergleichen",
+      "compare": "Vergleich beginnen",
       "sell": "Verkauf registrieren",
       "status": "Statusansicht öffnen",
       "open": "Vorgang öffnen"
@@ -868,6 +868,7 @@
     }
   },
   "queueAssignment": {
+    "takeIt": "Ich übernehme ihn",
     "register": "Erfassung beginnen",
     "takeOver": "Von {{name}} übernehmen",
     "release": "Zurücklegen",

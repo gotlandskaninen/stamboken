@@ -40,8 +40,8 @@ function Task({ item, user, sort }: Props & { sort: string }) {
     text = "gone";
     step = ["open", page];
   } else if (sort === "individual") {
+    // its button is ItemControls', which takes the item on the way
     text = item.registered?.existing ? "individualExisting" : "individual";
-    step = ["compare", page];
   } else if (sort === "kopanmalan") {
     const data =
       item.ref_data && "from_herd" in item.ref_data ? item.ref_data : null;

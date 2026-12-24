@@ -247,7 +247,7 @@
       "kopanmalanPendingOther": "A buyer has reported the purchase, and the seller's sale is waiting. The genebank manager approves or rejects it."
     },
     "steps": {
-      "compare": "Open and compare",
+      "compare": "Start comparing",
       "sell": "Register the sale",
       "status": "Open the status view",
       "open": "Open the case"
@@ -977,6 +977,7 @@
     }
   },
   "queueAssignment": {
+    "takeIt": "I'll take it",
     "register": "Start registration",
     "takeOver": "Take over from {{name}}",
     "release": "Put back",

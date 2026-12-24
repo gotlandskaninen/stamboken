@@ -70,20 +70,15 @@ describe("queueSubject for a case (#697)", () => {
 
 describe("CaseTask", () => {
   it.each([
-    [
-      "a photo",
-      {},
-      /registrerat kaninen från ett foto/,
-      "Öppna och jämför",
-      "/stamboken/inkorg/12",
-    ],
-    [
-      "a photo from the rabbit's page",
-      { registered: { existing: true } },
-      /från kaninens sida/,
-      "Öppna och jämför",
-      "/stamboken/inkorg/12",
-    ],
+    [{}, /registrerat kaninen från ett foto/],
+    [{ registered: { existing: true } }, /från kaninens sida/],
+  ])("leaves a photo's button to the controls that take it: %o", (c, text) => {
+    view(c);
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it.each([
     [
       "a purchase",
       notice,

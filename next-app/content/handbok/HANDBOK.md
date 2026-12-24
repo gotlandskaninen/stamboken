@@ -794,13 +794,17 @@ länge" visar vad som behöver ses över. Upp- och nedpil flyttar markeringen, o
 
 **Det valda ärendet** till höger ("Välj ett ärende i listan." tills du väljer): ämnet,
 läget, vem som har det, besättningen och hur länge sedan det kom in. För ett öppet ärende från
-Stamboken står sedan vad som har hänt och vad som ska göras, med knappen **Öppna och jämför**,
-**Registrera försäljningen**, **Öppna statusvyn** eller **Öppna ärendet**. Står det att
+Stamboken står sedan vad som har hänt och vad som ska göras. Det finns en enda grön knapp, den
+för nästa steg: **Börja jämföra** (foto av intyget, du tar då ärendet; har någon annan det står det
+**Ta över från** och namnet), **Registrera försäljningen**, **Öppna statusvyn** eller **Öppna
+ärendet**. De ärendena har ingen **Börja registrera**. **Jag tar den** tar ett anmält köp eller en
+försäljning i årsrapporten, om du behöver lämna det vidare eller lägga det som skräp eller dubblett;
+det behövs inte för att registrera eller godkänna försäljningen. Står det att
 genbanksansvarig registrerar, godkänner eller avgör finns ingen knapp; så är det för en
 genbankshjälpare vid ett anmält köp och en försäljning i årsrapporten. Finns kaninen inte längre i
 Stamboken står det, med knappen **Öppna ärendet**. Den som bara får läsa ärendet, och ett
-stängt ärende, har inte den delen. Knapparna
-**Börja registrera**, **Ta över från** och ett namn, **Lägg tillbaka** och **Nästa
+stängt ärende, har inte den delen. Sedan knapparna:
+**Börja registrera** (vanliga ärenden), **Ta över från** och ett namn, **Lägg tillbaka** och **Nästa
 ärende**. Sedan fotona, mejlet, **Nämnda kaniner** (länkar till kaninerna som mejlet
 nämner) och **Om ärendet** med **Skickat av**, **Typ** och **Inkommet**. Länken **Visa
 registrering och historik** öppnar [Inkorg – ärende](#inkorg--ärende). En administratör
@@ -921,7 +925,8 @@ Bland flaggorna ser du också hur många kaniner som väntar på att köpet regi
 kullar som väntar i rundan. Till exempel visas **2 väntande kaniner** och
 **1 kull väntar på modern**. Varje antal visas bara när det är större än noll.
 **Köp anmält** öppnar inkorgen med bara besättningens anmälda köp: köpanmälningar, skickade foton
-av en kanin som saknas och försäljningsbegäranden hos genbanksansvarig. En begäran som köparen själv har gjort och som väntar på säljarens svar har inget ärende än. **Visa alla ärenden** ovanför
+av en kanin som saknas, försäljningsbegäranden hos genbanksansvarig och ärenden som en väntande
+begäran skickats från. En begäran som köparen själv har gjort och som väntar på säljarens svar har inget ärende än. **Visa alla ärenden** ovanför
 sökrutan tar bort urvalet.
 Flaggorna är **Ingen e-post**, **Preliminärt antal**, **Oskickad ändring**, till exempel **3 ej angivna** (med
 "(påverkar stödet)" när det gäller), **Försäljning väntar**, **Försäljning avvisad,
