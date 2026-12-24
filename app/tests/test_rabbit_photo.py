@@ -128,6 +128,15 @@ class PhotoTest(DatabaseTest):
     def fresh(self, photo):
         return db.RabbitPhoto.get_or_none(db.RabbitPhoto.id == photo.id)
 
+    def age_public(self):
+        """The public files as they were before the migration."""
+        then = datetime(2020, 1, 1).timestamp()
+        for name in os.listdir(self.kaniner):
+            os.utime(os.path.join(self.kaniner, name), (then, then))
+
+    def updated_at(self):
+        return db.Individual.get_by_id(self.rabbit.id).updated_at
+
     def private_files(self):
         folder = os.path.join(self._dir, "private", "foton")
         return sorted(os.listdir(folder)) if os.path.isdir(folder) else []
@@ -295,6 +304,7 @@ class TestMirror(PhotoTest):
         self.assertEqual(self.shown(), RED)
         self.assertEqual(len(logs.output), 1)
         self.assertIn("2 ", logs.output[0])
+        self.assertIn(f"[{self.rabbit.id}]", logs.output[0])
         self.assertNotIn(self.NUMBER, logs.output[0])
 
     def test_nightly_keeps_the_old_file_when_the_last_hidden_row_goes(self):
@@ -315,6 +325,38 @@ class TestMirror(PhotoTest):
         db.SchemaHistory.update(applied=None).where(version).execute()
         rp.nightly(NOW)
         self.assertEqual(self.shown(), RED)
+
+    def test_an_unfinished_renumbering_refuses_to_remove_a_photo_from_before(self):
+        old = self.legacy(RED)
+        shutil.copyfile(self.public(), self.public(number="~" + self.NUMBER))
+        self.refused(409, rp.remove, old, self.seller)
+        self.assertIsNotNone(self.fresh(old))
+
+    def test_a_removed_photo_from_before_goes_even_if_the_mirror_never_runs(self):
+        old = self.legacy(RED)
+        self.age_public()
+        with db.DB_PROXY.atomic():  # as a crash between commit and mirror would leave it
+            rp.remove(old, self.seller)
+        self.assertEqual(self.shown(), RED)
+        rp.nightly(NOW)
+        self.assertEqual(os.listdir(self.kaniner), [])
+
+    def test_a_changed_public_file_bumps_updated_at(self):
+        with mock.patch.object(rp, "sync_mirror"):
+            photo = self.add(RED)
+        before = self.updated_at()
+        rp.nightly(NOW)  # repairs: writes
+        written = self.updated_at()
+        self.assertGreater(written, before)
+        rp.nightly(NOW)
+        rp.sync_mirror(self.rabbit.id)
+        self.assertEqual(self.updated_at(), written, "nothing to do")
+
+        with mock.patch.object(rp, "sync_mirror"):
+            rp.remove(photo, self.seller)
+        before = self.updated_at()
+        rp.sync_mirror(self.rabbit.id)  # removes
+        self.assertGreater(self.updated_at(), before)
 
     def test_nightly_does_nothing_in_the_demo(self):
         with mock.patch.object(rp, "sync_mirror"):
@@ -340,7 +382,6 @@ class TestSale(PhotoTest):
         self.assertEqual(self.shown(), BLUE)
 
         self.undo_sale()
-        rp.sync_mirror(self.rabbit.id)
         self.assertEqual(self.ids(rp.photos(self.rabbit)), [first.id, other.id])
         self.assertEqual(self.shown(), RED)
 
@@ -413,6 +454,90 @@ class TestSale(PhotoTest):
         self.assertFalse(os.path.exists(rp.path(first, "original")))
         self.assertEqual(self.ids(rp.photos(self.rabbit)), [first.id])
         self.assertEqual(self.shown(), RED)
+
+    def test_a_voided_sale_gives_the_seller_none_of_the_buyers_photos(self):
+        self.sell()
+        theirs = self.add(RED, self.buyer)
+        self.add(GREEN, self.buyer)
+        self.undo_sale()
+
+        self.assertEqual(rp.photos(self.rabbit), [])
+        self.assertFalse(self.has_photo())
+        self.assertEqual(os.listdir(self.kaniner), [])
+        rp.nightly(NOW)
+        self.assertEqual(os.listdir(self.kaniner), [])
+        rp.remove(theirs, self.buyer)  # hidden, and theirs
+        self.assertIsNone(self.fresh(theirs))
+
+    def test_a_photo_from_before_placed_at_the_buyer_stays_after_an_undo(self):
+        self.sell()
+        old = self.legacy(RED)  # as the migration places it
+        self.undo_sale()
+        rp.nightly(NOW + timedelta(days=40))
+
+        self.assertEqual(self.ids(rp.photos(self.rabbit)), [old.id])
+        self.assertEqual(self.shown(), RED)
+        self.assertIsNone(self.fresh(old).hidden_at)
+
+    def test_the_public_photo_follows_every_change_of_holder(self):
+        self.add(RED)
+        self.sell()
+        rp.change(self.add(BLUE, self.buyer), self.buyer, first=True)
+        sale = db.HerdTracking.get(db.HerdTracking.individual == self.rabbit.id, db.HerdTracking.kind == "TRANSFER")
+        undo = uuid.uuid4()
+
+        herd_tracking.void_herd_tracking(sale.id, self.admin, "Fel besättning", undo)
+        self.assertEqual((self.shown(), self.has_photo()), (RED, True))
+        herd_tracking.undo_herd_tracking_operation(undo, self.admin, "Den gällde ändå")
+        self.assertEqual(self.shown(), BLUE)
+        herd_tracking.correct_herd_tracking(self.rabbit.id, self.admin, None, [sale.id], [], "Fel besättning")
+        self.assertEqual(self.shown(), RED)
+        self.sell()  # back to the buyer, who keeps their own first photo
+        self.assertEqual(self.shown(), BLUE)
+
+    def test_a_mirror_that_fails_does_not_fail_the_sale(self):
+        self.add(RED)
+        with mock.patch.object(rp, "_sync", side_effect=OSError("disk")) as sync:
+            self.sell()
+        sync.assert_called_once_with(self.rabbit.id)
+
+    def test_a_sale_leaves_an_old_public_file_of_a_rabbit_without_rows(self):
+        image(RED).save(self.public(), "JPEG")
+        self.sell()
+        self.assertEqual(colour_of(self.public()), RED)
+
+    def test_a_sale_in_the_demo_touches_no_public_file(self):
+        with mock.patch.object(rp, "sync_mirror"):
+            self.add(RED)
+        with mock.patch.object(settings.service, "demo_instance", True):
+            self.sell()
+        self.assertIsNone(self.shown())
+
+    def test_a_photo_without_uploader_takes_a_photographer_only_with_the_tick(self):
+        old = self.legacy(RED)
+        keeper = self._user("keeper", "owner", self.g1.id)
+        self.refused(400, rp.change, old, keeper, photographer="Någon")
+        self.assertIsNone(self.fresh(old).photographer)
+
+        rp.change(old, self.seller, allowed=True, photographer="Fotografen")
+        rp.change(old, self.seller, photographer="Rättad")
+        self.refused(400, rp.change, old, keeper, photographer="Någon")
+        self.refused(400, rp.change, old, keeper, allowed=True, photographer="Någon")
+        self.assertEqual(self.fresh(old).photographer, "Rättad")
+
+        rp.change(old, self.manager, allowed=False)
+        self.assertIsNone(self.fresh(old).photographer)
+
+    def test_who_ticked_a_photo_without_uploader_may_untick_it_after_the_sale(self):
+        keeper = self._user("keeper", "owner", self.g1.id)
+        old = self.legacy(RED)
+        rp.change(old, self.seller, allowed=True, photographer="Fotografen")
+        self.sell()
+
+        self.refused(403, rp.change, old, keeper, allowed=False)
+        rp.change(old, self.seller, allowed=False)
+        ticked = self.fresh(old)
+        self.assertEqual((ticked.allowed_at, ticked.photographer), (None, None))
 
     def test_the_buyer_cannot_touch_a_hidden_photo(self):
         self.add(RED)

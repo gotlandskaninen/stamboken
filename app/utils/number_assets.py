@@ -134,9 +134,28 @@ def record(individual_id, old_number, new_number, has_certificate):
         raise AssetMoveError(f"{move['old']} -> {new_number}: {exc}") from exc
 
 
+def holder_changed(*individual_ids):
+    """The holder of these rabbits may have changed: finish() brings their public photos along (#703)."""
+    if not hasattr(_pending, "holders"):
+        _pending.holders = set()
+    _pending.holders.update(individual_ids)
+
+
 def finish():
-    """Finalize staged moves once no transaction is open; clean up moves that rolled back. Never raises."""
-    if DATABASE.transaction_depth() > 0 or not getattr(_pending, "moves", None):
+    """The work that waits for the outermost commit; a no-op while a transaction is open. Never raises."""
+    if DATABASE.transaction_depth() > 0:
+        return
+    _finish_moves()  # first: a photo follows a new holder under its new number
+    holders, _pending.holders = getattr(_pending, "holders", None), set()
+    if holders:
+        from utils.rabbit_photo import follow_holders  # pylint: disable=import-outside-toplevel  # it imports us
+
+        follow_holders(sorted(holders))
+
+
+def _finish_moves():
+    """Finalize staged moves; clean up moves that rolled back. Never raises."""
+    if not getattr(_pending, "moves", None):
         return
     moves, locked = _pending.moves, _pending.locked
     _pending.moves, _pending.locked = {}, set()

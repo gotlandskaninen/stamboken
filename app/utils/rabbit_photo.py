@@ -22,7 +22,8 @@ import utils.settings as settings
 from utils.inbox import jpeg_bytes, private_path
 from utils.number_assets import PHOTO_SUFFIXES, kaniner_path, lock_number
 
-from utils.database import DB_PROXY, Individual, RabbitPhoto, SchemaHistory, lock_individuals  # isort: skip
+from utils.database import DB_PROXY, HerdTracking, Individual, RabbitPhoto, SchemaHistory  # isort: skip
+from utils.database import ht_not_voided, lock_individuals  # isort: skip
 
 logger = logging.getLogger(__name__)
 
@@ -129,7 +130,8 @@ def change(photo, user, *, allowed=None, photographer=None, first=None):
         photo = _among(rows, photo)
         rights = photo.herd_id in user.effective_herd_ids()
         # taking the tick back is as easy as giving it, also when the photo has followed the rabbit to a buyer
-        own_untick = allowed is False and photographer is None and not first and photo.uploaded_by_id == user.id
+        ticker = photo.uploaded_by_id or photo.allowed_by_id  # without an uploader, whoever ticked
+        own_untick = allowed is False and photographer is None and not first and ticker == user.id
         if own_untick:
             pass
         elif photo in _visible(rows, herd_id):
@@ -141,12 +143,19 @@ def change(photo, user, *, allowed=None, photographer=None, first=None):
             # only who uploaded it speaks for the photographer; a photo without an uploader, its herd
             if not (photo.uploaded_by_id == user.id if photo.uploaded_by_id else rights):
                 raise PhotoError(403, "Bara den som laddade upp bilden kan kryssa i rutan och ange fotograf.")
+        if photographer and not photo.uploaded_by_id:
+            # without an uploader the name is erased with the account that ticked, so it comes only with its tick
+            ticks = allowed is not False and (photo.allowed_by_id == user.id or (allowed and not photo.allowed_at))
+            if not ticks:
+                raise PhotoError(400, "Fotografens namn kan bara anges tillsammans med ditt kryss.")
         if allowed and not photo.allowed_at:
             for field, value in _allowance(user).items():
                 setattr(photo, field, value)
         elif allowed is False:
             photo.allowed_at = photo.allowed_by = photo.allowed_text = None
             photo.large = False
+            if not photo.uploaded_by_id:
+                photo.photographer = None
         if photographer is not None:
             photo.photographer = photographer or None
         photo.save()
@@ -175,6 +184,8 @@ def remove(photo, user):
             _require_may_change(user, ind)
         elif not rights:
             raise _forbidden()
+        if not photo.stored:
+            _mark_public_as_going(ind)
         was_shown = photo == _first(rows, herd_id)
         was_first = photo.is_first
         keep = bool(photo.allowed_at) and photo.herd_id != herd_id and not rights and _copy_private(photo, ind)
@@ -205,6 +216,22 @@ def sync_mirror(individual_id):
     _sync(individual_id)
 
 
+def follow_holders(individual_ids):
+    """
+    After the commit of a sale, void or correction (number_assets.finish): the public files of the rabbits with photo
+    rows follow the new holder. A failure is left to the nightly job; the command has already succeeded.
+    """
+    if settings.service.demo_instance:
+        return  # as nightly: the demo's rows say nothing about the shared public files
+    try:
+        # one query however many rabbits moved; a rabbit without rows may have a public file only it accounts for
+        query = RabbitPhoto.select(RabbitPhoto.individual).where(RabbitPhoto.individual.in_(individual_ids)).distinct()
+        for individual_id in [row.individual_id for row in query]:
+            _mirror(individual_id)
+    except Exception:  # pylint: disable=broad-except
+        logger.exception("Photos of individuals %s not followed", individual_ids)
+
+
 def _sync(individual_id, since=None):
     """
     sync_mirror. With `since` (the nightly job), a rabbit without photo rows loses only public files written after it;
@@ -226,11 +253,13 @@ def _sync(individual_id, since=None):
         shown = _first(rows, herd_id)
         if shown is not None and not shown.is_first:
             _make_first(shown)  # the holder's oldest stood in: marked, so that it follows the next sale
+        changed = False
         if shown is None:
             for public in filter(os.path.exists, _public(ind.number)):
                 # without a row, an older file may be a photo from before has_photo: nothing proves it is left over
                 if rows or since is None or os.path.getmtime(public) > since:
                     os.remove(public)
+                    changed = True
                 else:
                     kept += 1
         elif shown.stored:
@@ -238,8 +267,11 @@ def _sync(individual_id, since=None):
                 data = _read(path(shown, size))
                 if not os.path.exists(public) or _read(public) != data:
                     _write(public, data)
+                    changed = True
         if bool(ind.has_photo) != (shown is not None):
             _set_has_photo(ind, herd_id)
+        elif changed:
+            ind.save(only=[Individual.updated_at])  # the version in the public address, which nginx serves immutable
     return kept
 
 
@@ -251,16 +283,24 @@ def nightly(now):
     if settings.service.demo_instance:
         return 0  # the demo shares the public photos with production: its rows say nothing about them
     removed = kept = 0
+    kept_ids = []
     since = _new_code_since()
     with_rows = {r.individual_id for r in RabbitPhoto.select(RabbitPhoto.individual).distinct()}
     for individual_id in sorted(with_rows | _left_public()):
         try:
             removed += _sweep_hidden(individual_id, now)
-            kept += _sync(individual_id, since)
+            older = _sync(individual_id, since)
+            if older:
+                kept += older
+                kept_ids.append(individual_id)
         except Exception:  # pylint: disable=broad-except
             logger.exception("Photos of individual %s not tidied", individual_id)
     if kept:
-        logger.warning("%s public photo files of rabbits without photo rows may be from before #703; left", kept)
+        logger.warning(
+            "%s public photo files of rabbits without photo rows may be from before #703; left. Rabbit ids: %s",
+            kept,
+            kept_ids,
+        )
     _sweep_private(now)
     return removed
 
@@ -280,10 +320,20 @@ def _rows(individual_id):
 
 
 def _first(rows, herd_id):
-    firsts = [r for r in rows if r.is_first]
-    marked = [r for r in firsts if r.herd_id == herd_id] or firsts
+    """The holder's marked photo, else the latest marked one of an earlier holder, else the holder's oldest."""
+    marked = [r for r in rows if r.is_first]
+    own = [r for r in marked if r.herd_id == herd_id]
+    if own:
+        return own[-1]
     if marked:
-        return marked[-1]
+        # a herd that held the rabbit only by a voided row has no say; a photo from before #703 has no uploader
+        query = HerdTracking.select(HerdTracking.herd).where(
+            HerdTracking.individual == marked[0].individual_id, ht_not_voided()
+        )
+        held = {row.herd_id for row in query}
+        earlier = [r for r in marked if r.uploaded_by_id is None or r.herd_id in held]
+        if earlier:
+            return earlier[-1]
     return next((r for r in rows if r.herd_id == herd_id), None)  # rows are oldest first
 
 
@@ -351,6 +401,18 @@ def _new_code_since():
     """When migration 81 ran, as a timestamp: a public file written later is ours. Unknown: no file is."""
     row = SchemaHistory.get_or_none(SchemaHistory.version == 81)
     return row.applied.timestamp() if row and row.applied else math.inf
+
+
+def _mark_public_as_going(ind):
+    """
+    Before a photo that is only at the public address is removed: a new mtime lets the nightly job remove the files
+    if the mirror never does. Under the number lock, and not during an unfinished renumbering.
+    """
+    lock_number(ind.number, xact=True)
+    if _unfinished_renumbering(ind.number):
+        raise PhotoError(409, "Försök igen om en stund.")
+    for public in filter(os.path.exists, _public(ind.number)):
+        os.utime(public)
 
 
 def _public(number):

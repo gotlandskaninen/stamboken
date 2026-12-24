@@ -2115,6 +2115,9 @@ class HerdTracking(BaseModel):
         """Append-only: inserts only. Void/unvoid go through utils.herd_tracking."""
         if self.id is not None and not kwargs.get("force_insert"):
             raise RuntimeError("herd_tracking rows are append-only — void and write a new row via utils.herd_tracking")
+        from utils.number_assets import holder_changed  # pylint: disable=import-outside-toplevel  # it imports us
+
+        holder_changed(self.individual_id)
         if self.kind in ("TRANSFER", "CORRECTION"):
             from utils.inbox import wake_kits  # pylint: disable=import-outside-toplevel
 
