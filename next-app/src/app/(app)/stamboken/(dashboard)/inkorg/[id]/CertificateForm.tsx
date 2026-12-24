@@ -162,8 +162,6 @@ interface CertificateFormProps {
   buyer?: string | null;
   /** Whether the item may ask for a sale at all (sale_request._askable): no Köpt kanin otherwise. */
   canBuy?: boolean;
-  /** #701: a colleague sent the item in: Köpt kanin is never first, and no sale is asked for. */
-  fromColleague?: boolean;
   /** #617: the question to the breeder about rows that differ, as a form; left out when this handler may not ask. */
   askBreeder?: (
     text: string,
@@ -244,7 +242,6 @@ function NewCertificateForm({
   canRetract,
   buyer = null,
   canBuy = true,
-  fromColleague = false,
   askBreeder,
   onSaved,
   onSkip,
@@ -283,7 +280,7 @@ function NewCertificateForm({
     canBuy &&
     (choice ??
       (!touched &&
-        (!fromColleague || !!doc.held_elsewhere?.waiting) &&
+        (!doc.from_colleague || !!doc.held_elsewhere?.waiting) &&
         (doc.held_elsewhere != null ||
           DIGITAL_FORMATS.includes(doc.cert_format ?? ""))));
   const readOf = (key: string) =>
@@ -336,7 +333,7 @@ function NewCertificateForm({
   const sellTo =
     mode === "ny_kanin" &&
     canBuy &&
-    !fromColleague &&
+    !doc.from_colleague &&
     buyer &&
     /^[A-Z]+\d+$/.test(bornIn) &&
     bornIn !== buyer.toUpperCase()
@@ -371,8 +368,7 @@ function NewCertificateForm({
   const nameRow = last?.rows.name;
   const typedName = form.name.trim();
   const onlyName = differs.length === 1 && differs[0].key === "name";
-  const nameless =
-    differs.length === 0 && nameRow?.status === "ingen" && !nameRow.registry;
+  const nameless = nameRow?.status === "ingen" && !nameRow.registry;
   const rename =
     effective === "pappersintyg" && !buying && typedName && nameRow
       ? onlyName
@@ -387,7 +383,9 @@ function NewCertificateForm({
             }
           : null
       : null;
-  const renaming = !!rename?.may && renameId === rename.id;
+  // with the rabbit: a number that has passed to another rabbit asks again
+  const renameKey = rename && `${rename.id}|${nameRow?.rabbit}`;
+  const renaming = !!rename?.may && renameId === renameKey;
   const locked = differs.filter(
     (r) => !kept.includes(r.id) && !(renaming && r.key === "name"),
   );
@@ -475,6 +473,8 @@ function NewCertificateForm({
     }
     if (dirty.current) return; // asked again once the save is done
     setFailed(result === null);
+    // a choice made while the trial was out: its plan is not for what is shown now
+    if (sent !== typed.current) trial = undefined;
     if (result) setAnswer({ version: sent.version, result, trial });
   }, [itemId, doc.id, env]);
   useEffect(() => {
@@ -631,7 +631,7 @@ function NewCertificateForm({
       rename={rename}
       renaming={renaming}
       onRename={() => {
-        setRenameId(rename?.id ?? null);
+        setRenameId(renameKey);
         dropTrial(); // "När du sparar" is asked again
         setAsking(null);
       }}

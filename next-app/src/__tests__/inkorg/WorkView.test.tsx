@@ -2051,8 +2051,13 @@ describe("WorkView: a saved certificate of a rabbit in another herd (#374)", () 
     render(
       view(
         item({
-          documents: [doc({ status: "sparad", held_elsewhere: held })],
-          sender_works_queue: true,
+          documents: [
+            doc({
+              status: "sparad",
+              held_elsewhere: held,
+              from_colleague: true,
+            }),
+          ],
         }),
       ),
     );

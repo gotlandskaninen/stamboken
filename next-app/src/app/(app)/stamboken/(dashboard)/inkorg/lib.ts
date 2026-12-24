@@ -115,6 +115,8 @@ export interface InboxDocument {
   breeder_herd?: string | null;
   /** #374: the certificate's rabbit is held by another herd than the item's, for those who work the item. */
   held_elsewhere?: HeldElsewhere | null;
+  /** #701: a colleague who works the queue sent it, so nothing bought is assumed. */
+  from_colleague?: boolean;
   /** How the sale request that made the document done ended (#450): it was not dismissed. */
   sale_ended?: "godkand" | "avvisad" | null;
 }
@@ -358,8 +360,6 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   note_choices?: NoteChoice[] | null;
   /** A mailed item: whether the sender's authentication passed; null for uploads. */
   sender_authenticated: boolean | null;
-  /** #701: a colleague who works the queue sent it in, so nothing bought is assumed. */
-  sender_works_queue?: boolean;
   documents: InboxDocument[];
   events: InboxEvent[];
   /** What Stamboken mailed about the item (#450): to its sender, and its requests' answers to the buyer. */

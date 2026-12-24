@@ -1404,6 +1404,22 @@ def sender_works_queue(item):
     return inbox.is_colleague(item) if stored is None else stored
 
 
+def from_colleague(item):
+    """
+    The ids of the item's documents a colleague sent (#701): all of them when the item is theirs, except those someone
+    else added by replying. Nothing on them is assumed bought.
+    """
+    if not sender_works_queue(item):
+        return set()
+    replied = {
+        document
+        for event in item.events.where(InboxEvent.kind == "svar")
+        if (event.detail or {}).get("colleague") is False
+        for document in event.detail.get("documents", [])
+    }
+    return {document.id for document in item.documents} - replied
+
+
 def sales_missing(item):
     """
     [(document, rabbit, holder)] of the certificates whose rabbit another herd holds now and the item's herd never has
@@ -1417,14 +1433,15 @@ def sales_missing(item):
     """
     if item.herd_id is None or item.ref_type is not None or item.genebank_id is None:
         return []
-    if sender_works_queue(item):
-        return []
     if item.documents.where(InboxDocument.doc_type == "arsblankett").exists():
         return []
     answers, saved = inbox.answers_and_saves(item)
-    missing = []
+    missing, colleagues = [], from_colleague(item)
     for document in item.documents.where(InboxDocument.doc_type == "intyg").order_by(InboxDocument.id):
         at, answer = answers.get(document.id, (0, {}))
+        # #701: nothing assumed bought; a sale registered or approved through the document is no assumption
+        if document.id in colleagues and document.herd_tracking_id is None and answer.get("state") != "godkand":
+            continue
         if answer.get("state") == "avvisad" and at > saved.get(document.id, 0):
             continue  # the seller's no stands, until the document is saved again
         nothing_on_it = document.individual_id is None and document.herd_tracking_id is None

@@ -7,7 +7,7 @@ from datetime import date
 
 import utils.database as db
 import utils.inbox as inbox
-from utils.sale_request import sender_works_queue
+from utils.sale_request import from_colleague, sender_works_queue
 
 from tests.test_inbox_reconcile import ReconcileTest
 
@@ -141,7 +141,7 @@ class TestRename(ReconcileTest):
         db.Individual.update(certificate="620801").where(db.Individual.number == NUMBER).execute()
         body = {**PAPER, "compared": {"name": NEW}, "registry_changed": {"name": "Elsa", "rabbit": self.rabbit().id}}
         plan = self.post(self.path("provspara"), **body).get_json()["plan"]
-        self.assertTrue(plan[0].startswith(f"{NUMBER} har redan intyget 620801."), plan)
+        self.assertEqual(plan[0], f"{NUMBER} har redan intyget 620801. Fotot kopplas till den.")
 
     def test_the_trial_says_the_name_before_and_after(self):
         body = {**PAPER, "compared": {"name": NEW}, "registry_changed": {"name": "Elsa", "rabbit": self.rabbit().id}}
@@ -158,7 +158,8 @@ class TestAColleagueSends(ReconcileTest):
         db.InboxEvent.delete().where(db.InboxEvent.item == self.queue_item.id).execute()  # an item from before #701
         db.InboxItem.update(**sender).where(db.InboxItem.id == self.queue_item.id).execute()
         resp = self.client.get(f"/api/v2/inkorg/{self.queue_item.id}")
-        return resp.get_json()["sender_works_queue"]
+        [document] = resp.get_json()["documents"]
+        return document["from_colleague"]
 
     def test_who_counts_as_a_colleague(self):
         db.User.update(email="kollega@example.com").where(db.User.id == self.helper.id).execute()
@@ -172,6 +173,13 @@ class TestAColleagueSends(ReconcileTest):
         ):
             with self.subTest(name):
                 self.assertIs(self.sends(**{"sender_authenticated": None, **sender}), expected)
+
+    def test_a_photo_a_member_replies_with_is_the_members(self):
+        db.InboxItem.update(sender_user=self.helper).where(db.InboxItem.id == self.queue_item.id).execute()
+        db.InboxEvent.delete().where(db.InboxEvent.item == self.queue_item.id).execute()
+        detail = {"documents": [self.document.id], "colleague": False}
+        db.InboxEvent.create(item=self.queue_item, kind="svar", detail=detail)
+        self.assertEqual(from_colleague(self.reload(self.queue_item)), set())
 
     def test_it_is_judged_when_the_item_comes_in(self):
         item = self.item(sender=self.helper)

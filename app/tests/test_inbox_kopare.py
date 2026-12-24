@@ -473,3 +473,17 @@ class TestAColleaguesItem(BuyerTest):
         ).execute()
         self.assertIsNone(self.detail()["sale_missing"])
         self.assertEqual(self.masked().state, "klar")
+
+    def test_a_sale_registered_through_it_and_voided_is_still_missed(self):  # #701
+        db.InboxEvent.update(detail={"colleague": True}).where(
+            (db.InboxEvent.item == self.queue_item.id) & (db.InboxEvent.kind == "inkommen")
+        ).execute()
+        self.save(sale={"date": SALE_DATE, "buyer": "G1"})
+        row = db.InboxDocument.get_by_id(self.document.id).herd_tracking_id
+        db.HerdTracking.update(
+            voided_at=inbox.now(),
+            voided_by_user_id=self.manager.id,
+            voided_operation_id=uuid.uuid4(),
+            voided_reason="Fel kanin.",
+        ).where(db.HerdTracking.id == row).execute()
+        self.assertEqual(self.detail()["sale_missing"]["number"], NUMBER)

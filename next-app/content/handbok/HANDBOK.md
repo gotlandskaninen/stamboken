@@ -636,13 +636,7 @@ någon annan, eller från en avsändare som inte gick att bekräfta, blir ett eg
 **Köpt kanin.** Gäller intyget en kanin som redan står i Stamboken hos en annan besättning än
 ärendets, behöver avsändaren en försäljning. Välj då **Köpt kanin** under **Det intyget visar**,
 bredvid **Ny kanin** och **Pappersintyg på en kanin som finns**. Valet är redan gjort när
-Stamboken har hittat kaninen hos en annan besättning, eller när fotot är ett digitalt intyg. Har en
-kollega som arbetar i inkorgen skickat in fotot är det aldrig förvalt, ingen försäljning
-efterfrågas, och **Försäljningen till** visas inte för en ny kanin. Har kollegan ändå köpt
-kaninen väljer du **Köpt kanin** innan du sparar; efter sparandet finns **Visar intyget en
-försäljning?** under maskningen. Det är vem som skickade som avgör, inte vems papperet är: laddar en
-kollega upp en medlems intyg, eller skickar vidare från en adress som inte finns i matrikeln, får du
-själv se efter att ingen försäljning fattas. Ett köp som är anmält i årsrapporten räknas alltid. Där
+Stamboken har hittat kaninen hos en annan besättning, eller när fotot är ett digitalt intyg. Där
 står till exempel "G9002-2512 Kanel står i besättning G9002." Har Stamboken inte hittat kaninen,
 skriver du individnumret eller intygsnumret från fotot och klickar **Sök**. Har du redan sparat
 intyget visas samma ruta, **Köpt kanin**, under maskningen. När ärendet är ditt och
@@ -675,6 +669,15 @@ registrerat försäljningen. Är alla
 dokument klara men ärendet fortfarande öppet, klickar du **Gör ärendet klart**. Väntar en försäljningsbegäran
 från ärendet går det inte, och inte heller **Skräp** eller **Dubblett**. Ärendet stängs själv när
 begäran är besvarad.
+
+Har en
+kollega som arbetar i inkorgen skickat in fotot är det aldrig förvalt, ingen försäljning
+efterfrågas, och **Försäljningen till** visas inte för en ny kanin. Har kollegan ändå köpt
+kaninen väljer du **Köpt kanin** innan du sparar; efter sparandet finns **Visar intyget en
+försäljning?** under maskningen. Det är vem som skickade som avgör, inte vems papperet är: laddar en
+kollega upp en medlems intyg, eller skickar vidare från en adress som inte finns i matrikeln, får du
+själv se efter att ingen försäljning fattas. Skickar en medlem in ett intyg som svar i en
+kollegas ärende räknas det som medlemmens. Ett köp som är anmält i årsrapporten räknas alltid.
 
 **Försäljningsbegäran hos genbanksansvarig.** En begäran som säljaren inte har svarat på inom 14
 dagar, som säljaren inte kan få, som säljaren har avvisat, eller där säljaren har svarat att

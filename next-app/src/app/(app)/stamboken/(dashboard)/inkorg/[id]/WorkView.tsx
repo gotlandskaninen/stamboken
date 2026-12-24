@@ -2008,7 +2008,6 @@ export function WorkView({
                   : undefined
               }
               buyer={item.herd ?? null}
-              fromColleague={item.sender_works_queue}
               canBuy={
                 item.genebank_id != null &&
                 !item.ref_type &&
@@ -2078,7 +2077,7 @@ export function WorkView({
             !purchase &&
             doc.held_elsewhere &&
             // #701: nothing bought is assumed of a colleague's item; a request already sent is shown
-            (!item.sender_works_queue || doc.held_elsewhere.waiting) &&
+            (!doc.from_colleague || doc.held_elsewhere.waiting) &&
             (doc.status === "sparad" || doc.status === "klar") && (
               <div className={styles.card}>
                 <h2 className={styles.cardTitle}>Köpt kanin</h2>

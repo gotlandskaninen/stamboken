@@ -1884,7 +1884,7 @@ Förvalet följer en inläsning som kommer senare, tills handläggaren har valt 
 **En kollega som skickar in har inte köpt något (#701).** Arbetar avsändaren i inkorgen när posten kommer in
 (uppladdarens konto, eller en adress som Gmail har bekräftat och som hör till någon som arbetar i kön) får
 händelsen `inkommen` `colleague: true`, så att svaret står kvar när adressen är raderad; en äldre post bedöms
-när den läses. Detaljen ger `sender_works_queue`: då är **Köpt kanin** aldrig förvalt, `sale_missing` är `null`,
+när den läses. Detaljen ger `from_colleague` per dokument (inte för ett foto som någon annan har lagt till med ett svar): då är **Köpt kanin** aldrig förvalt, `sale_missing` är `null`,
 en ny kanin född i en annan besättning sparas utan **Försäljningen till**, och panelen **Köpt kanin** under
 maskningen visas bara för en begäran som väntar. **Köpt kanin** går att välja som vanligt. Ett köp anmält i
 årsrapporten (`ref_data.from_herd`) räknas aldrig så. Regeln går på vem som skickade, inte på vems papperet är:

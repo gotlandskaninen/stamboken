@@ -551,7 +551,7 @@ class TestSorting(GmailTest):
 
         matrikel.anonymize_person(holder, self.admin)
 
-        self.assertEqual(db.InboxEvent.get_by_id(reply.id).detail, {"documents": []})
+        self.assertEqual(db.InboxEvent.get_by_id(reply.id).detail, {"documents": [], "colleague": False})
         self.assertEqual(other.detail["sender_user"], self.owner.id)
         self.assertEqual(db.InboxEvent.get_by_id(other.id).detail, other.detail)
         self.assertEqual(self.reload(item).message, "Uppladdarens meddelande.")

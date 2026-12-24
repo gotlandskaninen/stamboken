@@ -593,7 +593,9 @@ def _shown(item):
             document["held_elsewhere"] = held.get(document["id"])
             # #602: the rabbit sold or asked for through a document saved as none (a digital certificate, …/overlat)
             document["sold_individual"] = numbers.get(bound.get(document["id"]))
-        detail["sender_works_queue"] = sale_request.sender_works_queue(item)  # #701: nothing bought is assumed
+        colleagues = sale_request.from_colleague(item)  # #701: nothing bought is assumed
+        for document in detail["documents"]:
+            document["from_colleague"] = document["id"] in colleagues
         detail["waits_for_sales"] = sale_request.waits_for_sales(item)  # its handler asks for the next meanwhile
         missing = inbox.sales_missing(item)  # #602: the item does not close before its sales
         detail["sale_missing"] = (
@@ -1576,7 +1578,11 @@ def _written(body, result, before, grant, user, item, document):
     if body.get("action") == "pappersintyg":
         old, digital = before or (None, None)  # renumbered between the look and the save's lock
         if not grant.traced:
-            lines = [f"{rabbit.number} har redan intyget {old}. Inget ändras på kaninen, men fotot kopplas till den."]
+            same = f"{rabbit.number} har redan intyget {old}."
+            if body.get("registry_changed") is None:
+                lines = [f"{same} Inget ändras på kaninen, men fotot kopplas till den."]
+            else:  # the name is written, and traced apart (_TraceOnly)
+                lines = [f"{same} Fotot kopplas till den."]
         elif digital is not None:
             lines = [f"{rabbit.number} får pappersintyget {rabbit.certificate}, som ersätter det digitala intyget."]
         elif inbox_reconcile.placeholder(old):  # the old registry's "no certificate" (#600)

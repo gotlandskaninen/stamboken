@@ -1681,11 +1681,10 @@ describe("CertificateForm: Köpt kanin (#374, Jonas 2026-12-06)", () => {
       render(
         <CertificateForm
           itemId={12}
-          doc={doc(changes)}
+          doc={doc({ ...changes, from_colleague: true })}
           colors={["viltgrå"]}
           canSave
           buyer="G9001"
-          fromColleague
           onSaved={() => undefined}
           onSkip={() => undefined}
         />,
@@ -2245,6 +2244,18 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
         compared: { name: "Ängens Elsa" },
         registry_kept: {},
       });
+    });
+
+    it("asks again when the number has passed to another rabbit", async () => {
+      await named({ may_change: true, rabbit: 5 });
+      fireEvent.click(screen.getByRole("button", { name: CHANGE }));
+      vi.mocked(reconcileDocument).mockImplementation(
+        nameAnswer({ may_change: true, rabbit: 6 }),
+      );
+      type("Farfar", "G9003-2012"); // anything that asks again
+      await wait(250);
+      expect(screen.getByRole("button", { name: CHANGE })).toBeInTheDocument();
+      expect(screen.queryByText(/Namnet ändras från/)).toBeNull();
     });
 
     it("tells one who may not change the name, and offers no such choice", async () => {

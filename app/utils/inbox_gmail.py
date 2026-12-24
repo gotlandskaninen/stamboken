@@ -399,6 +399,8 @@ def read_message(gmail_id, raw, received_at=None):
                     skipped += [{"name": "Foto", "reason": NO_PHOTOS_HERE} for _ in stored]
                     inbox.remove_files(path for path, _, _ in stored)
                     stored = []
+                # #701: whose the reply's photos are, for the sale asked of a bought rabbit
+                answers = {**answers, "colleague": _queue_worker(sender) is not None}
                 _attach_reply(replied, reply_sender, subject, text, stored, skipped, answers=answers)
                 _processed(gmail_id, "reply", replied)
             else:
