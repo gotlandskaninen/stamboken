@@ -256,6 +256,13 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 - `stalled`: "står still". Nattjobbet sätter den på en post som varit `tagen` i 14 dagar utan någon
   händelse (att öppna posten eller visa originalet räknas inte), och tar bort den när något har hänt.
   Genbanksansvariga i postens genbank får notisen `star_still`, en gång för varje gång posten stannar.
+  En anteckning räknas inte som en händelse här.
+- Påminnelser (#407): en post i `vantar_uppfodare`, `ofullstandig` eller `hos_genbanksansvarig` i 7 dagar
+  sedan den kom dit (`state_changed_at`) ger handläggaren notisen `vantat_7`; saknas handläggare, eller
+  får hen inte längre arbeta med posten, får postens genbanksansvariga den. Efter 14 dagar får
+  genbanksansvariga `vantat_14`. Varje notis går en gång per väntan (`inbox_item.reminded_at`). En ny
+  fråga på en post som redan väntar börjar om klockan. Vid migration 80 räknades det som redan hade
+  väntat en vecka som påmint.
 - `sender_authenticated`: för en mejlad post `true` när Gmail har godkänt avsändaradressens domän (SPF
   eller DKIM, samma kontroll som kvittot) och annars `false`; `null` för en uppladdning. Mejlen om posten
   (`inlasning.klar`, `inlasning.ofullstandig`, `inlasning.paminnelse`) går till en mejlad posts adress
@@ -475,7 +482,8 @@ dokument går inte att öppna igen.
 | `angrad` | `{"event": 18}` (id för händelsen som ångrades) |
 | `overtagen` | `{"from_user": 7}` |
 | `tilldelad` | `{"to_user": 7, "from_user": null}` |
-| `lage` | `{"from": "tagen", "to": "ofullstandig", "note": "Pappersintyget saknas"}`; `note` bara när den gavs, `duplicate_of` vid `dubblett` |
+| `lage` | `{"from": "tagen", "to": "ofullstandig", "note": "Pappersintyget saknas"}`; `note` bara när den gavs, `duplicate_of` vid `dubblett`. Till `hos_genbanksansvarig`, `dubblett` och `skrap` heter texten `why` ("Varför?", #402), som bara de som arbetar i postens genbank får |
+| `anteckning` | `{"anteckning": "Ringde och lovade en bild", "about": "avsandaren", "about_user": 7}` (#403); `about` är `avsandaren`, `innehavaren` (med `herd`) eller `ingen`, `about_member`/`about_user` den det gäller. Bara de som arbetar i postens genbank får händelsen. Den mejlas aldrig, hindrar inte Ångra och nollställer inte "står still" |
 | `dokument` | `{"document": 31, "fields": ["mask_rects", "rotation"]}`; med `dismissed` ändrat också dess värde, `"dismissed": true` eller `false` |
 | `sparad` | `{"document": 31, "action": "ny_kanin" \| "pappersintyg", "individual": "G1-2511"}` (`"attested": true` när medlemmen kryssade i registreringsdialogen att uppgifterna stämmer med pappersintyget), eller vid en försäljning `{"document": 31, "action": "overlatelse", "individual": "G1-2111", "herd": "G2", "missing_proof": true}`; `"action": "bevis"` när ett bevis kopplas till en försäljning som redan är registrerad |
 | `kopia` | `{"document": 31, "rects": 1, "frame": true, "rotation": 90, "straighten": 2.5, "stammer": true}`; varje anrop till `…/maskning`; `frame` är om kopian beskars till en ram, `stammer` är `matches_registry` |
@@ -892,7 +900,7 @@ för ett nummer flyttar inget, och en post som har flyttats en gång flyttas ald
 | Fält | |
 |---|---|
 | `state` | `tagen`, `vantar_foralder`, `hos_genbanksansvarig`, `ofullstandig`, `dubblett`, `skrap`, eller `klar` för ett meddelande eller en post där inget dokument återstår |
-| `note` | text, högst 2000 tecken; krävs för `ofullstandig`, valfri annars; sparas i händelsen |
+| `note` | text, högst 2000 tecken; krävs för `ofullstandig`, valfri annars; sparas i händelsen, för `hos_genbanksansvarig`, `dubblett` och `skrap` som `why` |
 | `duplicate_of` | krävs för `dubblett`: id för den andra posten |
 | `without_sale` | med `klar`: "Klar utan försäljning", posten blir klar fast köpta kaniner saknar sin försäljning (#602). Värdet är numren på alla kaniner som `sale_missing.rabbits` visade, i samma ordning. Saknas någon, eller har en tillkommit, svarar servern 409 "Kaninerna som saknar försäljning har ändrats. Ladda om sidan." Händelsen `lage` får `without_sale` med numren. |
 
@@ -912,6 +920,19 @@ eller avfärda dokumenten först.`), `klar`, `skrap` eller `dubblett` medan en f
 väntar, `klar` när en köpt kanin saknar sin försäljning (`G2-2501 står i G2. Registrera försäljningen till G1
 innan ärendet blir klart.`, se [Lägen](#lägen)), eller `vantar_foralder` när varje nummer i `waiting_for` redan finns i
 Stamboken (numren tas då bort, se [Dokument](#dokument)).
+
+### `POST /api/v2/inkorg/{id}/anteckning`
+
+```json
+{"text": "Ringde och lovade en bild på baksidan", "about": "avsandaren"}
+```
+
+En intern anteckning (#403), i alla lägen. Den får skrivas av den som arbetar i postens genbank, också
+utan att ha posten. `about` är ett av värdena i detaljsvarets `note_choices`
+(`[{"about": "avsandaren"}, {"about": "innehavaren", "herd": "G1"}, {"about": "ingen"}]`, `null` för den
+som bara får läsa posten); personens id hämtas från posten, aldrig från anropet. **Svar 200:** posten i
+listform. **Fel:** 400 för tom eller för lång text (2000 tecken) eller ett `about` som inte finns, 403 för
+en annan genbanks post.
 
 ## Dokument
 
@@ -2135,6 +2156,8 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `svar` | Ett svar har kommit in | handläggaren; genbanksansvariga i postens genbank när posten saknar handläggare |
 | `klar` | Ditt inskick är klart, eller Ditt inskick är behandlat när något av uppladdarens dokument är avfärdat; då har notisen `lines`, samma rader som `dismissed` i [Mina inskick](#mina-inskick) ("Intyg 2: Avfärdat. …") | uppladdaren; länka till Mina inskick, inte till kön |
 | `star_still` | En post har stått still i 14 dagar | genbanksansvariga i postens genbank (alla genbanksansvariga och admin när genbanken är okänd) |
+| `vantat_7` | Ärende {id} har väntat i 7 dagar | handläggaren; genbanksansvariga i postens genbank när posten saknar handläggare (#407) |
+| `vantat_14` | Ärende {id} har väntat i 14 dagar | genbanksansvariga i postens genbank (#407) |
 | `kopare_borttagen` | En köpare har tagit bort sina uppgifter | genbanksansvariga i försäljningens genbank, med kaninens nummer i `individual_number` och utan `item_id`; se [Raderingslänken](mejl.md#raderingslänken) |
 | `forsaljning_begard` | En köpare ber dig godkänna en försäljning | kontot för huvudmedlemmen i besättningen som har kaninen (#374), med kaninens nummer och utan `item_id`; länkar till Min besättning |
 | `forsaljning_godkand` | Försäljningen är godkänd | köparen som skickade begäran, med kaninens nummer, när säljaren eller genbanksansvarig har godkänt; länkar till kaninen |
@@ -2416,6 +2439,7 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
 | Bevisets original | också när kaninen sålts vidare: en senare `TRANSFER` från köparens besättning som inte är makulerad. Försäljningens rad i besättningshistoriken står kvar |
 | Det som en anonymisering inte såg (`purge_erased_members`): en anonymiserad medlem som köpare och foton som visar medlemmen eller hör till en försäljning till medlemmen | varje natt, se [En person raderas](#en-person-raderas) |
 | Postens `message` samt `text`, `subject`, `note`, `not_saved`, `not_saved_reasons`, `sender_member`, `sender_user` och `uploader` i händelserna | samtidigt som originalen, för en post som har dokument. Händelserna står kvar med typ, tid och person |
+| Händelsen `anteckning`, och `why` ("Varför?") i en `lage` | 12 månader efter att den skrevs (`purge_notes`). Övrig textgallring efter ålder rör dem inte |
 | Händelsen `oppnad` | 13 månader efter händelsen |
 | Förklaringen (`message`) i ett avgjort byte av kön, och texten i dess frågor, svar och avslag | 12 månader efter stängningen (`purge_sex_reasons`) |
 | En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor, ett avgjort byte av kön (med allt som hör till) och en avslutad försäljningsbegäran hos genbanksansvarig | 13 månader efter stängningen |
@@ -2453,6 +2477,10 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
 standard 12.
 
 ### En person raderas
+
+Anteckningar om personen (`about_member`, `about_user`) tas bort, liksom alla anteckningar och `why` i de
+poster vars text raderas för personen, också vid radering på begäran (`…/radera-original` och en köpare
+utanför föreningen). En person som bara nämns i texten hittas inte.
 
 När en person anonymiseras i matrikeln (`anonymize_person`) raderas originalen till de dokument där
 personen är sparad som säljare eller köpare, och texten i deras poster. Det gäller också varje dokument som är
