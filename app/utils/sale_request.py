@@ -1390,6 +1390,21 @@ def _held_json(item, rabbit, holder, user):
     }
 
 
+def sender_works_queue(item):
+    """
+    #701: a colleague sent the item in (papers missing in the register), so no rabbit in it is assumed bought. Never
+    an address Gmail did not confirm: anyone can write another's From. A member's mail a colleague passed on is the
+    member's (#698).
+    """
+    from utils.inbox_gmail import _queue_worker  # pylint: disable=import-outside-toplevel  # it imports much
+
+    if item.sender_authenticated is False:
+        return False
+    if item.sender_user_id is not None and item.sender_user_id in {u.id for u in inbox.queue_workers(None)}:
+        return True
+    return bool(item.sender_address) and _queue_worker(item.sender_address.strip().lower()) is not None
+
+
 def sales_missing(item):
     """
     [(document, rabbit, holder)] of the certificates whose rabbit another herd holds now and the item's herd never has
@@ -1402,6 +1417,8 @@ def sales_missing(item):
     queue's to hold (_askable).
     """
     if item.herd_id is None or item.ref_type is not None or item.genebank_id is None:
+        return []
+    if sender_works_queue(item):
         return []
     if item.documents.where(InboxDocument.doc_type == "arsblankett").exists():
         return []

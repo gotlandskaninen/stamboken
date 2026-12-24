@@ -1,0 +1,148 @@
+"""
+#701: the certificate's save also changes the rabbit's name to the paper's (`registry_changed`), by the rabbit page's
+rule for who; and nothing bought is assumed of an item a colleague sent in.
+"""
+
+from datetime import date
+
+import utils.database as db
+import utils.inbox as inbox
+
+from tests.test_inbox_reconcile import ReconcileTest
+
+NUMBER = "G9001-2411"
+PAPER = {
+    "action": "pappersintyg",
+    "individual": NUMBER,
+    "paper_number": NUMBER,
+    "paper_certificate": "620801",
+}
+NEW = "Ängens Elsa"
+
+
+class TestRename(ReconcileTest):
+    def setUp(self):
+        super().setUp()
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), [(NUMBER, "female", "Elsa")])
+        inbox.take(self.queue_item, self.manager, over=False)
+
+    def path(self, name):
+        return f"/{self.queue_item.id}/dokument/{self.document.id}/{name}"
+
+    def save(self, new=NEW, seen="Elsa", **extra):
+        body = {**PAPER, "compared": {"name": new}, "registry_changed": {"name": seen}, **extra}
+        return self.post(self.path("spara"), **body)
+
+    def rabbit(self):
+        return db.Individual.get(db.Individual.number == NUMBER)
+
+    def untouched(self, name="Elsa", certificate=f"C-{NUMBER}"):
+        self.assertEqual((self.rabbit().name, self.rabbit().certificate), (name, certificate))
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).individual)
+
+    def assert_renamed(self, resp, before="Elsa"):
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual((self.rabbit().name, self.rabbit().certificate), (NEW, "620801"))
+        sparad = db.InboxEvent.get(db.InboxEvent.kind == "sparad", db.InboxEvent.item == self.queue_item.id).detail
+        self.assertEqual((sparad["name_from"], sparad["name_to"]), (before, NEW))
+        self.assertNotIn("registry_kept", sparad)
+        command = db.IndividualCommand.get(db.IndividualCommand.command == "EditDescription")
+        self.assertEqual(command.after, {"name": NEW})
+
+    def test_the_name_is_changed_with_the_certificate(self):
+        self.assert_renamed(self.save())
+
+    def test_a_rabbit_without_a_name_gets_it(self):
+        db.Individual.update(name=None).where(db.Individual.number == NUMBER).execute()
+        self.assert_renamed(self.save(seen=""), before="")
+
+    def test_a_dead_rabbit_and_one_in_another_herd(self):
+        db.Individual.update(death_date=date(2025, 1, 1)).where(db.Individual.number == NUMBER).execute()
+        self.assert_renamed(self.save())
+
+    def test_the_rabbit_that_has_the_certificate_already(self):
+        db.Individual.update(certificate="620801").where(db.Individual.number == NUMBER).execute()
+        self.assert_renamed(self.save())
+
+    def test_the_name_and_another_row(self):
+        compared = {"name": NEW, "farfar": "G9004-2011"}
+        refused = self.save(compared=compared)  # the other row is not decided by the name's choice
+        self.assertEqual(refused.status_code, 409, refused.get_json())
+        self.untouched()
+        saved = self.save(compared=compared, registry_kept={"farfar": "G9003-2011"})
+        self.assertEqual(saved.status_code, 200, saved.get_json())
+        self.assertEqual(self.rabbit().name, NEW)
+
+    def test_no_name_typed_or_another_shape_is_refused(self):
+        for extra in (
+            {"compared": {"name": "  "}},
+            {"compared": {"name": "x" * 51}},
+            {"compared": {}},
+            {"registry_changed": {"sex": "Hona"}},
+            {"registry_changed": "Elsa"},
+        ):
+            with self.subTest(extra):
+                self.assertEqual(self.save(**extra).status_code, 400)
+                self.untouched()
+
+    def test_a_name_changed_meanwhile_is_refused(self):
+        db.Individual.update(name="Elsie").where(db.Individual.number == NUMBER).execute()
+        resp = self.save()
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIn("namn", resp.get_json()["detail"])
+        self.untouched("Elsie")
+
+    def test_a_refused_certificate_saves_no_name(self):
+        resp = self.save(paper_certificate="C-G9001-2211")  # the mother's
+        self.assertGreaterEqual(resp.status_code, 400, resp.get_json())
+        self.untouched()
+
+    def test_a_helper_may_not_change_the_name(self):
+        db.Individual.update(certificate=None).where(db.Individual.number == NUMBER).execute()  # hers to add
+        inbox.take(self.queue_item, self.helper, over=True)
+        self.login("hjalp")
+        answer = self.reconcile(body={"mode": "pappersintyg", "individual": NUMBER, "name": NEW}).get_json()
+        self.assertFalse(answer["rows"]["name"]["may_change"])
+        resp = self.save()
+        self.assertEqual(resp.status_code, 403, resp.get_json())
+        self.assertEqual(resp.get_json()["detail"], f"Du får inte ändra namnet på {NUMBER}.")
+        self.untouched(certificate=None)  # nor the certificate she may save
+
+    def test_the_manager_may(self):
+        answer = self.reconcile(body={"mode": "pappersintyg", "individual": NUMBER, "name": NEW}).get_json()
+        self.assertTrue(answer["rows"]["name"]["may_change"])
+
+    def test_a_rabbit_of_the_other_genebank_is_not_renamed(self):
+        other = db.Individual.create(origin_herd=self.h["M9005"], number="M9005-2411", sex="female", name="Elsa")
+        resp = self.save(individual="M9005-2411", paper_number="M9005-2411")
+        self.assertEqual(resp.status_code, 403, resp.get_json())
+        self.assertEqual(db.Individual.get_by_id(other.id).name, "Elsa")
+
+    def test_the_trial_says_the_name_before_and_after(self):
+        body = {**PAPER, "compared": {"name": NEW}, "registry_changed": {"name": "Elsa"}}
+        plan = self.post(self.path("provspara"), **body).get_json()["plan"]
+        self.assertIn(f"Namnet ändras från Elsa till {NEW}.", plan)
+        self.assertIn("Kön, färg, kull och föräldrar jämförs bara. De ändras inte på kaninen.", plan)
+        self.untouched()
+
+
+class TestAColleagueSends(ReconcileTest):
+    """The item's sender works the queue: nothing bought is assumed of it."""
+
+    def sends(self, **sender):
+        db.InboxItem.update(**sender).where(db.InboxItem.id == self.queue_item.id).execute()
+        resp = self.client.get(f"/api/v2/inkorg/{self.queue_item.id}")
+        return resp.get_json()["sender_works_queue"]
+
+    def test_who_counts_as_a_colleague(self):
+        db.User.update(email="kollega@example.com").where(db.User.id == self.helper.id).execute()
+        mail = {"sender_user": None, "sender_address": "Kollega@example.com"}
+        for name, sender, expected in (
+            ("a member", {"sender_user": self.owner}, False),
+            ("a colleague's upload", {"sender_user": self.helper}, True),
+            ("a colleague's mail", {**mail, "sender_authenticated": True}, True),
+            ("an unconfirmed From", {**mail, "sender_authenticated": False}, False),
+            ("another address", {**mail, "sender_address": "medlem@example.com"}, False),
+        ):
+            with self.subTest(name):
+                self.assertIs(self.sends(**{"sender_authenticated": None, **sender}), expected)

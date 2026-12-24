@@ -3066,7 +3066,7 @@ def follow_rabbit(item, certificates=None):
         _move(item, genebank_id, None, letter=letter)
 
 
-def saved(item, document, user, individual, action, paper_number=None, attested=False, registry_kept=()):
+def saved(item, document, user, individual, action, paper_number=None, attested=False, registry_kept=(), renamed=None):
     """
     The rabbit a certificate document registered or certified, with the certificate number it was saved as and
     the individual number the paper shows (`paper_number`: a paper Stamboken's number overrode is not this
@@ -3087,6 +3087,8 @@ def saved(item, document, user, individual, action, paper_number=None, attested=
     extra = {"attested": True} if attested else {}  # the dialog's tick: the data matches the paper
     if registry_kept:  # #617: the handler let the registry stand for these rows of the table
         extra["registry_kept"] = list(registry_kept)
+    if renamed:  # #701: (the name before, the name after)
+        extra["name_from"], extra["name_to"] = renamed
     log_event(item, user, "sparad", document=document.id, action=action, individual=individual.number, **extra)
 
 
