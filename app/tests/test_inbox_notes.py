@@ -76,6 +76,18 @@ class TestNotes(NoteTest):
             self.assertEqual(self.post(f"/{item.id}/anteckning", **body).status_code, 400, body)
         self.assertEqual(self.notes(item), [])
 
+    def test_a_note_and_a_reason_stay_when_the_item_is_reopened(self):
+        item = self.taken()
+        self.note(item)
+        inbox.change_state(item, self.helper, "skrap", note="samma som förra")
+        self.login("man")  # only the manager and admin reopen
+        resp = self.post(f"/{item.id}/lage", state="tagen")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(self.reload(item).state, "tagen")
+        seen = str(self.client.get(f"/api/v2/inkorg/{item.id}").get_json())
+        self.assertIn(SECRET, seen)
+        self.assertIn("samma som förra", seen)
+
     def test_only_those_who_work_the_genebank_see_it_and_never_the_sender(self):
         item = self.taken()
         self.note(item, "avsandaren")
@@ -171,6 +183,14 @@ class TestRetention(NoteTest):
                 purge.purge_erased_members(NOW)
         self.assertEqual(self.notes(item), [])
 
+    def test_removing_the_buyer_of_one_proof_removes_the_notes(self):
+        item = self.taken()
+        self.note(item)
+        document = db.InboxDocument.get(db.InboxDocument.item == item.id)
+        with db.DATABASE.atomic():
+            purge.erase_buyer_from_document(document.id)
+        self.assertEqual(self.notes(item), [])
+
     def test_erasing_the_account_that_sent_removes_notes_about_the_sender(self):
         item = self.taken()
         self.note(item, "avsandaren")
@@ -221,6 +241,8 @@ class TestWaiting(NoteTest):
         item = self.waiting(14)
         with mock.patch.object(inbox, "queue_workers", return_value=[]):
             purge.remind_waiting(NOW)
+            purge.remind_waiting(NOW + timedelta(hours=1))
+        self.assertEqual(self.told(), [(self.helper.id, item.id, "vantat_14")])  # the handler only once
         purge.remind_waiting(NOW + timedelta(days=1))
         self.assertIn((self.manager.id, item.id, "vantat_14"), self.told())
 
