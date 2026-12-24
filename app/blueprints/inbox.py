@@ -42,6 +42,7 @@ from utils.database import (
     InboxItem,
     Individual,
     IndividualCommand,
+    SaleRequest,
     User,
     coerce_date,
     current_holder_row,
@@ -501,8 +502,12 @@ def queue():
     if args.get("kind"):
         query = query.where(InboxItem.kind == args["kind"])
     if args.get("bought") == "1":  # #258: the cases behind the annual report's "Köp anmält"
+        asked = SaleRequest.select(SaleRequest.inbox_item_id).where(  # a case the buyer's request was sent from
+            SaleRequest.state == "vantar", SaleRequest.inbox_item_id.is_null(False)
+        )
         query = query.where(
             InboxItem.ref_type.in_((purchase_notice.KIND, sale_request.KIND))
+            | InboxItem.id.in_(asked)
             | ((InboxItem.kind == "upload") & InboxItem.ref_data.contains_all("number", "from_herd", "date"))
         )
     if args.get("paper_entry") == "1":

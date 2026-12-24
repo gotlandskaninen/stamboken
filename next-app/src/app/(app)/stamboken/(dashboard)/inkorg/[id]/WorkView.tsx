@@ -206,7 +206,7 @@ function PurchaseCard({
       <h2 className={styles.cardTitle}>Anmält köp</h2>
       <dl className={styles.purchaseFacts}>
         <dt>Kanin</dt>
-        <dd className={styles.number}>{data.number}</dd>
+        <dd className={styles.number}>{item.rabbit_number ?? data.number}</dd>
         <dt>Säljare</dt>
         <dd>{data.from_herd}</dd>
         <dt>Köpare</dt>

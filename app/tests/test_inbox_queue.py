@@ -189,6 +189,17 @@ class TestVisibility(InboxTest):
         escalated = case("forsaljningsbegaran")
         bought = {notice.id: number, sent.id: None, escalated.id: None}
         self.assertEqual(listed("state=alla&bought=1"), bought)  # #258
+        asked_from = db.InboxItem.create(kind="mail", genebank=self.genebanks[0])
+        db.SaleRequest.create(
+            individual=rabbit,
+            from_herd=self.herds[1],
+            to_herd=self.herds[0],
+            sale_date=date.today(),
+            inbox_item_id=asked_from.id,
+        )
+        self.assertEqual(listed("state=alla&bought=1"), {**bought, asked_from.id: None})
+        db.SaleRequest.delete().execute()
+        asked_from.delete_instance()
         sent.delete_instance()
         escalated.delete_instance()
         self.assertEqual(self.client.get(f"/api/v2/inkorg/{photo.id}").get_json()["rabbit_number"], number)

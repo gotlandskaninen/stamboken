@@ -209,7 +209,7 @@
       }
     },
     "handler": "Handler {{name}}",
-    "onlyPurchases": "Showing reported purchases only. A purchase waiting for the seller's answer has no case yet.",
+    "onlyPurchases": "Showing reported purchases only. A request the buyer made themselves and that waits for the seller has no case yet.",
     "showAllCases": "Show all cases",
     "cases": {
       "individual": {

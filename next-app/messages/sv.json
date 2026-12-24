@@ -209,7 +209,7 @@
       }
     },
     "handler": "Handläggare {{name}}",
-    "onlyPurchases": "Visar bara anmälda köp. Ett köp som väntar på säljarens svar har inget ärende än.",
+    "onlyPurchases": "Visar bara anmälda köp. En begäran som köparen själv har gjort och som väntar på säljaren har inget ärende än.",
     "showAllCases": "Visa alla ärenden",
     "cases": {
       "individual": {

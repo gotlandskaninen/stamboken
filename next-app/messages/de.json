@@ -143,7 +143,7 @@
       "avisering": "Benachrichtigung"
     },
     "handler": "Bearbeiter {{name}}",
-    "onlyPurchases": "Nur gemeldete Käufe. Ein Kauf, der auf die Antwort des Verkäufers wartet, hat noch keinen Vorgang.",
+    "onlyPurchases": "Nur gemeldete Käufe. Eine Anfrage, die der Käufer selbst gestellt hat und die auf den Verkäufer wartet, hat noch keinen Vorgang.",
     "showAllCases": "Alle Vorgänge anzeigen",
     "cases": {
       "individual": {

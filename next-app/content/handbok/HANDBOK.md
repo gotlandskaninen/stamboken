@@ -921,8 +921,7 @@ Bland flaggorna ser du också hur många kaniner som väntar på att köpet regi
 kullar som väntar i rundan. Till exempel visas **2 väntande kaniner** och
 **1 kull väntar på modern**. Varje antal visas bara när det är större än noll.
 **Köp anmält** öppnar inkorgen med bara besättningens anmälda köp: köpanmälningar, skickade foton
-av en kanin som saknas och försäljningsbegäranden hos genbanksansvarig. En begäran som väntar på
-säljarens svar har inget ärende än. **Visa alla ärenden** ovanför
+av en kanin som saknas och försäljningsbegäranden hos genbanksansvarig. En begäran som köparen själv har gjort och som väntar på säljarens svar har inget ärende än. **Visa alla ärenden** ovanför
 sökrutan tar bort urvalet.
 Flaggorna är **Ingen e-post**, **Preliminärt antal**, **Oskickad ändring**, till exempel **3 ej angivna** (med
 "(påverkar stödet)" när det gäller), **Försäljning väntar**, **Försäljning avvisad,
