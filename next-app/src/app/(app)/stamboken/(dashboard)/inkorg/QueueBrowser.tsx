@@ -212,7 +212,7 @@ export function QueueBrowser({
       ...changes,
     });
   const search = (value: string) => {
-    router.replace(filterHref({}, value), {
+    router.replace(filterHref({ exact: null }, value), {
       scroll: false,
     });
   };
@@ -326,7 +326,7 @@ export function QueueBrowser({
             <p className={styles.listFilter}>
               {t("queue.onlyPurchases")}{" "}
               <Link
-                href={filterHref({ bought: null })}
+                href={filterHref({ bought: null, exact: null })}
                 prefetch={false}
                 scroll={false}
                 className="sb-link"
@@ -405,7 +405,12 @@ export function QueueBrowser({
           <div className={`sb-card ${styles.emptyList}`}>
             <p>{t("queue.empty")}</p>
             <Link
-              href={filterHref({ mode: null, herd: null, bought: null })}
+              href={filterHref({
+                mode: null,
+                herd: null,
+                bought: null,
+                exact: null,
+              })}
               className="sb-btn sb-btn-secondary"
               prefetch={false}
             >
