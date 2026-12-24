@@ -135,7 +135,7 @@ describe("PhotoList", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Föreningen får då inte använda bilden mer, och den stora versionen raderas. Det går inte att ångra här. Bara den som laddade upp bilden kan ge tillåtelsen igen.",
+        "Föreningen får då inte använda bilden mer, och den stora versionen raderas. Det går inte att ångra här.",
       ),
     ).toBeInTheDocument();
     expect(

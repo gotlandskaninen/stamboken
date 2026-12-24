@@ -137,7 +137,7 @@ export function PhotoList({ photos }: { photos: Photo[] }) {
       <ConfirmDialog
         open={target !== null}
         title={`Ta tillbaka tillåtelsen för bilden på ${shortName}?`}
-        body="Föreningen får då inte använda bilden mer, och den stora versionen raderas. Det går inte att ångra här. Bara den som laddade upp bilden kan ge tillåtelsen igen."
+        body="Föreningen får då inte använda bilden mer, och den stora versionen raderas. Det går inte att ångra här."
         confirmLabel="Ta tillbaka tillåtelsen"
         confirmColor="error"
         busy={pending}
