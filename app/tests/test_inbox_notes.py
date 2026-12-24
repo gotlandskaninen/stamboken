@@ -217,6 +217,13 @@ class TestWaiting(NoteTest):
         self.assertEqual(purge.remind_waiting(NOW), 1)
         self.assertEqual(self.told(), [(self.manager.id, item.id, "vantat_7")])
 
+    def test_a_missing_manager_after_14_days_is_tried_again(self):
+        item = self.waiting(14)
+        with mock.patch.object(inbox, "queue_workers", return_value=[]):
+            purge.remind_waiting(NOW)
+        purge.remind_waiting(NOW + timedelta(days=1))
+        self.assertIn((self.manager.id, item.id, "vantat_14"), self.told())
+
     def test_a_new_wait_starts_the_clock_again(self):
         item = self.waiting(7)
         purge.remind_waiting(NOW)

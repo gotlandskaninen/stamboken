@@ -558,7 +558,9 @@ def remind_waiting(now):
                 continue
             for user in users.values():
                 inbox.notify(user, "vantat_14" if late else "vantat_7", item)
-            InboxItem.update(reminded_at=now).where(InboxItem.id == item.id).execute()
+            # no manager for the 14 days: only the first notice counts as given, so the second is tried again
+            done = since + REMIND_WAITING_AFTER if late and not managers else now
+            InboxItem.update(reminded_at=done).where(InboxItem.id == item.id).execute()
             reminded += 1
     return reminded
 
