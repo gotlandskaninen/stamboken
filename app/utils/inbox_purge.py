@@ -509,7 +509,8 @@ def mark_stalled(now):
     managers a notice, once per stall; the flag goes when something has happened.
     """
     since = now - STALLED_AFTER
-    recent = InboxEvent.select(InboxEvent.item).where((InboxEvent.at > since) & InboxEvent.kind.not_in(inbox.QUIET_EVENTS))
+    active = InboxEvent.kind.not_in(inbox.QUIET_EVENTS)
+    recent = InboxEvent.select(InboxEvent.item).where((InboxEvent.at > since) & active)
     still = (InboxItem.state == "tagen") & (InboxItem.state_changed_at < since) & InboxItem.id.not_in(recent)
     with DB_PROXY.atomic():
         InboxItem.update(stalled=False).where(InboxItem.stalled & ~still).execute()

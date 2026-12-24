@@ -1037,7 +1037,8 @@ def add_note(item, user, text, about):
         ids = {"about_member": item.member_id, "about_user": item.sender_user_id}
     elif about == "innehavaren":
         ids = {"about_member": herd_holder(item.herd_id).id}
-    return log_event(item, user, NOTE_EVENT, anteckning=mask_tokens(text), **chosen, **{k: v for k, v in ids.items() if v})
+    who = {key: value for key, value in ids.items() if value}
+    return log_event(item, user, NOTE_EVENT, anteckning=mask_tokens(text), **chosen, **who)
 
 
 def release_sender(item, *, force=False):
