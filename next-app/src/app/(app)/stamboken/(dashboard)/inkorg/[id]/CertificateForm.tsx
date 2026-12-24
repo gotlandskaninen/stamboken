@@ -162,6 +162,8 @@ interface CertificateFormProps {
   buyer?: string | null;
   /** Whether the item may ask for a sale at all (sale_request._askable): no Köpt kanin otherwise. */
   canBuy?: boolean;
+  /** #701: a colleague sent the item in: Köpt kanin is never first, and no sale is asked for. */
+  fromColleague?: boolean;
   /** #617: the question to the breeder about rows that differ, as a form; left out when this handler may not ask. */
   askBreeder?: (
     text: string,
@@ -242,6 +244,7 @@ function NewCertificateForm({
   canRetract,
   buyer = null,
   canBuy = true,
+  fromColleague = false,
   askBreeder,
   onSaved,
   onSkip,
@@ -280,6 +283,7 @@ function NewCertificateForm({
     canBuy &&
     (choice ??
       (!touched &&
+        !fromColleague &&
         (doc.held_elsewhere != null ||
           DIGITAL_FORMATS.includes(doc.cert_format ?? ""))));
   const readOf = (key: string) =>
@@ -332,6 +336,7 @@ function NewCertificateForm({
   const sellTo =
     mode === "ny_kanin" &&
     canBuy &&
+    !fromColleague &&
     buyer &&
     /^[A-Z]+\d+$/.test(bornIn) &&
     bornIn !== buyer.toUpperCase()
@@ -360,7 +365,32 @@ function NewCertificateForm({
     effective === "pappersintyg"
       ? differingRows(last, { ...form, ...grandparents })
       : [];
-  const locked = differs.filter((r) => !kept.includes(r.id));
+  // #701: "the paper is right" for the name, when nothing else differs; also offered where Stamboken has none, which
+  // locks nothing. A choice holds for the rabbit and the two names it was made for.
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const nameRow = last?.rows.name;
+  const typedName = form.name.trim();
+  const onlyName = differs.length === 1 && differs[0].key === "name";
+  const nameless =
+    differs.length === 0 && nameRow?.status === "ingen" && !nameRow.registry;
+  const rename =
+    effective === "pappersintyg" && !buying && typedName && nameRow
+      ? onlyName
+        ? { ...differs[0], may: !!nameRow.may_change }
+        : nameless && nameRow.may_change
+          ? {
+              id: `${form.individual.trim()}|name|${typedName}|`,
+              typed: typedName,
+              registry: "",
+              raw: "",
+              may: true,
+            }
+          : null
+      : null;
+  const renaming = !!rename?.may && renameId === rename.id;
+  const locked = differs.filter(
+    (r) => !kept.includes(r.id) && !(renaming && r.key === "name"),
+  );
   const keptNow = differs.filter((r) => kept.includes(r.id));
   // The rows kept, with the registry value seen: a value changed since is refused by the API.
   const keptRows = Object.fromEntries(keptNow.map((r) => [r.key, r.raw]));
@@ -372,6 +402,7 @@ function NewCertificateForm({
             DATA_ROWS.map((key) => [key, (values[key] ?? "").trim()]),
           ),
           registry_kept: keptRows,
+          ...(renaming ? { registry_changed: { name: rename.raw } } : {}),
         }
       : {};
   const draft = `Hej! Vi lägger in pappersintyget för ${form.individual.trim()} i Stamboken. Intyget och Stamboken skiljer sig åt:\n${differs
@@ -464,6 +495,7 @@ function NewCertificateForm({
     effective,
     buying,
     keptKeys, // skiljerBody reads it
+    renaming,
     form,
     grandparents,
     latest,
@@ -591,6 +623,13 @@ function NewCertificateForm({
       locked={locked}
       kept={keptNow}
       canAsk={!!askBreeder}
+      rename={rename}
+      renaming={renaming}
+      onRename={() => {
+        setRenameId(rename?.id ?? null);
+        setAsking(null);
+      }}
+      onUndoRename={() => setRenameId(null)}
       asking={asking === form.individual.trim()}
       onAsk={() => setAsking(form.individual.trim())}
       onKeep={() => {

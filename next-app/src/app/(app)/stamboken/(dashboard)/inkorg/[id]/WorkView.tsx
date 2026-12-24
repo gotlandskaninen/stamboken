@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
 import { formatTime } from "@/lib/inkorg";
@@ -148,6 +154,29 @@ function withoutSaleText(
     : `${where} står kvar där. Ärendet blir klart utan att försäljningarna till ${herd} registreras.`;
 }
 
+/** #701: a colleague's item asks for no sale, so the card waits to be opened. */
+function SaleCard({
+  folded,
+  children,
+}: {
+  folded?: boolean;
+  children: ReactNode;
+}) {
+  if (folded)
+    return (
+      <details className={styles.history}>
+        <summary>Är kaninen köpt?</summary>
+        {children}
+      </details>
+    );
+  return (
+    <div className={styles.card}>
+      <h2 className={styles.cardTitle}>Köpt kanin</h2>
+      {children}
+    </div>
+  );
+}
+
 function eventText(e: InboxEvent): string {
   const d = (e.detail ?? {}) as Record<string, string>;
   // #617: the handler let the registry stand for these rows of the table
@@ -155,13 +184,17 @@ function eventText(e: InboxEvent): string {
     Array.isArray(d.registry_kept) && d.registry_kept.length
       ? `. Stamboken gäller för ${(d.registry_kept as string[]).map((k) => labelOf(k as RowKey).toLowerCase()).join(" och ")}`
       : "";
+  // #701: the certificate's save changed the rabbit's name
+  const renamed = d.name_to
+    ? `. Namnet ändrades ${d.name_from ? `från ${d.name_from} ` : ""}till ${d.name_to}`
+    : "";
   const label = EVENT_LABEL[e.kind] ?? e.kind;
   if (e.kind === "lage")
     return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.without_sale ? `, utan försäljning av ${[d.without_sale].flat().join(" och ")}` : ""}${d.note || d.varfor ? ` (${d.note || d.varfor})` : ""}`;
   if (e.kind === "sparad")
     // attested (#463): the breeder ticked in the registration dialog that the data matches the paper; from the
     // rabbit's page (#532, "pappersintyg") the member ticked that the registry's rows match it
-    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}`;
+    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}${renamed}`;
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
   if (e.kind === "besattning") return `${label}: ${d.herd}`;
   if (e.kind === "flyttad")
@@ -2006,6 +2039,7 @@ export function WorkView({
                   : undefined
               }
               buyer={item.herd ?? null}
+              fromColleague={item.sender_works_queue}
               canBuy={
                 item.genebank_id != null &&
                 !item.ref_type &&
@@ -2075,8 +2109,7 @@ export function WorkView({
             !purchase &&
             doc.held_elsewhere &&
             (doc.status === "sparad" || doc.status === "klar") && (
-              <div className={styles.card}>
-                <h2 className={styles.cardTitle}>Köpt kanin</h2>
+              <SaleCard folded={item.sender_works_queue}>
                 <SaleRequestFromItem
                   key={JSON.stringify([doc.id, item.herd, doc.held_elsewhere])}
                   itemId={item.id}
@@ -2088,7 +2121,7 @@ export function WorkView({
                   canRetract={editable}
                   search={false}
                 />
-              </div>
+              </SaleCard>
             )}
         </section>
       </div>

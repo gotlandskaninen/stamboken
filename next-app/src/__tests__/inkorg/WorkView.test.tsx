@@ -1754,6 +1754,8 @@ describe("WorkView on a report photo", () => {
           individual: "G9001-2411",
           action: "pappersintyg",
           registry_kept: ["farfar", "color"],
+          name_from: "Elsa",
+          name_to: "Ängens Elsa",
         },
       },
       {
@@ -1771,7 +1773,7 @@ describe("WorkView on a report photo", () => {
     render(view(kept));
     expect(
       screen.getByText(
-        /Sparat: G9001-2411\. Stamboken gäller för farfar och färg/,
+        /Sparat: G9001-2411\. Stamboken gäller för farfar och färg\. Namnet ändrades från Elsa till Ängens Elsa/,
       ),
     ).toBeInTheDocument();
     expect(
@@ -2040,6 +2042,27 @@ describe("WorkView: a sale request at genbanksansvarig (#374)", () => {
 });
 
 describe("WorkView: a saved certificate of a rabbit in another herd (#374)", () => {
+  it("folds the sale away for a colleague's item (#701)", () => {
+    const held = {
+      number: "G9002-2501",
+      name: "Kanel",
+      herd: "G9002",
+      waiting: null,
+    };
+    render(
+      view(
+        item({
+          documents: [doc({ status: "sparad", held_elsewhere: held })],
+          sender_works_queue: true,
+        }),
+      ),
+    );
+    expect(screen.queryByRole("heading", { name: "Köpt kanin" })).toBeNull();
+    expect(
+      screen.getByText("Är kaninen köpt?").closest("details"),
+    ).not.toHaveAttribute("open");
+  });
+
   it("still asks for the sale beside masking and once done", () => {
     const held = {
       number: "G9002-2501",

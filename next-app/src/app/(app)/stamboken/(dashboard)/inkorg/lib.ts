@@ -358,6 +358,8 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   note_choices?: NoteChoice[] | null;
   /** A mailed item: whether the sender's authentication passed; null for uploads. */
   sender_authenticated: boolean | null;
+  /** #701: a colleague who works the queue sent it in, so nothing bought is assumed. */
+  sender_works_queue?: boolean;
   documents: InboxDocument[];
   events: InboxEvent[];
   /** What Stamboken mailed about the item (#450): to its sender, and its requests' answers to the buyer. */
@@ -1070,6 +1072,8 @@ export type ReconciledRow = {
   existing?: string;
   /** A number not in the registry: those one character off, to pick from. */
   near?: NearRabbit[];
+  /** #701: the name row of a rabbit in Stamboken: whether this handler may change its name. */
+  may_change?: boolean;
 };
 export type Reconciliation = {
   rows: Partial<Record<RowKey, ReconciledRow>>;

@@ -16,6 +16,10 @@ export function SkiljerBox({
   onAsk,
   onKeep,
   onUndo,
+  rename,
+  renaming,
+  onRename,
+  onUndoRename,
 }: {
   locked: Differing[];
   kept: Differing[];
@@ -26,8 +30,28 @@ export function SkiljerBox({
   onAsk: () => void;
   onKeep: () => void;
   onUndo: () => void;
+  /**
+   * #701: the paper's name, when it may replace Stamboken's (`registry`, "" for none). `may` false: it differs, but
+   * this handler may not change it.
+   */
+  rename: { typed: string; registry: string; may: boolean } | null;
+  renaming: boolean;
+  onRename: () => void;
+  onUndoRename: () => void;
 }) {
-  if (!locked.length && !kept.length) return null;
+  if (!locked.length && !kept.length && !rename?.may) return null;
+  const nameless = rename && !rename.registry;
+  const renameButton = rename?.may && !renaming && (
+    <button
+      type="button"
+      className="sb-btn sb-btn-secondary sb-btn-sm"
+      onClick={onRename}
+    >
+      {nameless
+        ? `Lägg in namnet ${rename.typed} i Stamboken`
+        : `Intyget stämmer: ändra namnet i Stamboken till ${rename.typed}`}
+    </button>
+  );
   return (
     <section className={styles.note} aria-label="Skiljer från Stamboken">
       {locked.length > 0 && (
@@ -41,7 +65,14 @@ export function SkiljerBox({
             ))}
           </ul>
           <p>Vad gäller?</p>
+          {rename && !rename.may && (
+            <p>
+              Du får inte ändra namnet. Stämmer intyget, lämna ärendet till
+              genbanksansvarig.
+            </p>
+          )}
           <div className={styles.row}>
+            {renameButton}
             <button
               type="button"
               className="sb-btn sb-btn-secondary sb-btn-sm"
@@ -61,6 +92,26 @@ export function SkiljerBox({
             )}
           </div>
         </>
+      )}
+      {nameless && !renaming && rename.may && (
+        <>
+          <p>Stamboken har inget namn på kaninen.</p>
+          <div className={styles.row}>{renameButton}</div>
+        </>
+      )}
+      {renaming && rename && (
+        <p>
+          Namnet{" "}
+          {rename.registry ? `ändras från ${rename.registry} till` : "blir"}{" "}
+          {rename.typed} när du sparar.{" "}
+          <button
+            type="button"
+            className="sb-btn sb-btn-ghost sb-btn-sm"
+            onClick={onUndoRename}
+          >
+            Ändra inte namnet
+          </button>
+        </p>
       )}
       {kept.length > 0 && (
         <p>
