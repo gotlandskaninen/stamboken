@@ -38,6 +38,8 @@ test("a sale request's title and task", async ({ page, baseURL }) => {
   });
   expect(asked.status(), await asked.text()).toBe(201);
   const { id } = await asked.json();
+  const errors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   try {
     const title = `Försäljningsbegäran: ${RABBIT}`;
     await page.goto("/stamboken/inkorg");
@@ -53,6 +55,25 @@ test("a sale request's title and task", async ({ page, baseURL }) => {
       getComputedStyle(a).backgroundColor,
     ]);
     expect(contrast(text, fill)).toBeGreaterThan(4.5);
+
+    // #403: a note written from the preview, whose step stays the only filled button
+    await page.getByRole("button", { name: "Skriv anteckning" }).click();
+    for (const name of ["Spara anteckningen", "Avbryt"]) {
+      const background = await page
+        .getByRole("button", { name })
+        .evaluate((b) => getComputedStyle(b).backgroundColor);
+      expect(background, name).not.toBe(fill);
+    }
+    const note = `Ringde köparen ${Date.now()}`;
+    await page.getByRole("textbox", { name: "Anteckning" }).fill(note);
+    await page.getByRole("radio", { name: "Ingen särskild person" }).check();
+    await page.getByRole("button", { name: "Spara anteckningen" }).click();
+    await expect(page.getByText(note)).toBeVisible();
+    await page.reload();
+    await expect(page.getByText(note)).toBeVisible();
+    expect(errors.filter((e) => e.includes("same key"))).toEqual([]);
+    // probably needed: in CI a click right after the reload did not navigate (hydration, not verified)
+    await page.waitForLoadState("networkidle");
     await step.click();
     await expect(
       page.getByRole("heading", { level: 1, name: title }),

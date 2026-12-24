@@ -77,6 +77,12 @@ TRANSITIONS = {
     "skrap": HELD_STATES,
 }
 MESSAGE_DONE_FROM = HELD_STATES
+# The states whose optional "Varför?" (#402) is the event's `varfor`, not its `note`: it has a retention of its own.
+# (`why` is taken: saljaren_svarade says why the seller's answer sent the item back, #542.)
+WHY_STATES = ("hos_genbanksansvarig", "dubblett", "skrap")
+NOTE_EVENT = "anteckning"  # an internal note (#403): never mailed, never shown to the sender
+# Events that are not something happening to the item: looking at it, and writing a note about it.
+QUIET_EVENTS = ("oppnad", "original_visat", NOTE_EVENT)
 # What "Mina inskick" shows the uploader instead of the queue's state.
 PLAIN_STATES = {
     "ny": "mottaget",
@@ -99,6 +105,8 @@ NOTICE_TEXTS = {
     "klar": "Ditt inskick är klart",
     "svar": "Ett svar har kommit in",
     "star_still": "En post har stått still i 14 dagar",
+    "vantat_7": "Ett ärende har väntat i 7 dagar",  # #407; the list and the digest add its number
+    "vantat_14": "Ett ärende har väntat i 14 dagar",
     "kopare_borttagen": "En köpare har tagit bort sina uppgifter",
     "forsaljning_begard": "En köpare ber dig godkänna en försäljning",
     "forsaljning_godkand": "Försäljningen är godkänd",  # by the seller, or genbanksansvarig in their place (#374)
@@ -880,7 +888,7 @@ def undo_assignments(receipts, user):
         require_worker_of(item, user)
         event = (
             item.events.select(InboxEvent.id, InboxEvent.kind)
-            .where(InboxEvent.kind.not_in(("oppnad", "original_visat")))
+            .where(InboxEvent.kind.not_in(QUIET_EVENTS))
             .order_by(InboxEvent.id.desc())
             .first()
         )
@@ -947,7 +955,8 @@ def change_state(item, user, state, *, note=None, duplicate_of=None, without_sal
         require_handler(item, user)
     if note is not None and (not isinstance(note, str) or len(note) > MAX_NOTE):
         raise InboxError(400, f"Anteckningen ska vara text, högst {MAX_NOTE} tecken.")
-    detail = {"from": item.state, "to": state, **({"note": mask_tokens(note.strip())} if note and note.strip() else {})}
+    key = "varfor" if state in WHY_STATES else "note"
+    detail = {"from": item.state, "to": state, **({key: mask_tokens(note.strip())} if note and note.strip() else {})}
     if state == "ofullstandig" and "note" not in detail:
         raise InboxError(400, "Skriv vad som saknas.")
     if state == "vantar_foralder":
@@ -997,6 +1006,39 @@ def change_state(item, user, state, *, note=None, duplicate_of=None, without_sal
     if state == "klar" and item.documents.exists() and not told_by_answers(item):
         tell_closed(item)  # as close_if_done would have, also for a message a reply brought a document to (#599)
     release_sender(item)
+
+
+def note_choices(item):
+    """Whom a note may concern (#403): the sender, the herd's holder, or nobody."""
+    choices = []
+    if item.member_id or item.sender_user_id or item.sender_address:
+        choices.append({"about": "avsandaren"})
+    if herd_holder(item.herd_id) is not None:
+        choices.append({"about": "innehavaren", "herd": item.herd.herd})
+    return [*choices, {"about": "ingen"}]
+
+
+def add_note(item, user, text, about):
+    """
+    An internal note (#403) by anyone who works the item's genebank, whatever its state, under the item's lock. The
+    person it concerns is stored by id, so that an erasure finds it; the ids come from the item, never the request.
+    """
+    require_worker_of(item, user)
+    text = text.strip() if isinstance(text, str) else ""
+    if not text:
+        raise InboxError(400, "Skriv anteckningen.")
+    if len(text) > MAX_NOTE:
+        raise InboxError(400, f"Anteckningen får vara högst {MAX_NOTE} tecken.")
+    chosen = next((c for c in note_choices(item) if c["about"] == about), None)
+    if chosen is None:
+        raise InboxError(400, "Välj vem anteckningen gäller.")
+    ids = {}
+    if about == "avsandaren":
+        ids = {"about_member": item.member_id, "about_user": item.sender_user_id}
+    elif about == "innehavaren":
+        ids = {"about_member": herd_holder(item.herd_id).id}
+    who = {key: value for key, value in ids.items() if value}
+    return log_event(item, user, NOTE_EVENT, anteckning=mask_tokens(text), **chosen, **who)
 
 
 def release_sender(item, *, force=False):
@@ -1993,6 +2035,11 @@ def item_detail(item, user):
     names = person_names([e.user_id for e in events])
     answered_by = reply_names(events)
     handles = can_handle(user, item.genebank_id)
+    if not handles:  # notes and reasons are for those who work the item's genebank
+        events = [e for e in events if e.kind != NOTE_EVENT]
+        for e in events:
+            if e.detail and "varfor" in e.detail:
+                e.detail = {k: v for k, v in e.detail.items() if k != "varfor"}
     arrived = next((e.detail or {} for e in events if e.kind == "inkommen"), {})
     mail = (e.detail for e in events if e.detail and e.kind in ("inkommen", "svar"))
     sent = questions_sent(item)
@@ -2020,6 +2067,7 @@ def item_detail(item, user):
         "genebank": item.genebank_id and _breed(item.genebank_id),
         "move_to": move_targets(item, user),
         "can_ask_managers": handles and bool(other_managers(item, user)),
+        "note_choices": note_choices(item) if handles else None,
         "documents": [
             # The suggestion may come from the register, which only those who work the genebank see (_proposal_shown).
             {

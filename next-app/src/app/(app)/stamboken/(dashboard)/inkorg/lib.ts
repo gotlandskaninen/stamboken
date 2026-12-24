@@ -333,6 +333,12 @@ export interface InboxEvent {
   from?: string | null;
 }
 
+/** #403: whom an internal note may concern; `herd` for its holder. */
+export interface NoteChoice {
+  about: "avsandaren" | "innehavaren" | "ingen";
+  herd?: string;
+}
+
 export interface InboxDetail extends Omit<InboxItem, "documents"> {
   message: string | null;
   mentioned_individuals?: string[];
@@ -348,6 +354,8 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   move_to?: MoveTarget[];
   /** "Fråga genbanksansvarig": whether the item's genebank has another manager with an address to ask. */
   can_ask_managers?: boolean;
+  /** "Skriv anteckning" (#403); null for a reader who does not work the item's genebank. */
+  note_choices?: NoteChoice[] | null;
   /** A mailed item: whether the sender's authentication passed; null for uploads. */
   sender_authenticated: boolean | null;
   documents: InboxDocument[];

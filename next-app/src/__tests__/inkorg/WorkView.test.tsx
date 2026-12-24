@@ -2856,3 +2856,50 @@ describe("WorkView: Gör ärendet klart and Klart när (#599)", () => {
     expect(screen.queryByText("Klart när")).toBeNull();
   });
 });
+
+describe("WorkView: Varför? (#402)", () => {
+  const open = (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    return screen.getByRole("textbox", { name: "Varför? (frivilligt)" });
+  };
+
+  const submit = () =>
+    act(async () => {
+      fireEvent.submit(screen.getByRole("textbox").closest("form")!);
+    });
+
+  it("keeps the typed reason when the server fails, and sends it", async () => {
+    actions.changeState.mockResolvedValue({
+      ok: false,
+      problem: { detail: "Det gick inte att nå servern. Försök igen." },
+    });
+    render(view(item({})));
+    fireEvent.change(open("Lämna till genbanksansvarig"), {
+      target: { value: "Vet inte uppfödaren" },
+    });
+    await submit();
+    expect(actions.changeState).toHaveBeenCalledWith(
+      expect.anything(),
+      "hos_genbanksansvarig",
+      expect.anything(),
+      { note: "Vet inte uppfödaren" },
+    );
+    expect(
+      screen.getByRole("textbox", { name: "Varför? (frivilligt)" }),
+    ).toHaveValue("Vet inte uppfödaren");
+  });
+
+  it("may be left empty", async () => {
+    actions.changeState.mockResolvedValue({ ok: true, data: {} });
+    render(view(item({})));
+    open("Skräp");
+    await submit();
+    expect(actions.changeState).toHaveBeenCalledWith(
+      expect.anything(),
+      "skrap",
+      expect.anything(),
+      { note: "" },
+    );
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+});

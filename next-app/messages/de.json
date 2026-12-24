@@ -1262,5 +1262,24 @@
       "failed": "Der Wechsel hat nicht geklappt. Sie sind noch in der Testumgebung. Versuchen Sie es noch einmal.",
       "switchedElsewhere": "Sie haben in einem anderen Tab zur Testumgebung gewechselt. Diese Seite zeigt noch das echte Stammbuch. Laden Sie sie neu, bevor Sie weitermachen. Kopieren Sie vorher Text, den Sie behalten möchten."
     }
+  },
+  "inboxNote": {
+    "write": "Notiz schreiben",
+    "label": "Notiz",
+    "hint": "Schreiben Sie nur das Nötige, so wie Sie es der Person zeigen können. Nie Gesundheit, Personennummer oder Werturteile.",
+    "private": "Die Notiz wird nie per E-Mail versendet und erscheint nicht unter den eigenen Einsendungen.",
+    "about": "Wen betrifft die Notiz?",
+    "choice": {
+      "avsandaren": "Den Absender",
+      "innehavaren": "Den Halter von {{herd}}",
+      "ingen": "Keine bestimmte Person"
+    },
+    "concerns": {
+      "avsandaren": "Betrifft den Absender",
+      "innehavaren": "Betrifft den Halter von {{herd}}"
+    },
+    "heading": "Notiz · {{date}}",
+    "save": "Notiz speichern",
+    "cancel": "Abbrechen"
   }
 }

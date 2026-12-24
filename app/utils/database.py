@@ -130,7 +130,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # rabbit had, individual_former_number (77) + a buyer who is a member without a herd in the genebank,
 # herd_tracking.buyer_member, and a proof's second rabbit, inbox_document.second_individual (78) + each genebank's
 # limits for the verdict in Provparning, genebank.inbreeding_good_max and inbreeding_check_max (79).
-CURRENT_SCHEMA_VERSION = 79
+CURRENT_SCHEMA_VERSION = 80
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -2733,6 +2733,7 @@ class InboxItem(BaseModel):
     closed_at = TimestampTZField(null=True)
     duplicate_of = ForeignKeyField("self", null=True, on_delete="SET NULL", backref="+", column_name="duplicate_of")
     stalled = BooleanField(default=False)
+    reminded_at = TimestampTZField(null=True)  # the last "has waited" notice (#407, inbox_purge.remind_waiting)
     missing_proof = BooleanField(default=False)
     ref_type = TextField(null=True)  # kontroll and avisering point at another feature's row
     ref_id = IntegerField(null=True)
@@ -6231,6 +6232,21 @@ def migrate_78_to_79():
         ).execute()
 
 
+def migrate_79_to_80():
+    """inbox_item.reminded_at (#407). What has already waited a week counts as reminded: no burst the first night."""
+    with DATABASE.atomic():
+        if "reminded_at" not in {c.name for c in DATABASE.get_columns("inbox_item")}:
+            DATABASE.execute_sql('ALTER TABLE "inbox_item" ADD COLUMN "reminded_at" TIMESTAMPTZ')
+            DATABASE.execute_sql(
+                "UPDATE inbox_item SET reminded_at = now() WHERE state IN "
+                "('vantar_uppfodare', 'ofullstandig', 'hos_genbanksansvarig') "
+                "AND state_changed_at < now() - interval '7 days'"
+            )
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=80, comment="inbox_item.reminded_at", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -6781,6 +6797,7 @@ MIGRATIONS = {
     (76, 77): migrate_76_to_77,  # individual_former_number
     (77, 78): migrate_77_to_78,  # herd_tracking.buyer_member, inbox_document second rabbit
     (78, 79): migrate_78_to_79,  # genebank.inbreeding_good_max, inbreeding_check_max
+    (79, 80): migrate_79_to_80,  # inbox_item.reminded_at
 }
 
 

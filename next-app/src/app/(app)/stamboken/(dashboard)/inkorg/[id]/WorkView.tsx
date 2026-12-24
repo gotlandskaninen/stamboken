@@ -99,6 +99,7 @@ import {
 } from "./MailFacts";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
+import { WriteNote } from "../WriteNote";
 import { OneMoreRabbit, SalePanel } from "./SalePanel";
 import { readsMatrikel } from "@/components/individual/BuyerFields";
 import styles from "../inkorg.module.css";
@@ -133,6 +134,7 @@ const EVENT_LABEL: Record<string, string> = {
   forsaljning: "Försäljningsbegäran skickad",
   forsaljning_slut: "Försäljningsbegäran avslutad",
   saljaren_svarade: "Säljaren svarade", // #542: a no, or a later event, sends it here
+  anteckning: "Anteckning skriven", // its text shows in the thread above (#403)
 };
 
 /** #602: the confirmation names every bought rabbit whose sale is left out. */
@@ -155,7 +157,7 @@ function eventText(e: InboxEvent): string {
       : "";
   const label = EVENT_LABEL[e.kind] ?? e.kind;
   if (e.kind === "lage")
-    return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.without_sale ? `, utan försäljning av ${[d.without_sale].flat().join(" och ")}` : ""}${d.note ? ` (${d.note})` : ""}`;
+    return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.without_sale ? `, utan försäljning av ${[d.without_sale].flat().join(" och ")}` : ""}${d.note || d.varfor ? ` (${d.note || d.varfor})` : ""}`;
   if (e.kind === "sparad")
     // attested (#463): the breeder ticked in the registration dialog that the data matches the paper; from the
     // rabbit's page (#532, "pappersintyg") the member ticked that the registry's rows match it
@@ -234,12 +236,16 @@ function PurchaseCard({
 
 // What the asking actions ask for before they change the state.
 const ASK: Partial<Record<ItemAction, string>> = {
+  hos_genbanksansvarig: "",
   vantar_foralder: "Förälderns individnummer (två med komma emellan)",
   ofullstandig: "Vad saknas?",
   dubblett: "Dubblett av ärende nummer",
   skrap: "",
   klar_utan_forsaljning: "",
 };
+
+// #402: these also ask "Varför?", which may be left empty.
+const WHY: ItemAction[] = ["hos_genbanksansvarig", "dubblett", "skrap"];
 
 // What each action does, as the association worded it; the tooltip beside its button says it before it is pressed.
 export const ACTION_TIP: Partial<Record<ItemAction, string>> = {
@@ -348,6 +354,7 @@ export function WorkView({
   const [notice, setNotice] = useState<string | null>(null);
   const [asking, setAsking] = useState<ItemAction | null>(null);
   const [answer, setAnswer] = useState("");
+  const [why, setWhy] = useState("");
 
   const registration =
     !noRole &&
@@ -638,11 +645,13 @@ export function WorkView({
   const toggleAsk = (action: ItemAction) => {
     setAsking(asking === action ? null : action);
     setAnswer("");
+    setWhy("");
   };
 
   const doAction = (action: ItemAction) => {
-    setAsking(null);
     const id = item.id;
+    // A form closes only once its action has gone through: a server error keeps what was typed.
+    const close = () => setAsking(null);
     switch (action) {
       case "ta":
       case "arbeta_vidare":
@@ -671,22 +680,36 @@ export function WorkView({
         return run(() => changeState(id, "tagen", mode));
       case "vantar_foralder":
         if (!doc) return setError("Välj dokumentet som väntar.");
-        return run(() => waitForParent(id, doc.id, answer.split(","), mode));
-      case "ofullstandig":
-        return run(() =>
-          changeState(id, "ofullstandig", mode, { note: answer }),
+        return run(
+          () => waitForParent(id, doc.id, answer.split(","), mode),
+          close,
         );
+      case "ofullstandig":
+        return run(
+          () => changeState(id, "ofullstandig", mode, { note: answer }),
+          close,
+        );
+      case "hos_genbanksansvarig":
+      case "skrap":
+        return run(() => changeState(id, action, mode, { note: why }), close);
       case "dubblett":
-        return run(() =>
-          changeState(id, "dubblett", mode, { duplicate_of: Number(answer) }),
+        return run(
+          () =>
+            changeState(id, "dubblett", mode, {
+              duplicate_of: Number(answer),
+              note: why,
+            }),
+          close,
         );
       case "klar_utan_forsaljning":
-        return run(() =>
-          changeState(id, "klar", mode, {
-            without_sale: (item.sale_missing?.rabbits ?? []).map(
-              (r) => r.number,
-            ),
-          }),
+        return run(
+          () =>
+            changeState(id, "klar", mode, {
+              without_sale: (item.sale_missing?.rabbits ?? []).map(
+                (r) => r.number,
+              ),
+            }),
+          close,
         );
       default:
         return run(() => changeState(id, action, mode));
@@ -762,11 +785,32 @@ export function WorkView({
                 />
               </label>
             ) : (
-              <p className={styles.muted}>
-                {a === "klar_utan_forsaljning" && item.sale_missing
-                  ? withoutSaleText(item.sale_missing.rabbits, item.herd)
-                  : "Ärendet stängs utan att något sparas."}
-              </p>
+              a !== "hos_genbanksansvarig" && (
+                <p className={styles.muted}>
+                  {a === "klar_utan_forsaljning" && item.sale_missing
+                    ? withoutSaleText(item.sale_missing.rabbits, item.herd)
+                    : "Ärendet stängs utan att något sparas."}
+                </p>
+              )
+            )}
+            {WHY.includes(a) && (
+              <>
+                <label className="sb-label">
+                  Varför? (frivilligt)
+                  <textarea
+                    className="sb-input"
+                    rows={2}
+                    maxLength={2000}
+                    value={why}
+                    onChange={(e) => setWhy(e.target.value)}
+                    aria-describedby="why-hint"
+                    data-tyck-till="dolj"
+                  />
+                </label>
+                <p id="why-hint" className={styles.muted}>
+                  {t("inboxNote.hint")}
+                </p>
+              </>
             )}
             <div className={styles.row}>
               <button
@@ -1038,6 +1082,13 @@ export function WorkView({
           )}
 
           <QueueUndoStatus />
+          {item.note_choices && (
+            <WriteNote
+              key={`note-${item.id}`}
+              itemId={item.id}
+              choices={item.note_choices}
+            />
+          )}
           <ItemMails mails={item.mails ?? []} />
           <details className={styles.history}>
             <summary>Historik ({item.events.length})</summary>

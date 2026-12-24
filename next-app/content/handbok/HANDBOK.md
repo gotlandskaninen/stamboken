@@ -693,7 +693,9 @@ Går ärendet inte att avsluta väljer du **Väntar på förälder** (ange för�
 individnummer; ärendet blir taget igen när föräldern läggs in), **Väntar på komplettering** (skriv
 vad som saknas), **Lämna till** genbanksansvarig för rasen (för en korrigering eller ett beslut),
 **Dubblett** (ange numret på det andra ärendet) eller **Skräp**. De ligger under
-**Fler åtgärder**, och frågetecknet bredvid varje knapp förklarar vad den gör. **Arbeta vidare** tar
+**Fler åtgärder**, och frågetecknet bredvid varje knapp förklarar vad den gör. Vid **Lämna till**,
+**Dubblett** och **Skräp** finns rutan **Varför? (frivilligt)**. Det du skriver där står i
+ärendets **Historik**, så att nästa som tar ärendet slipper läsa in sig från början. **Arbeta vidare** tar
 upp ett väntande ärende igen. I ärendet bredvid listan lämnar **Lägg tillbaka** ett
 ärende du har tagit, så att någon annan kan ta det. Genbanksansvarig och administratör kan också **Öppna igen** ett
 stängt ärende och tilldela ärenden:
@@ -714,6 +716,21 @@ klickar **Skicka** blir ärendet Väntar på komplettering, och avsändaren kan 
 bilden. Avsändaren får en påminnelse när ärendet har väntat på komplettering i 11 månader. Efter
 12 månader raderas det. Har något i ärendet redan lagts in i Stamboken kan ärendet stå kvar, men
 utan foton och text. Ett nytt svar börjar om tiden.
+
+**Skriv anteckning.** Har medlemmen ringt eller lovat något utanför Stamboken klickar du
+**Skriv anteckning** i ärendet, skriver vad som sades, väljer vem anteckningen gäller (avsändaren,
+besättningens innehavare eller ingen särskild person) och klickar **Spara anteckningen**. Det går
+för alla som arbetar i ärendets genbank, utan att ta över ärendet, också när det är stängt.
+Anteckningen står bland mejlen med gul bakgrund och rubriken **Anteckning** och datumet. Den mejlas
+aldrig och syns inte under Mina inskick, och den som bara får läsa ärendet (den andra genbanken) ser den
+inte. Skriv bara det som behövs, så som du kan visa personen, aldrig hälsa, personnummer eller
+omdömen. Anteckningar och skälen i **Varför?** tas bort efter 12 månader. Begär någon att få se sina
+uppgifter ska anteckningar om personen med, men inte det som står om andra.
+
+**Påminnelser.** Har ett ärende väntat i 7 dagar på svar, på komplettering eller hos
+genbanksansvarig får handläggaren notisen "Ett ärende har väntat i 7 dagar" med ärendets nummer. Har ärendet ingen
+handläggare går den till genbanksansvariga. Efter 14 dagar får genbanksansvariga en notis. Varje
+notis kommer en gång, och notiserna är med i morgonsammandraget.
 
 En genbankshjälpare sparar bara det en uppfödare får spara: en ny kanin, pappersintyget
 på en kanin som saknar intyg och en försäljning med datum efter kaninens senaste

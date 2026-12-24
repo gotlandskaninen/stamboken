@@ -53,13 +53,17 @@ EVENT_TEXT_FIELDS = [
 OPENED_MONTHS = 13
 MESSAGE_MONTHS = 13
 SEX_REASON_MONTHS = 12  # the free text of a sex request after it closed (#682), as proposed for #402
+NOTE_MONTHS = 12  # an internal note and a "Varför?", from when it was written (#402, #403)
+# #407: a waiting item reminds its handler after a week, and the genebank's managers too after two.
+WAITING_STATES = ("vantar_uppfodare", "ofullstandig", "hos_genbanksansvarig")
+REMIND_WAITING_AFTER = timedelta(days=7)
+ESCALATE_WAITING_AFTER = timedelta(days=14)
 JUNK_AFTER = timedelta(days=30)
 GMAIL_PROCESSED_AFTER = timedelta(days=60)
 CHANGE_REQUEST_AFTER = timedelta(days=30)  # the mail queue's limit (spec 6)
 STALLED_AFTER = timedelta(days=14)
 ORPHAN_AFTER = timedelta(days=1)  # an upload in progress has written its files but not committed its rows
 HELD_AFTER = timedelta(days=1)  # a report photo held for a purchase or a rabbit whose dialog was left
-VIEWS = ("oppnad", "original_visat")  # looking at an item is not something happening to it
 
 
 def _lock(items):
@@ -105,6 +109,13 @@ def _clear_text(items):
     """The items' text: the message, and the free text in their events (the events, kinds, times and users stay)."""
     cleared = InboxItem.update(message=None).where(InboxItem.id.in_(items) & InboxItem.message.is_null(False))
     return cleared.execute() + _clear_event_text(InboxEvent.item.in_(items))
+
+
+def _erase_notes(where):
+    """The internal notes matching `where` go, and the reasons ("Varför?") of the matching events."""
+    gone = InboxEvent.delete().where((InboxEvent.kind == inbox.NOTE_EVENT) & where).execute()
+    events = InboxEvent.update(detail=SQL("detail - %s", ["varfor"]))
+    return gone + events.where(where & SQL("detail ?| %s::text[]", [["varfor"]])).execute()
 
 
 def remove_originals(paths, folder="inkorg/original"):
@@ -176,6 +187,8 @@ def _delete_rows(where, *, erasure=False):
     if kept:
         paths += _null_originals(InboxDocument.item.in_(kept))
         _clear_text(kept)
+        if erasure:
+            _erase_notes(InboxEvent.item.in_(kept))
     return gone, paths
 
 
@@ -335,6 +348,10 @@ def purge_erased_members(now):  # pylint: disable=unused-argument  # every rule 
     }
     for field in (InboxDocument.seller_member, InboxDocument.buyer_member):
         named |= {m for (m,) in InboxDocument.select(field).where(kept & field.in_(erased)).tuples()}
+    # a note written in the same moment as the erasure (#403)
+    notes = InboxEvent.select(InboxEvent.detail).where(InboxEvent.kind == inbox.NOTE_EVENT)
+    about = {e.detail.get("about_member") for e in notes} - {None}
+    named |= {m for (m,) in erased.where(Member.id.in_(list(about))).tuples()} if about else set()
     paths = []
     with DB_PROXY.atomic():
         for member in Member.select().where(Member.id.in_(sorted(named))) if named else []:
@@ -430,6 +447,11 @@ def purge_sex_reasons(now):
     return cleared
 
 
+def purge_notes(now):
+    """Internal notes and "Varför?" reasons 12 months after they were written (#402, #403)."""
+    return _erase_notes(InboxEvent.at < now - inbox.months(NOTE_MONTHS))
+
+
 def purge_opened(now):
     """The log of who opened an item, after 13 months."""
     old = now - inbox.months(OPENED_MONTHS)
@@ -491,7 +513,8 @@ def mark_stalled(now):
     managers a notice, once per stall; the flag goes when something has happened.
     """
     since = now - STALLED_AFTER
-    recent = InboxEvent.select(InboxEvent.item).where((InboxEvent.at > since) & InboxEvent.kind.not_in(VIEWS))
+    active = InboxEvent.kind.not_in(inbox.QUIET_EVENTS)
+    recent = InboxEvent.select(InboxEvent.item).where((InboxEvent.at > since) & active)
     still = (InboxItem.state == "tagen") & (InboxItem.state_changed_at < since) & InboxItem.id.not_in(recent)
     with DB_PROXY.atomic():
         InboxItem.update(stalled=False).where(InboxItem.stalled & ~still).execute()
@@ -501,6 +524,45 @@ def mark_stalled(now):
             for manager in inbox.queue_workers(genebank_id, managers_only=True):
                 inbox.notify(manager, "star_still", item_id)
     return len(stalled)
+
+
+def remind_waiting(now):
+    """
+    #407: an item waiting for an answer, a completion or genbanksansvarig for 7 days since it got there reminds its
+    handler (without one, the genebank's managers), and after 14 days the managers too; once each per wait.
+    """
+    with DB_PROXY.atomic():
+        query = InboxItem.select().where(
+            InboxItem.state.in_(WAITING_STATES)
+            & (InboxItem.state_changed_at <= now - REMIND_WAITING_AFTER)
+            & inbox.not_held()
+        )
+        reminded = 0
+        for item in query.order_by(InboxItem.id).for_update():
+            since, last = item.state_changed_at, item.reminded_at
+            first = last is None or last < since
+            late = since <= now - ESCALATE_WAITING_AFTER and (first or last < since + ESCALATE_WAITING_AFTER)
+            if not (first or late):
+                continue
+            managers = inbox.queue_workers(item.genebank_id, managers_only=True)
+            users = {}
+            if first:
+                handler = item.assigned_to if item.assigned_to_id else None
+                if handler is not None and inbox.can_handle(handler, item.genebank_id):
+                    users = {handler.id: handler}
+                else:
+                    users = {m.id: m for m in managers}
+            if late:
+                users.update({m.id: m for m in managers})
+            if not users:  # nobody to tell: tried again the next night
+                continue
+            for user in users.values():
+                inbox.notify(user, "vantat_14" if late else "vantat_7", item)
+            # no manager for the 14 days: only the first notice counts as given, so the second is tried again
+            done = since + REMIND_WAITING_AFTER if late and not managers else now
+            InboxItem.update(reminded_at=done).where(InboxItem.id == item.id).execute()
+            reminded += 1
+    return reminded
 
 
 # The Gmail job sweeps sender addresses too, but it runs only with the reading on.
@@ -516,10 +578,12 @@ RULES = (
     purge_held,
     purge_messages,
     purge_sex_reasons,
+    purge_notes,
     purge_opened,
     purge_gmail_processed,
     purge_change_requests,
     mark_stalled,
+    remind_waiting,
     remove_orphans,
 )
 
@@ -579,6 +643,8 @@ def erase_person_from_inbox(member, user_id=None, bought=()):
         shown |= InboxDocument.herd_tracking_id.in_(bought) | InboxDocument.second_herd_tracking_id.in_(bought)
     paths = _null_originals(shown)
     _clear_text(InboxDocument.select(InboxDocument.item).where(shown))
+    about = InboxEvent.detail.contains({"about_member": member.id})
+    _erase_notes(about | InboxEvent.item.in_(InboxDocument.select(InboxDocument.item).where(shown)))
     sent = InboxItem.member == member.id
     replies = InboxEvent.detail.contains({"sender_member": member.id})
     if user_id is not None:
@@ -599,6 +665,8 @@ def erase_user_from_inbox(user_id):
 def _erase_sent(sent, replies, user_id):
     """The items matching `sent` and the reply events matching `replies`; returns the paths of the deleted files."""
     _clear_event_text((InboxEvent.kind == "svar") & replies)
+    if user_id is not None:
+        _erase_notes(InboxEvent.detail.contains({"about_user": user_id}))
     ids = [item_id for (item_id,) in InboxItem.select(InboxItem.id).where(sent).tuples()]
     if not ids:
         return []
@@ -628,6 +696,7 @@ def erase_document(item, document, user):
     """
     paths = _null_originals(InboxDocument.id == document.id)
     _clear_text([item.id])
+    _erase_notes(InboxEvent.item == item.id)
     inbox.log_event(item, user, "original_raderat", document=document.id)
     return paths
 
@@ -641,6 +710,7 @@ def erase_buyer_from_document(document_id):
     shown = InboxDocument.id == document_id
     paths = _null_originals(shown)
     _clear_text(InboxDocument.select(InboxDocument.item).where(shown))
+    _erase_notes(InboxEvent.item.in_(InboxDocument.select(InboxDocument.item).where(shown)))
     return paths
 
 
@@ -716,4 +786,6 @@ def erase_buyer_from_inbox(herd_tracking_id, whole_items=False, leaving=()):
                 shown &= InboxDocument.id != proof.id
     paths = _null_originals(shown)
     _clear_text(InboxDocument.select(InboxDocument.item).where(shown))
+    if whole_items:
+        _erase_notes(InboxEvent.item.in_(InboxDocument.select(InboxDocument.item).where(shown)))
     return paths
