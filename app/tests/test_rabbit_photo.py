@@ -617,6 +617,20 @@ class TestRules(PhotoTest):
         self.assertFalse(os.path.exists(rp.path(small, "original")))
         self.assertTrue(self.add(RED, allowed=True, size=(rp.SIDE + 1, 10)).large)
 
+    def test_a_voided_rabbit_takes_no_change(self):
+        photo = self.add(RED, allowed=True)
+        second = self.add(GREEN)
+        # self.rabbit still says not voided, as the page that was checked before the lock
+        db.Individual.update(voided=True).where(db.Individual.id == self.rabbit.id).execute()
+        self.refused(404, self.add, BLUE)
+        self.refused(404, rp.replace_first, self.rabbit, self.seller, image(BLUE))
+        self.refused(404, rp.change, second, self.seller, first=True)
+        self.refused(404, rp.change, photo, self.seller, photographer="Kim")
+        self.refused(404, rp.remove, photo, self.seller)
+        rp.change(photo, self.seller, allowed=False)
+        self.assertIsNone(self.fresh(photo).allowed_at)
+        self.assertEqual(db.RabbitPhoto.select().count(), 2)
+
     def test_nightly_removes_a_left_over_original(self):
         photo = self.add(RED, allowed=True, size=(2000, 1000))
         with mock.patch.object(rp, "_remove_files"):

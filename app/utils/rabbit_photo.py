@@ -298,6 +298,8 @@ def _forbidden():
 
 
 def require_may_change(user, ind):
+    if ind.voided:
+        raise PhotoError(404, "Kaninen finns inte.")
     if not user.can_transfer(ind.id):
         raise _forbidden()
 
