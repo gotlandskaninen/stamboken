@@ -258,6 +258,26 @@ om issuen hamnade på tavlan). Texten, sidan, bilderna och kontaktuppgifterna
 läses ur inskickets mapp när mejlet byggs, och finns mappen inte längre blir
 mejlet `cancelled`. Bilderna är bilagor, och `Reply-To` är avsändarens adress.
 
+## Mejltyper om annonser
+
+Så når en köpare säljaren (`utils/annonser_kontakt.py`, #60). Alla har prioritet 1 och kategori `T`, och
+parametern är bara `message_id` (`ad_message.id`), som också är mottagarens nyckel.
+
+- `annons.kod` (mottagartypen `ad_message_code`) går till den adress någon skrivit utan att vara inloggad,
+  eller som medlem utan användbar adress. Det innehåller koden och att adressen har skrivits i ett formulär,
+  aldrig meddelandet eller annonsens text: formuläret skulle annars skicka valfri text till valfri adress.
+  Blir `cancelled` när koden är använd, förbrukad eller äldre än tio minuter.
+- `annons.svar` (`ad_message_seller`) går till annonsörens adress (`member_address`): meddelandet, citerat
+  med `>`, och sedan det Stamboken vet om avsändaren, hämtat när mejlet byggs. `Reply-To` är avsändaren.
+  Mottagaren prövas igen omedelbart före överlämningen: en avslutad eller utgången annons och en bytt
+  adress stoppar mejlet.
+- `annons.anmalan` (`ad_message_manager`) går till genbankens adress (`settings.annonser.contacts`), med
+  `Reply-To` bara när anmälaren har lämnat en adress.
+
+Tas annonsen bort avbryts dess `annons.kod` och `annons.svar` i samma transaktion (`forget_recipient`).
+Håller ett av dem på att lämnas över väntar borttagningen högst 10 sekunder och svarar sedan 409.
+`flask members radera-avsandare <e-post>` raderar allt som skrivits med en adress, också mejlen.
+
 ## Mottagare
 
 `recipient_kind` säger var adressen finns. Inbyggda: `member`
@@ -268,7 +288,8 @@ inläsningskön, [inkorg-gmail.md](inkorg-gmail.md)), `buyer_contact`
 `Köpare <id>`), `login_code` (adressen en
 kod går till, ingen när koden är använd, ogiltig eller för gammal),
 `member_previous_address` (en tidigare adress) och `tyck_till`
-(funktionsadressen för Tyck till, alltid samma). En ny sort registreras med
+(funktionsadressen för Tyck till, alltid samma) och `ad_message_code`,
+`ad_message_seller` och `ad_message_manager` ([annonser](#mejltyper-om-annonser)). En ny sort registreras med
 `@recipient_kind("<namn>")` och en funktion som tar id:t och returnerar
 `Recipient(address, label)` eller `None`. `label` är det statusvyn visar, ett
 namn, aldrig adressen. Saknas mottagaren, adressen eller
@@ -452,6 +473,11 @@ förblir `failed` ("Försök igen" skickar dem). Ett mejl som går fram nollstä
 räkningen. Får samma rad `systemic` en tredje gång och annan post har gått fram
 mellan gångerna, är felet mejlets eget och raden blir `failed`. "Försök igen"
 börjar räkningen om.
+
+**Undantag för `annons.*`.** Vem som helst kan få de mejlen skickade, så de pausar aldrig andra mejl. 421,
+tre `permanent` i rad bland dem eller en avbruten eller för långsam anslutning skjuter bara upp de köade
+`annons.*`-mejlen i fem minuter, och resten av kön går på en ny anslutning. Är reläet verkligen nere märker
+nästa vanliga mejl det, och då gäller tabellen ovan.
 
 ## Kopian i Skickat
 

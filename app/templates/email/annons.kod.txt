@@ -1,0 +1,13 @@
+{% block subject %}Din kod för att skicka ett meddelande i Stamboken{% endblock %}
+{% block body %}
+Hej!
+
+Någon har skrivit din e-postadress i ett formulär i Stamboken. Här är koden:
+
+{{ code }}
+
+Skriv koden på sidan där du skrev meddelandet. Meddelandet skickas inte förrän du har gjort det.
+Koden gäller i tio minuter.
+
+Var det inte du? Då behöver du inte göra något.
+{% endblock %}

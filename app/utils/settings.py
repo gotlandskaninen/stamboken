@@ -243,6 +243,8 @@ tyck_till.recipient = os.environ.get("TYCK_TILL_MOTTAGARE") or "admin@gotlandska
 annonser = Namespace()  # pylint: disable=C0103
 # Public rabbit ads (#60). Off: every request answers 404 and there is no button or menu.
 annonser.enabled = os.environ.get("ANNONSER", "false").lower() == "true"
+# Where a report of an ad goes, by genebank id (1 Gotland, 2 Mellerud, as the genetics page has them)
+annonser.contacts = {1: "gotlandskanin@gotlandskaninen.se", 2: "mellerudskanin@gotlandskaninen.se"}
 
 s3.bucket = os.environ.get("S3_BUCKET", "test")
 s3.endpoint = os.environ.get("S3_ENDPOINT", None)

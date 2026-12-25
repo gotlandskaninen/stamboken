@@ -143,8 +143,9 @@ EXEMPT_ENDPOINTS = frozenset(
         # The association's forms, blank and without data: for every herd, also before the account is let into
         # production (stamboken #339). The view itself requires a herd and logs the download.
         ("blanketter.blankett_pdf", "GET"),
-        # The public rabbit ads (#60): reading them and the town list, and the seller's own: a new member has no
-        # production access, and whoever advertised must always be able to take the ad down.
+        # The public rabbit ads (#60): reading them and the town list, reaching the seller or reporting the ad, and the
+        # seller's own: a new member has no production access, and whoever advertised must always be able to take the
+        # ad down.
         ("marknad.status", "GET"),
         ("marknad.listing", "GET"),
         ("marknad.show", "GET"),
@@ -152,6 +153,11 @@ EXEMPT_ENDPOINTS = frozenset(
         ("marknad.towns", "GET"),
         ("marknad.mine", "GET"),
         ("marknad.end", "POST"),
+        ("marknad.reply", "POST"),
+        ("marknad.reply_code", "POST"),
+        ("marknad.sender", "GET"),
+        ("marknad.contact_details", "POST"),
+        ("marknad.report", "POST"),
         # No data: the SPA shell, which also answers every unknown GET with 404.
         ("main", "GET"),
         ("static", "GET"),

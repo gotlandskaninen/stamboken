@@ -8,6 +8,7 @@ feature is off.
 import hashlib
 
 import utils.annonser as annonser
+import utils.annonser_kontakt as kontakt
 import utils.orter as orter
 import utils.rabbit_photo as rabbit_photo
 import utils.settings as settings
@@ -20,7 +21,14 @@ from .common import json_login_required, problem
 
 annonser_bp = Blueprint("marknad", __name__, url_prefix="/api/v2/marknad")
 
-_TITLES = {400: "Bad Request", 403: "Forbidden", 404: "Not Found", 409: "Conflict"}
+_TITLES = {
+    400: "Bad Request",
+    403: "Forbidden",
+    404: "Not Found",
+    409: "Conflict",
+    429: "För många anrop",
+    503: "Service Unavailable",
+}
 
 
 @annonser_bp.before_request
@@ -38,7 +46,8 @@ def _not_stored(response):
 
 @annonser_bp.errorhandler(annonser.AdError)
 def _ad_error(exc):
-    return problem(exc.status, _TITLES[exc.status], exc.detail, field=exc.field)
+    kind = {"type": "rate-limit-exceeded"} if exc.status == 429 else {}
+    return problem(exc.status, _TITLES[exc.status], exc.detail, field=exc.field, **kind)
 
 
 def _user():
@@ -167,3 +176,45 @@ def extend(ad_id):
 def end(ad_id):
     ad = annonser.end(_user(), _ad(ad_id), _body().get("note"))
     return jsonify(state=annonser.state(ad))
+
+
+def _answer(message, code_required):
+    return jsonify(message_id=message.id, code_required=code_required, reply_to=message.sender_email), 202
+
+
+@annonser_bp.route("/<int:ad_id>/svar", methods=["POST"])  # [Next.js]
+def reply(ad_id):
+    ad, user, body = annonser.live_or_error(ad_id), _user(), _body()
+    # the account the form was shown to: a draft must never go out under another's name and address
+    if body.get("konto") != (f"konto-{user.id}" if user else "ingen"):
+        raise annonser.AdError(409, kontakt.OTHER_ACCOUNT)
+    if body.get("webbplats"):  # the hidden field: only a bot fills it in, gets the usual answer and sends nothing
+        return jsonify(message_id=0, code_required=user is None, reply_to=None if user else body.get("email")), 202
+    return _answer(*kontakt.reply(ad, user, body.get("body"), body.get("email"), body.get("browser")))
+
+
+@annonser_bp.route("/<int:ad_id>/svar/kod", methods=["POST"])  # [Next.js]
+def reply_code(ad_id):
+    ad, body = kontakt.open_for_code(ad_id), _body()
+    message = kontakt.confirm(ad, body.get("message_id"), body.get("browser"), body.get("code"), _user())
+    return _answer(message, False)
+
+
+@annonser_bp.route("/<int:ad_id>/avsandare", methods=["GET"])  # [Next.js]
+def sender(ad_id):
+    annonser.live_or_error(ad_id)
+    return jsonify(kontakt.sender_view(_user()))
+
+
+@annonser_bp.route("/<int:ad_id>/kontaktuppgifter", methods=["POST"])  # [Next.js]
+def contact_details(ad_id):
+    annonser.live_or_error(ad_id)
+    return jsonify(kontakt.contact_details(ad_id, _user()))
+
+
+@annonser_bp.route("/<int:ad_id>/anmal", methods=["POST"])  # [Next.js]
+def report(ad_id):
+    ad, body = annonser.live_or_error(ad_id), _body()
+    if not body.get("webbplats"):  # the hidden field, as in reply
+        kontakt.report(ad, _user(), body.get("body"), body.get("email"))
+    return jsonify({}), 202

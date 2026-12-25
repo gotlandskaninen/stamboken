@@ -26,6 +26,7 @@ from utils.database import (  # isort: skip
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
     Ad,
+    AdMessage,
     AdRabbit,
     AuditLog,
     Breeding,
@@ -51,6 +52,8 @@ MAX_RABBITS = 20
 MAX_PRICE = 100000
 MAX_LISTED = 200
 BUSY = "Annonsen eller kaninen ändras av någon annan just nu. Försök igen om en stund."
+MAIL_WAIT = "10s"  # how long `end` waits for a mail that is being handed over
+MAIL_BUSY = "Ett mejl om annonsen skickas just nu. Försök igen om en stund."
 AUDIENCES = ("besattning", "medlem", "alla")
 TICKS = ("show_phone", "show_email", "show_number")
 
@@ -512,6 +515,23 @@ def extend(ad, now=None):
     return ad
 
 
+def _stop_mails(ad):
+    """
+    The code and reply mails about the ad that have not gone are cancelled (#60). Call with the ad's row locked: the
+    mail rows are taken after it, by message. A handover in progress is waited for only MAIL_WAIT, as the ad is locked.
+    """
+    query = AdMessage.select(AdMessage.id).where(AdMessage.ad == ad.id, AdMessage.kind == "svar")
+    DB_PROXY.execute_sql("SELECT set_config('lock_timeout', %s, true)", (MAIL_WAIT,))
+    try:
+        for message in query.order_by(AdMessage.id):
+            mail.forget_recipient("ad_message_code", message.id)
+            mail.forget_recipient("ad_message_seller", message.id)
+    except OperationalError as exc:
+        if not isinstance(exc.__context__, LockNotAvailable):
+            raise
+        raise AdError(409, MAIL_BUSY) from exc
+
+
 def end(user, ad, note=None):
     """Removed by the seller's side ("borttagen"), or refused by the association ("nekad", with a `note`)."""
 
@@ -543,6 +563,7 @@ def end(user, ad, note=None):
         )
         if association:
             _log(ad, user, "borttagen_av_foreningen", ["ended_reason", "ended_note"])
+        _stop_mails(ad)
     return ad
 
 

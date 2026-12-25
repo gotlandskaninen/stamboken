@@ -87,6 +87,7 @@ class FlagTest(ApiTest):
             query = f"?kanin={rabbit.number}&id={rabbit.id}" if path.endswith("underlag") else ""
             calls.append((method, path + query))
         self.assertGreaterEqual(len(calls), 13, calls)
+        calls.sort(key=lambda call: call[1].endswith("/avsluta"))  # it ends the ad the others need
         with mock.patch.object(settings.annonser, "enabled", False):
             for method, path in calls:
                 for who in (client, self.anonymous):
