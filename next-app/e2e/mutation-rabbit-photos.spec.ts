@@ -259,6 +259,19 @@ for (const width of WIDTHS) {
       await expectColour(large(page), "red");
       const viewer = await openViewer(page);
       if (width === PHONE) await expectFitsPhone(page, viewer);
+      // a real press blurs the field before the click, which jsdom does not
+      const photographer = viewer.getByLabel("Fotograf (om du vill)");
+      await photographer.fill("Kim");
+      await viewer.getByRole("button", { name: "Nästa" }).click();
+      await viewer.getByRole("button", { name: "Förra" }).click();
+      await expect(photographer).toHaveValue("Kim");
+      if (width !== PHONE) {
+        await photographer.fill("Alex");
+        await page.mouse.click(5, 5); // beside the dialog
+        await expect(viewer).toBeHidden();
+        await openViewer(page);
+        await expect(photographer).toHaveValue("Alex");
+      }
       await viewer.getByRole("button", { name: "Ta bort bilden" }).click();
       await expect(
         viewer.getByRole("button", { name: "Ja, ta bort bilden" }),

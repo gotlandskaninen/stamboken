@@ -131,6 +131,16 @@ export function PhotoViewer(props: Props) {
         maxWidth="md"
         aria-labelledby="photo-viewer-title"
         slotProps={{ transition: { onExited: onClosed } }}
+        // the field keeps the focus on a press of a button, a label or the backdrop: a save on blur would have
+        // the dialog busy when the click comes
+        onMouseDown={(event) => {
+          const pressed = event.target as Element;
+          if (
+            pressed.closest("button, label") ||
+            !pressed.closest("[role=dialog]")
+          )
+            event.preventDefault();
+        }}
         onKeyDown={(event) => {
           if (
             (event.target as Element).matches(
@@ -144,14 +154,7 @@ export function PhotoViewer(props: Props) {
         }}
       >
         {picture && (
-          <div
-            className={styles.viewer}
-            // the field keeps the focus: saving it on blur would disable the button before its click
-            onMouseDown={(event) => {
-              if ((event.target as Element).closest("button, label"))
-                event.preventDefault();
-            }}
-          >
+          <div className={styles.viewer}>
             <div className={styles.viewerHead}>
               <h2 id="photo-viewer-title" className={styles.viewerTitle}>
                 {title}
