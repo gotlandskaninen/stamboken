@@ -25,7 +25,7 @@ import {
   type Photos,
   type PhotoResult,
 } from "./photo-actions";
-import { usePhotoError } from "./photoText";
+import { lost, usePhotoError } from "./photoText";
 import { PhotoViewer, type Picture } from "./PhotoViewer";
 import { PhotoAdd } from "./PhotoAdd";
 import styles from "./rabbitPhotos.module.css";
@@ -52,7 +52,9 @@ export function RabbitPhotos({
   mayEdit,
   certificate,
   ref,
-  onCertificateBroken,
+  hasPhoto = false,
+  version,
+  onRead,
 }: {
   number: string;
   individualId: number;
@@ -60,7 +62,12 @@ export function RabbitPhotos({
   /** Only for someone who may see it; `pdf` for a digital one */
   certificate?: { src: string; pdf?: string };
   ref?: React.Ref<RabbitPhotosHandle>;
-  onCertificateBroken?: () => void;
+  /** The page knows of a photo: its place is kept while the list is fetched */
+  hasPhoto?: boolean;
+  /** Changes when the rabbit does (a sale, an undone one): the list is read again */
+  version?: string;
+  /** Whether there is a photo to show, once the list is read */
+  onRead?: (hasPhotos: boolean) => void;
 }) {
   const { t } = useTranslation();
   const env = useMode();
@@ -79,6 +86,8 @@ export function RabbitPhotos({
   const [queued, setQueued] = useState<(PendingUpload & { url: string })[]>([]);
   const [queueError, setQueueError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [makingFirst, setMakingFirst] = useState(false);
+  const toStatus = useRef(false);
   const [firstError, setFirstError] = useState<{
     id: string;
     text: string;
@@ -94,14 +103,26 @@ export function RabbitPhotos({
   });
   const load = useCallback(async () => {
     const read = ++reads.current;
-    const result = await listPhotos(number, env).catch(() => undefined);
+    const result = await listPhotos(number, env).catch(lost);
     if (read !== reads.current) return; // a later read has the news
-    if (result?.ok) setData(result.data);
-    setLoadError(result?.ok ? null : failed.current(result));
+    if (result.ok) setData(result.data);
+    setLoadError(result.ok ? null : failed.current(result));
   }, [number, env]);
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, version]);
+
+  const hasPhotos = !!data?.photos.length;
+  useEffect(() => {
+    onRead?.(hasPhotos);
+    return () => onRead?.(false);
+  }, [hasPhotos, onRead]);
+
+  useEffect(() => {
+    if (!toStatus.current || !message) return;
+    toStatus.current = false;
+    status.current?.focus();
+  });
 
   // Uploads interrupted before #703: never sent on their own
   useEffect(() => {
@@ -112,7 +133,14 @@ export function RabbitPhotos({
         if (gone) return;
         setQueued(
           all
-            .filter((item) => item.env === env && item.number === number)
+            .filter(
+              (item) =>
+                item.env === env &&
+                // the rabbit may have changed number since; only an old entry has nothing but the number
+                (item.individualId != null
+                  ? item.individualId === individualId
+                  : item.number === number),
+            )
             .map((item) => {
               const url = URL.createObjectURL(item.blob);
               urls.push(url);
@@ -125,7 +153,7 @@ export function RabbitPhotos({
       gone = true;
       urls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [env, number]);
+  }, [env, number, individualId]);
 
   const certificateShown =
     certificate && broken !== certificate.src ? certificate : undefined;
@@ -139,20 +167,29 @@ export function RabbitPhotos({
     alt: t("photos.alt", { n: i + 1, total: photos.length, number }),
     photo,
   }));
-  if (certificateShown)
-    pictures.push({
-      id: CERTIFICATE,
-      src: certificateShown.src,
-      alt: t("photos.certificateAlt", { number }),
-      pdf: certificateShown.pdf,
-    });
+  const certificatePicture: Picture | undefined = certificate && {
+    id: CERTIFICATE,
+    src: certificate.src,
+    alt: t("photos.certificateAlt", { number }),
+    pdf: certificate.pdf,
+  };
+  // The viewer always has the certificate; the page leaves out a picture that cannot be read
+  const viewable = certificatePicture
+    ? [...pictures, certificatePicture]
+    : pictures;
+  if (certificateShown && certificatePicture) pictures.push(certificatePicture);
   const hiddenPictures: Picture[] = hidden.map((photo, i) => ({
     id: photo.id,
     src: src(photo, "stor"),
     alt: t("photos.hiddenAlt", { n: i + 1, total: hidden.length, number }),
     photo,
   }));
-  const large = pictures.find((p) => p.id === picked) ?? pictures[0];
+  // Until the list is read, the first photo's place is not given to the certificate
+  const waiting = !data && !loadError;
+  const large =
+    waiting && hasPhoto
+      ? undefined
+      : (pictures.find((p) => p.id === picked) ?? pictures[0]);
   const inHidden = hidden.some((p) => p.id === viewing);
   const viewed = hidden.find((p) => p.id === viewing);
   const edit = mayEdit && !!data?.may_edit;
@@ -163,10 +200,7 @@ export function RabbitPhotos({
   }));
 
   const onBroken = (id: string) => {
-    if (id !== CERTIFICATE || !certificate) return;
-    setBroken(certificate.src);
-    setViewing(null);
-    onCertificateBroken?.();
+    if (id === CERTIFICATE && certificate) setBroken(certificate.src);
   };
 
   // After a change: the server's list again, and the header's photo
@@ -176,11 +210,34 @@ export function RabbitPhotos({
     await refreshRabbitPage(number).catch(() => {});
   };
 
-  const attempt = async (call: () => Promise<PhotoResult<unknown>>) => {
+  const attempt = async <T,>(call: () => Promise<PhotoResult<T>>) => {
     setMessage(null);
-    const result = await call().catch(() => undefined);
-    return result?.ok ? null : words(result);
+    const result = await call().catch(lost);
+    return result.ok
+      ? { error: null, data: result.data }
+      : { error: words(result), data: undefined };
   };
+
+  // The server's answer goes into the list at once: the reread may fail
+  const keep = (answer: Photo) =>
+    setData((list) => {
+      if (!list) return list;
+      const put = (all: Photo[]) =>
+        all
+          .map((p) =>
+            p.id === answer.id
+              ? answer
+              : answer.first
+                ? { ...p, first: false }
+                : p,
+          )
+          .sort((a, b) => Number(b.first) - Number(a.first));
+      return {
+        ...list,
+        photos: put(list.photos),
+        own_hidden: put(list.own_hidden),
+      };
+    });
 
   const sendQueued = async (item: PendingUpload) => {
     setSending(true);
@@ -190,24 +247,25 @@ export function RabbitPhotos({
     form.set("id", item.uploadId);
     form.set("individual_id", String(item.individualId ?? individualId));
     form.set("allowed", "false");
-    const error = await attempt(() => addPhoto(number, form, env));
+    const { error } = await attempt(() => addPhoto(number, form, env));
     if (error) setQueueError(error);
     else {
-      await dropQueued();
+      await dropQueued(item);
       await changed(t("photos.uploaded", { count: 1 }));
     }
     setSending(false);
   };
-  const dropQueued = async () => {
-    await removePendingUpload(env, number).catch(() => {});
-    setQueued([]); // the queue held one photo per rabbit
+  const dropQueued = async (item: PendingUpload) => {
+    await removePendingUpload(env, item.number).catch(() => {});
+    setQueued((list) => list.filter((q) => q.uploadId !== item.uploadId));
   };
 
   const makeFirst = async (photo: Photo) => {
-    const error = await attempt(() =>
+    const { error, data } = await attempt(() =>
       changePhoto(photo.id, { first: true }, env),
     );
     if (error) return error;
+    if (data) keep(data);
     setViewing(null);
     setPicked(null); // the large one is the first again
     await changed(t("photos.madeFirst"));
@@ -241,9 +299,8 @@ export function RabbitPhotos({
     </button>
   );
 
-  if (!data && !loadError) return null;
-  if (!loadError && !message && !edit && !pictures.length && !hidden.length)
-    return null;
+  const nothing = !pictures.length && !hidden.length && !certificate;
+  if (data && !loadError && !message && !edit && nothing) return null;
 
   return (
     <section className={styles.section} aria-labelledby="rabbit-photos-title">
@@ -252,11 +309,15 @@ export function RabbitPhotos({
           ? t("photos.count", { count: photos.length })
           : t("photos.title")}
       </h2>
-      {message && (
-        <p ref={status} tabIndex={-1} role="status" className={styles.ok}>
-          {message}
-        </p>
-      )}
+      {/* There before its text, or a screen reader may not say it */}
+      <p
+        ref={status}
+        tabIndex={-1}
+        aria-live="polite"
+        className={message ? styles.ok : styles.silent}
+      >
+        {message}
+      </p>
       {loadError && (
         <div className={styles.field}>
           <p role="alert" className={styles.error}>
@@ -271,36 +332,49 @@ export function RabbitPhotos({
           </button>
         </div>
       )}
+      {waiting && (
+        <p className={hasPhoto ? styles.waiting : styles.small}>
+          {t("photos.loading")}
+        </p>
+      )}
       {data && !photos.length && <p>{t("photos.none")}</p>}
-      {large && (
+      {(large || pictures.length > 0) && (
         <div className={styles.gallery}>
-          <button
-            type="button"
-            className={styles.large}
-            aria-label={t("photos.enlarge")}
-            onClick={() => setViewing(large.id)}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
-            <img
-              src={large.src}
-              alt={large.alt}
-              className={large.photo ? undefined : styles.whole}
-              onError={() => onBroken(large.id)}
-            />
-          </button>
-          {edit && large.photo && !large.photo.first && photos.length > 1 && (
+          {large && (
+            <button
+              type="button"
+              className={styles.large}
+              aria-label={t("photos.enlargeNamed", { what: large.alt })}
+              onClick={() => setViewing(large.id)}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
+              <img
+                src={large.src}
+                alt={large.alt}
+                className={large.photo ? undefined : styles.whole}
+                onError={() => onBroken(large.id)}
+              />
+            </button>
+          )}
+          {edit && large?.photo && !large.photo.first && photos.length > 1 && (
             <div className={styles.field}>
               <button
                 type="button"
                 className={`sb-btn sb-btn-secondary ${styles.button}`}
+                disabled={makingFirst}
                 onClick={async () => {
                   const { photo } = large;
                   setFirstError(null);
+                  setMakingFirst(true);
+                  toStatus.current = true; // the button goes away with the success
                   const text = await makeFirst(photo!);
-                  if (text) setFirstError({ id: photo!.id, text });
+                  setMakingFirst(false);
+                  if (!text) return;
+                  toStatus.current = false;
+                  setFirstError({ id: photo!.id, text });
                 }}
               >
-                {t("photos.makeFirst")}
+                {t(makingFirst ? "photos.saving" : "photos.makeFirst")}
               </button>
               {firstError?.id === large.id && (
                 <p role="alert" className={styles.error}>
@@ -309,7 +383,7 @@ export function RabbitPhotos({
               )}
             </div>
           )}
-          {pictures.length > 1 && (
+          {pictures.length > (large ? 1 : 0) && (
             <div className={styles.grid}>
               {pictures.map((p, i) =>
                 small(
@@ -390,7 +464,7 @@ export function RabbitPhotos({
                 disabled={sending}
                 onClick={() => {
                   setMessage(t("photos.discarded"));
-                  void dropQueued();
+                  void dropQueued(item);
                 }}
               >
                 {t("photos.discard")}
@@ -420,7 +494,7 @@ export function RabbitPhotos({
       )}
       <PhotoViewer
         number={number}
-        pictures={inHidden ? hiddenPictures : pictures}
+        pictures={inHidden ? hiddenPictures : viewable}
         current={viewing}
         // A hidden photo is its herd's to remove; the API offers its untick exactly then, outside the demo
         mayRemove={mayEdit && (viewed ? viewed.may_untick : edit)}
@@ -434,16 +508,21 @@ export function RabbitPhotos({
           // the photo that opened it may be gone: the message gets the focus then
           if (document.activeElement === document.body) status.current?.focus();
         }}
+        broken={!!certificate && broken === certificate.src}
         onBroken={onBroken}
+        onRetry={() => setBroken(null)}
         onChange={async (photo, change) => {
           if (change.first) return makeFirst(photo);
-          const error = await attempt(() => changePhoto(photo.id, change, env));
+          const { error, data } = await attempt(() =>
+            changePhoto(photo.id, change, env),
+          );
           if (error) return error;
+          if (data) keep(data);
           await changed();
           return null;
         }}
         onRemove={async (photo) => {
-          const error = await attempt(() => removePhoto(photo.id, env));
+          const { error } = await attempt(() => removePhoto(photo.id, env));
           if (error) return error;
           setViewing(null);
           await changed(t("photos.removed"));

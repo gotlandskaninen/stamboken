@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Dialog, LinearProgress, useMediaQuery } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { BackStep } from "@/hooks/useBackStep";
@@ -8,7 +8,7 @@ import { useLeaveWarning } from "@/app/(app)/stamboken/(dashboard)/arsrapport/us
 import { useMode } from "@/lib/mode-context";
 import { newOperationId } from "@/lib/herdTracking";
 import { addPhoto } from "./photo-actions";
-import { Consent, usePhotoError } from "./photoText";
+import { Consent, lost, usePhotoError } from "./photoText";
 import { MAX_FILE_SIZE, preparePhoto } from "./preparePhoto";
 import { CropDialog } from "./CropDialog";
 import styles from "./rabbitPhotos.module.css";
@@ -18,10 +18,26 @@ type Chosen = {
   id: string;
   file: Blob;
   name: string;
-  url: string;
   preview: boolean;
   error?: string;
 };
+
+/** A local file as a picture. Its address lives exactly as long as the element, StrictMode or not. */
+function Preview({ file, onError }: { file: Blob; onError: () => void }) {
+  const show = useCallback(
+    (img: HTMLImageElement | null) => {
+      if (!img) return;
+      const url = URL.createObjectURL(file);
+      img.src = url;
+      return () => URL.revokeObjectURL(url);
+    },
+    [file],
+  );
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- a local file
+    <img ref={show} className={styles.chosenImage} alt="" onError={onError} />
+  );
+}
 
 /** The chosen photos, the tick and the photographer, then one upload at a time. */
 export function PhotoAdd({
@@ -48,7 +64,6 @@ export function PhotoAdd({
       id: newOperationId(),
       file,
       name: file.name,
-      url: URL.createObjectURL(file),
       preview: true,
     })),
   );
@@ -61,13 +76,19 @@ export function PhotoAdd({
   );
   const [started, setStarted] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [cropping, setCropping] = useState(false);
+  // The address of the photo being cropped
+  const [cropping, setCropping] = useState<string | null>(null);
+  const closed = useRef(false);
   useLeaveWarning(chosen.length > 0);
-  useEffect(
-    () => () => chosen.forEach((c) => URL.revokeObjectURL(c.url)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- on unmount; the list only shrinks
-    [],
-  );
+  const close = (arrived: number) => {
+    if (closed.current) return;
+    closed.current = true;
+    onClose(arrived);
+  };
+  const stopCropping = () => {
+    if (cropping) URL.revokeObjectURL(cropping);
+    setCropping(null);
+  };
 
   const change = (id: string, fields: Partial<Chosen>) =>
     setChosen((list) =>
@@ -83,42 +104,46 @@ export function PhotoAdd({
     data.set("individual_id", String(individualId));
     data.set("allowed", String(allowed));
     data.set("photographer", photographer.trim());
-    const result = await addPhoto(number, data, env);
-    return result.ok ? null : words(result);
+    const result = await addPhoto(number, data, env).catch(lost);
+    return result.ok ? null : result;
   };
 
   const upload = async (items: Chosen[]) => {
     setStarted(true);
+    setAsking(false); // the question is not for a photo on its way
     let done = uploaded;
     for (const [at, item] of items.entries()) {
       setSending({ at: at + 1, of: items.length });
       change(item.id, { error: undefined });
-      // a rejected call is a lost network: the photo stays, the others are still sent
-      const error = await send(item).catch(() => words());
-      if (error) change(item.id, { error });
-      else {
+      const failed = await send(item);
+      if (!failed) {
         setChosen((list) => list.filter((c) => c.id !== item.id));
         setUploaded(++done);
+        continue;
+      }
+      const error = typeof failed === "string" ? failed : words(failed);
+      change(item.id, { error });
+      if (typeof failed !== "string" && failed.status === 401) {
+        // signed out: the rest would only be refused too
+        items.slice(at + 1).forEach((rest) => change(rest.id, { error }));
+        break;
       }
     }
     setSending(null);
     if (done - uploaded === items.length && items.length === chosen.length)
-      onClose(done);
+      close(done);
   };
 
-  // false: the dialog stays
   const leave = () => {
-    if (cropping) {
-      setCropping(false);
-      return false;
-    }
-    if (sending) return false;
-    if (asking || !chosen.length) {
-      onClose(uploaded);
-      return true;
-    }
-    setAsking(true);
-    return false;
+    if (sending) return;
+    if (!chosen.length) close(uploaded);
+    else setAsking(true);
+  };
+  // Escape and the phone's Back: one step back each time
+  const stepBack = () => {
+    if (cropping) stopCropping();
+    else if (asking) setAsking(false);
+    else leave();
   };
 
   const only = files.length === 1 && !leftOut.length ? chosen[0] : undefined;
@@ -126,13 +151,15 @@ export function PhotoAdd({
 
   return (
     <>
-      <BackStep onBack={() => !leave()} />
+      <BackStep
+        onBack={() => {
+          stepBack();
+          return !closed.current;
+        }}
+      />
       <Dialog
         open
-        onClose={() => {
-          if (asking) setAsking(false);
-          else leave();
-        }}
+        onClose={stepBack}
         fullScreen={phone}
         fullWidth
         maxWidth="sm"
@@ -154,11 +181,8 @@ export function PhotoAdd({
             {chosen.map((c) => (
               <li key={c.id}>
                 {c.preview && (
-                  // eslint-disable-next-line @next/next/no-img-element -- a local file
-                  <img
-                    className={styles.chosenImage}
-                    src={c.url}
-                    alt=""
+                  <Preview
+                    file={c.file}
                     onError={() => change(c.id, { preview: false })}
                   />
                 )}
@@ -185,7 +209,7 @@ export function PhotoAdd({
             <button
               type="button"
               className={button}
-              onClick={() => setCropping(true)}
+              onClick={() => setCropping(URL.createObjectURL(only.file))}
             >
               {t("photos.crop")}
             </button>
@@ -205,12 +229,20 @@ export function PhotoAdd({
               onChange={(e) => setPhotographer(e.target.value)}
             />
           </div>
-          {sending && (
-            <div role="status">
-              <p>{t("photos.sending", { n: sending.at, total: sending.of })}</p>
-              <LinearProgress />
-            </div>
-          )}
+          {/* There before its text, or a screen reader may not say it */}
+          <div
+            aria-live="polite"
+            className={sending ? undefined : styles.silent}
+          >
+            {sending && (
+              <>
+                <p>
+                  {t("photos.sending", { n: sending.at, total: sending.of })}
+                </p>
+                <LinearProgress />
+              </>
+            )}
+          </div>
           {asking ? (
             <div className={styles.field}>
               <p role="alert">{t("photos.closeQuestion")}</p>
@@ -218,7 +250,7 @@ export function PhotoAdd({
                 <button
                   type="button"
                   className={`${button} ${styles.danger}`}
-                  onClick={() => onClose(uploaded)}
+                  onClick={() => close(uploaded)}
                 >
                   {t("photos.closeAnyway")}
                 </button>
@@ -257,11 +289,11 @@ export function PhotoAdd({
       {cropping && only && (
         <CropDialog
           open
-          imageUrl={only.url}
-          onCancel={() => setCropping(false)}
+          imageUrl={cropping}
+          onCancel={stopCropping}
           onConfirm={(blob) => {
-            setCropping(false);
-            change(only.id, { file: blob, url: URL.createObjectURL(blob) });
+            stopCropping();
+            change(only.id, { file: blob });
           }}
         />
       )}

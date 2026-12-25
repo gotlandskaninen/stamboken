@@ -34,7 +34,10 @@ interface Props {
   onShow: (id: string) => void;
   onClose: () => void;
   onClosed: () => void;
+  /** The certificate's picture could not be read; `onRetry` asks for it again */
+  broken: boolean;
   onBroken: (id: string) => void;
+  onRetry: () => void;
   /** Both answer with what went wrong, or null when done */
   onChange: (photo: Photo, change: PhotoChange) => Promise<string | null>;
   onRemove: (photo: Photo) => Promise<string | null>;
@@ -52,28 +55,46 @@ export function PhotoViewer(props: Props) {
   if (open && last !== pictures[index]) setLast(pictures[index]);
   const picture = open ? pictures[index] : last;
   const numbered = pictures.filter((p) => p.photo);
+  // Nothing is left while a change is being saved: its answer, or its failure, would be lost
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ id: string; text: string } | null>(null);
+  const [large, setLarge] = useState<string | null>(null);
+  const show = (id: string) => {
+    setDone(null);
+    setLarge(null);
+    onShow(id);
+  };
   const step = (by: number) =>
-    onShow(pictures[(index + by + pictures.length) % pictures.length].id);
+    show(pictures[(index + by + pictures.length) % pictures.length].id);
+  const close = () => {
+    if (busy) return;
+    setDone(null);
+    setLarge(null);
+    onClose();
+  };
   const title = !picture?.photo
     ? t("individual.view.certificate")
     : t("photos.position", {
         n: numbered.findIndex((p) => p.id === picture.id) + 1,
         total: numbered.length,
       });
+  const enlarged = !!picture && large === picture.id;
+  const unread = !!picture && !picture.photo && props.broken;
+  const button = `sb-btn sb-btn-secondary ${styles.button}`;
 
   return (
     <>
       {open && (
         <BackStep
           onBack={() => {
-            onClose();
-            return false;
+            close();
+            return busy;
           }}
         />
       )}
       <Dialog
         open={open}
-        onClose={onClose}
+        onClose={close}
         fullScreen={phone}
         fullWidth
         maxWidth="md"
@@ -85,8 +106,8 @@ export function PhotoViewer(props: Props) {
               "input:not([type=checkbox]), [data-scrolls]",
             )
           )
-            return; // the arrows move the cursor there
-          if (pictures.length < 2) return;
+            return; // the arrows move the cursor, or scroll, there
+          if (busy || pictures.length < 2) return;
           if (event.key === "ArrowLeft") step(-1);
           if (event.key === "ArrowRight") step(1);
         }}
@@ -100,36 +121,79 @@ export function PhotoViewer(props: Props) {
               <button
                 type="button"
                 className={`sb-btn sb-btn-ghost ${styles.button}`}
-                onClick={onClose}
+                disabled={busy}
+                onClick={close}
               >
                 {t("common.close")}
               </button>
             </div>
-            <Sheet
-              key={picture.id}
-              picture={picture}
-              // with one photo there is nothing to choose between
-              single={numbered.length < 2}
-              {...props}
-            />
+            {/* One height for every picture, so that Förra and Nästa stay where they are */}
+            <div
+              className={styles.frame}
+              data-scrolls={enlarged || undefined}
+              tabIndex={enlarged ? 0 : undefined}
+            >
+              {unread ? (
+                <div className={styles.unread}>
+                  <p role="alert">{t("photos.certificateBroken")}</p>
+                  <button
+                    type="button"
+                    className={button}
+                    onClick={props.onRetry}
+                  >
+                    {t("common.retry")}
+                  </button>
+                </div>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element -- cookie-authed image, not for next/image
+                <img
+                  key={picture.src}
+                  src={picture.src}
+                  alt={picture.alt}
+                  className={enlarged ? styles.sheetLarge : styles.sheet}
+                  onError={() => props.onBroken(picture.id)}
+                />
+              )}
+            </div>
             {pictures.length > 1 && (
               <div className={styles.row}>
                 <button
                   type="button"
-                  className={`sb-btn sb-btn-secondary ${styles.button}`}
+                  className={button}
+                  disabled={busy}
                   onClick={() => step(-1)}
                 >
                   {t("photos.previous")}
                 </button>
                 <button
                   type="button"
-                  className={`sb-btn sb-btn-secondary ${styles.button}`}
+                  className={button}
+                  disabled={busy}
                   onClick={() => step(1)}
                 >
                   {t("photos.next")}
                 </button>
               </div>
             )}
+            {/* There before its text, or a screen reader may not say it */}
+            <p
+              aria-live="polite"
+              className={busy || done ? styles.ok : styles.silent}
+            >
+              {busy ? t("photos.saving") : done?.id === picture.id && done.text}
+            </p>
+            <Sheet
+              key={picture.id}
+              {...props}
+              picture={picture}
+              // with one photo there is nothing to choose between
+              single={numbered.length < 2}
+              busy={busy}
+              setBusy={setBusy}
+              onDone={(text) => setDone({ id: picture.id, text })}
+              enlarged={enlarged}
+              onEnlarge={() => setLarge(enlarged ? null : picture.id)}
+            />
           </div>
         )}
       </Dialog>
@@ -137,72 +201,71 @@ export function PhotoViewer(props: Props) {
   );
 }
 
-/** One picture and what can be done with it; mounted anew for each, so nothing typed or failed follows along. */
+/** What can be done with one picture; mounted anew for each, so nothing typed or failed follows along. */
 function Sheet({
   picture,
   mayRemove,
   mayMakeFirst,
   single,
-  onBroken,
+  busy,
+  setBusy,
+  onDone,
+  enlarged,
+  onEnlarge,
   onChange,
   onRemove,
-}: Props & { picture: Picture; single: boolean }) {
+}: Props & {
+  picture: Picture;
+  single: boolean;
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+  onDone: (text: string) => void;
+  enlarged: boolean;
+  onEnlarge: () => void;
+}) {
   const { t } = useTranslation();
-  const [large, setLarge] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const { photo } = picture;
-  const [photographer, setPhotographer] = useState(photo?.photographer ?? "");
+  const stored = photo?.photographer ?? "";
+  const [photographer, setPhotographer] = useState(stored);
+  // The server's name changed (saved, or gone with the tick): the field follows
+  const [seen, setSeen] = useState(stored);
+  if (seen !== stored) {
+    setSeen(stored);
+    setPhotographer(stored);
+  }
+  const typed = photographer.trim();
 
   const run = async (call: () => Promise<string | null>, message = "") => {
     setBusy(true);
     setError(null);
-    setDone(null);
-    const failed = await call();
-    setBusy(false);
-    setError(failed);
-    if (!failed) setDone(message);
+    onDone("");
+    try {
+      const failed = await call();
+      setError(failed);
+      if (!failed) onDone(message);
+    } finally {
+      setBusy(false);
+    }
   };
   const button = `sb-btn sb-btn-secondary ${styles.button}`;
 
   return (
     <>
-      {/* The certificate at reading size scrolls, also from the keyboard */}
-      <div
-        className={styles.frame}
-        data-scrolls={large || undefined}
-        tabIndex={large ? 0 : undefined}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element -- cookie-authed image, not for next/image */}
-        <img
-          src={picture.src}
-          alt={picture.alt}
-          className={large ? styles.sheetLarge : styles.sheet}
-          onError={() => onBroken(picture.id)}
-        />
-      </div>
       {error && (
         <p role="alert" className={styles.error}>
           {error}
-        </p>
-      )}
-      {done && (
-        <p role="status" className={styles.ok}>
-          {done}
         </p>
       )}
       {!photo ? (
         <>
           <p>{t("photos.certificateNote")}</p>
           <div className={styles.row}>
-            <button
-              type="button"
-              className={button}
-              onClick={() => setLarge(!large)}
-            >
-              {t(large ? "individual.view.whole" : "individual.view.enlarge")}
+            <button type="button" className={button} onClick={onEnlarge}>
+              {t(
+                enlarged ? "individual.view.whole" : "individual.view.enlarge",
+              )}
             </button>
             {picture.pdf && (
               <a
@@ -234,24 +297,25 @@ function Sheet({
                 value={photographer}
                 onChange={(e) => setPhotographer(e.target.value)}
               />
-              {photographer.trim() !== (photo.photographer ?? "") && (
-                <button
-                  type="button"
-                  className={button}
-                  disabled={busy}
-                  onClick={() =>
-                    run(
-                      () =>
-                        onChange(photo, {
-                          photographer: photographer.trim(),
-                        }),
-                      t("photos.photographerSaved"),
-                    )
-                  }
-                >
-                  {t("photos.savePhotographer")}
-                </button>
-              )}
+              {typed !== stored &&
+                (photo.allowed ? (
+                  <button
+                    type="button"
+                    className={button}
+                    disabled={busy}
+                    onClick={() =>
+                      run(
+                        () => onChange(photo, { photographer: typed }),
+                        t("photos.photographerSaved"),
+                      )
+                    }
+                  >
+                    {t("photos.savePhotographer")}
+                  </button>
+                ) : (
+                  // without an uploader the server takes a name only with the tick
+                  <p className={styles.small}>{t("photos.nameWithTick")}</p>
+                ))}
             </div>
           ) : (
             photo.photographer && (
@@ -264,7 +328,13 @@ function Sheet({
               disabled={busy}
               onChange={(allowed) =>
                 run(
-                  () => onChange(photo, { allowed }),
+                  () =>
+                    onChange(photo, {
+                      allowed,
+                      ...(allowed && typed !== stored
+                        ? { photographer: typed }
+                        : {}),
+                    }),
                   t(allowed ? "photos.ticked" : "photos.unticked"),
                 )
               }

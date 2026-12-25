@@ -387,16 +387,16 @@
   "individual": {
     "offspring": {
       "title": "Würfe und Nachkommen",
-      "counts": "Würfe: {{litters}} · Nachkommen in Stamboken: {{offspring}}",
+      "counts": "Würfe:\u00a0{{litters}} · Nachkommen in Stamboken:\u00a0{{offspring}}",
       "show": "Nachkommen anzeigen",
       "hide": "Nachkommen ausblenden",
-      "born_one": "Im Wurf geboren: {{born}}",
-      "born_other": "In den Würfen geboren: {{born}}",
-      "bornPartly": "In {{known}} von {{litters}} Würfen geboren: {{born}}",
-      "summary": "Aktiv: {{active}} · Inaktiv: {{inactive}} · Tot oder vermisst: {{dead}} · Außerhalb der Genbank: {{outside}}",
+      "born_one": "Im Wurf geboren:\u00a0{{born}}",
+      "born_other": "In den Würfen geboren:\u00a0{{born}}",
+      "bornPartly": "In {{known}} von {{litters}} Würfen geboren:\u00a0{{born}}",
+      "summary": "Aktiv:\u00a0{{active}} · Inaktiv:\u00a0{{inactive}} · Tot oder vermisst:\u00a0{{dead}} · Außerhalb der Genbank:\u00a0{{outside}}",
       "litter": "Wurf geboren {{date}}",
       "litterUndated": "Wurf ohne Geburtsdatum",
-      "littersNotListed": "Würfe ohne Nachkommen in der Liste: {{litters}}",
+      "littersNotListed": "Würfe ohne Nachkommen in der Liste:\u00a0{{litters}}",
       "with": "mit {{parent}}",
       "herd": "Bestand {{herd}}",
       "unnamed": "Ohne Namen",
@@ -676,7 +676,8 @@
       "showCertificate": "Zertifikat anzeigen",
       "enlarge": "Vergrößern",
       "whole": "Ganz anzeigen",
-      "changes": "Änderungsverlauf"
+      "changes": "Änderungsverlauf",
+      "showPaperCertificate": "Papierbescheinigung anzeigen"
     },
     "locked": {
       "intro": "Was ist bei {{rabbit}} falsch, und was soll dort stehen? Die Genbankverantwortlichen lesen es und antworten Ihnen per E-Mail.",
@@ -1314,7 +1315,7 @@
     "hiddenTitle": "Deine Bilder, die der Käufer nicht sieht",
     "hiddenNote": "Diese Bilder siehst nur du, nicht der Käufer. Sie werden nach 30 Tagen entfernt, außer denen mit Häkchen, die beim Verein bleiben.",
     "unreachable": "Stamboken war nicht erreichbar. Versuche es erneut.",
-    "signedOut": "Du wurdest abgemeldet. Melde dich an und versuche es erneut.",
+    "signedOut": "Du wurdest abgemeldet. Melde dich in einem neuen Tab an und drücke dann auf Erneut versuchen.",
     "tooBig": "Die Datei ist zu groß. Höchstens 25 MB.",
     "addTitle_one": "{{count}} Bild hinzufügen",
     "addTitle_other": "{{count}} Bilder hinzufügen",
@@ -1332,6 +1333,11 @@
     "queuedAlt": "Das Bild, das auf das Hochladen wartet",
     "discard": "Verwerfen",
     "discarded": "Das Bild ist verworfen.",
-    "profile": "Profilbild"
+    "profile": "Profilbild",
+    "saving": "Wird gespeichert…",
+    "loading": "Bilder werden geladen…",
+    "certificateBroken": "Das Bild der Bescheinigung konnte nicht angezeigt werden.",
+    "nameWithTick": "Der Name wird gespeichert, wenn du das Häkchen setzt.",
+    "enlargeNamed": "Bild vergrößern: {{what}}"
   }
 }

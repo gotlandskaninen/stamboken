@@ -183,8 +183,8 @@ export function IndividualDetail({
   const [isSaving, startSaving] = useTransition();
   const mode = useMode();
   const photos = React.useRef<RabbitPhotosHandle>(null);
-  // A certificate picture that cannot be read is left out: the page then offers no way to it but the PDF.
-  const [certificateBroken, setCertificateBroken] = React.useState(false);
+  // The photo beside the name opens only once there is a photo to open
+  const [photoRead, setPhotoRead] = React.useState(false);
   // Demo and production share the browser's storage and the rabbit's id: a draft stays in its own. By id, since
   // two siblings can swap numbers. A draft from before, by number, is not restored.
   const draftKey = `${mode}-${individual.id}`;
@@ -373,23 +373,24 @@ export function IndividualDetail({
     mode !== "demo" &&
     !!individual.can_view_certificate &&
     !!(individual.digital_certificate || individual.current_certificate);
+  const paperCopy =
+    individual.number && individual.can_view_certificate && hasPaperCertificate
+      ? `${apiBase(mode)}/v2/individual/${numberPath}/paper-certificate`
+      : undefined;
+  // issued_at in the address: an updated certificate is another picture
+  const issued = individual.current_certificate?.issued_at;
   const certificate = digitalCertificate
     ? {
-        src: `/api/v2/certificates/${numberPath}/bild`,
+        src: `/api/v2/certificates/${numberPath}/bild${issued ? `?v=${encodeURIComponent(issued)}` : ""}`,
         pdf: `/api/v2/certificates/${numberPath}`,
       }
-    : individual.number &&
-        individual.can_view_certificate &&
-        hasPaperCertificate
-      ? {
-          src: `${apiBase(mode)}/v2/individual/${numberPath}/paper-certificate`,
-        }
+    : paperCopy
+      ? { src: paperCopy }
       : undefined;
   const openCertificate = React.useCallback(
     () => photos.current?.showCertificate(),
     [],
   );
-  const certificateOpens = !!certificate && !certificateBroken;
 
   // Before a sale: the seller's other photos, neither shown first nor ticked, go after 30 days. An unread list
   // warns too.
@@ -922,7 +923,7 @@ export function IndividualDetail({
               : undefined
           }
           more={more}
-          onPhoto={() => photos.current?.show()}
+          onPhoto={photoRead ? () => photos.current?.show() : undefined}
         />
       )}
 
@@ -1026,7 +1027,9 @@ export function IndividualDetail({
                 individualId={individual.id}
                 mayEdit
                 certificate={certificate}
-                onCertificateBroken={() => setCertificateBroken(true)}
+                hasPhoto={individual.has_photo}
+                version={`${herdId}|${individual.updated_at}`}
+                onRead={setPhotoRead}
               />
             )}
             <div className={styles.columns}>
@@ -1035,7 +1038,7 @@ export function IndividualDetail({
                 onFillIn={canEdit ? openForm : undefined}
                 certificate={
                   <>
-                    {!digitalCertificate && certificateOpens && (
+                    {!digitalCertificate && certificate && (
                       <button
                         type="button"
                         className={styles.textButton}
@@ -1044,13 +1047,23 @@ export function IndividualDetail({
                         {t("individual.view.showCertificate")}
                       </button>
                     )}
+                    {/* The paper copy of a rabbit whose row already shows the digital one */}
+                    {digitalCertificate && paperCopy && (
+                      <a
+                        className={styles.textButton}
+                        href={paperCopy}
+                        target="_blank"
+                        rel="noopener"
+                      >
+                        {t("individual.view.showPaperCertificate")}{" "}
+                        <span className="sb-meta">
+                          {t("individual.certificate.newTab")}
+                        </span>
+                      </a>
+                    )}
                     <DigitalCertificate
                       individual={individual}
-                      onView={
-                        digitalCertificate && certificateOpens
-                          ? openCertificate
-                          : undefined
-                      }
+                      onView={digitalCertificate ? openCertificate : undefined}
                       // the new certificate has the new details
                       onUpdated={() => setPrinted(null)}
                     />

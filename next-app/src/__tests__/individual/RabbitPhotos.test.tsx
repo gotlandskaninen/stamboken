@@ -28,6 +28,22 @@ const queue = vi.hoisted(() => ({
   removePendingUpload: vi.fn(async () => {}),
 }));
 vi.mock("@/utils/uploadRetryQueue", () => queue);
+// react-easy-crop needs a layout: the dialog is stood in for, with the address it was given
+vi.mock("@/components/individual/CropDialog", () => ({
+  CropDialog: ({
+    imageUrl,
+    onConfirm,
+  }: {
+    imageUrl: string;
+    onConfirm: (blob: Blob) => void;
+  }) => (
+    <div data-testid="crop" data-url={imageUrl}>
+      <button type="button" onClick={() => onConfirm(new Blob(["cut"]))}>
+        Använd
+      </button>
+    </div>
+  ),
+}));
 
 const APPROVED =
   "Föreningen får använda bilderna, till exempel på hemsidan, i Koharen, i kalendern och i sociala medier. Jag har tagit bilderna själv eller har fotografens tillåtelse, och de som syns på dem har sagt ja.";
@@ -61,8 +77,11 @@ function show(props: Partial<Props> = {}, mode: "prod" | "demo" = "prod") {
     </ModeProvider>,
   );
 }
-const loaded = () =>
-  screen.findByRole("heading", { name: /^Bilder( \(\d+\))?$/ });
+async function loaded() {
+  await waitFor(() => expect(actions.listPhotos).toHaveBeenCalled());
+  await act(async () => {});
+  expect(screen.queryByText("Hämtar bilderna…")).toBeNull();
+}
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const no = (name: string | RegExp) =>
   expect(screen.queryByRole("button", { name })).toBeNull();
@@ -257,7 +276,7 @@ describe("RabbitPhotos: adding", () => {
     };
     queue.getPendingUploads.mockResolvedValue([
       entry,
-      { ...entry, number: "G1-2402" },
+      { ...entry, number: "G1-2402", individualId: 8 },
       { ...entry, env: "demo" },
     ]);
     serve({ photos: eight(1) });
@@ -307,7 +326,7 @@ describe("RabbitPhotos: the certificate", () => {
     ]);
     expect(small[2]).toHaveTextContent("Intyg");
     fireEvent.click(small[2]);
-    fireEvent.click(button("Förstora bilden"));
+    fireEvent.click(button(/^Förstora bilden/));
     const viewer = screen.getByRole("dialog", { name: "Intyg" });
     expect(viewer).toHaveTextContent(
       "Intyget syns bara för ägaren, uppfödaren och genbanksansvarig.",
@@ -360,26 +379,324 @@ describe("RabbitPhotos: the certificate", () => {
     show({ certificate });
     await loaded();
     expect(screen.getByText("Inga bilder än.")).toBeVisible();
-    expect(within(button("Förstora bilden")).getByRole("img")).toHaveAttribute(
+    expect(within(button(/^Förstora bilden/)).getByRole("img")).toHaveAttribute(
       "src",
       certificate.src,
     );
     no("Visa intyget"); // no row of small ones for one picture
   });
 
-  it("leaves out a certificate picture that cannot be read", async () => {
-    const onCertificateBroken = vi.fn();
-    show({ certificate, onCertificateBroken });
+  it("leaves a certificate picture that cannot be read off the page, not out of the viewer", async () => {
+    const ref = React.createRef<React.ComponentRef<typeof RabbitPhotos>>();
+    show({ certificate: { src: "/api/papper" }, ref });
     await loaded();
-    fireEvent.error(within(button("Förstora bilden")).getByRole("img"));
+    fireEvent.error(within(button(/^Förstora bilden/)).getByRole("img"));
     expect(screen.queryByRole("img")).toBeNull();
-    no("Förstora bilden");
-    expect(onCertificateBroken).toHaveBeenCalled();
+    no(/^Förstora bilden/);
+    act(() => ref.current!.showCertificate());
+    const viewer = screen.getByRole("dialog", { name: "Intyg" });
+    expect(viewer).toHaveTextContent("Bilden av intyget gick inte att visa.");
+    fireEvent.click(
+      within(viewer).getByRole("button", { name: "Försök igen" }),
+    );
+    expect(within(viewer).getByRole("img")).toHaveAttribute(
+      "src",
+      "/api/papper",
+    );
+    fireEvent.error(within(viewer).getByRole("img"));
+    expect(screen.getByRole("dialog", { name: "Intyg" })).toHaveTextContent(
+      "Bilden av intyget gick inte att visa.",
+    );
+  });
+
+  it("shows the certificate and its viewer before the list has arrived", async () => {
+    actions.listPhotos.mockReturnValue(new Promise(() => {}));
+    const ref = React.createRef<React.ComponentRef<typeof RabbitPhotos>>();
+    show({ certificate, ref });
+    expect(screen.getByRole("heading", { name: "Bilder" })).toBeVisible();
+    expect(screen.getByText("Hämtar bilderna…")).toBeInTheDocument();
+    button("Förstora bilden: Intyget för G1-2401");
+    no("Lägg till bilder");
+    act(() => ref.current!.showCertificate());
+    expect(screen.getByRole("dialog", { name: "Intyg" })).toBeVisible();
+  });
+
+  it("keeps the place of the photos while they are fetched", async () => {
+    actions.listPhotos.mockReturnValue(new Promise(() => {}));
+    show({ hasPhoto: true, certificate });
+    expect(screen.getByText("Hämtar bilderna…")).toBeInTheDocument();
+    no(/^Förstora bilden/); // the certificate does not take the photo's place for a moment
+    button("Visa intyget");
+  });
+});
+
+describe("RabbitPhotos: the page moves on", () => {
+  it("reads the list again when the rabbit changes, keeping what is open", async () => {
+    serve({ photos: eight(2) });
+    const view = show({ version: "G1|1" });
+    await loaded();
+    fireEvent.click(button(/^Förstora bilden/));
+    serve({ photos: eight(2), may_edit: false });
+    view.rerender(
+      <ModeProvider mode="prod">
+        <RabbitPhotos
+          number="G1-2401"
+          individualId={7}
+          mayEdit
+          version="G2|2"
+        />
+      </ModeProvider>,
+    );
+    await waitFor(() => expect(actions.listPhotos).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("dialog")).toBeVisible();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    no("Lägg till bilder");
+  });
+
+  it("keeps the chosen photos when the rabbit changes", async () => {
+    const view = show({ version: "a" });
+    await loaded();
+    choose("a.jpg");
+    view.rerender(
+      <ModeProvider mode="prod">
+        <RabbitPhotos number="G1-2401" individualId={7} mayEdit version="b" />
+      </ModeProvider>,
+    );
+    await waitFor(() => expect(actions.listPhotos).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("a.jpg")).toBeInTheDocument();
+  });
+
+  it("cannot be left while a change is being saved", async () => {
+    serve({ photos: eight(2) });
+    let answer: (value: unknown) => void = () => {};
+    actions.changePhoto.mockReturnValue(new Promise((r) => (answer = r)));
+    show();
+    await loaded();
+    fireEvent.click(button(/^Förstora bilden/));
+    fireEvent.click(screen.getByRole("checkbox"));
+    const viewer = screen.getByRole("dialog");
+    expect(within(viewer).getByText("Sparar…")).toBeInTheDocument();
+    for (const name of ["Förra", "Nästa", "Stäng"])
+      expect(button(name)).toBeDisabled();
+    fireEvent.keyDown(viewer, { key: "ArrowRight" });
+    fireEvent.keyDown(viewer, { key: "Escape" });
+    act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    // past the fade: a closing dialog is still there for a moment
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Bild 1 av 2");
+    await act(async () =>
+      answer({ ok: false, status: 403, detail: "Du har inte behörighet." }),
+    );
+    expect(within(viewer).getByRole("alert")).toHaveTextContent("behörighet");
+    expect(button("Nästa")).toBeEnabled();
+  });
+
+  it("has Förra and Nästa directly under the picture, the same buttons for every photo", async () => {
+    serve({ photos: eight(2) });
+    show();
+    await loaded();
+    fireEvent.click(button(/^Förstora bilden/));
+    const viewer = screen.getByRole("dialog");
+    const next = button("Nästa");
+    expect(
+      within(viewer).getByRole("img").parentElement!.nextElementSibling,
+    ).toBe(next.parentElement);
+    fireEvent.click(next);
+    expect(button("Nästa")).toBe(next);
+  });
+
+  it("shows what was saved also when the list cannot be read again", async () => {
+    serve({ photos: eight(1) });
+    actions.changePhoto.mockResolvedValue({
+      ok: true,
+      data: photo("p1", { first: true, allowed: true }),
+    });
+    show();
+    await loaded();
+    fireEvent.click(button(/^Förstora bilden/));
+    actions.listPhotos.mockRejectedValue(new TypeError("offline"));
+    fireEvent.click(screen.getByRole("checkbox"));
+    await waitFor(() => expect(screen.getByRole("checkbox")).toBeChecked());
+  });
+
+  it("sends a photographer with the tick, and saves it alone only once ticked", async () => {
+    serve({ photos: eight(1) });
+    actions.changePhoto.mockResolvedValueOnce({
+      ok: true,
+      data: photo("p1", {
+        first: true,
+        allowed: true,
+        photographer: "Kim",
+      }),
+    });
+    show();
+    await loaded();
+    fireEvent.click(button(/^Förstora bilden/));
+    const field = () =>
+      screen.getByLabelText("Fotograf (om du vill)") as HTMLInputElement;
+    fireEvent.change(field(), { target: { value: " Kim " } });
+    no("Spara fotografen");
+    expect(
+      screen.getByText("Namnet sparas när du kryssar i rutan."),
+    ).toBeVisible();
+    serve({
+      photos: [
+        photo("p1", { first: true, allowed: true, photographer: "Kim" }),
+      ],
+    });
+    fireEvent.click(screen.getByRole("checkbox"));
+    await waitFor(() => expect(screen.getByRole("checkbox")).toBeChecked());
+    expect(actions.changePhoto).toHaveBeenLastCalledWith(
+      "p1",
+      { allowed: true, photographer: "Kim" },
+      "prod",
+    );
+    serve({ photos: eight(1) });
+    fireEvent.click(screen.getByRole("checkbox"));
+    await waitFor(() => expect(field().value).toBe(""));
+  });
+
+  it("matches an old queued photo by the rabbit, by number only without its id", async () => {
+    const entry = { blob: new Blob(["o"]), env: "prod", timestamp: 0 };
+    queue.getPendingUploads.mockResolvedValue([
+      { ...entry, uploadId: "a", number: "G1-9999", individualId: 7 },
+      { ...entry, uploadId: "b", number: "G1-2401", individualId: 8 },
+    ]);
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Kasta" }));
+    await waitFor(() =>
+      expect(queue.removePendingUpload).toHaveBeenCalledWith("prod", "G1-9999"),
+    );
+    no("Kasta");
+  });
+
+  it("goes to the message when the button under the large photo is gone", async () => {
+    serve({ photos: eight(2) });
+    let answer: (value: unknown) => void = () => {};
+    actions.changePhoto.mockReturnValue(new Promise((r) => (answer = r)));
+    show();
+    await loaded();
+    fireEvent.click(button("Visa bild 2"));
+    fireEvent.click(button("Gör till profilbild"));
+    expect(button("Sparar…")).toBeDisabled();
+    serve({ photos: [photo("p2", { first: true }), photo("p1")] });
+    await act(async () => answer({ ok: true, data: undefined }));
+    await waitFor(() =>
+      expect(document.activeElement).toHaveTextContent(
+        "Bilden är nu kaninens profilbild.",
+      ),
+    );
+  });
+});
+
+describe("RabbitPhotos: uploading and leaving", () => {
+  const refused = { ok: false, status: 422, detail: "Går inte att läsa." };
+
+  it("cannot be closed while a retried photo is being sent", async () => {
+    let answer: (value: unknown) => void = () => {};
+    actions.addPhoto
+      .mockResolvedValueOnce(refused)
+      .mockReturnValueOnce(new Promise((r) => (answer = r)));
+    show();
+    await loaded();
+    choose("a.jpg");
+    fireEvent.click(button("Ladda upp"));
+    await screen.findByRole("button", { name: "Försök igen" });
+    fireEvent.click(button("Stäng"));
+    button("Stäng ändå");
+    fireEvent.click(button("Försök igen"));
+    no("Stäng ändå");
+    expect(button("Stäng")).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBeVisible();
+    await act(async () => answer({ ok: true, data: photo("new") }));
+    expect(await screen.findByText("1 bild är uppladdad.")).toBeVisible();
+    expect(actions.refreshRabbitPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes Back twice as Escape twice", async () => {
+    show();
+    await loaded();
+    choose("a.jpg");
+    const back = () =>
+      act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    back();
+    button("Stäng ändå");
+    back();
+    no("Stäng ändå");
+    button("Ladda upp");
+  });
+
+  it("stops when signed out, and keeps the rest", async () => {
+    actions.addPhoto.mockResolvedValue({
+      ok: false,
+      status: 401,
+      detail: "Session expired",
+    });
+    show();
+    await loaded();
+    choose("a.jpg", "b.jpg");
+    fireEvent.click(button("Ladda upp"));
+    await waitFor(() =>
+      expect(
+        screen.getAllByText(
+          "Du har loggats ut. Logga in i en ny flik och tryck sedan på Försök igen.",
+        ),
+      ).toHaveLength(2),
+    );
+    expect(actions.addPhoto).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("button", { name: "Försök igen" })).toHaveLength(
+      2,
+    );
+  });
+
+  it("says signed out, not no network, when the middleware turns the call away", async () => {
+    actions.addPhoto.mockRejectedValue(
+      new Error("An unexpected response was received from the server."),
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ type: "opaqueredirect" })),
+    );
+    show();
+    await loaded();
+    choose("a.jpg");
+    fireEvent.click(button("Ladda upp"));
+    expect(await screen.findByText(/^Du har loggats ut\./)).toBeVisible();
+  });
+
+  it("keeps the previews alive under StrictMode, the cropped one too", async () => {
+    const revoked: string[] = [];
+    URL.revokeObjectURL = vi.fn((url: string) => void revoked.push(url));
+    render(
+      <React.StrictMode>
+        <ModeProvider mode="prod">
+          <RabbitPhotos number="G1-2401" individualId={7} mayEdit />
+        </ModeProvider>
+      </React.StrictMode>,
+    );
+    await loaded();
+    choose("a.jpg");
+    const alive = () => {
+      const src = screen
+        .getByRole("dialog")
+        .querySelector("li img")!
+        .getAttribute("src")!;
+      expect(src).toMatch(/^blob:/);
+      expect(revoked).not.toContain(src);
+    };
+    alive();
+    fireEvent.click(button("Beskär bilden"));
+    const cropper = screen.getByTestId("crop");
+    expect(revoked).not.toContain(cropper.getAttribute("data-url"));
+    fireEvent.click(within(cropper).getByText("Använd"));
+    alive();
   });
 });
 
 describe("RabbitPhotos: the viewer and who may do what", () => {
-  const open = async (name = "Förstora bilden") => {
+  const open = async (name: string | RegExp = /^Förstora bilden/) => {
     const opener = await screen.findByRole("button", { name });
     opener.focus();
     fireEvent.click(opener);

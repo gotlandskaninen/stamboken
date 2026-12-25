@@ -22,9 +22,15 @@ export async function preparePhoto(
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * ratio);
   canvas.height = Math.round(bitmap.height * ratio);
+  // iPhones run out of canvas memory with eight large photos: give it back at once
+  const free = () => {
+    canvas.width = 0;
+    canvas.height = 0;
+  };
   const ctx = canvas.getContext("2d");
   if (!ctx) {
     bitmap.close();
+    free();
     return input;
   }
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
@@ -37,5 +43,6 @@ export async function preparePhoto(
     quality -= 0.1;
     blob = await encode(quality);
   }
+  free();
   return blob ?? input;
 }

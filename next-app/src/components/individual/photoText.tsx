@@ -3,6 +3,21 @@
 import { useTranslation } from "react-i18next";
 import styles from "./rabbitPhotos.module.css";
 
+/**
+ * Why a server action was rejected: the middleware turns away a call without its session cookie, which the
+ * browser cannot tell from a lost network. Asking for the page shows which.
+ */
+export async function lost() {
+  const turned = await fetch(window.location.pathname, {
+    method: "HEAD",
+    redirect: "manual",
+  }).then(
+    (res) => res.type === "opaqueredirect",
+    () => false,
+  );
+  return { ok: false as const, status: turned ? 401 : 0, detail: "" };
+}
+
 /** The words for a failed call: the API's own for a refusal, ours when it was not reached or broke. */
 export function usePhotoError() {
   const { t } = useTranslation();

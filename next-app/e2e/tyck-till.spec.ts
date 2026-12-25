@@ -147,7 +147,7 @@ test.describe("Tyck till, inloggad", () => {
     await page.goto("/stamboken/individ/G1274-2113");
     const buttons = [
       page.getByRole("button", { name: "Mer", exact: true }),
-      page.getByRole("button", { name: "Lägg till foto" }),
+      page.getByRole("button", { name: "Lägg till bilder" }),
     ];
     for (const button of buttons) {
       await expect(button).toBeVisible();

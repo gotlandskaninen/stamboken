@@ -1370,7 +1370,10 @@ describe("individual-detail bilder och intyget (#703)", () => {
   const pictures = () =>
     screen.queryAllByRole("img").map((img) => img.getAttribute("src"));
   const visa = () => screen.queryByRole("button", { name: "Visa intyget" });
-  const photos = () => screen.findByRole("heading", { name: /^Bilder/ });
+  const photos = async () => {
+    await act(async () => {});
+    expect(screen.queryByText("Hämtar bilderna…")).toBeNull();
+  };
 
   it("without the right to the certificate there is no trace of it", async () => {
     listPhotos.mockResolvedValueOnce({
@@ -1404,7 +1407,9 @@ describe("individual-detail bilder och intyget (#703)", () => {
   it("Visa intyget among the facts opens the digital one, with its PDF", async () => {
     show(certified);
     await photos();
-    expect(pictures()).toEqual(["/api/v2/certificates/G1-2401/bild"]);
+    expect(pictures()).toEqual([
+      "/api/v2/certificates/G1-2401/bild?v=2026-05-04T10%3A00%3A00",
+    ]);
     expect(screen.queryByRole("link", { name: /Visa intyg/ })).toBeNull();
     fireEvent.click(visa()!);
     const viewer = screen.getByRole("dialog", { name: "Intyg" });
@@ -1415,15 +1420,75 @@ describe("individual-detail bilder och intyget (#703)", () => {
     ).toBe("/api/v2/certificates/G1-2401");
   });
 
-  it("keeps the link to the PDF when its picture cannot be drawn", async () => {
+  it("keeps Visa intyget and the PDF when the picture cannot be drawn", async () => {
     show(certified);
     await photos();
     fireEvent.error(screen.getByRole("img"));
     expect(pictures()).toEqual([]);
-    expect(visa()).toBeNull();
+    fireEvent.click(visa()!);
+    const viewer = screen.getByRole("dialog", { name: "Intyg" });
+    expect(viewer.textContent).toContain(
+      "Bilden av intyget gick inte att visa.",
+    );
+    within(viewer).getByRole("link", { name: /Öppna som PDF/ });
+  });
+
+  it("keeps Visa intyget for a paper copy whose picture failed once", async () => {
+    show(
+      { ...individual, certificate: "8812", can_view_certificate: true },
+      true,
+    );
+    await photos();
+    fireEvent.error(screen.getByRole("img"));
+    fireEvent.click(visa()!);
+    within(screen.getByRole("dialog", { name: "Intyg" })).getByRole("button", {
+      name: "Försök igen",
+    });
+  });
+
+  it("keeps the paper copy open to a rabbit that also has a digital certificate", async () => {
+    show({ ...certified, certificate: "8812" }, true);
+    await photos();
+    expect(pictures()).toHaveLength(1); // the digital one in the row
+    const link = screen.getByRole("link", { name: /Visa pappersintyget/ });
+    expect(link.getAttribute("href")).toBe(
+      "/api/v2/individual/G1-2401/paper-certificate",
+    );
+    expect(link.getAttribute("target")).toBe("_blank");
+  });
+
+  it("draws an updated certificate anew, also after a failed picture", async () => {
+    const view = show(certified);
+    await photos();
+    fireEvent.error(screen.getByRole("img"));
+    view.rerender(
+      <ThemeProvider theme={createTheme()}>
+        <IndividualDetail
+          individual={{
+            ...certified,
+            current_certificate: {
+              ...certified.current_certificate!,
+              issued_at: "2026-06-01T10:00:00",
+            },
+          }}
+          history={null}
+        />
+      </ThemeProvider>,
+    );
+    await photos();
+    expect(pictures()).toEqual([
+      "/api/v2/certificates/G1-2401/bild?v=2026-06-01T10%3A00%3A00",
+    ]);
+  });
+
+  it("makes the photo beside the name no button until the photos are read", async () => {
+    listPhotos.mockReturnValueOnce(new Promise(() => {}));
+    show({ ...individual, has_photo: true } as Individual);
+    await act(async () => {});
     expect(
-      screen.getByRole("link", { name: /Visa intyg/ }).getAttribute("href"),
-    ).toBe("/api/v2/certificates/G1-2401");
+      screen.queryByRole("button", { name: "Förstora bilden" }),
+    ).toBeNull();
+    expect(screen.getByRole("img", { name: "G1-2401" })).toBeTruthy();
   });
 
   it("shows the paper certificate's masked copy, and Visa intyget opens it", async () => {

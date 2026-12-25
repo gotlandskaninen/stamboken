@@ -281,6 +281,7 @@ export function DigitalCertificate({
             <button
               type="button"
               className="sb-btn sb-btn-secondary sb-btn-sm"
+              style={{ minHeight: 44 }}
               onClick={onView}
             >
               {t("individual.view.showCertificate")}
