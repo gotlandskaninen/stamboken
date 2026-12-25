@@ -65,7 +65,7 @@ def lock_number(number, xact=False):
 
 def _state():
     if not hasattr(_pending, "moves"):
-        _pending.moves, _pending.locked = {}, set()
+        _pending.moves, _pending.locked, _pending.after = {}, set(), []
     return _pending
 
 
@@ -76,6 +76,11 @@ def _missing(exc):
 def _remove(path):
     if os.path.exists(path):
         os.remove(path)
+
+
+def after_move(func):
+    """finish() runs `func` last, also after a rollback: it looks in the database for what was committed."""
+    _state().after.append(func)
 
 
 @contextmanager
@@ -136,10 +141,10 @@ def record(individual_id, old_number, new_number, has_certificate):
 
 def finish():
     """Finalize staged moves once no transaction is open; clean up moves that rolled back. Never raises."""
-    if DATABASE.transaction_depth() > 0 or not getattr(_pending, "moves", None):
+    if DATABASE.transaction_depth() > 0 or not (getattr(_pending, "moves", None) or getattr(_pending, "after", None)):
         return
-    moves, locked = _pending.moves, _pending.locked
-    _pending.moves, _pending.locked = {}, set()
+    moves, locked, after = _pending.moves, _pending.locked, _pending.after
+    _pending.moves, _pending.locked, _pending.after = {}, set(), []
     plan, pos, planned = [], 0, False
     try:
         numbers = dict(
@@ -193,6 +198,11 @@ def finish():
         )
     finally:
         _unlock(locked)
+        for func in after:
+            try:
+                func()
+            except Exception:  # pylint: disable=broad-except
+                logger.exception("A step after a number change failed")
 
 
 def _unlock(numbers):

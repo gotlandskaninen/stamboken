@@ -13,7 +13,7 @@ from typing import NamedTuple
 from peewee import IntegrityError, fn
 
 import utils.data_access as da
-from utils import number_assets
+from utils import number_assets, rabbit_photo
 from utils.cert_service_v2 import (
     ATTESTER_GONE,
     ATTESTER_NAME_MISSING,
@@ -419,6 +419,7 @@ def _undo(user, individual_id, shown_number, reason, grant, item):
             DigitalCertificateV2.retire_current(individual.id)
             check(state, Event.REVOKE, individual.cert_state())
         old_number = individual.number
+        rabbit_photo.remove_all(individual)
         release_rabbit(individual, last, user)
         released = release_litter(litter_id, user)
         freed = litter_id if released.released else None

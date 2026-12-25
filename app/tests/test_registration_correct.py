@@ -10,8 +10,6 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-import pytest
-
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
 
 import utils.database as db  # noqa: E402
@@ -103,13 +101,24 @@ class TestCorrection(CorrectionTest):
                 if Path(folder, "kaniner", rabbit.number + suffix).exists():
                     raise OldPhotoAtReusedNumber(suffix)
 
-    @pytest.mark.xfail(strict=True, raises=OldPhotoAtReusedNumber, reason="Pending number moves are not durable (#557)")
     def test_photo_publication_failure_does_not_expose_the_photo_at_a_reused_number(self):
         self._reuse_after_failed_publication(".jpg")
 
-    @pytest.mark.xfail(strict=True, raises=OldPhotoAtReusedNumber, reason="Pending number moves are not durable (#557)")
     def test_thumbnail_publication_failure_does_not_expose_the_photo_at_a_reused_number(self):
         self._reuse_after_failed_publication("_thumb.jpg")
+
+    def test_a_correction_keeps_the_photos(self):
+        rabbit = self._register()
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"UPLOAD_FOLDER": folder}):
+            upload = self.client.post(
+                f"/api/v2/upload/photo/{rabbit.number}",
+                data={"file": (_make_jpeg(), "kanin.jpg"), "individual_id": rabbit.id},
+            )
+            self.assertEqual(upload.status_code, 201)
+            saved = self._saved(rabbit, name="Ny")
+            self.assertEqual(db.RabbitPhoto.select().where(db.RabbitPhoto.individual == rabbit.id).count(), 1)
+            self.assertTrue(saved.has_photo)
+            self.assertTrue(Path(folder, "kaniner", saved.number + ".jpg").exists())
 
     def test_asset_failure_keeps_the_503_and_logs_its_cause(self):
         rabbit = self._register()

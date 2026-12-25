@@ -9,6 +9,8 @@ The rabbit shows all its photos, whoever holds it: the ``is_first`` row first (e
 Lock order: the rabbit's row, then its number.
 """
 
+import contextlib
+import functools
 import logging
 import math
 import os
@@ -18,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 
 from PIL import Image, ImageOps
 
+import utils.number_assets as number_assets
 import utils.settings as settings
 from utils.inbox import jpeg_bytes, private_path
 from utils.number_assets import PHOTO_SUFFIXES, kaniner_path, lock_number
@@ -188,6 +191,40 @@ def remove(photo, user):
         _set_has_photo(ind)
     _remove_files(photo.id)
     _mirror(photo.individual_id)
+
+
+def remove_all(individual):
+    """
+    The registration is undone (Jonas 2026-12-25): the rows go in the caller's transaction, the files after its
+    commit. Call while the rabbit still has its number.
+    """
+    ids = [row.id for row in _rows(individual.id)]
+    RabbitPhoto.delete().where(RabbitPhoto.individual == individual.id).execute()
+    individual.has_photo = False
+    if settings.service.demo_instance:
+        return  # its rows are copies and the public files are production's
+    with contextlib.suppress(OSError):  # a new mtime, kept by the move: nightly takes what a failed removal leaves
+        for public in filter(os.path.exists, _public(individual.number)):
+            os.utime(public)
+    number_assets.after_move(functools.partial(_remove_undone, individual.id, individual.number, ids))
+
+
+def _remove_undone(individual_id, number, ids):
+    ind = Individual.get_by_id(individual_id)
+    if not ind.voided:
+        return  # the undo was rolled back
+    for photo_id in ids:
+        _remove_files(photo_id)
+    with DB_PROXY.atomic():
+        for name in (number, ind.number):
+            lock_number(name, xact=True)
+            if name == number and Individual.select().where(Individual.number == name).exists():
+                continue  # another rabbit has the number by now
+            for public in _public(name):
+                try:
+                    _remove(public)
+                except OSError:
+                    logger.exception("Could not remove a public photo of individual %s", individual_id)
 
 
 def sync_mirror(individual_id):
