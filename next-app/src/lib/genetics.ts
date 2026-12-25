@@ -18,6 +18,8 @@ export interface IndividualGeneticsData {
   definition_version: number;
   preliminary: boolean;
   stale: boolean;
+  /** Worth breeding from, by the server's rule (the rabbit ads use the same). */
+  valuable: boolean;
 }
 
 export const BAND_LABELS: Record<Band, string> = {

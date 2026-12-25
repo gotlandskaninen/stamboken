@@ -13,6 +13,7 @@ os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), 
 
 import blueprints.individuals as individuals_module  # noqa: E402
 import numpy as np  # noqa: E402
+import utils.annonser as annonser  # noqa: E402
 import utils.database as db  # noqa: E402
 import utils.genetics_service as gs  # noqa: E402
 from herdbook import APP, limiter  # noqa: E402
@@ -24,6 +25,7 @@ from tests.ht_helpers import ht_row, make_individual  # noqa: E402
 limiter.enabled = False
 
 KEYS = {
+    "valuable",
     "inbreeding",
     "mean_kinship",
     "band",
@@ -143,6 +145,16 @@ class TestIndividualGeneticsValues(GeneticsApiFixture):
         self.assertEqual(data["definition_version"], 2)
         self.assertTrue(data["preliminary"])
         self.assertFalse(data["stale"])
+
+    def test_valuable_is_the_breeding_advice_of_the_server(self):
+        with patch.object(annonser, "MAX_RABBIT_AGE_DAYS", 10**6):  # the fixture's birth dates are fixed
+            answers = {ind.number: self._get(ind.number)[1] for ind in self.members}
+            self.assertEqual(
+                {n: a["valuable"] for n, a in answers.items()}, {n: a["band"] in "AB" for n, a in answers.items()}
+            )
+            number = next(n for n, a in answers.items() if a["valuable"])
+            db.Individual.update(castration_date=date(2026, 1, 1)).where(db.Individual.number == number).execute()
+            self.assertFalse(self._get(number)[1]["valuable"])
 
     def test_living_non_member_is_compared_as_if_member(self):
         rows = gs.fetch_pedigree_rows(self.gb.id)

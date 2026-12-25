@@ -16,6 +16,7 @@ const base: IndividualGeneticsData = {
   pedigree_completeness: 0.97,
   reference_size: 820,
   definition_version: 2,
+  valuable: true,
   preliminary: true,
   stale: false,
 };
@@ -134,8 +135,9 @@ describe("GeneticsSummary", () => {
     expect(screen.queryByText(/lika stora/)).toBeNull();
   });
 
-  it("does not call a non-member worth breeding from", () => {
-    render(<GeneticsSummary data={{ ...base, in_reference: false }} />);
+  // The rule is the server's (advises_breeding): band and reference here still say yes.
+  it("gives the breeding advice only when the server does", () => {
+    render(<GeneticsSummary data={{ ...base, valuable: false }} />);
     fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
     expect(screen.getByText(/Det här kan du göra: Prova paret/)).toBeTruthy();
     expect(screen.queryByText(/värd att avla på/)).toBeNull();

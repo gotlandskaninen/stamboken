@@ -9,6 +9,7 @@ import logging
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import utils.annonser as annonser
 import utils.data_access as da
 import utils.genetics_service as genetics_service
 import utils.rabbit_question as rabbit_question
@@ -209,6 +210,7 @@ def get_individual_genetics_v2(number):
         if not stale:
             _warn_missing_once(gb, number)
         return _retry_later("Genetiken uppdateras, försök igen om en stund")
+    data["valuable"] = annonser.advises_breeding(data, Individual.get_by_id(individual["id"]))
     return jsonify(data), 200
 
 
