@@ -261,6 +261,23 @@ class TestMirror(PhotoTest):
         with Image.open(rp.path(self.fresh(old), "stor")) as copy:
             self.assertEqual(copy.size, (2400, 1800))
 
+    def test_a_cut_photo_from_before_is_not_replaced(self):
+        old = self.legacy(RED)
+        image(RED).save(self.public(), "JPEG", progressive=True)
+        cut = read(self.public())[:-10]  # a browser shows it, Pillow gives black
+        with open(self.public(), "wb") as file:
+            file.write(cut)
+        new = self.add(GREEN)
+        with self.assertRaises(rp.PhotoError) as caught:
+            rp.change(new, self.seller, first=True)
+        self.assertEqual(caught.exception.status, 409)
+        old = self.fresh(old)
+        self.assertEqual((old.stored, old.is_first), (False, True))
+        self.assertEqual(read(self.public()), cut)
+
+        rp.remove(old, self.seller)  # as the message says
+        self.assertEqual(self.shown(), GREEN)
+
     def test_a_photo_from_before_is_neither_removed_nor_replaced_while_its_file_is_away(self):
         old = self.legacy(RED)
         os.remove(self.public())  # the volume away: the row would go and the file come back public
