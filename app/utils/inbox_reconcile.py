@@ -272,7 +272,7 @@ def reconcile(item, document, body, user):
 
     def linked(row, rabbit):
         """The row with `link`, the number of the rabbit it names, when the user may read it (#268)."""
-        if rabbit is not None and view.sees(rabbit):
+        if rabbit is not None and not rabbit.voided and view.sees(rabbit):
             row["link"] = rabbit.number
         return row
 
@@ -708,7 +708,8 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
         checks.append(_check(False, f"Intygsnumret {value} används redan."))
         return {"registry": USED, "status": DIFFERS, "note": USED}
     checks.append({**_check(False, f"Intygsnumret {value} finns redan på {holder.number}."), "rabbit": holder.number})
-    return {"registry": holder.number, "status": DIFFERS, "note": USED}
+    row = {"registry": holder.number, "status": DIFFERS, "note": USED}
+    return row if holder.voided else {**row, "link": holder.number}
 
 
 def _data_rows(item, document, compared, number, user):

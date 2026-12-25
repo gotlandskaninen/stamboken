@@ -1595,6 +1595,7 @@
       "person": "samma person",
       "address": "samma e-postadress",
       "herd": "samma besättning"
-    }
+    },
+    "older": "och {{count}} äldre stängda"
   }
 }

@@ -493,6 +493,8 @@ def _certificate(registry, raw, struck, rabbit, fields, checks):
         # No `registry`: the other rabbit's number is not the registry's value of this field; the check names it.
         fields["paper_certificate"] = _field(DEVIATES, read=text)
         named = registry._rabbits(Individual.id == holder.id).exists()  # pylint: disable=protected-access
+        # who keeps it now decides who may read it (a rabbit moved to the other genebank is not named)
+        named = named and holder.current_herd.genebank_id == registry.genebank_id
         checks.append(
             {**_check(False, f"Intygsnumret {number} finns redan på {holder.number}."), "rabbit": holder.number}
             if named

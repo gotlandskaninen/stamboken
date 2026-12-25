@@ -353,7 +353,9 @@ export type OtherCases = {
   /** The oldest first, at most ten of `open_total`. */
   open: OtherCase[];
   open_total: number;
+  /** The three closed last, of `closed_total`. */
   closed: OtherCase[];
+  closed_total: number;
   /** The open ones of the item's herd: what "Tilldela" would gather. */
   herd_open: number;
 };
@@ -1457,22 +1459,49 @@ export function reportYears(
   return before ? [before.year, latest.year] : [latest.year];
 }
 
+/** A state in a line about another case; "tagen" without the name queue.states.tagen asks for. */
+export const stateLabel = (state: ItemState, t?: TFunction) =>
+  t?.(`queue.states.${state === "tagen" ? "taken" : state}`) ??
+  STATE_LABEL[state];
+
+const ROLES = {
+  individual: "Kaninen",
+  paper_number: "Kaninen",
+  mother: "Mor",
+  father: "Far",
+};
+
 /**
- * The numbers to look up for "Kaniner i Stamboken" (#268): the rabbit's, its mother's and father's, as the registry
- * gave them or as read off the photo, and the holder of the certificate number. A card is what the lookup answers,
- * so a number that was misread, or one the reader may not see, gives none.
+ * The numbers to look up for "Kaniner i Stamboken" (#268), each with what it is on the certificate: the rabbit's, its
+ * mother's and father's, and the holder of the certificate number. Where the photo and Stamboken give different
+ * numbers for one, each says which it is. A card is what the lookup answers, so a number that was misread, or one the
+ * reader may not see, gives none.
  */
-export function cardNumbers(doc: InboxDocument | null): string[] {
+export function cardNumbers(
+  doc: InboxDocument | null,
+): { number: string; label: string }[] {
   const proposal = doc && (shownProposal(doc) ?? doc.transcription_proposal);
   if (!proposal) return [];
-  const fields = ["individual", "paper_number", "mother", "father"].flatMap(
-    (key) => {
-      const field = proposal.fields[key];
-      return [field?.value, field?.registry, field?.read];
-    },
-  );
-  const numbers = [...fields, ...proposal.checks.map((c) => c.rabbit)].flatMap(
-    (v) => (typeof v === "string" ? [normalNumber(v)] : []),
-  );
-  return [...new Set(numbers.filter((n) => n !== null))];
+  const found = new Map<string, string[]>();
+  const add = (value: unknown, label: string) => {
+    const number = typeof value === "string" ? normalNumber(value) : null;
+    if (!number) return;
+    const labels = found.get(number) ?? [];
+    if (!labels.includes(label)) found.set(number, [...labels, label]);
+  };
+  for (const [key, role] of Object.entries(ROLES)) {
+    const field = proposal.fields[key];
+    const read = normalNumber(field?.read ?? "");
+    const theirs = [field?.value, field?.registry]
+      .map((v) => (typeof v === "string" ? normalNumber(v) : null))
+      .find((n) => n !== null);
+    const differ = !!read && !!theirs && read !== theirs;
+    add(read, differ ? `${role} på fotot` : role);
+    add(theirs, differ ? `${role} i Stamboken` : role);
+  }
+  for (const check of proposal.checks) add(check.rabbit, "Har intygsnumret");
+  return [...found].map(([number, labels]) => ({
+    number,
+    label: labels.join(", "),
+  }));
 }

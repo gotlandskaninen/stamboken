@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { TFunction } from "i18next";
 import { formatTime } from "@/lib/inkorg";
 import {
-  STATE_LABEL,
+  stateLabel,
   type InboxDetail,
   type InboxEvent,
   type ItemMail,
@@ -328,7 +328,7 @@ export function MaybeReplies({
               {paneT?.("queueDetail.caseNumber", { id: r.id }) ??
                 `Ärende ${r.id}`}
             </Link>
-            {` · ${paneT?.(`queue.states.${r.state}`) ?? STATE_LABEL[r.state]}`}
+            {` · ${stateLabel(r.state, paneT)}`}
             {r.unverified &&
               ` · ${paneT?.("queueDetail.unverified") ?? "Avsändaren är inte bekräftad"}`}
           </div>

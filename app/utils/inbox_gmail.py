@@ -958,6 +958,8 @@ def _new_item(
     if forwarder:
         detail["forwarded"] = True
     detail["colleague"] = inbox.is_colleague(item)
+    if member is not None and not inbox.own_address(member):
+        detail["shared_address"] = True  # #404: the member is then a guess, also after the address is purged
     InboxEvent.create(item=item, user=forwarder, kind="inkommen", detail=detail)
     for worker in inbox.queue_workers(item.genebank_id):
         inbox.notify(worker, "ny_post", item)

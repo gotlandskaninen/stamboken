@@ -489,8 +489,8 @@ sina egna kaniner blir du alltså avsändare.
 
    Under **I Stamboken** är mor, far och far- och morföräldrar länkar till kaninerna. De öppnas i
    en ny flik, så att det du har fyllt i står kvar. Vill du se mer utan att lämna ärendet öppnar du
-   **Kaniner i Stamboken** bredvid dokumenten. Där står ett litet kort för varje kanin på intyget
-   som finns i Stamboken, med färg, besättning, intyg, mor och far, och **Sök kanin** tar fram samma
+   **Kaniner i Stamboken** bredvid dokumenten. Där står ett litet kort för kaninen, mor, far och den
+   som har intygsnumret, när de finns i Stamboken, med färg, besättning, intyg, mor och far, och **Sök kanin** tar fram samma
    kort för en annan kanin (skriv minst tre tecken av numret eller namnet). Korten fyller aldrig i
    något i formuläret.
 

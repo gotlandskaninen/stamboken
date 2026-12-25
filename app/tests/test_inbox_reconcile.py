@@ -84,10 +84,26 @@ class TestNewRabbit(ReconcileTest):
         self.assertNotIn("link", self.answer(mother="M9005-2511")["rows"]["mother"])  # no right to Mellerud
         self.assertNotIn("link", self.answer(mother="G9001-9999")["rows"]["mother"])
 
+    def test_a_voided_grandparent_is_no_link(self):
+        db.Individual.update(voided=True).where(db.Individual.number == "G9004-2011").execute()
+        self.assertNotIn("link", self.answer()["rows"]["morfar"])
+        self.assertNotIn("link", self.answer(morfar="")["rows"]["morfar"])
+
+    def test_a_certificate_holder_moved_to_the_other_genebank_is_not_named_by_the_reading(self):
+        db.Individual.update(certificate="50501").where(db.Individual.number == "G9001-2211").execute()
+        holder = db.Individual.get(db.Individual.number == "G9001-2211")
+        ht_row("TRANSFER", from_herd=self.h["G9001"], herd=self.h["M9005"], individual=holder,
+               herd_tracking_date=date(2025, 1, 10))
+        proposal = inbox_proposal.build_proposal(
+            {"intygsnummer": "50501"}, self.genebanks[0].id, self.h["G9001"].id
+        )
+        self.assertNotIn("G9001-2211", str(proposal["checks"]))
+
     def test_the_certificate_holder_is_a_link(self):
         db.Individual.update(certificate="50501").where(db.Individual.number == "G9001-2211").execute()
         checks = self.answer()["checks"]
         self.assertIn("G9001-2211", [check.get("rabbit") for check in checks])
+        self.assertEqual(self.answer()["rows"]["paper_certificate"]["link"], "G9001-2211")
 
     def test_typed_right_agrees_with_the_registry(self):
         answer = self.answer()

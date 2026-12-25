@@ -3,6 +3,8 @@
 Made-up senders at example.com; no real member.
 """
 
+from datetime import timedelta
+
 import utils.database as db
 import utils.inbox as inbox
 
@@ -67,6 +69,28 @@ class TestOtherCases(RelatedTest):
         first, second = self.mail("family@example.com", main), self.mail("Family@example.com", main)
         self.assertEqual(self.others(first), {second.id: "address"})
 
+    def test_a_mail_from_a_then_shared_address_stays_no_person(self):
+        member = self.member("own@example.com", self.owner)
+        mail = self.mail("family@example.com", member)
+        db.InboxEvent.create(item=mail, kind="inkommen", detail={"shared_address": True})
+        upload = self.item(0, sender=self.owner)
+        self.assertEqual(self.others(upload), {})
+        self.assertEqual(self.others(mail), {})
+
+    def test_a_colleague_stays_one_after_the_address_is_purged(self):
+        member = self.member("colleague@example.com")
+        first, second = (self.mail(None, member) for _ in range(2))
+        db.InboxEvent.create(item=first, kind="inkommen", detail={"colleague": True})
+        db.InboxEvent.create(item=second, kind="inkommen", detail={"colleague": True})
+        self.assertEqual(self.others(first), {})
+
+    def test_two_mails_of_a_shared_address_stay_one_mailbox(self):
+        member = self.member("family@example.com")
+        first, second = (self.mail("family@example.com", member) for _ in range(2))
+        for item in (first, second):
+            db.InboxEvent.create(item=item, kind="inkommen", detail={"shared_address": True})
+        self.assertEqual(self.others(first), {second.id: "address"})
+
     def test_an_unconfirmed_mail_is_joined_to_nothing(self):
         member = self.member("a@example.com")
         confirmed = self.mail(member=member, herd=self.herds[0])
@@ -96,6 +120,23 @@ class TestOtherCases(RelatedTest):
         self.assertEqual(len(cases["open"]), 10)
         self.assertEqual((cases["open_total"], cases["herd_open"]), (12, 12))
         self.assertNotIn(opened[-1].id, [row["id"] for row in cases["open"]])
+
+    def test_the_latest_closed_come_first_and_all_are_counted(self):
+        first = self.item(0)
+        closed = [self.item(0, documents=0) for _ in range(4)]
+        for days, item in zip((1, 4, 3, 2), closed, strict=True):
+            db.InboxItem.update(state="klar", closed_at=inbox.now() - timedelta(days=days)).where(
+                db.InboxItem.id == item.id
+            ).execute()
+        cases = self.detail(first)["other_cases"]
+        self.assertEqual([row["id"] for row in cases["closed"]], [closed[i].id for i in (0, 3, 2)])
+        self.assertEqual(cases["closed_total"], 4)
+
+    def test_a_sex_request_is_not_counted_for_tilldela(self):
+        first, other = self.item(0), self.item(0, documents=0)
+        db.InboxItem.update(ref_type="kon", ref_id=1).where(db.InboxItem.id == other.id).execute()
+        cases = self.detail(first)["other_cases"]
+        self.assertEqual((cases["open_total"], cases["herd_open"]), (1, 0))
 
     def test_the_other_genebank_is_listed_with_its_handler_and_no_address(self):
         member = self.member("a@example.com")

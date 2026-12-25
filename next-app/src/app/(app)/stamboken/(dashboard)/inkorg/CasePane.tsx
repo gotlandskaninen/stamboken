@@ -183,7 +183,7 @@ export function CasePane({
       {mentioned.length > 0 && (
         <section className={styles.caseSection}>
           <h3>{t("queueDetail.mentioned")}</h3>
-          <RabbitLinks numbers={mentioned} />
+          <RabbitLinks numbers={mentioned} newTab />
         </section>
       )}
       <section className={styles.caseSection}>
@@ -212,8 +212,8 @@ export function CasePane({
           </dd>
           <dt>{t("queueDetail.received")}</dt>
           <dd>{formatTime(item.received_at)}</dd>
-          <RelatedCase item={item} paneT={t} />
-          <MaybeReplies item={item} paneT={t} />
+          <RelatedCase item={item} paneT={t} newTab />
+          <MaybeReplies item={item} paneT={t} newTab />
         </dl>
         <OtherCases item={item} user={user} paneT={t} />
         <Link href={`/stamboken/inkorg/${item.id}`} prefetch={false}>

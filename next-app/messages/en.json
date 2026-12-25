@@ -1453,6 +1453,7 @@
       "person": "same person",
       "address": "same email address",
       "herd": "same herd"
-    }
+    },
+    "older": "and {{count}} older closed"
   }
 }

@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { TFunction } from "i18next";
 import {
   manages,
-  STATE_LABEL,
+  stateLabel,
   type InboxDetail,
   type OtherCase,
   type QueueUser,
@@ -34,9 +34,9 @@ export function OtherCases({
     cases.open_total > 0 &&
       (paneT?.("otherCases.open", { count: cases.open_total }) ??
         `${cases.open_total} ${cases.open_total === 1 ? "öppet" : "öppna"}`),
-    cases.closed.length > 0 &&
-      (paneT?.("otherCases.closed", { count: cases.closed.length }) ??
-        `${cases.closed.length} ${cases.closed.length === 1 ? "stängt" : "stängda"}`),
+    cases.closed_total > 0 &&
+      (paneT?.("otherCases.closed", { count: cases.closed_total }) ??
+        `${cases.closed_total} ${cases.closed_total === 1 ? "stängt" : "stängda"}`),
   ]
     .filter(Boolean)
     .join(", ");
@@ -59,13 +59,14 @@ export function OtherCases({
       </Link>
       {[
         "",
-        paneT?.(`queue.states.${c.state}`) ?? STATE_LABEL[c.state],
+        stateLabel(c.state, paneT),
         ...(open ? [handler(c)] : []),
         paneT?.(`otherCases.same.${c.same}`) ?? SAME[c.same],
       ].join(" · ")}
     </li>
   );
   const more = cases.open_total - cases.open.length;
+  const older = cases.closed_total - cases.closed.length;
   return (
     <details className={styles.disclosure} data-tyck-till="dolj">
       <summary>
@@ -79,6 +80,12 @@ export function OtherCases({
           </li>
         )}
         {cases.closed.map((c) => row(c, false))}
+        {older > 0 && (
+          <li>
+            {paneT?.("otherCases.older", { count: older }) ??
+              `och ${older} äldre stängda`}
+          </li>
+        )}
       </ul>
       {cases.herd_open > 0 && item.herd && manages(user, item.genebank_id) && (
         <p>

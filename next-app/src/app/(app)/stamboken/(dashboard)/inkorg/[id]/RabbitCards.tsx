@@ -8,7 +8,7 @@ import { rabbitCard, searchRabbits, type CardRabbit } from "../actions";
 import { cardNumbers, type InboxDocument } from "../lib";
 import styles from "../inkorg.module.css";
 
-function Card({ rabbit }: { rabbit: CardRabbit }) {
+function Card({ rabbit, label }: { rabbit: CardRabbit; label?: string }) {
   const herd = rabbit.herd;
   const parent = (p: CardRabbit["mother"]) =>
     p.number ? [p.number, p.name].filter(Boolean).join(" ") : "okänd";
@@ -29,6 +29,7 @@ function Card({ rabbit }: { rabbit: CardRabbit }) {
   ];
   return (
     <div className={styles.rabbitCard}>
+      {label && <h3>{label}</h3>}
       <p>
         <Link
           prefetch={false}
@@ -60,10 +61,11 @@ function Card({ rabbit }: { rabbit: CardRabbit }) {
 export function RabbitCards({ doc }: { doc: InboxDocument | null }) {
   const env = useMode();
   const [open, setOpen] = useState(false);
-  const wanted = cardNumbers(doc).join(" ");
+  const numbers = cardNumbers(doc);
+  const wanted = numbers.map((n) => n.number).join(" ");
   const [found, setFound] = useState<{
     key: string;
-    rabbits: CardRabbit[];
+    rabbits: (CardRabbit | null)[];
     failed: boolean;
   }>();
   const [picked, setPicked] = useState<{
@@ -79,7 +81,7 @@ export function RabbitCards({ doc }: { doc: InboxDocument | null }) {
         if (current)
           setFound({
             key: wanted,
-            rabbits: rabbits.filter((r) => r !== null),
+            rabbits,
             failed: false,
           });
       },
@@ -136,13 +138,9 @@ export function RabbitCards({ doc }: { doc: InboxDocument | null }) {
           {read?.failed && (
             <p role="status">Intygets kaniner kunde inte hämtas.</p>
           )}
-          {read && read.rabbits.length > 0 && (
-            <>
-              <h3>Numren på intyget, i Stamboken</h3>
-              {read.rabbits.map((r) => (
-                <Card key={r.number} rabbit={r} />
-              ))}
-            </>
+          {read?.rabbits.map(
+            (r, i) =>
+              r && <Card key={r.number} rabbit={r} label={numbers[i].label} />,
           )}
         </div>
       )}

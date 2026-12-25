@@ -1437,17 +1437,17 @@ def other_cases(item):
         return None
     users, members = set(), set()
     address = (item.sender_address or "").strip().lower()
-    if not is_colleague(item):
+    if is_colleague(item) or item.id in _said([item.id], "colleague"):
+        address = ""
+    elif item.id not in _said([item.id], "shared_address"):
         if item.sender_user_id:
             users.add(item.sender_user_id)
-        if item.member_id and _own_address(item.member):
+        if item.member_id and own_address(item.member):
             members.add(item.member_id)
             if item.member.user_id:
                 users.add(item.member.user_id)
         if users:
-            members |= {m.id for m in Member.select().where(Member.user.in_(users)) if _own_address(m)}
-    else:
-        address = ""
+            members |= {m.id for m in Member.select().where(Member.user.in_(users)) if own_address(m)}
     herd = item.herd_id if item.herd_id and item.herd.herd not in OUTSIDE_GENEBANK_HERDS else None
     shared = []
     if users:
@@ -1462,7 +1462,10 @@ def other_cases(item):
         return None
 
     def same(other):
-        if other.sender_user_id in users or (other.sender_user_id is None and other.member_id in members):
+        named = other.sender_user_id in users or (other.sender_user_id is None and other.member_id in members)
+        if other.id in colleagues:
+            return "herd" if herd and other.herd_id == herd else None
+        if named and other.id not in guessed:
             return "person"
         if address and (other.sender_address or "").strip().lower() == address:
             return "address"
@@ -1470,10 +1473,15 @@ def other_cases(item):
 
     confirmed = InboxItem.sender_authenticated.is_null() | (InboxItem.sender_authenticated == True)  # noqa: E712
     query = InboxItem.select().where(queued(), confirmed, InboxItem.id != item.id, reduce(or_, shared))
-    found = [(o, kind) for o in query.order_by(InboxItem.received_at, InboxItem.id) if (kind := same(o))]
+    candidates = list(query.order_by(InboxItem.received_at, InboxItem.id))
+    ids = [o.id for o in candidates]
+    colleagues, guessed = _said(ids, "colleague"), _said(ids, "shared_address")
+    found = [(o, kind) for o in candidates if (kind := same(o))]
     opened = [pair for pair in found if pair[0].state in OPEN_STATES]
     closed = sorted(
-        (pair for pair in found if pair[0].state in CLOSED_STATES), key=lambda pair: pair[0].id, reverse=True
+        (pair for pair in found if pair[0].state in CLOSED_STATES),
+        key=lambda pair: (pair[0].closed_at or pair[0].received_at, pair[0].id),
+        reverse=True,
     )
     if not opened and not closed:
         return None
@@ -1489,15 +1497,32 @@ def other_cases(item):
         "open": rows(opened[:OTHER_OPEN]),
         "open_total": len(opened),
         "closed": rows(closed[:OTHER_CLOSED]),
-        "herd_open": sum(1 for o, _ in opened if herd and o.herd_id == herd),
+        "closed_total": len(closed),
+        # what "Tilldela" would gather (herd_items)
+        "herd_open": sum(1 for o, _ in opened if herd and o.herd_id == herd and o.ref_type not in DECIDED_ELSEWHERE),
     }
 
 
-def _own_address(member):
+def _said(item_ids, key):
+    """
+    The items whose arrival (`inkommen`) said `key`, kept since the address is purged and the register changes later:
+    "colleague", or "shared_address" for a mail from an address several persons had.
+    """
+    if not item_ids:
+        return set()
+    events = InboxEvent.select(InboxEvent.item).where(
+        InboxEvent.item.in_(item_ids),
+        InboxEvent.kind == "inkommen",
+        fn.jsonb_extract_path_text(InboxEvent.detail, key) == "true",
+    )
+    return {e.item_id for e in events}
+
+
+def own_address(member):
     """The member's address is theirs alone: no other active person in the register has it (a family may share one)."""
     address = (member.email or "").strip().lower()
     if not address:
-        return True
+        return False
     having = Member.select(Member.id, Member.user).where(
         fn.LOWER(fn.TRIM(Member.email)) == address, Member.end_date.is_null(True)
     )

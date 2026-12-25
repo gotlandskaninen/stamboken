@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import "@/i18n";
+import i18n from "i18next";
 import {
   act,
   cleanup,
@@ -55,6 +56,7 @@ const cases: Cases = {
     { id: 42, state: "ny", assigned_to: null, same: "herd" },
   ],
   open_total: 12,
+  closed_total: 5,
   closed: [{ id: 7, state: "klar", assigned_to: null, same: "address" }],
   herd_open: 1,
 };
@@ -65,7 +67,7 @@ describe("Fler ärenden (#404)", () => {
   it("says what each case shares, its state and handler, in new tabs", () => {
     render(<OtherCases item={item(cases)} user={helper} />);
     expect(
-      screen.getByText("Fler ärenden: 12 öppna, 1 stängt"),
+      screen.getByText("Fler ärenden: 12 öppna, 5 stängda"),
     ).toBeInTheDocument();
     const link = screen.getByRole("link", {
       name: "Ärende 41",
@@ -76,6 +78,7 @@ describe("Fler ärenden (#404)", () => {
       "Ärende 41 · Väntar på svar · hos Test Hjälpare · samma person",
     );
     expect(screen.getByText("och 10 till")).toBeInTheDocument();
+    expect(screen.getByText("och 4 äldre stängda")).toBeInTheDocument();
     expect(
       screen.queryByText("Tilldela alla öppna ärenden i besättningen"),
     ).toBeNull(); // a helper may not assign
@@ -91,6 +94,20 @@ describe("Fler ärenden (#404)", () => {
       <OtherCases item={item(null)} user={manager} />,
     );
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("in the queue pane, which translates", () => {
+  it("names a taken case without a placeholder", () => {
+    const taken: Cases = {
+      ...cases,
+      open: [{ id: 43, state: "tagen", assigned_to: null, same: "herd" }],
+    };
+    render(<OtherCases item={item(taken)} user={helper} paneT={i18n.t} />);
+    expect(
+      screen.getByRole("link", { name: /43/, hidden: true }).closest("li"),
+    ).toHaveTextContent("Pågår · ");
+    expect(screen.queryByText(/\{\{/)).toBeNull();
   });
 });
 
@@ -151,11 +168,24 @@ const card = (number: string, name: string) => ({
 });
 
 describe("Kaniner i Stamboken (#268)", () => {
-  it("looks up what the registry gave and what was read, once each", () => {
+  it("says what each looked-up number is, and where the photo and Stamboken differ", () => {
     expect(cardNumbers(doc)).toEqual([
-      "G9001-2211",
-      "G9003-2311",
-      "G9001-2411",
+      { number: "G9001-2211", label: "Mor" },
+      { number: "G9003-2311", label: "Far" },
+      { number: "G9001-2411", label: "Har intygsnumret" },
+    ]);
+    const differing = {
+      ...doc,
+      proposal: {
+        fields: {
+          mother: { registry: "G9001-2211", read: "G9001 2212" },
+        },
+        checks: [],
+      },
+    } as unknown as InboxDocument;
+    expect(cardNumbers(differing)).toEqual([
+      { number: "G9001-2212", label: "Mor på fotot" },
+      { number: "G9001-2211", label: "Mor i Stamboken" },
     ]);
     expect(cardNumbers(null)).toEqual([]);
   });

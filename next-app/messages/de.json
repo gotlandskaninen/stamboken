@@ -1298,6 +1298,7 @@
       "person": "dieselbe Person",
       "address": "dieselbe E-Mail-Adresse",
       "herd": "dieselbe Haltung"
-    }
+    },
+    "older": "und {{count}} ältere geschlossene"
   }
 }

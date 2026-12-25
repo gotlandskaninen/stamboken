@@ -296,13 +296,14 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 genbanken; `unverified` när Gmail inte godkände avsändaren.
 
 `other_cases` (#404, "Fler ärenden") är samma avsändares och besättnings andra poster, eller `null`
-när det inte finns några: `{"open": [rad], "open_total": 12, "closed": [rad], "herd_open": 1}` med
-högst 10 öppna (äldst först) och de 3 senaste stängda. En rad är
+när det inte finns några: `{"open": [rad], "open_total": 12, "closed": [rad], "closed_total": 1, "herd_open": 1}` med
+högst 10 öppna (äldst först) och de 3 senast stängda (`closed_total` är alla). En rad är
 `{"id", "state", "assigned_to": {"id", "name"} | null, "same": "person" | "address" | "herd"}`.
 `person` är samma konto, eller samma medlem när adressen bara är hennes; `address` är samma
 e-postadress (en familj kan dela den), `herd` bara samma besättning. Ett mejl vars avsändare Gmail
 inte har godkänt kopplas inte till något, varken som post eller som rad. Ett eget inskick från någon
-som arbetar i kön grupperas bara på besättningen. Årsrapportfoton som inte är skickade, kullar som
+som arbetar i kön grupperas bara på besättningen. Ett mejl vars adress flera hade när det kom namnger
+ingen person. Årsrapportfoton som inte är skickade, kullar som
 väntar på modern och GX1/MX1 räknas inte som besättning eller rad. `herd_open` är de öppna i
 postens besättning. Gallrade poster finns inte kvar, så listan kan vara ofullständig. Inga adresser
 skickas.
