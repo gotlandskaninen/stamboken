@@ -238,7 +238,11 @@ function RabbitField({
       freeSolo
       value={value}
       onInputChange={onType}
-      onChange={(item) => item && onPick(item.number)}
+      onChange={(item) => {
+        if (!item) return;
+        setTotal(0); // "Många träffar" is about a search, not the rabbit picked
+        onPick(item.number);
+      }}
       required={required}
       error={error}
       htmlInput={htmlInput}
@@ -296,7 +300,8 @@ export function ReconcileTable({
   const field = (key: RowKey, label: string) => {
     const error = errors[key as keyof CertForm];
     const prefix = NUMBER_FIELDS.includes(key) ? letter : "";
-    const type = (text: string) => onChange(key, withLetter(prefix, text));
+    const type = (text: string) =>
+      onChange(key, withLetter(prefix, text, !values[key]));
     const props = {
       id: `${id}-${key}`,
       className: styles.reconcileInput,
@@ -333,7 +338,8 @@ export function ReconcileTable({
         error={!!error}
         htmlInput={{
           form: props.form,
-          "aria-describedby": props["aria-describedby"],
+          // only when set: undefined would take the help text's own link away
+          ...(error && { "aria-describedby": props["aria-describedby"] }),
           spellCheck: false,
         }}
       />

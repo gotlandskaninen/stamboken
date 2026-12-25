@@ -160,7 +160,7 @@ const ALL_ROWS = [
 // by the row's header: a grandparent has no field to find it by
 const rowOf = (label: string) =>
   [...document.querySelectorAll("tbody th")]
-    .find((th) => th.textContent?.replace("*", "") === label)!
+    .find((th) => th.textContent?.replaceAll("*", "") === label)!
     .closest("tr")!;
 const registryOf = (label: string) =>
   rowOf(label).querySelector('[data-label="I Stamboken"]');
@@ -241,7 +241,7 @@ describe("CertificateForm with the image reading's proposal", () => {
     const labels = screen
       .getAllByRole("row")
       .slice(1)
-      .map((row) => row.querySelector("th")?.textContent?.replace("*", ""));
+      .map((row) => row.querySelector("th")?.textContent?.replaceAll("*", ""));
     expect(labels).toEqual(ALL_ROWS);
     expect(rowOf("Far")).toHaveTextContent("G9002 2311"); // Inläst
     expect(rowOf("Farfar")).toHaveTextContent("G9003 2011");
@@ -2445,6 +2445,14 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
     ).toBeInTheDocument();
   });
 
+  it("in Köpt kanin keeps the sale's rabbit when the letter changes", async () => {
+    await buying();
+    fireEvent.click(screen.getByRole("button", { name: "M mellerudskanin" }));
+    expect(screen.getByLabelText("Individnummer i Stamboken")).toHaveValue(
+      "G9002-2501",
+    );
+  });
+
   it("in Köpt kanin compares the rabbit the request is for, which cannot be typed over", async () => {
     vi.mocked(createSaleRequest).mockResolvedValue({
       ok: true,
@@ -2592,6 +2600,13 @@ describe("CertificateForm: Samma som Stamboken and the genebank's letter (#706, 
       expect(within(row).queryAllByRole("button").length).toBeLessThanOrEqual(
         2,
       );
+  });
+
+  it("a number typed with no letter gets the one chosen", async () => {
+    await opened();
+    type("Mor", "1274-2401"); // no letter known yet: left as typed
+    fireEvent.click(screen.getByRole("button", { name: "G gotlandskanin" }));
+    expect(input("Mor")).toHaveValue("G1274-2401");
   });
 
   it("starts the number fields with the genebank's letter, which alone counts as empty", async () => {

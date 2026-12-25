@@ -270,8 +270,6 @@ function NewCertificateForm({
     initialSaveMode(latest),
   );
   const [form, setForm] = useState<CertForm>(() => initialCertForm(latest));
-  // no fields (#445): compared as the reading has them
-  const grandparents = useMemo(() => initialGrandparents(latest), [latest]);
   const [rex, setRex] = useState(false);
   // #602: the sale to the item's herd, saved with a new rabbit born in another herd; the photo's date if read.
   // the date read off the photo is offered, never filled by itself: the handler fills the sale with a click
@@ -308,6 +306,11 @@ function NewCertificateForm({
     pickedLetter ||
     genebankLetter ||
     (form.paper_number.match(/^\s*([GM])/i)?.[1].toUpperCase() ?? "");
+  // no fields (#445): compared as the reading has them
+  const grandparents = useMemo(
+    () => initialGrandparents(latest, shownLetter),
+    [latest, shownLetter],
+  );
   // one choice for every number field of the document, also those filled in
   const setLetter = (letter: string) => {
     setPickedLetter(letter);
@@ -315,10 +318,13 @@ function NewCertificateForm({
     setForm((f) => ({
       ...f,
       ...Object.fromEntries(
-        NUMBER_FIELDS.map((k) => [
-          k,
-          f[k as keyof CertForm].replace(/^\s*[GM](?=\s*\d)/i, letter),
-        ]),
+        // in Köpt kanin the rabbit's own number is the sale's, not the handler's to change
+        NUMBER_FIELDS.filter((k) => !(buying && k === "individual")).map(
+          (k) => [
+            k,
+            f[k as keyof CertForm].replace(/^\s*[GM]?(?=\s*\d)/i, letter),
+          ],
+        ),
       ),
     }));
   };
@@ -430,9 +436,12 @@ function NewCertificateForm({
             : {}),
         }
       : {};
+  const onPaper = (key: RowKey) =>
+    GRANDPARENTS.has(key) ? "tolkningen av fotot läste" : "på intyget";
   const draft = `Hej! Vi lägger in pappersintyget för ${form.individual.trim()} i Stamboken. Intyget och Stamboken skiljer sig åt:\n${differs
     .map(
-      (r) => `- ${r.label}: på intyget ${r.typed}, i Stamboken ${r.registry}`,
+      (r) =>
+        `- ${r.label}: ${onPaper(r.key)} ${r.typed}, i Stamboken ${r.registry}`,
     )
     .join(
       "\n",

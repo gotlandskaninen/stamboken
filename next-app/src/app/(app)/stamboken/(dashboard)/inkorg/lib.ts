@@ -1066,16 +1066,22 @@ export type RowKey = keyof CertForm | keyof Grandparents;
 
 /**
  * The grandparents as the reading has them: they have no field (#445), so this is what the table compares with the
- * registry. A number the reading is unsure of is left out: it would only be said not to exist.
+ * registry. Nothing not read off the paper (the proposal fills an unread box from the registry itself), and nothing
+ * the reading is unsure of. A number read without its letter gets the genebank's.
  */
-export function initialGrandparents(proposal: Proposal | null): Grandparents {
+export function initialGrandparents(
+  proposal: Proposal | null,
+  letter = "",
+): Grandparents {
   const value = (key: keyof Grandparents) => {
     const field = proposal?.fields[key];
-    const v = field?.value;
-    if (v !== undefined && v !== null) return String(v);
-    return field?.source !== "osäker" && field?.read
-      ? (normalNumber(field.read) ?? "")
-      : "";
+    if (!field?.read) return "";
+    if (field.value !== undefined && field.value !== null)
+      return String(field.value);
+    if (field.source === "osäker") return "";
+    return (
+      normalNumber(field.read) ?? normalNumber(letter + field.read.trim()) ?? ""
+    );
   };
   return {
     morfar: value("morfar"),
@@ -1149,19 +1155,21 @@ export function normalNumber(text: string): string | null {
 }
 
 /**
- * What a number field holds after `raw` was typed or pasted into it, where it showed the genebank's `letter` while
- * empty (#445): "" for the letter alone, the letter before digits, and never the shown letter before another one.
+ * What a number field holds after `raw` was typed or pasted into it (#445): "" for the genebank's `letter` alone, the
+ * letter before digits. While the field was `empty` it showed the letter, so a letter after it replaces it: another
+ * number with its letter, or a name ("Gmira"). GX1 and MX1 are herds of their own.
  */
-export function withLetter(letter: string, raw: string): string {
+export function withLetter(letter: string, raw: string, empty = true): string {
   if (!letter) return raw;
   const text = raw.trimStart();
   if (text.toUpperCase() === letter) return "";
   if (/^\d/.test(text)) return letter + text;
-  // typed or pasted after the shown letter: another number with its letter, or a name ("GMira")
-  return text.toUpperCase().startsWith(letter) &&
-    /^.(?:[GMgm]\s*\d|[A-ZÅÄÖ][a-zåäö])/.test(text)
-    ? text.slice(1)
-    : raw;
+  // never "MM1274-2512", whatever the field had
+  const after =
+    text.toUpperCase().startsWith(letter) &&
+    (/^.[GM]\s*\d/i.test(text) ||
+      (empty && /^.\p{L}/u.test(text) && !/^[GM]X\d/i.test(text)));
+  return after ? text.slice(1) : raw;
 }
 
 /** A date read as ÅÅÅÅ-MM-DD, ÅÅMMDD or D/M-ÅÅ(ÅÅ), as ÅÅÅÅ-MM-DD; null otherwise. */

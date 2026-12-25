@@ -648,6 +648,7 @@
 .reconcileFrame tr[data-missing] .requiredMark {
   color: inherit;
 }
+.reconcileFrame tr[data-missing] .reconcilePaper fieldset,
 .reconcileFrame tr[data-missing] .reconcileInput {
   border-color: var(--sb-lera);
 }

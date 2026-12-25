@@ -16,10 +16,19 @@ describe("withLetter (#445)", () => {
     ["G", "M1274-2512", "M1274-2512"],
     ["G", "GX1-2512", "GX1-2512"],
     ["G", "GMira", "Mira"],
-    ["G", "Gustav", "Gustav"],
+    ["G", "Gmira", "mira"],
+    ["G", "GELSA", "ELSA"],
+    ["G", "GGustav", "Gustav"],
+    ["G", "GGX1-2512", "GX1-2512"],
     ["", "1274-2512", "1274-2512"],
   ])("%s shown, %s typed: %s", (letter, raw, stored) => {
     expect(withLetter(letter, raw)).toBe(stored);
+  });
+});
+
+describe("withLetter, a field that has something", () => {
+  it("leaves a letter after the letter alone: a name being typed", () => {
+    expect(withLetter("G", "Gu", false)).toBe("Gu");
   });
 });
 
@@ -33,6 +42,19 @@ describe("the grandparents' values (#445): they have no field", () => {
     },
     checks: [],
   } as unknown as Proposal;
+
+  it("adds the genebank's letter to a number read without it", () => {
+    const bare = {
+      fields: {
+        farfar: { value: null, source: "avviker", read: "9003 2012" },
+        farmor: { value: "G9003-2112", source: "härlett" }, // never read
+      },
+    } as unknown as Proposal;
+    expect(initialGrandparents(bare, "G")).toMatchObject({
+      farfar: "G9003-2012",
+      farmor: "",
+    });
+  });
 
   it("takes what was read, except an unsure or unreadable number", () => {
     expect(initialGrandparents(proposal)).toEqual({

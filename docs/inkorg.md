@@ -1090,7 +1090,8 @@ läser bara: inget skrivs och posten låses inte.
 En post utan genbank: admin eller genbanksansvarig. Högst 600 anrop i minuten per användare (429).
 
 Far- och morföräldrarna har inga fält (#445): formuläret skickar det tolkningen läste (`value`,
-annars `read` skrivet som i registret, utom när tolkningen är osäker). Nummerfälten visar genbankens
+annars `read` skrivet som i registret och med genbankens bokstav när den saknas, utom när
+tolkningen är osäker). Det som inte lästes från pappret skickas inte. Nummerfälten visar genbankens
 bokstav när de är tomma; bara bokstaven skickas som tomt.
 
 Kroppen har formulärets fält och far- och morföräldrarna, som strängar (antalen får vara tal). Alla
