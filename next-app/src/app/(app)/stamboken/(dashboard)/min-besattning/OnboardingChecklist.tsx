@@ -51,11 +51,11 @@ export function onboardingSteps(
       more: "Så säljer uppfödaren",
     },
     {
-      title: "Ladda upp ett foto",
-      text: "Öppna en kanin under Kaniner och ladda upp ett foto, så känner andra igen den.",
+      title: "Lägg till en bild",
+      text: "Öppna en kanin under Kaniner och klicka Lägg till bilder, så känner andra igen den.",
       done: individuals.some((i) => i.has_photo),
-      manual: "#ladda-upp-ett-foto",
-      more: "Så laddar du upp ett foto",
+      manual: "#lägg-till-bilder-på-en-kanin",
+      more: "Så lägger du till bilder",
     },
     {
       title: "Registrera din första parning",

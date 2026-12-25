@@ -307,6 +307,41 @@ export default function IntegritetspolicyPage() {
             </p>
           </Section>
 
+          <Section title="Bilder på kaniner">
+            <p>
+              När du lägger till bilder på en kanins sida sparar vi bilderna,
+              vem som laddade upp dem och när. Skriver du fotografens namn
+              sparas det också. Uppgifter som telefonen har lagt in i bilden,
+              till exempel var den är tagen, tas bort. Den som får se kaninens
+              sida ser också bilderna. Profilbilden kan ses av alla som har
+              bildens webbadress.
+            </p>
+            <p>
+              Kryssar du i rutan{" "}
+              <strong>Föreningen får använda bilderna</strong> får vi använda
+              dem, till exempel på hemsidan, i Koharen, i kalendern och i
+              sociala medier (samtycke). Vi sparar att du sa ja, när du gjorde
+              det och vilken text du sa ja till. Genbanksansvariga och
+              administratörer kan ladda ned bilderna, och varje nedladdning
+              loggas. Du kan ta tillbaka ditt ja när du vill: ta bort krysset
+              vid bilden eller mejla oss. Då använder vi inte bilden igen, men
+              det som redan är tryckt finns kvar.
+            </p>
+            <p>
+              Vi tar inte bort några bilder när kaninen säljs. De ligger kvar på
+              kaninens sida i Stamboken.{" "}
+              <strong>Säljer du till en besättning i föreningen</strong> tar den
+              nya ägaren över bilderna och kan ta bort dem.{" "}
+              <strong>Säljer du till en medlem utan besättning</strong> händer
+              det först om medlemmen startar en besättning och kaninen flyttas
+              dit. <strong>Säljer du till någon utanför föreningen</strong> får
+              köparen inga bilder av oss. Du kan ta tillbaka ditt ja till att
+              föreningen använder bilderna även efter försäljningen. Raderas
+              ditt konto kan bilderna finnas kvar, men utan ditt namn,
+              fotografens namn och ditt ja.
+            </p>
+          </Section>
+
           <Section title="När du köper en kanin av en medlem">
             <p>
               Köper du en genbankskanin av en medlem fyller ni i ett
@@ -598,7 +633,7 @@ export default function IntegritetspolicyPage() {
 
           <p>
             Styrelsen antog integritetspolicyn den 22 november 2026. Texten
-            ändrades senast den 22 december 2026.
+            ändrades senast den 25 december 2026.
           </p>
         </Box>
       </Box>

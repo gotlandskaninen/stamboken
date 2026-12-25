@@ -22,7 +22,7 @@ en egen handbok inne i Stamboken, se [Handböcker](#handböcker).
     [kullistan](#föra-kullistan), [registrera unge och utfärda intyg](#registrera-en-unge-och-utfärda-intyg),
     [ångra eller rätta en registrering](#ångra-eller-rätta-en-registrering),
     [kanin utan kull](#lägga-till-en-kanin-utan-registrerad-kull), [pappersintygets nummer](#när-pappret-och-stamboken-har-olika-individnummer),
-    [kullnummer](#när-kullnumren-inte-stämmer), [foto](#ladda-upp-ett-foto), [pappersintyget för en kanin](#ladda-upp-pappersintyget-för-en-kanin-i-stamboken), [ladda upp intyg](#ladda-upp-intyg),
+    [kullnummer](#när-kullnumren-inte-stämmer), [bilder](#lägg-till-bilder-på-en-kanin), [pappersintyget för en kanin](#ladda-upp-pappersintyget-för-en-kanin-i-stamboken), [ladda upp intyg](#ladda-upp-intyg),
     [ändra uppgifter](#ändra-en-kanins-uppgifter), [död](#rapportera-en-kanin-som-död), [gamla kaniner](#se-över-gamla-kaniner),
     [sälja](#sälja-eller-flytta-en-kanin), [begära en köpt kanin](#begära-en-kanin-du-har-köpt), [provpara](#provpara),
     [besättningsuppgifter](#uppdatera-besättningsuppgifter), [profil](#uppdatera-din-profil),
@@ -195,7 +195,7 @@ eller till guiden för matrikeln. Du startar rundturen med **Visa runt** i konto
 - **Nästa** och **Tillbaka** flyttar mellan stegen.
 - **Klar** på sista steget, krysset **Stäng rundturen** eller Esc avslutar.
 - Rundturen visar bara det som finns på sidan. Starta den på Min besättning för att se
-  flikarna, och på en kanins sida för att se **Ändra uppgifter**, foto och intyg.
+  flikarna, och på en kanins sida för att se **Ändra uppgifter**, bilder och intyg.
 
 Första gången du kommer till din startsida (Min besättning, eller utan besättning
 Adminpanelen eller Alla kaniner) frågar Stamboken om du vill se rundturen.
@@ -640,7 +640,7 @@ på samma sida heter valen **Ångra registreringen** och **Rätta registreringen
   ser du den nuvarande kullen, raden och numret. Ligger kaninen på fel rad, välj
   **Byt rad eller kull** och sedan rätt rad under **Rad i kullistan**. Hör kaninen
   till en annan kull, välj först rätt **Kull**. Vid bytet ser du föräldrarna, födelsedatumet
-  och det nya numret. Kaninens uppgifter följer med, liksom foton och anteckningar.
+  och det nya numret. Kaninens uppgifter följer med, liksom bilder och anteckningar.
   Vid kullar som inte går att välja står **(kullen är full)** eller **(saknar kullnummer)**.
   Under **Kullens tal (gäller alla ungar i kullen)** ser du antal födda och levande
   efter sex veckor. Är intygskvoten full eller saknas antalet levande, visar texten
@@ -832,17 +832,44 @@ mejlprogram öppnar ett mejl till <stamboken@gotlandskaninen.se> med meddelandet
 Du kan också klicka **Kopiera meddelandet** och skicka det på annat sätt. Går det inte att kopiera markerar du
 texten i rutan och kopierar den själv.
 
-### Ladda upp ett foto
+### Lägg till bilder på en kanin
+
+En kanin kan ha högst åtta bilder.
 
 1. Öppna kaninens sida (klicka kaninen under **Kaniner** eller i **Alla kaniner**).
-2. Klicka **Lägg till foto** under bilden, eller **Byt foto** om det redan finns ett. Välj en bild i JPEG,
-   PNG eller WebP, högst 25 MB.
-3. Beskär bilden i rutan **Beskär foto**: dra bilden och använd reglaget **Zoom**.
-4. Klicka **Använd**. Bekräftelsen "Foto uppladdat!" visas.
+2. Klicka **Lägg till bilder** under **Bilder**. Välj en eller flera bilder i JPEG, PNG, WebP eller HEIC,
+   högst 25 MB var. Väljer du en enda bild kan du klicka **Beskär bilden** först.
+3. Får föreningen använda bilderna? Kryssa då i **Föreningen får använda bilderna**. Skriv gärna vem som har
+   tagit dem under **Fotograf (om du vill)**.
+4. Klicka **Ladda upp**. Bekräftelsen "3 bilder är uppladdade." visas.
 
-Bilden skalas ned till högst 1600 pixlar och sparas som JPEG. Tappar du nätet kan
-uppladdningen misslyckas. Titta på kaninens sida när nätet är tillbaka. Syns inte bilden
-laddar du upp den igen.
+Går en bild inte att ladda upp står det varför vid den. Klicka **Försök igen**. De andra bilderna är sparade.
+
+**Vad krysset betyder.** Med krysset får föreningen använda bilderna, till exempel på hemsidan, i Koharen, i
+kalendern och i sociala medier. Kryssa bara om du har tagit bilderna själv eller har fotografens tillåtelse, och de
+som syns på dem har sagt ja. Du kan lägga till bilder utan att kryssa. Ångrar du dig trycker du på bilden och tar
+bort krysset. Då använder föreningen inte bilden igen, men det som redan är tryckt finns kvar. Bara den som laddade
+upp bilden kan kryssa i rutan.
+
+**Välja profilbild.** Profilbilden visas bredvid kaninens namn och först bland bilderna. Tryck på en av de små
+bilderna och klicka **Gör till profilbild**.
+
+**Ta bort en bild.** Tryck på den stora bilden, klicka **Ta bort bilden** och sedan **Ja, ta bort bilden**. Det går
+inte att ångra.
+
+**När kaninen säljs** ligger alla bilder kvar på kaninens sida.
+
+- **Till en besättning i föreningen:** den nya ägaren tar över bilderna och kan ta bort dem och välja profilbild.
+  Ta bort dem du inte vill lämna över innan du säljer.
+- **Till en medlem utan besättning:** bilderna väntar på kaninens sida. Startar medlemmen en besättning och kaninen
+  flyttas dit följer de med.
+- **Till någon utanför föreningen:** köparen får inte bilderna. Vill du ha bort någon efter försäljningen, hör av dig
+  till genbanksansvarig.
+
+Du kan ta bort ditt eget kryss för föreningen också när kaninen är såld.
+
+**Intyget** ligger sist bland bilderna för den som får se det: ägaren, uppfödaren och genbanksansvarig. Det går inte
+att ta bort, för det hör till kaninen.
 
 ### Ladda upp pappersintyget för en kanin i Stamboken
 
@@ -1119,6 +1146,8 @@ flyttar utan att säljas.
    i framtiden och inte före "Tidigast …" som står under fältet (43 dagar efter
    födseln, eller dagen efter den senaste händelsen i kaninens historik, till exempel en
    försäljning eller **Finns kvar** i årsrapporten).
+   Har kaninen bilder står det också vad som händer med dem, se
+   [Lägg till bilder på en kanin](#lägg-till-bilder-på-en-kanin).
 4. Läs rutan **Från / Till / Datum** och kryssa i **Jag har tagit del av informationen
    och vill ta bort kaninen från min besättning.**
 5. Klicka **Bekräfta försäljning**. Knappen är grå tills allt ovan är ifyllt.
@@ -1399,7 +1428,7 @@ under rubriken. Sidan har fyra flikar.
 **Översikt**
 
 - **Kom igång med din besättning** – visas för ägaren av en aktiv besättning som ännu
-  inte har någon parning: fyra steg (ta emot startdjuren, ladda upp ett foto, registrera
+  inte har någon parning: fyra steg (ta emot startdjuren, lägg till en bild, registrera
   den första parningen och **Prova i testmiljön**) som bockas av när de är gjorda.
   Startdjuren räknas som klara när besättningen har en levande, okastrerad hane och
   hona. Steget **Prova i testmiljön** säger "Vill du prova utan att ändra något på
@@ -1523,7 +1552,7 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
   namnet på [en annan medlems besättning](#en-annan-medlems-besättning). För kaniner sålda
   utanför genbanken (GX1 och MX1) går länken till din egen besättning; genbanksansvarig och
   administratören kommer till GX1 eller MX1.
-- **Överst** – fotot, numret, namnet (**Namnlös** om kaninen inte har något), födelsedatum,
+- **Överst** – profilbilden, numret, namnet (**Namnlös** om kaninen inte har något), födelsedatum,
   ålder och färg. Är kaninen inte aktiv står det varför, till exempel "Inaktiv: inte
   årsrapporterad på 13 månader." Märkena visar kön, status och intygets nummer, och när det
   gäller kaninen **Intyget kontrollerat**, **Köpt** med besättningen den kommer från och
@@ -1535,14 +1564,18 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
   dödsrapportering** eller **Ändra i årsrapporten**, och för genbanksansvarig och
   administratören **Rätta nummer, kull eller föräldrar**. Bara det som gäller kaninen och dig
   visas. Är det ett enda val står det som en egen knapp.
+- **Bilder** – en stor bild med de små under. Tryck på en liten bild för att byta, och på den stora
+  för att se den större. **Förra** och **Nästa** bläddrar. Intyget ligger sist, för den som får se det.
+  Se [Lägg till bilder på en kanin](#lägg-till-bilder-på-en-kanin).
 - **Intyg** – numret på kaninens digitala intyg eller pappersintyg.
   - **Visa intyget** visar en kopia av pappersintyget, med säljarens och köparens uppgifter
     överstrukna, ovanpå sidan. **Förstora** gör texten läsbar och **Stäng** tar dig tillbaka.
     Knappen finns bara när kaninen har en kopia och du får se den. **Intyget kontrollerat**
     ser alla: den som lade in kopian jämförde den med registret och kryssade i att de stämmer.
     Dagen står på raden.
-  - **Visa intyg** öppnar det digitala intygets PDF i en ny flik, för kaninens ägare,
-    uppfödaren och genbanksansvarig. Andra ser vem som kan hämta intyget. **Kontrollera
+  - **Visa intyget** visar också ett digitalt intyg ovanpå sidan, för kaninens ägare, uppfödaren och
+    genbanksansvarig. **Öppna som PDF** öppnar det i en ny flik. Har kaninen dessutom ett
+    pappersintyg öppnar **Visa pappersintyget** kopian i en ny flik. Andra ser vem som kan hämta intyget. **Kontrollera
     intyget** leder till [Verifiera intyg](#verifiera-intyg) för intyg som utfärdats i nya
     Stamboken.
   - **Utfärda digitalt intyg**, för en kanin utan intyg, om du får utfärda intyg för den. Saknar
