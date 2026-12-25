@@ -285,7 +285,10 @@ def download_photo(photo_id):
         return problem(403, "Inte i testmiljön", DEMO_EXPORT_REFUSED)
     rabbit = Individual.get_by_id(photo.individual_id)
     filename = "-".join(filter(None, map(filename_part, (rabbit.name, rabbit.number)))) + ".jpg"
-    path = os.path.abspath(rp.path(photo, "original" if photo.large else "stor"))
+    try:
+        path = os.path.abspath(rp.path(photo, "original" if photo.large else "stor"))
+    except FileNotFoundError:
+        return _no_photo()
     if not os.path.isfile(path):
         return _no_photo()
     # As blankett_pdf: never conditional, so no 304 or part of the file is logged as a download of it.

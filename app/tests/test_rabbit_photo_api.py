@@ -594,6 +594,15 @@ class TestTheAssociationsPage(ApiTest):
         resp = self.client(self.manager).get(self.url(photo, "original"))
         self.assertEqual(resp.data, open(self.public(), "rb").read())
 
+    def test_a_photo_from_before_is_not_read_during_an_unfinished_renumbering(self):
+        photo = self.legacy(GREEN)
+        db.RabbitPhoto.update(allowed_at=datetime.now(timezone.utc)).where(db.RabbitPhoto.id == photo.id).execute()
+        image(RED).save(self.public(number="~" + self.NUMBER), "JPEG")  # the file at the number may be another's
+        client = self.client(self.manager)
+        for size in ("liten", "stor", "original"):
+            self.assertEqual(client.get(self.url(photo, size)).status_code, 404, size)
+        self.assertEqual(self.logged(), [])
+
     def test_no_download_in_the_demo(self):
         photo = self.add(RED, allowed=True)
         client = self.client(self.manager)

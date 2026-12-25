@@ -55,6 +55,8 @@ def path(photo, size):
     """The file of `size` ("liten", "stor" or "original"); the public one while the photo has no private copy."""
     if not photo.stored:
         number = Individual.get_by_id(photo.individual_id).number
+        if _unfinished_renumbering(number):
+            raise FileNotFoundError(number)  # the public file may be another rabbit's
         return _public(number)[1 if size == "liten" else 0]
     return private_path(f"foton/{photo.id}_{size}.jpg")
 
