@@ -9,7 +9,8 @@ import logging
 import re
 from datetime import date, datetime, timedelta, timezone
 
-from peewee import JOIN, fn
+from peewee import JOIN, OperationalError, fn
+from psycopg2.errors import DeadlockDetected, LockNotAvailable
 
 import utils.settings as settings
 from utils import genetics_service, mail, orter, rabbit_photo
@@ -27,6 +28,7 @@ from utils.database import (  # isort: skip
     Ad,
     AdRabbit,
     AuditLog,
+    Breeding,
     Herd,
     HerdAccessGrant,
     Individual,
@@ -45,9 +47,10 @@ LIFETIME = timedelta(days=90)
 MAX_BODY = 2000
 # what a request may hold at all, a draft included
 MAX_BODY_SENT = 20000
-MAX_RABBITS = 50
+MAX_RABBITS = 20
 MAX_PRICE = 100000
 MAX_LISTED = 200
+BUSY = "Annonsen eller kaninen ändras av någon annan just nu. Försök igen om en stund."
 AUDIENCES = ("besattning", "medlem", "alla")
 TICKS = ("show_phone", "show_email", "show_number")
 
@@ -275,7 +278,7 @@ def _clean(fields):
         if not isinstance(ids, list) or not all(type(i) is int and 0 < i < 2**31 for i in ids):
             raise _bad("individuals", "Välj kaniner i listan.")
         if len(ids) > MAX_RABBITS:
-            raise _bad("individuals", "Välj högst 50 kaniner i en annons.")
+            raise _bad("individuals", "Välj högst 20 kaniner i en annons.")
         if len(set(ids)) != len(ids):
             raise _bad("individuals", "Samma kanin är vald två gånger.")
     if "body" in fields:
@@ -401,11 +404,19 @@ def _locked(ad_id, check, ids=()):
     The one way to a write: the ad's row locked and read again, `check` on it, then its rabbits and `ids` locked.
     Call inside a transaction, and read the rabbits only after.
     """
-    ad = Ad.select().where(Ad.id == ad_id).for_update().first()
-    if ad is None:
-        raise AdError(404, "Annonsen finns inte längre.")
-    check(ad)
-    lock_individuals([*_listed(ad), *ids])
+    DB_PROXY.execute_sql("SET LOCAL lock_timeout = '2s'")
+    try:
+        ad = Ad.select().where(Ad.id == ad_id).for_update().first()
+        if ad is None:
+            raise AdError(404, "Annonsen finns inte längre.")
+        check(ad)
+        # of the caller's rabbits only the herd's: the others are refused anyway, and are not this caller's to lock
+        own = [r.id for r in _in_herd(ad.herd_id).where(Individual.id.in_(list(ids)))] if ids else []
+        lock_individuals([*_listed(ad), *own])
+    except OperationalError as exc:
+        if not isinstance(exc.__context__, (LockNotAvailable, DeadlockDetected)):
+            raise
+        raise AdError(409, BUSY) from exc
     return ad
 
 
@@ -505,8 +516,11 @@ def end(user, ad, note=None):
     """Removed by the seller's side ("borttagen"), or refused by the association ("nekad", with a `note`)."""
 
     def check(ad):
-        if removes_as(user, ad) is None:
+        removes = removes_as(user, ad)
+        if removes is None:
             raise AdError(403, "Du kan inte ta bort den här annonsen.")
+        if removes == "forening" and not ad.published_at:  # a draft is not the association's to read
+            raise AdError(404, "Annonsen finns inte längre.")
         _require_not_ended(ad)
 
     with DB_PROXY.atomic():
@@ -738,13 +752,30 @@ def listed_views(user, breed_id=None):
         return [view(ad) for ad in live_ads(breed_id=breed_id)]
 
 
+def _concerns(rabbit_id, among):
+    """Whether the rabbit is one of `among`, or mother or father of one; in one query."""
+    return (
+        Individual.select(Individual.id)
+        .join(Breeding, JOIN.LEFT_OUTER, on=(Individual.breeding == Breeding.id))
+        .where(
+            Individual.id.in_(among),
+            (Individual.id == rabbit_id) | (Breeding.mother == rabbit_id) | (Breeding.father == rabbit_id),
+        )
+        .exists()
+    )
+
+
 def _ad_photo(user, ad_id, photo_id):
     """The photo, if `user` may have it as one of the ad's pictures, else None."""
     ad = Ad.get_or_none(Ad.id == ad_id)
     photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo_id)
-    if ad is None or photo is None:
+    if ad is None or photo is None or (settings.service.demo_instance and not photo.stored):
+        return None  # the demo's public photos are production's, found by numbers that may differ
+    sellers = _is_sellers(user, ad)
+    # out early: the checks below cost queries per rabbit, on a route anyone may call
+    if not _concerns(photo.individual_id, _in_herd(ad.herd_id).select(Individual.id) if sellers else _listed(ad)):
         return None
-    if _is_sellers(user, ad):  # also rabbits not saved in the ad yet, for the preview
+    if sellers:  # also rabbits not saved in the ad yet, for the preview
         own = Individual.get_by_id(photo.individual_id)
         rabbits = [own] if _holds(own, ad.herd_id) else _herd_rabbits(ad.herd)
     else:
@@ -761,18 +792,19 @@ def _ad_photo(user, ad_id, photo_id):
 
 
 def picture(user, ad_id, photo_id, size):
-    """The JPEG of one of the ad's pictures, or None."""
+    """(rabbit_photo.source, stored) of one of the ad's pictures, or None."""
     photo = _ad_photo(user, ad_id, photo_id)
     if photo is None:
         return None
     try:
         if photo.stored:
-            return rabbit_photo.jpeg(photo, size)
-        # its file is found by the number, which can pass to another rabbit: as download_photo in rabbit_photos
+            return rabbit_photo.source(photo, size), True
+        # its file is found by the number, which can pass to another rabbit: read the row again and the file under the
+        # rabbit's lock, and nothing more: the encoding is slow
         with DB_PROXY.atomic():
             lock_individuals([photo.individual_id])
-            photo = _ad_photo(user, ad_id, photo_id)
-            return rabbit_photo.jpeg(photo, size) if photo else None
+            photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo_id)
+            return (rabbit_photo.source(photo, size), photo.stored) if photo else None
     except OSError:  # no file, or one that cannot be read
         logger.warning("Photo %s cannot be read", photo_id)
         return None
@@ -798,9 +830,10 @@ def preview(user, ad, fields):
             now = _now()
             values.update(published_at=now, expires_at=now + LIFETIME)
         _store(ad, values, ids if new is not None else None)
+        members, anyones = member_view(ad), public_view(ad)
         answers = {}
         for reader, (member, breeder) in _PREVIEW_READERS.items():
-            view = member_view(ad) if member else public_view(ad)
+            view = members if member else anyones
             may = _in_audience(ad.audience, member, lambda m=member: m, lambda b=breeder: b)
             viewer = _viewer(ad, signed_in=member, is_member=member, is_advertiser=False, may=may, removes=None)
             answers[reader] = {**view, "viewer": viewer}
@@ -808,16 +841,19 @@ def preview(user, ad, fields):
     return answers
 
 
-def _herd_rabbits(herd):
-    """The rabbits an ad of `herd` may list, by number."""
+def _in_herd(herd_id):
+    """A query of the rabbits whose current herd is `herd_id`, the dead too."""
     latest = latest_ht_per_individual().alias("latest_ht")
-    query = (
+    return (
         Individual.select()
         .join(latest, JOIN.LEFT_OUTER, on=((Individual.id == latest.c.i_id) & (latest.c.rank == 1)))
-        .where(fn.COALESCE(latest.c.herd, Individual.origin_herd) == herd.id, not_voided())
-        .order_by(Individual.number)
+        .where(fn.COALESCE(latest.c.herd, Individual.origin_herd) == herd_id, not_voided())
     )
-    return [r for r in query if _holds(r, herd.id)]
+
+
+def _herd_rabbits(herd):
+    """The rabbits an ad of `herd` may list, by number."""
+    return [r for r in _in_herd(herd.id).order_by(Individual.number) if _holds(r, herd.id)]
 
 
 def form_basis(user, herd):

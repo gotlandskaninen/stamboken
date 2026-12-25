@@ -75,13 +75,14 @@ class FlagTest(ApiTest):
     def test_everything_is_404_when_the_flag_is_off(self):
         self.seller()
         (rabbit,) = self.rabbits(self.herd, 1)
+        photo = rp.add(rabbit, self.admin, Image.new("RGB", (8, 8)), uuid.uuid4(), False, None)
         ad = self.ad(individuals=[rabbit])
         client = self.as_user(self.owner)
         calls = []
         for rule in APP.url_map.iter_rules():
             if not rule.endpoint.startswith("marknad.") or rule.endpoint == "marknad.status":
                 continue
-            path = rule.rule.replace("<int:ad_id>", str(ad.id)).replace("<uuid:photo_id>", str(ad.id))
+            path = rule.rule.replace("<int:ad_id>", str(ad.id)).replace("<uuid:photo_id>", str(photo.id))
             method = next(m for m in ("GET", "POST", "PATCH") if m in rule.methods)
             query = f"?kanin={rabbit.number}&id={rabbit.id}" if path.endswith("underlag") else ""
             calls.append((method, path + query))
@@ -92,9 +93,11 @@ class FlagTest(ApiTest):
                     with self.subTest(f"{method} {path}"):
                         self.assertEqual(who.open(path, method=method, json={}).status_code, 404)
         for method, path in calls:
-            if "/bild/" not in path:  # no photo here; ImageTest covers it
-                with self.subTest(f"on: {method} {path}"):
-                    self.assertNotIn(client.open(path, method=method, json={}).status_code, (404, 405))
+            with self.subTest(f"on: {method} {path}"):
+                status = client.open(path, method=method, json={}).status_code
+                self.assertNotIn(status, (404, 405))
+                if "/bild/" in path:
+                    self.assertEqual(status, 200)
 
 
 class WriteTest(ApiTest):
@@ -438,8 +441,9 @@ class ImageTest(ApiTest):
                 for ad, photo in pictures:
                     for size in ("stor", "liten"):
                         self.get(ad, photo, size)
-            codes = {self.anonymous.get(f"{BASE}/status").status_code for _ in range(101)}
-        self.assertEqual(codes, {200, 429})  # the limiter was on
+            missing = f"{BASE}/{ad.id}/bild/{uuid.uuid4()}"
+            codes = [self.anonymous.get(missing).status_code for _ in range(600 - 120 + 1)]
+        self.assertEqual(codes, [404] * 480 + [429])  # the 601st of the minute
 
 
 class SellerTest(ApiTest):
@@ -613,3 +617,94 @@ class AccessRulesTest(ApiTest):
     def test_ending_works_without_production_access(self):
         resp = self.client.post(f"{BASE}/{self.published.id}/avsluta", json={}, base_url=NEW)
         self.assertEqual(self.ok(resp), {"state": "borttagen"})
+
+
+class ReviewTest(ApiTest):
+    def setUp(self):
+        super().setUp()
+        self.seller()
+        self.rabbit, self.second = self.rabbits(self.herd, 2)
+        self.client = self.as_user(self.owner)
+
+    def add(self, rabbit):
+        return rp.add(rabbit, self.admin, Image.new("RGB", (64, 48), RED), uuid.uuid4(), False, None)
+
+    def test_an_account_that_is_no_member_gets_no_numbers(self):
+        self.ad(individuals=[self.rabbit])
+        client = self.as_user(self.user("framling"))
+        (ad,) = self.ok(client.get(BASE))["ads"]
+        self.assertNotIn("number", ad["rabbits"][0])
+
+    def test_the_picture_of_a_sold_rabbit_is_gone(self):
+        photo = self.add(self.second)
+        ad = self.ad(individuals=[self.rabbit, self.second])
+        url = f"{BASE}/{ad.id}/bild/{photo.id}"
+        self.assertEqual(self.anonymous.get(url).status_code, 200)
+        ht_row("TRANSFER", herd=self.herds[1], individual=self.second, herd_tracking_date=date.today())
+        for client in (self.anonymous, self.client):
+            self.assertEqual(client.get(url).status_code, 404)
+
+    def test_a_locked_rabbit_is_a_409_and_another_herds_is_not_locked(self):
+        (other,) = self.rabbits(self.herds[1], 1)
+        draft = self.draft(self.client, self.rabbit)
+        url = f"{BASE}/{draft['id']}"
+        results = {}
+
+        def change(key, rabbit, held):
+            def work():
+                body = {"individuals": [rabbit.id], "seen_updated_at": draft["updated_at"]}
+                resp = self.client.patch(url, json=body)
+                return resp.status_code, resp.get_json().get("detail")
+
+            thread = in_thread(results, key, work)
+            try:
+                with db.DB_PROXY.atomic():
+                    db.lock_individuals([held.id])
+                    thread.start()
+                    thread.join(10)
+                    self.assertIn(key, results, "still waiting for the lock")
+            finally:
+                join_started(thread)
+            return results[key]
+
+        self.assertEqual(change("other", other, other)[0], 400)
+        status, detail = change("own", self.second, self.second)
+        self.assertEqual((status, detail), (409, annonser.BUSY))
+
+    def test_at_most_20_rabbits(self):
+        ids = [r.id for r in self.rabbits(self.herd, 21)]
+        body = self.ok(self.client.post(BASE, json={**FIELDS, "individuals": ids}), 400)
+        self.assertIn("högst 20 ", body["detail"])
+        self.ok(self.client.post(BASE, json={**FIELDS, "individuals": ids[:20]}), 201)
+
+    def test_the_association_cannot_end_a_draft(self):
+        ad = self.ad(individuals=[self.rabbit], publish=False)
+        manager = self.as_user(self.manager)
+        resp = manager.post(f"{BASE}/{ad.id}/avsluta", json={"note": "Regel."})
+        self.assertEqual(resp.get_data(), manager.post(f"{BASE}/999999/avsluta", json={}).get_data())
+        self.assertEqual(resp.status_code, 404)
+        self.assertIsNone(self.fresh(ad).ended_at)
+
+    def test_a_304_encodes_nothing(self):
+        photo = self.legacy_photo(self.rabbit)
+        ad = self.ad(individuals=[self.rabbit])
+        url = f"{BASE}/{ad.id}/bild/{photo.id}?s=liten"
+        first = self.anonymous.get(url)
+        self.assertEqual(first.status_code, 200)
+        self.assertNotEqual(first.headers["ETag"], self.anonymous.get(url.replace("liten", "stor")).headers["ETag"])
+        with mock.patch.object(rp, "jpeg", side_effect=AssertionError("encoded")):
+            again = self.anonymous.get(url, headers={"If-None-Match": first.headers["ETag"]})
+        self.assertEqual(again.status_code, 304)
+
+    def test_the_demo_shows_no_photo_from_before(self):
+        old, new = self.legacy_photo(self.rabbit), self.add(self.second)
+        ad = self.ad(individuals=[self.rabbit, self.second])
+        with mock.patch.object(settings.service, "demo_instance", True):
+            codes = [self.anonymous.get(f"{BASE}/{ad.id}/bild/{p.id}").status_code for p in (old, new)]
+        self.assertEqual(codes, [404, 200])
+
+    def legacy_photo(self, rabbit):
+        folder = os.path.join(os.environ["UPLOAD_FOLDER"], "kaniner")
+        os.makedirs(folder, exist_ok=True)
+        Image.new("RGB", (640, 480), RED).save(os.path.join(folder, f"{rabbit.number}.jpg"), "JPEG")
+        return db.RabbitPhoto.create(id=uuid.uuid4(), individual=rabbit, herd=self.herd, is_first=True, stored=False)

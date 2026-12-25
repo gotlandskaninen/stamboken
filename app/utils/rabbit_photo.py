@@ -11,6 +11,7 @@ Lock order: the rabbit's row, then its number.
 
 import contextlib
 import functools
+import io
 import logging
 import math
 import os
@@ -76,15 +77,18 @@ def speaks_for(photo, user):
     return photo.herd_id in user.effective_herd_ids()
 
 
-def jpeg(photo, size):
+def source(photo, size):
     """
-    The photo as a "stor" or "liten" JPEG without metadata. One with `stored` false is encoded from the main public
-    file: call it under the rabbit's row lock, with the row read again, as the address is built of the number.
+    The bytes a "stor" or "liten" of the photo is made of: its private file of that size, else (`stored` false) the
+    main public file, for `jpeg`. Read that one under the rabbit's row lock: its address is built of the number.
     """
-    if photo.stored:
-        return _read(path(photo, size))
-    with Image.open(path(photo, "stor")) as source:
-        return _sized(_upright(source), SIDE if size == "stor" else THUMB_SIDE)
+    return _read(path(photo, size if photo.stored else "stor"))
+
+
+def jpeg(data, size):
+    """A "stor" or "liten" JPEG without metadata of a public file's bytes."""
+    with Image.open(io.BytesIO(data)) as image:
+        return _sized(_upright(image), SIDE if size == "stor" else THUMB_SIDE)
 
 
 def add(individual, user, image, photo_id, allowed, photographer):

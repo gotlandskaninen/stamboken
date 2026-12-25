@@ -9,6 +9,7 @@ import hashlib
 
 import utils.annonser as annonser
 import utils.orter as orter
+import utils.rabbit_photo as rabbit_photo
 import utils.settings as settings
 from extensions import limiter
 from flask import Blueprint, Response, jsonify, request, send_file
@@ -97,15 +98,26 @@ def show(ad_id):
     return jsonify(annonser.read(_user(), ad_id))
 
 
+def _no_picture():
+    return problem(404, "Not Found", "Bilden finns inte.")
+
+
 @annonser_bp.route("/<int:ad_id>/bild/<uuid:photo_id>", methods=["GET"])  # [Next.js]
-@limiter.exempt  # as the colour atlas's photos: a list of ads is more than the default 100 a minute
+@limiter.limit("600 per minute")  # in place of the default 100: a list of ads is more than that
 def image(ad_id, photo_id):
     size = request.args.get("s", "stor")
-    data = annonser.picture(_user(), ad_id, photo_id, size) if size in ("stor", "liten") else None
-    if data is None:
-        return problem(404, "Not Found", "Bilden finns inte.")
+    found = annonser.picture(_user(), ad_id, photo_id, size) if size in ("stor", "liten") else None
+    if found is None:
+        return _no_picture()
+    data, stored = found
+    etag = hashlib.sha256(size.encode() + data).hexdigest()  # of the source, so that a 304 encodes nothing
+    if not stored and not request.if_none_match.contains_weak(etag):
+        try:
+            data = rabbit_photo.jpeg(data, size)
+        except OSError:  # not an image
+            return _no_picture()
     response = Response(data, mimetype="image/jpeg")
-    response.set_etag(hashlib.sha256(data).hexdigest())
+    response.set_etag(etag)
     response.headers["Cache-Control"] = "private, no-cache"  # checked again: a removed photo stops at once
     return response.make_conditional(request)
 
