@@ -19,6 +19,7 @@ import struct
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from peewee import fn
 from PIL import Image, ImageOps
 
 import utils.number_assets as number_assets
@@ -400,9 +401,12 @@ def _set_has_photo(ind):
 
 
 def _new_code_since():
-    """When migration 81 ran, as a timestamp: a public file written later is ours. Unknown: no file is."""
-    row = SchemaHistory.get_or_none(SchemaHistory.version == 81)
-    return row.applied.timestamp() if row and row.applied else math.inf
+    """
+    When migration 81 ran, as a timestamp: a public file written later is ours. Unknown: no file is. A database
+    created after 81 has only its first version's row.
+    """
+    applied = SchemaHistory.select(fn.MIN(SchemaHistory.applied)).where(SchemaHistory.version >= 81).scalar()
+    return applied.timestamp() if applied else math.inf
 
 
 def _mark_public_as_going(ind):

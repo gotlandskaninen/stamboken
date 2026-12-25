@@ -377,15 +377,15 @@ class TestMirror(PhotoTest):
         self.assertTrue(self.has_photo())
 
     def test_nightly_deletes_no_public_file_without_the_migration_date(self):
-        version = db.SchemaHistory.version == 81
-        applied = db.SchemaHistory.get(version).applied
-        self.addCleanup(lambda: db.SchemaHistory.update(applied=applied).where(version).execute())
+        for row in db.SchemaHistory.select().where(db.SchemaHistory.version >= 81):
+            this = db.SchemaHistory.version == row.version
+            self.addCleanup(db.SchemaHistory.update(applied=row.applied).where(this).execute)
         with mock.patch.object(rp, "sync_mirror"):
             photo = self.add(RED)
         rp.sync_mirror(self.rabbit.id)
         with mock.patch.object(rp, "sync_mirror"):
             rp.remove(photo, self.seller)
-        db.SchemaHistory.update(applied=None).where(version).execute()
+        db.SchemaHistory.update(applied=None).where(db.SchemaHistory.version >= 81).execute()
         rp.nightly(NOW)
         self.assertEqual(self.shown(), RED)
 
