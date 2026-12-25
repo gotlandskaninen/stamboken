@@ -6306,7 +6306,7 @@ def _drop_photo_rows_without_a_file():
         # "~": a renumbering left the file staged
         gone = [i for i, n in rows.tuples() if not files & {f"{n}.jpg", f"~{n}.jpg", f"~{n}_thumb.jpg"}]
         count = RabbitPhoto.delete().where(RabbitPhoto.id.in_(gone)).execute()
-        logger.info("rabbit_photo: %s rows without a file removed", count)
+        logger.warning("rabbit_photo: %s rows without a file removed", count)
 
 
 def migrate_80_to_81():
