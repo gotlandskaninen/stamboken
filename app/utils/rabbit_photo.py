@@ -225,7 +225,8 @@ def _sync(individual_id, since=None):
                 if not os.path.exists(public) or _read(public) != data:
                     _write(public, data)
                     changed = True
-        if bool(ind.has_photo) != (shown is not None):
+        # a flag set by hand on a file that was left may be an old photo: it stays
+        if bool(ind.has_photo) != (shown is not None) and not kept:
             _set_has_photo(ind)
         elif changed:
             ind.save(only=[Individual.updated_at])  # the version in the public address, which nginx serves immutable
@@ -445,9 +446,10 @@ def _left_public():
     except FileNotFoundError:
         return set()
     numbers = [n[:-4].removesuffix("_thumb") for n in names if n.endswith(".jpg") and not n.startswith("~")]
+    # not by has_photo: the old form sets it by hand
     query = Individual.select(Individual.id).where(
         Individual.number.in_(numbers),
-        Individual.has_photo.is_null(True) | (Individual.has_photo == False),  # noqa: E712
+        Individual.id.not_in(RabbitPhoto.select(RabbitPhoto.individual)),
     )
     return {i.id for i in query}
 

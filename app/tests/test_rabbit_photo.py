@@ -307,6 +307,23 @@ class TestMirror(PhotoTest):
         self.assertIn(f"[{self.rabbit.id}]", logs.output[0])
         self.assertNotIn(self.NUMBER, logs.output[0])
 
+    def test_nightly_removes_a_left_over_file_also_when_has_photo_is_set_by_hand(self):
+        photo = self.add(RED)
+        with mock.patch.object(rp, "sync_mirror"):
+            rp.remove(photo, self.seller)
+        db.Individual.update(has_photo=True).where(db.Individual.id == self.rabbit.id).execute()  # the old form
+        rp.nightly(NOW)
+        self.assertEqual(os.listdir(self.kaniner), [])
+        self.assertFalse(self.has_photo())
+
+    def test_nightly_keeps_a_flag_set_by_hand_on_an_old_file(self):
+        self._old_public_file()
+        db.Individual.update(has_photo=True).where(db.Individual.id == self.rabbit.id).execute()
+        with self.assertLogs(rp.logger, "WARNING"):
+            rp.nightly(NOW)
+        self.assertEqual(self.shown(), RED)
+        self.assertTrue(self.has_photo())
+
     def test_nightly_deletes_no_public_file_without_the_migration_date(self):
         version = db.SchemaHistory.version == 81
         applied = db.SchemaHistory.get(version).applied
