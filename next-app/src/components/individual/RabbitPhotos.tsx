@@ -68,6 +68,7 @@ export function RabbitPhotos({
 }) {
   const { t } = useTranslation();
   const env = useMode();
+  const expects = mayExpect && env !== "demo"; // nothing is added in the demo
   const words = usePhotoError();
   const [data, setData] = useState<Photos | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -254,7 +255,7 @@ export function RabbitPhotos({
   const nothing = !pictures.length && !certificate;
   if (data && !loadError && !message && !edit && nothing) return null;
   // nothing known to come: no section that flashes and goes
-  if (waiting && !hasPhoto && !certificate && !mayExpect) return null;
+  if (waiting && !hasPhoto && !certificate && !expects) return null;
 
   return (
     <section className={styles.section} aria-labelledby="rabbit-photos-title">
@@ -374,7 +375,7 @@ export function RabbitPhotos({
         </div>
       )}
       {/* hidden while the list is fetched: keeps its place, so the page below does not jump */}
-      {(edit || (waiting && !hasPhoto && mayExpect)) &&
+      {(edit || (waiting && !hasPhoto && expects)) &&
         (photos.length < (data?.max ?? 1) ? (
           <button
             type="button"

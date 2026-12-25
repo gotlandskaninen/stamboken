@@ -128,6 +128,12 @@ afterEach(() => {
 });
 
 describe("RabbitPhotos: adding", () => {
+  it("keeps no place in the demo, where nothing can be added", async () => {
+    actions.listPhotos.mockReturnValue(new Promise(() => {}));
+    show({}, "demo");
+    expect(screen.queryByText("Lägg till bilder")).toBeNull();
+  });
+
   it("keeps the add button's place, unusable, while the list is fetched", async () => {
     actions.listPhotos.mockReturnValue(new Promise(() => {}));
     show();
@@ -1078,8 +1084,6 @@ describe("RabbitPhotos: a silent network", () => {
   });
 
   const pageNoAnswer = "Det kommer inget svar från Stamboken. Ladda om sidan.";
-  const pageSlow =
-    "Det tar lång tid. Bilden kan fortfarande komma fram. Vänta, eller ladda om sidan innan du lägger till den igen.";
   const slowUpload =
     "Det tar lång tid. Bilden kan fortfarande komma fram. Vänta, eller stäng och ladda om sidan innan du lägger till den igen.";
   const onTheWay =

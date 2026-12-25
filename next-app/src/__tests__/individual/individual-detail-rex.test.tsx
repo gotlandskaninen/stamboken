@@ -1625,6 +1625,10 @@ describe("försäljningen och bilderna (#703)", () => {
   it.each([
     ["svarar med fel", async () => ({ ...ok(0), ok: false })],
     ["kastar", () => Promise.reject(new Error("nät"))],
+    [
+      "gäller en annan kanin",
+      async () => ({ ...ok(3), data: { ...ok(3).data, individual_id: 9 } }),
+    ],
   ])(
     "säger inget och går att bekräfta när bildfrågan %s",
     async (_, answer) => {

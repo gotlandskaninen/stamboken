@@ -397,8 +397,11 @@ export function IndividualDetail({
     const result = await listPhotos(individual.number || "", mode).catch(
       () => undefined,
     );
-    return result?.ok ? result.data.photos.length : 0;
-  }, [individual.number, mode]);
+    // the number may have passed to another rabbit: its photos are not counted
+    return result?.ok && result.data.individual_id === individual.id
+      ? result.data.photos.length
+      : 0;
+  }, [individual.number, individual.id, mode]);
 
   // Permission: current herd owner, genebank manager, or admin
   const canEdit =
