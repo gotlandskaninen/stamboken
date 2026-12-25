@@ -92,11 +92,14 @@ class TestNewRabbit(ReconcileTest):
     def test_a_certificate_holder_moved_to_the_other_genebank_is_not_named_by_the_reading(self):
         db.Individual.update(certificate="50501").where(db.Individual.number == "G9001-2211").execute()
         holder = db.Individual.get(db.Individual.number == "G9001-2211")
-        ht_row("TRANSFER", from_herd=self.h["G9001"], herd=self.h["M9005"], individual=holder,
-               herd_tracking_date=date(2025, 1, 10))
-        proposal = inbox_proposal.build_proposal(
-            {"intygsnummer": "50501"}, self.genebanks[0].id, self.h["G9001"].id
+        ht_row(
+            "TRANSFER",
+            from_herd=self.h["G9001"],
+            herd=self.h["M9005"],
+            individual=holder,
+            herd_tracking_date=date(2025, 1, 10),
         )
+        proposal = inbox_proposal.build_proposal({"intygsnummer": "50501"}, self.genebanks[0].id, self.h["G9001"].id)
         self.assertNotIn("G9001-2211", str(proposal["checks"]))
 
     def test_a_holder_without_a_current_herd_is_not_named(self):
