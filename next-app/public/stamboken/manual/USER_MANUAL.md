@@ -849,7 +849,8 @@ Går en bild inte att ladda upp står det varför vid den. Klicka **Försök ige
 kalendern och i sociala medier. Kryssa bara om du har tagit bilderna själv eller har fotografens tillåtelse, och de
 som syns på dem har sagt ja. Du kan lägga till bilder utan att kryssa. Ångrar du dig trycker du på bilden och tar
 bort krysset. Då använder föreningen inte bilden igen, men det som redan är tryckt finns kvar. Bara den som laddade
-upp bilden kan kryssa i rutan.
+upp bilden kan kryssa i rutan. För äldre bilder, där Stamboken inte vet vem som laddade upp dem, är det
+besättningen som hade kaninen när rutan infördes. Den som får ändra kaninens bilder kan också ta bort krysset.
 
 **Välja profilbild.** Profilbilden visas bredvid kaninens namn och först bland bilderna. Tryck på en av de små
 bilderna och klicka **Gör till profilbild**.
