@@ -11,10 +11,18 @@ permissions:
   contents: read
 
 jobs:
-  next-checks:
-    name: Vitest, ESLint, tsc
+  # Two jobs side by side: Vitest is most of the time, so each takes half of the
+  # test files, and tsc and ESLint go one to each.
+  checks:
+    name: Vitest ${{ matrix.part }}/${{ strategy.job-total }} and ${{ matrix.also }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: 1, also: tsc, command: tsc --noEmit }
+          - { part: 2, also: ESLint, command: eslint . }
     defaults:
       run:
         working-directory: next-app
@@ -37,14 +45,24 @@ jobs:
       - id: install
         run: pnpm install --frozen-lockfile
 
-      # All three report, also when an earlier one fails
-      - name: tsc
-        run: pnpm exec tsc --noEmit
+      - name: ${{ matrix.also }}
+        run: pnpm exec ${{ matrix.command }}
 
-      - name: ESLint
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: pnpm exec eslint .
-
+      # Reports also when tsc or ESLint failed
       - name: Vitest
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: pnpm test
+        run: pnpm test --shard=${{ matrix.part }}/${{ strategy.job-total }}
+
+  # The ruleset requires this name. Fails when a part failed, was cancelled or did not start.
+  result:
+    name: Vitest, ESLint, tsc
+    if: always()
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the results
+        env:
+          CHECKS: ${{ needs.checks.result }}
+        run: |
+          echo "checks=$CHECKS"
+          [ "$CHECKS" = success ]
