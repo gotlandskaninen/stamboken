@@ -2,7 +2,8 @@
 The public rabbit ads (#60): who may advertise, how long an ad lives, publishing, changing and ending it.
 
 Whether an ad applies (the right is left, its rabbits still live in its herd) is computed when it is read: a sale
-writes nothing here. Lock order: the ad's row, then its rabbits in one sorted ``lock_individuals`` call.
+writes nothing here. Lock order: the ads' rows by id, then the rabbits in one sorted ``lock_individuals`` call, then
+membership and user, then the mail rows by id.
 """
 
 import logging
@@ -160,6 +161,12 @@ def may_contact(user, ad):
 def member_address(member, now):
     """Where mail to a seller or buyer goes: the matrikel's address the queue can send to, never User.email."""
     return next((a for a in mail_addresses(member, now) if mail.is_address(a)), None)
+
+
+def advertiser_address(params):
+    """The login address of a mail to an ad's advertiser; its link is made for the same one."""
+    ad = Ad.get_or_none(Ad.id == params["ad_id"])
+    return member_address(ad.advertiser, _now()) if ad else None
 
 
 def check_text(text):
@@ -527,6 +534,42 @@ def _forget_mails(recipients, ids):
             mail.forget_recipient(recipient, message_id)
 
 
+def delete_messages(where):
+    """
+    The one way messages are deleted: their mails are forgotten in the same transaction. Call with their ads' rows
+    locked. Returns how many there were.
+    """
+    ids = [m.id for m in AdMessage.select(AdMessage.id).where(where).order_by(AdMessage.id)]
+    _forget_mails(("ad_message_code", "ad_message_seller", "ad_message_manager"), ids)
+    AdMessage.delete().where(AdMessage.id.in_(ids)).execute()
+    return len(ids)
+
+
+def lock_ads(member_ids, user_ids=()):
+    """
+    Locks, by id, the rows of the ads that erasing these persons and accounts touches: their own and those they have
+    written to. An erasure calls this before it locks a membership or a user, as `end` takes an ad and then the user.
+    """
+    accounts = Member.select(Member.user).where(Member.id.in_(list(member_ids)), Member.user.is_null(False))
+    written = AdMessage.select(AdMessage.ad).where(
+        AdMessage.sender_member.in_(list(member_ids))
+        | AdMessage.sender_user.in_(list(user_ids))
+        | AdMessage.sender_user.in_(accounts)
+    )
+    own_or_written = Ad.advertiser.in_(list(member_ids)) | Ad.id.in_(written)
+    list(Ad.select(Ad.id).where(own_or_written).order_by(Ad.id).for_update())
+
+
+def erase_member(member_id):
+    """
+    The member is anonymised: their ads with all messages, and the messages they sent to others. The caller has
+    called lock_ads.
+    """
+    own = Ad.select(Ad.id).where(Ad.advertiser == member_id)
+    delete_messages((AdMessage.sender_member == member_id) | AdMessage.ad.in_(own))
+    Ad.delete().where(Ad.advertiser == member_id).execute()
+
+
 def _stop_mails(ad):
     """
     The code and reply mails about the ad that have not gone are cancelled (#60). Call with the ad's row locked: the
@@ -540,6 +583,12 @@ def _stop_mails(ad):
         if not isinstance(exc.__context__, LockNotAvailable):
             raise
         raise AdError(409, MAIL_BUSY) from exc
+
+
+def _remove(ad, reason, by, note=None):
+    """The one way an ad is ended. Call with its row locked."""
+    _store(ad, {"ended_at": _now(), "ended_reason": reason, "ended_by": by, "ended_note": note})
+    _stop_mails(ad)
 
 
 def end(user, ad, note=None):
@@ -562,19 +611,27 @@ def end(user, ad, note=None):
             raise _bad("note", "Skriv varför annonsen tas bort.")
         else:
             note = note.strip()
-        _store(
-            ad,
-            {
-                "ended_at": _now(),
-                "ended_reason": "nekad" if association else "borttagen",
-                "ended_by": user.id,
-                "ended_note": note,
-            },
-        )
+        _remove(ad, "nekad" if association else "borttagen", user.id, note)
         if association:
             _log(ad, user, "borttagen_av_foreningen", ["ended_reason", "ended_note"])
-        _stop_mails(ad)
+            mail.enqueue_mail(
+                "annons.borttagen",
+                "member",
+                ad.advertiser_id,
+                {"ad_id": ad.id},
+                ref=("ad", ad.id),
+                dedupe_key=f"annons-borttagen:{ad.id}",
+            )
     return ad
+
+
+@mail.mail_kind("annons.borttagen", priority=1, category="T", login_address=advertiser_address)
+def _removed_mail(params):
+    ad = Ad.get_or_none(Ad.id == params["ad_id"])
+    if ad is None or ad.ended_reason != "nekad":
+        return None
+    contact = settings.annonser.contacts.get(ad.genebank_id)
+    return {"title": title_of(ad), "reason": ad.ended_note, "reply_to": contact}
 
 
 def advises_breeding(genetics, individual):
@@ -697,6 +754,11 @@ def _title_part(individual):
 def _title(rabbits):
     parts = [_title_part(r) for r in rabbits]
     return " och ".join(filter(None, (", ".join(parts[:-1]), *parts[-1:])))
+
+
+def title_of(ad):
+    """By the rabbits that apply, else by those listed: a sold or dead one must still say which ad it is."""
+    return _title(applying(ad) or _rabbits(_listed(ad)))
 
 
 def _view(ad, member):
@@ -953,8 +1015,7 @@ def _summary(user, ad):
     current, seller = state(ad), ad.advertiser
     return {
         "id": ad.id,
-        # a sold or dead rabbit applies no longer, but the seller must still see which ad it is
-        "title": _title(applying(ad) or _rabbits(_listed(ad))),
+        "title": title_of(ad),
         "state": current,
         "reason": _rest_reason(ad) if current == "vilar" else None,
         "expires_at": _iso(ad.expires_at),

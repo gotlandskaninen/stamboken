@@ -859,7 +859,10 @@ def anonymize_person(member, actor, deferred_originals=None, deferred_accounts=N
     Returns the scrubbed person: the caller's pre-lock instance is stale
     afterwards.
     """
+    from utils import annonser  # pylint: disable=import-outside-toplevel  # it imports this module
+
     with DB_PROXY.atomic():
+        annonser.lock_ads([member.id])  # before the membership and the user
         # current user_id under the membership lock, never the caller's stale copy
         person, user = _lock_for_detach(member.id)
         if user is not None and any(p["level"] in RETENTION_HOLD_LEVELS for p in user.privileges or []):
@@ -943,6 +946,7 @@ def anonymize_person(member, actor, deferred_originals=None, deferred_accounts=N
             .execute()
         ]
         payload["applications_redacted"] = len(application_ids)
+        annonser.erase_member(person.id)  # their ads and messages; before the member's own mails are forgotten
         forget_recipient("member", person.id)  # the queue keeps no address hash or dedupe key of the erased
         if user is not None:
             forget_recipient("user", user.id)  # nor of the account's mail (notices, applications, the intake queue)
@@ -995,7 +999,10 @@ def erase_unlinked_account(user_id, actor_id):
     """
     if user_id == actor_id:
         raise LinkError("Ditt eget konto", "Du kan inte radera uppgifterna i kontot du är inloggad med.", type="self")
+    from utils import annonser  # pylint: disable=import-outside-toplevel  # it imports this module
+
     with DB_PROXY.atomic():
+        annonser.lock_ads((), [user_id])  # before the user's row
         # Both rows in id order, as the role writers lock theirs: the actor may lose the admin role while this waits
         locked = {u.id: u for u in User.select().where(User.id.in_([user_id, actor_id])).order_by(User.id).for_update()}
         actor = locked.get(actor_id)
@@ -1090,7 +1097,8 @@ def anonymize_ended_persons(now):
     delete and add lock it), its accounts (update_role locks them) and the herds that can hold it (update_herd
     writes them). A change to any of them commits before the decision or waits until after the erasure; a herd
     moved INTO the membership after the herd lock lands as if moved just after the erasure. Lock order
-    membership, accounts, herds, as in _lock_for_detach. All three are NO KEY locks: they still wait for those
+    membership, accounts, herds, as in _lock_for_detach, and before them the ads that the ended persons own or have
+    written to (annonser.lock_ads). All three are NO KEY locks: they still wait for those
     writers, but not for an insert's foreign-key check on the row, which may hold another of these rows while it
     waits. A failure rolls back that membership only and is logged. Returns (anonymized persons, failed
     memberships, held).
@@ -1098,11 +1106,15 @@ def anonymize_ended_persons(now):
     cutoff = DB_PROXY.execute_sql(
         "SELECT (%s::timestamptz - %s::interval)::date", (now, ENDED_MEMBER_RETENTION)
     ).fetchone()[0]
+    from utils import annonser  # pylint: disable=import-outside-toplevel  # it imports this module
+
     done, failed, held = 0, 0, []
     for membership in _memberships_with_ended_persons(cutoff):
         originals, erased, pictures = [], [], set()
         try:
             with DB_PROXY.atomic():
+                ended = Member.select(Member.id).where(Member.membership == membership, Member.end_date.is_null(False))
+                annonser.lock_ads([person.id for person in ended])
                 Membership.select().where(Membership.id == membership.id).for_update("FOR NO KEY UPDATE").get()
                 person_users = Member.select(Member.user).where(Member.membership == membership)
                 accounts = list(

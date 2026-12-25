@@ -1,0 +1,19 @@
+{% block subject %}Din annons slutar snart{% endblock %}
+{% block body %}
+Hej!
+
+Din annons "{{ title }}" slutar den {{ date }}. Sedan syns den inte längre.
+
+Vill du förlänga den i 90 dagar, eller ta bort den? Öppna den här länken:
+
+{{ base_url }}/annonser/forlang#{{ token }}
+
+Du behöver inte logga in. Inget händer förrän du trycker på en knapp på sidan. Länken går att använda en gång.
+
+Vill du att annonsen ska sluta då? Då behöver du inte göra något.
+
+Är kaninen såld? Registrera försäljningen på kaninens sida i Stamboken.
+
+Hälsningar
+Stamboken
+{% endblock %}

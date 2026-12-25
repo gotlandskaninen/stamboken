@@ -5699,7 +5699,13 @@ def erase_account(user):
     picture, no way to sign in and no role. The row stays, as other tables name its id; its e-mail (NOT NULL) becomes
     the audit pseudonym. The caller keeps `user` as read before, for purge_user_audit_pii and
     remove_profile_picture. The acceptance of the account rules (#187) holds no personal data and stays.
+
+    The account's messages about rabbit ads go here, as the row stays and no cascade runs: the caller has called
+    annonser.lock_ads before it locked the row.
     """
+    from utils import annonser  # pylint: disable=import-outside-toplevel  # it imports this module
+
+    annonser.delete_messages(annonser.AdMessage.sender_user == user.id)
     Authenticators.delete().where(Authenticators.user == user.id).execute()
     rabbit_photo.erase_user(user.id)  # their ticks and photographers' names; the photos stay (#703)
     User.update(

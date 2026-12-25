@@ -1,16 +1,19 @@
 """
 How a buyer reaches the seller of a public rabbit ad (#60): the reply, its code, what Stamboken says about the sender
-and the three mails. Anyone may call this, and it sends mail to private persons.
+and the three mails. Anyone may call this, and it sends mail to private persons. Then what happens to an ad with time:
+the reminder, its link and the nightly purge.
 
 Lock order, as in utils.annonser: the ad's row, then its rabbits, then mail rows. A reader who is not signed in is None.
 """
 
+import contextlib
 import hmac
 import logging
 import re
 import secrets
 import textwrap
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from extensions import limiter
 from flask import request
@@ -22,21 +25,34 @@ from utils.annonser import (
     AdError,
     _forget_mails,
     _herds_of,
-    _listed,
     _locked,
     _published_with_right,
-    _rabbits,
+    _remove,
     _storable,
-    _title,
     active_member,
-    applying,
+    advertiser_address,
+    delete_messages,
+    extend,
     is_live,
     live_or_error,
     may_contact,
     member_address,
+    member_has_right,
+    title_of,
 )
+from utils.buyer_mail import sv_date
+from utils.report_code import mail_addresses
 
-from utils.database import DB_PROXY, Ad, AdMessage, Genebank, Herd, Member, snapshot_read  # isort: skip
+from utils.database import (  # isort: skip
+    DB_PROXY,
+    Ad,
+    AdMessage,
+    Genebank,
+    Herd,
+    MailMessage,
+    Member,
+    snapshot_read,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +69,13 @@ _SOLD_TO = {
     "medlem": "Säljaren säljer bara till medlemmar.",
     "besattning": "Säljaren säljer bara till genbanksbesättningar.",
 }
+REMIND_BEFORE = timedelta(days=7)
+# What purge deletes, by age. An ad that is over is kept KEPT, and its reminder's link works as long after the end date.
+KEPT = timedelta(days=30)
+REFUSED_KEPT = timedelta(days=90)  # an ad the association removed
+UNCONFIRMED_KEPT = timedelta(hours=24)
+CODE_MAIL_KEPT = timedelta(days=1)
+LINK_GONE = "Länken gäller inte längre."
 UNUSABLE_ADDRESS = "Din e-post i medlemsregistret går inte att använda här. Skriv en adress."
 
 
@@ -279,10 +302,7 @@ def erase_sender(email):
         # the ads' rows first, as everywhere: no code is confirmed while its message is taken away
         ads = AdMessage.select(AdMessage.ad).where(theirs)
         list(Ad.select(Ad.id).where(Ad.id.in_(ads)).order_by(Ad.id).for_update())
-        ids = [m.id for m in AdMessage.select(AdMessage.id).where(theirs).order_by(AdMessage.id)]
-        _forget_mails(("ad_message_code", "ad_message_seller", "ad_message_manager"), ids)
-        AdMessage.delete().where(AdMessage.id.in_(ids)).execute()
-    return len(ids)
+        return delete_messages(theirs)
 
 
 def _usable(message):
@@ -453,7 +473,7 @@ def _reply_mail(params):
         return None
     ad = message.ad
     return {
-        "title": _title(applying(ad) or _rabbits(_listed(ad))),
+        "title": title_of(ad),
         "message": _quoted_lines(message.body),
         "lines": sender_lines(message),
         "reply_to": message.sender_email,
@@ -471,3 +491,180 @@ def _report_mail(params):
         "address": message.sender_email,
         "reply_to": message.sender_email,
     }
+
+
+# --- The reminder and its link ---
+
+
+def remind(now):
+    """The daily reminder: once per end date, a live ad that ends within REMIND_BEFORE. Returns how many."""
+    if not settings.annonser.enabled:
+        return 0
+    due = (
+        Ad.published_at.is_null(False),
+        Ad.ended_at.is_null(True),
+        Ad.reminded_at.is_null(True),
+        Ad.expires_at > now,
+        Ad.expires_at <= now + REMIND_BEFORE,
+    )
+    queued = 0
+    for ad_id in [ad.id for ad in Ad.select(Ad.id).where(*due).order_by(Ad.id)]:
+        try:
+            with DB_PROXY.atomic():
+                ad = Ad.select().where(Ad.id == ad_id, *due).for_update().first()
+                if ad is None or not is_live(ad, now):
+                    continue
+                # not _store: `updated_at` is what the seller's open form is checked against
+                Ad.update(reminded_at=now).where(Ad.id == ad.id).execute()
+                mail.enqueue_mail(
+                    "annons.paminnelse",
+                    "member",
+                    ad.advertiser_id,
+                    {"ad_id": ad.id},
+                    ref=("ad", ad.id),
+                    dedupe_key=f"annons-paminnelse:{ad.id}:{_minute(ad.expires_at)}",
+                )
+            queued += 1
+        except Exception as exc:  # pylint: disable=broad-except  # the next ad still gets its reminder
+            logger.error("The reminder of ad %s failed: %s", ad_id, type(exc).__name__)
+    return queued
+
+
+def _minute(moment):
+    return f"{moment.astimezone(timezone.utc):%Y%m%d%H%M}"
+
+
+def link_purpose(ad, address):
+    """The reminder's link holds for this end date and this address: a new end date makes it work once."""
+    return f"annons:{_minute(ad.expires_at)}:{mail.address_hash(address)[:16]}"
+
+
+def link_ad(token, now):
+    """
+    The ad the link is for, its row locked, or None. Call inside the transaction that acts on it. An address counts
+    only while mail may still go to the advertiser there.
+    """
+    ad_id = token.partition(".")[0] if isinstance(token, str) else ""
+    if not (ad_id.isascii() and ad_id.isdigit() and len(ad_id) < 10):
+        return None
+    try:
+        ad = _locked(int(ad_id), lambda locked: None)
+    except AdError as exc:
+        if exc.status != 404:
+            raise
+        return None
+    if ad.ended_at or not ad.published_at or ad.expires_at + KEPT < now:
+        return None
+    addresses = mail_addresses(ad.advertiser, now)
+    return ad if any(mail.verify_link(link_purpose(ad, a), token) == ad.id for a in addresses) else None
+
+
+@contextlib.contextmanager
+def _linked(token):
+    with DB_PROXY.atomic():
+        ad = link_ad(token, _now())
+        if ad is None:
+            raise AdError(404, LINK_GONE)
+        yield ad
+
+
+def link_view(token):
+    """What the link's page shows. Changes nothing: mail filters open links."""
+    with _linked(token) as ad:
+        return {
+            "id": ad.id,
+            "title": title_of(ad),
+            "expires_at": ad.expires_at.isoformat(),
+            "may_extend": member_has_right(ad.advertiser, ad.herd),
+        }
+
+
+def link_extend(token):
+    with _linked(token) as ad:
+        if not member_has_right(ad.advertiser, ad.herd):
+            raise AdError(403, "Du har inte längre rätt till besättningen. Du kan bara ta bort annonsen.")
+        return extend(ad).expires_at
+
+
+def link_end(token):
+    with _linked(token) as ad:
+        _remove(ad, "borttagen", None)
+
+
+@mail.mail_kind("annons.paminnelse", priority=2, category="T", login_address=advertiser_address)
+def _reminder_mail(params):
+    ad = Ad.get_or_none(Ad.id == params["ad_id"])
+    # extended, ended, sold or switched off since it was queued
+    if ad is None or not settings.annonser.enabled or not ad.reminded_at or not is_live(ad):
+        return None
+    address = member_address(ad.advertiser, _now())
+    if address is None:
+        return None
+    return {
+        "title": title_of(ad),
+        "date": sv_date(ad.expires_at.astimezone(ZoneInfo("Europe/Stockholm")).date()),
+        "token": mail.link_token(link_purpose(ad, address), ad.id),
+    }
+
+
+# --- The nightly purge ---
+
+
+def _due_ads(now):
+    """Each way an ad is over, with its own age limit; an ad in any other state is left."""
+    old = now - KEPT
+    return (
+        (Ad.published_at.is_null() & Ad.ended_at.is_null() & (Ad.updated_at < old))  # an untouched draft
+        | (Ad.ended_at.is_null() & (Ad.expires_at < old))  # ran out; a draft has no end date
+        | ((Ad.ended_reason == "borttagen") & (Ad.ended_at < old))
+        | ((Ad.ended_reason == "nekad") & (Ad.ended_at < now - REFUSED_KEPT))
+    )
+
+
+def _due_messages(now):
+    unconfirmed = AdMessage.confirmed_at.is_null() & (AdMessage.created_at < now - UNCONFIRMED_KEPT)
+    return unconfirmed | (AdMessage.created_at < now - KEPT)
+
+
+def _old_codes(now):
+    """The messages whose code mail is old and not yet forgotten: forget_recipient clears the dedupe_key."""
+    mails = MailMessage.select(MailMessage.recipient_id).where(
+        MailMessage.recipient_kind == "ad_message_code", MailMessage.dedupe_key.is_null(False)
+    )
+    return (AdMessage.created_at < now - CODE_MAIL_KEPT) & AdMessage.id.in_(mails)
+
+
+def _lock_ad(ad_id):
+    return Ad.select(Ad.id).where(Ad.id == ad_id).for_update().first()
+
+
+def _purge_ad(ad_id, now):
+    """(ads, messages) deleted of this ad, everything decided again under its row lock."""
+    with DB_PROXY.atomic():
+        if _lock_ad(ad_id) is None:
+            return 0, 0
+        over = Ad.select().where(Ad.id == ad_id, _due_ads(now)).exists()
+        codes = AdMessage.select(AdMessage.id).where(AdMessage.ad == ad_id, _old_codes(now))
+        _forget_mails(("ad_message_code",), [m.id for m in codes.order_by(AdMessage.id)])
+        where = AdMessage.ad == ad_id
+        messages = delete_messages(where if over else where & _due_messages(now))
+        if over:
+            Ad.delete().where(Ad.id == ad_id).execute()  # its rabbits' rows follow
+    return int(over), messages
+
+
+def purge(now):
+    """The nightly purge, one ad at a time. Returns how many ads and messages were deleted."""
+    ids = {ad.id for ad in Ad.select(Ad.id).where(_due_ads(now))}
+    ids |= {m.ad_id for m in AdMessage.select(AdMessage.ad).where(_due_messages(now) | _old_codes(now))}
+    ads = messages = failed = 0
+    for ad_id in sorted(ids):
+        try:
+            gone = _purge_ad(ad_id, now)
+        except Exception as exc:  # pylint: disable=broad-except  # the next ad is still purged
+            logger.error("The purge of ad %s failed: %s", ad_id, type(exc).__name__)
+            failed += 1
+            continue
+        ads, messages = ads + gone[0], messages + gone[1]
+    logger.info("Ad purge: %s ads and %s messages deleted, %s ads failed", ads, messages, failed)
+    return ads + messages

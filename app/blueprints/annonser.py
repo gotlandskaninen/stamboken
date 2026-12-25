@@ -179,6 +179,26 @@ def end(ad_id):
     return jsonify(state=annonser.state(ad))
 
 
+# The reminder's link: no login, and the token only in the body, never in an address that a log keeps.
+@annonser_bp.route("/lank/visa", methods=["POST"])  # [Next.js]
+@limiter.limit("20 per minute")
+def link_show():
+    return jsonify(kontakt.link_view(_body().get("token")))
+
+
+@annonser_bp.route("/lank/forlang", methods=["POST"])  # [Next.js]
+@limiter.limit("20 per minute")
+def link_extend():
+    return jsonify(expires_at=kontakt.link_extend(_body().get("token")).isoformat())
+
+
+@annonser_bp.route("/lank/avsluta", methods=["POST"])  # [Next.js]
+@limiter.limit("20 per minute")
+def link_end():
+    kontakt.link_end(_body().get("token"))
+    return jsonify(state="borttagen")
+
+
 def _answer(message, code_required):
     return jsonify(message_id=message.id, code_required=code_required, reply_to=message.sender_email), 202
 

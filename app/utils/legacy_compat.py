@@ -158,6 +158,9 @@ EXEMPT_ENDPOINTS = frozenset(
         ("marknad.sender", "GET"),
         ("marknad.contact_details", "POST"),
         ("marknad.report", "POST"),
+        ("marknad.link_show", "POST"),
+        ("marknad.link_extend", "POST"),
+        ("marknad.link_end", "POST"),
         # No data: the SPA shell, which also answers every unknown GET with 404.
         ("main", "GET"),
         ("static", "GET"),

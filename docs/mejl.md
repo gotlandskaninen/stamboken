@@ -260,8 +260,8 @@ mejlet `cancelled`. Bilderna är bilagor, och `Reply-To` är avsändarens adress
 
 ## Mejltyper om annonser
 
-Så når en köpare säljaren (`utils/annonser_kontakt.py`, #60). Alla har prioritet 1 och kategori `T`, och
-parametern är bara `message_id` (`ad_message.id`), som också är mottagarens nyckel.
+Så når en köpare säljaren (`utils/annonser_kontakt.py`, #60). De tre första har prioritet 1 och kategori `T`,
+och parametern är bara `message_id` (`ad_message.id`), som också är mottagarens nyckel.
 
 - `annons.kod` (mottagartypen `ad_message_code`) går till den adress någon skrivit utan att vara inloggad,
   eller som medlem utan användbar adress. Det innehåller koden och att adressen har skrivits i ett formulär,
@@ -273,6 +273,19 @@ parametern är bara `message_id` (`ad_message.id`), som också är mottagarens n
   adress stoppar mejlet.
 - `annons.anmalan` (`ad_message_manager`) går till genbankens adress (`settings.annonser.contacts`), med
   `Reply-To` bara när anmälaren har lämnat en adress.
+
+Två mejl går till annonsören själv (mottagartypen `member`, kategori `T`, parametern `ad_id`), alltid till
+`member_address` som inloggningsadress, aldrig rakt till `Member.email`:
+
+- `annons.paminnelse` (prioritet 2): en gång per slutdatum, sju dagar före, för en annons som visas. Länken
+  `/annonser/forlang#<kod>` förlänger eller tar bort annonsen utan inloggning (`POST
+  /api/v2/marknad/lank/visa|forlang|avsluta`, koden i kroppen). Syftet binder den till slutdatumet och
+  adressen; den slutar gälla när annonsen är borttagen och 30 dagar efter slutdatumet. Jobb dagligen 08:05.
+- `annons.borttagen` (prioritet 1): föreningen har tagit bort annonsen; skälet står i mejlet. `Reply-To` är
+  genbankens adress.
+
+Gallringen (dagligen 04:25) raderar gamla annonser och meddelanden och glömmer deras mejl; koden glöms efter
+ett dygn. Anonymiseras en medlem eller raderas ett konto går annonserna och meddelandena med.
 
 Tas annonsen bort avbryts dess `annons.kod` och `annons.svar` i samma transaktion (`forget_recipient`).
 Håller ett av dem på att lämnas över väntar borttagningen högst 10 sekunder och svarar sedan 409.

@@ -95,8 +95,12 @@ class FlagTest(ApiTest):
                         self.assertEqual(who.open(path, method=method, json={}).status_code, 404)
         for method, path in calls:
             with self.subTest(f"on: {method} {path}"):
-                status = client.open(path, method=method, json={}).status_code
-                self.assertNotIn(status, (404, 405))
+                response = client.open(path, method=method, json={})
+                status = response.status_code
+                if "/lank/" in path:  # no token: the route's own 404, not the one for a page that is off
+                    self.assertEqual(response.get_json()["detail"], "Länken gäller inte längre.")
+                else:
+                    self.assertNotIn(status, (404, 405))
                 if "/bild/" in path:
                     self.assertEqual(status, 200)
 
