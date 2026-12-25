@@ -1,0 +1,93 @@
+"""
+The tables behind the rabbit ads (#60): migration 81 -> 82 and what a deleted rabbit takes with it.
+
+isort:skip_file
+"""
+
+import os
+from datetime import datetime, timezone
+
+import peewee
+
+os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
+
+import utils.database as db  # noqa: E402
+
+from tests.database_test import DatabaseTest, IsolatedSchemaTest, rewind_migrations  # noqa: E402
+
+TABLES = ("ad", "ad_rabbit", "ad_message")
+NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+
+def make_ad(test):
+    membership = db.Membership.create()
+    member = db.Member.create(first_name="Test", last_name="Annonsör", membership=membership)
+    return db.Ad.create(genebank=test.genebanks[0], herd=test.herds[0], advertiser=member)
+
+
+def schema():
+    """Columns, constraints and indexes of the ad tables, to compare a migrated database with a new one."""
+    return [
+        db.DATABASE.execute_sql(sql, (list(TABLES),)).fetchall()
+        for sql in (
+            "SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns "
+            "WHERE table_name = ANY(%s) ORDER BY 1, 2",
+            "SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conrelid::regclass::text = ANY(%s) ORDER BY 1",
+            "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = ANY(%s) ORDER BY 1",
+        )
+    ]
+
+
+class TestUpgrade(IsolatedSchemaTest):
+    def test_migration_creates_the_tables(self):
+        new = schema()
+        db.DATABASE.execute_sql("DROP TABLE IF EXISTS ad_message, ad_rabbit, ad")
+        rewind_migrations(82)
+        self.assertFalse(set(TABLES) & set(db.DATABASE.get_tables()))
+
+        db.check_migrations()
+
+        self.assertLessEqual(set(TABLES), set(db.DATABASE.get_tables()))
+        self.assertEqual(schema(), new)
+        rewind_migrations(82)
+        db.check_migrations()  # the tables are already there
+        self.assertEqual(schema(), new)
+
+        ad = make_ad(self)
+        message = db.AdMessage.create(ad=ad, kind="svar", body="Hej")
+        bad = [
+            (db.Ad, ad, {"audience": "ingen"}),
+            (db.Ad, ad, {"ended_reason": "annat", "ended_at": NOW}),
+            (db.Ad, ad, {"ended_at": NOW}),
+            (db.Ad, ad, {"ended_reason": "nekad"}),
+            (db.Ad, ad, {"published_at": NOW}),
+            (db.Ad, ad, {"expires_at": NOW}),
+            (db.Ad, ad, {"price": -1}),
+            (db.Ad, ad, {"price": 100001}),
+            (db.AdMessage, message, {"kind": "annat"}),
+        ]
+        for model, row, values in bad:
+            with self.subTest(values=values), self.assertRaises(peewee.IntegrityError):
+                with db.DATABASE.atomic():
+                    model.update(values).where(model.id == row.id).execute()
+        db.Ad.update(
+            audience="alla", price=100000, published_at=NOW, expires_at=NOW, ended_at=NOW, ended_reason="borttagen"
+        ).execute()
+
+
+class TestAdTables(DatabaseTest):
+    def test_deleting_the_rabbit_removes_its_row_only(self):
+        ad = make_ad(self)
+        rabbit = db.Individual.create(origin_herd=self.herds[0], number="G1-2499")  # no herd_tracking holds it
+        db.AdRabbit.create(ad=ad, individual=rabbit, position=0)
+        with self.assertRaises(peewee.IntegrityError), db.DATABASE.atomic():
+            db.AdRabbit.create(ad=ad, individual=rabbit, position=1)
+
+        db.Individual.delete_by_id(rabbit.id)
+
+        self.assertEqual(db.AdRabbit.select().count(), 0)
+        self.assertEqual(db.Ad.select().count(), 1)
+
+    def test_the_tables_have_no_audit_trigger(self):
+        self.assertFalse(set(TABLES) & set(db.AUDITED_TABLES))
