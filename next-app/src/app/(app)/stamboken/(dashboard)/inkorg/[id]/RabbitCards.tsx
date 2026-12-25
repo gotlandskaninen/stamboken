@@ -79,6 +79,7 @@ export function RabbitCards({
     rabbit?: CardRabbit | null;
   }>();
   const [total, setTotal] = useState(0);
+  const [typed, setTyped] = useState("");
   useEffect(() => {
     if (!open || !wanted) return;
     let current = true;
@@ -127,7 +128,12 @@ export function RabbitCards({
             value={null}
             onChange={(item) => item && void pick(item.number)}
             search={search}
-            noOptionsText="Ingen kanin hittades."
+            onInputChange={setTyped}
+            noOptionsText={
+              typed.trim().length < 3
+                ? "Skriv minst tre tecken."
+                : "Ingen kanin hittades."
+            }
             helperText={
               total > 20
                 ? "Många träffar: skriv mer för att se rätt kanin."

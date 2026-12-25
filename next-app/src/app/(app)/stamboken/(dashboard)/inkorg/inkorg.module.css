@@ -1619,3 +1619,9 @@ h3.sexTitle {
 .disclosure li {
   padding-block: 0.25rem;
 }
+
+/* A finger, not a mouse pointer, on the phone. */
+.disclosure li a {
+  display: inline-block;
+  padding-block: 0.6rem;
+}

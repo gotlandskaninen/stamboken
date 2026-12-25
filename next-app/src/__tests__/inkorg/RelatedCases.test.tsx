@@ -255,6 +255,10 @@ describe("Kaniner i Stamboken (#268)", () => {
     details.open = true;
     fireEvent(details, new Event("toggle"));
     const box = await screen.findByLabelText("Sök kanin (nummer eller namn)");
+    // Too short to search: never "no rabbit found" for a search that did not run.
+    act(() => box.focus());
+    fireEvent.change(box, { target: { value: "G1" } });
+    expect(screen.queryByText("Ingen kanin hittades.")).toBeNull();
     const pick = async (name: RegExp) => {
       act(() => box.focus());
       fireEvent.change(box, { target: { value: name.source } });
