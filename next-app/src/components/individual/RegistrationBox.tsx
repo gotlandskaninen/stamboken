@@ -141,6 +141,7 @@ export function RegistrationBox({
             <UndoRegistrationDialog
               open={undoOpen}
               number={number}
+              individualId={id!}
               status={{
                 ...status,
                 currentCertificateNumber: individual.current_certificate

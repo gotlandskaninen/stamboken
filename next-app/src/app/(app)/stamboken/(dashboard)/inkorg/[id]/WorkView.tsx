@@ -1456,6 +1456,7 @@ export function WorkView({
             <UndoRegistrationDialog
               open
               number={undoing.values.number}
+              individualId={undoing.individual_id}
               status={{
                 values: undoing.values,
                 can_undo: true,

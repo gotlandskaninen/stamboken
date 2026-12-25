@@ -43,7 +43,7 @@ import {
   apiBase,
   type RabbitPhotosHandle,
 } from "@/components/individual/RabbitPhotos";
-import { listPhotos } from "@/components/individual/photo-actions";
+import { countPhotos } from "@/components/individual/photoText";
 import { IdentitySection } from "@/components/individual/IdentitySection";
 import { PedigreeSection } from "@/components/individual/PedigreeSection";
 import {
@@ -393,15 +393,11 @@ export function IndividualDetail({
   );
 
   // For the sale dialog; certificates are no photos
-  const countPhotos = React.useCallback(async () => {
-    const result = await listPhotos(individual.number || "", mode).catch(
-      () => undefined,
-    );
-    // the number may have passed to another rabbit: its photos are not counted
-    return result?.ok && result.data.individual_id === individual.id
-      ? result.data.photos.length
-      : 0;
-  }, [individual.number, individual.id, mode]);
+  const photoCount = React.useCallback(
+    async () =>
+      (await countPhotos(individual.number || "", individual.id, mode)) ?? 0,
+    [individual.number, individual.id, mode],
+  );
 
   // Permission: current herd owner, genebank manager, or admin
   const canEdit =
@@ -1290,7 +1286,7 @@ export function IndividualDetail({
         }
         isSaving={isPending}
         error={sellError}
-        countPhotos={countPhotos}
+        countPhotos={photoCount}
         ownHerds={user.is_owner}
         memberLookup={memberLookup}
         onPrintCertificate={

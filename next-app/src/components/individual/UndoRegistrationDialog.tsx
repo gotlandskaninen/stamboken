@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Dialog,
@@ -8,11 +8,14 @@ import {
   DialogContent,
   DialogTitle,
 } from "@mui/material";
+import { useMode } from "@/lib/mode-context";
+import { countPhotos } from "./photoText";
 import type { RegistrationStatus } from "./RegistrationBox";
 
 interface Props {
   open: boolean;
   number: string;
+  individualId: number;
   status: RegistrationStatus & { currentCertificateNumber?: string | null };
   busy: boolean;
   error: string | null;
@@ -23,6 +26,7 @@ interface Props {
 export function UndoRegistrationDialog({
   open,
   number,
+  individualId,
   status,
   busy,
   error,
@@ -32,6 +36,19 @@ export function UndoRegistrationDialog({
   const { t } = useTranslation();
   const [reason, setReason] = useState("");
   const row = status.values?.bunny_id != null;
+  const env = useMode();
+  // null until read, and when it cannot be: the dialog then says that any photos go
+  const [photos, setPhotos] = useState<number | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let gone = false;
+    void countPhotos(number, individualId, env).then((count) => {
+      if (!gone) setPhotos(count);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [open, number, individualId, env]);
 
   return (
     <Dialog
@@ -65,6 +82,13 @@ export function UndoRegistrationDialog({
             )}
           </li>
         </ul>
+        {photos !== 0 && (
+          <p>
+            {photos === null
+              ? t("individual.registration.photosUnknown")
+              : t("individual.registration.photos", { count: photos })}
+          </p>
+        )}
         {status.needs_reason && (
           <>
             <label className="sb-label" htmlFor="registration-undo-reason">

@@ -3,6 +3,20 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./rabbitPhotos.module.css";
+import { listPhotos } from "./photo-actions";
+import type { Mode } from "@/lib/mode";
+
+/** The rabbit's photos; null when that cannot be read, or the number has passed to another rabbit. */
+export async function countPhotos(
+  number: string,
+  individualId: number | undefined,
+  env: Mode,
+) {
+  const result = await listPhotos(number, env).catch(() => undefined);
+  return result?.ok && result.data.individual_id === individualId
+    ? result.data.photos.length
+    : null;
+}
 
 /**
  * Why a server action was rejected: the middleware turns away a call without its session cookie, which the

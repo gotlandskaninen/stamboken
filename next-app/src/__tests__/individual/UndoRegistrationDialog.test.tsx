@@ -1,0 +1,72 @@
+import "@testing-library/jest-dom/vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import "@/i18n";
+import { ModeProvider } from "@/lib/mode-context";
+import { UndoRegistrationDialog } from "@/components/individual/UndoRegistrationDialog";
+
+const listPhotos = vi.hoisted(() => vi.fn());
+vi.mock("@/components/individual/photo-actions", () => ({ listPhotos }));
+
+const list = (count: number, individual_id = 7) => ({
+  ok: true,
+  data: { individual_id, photos: Array(count).fill({}) },
+});
+const UNKNOWN = "Har kaninen bilder tas de bort. Det går inte att ångra.";
+
+async function open() {
+  render(
+    <ModeProvider mode="prod">
+      <UndoRegistrationDialog
+        open
+        number="G1-2401"
+        individualId={7}
+        status={{
+          values: null,
+          can_undo: true,
+          can_correct: false,
+          until: null,
+          blocked: null,
+          needs_reason: false,
+        }}
+        busy={false}
+        error={null}
+        onClose={() => {}}
+        onConfirm={() => {}}
+      />
+    </ModeProvider>,
+  );
+  await act(async () => {});
+  return screen.getByRole("dialog").textContent;
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("UndoRegistrationDialog: the photos (#703)", () => {
+  it.each([
+    [1, "Kaninens bild tas bort. Det går inte att ångra."],
+    [3, "Kaninens 3 bilder tas bort. Det går inte att ångra."],
+  ])("says that %i go", async (count, text) => {
+    listPhotos.mockResolvedValue(list(count));
+    expect(await open()).toContain(text);
+    expect(listPhotos).toHaveBeenCalledWith("G1-2401", "prod");
+  });
+
+  it("says nothing of photos when there are none", async () => {
+    listPhotos.mockResolvedValue(list(0));
+    expect(await open()).not.toMatch(/bild/i);
+  });
+
+  it.each([
+    ["is refused", async () => ({ ok: false })],
+    ["fails", () => Promise.reject(new Error("down"))],
+    ["is another rabbit's", async () => list(3, 9)],
+    ["has not come", () => new Promise(() => {})],
+  ])("says that any photos go when the list %s", async (_, answer) => {
+    listPhotos.mockImplementation(answer);
+    expect(await open()).toContain(UNKNOWN);
+  });
+});
