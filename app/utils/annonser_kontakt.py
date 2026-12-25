@@ -9,6 +9,7 @@ import hmac
 import logging
 import re
 import secrets
+import textwrap
 from datetime import datetime, timedelta, timezone
 
 from extensions import limiter
@@ -47,7 +48,7 @@ GONE = "Annonsen går inte längre att svara på."
 OTHER_ACCOUNT = "Ett annat konto är inloggat nu."
 SELLER_CALLS = "Säljaren tar bara emot samtal."
 # one plain address: no list, no name, no comment, no line break, nothing that reads differently than it is
-_ADDRESS = re.compile(r"[a-z0-9.!#$%&*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+")
+_ADDRESS = re.compile(r"[a-z0-9.!#$%&*+/^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+")
 _SOLD_TO = {
     "medlem": "Säljaren säljer bara till medlemmar.",
     "besattning": "Säljaren säljer bara till genbanksbesättningar.",
@@ -160,8 +161,17 @@ def _sent_before(ad, user, body, address, browser):
     return AdMessage.select().where(*where).order_by(AdMessage.id.desc()).first()
 
 
-def reply(ad, user, body, email, browser):
-    """(the message, whether its code is needed). A code or the reply is queued here."""
+def _code_key(address):
+    """One mailbox gets one allowance, whatever +tag is typed."""
+    local, _, domain = address.partition("@")
+    return mail.address_hash(f"{local.split('+')[0]}@{domain}")
+
+
+def reply(ad, user, body, email, browser, trap=False):
+    """
+    (the message, whether its code is needed). A code or the reply is queued here. With `trap` every check is made and
+    the answer looks the same, but nothing is stored, sent or counted.
+    """
     body = _text(body)
     member = active_member(user)
     address = member_address(member, _now()) if member else None
@@ -177,20 +187,21 @@ def reply(ad, user, body, email, browser):
             raise AdError(404, "Annonsen finns inte längre.")
         _require_buyer(user, ad, 403)
         _require_seller_address(ad)
-        sender = f"{ad.id}:{user.id if user else address}"
-        DB_PROXY.execute_sql("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"ad_reply:{sender}",))
         found = _sent_before(ad, user, body, address, browser if code else None)
         if found:
             return found, code and not found.confirmed_at
+        if not code:
+            _require_room(ad, user, address)
+        if trap:
+            next_id = (AdMessage.select(fn.MAX(AdMessage.id)).scalar() or 0) + 1
+            return AdMessage(id=next_id, sender_email=address), code
         limits = [("20 per day", f"reply:{user.id}")] if user else []
         if code:  # each of these is a mail to an address that anyone may have typed
             limits += [
                 ("10 per hour", f"code-ip:{request.remote_addr}"),
-                ("3 per day", f"code-to:{mail.address_hash(address)}"),
+                ("3 per day", f"code-to:{_code_key(address)}"),
                 ("60 per hour", "codes"),
             ]
-        else:
-            _require_room(ad, user, address)
         _limit(*limits)
         message = AdMessage.create(
             ad=ad,
@@ -283,10 +294,27 @@ def _usable(message):
     )
 
 
-def _refused_code(message, browser, code):
+def _browsers_message(ad, message_id, browser):
+    """
+    The ad's message with a code that this browser wrote. One answer for every other case, given before anything else
+    about the message: an id tells nothing, and a stranger can use up no tries.
+    """
+    message = None
+    if type(message_id) is int and 0 < message_id < 2**31 and _storable(browser):
+        message = AdMessage.get_or_none(
+            AdMessage.id == message_id,
+            AdMessage.ad == ad.id,
+            AdMessage.kind == "svar",
+            AdMessage.nonce.is_null(False),
+            AdMessage.browser_hash == login_code.browser_hash(browser),
+        )
+    if message is None:
+        raise AdError(400, "Koden gäller inte. Skicka meddelandet igen för att få en ny kod.", "code")
+    return message
+
+
+def _refused_code(message, code):
     """None when the code is right, else what to say. A wrong try is counted here: the caller commits, then raises."""
-    if not (_storable(browser) and message.browser_hash == login_code.browser_hash(browser)):
-        return "Koden gäller inte i den här webbläsaren. Skicka meddelandet igen."  # no try: it may be a stranger's
     if message.confirmed_at is None and not _usable(message):
         return "Koden gäller inte längre. Skicka meddelandet igen för att få en ny kod."
     digits = re.sub(r"[\s-]", "", code) if isinstance(code, str) and len(code) <= 20 else ""
@@ -305,20 +333,14 @@ def confirm(ad, message_id, browser, code, user=None):
     lock makes the count of tries exact.
     """
     _require_codes()
-    if not (type(message_id) is int and 0 < message_id < 2**31):
-        raise AdError(400, "Ladda om sidan och försök igen.")
     with DB_PROXY.atomic():
         ad = _locked(ad.id, lambda locked: None)
         if not is_live(ad):
             raise AdError(409, GONE)
-        message = AdMessage.get_or_none(
-            AdMessage.id == message_id, AdMessage.ad == ad.id, AdMessage.kind == "svar", AdMessage.nonce.is_null(False)
-        )
-        if message is None:
-            raise AdError(404, "Meddelandet finns inte längre. Skicka det igen.")
+        message = _browsers_message(ad, message_id, browser)
         if message.sender_user_id != (user.id if user else None):
             raise AdError(409, OTHER_ACCOUNT)
-        refused = _refused_code(message, browser, code)
+        refused = _refused_code(message, code)
         if refused is None and message.confirmed_at is None:
             _require_buyer(user, ad, 409)
             _require_seller_address(ad)
@@ -377,6 +399,14 @@ def sender_view(user):
 # --- The mails ---
 
 
+def _quoted_lines(text):
+    """
+    A stranger's text, in lines short enough that no mail program wraps one and lets the rest of it out of the quote.
+    The template puts "> " before each.
+    """
+    return [part for line in text.splitlines() for part in (textwrap.wrap(line, 70) or [""])]
+
+
 def _message(params):
     return AdMessage.get_or_none(AdMessage.id == params["message_id"])
 
@@ -411,7 +441,7 @@ def _manager_recipient(message_id):
 def _code_mail(params):
     """Only the code: neither the message nor the ad's text, or the form would send any text to any address."""
     message = _message(params)
-    if message is None or not _usable(message):
+    if message is None:
         return None
     return {"code": login_code.shown(mail.one_time_code(message.id, message.nonce))}
 
@@ -424,7 +454,7 @@ def _reply_mail(params):
     ad = message.ad
     return {
         "title": _title(applying(ad) or _rabbits(_listed(ad))),
-        "message": message.body.splitlines(),
+        "message": _quoted_lines(message.body),
         "lines": sender_lines(message),
         "reply_to": message.sender_email,
     }
@@ -437,7 +467,7 @@ def _report_mail(params):
         return None
     return {
         "ad_id": message.ad_id,
-        "message": message.body.splitlines(),
-        "answerable": bool(message.sender_email),
+        "message": _quoted_lines(message.body),
+        "address": message.sender_email,
         "reply_to": message.sender_email,
     }

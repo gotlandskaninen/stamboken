@@ -120,15 +120,16 @@ def image(ad_id, photo_id):
         return _no_picture()
     data, stored = found
     etag = hashlib.sha256(size.encode() + data).hexdigest()  # of the source, so that a 304 encodes nothing
-    if not stored and not request.if_none_match.contains_weak(etag):
-        try:
-            data = rabbit_photo.jpeg(data, size)
-        except OSError:  # not an image
-            return _no_picture()
-    response = Response(data, mimetype="image/jpeg")
+    response = Response(mimetype="image/jpeg")
     response.set_etag(etag)
     response.headers["Cache-Control"] = "private, no-cache"  # checked again: a removed photo stops at once
-    return response.make_conditional(request)
+    response.make_conditional(request)  # decides before there is a body: If-Match overrides If-None-Match
+    if response.status_code != 304:
+        try:
+            response.set_data(data if stored else rabbit_photo.jpeg(data, size))
+        except OSError:  # not an image
+            return _no_picture()
+    return response
 
 
 @annonser_bp.route("", methods=["POST"])  # [Next.js]
@@ -188,9 +189,8 @@ def reply(ad_id):
     # the account the form was shown to: a draft must never go out under another's name and address
     if body.get("konto") != (f"konto-{user.id}" if user else "ingen"):
         raise annonser.AdError(409, kontakt.OTHER_ACCOUNT)
-    if body.get("webbplats"):  # the hidden field: only a bot fills it in, gets the usual answer and sends nothing
-        return jsonify(message_id=0, code_required=user is None, reply_to=None if user else body.get("email")), 202
-    return _answer(*kontakt.reply(ad, user, body.get("body"), body.get("email"), body.get("browser")))
+    trap = bool(body.get("webbplats"))  # the hidden field: only a bot fills it in
+    return _answer(*kontakt.reply(ad, user, body.get("body"), body.get("email"), body.get("browser"), trap=trap))
 
 
 @annonser_bp.route("/<int:ad_id>/svar/kod", methods=["POST"])  # [Next.js]
@@ -208,7 +208,6 @@ def sender(ad_id):
 
 @annonser_bp.route("/<int:ad_id>/kontaktuppgifter", methods=["POST"])  # [Next.js]
 def contact_details(ad_id):
-    annonser.live_or_error(ad_id)
     return jsonify(kontakt.contact_details(ad_id, _user()))
 
 

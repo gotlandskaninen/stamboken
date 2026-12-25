@@ -318,6 +318,20 @@ class ImageTest(ApiTest):
         self.get(ad, photo, "original", status=404)
         self.assertEqual(self.anonymous.get(f"{BASE}/{ad.id}/bild/{uuid.uuid4()}").status_code, 404)
 
+    def test_no_request_gets_a_file_as_it_is_stored(self):
+        exif = Image.Exif()
+        exif[GPS] = {1: "N", 2: (57.0, 38.0, 0.0)}
+        photo = self.legacy(self.rabbit, RED, exif=exif)
+        ad = self.ad(individuals=[self.rabbit])
+        for size in ("stor", "liten"):
+            etag = self.get(ad, photo, size).headers["ETag"]
+            headers = [{"If-Match": etag, "If-None-Match": etag}, {"If-Match": '"annan"', "If-None-Match": etag}]
+            for sent in headers + [{"If-Match": '"annan"'}, {"Range": "bytes=0-"}]:
+                resp = self.anonymous.get(self.url(ad, photo, size), headers=sent)
+                if resp.data:
+                    with Image.open(io.BytesIO(resp.data)) as image:
+                        self.assertNotIn(GPS, image.getexif(), (size, sent, resp.status_code))
+
     def test_only_the_pictures_of_the_ad(self):
         (mother,) = self.rabbits(self.herds[1], 1)
         litter = self.rabbit.breeding

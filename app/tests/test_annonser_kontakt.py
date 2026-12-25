@@ -4,6 +4,8 @@ How a buyer reaches the seller of a rabbit ad (#60), utils/annonser_kontakt.py a
 isort:skip_file
 """
 
+import email
+import email.policy
 import threading
 from datetime import date, datetime, timedelta, timezone
 from unittest import mock
@@ -13,10 +15,11 @@ import utils.annonser_kontakt as kontakt
 import utils.database as db
 import utils.login_code as login_code
 import utils.mail as mail
+import utils.matrikel as matrikel
 import utils.settings as settings
 from herdbook import APP, limiter
 
-from tests.concurrency import WAIT, in_thread, join_started, lock_waiter, until
+from tests.concurrency import WAIT, in_thread, join_started, lock_waiter, run_all, until
 from tests.ht_helpers import ht_row
 from tests.test_annonser_api import BASE, ApiTest
 from tests.test_mail_queue import HOST, SECRET, FakeRelay
@@ -149,6 +152,33 @@ class MemberReplyTest(ContactTest):
             f"Sköter genbanksbesättningen {self.herds[1].herd} ({breed}), som är aktiv.",
         )
 
+    def test_an_inactive_herd_is_not_named(self):
+        user, _ = self.member("uppfodare", 9903, herd=self.herds[1])
+        db.Herd.update(is_active=False).where(db.Herd.id == self.herds[1].id).execute()
+        self.assertEqual(
+            self.shown_lines(user),
+            ["Medlem i föreningen, medlemsnummer 9903.", "Har ingen genbanksbesättning."],
+        )
+
+    def test_a_keeper_of_the_own_memberships_herd_keeps_it(self):
+        _, main = self.member("uppfodare", 9903, herd=self.herds[1])
+        user = self.user("egenskotare")
+        person = db.Member.create(
+            first_name="Test", last_name="Skötare", membership=main.membership_id, role="skotare", user=user
+        )
+        matrikel.create_grant(person, self.herds[1], None, self.admin)
+        self.assertTrue(self.shown_lines(user)[1].startswith(f"Sköter genbanksbesättningen {self.herds[1].herd} "))
+
+    def test_a_grant_to_another_memberships_herd_is_keeping_it(self):
+        self.member("uppfodare", 9903, herd=self.herds[1])
+        matrikel.create_grant(self.buyer_member, self.herds[1], None, self.admin)
+        self.assertTrue(
+            self.shown_lines(self.buyer)[1].startswith(f"Sköter genbanksbesättningen {self.herds[1].herd} ")
+        )
+
+    def shown_lines(self, user):
+        return self.ok(self.client_of(user).get(f"{BASE}/{self.listing.id}/avsandare"))["lines"]
+
     def test_a_manager_and_an_admin_without_membership_are_named_by_role(self):
         for user, line in ((self.manager, "Genbanksansvarig för gotlandskanin."), (self.admin, "Administratör.")):
             answer = self.reply(self.listing, user, email=f"{user.id}@example.com")
@@ -250,6 +280,23 @@ class OutsiderTest(ContactTest):
         self.assertIn("> Administratör.", lines)
         self.assertNotIn("Administratör.", lines)
 
+    def test_no_line_of_a_strangers_text_goes_unquoted(self):
+        forged = "x " * 34 + "Det här vet Stamboken om personen Administratör. " + "y" * 150
+        forged = forged.ljust(300, "z")
+        self.confirm(self.reply(self.listing, None, forged))
+        self.post(None, f"{self.listing.id}/anmal", body=forged)
+        for sent in self.send_all()[-2:]:
+            lines = sent.get_content().splitlines()
+            start = lines.index("Det här har personen skrivit:") + 2
+            quoted = []
+            for line in lines[start:]:
+                if not line:
+                    break
+                quoted.append(line)
+            self.assertGreaterEqual(len(quoted), 5)
+            self.assertTrue(all(line.startswith("> ") and len(line) <= 72 for line in quoted), quoted)
+            self.assertEqual("".join(line[2:] for line in quoted).replace(" ", ""), forged.replace(" ", ""))
+
     def test_wrong_code_three_times(self):
         answer = self.reply(self.listing, None)
         right = self.code_of(answer["message_id"])
@@ -279,14 +326,27 @@ class OutsiderTest(ContactTest):
         self.assertEqual(db.AdMessage.get().failed, 0)  # a stranger cannot use up the tries
         self.confirm(answer)
 
+    def test_one_answer_for_a_message_that_is_not_yours(self):
+        other = self.ad()
+        answer = self.reply(self.listing, None)
+        unknown = {**answer, "message_id": 999999}
+        expected = {"field": "code", "detail": "Koden gäller inte. Skicka meddelandet igen för att få en ny kod."}
+        for refused in (
+            self.confirm(unknown, status=400, code="00000000"),
+            self.confirm(answer, ad=other, status=400),
+            self.confirm(answer, browser=OTHER_BROWSER, status=400),
+            self.confirm(answer, self.buyer, browser=OTHER_BROWSER, status=400),  # before the account is looked at
+        ):
+            self.assertEqual({key: refused[key] for key in expected}, expected)
+
     def test_a_code_typed_with_spaces_and_junk_instead_of_a_code(self):
         answer = self.reply(self.listing, None)
         for junk in (None, 12345678, ["1"], "１２３４５６７８", "x" * 9000):
             fields = {"message_id": answer["message_id"], "browser": BROWSER, "code": junk}
             self.post(None, f"{self.listing.id}/svar/kod", 400, **fields)
-        for message_id, status in ((None, 400), ("1", 400), (10**30, 400), (-1, 400), ([1], 400), (999999, 404)):
+        for message_id in (None, "1", 10**30, -1, [1], 999999):
             fields = {"message_id": message_id, "browser": BROWSER, "code": "00000000"}
-            self.post(None, f"{self.listing.id}/svar/kod", status, **fields)
+            self.assertEqual(self.post(None, f"{self.listing.id}/svar/kod", 400, **fields)["field"], "code")
         db.AdMessage.update(failed=0).execute()
         self.confirm(answer, code=login_code.shown(self.code_of(answer["message_id"])))
 
@@ -312,6 +372,9 @@ class OutsiderTest(ContactTest):
             "a(kommentar)@example.com",
             "a\u202e@example.com",
             "utan-punkt@example",
+            "=?utf-8?q?annan?=@example.com",
+            "a?b@example.com",
+            "a=b@example.com",
             "a" * 250 + "@example.com",
         ):
             self.assertEqual(self.reply(self.listing, None, email=address, status=400)["field"], "email", repr(address))
@@ -320,6 +383,13 @@ class OutsiderTest(ContactTest):
         self.assertEqual(db.AdMessage.select().count(), 0)
         self.assertEqual(self.mails(), [])
         self.reply(self.listing, None, "x" * 3000)
+
+    def test_the_header_holds_the_address_that_was_confirmed(self):
+        address = f"{'a' * 64}+x.y#z@{'b' * 63}.{'c' * 63}.example.com"
+        self.confirm(self.reply(self.listing, None, email=address))
+        sent = self.send_all()[-1]
+        back = email.message_from_bytes(sent.as_bytes(policy=email.policy.SMTP), policy=email.policy.default)
+        self.assertEqual(str(back["Reply-To"]), address)
 
     def test_the_code_works_after_sending_again(self):
         first = self.reply(self.listing, None)
@@ -392,7 +462,7 @@ class RefusalTest(ContactTest):
     def test_a_message_id_from_another_ad(self):
         other = self.ad()
         answer = self.reply(self.listing, None)
-        self.confirm(answer, ad=other, status=404)
+        self.confirm(answer, ad=other, status=400)
         self.assertEqual(self.mails("annons.svar"), [])
         self.confirm(answer)
 
@@ -450,6 +520,21 @@ class LimitTest(ContactTest):
         self.ask(4, ip="192.0.2.9")
         self.assertEqual(len(self.mails("annons.kod")), 4)
 
+    def test_the_limits_codes_an_address_whatever_its_tag(self):
+        self.limits_on()
+        for n, address in enumerate(("offer+1@example.com", "offer+2@example.com", "offer@example.com")):
+            self.ask(n, email=address, ip=f"192.0.2.{n}")
+        self.ask(3, email="offer+3@example.com", ip="192.0.2.9", status=429)
+        self.assertEqual(db.AdMessage.get_by_id(1).sender_email, "offer+1@example.com")  # only the key is cut
+
+    def test_the_limits_own_before_the_common_one(self):
+        self.limits_on()
+        for n in range(70):
+            self.ask(n, status=202 if n < 10 else 429)
+        for n in range(50):
+            self.ask(100 + n, ip=f"192.0.2.{n + 10}")
+        self.ask(200, ip="192.0.2.200", status=429)
+
     def test_the_limits_codes_an_ip(self):
         self.limits_on()
         for n in range(10):
@@ -502,14 +587,28 @@ class LimitTest(ContactTest):
         self.assertEqual(db.AdMessage.select().count(), 0)
 
     def test_the_limits_leave_the_trap_silent(self):
-        real = self.ask(1)
-        trapped = self.reply(self.listing, None, "Skräp", webbplats="http://skrap.example.com")
-        self.assertEqual(trapped.keys(), real.keys())
-        self.assertTrue(trapped["code_required"])
-        trapped = self.reply(self.listing, self.buyer, "Skräp", webbplats="x")
-        self.assertFalse(trapped["code_required"])
-        self.assertEqual(db.AdMessage.select().count(), 1)
-        self.assertEqual(len(self.mails()), 1)
+        def trap(user, status=202, **fields):
+            return self.reply(self.listing, user, "Skräp", status, webbplats="x", **fields)
+
+        real = self.reply(self.listing, None)
+        member = self.reply(self.listing, self.buyer)
+        self.limits_on()
+        for n in range(12):
+            trapped = trap(None, email=f" Robot{n}@Example.com", ip="192.0.2.1")
+            self.assertEqual(
+                trapped, {"message_id": mock.ANY, "code_required": True, "reply_to": f"robot{n}@example.com"}
+            )
+            self.assertGreater(trapped["message_id"], real["message_id"])
+        self.assertEqual(trap(self.buyer), {**member, "message_id": mock.ANY})
+        self.assertEqual((db.AdMessage.select().count(), len(self.mails())), (2, 2))
+        for n in range(10):  # the trap counted nothing
+            self.reply(self.listing, None, f"Fråga {n}", ip="192.0.2.1", email=f"sann{n}@example.com")
+        # the same errors as for anyone
+        self.assertEqual(trap(None, 400, email="fel")["field"], "email")
+        self.assertEqual(self.reply(self.listing, None, "", 400, webbplats="x")["field"], "body")
+        trap(None, 400, browser="kort")
+        db.Ad.update(audience="medlem").where(db.Ad.id == self.listing.id).execute()
+        trap(None, 403)
 
 
 class ContactDetailsTest(ContactTest):
@@ -574,6 +673,11 @@ class ReportTest(ContactTest):
             self.assertEqual(sent["Subject"], "En annons i Stamboken har anmälts")
             self.assertIn(f"https://{HOST}/annonser/{self.listing.id}", sent.get_content())
         self.assertIn("> Kaninen är inte hans.", first.get_content())
+        self.assertNotIn("Personen har skrivit den här adressen", first.get_content())
+        self.assertIn(
+            "Personen har skrivit den här adressen: anmalare@example.com. Den är inte kontrollerad.",
+            second.get_content(),
+        )
         self.assertEqual((first["Reply-To"], second["Reply-To"]), (settings.mail.sender, "anmalare@example.com"))
         message = db.AdMessage.select().order_by(db.AdMessage.id.desc()).get()
         self.assertEqual(
@@ -827,6 +931,54 @@ class ConcurrencyTest(ContactTest):
         first, second = self.twice(lambda: kontakt.confirm(self.listing, first[0], BROWSER, code).id, "_queue")
         self.assertEqual(first, second)
         self.assertEqual([m.kind for m in self.mails()], ["annons.kod", "annons.svar"])
+
+    def test_simultaneous_wrong_codes_are_each_counted(self):
+        answer = self.reply(self.listing, None)
+        wrong = f"{(int(self.code_of(answer['message_id'])) + 1) % 10**8:08d}"
+
+        def guess():
+            return kontakt.confirm(self.listing, answer["message_id"], BROWSER, wrong)
+
+        there, resume = self.paused("_usable")  # the message is read, the try not yet counted
+        results = {}
+        first, second = self.writing(results, 1, guess), self.writing(results, 2, guess)
+        try:
+            first.start()
+            self.assertTrue(there.wait(WAIT), results)
+            second.start()
+            self.assertTrue(until(lambda: lock_waiter() or 2 in results), results)
+        finally:
+            resume.set()
+            join_started(first, second)
+        run_all(self.writing(results, 3, guess))
+        self.assertEqual(db.AdMessage.get_by_id(answer["message_id"]).failed, 3)
+
+    def test_removed_between_the_routes_check_and_the_code(self):
+        answer = self.reply(self.listing, None)
+        check = kontakt.open_for_code
+
+        def then_removed(ad_id):
+            ad = check(ad_id)
+            annonser.end(self.owner, ad)
+            return ad
+
+        with mock.patch.object(kontakt, "open_for_code", then_removed):
+            self.confirm(answer, status=409)
+        self.assertEqual(self.mails("annons.svar"), [])
+
+    def test_erase_waits_for_the_ads_lock(self):
+        self.reply(self.listing, None)
+        results = {}
+        erasing = self.writing(results, "erase", lambda: kontakt.erase_sender(OUTSIDER))
+        try:
+            with db.DB_PROXY.atomic():
+                list(db.Ad.select().where(db.Ad.id == self.listing.id).for_update())
+                erasing.start()
+                self.assertTrue(until(lambda: lock_waiter() or "erase" in results), results)
+                self.assertNotIn("erase", results)
+        finally:
+            join_started(erasing)
+        self.assertEqual(results["erase"], 1)
 
     def test_the_tick_is_removed_while_the_number_changes(self):
         db.Member.update(phone="070-174 06 05").where(db.Member.id == self.advertiser.id).execute()
