@@ -166,8 +166,11 @@ export function PhotoAdd({
       }
       change(item.id, {
         error: error!,
+        // not the time limit for shrinking: a slow phone may make it next time
         final:
-          typeof failed === "string" || [413, 415, 422].includes(failed.status),
+          typeof failed === "string"
+            ? failed === t("photos.tooBig")
+            : [413, 415, 422].includes(failed.status),
       });
       if (typeof failed !== "string" && failed.status === 401) {
         // signed out: the rest would only be refused too

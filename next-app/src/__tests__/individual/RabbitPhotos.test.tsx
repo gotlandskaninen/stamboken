@@ -1195,6 +1195,7 @@ describe("RabbitPhotos: a silent network", () => {
       "Filen kunde inte läsas. Den kan vara skadad.",
     );
     expect(button("Stäng")).toBeEnabled();
+    button("Försök igen"); // a slow phone, not a broken file
     expect(actions.addPhoto).not.toHaveBeenCalled();
   });
 
@@ -1410,20 +1411,6 @@ describe("RabbitPhotos: last batch before the PR", () => {
     savedName();
   });
 
-  it("saves the photographer when the field is left, once", async () => {
-    await view();
-    type("Kim");
-    fireEvent.blur(field());
-    await act(async () => {});
-    savedName();
-  });
-
-  it("does not take the focus from the field on a press of a button", async () => {
-    await view();
-    for (const name of ["Nästa", "Stäng", "Ta bort bilden"])
-      expect(fireEvent.mouseDown(button(name)), name).toBe(false);
-  });
-
   it("stays on a photographer that was not saved, and moves at the next press", async () => {
     actions.changePhoto.mockResolvedValue({
       ok: false,
@@ -1440,6 +1427,40 @@ describe("RabbitPhotos: last batch before the PR", () => {
     fireEvent.click(button("Nästa"));
     expect(screen.getByRole("heading", { name: "Bild 2 av 2" })).toBeVisible();
     expect(actions.changePhoto).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["Nästa", "Gör till profilbild"])(
+    "does not act on a late answer to %s once closed",
+    async (name) => {
+      let answer: (value: unknown) => void = () => {};
+      actions.changePhoto.mockReturnValue(new Promise((r) => (answer = r)));
+      await view();
+      if (name !== "Nästa") fireEvent.click(button("Nästa"));
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      type("Kim");
+      fireEvent.click(button(name));
+      await act(() => vi.advanceTimersByTimeAsync(21_000));
+      fireEvent.click(button("Stäng"));
+      await act(async () => answer({ ok: true, data: photo("p1") }));
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      vi.useRealTimers();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(actions.changePhoto).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("keeps what is typed while the name is being saved", async () => {
+    let answer: (value: unknown) => void = () => {};
+    actions.changePhoto.mockReturnValue(new Promise((r) => (answer = r)));
+    await view();
+    type("Kim");
+    fireEvent.click(button("Spara fotografen"));
+    type("Kim Berg");
+    serve({ photos: [photo("p1", { first: true, photographer: "Kim" })] });
+    await act(async () => answer({ ok: true, data: photo("p1") }));
+    await screen.findByText("Fotografen är sparad.");
+    expect(field().value).toBe("Kim Berg");
+    button("Spara fotografen");
   });
 
   it("scrolls the question about removing into view", async () => {

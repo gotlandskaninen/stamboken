@@ -81,10 +81,12 @@ export function PhotoViewer(props: Props) {
   // Saves a typed photographer: true when there is nothing to save, else whether it was saved
   const save = useRef<() => true | Promise<boolean>>(null);
   // Moving and closing wait for the save and do not happen over its error; true while it is on its way
+  const latest = useRef(0); // a late answer does nothing once the viewer has closed or moved
   const saved = (then: () => void) => {
+    const mine = ++latest.current;
     const done = save.current?.() ?? true;
     if (done === true) then();
-    else void done.then((ok) => ok && then());
+    else void done.then((ok) => ok && mine === latest.current && then());
     return done !== true;
   };
   const show = (id: string) => {
@@ -131,16 +133,6 @@ export function PhotoViewer(props: Props) {
         maxWidth="md"
         aria-labelledby="photo-viewer-title"
         slotProps={{ transition: { onExited: onClosed } }}
-        // the field keeps the focus on a press of a button, a label or the backdrop: a save on blur would have
-        // the dialog busy when the click comes
-        onMouseDown={(event) => {
-          const pressed = event.target as Element;
-          if (
-            pressed.closest("button, label") ||
-            !pressed.closest("[role=dialog]")
-          )
-            event.preventDefault();
-        }}
         onKeyDown={(event) => {
           if (
             (event.target as Element).matches(
@@ -273,11 +265,16 @@ function Sheet({
   const { photo } = picture;
   const stored = photo?.photographer ?? "";
   const [photographer, setPhotographer] = useState(stored);
-  // The server's name changed (saved, or gone with the tick): the field follows
+  // The name last sent: the next move or close does not send it again, also after its error
+  const [sent, setSent] = useState<string | null>(null);
+  // The server's name changed (saved, or gone with the tick): the field follows, unless more has been typed
   const [seen, setSeen] = useState(stored);
   if (seen !== stored) {
     setSeen(stored);
-    setPhotographer(stored);
+    if ([seen, sent].includes(photographer.trim())) {
+      setPhotographer(stored);
+      setSent(null);
+    }
   }
   const typed = photographer.trim();
 
@@ -294,18 +291,17 @@ function Sheet({
       answered();
     }
   };
-  // tried once, until typed again: the blur of a closing dialog sends nothing, and after an error a press leaves
-  const tried = useRef<string | null>(null);
   const savePhotographer = () => {
-    if (!photo?.may_tick || typed === stored || typed === tried.current)
-      return true;
-    tried.current = typed;
+    setSent(typed);
     return run(
-      () => onChange(photo, { photographer: typed }),
+      () => onChange(photo!, { photographer: typed }),
       t("photos.photographerSaved"),
     );
   };
-  useImperativeHandle(save, () => savePhotographer);
+  useImperativeHandle(save, () => () => {
+    if (!photo?.may_tick || typed === stored || typed === sent) return true;
+    return savePhotographer();
+  });
   const intoView = useCallback(
     (el: HTMLElement | null) => el?.scrollIntoView?.({ block: "nearest" }),
     [],
@@ -356,21 +352,14 @@ function Sheet({
                 className="sb-input"
                 maxLength={80}
                 value={photographer}
-                onChange={(e) => {
-                  tried.current = null;
-                  setPhotographer(e.target.value);
-                }}
-                onBlur={() => void savePhotographer()}
+                onChange={(e) => setPhotographer(e.target.value)}
               />
               {typed !== stored && (
                 <button
                   type="button"
                   className={button}
                   disabled={busy}
-                  onClick={() => {
-                    tried.current = null;
-                    void savePhotographer();
-                  }}
+                  onClick={() => void savePhotographer()}
                 >
                   {t("photos.savePhotographer")}
                 </button>
@@ -385,18 +374,18 @@ function Sheet({
             <Consent
               checked={photo.allowed}
               disabled={busy}
-              onChange={(allowed) =>
-                run(
+              onChange={(allowed) => {
+                const named = allowed && typed !== stored;
+                if (named) setSent(typed);
+                void run(
                   () =>
                     onChange(photo, {
                       allowed,
-                      ...(allowed && typed !== stored
-                        ? { photographer: typed }
-                        : {}),
+                      ...(named ? { photographer: typed } : {}),
                     }),
                   t(allowed ? "photos.ticked" : "photos.unticked"),
-                )
-              }
+                );
+              }}
             />
           ) : (
             photo.allowed &&
