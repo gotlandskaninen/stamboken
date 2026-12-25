@@ -74,6 +74,21 @@ class ReconcileTest(InboxTest, ProposalTest):
 
 
 class TestNewRabbit(ReconcileTest):
+    def test_the_rabbits_named_are_links_only_for_who_may_read_them(self):
+        answer = self.answer()
+        links = {key: row.get("link") for key, row in answer["rows"].items()}
+        for key in ("mother", "father", "morfar", "mormor", "farfar", "farmor"):
+            self.assertEqual(links[key], TYPED[key], key)
+        self.assertIsNone(links["paper_number"])
+        make_individual(self.h["M9005"], "M9005-2511", date(2025, 5, 10))
+        self.assertNotIn("link", self.answer(mother="M9005-2511")["rows"]["mother"])  # no right to Mellerud
+        self.assertNotIn("link", self.answer(mother="G9001-9999")["rows"]["mother"])
+
+    def test_the_certificate_holder_is_a_link(self):
+        db.Individual.update(certificate="50501").where(db.Individual.number == "G9001-2211").execute()
+        checks = self.answer()["checks"]
+        self.assertIn("G9001-2211", [check.get("rabbit") for check in checks])
+
     def test_typed_right_agrees_with_the_registry(self):
         answer = self.answer()
         self.assertNotIn("individual", answer["rows"])
@@ -701,6 +716,8 @@ class TestWhatTheUserMayRead(ReconcileTest):
         }
         answer = self.answer()
         expected_rows = rows_of(NEW_ROWS, **seen, father=("ingen", HIDDEN))
+        links = {key: row.pop("link") for key, row in answer["rows"].items() if "link" in row}
+        self.assertEqual(sorted(links), ["farfar", "farmor", "morfar", "mormor", "mother"])  # none to the father
         self.assertEqual(answer["rows"], expected_rows)
         self.assertEqual(
             answer["checks"],
@@ -719,6 +736,8 @@ class TestWhatTheUserMayRead(ReconcileTest):
             "paper_certificate": ("skiljer", "används redan", "används redan"),
         }
         expected_rows = rows_of(NEW_ROWS, **(seen | changed))
+        links = {key: row.pop("link") for key, row in answer["rows"].items() if "link" in row}
+        self.assertNotIn(self.father.number, links.values())
         self.assertEqual(answer["rows"], expected_rows)
         self.assertEqual(
             answer["checks"],

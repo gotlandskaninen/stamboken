@@ -494,12 +494,9 @@ def _certificate(registry, raw, struck, rabbit, fields, checks):
         fields["paper_certificate"] = _field(DEVIATES, read=text)
         named = registry._rabbits(Individual.id == holder.id).exists()  # pylint: disable=protected-access
         checks.append(
-            _check(
-                False,
-                f"Intygsnumret {number} finns redan på {holder.number}."
-                if named
-                else f"Intygsnumret {number} används redan.",
-            )
+            {**_check(False, f"Intygsnumret {number} finns redan på {holder.number}."), "rabbit": holder.number}
+            if named
+            else _check(False, f"Intygsnumret {number} används redan.")
         )
 
 
