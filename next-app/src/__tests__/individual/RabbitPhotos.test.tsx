@@ -128,6 +128,14 @@ afterEach(() => {
 });
 
 describe("RabbitPhotos: adding", () => {
+  it("keeps the add button's place, unusable, while the list is fetched", async () => {
+    actions.listPhotos.mockReturnValue(new Promise(() => {}));
+    show();
+    expect(screen.getByText("Hämtar bilderna…")).toBeVisible();
+    expect(screen.getByText("Lägg till bilder")).not.toBeVisible();
+    no("Lägg till bilder");
+  });
+
   it("refuses the list of another rabbit that got the number meanwhile", async () => {
     serve({ photos: eight(2) });
     const view = show({ version: "1" });

@@ -292,7 +292,7 @@ export function RabbitPhotos({
         </div>
       )}
       {waiting && (
-        <p className={hasPhoto ? styles.waiting : styles.small}>
+        <p className={hasPhoto ? styles.waiting : undefined}>
           {t("photos.loading")}
         </p>
       )}
@@ -373,11 +373,13 @@ export function RabbitPhotos({
           <p className={styles.small}>{t("photos.tapHint")}</p>
         </div>
       )}
-      {edit &&
-        (photos.length < data!.max ? (
+      {/* hidden while the list is fetched: keeps its place, so the page below does not jump */}
+      {(edit || (waiting && !hasPhoto && mayExpect)) &&
+        (photos.length < (data?.max ?? 1) ? (
           <button
             type="button"
             className={`sb-btn sb-btn-secondary ${styles.button}`}
+            style={waiting ? { visibility: "hidden" } : undefined}
             onClick={() => input.current?.click()}
           >
             {t("photos.add")}
