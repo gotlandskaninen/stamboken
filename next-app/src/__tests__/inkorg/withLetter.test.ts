@@ -20,6 +20,9 @@ describe("withLetter (#445)", () => {
     ["G", "GELSA", "ELSA"],
     ["G", "GGustav", "Gustav"],
     ["G", "GGX1-2512", "GX1-2512"],
+    ["G", "GX", "GX"], // on the way to GX1
+    ["M", "MX", "MX"],
+    ["G", "GXerxes", "Xerxes"],
     ["", "1274-2512", "1274-2512"],
   ])("%s shown, %s typed: %s", (letter, raw, stored) => {
     expect(withLetter(letter, raw)).toBe(stored);

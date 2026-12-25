@@ -306,10 +306,17 @@ function NewCertificateForm({
     pickedLetter ||
     genebankLetter ||
     (form.paper_number.match(/^\s*([GM])/i)?.[1].toUpperCase() ?? "");
-  // no fields (#445): compared as the reading has them
+  // no fields (#445): compared as the reading has them; a bare number in the genebank the table looks in, which is
+  // the rabbit's own number's before the item's
+  const comparedLetter =
+    pickedLetter ||
+    ((form.individual || form.paper_number)
+      .match(/^\s*([GM])/i)?.[1]
+      .toUpperCase() ??
+      shownLetter);
   const grandparents = useMemo(
-    () => initialGrandparents(latest, shownLetter),
-    [latest, shownLetter],
+    () => initialGrandparents(latest, comparedLetter),
+    [latest, comparedLetter],
   );
   // one choice for every number field of the document, also those filled in
   const setLetter = (letter: string) => {
@@ -389,7 +396,12 @@ function NewCertificateForm({
   const [asking, setAsking] = useState<string | null>(null);
   const differs =
     effective === "pappersintyg"
-      ? differingRows(last, { ...form, ...grandparents })
+      ? differingRows(last, { ...form, ...grandparents }).map((r) =>
+          // what the reading saw, not the number it was compared as
+          GRANDPARENTS.has(r.key)
+            ? { ...r, typed: latest?.fields[r.key]?.read ?? r.typed }
+            : r,
+        )
       : [];
   // #701: "the paper is right" for the name, when nothing else differs; also offered where Stamboken has none, which
   // locks nothing. A choice holds for the rabbit and the two names it was made for.

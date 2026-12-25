@@ -2609,6 +2609,43 @@ describe("CertificateForm: Samma som Stamboken and the genebank's letter (#706, 
     expect(input("Mor")).toHaveValue("G1274-2401");
   });
 
+  it("compares a bare grandparent in the rabbit's genebank, and quotes what was read", async () => {
+    const read = { value: null, source: "avviker", read: "9003 2012" };
+    vi.mocked(reconcileDocument).mockResolvedValue({
+      rows: { farfar: { registry: "M9003-2011", status: "skiljer" } },
+      checks: [],
+    });
+    render(
+      <CertificateForm
+        itemId={12}
+        doc={doc({
+          proposal: { fields: { farfar: read }, checks: [] } as never,
+        })}
+        colors={["viltgrå"]}
+        genebankLetter="G"
+        canSave
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Pappersintyg på en kanin som finns",
+      }),
+    );
+    type("Individnummer i Stamboken", "M9001-2411");
+    await wait(250);
+    expect(reconcileDocument).toHaveBeenLastCalledWith(
+      12,
+      31,
+      expect.objectContaining({ farfar: "M9003-2012" }),
+      "prod",
+    );
+    expect(
+      screen.getByText(/tolkningen av fotot läste 9003 2012/),
+    ).toBeInTheDocument();
+  });
+
   it("starts the number fields with the genebank's letter, which alone counts as empty", async () => {
     await opened({ genebankLetter: "M" });
     for (const label of [

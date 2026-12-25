@@ -1168,7 +1168,7 @@ export function withLetter(letter: string, raw: string, empty = true): string {
   const after =
     text.toUpperCase().startsWith(letter) &&
     (/^.[GM]\s*\d/i.test(text) ||
-      (empty && /^.\p{L}/u.test(text) && !/^[GM]X\d/i.test(text)));
+      (empty && /^.\p{L}/u.test(text) && !/^[GM]X(\d|$)/i.test(text)));
   return after ? text.slice(1) : raw;
 }
 
