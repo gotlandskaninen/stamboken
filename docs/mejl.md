@@ -284,8 +284,9 @@ Två mejl går till annonsören själv (mottagartypen `member`, kategori `T`, pa
 - `annons.borttagen` (prioritet 1): föreningen har tagit bort annonsen; skälet står i mejlet. `Reply-To` är
   genbankens adress.
 
-Gallringen (dagligen 04:25) raderar gamla annonser och meddelanden och glömmer deras mejl; koden glöms efter
-ett dygn. Anonymiseras en medlem eller raderas ett konto går annonserna och meddelandena med.
+Gallringen (dagligen 04:05, före 04:10 då kopiorna i Skickat slängs) raderar gamla annonser och meddelanden
+och glömmer deras mejl; koden glöms efter ett dygn, och annonsörens två mejl märks för papperskorgen när
+annonsen gallras. Anonymiseras en medlem eller raderas ett konto går annonserna och meddelandena med.
 
 Tas annonsen bort avbryts dess `annons.kod` och `annons.svar` i samma transaktion (`forget_recipient`).
 Håller ett av dem på att lämnas över väntar borttagningen högst 10 sekunder och svarar sedan 409.

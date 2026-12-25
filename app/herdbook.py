@@ -3517,7 +3517,7 @@ def initialize_app():
             misfire_grace_time=3600,
         )
 
-        for job, job_id, hour, minute in ((_remind_ads, "ad_reminders", 8, 5), (_purge_ads, "ad_purge", 4, 25)):
+        for job, job_id, hour, minute in ((_remind_ads, "ad_reminders", 8, 5), (_purge_ads, "ad_purge", 4, 5)):
             scheduler.add_job(
                 job,
                 "cron",

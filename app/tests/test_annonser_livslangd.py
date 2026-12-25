@@ -91,6 +91,7 @@ class ReminderTest(LifeTest):
         self.due()
         self.assertEqual(kontakt.remind(now()), 1)
         self.assertEqual(kontakt.remind(now()), 0)
+        self.assertEqual(db.Ad.get_by_id(self.listing.id).updated_at, self.listing.updated_at)
         (row,) = self.mails()
         self.assertEqual(
             (row.kind, row.recipient_kind, row.recipient_id), ("annons.paminnelse", "member", self.advertiser.id)
@@ -112,6 +113,32 @@ class ReminderTest(LifeTest):
         self.sell(other)  # sold after the reminder was queued
         self.assertEqual(self.send_all(), [])
         self.assertEqual([row.status for row in self.mails()], ["cancelled"])
+
+    def test_extended_after_the_reminder_was_queued(self):
+        self.due()
+        kontakt.remind(now())
+        annonser.extend(db.Ad.get_by_id(self.listing.id))
+        self.assertEqual(self.send_all(), [])
+
+    def test_switched_off_after_the_reminder_was_queued(self):
+        self.due()
+        kontakt.remind(now())
+        with mock.patch.object(settings.annonser, "enabled", False):
+            self.assertEqual(self.send_all(), [])
+
+    def test_the_mails_name_the_rabbits_by_number(self):
+        rabbits = self.rabbits(self.herds[0], 2)
+        db.Individual.update(name="Greta").where(db.Individual.id == rabbits[0].id).execute()
+        ad = self.due(self.ad(individuals=rabbits))
+        kontakt.remind(now())
+        self.post(self.manager, f"{ad.id}/avsluta", 200, note="Fel pris.")
+        other = self.due(self.ad(individuals=self.rabbits(self.herds[0], 1)))
+        kontakt.remind(now())
+        self.post(self.manager, f"{self.listing.id}/avsluta", 200, note="Fel pris.")
+        texts = [sent.get_content() for sent in self.send_all()]
+        number = db.Individual.get(db.Individual.id == db.AdRabbit.get(db.AdRabbit.ad == other.id).individual_id).number
+        self.assertTrue(any(f'"{number}" slutar' in text for text in texts), texts)
+        self.assertTrue(any(f'"{rabbits[0].number} Greta och {rabbits[1].number}"' in text for text in texts), texts)
 
     def test_no_reminder_with_the_feature_off(self):
         self.due()
@@ -255,6 +282,18 @@ class LinkTest(LifeTest):
         self.by_link("forlang", self.token(), 409)
         self.assertEqual(db.Ad.get_by_id(self.listing.id).expires_at, before)
 
+    def test_no_extension_when_no_rabbit_applies(self):
+        self.due()
+        token = self.token()
+        before = db.Ad.get_by_id(self.listing.id).expires_at
+        self.sell(self.listing)
+        self.assertFalse(self.by_link("visa", token)["may_extend"])
+        refused = self.by_link("forlang", token, 409)
+        self.assertIn("ingen kanin som kan säljas", refused["detail"])
+        self.post(self.owner, f"{self.listing.id}/forlang", 409)
+        self.assertEqual(db.Ad.get_by_id(self.listing.id).expires_at, before)
+        self.by_link("avsluta", token)
+
     def test_the_link_of_someone_who_lost_the_right(self):
         self.due()
         token = self.token()
@@ -365,6 +404,33 @@ class PurgeTest(CleanupTest):
         kontakt.purge(at)
         self.assertEqual(self.forgotten(code_old.id), [])
 
+    def test_an_ad_extended_while_purge_runs_is_left(self):
+        self.set_ad(expires_at=now() - timedelta(days=31))
+        real = kontakt._lock_ad
+
+        def extended_first(ad_id):  # after purge picked the ad, before it has the row
+            results = {}
+            thread = in_thread(results, "extend", lambda: annonser.extend(db.Ad.get_by_id(ad_id)) and None)
+            thread.start()
+            thread.join(30)
+            self.assertEqual(results, {"extend": None})
+            return real(ad_id)
+
+        with mock.patch.object(kontakt, "_lock_ad", extended_first):
+            self.assertEqual(kontakt.purge(now()), 0)
+        self.assertEqual(self.left(self.listing), [True])
+
+    def test_the_advertisers_mails_go_with_the_ad(self):
+        other = self.ad()
+        self.due()
+        self.due(other)
+        kontakt.remind(now())
+        self.send_all()
+        self.set_ad(expires_at=now() - timedelta(days=31))
+        kontakt.purge(now())
+        marked = {row.ref_id: row.trash_sent_copy for row in self.mails("annons.paminnelse")}
+        self.assertEqual(marked, {self.listing.id: True, other.id: False})
+
     def test_the_copies_are_forgotten_with_the_row(self):
         old = self.message(age=timedelta(days=31), mails=ALL_KINDS)
         kept = self.message(mails=("ad_message_seller",))
@@ -464,7 +530,7 @@ class RemovedMailTest(LifeTest):
         (sent,) = self.send_all()
         self.assertEqual(sent["To"], SELLER)
         self.assertIn("Priset stämmer inte.\nGör en ny annons.", sent.get_content())
-        self.assertIn(annonser.title_of(db.Ad.get_by_id(self.listing.id)), sent.get_content())
+        self.assertIn(annonser.own_title_of(db.Ad.get_by_id(self.listing.id)), sent.get_content())
 
     def test_no_mail_when_the_seller_removes_it(self):
         self.remove(self.owner)
@@ -539,6 +605,99 @@ class ErasureOrderTest(CleanupTest):
         self.assertEqual(self.left(self.listing), [False])
 
 
+class AccountRaceTest(CleanupTest):
+    """A write by a signed-in account and the erasure of its member, in either order: nothing of theirs is left."""
+
+    def erasure(self, user):
+        member = db.Member.get(db.Member.user == user.id)
+        results = {}
+        return results, in_thread(results, "erase", lambda: matrikel.anonymize_person(member, self.admin) and None)
+
+    def erased_first(self, target, name, user, request):
+        """The erasure commits when `target.name` is called, before the write's transaction has locked anything."""
+        real, (results, thread) = getattr(target, name), self.erasure(user)
+
+        def hook(*args, **kwargs):
+            if thread.ident is None:
+                thread.start()
+                thread.join(30)
+            return real(*args, **kwargs)
+
+        self.client_of(user)
+        with mock.patch.object(target, name, hook):
+            refused = request()
+        self.assertEqual(results, {"erase": None})
+        self.assertEqual(refused["detail"], "Ett annat konto är inloggat nu.")
+
+    def erased_meanwhile(self, target, name, user, request):
+        """The erasure starts when `target.name` has read the account's data, before anything is written."""
+        real, (results, thread) = getattr(target, name), self.erasure(user)
+
+        def hook(*args, **kwargs):
+            answer = real(*args, **kwargs)
+            if thread.ident is None:
+                thread.start()
+                self.assertTrue(until(lambda: lock_waiter() or not thread.is_alive()), results)
+            return answer
+
+        self.client_of(user)
+        with mock.patch.object(target, name, hook):
+            try:
+                request()
+            finally:
+                join_started(thread)
+        self.assertEqual(results, {"erase": None})
+
+    def reply_as_buyer(self, status):
+        return self.reply(self.listing, self.buyer, status=status, email="egen@example.com")
+
+    def report_as_buyer(self, status):
+        return self.post(self.buyer, f"{self.listing.id}/anmal", status, body="Fel pris", email="egen@example.com")
+
+    def draft_as_seller(self):
+        """Not through the route, whose answer is read after the write and so also depends on the erasure."""
+        fields = {"individuals": [self.fresh_rabbit.id], "town": "Visby", "region": "Gotland"}
+        try:
+            annonser.save_draft(self.owner, fields)
+        except annonser.AdError as exc:
+            return {"detail": exc.detail}
+        return {}
+
+    def nothing_of_the_buyer(self):
+        self.assertEqual(db.AdMessage.select().count(), 0)
+        self.assertEqual(self.send_all(), [])
+
+    def test_reply_after_the_erasure(self):
+        self.erased_first(kontakt, "_locked", self.buyer, lambda: self.reply_as_buyer(409))
+        self.nothing_of_the_buyer()
+
+    def test_report_after_the_erasure(self):
+        self.erased_first(kontakt, "_locked", self.buyer, lambda: self.report_as_buyer(409))
+        self.nothing_of_the_buyer()
+
+    def setUp(self):
+        super().setUp()
+        (self.fresh_rabbit,) = self.rabbits(self.herds[0], 1)
+
+    def test_draft_after_the_erasure(self):
+        self.erased_first(annonser, "_clean", self.owner, self.draft_as_seller)
+        self.assertEqual(db.Ad.select().count(), 0)
+
+    def test_reply_before_the_erasure(self):
+        self.erased_meanwhile(kontakt, "_limit", self.buyer, lambda: self.reply_as_buyer(202))
+        self.nothing_of_the_buyer()
+
+    def test_report_before_the_erasure(self):
+        self.message(sender_member=self.buyer_member, sender_user=self.buyer)  # so the erasure locks the ad
+        db.MailMessage.delete().execute()
+        self.erased_meanwhile(kontakt, "active_member", self.buyer, lambda: self.report_as_buyer(202))
+        self.nothing_of_the_buyer()
+
+    def test_draft_before_the_erasure(self):
+        self.erased_meanwhile(annonser, "advertiser_for", self.owner, self.draft_as_seller)
+        self.assertEqual(db.Ad.select().count(), 0)
+
+
 class JobTest(LifeTest):
     def test_the_jobs_are_scheduled(self):
         lock = os.path.join(tempfile.mkdtemp(), "scheduler.lock")
@@ -554,6 +713,6 @@ class JobTest(LifeTest):
         jobs = {c.kwargs["id"]: (c.args[0], c.kwargs) for c in scheduler.return_value.add_job.call_args_list}
         for job_id, job, hour, minute in (
             ("ad_reminders", herdbook._remind_ads, 8, 5),
-            ("ad_purge", herdbook._purge_ads, 4, 25),
+            ("ad_purge", herdbook._purge_ads, 4, 5),
         ):
             self.assertEqual((jobs[job_id][0], jobs[job_id][1]["hour"], jobs[job_id][1]["minute"]), (job, hour, minute))

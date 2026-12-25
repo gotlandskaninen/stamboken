@@ -22,6 +22,7 @@ from peewee import fn
 
 from utils import login_code, mail, settings
 from utils.annonser import (
+    OTHER_ACCOUNT,
     AdError,
     _forget_mails,
     _herds_of,
@@ -31,13 +32,16 @@ from utils.annonser import (
     _storable,
     active_member,
     advertiser_address,
+    applying,
     delete_messages,
     extend,
     is_live,
     live_or_error,
+    lock_account,
     may_contact,
     member_address,
     member_has_right,
+    own_title_of,
     title_of,
 )
 from utils.buyer_mail import sv_date
@@ -61,7 +65,6 @@ PER_AD = 3  # messages an ad and sender
 # the same text from the same sender within this is one message: a double click or a retry
 SENT_AGAIN = timedelta(minutes=10)
 GONE = "Annonsen går inte längre att svara på."
-OTHER_ACCOUNT = "Ett annat konto är inloggat nu."
 SELLER_CALLS = "Säljaren tar bara emot samtal."
 # one plain address: no list, no name, no comment, no line break, nothing that reads differently than it is
 _ADDRESS = re.compile(r"[a-z0-9.!#$%&*+/^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+")
@@ -196,16 +199,17 @@ def reply(ad, user, body, email, browser, trap=False):
     the answer looks the same, but nothing is stored, sent or counted.
     """
     body = _text(body)
-    member = active_member(user)
-    address = member_address(member, _now()) if member else None
-    code = address is None
-    if code:
-        address = _typed_address(email, member)
-        _require_browser(browser)
-        _require_codes()
-    address = address.strip().lower()
     with DB_PROXY.atomic():
         ad = _locked(ad.id, lambda locked: None)
+        lock_account(user)
+        member = active_member(user)
+        address = member_address(member, _now()) if member else None
+        code = address is None
+        if code:
+            address = _typed_address(email, member)
+            _require_browser(browser)
+            _require_codes()
+        address = address.strip().lower()
         if not is_live(ad):
             raise AdError(404, "Annonsen finns inte längre.")
         _require_buyer(user, ad, 403)
@@ -261,6 +265,9 @@ def report(ad, user, body, email):
     email = None if email in (None, "") else _typed_address(email, None)
     _limit(("3 per day", f"report-ip:{request.remote_addr}"), ("20 per hour", "reports"))
     with DB_PROXY.atomic():
+        # the ad's row too: the message's foreign key takes it, and an erasure takes the ad before the account
+        ad = _locked(ad.id, lambda locked: None)
+        lock_account(user)
         message = AdMessage.create(
             ad=ad,
             kind="anmalan",
@@ -575,7 +582,7 @@ def link_view(token):
             "id": ad.id,
             "title": title_of(ad),
             "expires_at": ad.expires_at.isoformat(),
-            "may_extend": member_has_right(ad.advertiser, ad.herd),
+            "may_extend": member_has_right(ad.advertiser, ad.herd) and bool(applying(ad)),
         }
 
 
@@ -601,7 +608,7 @@ def _reminder_mail(params):
     if address is None:
         return None
     return {
-        "title": title_of(ad),
+        "title": own_title_of(ad),
         "date": sv_date(ad.expires_at.astimezone(ZoneInfo("Europe/Stockholm")).date()),
         "token": mail.link_token(link_purpose(ad, address), ad.id),
     }
@@ -650,6 +657,10 @@ def _purge_ad(ad_id, now):
         messages = delete_messages(where if over else where & _due_messages(now))
         if over:
             Ad.delete().where(Ad.id == ad_id).execute()  # its rabbits' rows follow
+            # the copies of the advertiser's two mails too; forget_recipient would take all the member's mail
+            MailMessage.update(trash_sent_copy=True).where(
+                MailMessage.ref_type == "ad", MailMessage.ref_id == ad_id
+            ).execute()
     return int(over), messages
 
 

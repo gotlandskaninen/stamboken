@@ -38,6 +38,7 @@ from utils.database import (  # isort: skip
     Member,
     Membership,
     RabbitPhoto,
+    User,
     latest_ht_per_individual,
     lock_individuals,
     not_voided,
@@ -56,6 +57,8 @@ MAX_LISTED = 200
 BUSY = "Annonsen eller kaninen ändras av någon annan just nu. Försök igen om en stund."
 MAIL_WAIT = "10s"  # how long `end` waits for a mail that is being handed over
 MAIL_BUSY = "Ett mejl om annonsen skickas just nu. Försök igen om en stund."
+OTHER_ACCOUNT = "Ett annat konto är inloggat nu."
+NO_RABBIT = "Annonsen har ingen kanin som kan säljas. Välj en kanin."
 AUDIENCES = ("besattning", "medlem", "alla")
 TICKS = ("show_phone", "show_email", "show_number")
 
@@ -359,7 +362,7 @@ def validate(ad, fields):
     merged = {**ad.__data__, **values}
     rabbits = [r for r in _rabbits(ids) if _holds(r, ad.herd_id)]
     if not rabbits:
-        raise AdError(409, "Annonsen har ingen kanin som kan säljas. Välj en kanin.", "individuals")
+        raise AdError(409, NO_RABBIT, "individuals")
     _require_free(ad, [r.id for r in rabbits])
     if len(merged["body"]) > MAX_BODY:
         raise _bad("body", "Texten får vara högst 2 000 tecken.")
@@ -462,12 +465,32 @@ def _own_change(user, seen):
     return check
 
 
+def lock_account(user):
+    """
+    The signed-in account's row, shared, for a write that stores what is the account's or its member's: an erasure
+    waits for the write, or has come first (409). Read the member and address only after. Where there is an ad's row
+    to lock, lock it before this, as an erasure does.
+    """
+    if user is None:
+        return
+    query = User.select(User.id).where(User.id == user.id, User.is_active == True)  # noqa: E712
+    try:
+        found = query.for_update("FOR KEY SHARE").first()
+    except OperationalError as exc:
+        if not isinstance(exc.__context__, (LockNotAvailable, DeadlockDetected)):
+            raise
+        raise AdError(409, BUSY) from exc
+    if found is None:
+        raise AdError(409, OTHER_ACCOUNT)
+
+
 def save_draft(user, fields):
     """A new draft by `user`, for the herd of the first rabbit."""
     _, ids = _clean(fields)
     if not ids:
         raise _bad("individuals", "Välj minst en kanin.")
     with DB_PROXY.atomic():
+        lock_account(user)
         first = Individual.get_or_none(Individual.id == ids[0])
         herd = first.current_herd if first else None
         member = advertiser_for(user, herd) if herd else None
@@ -518,7 +541,10 @@ def extend(ad, now=None):
     now = now or _now()
     with DB_PROXY.atomic():
         ad = _locked(ad.id, check)
-        _require_free(ad, [r.id for r in _rabbits(_listed(ad)) if _holds(r, ad.herd_id)])
+        held = [r.id for r in _rabbits(_listed(ad)) if _holds(r, ad.herd_id)]
+        if not held:
+            raise AdError(409, NO_RABBIT, "individuals")
+        _require_free(ad, held)
         _store(ad, {"expires_at": now + LIFETIME, "reminded_at": None})
     return ad
 
@@ -631,7 +657,7 @@ def _removed_mail(params):
     if ad is None or ad.ended_reason != "nekad":
         return None
     contact = settings.annonser.contacts.get(ad.genebank_id)
-    return {"title": title_of(ad), "reason": ad.ended_note, "reply_to": contact}
+    return {"title": own_title_of(ad), "reason": ad.ended_note, "reply_to": contact}
 
 
 def advises_breeding(genetics, individual):
@@ -752,13 +778,25 @@ def _title_part(individual):
 
 
 def _title(rabbits):
-    parts = [_title_part(r) for r in rabbits]
+    return _joined([_title_part(r) for r in rabbits])
+
+
+def _joined(parts):
     return " och ".join(filter(None, (", ".join(parts[:-1]), *parts[-1:])))
 
 
+def _named(ad):
+    """The rabbits that apply, else those listed: a sold or dead one must still say which ad it is."""
+    return applying(ad) or _rabbits(_listed(ad))
+
+
 def title_of(ad):
-    """By the rabbits that apply, else by those listed: a sold or dead one must still say which ad it is."""
-    return _title(applying(ad) or _rabbits(_listed(ad)))
+    return _title(_named(ad))
+
+
+def own_title_of(ad):
+    """For the advertiser only: with the numbers, as two rabbits without names are otherwise not told apart."""
+    return _joined([f"{r.number} {r.name}" if r.name else r.number for r in _named(ad)])
 
 
 def _view(ad, member):
