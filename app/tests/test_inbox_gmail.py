@@ -551,7 +551,7 @@ class TestSorting(GmailTest):
 
         matrikel.anonymize_person(holder, self.admin)
 
-        self.assertEqual(db.InboxEvent.get_by_id(reply.id).detail, {"documents": []})
+        self.assertEqual(db.InboxEvent.get_by_id(reply.id).detail, {"documents": [], "colleague": False})
         self.assertEqual(other.detail["sender_user"], self.owner.id)
         self.assertEqual(db.InboxEvent.get_by_id(other.id).detail, other.detail)
         self.assertEqual(self.reload(item).message, "Uppladdarens meddelande.")
@@ -802,7 +802,7 @@ class TestItemsFromMail(GmailTest):
         for document in documents:
             with Image.open(self.stored(document)) as image:
                 self.assertEqual(image.format, "JPEG")
-        self.assertEqual(item.events.get().detail, {"documents": 2, "subject": "Intyg"})
+        self.assertEqual(item.events.get().detail, {"documents": 2, "subject": "Intyg", "colleague": False})
         self.assertEqual(self.notified(), sorted([self.manager.id, self.helper.id]))  # Gotland's workers
 
     def test_an_unknown_sender_is_seen_by_every_queue_worker(self):

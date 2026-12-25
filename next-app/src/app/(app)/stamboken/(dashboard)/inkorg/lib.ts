@@ -115,6 +115,8 @@ export interface InboxDocument {
   breeder_herd?: string | null;
   /** #374: the certificate's rabbit is held by another herd than the item's, for those who work the item. */
   held_elsewhere?: HeldElsewhere | null;
+  /** #701: a colleague who works the queue sent it, so nothing bought is assumed. */
+  from_colleague?: boolean;
   /** How the sale request that made the document done ended (#450): it was not dismissed. */
   sale_ended?: "godkand" | "avvisad" | null;
 }
@@ -1070,6 +1072,10 @@ export type ReconciledRow = {
   existing?: string;
   /** A number not in the registry: those one character off, to pick from. */
   near?: NearRabbit[];
+  /** #701: the name row of a rabbit in Stamboken: whether this handler may change its name. */
+  may_change?: boolean;
+  /** That rabbit's id, sent back with a change of its name. */
+  rabbit?: number;
 };
 export type Reconciliation = {
   rows: Partial<Record<RowKey, ReconciledRow>>;

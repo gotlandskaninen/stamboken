@@ -381,7 +381,10 @@ def reconcile(item, document, body, user):
             checks.extend(_litters(view, fit))
     rows["paper_certificate"] = _certificate(view, typed, rabbit, empty, checks, marked)
 
-    rows["name"] = compare("name", rabbit.name if rabbit else None, lambda a, b: a.casefold() == b.casefold())
+    rows["name"] = compare("name", (rabbit.name or None) if rabbit else None, lambda a, b: a.casefold() == b.casefold())
+    if existing and rabbit:  # #701: the rabbit page's rule for Namn (#368); the save asks again
+        rows["name"]["may_change"] = user.can_edit(rabbit.id)
+        rows["name"]["rabbit"] = rabbit.id  # a renumbering meanwhile must not move the choice to another rabbit
     rows["sex"] = compare("sex", _sex(rabbit.sex) if rabbit else None, lambda text, theirs: _typed_sex(text) == theirs)
     born = litter.birth_date.isoformat() if litter and litter.birth_date else None
     # A new rabbit's litter is found by its parents and this date: that it is found is what agrees.
@@ -714,18 +717,40 @@ def differing(item, document, compared, number, user):
     return [key for key, row in rows.items() if row.get("status") == DIFFERS]
 
 
+NAME_LENGTH = 50  # the column's
+
+
+def name_change(compared, changed):
+    """
+    (the registry's name the handler saw, the name typed, the rabbit's id) for "change the name in Stamboken" (#701),
+    None without it. `changed` is {"name": the name seen, "" for none, "rabbit": the id …/avstamning gave}. Raises
+    InboxError 400 for another shape or no name typed.
+    """
+    if changed is None:
+        return None
+    new = compared.get("name") if isinstance(compared, dict) else None
+    ok = isinstance(changed, dict) and set(changed) == {"name", "rabbit"} and isinstance(changed["name"], str)
+    ok = ok and type(changed["rabbit"]) is int  # pylint: disable=unidiomatic-typecheck  # True is an int too
+    if not ok or not isinstance(new, str) or not new.strip() or len(new.strip()) > NAME_LENGTH:
+        raise InboxError(400, f"Skriv namnet som står på pappret, högst {NAME_LENGTH} tecken.")
+    return changed["name"], new.strip(), changed["rabbit"]
+
+
 def _names(keys):
     return " och ".join(LABELS[k] for k in keys)
 
 
-def kept_rows(item, document, compared, kept, number, user):
+def kept_rows(item, document, compared, kept, number, user, written=()):
     """
     The rows the handler let the registry stand for (#617), those that differ, for the event: [] when the body has no
     `compared` (an older one). `kept` is {row: the registry's value the handler saw}: a value changed since is a 409,
-    as is a differing row not kept. Raises InboxError 400 for a body of the wrong shape.
+    as is a differing row not kept. `written` are rows the save writes instead (#701). Raises InboxError 400 for a
+    body of the wrong shape.
     """
     if compared is None:
         return []
+    if isinstance(kept, dict) and set(written) & set(kept):
+        raise InboxError(400, "En rad kan inte både behållas och ändras.")
     ok = isinstance(compared, dict) and all(k in DATA_ROWS and isinstance(v, str) for k, v in compared.items())
     kept = {} if kept is None else kept
     shaped = isinstance(kept, dict) and all(k in DATA_ROWS and isinstance(v, (str, int)) for k, v in kept.items())
@@ -733,7 +758,7 @@ def kept_rows(item, document, compared, kept, number, user):
         raise InboxError(400, "compared och registry_kept ska vara rader i avstämningen.")
     rows = _data_rows(item, document, compared, number, user)
     differs = [key for key, row in rows.items() if row.get("status") == DIFFERS]
-    if missing := [k for k in differs if k not in kept]:
+    if missing := [k for k in differs if k not in kept and k not in written]:
         raise InboxError(
             409,
             f"{'Raden' if len(missing) == 1 else 'Raderna'} {_names(missing)} skiljer från Stamboken. "
@@ -744,4 +769,4 @@ def kept_rows(item, document, compared, kept, number, user):
     seen = {k: rows[k].get("registry") for k in kept}
     if changed := [k for k in DATA_ROWS if k in kept and str(kept[k]) != str("" if seen[k] is None else seen[k])]:
         raise InboxError(409, f"Stamboken har ändrats för {_names(changed)} sedan du valde. Ladda om sidan.")
-    return differs
+    return [k for k in differs if k not in written]
