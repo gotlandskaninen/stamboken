@@ -102,8 +102,10 @@ class TestNewRabbit(ReconcileTest):
     def test_a_holder_without_a_current_herd_is_not_named(self):
         db.Individual.update(certificate="50501").where(db.Individual.number == "G9001-2211").execute()
         holder = db.Individual.get(db.Individual.number == "G9001-2211")
-        ht_row("TRANSFER", from_herd=self.h["G9001"], herd=None, individual=holder, herd_tracking_date=date(2025, 1, 10))
-        proposal = inbox_proposal.build_proposal({"intygsnummer": "50501"}, self.genebanks[0].id, self.h["G9001"].id)
+        moved = date(2025, 1, 10)
+        ht_row("TRANSFER", from_herd=self.h["G9001"], herd=None, individual=holder, herd_tracking_date=moved)
+        genebank = self.genebanks[0].id
+        proposal = inbox_proposal.build_proposal({"intygsnummer": "50501"}, genebank, self.h["G9001"].id)
         self.assertIn("Intygsnumret 50501 används redan.", [c["text"] for c in proposal["checks"]])
 
     def test_the_certificate_holder_is_a_link(self):
