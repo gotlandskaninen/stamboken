@@ -16,7 +16,6 @@ export type Photo = {
 
 export type Photos = {
   photos: Photo[];
-  own_hidden: Photo[];
   may_edit: boolean;
   max: number;
 };

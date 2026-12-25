@@ -70,7 +70,7 @@ const theirs = { may_tick: false, may_untick: false };
 function serve(data: Partial<Photos> = {}) {
   actions.listPhotos.mockResolvedValue({
     ok: true,
-    data: { photos: [], own_hidden: [], may_edit: true, max: 8, ...data },
+    data: { photos: [], may_edit: true, max: 8, ...data },
   });
 }
 const eight = (n: number) =>
@@ -913,31 +913,32 @@ describe("RabbitPhotos: the viewer and who may do what", () => {
     );
   });
 
-  it("the seller of a sold rabbit can still untick", async () => {
-    serve({
-      photos: [photo("kopt", { first: true, ...theirs })],
-      own_hidden: [photo("min", { allowed: true, may_tick: false })],
-      may_edit: false,
-    });
+  it.each([
+    ["a paper certificate", { src: "/api/kopia.jpg" }],
+    ["a digital one", { src: "/api/bild", pdf: "/api/intyg.pdf" }],
+  ])("offers neither removal nor profile for %s", async (_, certificate) => {
+    serve({ photos: eight(2) });
+    show({ certificate });
+    await loaded();
+    fireEvent.click(button("Visa intyget"));
+    fireEvent.click(button(/^Förstora bilden/));
+    const viewer = within(screen.getByRole("dialog"));
+    expect(viewer.getByRole("heading", { name: "Intyg" })).toBeVisible();
+    for (const name of ["Ta bort bilden", "Gör till profilbild"])
+      expect(viewer.queryByRole("button", { name })).toBeNull();
+  });
+
+  it("says in the upload dialog whose the photos are, above the tick", async () => {
     show();
     await loaded();
-    expect(
-      screen.getByRole("heading", {
-        name: "Dina bilder som köparen inte ser",
-      }),
-    ).toBeVisible();
-    expect(screen.getByText(/De tas bort efter 30 dagar/)).toBeVisible();
-    await open("Visa dold bild 1");
-    button("Ta bort bilden");
-    no("Gör till profilbild");
-    fireEvent.click(button("Ta bort krysset"));
-    await waitFor(() =>
-      expect(actions.changePhoto).toHaveBeenCalledWith(
-        "min",
-        { allowed: false },
-        "prod",
-      ),
+    choose("a.jpg");
+    const text = screen.getByText(
+      "Bilderna hör till kaninen. Säljer du den till en annan besättning i föreningen tar den nya ägaren över bilderna.",
     );
+    expect(
+      text.compareDocumentPosition(screen.getByRole("checkbox")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("reads the pictures and offers nothing in the demo", async () => {
@@ -1097,10 +1098,13 @@ describe("RabbitPhotos: a silent network", () => {
     expect(screen.queryByText(noAnswer)).toBeNull();
   });
 
+  const pageNoAnswer = "Det kommer inget svar från Stamboken. Ladda om sidan.";
+  const pageSlow =
+    "Det tar lång tid. Bilden kan fortfarande komma fram. Vänta, eller ladda om sidan innan du lägger till den igen.";
   const slowUpload =
     "Det tar lång tid. Bilden kan fortfarande komma fram. Vänta, eller stäng och ladda om sidan innan du lägger till den igen.";
   const onTheWay =
-    "Bilden som laddas upp nu kan ändå komma med. De andra tas inte med om du stänger.";
+    "Bilden som laddas upp nu kan ändå komma med. De som är kvar tas inte med om du stänger.";
   /** Chooses the files and sends them; answers each upload by hand. */
   async function upload(...names: string[]) {
     const answers: ((value: unknown) => void)[] = [];
@@ -1126,7 +1130,7 @@ describe("RabbitPhotos: a silent network", () => {
       new Promise((r) => (shrunk = r)),
     );
     await upload("a.jpg");
-    await after(200_000);
+    await after(50_000);
     expect(button("Stäng")).toBeDisabled();
     await act(async () => shrunk(new Blob(["s"])));
     await after(179_000);
@@ -1170,6 +1174,45 @@ describe("RabbitPhotos: a silent network", () => {
       "Bilden går inte att läsa.",
     );
     expect(actions.listPhotos.mock.calls.length).toBeGreaterThan(reads);
+  });
+
+  it("promises nothing about files left when there are none", async () => {
+    await upload("a.jpg");
+    await after(181_000);
+    fireEvent.click(button("Stäng"));
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Bilden som laddas upp nu kan ändå komma med.",
+    );
+  });
+
+  it.each([0, 401])(
+    "names the file that failed (%s) after the dialog was closed",
+    async (status) => {
+      const answer = await upload("a.jpg");
+      await after(181_000);
+      fireEvent.click(button("Stäng"));
+      fireEvent.click(button("Stäng ändå"));
+      await after(1_000);
+      await answer(0, { ok: false, status, detail: "" });
+      await after(1_000);
+      expect(screen.getByRole("alert").textContent).toBe(
+        "a.jpg laddades inte upp. Lägg till den igen.",
+      );
+      no("Försök igen");
+    },
+  );
+
+  it("gives the shrinking 60 s, then fails the file as an unreadable one", async () => {
+    vi.mocked(preparePhoto).mockReturnValueOnce(silent());
+    await upload("a.jpg");
+    await after(59_000);
+    expect(button("Stäng")).toBeDisabled();
+    await after(2_000);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Filen kunde inte läsas. Den kan vara skadad.",
+    );
+    expect(button("Stäng")).toBeEnabled();
+    expect(actions.addPhoto).not.toHaveBeenCalled();
   });
 
   it("takes the question away when the next file starts", async () => {
@@ -1259,7 +1302,7 @@ describe("RabbitPhotos: a silent network", () => {
     expect(button("Sparar…")).toBeDisabled();
     await after(2_000);
     expect(button("Gör till profilbild")).toBeEnabled();
-    expect(screen.getByText(noAnswer)).toBeInTheDocument();
+    expect(screen.getByText(pageNoAnswer)).toBeInTheDocument();
   });
 
   it("frees the old queue after 3 minutes, and says why", async () => {
@@ -1276,7 +1319,7 @@ describe("RabbitPhotos: a silent network", () => {
     await after(2_000);
     expect(button("Ladda upp")).toBeEnabled();
     expect(button("Kasta")).toBeDisabled();
-    expect(screen.getByText(slowUpload)).toBeInTheDocument();
+    expect(screen.getByText(pageSlow)).toBeInTheDocument();
   });
 
   it("gives the question for the page 5 s, then calls it no network", async () => {

@@ -140,7 +140,7 @@ describe("PhotoList", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Syns bilden på kaninens sida ligger den kvar där. Annars kan den raderas helt. Det som redan är tryckt finns kvar.",
+        "Bilden ligger kvar på kaninens sida. Det som redan är tryckt finns kvar.",
       ),
     ).toBeInTheDocument();
   });

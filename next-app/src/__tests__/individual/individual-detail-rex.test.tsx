@@ -41,7 +41,6 @@ const { listPhotos } = vi.hoisted(() => ({
     ok: true,
     data: {
       photos: [] as unknown[],
-      own_hidden: [],
       may_edit: false,
       max: 8,
     },
@@ -113,8 +112,21 @@ import { loadFormData, saveFormData } from "@/utils/editFormStorage";
 beforeAll(async () => {
   await import("@/i18n");
 });
-afterEach(() => {
+// a tick after a popstate, when useBackStep has counted its own back() as landed
+const tick = async () => {
+  await null;
+  await new Promise((resolve) => setTimeout(resolve));
+};
+
+// jsdom drops a pending history.back() when anything pushes, and useBackStep then ignores every later Back
+window.history.back = () => {
+  window.history.replaceState(null, "");
+  queueMicrotask(() => window.dispatchEvent(new PopStateEvent("popstate")));
+};
+
+afterEach(async () => {
   cleanup();
+  await tick(); // or the next test's dialog waits for a Back that has passed
   vi.clearAllMocks();
   localStorage.clear();
   search.value = "edit=true";
@@ -1287,8 +1299,9 @@ describe("det som inte går att ändra (#676)", () => {
 describe("Bakåt stänger det som är öppet (#676)", () => {
   const goBack = () =>
     act(async () => {
+      await tick();
       window.history.back();
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await tick();
     });
   const press = (name: string) =>
     fireEvent.click(screen.getByRole("button", { name }));
@@ -1298,14 +1311,18 @@ describe("Bakåt stänger det som är öppet (#676)", () => {
     render(ui({ ...individual, name: "Saga" }));
     press("Ändra uppgifter");
     await goBack();
-    expect(screen.queryByRole("textbox", { name: "Namn" })).toBeNull();
+    await waitFor(() =>
+      expect(screen.queryByRole("textbox", { name: "Namn" })).toBeNull(),
+    );
 
     press("Ändra uppgifter");
     fireEvent.change(screen.getByRole("textbox", { name: "Namn" }), {
       target: { value: "Kant" },
     });
     await goBack();
-    expect(screen.getByRole("dialog").textContent).toContain("Kasta bort");
+    await waitFor(() =>
+      expect(screen.getByRole("dialog").textContent).toContain("Kasta bort"),
+    );
     await goBack(); // the question, not the form
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(
@@ -1378,7 +1395,7 @@ describe("individual-detail bilder och intyget (#703)", () => {
   it("without the right to the certificate there is no trace of it", async () => {
     listPhotos.mockResolvedValueOnce({
       ok: true,
-      data: { photos: [], own_hidden: [], may_edit: true, max: 8 },
+      data: { photos: [], may_edit: true, max: 8 },
     });
     show({ ...certified, can_view_certificate: false });
     await photos();
@@ -1525,7 +1542,6 @@ describe("individual-detail bilder och intyget (#703)", () => {
             may_untick: false,
           },
         ],
-        own_hidden: [],
         may_edit: false,
         max: 8,
       },

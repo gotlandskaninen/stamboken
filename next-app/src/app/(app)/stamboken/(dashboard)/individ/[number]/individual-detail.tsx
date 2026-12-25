@@ -392,15 +392,12 @@ export function IndividualDetail({
     [],
   );
 
-  // Before a sale: the seller's other photos, neither shown first nor ticked, go after 30 days. An unread list
-  // warns too.
-  const hasOtherPhotos = React.useCallback(async () => {
+  // For the sale dialog; certificates are no photos
+  const countPhotos = React.useCallback(async () => {
     const result = await listPhotos(individual.number || "", mode).catch(
       () => undefined,
     );
-    return (
-      !result?.ok || result.data.photos.some((p) => !p.first && !p.allowed)
-    );
+    return result?.ok ? result.data.photos.length : 0;
   }, [individual.number, mode]);
 
   // Permission: current herd owner, genebank manager, or admin
@@ -1290,7 +1287,8 @@ export function IndividualDetail({
         }
         isSaving={isPending}
         error={sellError}
-        hasOtherPhotos={hasOtherPhotos}
+        countPhotos={countPhotos}
+        ownHerds={user.is_owner}
         memberLookup={memberLookup}
         onPrintCertificate={
           canPrintCertificate ? () => setCertificateOpen(true) : undefined

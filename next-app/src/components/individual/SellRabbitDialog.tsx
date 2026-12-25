@@ -22,6 +22,7 @@ import {
   BuyerFields,
   EMPTY_BUYER,
   buyerComplete,
+  buyerMode,
   buyerPayload,
   saleYear,
   type BuyerDraft,
@@ -67,8 +68,10 @@ interface SellRabbitDialogProps {
   onPrintCertificate?: () => void;
   /** The buyer may be a member without a herd in the genebank (#507): who may search, and where. */
   memberLookup?: MemberLookupAccess;
-  /** Whether the rabbit has photos of the seller's that the sale removes later (#703) */
-  hasOtherPhotos?: () => Promise<boolean>;
+  /** How many photos the rabbit has, 0 when that cannot be read (#703) */
+  countPhotos?: () => Promise<number>;
+  /** The herds the user has rights to: a move between two of them is no sale */
+  ownHerds?: string[] | null;
 }
 
 const herdText = (herd: string, name?: string | null) =>
@@ -113,7 +116,8 @@ function SellRabbitDialogContent({
   initial,
   onPrintCertificate,
   memberLookup,
-  hasOtherPhotos,
+  countPhotos,
+  ownHerds,
 }: SellRabbitDialogProps) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -150,17 +154,17 @@ function SellRabbitDialogContent({
     };
   }, [open, herdsResult, loadHerds]);
   // Asked at each opening, as the herds: photos may have been added since the page came.
-  const [otherPhotos, setOtherPhotos] = React.useState(false);
+  const [photos, setPhotos] = React.useState(0);
   React.useEffect(() => {
-    if (!open || !hasOtherPhotos) return;
+    if (!open || !countPhotos) return;
     let cancelled = false;
-    hasOtherPhotos().then((has) => {
-      if (!cancelled) setOtherPhotos(has);
+    countPhotos().then((count) => {
+      if (!cancelled) setPhotos(count);
     });
     return () => {
       cancelled = true;
     };
-  }, [open, hasOtherPhotos]);
+  }, [open, countPhotos]);
   const herds = herdsResult?.success ? herdsResult.herds : null;
   const herdsError = herdsResult !== null && !herdsResult.success;
 
@@ -232,6 +236,24 @@ function SellRabbitDialogContent({
     }
     onConfirm(target.herd, toIsoDate(date), buyerPayload(buyer, year));
   };
+
+  // What happens to the photos, once that is known: who the buyer is decides
+  const ownMove =
+    !!target &&
+    !!ownHerds?.includes(currentHerd.herd) &&
+    ownHerds.includes(target.herd);
+  const kind = buyerMode(buyer, year);
+  const photoNote =
+    !photos || !target || ownMove
+      ? null
+      : !targetOutside
+        ? "individual.sell.photosFollow"
+        : kind === "medlem"
+          ? // a member with a herd is no such buyer: the picker says to choose the herd
+            buyer.member?.herd
+            ? null
+            : "individual.sell.photosWait"
+          : kind && "individual.sell.photosStay";
 
   const displayName = individualName || individualNumber;
   const dateError = dateProblem
@@ -466,12 +488,12 @@ function SellRabbitDialogContent({
           </Box>
         )}
 
-        {otherPhotos && (
+        {photoNote && (
           <Box
             component="p"
             sx={{ fontSize: 13.5, color: "var(--sb-ink-2)", mt: 2, mb: 0 }}
           >
-            {t("individual.sell.otherPhotos")}
+            {t(photoNote, { count: photos })}
           </Box>
         )}
 

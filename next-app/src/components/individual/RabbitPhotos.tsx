@@ -165,7 +165,6 @@ export function RabbitPhotos({
   const src = (photo: Photo, size: "liten" | "stor") =>
     `${apiBase(env)}/v2/foton/${photo.id}/${size}`;
   const photos = data?.photos ?? [];
-  const hidden = data?.own_hidden ?? [];
   const pictures: Picture[] = photos.map((photo, i) => ({
     id: photo.id,
     src: src(photo, "stor"),
@@ -183,20 +182,12 @@ export function RabbitPhotos({
     ? [...pictures, certificatePicture]
     : pictures;
   if (certificateShown && certificatePicture) pictures.push(certificatePicture);
-  const hiddenPictures: Picture[] = hidden.map((photo, i) => ({
-    id: photo.id,
-    src: src(photo, "stor"),
-    alt: t("photos.hiddenAlt", { n: i + 1, total: hidden.length, number }),
-    photo,
-  }));
   // Until the list is read, the first photo's place is not given to the certificate
   const waiting = !data && !loadError;
   const large =
     waiting && hasPhoto
       ? undefined
       : (pictures.find((p) => p.id === picked) ?? pictures[0]);
-  const inHidden = hidden.some((p) => p.id === viewing);
-  const viewed = hidden.find((p) => p.id === viewing);
   const edit = mayEdit && !!data?.may_edit;
 
   useImperativeHandle(ref, () => ({
@@ -226,33 +217,26 @@ export function RabbitPhotos({
 
   // The server's answer goes into the list at once: the reread may fail
   const keep = (answer: Photo) =>
-    setData((list) => {
-      if (!list) return list;
-      const put = (all: Photo[]) =>
-        all
-          .map((p) =>
-            p.id === answer.id
-              ? answer
-              : answer.first
-                ? { ...p, first: false }
-                : p,
-          )
-          .sort((a, b) => Number(b.first) - Number(a.first));
-      return {
-        ...list,
-        photos: put(list.photos),
-        own_hidden: put(list.own_hidden),
-      };
-    });
-
-  const drop = (id: string) =>
     setData(
       (list) =>
         list && {
           ...list,
-          photos: list.photos.filter((p) => p.id !== id),
-          own_hidden: list.own_hidden.filter((p) => p.id !== id),
+          photos: list.photos
+            .map((p) =>
+              p.id === answer.id
+                ? answer
+                : answer.first
+                  ? { ...p, first: false }
+                  : p,
+            )
+            .sort((a, b) => Number(b.first) - Number(a.first)),
         },
+    );
+
+  const drop = (id: string) =>
+    setData(
+      (list) =>
+        list && { ...list, photos: list.photos.filter((p) => p.id !== id) },
     );
 
   const sendQueued = async (item: PendingUpload) => {
@@ -316,7 +300,7 @@ export function RabbitPhotos({
     </button>
   );
 
-  const nothing = !pictures.length && !hidden.length && !certificate;
+  const nothing = !pictures.length && !certificate;
   if (data && !loadError && !message && !edit && nothing) return null;
   // nothing known to come: no section that flashes and goes
   if (waiting && !hasPhoto && !certificate && !mayExpect) return null;
@@ -425,7 +409,7 @@ export function RabbitPhotos({
               </button>
               {makingFirst.slow && (
                 <p role="alert" className={styles.error}>
-                  {t("photos.noAnswer")}
+                  {t("photos.noAnswerPage")}
                 </p>
               )}
               {firstError?.id === large.id && (
@@ -485,7 +469,7 @@ export function RabbitPhotos({
             )}
             {sending.slow && (
               <p role="alert" className={styles.error}>
-                {t("photos.slowUpload")}
+                {t("photos.slowUploadPage")}
               </p>
             )}
             <div className={styles.row}>
@@ -512,36 +496,15 @@ export function RabbitPhotos({
             </div>
           </div>
         ))}
-      {hidden.length > 0 && (
-        <>
-          <h3 className={styles.subtitle}>{t("photos.hiddenTitle")}</h3>
-          <p className={styles.small}>{t("photos.hiddenNote")}</p>
-          <div className={styles.grid}>
-            {hiddenPictures.map((picture, i) => (
-              <button
-                key={picture.id}
-                type="button"
-                className={styles.thumb}
-                aria-label={t("photos.showHidden", { n: i + 1 })}
-                onClick={() => setViewing(picture.id)}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
-                <img src={src(picture.photo!, "liten")} alt={picture.alt} />
-              </button>
-            ))}
-          </div>
-        </>
-      )}
       <PhotoViewer
         number={number}
-        pictures={inHidden ? hiddenPictures : viewable}
+        pictures={viewable}
         current={viewing}
-        // A hidden photo is its herd's to remove; the API offers its untick exactly then, outside the demo
-        mayRemove={mayEdit && (viewed ? viewed.may_untick : edit)}
-        mayMakeFirst={edit && !inHidden}
+        mayRemove={edit}
+        mayMakeFirst={edit}
         onShow={(id) => {
           setViewing(id);
-          if (!inHidden) setPicked(id);
+          setPicked(id);
         }}
         onClose={() => setViewing(null)}
         onClosed={() => {

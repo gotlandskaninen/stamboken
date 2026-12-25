@@ -147,8 +147,8 @@ export function PhotoList({ photos }: { photos: Photo[] }) {
         onClose={close}
       >
         <DialogContentText sx={{ mt: 2 }}>
-          Syns bilden på kaninens sida ligger den kvar där. Annars kan den
-          raderas helt. Det som redan är tryckt finns kvar.
+          Bilden ligger kvar på kaninens sida. Det som redan är tryckt finns
+          kvar.
         </DialogContentText>
         {error && (
           <DialogContentText role="alert" color="error" sx={{ mt: 2 }}>

@@ -45,6 +45,9 @@ function Preview({ file, onError }: { file: Blob; onError: () => void }) {
   );
 }
 
+/** A canvas that never answers would otherwise hold the dialog for good */
+const SHRINK_LIMIT = 60_000;
+
 /** The chosen photos, the tick and the photographer, then one upload at a time. */
 export function PhotoAdd({
   number,
@@ -108,7 +111,13 @@ export function PhotoAdd({
     );
 
   const send = async (item: Chosen) => {
-    const blob = await preparePhoto(item.file, allowed);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const blob = await Promise.race([
+      preparePhoto(item.file, allowed),
+      new Promise<null>((r) => (timer = setTimeout(r, SHRINK_LIMIT, null))),
+    ]);
+    clearTimeout(timer);
+    if (!blob) return t("photos.unreadable");
     if (blob.size > MAX_FILE_SIZE) return t("photos.tooBig");
     const data = new FormData();
     data.set("file", blob, item.name);
@@ -133,7 +142,21 @@ export function PhotoAdd({
       const error =
         failed && (typeof failed === "string" ? failed : words(failed));
       // given up on: nothing more is sent
-      if (closed.current) return onLate(failed ? done : done + 1, error);
+      if (closed.current) {
+        // a refusal keeps the API's words; otherwise there is no button to try again with
+        const refused =
+          typeof failed === "string" ||
+          (!!failed &&
+            failed.status >= 400 &&
+            failed.status < 500 &&
+            ![401, 429].includes(failed.status));
+        return onLate(
+          failed ? done : done + 1,
+          failed && !refused
+            ? t("photos.lateFailed", { name: item.name })
+            : error,
+        );
+      }
       if (!failed) {
         setChosen((list) => list.filter((c) => c.id !== item.id));
         setUploaded(++done);
@@ -233,6 +256,7 @@ export function PhotoAdd({
               {t("photos.crop")}
             </button>
           )}
+          <p className={styles.small}>{t("photos.belong")}</p>
           {/* Fixed from the first try: a retry of a photo that arrived would not change it */}
           <Consent checked={allowed} disabled={started} onChange={setAllowed} />
           <div className={styles.field}>
@@ -267,9 +291,11 @@ export function PhotoAdd({
             <div className={styles.field}>
               <p role="alert">
                 {t(
-                  onTheWay.waiting
-                    ? "photos.closeSending"
-                    : "photos.closeQuestion",
+                  !onTheWay.waiting
+                    ? "photos.closeQuestion"
+                    : chosen.length > 1
+                      ? "photos.closeSendingMore"
+                      : "photos.closeSending",
                 )}
               </p>
               <div className={styles.row}>
