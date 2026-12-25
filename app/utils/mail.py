@@ -589,9 +589,15 @@ def _refused_in_a_row(relay, now, result, ad):
 
 
 def _postpone_ads(now):
-    until = now + PAUSE_AFTER_SYSTEMIC
-    MailMessage.update(next_attempt_at=until).where(
-        MailMessage.kind.startswith(AD_KINDS), MailMessage.status == "queued", MailMessage.next_attempt_at < until
+    """
+    The due ones only: pushing a waiting ad again could keep it waiting for ever. SKIP LOCKED, so it never waits for
+    or deadlocks with a write that holds ad rows; those stay due.
+    """
+    due = MailMessage.select(MailMessage.id).where(
+        MailMessage.kind.startswith(AD_KINDS), MailMessage.status == "queued", MailMessage.next_attempt_at <= now
+    )
+    MailMessage.update(next_attempt_at=now + PAUSE_AFTER_SYSTEMIC).where(
+        MailMessage.id.in_(due.for_update("FOR UPDATE SKIP LOCKED"))
     ).execute()
 
 
@@ -697,6 +703,8 @@ def _deliver(row, relay, now, msg, address, note, still_ours):
     except Exception as exc:  # pylint: disable=broad-except  # disconnect, timeout or anything else on this mail
         relay.close()  # the next mail reconnects; if that fails, it is systemic
         _refused_in_a_row(relay, now, "temporary", ad)
+        if ad and _lost(exc):  # or a hanging relay costs SEND_DEADLINE once per queued ad before the next mail
+            relay.hold_ads = True
         return _failed(row, now, "temporary", None, _describe(exc))
     _refused_in_a_row(relay, now, "sent", ad)
     if row.kind == "kopare.medlemskap":
@@ -753,8 +761,7 @@ def send_pending(now=None):
             outcome = _send_one(row, relay, tick)
             if outcome is not PUT_BACK:
                 taken += 1
-            # Only here, after _send_one's transaction: still holding its row, updating other ad rows could deadlock
-            # with a write that locks several of them in the other order.
+            # After _send_one's transaction, so that the other ad rows are not locked through an SMTP handover.
             if relay.hold_ads:
                 relay.hold_ads, relay.ad_refused = False, 0
                 relay.close()  # the next mail gets a new connection
