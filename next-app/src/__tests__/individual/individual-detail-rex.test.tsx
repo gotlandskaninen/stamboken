@@ -44,6 +44,7 @@ const { listPhotos } = vi.hoisted(() => ({
     ok: true,
     data: {
       photos: [] as unknown[],
+      individual_id: 1,
       may_edit: false,
       max: 8,
     },
@@ -1398,7 +1399,7 @@ describe("individual-detail bilder och intyget (#703)", () => {
   it("without the right to the certificate there is no trace of it", async () => {
     listPhotos.mockResolvedValueOnce({
       ok: true,
-      data: { photos: [], may_edit: true, max: 8 },
+      data: { individual_id: 1, photos: [], may_edit: true, max: 8 },
     });
     show({ ...certified, can_view_certificate: false });
     await photos();
@@ -1545,6 +1546,7 @@ describe("individual-detail bilder och intyget (#703)", () => {
             may_untick: false,
           },
         ],
+        individual_id: 1,
         may_edit: false,
         max: 8,
       },
@@ -1572,6 +1574,7 @@ describe("försäljningen och bilderna (#703)", () => {
         may_tick: false,
         may_untick: false,
       })),
+      individual_id: 1,
       may_edit: false,
       max: 8,
     },
