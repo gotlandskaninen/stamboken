@@ -270,20 +270,26 @@ def reconcile(item, document, body, user):
             return {"registry": theirs, "status": MATCH, "note": match}
         return {"registry": theirs, "status": DIFFERS, "note": OTHER}
 
+    def linked(row, rabbit):
+        """The row with `link`, the number of the rabbit it names, when the user may read it (#268)."""
+        if rabbit is not None and not rabbit.voided and view.sees(rabbit):
+            row["link"] = rabbit.number
+        return row
+
     def rabbit_row(key, theirs, looked_up=False):
         """
         A number row whose rabbit in the registry is `theirs` (None: nothing to compare with). `looked_up`: `theirs`
         is the rabbit typed, so the row says only whether it is in the registry.
         """
         if not typed[key]:
-            return empty(key, theirs and view.named(theirs))
+            return linked(empty(key, theirs and view.named(theirs)), theirs)
         if theirs is not None and not view.sees(theirs):
             return {"registry": HIDDEN, "status": NOTHING}
         typed_rabbit = found[key]
         if typed_rabbit is not None and not view.sees(typed_rabbit):
             if theirs is None:
                 return {"registry": HIDDEN, "status": NOTHING}
-            return {"registry": _named(theirs), "status": DIFFERS, "note": OTHER}
+            return linked({"registry": _named(theirs), "status": DIFFERS, "note": OTHER}, theirs)
         other = key in elsewhere  # never looked for in the other genebank: not "finns inte"
         row = {"registry": _named(theirs or typed_rabbit) if theirs or typed_rabbit else None if other else NOT_FOUND}
         if typed_rabbit is None or (theirs is not None and typed_rabbit.id != theirs.id):
@@ -297,7 +303,7 @@ def reconcile(item, document, body, user):
         near = [r for r in registry.near(parts[1], parts[2]) if view.sees(r)] if typed_rabbit is None and parts else []
         if near:
             row["near"] = [{"number": r.number, "name": r.name, "sex": _sex(r.sex)} for r in near]
-        return row
+        return linked(row, theirs or typed_rabbit)
 
     paper = numbers["paper_number"] if parse_number(numbers["paper_number"]) else None
     if paper and registry.letter and paper[0] != registry.letter:
@@ -356,6 +362,7 @@ def reconcile(item, document, body, user):
                     "registry": f"{_named(typed_rabbit)} ({word})",
                     "status": DIFFERS,
                     "note": f"är en {word} i registret",
+                    "link": typed_rabbit.number,
                 }
         checks.extend(_check(False, text) for text in problems)
         if not problems:
@@ -677,7 +684,9 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
             return {"registry": "återkallat", "status": DIFFERS, "note": DIGITAL}
         if rabbit is not None and holder.id == rabbit.id:
             return {"registry": DIGITAL, "status": DIFFERS, "note": DIGITAL}
-        return {"registry": holder.number if view.sees(holder) else USED, "status": DIFFERS, "note": DIGITAL}
+        if not view.sees(holder):
+            return {"registry": USED, "status": DIFFERS, "note": DIGITAL}
+        return {"registry": holder.number, "status": DIFFERS, "note": DIGITAL, "link": holder.number}
     if marked:  # its check is said already: a misread number is never free
         return {"registry": DIGITAL, "status": DIFFERS, "note": DIGITAL}
     if own and value == own:  # also one of an older form
@@ -700,8 +709,9 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
     if not view.sees(holder):
         checks.append(_check(False, f"Intygsnumret {value} används redan."))
         return {"registry": USED, "status": DIFFERS, "note": USED}
-    checks.append(_check(False, f"Intygsnumret {value} finns redan på {holder.number}."))
-    return {"registry": holder.number, "status": DIFFERS, "note": USED}
+    checks.append({**_check(False, f"Intygsnumret {value} finns redan på {holder.number}."), "rabbit": holder.number})
+    row = {"registry": holder.number, "status": DIFFERS, "note": USED}
+    return row if holder.voided else {**row, "link": holder.number}
 
 
 def _data_rows(item, document, compared, number, user):

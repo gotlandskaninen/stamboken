@@ -305,7 +305,8 @@
     "requestNote": "Please attach the image file to your reply so we can read it.",
     "messageToSender": "Message to sender",
     "requestEffect": "Sending marks the case as incomplete. The sender can attach the image in a reply.",
-    "send": "Send"
+    "send": "Send",
+    "maybeReply": "Possibly a reply"
   },
   "common": {
     "save": "Save",
@@ -951,7 +952,7 @@
     "certificateErrorRetry": "The rabbit is registered, but the certificate could not be created. See or create the certificate on the rabbit's page.",
     "unusedNote": "not used",
     "unusedTooltip": "The individual number is not used, because the kit is not registered. It leaves a gap in the numbering, and that is fine.",
-    "numbersHelp": "The individual number belongs to the row and ends with the row's number: row 4 gets …⁠4. If you move a kit to another row, it changes individual number. Once the kit is registered, the number is fixed.",
+    "numbersHelp": "The individual number belongs to the row and ends with the row's number: row 4 gets\u00a0…⁠4. If you move a kit to another row, it changes individual number. Once the kit is registered, the number is fixed.",
     "kitName": "Kit {{position}}",
     "kitFemale": "doe",
     "kitMale": "buck",
@@ -1501,5 +1502,23 @@
     "loading": "Fetching the photos…",
     "certificateBroken": "The picture of the certificate could not be shown.",
     "enlargeNamed": "Enlarge the photo: {{what}}"
+  },
+  "otherCases": {
+    "title": "More cases",
+    "open_one": "{{count}} open",
+    "open_other": "{{count}} open",
+    "closed_one": "{{count}} closed",
+    "closed_other": "{{count}} closed",
+    "untaken": "not taken",
+    "mine": "yours",
+    "theirs": "with {{name}}",
+    "more": "and {{count}} more",
+    "assign": "Assign all open cases of the herd",
+    "same": {
+      "person": "same person",
+      "address": "same email address",
+      "herd": "same herd"
+    },
+    "older": "and {{count}} older closed"
   }
 }

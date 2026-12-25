@@ -97,6 +97,8 @@ import {
   SenderUnconfirmed,
   ForwardedBy,
 } from "./MailFacts";
+import { OtherCases } from "./OtherCases";
+import { RabbitCards } from "./RabbitCards";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
 import { WriteNote } from "../WriteNote";
@@ -985,7 +987,11 @@ export function WorkView({
                   {rabbits.map((number, i) => (
                     <span key={number}>
                       {i > 0 && ", "}
-                      <Link href={`/stamboken/individ/${number}`}>
+                      <Link
+                        href={`/stamboken/individ/${number}`}
+                        target="_blank"
+                        rel="noopener"
+                      >
                         {number}
                       </Link>
                     </span>
@@ -1003,7 +1009,11 @@ export function WorkView({
               <>
                 <dt>Dubblett av</dt>
                 <dd>
-                  <Link href={`/stamboken/inkorg/${item.duplicate_of}`}>
+                  <Link
+                    href={`/stamboken/inkorg/${item.duplicate_of}`}
+                    target="_blank"
+                    rel="noopener"
+                  >
                     Ärende {item.duplicate_of}
                   </Link>
                 </dd>
@@ -1054,6 +1064,14 @@ export function WorkView({
               </div>
             </details>
           )}
+
+          <OtherCases item={item} user={user} />
+          <RabbitCards
+            key={`cards-${doc?.id ?? 0}`}
+            doc={doc}
+            // the breed's first letter is its herds' (gotlandskanin G, mellerudskanin M)
+            letter={item.genebank?.[0]?.toUpperCase()}
+          />
 
           {mayAsk && (
             <AskBreeder
@@ -1217,6 +1235,8 @@ export function WorkView({
                     <Link
                       key={o.document_id}
                       href={`/stamboken/inkorg/${o.item_id}`}
+                      target="_blank"
+                      rel="noopener"
                       className="sb-badge"
                     >
                       samma bild i ärende {o.item_id}
@@ -1578,6 +1598,8 @@ export function WorkView({
                 <p>
                   <Link
                     href={`/stamboken/individ/${encodeURIComponent(doc.individual)}`}
+                    target="_blank"
+                    rel="noopener"
                   >
                     {doc.individual}
                   </Link>
@@ -1586,6 +1608,8 @@ export function WorkView({
                       {" och "}
                       <Link
                         href={`/stamboken/individ/${encodeURIComponent(doc.second_individual)}`}
+                        target="_blank"
+                        rel="noopener"
                       >
                         {doc.second_individual}
                       </Link>

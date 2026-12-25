@@ -85,12 +85,19 @@ export function AssignItem({ id, people }: { id: number; people: Person[] }) {
 
 type PreviewResult = Awaited<ReturnType<typeof previewHerd>>;
 
-export function AssignHerd({ people }: { people: Person[] }) {
+export function AssignHerd({
+  people,
+  defaultHerd = "",
+}: {
+  people: Person[];
+  /** "Tilldela alla öppna ärenden i besättningen" from a case (#404): opened with the herd filled in. */
+  defaultHerd?: string;
+}) {
   const { t, i18n } = useTranslation();
   const env = useMode();
   const { offerUndo, revision } = useQueueUndo();
   const [pending, start] = useTransition();
-  const [herd, setHerd] = useState("");
+  const [herd, setHerd] = useState(defaultHerd);
   const [to, setTo] = useState("");
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -144,7 +151,10 @@ export function AssignHerd({ people }: { people: Person[] }) {
   }
 
   return (
-    <details className={styles.assignHerd}>
+    <details
+      className={styles.assignHerd}
+      open={defaultHerd ? true : undefined}
+    >
       <summary>{t("queueAssignment.herdTitle")}</summary>
       <form className={styles.filters} onSubmit={submit}>
         <label>

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { Mode } from "@/lib/mode";
+import type { PaginatedIndividualItem } from "@/redux/api/apiSlice";
 import type { SaleBuyer } from "@/components/individual/BuyerFields";
 import { fetchApi, ApiError } from "@/lib/api";
 import { crops, toApiFrame } from "./image";
@@ -565,4 +566,52 @@ export async function rabbitSales(id: number, number: string) {
     "GET",
     undefined,
   );
+}
+
+/** A rabbit as its card shows it (#268), from GET /v2/individual: null when the reader may not see it. */
+export type CardRabbit = {
+  number: string;
+  name: string | null;
+  color: string | null;
+  herd: { herd: string; herd_name: string | null } | null;
+  certificate: string | null;
+  digital_certificate: number | null;
+  alive: boolean;
+  mother: { number: string | null; name: string | null };
+  father: { number: string | null; name: string | null };
+};
+
+export async function rabbitCard(
+  number: string,
+  env: Mode,
+): Promise<CardRabbit | null> {
+  if (typeof number !== "string" || !/^[A-Za-z]+\d+-\d{4,}$/.test(number))
+    return null;
+  try {
+    return await fetchApi<CardRabbit>(
+      `/v2/individual/${encodeURIComponent(number.toUpperCase())}`,
+      { expectedMode: env },
+    );
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+/** "Sök kanin" in the case (#268): by number or name, among the rabbits the reader may see. */
+export async function searchRabbits(
+  text: string,
+  env: Mode,
+): Promise<{ items: PaginatedIndividualItem[]; total: number }> {
+  if (typeof text !== "string") return { items: [], total: 0 };
+  const query = new URLSearchParams({
+    search: text.trim().slice(0, 50),
+    per_page: "20",
+    sort: "number",
+  });
+  const found = await fetchApi<{
+    items: PaginatedIndividualItem[];
+    total_count: number;
+  }>(`/individuals?${query}`, { expectedMode: env });
+  return { items: found.items, total: found.total_count };
 }

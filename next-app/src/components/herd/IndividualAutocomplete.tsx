@@ -21,7 +21,8 @@ export type IndividualSearch = (
 interface IndividualAutocompleteProps {
   id?: string; // the input's id, for a label outside the field
   label: string;
-  sex: "male" | "female";
+  /** Left out only with `search`, which decides for itself. */
+  sex?: "male" | "female";
   genebankId?: number | null;
   herdId?: string;
   /**

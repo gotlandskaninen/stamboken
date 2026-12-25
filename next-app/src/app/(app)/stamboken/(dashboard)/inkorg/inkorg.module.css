@@ -1568,3 +1568,59 @@ h3.sexTitle {
   text-transform: none;
   color: var(--sb-ink);
 }
+
+/* #268: the small cards beside the case */
+.rabbitCards {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+}
+
+.rabbitCard {
+  border: 1px solid var(--sb-line);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.rabbitCard p,
+.rabbitCard dl,
+.rabbitCard dd {
+  margin: 0;
+}
+
+.rabbitCard dl div {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.rabbitCard dt {
+  color: var(--sb-ink-3);
+  min-width: 6rem;
+}
+
+.rabbitCards h3 {
+  font-size: var(--sb-fs-sm);
+  margin: 0;
+}
+
+/* The browser's own triangle: what is seen is what is clicked. */
+.disclosure summary {
+  cursor: pointer;
+  padding-block: 0.75rem;
+  font-weight: 600;
+}
+
+.disclosure ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.disclosure li {
+  padding-block: 0.375rem;
+}
+
+/* A larger target for a finger; padding on an inline link leaves the line spacing even. */
+.disclosure li a {
+  padding-block: 0.5rem;
+}

@@ -487,6 +487,13 @@ sina egna kaniner blir du alltså avsändare.
    ska flytta ärendet dit. Arbetar du bara i ärendets genbank står bara att numret hör till den
    andra genbanken och att du ska flytta ärendet dit; då kan du inte spara intyget.
 
+   Under **I Stamboken** är mor, far och far- och morföräldrar länkar till kaninerna. De öppnas i
+   en ny flik, så att det du har fyllt i står kvar. Vill du se mer utan att lämna ärendet öppnar du
+   **Kaniner i Stamboken** bredvid dokumenten. Där står ett litet kort för kaninen, mor, far och den
+   som har intygsnumret, när de finns i Stamboken, med färg, besättning, intyg, mor och far, och **Sök kanin** tar fram samma
+   kort för en annan kanin (skriv minst tre tecken av numret eller namnet). Korten fyller aldrig i
+   något i formuläret.
+
    Finns ett nummer du skrivit inte i genbanken står "Menar du:" med de kaniner vars nummer är
    ett tecken ifrån; klicka en för att fylla i den. På en osäker rad fyller **Ta inläst** i det
    tolkningen läste, med numret skrivet som i Stamboken (G1 2511 blir G1-2511). Under tabellen
@@ -734,6 +741,16 @@ bilden. Avsändaren får en påminnelse när ärendet har väntat på kompletter
 12 månader raderas det. Har något i ärendet redan lagts in i Stamboken kan ärendet stå kvar, men
 utan foton och text. Ett nytt svar börjar om tiden.
 
+**Innan du frågar: finns det fler ärenden?** Skickar samma person in flera gånger, eller någon
+annan i samma besättning, visar ärendet **Fler ärenden** med antalet öppna och stängda. Öppna
+raden för att se varje ärendes läge, vem som har det och om det gäller samma person, samma
+e-postadress (som flera kan dela) eller samma besättning. Har ett ärende fått ett svar som inte
+kunde läggas på det står **Kanske ett svar** med en länk. Länkarna öppnas i en ny flik. Ett mejl
+vars avsändare inte är bekräftad kopplas inte ihop med andra ärenden. Gamla mejl gallras, så
+listan visar bara det som finns kvar. Är du genbanksansvarig leder **Tilldela alla öppna ärenden i
+besättningen** till inkorgen med besättningen ifylld; välj person under **Till** och klicka på
+knappen.
+
 **Skriv anteckning.** Har medlemmen ringt eller lovat något utanför Stamboken klickar du
 **Skriv anteckning** i ärendet, skriver vad som sades, väljer vem anteckningen gäller (avsändaren,
 besättningens innehavare eller ingen särskild person) och klickar **Spara anteckningen**. Det går
@@ -840,7 +857,8 @@ Stamboken står det, med knappen **Öppna ärendet**. Den som bara får läsa ä
 stängt ärende, har inte den delen. Sedan knapparna:
 **Börja registrera** (vanliga ärenden), **Ta över från** och ett namn, **Lägg tillbaka** och **Nästa
 ärende**. Sedan fotona, mejlet, **Nämnda kaniner** (länkar till kaninerna som mejlet
-nämner) och **Om ärendet** med **Skickat av**, **Typ** och **Inkommet**. Länken **Visa
+nämner) och **Om ärendet** med **Skickat av**, **Typ** och **Inkommet**, och när det finns
+**Gäller kanske** och **Kanske ett svar**. Under dem **Fler ärenden**, hopfälld. Länken **Visa
 registrering och historik** öppnar [Inkorg – ärende](#inkorg--ärende). En administratör
 kan klicka på kontonamnen och kommer då till kontot i adminpanelen.
 
@@ -857,7 +875,8 @@ Se [Arbeta i inkorgen](#arbeta-i-inkorgen).
 
 Tre kolumner på en dator, under varandra på en telefon. Till vänster dokumenten med sin
 status (Att lägga in, Väntar på förälder, Inlagt, maskning kvar, Klart eller Avfärdat),
-ärendets läge, handläggare, avsändare och meddelande, knapparna som ärendets läge och din
+ärendets läge, handläggare, avsändare och meddelande, **Kanske ett svar** och de hopfällda
+**Fler ärenden** och **Kaniner i Stamboken**, knapparna som ärendets läge och din
 roll tillåter, och **Historik**, som är hopfälld tills du öppnar den. I mitten fotot med
 verktygen, varningar som "kan vara oskarp" och "samma bild i ärende 12", och **Typ**,
 **Format**, **Avfärda** och, när bildtolkningen är på, **Tolka igen**. Till höger formuläret för

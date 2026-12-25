@@ -341,7 +341,30 @@ export interface NoteChoice {
   herd?: string;
 }
 
+/** #404: what another item shares with this one: the person, the mailbox, or only the herd. */
+export type SameAs = "person" | "address" | "herd";
+export type OtherCase = {
+  id: number;
+  state: ItemState;
+  assigned_to: Person | null;
+  same: SameAs;
+};
+export type OtherCases = {
+  /** The oldest first, at most ten of `open_total`. */
+  open: OtherCase[];
+  open_total: number;
+  /** The three closed last, of `closed_total`. */
+  closed: OtherCase[];
+  closed_total: number;
+  /** The open ones of the item's herd: what "Tilldela" would gather. */
+  herd_open: number;
+};
+/** #406: an item that came in as maybe a reply about this one. */
+export type MaybeReply = { id: number; state: ItemState; unverified: boolean };
+
 export interface InboxDetail extends Omit<InboxItem, "documents"> {
+  maybe_replies?: MaybeReply[];
+  other_cases?: OtherCases | null;
   message: string | null;
   mentioned_individuals?: string[];
   sender_address: string | null;
@@ -1064,6 +1087,8 @@ export type NearRabbit = {
   sex: string | null;
 };
 export type ReconciledRow = {
+  /** The number of the rabbit the row names, when the reader may open it (#268). */
+  link?: string;
   registry: string | number | null;
   status: RowStatus;
   /** What the status was checked against, in words ("finns i registret", "ledigt"). */
@@ -1432,4 +1457,59 @@ export function reportYears(
   if (!latest) return [];
   const before = opened(latest) ? undefined : mine.find(opened);
   return before ? [before.year, latest.year] : [latest.year];
+}
+
+/** A state in a line about another case; "tagen" without the name queue.states.tagen asks for. */
+export const stateLabel = (state: ItemState, t?: TFunction) =>
+  t?.(`queue.states.${state === "tagen" ? "taken" : state}`) ??
+  STATE_LABEL[state];
+
+const ROLES = {
+  individual: "Kaninen",
+  paper_number: "Kaninen",
+  mother: "Mor",
+  father: "Far",
+};
+
+/**
+ * The numbers to look up for "Kaniner i Stamboken" (#268), each with what it is on the certificate: the rabbit's, its
+ * mother's and father's, and the holder of the certificate number. Where the photo and Stamboken give different
+ * numbers for one, each says which it is. A card is what the lookup answers, so a number that was misread, or one the
+ * reader may not see, gives none.
+ */
+export function cardNumbers(
+  doc: InboxDocument | null,
+  /** The item's genebank's letter, G or M: the herd's first. */
+  letter = "",
+): { number: string; label: string }[] {
+  const photo = doc && shownProposal(doc);
+  const proposal = photo ?? doc?.transcription_proposal;
+  if (!proposal) return [];
+  const found = new Map<string, string[]>();
+  const add = (value: unknown, label: string) => {
+    const number = typeof value === "string" ? normalNumber(value) : null;
+    if (!number) return;
+    const labels = found.get(number) ?? [];
+    if (!labels.includes(label)) found.set(number, [...labels, label]);
+  };
+  for (const [key, role] of Object.entries(ROLES)) {
+    const field = proposal.fields[key];
+    const theirs = [field?.value, field?.registry]
+      .map((v) => (typeof v === "string" ? normalNumber(v) : null))
+      .find((n) => n !== null);
+    // A number is often written without the genebank's letter; the registry's or the herd's is then the one.
+    const written = field?.read?.trim() ?? "";
+    const read = normalNumber(
+      /^\d/.test(written) ? `${theirs?.[0] ?? letter}${written}` : written,
+    );
+    const differ = !!read && !!theirs && read !== theirs;
+    // without a reading of the photo, what was read is what the sender typed
+    add(read, differ ? `${role} ${photo ? "på fotot" : "i avskriften"}` : role);
+    add(theirs, differ ? `${role} i Stamboken` : role);
+  }
+  for (const check of proposal.checks) add(check.rabbit, "Har intygsnumret");
+  return [...found].map(([number, labels]) => ({
+    number,
+    label: labels.join(", "),
+  }));
 }
