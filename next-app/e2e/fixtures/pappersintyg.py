@@ -8,8 +8,13 @@ import uuid
 
 
 def main(arg):
-    if os.getenv("FLASK_ENV") == "production" or os.getenv("MAIL_MODE", "log") != "log":
-        raise RuntimeError("Expected a test API with log-only mail")
+    # not draktig_hona.py's guard: a dev stack, where this spec also runs, is neither "testing" nor herdbook_test
+    if (
+        os.getenv("FLASK_ENV") == "production"
+        or os.getenv("MAIL_MODE", "log") != "log"
+        or os.getenv("DEMO_INSTANCE", "false").lower() != "false"
+    ):
+        raise RuntimeError("Expected a test or dev API with log-only mail, not the demo")
     from PIL import Image
     from utils import inbox
     from utils.database import DB_PROXY, InboxDocument, InboxItem, Individual

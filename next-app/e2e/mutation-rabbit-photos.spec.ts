@@ -166,6 +166,38 @@ async function openViewer(page: Page) {
   return dialog;
 }
 
+/**
+ * CI's `next dev` does not serve the public files nginx serves: there the request is answered with the file the API
+ * wrote, read from its container, so the header shows what was mirrored or nothing.
+ */
+async function servePublicFiles(page: Page) {
+  if (process.env.GITHUB_ACTIONS !== "true") return;
+  await page.route("**/uppladdningar/kaniner/**", async (route) => {
+    const file = new URL(route.request().url()).pathname.split("/").at(-1)!;
+    const output = execFileSync(
+      "docker",
+      [
+        "exec",
+        container,
+        "python3",
+        "-c",
+        "import base64, os, sys; from utils.number_assets import kaniner_path; " +
+          "path = os.path.join(kaniner_path(), sys.argv[1]); " +
+          "print(base64.b64encode(open(path, 'rb').read()).decode() if os.path.isfile(path) else '-')",
+        decodeURIComponent(file),
+      ],
+      { encoding: "utf8" },
+    );
+    const last = output.trim().split("\n").at(-1)!; // the app logs to stdout too
+    await (last === "-"
+      ? route.fulfill({ status: 404 })
+      : route.fulfill({
+          contentType: "image/jpeg",
+          body: Buffer.from(last, "base64"),
+        }));
+  });
+}
+
 /** #703: on a phone every button is at least 44 px high and nothing scrolls sideways. */
 async function expectFitsPhone(page: Page, within: Locator) {
   const buttons = await within.getByRole("button").all();
@@ -174,13 +206,10 @@ async function expectFitsPhone(page: Page, within: Locator) {
     const box = await button.boundingBox();
     expect(box!.height, await button.innerText()).toBeGreaterThanOrEqual(44);
   }
-  expect(
-    await page.evaluate(
-      () =>
-        document.documentElement.scrollWidth -
-        document.documentElement.clientWidth,
-    ),
-  ).toBeLessThanOrEqual(0);
+  for (const scroller of [page.locator("html"), within])
+    expect(
+      await scroller.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(0);
 }
 
 for (const width of WIDTHS) {
@@ -191,6 +220,7 @@ for (const width of WIDTHS) {
     await reset(browser, number);
     const { context, page } = await as(browser, "gk-owner", width);
     try {
+      await servePublicFiles(page);
       await page.goto(`/stamboken/individ/${number}`);
       const add = section(page).getByRole("button", {
         name: "Lägg till bilder",
@@ -245,15 +275,13 @@ for (const width of WIDTHS) {
         [true, true, "Testfotograf"],
         [false, true, "Testfotograf"],
       ]);
-      // Beside the name: the public file, which only a stack with nginx serves (not CI's `next dev`)
-      const header = `/uppladdningar/kaniner/${number}.jpg`;
-      if ((await page.request.get(header)).ok())
-        await expectColour(
-          page
-            .getByRole("button", { name: "Förstora bilden", exact: true })
-            .getByRole("img"),
-          "blue",
-        );
+      // Beside the name: the public file
+      await expectColour(
+        page
+          .getByRole("button", { name: "Förstora bilden", exact: true })
+          .getByRole("img"),
+        "blue",
+      );
       if (width === PHONE) await expectFitsPhone(page, section(page));
     } finally {
       await context.close();
@@ -262,59 +290,61 @@ for (const width of WIDTHS) {
   });
 }
 
-test("genbanksansvarig laddar ned en tillåten bild och uttaget står i loggen", async ({
-  browser,
-}) => {
-  const number = RABBIT.photos;
-  await reset(browser, number);
-  const owner = await as(browser, "gk-owner");
-  const manager = await as(browser, "gk-manager");
-  const admin = await as(browser, "admin");
-  try {
-    const id = await upload(owner.page, number, "green", true);
-
-    const { page } = manager;
-    await page.goto("/stamboken/admin/bilder");
-    const card = page
-      .getByRole("listitem")
-      .filter({ has: page.locator(`img[src*="${id}"]`) });
-    await expect(card).toContainText(number, { timeout: 60_000 });
-    await expect(card).toContainText("Foto: Testfotograf");
-    await expectColour(card.getByRole("img"), "green");
-    let download!: Download;
-    // a click before React has hydrated the button is lost
-    await expect(async () => {
-      const event = page.waitForEvent("download", { timeout: 10_000 });
-      await card.getByRole("button", { name: /^Ladda ned/ }).click();
-      download = await event;
-    }).toPass();
-    expect(download.suggestedFilename()).toContain(number);
-    expect(download.suggestedFilename()).toMatch(/\.jpg$/);
-    const file = await readFile(await download.path());
-    expect([...file.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
-
-    const log = admin.page;
-    await log.goto(
-      "/stamboken/admin/system/audit?table=rabbit_photo&op=READ&changed_by=test-gk-manager",
-    );
-    const raw = log.getByRole("button", { name: "Visa rådata" });
-    await expect(async () => {
-      await log
-        .getByRole("button", { name: /Uttag: en bild till föreningen/ })
-        .first()
-        .click();
-      await expect(raw).toBeVisible({ timeout: 2000 });
-    }).toPass();
-    await raw.click();
-    // the newest row is this run's photo
-    await expect(log.locator("pre").filter({ hasText: id })).toBeVisible();
-  } finally {
-    await owner.context.close();
-    await manager.context.close();
-    await admin.context.close();
+for (const width of WIDTHS) {
+  test(`genbanksansvarig laddar ned en tillåten bild och uttaget står i loggen vid ${width} px`, async ({
+    browser,
+  }) => {
+    const number = RABBIT.photos;
     await reset(browser, number);
-  }
-});
+    const owner = await as(browser, "gk-owner", width);
+    const manager = await as(browser, "gk-manager", width);
+    const admin = await as(browser, "admin", width);
+    try {
+      const id = await upload(owner.page, number, "green", true);
+
+      const { page } = manager;
+      await page.goto("/stamboken/admin/bilder");
+      const card = page
+        .getByRole("listitem")
+        .filter({ has: page.locator(`img[src*="${id}"]`) });
+      await expect(card).toContainText(number, { timeout: 60_000 });
+      await expect(card).toContainText("Foto: Testfotograf");
+      await expectColour(card.getByRole("img"), "green");
+      let download!: Download;
+      // a click before React has hydrated the button is lost
+      await expect(async () => {
+        const event = page.waitForEvent("download", { timeout: 10_000 });
+        await card.getByRole("button", { name: /^Ladda ned/ }).click();
+        download = await event;
+      }).toPass();
+      expect(download.suggestedFilename()).toContain(number);
+      expect(download.suggestedFilename()).toMatch(/\.jpg$/);
+      const file = await readFile(await download.path());
+      expect([...file.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+
+      const log = admin.page;
+      await log.goto(
+        "/stamboken/admin/system/audit?table=rabbit_photo&op=READ&changed_by=test-gk-manager",
+      );
+      const raw = log.getByRole("button", { name: "Visa rådata" });
+      await expect(async () => {
+        await log
+          .getByRole("button", { name: /Uttag: en bild till föreningen/ })
+          .first()
+          .click();
+        await expect(raw).toBeVisible({ timeout: 2000 });
+      }).toPass();
+      await raw.click();
+      // the newest row is this run's photo
+      await expect(log.locator("pre").filter({ hasText: id })).toBeVisible();
+    } finally {
+      await owner.context.close();
+      await manager.context.close();
+      await admin.context.close();
+      await reset(browser, number);
+    }
+  });
+}
 
 /** The sale dialog; a click before React has hydrated the button is lost. */
 async function openSale(page: Page) {
@@ -390,70 +420,80 @@ for (const width of WIDTHS) {
   });
 }
 
-test("säljdialogen säger vad som händer med bilden för en köpare utanför och en medlem utan besättning", async ({
-  browser,
-}) => {
-  const number = RABBIT.look;
-  await reset(browser, number);
-  const { context, page } = await as(browser, "gk-owner");
-  try {
-    await upload(page, number, "red");
-    await openRabbit(page, number, 1);
-    const sale = await openSale(page);
-    await pickHerd(page, sale, "GX1");
-    const outside =
-      "Köparen får inte bilden. Den ligger kvar på kaninens sida i Stamboken.";
-    const waits =
-      "Bilden ligger kvar på kaninens sida i Stamboken. Startar köparen en besättning och kaninen flyttas dit följer den med.";
-    // nothing until the kind of buyer is chosen
-    await expect(sale.getByTestId("sell-buyer")).toBeVisible();
-    await expect(sale.getByText(outside)).toHaveCount(0);
-    await sale.getByRole("radio", { name: /såld utanför genbanken/ }).check();
-    await expect(sale.getByText(outside)).toBeVisible();
-    await sale.getByRole("radio", { name: "Medlem utan besättning" }).check();
-    await expect(sale.getByText(waits)).toBeVisible();
-    await expect(sale.getByText(outside)).toHaveCount(0);
-  } finally {
-    await context.close();
+for (const width of WIDTHS) {
+  test(`säljdialogen säger vad som händer med bilden för en köpare utanför och en medlem utan besättning vid ${width} px`, async ({
+    browser,
+  }) => {
+    const number = RABBIT.look;
     await reset(browser, number);
-  }
-});
-
-test("den som bara får titta ser bilderna utan knappar för att ändra", async ({
-  browser,
-}) => {
-  const number = RABBIT.look;
-  await reset(browser, number);
-  const owner = await as(browser, "gk-owner");
-  const looker = await as(browser, "gk-empty", PHONE);
-  try {
-    await upload(owner.page, number, "red", true);
-    await upload(owner.page, number, "green");
-    const { page } = looker;
-    await openRabbit(page, number, 2);
-    await expectColour(large(page), "red");
-    await thumb(page, 2).click();
-    await expectColour(large(page), "green");
-    const changing =
-      /^(Lägg till bilder|Gör till profilbild|Ta bort|Spara fotografen)/;
-    await expect(
-      section(page).getByRole("button", { name: changing }),
-    ).toHaveCount(0);
-    const viewer = await openViewer(page);
-    for (const colour of ["green", "red"] as const) {
-      await expectColour(viewer.getByRole("img"), colour);
-      await expect(viewer.getByRole("button", { name: changing })).toHaveCount(
-        0,
-      );
-      await expect(viewer.getByRole("checkbox")).toHaveCount(0);
-      await viewer.getByRole("button", { name: "Förra" }).click();
+    const { context, page } = await as(browser, "gk-owner", width);
+    try {
+      await upload(page, number, "red");
+      await openRabbit(page, number, 1);
+      const sale = await openSale(page);
+      const follows =
+        "Kaninens bild följer med till den nya ägaren. Ta bort den innan du säljer om du inte vill lämna över den.";
+      const outside =
+        "Köparen får inte bilden. Den ligger kvar på kaninens sida i Stamboken.";
+      const waits =
+        "Bilden ligger kvar på kaninens sida i Stamboken. Startar köparen en besättning och kaninen flyttas dit följer den med.";
+      // the photo count has arrived once the herd's sentence shows
+      await pickHerd(page, sale, BUYER_HERD);
+      await expect(sale.getByText(follows)).toBeVisible();
+      // outside the association nothing is said until the kind of buyer is chosen
+      await pickHerd(page, sale, "GX1");
+      await expect(sale.getByTestId("sell-buyer")).toBeVisible();
+      for (const sentence of [follows, outside, waits])
+        await expect(sale.getByText(sentence)).toHaveCount(0);
+      await sale.getByRole("radio", { name: /såld utanför genbanken/ }).check();
+      await expect(sale.getByText(outside)).toBeVisible();
+      await sale.getByRole("radio", { name: "Medlem utan besättning" }).check();
+      await expect(sale.getByText(waits)).toBeVisible();
+      await expect(sale.getByText(outside)).toHaveCount(0);
+    } finally {
+      await context.close();
+      await reset(browser, number);
     }
-  } finally {
-    await owner.context.close();
-    await looker.context.close();
+  });
+}
+
+for (const width of WIDTHS) {
+  test(`den som bara får titta ser bilderna utan knappar för att ändra vid ${width} px`, async ({
+    browser,
+  }) => {
+    const number = RABBIT.look;
     await reset(browser, number);
-  }
-});
+    const owner = await as(browser, "gk-owner", width);
+    const looker = await as(browser, "gk-empty", width);
+    try {
+      await upload(owner.page, number, "red", true);
+      await upload(owner.page, number, "green");
+      const { page } = looker;
+      await openRabbit(page, number, 2);
+      await expectColour(large(page), "red");
+      await thumb(page, 2).click();
+      await expectColour(large(page), "green");
+      const changing =
+        /^(Lägg till bilder|Gör till profilbild|Ta bort|Spara fotografen)/;
+      await expect(
+        section(page).getByRole("button", { name: changing }),
+      ).toHaveCount(0);
+      const viewer = await openViewer(page);
+      for (const colour of ["green", "red"] as const) {
+        await expectColour(viewer.getByRole("img"), colour);
+        await expect(
+          viewer.getByRole("button", { name: changing }),
+        ).toHaveCount(0);
+        await expect(viewer.getByRole("checkbox")).toHaveCount(0);
+        await viewer.getByRole("button", { name: "Förra" }).click();
+      }
+    } finally {
+      await owner.context.close();
+      await looker.context.close();
+      await reset(browser, number);
+    }
+  });
+}
 
 function paper(argument: { number: string } | { item: number }) {
   const output = execFileSync(
@@ -467,38 +507,49 @@ function paper(argument: { number: string } | { item: number }) {
   return JSON.parse(output.trim().split("\n").at(-1)!); // the app logs to stdout too
 }
 
-test("pappersintyget sist i raden går inte att ta bort", async ({
-  browser,
-}) => {
-  test.skip(
-    process.env.GITHUB_ACTIONS !== "true" && !process.env.E2E_API_CONTAINER,
-    "Requires the CI test API",
-  );
-  const number = RABBIT.paper;
-  await reset(browser, number);
-  const { context, page } = await as(browser, "gk-owner");
-  const { item } = paper({ number });
-  try {
-    await upload(page, number, "red");
-    await openRabbit(page, number, 1);
-    await section(page).getByRole("button", { name: "Visa intyget" }).click();
-    await large(page).click();
-    const viewer = page.getByRole("dialog", { name: "Intyg", exact: true });
-    await expect(
-      viewer.getByRole("img", { name: `Intyget för ${number}` }),
-    ).toBeVisible();
-    const change = viewer.getByRole("button", {
-      name: /^(Ta bort bilden|Gör till profilbild)$/,
-    });
-    await expect(change).toHaveCount(0);
-    // the photo beside it has the button
-    await viewer.getByRole("button", { name: "Förra" }).click();
-    await expect(
-      page.getByRole("dialog").getByRole("button", { name: "Ta bort bilden" }),
-    ).toBeVisible();
-  } finally {
-    await context.close();
-    paper({ item });
+for (const width of WIDTHS) {
+  test(`pappersintyget sist i raden går inte att ta bort vid ${width} px`, async ({
+    browser,
+  }) => {
+    test.skip(
+      process.env.GITHUB_ACTIONS !== "true" && !process.env.E2E_API_CONTAINER,
+      "Requires the CI test API",
+    );
+    const number = RABBIT.paper;
     await reset(browser, number);
-  }
-});
+    const { context, page } = await as(browser, "gk-owner", width);
+    let item: number | undefined;
+    try {
+      ({ item } = paper({ number }));
+      await upload(page, number, "red");
+      await openRabbit(page, number, 1);
+      // the small pictures are the pressed or unpressed buttons; the certificate is the last
+      const last = section(page).locator("button[aria-pressed]").last();
+      await expect(last).toHaveAccessibleName("Visa intyget");
+      await last.click();
+      await large(page).click();
+      const viewer = page.getByRole("dialog", { name: "Intyg", exact: true });
+      await expect(
+        viewer.getByRole("img", { name: `Intyget för ${number}` }),
+      ).toBeVisible();
+      const change = viewer.getByRole("button", {
+        name: /^(Ta bort bilden|Gör till profilbild)$/,
+      });
+      await expect(change).toHaveCount(0);
+      // the photo beside it has the button
+      await viewer.getByRole("button", { name: "Förra" }).click();
+      await expect(
+        page
+          .getByRole("dialog")
+          .getByRole("button", { name: "Ta bort bilden" }),
+      ).toBeVisible();
+    } finally {
+      await context.close();
+      try {
+        if (item) paper({ item });
+      } finally {
+        await reset(browser, number);
+      }
+    }
+  });
+}
