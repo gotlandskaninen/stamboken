@@ -208,7 +208,11 @@ async function expectFitsPhone(page: Page, within: Locator) {
   }
   for (const scroller of [page.locator("html"), within])
     expect(
-      await scroller.evaluate((el) => el.scrollWidth - el.clientWidth),
+      await scroller.evaluate((el) => {
+        // a dialog's content scrolls inside it (.viewer), not the dialog around it
+        const box = el.role === "dialog" ? el.firstElementChild! : el;
+        return box.scrollWidth - box.clientWidth;
+      }),
     ).toBeLessThanOrEqual(0);
 }
 
@@ -256,6 +260,9 @@ for (const width of WIDTHS) {
       const viewer = await openViewer(page);
       if (width === PHONE) await expectFitsPhone(page, viewer);
       await viewer.getByRole("button", { name: "Ta bort bilden" }).click();
+      await expect(
+        viewer.getByRole("button", { name: "Ja, ta bort bilden" }),
+      ).toBeInViewport({ ratio: 0.95 }); // 1 is missed by a part of a pixel
       if (width === PHONE) await expectFitsPhone(page, viewer);
       await viewer.getByRole("button", { name: "Ja, ta bort bilden" }).click();
       await expect(page.getByText("Bilden är borttagen.")).toBeVisible();
