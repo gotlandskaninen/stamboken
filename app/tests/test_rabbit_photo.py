@@ -198,7 +198,7 @@ class TestMirror(PhotoTest):
         rp.remove(first, self.seller)
 
         self.assertEqual(self.shown(), GREEN)
-        self.assertTrue(self.fresh(second).is_first)
+        self.assertEqual(rp.photos(self.rabbit)[0].id, second.id)
         self.assertNotIn(f"{first.id}_stor.jpg", self.private_files())
 
     def test_removing_the_only_one_clears_everything(self):
@@ -307,12 +307,6 @@ class TestMirror(PhotoTest):
         self.assertIn(f"[{self.rabbit.id}]", logs.output[0])
         self.assertNotIn(self.NUMBER, logs.output[0])
 
-    def test_nightly_keeps_the_old_file_when_the_last_hidden_row_goes(self):
-        self._old_public_file()
-        db.RabbitPhoto.create(id=uuid.uuid4(), individual=self.rabbit, herd=self.g2, hidden_at=NOW - timedelta(days=31))
-        self.assertEqual(rp.nightly(NOW), 1)
-        self.assertEqual(self.shown(), RED)
-
     def test_nightly_deletes_no_public_file_without_the_migration_date(self):
         version = db.SchemaHistory.version == 81
         applied = db.SchemaHistory.get(version).applied
@@ -385,77 +379,84 @@ class TestMirror(PhotoTest):
 
 
 class TestSale(PhotoTest):
-    def test_sale(self):
-        first = self.add(RED)
-        other = self.add(GREEN)
+    def marked(self):
+        query = db.RabbitPhoto.select().where(db.RabbitPhoto.is_first, db.RabbitPhoto.individual == self.rabbit.id)
+        return self.ids(query)
+
+    def test_the_buyer_sees_every_photo_in_the_same_order(self):
+        older = self.add(RED)
+        profile = self.add(GREEN)
+        last = self.add(BLUE)
+        rp.change(profile, self.seller, first=True)
+        before = read(self.public())
         self.sell()
 
-        self.assertEqual(self.ids(rp.photos(self.rabbit)), [first.id], "the buyer sees one photo")
-        self.assertEqual(self.ids(rp.own_hidden(self.rabbit, self.seller)), [other.id])
-        self.assertEqual(rp.own_hidden(self.rabbit, self.buyer), [])
+        self.assertEqual(self.ids(rp.photos(self.rabbit)), [profile.id, older.id, last.id])
+        self.assertEqual(read(self.public()), before)
+        self.assertTrue(self.has_photo())
 
-        own = self.add(BLUE, self.buyer)
-        self.assertEqual(self.ids(rp.photos(self.rabbit)), [first.id, own.id])
-        rp.change(own, self.buyer, first=True)
-        self.assertEqual(self.shown(), BLUE)
+    def test_the_buyer_removes_the_profile_photo(self):
+        oldest = self.add(RED)
+        profile = self.add(GREEN)
+        self.add(BLUE)
+        rp.change(profile, self.seller, first=True)
+        self.sell()
+        rp.remove(profile, self.buyer)
 
-        self.undo_sale()
-        self.assertEqual(self.ids(rp.photos(self.rabbit)), [first.id, other.id])
+        self.assertEqual(rp.photos(self.rabbit)[0].id, oldest.id)
         self.assertEqual(self.shown(), RED)
 
-    def test_the_buyer_removes_the_sellers_photo(self):
-        first = self.add(RED)
-        self.add(GREEN)
+    def test_the_old_call_replaces_the_profile_photo_whoever_added_it(self):
+        theirs = self.add(RED, allowed=True)
         self.sell()
-        rp.remove(first, self.buyer)
+        new = rp.replace_first(self.rabbit, self.buyer, image(GREEN))
 
-        self.assertIsNone(self.fresh(first))
-        self.assertEqual(os.listdir(self.kaniner), [])
-        self.assertFalse(self.has_photo())
-        self.assertEqual(rp.photos(self.rabbit), [], "a hidden photo never becomes the first")
-
-    def test_removing_the_followed_photo_never_brings_back_an_older_one(self):
-        g3 = db.Herd.create(genebank=self.genebanks[0], herd="G3", herd_name="Gotlandsherd3", is_active=True)
-        third = self._user("third", "owner", g3.id)
-        self.add(RED)
-        self.sell()
-        rp.change(self.add(GREEN, self.buyer), self.buyer, first=True)
-        individual_commands.record_sale(self.admin, self.rabbit.id, "G3", date.today().isoformat())
-        rp.remove(rp.photos(self.rabbit)[0], third)
-
-        self.assertEqual(rp.photos(self.rabbit), [])
-        rp.sync_mirror(self.rabbit.id)
-        self.assertEqual(os.listdir(self.kaniner), [])
-
-    def test_the_old_call_after_a_sale_keeps_the_sellers_photo_from_before(self):
-        old = self.legacy(RED)
-        self.sell()
-        rp.replace_first(self.rabbit, self.buyer, image(GREEN))
-
+        self.assertIsNone(self.fresh(theirs))
+        self.assertEqual(self.private_files(), [f"{new.id}_liten.jpg", f"{new.id}_stor.jpg"])
+        self.assertEqual(self.ids(rp.photos(self.rabbit)), [new.id])
         self.assertEqual(self.shown(), GREEN)
-        self.assertEqual(colour_of(rp.path(self.fresh(old), "stor")), RED)
-        self.assertEqual(self.ids(rp.own_hidden(self.rabbit, self.seller)), [old.id])
 
-    def test_an_undone_sale_after_the_buyer_removed_the_photo(self):
+    def test_an_undone_sale_changes_nothing(self):
         first = self.add(RED)
-        oldest = self.add(GREEN)
-        later = self.add(BLUE)
         self.sell()
-        rp.remove(first, self.buyer)
-        self.assertEqual(rp.photos(self.rabbit), [], "the buyer has no photo of their own")
-
+        own = self.add(GREEN, self.buyer)
+        rp.change(own, self.buyer, first=True)
         self.undo_sale()
-        self.assertEqual(self.ids(rp.photos(self.rabbit)), [oldest.id, later.id])
-        rp.nightly(NOW)
-        self.assertEqual(self.shown(), GREEN)
-        self.assertTrue(self.has_photo())
-        self.assertEqual([r.id for r in db.RabbitPhoto.select().where(db.RabbitPhoto.is_first)], [oldest.id])
-        self.sell()
-        self.assertEqual(self.ids(rp.photos(self.rabbit)), [oldest.id], "and it follows the next sale")
 
-    def test_the_uploader_takes_the_tick_back_after_the_sale(self):
+        self.assertEqual(self.ids(rp.photos(self.rabbit)), [own.id, first.id])
+        self.assertEqual(self.marked(), [own.id])
+        self.assertEqual(self.shown(), GREEN)
+
+    def test_two_marked_rows_show_one_and_the_next_choice_leaves_one(self):
+        first = self.add(RED)
+        second = self.add(GREEN)
+        third = self.add(BLUE)
+        # only a database without the index can hold them
+        index = db.DATABASE.execute_sql("SELECT pg_get_indexdef('rabbit_photo_one_first'::regclass)").fetchone()[0]
+        db.DATABASE.execute_sql("DROP INDEX rabbit_photo_one_first")
+        self.addCleanup(db.DATABASE.execute_sql, index)
+        db.RabbitPhoto.update(is_first=True, herd=self.g2).where(db.RabbitPhoto.id == second.id).execute()
+
+        self.assertEqual(self.ids(rp.photos(self.rabbit)), [first.id, second.id, third.id])
+        rp.change(third, self.seller, first=True)
+        self.assertEqual(self.marked(), [third.id])
+
+    def test_nightly_removes_no_photo_40_days_after_a_sale(self):
+        first = self.add(RED)
+        other = self.add(GREEN)
+        self.sell(date.today() - timedelta(days=60))
+        rp.nightly(NOW)
+        rp.nightly(NOW + timedelta(days=40))
+
+        self.assertEqual(self.ids(rp.photos(self.rabbit)), [first.id, other.id])
+        self.assertEqual(len(self.private_files()), 4)
+        self.assertEqual(self.shown(), RED)
+
+    def test_who_may_take_the_tick_back_after_the_sale(self):
         keeper = self._user("keeper", "owner", self.g1.id)
         first = self.add(RED, allowed=True)
+        second = self.add(GREEN, allowed=True)
+        third = self.add(BLUE, allowed=True)
         self.sell()
 
         for user in (keeper, self._user("other", "owner", self.herds[2].id)):
@@ -467,103 +468,11 @@ class TestSale(PhotoTest):
         self.refused(403, rp.remove, first, self.seller)
         self.assertIsNotNone(self.fresh(first).allowed_at)
 
-        rp.change(first, self.seller, allowed=False)
-        self.assertIsNone(self.fresh(first).allowed_at)
+        for photo, user in ((first, self.seller), (second, self.buyer), (third, self.manager)):
+            rp.change(photo, user, allowed=False)
+            self.assertIsNone(self.fresh(photo).allowed_at)
         self.assertFalse(os.path.exists(rp.path(first, "original")))
-        self.assertEqual(self.ids(rp.photos(self.rabbit)), [first.id])
         self.assertEqual(self.shown(), RED)
-
-    def test_a_voided_sale_gives_the_seller_none_of_the_buyers_photos(self):
-        self.sell()
-        theirs = self.add(RED, self.buyer)
-        self.add(GREEN, self.buyer)
-        self.undo_sale()
-
-        self.assertEqual(rp.photos(self.rabbit), [])
-        self.assertFalse(self.has_photo())
-        self.assertEqual(os.listdir(self.kaniner), [])
-        rp.nightly(NOW)
-        self.assertEqual(os.listdir(self.kaniner), [])
-        rp.remove(theirs, self.buyer)  # hidden, and theirs
-        self.assertIsNone(self.fresh(theirs))
-
-    def test_a_rabbit_without_rows_keeps_its_photo_when_sold(self):
-        # herd_tracking rows are never deleted: a new rabbit that never had one
-        breeding = db.Breeding.create(
-            breed_date=date(2026, 1, 1), birth_date=date(2026, 2, 1), litter_size=1, breeding_herd_id=self.g1
-        )
-        self.rabbit = db.Individual.create(
-            number="G1-2651", origin_herd=self.g1, breeding=breeding, sex="female", certificate="G1-2651"
-        )
-        photo = self.add(RED)
-        self.sell()
-
-        self.assertEqual(self.ids(rp.photos(self.rabbit)), [photo.id])
-        self.assertTrue(self.has_photo())
-        self.assertEqual(self.shown("G1-2651"), RED)
-        rp.nightly(NOW)
-        rp.nightly(NOW + timedelta(days=40))
-        self.assertIsNotNone(self.fresh(photo))
-
-        theirs = self.add(GREEN, self.buyer)
-        rp.change(theirs, self.buyer, first=True)
-        self.undo_sale()
-        self.assertEqual(self.ids(rp.photos(self.rabbit)), [photo.id])
-        self.assertEqual(self.shown("G1-2651"), RED)
-
-    def test_a_voided_move_to_the_same_herd_code_gives_none_of_its_photos(self):
-        twin = db.Herd.create(genebank=self.genebanks[1], herd="G1", herd_name="Tvillingen", is_active=True)
-        theirs_user = self._user("twin", "owner", twin.id)
-        move = ht_row("TRANSFER", individual=self.rabbit, from_herd=self.g1, herd=twin, herd_tracking_date=date.today())
-        self.add(RED, theirs_user)
-        herd_tracking.void_herd_tracking(move.id, self.admin, "Fel besättning")
-
-        self.assertEqual(rp.photos(self.rabbit), [])
-        self.assertEqual(os.listdir(self.kaniner), [])
-
-    def test_a_photo_from_before_placed_at_the_buyer_stays_after_an_undo(self):
-        self.sell()
-        old = self.legacy(RED)  # as the migration places it
-        self.undo_sale()
-        rp.nightly(NOW + timedelta(days=40))
-
-        self.assertEqual(self.ids(rp.photos(self.rabbit)), [old.id])
-        self.assertEqual(self.shown(), RED)
-        self.assertIsNone(self.fresh(old).hidden_at)
-
-    def test_the_public_photo_follows_every_change_of_holder(self):
-        self.add(RED)
-        self.sell()
-        rp.change(self.add(BLUE, self.buyer), self.buyer, first=True)
-        sale = db.HerdTracking.get(db.HerdTracking.individual == self.rabbit.id, db.HerdTracking.kind == "TRANSFER")
-        undo = uuid.uuid4()
-
-        herd_tracking.void_herd_tracking(sale.id, self.admin, "Fel besättning", undo)
-        self.assertEqual((self.shown(), self.has_photo()), (RED, True))
-        herd_tracking.undo_herd_tracking_operation(undo, self.admin, "Den gällde ändå")
-        self.assertEqual(self.shown(), BLUE)
-        herd_tracking.correct_herd_tracking(self.rabbit.id, self.admin, None, [sale.id], [], "Fel besättning")
-        self.assertEqual(self.shown(), RED)
-        self.sell()  # back to the buyer, who keeps their own first photo
-        self.assertEqual(self.shown(), BLUE)
-
-    def test_a_mirror_that_fails_does_not_fail_the_sale(self):
-        self.add(RED)
-        with mock.patch.object(rp, "_sync", side_effect=OSError("disk")) as sync:
-            self.sell()
-        sync.assert_called_once_with(self.rabbit.id)
-
-    def test_a_sale_leaves_an_old_public_file_of_a_rabbit_without_rows(self):
-        image(RED).save(self.public(), "JPEG")
-        self.sell()
-        self.assertEqual(colour_of(self.public()), RED)
-
-    def test_a_sale_in_the_demo_touches_no_public_file(self):
-        with mock.patch.object(rp, "sync_mirror"):
-            self.add(RED)
-        with mock.patch.object(settings.service, "demo_instance", True):
-            self.sell()
-        self.assertIsNone(self.shown())
 
     def test_a_photo_without_uploader_takes_a_photographer_only_with_the_tick(self):
         old = self.legacy(RED)
@@ -591,95 +500,15 @@ class TestSale(PhotoTest):
         ticked = self.fresh(old)
         self.assertEqual((ticked.allowed_at, ticked.photographer), (None, None))
 
-    def test_the_buyer_cannot_touch_a_hidden_photo(self):
-        self.add(RED)
-        hidden = self.add(GREEN, allowed=True)
-        self.sell()
-
-        self.refused(403, rp.remove, hidden, self.buyer)
-        self.refused(403, rp.change, hidden, self.buyer, allowed=False)
-        self.refused(403, rp.change, hidden, self.buyer, first=True)
-        self.assertIsNotNone(self.fresh(hidden).allowed_at)
-
-    def test_the_seller_and_the_association_untick_a_hidden_photo(self):
-        self.add(RED)
-        hidden = self.add(GREEN, allowed=True)
-        other = self.add(BLUE, allowed=True)
-        self.sell()
-
-        self.refused(403, rp.change, hidden, self.seller, first=True)
-        rp.change(hidden, self.seller, allowed=False)
-        rp.change(other, self.manager, allowed=False)
-        self.assertIsNone(self.fresh(hidden).allowed_at)
-        self.assertIsNone(self.fresh(other).allowed_at)
-        rp.remove(hidden, self.seller)
-        self.assertIsNone(self.fresh(hidden))
-
-    def test_the_buyer_removes_a_ticked_photo(self):
-        first = self.add(RED, allowed=True)
-        self.sell()
-        rp.remove(first, self.buyer)
-
-        self.assertEqual(rp.photos(self.rabbit), [])
-        self.assertEqual(os.listdir(self.kaniner), [])
-        kept = self.fresh(first)  # the page Bilder lists the ticked rows
-        self.assertIsNotNone(kept.allowed_at)
-        self.assertEqual(colour_of(rp.path(kept, "original")), RED)
-        rp.nightly(NOW)
-        rp.nightly(NOW + timedelta(days=100))
-        self.assertIsNotNone(self.fresh(first))
-
     def test_the_buyer_removes_a_ticked_photo_from_before(self):
         old = self.legacy(RED)
         rp.change(old, self.seller, allowed=True)
         self.sell()
         rp.remove(old, self.buyer)
 
+        self.assertIsNone(self.fresh(old))
         self.assertEqual(os.listdir(self.kaniner), [])
-        self.assertEqual(colour_of(rp.path(self.fresh(old), "stor")), RED)
-
-    def test_the_owner_removing_a_ticked_photo_removes_it_everywhere(self):
-        photo = self.add(RED, allowed=True)
-        rp.remove(photo, self.seller)
-        self.assertIsNone(self.fresh(photo))
-
-    def test_a_sale_dated_two_months_back_keeps_the_photos_30_days(self):
-        self.add(RED)
-        hidden = self.add(GREEN)
-        self.sell(date.today() - timedelta(days=60))
-
-        rp.nightly(NOW)
-        self.assertIsNotNone(self.fresh(hidden).hidden_at)
-        rp.nightly(NOW + timedelta(days=29))
-        self.assertIsNotNone(self.fresh(hidden))
-        self.assertEqual(rp.nightly(NOW + timedelta(days=31)), 1)
-        self.assertIsNone(self.fresh(hidden))
-        self.assertNotIn(f"{hidden.id}_stor.jpg", self.private_files())
-        self.assertEqual(self.shown(), RED)
-
-    def test_the_buyer_picks_a_new_first_on_day_40(self):
-        first = self.add(RED)
-        self.sell()
-        own = self.add(GREEN, self.buyer)
-        rp.nightly(NOW)
-        self.assertIsNone(self.fresh(first).hidden_at)
-
-        rp.change(own, self.buyer, first=True)
-        rp.nightly(NOW + timedelta(days=40))
-        rp.nightly(NOW + timedelta(days=69))
-        self.assertIsNotNone(self.fresh(first))
-        rp.nightly(NOW + timedelta(days=71))
-        self.assertIsNone(self.fresh(first))
-        self.assertEqual(self.shown(), GREEN)
-
-    def test_an_undone_sale_restarts_the_clock(self):
-        self.add(RED)
-        hidden = self.add(GREEN)
-        self.sell()
-        rp.nightly(NOW)
-        self.undo_sale()
-        rp.nightly(NOW + timedelta(days=40))
-        self.assertIsNone(self.fresh(hidden).hidden_at)
+        self.assertEqual(self.private_files(), [])
 
 
 class TestRules(PhotoTest):
@@ -927,6 +756,7 @@ class TestUpgrade(IsolatedSchemaTest):
         self.assertIn("rabbit_photo", db.DATABASE.get_tables())
         index = {i.name: i for i in db.DATABASE.get_indexes("rabbit_photo")}["rabbit_photo_one_first"]
         self.assertTrue(index.unique)
+        self.assertEqual(index.columns, ["individual_id"])
         self.assertIn("WHERE", index.sql)
         rows = {r.individual_id: r for r in db.RabbitPhoto.select()}
         self.assertEqual(db.RabbitPhoto.select().count(), 3)

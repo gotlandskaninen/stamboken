@@ -5,8 +5,7 @@ A row's JPEGs live under PRIVATE_UPLOAD_FOLDER/foton/<id>_{liten,stor,original}.
 mirrored to the old public address, ``kaniner/{number}.jpg`` (+ ``_thumb.jpg``), by ``sync_mirror`` after the commit.
 A row with ``stored`` false (from before #703) has no private files yet: the public ones are its only copy.
 
-A photo shows on the rabbit when its herd holds the rabbit, or when it is the one shown first: the holder's
-``is_first`` row, else the latest ``is_first`` row of an earlier herd, else the holder's oldest.
+The rabbit shows all its photos, whoever holds it: the ``is_first`` row first (else the oldest), then oldest first.
 Lock order: the rabbit's row, then its number.
 """
 
@@ -23,8 +22,7 @@ import utils.settings as settings
 from utils.inbox import jpeg_bytes, private_path
 from utils.number_assets import PHOTO_SUFFIXES, kaniner_path, lock_number
 
-from utils.database import DB_PROXY, HerdTracking, Individual, RabbitPhoto, SchemaHistory  # isort: skip
-from utils.database import ht_not_voided  # isort: skip
+from utils.database import DB_PROXY, Individual, RabbitPhoto, SchemaHistory  # isort: skip
 import utils.database as database  # isort: skip
 
 logger = logging.getLogger(__name__)
@@ -35,7 +33,6 @@ LARGE_SIDE = 4000
 THUMB_SIDE = 400
 TEXT_VERSION = "2026-12"
 PHOTOGRAPHER_MAX = 80
-KEEP_HIDDEN = timedelta(days=30)
 ORPHAN_AGE = timedelta(days=1)  # younger private files may belong to a row that is not committed yet
 
 
@@ -48,16 +45,10 @@ class PhotoError(Exception):
 
 
 def photos(individual):
-    """The photos the rabbit shows, the first one first."""
-    return _visible(_rows(individual.id), individual.current_herd.id)
-
-
-def own_hidden(individual, user):
-    """The user's herds' photos that the rabbit no longer shows."""
+    """The rabbit's photos, the profile photo first."""
     rows = _rows(individual.id)
-    visible = _visible(rows, individual.current_herd.id)
-    mine = user.effective_herd_ids()
-    return [r for r in rows if r not in visible and r.herd_id in mine]
+    first = _first(rows)
+    return sorted(rows, key=lambda row: row != first)
 
 
 def path(photo, size):
@@ -93,13 +84,13 @@ def add(individual, user, image, photo_id, allowed, photographer):
         require_may_change(user, ind)
         photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo_id)
         if photo is None:
-            if len(_visible(rows, herd_id)) >= MAX_PHOTOS:
+            if len(rows) >= MAX_PHOTOS:
                 raise PhotoError(409, "Kaninen har redan åtta bilder.")
             photo = RabbitPhoto(
                 id=photo_id,
                 individual=ind.id,
                 herd=herd_id,
-                is_first=_first(rows, herd_id) is None,
+                is_first=not rows,
                 uploaded_by=user.id,
                 photographer=photographer,
                 large=bool(allowed),
@@ -107,14 +98,14 @@ def add(individual, user, image, photo_id, allowed, photographer):
             )
             _write_sizes(photo, image)
             photo.save(force_insert=True)
-            _set_has_photo(ind, herd_id)
+            _set_has_photo(ind)
     _mirror(individual.id)
     return photo
 
 
 def replace_first(individual, user, image, shown_number=None):
     """
-    The old upload call: `image` takes the place of the holder's first photo, also when the rabbit is full.
+    The old upload call: `image` takes the place of the profile photo, also when the rabbit is full.
     `shown_number` is the number the caller's page named the rabbit by: 409 if it has another one now.
     """
     image = _upright(image)
@@ -124,18 +115,17 @@ def replace_first(individual, user, image, shown_number=None):
         if shown_number is not None and ind.number != shown_number:
             raise PhotoError(409, "Numret hör nu till en annan kanin. Ladda om sidan.")
         require_may_change(user, ind)
-        old = _first(rows, herd_id)
-        if old is not None and old.herd_id == herd_id:
+        old = _first(rows)
+        if old is not None:
             if not old.stored:
                 _mark_public_as_going(ind)
             replaced = old.id
             old.delete_instance()
-        elif old is not None:
-            _copy_private(old, ind)  # an earlier herd's photo stays, hidden
-        photo = RabbitPhoto(id=uuid.uuid4(), individual=ind.id, herd=herd_id, is_first=True, uploaded_by=user.id)
+        photo = RabbitPhoto(id=uuid.uuid4(), individual=ind.id, herd=herd_id, uploaded_by=user.id)
         _write_sizes(photo, image)
         photo.save(force_insert=True)
-        _set_has_photo(ind, herd_id)
+        _make_first(photo)
+        _set_has_photo(ind)
     if replaced:
         _remove_files(replaced)
     _mirror(individual.id)
@@ -147,18 +137,12 @@ def change(photo, user, *, allowed=None, photographer=None, first=None):
     if photographer is not None:
         photographer = _photographer(photographer) or ""
     with DB_PROXY.atomic():
-        ind, herd_id, rows = _locked(photo.individual_id)
+        ind, _, rows = _locked(photo.individual_id)
         photo = _among(rows, photo)
-        rights = photo.herd_id in user.effective_herd_ids()
-        # taking the tick back is as easy as giving it, also when the photo has followed the rabbit to a buyer
+        # taking the tick back is as easy as giving it, also when the uploader no longer holds the rabbit
         own_untick = allowed is False and photographer is None and not first and ticker(photo) == user.id
-        if own_untick:
-            pass
-        elif photo in _visible(rows, herd_id):
+        if not own_untick:
             require_may_change(user, ind)
-        elif allowed or first or not (rights or (photographer is None and is_staff(user, ind))):
-            # hidden: its herd may untick it, and so may the association, for someone who asks it to
-            raise _forbidden()
         if allowed or photographer is not None:
             # only who uploaded it speaks for the photographer; a photo without an uploader, its herd
             if not speaks_for(photo, user):
@@ -179,12 +163,11 @@ def change(photo, user, *, allowed=None, photographer=None, first=None):
         if photographer is not None:
             photo.photographer = photographer or None
         photo.save()
-        shown = _first(rows, herd_id)
+        shown = _first(rows)
         if first and photo != shown:
-            if shown is not None:
-                _copy_private(shown, ind)
+            _copy_private(shown, ind)
             _make_first(photo)
-            _set_has_photo(ind, herd_id)
+            _set_has_photo(ind)
     if allowed is False:
         _remove_files(photo.id, ("original",))
     _mirror(photo.individual_id)
@@ -192,64 +175,22 @@ def change(photo, user, *, allowed=None, photographer=None, first=None):
 
 
 def remove(photo, user):
-    """
-    Removes the photo from the rabbit. Who has no right to the photo's herd (the buyer) only hides a ticked photo of an
-    earlier herd: the association keeps it.
-    """
+    """Removes the photo and its files, also a ticked one and another's."""
     with DB_PROXY.atomic():
-        ind, herd_id, rows = _locked(photo.individual_id)
+        ind, _, rows = _locked(photo.individual_id)
         photo = _among(rows, photo)
-        rights = photo.herd_id in user.effective_herd_ids()
-        if photo in _visible(rows, herd_id):
-            require_may_change(user, ind)
-        elif not rights:
-            raise _forbidden()
+        require_may_change(user, ind)
         if not photo.stored:
             _mark_public_as_going(ind)
-        was_shown = photo == _first(rows, herd_id)
-        was_first = photo.is_first
-        keep = bool(photo.allowed_at) and photo.herd_id != herd_id and not rights and _copy_private(photo, ind)
-        if keep:
-            photo.is_first = False
-            photo.save()
-        else:
-            photo.delete_instance()
-        others = [r for r in _rows(ind.id) if r != photo]
-        own = [r for r in others if r.herd_id == herd_id]
-        if was_shown:
-            if own:
-                _make_first(own[0])
-            else:  # a hidden photo never becomes the first
-                RabbitPhoto.update(is_first=False).where(RabbitPhoto.individual == ind.id).execute()
-        elif was_first and any(r.is_first for r in own):  # keeps that herd's order for an undone sale
-            heirs = [r for r in others if r.herd_id == photo.herd_id]
-            if heirs:
-                _make_first(heirs[0])
-        _set_has_photo(ind, herd_id)
-    if not keep:
-        _remove_files(photo.id)
+        photo.delete_instance()
+        _set_has_photo(ind)
+    _remove_files(photo.id)
     _mirror(photo.individual_id)
 
 
 def sync_mirror(individual_id):
     """Makes the public files show the first photo. After the commit; safe to run again."""
     _sync(individual_id)
-
-
-def follow_holders(individual_ids):
-    """
-    After the commit of a sale, void or correction (number_assets.finish): the public files of the rabbits with photo
-    rows follow the new holder. A failure is left to the nightly job; the command has already succeeded.
-    """
-    if settings.service.demo_instance:
-        return  # as nightly: the demo's rows say nothing about the shared public files
-    try:
-        # one query however many rabbits moved; a rabbit without rows may have a public file only it accounts for
-        query = RabbitPhoto.select(RabbitPhoto.individual).where(RabbitPhoto.individual.in_(individual_ids)).distinct()
-        for individual_id in [row.individual_id for row in query]:
-            _mirror(individual_id)
-    except Exception:  # pylint: disable=broad-except
-        logger.exception("Photos of individuals %s not followed", individual_ids)
 
 
 def _sync(individual_id, since=None):
@@ -268,16 +209,12 @@ def _sync(individual_id, since=None):
         lock_number(ind.number, xact=True)
         if _unfinished_renumbering(ind.number):
             return kept
-        herd_id = ind.current_herd.id
-        rows = _rows(ind.id)
-        shown = _first(rows, herd_id)
-        if shown is not None and not shown.is_first:
-            _make_first(shown)  # the holder's oldest stood in: marked, so that it follows the next sale
+        shown = _first(_rows(ind.id))
         changed = False
         if shown is None:
             for public in filter(os.path.exists, _public(ind.number)):
                 # without a row, an older file may be a photo from before has_photo: nothing proves it is left over
-                if rows or since is None or os.path.getmtime(public) > since:
+                if since is None or os.path.getmtime(public) > since:
                     os.remove(public)
                     changed = True
                 else:
@@ -289,26 +226,22 @@ def _sync(individual_id, since=None):
                     _write(public, data)
                     changed = True
         if bool(ind.has_photo) != (shown is not None):
-            _set_has_photo(ind, herd_id)
+            _set_has_photo(ind)
         elif changed:
             ind.save(only=[Individual.updated_at])  # the version in the public address, which nginx serves immutable
     return kept
 
 
 def nightly(now):
-    """
-    Dates the photos that have become hidden, removes those hidden for 30 days without a tick, repairs the public
-    files and removes files no row accounts for. Returns the number of photos removed. `now` is timezone-aware.
-    """
+    """Repairs the public files and removes private files no row accounts for. `now` is timezone-aware."""
     if settings.service.demo_instance:
-        return 0  # the demo shares the public photos with production: its rows say nothing about them
-    removed = kept = 0
+        return  # the demo shares the public photos with production: its rows say nothing about them
+    kept = 0
     kept_ids = []
     since = _new_code_since()
     with_rows = {r.individual_id for r in RabbitPhoto.select(RabbitPhoto.individual).distinct()}
     for individual_id in sorted(with_rows | _left_public()):
         try:
-            removed += _sweep_hidden(individual_id, now)
             older = _sync(individual_id, since)
             if older:
                 kept += older
@@ -322,7 +255,6 @@ def nightly(now):
             kept_ids,
         )
     _sweep_private(now)
-    return removed
 
 
 def erase_user(user_id):
@@ -339,29 +271,9 @@ def _rows(individual_id):
     return list(query.order_by(RabbitPhoto.created_at, RabbitPhoto.id))
 
 
-def _first(rows, herd_id):
-    """The holder's marked photo, else the latest marked one of an earlier holder, else the holder's oldest."""
-    marked = [r for r in rows if r.is_first]
-    own = [r for r in marked if r.herd_id == herd_id]
-    if own:
-        return own[-1]
-    if marked:
-        # a herd that held the rabbit only by a voided row has no say; a photo from before #703 has no uploader
-        query = HerdTracking.select(HerdTracking.herd).where(
-            HerdTracking.individual == marked[0].individual_id, ht_not_voided()
-        )
-        # the origin herd holds a rabbit without rows (current_herd), and its sale writes only the buyer's row
-        held = {row.herd_id for row in query} | {Individual.get_by_id(marked[0].individual_id).origin_herd_id}
-        earlier = [r for r in marked if r.uploaded_by_id is None or r.herd_id in held]
-        if earlier:
-            return earlier[-1]
-    return next((r for r in rows if r.herd_id == herd_id), None)  # rows are oldest first
-
-
-def _visible(rows, herd_id):
-    first = _first(rows, herd_id)
-    rest = [r for r in rows if r.herd_id == herd_id and r != first]
-    return ([first] if first else []) + rest
+def _first(rows):
+    """The marked photo, else the oldest (`rows` are oldest first); None without photos."""
+    return next((r for r in rows if r.is_first), rows[0] if rows else None)
 
 
 def _locked(individual_id):
@@ -409,15 +321,13 @@ def _photographer(value):
 
 
 def _make_first(photo):
-    RabbitPhoto.update(is_first=False).where(
-        RabbitPhoto.individual == photo.individual_id, RabbitPhoto.herd == photo.herd_id
-    ).execute()
+    RabbitPhoto.update(is_first=False).where(RabbitPhoto.individual == photo.individual_id).execute()
     RabbitPhoto.update(is_first=True).where(RabbitPhoto.id == photo.id).execute()
     photo.is_first = True
 
 
-def _set_has_photo(ind, herd_id):
-    ind.has_photo = _first(_rows(ind.id), herd_id) is not None
+def _set_has_photo(ind):
+    ind.has_photo = bool(_rows(ind.id))
     # Only this column: a full save would write back whatever changed since the rabbit was read.
     ind.save(only=[Individual.has_photo, Individual.updated_at])
 
@@ -527,24 +437,6 @@ def _mirror(individual_id):
     except Exception:  # pylint: disable=broad-except
         # the change is committed: the nightly job repairs the public files
         logger.exception("Public photo of individual %s not updated", individual_id)
-
-
-def _sweep_hidden(individual_id, now):
-    gone = []
-    with DB_PROXY.atomic():
-        _, herd_id, rows = _locked(individual_id)
-        visible = _visible(rows, herd_id)
-        for row in rows:
-            hidden_at = None if row in visible else row.hidden_at or now
-            if hidden_at and not row.allowed_at and hidden_at <= now - KEEP_HIDDEN:
-                row.delete_instance()
-                gone.append(row.id)
-            elif hidden_at != row.hidden_at:
-                row.hidden_at = hidden_at
-                row.save()
-    for photo_id in gone:
-        _remove_files(photo_id)
-    return len(gone)
 
 
 def _left_public():

@@ -85,15 +85,12 @@ def _no_photo():
 
 
 def _sees(photo):
-    """The photo's rabbit, if the user sees the photo on it: shown, or one of the user's herds' hidden ones."""
-    individual = _rabbit(Individual.get_by_id(photo.individual_id).number)
-    if individual is None or photo not in rp.photos(individual) + rp.own_hidden(individual, current_user):
-        return None
-    return individual
+    """The photo's rabbit, if the user sees it."""
+    return _rabbit(Individual.get_by_id(photo.individual_id).number)
 
 
 def _association_reads(photo):
-    """A ticked photo is the association's to see, also hidden on the rabbit: its genebank's managers and admins."""
+    """A ticked photo is the association's to see: the rabbit's genebank managers and admins."""
     if not photo.allowed_at:
         return False
     individual = Individual.get_or_none((Individual.id == photo.individual_id) & not_voided())
@@ -112,8 +109,8 @@ def _listed(individual, photos):
             "allowed": photo.allowed_at is not None,
             "photographer": photo.photographer,
             "large": photo.large,
-            "may_tick": photo in shown and may_edit and rp.speaks_for(photo, current_user),
-            "may_untick": not demo and (photo not in shown or may_edit or rp.ticker(photo) == current_user.id),
+            "may_tick": may_edit and rp.speaks_for(photo, current_user),
+            "may_untick": not demo and (may_edit or rp.ticker(photo) == current_user.id),
         }
         for photo in photos
     ]
@@ -128,7 +125,6 @@ def list_photos(number):
     return jsonify(
         {
             "photos": _listed(individual, rp.photos(individual)),
-            "own_hidden": _listed(individual, rp.own_hidden(individual, current_user)),
             "may_edit": _may_edit(individual),
             "max": rp.MAX_PHOTOS,
         }
@@ -195,7 +191,7 @@ def change_photo(photo_id):
     if photo is None:
         return _no_photo()
     seen = _sees(photo)
-    # Taking the tick back goes to `change` also unseen: the uploader after a sale, or the association asked to.
+    # Taking the tick back goes to `change` also unseen: the uploader after a sale.
     if seen is None and body != {"allowed": False}:
         return _no_photo()
     try:

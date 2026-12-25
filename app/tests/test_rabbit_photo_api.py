@@ -8,7 +8,7 @@ import io
 import os
 import unittest
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
 import herdbook
@@ -22,6 +22,7 @@ from blueprints.uploads import MAX_FILE_REQUEST
 from herdbook import APP, limiter
 from pdfrw import PdfReader
 from PIL import Image
+from utils import herd_tracking, individual_commands
 from utils.cert_acess import get_certificate, get_certificate_data
 
 from tests.ht_helpers import ht_row
@@ -91,7 +92,7 @@ class TestPhotos(ApiTest):
             with self.subTest(user=user.email):
                 client = self.client(user)
                 body = self.listing(client).get_json()
-                self.assertEqual((body["may_edit"], body["max"], body["own_hidden"]), (may_edit, 8, []))
+                self.assertEqual((body["may_edit"], body["max"]), (may_edit, 8))
                 # the uploader alone may tick; who may edit may take the tick back
                 expected = {
                     "id": str(photo.id),
@@ -135,110 +136,108 @@ class TestPhotos(ApiTest):
         self.assertEqual(client.get(self.url(photo, "stor")).status_code, 404)
         self.assertEqual(client.get(self.url(photo, "original")).status_code, 404)  # unticked: no download
 
-    def test_a_known_id_after_the_sale(self):
-        self.add(RED)
-        hidden = self.add(GREEN, allowed=True)
+    def test_the_buyer_removes_the_sellers_ticked_photo(self):
+        theirs = self.add(RED, allowed=True)
+        self.sell()
+        manager = self.client(self.manager)
+        tillatna = f"/api/v2/foton/tillatna?genebank={self.genebanks[0].id}"
+        self.assertEqual(len(manager.get(tillatna).get_json()["photos"]), 1)
+        self.assertEqual(self.client(self.buyer).delete(self.url(theirs)).status_code, 204)
+
+        self.assertIsNone(self.fresh(theirs))
+        self.assertEqual(self.listing(manager).get_json()["photos"], [])
+        self.assertEqual(manager.get(tillatna).get_json()["photos"], [])
+        self.assertEqual(self.private_files(), [])
+        self.assertEqual(os.listdir(self.kaniner), [])
+
+    def test_the_buyer_cannot_speak_for_the_sellers_photo(self):
+        theirs = self.add(RED)
         self.sell()
         client = self.client(self.buyer)
-        unknown = client.get(f"/api/v2/foton/{uuid.uuid4()}/liten")
-        self.assertEqual(unknown.status_code, 404)
-        answers = [
-            client.get(self.url(hidden, "liten")),
-            client.get(self.url(hidden, "stor")),
-            client.patch(self.url(hidden), json={"first": True}),
-            client.patch(self.url(hidden), json={"allowed": False}),
-            client.delete(self.url(hidden)),
-        ]
-        for resp in answers:
-            self.assertEqual((resp.status_code, resp.get_json()), (404, unknown.get_json()))
-        self.assertIsNotNone(self.fresh(hidden).allowed_at)
-        self.assertEqual(self.listing(client).get_json()["own_hidden"], [])
+        own = self.post(client).get_json()
+        for body in ({"allowed": True}, {"photographer": "Testfotografen"}):
+            self.assertEqual(client.patch(self.url(theirs), json=body).status_code, 403, body)
+        first, second = self.listing(client).get_json()["photos"]
+        self.assertEqual((first["may_tick"], first["may_untick"]), (False, True))
+        self.assertEqual((second["id"], second["may_tick"], second["may_untick"]), (own["id"], True, True))
+        resp = client.patch(f"/api/v2/foton/{own['id']}", json={"allowed": True, "photographer": "Testfotografen"})
+        self.assertEqual(resp.status_code, 200)
 
-    def test_the_association_takes_back_the_tick_on_a_hidden_photo(self):
-        other_genebank = self._user("other", "manager", self.genebanks[1].id)
-        self.add(RED)
-        cases = [(self.manager, 204), (self.admin, 204), (other_genebank, 404), (self.buyer, 404)]
-        hidden = [self.add(GREEN, allowed=True) for _ in cases]
+    def test_the_seller_after_the_sale(self):
+        theirs = self.add(RED, allowed=True)
+        other = self.add(GREEN)
         self.sell()
-        for (user, status), photo in zip(cases, hidden, strict=True):
-            with self.subTest(user=user.email):
-                client = self.client(user)
-                # the association shows the picture on its page while the tick is there; nothing else is widened
-                self.assertEqual(client.get(self.url(photo, "liten")).status_code, 200 if status == 204 else 404)
-                self.assertEqual(client.get(self.url(photo, "stor")).status_code, 404)  # only Ladda ned, logged
-                self.assertEqual(client.delete(self.url(photo)).status_code, 404)
-                self.assertEqual(client.patch(self.url(photo), json={"first": True}).status_code, 404)
-                resp = client.patch(self.url(photo), json={"allowed": False})
-                self.assertEqual(resp.status_code, status, resp.data)
-                if status == 204:
-                    self.assertEqual(resp.data, b"")
-                    self.assertIsNone(self.fresh(photo).allowed_at)
-                    self.assertEqual(client.get(self.url(photo, "liten")).status_code, 404)
-                else:
-                    self.assertEqual(resp.get_json()["detail"], "Bilden finns inte.")
-                    self.assertIsNotNone(self.fresh(photo).allowed_at)
+        client = self.client(self.seller)
+        photos = self.listing(client).get_json()["photos"]
+        self.assertEqual([p["id"] for p in photos], [str(theirs.id), str(other.id)])
+        self.assertEqual([(p["may_tick"], p["may_untick"]) for p in photos], [(False, True), (False, True)])
+        self.assertEqual(self.post(client).status_code, 403)
+        self.assertEqual(client.patch(self.url(other), json={"first": True}).status_code, 403)
+        self.assertEqual(client.delete(self.url(other)).status_code, 403)
+        resp = client.patch(self.url(theirs), json={"allowed": False})
+        self.assertEqual((resp.status_code, resp.get_json()["allowed"]), (200, False))
+
+    def test_sold_outside_the_association(self):
+        db.Herd.create(genebank=self.genebanks[0], herd="GX1", herd_name="Utanför", is_active=True)
+        theirs = self.add(RED)
+        individual_commands.record_sale(
+            self.admin, self.rabbit.id, "GX1", date.today().isoformat(), buyer={"not_recorded": True}
+        )
+        seller = self.client(self.seller)
+        self.assertEqual([p["id"] for p in self.listing(seller).get_json()["photos"]], [str(theirs.id)])
+        self.assertEqual(seller.delete(self.url(theirs)).status_code, 403)
+        self.assertEqual(self.client(self.manager).delete(self.url(theirs)).status_code, 204)
+
+    def test_the_buyer_of_eight_photos(self):
+        photos = [self.add(RED) for _ in range(8)]
+        self.sell()
+        client = self.client(self.buyer)
+        self.assertEqual(self.post(client).status_code, 409)
+        self.assertEqual(client.delete(self.url(photos[3])).status_code, 204)
+        self.assertEqual(self.post(client).status_code, 201)
+
+    def test_a_member_without_a_herd_takes_the_photos_over_with_the_herd(self):
+        gx1 = db.Herd.create(genebank=self.genebanks[0], herd="GX1", herd_name="Utanför", is_active=True)
+        profile = self.add(RED)
+        other = self.add(GREEN)
+        membership = db.Membership.create(member_number=7, membership_status="active")
+        user = da.register_user("member", "pass")
+        member = db.Member.create(
+            membership=membership, first_name="Test", last_name="Köpare", role="huvudmedlem", user=user
+        )
+        bought = date.today() - timedelta(days=10)
+        herd_tracking.record_herd_tracking(
+            self.rabbit, gx1, bought.isoformat(), "TRANSFER", self.admin, buyer={"member": member.id}
+        )
+        for night in range(1, 41):
+            rp.nightly(datetime.now(timezone.utc) + timedelta(days=night))
+        self.assertEqual(self.ids(rp.photos(self.rabbit)), [profile.id, other.id])
+
+        db.Herd.create(genebank=self.genebanks[0], herd="G7", membership=membership, is_active=True, start_date=bought)
+        client = self.client(db.User.get_by_id(user.id))
+        resp = client.post("/api/v2/kopta-kaniner", json={"individuals": [self.NUMBER]})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        photos = self.listing(client).get_json()["photos"]
+        self.assertEqual([p["id"] for p in photos], [str(profile.id), str(other.id)])
+        self.assertEqual(client.patch(self.url(other), json={"first": True}).status_code, 200)
+        self.assertEqual(client.delete(self.url(profile)).status_code, 204)
+        self.assertEqual(self.ids(rp.photos(self.rabbit)), [other.id])
 
     def test_the_uploader_unticks_without_access_to_the_rabbit(self):
         uploader = self._user("gone", "owner", self.g1.id)
-        self.add(RED)
-        hidden = self.add(GREEN, uploader, allowed=True)
+        uploader.add_role("viewer", self.genebanks[1].id)
+        theirs = self.add(GREEN, uploader, allowed=True)
         self.sell()
         uploader.remove_role("owner", self.g1.id)
         client = self.client(uploader)
         self.assertEqual(self.listing(client).status_code, 404)
         for body in ({"allowed": False, "first": True}, {"allowed": False, "photographer": ""}):
-            self.assertEqual(client.patch(self.url(hidden), json=body).status_code, 404, body)
-        self.assertIsNotNone(self.fresh(hidden).allowed_at)
-        resp = client.patch(self.url(hidden), json={"allowed": False})
+            self.assertEqual(client.patch(self.url(theirs), json=body).status_code, 404, body)
+        self.assertEqual(client.delete(self.url(theirs)).status_code, 404)
+        self.assertIsNotNone(self.fresh(theirs).allowed_at)
+        resp = client.patch(self.url(theirs), json={"allowed": False})
         self.assertEqual((resp.status_code, resp.data), (204, b""))
-        self.assertIsNone(self.fresh(hidden).allowed_at)
-        self.assertEqual(client.delete(self.url(hidden)).status_code, 404)
-
-    def test_the_seller_unticks_and_removes_a_hidden_photo(self):
-        self.add(RED)
-        hidden = self.add(GREEN, allowed=True)
-        self.sell()
-        client = self.client(self.seller)
-        (mine,) = self.listing(client).get_json()["own_hidden"]
-        self.assertEqual(
-            (mine["id"], mine["first"], mine["may_tick"], mine["may_untick"]), (str(hidden.id), False, False, True)
-        )
-        self.assert_no_store(client.get(self.url(hidden, "stor")))
-        self.assertEqual(client.patch(self.url(hidden), json={"first": True}).status_code, 403)
-        resp = client.patch(self.url(hidden), json={"allowed": False})
-        self.assertEqual((resp.status_code, resp.get_json()["allowed"]), (200, False))
-        self.assertEqual(client.delete(self.url(hidden)).status_code, 204)
-        self.assertIsNone(self.fresh(hidden))
-
-    def test_the_herd_takes_back_the_tick_on_a_photo_another_uploaded(self):
-        self.add(RED)
-        self.add(GREEN, self.admin, allowed=True)
-        self.sell()
-        (mine,) = self.listing(self.client(self.seller)).get_json()["own_hidden"]
-        self.assertEqual((mine["may_tick"], mine["may_untick"]), (False, True))
-
-    def test_no_tick_on_a_hidden_photo_even_with_the_right_to_the_rabbit(self):
-        """Sold between the user's own two herds: the old herd's photos are hidden."""
-        self.seller.add_role("owner", self.g2.id)
-        self.add(RED)
-        hidden = self.add(GREEN)
-        self.sell()
-        client = self.client(self.seller)
-        body = self.listing(client).get_json()
-        (mine,) = body["own_hidden"]
-        self.assertEqual((body["may_edit"], mine["may_tick"]), (True, False))
-        self.assertEqual(client.patch(self.url(hidden), json={"allowed": True}).status_code, 403)
-
-    def test_the_seller_unticks_the_photo_the_buyer_shows(self):
-        shown = self.add(RED, allowed=True)
-        self.sell()
-        client = self.client(self.seller)
-        (mine,) = self.listing(client).get_json()["photos"]
-        self.assertEqual((mine["may_tick"], mine["may_untick"]), (False, True))
-        (theirs,) = self.listing(self.client(self.buyer)).get_json()["photos"]
-        self.assertEqual((theirs["may_tick"], theirs["may_untick"]), (False, True))
-        resp = client.patch(self.url(shown), json={"allowed": False})
-        self.assertEqual((resp.status_code, resp.get_json()["allowed"]), (200, False))
+        self.assertIsNone(self.fresh(theirs).allowed_at)
 
     def test_the_body_of_a_patch(self):
         photo = self.add(RED)
@@ -432,18 +431,6 @@ class TestTheAssociationsPage(ApiTest):
     def other_manager(self):
         return self._user("other", "manager", self.genebanks[1].id)
 
-    def test_of_a_hidden_photo_staff_see_the_small_picture_only(self):
-        photo = self.add(RED, allowed=True)
-        self.add(GREEN)
-        rp.change(rp.photos(self.rabbit)[1], self.seller, first=True)
-        self.sell()  # the ticked one is hidden
-        for user in (self.manager, self.admin):
-            with self.subTest(user=user.email):
-                client = self.client(user)
-                self.assert_no_store(client.get(self.url(photo, "liten")))
-                self.assertEqual(client.get(self.url(photo, "stor")).status_code, 404)
-                self.assert_no_store(client.get(self.url(photo, "original")))
-
     def test_a_page_of_pictures_is_not_rate_limited(self):
         photo = self.add(RED, allowed=True)
         limiter.reset()
@@ -473,12 +460,6 @@ class TestTheAssociationsPage(ApiTest):
                 client = self.client(user)
                 self.assertNotIn(str(unticked.id), self.listed(client))
                 self.assertEqual(client.get(self.url(unticked, "original")).status_code, 404)
-        self.sell()  # hidden, so only the tick could let the association read it
-        for user in (self.manager, self.admin):
-            with self.subTest("hidden", user=user.email):
-                client = self.client(user)
-                for size in ("liten", "stor", "original"):
-                    self.assertEqual(client.get(self.url(unticked, size)).status_code, 404, size)
         self.assertEqual(self.logged(), [])
 
     def test_a_voided_rabbits_photo_is_gone(self):
@@ -532,7 +513,7 @@ class TestTheAssociationsPage(ApiTest):
         db.RabbitPhoto.update(created_at=datetime(2026, 1, 1, 23, 30, tzinfo=timezone.utc), large=False).where(
             db.RabbitPhoto.id == older.id
         ).execute()
-        self.sell()  # both are shown here also when the rabbit hides them
+        self.sell()
         body = self.tillatna(self.client(self.manager)).get_json()
         self.assertEqual((body["total"], body["per_page"]), (2, 48))
         self.assertEqual([item["id"] for item in body["photos"]], [str(newer.id), str(older.id)])

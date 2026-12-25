@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 from peewee import Case, Expression, IntegrityError, fn
 
-from utils import number_assets, settings
+from utils import settings
 from utils.buyer_mail import lock_buyer_addresses, queue_buyer_mails
 from utils.database import (
     DB_PROXY,
@@ -170,7 +170,6 @@ def _void_rows(rows, user, reason, operation_id):
     ids = [r.id for r in rows]
     if not ids:
         return []
-    number_assets.holder_changed(*(r.individual_id for r in rows))
     code_id = getattr(user, "access_code_id", None)  # the report link as the voider (step 3)
     voider = {"voided_by_access_code_id": code_id} if code_id is not None else {"voided_by_user": user}
     voided = list(
@@ -308,7 +307,6 @@ def _require_same_items(rows, items):
         raise QueueChanged
 
 
-@number_assets.finishing
 def void_all_for_unpromote(individual, user, operation_id=None, files=None, items=None):
     """
     Retire every active row of an un-promoted individual in one operation. A caller in its own transaction passes
@@ -595,7 +593,6 @@ def removed_sale_buyers(herd_id, genebank_id, rabbits, current_ops=()):
     return current, dates
 
 
-@number_assets.finishing
 def record_herd_tracking(
     individual,
     herd,
@@ -760,7 +757,6 @@ BIRTH_HERD_CHANGED_REASON = "Ersatt: ändrad ursprungsbesättning"
 BIRTH_DATE_CHANGED_REASON = "Ersatt: ändrat födelsedatum"
 
 
-@number_assets.finishing
 def replace_birth_row(individual, user, *, herd=None, date=None, reason, operation_id=None):
     """
     Replace-not-remove: void the active BIRTH and write its
@@ -1091,7 +1087,6 @@ def report_void_denial(user, row, active_rows, individual, report_ops):
     return None
 
 
-@number_assets.finishing
 def void_herd_tracking(ht_id, user, reason, operation_id=None, typed=True, *, report_ops=None, keep_buyer_until=None):
     """
     Void one row (also "Ångra försäljning"). Idempotent per (individual, operation_id):
@@ -1312,7 +1307,6 @@ def _refuse_sales_after_death(individual, parsed, voided):
                 raise HerdTrackingInvalid(text)
 
 
-@number_assets.finishing
 def correct_herd_tracking(
     individual, user, operation_id, void_ids, events, reason=None, notify=False, buyer_stored=False
 ):
@@ -1473,7 +1467,6 @@ def _unvoid_rows(rows, operation_id):
     ids = [r.id for r in rows]
     if not ids:
         return 0
-    number_assets.holder_changed(*(r.individual_id for r in rows))
     return (
         HerdTracking.update(
             voided_at=None,
@@ -1639,7 +1632,6 @@ def _row_touched_after(row, operation_id, op_time):
     )
 
 
-@number_assets.finishing
 def undo_herd_tracking_operation(operation_id, user, reason, undo_operation_id=None):
     """
     Undo a whole operation atomically by inverting its three effects: void

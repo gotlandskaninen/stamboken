@@ -2115,9 +2115,6 @@ class HerdTracking(BaseModel):
         """Append-only: inserts only. Void/unvoid go through utils.herd_tracking."""
         if self.id is not None and not kwargs.get("force_insert"):
             raise RuntimeError("herd_tracking rows are append-only — void and write a new row via utils.herd_tracking")
-        from utils.number_assets import holder_changed  # pylint: disable=import-outside-toplevel  # it imports us
-
-        holder_changed(self.individual_id)
         if self.kind in ("TRANSFER", "CORRECTION"):
             from utils.inbox import wake_kits  # pylint: disable=import-outside-toplevel
 
@@ -3082,7 +3079,6 @@ class RabbitPhoto(BaseModel):
     stored = BooleanField(default=True)  # False: from before #703, only at the public address
     uploaded_by = ForeignKeyField(User, null=True, on_delete="SET NULL", backref="+")
     created_at = TimestampTZField(default=_utcnow)
-    hidden_at = TimestampTZField(null=True)
     allowed_at = TimestampTZField(null=True)
     allowed_by = ForeignKeyField(User, null=True, on_delete="SET NULL", backref="+")
     allowed_text = TextField(null=True)
@@ -3097,7 +3093,6 @@ class RabbitPhoto(BaseModel):
 RabbitPhoto.add_index(
     RabbitPhoto.index(
         RabbitPhoto.individual,
-        RabbitPhoto.herd,
         name="rabbit_photo_one_first",
         unique=True,
         where=RabbitPhoto.is_first,
