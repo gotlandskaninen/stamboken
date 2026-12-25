@@ -8,7 +8,13 @@ import { useLeaveWarning } from "@/app/(app)/stamboken/(dashboard)/arsrapport/us
 import { useMode } from "@/lib/mode-context";
 import { newOperationId } from "@/lib/herdTracking";
 import { addPhoto } from "./photo-actions";
-import { Consent, lost, usePhotoError, useSlow } from "./photoText";
+import {
+  Consent,
+  lost,
+  UPLOAD_SLOW,
+  usePhotoError,
+  useWaiting,
+} from "./photoText";
 import { MAX_FILE_SIZE, preparePhoto } from "./preparePhoto";
 import { CropDialog } from "./CropDialog";
 import styles from "./rabbitPhotos.module.css";
@@ -46,6 +52,7 @@ export function PhotoAdd({
   files,
   leftOut,
   onClose,
+  onLate,
 }: {
   number: string;
   individualId: number;
@@ -54,6 +61,8 @@ export function PhotoAdd({
   leftOut: string[];
   /** How many arrived */
   onClose: (uploaded: number) => void;
+  /** The answer for the photo that was on its way when the dialog was closed */
+  onLate: (arrived: number, error: string | null) => void;
 }) {
   const { t } = useTranslation();
   const env = useMode();
@@ -74,7 +83,9 @@ export function PhotoAdd({
   const [sending, setSending] = useState<{ at: number; of: number } | null>(
     null,
   );
-  const slow = useSlow(sending);
+  // counted from when a file is sent, not while it is shrunk
+  const onTheWay = useWaiting(UPLOAD_SLOW);
+  const { slow } = onTheWay;
   const [started, setStarted] = useState(false);
   const [asking, setAsking] = useState(false);
   // The address of the photo being cropped
@@ -105,29 +116,35 @@ export function PhotoAdd({
     data.set("individual_id", String(individualId));
     data.set("allowed", String(allowed));
     data.set("photographer", photographer.trim());
+    const answered = onTheWay.start();
     const result = await addPhoto(number, data, env).catch(lost);
+    answered();
     return result.ok ? null : result;
   };
 
   const upload = async (items: Chosen[]) => {
     setStarted(true);
-    setAsking(false); // the question is not for a photo on its way
     let done = uploaded;
     for (const [at, item] of items.entries()) {
       setSending({ at: at + 1, of: items.length });
+      setAsking(false); // the question was about the file before
       change(item.id, { error: undefined });
       const failed = await send(item);
-      if (closed.current) return; // given up on: nothing more is sent
+      const error =
+        failed && (typeof failed === "string" ? failed : words(failed));
+      // given up on: nothing more is sent
+      if (closed.current) return onLate(failed ? done : done + 1, error);
       if (!failed) {
         setChosen((list) => list.filter((c) => c.id !== item.id));
         setUploaded(++done);
         continue;
       }
-      const error = typeof failed === "string" ? failed : words(failed);
-      change(item.id, { error });
+      change(item.id, { error: error! });
       if (typeof failed !== "string" && failed.status === 401) {
         // signed out: the rest would only be refused too
-        items.slice(at + 1).forEach((rest) => change(rest.id, { error }));
+        items
+          .slice(at + 1)
+          .forEach((rest) => change(rest.id, { error: error! }));
         break;
       }
     }
@@ -242,13 +259,19 @@ export function PhotoAdd({
                   {t("photos.sending", { n: sending.at, total: sending.of })}
                 </p>
                 <LinearProgress />
-                {slow && <p>{t("photos.noAnswer")}</p>}
+                {slow && <p>{t("photos.slowUpload")}</p>}
               </>
             )}
           </div>
           {asking ? (
             <div className={styles.field}>
-              <p role="alert">{t("photos.closeQuestion")}</p>
+              <p role="alert">
+                {t(
+                  onTheWay.waiting
+                    ? "photos.closeSending"
+                    : "photos.closeQuestion",
+                )}
+              </p>
               <div className={styles.row}>
                 <button
                   type="button"

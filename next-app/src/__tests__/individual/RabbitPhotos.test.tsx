@@ -13,6 +13,7 @@ import {
 import "@/i18n";
 import { ModeProvider } from "@/lib/mode-context";
 import { RabbitPhotos } from "@/components/individual/RabbitPhotos";
+import { preparePhoto } from "@/components/individual/preparePhoto";
 import type { Photo, Photos } from "@/components/individual/photo-actions";
 
 const actions = vi.hoisted(() => ({
@@ -28,6 +29,12 @@ const queue = vi.hoisted(() => ({
   removePendingUpload: vi.fn(async () => {}),
 }));
 vi.mock("@/utils/uploadRetryQueue", () => queue);
+// the real one, so that a test can hold it up
+vi.mock("@/components/individual/preparePhoto", async (original) => {
+  const real =
+    await original<typeof import("@/components/individual/preparePhoto")>();
+  return { ...real, preparePhoto: vi.fn(real.preparePhoto) };
+});
 // react-easy-crop needs a layout: the dialog is stood in for, with the address it was given
 vi.mock("@/components/individual/CropDialog", () => ({
   CropDialog: ({
@@ -1090,25 +1097,186 @@ describe("RabbitPhotos: a silent network", () => {
     expect(screen.queryByText(noAnswer)).toBeNull();
   });
 
-  it("lets the upload be left after 20 s, through the question, and sends no more", async () => {
-    let answer: (value: unknown) => void = () => {};
-    actions.addPhoto.mockReturnValueOnce(new Promise((r) => (answer = r)));
+  const slowUpload =
+    "Det tar lång tid. Bilden kan fortfarande komma fram. Vänta, eller stäng och ladda om sidan innan du lägger till den igen.";
+  const onTheWay =
+    "Bilden som laddas upp nu kan ändå komma med. De andra tas inte med om du stänger.";
+  /** Chooses the files and sends them; answers each upload by hand. */
+  async function upload(...names: string[]) {
+    const answers: ((value: unknown) => void)[] = [];
+    actions.addPhoto.mockImplementation(
+      () => new Promise((r) => answers.push(r)),
+    );
     show();
     await loaded();
-    choose("a.jpg", "b.jpg");
+    choose(...names);
     vi.useFakeTimers({ shouldAdvanceTime: true });
     fireEvent.click(button("Ladda upp"));
-    await after(19_000);
+    await after(100);
+    return (at: number, value: unknown) =>
+      act(async () => {
+        answers[at](value);
+      });
+  }
+  const arrived = { ok: true, data: photo("new") };
+
+  it("gives an upload 3 minutes from when it is sent, not while it is shrunk", async () => {
+    let shrunk: (blob: Blob) => void = () => {};
+    vi.mocked(preparePhoto).mockReturnValueOnce(
+      new Promise((r) => (shrunk = r)),
+    );
+    await upload("a.jpg");
+    await after(200_000);
     expect(button("Stäng")).toBeDisabled();
+    await act(async () => shrunk(new Blob(["s"])));
+    await after(179_000);
+    expect(button("Stäng")).toBeDisabled();
+    expect(screen.queryByText(slowUpload)).toBeNull();
     await after(2_000);
-    expect(screen.getByText(noAnswer)).toBeInTheDocument();
+    expect(button("Stäng")).toBeEnabled();
+    expect(screen.getByText(slowUpload)).toBeInTheDocument();
+  });
+
+  it("does not promise that the photo on its way is left out, and sends no more", async () => {
+    const answer = await upload("a.jpg", "b.jpg");
+    await after(181_000);
     fireEvent.click(button("Stäng"));
+    expect(screen.getByRole("alert")).toHaveTextContent(onTheWay);
     fireEvent.click(button("Stäng ändå"));
     await after(1_000);
     expect(screen.queryByRole("dialog")).toBeNull();
-    await act(async () => answer({ ok: true, data: photo("new") }));
+    const reads = actions.listPhotos.mock.calls.length;
+    await answer(0, arrived);
     await after(1_000);
+    expect(screen.getByText("1 bild är uppladdad.")).toBeVisible();
+    expect(actions.listPhotos.mock.calls.length).toBeGreaterThan(reads);
     expect(actions.addPhoto).toHaveBeenCalledTimes(1);
+  });
+
+  it("says why a photo answered after the dialog was closed was refused", async () => {
+    const answer = await upload("a.jpg");
+    await after(181_000);
+    fireEvent.click(button("Stäng"));
+    fireEvent.click(button("Stäng ändå"));
+    await after(1_000);
+    const reads = actions.listPhotos.mock.calls.length;
+    await answer(0, {
+      ok: false,
+      status: 422,
+      detail: "Bilden går inte att läsa.",
+    });
+    await after(1_000);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Bilden går inte att läsa.",
+    );
+    expect(actions.listPhotos.mock.calls.length).toBeGreaterThan(reads);
+  });
+
+  it("takes the question away when the next file starts", async () => {
+    const answer = await upload("a.jpg", "b.jpg");
+    await after(181_000);
+    fireEvent.click(button("Stäng"));
+    await answer(0, arrived);
+    await after(100);
+    expect(actions.addPhoto).toHaveBeenCalledTimes(2);
+    no("Stäng ändå");
+    expect(screen.queryByText(slowUpload)).toBeNull();
+    expect(button("Stäng")).toBeDisabled();
+  });
+
+  /** Removes or promotes the second photo, gives up on it, and opens the viewer on the first. */
+  async function giveUpOn(act_: () => void) {
+    serve({ photos: eight(2) });
+    show();
+    await loaded();
+    fireEvent.click(button("Visa bild 2"));
+    fireEvent.click(button(/^Förstora bilden/));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    act_();
+    await after(21_000);
+    fireEvent.click(button("Stäng"));
+    await after(1_000);
+    fireEvent.click(button("Visa bild 1, Profilbild"));
+    fireEvent.click(button(/^Förstora bilden/));
+  }
+
+  it.each([
+    [
+      "a removal",
+      "removePhoto",
+      () => {
+        fireEvent.click(button("Ta bort bilden"));
+        fireEvent.click(button("Ja, ta bort bilden"));
+      },
+    ],
+    [
+      "Gör till profilbild",
+      "changePhoto",
+      () =>
+        fireEvent.click(
+          within(screen.getByRole("dialog")).getByRole("button", {
+            name: "Gör till profilbild",
+          }),
+        ),
+    ],
+  ] as const)(
+    "a late answer to %s leaves another photo open",
+    async (_, action, press) => {
+      let answer: (value: unknown) => void = () => {};
+      actions[action].mockReturnValueOnce(new Promise((r) => (answer = r)));
+      await giveUpOn(press);
+      await act(async () =>
+        answer({ ok: true, data: photo("p2", { first: true }) }),
+      );
+      await after(1_000);
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    },
+  );
+
+  it("keeps the title while the dialog fades after a removal", async () => {
+    serve({ photos: eight(2) });
+    show();
+    await loaded();
+    fireEvent.click(button(/^Förstora bilden/));
+    actions.listPhotos.mockImplementation(silent);
+    fireEvent.click(button("Ta bort bilden"));
+    fireEvent.click(button("Ja, ta bort bilden"));
+    await screen.findByText("Bilden är borttagen.");
+    expect(screen.getByRole("dialog", { hidden: true })).toHaveTextContent(
+      "Bild 1 av 2",
+    );
+  });
+
+  it("frees the page's Gör till profilbild after 20 s, and says why", async () => {
+    serve({ photos: eight(2) });
+    actions.changePhoto.mockImplementation(silent);
+    show();
+    await loaded();
+    fireEvent.click(button("Visa bild 2"));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(button("Gör till profilbild"));
+    await after(19_000);
+    expect(button("Sparar…")).toBeDisabled();
+    await after(2_000);
+    expect(button("Gör till profilbild")).toBeEnabled();
+    expect(screen.getByText(noAnswer)).toBeInTheDocument();
+  });
+
+  it("frees the old queue after 3 minutes, and says why", async () => {
+    queue.getPendingUploads.mockResolvedValue([
+      { uploadId: "u", number: "G1-2401", blob: new Blob(["o"]), env: "prod" },
+    ]);
+    actions.addPhoto.mockImplementation(silent);
+    show();
+    await screen.findByRole("button", { name: "Kasta" });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(button("Ladda upp"));
+    await after(179_000);
+    expect(button("Ladda upp")).toBeDisabled();
+    await after(2_000);
+    expect(button("Ladda upp")).toBeEnabled();
+    expect(button("Kasta")).toBeDisabled();
+    expect(screen.getByText(slowUpload)).toBeInTheDocument();
   });
 
   it("gives the question for the page 5 s, then calls it no network", async () => {

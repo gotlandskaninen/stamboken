@@ -1470,6 +1470,8 @@
     "hiddenTitle": "Your photos that the buyer does not see",
     "hiddenNote": "Only you see these photos, not the buyer. They are removed after 30 days, except those with the tick, which the association keeps.",
     "unreachable": "Could not reach Stamboken. Try again.",
+    "slowUpload": "This is taking a long time. The photo may still arrive. Wait, or close and reload the page before you add it again.",
+    "closeSending": "The photo being uploaded now may still be added. The others are not added if you close.",
     "noAnswer": "There is no answer from Stamboken. Close and reload the page.",
     "signedOut": "You have been signed out. Sign in in a new tab and then try again here.",
     "tooBig": "The file is too large. Max 25 MB.",

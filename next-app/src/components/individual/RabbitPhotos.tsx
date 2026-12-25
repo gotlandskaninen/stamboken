@@ -25,7 +25,7 @@ import {
   type Photos,
   type PhotoResult,
 } from "./photo-actions";
-import { lost, usePhotoError } from "./photoText";
+import { lost, usePhotoError, UPLOAD_SLOW, useWaiting } from "./photoText";
 import { PhotoViewer, type Picture } from "./PhotoViewer";
 import { PhotoAdd } from "./PhotoAdd";
 import styles from "./rabbitPhotos.module.css";
@@ -88,8 +88,10 @@ export function RabbitPhotos({
   const [message, setMessage] = useState<string | null>(null);
   const [queued, setQueued] = useState<(PendingUpload & { url: string })[]>([]);
   const [queueError, setQueueError] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
-  const [makingFirst, setMakingFirst] = useState(false);
+  const sending = useWaiting(UPLOAD_SLOW);
+  const makingFirst = useWaiting();
+  // Why a photo answered after its dialog was closed did not get in
+  const [lateError, setLateError] = useState<string | null>(null);
   const toStatus = useRef(false);
   const [firstError, setFirstError] = useState<{
     id: string;
@@ -215,6 +217,7 @@ export function RabbitPhotos({
 
   const attempt = async <T,>(call: () => Promise<PhotoResult<T>>) => {
     setMessage(null);
+    setLateError(null);
     const result = await call().catch(lost);
     return result.ok
       ? { error: null, data: result.data }
@@ -253,7 +256,7 @@ export function RabbitPhotos({
     );
 
   const sendQueued = async (item: PendingUpload) => {
-    setSending(true);
+    const answered = sending.start();
     setQueueError(null);
     const form = new FormData();
     form.set("file", item.blob, `${number}.jpg`);
@@ -266,7 +269,7 @@ export function RabbitPhotos({
       await dropQueued(item);
       void changed(t("photos.uploaded", { count: 1 }));
     }
-    setSending(false);
+    answered();
   };
   const dropQueued = async (item: PendingUpload) => {
     await removePendingUpload(env, item.number).catch(() => {});
@@ -279,7 +282,8 @@ export function RabbitPhotos({
     );
     if (error) return error;
     if (data) keep(data);
-    setViewing(null);
+    // a late answer leaves a viewer that shows another photo alone
+    setViewing((shown) => (shown === photo.id ? null : shown));
     setPicked(null); // the large one is the first again
     void changed(t("photos.madeFirst"));
     return null;
@@ -333,6 +337,11 @@ export function RabbitPhotos({
       >
         {message}
       </p>
+      {lateError && (
+        <p role="alert" className={styles.error}>
+          {lateError}
+        </p>
+      )}
       {loadError && (
         <div className={styles.field}>
           <p role="alert" className={styles.error}>
@@ -395,21 +404,30 @@ export function RabbitPhotos({
               <button
                 type="button"
                 className={`sb-btn sb-btn-secondary ${styles.button}`}
-                disabled={makingFirst}
+                disabled={makingFirst.waiting && !makingFirst.slow}
                 onClick={async () => {
                   const { photo } = large;
                   setFirstError(null);
-                  setMakingFirst(true);
+                  const answered = makingFirst.start();
                   toStatus.current = true; // the button goes away with the success
                   const text = await makeFirst(photo!);
-                  setMakingFirst(false);
+                  answered();
                   if (!text) return;
                   toStatus.current = false;
                   setFirstError({ id: photo!.id, text });
                 }}
               >
-                {t(makingFirst ? "photos.saving" : "photos.makeFirst")}
+                {t(
+                  makingFirst.waiting && !makingFirst.slow
+                    ? "photos.saving"
+                    : "photos.makeFirst",
+                )}
               </button>
+              {makingFirst.slow && (
+                <p role="alert" className={styles.error}>
+                  {t("photos.noAnswer")}
+                </p>
+              )}
               {firstError?.id === large.id && (
                 <p role="alert" className={styles.error}>
                   {firstError.text}
@@ -445,6 +463,7 @@ export function RabbitPhotos({
           if (!files.length || !data) return;
           const free = Math.max(0, data.max - photos.length);
           setMessage(null);
+          setLateError(null);
           setAdding({
             files: files.slice(0, free),
             leftOut: files.slice(free).map((f) => f.name),
@@ -464,11 +483,16 @@ export function RabbitPhotos({
                 {queueError}
               </p>
             )}
+            {sending.slow && (
+              <p role="alert" className={styles.error}>
+                {t("photos.slowUpload")}
+              </p>
+            )}
             <div className={styles.row}>
               <button
                 type="button"
                 className={`sb-btn sb-btn-secondary ${styles.button}`}
-                disabled={sending}
+                disabled={sending.waiting && !sending.slow}
                 onClick={() => void sendQueued(item)}
               >
                 {t("photos.upload")}
@@ -476,7 +500,8 @@ export function RabbitPhotos({
               <button
                 type="button"
                 className={`sb-btn sb-btn-secondary ${styles.button} ${styles.danger}`}
-                disabled={sending}
+                // while it may still arrive it cannot be called thrown away
+                disabled={sending.waiting}
                 onClick={() => {
                   setMessage(t("photos.discarded"));
                   void dropQueued(item);
@@ -539,7 +564,7 @@ export function RabbitPhotos({
         onRemove={async (photo) => {
           const { error } = await attempt(() => removePhoto(photo.id, env));
           if (error) return error;
-          setViewing(null);
+          setViewing((shown) => (shown === photo.id ? null : shown));
           drop(photo.id); // also when the list cannot be read again
           void changed(t("photos.removed"));
           return null;
@@ -552,6 +577,11 @@ export function RabbitPhotos({
           individualId={individualId}
           files={adding.files}
           leftOut={adding.leftOut}
+          onLate={(arrived, error) => {
+            setLateError(error);
+            if (error) void changed();
+            else void changed(t("photos.uploaded", { count: arrived }));
+          }}
           onClose={(uploaded) => {
             setAdding(null);
             // Read again also when none arrived for sure: a lost answer may have left one there

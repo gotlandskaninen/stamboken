@@ -1612,6 +1612,8 @@
     "hiddenTitle": "Dina bilder som köparen inte ser",
     "hiddenNote": "De här bilderna ser bara du, inte köparen. De tas bort efter 30 dagar, utom de med kryss, som finns kvar hos föreningen.",
     "unreachable": "Det gick inte att nå Stamboken. Försök igen.",
+    "slowUpload": "Det tar lång tid. Bilden kan fortfarande komma fram. Vänta, eller stäng och ladda om sidan innan du lägger till den igen.",
+    "closeSending": "Bilden som laddas upp nu kan ändå komma med. De andra tas inte med om du stänger.",
     "noAnswer": "Det kommer inget svar från Stamboken. Stäng och ladda om sidan.",
     "signedOut": "Du har loggats ut. Logga in i en ny flik och försök sedan igen här.",
     "tooBig": "Filen är för stor. Max 25 MB.",

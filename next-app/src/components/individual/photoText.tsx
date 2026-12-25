@@ -20,18 +20,32 @@ export async function lost() {
   return { ok: false as const, status: turned ? 401 : 0, detail: "" };
 }
 
+/** How long an upload gets before it is called slow: 5 MB takes some 40 s on a weak mobile connection */
+export const UPLOAD_SLOW = 180_000;
+
 /**
- * True once the request `waiting` stands for has had no answer for 20 s: the dialog may then be left. Nothing is
- * sent again, since server actions run one at a time.
+ * One request that may never answer. `start()` marks it as sent and returns what its answer calls; a late answer to
+ * an earlier one frees nothing. `slow` after `limit` ms: what waits for it may be used again. Nothing is sent again
+ * on its own, since server actions run one at a time.
  */
-export function useSlow(waiting: unknown) {
-  const [slow, setSlow] = useState<unknown>(null);
+export function useWaiting(limit = 20_000) {
+  const [token, setToken] = useState<object | null>(null);
+  const [overdue, setOverdue] = useState<object | null>(null);
   useEffect(() => {
-    if (!waiting) return;
-    const timer = setTimeout(() => setSlow(waiting), 20_000);
+    if (!token) return;
+    const timer = setTimeout(() => setOverdue(token), limit);
     return () => clearTimeout(timer);
-  }, [waiting]);
-  return !!waiting && slow === waiting;
+  }, [token, limit]);
+  return {
+    waiting: !!token,
+    slow: !!token && overdue === token,
+    start: () => {
+      const mine = {};
+      setToken(mine);
+      return () => setToken((now) => (now === mine ? null : now));
+    },
+    reset: () => setToken(null),
+  };
 }
 
 /** The words for a failed call: the API's own for a refusal, ours when it was not reached or broke. */

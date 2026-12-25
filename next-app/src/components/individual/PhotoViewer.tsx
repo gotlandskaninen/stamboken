@@ -1,12 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Dialog, useMediaQuery } from "@mui/material";
 import { PictureAsPdfOutlined } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import { BackStep } from "@/hooks/useBackStep";
 import type { Photo } from "./photo-actions";
-import { Consent, useSlow } from "./photoText";
+import { Consent, useWaiting } from "./photoText";
 import styles from "./rabbitPhotos.module.css";
 
 export type Picture = {
@@ -50,17 +50,27 @@ export function PhotoViewer(props: Props) {
   const phone = useMediaQuery("(max-width: 599px)");
   const index = pictures.findIndex((p) => p.id === current);
   const open = index >= 0;
-  // What was shown stays while the dialog fades out
-  const [last, setLast] = useState<Picture | null>(null);
-  if (open && last !== pictures[index]) setLast(pictures[index]);
-  const picture = open ? pictures[index] : last;
   const numbered = pictures.filter((p) => p.photo);
-  // Nothing is left while a change is being saved: its answer, or its failure, would be lost. The number is the
-  // change's own, so that a late answer to a given-up one does not free the next.
-  const [saving, setSaving] = useState(0);
-  const changes = useRef(0);
-  const busy = saving !== 0;
-  const slow = useSlow(saving);
+  const place = (picture: Picture) => ({
+    picture,
+    n: numbered.findIndex((p) => p.id === picture.id) + 1,
+    total: numbered.length,
+  });
+  // What was shown, and its title, stay while the dialog fades out
+  const [last, setLast] = useState<ReturnType<typeof place> | null>(null);
+  const now = open ? place(pictures[index]) : null;
+  if (
+    now &&
+    (last?.picture !== now.picture ||
+      last.n !== now.n ||
+      last.total !== now.total)
+  )
+    setLast(now);
+  const shown = now ?? last;
+  const picture = shown?.picture;
+  // Nothing is left while a change is being saved: its answer, or its failure, would be lost
+  const change = useWaiting();
+  const { waiting: busy, slow } = change;
   const [done, setDone] = useState<{ id: string; text: string } | null>(null);
   const [large, setLarge] = useState<string | null>(null);
   const show = (id: string) => {
@@ -72,17 +82,14 @@ export function PhotoViewer(props: Props) {
     show(pictures[(index + by + pictures.length) % pictures.length].id);
   const close = () => {
     if (busy && !slow) return;
-    setSaving(0);
+    change.reset();
     setDone(null);
     setLarge(null);
     onClose();
   };
   const title = !picture?.photo
     ? t("individual.view.certificate")
-    : t("photos.position", {
-        n: numbered.findIndex((p) => p.id === picture.id) + 1,
-        total: numbered.length,
-      });
+    : t("photos.position", { n: shown!.n, total: shown!.total });
   const enlarged = !!picture && large === picture.id;
   const news = slow
     ? t("photos.noAnswer")
@@ -198,11 +205,7 @@ export function PhotoViewer(props: Props) {
               // with one photo there is nothing to choose between
               single={numbered.length < 2}
               busy={busy}
-              start={() => {
-                const change = ++changes.current;
-                setSaving(change);
-                return () => setSaving((now) => (now === change ? 0 : now));
-              }}
+              start={change.start}
               onDone={(text) => setDone({ id: picture.id, text })}
               enlarged={enlarged}
               onEnlarge={() => setLarge(enlarged ? null : picture.id)}
