@@ -107,7 +107,13 @@ def may_contact(user, ad):
         return bool(user.is_admin or user.is_manager or active_member(user))
     if _is_manager(user, ad.genebank_id):
         return True
-    herds = Herd.select().where(Herd.genebank == ad.genebank_id, Herd.is_active)
+    persons = _active_persons(user)
+    own = [p.membership_id for p in persons if p.role == "huvudmedlem"]
+    granted = HerdAccessGrant.select(HerdAccessGrant.herd).where(HerdAccessGrant.member.in_([p.id for p in persons]))
+    # only the herds that could give the right: this is asked for every ad in a list
+    herds = Herd.select().where(
+        Herd.genebank == ad.genebank_id, Herd.is_active, Herd.membership.in_(own) | Herd.id.in_(granted)
+    )
     return any(advertiser_for(user, herd) for herd in herds)
 
 
@@ -284,7 +290,10 @@ def _merge(ad, fields):
 
 
 def _require_free(ad, ids):
-    if _others(ad, ids, _now()):
+    """409 if one of `ids` applies in another live ad. An older ad that this one has taken over does not count."""
+    now = _now()
+    others = {other.id: other for other, _ in _others(ad, ids, now)}
+    if any(r.id in ids for other in others.values() for r in applying(other, now)):
         raise AdError(409, "En av kaninerna finns redan i en annan annons. Ta bort den ur en av annonserna.")
 
 

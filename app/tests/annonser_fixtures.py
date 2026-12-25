@@ -53,8 +53,14 @@ class AdTest(ArsrapportTest):
         return self.link(self.main_member(herd or self.herds[0]), self.owner)
 
     def ad(self, user=None, publish=True, **fields):
-        """An ad by `user` (self.owner) with the rabbits of `fields["individuals"]`, published unless told not to."""
+        """
+        An ad by `user` (self.owner), published unless told not to. Without `individuals` it gets a new rabbit in G1,
+        and self.owner is made G1's main member if not already.
+        """
         user = user or self.owner
-        fields["individuals"] = [getattr(r, "id", r) for r in fields["individuals"]]
+        if user == self.owner and annonser.advertiser_for(user, self.herds[0]) is None and "individuals" not in fields:
+            self.seller()
+        rabbits = fields.get("individuals") or self.rabbits(self.herds[0], 1)
+        fields["individuals"] = [getattr(r, "id", r) for r in rabbits]
         ad = annonser.save_draft(user, {"town": "Visby", "region": "Gotland", "audience": "alla", **fields})
         return annonser.publish(user, ad, ad.updated_at) if publish else ad

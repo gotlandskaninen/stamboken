@@ -158,6 +158,12 @@ class WritingTest(AdTest):
         return user
 
 
+class FixtureTest(AdTest):
+    def test_an_ad_without_arguments_but_the_audience(self):
+        first, second = self.ad(audience="medlem"), self.ad()
+        self.assertTrue(annonser.is_live(first) and annonser.is_live(second))
+
+
 class DraftTest(WritingTest):
     def test_a_draft(self):
         ad = self.fresh(self.draft(self.second, self.rabbit, price=400, body=" Snäll kanin. ", show_phone=True))
@@ -276,6 +282,14 @@ class PublishTest(WritingTest):
         self.refused(400, self.publish, ad, field="show_phone")
         db.Member.update(phone="070-000 00 00").where(db.Member.id == self.main.id).execute()
         self.publish(ad)
+
+    def test_a_published_ad_keeps_a_way_to_answer_and_a_rabbit(self):
+        ad = self.published(show_phone=True)
+        db.Member.update(email=None).where(db.Member.id == self.main.id).execute()
+        self.refused(400, lambda: self.change(ad, show_phone=False), field="show_phone")
+        self.assertTrue(self.fresh(ad).show_phone)
+        self.sell(self.rabbit)
+        self.refused(409, lambda: self.change(ad, body="Ny"), field="individuals")
 
     def test_the_consent_follows_the_ticks(self):
         ad = self.published()
@@ -471,6 +485,8 @@ class LifetimeTest(WritingTest):
         self.assertEqual(self.ids(theirs), [self.second.id])
         self.refused(409, lambda: self.change(theirs, user=keeper, body="Ny"))
         self.refused(409, annonser.extend, theirs)
+        self.change(mine, body="Ny")  # the newer one goes on as usual
+        annonser.extend(mine)
         self.change(theirs, user=keeper, individuals=[self.second.id])  # the way out: take it out
         self.assertEqual(self.rows(theirs), [self.second.id])
 
