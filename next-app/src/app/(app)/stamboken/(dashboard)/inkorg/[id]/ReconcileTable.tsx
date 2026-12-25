@@ -410,23 +410,25 @@ export function ReconcileTable({
             : null}
       </p>
       {onLetter && (
-        <div
-          className={styles.segment}
-          role="group"
-          aria-label="Bokstav i numren"
-        >
+        <div className={styles.row}>
           <span className={styles.muted}>Bokstav i numren:</span>
-          {LETTERS.map(([value, breed]) => (
-            <button
-              key={value}
-              type="button"
-              className="sb-btn sb-btn-secondary sb-btn-sm"
-              aria-pressed={letter === value}
-              onClick={() => onLetter(value)}
-            >
-              {value} {breed}
-            </button>
-          ))}
+          <div
+            className={styles.segment}
+            role="group"
+            aria-label="Bokstav i numren"
+          >
+            {LETTERS.map(([value, breed]) => (
+              <button
+                key={value}
+                type="button"
+                className="sb-btn sb-btn-secondary sb-btn-sm"
+                aria-pressed={letter === value}
+                onClick={() => onLetter(value)}
+              >
+                {value} {breed}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       <div className={styles.reconcileFrame}>
@@ -504,6 +506,39 @@ export function ReconcileTable({
                     }}
                   >
                     {gp ? null : field(key, label)}
+                    {(take !== null || same !== null || spelled !== null) && (
+                      <div className={styles.rowButtons}>
+                        {take !== null && (
+                          <button
+                            type="button"
+                            className="sb-btn sb-btn-secondary sb-btn-sm"
+                            aria-label={`Ta inläst: ${label}`}
+                            onClick={() => onChange(key, take)}
+                          >
+                            Ta inläst
+                          </button>
+                        )}
+                        {same !== null && (
+                          <button
+                            type="button"
+                            className="sb-btn sb-btn-secondary sb-btn-sm"
+                            aria-label={`Samma som Stamboken: ${label}`}
+                            onClick={() => onChange(key, same)}
+                          >
+                            Samma som Stamboken
+                          </button>
+                        )}
+                        {spelled !== null && (
+                          <button
+                            type="button"
+                            className="sb-btn sb-btn-secondary sb-btn-sm"
+                            onClick={() => onChange(key, spelled)}
+                          >
+                            Skriv {spelled}
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </td>
                   <td
                     className={styles.reconcileRegistry}
@@ -537,35 +572,6 @@ export function ReconcileTable({
                         onClick={() => onExisting(row.existing!)}
                       >
                         Byt till kanin som finns
-                      </button>
-                    )}
-                    {take !== null && (
-                      <button
-                        type="button"
-                        className="sb-btn sb-btn-secondary sb-btn-sm"
-                        aria-label={`Ta inläst: ${label}`}
-                        onClick={() => onChange(key, take)}
-                      >
-                        Ta inläst
-                      </button>
-                    )}
-                    {same !== null && (
-                      <button
-                        type="button"
-                        className="sb-btn sb-btn-secondary sb-btn-sm"
-                        aria-label={`Samma som Stamboken: ${label}`}
-                        onClick={() => onChange(key, same)}
-                      >
-                        Samma som Stamboken
-                      </button>
-                    )}
-                    {spelled !== null && (
-                      <button
-                        type="button"
-                        className="sb-btn sb-btn-secondary sb-btn-sm"
-                        onClick={() => onChange(key, spelled)}
-                      >
-                        Skriv {spelled}
                       </button>
                     )}
                   </td>

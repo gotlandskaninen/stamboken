@@ -692,6 +692,12 @@
 .reconcileStatus {
   min-width: 140px;
 }
+.rowButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
 .reconcileStatus > * + * {
   margin-left: 6px;
 }
