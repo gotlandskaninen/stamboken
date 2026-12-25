@@ -95,7 +95,7 @@ vi.mock("@/components/SnackbarProvider", () => ({
 vi.mock("@/components/individual/photo-actions", () => ({
   listPhotos: vi.fn(async () => ({
     ok: true,
-    data: { photos: [], may_edit: false, max: 8 },
+    data: { individual_id: 1, photos: [], may_edit: false, max: 8 },
   })),
 }));
 vi.mock("@/contexts/NotificationContext", () => ({

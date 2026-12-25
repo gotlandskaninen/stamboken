@@ -511,6 +511,11 @@ class TestTheAssociationsPage(ApiTest):
         self.assertEqual(self.listed(self.client(self.manager)), [])
         self.assertEqual(self.client(self.manager).get(self.url(photo, "original")).status_code, 404)
 
+    def test_a_picture_no_larger_than_the_large_size_is_listed_as_small(self):
+        self.add(RED, allowed=True, size=(800, 600))  # the page says it may be too small for print
+        (item,) = self.tillatna(self.client(self.manager)).get_json()["photos"]
+        self.assertFalse(item["large"])
+
     def test_what_the_list_carries(self):
         color = db.Color.create(name="Testfärg", genebank=self.genebanks[0])
         db.Individual.update(name="Testnamn", color=color).where(db.Individual.id == self.rabbit.id).execute()
