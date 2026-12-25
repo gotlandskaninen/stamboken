@@ -145,7 +145,7 @@ const large = (page: Page) =>
     .getByRole("button", { name: /^Förstora bilden/ })
     .getByRole("img");
 const thumb = (page: Page, n: number) =>
-  section(page).getByRole("button", { name: new RegExp(`^Visa bild ${n}\\b`) });
+  section(page).getByRole("button", { name: `Visa bild ${n}` });
 
 async function openRabbit(page: Page, number: string, photos: number) {
   await page.goto(`/stamboken/individ/${number}`);
@@ -378,7 +378,7 @@ async function openSale(page: Page) {
 
 async function pickHerd(page: Page, dialog: Locator, herd: string) {
   await dialog.getByRole("combobox", { name: "Ny besättning" }).fill(herd);
-  await page.getByRole("option", { name: new RegExp(`^${herd}\\b`) }).click();
+  await page.getByRole("option", { name: herd }).click();
 }
 
 for (const width of WIDTHS) {

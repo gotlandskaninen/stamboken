@@ -772,6 +772,7 @@ class TestConcurrencyAndNumbers(PhotoTest):
             db.Breeding.update(birth_date=birth, litter_number=number, **parents).where(
                 db.Breeding.id == rabbit.breeding_id
             ).execute()
+        # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
         APP.config["TESTING"] = True
         client = APP.test_client(use_cookies=True)
         client.post("/api/login", json={"username": "admin", "password": "pass"})
