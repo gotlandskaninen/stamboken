@@ -555,10 +555,10 @@ _BADGES = {CertState.DIGITAL: "digital", CertState.DIGITAL_NUMBER: "digital_aldr
 
 def badge(individual):
     """The "Verifierad" mark: "digital", "digital_aldre", "papper" (only once its photo is checked) or None."""
-    state = individual.cert_state()
-    if state == CertState.PAPER and not checked_at(individual):
+    certified = individual.cert_state()
+    if certified == CertState.PAPER and not checked_at(individual):
         return None
-    return _BADGES.get(state)
+    return _BADGES.get(certified)
 
 
 def _certificate(individual):
