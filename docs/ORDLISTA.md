@@ -289,6 +289,10 @@ När en hona och en hane parats. Du registrerar parningen med datum; när honan 
 till födseln på samma post, och då blir den en kull. Tills dess står parningen som Väntar på kull.\
 Kod: `Breeding` (`breed_date`) · Legacy-manual: "parning" · Legacy: "Parning", "Parningsdatum" · Nytt UI: samma
 
+**Profilbild**\
+Den av kaninens bilder som visas bredvid namnet. Du väljer den med Gör till profilbild.\
+Kod: `RabbitPhoto.is_first` · Legacy-manual: – · Legacy: – · Nytt UI: "Profilbild", "Gör till profilbild"
+
 **Provparning / provpara**\
 Att räkna ut, innan du parar, vilken inavelskoefficient en tänkt avkomma skulle få och vilka
 gemensamma förfäder föräldrarna har. Är en förälder inte registrerad väljer du dess mor och far i

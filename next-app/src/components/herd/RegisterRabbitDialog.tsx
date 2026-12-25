@@ -2308,6 +2308,7 @@ function NewRegistrationDialog({
         <UndoRegistrationDialog
           open
           number={success.number}
+          individualId={success.id}
           status={{
             ...receiptUndo,
             currentCertificateNumber: success.certificate_error

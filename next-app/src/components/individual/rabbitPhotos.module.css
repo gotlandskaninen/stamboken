@@ -1,0 +1,261 @@
+/* The rabbit's photos (#703): one large, the small ones under it, and the two dialogs. */
+.section {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  margin-bottom: 24px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--sb-line);
+}
+
+.section > * {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+
+.title {
+  font-family: var(--sb-body);
+  font-size: var(--sb-fs-lg);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.gallery {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  max-width: 720px;
+}
+
+.large,
+.thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  background: var(--sb-paper-2);
+  cursor: pointer;
+}
+
+.large img,
+.thumb img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+/* The certificate is a tall sheet: shown whole */
+.large img.whole,
+.thumb img.whole {
+  object-fit: contain;
+}
+
+.thumb[aria-pressed="true"] {
+  outline: 3px solid var(--sb-skog);
+  outline-offset: -3px;
+}
+
+.thumb[aria-pressed="true"] img {
+  padding: 3px;
+}
+
+.label {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 2px 6px;
+  background: var(--sb-ink);
+  color: var(--sb-paper);
+  font-size: var(--sb-fs-sm);
+  font-weight: 500;
+}
+
+.profile {
+  color: var(--sb-ink-3);
+  font-weight: 600;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 720px;
+}
+
+.small {
+  margin: 0;
+  color: var(--sb-ink-3);
+  font-size: var(--sb-fs-sm);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.button {
+  min-height: 48px;
+}
+
+.danger {
+  color: var(--sb-danger);
+}
+
+.field {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.field > * {
+  margin: 0;
+}
+
+.field > input {
+  width: 100%;
+}
+
+.ok {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--sb-paper-2);
+}
+
+.error {
+  margin: 0;
+  color: var(--sb-danger);
+}
+
+/* Rows as high as their content: in a dialog of limited height a child with a min-height would otherwise be
+   squeezed to it, and its text run over the next one. The dialog scrolls instead. */
+.viewer {
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 14px;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.viewer > * {
+  min-width: 0;
+  margin: 0;
+}
+
+.viewerHead {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.viewerTitle {
+  margin: 0;
+  font-family: var(--sb-body);
+  font-size: var(--sb-fs-lg);
+  font-weight: 600;
+}
+
+.frame {
+  height: 52dvh;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--sb-paper-2);
+}
+
+.sheet {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Reading size; .frame scrolls sideways */
+.sheetLarge {
+  display: block;
+  width: 220%;
+}
+
+.consent {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-height: 44px;
+  padding: 12px 14px;
+  border: 1px solid var(--sb-line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.consent input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 2px 0 0;
+  accent-color: var(--sb-skog);
+}
+
+.chosen {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  padding: 0;
+  list-style: none;
+}
+
+.chosen li {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.chosenImage {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.name {
+  overflow-wrap: anywhere;
+  font-size: var(--sb-fs-sm);
+}
+
+@media (min-width: 860px) {
+  .grid {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+  }
+}
+
+/* A live region with nothing to say: in the tree, out of the layout */
+.silent:empty {
+  position: absolute;
+}
+
+.unread {
+  display: grid;
+  gap: 12px;
+  place-content: center;
+  justify-items: center;
+  height: 100%;
+  padding: 16px;
+  text-align: center;
+}
+
+.waiting {
+  display: grid;
+  place-content: center;
+  width: 100%;
+  max-width: 720px;
+  aspect-ratio: 4 / 3;
+  border-radius: 6px;
+  background: var(--sb-paper-2);
+}

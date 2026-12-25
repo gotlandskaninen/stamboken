@@ -128,7 +128,10 @@ test.describe("Rundtur för en vanlig medlem", () => {
     await expect(page.locator(".driver-popover-title")).toHaveText("Kaninen");
     await expect(
       page.getByRole("dialog").getByRole("link", { name: "Läs mer" }),
-    ).toHaveAttribute("href", "/stamboken-online/manual#ladda-upp-ett-foto");
+    ).toHaveAttribute(
+      "href",
+      "/stamboken-online/manual#lägg-till-bilder-på-en-kanin",
+    );
     await page.keyboard.press("Escape");
     await startTourFromMenu(page);
     const titles = await walkTour(page);

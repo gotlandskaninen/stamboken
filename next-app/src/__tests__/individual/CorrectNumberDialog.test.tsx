@@ -92,6 +92,12 @@ vi.mock("@/lib/user-context", () => ({ useUser: () => user.value }));
 vi.mock("@/components/SnackbarProvider", () => ({
   useSnackbar: () => ({ showSnackbar: vi.fn() }),
 }));
+vi.mock("@/components/individual/photo-actions", () => ({
+  listPhotos: vi.fn(async () => ({
+    ok: true,
+    data: { individual_id: 1, photos: [], may_edit: false, max: 8 },
+  })),
+}));
 vi.mock("@/contexts/NotificationContext", () => ({
   useNotifications: () => ({ addNotification: vi.fn() }),
 }));

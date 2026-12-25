@@ -36,9 +36,24 @@ const {
   mode: { value: "prod" },
   user: { value: { is_admin: true } as Record<string, unknown> },
 }));
+const { getGenebankHerds } = vi.hoisted(() => ({
+  getGenebankHerds: vi.fn((): Promise<unknown> => new Promise(() => {})),
+}));
+const { listPhotos } = vi.hoisted(() => ({
+  listPhotos: vi.fn(async () => ({
+    ok: true,
+    data: {
+      photos: [] as unknown[],
+      individual_id: 1,
+      may_edit: false,
+      max: 8,
+    },
+  })),
+}));
+vi.mock("@/components/individual/photo-actions", () => ({ listPhotos }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
   updateIndividual,
-  getGenebankHerds: vi.fn(() => new Promise(() => {})),
+  getGenebankHerds,
   voidHerdTracking: vi.fn(),
   correctHerdTracking: vi.fn(),
   undoHerdTrackingOperation: vi.fn(),
@@ -101,8 +116,21 @@ import { loadFormData, saveFormData } from "@/utils/editFormStorage";
 beforeAll(async () => {
   await import("@/i18n");
 });
-afterEach(() => {
+// a tick after a popstate, when useBackStep has counted its own back() as landed
+const tick = async () => {
+  await null;
+  await new Promise((resolve) => setTimeout(resolve));
+};
+
+// jsdom drops a pending history.back() when anything pushes, and useBackStep then ignores every later Back
+window.history.back = () => {
+  window.history.replaceState(null, "");
+  queueMicrotask(() => window.dispatchEvent(new PopStateEvent("popstate")));
+};
+
+afterEach(async () => {
   cleanup();
+  await tick(); // or the next test's dialog waits for a Back that has passed
   vi.clearAllMocks();
   localStorage.clear();
   search.value = "edit=true";
@@ -1275,8 +1303,9 @@ describe("det som inte går att ändra (#676)", () => {
 describe("Bakåt stänger det som är öppet (#676)", () => {
   const goBack = () =>
     act(async () => {
+      await tick();
       window.history.back();
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await tick();
     });
   const press = (name: string) =>
     fireEvent.click(screen.getByRole("button", { name }));
@@ -1286,14 +1315,18 @@ describe("Bakåt stänger det som är öppet (#676)", () => {
     render(ui({ ...individual, name: "Saga" }));
     press("Ändra uppgifter");
     await goBack();
-    expect(screen.queryByRole("textbox", { name: "Namn" })).toBeNull();
+    await waitFor(() =>
+      expect(screen.queryByRole("textbox", { name: "Namn" })).toBeNull(),
+    );
 
     press("Ändra uppgifter");
     fireEvent.change(screen.getByRole("textbox", { name: "Namn" }), {
       target: { value: "Kant" },
     });
     await goBack();
-    expect(screen.getByRole("dialog").textContent).toContain("Kasta bort");
+    await waitFor(() =>
+      expect(screen.getByRole("dialog").textContent).toContain("Kasta bort"),
+    );
     await goBack(); // the question, not the form
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(
@@ -1331,4 +1364,288 @@ describe("Bakåt stänger det som är öppet (#676)", () => {
     await act(async () => answer({ ok: true, data: { id: 7 } }));
     expect(screen.getByRole("dialog").textContent).toContain("ärende 7");
   });
+});
+
+describe("individual-detail bilder och intyget (#703)", () => {
+  const certified = {
+    ...individual,
+    digital_certificate: 12,
+    current_certificate: {
+      issued_at: "2026-05-04T10:00:00",
+      verification_token: "t",
+    },
+    can_view_certificate: true,
+  } as unknown as Individual;
+  const show = (ind: Individual, hasPaperCertificate = false) => {
+    search.value = "";
+    return render(
+      <ThemeProvider theme={createTheme()}>
+        <IndividualDetail
+          individual={ind}
+          history={null}
+          hasPaperCertificate={hasPaperCertificate}
+        />
+      </ThemeProvider>,
+    );
+  };
+  const pictures = () =>
+    screen.queryAllByRole("img").map((img) => img.getAttribute("src"));
+  const visa = () => screen.queryByRole("button", { name: "Visa intyget" });
+  const photos = async () => {
+    await act(async () => {});
+    expect(screen.queryByText("Hämtar bilderna…")).toBeNull();
+  };
+
+  it("without the right to the certificate there is no trace of it", async () => {
+    listPhotos.mockResolvedValueOnce({
+      ok: true,
+      data: { individual_id: 1, photos: [], may_edit: true, max: 8 },
+    });
+    show({ ...certified, can_view_certificate: false });
+    await photos();
+    expect(pictures()).toEqual([]);
+    expect(visa()).toBeNull();
+  });
+
+  it("shows no paper copy either without the right", async () => {
+    show(
+      { ...individual, certificate: "8812", can_view_certificate: false },
+      true,
+    );
+    await act(async () => {});
+    expect(pictures()).toEqual([]);
+    expect(visa()).toBeNull();
+  });
+
+  it("shows none in the test environment", async () => {
+    mode.value = "demo";
+    show(certified);
+    await act(async () => {});
+    expect(pictures()).toEqual([]);
+    expect(visa()).toBeNull();
+  });
+
+  it("Visa intyget among the facts opens the digital one, with its PDF", async () => {
+    show(certified);
+    await photos();
+    expect(pictures()).toEqual([
+      "/api/v2/certificates/G1-2401/bild?v=2026-05-04T10%3A00%3A00",
+    ]);
+    expect(screen.queryByRole("link", { name: /Visa intyg/ })).toBeNull();
+    fireEvent.click(visa()!);
+    const viewer = screen.getByRole("dialog", { name: "Intyg" });
+    expect(
+      within(viewer)
+        .getByRole("link", { name: /Öppna som PDF/ })
+        .getAttribute("href"),
+    ).toBe("/api/v2/certificates/G1-2401");
+  });
+
+  it("keeps Visa intyget and the PDF when the picture cannot be drawn", async () => {
+    show(certified);
+    await photos();
+    fireEvent.error(screen.getByRole("img"));
+    expect(pictures()).toEqual([]);
+    fireEvent.click(visa()!);
+    const viewer = screen.getByRole("dialog", { name: "Intyg" });
+    expect(viewer.textContent).toContain(
+      "Bilden av intyget gick inte att visa.",
+    );
+    within(viewer).getByRole("link", { name: /Öppna som PDF/ });
+  });
+
+  it("keeps Visa intyget for a paper copy whose picture failed once", async () => {
+    show(
+      { ...individual, certificate: "8812", can_view_certificate: true },
+      true,
+    );
+    await photos();
+    fireEvent.error(screen.getByRole("img"));
+    fireEvent.click(visa()!);
+    within(screen.getByRole("dialog", { name: "Intyg" })).getByRole("button", {
+      name: "Försök igen",
+    });
+  });
+
+  it("keeps the paper copy open to a rabbit that also has a digital certificate", async () => {
+    show({ ...certified, certificate: "8812" }, true);
+    await photos();
+    expect(pictures()).toHaveLength(1); // the digital one in the row
+    const link = screen.getByRole("link", { name: /Visa pappersintyget/ });
+    expect(link.getAttribute("href")).toBe(
+      "/api/v2/individual/G1-2401/paper-certificate",
+    );
+    expect(link.getAttribute("target")).toBe("_blank");
+    // on a line of their own
+    expect(link.parentElement!.childElementCount).toBe(1);
+  });
+
+  it("draws an updated certificate anew, also after a failed picture", async () => {
+    const view = show(certified);
+    await photos();
+    fireEvent.error(screen.getByRole("img"));
+    view.rerender(
+      <ThemeProvider theme={createTheme()}>
+        <IndividualDetail
+          individual={{
+            ...certified,
+            current_certificate: {
+              ...certified.current_certificate!,
+              issued_at: "2026-06-01T10:00:00",
+            },
+          }}
+          history={null}
+        />
+      </ThemeProvider>,
+    );
+    await photos();
+    expect(pictures()).toEqual([
+      "/api/v2/certificates/G1-2401/bild?v=2026-06-01T10%3A00%3A00",
+    ]);
+  });
+
+  it("makes the photo beside the name no button until the photos are read", async () => {
+    listPhotos.mockReturnValueOnce(new Promise(() => {}));
+    show({ ...individual, has_photo: true } as Individual);
+    await act(async () => {});
+    expect(
+      screen.queryByRole("button", { name: "Förstora bilden" }),
+    ).toBeNull();
+    expect(screen.getByRole("img", { name: "G1-2401" })).toBeTruthy();
+  });
+
+  it("shows the paper certificate's masked copy, and Visa intyget opens it", async () => {
+    show(
+      {
+        ...individual,
+        certificate: "8812",
+        can_view_certificate: true,
+      } as Individual,
+      true,
+    );
+    await photos();
+    expect(pictures()).toEqual([
+      "/api/v2/individual/G1-2401/paper-certificate",
+    ]);
+    fireEvent.click(visa()!);
+    expect(screen.getByRole("dialog", { name: "Intyg" })).toBeTruthy();
+  });
+
+  it("opens the photo in full size from the top of the page", async () => {
+    listPhotos.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        photos: [
+          {
+            id: "p1",
+            first: true,
+            allowed: false,
+            photographer: null,
+            large: false,
+            may_tick: false,
+            may_untick: false,
+          },
+        ],
+        individual_id: 1,
+        may_edit: false,
+        max: 8,
+      },
+    });
+    show({ ...individual, has_photo: true } as Individual);
+    await photos();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Förstora bilden" })[0],
+    );
+    expect(screen.getByRole("dialog", { name: "Bild 1 av 1" })).toBeTruthy();
+  });
+});
+
+describe("försäljningen och bilderna (#703)", () => {
+  const PHOTOS = /följer med till den nya ägaren/;
+  const ok = (count: number) => ({
+    ok: true,
+    data: {
+      photos: Array.from({ length: count }, (_, i) => ({
+        id: `p${i}`,
+        first: i === 0,
+        allowed: false,
+        photographer: null,
+        large: false,
+        may_tick: false,
+        may_untick: false,
+      })),
+      individual_id: 1,
+      may_edit: false,
+      max: 8,
+    },
+  });
+  const usual = listPhotos.getMockImplementation()!;
+
+  afterEach(() => {
+    listPhotos.mockImplementation(usual);
+    getGenebankHerds.mockImplementation(() => new Promise(() => {}));
+    window.history.replaceState(null, "", "/");
+  });
+
+  async function sell() {
+    search.value = "salj=1&till=G2&datum=2026-01-01&miljo=prod";
+    getGenebankHerds.mockResolvedValue({
+      success: true,
+      herds: [{ herd: "G2", herd_name: "Grannen", is_active: true }],
+    });
+    updateIndividual.mockResolvedValue({ success: true });
+    render(
+      <LocalizationProvider dateAdapter={AdapterDateFns}>
+        {ui({ ...individual, can_transfer: true, is_registered: true })}
+      </LocalizationProvider>,
+    );
+    const dialog = screen.getByRole("dialog");
+    await within(dialog).findByTestId("sell-summary");
+    // the page's own call and the dialog's
+    await waitFor(() => expect(listPhotos).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    return dialog;
+  }
+
+  it("visar antalet bilder som följer med", async () => {
+    listPhotos.mockResolvedValue(ok(3));
+    const dialog = await sell();
+    expect(dialog.textContent).toContain(
+      "Kaninens 3 bilder följer med till den nya ägaren.",
+    );
+  });
+
+  it("säger inget om bilder vid en flytt till en egen besättning", async () => {
+    user.value = { is_owner: ["G1", "G2"] };
+    listPhotos.mockResolvedValue(ok(3));
+    const dialog = await sell();
+    expect(dialog.textContent).not.toMatch(PHOTOS);
+  });
+
+  it.each([
+    ["svarar med fel", async () => ({ ...ok(0), ok: false })],
+    ["kastar", () => Promise.reject(new Error("nät"))],
+    [
+      "gäller en annan kanin",
+      async () => ({ ...ok(3), data: { ...ok(3).data, individual_id: 9 } }),
+    ],
+  ])(
+    "säger inget och går att bekräfta när bildfrågan %s",
+    async (_, answer) => {
+      listPhotos.mockImplementation(answer);
+      const dialog = await sell();
+      expect(dialog.textContent).not.toMatch(PHOTOS);
+      fireEvent.click(within(dialog).getByRole("checkbox"));
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "Bekräfta försäljning" }),
+      );
+      await waitFor(() =>
+        expect(updateIndividual).toHaveBeenCalledWith(
+          "G1-2401",
+          expect.objectContaining({ herd: "G2" }),
+          "prod",
+        ),
+      );
+    },
+  );
 });

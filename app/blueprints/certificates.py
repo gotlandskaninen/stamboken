@@ -6,7 +6,6 @@ See ADR-0007 for conventions. Each route marked # [Next.js].
 """
 
 import logging
-import os
 
 import utils.data_access as da
 import utils.database as db
@@ -14,6 +13,7 @@ import utils.settings as settings
 from botocore.exceptions import BotoCoreError, ClientError
 from flask import Blueprint, jsonify, request, session
 from peewee import DoesNotExist
+from utils.cert_acess import current_certificate_pdf as stored_certificate_pdf
 from utils.cert_acess import current_row
 from utils.cert_service_v2 import (
     ATTESTER_GONE,
@@ -493,73 +493,51 @@ def undo_certificate_correction(i_number):
     return jsonify(_cert_entity(restored)), 200
 
 
-@certificates_bp.route("/v2/certificates/<i_number>")  # [Next.js]
-@json_login_required
-def download_certificate(i_number):
-    """Download the latest v2 certificate PDF."""
+def requested_certificate_pdf(i_number):
+    """(rabbit, the latest v2 certificate's PDF, None) for who may download it, else (None, None, the refusal)."""
     user_id = session.get("user_id", None)
 
     ind_dict = da.get_individual(i_number, user_id)
     if ind_dict is None:
-        return problem(404, "Not Found", f"Individual {i_number} not found")
+        return None, None, problem(404, "Not Found", f"Individual {i_number} not found")
 
     try:
         individual = db.Individual.get(db.Individual.number == i_number)
     except DoesNotExist:
-        return problem(404, "Not Found", f"Individual {i_number} not found")
+        return None, None, problem(404, "Not Found", f"Individual {i_number} not found")
 
     if not da.fetch_user_info(user_id).can_view_certificate(individual):
-        return problem(403, "Forbidden", "Bara ägaren, uppfödaren och genbanksansvarig kan hämta intyget")
+        return None, None, problem(403, "Forbidden", "Bara ägaren, uppfödaren och genbanksansvarig kan hämta intyget")
 
     if settings.service.demo_instance:  # never a stored certificate (stamboken-drift #117 p3)
-        from utils.cert_acess import certificate_filename, create_pdf_response, current_row
         from utils.cert_service_v2 import demo_certificate_pdf
 
         if individual.digital_certificate is None and current_row(individual) is None:
-            return problem(404, "Not Found", "Inget certifikat finns")
+            return None, None, problem(404, "Not Found", "Inget certifikat finns")
 
-        pdf_bytes = demo_certificate_pdf(individual, ind_dict, user_id)
-        return create_pdf_response(pdf_bytes, certificate_filename(individual))
+        return individual, demo_certificate_pdf(individual, ind_dict, user_id), None
 
+    # Legacy fallback only for v1-certified individuals. Before step A of stamboken-drift #69 the v2 pipeline
+    # uploaded to S3 before the DB commit, so a rolled-back issuance may have left an orphaned legacy-key PDF:
+    # without stored_certificate_pdf's guard that orphan would be served here.
     try:
-        cert = (
-            db.DigitalCertificateV2.select()
-            .where(
-                (db.DigitalCertificateV2.individual == individual) & (db.DigitalCertificateV2.is_current == True)  # noqa: E712
-            )
-            .get()
-        )
-    except DoesNotExist:
-        # Legacy fallback only for v1-certified individuals. Before step A of
-        # stamboken-drift #69 the v2 pipeline uploaded to S3 before the DB commit,
-        # so a rolled-back issuance may have left an orphaned legacy-key PDF —
-        # without this guard that orphan would be served here.
-        if individual.digital_certificate is None:
-            return problem(404, "Not Found", "Inget certifikat finns")
+        pdf_bytes = stored_certificate_pdf(individual)
+    except Exception:
+        logger.exception("Certificate download failed for %s", i_number)
+        missing = "Certifikatfil saknas" if current_row(individual) else "Inget certifikat finns"
+        return None, None, problem(404, "Not Found", missing)
+    if pdf_bytes is None:
+        return None, None, problem(404, "Not Found", "Inget certifikat finns")
+    return individual, pdf_bytes, None
 
-        from utils.cert_acess import certificate_filename, create_pdf_response, download_certificate_s3
 
-        try:
-            cert_bytes = download_certificate_s3(i_number)
-            return create_pdf_response(cert_bytes, certificate_filename(individual))
-        except Exception:
-            logger.exception("S3 certificate download failed for %s", i_number)
-            return problem(404, "Not Found", "Inget certifikat finns")
-
-    full_path = os.path.join("uppladdningar", cert.file_path)
-    if not os.path.exists(full_path):
-        # Disk copy lost — try the token-named S3 copy before giving up.
-        from utils.cert_acess import certificate_filename, create_pdf_response, download_certificate_v2
-
-        try:
-            pdf_bytes = download_certificate_v2(cert.verification_token)
-            return create_pdf_response(pdf_bytes, certificate_filename(individual))
-        except Exception:
-            logger.exception("S3 v2 certificate fallback failed for %s", i_number)
-            return problem(404, "Not Found", "Certifikatfil saknas")
-
-    with open(full_path, "rb") as f:
-        pdf_bytes = f.read()
+@certificates_bp.route("/v2/certificates/<i_number>")  # [Next.js]
+@json_login_required
+def download_certificate(i_number):
+    """Download the latest v2 certificate PDF."""
+    individual, pdf_bytes, refusal = requested_certificate_pdf(i_number)
+    if refusal:
+        return refusal
 
     from utils.cert_acess import certificate_filename, create_pdf_response
 

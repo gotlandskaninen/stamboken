@@ -347,11 +347,13 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
       await page
         .getByRole("button", { name: "Visa intyget" })
         .click({ timeout: 30000 });
-      const sheet = page.getByRole("img", { name: "Bild av pappersintyget" });
+      const sheet = page
+        .getByRole("dialog")
+        .getByRole("img", { name: `Intyget för ${rabbit}` });
       await expect(sheet).toBeVisible();
-      expect(
-        await sheet.evaluate((img: HTMLImageElement) => img.naturalWidth),
-      ).toBeGreaterThan(0);
+      await expect
+        .poll(() => sheet.evaluate((img: HTMLImageElement) => img.naturalWidth))
+        .toBeGreaterThan(0);
       // Back closes the picture, and the page is where it was (#676)
       await page.goBack();
       await expect(sheet).toBeHidden();

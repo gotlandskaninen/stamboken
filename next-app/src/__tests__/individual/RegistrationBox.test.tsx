@@ -23,6 +23,10 @@ vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   fetchApi: vi.fn(),
 }));
+// the undo dialog counts the rabbit's photos
+vi.mock("@/components/individual/photo-actions", () => ({
+  listPhotos: vi.fn(async () => ({ ok: false })),
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 

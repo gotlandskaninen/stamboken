@@ -110,6 +110,16 @@ export const NAV_CONFIG: AdminNavGroup[] = [
     ],
   },
   {
+    label: "BILDER",
+    items: [
+      {
+        href: "/stamboken/admin/bilder",
+        label: () => "Bilder",
+        show: isAdminOrManager,
+      },
+    ],
+  },
+  {
     label: "SYSTEM",
     items: [
       {

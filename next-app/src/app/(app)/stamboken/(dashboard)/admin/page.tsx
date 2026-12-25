@@ -140,6 +140,13 @@ export default async function AdminLandingPage() {
             countLabel: null,
             icon: "mail",
           },
+          {
+            href: "/stamboken/admin/bilder",
+            title: "Bilder",
+            description: "Kaninbilderna som föreningen får använda.",
+            countLabel: null,
+            icon: "camera",
+          },
         ] satisfies AdminCard[])
       : []),
     // Utlänk: /medlem har egen layout utan adminflikar (navConfig.isMemberAdmin).

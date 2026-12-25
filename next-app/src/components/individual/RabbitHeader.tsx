@@ -98,6 +98,29 @@ function Sentence({ rabbit }: { rabbit: Individual }) {
   );
 }
 
+/** A button only when pressing it does something. */
+function Opener({
+  onPhoto,
+  label,
+  children,
+}: {
+  onPhoto?: () => void;
+  label: string;
+  children: React.ReactNode;
+}) {
+  if (!onPhoto) return children;
+  return (
+    <button
+      type="button"
+      className={styles.photoOpen}
+      aria-label={label}
+      onClick={onPhoto}
+    >
+      {children}
+    </button>
+  );
+}
+
 /**
  * The top of the rabbit's page (#676): who it is, and what one can do with it. Whoever may edit presses the name
  * itself or Ändra uppgifter; Sälj and Rapportera död are in sight too, since a menu is not looked into.
@@ -109,7 +132,7 @@ export function RabbitHeader({
   onSell,
   onReportDeath,
   more,
-  photoUpload,
+  onPhoto,
 }: {
   rabbit: Individual;
   back: React.ReactNode;
@@ -118,7 +141,8 @@ export function RabbitHeader({
   onSell?: () => void;
   onReportDeath?: () => void;
   more: RabbitAction[];
-  photoUpload?: React.ReactNode;
+  /** Opens the photo in full size; undefined until there is a photo to open */
+  onPhoto?: () => void;
 }) {
   const { t } = useTranslation();
   // The server's own text: a time parsed here differs between the server's zone and the browser's
@@ -132,19 +156,20 @@ export function RabbitHeader({
       <div className={styles.headRow}>
         <div className={styles.thumb}>
           {rabbit.has_photo && broken !== photo ? (
-            // eslint-disable-next-line @next/next/no-img-element -- served by nginx, not for next/image
-            <img
-              className={styles.photo}
-              src={photo}
-              alt={rabbit.name || rabbit.number || ""}
-              onError={() => setBroken(photo)}
-            />
+            <Opener onPhoto={onPhoto} label={t("photos.enlarge")}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- served by nginx, not for next/image */}
+              <img
+                className={styles.photo}
+                src={photo}
+                alt={rabbit.name || rabbit.number || ""}
+                onError={() => setBroken(photo)}
+              />
+            </Opener>
           ) : (
             <div className={`sb-placeholder ${styles.noPhoto}`}>
               {t("individual.view.noPhoto")}
             </div>
           )}
-          {photoUpload}
         </div>
         <div className={styles.titles}>
           <div className="sb-eyebrow">{rabbit.number}</div>

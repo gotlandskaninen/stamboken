@@ -73,7 +73,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: "kanin",
     target: '[data-tour="rabbit-card"]',
-    href: `${MANUAL_PATH}#ladda-upp-ett-foto`,
+    href: `${MANUAL_PATH}#lägg-till-bilder-på-en-kanin`,
   },
   {
     id: "adminPage",

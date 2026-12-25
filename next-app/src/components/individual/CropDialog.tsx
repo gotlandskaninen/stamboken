@@ -92,7 +92,7 @@ export function CropDialog({
           image={imageUrl}
           crop={crop}
           zoom={zoom}
-          aspect={1}
+          aspect={4 / 3}
           onCropChange={setCrop}
           onZoomChange={setZoom}
           onCropComplete={onCropComplete}

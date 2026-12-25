@@ -227,6 +227,36 @@ describe("downloadExport", () => {
     expect(click).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [`attachment; filename=Testnamn-G1-2111.jpg`, "Testnamn-G1-2111.jpg"],
+    [
+      `attachment; filename=Ake-G1-1.jpg; filename*=UTF-8''%C3%85ke-G1-1.jpg`,
+      "Åke-G1-1.jpg",
+    ],
+    [`attachment; filename="x.csv"`, "x.csv"],
+    [`attachment; filename=Ake.jpg; filename*=UTF-8''%E5ke.jpg`, "Ake.jpg"],
+  ])("names the file as %s says", async (disposition, expected) => {
+    let name = "";
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      name = this.download;
+    });
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response("x", {
+            headers: { "Content-Disposition": disposition },
+          }),
+      ),
+    );
+    expect(await downloadExport("/x")).toBeNull();
+    expect(name).toBe(expected);
+  });
+
   it("returns the server's reason for a refusal and downloads nothing", async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click");
     vi.stubGlobal(

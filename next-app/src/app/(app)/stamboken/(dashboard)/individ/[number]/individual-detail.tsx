@@ -38,8 +38,12 @@ import {
   printedChanges,
   type PrintedChange,
 } from "@/lib/printedChanges";
-import { certificateName } from "@/lib/rabbit";
-import { PhotoUpload } from "@/components/individual/PhotoUpload";
+import {
+  RabbitPhotos,
+  apiBase,
+  type RabbitPhotosHandle,
+} from "@/components/individual/RabbitPhotos";
+import { countPhotos } from "@/components/individual/photoText";
 import { IdentitySection } from "@/components/individual/IdentitySection";
 import { PedigreeSection } from "@/components/individual/PedigreeSection";
 import {
@@ -64,7 +68,6 @@ import {
   type CorrectNumberHandle,
 } from "@/components/individual/CorrectNumberDialog";
 import { NotesSection } from "@/components/individual/NotesSection";
-import { PaperCertificate } from "@/components/individual/PaperCertificate";
 import { PaperCertificatePhoto } from "@/components/individual/PaperCertificatePhoto";
 import { DigitalCertificate } from "@/components/individual/DigitalCertificate";
 import { EditSaveBar } from "@/components/individual/EditSaveBar";
@@ -179,6 +182,9 @@ export function IndividualDetail({
   // Its own, so the save bar says "Sparar..." only while it saves.
   const [isSaving, startSaving] = useTransition();
   const mode = useMode();
+  const photos = React.useRef<RabbitPhotosHandle>(null);
+  // The photo beside the name opens only once there is a photo to open
+  const [photoRead, setPhotoRead] = React.useState(false);
   // Demo and production share the browser's storage and the rabbit's id: a draft stays in its own. By id, since
   // two siblings can swap numbers. A draft from before, by number, is not restored.
   const draftKey = `${mode}-${individual.id}`;
@@ -358,6 +364,40 @@ export function IndividualDetail({
     genebankId: individual.genebank_id,
     reader: readsMatrikel(user),
   };
+
+  // The certificate's picture, only when this viewer may see it: the digital one as its PDF's link (never in the
+  // test environment), the paper one when the API said it has a copy.
+  const numberPath = encodeURIComponent(individual.number || "");
+  const digitalCertificate =
+    !!individual.number &&
+    mode !== "demo" &&
+    !!individual.can_view_certificate &&
+    !!(individual.digital_certificate || individual.current_certificate);
+  const paperCopy =
+    individual.number && individual.can_view_certificate && hasPaperCertificate
+      ? `${apiBase(mode)}/v2/individual/${numberPath}/paper-certificate`
+      : undefined;
+  // issued_at in the address: an updated certificate is another picture
+  const issued = individual.current_certificate?.issued_at;
+  const certificate = digitalCertificate
+    ? {
+        src: `/api/v2/certificates/${numberPath}/bild${issued ? `?v=${encodeURIComponent(issued)}` : ""}`,
+        pdf: `/api/v2/certificates/${numberPath}`,
+      }
+    : paperCopy
+      ? { src: paperCopy }
+      : undefined;
+  const openCertificate = React.useCallback(
+    () => photos.current?.showCertificate(),
+    [],
+  );
+
+  // For the sale dialog; certificates are no photos
+  const photoCount = React.useCallback(
+    async () =>
+      (await countPhotos(individual.number || "", individual.id, mode)) ?? 0,
+    [individual.number, individual.id, mode],
+  );
 
   // Permission: current herd owner, genebank manager, or admin
   const canEdit =
@@ -879,16 +919,7 @@ export function IndividualDetail({
               : undefined
           }
           more={more}
-          photoUpload={
-            canEdit && individual.id != null && individual.number ? (
-              <PhotoUpload
-                key={individual.id}
-                individualNumber={individual.number}
-                individualId={individual.id}
-                hasPhoto={individual.has_photo}
-              />
-            ) : undefined
-          }
+          onPhoto={photoRead ? () => photos.current?.show() : undefined}
         />
       )}
 
@@ -984,23 +1015,58 @@ export function IndividualDetail({
           </div>
         ) : (
           <>
+            {individual.number && individual.id != null && (
+              <RabbitPhotos
+                key={individual.id} // a number passed to another rabbit leaves no chosen photo behind
+                ref={photos}
+                number={individual.number}
+                individualId={individual.id}
+                mayEdit
+                certificate={certificate}
+                hasPhoto={individual.has_photo}
+                mayExpect={!!canEdit}
+                version={`${herdId}|${individual.updated_at}`}
+                onRead={setPhotoRead}
+              />
+            )}
             <div className={styles.columns}>
               <RabbitFacts
                 rabbit={individual}
                 onFillIn={canEdit ? openForm : undefined}
                 certificate={
                   <>
-                    {individual.number && hasPaperCertificate && (
-                      <PaperCertificate
-                        number={individual.number}
-                        title={
-                          certificateName(individual, t) ??
-                          t("individual.view.certificate")
-                        }
-                      />
-                    )}
+                    {/* In a row of their own, above the digital certificate's buttons */}
+                    {digitalCertificate
+                      ? paperCopy && (
+                          // the paper copy of a rabbit whose row already shows the digital one
+                          <div>
+                            <a
+                              className={`${styles.textButton} ${styles.paperLink}`}
+                              href={paperCopy}
+                              target="_blank"
+                              rel="noopener"
+                            >
+                              {t("individual.view.showPaperCertificate")}{" "}
+                              <span className="sb-meta">
+                                {t("individual.certificate.newTab")}
+                              </span>
+                            </a>
+                          </div>
+                        )
+                      : certificate && (
+                          <div>
+                            <button
+                              type="button"
+                              className={styles.textButton}
+                              onClick={openCertificate}
+                            >
+                              {t("individual.view.showCertificate")}
+                            </button>
+                          </div>
+                        )}
                     <DigitalCertificate
                       individual={individual}
+                      onView={digitalCertificate ? openCertificate : undefined}
                       // the new certificate has the new details
                       onUpdated={() => setPrinted(null)}
                     />
@@ -1220,6 +1286,8 @@ export function IndividualDetail({
         }
         isSaving={isPending}
         error={sellError}
+        countPhotos={photoCount}
+        ownHerds={user.is_owner}
         memberLookup={memberLookup}
         onPrintCertificate={
           canPrintCertificate ? () => setCertificateOpen(true) : undefined

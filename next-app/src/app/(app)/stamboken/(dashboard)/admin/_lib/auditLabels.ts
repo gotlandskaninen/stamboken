@@ -23,6 +23,7 @@ export const TABLE_LABELS: Record<string, string> = {
   sale_request: "Köpbegäranden",
   member: "Personer",
   membership: "Medlemskap",
+  rabbit_photo: "Bilder",
 };
 
 export const OPERATION_LABELS: Record<string, string> = {
@@ -55,6 +56,7 @@ const EXPORT_TITLES: Record<string, string> = {
   "address-list": "Uttag: adresslistan till tryckeriet",
   koharen: "Uttag: Koharens lista över besättningar",
   kopare_medlem_uppslag: "Uppslag: medlem som köpare",
+  bild: "Uttag: en bild till föreningen",
 };
 
 export const tableLabel = (t: string) => TABLE_LABELS[t] ?? t;
@@ -232,6 +234,7 @@ export const FIELD_LABELS: Record<string, string> = {
   // rader som koden skriver själv: uttag, köpare och intyg
   action: "Händelse",
   actor_id: "Konto",
+  photo_id: "Bild",
   individual: "Kanin",
   individuals: "Kaniner",
   numbers: "Individnummer",

@@ -113,6 +113,11 @@ describe("export rows (log_export)", () => {
       rowTitle("membership", "export-koharen-2026-11-26T08:00:00+00:00"),
     ).toBe("Uttag: Koharens lista över besättningar");
     expect(
+      rowTitle("rabbit_photo", "export-bild-2026-12-24T08:00:00+00:00"),
+    ).toBe("Uttag: en bild till föreningen");
+    expect(tableLabel("rabbit_photo")).toBe("Bilder");
+    expect(fieldLabel("photo_id")).toBe("Bild");
+    expect(
       rowTitle("membership", "export-nytt-2026-11-25T08:00:00+00:00"),
     ).toBe("Uttag: nytt");
   });

@@ -31,6 +31,8 @@ from peewee import (
 
 # pylint: disable=import-error
 
+import utils.rabbit_photo as rabbit_photo  # isort:skip
+
 from utils.database import DB_PROXY as DATABASE  # isort:skip
 from utils.database import Authenticators  # isort: skip
 from utils.database import Bodyfat  # isort: skip
@@ -5699,6 +5701,7 @@ def erase_account(user):
     remove_profile_picture. The acceptance of the account rules (#187) holds no personal data and stays.
     """
     Authenticators.delete().where(Authenticators.user == user.id).execute()
+    rabbit_photo.erase_user(user.id)  # their ticks and photographers' names; the photos stay (#703)
     User.update(
         username=None,
         fullname=None,
