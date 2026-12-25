@@ -33,14 +33,18 @@ logger = logging.getLogger(__name__)
 
 LIFETIME = timedelta(days=90)
 MAX_BODY = 2000
+# what a request may hold at all, a draft included
+MAX_BODY_SENT = 20000
+MAX_RABBITS = 50
 MAX_PRICE = 100000
 MAX_LISTED = 200
 AUDIENCES = ("besattning", "medlem", "alla")
 TICKS = ("show_phone", "show_email", "show_number")
 
-# G1274, M902-2603: a herd or rabbit number.
-# shortcut: "G 12" (spaced, under three digits) passes; tighten if sellers write numbers that way.
-_NUMBER = re.compile(r"(?<!\w)[gm](?:\d+|[ -]\d{3,})", re.IGNORECASE)
+# A herd or rabbit number: written together in either case (G1274, m902-2603; not m2 or m3), spaced or hyphenated only
+# with a capital and three digits (G 1274), as grams and metres are small letters.
+# shortcut: "G 12" and "g 1274" pass; tighten if sellers write numbers that way.
+_NUMBER = re.compile(r"(?<!\w)(?:(?!m[23](?![\w-]))[gm]\d+|(?-i:[GM])[ -]\d{3,})", re.IGNORECASE)
 CONTACT_IN_TEXT = (
     "Skriv inte telefonnummer, e-post, individnummer eller besättningsnummer i texten. "
     "Telefon och e-post visar du med kryssen."
@@ -55,19 +59,16 @@ class AdError(Exception):
         self.status, self.detail, self.field = status, detail, field
 
 
-def _active_persons(user):
+def active_member(user):
+    """The account's person row (at most one, idx_member_user_unique), if it and its membership are active."""
     if user is None or user.id is None:
-        return []
-    return list(
+        return None
+    return (
         Member.select()
         .join(Membership)
         .where(Member.user == user.id, Member.end_date.is_null(True), Membership.membership_status == "active")
-        .order_by(Member.id)
+        .first()
     )
-
-
-def active_member(user):
-    return next(iter(_active_persons(user)), None)
 
 
 def member_has_right(member, herd):
@@ -90,7 +91,8 @@ def member_has_right(member, herd):
 
 def advertiser_for(user, herd):
     """The person row of `user` that gives the right to `herd`, or None."""
-    return next((m for m in _active_persons(user) if member_has_right(m, herd)), None)
+    member = active_member(user)
+    return member if member and member_has_right(member, herd) else None
 
 
 def _is_manager(user, genebank_id):
@@ -107,14 +109,16 @@ def may_contact(user, ad):
         return bool(user.is_admin or user.is_manager or active_member(user))
     if _is_manager(user, ad.genebank_id):
         return True
-    persons = _active_persons(user)
-    own = [p.membership_id for p in persons if p.role == "huvudmedlem"]
-    granted = HerdAccessGrant.select(HerdAccessGrant.herd).where(HerdAccessGrant.member.in_([p.id for p in persons]))
+    member = active_member(user)
+    if member is None:
+        return False
+    own = [member.membership_id] if member.role == "huvudmedlem" else []  # `== None` would match unowned herds
+    granted = HerdAccessGrant.select(HerdAccessGrant.herd).where(HerdAccessGrant.member == member.id)
     # only the herds that could give the right: this is asked for every ad in a list
     herds = Herd.select().where(
         Herd.genebank == ad.genebank_id, Herd.is_active, Herd.membership.in_(own) | Herd.id.in_(granted)
     )
-    return any(advertiser_for(user, herd) for herd in herds)
+    return any(member_has_right(member, herd) for herd in herds)
 
 
 def member_address(member, now):
@@ -227,6 +231,11 @@ def _bad(field, detail):
     return AdError(400, detail, field)
 
 
+def _storable(text):
+    """A string the database takes: not NUL, nor a lone surrogate (half an emoji)."""
+    return isinstance(text, str) and not any(c == "\0" or "\ud800" <= c <= "\udfff" for c in text)
+
+
 def _clean(fields):
     """The values of the columns named in `fields`, and the rabbit ids or None. Everything comes from JSON."""
     if not isinstance(fields, dict):
@@ -236,12 +245,16 @@ def _clean(fields):
         ids = fields["individuals"]
         if not isinstance(ids, list) or not all(type(i) is int and 0 < i < 2**31 for i in ids):
             raise _bad("individuals", "Välj kaniner i listan.")
+        if len(ids) > MAX_RABBITS:
+            raise _bad("individuals", "Välj högst 50 kaniner i en annons.")
         if len(set(ids)) != len(ids):
             raise _bad("individuals", "Samma kanin är vald två gånger.")
     if "body" in fields:
         body = fields["body"]
-        if not isinstance(body, str) or "\0" in body:  # Postgres refuses NUL
+        if not _storable(body):
             raise _bad("body", "Texten innehåller tecken som inte går att spara.")
+        if len(body) > MAX_BODY_SENT:
+            raise _bad("body", "Texten får vara högst 2 000 tecken.")
         values["body"] = body.strip()
     if "price" in fields:
         price = fields["price"]
@@ -472,7 +485,7 @@ def end(user, ad, note=None):
         association = removes_as(user, ad) == "forening"
         if not association:
             note = None
-        elif not isinstance(note, str) or not note.strip() or "\0" in note:
+        elif not _storable(note) or not note.strip():
             raise _bad("note", "Skriv varför annonsen tas bort.")
         else:
             note = note.strip()

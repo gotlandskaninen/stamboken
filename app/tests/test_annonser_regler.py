@@ -18,8 +18,19 @@ from utils.genetics import MAX_RABBIT_AGE_DAYS
 from tests.annonser_fixtures import AdTest
 from tests.concurrency import in_thread, lock_waiter, run_all, until
 
-STOPPED = ["ring 070-174 06 05", "+46701740605", "mejla a@example.com", "från G1274", "M902-2603", "g1274-2512"]
+STOPPED = [
+    "ring 070-174 06 05",
+    "+46701740605",
+    "mejla a@example.com",
+    "från G1274",
+    "M902-2603",
+    "g1274-2512",
+    "G 1274",
+    "M-902",
+    "från g1274",
+]
 ALLOWED = ["född 2026-05-04", "400 kr", "väger 3,5 kg", "7 ungar", "623 55 Visby", "ute året om"]
+ALLOWED += ["väger 900 g 2026", "väger 3500 g 1200 kr", "200 g 100 kr", "m 150 kr", "hage på 6 m2", "3 m3 hö"]
 
 
 def now():
@@ -43,6 +54,16 @@ class RightsTest(AdTest):
         self.assertIsNone(annonser.advertiser_for(self.owner, herd))
         self.assertFalse(annonser.member_has_right(main, herd))
 
+    def test_an_ended_person_row_gives_no_right(self):
+        herd = self.herds[0]
+        main = self.seller()
+        ad = self.ad()
+        db.Member.update(end_date=date.today()).where(db.Member.id == main.id).execute()
+        self.assertIsNone(annonser.active_member(self.owner))
+        self.assertIsNone(annonser.advertiser_for(self.owner, herd))
+        self.assertFalse(annonser.member_has_right(main, herd))
+        self.assertFalse(annonser.is_live(db.Ad.get_by_id(ad.id)))
+
     def test_nobody_advertises_from_outside_the_genebank(self):
         gx1 = db.Herd.create(genebank=self.genebanks[0], herd="GX1", herd_name="Utanför", is_active=True)
         self.seller(gx1)
@@ -64,6 +85,11 @@ class RightsTest(AdTest):
         old = self.user("gammal", ("owner", g2.id))
         inactive_herd = db.Herd.create(genebank=self.genebanks[0], herd="G9", herd_name="Vilande", is_active=False)
         idle = self._linked("tom", inactive_herd, "tom@example.invalid")
+        keeper = self.keeper_with_grant(g2)
+        elsewhere = self.user("mforvaltare", ("manager", self.genebanks[1].id))
+        left = db.Herd.create(genebank=self.genebanks[0], herd="G8", herd_name="Lämnad", is_active=True)
+        ended = self._linked("slutat", left, "slutat@example.invalid")
+        db.Member.update(end_date=date.today()).where(db.Member.user == ended.id).execute()
         table = [
             # reader, besattning, medlem, alla
             (None, False, False, True),
@@ -75,6 +101,9 @@ class RightsTest(AdTest):
             (old, False, False, True),
             (self.manager, True, True, True),
             (self.admin, True, True, True),
+            (keeper, True, True, True),
+            (elsewhere, False, True, True),
+            (ended, False, False, True),
         ]
         for user, *expected in table:
             for audience, may in zip(("besattning", "medlem", "alla"), expected, strict=True):
@@ -191,6 +220,9 @@ class DraftTest(WritingTest):
             ("individuals", [self.rabbit.id, self.rabbit.id]),
             ("body", 5),
             ("body", "a\0b"),
+            ("body", "halv \ud83d"),
+            ("body", "x" * 20001),
+            ("individuals", list(range(1, 52))),
             ("region", 5),
             ("price", "400"),
             ("price", True),
@@ -334,6 +366,9 @@ class PublishTest(WritingTest):
         self.assertEqual(annonser.removes_as(self.manager, ad), "forening")
         self.assertEqual(annonser.removes_as(self.admin, ad), "forening")
         self.assertIsNone(annonser.removes_as(stranger, ad))
+        elsewhere = self.user("mforvaltare", ("manager", self.genebanks[1].id))
+        self.assertIsNone(annonser.removes_as(elsewhere, ad))
+        self.refused(403, annonser.end, elsewhere, ad, "Skälet")
         self.assertIsNone(annonser.removes_as(None, ad))
         self.assertEqual(annonser.end(keeper, ad).ended_reason, "borttagen")
 
@@ -376,7 +411,7 @@ class EndTest(WritingTest):
 
     def test_an_ad_removed_by_the_association_stays_removed(self):
         ad = self.published()
-        for note in (None, "  ", 5):
+        for note in (None, "  ", 5, "a\0b", "halv \ud83d"):
             self.refused(400, annonser.end, self.manager, ad, note, field="note")
         ad = self.fresh(annonser.end(self.manager, ad, " Fel kaniner. "))
         self.assertEqual((ad.ended_reason, ad.ended_note), ("nekad", "Fel kaniner."))
