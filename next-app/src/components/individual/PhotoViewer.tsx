@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Dialog, useMediaQuery } from "@mui/material";
 import { PictureAsPdfOutlined } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import { BackStep } from "@/hooks/useBackStep";
 import type { Photo } from "./photo-actions";
-import { Consent } from "./photoText";
+import { Consent, useSlow } from "./photoText";
 import styles from "./rabbitPhotos.module.css";
 
 export type Picture = {
@@ -55,8 +55,12 @@ export function PhotoViewer(props: Props) {
   if (open && last !== pictures[index]) setLast(pictures[index]);
   const picture = open ? pictures[index] : last;
   const numbered = pictures.filter((p) => p.photo);
-  // Nothing is left while a change is being saved: its answer, or its failure, would be lost
-  const [busy, setBusy] = useState(false);
+  // Nothing is left while a change is being saved: its answer, or its failure, would be lost. The number is the
+  // change's own, so that a late answer to a given-up one does not free the next.
+  const [saving, setSaving] = useState(0);
+  const changes = useRef(0);
+  const busy = saving !== 0;
+  const slow = useSlow(saving);
   const [done, setDone] = useState<{ id: string; text: string } | null>(null);
   const [large, setLarge] = useState<string | null>(null);
   const show = (id: string) => {
@@ -67,7 +71,8 @@ export function PhotoViewer(props: Props) {
   const step = (by: number) =>
     show(pictures[(index + by + pictures.length) % pictures.length].id);
   const close = () => {
-    if (busy) return;
+    if (busy && !slow) return;
+    setSaving(0);
     setDone(null);
     setLarge(null);
     onClose();
@@ -79,6 +84,13 @@ export function PhotoViewer(props: Props) {
         total: numbered.length,
       });
   const enlarged = !!picture && large === picture.id;
+  const news = slow
+    ? t("photos.noAnswer")
+    : busy
+      ? t("photos.saving")
+      : done && done.id === picture?.id
+        ? done.text
+        : "";
   const unread = !!picture && !picture.photo && props.broken;
   const button = `sb-btn sb-btn-secondary ${styles.button}`;
 
@@ -88,7 +100,7 @@ export function PhotoViewer(props: Props) {
         <BackStep
           onBack={() => {
             close();
-            return busy;
+            return busy && !slow;
           }}
         />
       )}
@@ -121,7 +133,7 @@ export function PhotoViewer(props: Props) {
               <button
                 type="button"
                 className={`sb-btn sb-btn-ghost ${styles.button}`}
-                disabled={busy}
+                disabled={busy && !slow}
                 onClick={close}
               >
                 {t("common.close")}
@@ -176,11 +188,8 @@ export function PhotoViewer(props: Props) {
               </div>
             )}
             {/* There before its text, or a screen reader may not say it */}
-            <p
-              aria-live="polite"
-              className={busy || done ? styles.ok : styles.silent}
-            >
-              {busy ? t("photos.saving") : done?.id === picture.id && done.text}
+            <p aria-live="polite" className={news ? styles.ok : styles.silent}>
+              {news}
             </p>
             <Sheet
               key={picture.id}
@@ -189,7 +198,11 @@ export function PhotoViewer(props: Props) {
               // with one photo there is nothing to choose between
               single={numbered.length < 2}
               busy={busy}
-              setBusy={setBusy}
+              start={() => {
+                const change = ++changes.current;
+                setSaving(change);
+                return () => setSaving((now) => (now === change ? 0 : now));
+              }}
               onDone={(text) => setDone({ id: picture.id, text })}
               enlarged={enlarged}
               onEnlarge={() => setLarge(enlarged ? null : picture.id)}
@@ -208,7 +221,7 @@ function Sheet({
   mayMakeFirst,
   single,
   busy,
-  setBusy,
+  start,
   onDone,
   enlarged,
   onEnlarge,
@@ -218,7 +231,8 @@ function Sheet({
   picture: Picture;
   single: boolean;
   busy: boolean;
-  setBusy: (busy: boolean) => void;
+  /** Marks a change as on its way; the answer calls what it returns */
+  start: () => () => void;
   onDone: (text: string) => void;
   enlarged: boolean;
   onEnlarge: () => void;
@@ -238,7 +252,7 @@ function Sheet({
   const typed = photographer.trim();
 
   const run = async (call: () => Promise<string | null>, message = "") => {
-    setBusy(true);
+    const answered = start();
     setError(null);
     onDone("");
     try {
@@ -246,7 +260,7 @@ function Sheet({
       setError(failed);
       if (!failed) onDone(message);
     } finally {
-      setBusy(false);
+      answered();
     }
   };
   const button = `sb-btn sb-btn-secondary ${styles.button}`;
@@ -297,25 +311,21 @@ function Sheet({
                 value={photographer}
                 onChange={(e) => setPhotographer(e.target.value)}
               />
-              {typed !== stored &&
-                (photo.allowed ? (
-                  <button
-                    type="button"
-                    className={button}
-                    disabled={busy}
-                    onClick={() =>
-                      run(
-                        () => onChange(photo, { photographer: typed }),
-                        t("photos.photographerSaved"),
-                      )
-                    }
-                  >
-                    {t("photos.savePhotographer")}
-                  </button>
-                ) : (
-                  // without an uploader the server takes a name only with the tick
-                  <p className={styles.small}>{t("photos.nameWithTick")}</p>
-                ))}
+              {typed !== stored && (
+                <button
+                  type="button"
+                  className={button}
+                  disabled={busy}
+                  onClick={() =>
+                    run(
+                      () => onChange(photo, { photographer: typed }),
+                      t("photos.photographerSaved"),
+                    )
+                  }
+                >
+                  {t("photos.savePhotographer")}
+                </button>
+              )}
             </div>
           ) : (
             photo.photographer && (

@@ -1455,6 +1455,8 @@ describe("individual-detail bilder och intyget (#703)", () => {
       "/api/v2/individual/G1-2401/paper-certificate",
     );
     expect(link.getAttribute("target")).toBe("_blank");
+    // on a line of their own
+    expect(link.parentElement!.childElementCount).toBe(1);
   });
 
   it("draws an updated certificate anew, also after a failed picture", async () => {

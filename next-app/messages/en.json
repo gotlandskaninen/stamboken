@@ -1470,7 +1470,8 @@
     "hiddenTitle": "Your photos that the buyer does not see",
     "hiddenNote": "Only you see these photos, not the buyer. They are removed after 30 days, except those with the tick, which the association keeps.",
     "unreachable": "Could not reach Stamboken. Try again.",
-    "signedOut": "You have been signed out. Sign in in a new tab and then press Try again.",
+    "noAnswer": "There is no answer from Stamboken. Close and reload the page.",
+    "signedOut": "You have been signed out. Sign in in a new tab and then try again here.",
     "tooBig": "The file is too large. Max 25 MB.",
     "addTitle_one": "Add {{count}} photo",
     "addTitle_other": "Add {{count}} photos",
@@ -1492,7 +1493,6 @@
     "saving": "Saving…",
     "loading": "Fetching the photos…",
     "certificateBroken": "The picture of the certificate could not be shown.",
-    "nameWithTick": "The name is saved when you tick the box.",
     "enlargeNamed": "Enlarge the photo: {{what}}"
   }
 }

@@ -8,7 +8,7 @@ import { useLeaveWarning } from "@/app/(app)/stamboken/(dashboard)/arsrapport/us
 import { useMode } from "@/lib/mode-context";
 import { newOperationId } from "@/lib/herdTracking";
 import { addPhoto } from "./photo-actions";
-import { Consent, lost, usePhotoError } from "./photoText";
+import { Consent, lost, usePhotoError, useSlow } from "./photoText";
 import { MAX_FILE_SIZE, preparePhoto } from "./preparePhoto";
 import { CropDialog } from "./CropDialog";
 import styles from "./rabbitPhotos.module.css";
@@ -74,6 +74,7 @@ export function PhotoAdd({
   const [sending, setSending] = useState<{ at: number; of: number } | null>(
     null,
   );
+  const slow = useSlow(sending);
   const [started, setStarted] = useState(false);
   const [asking, setAsking] = useState(false);
   // The address of the photo being cropped
@@ -116,6 +117,7 @@ export function PhotoAdd({
       setSending({ at: at + 1, of: items.length });
       change(item.id, { error: undefined });
       const failed = await send(item);
+      if (closed.current) return; // given up on: nothing more is sent
       if (!failed) {
         setChosen((list) => list.filter((c) => c.id !== item.id));
         setUploaded(++done);
@@ -135,7 +137,7 @@ export function PhotoAdd({
   };
 
   const leave = () => {
-    if (sending) return;
+    if (sending && !slow) return;
     if (!chosen.length) close(uploaded);
     else setAsking(true);
   };
@@ -240,6 +242,7 @@ export function PhotoAdd({
                   {t("photos.sending", { n: sending.at, total: sending.of })}
                 </p>
                 <LinearProgress />
+                {slow && <p>{t("photos.noAnswer")}</p>}
               </>
             )}
           </div>
@@ -277,7 +280,7 @@ export function PhotoAdd({
               <button
                 type="button"
                 className={`sb-btn sb-btn-ghost ${styles.button}`}
-                disabled={!!sending}
+                disabled={!!sending && !slow}
                 onClick={leave}
               >
                 {t(started ? "common.close" : "common.cancel")}

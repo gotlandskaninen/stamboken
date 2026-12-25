@@ -153,8 +153,11 @@
   border-radius: 6px;
 }
 
+/* Rows as high as their content: in a dialog of limited height a child with a min-height would otherwise be
+   squeezed to it, and its text run over the next one. The dialog scrolls instead. */
 .viewer {
   display: grid;
+  grid-auto-rows: max-content;
   gap: 14px;
   padding: 16px;
   overflow-y: auto;

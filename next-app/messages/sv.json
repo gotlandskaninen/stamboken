@@ -1612,7 +1612,8 @@
     "hiddenTitle": "Dina bilder som köparen inte ser",
     "hiddenNote": "De här bilderna ser bara du, inte köparen. De tas bort efter 30 dagar, utom de med kryss, som finns kvar hos föreningen.",
     "unreachable": "Det gick inte att nå Stamboken. Försök igen.",
-    "signedOut": "Du har loggats ut. Logga in i en ny flik och tryck sedan på Försök igen.",
+    "noAnswer": "Det kommer inget svar från Stamboken. Stäng och ladda om sidan.",
+    "signedOut": "Du har loggats ut. Logga in i en ny flik och försök sedan igen här.",
     "tooBig": "Filen är för stor. Max 25 MB.",
     "addTitle_one": "Lägg till {{count}} bild",
     "addTitle_other": "Lägg till {{count}} bilder",
@@ -1634,7 +1635,6 @@
     "saving": "Sparar…",
     "loading": "Hämtar bilderna…",
     "certificateBroken": "Bilden av intyget gick inte att visa.",
-    "nameWithTick": "Namnet sparas när du kryssar i rutan.",
     "enlargeNamed": "Förstora bilden: {{what}}"
   }
 }

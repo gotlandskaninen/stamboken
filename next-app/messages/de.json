@@ -1315,7 +1315,8 @@
     "hiddenTitle": "Deine Bilder, die der Käufer nicht sieht",
     "hiddenNote": "Diese Bilder siehst nur du, nicht der Käufer. Sie werden nach 30 Tagen entfernt, außer denen mit Häkchen, die beim Verein bleiben.",
     "unreachable": "Stamboken war nicht erreichbar. Versuche es erneut.",
-    "signedOut": "Du wurdest abgemeldet. Melde dich in einem neuen Tab an und drücke dann auf Erneut versuchen.",
+    "noAnswer": "Stamboken antwortet nicht. Schließe und lade die Seite neu.",
+    "signedOut": "Du wurdest abgemeldet. Melde dich in einem neuen Tab an und versuche es dann hier erneut.",
     "tooBig": "Die Datei ist zu groß. Höchstens 25 MB.",
     "addTitle_one": "{{count}} Bild hinzufügen",
     "addTitle_other": "{{count}} Bilder hinzufügen",
@@ -1337,7 +1338,6 @@
     "saving": "Wird gespeichert…",
     "loading": "Bilder werden geladen…",
     "certificateBroken": "Das Bild der Bescheinigung konnte nicht angezeigt werden.",
-    "nameWithTick": "Der Name wird gespeichert, wenn du das Häkchen setzt.",
     "enlargeNamed": "Bild vergrößern: {{what}}"
   }
 }

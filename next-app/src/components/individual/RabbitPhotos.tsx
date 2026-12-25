@@ -53,6 +53,7 @@ export function RabbitPhotos({
   certificate,
   ref,
   hasPhoto = false,
+  mayExpect = mayEdit,
   version,
   onRead,
 }: {
@@ -64,6 +65,8 @@ export function RabbitPhotos({
   ref?: React.Ref<RabbitPhotosHandle>;
   /** The page knows of a photo: its place is kept while the list is fetched */
   hasPhoto?: boolean;
+  /** The page's own idea of who may add: only decides whether the section shows while the list is fetched */
+  mayExpect?: boolean;
   /** Changes when the rabbit does (a sale, an undone one): the list is read again */
   version?: string;
   /** Whether there is a photo to show, once the list is read */
@@ -239,6 +242,16 @@ export function RabbitPhotos({
       };
     });
 
+  const drop = (id: string) =>
+    setData(
+      (list) =>
+        list && {
+          ...list,
+          photos: list.photos.filter((p) => p.id !== id),
+          own_hidden: list.own_hidden.filter((p) => p.id !== id),
+        },
+    );
+
   const sendQueued = async (item: PendingUpload) => {
     setSending(true);
     setQueueError(null);
@@ -251,7 +264,7 @@ export function RabbitPhotos({
     if (error) setQueueError(error);
     else {
       await dropQueued(item);
-      await changed(t("photos.uploaded", { count: 1 }));
+      void changed(t("photos.uploaded", { count: 1 }));
     }
     setSending(false);
   };
@@ -268,7 +281,7 @@ export function RabbitPhotos({
     if (data) keep(data);
     setViewing(null);
     setPicked(null); // the large one is the first again
-    await changed(t("photos.madeFirst"));
+    void changed(t("photos.madeFirst"));
     return null;
   };
 
@@ -301,6 +314,8 @@ export function RabbitPhotos({
 
   const nothing = !pictures.length && !hidden.length && !certificate;
   if (data && !loadError && !message && !edit && nothing) return null;
+  // nothing known to come: no section that flashes and goes
+  if (waiting && !hasPhoto && !certificate && !mayExpect) return null;
 
   return (
     <section className={styles.section} aria-labelledby="rabbit-photos-title">
@@ -356,6 +371,25 @@ export function RabbitPhotos({
               />
             </button>
           )}
+          {pictures.length > (large ? 1 : 0) && (
+            <div className={styles.grid}>
+              {pictures.map((p, i) =>
+                small(
+                  p,
+                  p.photo
+                    ? [
+                        t("photos.showSmall", { n: i + 1 }),
+                        p.photo.first && photos.length > 1
+                          ? t("photos.profile")
+                          : "",
+                      ]
+                        .filter(Boolean)
+                        .join(", ")
+                    : t("individual.view.showCertificate"),
+                ),
+              )}
+            </div>
+          )}
           {edit && large?.photo && !large.photo.first && photos.length > 1 && (
             <div className={styles.field}>
               <button
@@ -380,25 +414,6 @@ export function RabbitPhotos({
                 <p role="alert" className={styles.error}>
                   {firstError.text}
                 </p>
-              )}
-            </div>
-          )}
-          {pictures.length > (large ? 1 : 0) && (
-            <div className={styles.grid}>
-              {pictures.map((p, i) =>
-                small(
-                  p,
-                  p.photo
-                    ? [
-                        t("photos.showSmall", { n: i + 1 }),
-                        p.photo.first && photos.length > 1
-                          ? t("photos.profile")
-                          : "",
-                      ]
-                        .filter(Boolean)
-                        .join(", ")
-                    : t("individual.view.showCertificate"),
-                ),
               )}
             </div>
           )}
@@ -518,14 +533,15 @@ export function RabbitPhotos({
           );
           if (error) return error;
           if (data) keep(data);
-          await changed();
+          void changed();
           return null;
         }}
         onRemove={async (photo) => {
           const { error } = await attempt(() => removePhoto(photo.id, env));
           if (error) return error;
           setViewing(null);
-          await changed(t("photos.removed"));
+          drop(photo.id); // also when the list cannot be read again
+          void changed(t("photos.removed"));
           return null;
         }}
       />

@@ -520,7 +520,7 @@ describe("RabbitPhotos: the page moves on", () => {
     await waitFor(() => expect(screen.getByRole("checkbox")).toBeChecked());
   });
 
-  it("sends a photographer with the tick, and saves it alone only once ticked", async () => {
+  it("sends a typed photographer with the tick, and clears it after an untick", async () => {
     serve({ photos: eight(1) });
     actions.changePhoto.mockResolvedValueOnce({
       ok: true,
@@ -536,10 +536,6 @@ describe("RabbitPhotos: the page moves on", () => {
     const field = () =>
       screen.getByLabelText("Fotograf (om du vill)") as HTMLInputElement;
     fireEvent.change(field(), { target: { value: " Kim " } });
-    no("Spara fotografen");
-    expect(
-      screen.getByText("Namnet sparas när du kryssar i rutan."),
-    ).toBeVisible();
     serve({
       photos: [
         photo("p1", { first: true, allowed: true, photographer: "Kim" }),
@@ -641,7 +637,7 @@ describe("RabbitPhotos: uploading and leaving", () => {
     await waitFor(() =>
       expect(
         screen.getAllByText(
-          "Du har loggats ut. Logga in i en ny flik och tryck sedan på Försök igen.",
+          "Du har loggats ut. Logga in i en ny flik och försök sedan igen här.",
         ),
       ).toHaveLength(2),
     );
@@ -767,7 +763,7 @@ describe("RabbitPhotos: the viewer and who may do what", () => {
       { first: true },
       "prod",
     );
-    expect(actions.refreshRabbitPage).toHaveBeenCalled();
+    await waitFor(() => expect(actions.refreshRabbitPage).toHaveBeenCalled());
   });
 
   it("the word Profilbild is on the first photo only, also for who may not edit", async () => {
@@ -970,5 +966,225 @@ describe("RabbitPhotos: the viewer and who may do what", () => {
     show();
     fireEvent.click(await screen.findByRole("button", { name: "Försök igen" }));
     expect(await screen.findByRole("img")).toBeVisible();
+  });
+});
+
+describe("RabbitPhotos: a silent network", () => {
+  const silent = () => new Promise<never>(() => {});
+  const noAnswer =
+    "Det kommer inget svar från Stamboken. Stäng och ladda om sidan.";
+  const after = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("frees the viewer when the change is answered, not when the list is read again", async () => {
+    serve({ photos: eight(2) });
+    actions.changePhoto.mockResolvedValue({
+      ok: true,
+      data: photo("p1", { first: true, allowed: true }),
+    });
+    show();
+    await loaded();
+    fireEvent.click(button(/^Förstora bilden/));
+    actions.listPhotos.mockImplementation(silent);
+    fireEvent.click(screen.getByRole("checkbox"));
+    await waitFor(() => expect(button("Stäng")).toBeEnabled());
+    expect(button("Nästa")).toBeEnabled();
+    expect(screen.getByRole("checkbox")).toBeChecked();
+  });
+
+  it("frees Gör till profilbild when the change is answered", async () => {
+    serve({ photos: eight(3) });
+    actions.changePhoto.mockResolvedValue({
+      ok: true,
+      data: photo("p2", { first: true }),
+    });
+    show();
+    await loaded();
+    fireEvent.click(button("Visa bild 2"));
+    actions.listPhotos.mockImplementation(silent);
+    fireEvent.click(button("Gör till profilbild"));
+    await screen.findByText("Bilden är nu kaninens profilbild.");
+    fireEvent.click(button("Visa bild 2"));
+    await waitFor(() => expect(button("Gör till profilbild")).toBeEnabled());
+  });
+
+  it("frees the old queue when the photo is answered", async () => {
+    const entry = {
+      number: "G1-2401",
+      individualId: 7,
+      blob: new Blob(["o"]),
+      env: "prod",
+    };
+    queue.getPendingUploads.mockResolvedValue([
+      { ...entry, uploadId: "u1" },
+      { ...entry, uploadId: "u2" },
+    ]);
+    show();
+    await screen.findAllByRole("button", { name: "Kasta" });
+    actions.listPhotos.mockImplementation(silent);
+    fireEvent.click(screen.getAllByRole("button", { name: "Ladda upp" })[0]);
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Kasta" })).toHaveLength(1),
+    );
+    await waitFor(() => expect(button("Ladda upp")).toBeEnabled());
+  });
+
+  it("a late answer to a change given up on does not free the next one", async () => {
+    let answer: (value: unknown) => void = () => {};
+    serve({ photos: eight(2) });
+    actions.changePhoto
+      .mockReturnValueOnce(new Promise((r) => (answer = r)))
+      .mockImplementation(silent);
+    show();
+    await loaded();
+    fireEvent.click(button(/^Förstora bilden/));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(screen.getByRole("checkbox"));
+    await after(21_000);
+    fireEvent.click(button("Stäng"));
+    await after(1_000);
+    fireEvent.click(button(/^Förstora bilden/));
+    fireEvent.click(screen.getByRole("checkbox"));
+    await act(async () =>
+      answer({ ok: true, data: photo("p1", { first: true, allowed: true }) }),
+    );
+    await after(1_000);
+    expect(button("Stäng")).toBeDisabled();
+  });
+
+  it("takes a removed photo out although the list cannot be read", async () => {
+    serve({ photos: eight(2) });
+    show();
+    await loaded();
+    fireEvent.click(button(/^Förstora bilden/));
+    actions.listPhotos.mockRejectedValue(new TypeError("offline"));
+    fireEvent.click(button("Ta bort bilden"));
+    fireEvent.click(button("Ja, ta bort bilden"));
+    expect(await screen.findByText("Bilden är borttagen.")).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { name: "Bilder (1)" }),
+    ).toBeVisible();
+  });
+
+  it("lets the viewer be closed after 20 s without an answer", async () => {
+    serve({ photos: eight(2) });
+    actions.changePhoto.mockImplementation(silent);
+    show();
+    await loaded();
+    fireEvent.click(button(/^Förstora bilden/));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(screen.getByRole("checkbox"));
+    await after(19_000);
+    expect(button("Stäng")).toBeDisabled();
+    expect(screen.queryByText(noAnswer)).toBeNull();
+    await after(2_000);
+    expect(screen.getByText(noAnswer)).toBeInTheDocument();
+    fireEvent.click(button("Stäng"));
+    await after(1_000);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(button(/^Förstora bilden/));
+    expect(button("Stäng")).toBeEnabled();
+    expect(screen.queryByText(noAnswer)).toBeNull();
+  });
+
+  it("lets the upload be left after 20 s, through the question, and sends no more", async () => {
+    let answer: (value: unknown) => void = () => {};
+    actions.addPhoto.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    show();
+    await loaded();
+    choose("a.jpg", "b.jpg");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(button("Ladda upp"));
+    await after(19_000);
+    expect(button("Stäng")).toBeDisabled();
+    await after(2_000);
+    expect(screen.getByText(noAnswer)).toBeInTheDocument();
+    fireEvent.click(button("Stäng"));
+    fireEvent.click(button("Stäng ändå"));
+    await after(1_000);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => answer({ ok: true, data: photo("new") }));
+    await after(1_000);
+    expect(actions.addPhoto).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives the question for the page 5 s, then calls it no network", async () => {
+    const gone = new AbortController();
+    gone.abort();
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValue(gone.signal);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        if (init.signal?.aborted) throw new DOMException("", "TimeoutError");
+        return { type: "opaqueredirect" };
+      }),
+    );
+    actions.addPhoto.mockRejectedValue(new TypeError("Failed to fetch"));
+    show();
+    await loaded();
+    choose("a.jpg");
+    fireEvent.click(button("Ladda upp"));
+    expect(
+      await screen.findByText("Det gick inte att nå Stamboken. Försök igen."),
+    ).toBeVisible();
+    expect(timeout).toHaveBeenCalledWith(5000);
+  });
+});
+
+describe("RabbitPhotos: round 2", () => {
+  it("lets the owner clear the photographer of an unticked photo, and shows a refusal", async () => {
+    serve({ photos: [photo("p1", { first: true, photographer: "Kim" })] });
+    actions.changePhoto.mockResolvedValue({
+      ok: false,
+      status: 400,
+      detail: "Fotografens namn kan bara anges tillsammans med ditt kryss.",
+    });
+    show();
+    await loaded();
+    fireEvent.click(button(/^Förstora bilden/));
+    fireEvent.change(screen.getByLabelText("Fotograf (om du vill)"), {
+      target: { value: "" },
+    });
+    fireEvent.click(button("Spara fotografen"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "tillsammans med ditt kryss",
+    );
+    expect(actions.changePhoto).toHaveBeenCalledWith(
+      "p1",
+      { photographer: "" },
+      "prod",
+    );
+    // no empty message box beside the refusal
+    const region = screen
+      .getByRole("dialog")
+      .querySelector("[aria-live]") as HTMLElement;
+    expect(region.textContent).toBe("");
+    expect(region.className).not.toMatch(/ok/);
+  });
+
+  it("has Gör till profilbild below the small photos", async () => {
+    serve({ photos: eight(2) });
+    show();
+    await loaded();
+    fireEvent.click(button("Visa bild 2"));
+    expect(
+      button("Visa bild 2").compareDocumentPosition(
+        button("Gör till profilbild"),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("shows no section while loading when nothing is known to come", () => {
+    actions.listPhotos.mockReturnValue(new Promise(() => {}));
+    show({ mayExpect: false });
+    expect(screen.queryByRole("heading", { name: "Bilder" })).toBeNull();
+    cleanup();
+    show({ mayExpect: true });
+    expect(screen.getByRole("heading", { name: "Bilder" })).toBeVisible();
   });
 });

@@ -177,6 +177,13 @@
   color: var(--sb-ink-3);
 }
 
+.paperLink {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .textButton {
   min-height: 44px;
   padding: 0;

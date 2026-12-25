@@ -1028,6 +1028,7 @@ export function IndividualDetail({
                 mayEdit
                 certificate={certificate}
                 hasPhoto={individual.has_photo}
+                mayExpect={!!canEdit}
                 version={`${herdId}|${individual.updated_at}`}
                 onRead={setPhotoRead}
               />
@@ -1038,29 +1039,35 @@ export function IndividualDetail({
                 onFillIn={canEdit ? openForm : undefined}
                 certificate={
                   <>
-                    {!digitalCertificate && certificate && (
-                      <button
-                        type="button"
-                        className={styles.textButton}
-                        onClick={openCertificate}
-                      >
-                        {t("individual.view.showCertificate")}
-                      </button>
-                    )}
-                    {/* The paper copy of a rabbit whose row already shows the digital one */}
-                    {digitalCertificate && paperCopy && (
-                      <a
-                        className={styles.textButton}
-                        href={paperCopy}
-                        target="_blank"
-                        rel="noopener"
-                      >
-                        {t("individual.view.showPaperCertificate")}{" "}
-                        <span className="sb-meta">
-                          {t("individual.certificate.newTab")}
-                        </span>
-                      </a>
-                    )}
+                    {/* In a row of their own, above the digital certificate's buttons */}
+                    {digitalCertificate
+                      ? paperCopy && (
+                          // the paper copy of a rabbit whose row already shows the digital one
+                          <div>
+                            <a
+                              className={`${styles.textButton} ${styles.paperLink}`}
+                              href={paperCopy}
+                              target="_blank"
+                              rel="noopener"
+                            >
+                              {t("individual.view.showPaperCertificate")}{" "}
+                              <span className="sb-meta">
+                                {t("individual.certificate.newTab")}
+                              </span>
+                            </a>
+                          </div>
+                        )
+                      : certificate && (
+                          <div>
+                            <button
+                              type="button"
+                              className={styles.textButton}
+                              onClick={openCertificate}
+                            >
+                              {t("individual.view.showCertificate")}
+                            </button>
+                          </div>
+                        )}
                     <DigitalCertificate
                       individual={individual}
                       onView={digitalCertificate ? openCertificate : undefined}
