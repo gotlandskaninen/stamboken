@@ -15,6 +15,7 @@ export type Photo = {
 };
 
 export type Photos = {
+  individual_id: number;
   photos: Photo[];
   may_edit: boolean;
   max: number;

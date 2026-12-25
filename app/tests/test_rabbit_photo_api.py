@@ -383,6 +383,10 @@ class TestPost(ApiTest):
         unticked = self.post(client, allowed="false").get_json()
         self.assertEqual((unticked["allowed"], unticked["large"]), (False, False))
 
+    def test_the_list_says_which_rabbit_it_is(self):
+        resp = self.listing(self.client(self.owner))
+        self.assertEqual(resp.get_json()["individual_id"], self.rabbit.id)
+
     def test_the_ninth_and_remove(self):
         client = self.client(self.owner)
         photos = [self.add(RED) for _ in range(8)]

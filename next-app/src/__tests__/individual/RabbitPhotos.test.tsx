@@ -65,7 +65,7 @@ const theirs = { may_tick: false, may_untick: false };
 function serve(data: Partial<Photos> = {}) {
   actions.listPhotos.mockResolvedValue({
     ok: true,
-    data: { photos: [], may_edit: true, max: 8, ...data },
+    data: { individual_id: 7, photos: [], may_edit: true, max: 8, ...data },
   });
 }
 const eight = (n: number) =>
@@ -128,6 +128,24 @@ afterEach(() => {
 });
 
 describe("RabbitPhotos: adding", () => {
+  it("refuses the list of another rabbit that got the number meanwhile", async () => {
+    serve({ photos: eight(2) });
+    const view = show({ version: "1" });
+    await loaded();
+    expect(button("Lägg till bilder")).toBeVisible();
+    serve({ individual_id: 9, photos: [photo("other", { first: true })] });
+    view.rerender(
+      <ModeProvider mode="prod">
+        <RabbitPhotos number="G1-2401" individualId={7} mayEdit version="2" />
+      </ModeProvider>,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Numret hör nu till en annan kanin. Ladda om sidan.",
+    );
+    no(/bild/i);
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+
   it("deletes the offline queue from before #703, photos and all", async () => {
     const deleteDatabase = vi.fn();
     vi.stubGlobal("indexedDB", { deleteDatabase });

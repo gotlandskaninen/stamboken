@@ -1474,6 +1474,7 @@
     "slowUpload": "This is taking a long time. The photo may still arrive. Wait, or close and reload the page before you add it again.",
     "closeSending": "The photo being uploaded now may still arrive.",
     "noAnswerPage": "Stamboken is not answering. Reload the page.",
+    "otherRabbit": "This number now belongs to another rabbit. Reload the page.",
     "closeSendingMore": "The photo being uploaded now may still arrive. The ones left are not included if you close.",
     "lateFailed": "{{name}} was not uploaded. Add it again.",
     "unreadable": "The file could not be read. It may be damaged.",

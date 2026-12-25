@@ -1319,6 +1319,7 @@
     "slowUpload": "Das dauert lange. Das Bild kann noch ankommen. Warte, oder schließe und lade die Seite neu, bevor du es erneut hinzufügst.",
     "closeSending": "Das Bild, das gerade hochgeladen wird, kann trotzdem ankommen.",
     "noAnswerPage": "Stamboken antwortet nicht. Lade die Seite neu.",
+    "otherRabbit": "Diese Nummer gehört jetzt zu einem anderen Kaninchen. Lade die Seite neu.",
     "closeSendingMore": "Das Bild, das gerade hochgeladen wird, kann trotzdem ankommen. Die übrigen werden nicht übernommen, wenn du schließt.",
     "lateFailed": "{{name}} wurde nicht hochgeladen. Füge es erneut hinzu.",
     "unreadable": "Die Datei konnte nicht gelesen werden. Sie ist vielleicht beschädigt.",

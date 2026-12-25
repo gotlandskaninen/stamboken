@@ -124,6 +124,7 @@ def list_photos(number):
         return _no_rabbit()
     return jsonify(
         {
+            "individual_id": individual.id,  # a number can pass to another rabbit while the page is open
             "photos": _listed(individual, rp.photos(individual)),
             "may_edit": _may_edit(individual),
             "max": rp.MAX_PHOTOS,

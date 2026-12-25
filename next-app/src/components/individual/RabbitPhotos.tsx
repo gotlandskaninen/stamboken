@@ -94,16 +94,22 @@ export function RabbitPhotos({
 
   // words and t are new on every render: kept out of the dependencies
   const failed = useRef(words);
+  const moved = useRef("");
   useEffect(() => {
     failed.current = words;
+    moved.current = t("photos.otherRabbit");
   });
   const load = useCallback(async () => {
     const read = ++reads.current;
     const result = await listPhotos(number, env).catch(lost);
     if (read !== reads.current) return; // a later read has the news
-    if (result.ok) setData(result.data);
-    setLoadError(result.ok ? null : failed.current(result));
-  }, [number, env]);
+    // the number has passed to another rabbit: its photos are not this page's
+    const other = result.ok && result.data.individual_id !== individualId;
+    if (result.ok) setData(other ? null : result.data);
+    setLoadError(
+      other ? moved.current : result.ok ? null : failed.current(result),
+    );
+  }, [number, individualId, env]);
   useEffect(() => {
     void load();
   }, [load, version]);

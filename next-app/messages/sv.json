@@ -1616,6 +1616,7 @@
     "slowUpload": "Det tar lång tid. Bilden kan fortfarande komma fram. Vänta, eller stäng och ladda om sidan innan du lägger till den igen.",
     "closeSending": "Bilden som laddas upp nu kan ändå komma med.",
     "noAnswerPage": "Det kommer inget svar från Stamboken. Ladda om sidan.",
+    "otherRabbit": "Numret hör nu till en annan kanin. Ladda om sidan.",
     "closeSendingMore": "Bilden som laddas upp nu kan ändå komma med. De som är kvar tas inte med om du stänger.",
     "lateFailed": "{{name}} laddades inte upp. Lägg till den igen.",
     "unreadable": "Filen kunde inte läsas. Den kan vara skadad.",
