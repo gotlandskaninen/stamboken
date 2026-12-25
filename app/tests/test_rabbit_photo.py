@@ -224,7 +224,6 @@ class TestMirror(PhotoTest):
 
     def test_a_photo_from_before_gets_its_copy_before_another_is_first(self):
         old = self.legacy(RED)
-        original = read(self.public())
         self.assertEqual(rp.path(old, "stor"), self.public())
         self.assertEqual(rp.path(old, "liten"), self.public("_thumb"))
         new = self.add(GREEN)
@@ -233,8 +232,10 @@ class TestMirror(PhotoTest):
 
         old = self.fresh(old)
         self.assertTrue(old.stored)
-        self.assertEqual(read(rp.path(old, "stor")), original)
-        self.assertEqual(colour_of(rp.path(old, "liten")), RED)
+        for size in ("stor", "liten"):
+            self.assertEqual(colour_of(rp.path(old, size)), RED)
+            with Image.open(rp.path(old, size)) as copy:
+                self.assertEqual(copy.size, (64, 48))
         self.assertEqual(self.shown(), GREEN)
 
     def test_a_photo_from_before_is_neither_removed_nor_replaced_while_its_file_is_away(self):

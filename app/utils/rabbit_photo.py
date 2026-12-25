@@ -422,10 +422,7 @@ def _copy_private(photo, ind):
         raise PhotoError(409, "Försök igen om en stund.")
     photo.stored = True
     with Image.open(source) as image:
-        small = image.convert("RGB")
-    small.thumbnail((THUMB_SIDE, THUMB_SIDE))
-    _write(path(photo, "liten"), jpeg_bytes(small))
-    _write(path(photo, "stor"), _read(source))
+        _write_sizes(photo, _upright(image))  # encoded anew: nothing the phone put in the file may follow
     photo.save()
 
 
