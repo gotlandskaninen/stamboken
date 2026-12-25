@@ -151,8 +151,12 @@ const card = (number: string, name: string) => ({
 });
 
 describe("Kaniner i Stamboken (#268)", () => {
-  it("takes only the numbers the registry gave, never what was only read", () => {
-    expect(cardNumbers(doc)).toEqual(["G9001-2211", "G9001-2411"]);
+  it("looks up what the registry gave and what was read, once each", () => {
+    expect(cardNumbers(doc)).toEqual([
+      "G9001-2211",
+      "G9003-2311",
+      "G9001-2411",
+    ]);
     expect(cardNumbers(null)).toEqual([]);
   });
 

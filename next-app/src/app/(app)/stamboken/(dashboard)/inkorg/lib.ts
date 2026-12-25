@@ -1458,23 +1458,21 @@ export function reportYears(
 }
 
 /**
- * The rabbits the reading of the document found in Stamboken (#268): the rabbit, its mother and father, and the
- * holder of the certificate number. Only numbers the registry gave, never what was only read off the photo.
+ * The numbers to look up for "Kaniner i Stamboken" (#268): the rabbit's, its mother's and father's, as the registry
+ * gave them or as read off the photo, and the holder of the certificate number. A card is what the lookup answers,
+ * so a number that was misread, or one the reader may not see, gives none.
  */
 export function cardNumbers(doc: InboxDocument | null): string[] {
   const proposal = doc && (shownProposal(doc) ?? doc.transcription_proposal);
   if (!proposal) return [];
-  const registered = ["individual", "paper_number", "mother", "father"].flatMap(
+  const fields = ["individual", "paper_number", "mother", "father"].flatMap(
     (key) => {
       const field = proposal.fields[key];
-      return [field?.value, field?.registry];
+      return [field?.value, field?.registry, field?.read];
     },
   );
-  const numbers = [
-    ...registered,
-    ...proposal.checks.map((c) => c.rabbit),
-  ].flatMap((v) =>
-    typeof v === "string" && /^[A-Z]+\d+-\d{4,}$/.test(v) ? [v] : [],
+  const numbers = [...fields, ...proposal.checks.map((c) => c.rabbit)].flatMap(
+    (v) => (typeof v === "string" ? [normalNumber(v)] : []),
   );
-  return [...new Set(numbers)];
+  return [...new Set(numbers.filter((n) => n !== null))];
 }
