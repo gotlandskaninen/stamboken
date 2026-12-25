@@ -653,6 +653,7 @@ på samma sida heter valen **Ångra registreringen** och **Rätta registreringen
   med **Ångra**. Individnumret blir ledigt. Raden i kullistan står kvar på samma
   plats och går att registrera igen med samma nummer. Ett digitalt intyg återkallas.
   Har kaninen pappersintyg kan du använda pappersintygets nummer igen.
+  Kaninens bilder tas bort för gott.
 
 En kull som fanns före registreringen står kvar. Skapades kullen vid registreringen
 tas den bort om den är tom och oförändrad. Finns det andra kaniner, rader i kullistan
