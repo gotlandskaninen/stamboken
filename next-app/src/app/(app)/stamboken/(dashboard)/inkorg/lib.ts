@@ -1479,8 +1479,11 @@ const ROLES = {
  */
 export function cardNumbers(
   doc: InboxDocument | null,
+  /** The item's genebank's letter, G or M: the herd's first. */
+  letter = "",
 ): { number: string; label: string }[] {
-  const proposal = doc && (shownProposal(doc) ?? doc.transcription_proposal);
+  const photo = doc && shownProposal(doc);
+  const proposal = photo ?? doc?.transcription_proposal;
   if (!proposal) return [];
   const found = new Map<string, string[]>();
   const add = (value: unknown, label: string) => {
@@ -1491,12 +1494,17 @@ export function cardNumbers(
   };
   for (const [key, role] of Object.entries(ROLES)) {
     const field = proposal.fields[key];
-    const read = normalNumber(field?.read ?? "");
     const theirs = [field?.value, field?.registry]
       .map((v) => (typeof v === "string" ? normalNumber(v) : null))
       .find((n) => n !== null);
+    // A number is often written without the genebank's letter; the registry's or the herd's is then the one.
+    const written = field?.read?.trim() ?? "";
+    const read = normalNumber(
+      /^\d/.test(written) ? `${theirs?.[0] ?? letter}${written}` : written,
+    );
     const differ = !!read && !!theirs && read !== theirs;
-    add(read, differ ? `${role} på fotot` : role);
+    // without a reading of the photo, what was read is what the sender typed
+    add(read, differ ? `${role} ${photo ? "på fotot" : "i avskriften"}` : role);
     add(theirs, differ ? `${role} i Stamboken` : role);
   }
   for (const check of proposal.checks) add(check.rabbit, "Har intygsnumret");

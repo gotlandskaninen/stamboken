@@ -187,6 +187,28 @@ describe("Kaniner i Stamboken (#268)", () => {
       { number: "G9001-2212", label: "Mor på fotot" },
       { number: "G9001-2211", label: "Mor i Stamboken" },
     ]);
+    const bare = {
+      ...doc,
+      proposal: {
+        fields: {
+          mother: { registry: "G9001-2211", read: "9001 2212" },
+          father: { read: "9003 2311" },
+        },
+        checks: [],
+      },
+    } as unknown as InboxDocument;
+    expect(cardNumbers(bare, "G").map((n) => n.number)).toEqual([
+      "G9001-2212",
+      "G9001-2211",
+      "G9003-2311",
+    ]);
+    const typed = {
+      ...differing,
+      interpretation_status: "av",
+      proposal: null,
+      transcription_proposal: differing.proposal,
+    } as unknown as InboxDocument;
+    expect(cardNumbers(typed)[0].label).toBe("Mor i avskriften");
     expect(cardNumbers(null)).toEqual([]);
   });
 

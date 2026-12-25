@@ -1066,7 +1066,12 @@ export function WorkView({
           )}
 
           <OtherCases item={item} user={user} />
-          <RabbitCards key={`cards-${doc?.id ?? 0}`} doc={doc} />
+          <RabbitCards
+            key={`cards-${doc?.id ?? 0}`}
+            doc={doc}
+            // the breed's first letter is its herds' (gotlandskanin G, mellerudskanin M)
+            letter={item.genebank?.[0]?.toUpperCase()}
+          />
 
           {mayAsk && (
             <AskBreeder

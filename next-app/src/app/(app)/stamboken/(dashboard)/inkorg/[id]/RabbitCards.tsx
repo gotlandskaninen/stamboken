@@ -58,10 +58,16 @@ function Card({ rabbit, label }: { rabbit: CardRabbit; label?: string }) {
  * #268 "Kaniner i Stamboken": a small card for each rabbit the reading of the certificate found in the registry, and
  * a search that brings up the same card. Looked up only when opened; nothing here fills in a field of the form.
  */
-export function RabbitCards({ doc }: { doc: InboxDocument | null }) {
+export function RabbitCards({
+  doc,
+  letter,
+}: {
+  doc: InboxDocument | null;
+  letter?: string;
+}) {
   const env = useMode();
   const [open, setOpen] = useState(false);
-  const numbers = cardNumbers(doc);
+  const numbers = cardNumbers(doc, letter);
   const wanted = numbers.map((n) => n.number).join(" ");
   const [found, setFound] = useState<{
     key: string;

@@ -133,7 +133,8 @@
       "ofullstandig": "Unvollständig",
       "klar": "Erledigt",
       "dubblett": "Duplikat",
-      "skrap": "Spam"
+      "skrap": "Spam",
+      "taken": "Übernommen"
     },
     "kinds": {
       "upload": "Upload",

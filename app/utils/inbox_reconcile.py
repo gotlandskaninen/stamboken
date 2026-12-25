@@ -684,7 +684,9 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
             return {"registry": "återkallat", "status": DIFFERS, "note": DIGITAL}
         if rabbit is not None and holder.id == rabbit.id:
             return {"registry": DIGITAL, "status": DIFFERS, "note": DIGITAL}
-        return {"registry": holder.number if view.sees(holder) else USED, "status": DIFFERS, "note": DIGITAL}
+        if not view.sees(holder):
+            return {"registry": USED, "status": DIFFERS, "note": DIGITAL}
+        return {"registry": holder.number, "status": DIFFERS, "note": DIGITAL, "link": holder.number}
     if marked:  # its check is said already: a misread number is never free
         return {"registry": DIGITAL, "status": DIFFERS, "note": DIGITAL}
     if own and value == own:  # also one of an older form

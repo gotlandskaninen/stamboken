@@ -91,6 +91,15 @@ class TestOtherCases(RelatedTest):
             db.InboxEvent.create(item=item, kind="inkommen", detail={"shared_address": True})
         self.assertEqual(self.others(first), {second.id: "address"})
 
+    def test_a_member_without_an_address_is_still_the_person_of_an_upload(self):
+        member = self.member(None)
+        herds = db.Herd.select().where(db.Herd.genebank == self.genebanks[0]).order_by(db.Herd.herd)[:2]
+        first, second = (
+            db.InboxItem.create(kind="upload", genebank=self.genebanks[0], herd=herd, member=member, state="ny")
+            for herd in herds
+        )
+        self.assertEqual(self.others(first), {second.id: "person"})
+
     def test_an_unconfirmed_mail_is_joined_to_nothing(self):
         member = self.member("a@example.com")
         confirmed = self.mail(member=member, herd=self.herds[0])

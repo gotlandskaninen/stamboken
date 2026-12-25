@@ -1440,14 +1440,15 @@ def other_cases(item):
     if is_colleague(item) or item.id in _said([item.id], "colleague"):
         address = ""
     elif item.id not in _said([item.id], "shared_address"):
+        # A mail's member is found by its address, which must then be theirs alone. Elsewhere the member is known.
         if item.sender_user_id:
             users.add(item.sender_user_id)
-        if item.member_id and own_address(item.member):
+        if item.member_id and (item.kind != "mail" or own_address(item.member)):
             members.add(item.member_id)
             if item.member.user_id:
                 users.add(item.member.user_id)
         if users:
-            members |= {m.id for m in Member.select().where(Member.user.in_(users)) if own_address(m)}
+            members |= {m.id for m in Member.select().where(Member.user.in_(users))}
     herd = item.herd_id if item.herd_id and item.herd.herd not in OUTSIDE_GENEBANK_HERDS else None
     shared = []
     if users:
@@ -1462,7 +1463,11 @@ def other_cases(item):
         return None
 
     def same(other):
-        named = other.sender_user_id in users or (other.sender_user_id is None and other.member_id in members)
+        named = other.sender_user_id in users or (
+            other.sender_user_id is None
+            and other.member_id in members
+            and (other.kind != "mail" or own_address(other.member))
+        )
         if other.id in colleagues:
             return "herd" if herd and other.herd_id == herd else None
         if named and other.id not in guessed:
