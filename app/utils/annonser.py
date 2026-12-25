@@ -570,7 +570,8 @@ def _certificate(individual):
 
 def _public_text(text):
     """A name as anyone may read it: None when it is empty or holds a number or a contact detail."""
-    return text if text and not check_text(text) else None
+    # stricter than check_text, as a body may say "2026-05": "1274-2512" or "GretaG1274-2512" is still the number
+    return text if text and not check_text(text) and not re.search(r"\d-\d{3}", text) else None
 
 
 def _color(individual):
@@ -686,7 +687,9 @@ def _viewer(user, ad):
 def views(ad, user):
     """The view `user` (None: not signed in) gets, with "viewer"; all of it from one snapshot."""
     with snapshot_read():
-        ad = Ad.get_by_id(ad.id)
+        ad = Ad.get_or_none(Ad.id == ad.id)
+        if ad is None:  # deleted since the caller's check
+            raise AdError(404, "Annonsen finns inte längre.")
         view = member_view(ad) if _is_member_or_staff(user) else public_view(ad)
         return {**view, "viewer": _viewer(user, ad)}
 

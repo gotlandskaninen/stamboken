@@ -11,6 +11,7 @@ from unittest import mock
 
 import utils.annonser as annonser
 import utils.database as db
+import utils.orter as orter
 import utils.rabbit_photo as rp
 from PIL import Image
 from utils.individual_commands import AssignPaperCertificate, execute
@@ -169,6 +170,53 @@ class SecretTest(ViewTest):
             with self.subTest(bad=bad):
                 self.assertNotIn(bad, anonymous(ad))
 
+    def test_who_gets_the_numbers(self):
+        def person(name, status="active", **fields):
+            user = self.user(name)
+            membership = db.Membership.create(membership_status=status)
+            db.Member.create(first_name="Test", last_name="Person", membership=membership, user=user, **fields)
+            return user
+
+        ad = self.published()
+        readers = [
+            (None, False),
+            (person("vilande", status="inactive"), False),
+            (person("slutat", end_date=date.today()), False),
+            (self.user("gammal", ("owner", self.herds[1].id)), False),
+            (person("medlem"), True),
+            (self.manager, True),
+            (self.user("mforvaltare", ("manager", self.genebanks[1].id)), True),
+            (self.admin, True),
+        ]
+        for user, sees in readers:
+            (rabbit,) = annonser.views(ad, user)["rabbits"]
+            for key in ("number", "certificate_number", "birth_date"):
+                with self.subTest(user=user and user.email, key=key):
+                    self.assertIs(key in rabbit, sees)
+
+    def test_names_that_still_give_the_number(self):
+        numbers = ("1274-2512", "GretaG1274-2512", "Greta_G1274-2512", "GX1-2512", "g 1274-2512")
+        for number in numbers:
+            self.add(self.rabbit, number)
+        ad = self.published()
+        for number in numbers:
+            self.change(self.rabbit, name=number)
+            with self.subTest(number=number):
+                (rabbit,) = annonser.public_view(ad)["rabbits"]
+                self.assertIsNone(rabbit["name"])
+                self.assertEqual({p["photographer"] for p in rabbit["photos"]}, {None})
+        for name in ("Greta 2", "Nr 12", "Anna-Karin"):
+            self.change(self.rabbit, name=name)
+            with self.subTest(name=name):
+                self.assertEqual(annonser.public_view(ad)["title"], name)
+
+    def test_a_deleted_ad(self):
+        ad = self.published()
+        db.Ad.delete_by_id(ad.id)
+        with self.assertRaises(annonser.AdError) as caught:
+            annonser.views(ad, None)
+        self.assertEqual(caught.exception.status, 404)
+
     def test_the_band_is_nowhere(self):
         member = self.account("kopare", self.herds[2], "m3@example.invalid")
         ad = self.published(audience="besattning")
@@ -292,6 +340,10 @@ class ViewerTest(ViewTest):
         db.Member.update(phone=" ").where(db.Member.id == self.main.id).execute()
         self.assert_viewer(ad, None, F, F, F, T, F, F, F, None)
 
+    def test_no_contact_details_without_the_ticks(self):
+        viewer = annonser.views(self.published(), None)["viewer"]
+        self.assertEqual((viewer["may_contact"], viewer["has_phone"], viewer["has_email"]), (True, False, False))
+
     def test_one_reading(self):
         ad = self.published(show_number=True)
         number, listed = self.rabbit.number, annonser._listed
@@ -371,6 +423,21 @@ class EditTest(ViewTest):
         with self.assertRaises(annonser.AdError) as caught:
             annonser.form_basis(self.manager, self.herd)
         self.assertEqual(caught.exception.status, 403)
+
+    def test_a_keeper_gets_their_own_details(self):
+        keeper = self.keeper_with_grant(self.herd)
+        own = db.Member.get(db.Member.user == keeper.id)
+        own.phone = "070-000 00 01"
+        own.save()
+        for membership, code in ((self.herd.membership_id, "621 55"), (own.membership_id, "623 55")):
+            db.Membership.update(postal_code=code).where(db.Membership.id == membership).execute()
+        basis = annonser.form_basis(keeper, self.herd)
+        town = orter.by_postal_code("623 55")
+        self.assertNotEqual(town, orter.by_postal_code("621 55"))
+        self.assertEqual(
+            (basis["phone"], basis["email"], basis["town"], basis["region"]),
+            (own.phone, own.email, town.name, town.region),
+        )
 
     def test_the_states(self):
         ad = self.published(publish=False)
