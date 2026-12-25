@@ -401,7 +401,8 @@ class TestMissingParent(LitterApiTest):
         self.assertEqual((item.sender_user_id, item.member_id), (None, self.member.id))
         self.assertEqual(inbox.reply_recipient(item), ("member", self.member.id))
         event = item.events.get()
-        self.assertEqual(event.detail, {"documents": 0, "via": "länk G9001/2025", "access_code_id": self.code.id})
+        expected = {"documents": 0, "via": "länk G9001/2025", "access_code_id": self.code.id, "colleague": False}
+        self.assertEqual(event.detail, expected)
 
     def test_an_unverified_email_message_cannot_be_answered_via_its_matched_member(self):
         item = db.InboxItem.create(

@@ -398,10 +398,27 @@ def create_upload(
         )
         for path, sha256, quality in stored
     ]
-    log_event(item, user, "inkommen", documents=len(documents), **detail)
+    colleague = is_colleague(item)
+    if colleague and user is not None:  # #701: whose herds the upload may be for without a sale (sender_works_queue)
+        detail["own_herds"] = sorted(user.owned_herd_ids())
+    log_event(item, user, "inkommen", documents=len(documents), colleague=colleague, **detail)
     if notify_workers and not report_photo(item):
         _notify_workers(item, user)
     return item, documents
+
+
+def is_colleague(item):
+    """
+    #701: the item's sender works the queue. Never an address Gmail did not confirm: anyone can write another's From.
+    A member's mail a colleague passed on has the member as its sender (#698).
+    """
+    from utils.inbox_gmail import _queue_worker  # pylint: disable=import-outside-toplevel  # it imports us
+
+    if item.sender_authenticated is False:
+        return False
+    if item.sender_user_id is not None and item.sender_user_id in {u.id for u in queue_workers(None)}:
+        return True
+    return bool(item.sender_address) and _queue_worker(item.sender_address.strip().lower()) is not None
 
 
 def _notify_workers(item, user):
@@ -3066,7 +3083,7 @@ def follow_rabbit(item, certificates=None):
         _move(item, genebank_id, None, letter=letter)
 
 
-def saved(item, document, user, individual, action, paper_number=None, attested=False, registry_kept=()):
+def saved(item, document, user, individual, action, paper_number=None, attested=False, registry_kept=(), renamed=None):
     """
     The rabbit a certificate document registered or certified, with the certificate number it was saved as and
     the individual number the paper shows (`paper_number`: a paper Stamboken's number overrode is not this
@@ -3087,6 +3104,8 @@ def saved(item, document, user, individual, action, paper_number=None, attested=
     extra = {"attested": True} if attested else {}  # the dialog's tick: the data matches the paper
     if registry_kept:  # #617: the handler let the registry stand for these rows of the table
         extra["registry_kept"] = list(registry_kept)
+    if renamed:  # #701. Not the name before: the event is read by the whole queue, also of the other genebank
+        extra["name_to"] = renamed
     log_event(item, user, "sparad", document=document.id, action=action, individual=individual.number, **extra)
 
 

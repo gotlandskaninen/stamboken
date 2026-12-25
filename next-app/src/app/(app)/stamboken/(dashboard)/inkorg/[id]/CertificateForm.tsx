@@ -280,6 +280,7 @@ function NewCertificateForm({
     canBuy &&
     (choice ??
       (!touched &&
+        (!doc.from_colleague || !!doc.held_elsewhere?.waiting) &&
         (doc.held_elsewhere != null ||
           DIGITAL_FORMATS.includes(doc.cert_format ?? ""))));
   const readOf = (key: string) =>
@@ -332,6 +333,7 @@ function NewCertificateForm({
   const sellTo =
     mode === "ny_kanin" &&
     canBuy &&
+    !doc.from_colleague &&
     buyer &&
     /^[A-Z]+\d+$/.test(bornIn) &&
     bornIn !== buyer.toUpperCase()
@@ -360,7 +362,33 @@ function NewCertificateForm({
     effective === "pappersintyg"
       ? differingRows(last, { ...form, ...grandparents })
       : [];
-  const locked = differs.filter((r) => !kept.includes(r.id));
+  // #701: "the paper is right" for the name, when nothing else differs; also offered where Stamboken has none, which
+  // locks nothing. A choice holds for the rabbit and the two names it was made for.
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const nameRow = last?.rows.name;
+  const typedName = form.name.trim();
+  const onlyName = differs.length === 1 && differs[0].key === "name";
+  const nameless = nameRow?.status === "ingen" && !nameRow.registry;
+  const rename =
+    effective === "pappersintyg" && !buying && typedName && nameRow
+      ? onlyName
+        ? { ...differs[0], may: !!nameRow.may_change }
+        : nameless && nameRow.may_change
+          ? {
+              id: `${form.individual.trim()}|name|${typedName}|`,
+              typed: typedName,
+              registry: "",
+              raw: "",
+              may: true,
+            }
+          : null
+      : null;
+  // with the rabbit: a number that has passed to another rabbit asks again
+  const renameKey = rename && `${rename.id}|${nameRow?.rabbit}`;
+  const renaming = !!rename?.may && renameId === renameKey;
+  const locked = differs.filter(
+    (r) => !kept.includes(r.id) && !(renaming && r.key === "name"),
+  );
   const keptNow = differs.filter((r) => kept.includes(r.id));
   // The rows kept, with the registry value seen: a value changed since is refused by the API.
   const keptRows = Object.fromEntries(keptNow.map((r) => [r.key, r.raw]));
@@ -372,6 +400,11 @@ function NewCertificateForm({
             DATA_ROWS.map((key) => [key, (values[key] ?? "").trim()]),
           ),
           registry_kept: keptRows,
+          ...(renaming
+            ? {
+                registry_changed: { name: rename.raw, rabbit: nameRow?.rabbit },
+              }
+            : {}),
         }
       : {};
   const draft = `Hej! Vi lägger in pappersintyget för ${form.individual.trim()} i Stamboken. Intyget och Stamboken skiljer sig åt:\n${differs
@@ -440,6 +473,8 @@ function NewCertificateForm({
     }
     if (dirty.current) return; // asked again once the save is done
     setFailed(result === null);
+    // a choice made while the trial was out: its plan is not for what is shown now
+    if (sent !== typed.current) trial = undefined;
     if (result) setAnswer({ version: sent.version, result, trial });
   }, [itemId, doc.id, env]);
   useEffect(() => {
@@ -464,6 +499,7 @@ function NewCertificateForm({
     effective,
     buying,
     keptKeys, // skiljerBody reads it
+    renaming,
     form,
     grandparents,
     latest,
@@ -586,15 +622,28 @@ function NewCertificateForm({
       </div>
     </>
   );
+  const dropTrial = () => setAnswer((a) => a && { ...a, trial: undefined });
   const skiljer = (
     <SkiljerBox
       locked={locked}
       kept={keptNow}
       canAsk={!!askBreeder}
+      rename={rename}
+      renaming={renaming}
+      onRename={() => {
+        setRenameId(renameKey);
+        dropTrial(); // "När du sparar" is asked again
+        setAsking(null);
+      }}
+      onUndoRename={() => {
+        setRenameId(null);
+        dropTrial();
+      }}
       asking={asking === form.individual.trim()}
       onAsk={() => setAsking(form.individual.trim())}
       onKeep={() => {
         setKept((k) => [...k, ...locked.map((r) => r.id)]);
+        if (locked.some((r) => r.key === "name")) setRenameId(null);
         setAsking(null); // the question is for rows still to decide
       }}
       onUndo={() => {

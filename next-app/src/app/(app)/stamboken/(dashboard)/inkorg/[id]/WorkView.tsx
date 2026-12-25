@@ -155,13 +155,15 @@ function eventText(e: InboxEvent): string {
     Array.isArray(d.registry_kept) && d.registry_kept.length
       ? `. Stamboken gäller för ${(d.registry_kept as string[]).map((k) => labelOf(k as RowKey).toLowerCase()).join(" och ")}`
       : "";
+  // #701: the certificate's save changed the rabbit's name
+  const renamed = d.name_to ? `. Namnet ändrades till ${d.name_to}` : "";
   const label = EVENT_LABEL[e.kind] ?? e.kind;
   if (e.kind === "lage")
     return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.without_sale ? `, utan försäljning av ${[d.without_sale].flat().join(" och ")}` : ""}${d.note || d.varfor ? ` (${d.note || d.varfor})` : ""}`;
   if (e.kind === "sparad")
     // attested (#463): the breeder ticked in the registration dialog that the data matches the paper; from the
     // rabbit's page (#532, "pappersintyg") the member ticked that the registry's rows match it
-    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}`;
+    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}${renamed}`;
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
   if (e.kind === "besattning") return `${label}: ${d.herd}`;
   if (e.kind === "flyttad")
@@ -2074,6 +2076,8 @@ export function WorkView({
           {doc?.doc_type === "intyg" &&
             !purchase &&
             doc.held_elsewhere &&
+            // #701: nothing bought is assumed of a colleague's item; a request already sent is shown
+            (!doc.from_colleague || doc.held_elsewhere.waiting) &&
             (doc.status === "sparad" || doc.status === "klar") && (
               <div className={styles.card}>
                 <h2 className={styles.cardTitle}>Köpt kanin</h2>

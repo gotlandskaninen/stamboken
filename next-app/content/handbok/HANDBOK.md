@@ -474,6 +474,13 @@ sina egna kaniner blir du alltså avsändare.
      som skiljer; kryssa i **Bifoga utsnitt**, rama in dem på fotot och skicka. Det öppnar inget: när uppfödaren har svarat
      väljer du antingen det första alternativet eller rättar kaninen på dess sida så att raden stämmer.
      Ändrar du en rad efter valet låser den igen. Valet sparas i ärendets historik.
+   - Skiljer **bara namnet**, och stämmer intyget, klicka **Intyget stämmer: ändra namnet i
+     Stamboken till …**. Namnet ändras när du sparar, i samma steg som intyget, och **När du
+     sparar** visar namnet före och efter. Det är det namn du själv har skrivit av som sparas, så
+     jämför det med fotot. **Ändra inte namnet** tar valet tillbaka. Har kaninen inget namn i
+     Stamboken heter knappen **Lägg in namnet … i Stamboken**. Samma personer får ändra namnet här
+     som på kaninens sida. Får du inte, står det under **Vad gäller?**: lämna då ärendet till
+     genbanksansvarig. Namnbytet syns i kaninens ändringshistorik och i ärendets historik.
 
    Kaninen söks i den genbank som bokstaven i dess nummer anger, också när ärendet ligger i den
    andra genbanken. Arbetar du i båda jämförs kaninen som vanligt, och en kontroll säger att du
@@ -662,6 +669,16 @@ registrerat försäljningen. Är alla
 dokument klara men ärendet fortfarande öppet, klickar du **Gör ärendet klart**. Väntar en försäljningsbegäran
 från ärendet går det inte, och inte heller **Skräp** eller **Dubblett**. Ärendet stängs själv när
 begäran är besvarad.
+
+Har en kollega som arbetar i inkorgen mejlat in eller skickat vidare fotot, eller laddat upp det
+för sin egen besättning, är **Köpt kanin** aldrig förvalt, ingen försäljning efterfrågas, och
+**Försäljningen till** visas inte för en ny kanin. Har kollegan ändå köpt kaninen väljer du **Köpt
+kanin** innan du sparar; efter sparandet finns **Visar intyget en försäljning?** under maskningen.
+Laddar du upp en medlems intyg för medlemmens besättning fungerar ärendet som medlemmens eget, och
+försäljningen efterfrågas. Det gör den också för ett foto som en medlem skickar som svar i en
+kollegas ärende och för ett köp som är anmält i årsrapporten. Skickar du vidare ett mejl från en
+adress som inte finns i matrikeln räknas det som ditt: se då själv efter att ingen försäljning
+fattas.
 
 **Försäljningsbegäran hos genbanksansvarig.** En begäran som säljaren inte har svarat på inom 14
 dagar, som säljaren inte kan få, som säljaren har avvisat, eller där säljaren har svarat att

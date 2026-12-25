@@ -1258,7 +1258,19 @@ sedan du valde. Ladda om sidan.`). Nummerraderna (`paper_number`, `paper_certifi
 `litter_size` bland de behållna raderna gäller Stambokens antal födda, och intygets antal födda används inte
 vid sparandet. Saknas `compared` beter sig anropet som förut (ADR-0006). Händelsen `sparad` får
 `registry_kept` som en lista med nycklarna till de rader som skilde och som handläggaren lät Stamboken gälla
-för; nyckeln finns bara när listan inte är tom. `…/forsaljningsbegaran` tar samma två fält och kontrollerar
+för; nyckeln finns bara när listan inte är tom.
+
+**Namnet efter pappret (#701).** `…/spara` och `…/provspara` tar också `registry_changed`:
+`{"name": "<namnet handläggaren såg, \"\" för inget>", "rabbit": <id ur avstämningens rad name>}`. Då byter sparandet kaninens namn till `compared.name`
+(1–50 tecken, annars 400) med kommandot `EditDescription`, i samma transaktion som intyget, och raden `name`
+behöver inte stå i `registry_kept`. Vem som får är samma regel som på kaninens sida (`User.can_edit`), inte
+handläggarens rätt genom posten: en genbankshjälpare utan egen rätt får 403 och inget sparas. Är namnet i
+Stamboken ett annat än det sedda blir det 409. `…/avstamning` ger `may_change` på raden `name` för en kanin som
+finns. Har numret gått till en annan kanin sedan dess blir det 409, och en rad i
+både `registry_kept` och `registry_changed` 400. Händelsen `sparad` får `name_to` (namnet före står bara i
+kaninens historik: hela kön läser händelsen, också den andra genbankens). `…/forsaljningsbegaran` byter aldrig namn.
+
+`…/forsaljningsbegaran` tar samma två fält och kontrollerar
 dem mot kaninen som begäran gäller (den som `number` pekar ut, vare sig det är individnummer eller
 intygsnummer), med samma 409; händelsen `forsaljning` får `registry_kept` på samma sätt.
 
@@ -1867,7 +1879,24 @@ anmält köp, kön, årsrapportens foto) och en post med en årsblankett får in
 I intygsformuläret är **Köpt kanin** ett tredje val bredvid **Ny kanin** och **Pappersintyg på en kanin som
 finns** (Jonas 2026-12-06). Det är förvalt när dokumentet har `held_elsewhere` eller fotot är ett digitalt
 intyg (`cert_format` `digitalt_v2` eller `v1_pdf`), och visar kaninen, säljdatum och knappen som skickar begäran.
-Förvalet följer en inläsning som kommer senare, tills handläggaren har valt eller skrivit något. Ett sparat eller
+Förvalet följer en inläsning som kommer senare, tills handläggaren har valt eller skrivit något.
+
+**En kollega som skickar in har inte köpt något (#701).** Arbetar avsändaren i inkorgen när posten kommer in
+(uppladdarens konto, eller en adress som Gmail har bekräftat och som hör till någon som arbetar i kön) får
+händelsen `inkommen` `colleague: true`, så att svaret står kvar när adressen är raderad; en äldre post bedöms
+när den läses. Ett mejl som en kollega skickar eller vidarebefordrar räknas så. En uppladdning i Stamboken
+räknas så bara när postens besättning är kollegans egen (`own_herds` på händelsen, besättningarnas id): en
+uppladdning för någon annans besättning, eller utan besättning, räknas som en medlems. Besättningen läses som
+den är nu, så en post som flyttas eller får sin besättning senare bedöms efter den.
+
+Detaljen ger `from_colleague` per dokument (inte för ett foto som någon annan har lagt till med ett svar): då
+är **Köpt kanin** aldrig förvalt, `sale_missing` är `null`, en ny kanin född i en annan besättning sparas utan
+**Försäljningen till**, och panelen **Köpt kanin** under maskningen visas bara för en begäran som väntar.
+**Köpt kanin** går att välja som vanligt. Ett köp anmält i årsrapporten (`ref_data.from_herd`) räknas aldrig
+så, och inte heller en försäljning som har registrerats genom dokumentet. En medlems mejl som en kollega har
+skickat vidare är medlemmens bara när adressen finns i matrikeln (#698).
+
+Ett sparat eller
 klart intyg med `held_elsewhere` visar samma panel under maskningen. Ett dokument ger en begäran: medan den väntar
 svarar POST 409. Ett dokument bär också en försäljning: när en försäljning är registrerad genom det
 (`…/overlat`) eller en begäran från det är godkänd, finns ingen `held_elsewhere`, och POST svarar 409.

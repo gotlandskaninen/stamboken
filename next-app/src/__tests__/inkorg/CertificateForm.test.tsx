@@ -41,6 +41,7 @@ import {
 import type {
   InboxDocument,
   Proposal,
+  ReconciledRow,
   Reconciliation,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 
@@ -1672,6 +1673,29 @@ describe("CertificateForm: Köpt kanin (#374, Jonas 2026-12-06)", () => {
     ).toBeInTheDocument();
   });
 
+  it("is never first for a colleague's item, and stays a choice (#701)", () => {
+    for (const changes of [
+      { held_elsewhere: held },
+      { cert_format: "digitalt_v2" },
+    ]) {
+      render(
+        <CertificateForm
+          itemId={12}
+          doc={doc({ ...changes, from_colleague: true })}
+          colors={["viltgrå"]}
+          canSave
+          buyer="G9001"
+          onSaved={() => undefined}
+          onSkip={() => undefined}
+        />,
+      );
+      expect(pressed("Köpt kanin")).toBe("false");
+      fireEvent.click(screen.getByRole("button", { name: "Köpt kanin" }));
+      expect(pressed("Köpt kanin")).toBe("true");
+      cleanup();
+    }
+  });
+
   it("shows what the paper does not share with the registry beside the rabbit", () => {
     render(form(doc({ held_elsewhere: held })));
     expect(
@@ -2169,6 +2193,89 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
     await wait(250);
     expect(screen.queryByText("Vad gäller?")).toBeNull();
     expect(spara()).toBeEnabled();
+  });
+
+  describe("#701: the name from the certificate", () => {
+    const nameAnswer = (
+      row: Partial<ReconciledRow>,
+    ): ((...args: unknown[]) => Promise<Reconciliation>) => {
+      return async () => ({
+        rows: { name: { registry: "Elsa", status: "skiljer", ...row } },
+        checks: [],
+      });
+    };
+    const named = async (
+      row: Partial<ReconciledRow>,
+      extra: Partial<React.ComponentProps<typeof CertificateForm>> = {},
+    ) => {
+      vi.mocked(reconcileDocument).mockImplementation(nameAnswer(row));
+      vi.mocked(trySave).mockResolvedValue({ plan: [], refused: false });
+      render(
+        <CertificateForm
+          itemId={12}
+          doc={doc({ proposal: FOUND })}
+          colors={["viltgrå"]}
+          canSave
+          onSaved={() => undefined}
+          onSkip={() => undefined}
+          {...extra}
+        />,
+      );
+      type("Individnummer i Stamboken", "G9001-2411");
+      type("Namn", "Ängens Elsa");
+      await wait(250);
+    };
+    const CHANGE = "Intyget stämmer: ändra namnet i Stamboken till Ängens Elsa";
+
+    it("changes the name with the save once chosen, and can be taken back", async () => {
+      await named({ may_change: true, rabbit: 5 });
+      fireEvent.click(screen.getByRole("button", { name: CHANGE }));
+      expect(
+        screen.getByText(/Namnet ändras från Elsa till Ängens Elsa när du/),
+      ).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Ändra inte namnet" }),
+      );
+      expect(screen.getByText("Vad gäller?")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: CHANGE }));
+      await wait(250);
+      expect(vi.mocked(trySave).mock.lastCall?.[2]).toMatchObject({
+        registry_changed: { name: "Elsa", rabbit: 5 },
+        compared: { name: "Ängens Elsa" },
+        registry_kept: {},
+      });
+    });
+
+    it("asks again when the number has passed to another rabbit", async () => {
+      await named({ may_change: true, rabbit: 5 });
+      fireEvent.click(screen.getByRole("button", { name: CHANGE }));
+      vi.mocked(reconcileDocument).mockImplementation(
+        nameAnswer({ may_change: true, rabbit: 6 }),
+      );
+      type("Farfar", "G9003-2012"); // anything that asks again
+      await wait(250);
+      expect(screen.getByRole("button", { name: CHANGE })).toBeInTheDocument();
+      expect(screen.queryByText(/Namnet ändras från/)).toBeNull();
+    });
+
+    it("tells one who may not change the name, and offers no such choice", async () => {
+      await named({ may_change: false });
+      expect(screen.queryByRole("button", { name: CHANGE })).toBeNull();
+      expect(screen.getByText(/Du får inte ändra namnet/)).toBeInTheDocument();
+    });
+
+    it("offers to add a name where Stamboken has none, without locking", async () => {
+      await named({ registry: null, status: "ingen", may_change: true });
+      expect(screen.queryByText("Vad gäller?")).toBeNull();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Lägg in namnet Ängens Elsa i Stamboken",
+        }),
+      );
+      expect(
+        screen.getByText(/Namnet blir Ängens Elsa när du sparar/),
+      ).toBeInTheDocument();
+    });
   });
 
   it("opens the question to the breeder with the rows that differ", async () => {

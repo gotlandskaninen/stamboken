@@ -3,6 +3,7 @@ The intake queue (inläsningskön): uploads, the queue, its notices and the pape
 docs/inkorg.md is the API; the rules live in utils/inbox.py (ADR-0007).
 """
 
+import copy
 import datetime
 import logging
 import os
@@ -66,6 +67,7 @@ from utils.herd_tracking import (
 )
 from utils.individual_commands import (
     AssignPaperCertificate,
+    EditDescription,
     IndividualRefused,
     confirm_litter_size,
     execute,
@@ -591,6 +593,9 @@ def _shown(item):
             document["held_elsewhere"] = held.get(document["id"])
             # #602: the rabbit sold or asked for through a document saved as none (a digital certificate, …/overlat)
             document["sold_individual"] = numbers.get(bound.get(document["id"]))
+        colleagues = sale_request.from_colleague(item)  # #701: nothing bought is assumed
+        for document in detail["documents"]:
+            document["from_colleague"] = document["id"] in colleagues
         detail["waits_for_sales"] = sale_request.waits_for_sales(item)  # its handler asks for the next meanwhile
         missing = inbox.sales_missing(item)  # #602: the item does not close before its sales
         detail["sale_missing"] = (
@@ -1165,8 +1170,47 @@ def _is_count(value):
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
-def _assign_certificate(body, user, grant, document):
-    """The paper certificate on a rabbit already in Stamboken (AssignPaperCertificate)."""
+class _TraceOnly:
+    """
+    The inbox grant's trace without its role: a name is changed with the user's own roles, which go by herd id
+    (User.can_edit goes by herd code, which the other genebank may have too).
+    """
+
+    def __init__(self, grant):
+        self.grant = grant
+
+    def roles(self, user, individual):
+        return frozenset()
+
+    def roles_in(self, user, herd):
+        return frozenset()
+
+    def record(self, ctx):
+        for row in ctx.log_rows:
+            copy.copy(self.grant).trace(row["operation_id"])
+
+
+def _rename(individual, rename, user, grant):
+    """
+    #701: the rabbit's name as the paper has it, in the certificate's save. The rabbit page's command and its rule
+    for who (#368), not the grant's: the grant only traces it. Called with the rabbit locked.
+    """
+    seen, new, rabbit = rename
+    if rabbit != individual.id:
+        raise inbox.InboxError(409, f"{individual.number} är en annan kanin än när du valde. Ladda om sidan.")
+    if not user.can_edit(individual.id):
+        raise inbox.InboxError(403, f"Du får inte ändra namnet på {individual.number}.")
+    if (Individual.get_by_id(individual.id).name or "") != seen:
+        raise inbox.InboxError(409, "Stamboken har ändrats för namn sedan du valde. Ladda om sidan.")
+    try:
+        execute(user, individual.id, lambda ctx: [EditDescription({"name": new})], grant=_TraceOnly(grant))
+    except (IndividualRefused, HerdTrackingError, ValueError) as exc:
+        raise _Refused(_command_problem(exc)) from None
+    return Individual.get_by_id(individual.id)
+
+
+def _assign_certificate(body, user, grant, document, rename=None):
+    """The paper certificate on a rabbit already in Stamboken (AssignPaperCertificate), and its name (#701)."""
     individual = _live_individual(body.get("individual"))
     if not inbox.can_handle(user, individual.origin_herd.genebank_id):  # a number not_worked cannot read (#600)
         raise inbox.InboxError(404, "Kaninen finns inte i Stamboken.")
@@ -1200,6 +1244,8 @@ def _assign_certificate(body, user, grant, document):
                 409,
                 f"Intyget {certificate.strip()} gäller {individual.number}, men numret på intyget är {paper_number}.",
             )
+        if rename:
+            individual = _rename(individual, rename, user, grant)
         return {"individual": individual.as_dict()}, individual
     if refused := inbox_reconcile.not_a_certificate(certificate):  # a rabbit's own of an older form is linked above
         raise inbox.InboxError(400, refused)
@@ -1217,6 +1263,8 @@ def _assign_certificate(body, user, grant, document):
     # was renumbered before the command's lock: the error rolls the certificate back.
     if not _same_number(paper_number, individual):
         raise inbox.InboxError(409, f"Intyget gäller {individual.number}, men numret på intyget är {paper_number}.")
+    if rename:  # after the check that the certificate itself wrote something
+        individual = _rename(individual, rename, user, grant)
     result = {"individual": individual.as_dict()}
     if confirmed is not None:
         result["litter_size6w_confirmed"] = confirmed  # the preview tells it (_written)
@@ -1248,19 +1296,24 @@ def _save(item_id, document_id, body, user):
     if refused := inbox_reconcile.not_worked(item, number, user):  # never whether a rabbit there has it (#600)
         raise inbox.InboxError(403, refused)
     _require_paper(document, body, user)
-    kept = []
+    kept, rename = [], None
     if action == "pappersintyg":  # before anything is written; an older body has no `compared`
-        kept = inbox_reconcile.kept_rows(item, document, body.get("compared"), body.get("registry_kept"), number, user)
+        compared = body.get("compared")
+        rename = inbox_reconcile.name_change(compared, body.get("registry_changed"))
+        kept = inbox_reconcile.kept_rows(
+            item, document, compared, body.get("registry_kept"), number, user, written=("name",) if rename else ()
+        )
     if "litter_size" in kept:  # the registry's born count stands: _confirm_counts must not hold the paper's to it
         body = {**body, "litter_size": None}
     if action == "ny_kanin":
         inbox.require_same_rabbit(document)  # a rabbit sold through the document is not a new one
         result = _register_new(body, user, grant, item)
     elif action == "pappersintyg":
-        result = _assign_certificate(body, user, grant, document)
+        result = _assign_certificate(body, user, grant, document, rename)
     else:
         raise inbox.InboxError(400, 'action är "ny_kanin" eller "pappersintyg".')
-    inbox.saved(item, document, user, result[1], action, body.get("paper_number"), registry_kept=kept)
+    renamed = rename[1] if rename else None
+    inbox.saved(item, document, user, result[1], action, body.get("paper_number"), registry_kept=kept, renamed=renamed)
     if action == "ny_kanin" and "sale" in body:
         _sell_bought(item, document, user, result[1], body["sale"], grant)
         result = {**result[0], "individual": Individual.get_by_id(result[1].id).as_dict()}, result[1]  # in the buyer's
@@ -1525,7 +1578,11 @@ def _written(body, result, before, grant, user, item, document):
     if body.get("action") == "pappersintyg":
         old, digital = before or (None, None)  # renumbered between the look and the save's lock
         if not grant.traced:
-            lines = [f"{rabbit.number} har redan intyget {old}. Inget ändras på kaninen, men fotot kopplas till den."]
+            same = f"{rabbit.number} har redan intyget {old}."
+            if body.get("registry_changed") is None:
+                lines = [f"{same} Inget ändras på kaninen, men fotot kopplas till den."]
+            else:  # the name is written, and traced apart (_TraceOnly)
+                lines = [f"{same} Fotot kopplas till den."]
         elif digital is not None:
             lines = [f"{rabbit.number} får pappersintyget {rabbit.certificate}, som ersätter det digitala intyget."]
         elif inbox_reconcile.placeholder(old):  # the old registry's "no certificate" (#600)
@@ -1537,7 +1594,14 @@ def _written(body, result, before, grant, user, item, document):
         counts = result[0].get("litter_size6w_confirmed")
         if counts is not None:
             lines.append(f"Kullens antal vid 6 veckor blir {counts} och gäller också syskonens intyg.")
-        return [*lines, "Namn, kön, färg, kull och föräldrar jämförs bara. De ändras inte på kaninen.", AFTER_SAVE]
+        compared_only = "Namn, kön"
+        if body.get("registry_changed") is not None:  # #701: the save took it, so the name did change
+            seen = body["registry_changed"]["name"]
+            was = f"ändras från {seen} till" if seen else "blir"
+            lines.append(f"Namnet {was} {rabbit.name}.")
+            compared_only = "Kön"
+        rest = f"{compared_only}, färg, kull och föräldrar jämförs bara. De ändras inte på kaninen."
+        return [*lines, rest, AFTER_SAVE]
     litter = Breeding.get_by_id(rabbit.breeding_id)
     mother, father = (view.number(parent) for parent in (litter.mother, litter.father))
     parents = f"mor {mother}, far {father}, född {litter.birth_date}"
