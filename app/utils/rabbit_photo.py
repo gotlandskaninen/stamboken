@@ -46,7 +46,7 @@ class PhotoError(Exception):
 
 def photos(individual):
     """The rabbit's photos, the profile photo first."""
-    rows = _rows(individual.id)
+    rows = [row for row in _rows(individual.id) if not _gone(row, individual.number)]
     first = _first(rows)
     return sorted(rows, key=lambda row: row != first)
 
@@ -211,7 +211,7 @@ def _sync(individual_id, since=None):
         lock_number(ind.number, xact=True)
         if _unfinished_renumbering(ind.number):
             return kept
-        shown = _first(_rows(ind.id))
+        shown = _first(_without_gone(ind, _rows(ind.id)))
         changed = False
         if shown is None:
             for public in filter(os.path.exists, _public(ind.number)):
@@ -285,7 +285,27 @@ def _locked(individual_id):
     ind = Individual.get_or_none(Individual.id == individual_id)
     if ind is None or ind.current_herd is None:
         raise PhotoError(404, "Kaninen finns inte.")
-    return ind, ind.current_herd.id, _rows(ind.id)
+    return ind, ind.current_herd.id, _without_gone(ind, _rows(ind.id))
+
+
+def _gone(row, number):
+    """A photo from before #703 whose only file is not there."""
+    return not row.stored and not os.path.exists(_public(number)[0])
+
+
+def _without_gone(ind, rows):
+    """Under the rabbit's lock: deletes a row with nothing left of its photo (the old form sets has_photo by hand)."""
+    if all(row.stored for row in rows) or not ind.number:
+        return rows
+    lock_number(ind.number, xact=True)
+    # during a renumbering, or without the mounted folder, a missing file says nothing
+    if _unfinished_renumbering(ind.number) or not os.path.isdir(kaniner_path()):
+        return rows
+    gone = [row for row in rows if _gone(row, ind.number)]
+    for row in gone:
+        logger.warning("Photo %s has no file; removed", row.id)
+        row.delete_instance()
+    return [row for row in rows if row not in gone]
 
 
 def _among(rows, photo):
@@ -364,20 +384,14 @@ def _unfinished_renumbering(number):
 
 
 def _copy_private(photo, ind):
-    """
-    Gives a photo from before #703 its private copy, before another becomes first. If the public file is gone the
-    row is deleted: nothing is left of the photo.
-    """
+    """Gives a photo from before #703 its private copy, before another becomes first."""
     if photo.stored:
         return
     lock_number(ind.number, xact=True)
-    if _unfinished_renumbering(ind.number):
-        raise PhotoError(409, "Försök igen om en stund.")  # the public file may be another rabbit's
     source = _public(ind.number)[0]
-    if not os.path.exists(source):
-        logger.warning("Photo %s has no file; removed", photo.id)
-        photo.delete_instance()
-        return
+    # during a renumbering the public file may be another rabbit's; missing here, the folder is not mounted
+    if _unfinished_renumbering(ind.number) or not os.path.exists(source):
+        raise PhotoError(409, "Försök igen om en stund.")
     photo.stored = True
     with Image.open(source) as image:
         small = image.convert("RGB")

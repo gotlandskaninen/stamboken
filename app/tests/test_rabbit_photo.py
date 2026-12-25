@@ -244,6 +244,46 @@ class TestMirror(PhotoTest):
         self.assertIsNone(self.fresh(old))
         self.assertEqual(self.shown(), GREEN)
 
+    def _flag_without_file(self):
+        """has_photo set by hand in the old form, and the row the migration made of it."""
+        old = self.legacy(RED)
+        for suffix in ("", "_thumb"):
+            os.remove(self.public(suffix))
+        return old
+
+    def test_a_row_without_a_file_is_left_out_and_goes_at_the_next_write(self):
+        old = self._flag_without_file()
+        self.assertEqual(rp.photos(self.rabbit), [])
+        self.assertIsNotNone(self.fresh(old), "reading deletes nothing")
+        with self.assertLogs(rp.logger, "WARNING"):
+            new = self.add(GREEN)
+        self.assertIsNone(self.fresh(old))
+        self.assertTrue(self.fresh(new).is_first)
+        self.assertEqual(self.shown(), GREEN)
+
+    def test_nightly_removes_a_row_without_a_file(self):
+        old = self._flag_without_file()
+        with self.assertLogs(rp.logger, "WARNING"):
+            rp.nightly(NOW)
+        self.assertIsNone(self.fresh(old))
+        self.assertFalse(self.has_photo())
+
+    def test_a_missing_folder_or_a_renumbering_removes_no_row(self):
+        for case in ("no folder", "renumbering"):
+            with self.subTest(case):
+                db.RabbitPhoto.delete().execute()
+                old = self._flag_without_file()
+                if case == "no folder":
+                    os.rmdir(self.kaniner)  # as a mount that is not there
+                else:
+                    image(RED).save(self.public(number="~" + self.NUMBER), "JPEG")
+                rp.nightly(NOW)
+                new = self.add(GREEN)
+                self.assertFalse(self.fresh(new).is_first)
+                self.refused(409, rp.change, new, self.seller, first=True)
+                self.assertIsNotNone(self.fresh(old))
+                os.makedirs(self.kaniner, exist_ok=True)
+
     def test_a_failure_at_commit_leaves_the_public_file(self):
         self.add(RED)
         second = self.add(GREEN)
