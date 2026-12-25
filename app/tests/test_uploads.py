@@ -11,6 +11,7 @@ import shutil
 import struct
 import tempfile
 import unittest
+import uuid
 import zlib
 from datetime import date
 from unittest import mock
@@ -19,6 +20,8 @@ os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), 
 
 import blueprints.uploads as uploads  # noqa: E402
 import utils.database as db  # noqa: E402
+import utils.rabbit_photo as rabbit_photo  # noqa: E402
+import utils.settings as settings  # noqa: E402
 from herdbook import APP, limiter  # noqa: E402
 from PIL import Image, ImageFile  # noqa: E402
 
@@ -77,6 +80,10 @@ class UploadFlaskTest(DatabaseTest):
         # Use temp dir for uploads so tests don't touch real filesystem
         self._upload_dir = tempfile.mkdtemp()
         os.environ["UPLOAD_FOLDER"] = self._upload_dir
+        folder = os.path.join(self._upload_dir, "private")
+        private = mock.patch.object(settings.service, "private_upload_folder", folder)
+        private.start()
+        self.addCleanup(private.stop)
         super().setUp()
 
     def tearDown(self):
@@ -180,10 +187,10 @@ class TestUploadPhotoEndpoint(UploadFlaskTest):
         self.assertTrue(os.path.isfile(os.path.join(kaniner_dir, "G1-2111.jpg")))
         self.assertTrue(os.path.isfile(os.path.join(kaniner_dir, "G1-2111_thumb.jpg")))
 
-        # Verify thumbnail is actually <=200px
+        # Verify the thumbnail is no larger than THUMB_SIDE
         with Image.open(os.path.join(kaniner_dir, "G1-2111_thumb.jpg")) as thumb:
-            self.assertLessEqual(thumb.width, 200)
-            self.assertLessEqual(thumb.height, 200)
+            self.assertLessEqual(thumb.width, rabbit_photo.THUMB_SIDE)
+            self.assertLessEqual(thumb.height, rabbit_photo.THUMB_SIDE)
 
     def test_upload_sets_has_photo(self):
         """Successful upload should set has_photo=True on the individual."""
@@ -309,6 +316,45 @@ class TestUploadPhotoEndpoint(UploadFlaskTest):
         stored = sorted(os.listdir(kaniner)) if os.path.isdir(kaniner) else []
         self.assertEqual((resp.status_code, stored), (403, []), resp.get_json())
         self.assertFalse(db.Individual.get_by_id(ind_id).has_photo)
+
+    def test_upload_replaces_the_first_photo_of_a_full_rabbit(self):
+        """#703: the old call has no notion of eight photos; it swaps the first one."""
+        rabbit = db.Individual.get(db.Individual.number == "G1-2111")
+        for _ in range(rabbit_photo.MAX_PHOTOS):
+            rabbit_photo.add(rabbit, self.admin, Image.new("RGB", (8, 8)), uuid.uuid4(), False, None)
+        self._login_as(self.owner)
+        resp = self._upload("G1-2111", _make_jpeg())
+        self.assertEqual((resp.status_code, resp.get_json()), (201, {"filename": "G1-2111.jpg"}))
+        self.assertEqual(len(rabbit_photo.photos(rabbit)), rabbit_photo.MAX_PHOTOS)
+        with Image.open(os.path.join(self._upload_dir, "kaniner", "G1-2111.jpg")) as img:
+            self.assertEqual(img.size, (100, 100))
+
+    def test_upload_rejects_heic_and_pdf(self):
+        self._login_as(self.owner)
+        for name, head in (("a.heic", b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00"), ("a.pdf", b"%PDF-1.7\n")):
+            resp = self._upload("G1-2111", io.BytesIO(head), name)
+            self.assertEqual(resp.status_code, 415, name)
+
+    def test_the_demo_refuses_the_old_call(self):
+        self._login_as(self.owner)
+        demo = mock.patch.object(settings.service, "demo_instance", True)
+        google = mock.patch.object(settings.service, "access_rules", "off")
+        with demo, google:
+            with self.client.session_transaction() as session:
+                session["demo_login"] = True
+            resp = self._upload("G1-2111", _make_jpeg())
+        self.assertEqual(
+            (resp.status_code, resp.get_json()["detail"]), (403, "Bilder går bara att ändra i riktiga Stamboken.")
+        )
+        self.assertFalse(os.path.exists(os.path.join(self._upload_dir, "kaniner", "G1-2111.jpg")))
+
+    def test_upload_passes_on_try_again(self):
+        """replace_first refuses a photo from before #703 while a renumbering is unfinished."""
+        self._login_as(self.owner)
+        refusal = rabbit_photo.PhotoError(409, "Försök igen om en stund.")
+        with mock.patch.object(rabbit_photo, "replace_first", side_effect=refusal):
+            resp = self._upload("G1-2111", _make_jpeg())
+        self.assertEqual((resp.status_code, resp.get_json()["detail"]), (409, "Försök igen om en stund."))
 
     def test_upload_racing_a_renumber_stores_the_photo_under_the_current_number(self):
         """The rabbit is renumbered while its image is processed. The photo must land

@@ -42,6 +42,7 @@ describe("NAV_CONFIG predicates", () => {
       "/stamboken/admin/genbanker",
       "/stamboken/admin/kopare",
       "/stamboken/admin/utskick",
+      "/stamboken/admin/bilder",
       "/stamboken/admin/system/online",
       "/stamboken/admin/system/audit",
       "/stamboken/admin/system/synk",
@@ -50,13 +51,14 @@ describe("NAV_CONFIG predicates", () => {
     expect(hasAnyVisible(admin)).toBe(true);
   });
 
-  it("manager(gb) sees only besättningar, genbanker, köpare + utskick", () => {
+  it("manager(gb) sees only besättningar, genbanker, köpare, utskick + bilder", () => {
     const manager = makeUser({ is_manager: [1] });
     expect(visibleHrefs(manager)).toEqual([
       "/stamboken/admin/besattningar",
       "/stamboken/admin/genbanker",
       "/stamboken/admin/kopare",
       "/stamboken/admin/utskick",
+      "/stamboken/admin/bilder",
     ]);
     expect(hasAnyVisible(manager)).toBe(true);
   });

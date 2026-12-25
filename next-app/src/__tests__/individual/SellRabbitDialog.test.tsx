@@ -12,6 +12,11 @@ import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
 import { SellRabbitDialog } from "@/components/individual/SellRabbitDialog";
 import type { GenebankHerd } from "@/utils/saleRules";
 
+const { findBuyerMember } = vi.hoisted(() => ({ findBuyerMember: vi.fn() }));
+vi.mock("@/components/individual/buyerMemberActions", () => ({
+  findBuyerMember,
+}));
+
 beforeAll(async () => {
   await import("@/i18n");
 });
@@ -136,6 +141,94 @@ describe("SellRabbitDialog", () => {
     render(dialog({ initial: { herd: "G1", date: "2025-05-14" } })); // the seller's own herd
     await openHerdOptions();
     expect(screen.queryByTestId("sell-summary")).toBeNull();
+  });
+
+  describe("what happens to the photos (#703)", () => {
+    const ANY =
+      /följer med till den nya ägaren|Köparen får inte bild|på kaninens sida i Stamboken/;
+    async function sell(
+      photos: number,
+      herd?: "G2" | "GX1",
+      kind?: RegExp,
+      props: Partial<React.ComponentProps<typeof SellRabbitDialog>> = {},
+    ) {
+      const countPhotos = vi.fn(async () => photos);
+      render(dialog({ countPhotos, ...props }));
+      await waitFor(() => expect(countPhotos).toHaveBeenCalled());
+      const options = await openHerdOptions();
+      if (!herd) return;
+      fireEvent.click(options[herd === "GX1" ? 0 : 1]);
+      if (kind) fireEvent.click(screen.getByRole("radio", { name: kind }));
+    }
+    const member = { memberLookup: { genebankId: 1, reader: true } };
+
+    it.each([
+      [
+        "a herd in the association",
+        "G2",
+        undefined,
+        "Kaninens 3 bilder följer med till den nya ägaren. Ta bort dem du inte vill lämna över innan du säljer.",
+        "Kaninens bild följer med till den nya ägaren. Ta bort den innan du säljer om du inte vill lämna över den.",
+      ],
+      [
+        "a buyer outside the association",
+        "GX1",
+        /ingen e-post/,
+        "Köparen får inte bilderna. De ligger kvar på kaninens sida i Stamboken.",
+        "Köparen får inte bilden. Den ligger kvar på kaninens sida i Stamboken.",
+      ],
+      [
+        "a member without a herd",
+        "GX1",
+        /Medlem utan besättning/,
+        "Bilderna ligger kvar på kaninens sida i Stamboken. Startar köparen en besättning och kaninen flyttas dit följer de med.",
+        "Bilden ligger kvar på kaninens sida i Stamboken. Startar köparen en besättning och kaninen flyttas dit följer den med.",
+      ],
+    ] as const)("%s", async (_, herd, kind, many, single) => {
+      await sell(3, herd, kind, member);
+      expect(screen.getByText(many)).toBeTruthy();
+      expect(screen.getAllByText(ANY)).toHaveLength(1);
+      cleanup();
+      await sell(1, herd, kind, member);
+      expect(screen.getByText(single)).toBeTruthy();
+      expect(screen.getAllByText(ANY)).toHaveLength(1);
+    });
+
+    it("says nothing once the member chosen turns out to have a herd", async () => {
+      findBuyerMember.mockResolvedValue({
+        ok: true,
+        items: [
+          {
+            member_id: 7,
+            name: "Anna T.",
+            herds: [{ genebank_id: 1, herd: "G2" }],
+          },
+        ],
+      });
+      await sell(3, "GX1", /Medlem utan besättning/, {
+        memberLookup: { genebankId: 1, reader: false },
+      });
+      expect(screen.getByText(ANY)).toBeTruthy();
+      fireEvent.change(screen.getByLabelText("Medlemsnummer"), {
+        target: { value: "7" },
+      });
+      fireEvent.change(screen.getByLabelText("Efternamn"), {
+        target: { value: "Testsson" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Hitta medlemmen" }));
+      await screen.findByText("Anna T.");
+      expect(screen.queryByText(ANY)).toBeNull();
+    });
+
+    it.each([
+      ["no buyer yet", 3, undefined, {}],
+      ["no kind of buyer yet", 3, "GX1", {}],
+      ["no photos, or none that could be counted", 0, "G2", {}],
+      ["a move to the seller's own herd", 3, "G2", { ownHerds: ["G1", "G2"] }],
+    ] as const)("says nothing: %s", async (_, photos, herd, props) => {
+      await sell(photos, herd, undefined, props as object);
+      expect(screen.queryByText(ANY)).toBeNull();
+    });
   });
 
   describe("buyer outside the association", () => {

@@ -67,6 +67,7 @@ const PAGES: Record<string, [Role, Target]> = {
     "admin",
     (i) => i.gb && `/stamboken/admin/genbanker/${i.gb}`,
   ],
+  "/stamboken/admin/bilder": ["admin", "/stamboken/admin/bilder"],
   "/stamboken/admin/system": ["admin", "/stamboken/admin/system"],
   "/stamboken/admin/system/audit": ["admin", "/stamboken/admin/system/audit"],
   "/stamboken/admin/system/online": ["admin", "/stamboken/admin/system/online"],

@@ -30,6 +30,7 @@ from .member_applications import member_applications_bp
 from .members import members_bp
 from .memberships import memberships_bp
 from .pedigree import pedigree_bp
+from .rabbit_photos import rabbit_photos_bp
 from .rapport_link import rapport_link_bp
 from .registration_undo_v2 import registration_undo_v2_bp
 from .sale_request import sale_request_bp
@@ -67,6 +68,7 @@ def register_blueprints(app):
     app.register_blueprint(members_bp)
     app.register_blueprint(memberships_bp)
     app.register_blueprint(pedigree_bp)
+    app.register_blueprint(rabbit_photos_bp)
     app.register_blueprint(rapport_link_bp)
     app.register_blueprint(registration_undo_v2_bp)
     app.register_blueprint(testbreed_v2_bp)

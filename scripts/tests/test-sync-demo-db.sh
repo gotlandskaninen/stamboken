@@ -19,10 +19,10 @@ check() { # desc expected actual
   else echo "FAIL - $1 (expected '$2', got '$3')"; fail=$((fail + 1)); fi
 }
 
-SKIP_QUEUE_DATA="" DROP_BUYERS_SQL="" MAIL_SEQ_SQL="" SET_MAIL_SEQ_SQL="" CODE_SEQ_SQL="" SET_CODE_SEQ_SQL="" STAGING_DB="" DROP_STAGING_SQL=""
+SKIP_QUEUE_DATA="" DROP_BUYERS_SQL="" MAIL_SEQ_SQL="" SET_MAIL_SEQ_SQL="" CODE_SEQ_SQL="" SET_CODE_SEQ_SQL="" STAGING_DB="" DROP_STAGING_SQL="" BACKFILL_PHOTOS_SQL=""
 # shellcheck disable=SC2034  # read by the STAGING_DB line taken from the script
 TARGET_DB=dst
-eval "$(grep -E '^(SKIP_QUEUE_DATA|DROP_BUYERS_SQL|MAIL_SEQ_SQL|SET_MAIL_SEQ_SQL|CODE_SEQ_SQL|SET_CODE_SEQ_SQL|STAGING_DB|DROP_STAGING_SQL)=' "$SCRIPT")"
+eval "$(grep -E '^(SKIP_QUEUE_DATA|DROP_BUYERS_SQL|MAIL_SEQ_SQL|SET_MAIL_SEQ_SQL|CODE_SEQ_SQL|SET_CODE_SEQ_SQL|STAGING_DB|DROP_STAGING_SQL|BACKFILL_PHOTOS_SQL)=' "$SCRIPT")"
 
 # A run that stops before the rename drops the staging database on exit: the EXIT trap names drop_staging, it is
 # set before the staging database is made, and the rename marks it done.
@@ -113,6 +113,15 @@ CREATE TABLE yearly_report_round_genebank (id int PRIMARY KEY, sent_at timestamp
 INSERT INTO report_access_code VALUES (1, NULL), (2, '2026-01-01');
 INSERT INTO yearly_report_round_genebank VALUES (1, NULL), (2, '2026-01-01');
 UPDATE yearly_report_submission SET access_code_id = 1;  -- a submission made through a link
+-- Rabbit 1 was sold from herd 10 to 20, rabbit 2 never moved, rabbit 3 has no photo.
+ALTER TABLE herd_tracking ADD COLUMN individual_id int, ADD COLUMN herd_id int, ADD COLUMN herd_tracking_date date,
+    ADD COLUMN kind text, ADD COLUMN voided_at timestamptz, ADD COLUMN herd_tracking_id int;
+UPDATE herd_tracking SET individual_id = 1, herd_id = 20, herd_tracking_date = '2026-02-01', kind = 'TRANSFER', herd_tracking_id = 1;
+CREATE TABLE individual (individual_id int PRIMARY KEY, origin_herd_id int, has_photo boolean);
+INSERT INTO individual VALUES (1, 10, true), (2, 10, true), (3, 10, false);
+CREATE TABLE rabbit_photo (id uuid PRIMARY KEY, individual_id int, herd_id int, is_first boolean, stored boolean,
+    created_at timestamptz, large boolean, photographer text);
+INSERT INTO rabbit_photo VALUES (gen_random_uuid(), 1, 10, true, true, now(), true, 'fotografen');
 SQL
 
 # The dump-and-load step of sync-demo-db.sh. No inbox_*, notice or gmail_*
@@ -125,6 +134,8 @@ docker exec "$name" bash -c "
 check "the dump and load succeed" 0 "$?"
 sql -d dst_staging -c "$DROP_BUYERS_SQL" >/dev/null
 check "the buyer step succeeds" 0 "$?"
+sql -d dst_staging -c "$BACKFILL_PHOTOS_SQL" >/dev/null
+check "the photo step succeeds" 0 "$?"
 check "the dump carries no sequence value: the new database counts from 1" 1 "$(sql -d dst_staging -c "SELECT nextval('mail_message_id_seq')")"
 sql -d dst_staging -c "${SET_MAIL_SEQ_SQL//%s/$seq}" >/dev/null
 sql -d dst_staging -c "${SET_CODE_SEQ_SQL//%s/$code_seq}" >/dev/null
@@ -152,6 +163,9 @@ check "the report links are revoked, and the rows stay for the submissions" "2|0
 check "the activations are marked sent, none deleted" "2|0" \
   "$(sql -d dst -c 'SELECT count(*), count(*) FILTER (WHERE sent_at IS NULL) FROM yearly_report_round_genebank')"
 
+check "the demo's photo rows are its own: one per rabbit with a photo, no names, in the holding herd" "1|20|f|,2|10|f|" \
+  "$(sql -d dst -c "SELECT string_agg(concat_ws('|', individual_id, herd_id, stored, coalesce(photographer, '')), ',' ORDER BY individual_id) FROM rabbit_photo")"
+
 check "the demo has no buyers" 0 "$(sql -d dst -c 'SELECT count(*) FROM buyer_contact')"
 check "the sale stays, without its buyer, marked as removed" "1||t" "$(sql -d dst -c 'SELECT id, holder_contact_id, buyer_removed FROM herd_tracking')"
 # The dump leaves sale proposals out; the step deletes any that came anyway.
@@ -159,6 +173,8 @@ sql -d dst -c "INSERT INTO sale_proposal VALUES (1, 1)" -c "$DROP_BUYERS_SQL" >/
 check "a sale proposal that came anyway is deleted" 0 "$(sql -d dst -c 'SELECT count(*) FROM sale_proposal')"
 sql -d dst -c "DROP TABLE herd_tracking, buyer_contact" -c "$DROP_BUYERS_SQL" >/dev/null
 check "an older schema without buyers is skipped" 0 "$?"
+sql -d dst -c "DROP TABLE rabbit_photo" -c "$BACKFILL_PHOTOS_SQL" >/dev/null
+check "an older schema without photo rows is skipped" 0 "$?"
 
 # A run stopped between the load and the rename: the trap's statement removes the copy it left.
 sql -c "CREATE DATABASE $STAGING_DB" >/dev/null || exit 2

@@ -4,7 +4,10 @@ isort:skip_file
 """
 
 import os
+import shutil
+import tempfile
 import threading
+import uuid
 from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
@@ -12,8 +15,12 @@ os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), 
 
 import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
+import utils.rabbit_photo as rp  # noqa: E402
 import utils.registration_undo as registration_undo  # noqa: E402
+import utils.settings as settings  # noqa: E402
 from herdbook import APP  # noqa: E402
+from PIL import Image  # noqa: E402
+from utils import number_assets  # noqa: E402
 from utils.inbox import InboxGrant  # noqa: E402
 from utils.individual_number_v2 import RosterActionError  # noqa: E402
 from utils.registration import KEY_REUSED  # noqa: E402
@@ -81,6 +88,90 @@ class UndoTest(ShortcutMixin, DatabaseTest):
             user=user,
         )
         db.HerdAccessGrant.create(member=member, herd=self.herds[0], granted_by=self.admin)
+
+
+class TestUndoPhotos(UndoTest):
+    """The rabbit's photos go with its registration (#703, Jonas 2026-12-25)."""
+
+    def setUp(self):
+        self._dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self._dir, ignore_errors=True)
+        env = mock.patch.dict(os.environ, {"UPLOAD_FOLDER": os.path.join(self._dir, "public")})
+        private = mock.patch.object(settings.service, "private_upload_folder", os.path.join(self._dir, "private"))
+        for patcher in (env, private):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        super().setUp()
+        self.rabbit = self._register()
+        for allowed in (True, False):
+            rp.add(self.rabbit, self.owner, Image.new("RGB", (2000, 1000)), uuid.uuid4(), allowed, None)
+        self.assertEqual((len(self._public()), len(self._private())), (2, 5))
+
+    def _public(self):
+        return sorted(os.listdir(os.path.join(self._dir, "public", "kaniner")))
+
+    def _private(self):
+        return sorted(os.listdir(os.path.join(self._dir, "private", "foton")))
+
+    def _rows(self):
+        return db.RabbitPhoto.select().where(db.RabbitPhoto.individual == self.rabbit.id).count()
+
+    def test_rows_and_files_go(self):
+        self.assertEqual(self._undo(self.rabbit).status_code, 200)
+        self.assertEqual((self._rows(), self._public(), self._private()), (0, [], []))
+        self.assertFalse(db.Individual.get_by_id(self.rabbit.id).has_photo)
+
+    def test_a_rolled_back_undo_removes_nothing(self):
+        before = (self._public(), self._private())
+        with self.assertRaises(RuntimeError), db.DB_PROXY.atomic():
+            undo_registration(self.owner, self.rabbit.id, shown_number=self.rabbit.number)
+            raise RuntimeError("the caller's transaction")
+        number_assets.finish()  # as teardown_request does
+        self.assertEqual((self._rows(), self._public(), self._private()), (2, *before))
+
+    def test_a_rabbit_voided_after_a_rolled_back_undo_keeps_its_files(self):
+        before = (self._public(), self._private())
+        with self.assertRaises(RuntimeError), db.DB_PROXY.atomic():
+            undo_registration(self.owner, self.rabbit.id, shown_number=self.rabbit.number)
+            raise RuntimeError("the caller's transaction")
+        db.Individual.update(voided=True).where(db.Individual.id == self.rabbit.id).execute()  # by something else
+        number_assets.finish()
+        self.assertEqual((self._public(), self._private()), before)
+
+    def test_a_rolled_back_undo_leaves_an_old_file_without_rows_old(self):
+        db.RabbitPhoto.delete().execute()
+        for name in self._public():  # from before has_photo: only its age keeps the nightly job off it
+            os.utime(os.path.join(self._dir, "public", "kaniner", name), (0, 0))
+        db.Individual.update(has_photo=False).where(db.Individual.id == self.rabbit.id).execute()
+        with self.assertRaises(RuntimeError), db.DB_PROXY.atomic():
+            undo_registration(self.owner, self.rabbit.id, shown_number=self.rabbit.number)
+            raise RuntimeError("the caller's transaction")
+        number_assets.finish()
+        rp.nightly(datetime.now(timezone.utc))
+        self.assertEqual(len(self._public()), 2)
+
+    def test_in_a_callers_transaction_the_files_go_after_its_commit(self):
+        with db.DB_PROXY.atomic():
+            undo_registration(self.owner, self.rabbit.id, shown_number=self.rabbit.number)
+            self.assertEqual(len(self._private()), 5)
+        number_assets.finish()
+        self.assertEqual((self._public(), self._private()), ([], []))
+
+    def test_the_demo_removes_the_rows_and_no_file(self):
+        before = self._private()
+        with mock.patch.object(settings.service, "demo_instance", True):
+            self.assertEqual(self._undo(self.rabbit).status_code, 200)
+        self.assertEqual((self._rows(), self._private()), (0, before))
+        self.assertEqual(len(self._public()), 2)  # moved with the number, as before #703
+
+    def test_the_nightly_job_takes_what_a_failed_removal_left(self):
+        for name in self._public():  # as photos from before #703: nightly keeps old files of a rabbit without rows
+            os.utime(os.path.join(self._dir, "public", "kaniner", name), (0, 0))
+        with mock.patch.object(rp, "_remove", side_effect=OSError("disk")), self.assertLogs(rp.logger, "ERROR"):
+            self.assertEqual(self._undo(self.rabbit).status_code, 200)
+        self.assertEqual((self._rows(), len(self._public()), len(self._private())), (0, 2, 5))
+        rp.nightly(datetime.now(timezone.utc) + timedelta(days=2))
+        self.assertEqual((self._public(), self._private()), ([], []))
 
 
 class TestUndo(UndoTest):

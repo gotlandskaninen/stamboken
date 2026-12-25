@@ -20,6 +20,7 @@ export function ConfirmDialog({
   confirmColor = "primary",
   typeToConfirm,
   busy = false,
+  children,
   onConfirm,
   onClose,
 }: {
@@ -36,6 +37,8 @@ export function ConfirmDialog({
    *  the dialog ignores close, so a double-click cannot fire the action
    *  twice (PersonsCard runs six destructive mutations through here). */
   busy?: boolean;
+  /** Shown under the body. */
+  children?: React.ReactNode;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -51,6 +54,7 @@ export function ConfirmDialog({
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <DialogContentText>{body}</DialogContentText>
+        {children}
         {typeToConfirm !== undefined && (
           <TextField
             fullWidth
