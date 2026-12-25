@@ -844,7 +844,8 @@ En kanin kan ha högst åtta bilder.
    tagit dem under **Fotograf (om du vill)**.
 4. Klicka **Ladda upp**. Bekräftelsen "3 bilder är uppladdade." visas.
 
-Går en bild inte att ladda upp står det varför vid den. Klicka **Försök igen**. De andra bilderna är sparade.
+Går en bild inte att ladda upp står det varför vid den. Finns knappen **Försök igen** klickar du på den. Saknas
+knappen är det fel på filen: välj en annan bild. De andra bilderna är sparade.
 
 **Vad krysset betyder.** Med krysset får föreningen använda bilderna, till exempel på hemsidan, i Koharen, i
 kalendern och i sociala medier. Kryssa bara om du har tagit bilderna själv eller har fotografens tillåtelse, och de
