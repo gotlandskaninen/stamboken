@@ -19,6 +19,7 @@ from peewee import fn
 from utils import login_code, mail, settings
 from utils.annonser import (
     AdError,
+    _forget_mails,
     _herds_of,
     _listed,
     _locked,
@@ -268,9 +269,7 @@ def erase_sender(email):
         ads = AdMessage.select(AdMessage.ad).where(theirs)
         list(Ad.select(Ad.id).where(Ad.id.in_(ads)).order_by(Ad.id).for_update())
         ids = [m.id for m in AdMessage.select(AdMessage.id).where(theirs).order_by(AdMessage.id)]
-        for message_id in ids:
-            for recipient in ("ad_message_code", "ad_message_seller", "ad_message_manager"):
-                mail.forget_recipient(recipient, message_id)
+        _forget_mails(("ad_message_code", "ad_message_seller", "ad_message_manager"), ids)
         AdMessage.delete().where(AdMessage.id.in_(ids)).execute()
     return len(ids)
 
@@ -306,9 +305,8 @@ def confirm(ad, message_id, browser, code, user=None):
     lock makes the count of tries exact.
     """
     _require_codes()
-    missing = AdError(404, "Meddelandet finns inte längre. Skicka det igen.")
     if not (type(message_id) is int and 0 < message_id < 2**31):
-        raise missing
+        raise AdError(400, "Ladda om sidan och försök igen.")
     with DB_PROXY.atomic():
         ad = _locked(ad.id, lambda locked: None)
         if not is_live(ad):
@@ -317,7 +315,7 @@ def confirm(ad, message_id, browser, code, user=None):
             AdMessage.id == message_id, AdMessage.ad == ad.id, AdMessage.kind == "svar", AdMessage.nonce.is_null(False)
         )
         if message is None:
-            raise missing
+            raise AdError(404, "Meddelandet finns inte längre. Skicka det igen.")
         if message.sender_user_id != (user.id if user else None):
             raise AdError(409, OTHER_ACCOUNT)
         refused = _refused_code(message, browser, code)
@@ -339,10 +337,10 @@ def _breed(genebank):
     return name if name.endswith("kanin") else f"{name}skanin"
 
 
-def _lines(user):
+def _lines(user, by_code):
     """
-    What Stamboken knows about the sender, as it is now: a role taken back shows. A sender who is neither a member nor
-    staff can only have come in by the code.
+    What Stamboken knows about the sender, as it is now: a role taken back shows. `by_code` says whether the address
+    was proven with a code, which a member who has since left may never have done.
     """
     member = active_member(user)
     if member is None:
@@ -350,7 +348,9 @@ def _lines(user):
         if user is not None:
             roles = [f"Genbanksansvarig för {_breed(Genebank.get_by_id(g))}." for g in sorted(user.is_manager or [])]
             roles += ["Administratör."] if user.is_admin else []
-        return roles or ["Inte inloggad som medlem.", "E-postadressen är bekräftad med kod."]
+        if roles:
+            return roles
+        return ["Inte inloggad som medlem.", *(["E-postadressen är bekräftad med kod."] if by_code else [])]
     number = member.membership.member_number
     lines = [f"Medlem i föreningen, medlemsnummer {number}." if number else "Medlem i föreningen."]
     for herd in sorted(_herds_of(member, Herd.is_active), key=lambda h: h.herd):
@@ -361,14 +361,14 @@ def _lines(user):
 
 
 def sender_lines(message):
-    return _lines(message.sender_user)
+    return _lines(message.sender_user, message.nonce is not None)
 
 
 def sender_view(user):
     """For the box "Det här ser säljaren om dig", before anything is sent."""
     member = active_member(user)
     address = member_address(member, _now()) if member else None
-    view = {"lines": _lines(user), "reply_to": address.strip().lower() if address else None}
+    view = {"lines": _lines(user, True), "reply_to": address.strip().lower() if address else None}
     if member and not address and (member.email or "").strip():
         view["note"] = UNUSABLE_ADDRESS
     return view

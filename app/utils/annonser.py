@@ -33,6 +33,7 @@ from utils.database import (  # isort: skip
     Herd,
     HerdAccessGrant,
     Individual,
+    MailMessage,
     Member,
     Membership,
     RabbitPhoto,
@@ -515,17 +516,26 @@ def extend(ad, now=None):
     return ad
 
 
+def _forget_mails(recipients, ids):
+    """forget_recipient for each of the messages `ids`, the mail rows locked first and in one order: by their id."""
+    rows = MailMessage.select(MailMessage.id).where(
+        MailMessage.recipient_kind.in_(recipients), MailMessage.recipient_id.in_(ids)
+    )
+    list(rows.order_by(MailMessage.id).for_update())
+    for message_id in ids:
+        for recipient in recipients:
+            mail.forget_recipient(recipient, message_id)
+
+
 def _stop_mails(ad):
     """
     The code and reply mails about the ad that have not gone are cancelled (#60). Call with the ad's row locked: the
-    mail rows are taken after it, by message. A handover in progress is waited for only MAIL_WAIT, as the ad is locked.
+    mail rows are taken after it. A handover in progress is waited for only MAIL_WAIT, as the ad is locked.
     """
     query = AdMessage.select(AdMessage.id).where(AdMessage.ad == ad.id, AdMessage.kind == "svar")
     DB_PROXY.execute_sql("SELECT set_config('lock_timeout', %s, true)", (MAIL_WAIT,))
     try:
-        for message in query.order_by(AdMessage.id):
-            mail.forget_recipient("ad_message_code", message.id)
-            mail.forget_recipient("ad_message_seller", message.id)
+        _forget_mails(("ad_message_code", "ad_message_seller"), [m.id for m in query.order_by(AdMessage.id)])
     except OperationalError as exc:
         if not isinstance(exc.__context__, LockNotAvailable):
             raise

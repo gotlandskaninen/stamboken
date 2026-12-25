@@ -168,6 +168,13 @@ class MemberReplyTest(ContactTest):
         )
         self.assertEqual(shown(None), {"lines": NOT_A_MEMBER, "reply_to": None})
 
+    def test_a_lost_membership_claims_no_code(self):
+        answer = self.reply(self.listing, self.buyer)
+        db.Membership.update(membership_status="inactive").where(
+            db.Membership.id == self.buyer_member.membership_id
+        ).execute()
+        self.assertEqual(self.lines(answer["message_id"]), ["Inte inloggad som medlem."])
+
     def test_two_members_with_one_address(self):
         self.member("tvilling", 9914, email="delad@example.com")
         db.Member.update(email="delad@example.com").where(db.Member.id == self.buyer_member.id).execute()
@@ -277,8 +284,9 @@ class OutsiderTest(ContactTest):
         for junk in (None, 12345678, ["1"], "１２３４５６７８", "x" * 9000):
             fields = {"message_id": answer["message_id"], "browser": BROWSER, "code": junk}
             self.post(None, f"{self.listing.id}/svar/kod", 400, **fields)
-        for message_id in (None, "1", 10**30, -1, [1]):
-            self.post(None, f"{self.listing.id}/svar/kod", 404, message_id=message_id, browser=BROWSER, code="00000000")
+        for message_id, status in ((None, 400), ("1", 400), (10**30, 400), (-1, 400), ([1], 400), (999999, 404)):
+            fields = {"message_id": message_id, "browser": BROWSER, "code": "00000000"}
+            self.post(None, f"{self.listing.id}/svar/kod", status, **fields)
         db.AdMessage.update(failed=0).execute()
         self.confirm(answer, code=login_code.shown(self.code_of(answer["message_id"])))
 
@@ -313,7 +321,7 @@ class OutsiderTest(ContactTest):
         self.assertEqual(self.mails(), [])
         self.reply(self.listing, None, "x" * 3000)
 
-    def test_sending_again_gives_the_same_message_and_no_new_mail(self):
+    def test_the_code_works_after_sending_again(self):
         first = self.reply(self.listing, None)
         self.assertEqual(self.reply(self.listing, None), first)
         self.assertEqual(len(self.mails("annons.kod")), 1)
@@ -330,6 +338,13 @@ class OutsiderTest(ContactTest):
         self.assertNotEqual(self.reply(self.listing, self.buyer, "En annan fråga")["message_id"], member["message_id"])
         db.AdMessage.update(created_at=datetime.now(timezone.utc) - timedelta(minutes=11)).execute()
         self.assertNotEqual(self.reply(self.listing, self.buyer)["message_id"], member["message_id"])
+
+    def test_the_worst_message_still_goes(self):
+        body = ("a\x01\x07\x1b\x7f\u202e\u200b\ufeffå " * 400)[:3000]
+        self.confirm(self.reply(self.listing, None, body))
+        sent = self.send_all()[-1]
+        self.assertTrue(sent.as_bytes())
+        self.assertEqual(self.mails("annons.svar")[0].status, "sent")
 
 
 class RefusalTest(ContactTest):
@@ -425,7 +440,7 @@ class LimitTest(ContactTest):
         email = email or f"fraga{n}@example.com"
         return self.reply(ad or self.listing, None, f"Fråga {n}", ip=ip, email=email, status=status)
 
-    def test_three_codes_an_address_a_day(self):
+    def test_the_limits_codes_an_address(self):
         self.limits_on()
         for n in range(3):
             first = self.ask(n, email=OUTSIDER, ip=f"192.0.2.{n}")
@@ -435,21 +450,21 @@ class LimitTest(ContactTest):
         self.ask(4, ip="192.0.2.9")
         self.assertEqual(len(self.mails("annons.kod")), 4)
 
-    def test_ten_codes_an_ip_an_hour(self):
+    def test_the_limits_codes_an_ip(self):
         self.limits_on()
         for n in range(10):
             self.ask(n)
         self.ask(10, status=429)
         self.ask(11, ip="192.0.2.2")
 
-    def test_sixty_codes_an_hour_in_all(self):
+    def test_the_limits_codes_in_all(self):
         self.limits_on()
         for n in range(60):
             self.ask(n, ip=f"192.0.2.{n}")
         self.ask(60, ip="192.0.2.100", status=429)
         self.assertEqual(len(self.mails()), 60)
 
-    def test_twenty_replies_a_member_a_day(self):
+    def test_the_limits_replies_a_member(self):
         client = self.client_of(self.buyer)
         ads = [self.listing] + [self.ad() for _ in range(6)]
         self.limits_on()
@@ -459,7 +474,7 @@ class LimitTest(ContactTest):
         self.reply(ads[6], self.buyer, "En för mycket", status=429)
         self.assertEqual(len(self.mails("annons.svar")), 20)
 
-    def test_three_messages_an_ad_and_sender(self):
+    def test_the_limits_messages_an_ad_and_sender(self):
         for n in range(3):
             self.reply(self.listing, self.buyer, f"Fråga {n}")
         self.reply(self.listing, self.buyer, "En till", status=429)
@@ -473,7 +488,7 @@ class LimitTest(ContactTest):
         self.ask(4, email=OUTSIDER)
         self.assertEqual(len(self.mails("annons.svar")), 7)
 
-    def test_a_counter_that_does_not_answer(self):
+    def test_the_limits_closed_without_the_counter(self):
         self.limits_on()
         with mock.patch.object(limiter.limiter, "hit", side_effect=ConnectionError("redis")):
             self.ask(1, status=503)
@@ -486,7 +501,7 @@ class LimitTest(ContactTest):
             self.ask(1, status=503)
         self.assertEqual(db.AdMessage.select().count(), 0)
 
-    def test_the_trap(self):
+    def test_the_limits_leave_the_trap_silent(self):
         real = self.ask(1)
         trapped = self.reply(self.listing, None, "Skräp", webbplats="http://skrap.example.com")
         self.assertEqual(trapped.keys(), real.keys())
@@ -501,7 +516,7 @@ class ContactDetailsTest(ContactTest):
     def setUp(self):
         super().setUp()
         self.breeder, _ = self.member("uppfodare", 9903, herd=self.herds[1])
-        db.Member.update(phone="070-000 00 00").where(db.Member.id == self.advertiser.id).execute()
+        db.Member.update(phone="070-174 06 05").where(db.Member.id == self.advertiser.id).execute()
 
     def show(self, user, status=200, ip=None):
         return self.post(user, f"{self.listing.id}/kontaktuppgifter", status, ip)
@@ -510,7 +525,7 @@ class ContactDetailsTest(ContactTest):
         db.Ad.update(**values).where(db.Ad.id == self.listing.id).execute()
 
     def test_who_gets_the_contact_details(self):
-        both = {"phone": "070-000 00 00", "email": self.advertiser.email}
+        both = {"phone": "070-174 06 05", "email": self.advertiser.email}
         readers = {"alla": (None, self.buyer, self.breeder), "medlem": (self.buyer, self.breeder)}
         readers["besattning"] = (self.breeder,)
         self.tick(show_phone=True, show_email=True)
@@ -528,7 +543,7 @@ class ContactDetailsTest(ContactTest):
         db.Member.update(phone=None).where(db.Member.id == self.advertiser.id).execute()
         self.assertEqual(self.show(None), {"phone": None, "email": None})
 
-    def test_five_an_ip_an_hour_and_twenty_signed_in(self):
+    def test_the_limits_of_contact_details(self):
         self.client_of(self.buyer)
         limiter.enabled = True
         limiter.reset()
@@ -579,7 +594,7 @@ class ReportTest(ContactTest):
         self.assertEqual(self.report(email=""), {})
         self.assertEqual(len(self.mails()), 1)
 
-    def test_three_an_ip_a_day_and_twenty_an_hour_in_all(self):
+    def test_the_limits_of_reports(self):
         limiter.enabled = True
         limiter.reset()
         self.addCleanup(setattr, limiter, "enabled", False)
@@ -595,7 +610,7 @@ class ReportTest(ContactTest):
 
 class LiveAdTest(ContactTest):
     def test_every_route_needs_a_live_ad(self):
-        db.Member.update(phone="070-000 00 00").where(db.Member.id == self.advertiser.id).execute()
+        db.Member.update(phone="070-174 06 05").where(db.Member.id == self.advertiser.id).execute()
         db.Ad.update(show_phone=True).where(db.Ad.id == self.listing.id).execute()
         answer = self.reply(self.listing, None)
         calls = [
@@ -814,7 +829,7 @@ class ConcurrencyTest(ContactTest):
         self.assertEqual([m.kind for m in self.mails()], ["annons.kod", "annons.svar"])
 
     def test_the_tick_is_removed_while_the_number_changes(self):
-        db.Member.update(phone="070-000 00 00").where(db.Member.id == self.advertiser.id).execute()
+        db.Member.update(phone="070-174 06 05").where(db.Member.id == self.advertiser.id).execute()
         db.Ad.update(show_phone=True).where(db.Ad.id == self.listing.id).execute()
         there, resume = self.paused("_require_buyer")  # the ad is read, the number not yet
         results = {}
@@ -824,8 +839,8 @@ class ConcurrencyTest(ContactTest):
             self.assertTrue(there.wait(WAIT), results)
             with db.DB_PROXY.atomic():
                 db.Ad.update(show_phone=False).where(db.Ad.id == self.listing.id).execute()
-                db.Member.update(phone="070-999 99 99").where(db.Member.id == self.advertiser.id).execute()
+                db.Member.update(phone="070-174 06 06").where(db.Member.id == self.advertiser.id).execute()
         finally:
             resume.set()
             join_started(reading)
-        self.assertEqual(results["read"], {"phone": "070-000 00 00", "email": None})  # never the new number
+        self.assertEqual(results["read"], {"phone": "070-174 06 05", "email": None})  # never the new number
