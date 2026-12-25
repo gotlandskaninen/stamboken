@@ -9,11 +9,16 @@ import logging
 import re
 from datetime import date, datetime, timedelta, timezone
 
-from utils import genetics_service, mail, orter
+from peewee import JOIN, fn
+
+from utils import genetics_service, mail, orter, rabbit_photo
+from utils.certificate_lifecycle import CertState
 from utils.genetics import MAX_RABBIT_AGE_DAYS
 from utils.herd_tracking import HerdTrackingInvalid, reject_contact_details
+from utils.inbox import checked_at
 from utils.matrikel import grant_is_active
 from utils.report_code import mail_addresses
+from utils.work_list import SEX_LABEL
 
 from utils.database import (  # isort: skip
     DB_PROXY,
@@ -26,7 +31,10 @@ from utils.database import (  # isort: skip
     Individual,
     Member,
     Membership,
+    latest_ht_per_individual,
     lock_individuals,
+    not_voided,
+    snapshot_read,
 )
 
 logger = logging.getLogger(__name__)
@@ -99,6 +107,11 @@ def _is_manager(user, genebank_id):
     return bool(user.is_admin or genebank_id in (user.is_manager or []))
 
 
+def _is_member_or_staff(user):
+    """Who sees numbers, and may answer an ad to "medlem": an active member, a genebank manager or an admin."""
+    return user is not None and bool(user.is_admin or user.is_manager or active_member(user))
+
+
 def may_contact(user, ad):
     """Whether `user` (None: not signed in) is among those the seller sells to."""
     if ad.audience == "alla":
@@ -106,7 +119,7 @@ def may_contact(user, ad):
     if user is None or ad.audience is None:
         return False
     if ad.audience == "medlem":
-        return bool(user.is_admin or user.is_manager or active_member(user))
+        return _is_member_or_staff(user)
     if _is_manager(user, ad.genebank_id):
         return True
     member = active_member(user)
@@ -535,3 +548,215 @@ def is_valuable(individual):
         stale=stale,
     )
     return genetics is not None and advises_breeding(genetics, individual)
+
+
+_BADGES = {CertState.DIGITAL: "digital", CertState.DIGITAL_NUMBER: "digital_aldre", CertState.PAPER: "papper"}
+
+
+def badge(individual):
+    """The "Verifierad" mark: "digital", "digital_aldre", "papper" (only once its photo is checked) or None."""
+    state = individual.cert_state()
+    if state == CertState.PAPER and not checked_at(individual):
+        return None
+    return _BADGES.get(state)
+
+
+def _certificate(individual):
+    """Which certificate the rabbit has. A digital one is shown also beside an old paper number."""
+    if individual.digital_certificate is not None:
+        return "digital"
+    return "papper" if individual.certificate else None
+
+
+def _public_text(text):
+    """A name as anyone may read it: None when it is empty or holds a number or a contact detail."""
+    return text if text and not check_text(text) else None
+
+
+def _color(individual):
+    return individual.color.name if individual.color else None
+
+
+def _birth_date(individual):
+    return individual.breeding.birth_date if individual.breeding else None
+
+
+def _iso(value):
+    return value.isoformat() if value else None
+
+
+def _photo(photo):
+    return {"id": str(photo.id), "photographer": _public_text(photo.photographer)}
+
+
+# The views are built key by key, never by removing from a fuller object: a new column must not leak by default.
+def _parent(individual, member):
+    if individual is None:
+        return None
+    photos = rabbit_photo.photos(individual)
+    shown = {
+        "name": _public_text(individual.name),
+        "color": _color(individual),
+        "photo": _photo(photos[0]) if photos else None,
+    }
+    if member:
+        shown["number"] = individual.number
+    return shown
+
+
+def _rabbit(individual, member, show_number):
+    born, litter = _birth_date(individual), individual.breeding
+    shown = {
+        "name": _public_text(individual.name),
+        "sex": individual.sex,
+        "color": _color(individual),
+        "rex": bool(individual.rex),
+        "born_month": f"{born:%Y-%m}" if born else None,
+        "certificate": _certificate(individual),
+        "badge": badge(individual),
+        "photos": [_photo(p) for p in rabbit_photo.photos(individual)],
+        "mother": _parent(litter.mother if litter else None, member),
+        "father": _parent(litter.father if litter else None, member),
+    }
+    if member or show_number:
+        shown["number"] = individual.number
+    if member:
+        digital = individual.digital_certificate
+        shown["certificate_number"] = str(digital) if digital is not None else individual.certificate or None
+        shown["birth_date"] = _iso(born)
+    return shown
+
+
+def _title_part(individual):
+    name = _public_text(individual.name)
+    return name or ", ".join(filter(None, (SEX_LABEL.get(individual.sex, "Kanin"), _color(individual))))
+
+
+def _title(rabbits):
+    parts = [_title_part(r) for r in rabbits]
+    return " och ".join(filter(None, (", ".join(parts[:-1]), *parts[-1:])))
+
+
+def _view(ad, member):
+    rabbits = applying(ad)
+    return {
+        "id": ad.id,
+        "breed": ad.genebank.name,
+        "title": _title(rabbits),
+        "body": ad.body,
+        "town": ad.town,
+        "region": ad.town_region,
+        "lat": ad.town_lat,
+        "lon": ad.town_lon,
+        "price": ad.price,
+        "audience": ad.audience,
+        "published_at": _iso(ad.published_at),
+        "expires_at": _iso(ad.expires_at),
+        "rabbits": [_rabbit(r, member, ad.show_number) for r in rabbits],
+    }
+
+
+def public_view(ad):
+    """What anyone may read."""
+    return _view(ad, False)
+
+
+def member_view(ad):
+    """public_view and the numbers, for _is_member_or_staff."""
+    return _view(ad, True)
+
+
+def _viewer(user, ad):
+    """What `user` may do with the ad. Of phone and e-mail only whether there is something to show."""
+    may = may_contact(user, ad)
+    seller = ad.advertiser
+    address = may and member_address(seller, _now()) is not None
+    return {
+        "signed_in": user is not None,
+        "is_member": active_member(user) is not None,
+        "is_advertiser": user is not None and seller.user_id == user.id,
+        "may_contact": may,
+        "can_message": bool(address),
+        "has_phone": bool(may and ad.show_phone and (seller.phone or "").strip()),
+        "has_email": bool(address and ad.show_email),
+        "removes_as": removes_as(user, ad),
+    }
+
+
+def views(ad, user):
+    """The view `user` (None: not signed in) gets, with "viewer"; all of it from one snapshot."""
+    with snapshot_read():
+        ad = Ad.get_by_id(ad.id)
+        view = member_view(ad) if _is_member_or_staff(user) else public_view(ad)
+        return {**view, "viewer": _viewer(user, ad)}
+
+
+def _herd_rabbits(herd):
+    """The rabbits an ad of `herd` may list, by number."""
+    latest = latest_ht_per_individual().alias("latest_ht")
+    query = (
+        Individual.select()
+        .join(latest, JOIN.LEFT_OUTER, on=((Individual.id == latest.c.i_id) & (latest.c.rank == 1)))
+        .where(fn.COALESCE(latest.c.herd, Individual.origin_herd) == herd.id, not_voided())
+        .order_by(Individual.number)
+    )
+    return [r for r in query if _holds(r, herd.id)]
+
+
+def form_basis(user, herd):
+    """What the seller's form starts from: the herd's rabbits, and `user`'s own town, phone and e-mail."""
+    member = advertiser_for(user, herd)
+    if member is None:
+        raise AdError(403, "Du har inte rätt till besättningen.")
+    town = orter.by_postal_code(member.membership.postal_code)
+    return {
+        "rabbits": [
+            {
+                "id": r.id,
+                "number": r.number,
+                "name": r.name,
+                "sex": r.sex,
+                "color": _color(r),
+                "born": _iso(_birth_date(r)),
+                "certificate": _certificate(r),
+                "valuable": is_valuable(r),
+                "badge": badge(r),
+            }
+            for r in _herd_rabbits(herd)
+        ],
+        "town": town.name if town else None,
+        "region": town.region if town else None,
+        "phone": member.phone,
+        "email": member_address(member, _now()),
+    }
+
+
+def state(ad):
+    """ "utkast", "publik", "vilar" (published, but does not apply now), "utgangen", "borttagen" or "nekad"."""
+    if ad.ended_at:
+        return ad.ended_reason
+    if not ad.published_at:
+        return "utkast"
+    if ad.expires_at <= _now():
+        return "utgangen"
+    return "publik" if is_live(ad) else "vilar"
+
+
+def edit_view(ad):
+    """The advertiser's form. The caller has checked that it is the advertiser who asks."""
+    return {
+        "state": state(ad),
+        "updated_at": ad.updated_at.isoformat(),  # Flask's own format drops the microseconds _require_seen compares
+        "fields": {
+            "individuals": [r.id for r in _rabbits(_listed(ad)) if _holds(r, ad.herd_id)],
+            "body": ad.body,
+            "town": ad.town,
+            "region": ad.town_region,
+            "price": ad.price,
+            "audience": ad.audience,
+            "show_phone": ad.show_phone,
+            "show_email": ad.show_email,
+            "show_number": ad.show_number,
+        },
+        "underlag": form_basis(ad.advertiser.user, ad.herd),
+    }
