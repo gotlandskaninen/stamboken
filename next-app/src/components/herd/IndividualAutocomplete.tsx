@@ -40,7 +40,7 @@ interface IndividualAutocompleteProps {
   formatOptionLabel?: (item: PaginatedIndividualItem) => string;
   freeSolo?: boolean;
   /** What was typed. A returned string is what the field shows instead. */
-  onInputChange?: (text: string) => string | void;
+  onInputChange?: (text: string, deleting: boolean) => string | void;
   noOptionsText?: string;
   readOnly?: boolean;
   inputRef?: React.Ref<HTMLInputElement>;
@@ -184,16 +184,18 @@ export function IndividualAutocomplete({
       getOptionLabel={getOptionLabel}
       value={value}
       onChange={(_, newValue) => {
-        if (typeof newValue === "string") onInputChange?.(newValue);
+        if (typeof newValue === "string") onInputChange?.(newValue, false);
         else onChange(newValue);
       }}
       openOnFocus
       onOpen={() => setOpen(true)}
       onClose={() => setOpen(false)}
       inputValue={inputValue}
-      onInputChange={(_, text, reason) => {
+      onInputChange={(event, text, reason) => {
         const typed = reason === "input" || reason === "clear";
-        const shown = typed ? onInputChange?.(text) : undefined;
+        const native = event?.nativeEvent as InputEvent | undefined;
+        const deleting = !!native?.inputType?.startsWith("delete");
+        const shown = typed ? onInputChange?.(text, deleting) : undefined;
         setInputValue(shown ?? text);
       }}
       loading={isFetching}

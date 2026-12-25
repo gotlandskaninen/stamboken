@@ -2654,6 +2654,14 @@ describe("CertificateForm: Samma som Stamboken and the genebank's letter (#706, 
     expect(input("Mor")).toHaveValue("Ga");
   });
 
+  it("keeps the first letter of a name typed over everything in the field", async () => {
+    await opened({ genebankLetter: "G" });
+    type("Mor", "Vera");
+    type("Mor", "G"); // select all, then the G of "Gamla"
+    type("Mor", "Ga");
+    expect(input("Mor")).toHaveValue("Ga");
+  });
+
   it("starts the number fields with the genebank's letter, which alone counts as empty", async () => {
     await opened({ genebankLetter: "M" });
     for (const label of [

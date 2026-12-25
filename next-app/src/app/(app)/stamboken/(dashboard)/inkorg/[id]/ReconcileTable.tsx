@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import Link from "next/link";
 import {
   takeRead,
@@ -213,7 +213,7 @@ function RabbitField({
   sex?: "female" | "male";
   value: string;
   /** Returns what the field then shows. */
-  onType: (text: string) => string;
+  onType: (text: string, ownLetter: boolean) => string;
   onPick: (number: string) => void;
   id: string;
   required: boolean;
@@ -221,6 +221,8 @@ function RabbitField({
   htmlInput: React.InputHTMLAttributes<HTMLInputElement>;
 }) {
   const env = useMode();
+  // the last input left nothing but the genebank's letter, typed over what was there: it is the user's, not the shown one
+  const ownLetter = useRef(false);
   const [total, setTotal] = useState(0);
   const search = useCallback(
     async (text: string) => {
@@ -238,7 +240,11 @@ function RabbitField({
       search={search}
       freeSolo
       value={value}
-      onInputChange={onType}
+      onInputChange={(text, deleting) => {
+        const shown = onType(text, ownLetter.current);
+        ownLetter.current = !deleting && text.trim().toUpperCase() === shown;
+        return shown;
+      }}
       onChange={(item) => {
         if (!item) return;
         setTotal(0); // "Många träffar" is about a search, not the rabbit picked
@@ -301,8 +307,8 @@ export function ReconcileTable({
   const field = (key: RowKey, label: string) => {
     const error = errors[key as keyof CertForm];
     const prefix = NUMBER_FIELDS.includes(key) ? letter : "";
-    const type = (text: string) => {
-      const stored = withLetter(prefix, text, !values[key]);
+    const type = (text: string, ownLetter = false) => {
+      const stored = withLetter(prefix, text, !values[key] && !ownLetter);
       onChange(key, stored);
       return stored || prefix;
     };
