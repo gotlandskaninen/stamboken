@@ -243,7 +243,12 @@ def nightly(now):
     kept_ids = []
     since = _new_code_since()
     with_rows = {r.individual_id for r in RabbitPhoto.select(RabbitPhoto.individual).distinct()}
-    for individual_id in sorted(with_rows | _left_public()):
+    rabbits = sorted(with_rows | _left_public())
+    # decided before any mirror: writing one makes the folder again, and old photos would then look gone
+    if not os.path.isdir(kaniner_path()) and RabbitPhoto.select().where(RabbitPhoto.stored == False).exists():  # noqa: E712
+        logger.warning("The public photo folder is missing; public photos not tidied")
+        rabbits = []
+    for individual_id in rabbits:
         try:
             older = _sync(individual_id, since)
             if older:

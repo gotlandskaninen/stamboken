@@ -268,6 +268,16 @@ class TestMirror(PhotoTest):
         self.assertIsNone(self.fresh(old))
         self.assertFalse(self.has_photo())
 
+    def test_nightly_without_the_folder_removes_no_row_after_mirroring_another(self):
+        self.add(RED)  # stored, a lower id: mirrored first, which makes the folder again
+        self._rabbit("G1-2621")
+        old = self.legacy(GREEN, "G1-2621")
+        shutil.rmtree(self.kaniner)  # as a mount that is not there
+        with self.assertLogs(rp.logger, "WARNING"):
+            rp.nightly(NOW)
+        self.assertIsNotNone(self.fresh(old))
+        self.assertTrue(db.Individual.get_by_id(old.individual_id).has_photo)
+
     def test_a_missing_folder_or_a_renumbering_removes_no_row(self):
         for case in ("no folder", "renumbering"):
             with self.subTest(case):
