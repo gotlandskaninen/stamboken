@@ -44,6 +44,12 @@ def _not_stored(response):
     return response
 
 
+@annonser_bp.errorhandler(429)
+def _too_many(_exc):
+    """The limiter's 429 as the ads' own."""
+    return _ad_error(annonser.AdError(429, annonser.TOO_MANY))
+
+
 @annonser_bp.errorhandler(annonser.AdError)
 def _ad_error(exc):
     kind = {"type": "rate-limit-exceeded"} if exc.status == 429 else {}

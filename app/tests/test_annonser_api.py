@@ -266,7 +266,7 @@ class PreviewAndReadTest(ApiTest):
         self.assertEqual(self.ok(self.anonymous.get(url))["viewer"]["signed_in"], False)
         annonser.end(self.owner, ad)
         self.ok(self.anonymous.get(url), 404)
-        self.assertEqual(self.ok(self.client.get(url))["viewer"]["removes_as"], "egen")
+        self.ok(self.client.get(url), 404)
 
     def test_the_error_names_no_number(self):
         ad = self.ad(individuals=[self.rabbit], publish=False)
@@ -521,7 +521,8 @@ class SellerTest(ApiTest):
                 happens(rabbit)
                 row = self.mine()[ad.id]
                 reason = "borta" if case == "angrad" else case
-                self.assertEqual((row["state"], row["reason"], row["title"]), ("vilar", reason, "Greta"))
+                title = f"{rabbit.number} Greta"
+                self.assertEqual((row["state"], row["reason"], row["title"]), ("vilar", reason, title))
         older, newer = self.ad(individuals=[self.rabbit]), self.ad(individuals=[self.second])
         db.AdRabbit.create(ad=newer, individual=self.rabbit.id, position=1)
         self.assertEqual((self.mine()[older.id]["reason"], self.mine()[newer.id]["state"]), ("annan_annons", "publik"))
@@ -536,8 +537,25 @@ class SellerTest(ApiTest):
         first = self.draft(self.client, self.rabbit)
         second = self.draft(self.client, self.second)
         rows = self.mine()
-        self.assertEqual({rows[first["id"]]["title"], rows[second["id"]]["title"]}, {"Greta"})
+        self.assertEqual(
+            [rows[first["id"]]["title"], rows[second["id"]]["title"]],
+            [f"{self.rabbit.number} Greta", f"{self.second.number} Greta"],
+        )
         self.assertEqual(sorted(rows), [first["id"], second["id"]])
+
+    def test_mine_says_why_the_association_removed_an_ad(self):
+        refused, own = self.ad(individuals=[self.rabbit]), self.ad(individuals=[self.second])
+        annonser.end(self.manager, refused, "Priset stämmer inte.")
+        annonser.end(self.owner, own)
+        rows = self.mine()
+        self.assertEqual((rows[refused.id]["ended_note"], rows[own.id]["ended_note"]), ("Priset stämmer inte.", None))
+
+    def test_an_ended_ad_is_gone_also_for_the_seller(self):
+        ad = self.ad(individuals=[self.rabbit])
+        self.ok(self.client.get(f"{BASE}/{ad.id}"))
+        annonser.end(self.owner, ad)
+        self.ok(self.client.get(f"{BASE}/{ad.id}"), 404)
+        self.assertEqual(self.mine()[ad.id]["state"], "borttagen")
 
     def test_the_rabbit_says_what_can_be_done(self):
         nothing = {"id": None, "expires_at": None, "mine": False, "advertiser_name": None}

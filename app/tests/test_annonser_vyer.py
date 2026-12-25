@@ -95,7 +95,7 @@ class SecretTest(ViewTest):
         )
         self.assertEqual(
             (view["id"], view["breed"], view["title"], view["town"], view["region"], view["price"]),
-            (ad.id, "Gotland", "Greta", "Visby", "Gotland", 400),
+            (ad.id, "gotlandskanin", "Greta", "Visby", "Gotland", 400),
         )
         self.assertEqual((view["lat"], view["lon"]), (ad.town_lat, ad.town_lon))
         self.assertEqual(view["published_at"], ad.published_at.isoformat())

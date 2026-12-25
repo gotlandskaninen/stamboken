@@ -185,6 +185,29 @@ class MemberReplyTest(ContactTest):
             self.assertTrue(answer["code_required"])
             self.assertEqual(self.lines(answer["message_id"]), [line])
 
+    def test_an_account_unlinked_or_relinked_since_gives_no_member_lines(self):
+        _, person = self.member("kopare3", 9920)
+        self.link(person, self.manager)
+        answer = self.reply(self.listing, self.manager)
+        self.assertIn("Medlem i föreningen, medlemsnummer 9920.", self.lines(answer["message_id"]))
+        db.Member.update(user=None).where(db.Member.id == person.id).execute()
+        self.assertEqual(self.lines(answer["message_id"]), NOT_A_MEMBER[:1])
+        _, other = self.member("kopare4", 9921)
+        db.Member.update(user=None).where(db.Member.id == other.id).execute()
+        self.link(other, self.manager)
+        self.assertEqual(self.lines(answer["message_id"]), NOT_A_MEMBER[:1])
+        written_without = self.reply(self.listing, None)
+        self.assertEqual(self.lines(written_without["message_id"]), NOT_A_MEMBER)
+
+    def test_the_reply_mail_says_that_only_the_sold_rabbit_leaves(self):
+        self.reply(self.listing, self.buyer)
+        [sent] = self.send_all()
+        self.assertIn(
+            "Är kaninen såld? Registrera försäljningen på kaninens sida i Stamboken, "
+            "så visas den inte längre i annonsen.",
+            sent.get_content(),
+        )
+
     def test_what_the_form_shows_about_the_sender(self):
         def shown(user):
             return self.ok(self.client_of(user).get(f"{BASE}/{self.listing.id}/avsandare"))
@@ -775,6 +798,23 @@ class QueueTest(ContactTest):
             ],
         )
         self.assertEqual(len(self.send_all()), 2)
+
+    def test_nothing_about_an_ad_goes_with_the_feature_off(self):
+        self.reply(self.listing, self.buyer)
+        self.reply(self.listing, None)
+        self.post(None, f"{self.listing.id}/anmal", body="Fel")
+        annonser.end(self.manager, self.ad(), "Fel pris.")
+        with mock.patch.object(settings.annonser, "enabled", False):
+            self.assertEqual(len(self.send_all()), 2)
+        self.assertEqual(
+            self.states(),
+            [
+                ("annons.svar", "cancelled"),
+                ("annons.kod", "cancelled"),
+                ("annons.anmalan", "sent"),
+                ("annons.borttagen", "sent"),
+            ],
+        )
 
     def test_the_ad_is_removed_during_the_handover(self):
         self.reply(self.listing, self.buyer)

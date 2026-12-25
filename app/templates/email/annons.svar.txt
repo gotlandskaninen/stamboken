@@ -15,7 +15,7 @@ Det här vet Stamboken om personen
 {% endfor %}
 Svara på det här mejlet för att skriva till personen. Då ser personen din e-postadress.
 
-Är kaninen såld? Registrera försäljningen på kaninens sida i Stamboken, så försvinner annonsen.
+Är kaninen såld? Registrera försäljningen på kaninens sida i Stamboken, så visas den inte längre i annonsen.
 
 Hälsningar
 Stamboken

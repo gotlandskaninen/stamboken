@@ -23,6 +23,7 @@ from peewee import fn
 from utils import login_code, mail, settings
 from utils.annonser import (
     OTHER_ACCOUNT,
+    TOO_MANY,
     AdError,
     _forget_mails,
     _herds_of,
@@ -32,13 +33,14 @@ from utils.annonser import (
     _storable,
     active_member,
     advertiser_address,
-    applying,
+    breed_of,
     delete_messages,
     extend,
     is_live,
     live_or_error,
     lock_account,
     may_contact,
+    may_extend,
     member_address,
     member_has_right,
     own_title_of,
@@ -99,7 +101,7 @@ def _limit(*limits):
         logger.exception("A limit of the ads' contact could not be checked")
         raise AdError(503, "Det går inte att skicka just nu. Försök igen om en stund.") from exc
     if not under:
-        raise AdError(429, "Det har gjorts för många försök. Försök igen senare.")
+        raise AdError(429, TOO_MANY)
 
 
 def _text(body):
@@ -380,12 +382,6 @@ def confirm(ad, message_id, browser, code, user=None):
     return message
 
 
-def _breed(genebank):
-    """ "gotlandskanin": the genebank is named "Gotland" in some databases, "Gotlandskanin" in others."""
-    name = genebank.name.lower()
-    return name if name.endswith("kanin") else f"{name}skanin"
-
-
 def _lines(user, by_code):
     """
     What Stamboken knows about the sender, as it is now: a role taken back shows. `by_code` says whether the address
@@ -395,7 +391,7 @@ def _lines(user, by_code):
     if member is None:
         roles = []
         if user is not None:
-            roles = [f"Genbanksansvarig för {_breed(Genebank.get_by_id(g))}." for g in sorted(user.is_manager or [])]
+            roles = [f"Genbanksansvarig för {breed_of(Genebank.get_by_id(g))}." for g in sorted(user.is_manager or [])]
             roles += ["Administratör."] if user.is_admin else []
         if roles:
             return roles
@@ -405,12 +401,20 @@ def _lines(user, by_code):
     for herd in sorted(_herds_of(member, Herd.is_active), key=lambda h: h.herd):
         keeps = member.role == "skotare" or herd.membership_id != member.membership_id
         verb = "Sköter" if keeps else "Har"
-        lines.append(f"{verb} genbanksbesättningen {herd.herd} ({_breed(herd.genebank)}), som är aktiv.")
+        lines.append(f"{verb} genbanksbesättningen {herd.herd} ({breed_of(herd.genebank)}), som är aktiv.")
     return lines if len(lines) > 1 else [*lines, "Har ingen genbanksbesättning."]
 
 
 def sender_lines(message):
-    return _lines(message.sender_user, message.nonce is not None)
+    """
+    _lines of the account that wrote, unless its member is another than then: the account has been unlinked or linked
+    since, and the member's number and herds, or a role, would be put to someone else's text.
+    """
+    user = message.sender_user
+    member = active_member(user)
+    if (member.id if member else None) != message.sender_member_id:
+        user = None
+    return _lines(user, message.nonce is not None)
 
 
 def sender_view(user):
@@ -441,16 +445,21 @@ def _message(params):
 @mail.recipient_kind("ad_message_code")
 def _code_recipient(message_id):
     message = AdMessage.get_or_none(AdMessage.id == message_id)
-    if message is None or not _usable(message):
+    if not settings.annonser.enabled or message is None or not _usable(message):
         return None
     return mail.Recipient(message.sender_email, f"Avsändare av annonssvar {message.id}", recheck_before_send=True)
 
 
 @mail.recipient_kind("ad_message_seller")
 def _seller_recipient(message_id):
-    """The advertiser's address as it is now; none once the ad is ended, has run out or lost its right."""
+    """
+    The advertiser's address as it is now; none once the ad is ended, has run out or lost its right, or with the feature
+    off.
+    """
     message = AdMessage.get_or_none(AdMessage.id == message_id)
-    if message is None or not message.confirmed_at or not _published_with_right(message.ad, _now()):
+    if not (settings.annonser.enabled and message and message.confirmed_at):
+        return None
+    if not _published_with_right(message.ad, _now()):
         return None
     seller = message.ad.advertiser
     address = member_address(seller, _now())
@@ -580,9 +589,9 @@ def link_view(token):
     with _linked(token) as ad:
         return {
             "id": ad.id,
-            "title": title_of(ad),
+            "title": own_title_of(ad),
             "expires_at": ad.expires_at.isoformat(),
-            "may_extend": member_has_right(ad.advertiser, ad.herd) and bool(applying(ad)),
+            "may_extend": may_extend(ad),
         }
 
 

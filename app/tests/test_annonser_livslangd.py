@@ -265,7 +265,7 @@ class LinkTest(LifeTest):
         shown = self.by_link("visa", token)
         self.assertEqual(shown["id"], before.id)
         self.assertTrue(shown["may_extend"])
-        self.assertTrue(shown["title"])
+        self.assertEqual(shown["title"], annonser.own_title_of(before))
         after = db.Ad.get_by_id(before.id)
         for column in ("expires_at", "updated_at", "ended_at", "reminded_at"):
             self.assertEqual(getattr(after, column), getattr(before, column), column)
@@ -281,6 +281,26 @@ class LinkTest(LifeTest):
         before = db.Ad.get_by_id(self.listing.id).expires_at
         self.by_link("forlang", self.token(), 409)
         self.assertEqual(db.Ad.get_by_id(self.listing.id).expires_at, before)
+
+    def test_no_extension_offered_when_one_of_two_is_in_another_ad(self):
+        first, second = self.rabbits(self.herds[0], 2)
+        ad = self.ad(individuals=[first, second])
+        self.due(ad, days=-1)
+        self.ad(individuals=[first])
+        self.due(ad)
+        token = self.token(ad)
+        self.assertFalse(self.by_link("visa", token)["may_extend"])
+        self.assertIn("finns redan i en annan annons", self.by_link("forlang", token, 409)["detail"])
+
+    def test_too_many_calls_of_a_link_answer_as_the_ads_do(self):
+        with mock.patch.object(herdbook.limiter, "enabled", True):
+            herdbook.limiter.reset()
+            self.addCleanup(herdbook.limiter.reset)
+            for _ in range(20):
+                self.by_link("visa", "x", 404)
+            refused = self.by_link("visa", "x", 429)
+        self.assertEqual(refused["type"], "rate-limit-exceeded")
+        self.assertEqual(refused["detail"], "Det har gjorts för många försök. Försök igen senare.")
 
     def test_no_extension_when_no_rabbit_applies(self):
         self.due()

@@ -16,7 +16,8 @@ from utils import herd_tracking, individual_commands
 from utils.genetics import MAX_RABBIT_AGE_DAYS
 
 from tests.annonser_fixtures import AdTest
-from tests.concurrency import in_thread, lock_waiter, run_all, until
+from tests.concurrency import in_thread, join_started, lock_waiter, run_all, until
+from tests.ht_helpers import ht_row
 
 STOPPED = [
     "ring 070-174 06 05",
@@ -618,3 +619,38 @@ class ValuableTest(AdTest):
         ):
             self.assertTrue(annonser.is_valuable(rabbit))
         genetics.assert_called_once_with("snap", rabbit.number, alive=True, outside=False, stale=False)
+
+
+class UnknownHerdTest(WritingTest):
+    """Legacy data: the latest herd-tracking row names no herd."""
+
+    def test_a_rabbit_with_an_unknown_herd_is_in_no_herd(self):
+        both = self.published(self.rabbit, self.second)
+        ht_row("TRANSFER", herd=None, individual=self.rabbit.id, herd_tracking_date=date.today())
+        self.assertEqual(self.ids(both), [self.second.id])
+        self.assertEqual(annonser.live_ads(), [both])
+        offered = [r["id"] for r in annonser.form_basis(self.owner, self.herd)["rabbits"]]
+        for ids in (offered, [r.id for r in annonser._in_herd(self.herd.id)]):
+            self.assertNotIn(self.rabbit.id, ids)
+            self.assertIn(self.second.id, ids)
+        ads = db.Ad.select().count()
+        self.refused(400, self.draft, self.rabbit, field="individuals")
+        self.assertEqual(db.Ad.select().count(), ads)
+
+
+class EndRaceTest(WritingTest):
+    def test_the_right_revoked_while_end_waits_for_its_locks(self):
+        keeper = self.keeper_with_grant(self.herd)
+        ad = self.published()
+        results = {}
+        ending = in_thread(results, "end", lambda: annonser.end(keeper, ad) and "ended")
+        try:
+            with db.DB_PROXY.atomic():
+                db.lock_individuals([self.rabbit.id])
+                ending.start()
+                self.assertTrue(until(lock_waiter))
+                db.HerdAccessGrant.update(revoked_at=datetime.now()).execute()
+        finally:
+            join_started(ending)
+        self.assertIn("Du kan inte ta bort", results["end"])
+        self.assertIsNone(self.fresh(ad).ended_at)

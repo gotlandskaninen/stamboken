@@ -268,9 +268,13 @@ och parametern är bara `message_id` (`ad_message.id`), som också är mottagare
   aldrig meddelandet eller annonsens text: formuläret skulle annars skicka valfri text till valfri adress.
   Blir `cancelled` när koden är använd, förbrukad eller äldre än tio minuter.
 - `annons.svar` (`ad_message_seller`) går till annonsörens adress (`member_address`): meddelandet, citerat
-  med `>`, och sedan det Stamboken vet om avsändaren, hämtat när mejlet byggs. `Reply-To` är avsändaren.
+  med `>`, och sedan det Stamboken vet om avsändaren, hämtat när mejlet byggs. Har kontot kopplats bort eller
+  till en annan medlem sedan meddelandet skrevs står det bara att avsändaren inte är inloggad som medlem.
+  `Reply-To` är avsändaren.
   Mottagaren prövas igen omedelbart före överlämningen: en avslutad eller utgången annons och en bytt
   adress stoppar mejlet.
+- Med `ANNONSER` av blir köade `annons.kod` och `annons.svar` `cancelled`. Anmälningar och mejlet om att
+  föreningen tagit bort en annons går ändå.
 - `annons.anmalan` (`ad_message_manager`) går till genbankens adress (`settings.annonser.contacts`), med
   `Reply-To` bara när anmälaren har lämnat en adress.
 

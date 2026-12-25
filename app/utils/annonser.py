@@ -10,7 +10,7 @@ import logging
 import re
 from datetime import date, datetime, timedelta, timezone
 
-from peewee import JOIN, OperationalError, fn
+from peewee import JOIN, Case, OperationalError
 from psycopg2.errors import DeadlockDetected, LockNotAvailable
 
 import utils.settings as settings
@@ -58,6 +58,7 @@ BUSY = "Annonsen eller kaninen ändras av någon annan just nu. Försök igen om
 MAIL_WAIT = "10s"  # how long `end` waits for a mail that is being handed over
 MAIL_BUSY = "Ett mejl om annonsen skickas just nu. Försök igen om en stund."
 OTHER_ACCOUNT = "Ett annat konto är inloggat nu."
+TOO_MANY = "Det har gjorts för många försök. Försök igen senare."
 NO_RABBIT = "Annonsen har ingen kanin som kan säljas. Välj en kanin."
 AUDIENCES = ("besattning", "medlem", "alla")
 TICKS = ("show_phone", "show_email", "show_number")
@@ -202,7 +203,10 @@ def _published_with_right(ad, now):
 
 def _holds(rabbit, herd_id):
     """Lives, is not undone and is in the herd."""
-    return not rabbit.voided and rabbit.alive and rabbit.current_herd.id == herd_id
+    if rabbit.voided or not rabbit.alive:
+        return False
+    herd = rabbit.current_herd  # None: legacy rows without a herd
+    return herd is not None and herd.id == herd_id
 
 
 def _listed(ad):
@@ -530,6 +534,24 @@ def publish(user, ad, seen_updated_at):
     return ad
 
 
+def _require_extendable(ad):
+    """What an extension needs of the rabbits: the same question for `extend` and the link's page."""
+    held = [r.id for r in _rabbits(_listed(ad)) if _holds(r, ad.herd_id)]
+    if not held:
+        raise AdError(409, NO_RABBIT, "individuals")
+    _require_free(ad, held)
+
+
+def may_extend(ad):
+    if not member_has_right(ad.advertiser, ad.herd):
+        return False
+    try:
+        _require_extendable(ad)
+    except AdError:
+        return False
+    return True
+
+
 def extend(ad, now=None):
     """Another LIFETIME from now. The caller has checked who asks."""
 
@@ -541,10 +563,7 @@ def extend(ad, now=None):
     now = now or _now()
     with DB_PROXY.atomic():
         ad = _locked(ad.id, check)
-        held = [r.id for r in _rabbits(_listed(ad)) if _holds(r, ad.herd_id)]
-        if not held:
-            raise AdError(409, NO_RABBIT, "individuals")
-        _require_free(ad, held)
+        _require_extendable(ad)
         _store(ad, {"expires_at": now + LIFETIME, "reminded_at": None})
     return ad
 
@@ -627,10 +646,12 @@ def end(user, ad, note=None):
         if removes == "forening" and not ad.published_at:  # a draft is not the association's to read
             raise AdError(404, "Annonsen finns inte längre.")
         _require_not_ended(ad)
+        return removes
 
     with DB_PROXY.atomic():
         ad = _locked(ad.id, check)
-        association = removes_as(user, ad) == "forening"
+        # again: the right can have gone while the rabbits' locks were waited for
+        association = check(ad) == "forening"
         if not association:
             note = None
         elif not _storable(note) or not note.strip():
@@ -734,6 +755,12 @@ def _photo(photo):
     return {"id": str(photo.id), "photographer": _public_text(photo.photographer)}
 
 
+def breed_of(genebank):
+    """ "gotlandskanin": the genebank is named "Gotland" in some databases, "Gotlandskanin" in others."""
+    name = genebank.name.lower()
+    return name if name.endswith("kanin") else f"{name}skanin"
+
+
 # The views are built key by key, never by removing from a fuller object: a new column must not leak by default.
 def _parent(individual, member):
     if individual is None:
@@ -795,7 +822,7 @@ def title_of(ad):
 
 
 def own_title_of(ad):
-    """For the advertiser only: with the numbers, as two rabbits without names are otherwise not told apart."""
+    """For the seller's side only: with the numbers, as two rabbits without names are otherwise not told apart."""
     return _joined([f"{r.number} {r.name}" if r.name else r.number for r in _named(ad)])
 
 
@@ -803,7 +830,7 @@ def _view(ad, member):
     rabbits = applying(ad)
     return {
         "id": ad.id,
-        "breed": ad.genebank.name,
+        "breed": breed_of(ad.genebank),
         "title": _title(rabbits),
         "body": ad.body,
         "town": ad.town,
@@ -868,10 +895,10 @@ def _is_sellers(user, ad):
 
 
 def read(user, ad_id):
-    """`views` of an ad that is live, or the advertiser's own."""
+    """`views` of an ad that is live, or the advertiser's own that has not ended."""
     with snapshot_read():  # so that an ad ended after the check is never shown
         ad = Ad.get_or_none(Ad.id == ad_id)
-        if ad is None or not (_is_sellers(user, ad) or is_live(ad)):
+        if ad is None or ad.ended_at or not (_is_sellers(user, ad) or is_live(ad)):
             raise AdError(404, "Annonsen finns inte längre.")
         return views(ad, user)
 
@@ -978,7 +1005,8 @@ def _in_herd(herd_id):
     return (
         Individual.select()
         .join(latest, JOIN.LEFT_OUTER, on=((Individual.id == latest.c.i_id) & (latest.c.rank == 1)))
-        .where(fn.COALESCE(latest.c.herd, Individual.origin_herd) == herd_id, not_voided())
+        # the origin herd only without a tracking row: a row without a herd is an unknown herd
+        .where(Case(None, [(latest.c.i_id.is_null(), Individual.origin_herd)], latest.c.herd) == herd_id, not_voided())
     )
 
 
@@ -1053,7 +1081,8 @@ def _summary(user, ad):
     current, seller = state(ad), ad.advertiser
     return {
         "id": ad.id,
-        "title": title_of(ad),
+        "title": own_title_of(ad),
+        "ended_note": ad.ended_note,  # only the association's removal has one
         "state": current,
         "reason": _rest_reason(ad) if current == "vilar" else None,
         "expires_at": _iso(ad.expires_at),
