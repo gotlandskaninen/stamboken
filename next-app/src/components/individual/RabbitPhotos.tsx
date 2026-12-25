@@ -11,12 +11,6 @@ import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
 import type { Mode } from "@/lib/mode";
 import {
-  getPendingUploads,
-  removePendingUpload,
-  type PendingUpload,
-} from "@/utils/uploadRetryQueue";
-import {
-  addPhoto,
   changePhoto,
   listPhotos,
   refreshRabbitPage,
@@ -25,7 +19,7 @@ import {
   type Photos,
   type PhotoResult,
 } from "./photo-actions";
-import { lost, usePhotoError, UPLOAD_SLOW, useWaiting } from "./photoText";
+import { lost, usePhotoError, useWaiting } from "./photoText";
 import { PhotoViewer, type Picture } from "./PhotoViewer";
 import { PhotoAdd } from "./PhotoAdd";
 import styles from "./rabbitPhotos.module.css";
@@ -86,9 +80,6 @@ export function RabbitPhotos({
     key: number;
   } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [queued, setQueued] = useState<(PendingUpload & { url: string })[]>([]);
-  const [queueError, setQueueError] = useState<string | null>(null);
-  const sending = useWaiting(UPLOAD_SLOW);
   const makingFirst = useWaiting();
   // Why a photo answered after its dialog was closed did not get in
   const [lateError, setLateError] = useState<string | null>(null);
@@ -129,36 +120,11 @@ export function RabbitPhotos({
     status.current?.focus();
   });
 
-  // Uploads interrupted before #703: never sent on their own
+  // The offline queue from before #703 kept photos the next member on a shared computer would see
   useEffect(() => {
-    let gone = false;
-    const urls: string[] = [];
-    getPendingUploads()
-      .then((all) => {
-        if (gone) return;
-        setQueued(
-          all
-            .filter(
-              (item) =>
-                item.env === env &&
-                // the rabbit may have changed number since; only an old entry has nothing but the number
-                (item.individualId != null
-                  ? item.individualId === individualId
-                  : item.number === number),
-            )
-            .map((item) => {
-              const url = URL.createObjectURL(item.blob);
-              urls.push(url);
-              return { ...item, url };
-            }),
-        );
-      })
-      .catch(() => {}); // no IndexedDB, no queue
-    return () => {
-      gone = true;
-      urls.forEach((url) => URL.revokeObjectURL(url));
-    };
-  }, [env, number, individualId]);
+    for (const name of ["herdbook-uploads", "herdbook-photo-queue"])
+      window.indexedDB?.deleteDatabase(name);
+  }, []);
 
   const certificateShown =
     certificate && broken !== certificate.src ? certificate : undefined;
@@ -238,27 +204,6 @@ export function RabbitPhotos({
       (list) =>
         list && { ...list, photos: list.photos.filter((p) => p.id !== id) },
     );
-
-  const sendQueued = async (item: PendingUpload) => {
-    const answered = sending.start();
-    setQueueError(null);
-    const form = new FormData();
-    form.set("file", item.blob, `${number}.jpg`);
-    form.set("id", item.uploadId);
-    form.set("individual_id", String(item.individualId ?? individualId));
-    form.set("allowed", "false");
-    const { error } = await attempt(() => addPhoto(number, form, env));
-    if (error) setQueueError(error);
-    else {
-      await dropQueued(item);
-      void changed(t("photos.uploaded", { count: 1 }));
-    }
-    answered();
-  };
-  const dropQueued = async (item: PendingUpload) => {
-    await removePendingUpload(env, item.number).catch(() => {});
-    setQueued((list) => list.filter((q) => q.uploadId !== item.uploadId));
-  };
 
   const makeFirst = async (photo: Photo) => {
     const { error, data } = await attempt(() =>
@@ -455,47 +400,6 @@ export function RabbitPhotos({
           });
         }}
       />
-      {edit &&
-        queued.map((item) => (
-          <div key={item.uploadId} className={styles.queued}>
-            <h3 className={styles.subtitle}>{t("photos.queuedTitle")}</h3>
-            {/* eslint-disable-next-line @next/next/no-img-element -- a local blob */}
-            <img src={item.url} alt={t("photos.queuedAlt")} />
-            <p className={styles.small}>{t("photos.queuedNote")}</p>
-            {queueError && (
-              <p role="alert" className={styles.error}>
-                {queueError}
-              </p>
-            )}
-            {sending.slow && (
-              <p role="alert" className={styles.error}>
-                {t("photos.slowUploadPage")}
-              </p>
-            )}
-            <div className={styles.row}>
-              <button
-                type="button"
-                className={`sb-btn sb-btn-secondary ${styles.button}`}
-                disabled={sending.waiting && !sending.slow}
-                onClick={() => void sendQueued(item)}
-              >
-                {t("photos.upload")}
-              </button>
-              <button
-                type="button"
-                className={`sb-btn sb-btn-secondary ${styles.button} ${styles.danger}`}
-                // while it may still arrive it cannot be called thrown away
-                disabled={sending.waiting}
-                onClick={() => {
-                  setMessage(t("photos.discarded"));
-                  void dropQueued(item);
-                }}
-              >
-                {t("photos.discard")}
-              </button>
-            </div>
-          </div>
-        ))}
       <PhotoViewer
         number={number}
         pictures={viewable}

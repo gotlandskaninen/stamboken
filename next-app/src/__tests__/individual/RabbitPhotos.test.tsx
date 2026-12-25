@@ -24,11 +24,6 @@ const actions = vi.hoisted(() => ({
   refreshRabbitPage: vi.fn(async () => {}),
 }));
 vi.mock("@/components/individual/photo-actions", () => actions);
-const queue = vi.hoisted(() => ({
-  getPendingUploads: vi.fn(),
-  removePendingUpload: vi.fn(async () => {}),
-}));
-vi.mock("@/utils/uploadRetryQueue", () => queue);
 // the real one, so that a test can hold it up
 vi.mock("@/components/individual/preparePhoto", async (original) => {
   const real =
@@ -120,7 +115,6 @@ beforeEach(() => {
     done(new Blob([new Uint8Array(600 * 1024)], { type: "image/jpeg" })),
   );
   HTMLCanvasElement.prototype.toBlob = toBlob;
-  queue.getPendingUploads.mockResolvedValue([]);
   actions.addPhoto.mockResolvedValue({ ok: true, data: photo("new") });
   actions.changePhoto.mockResolvedValue({ ok: true, data: photo("p1") });
   actions.removePhoto.mockResolvedValue({ ok: true, data: undefined });
@@ -134,6 +128,17 @@ afterEach(() => {
 });
 
 describe("RabbitPhotos: adding", () => {
+  it("deletes the offline queue from before #703, photos and all", async () => {
+    const deleteDatabase = vi.fn();
+    vi.stubGlobal("indexedDB", { deleteDatabase });
+    show();
+    await loaded();
+    expect(deleteDatabase.mock.calls).toEqual([
+      ["herdbook-uploads"],
+      ["herdbook-photo-queue"],
+    ]);
+  });
+
   it("the box is unticked and shows the approved text word for word", async () => {
     show();
     await loaded();
@@ -270,48 +275,6 @@ describe("RabbitPhotos: adding", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(leave()).toBe(false);
     expect(actions.addPhoto).not.toHaveBeenCalled();
-  });
-
-  it("an old queued photo waits for a decision and replaces nothing", async () => {
-    const entry = {
-      uploadId: "11111111-1111-4111-8111-111111111111",
-      number: "G1-2401",
-      individualId: 7,
-      blob: new Blob(["old"]),
-      env: "prod",
-      timestamp: 0,
-    };
-    queue.getPendingUploads.mockResolvedValue([
-      entry,
-      { ...entry, number: "G1-2402", individualId: 8 },
-      { ...entry, env: "demo" },
-    ]);
-    serve({ photos: eight(1) });
-    show();
-    await loaded();
-    await screen.findByRole("button", { name: "Kasta" });
-    expect(screen.getAllByRole("button", { name: "Kasta" })).toHaveLength(1);
-    window.dispatchEvent(new Event("online"));
-    expect(actions.addPhoto).not.toHaveBeenCalled();
-    fireEvent.click(button("Ladda upp"));
-    expect(await screen.findByText("1 bild är uppladdad.")).toBeVisible();
-    expect(sent(0).get("id")).toBe(entry.uploadId);
-    expect(sent(0).get("allowed")).toBe("false");
-    expect(queue.removePendingUpload).toHaveBeenCalledWith("prod", "G1-2401");
-    expect(actions.removePhoto).not.toHaveBeenCalled();
-    expect(actions.changePhoto).not.toHaveBeenCalled();
-  });
-
-  it("throws an old queued photo away when asked", async () => {
-    queue.getPendingUploads.mockResolvedValue([
-      { uploadId: "u", number: "G1-2401", blob: new Blob(["o"]), env: "prod" },
-    ]);
-    show();
-    fireEvent.click(await screen.findByRole("button", { name: "Kasta" }));
-    expect(await screen.findByText("Bilden är kastad.")).toBeVisible();
-    expect(queue.removePendingUpload).toHaveBeenCalledWith("prod", "G1-2401");
-    expect(actions.addPhoto).not.toHaveBeenCalled();
-    no("Kasta");
   });
 });
 
@@ -558,20 +521,6 @@ describe("RabbitPhotos: the page moves on", () => {
     serve({ photos: eight(1) });
     fireEvent.click(screen.getByRole("checkbox"));
     await waitFor(() => expect(field().value).toBe(""));
-  });
-
-  it("matches an old queued photo by the rabbit, by number only without its id", async () => {
-    const entry = { blob: new Blob(["o"]), env: "prod", timestamp: 0 };
-    queue.getPendingUploads.mockResolvedValue([
-      { ...entry, uploadId: "a", number: "G1-9999", individualId: 7 },
-      { ...entry, uploadId: "b", number: "G1-2401", individualId: 8 },
-    ]);
-    show();
-    fireEvent.click(await screen.findByRole("button", { name: "Kasta" }));
-    await waitFor(() =>
-      expect(queue.removePendingUpload).toHaveBeenCalledWith("prod", "G1-9999"),
-    );
-    no("Kasta");
   });
 
   it("goes to the message when the button under the large photo is gone", async () => {
@@ -1044,27 +993,6 @@ describe("RabbitPhotos: a silent network", () => {
     await waitFor(() => expect(button("Gör till profilbild")).toBeEnabled());
   });
 
-  it("frees the old queue when the photo is answered", async () => {
-    const entry = {
-      number: "G1-2401",
-      individualId: 7,
-      blob: new Blob(["o"]),
-      env: "prod",
-    };
-    queue.getPendingUploads.mockResolvedValue([
-      { ...entry, uploadId: "u1" },
-      { ...entry, uploadId: "u2" },
-    ]);
-    show();
-    await screen.findAllByRole("button", { name: "Kasta" });
-    actions.listPhotos.mockImplementation(silent);
-    fireEvent.click(screen.getAllByRole("button", { name: "Ladda upp" })[0]);
-    await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: "Kasta" })).toHaveLength(1),
-    );
-    await waitFor(() => expect(button("Ladda upp")).toBeEnabled());
-  });
-
   it("a late answer to a change given up on does not free the next one", async () => {
     let answer: (value: unknown) => void = () => {};
     serve({ photos: eight(2) });
@@ -1328,23 +1256,6 @@ describe("RabbitPhotos: a silent network", () => {
     await after(2_000);
     expect(button("Gör till profilbild")).toBeEnabled();
     expect(screen.getByText(pageNoAnswer)).toBeInTheDocument();
-  });
-
-  it("frees the old queue after 3 minutes, and says why", async () => {
-    queue.getPendingUploads.mockResolvedValue([
-      { uploadId: "u", number: "G1-2401", blob: new Blob(["o"]), env: "prod" },
-    ]);
-    actions.addPhoto.mockImplementation(silent);
-    show();
-    await screen.findByRole("button", { name: "Kasta" });
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    fireEvent.click(button("Ladda upp"));
-    await after(179_000);
-    expect(button("Ladda upp")).toBeDisabled();
-    await after(2_000);
-    expect(button("Ladda upp")).toBeEnabled();
-    expect(button("Kasta")).toBeDisabled();
-    expect(screen.getByText(pageSlow)).toBeInTheDocument();
   });
 
   it("gives the question for the page 5 s, then calls it no network", async () => {
