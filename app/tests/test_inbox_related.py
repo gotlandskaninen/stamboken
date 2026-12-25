@@ -100,6 +100,14 @@ class TestOtherCases(RelatedTest):
         )
         self.assertEqual(self.others(first), {second.id: "person"})
 
+    def test_a_mail_without_attachments_from_a_shared_address_is_no_person(self):
+        member = self.member("family@example.com", self.owner)
+        self.member("family@example.com")
+        mail = self.mail("family@example.com", member)
+        db.InboxItem.update(kind="meddelande").where(db.InboxItem.id == mail.id).execute()
+        upload = self.item(0, sender=self.owner)
+        self.assertEqual(self.others(upload), {})
+
     def test_an_unconfirmed_mail_is_joined_to_nothing(self):
         member = self.member("a@example.com")
         confirmed = self.mail(member=member, herd=self.herds[0])

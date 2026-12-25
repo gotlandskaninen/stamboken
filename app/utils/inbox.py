@@ -1423,7 +1423,8 @@ def maybe_replies(item):
     return [{"id": r.id, "state": r.state, "unverified": r.sender_authenticated is False} for r in replies]
 
 
-OTHER_OPEN, OTHER_CLOSED = 10, 3  # how many of each "Fler ärenden" lists
+OTHER_OPEN, OTHER_CLOSED = 10, 3
+MAILED = ("mail", "meddelande")  # with and without attachments: the member is found by the address  # how many of each "Fler ärenden" lists
 
 
 def other_cases(item):
@@ -1443,7 +1444,7 @@ def other_cases(item):
         # A mail's member is found by its address, which must then be theirs alone. Elsewhere the member is known.
         if item.sender_user_id:
             users.add(item.sender_user_id)
-        if item.member_id and (item.kind != "mail" or own_address(item.member)):
+        if item.member_id and (item.kind not in MAILED or own_address(item.member)):
             members.add(item.member_id)
             if item.member.user_id:
                 users.add(item.member.user_id)
@@ -1466,7 +1467,7 @@ def other_cases(item):
         named = other.sender_user_id in users or (
             other.sender_user_id is None
             and other.member_id in members
-            and (other.kind != "mail" or own_address(other.member))
+            and (other.kind not in MAILED or own_address(other.member))
         )
         if other.id in colleagues:
             return "herd" if herd and other.herd_id == herd else None
