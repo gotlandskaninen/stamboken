@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import Link from "next/link";
 import {
   takeRead,
   type CertForm,
@@ -359,7 +360,20 @@ export function ReconcileTable({
                     className={styles.reconcileRegistry}
                     data-label="I Stamboken"
                   >
-                    {shown(key, row?.registry)}
+                    {row?.link ? (
+                      // A new tab: the typed form lives only in this page's state.
+                      <Link
+                        prefetch={false}
+                        href={`/stamboken/individ/${encodeURIComponent(row.link)}`}
+                        target="_blank"
+                        rel="noopener"
+                        title="Öppnas i ny flik"
+                      >
+                        {shown(key, row.registry)}
+                      </Link>
+                    ) : (
+                      shown(key, row?.registry)
+                    )}
                   </td>
                   <td className={styles.reconcileStatus}>
                     {row && (

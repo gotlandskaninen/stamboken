@@ -1568,3 +1568,33 @@ h3.sexTitle {
   text-transform: none;
   color: var(--sb-ink);
 }
+
+/* #268: the small cards beside the case */
+.rabbitCards {
+  display: grid;
+  gap: var(--sb-space-3, 0.75rem);
+  padding-top: var(--sb-space-3, 0.75rem);
+}
+
+.rabbitCard {
+  border: 1px solid var(--sb-border);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.rabbitCard p,
+.rabbitCard dl,
+.rabbitCard dd {
+  margin: 0;
+}
+
+.rabbitCard dl div {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.rabbitCard dt {
+  color: var(--sb-text-muted);
+  min-width: 6rem;
+}

@@ -1,7 +1,12 @@
 import Link from "next/link";
 import type { TFunction } from "i18next";
 import { formatTime } from "@/lib/inkorg";
-import type { InboxDetail, InboxEvent, ItemMail } from "../lib";
+import {
+  STATE_LABEL,
+  type InboxDetail,
+  type InboxEvent,
+  type ItemMail,
+} from "../lib";
 import styles from "../inkorg.module.css";
 
 type MailProps = { item: InboxDetail; paneT?: TFunction };
@@ -257,30 +262,80 @@ export function skippedFiles({ kind, detail }: InboxEvent): string[] {
   return Array.isArray(detail?.not_saved) ? detail.not_saved : [];
 }
 
-export function RabbitLinks({ numbers }: { numbers: string[] }) {
+/** `newTab` where a form may be half typed: following a link in the same tab would drop it. */
+export function RabbitLinks({
+  numbers,
+  newTab,
+}: {
+  numbers: string[];
+  newTab?: boolean;
+}) {
   return numbers.map((number) => (
     <div key={number}>
-      <Link href={`/stamboken/individ/${encodeURIComponent(number)}`}>
+      <Link
+        href={`/stamboken/individ/${encodeURIComponent(number)}`}
+        {...(newTab && { target: "_blank", rel: "noopener" })}
+      >
         {number}
       </Link>
     </div>
   ));
 }
 
-export function RelatedCase({ item, paneT }: MailProps) {
+export function RelatedCase({
+  item,
+  paneT,
+  newTab,
+}: MailProps & { newTab?: boolean }) {
   const maybe = item.events.find((e) => e.kind === "inkommen")?.detail
     ?.maybe_item;
   return typeof maybe === "number" ? (
     <>
       <dt>{paneT?.("queueDetail.related") ?? "Gäller kanske"}</dt>
       <dd>
-        <Link prefetch={false} href={`/stamboken/inkorg/${maybe}`}>
+        <Link
+          prefetch={false}
+          href={`/stamboken/inkorg/${maybe}`}
+          {...(newTab && { target: "_blank", rel: "noopener" })}
+        >
           {paneT?.("queueDetail.caseNumber", { id: maybe }) ??
             `Ärende ${maybe}`}
         </Link>
       </dd>
     </>
   ) : null;
+}
+
+/** #406: the replies that could not be put on this case: read them before asking again. */
+export function MaybeReplies({
+  item,
+  paneT,
+  newTab,
+}: MailProps & { newTab?: boolean }) {
+  const replies = item.maybe_replies ?? [];
+  if (!replies.length) return null;
+  return (
+    <>
+      <dt>{paneT?.("queueDetail.maybeReply") ?? "Kanske ett svar"}</dt>
+      <dd>
+        {replies.map((r) => (
+          <div key={r.id}>
+            <Link
+              prefetch={false}
+              href={`/stamboken/inkorg/${r.id}`}
+              {...(newTab && { target: "_blank", rel: "noopener" })}
+            >
+              {paneT?.("queueDetail.caseNumber", { id: r.id }) ??
+                `Ärende ${r.id}`}
+            </Link>
+            {` · ${paneT?.(`queue.states.${r.state}`) ?? STATE_LABEL[r.state]}`}
+            {r.unverified &&
+              ` · ${paneT?.("queueDetail.unverified") ?? "Avsändaren är inte bekräftad"}`}
+          </div>
+        ))}
+      </dd>
+    </>
+  );
 }
 
 export function MailFacts({ item }: { item: InboxDetail }) {
@@ -292,11 +347,12 @@ export function MailFacts({ item }: { item: InboxDetail }) {
         <>
           <dt>Nämnda kaniner</dt>
           <dd>
-            <RabbitLinks numbers={mentioned} />
+            <RabbitLinks numbers={mentioned} newTab />
           </dd>
         </>
       )}
-      <RelatedCase item={item} />
+      <RelatedCase item={item} newTab />
+      <MaybeReplies item={item} newTab />
       {notSaved.length > 0 && (
         <>
           <dt>Sparades inte</dt>

@@ -9,11 +9,13 @@ import { AskForAttachment } from "./[id]/AskForAttachment";
 import {
   MailThread,
   RabbitLinks,
+  MaybeReplies,
   RelatedCase,
   SenderUnconfirmed,
   ForwardedBy,
   skippedFiles,
 } from "./[id]/MailFacts";
+import { OtherCases } from "./[id]/OtherCases";
 import { CasePhotos } from "./[id]/PhotoViewer";
 import {
   itemActions,
@@ -211,7 +213,9 @@ export function CasePane({
           <dt>{t("queueDetail.received")}</dt>
           <dd>{formatTime(item.received_at)}</dd>
           <RelatedCase item={item} paneT={t} />
+          <MaybeReplies item={item} paneT={t} />
         </dl>
+        <OtherCases item={item} user={user} paneT={t} />
         <Link href={`/stamboken/inkorg/${item.id}`} prefetch={false}>
           {t("queueDetail.registration")}
         </Link>

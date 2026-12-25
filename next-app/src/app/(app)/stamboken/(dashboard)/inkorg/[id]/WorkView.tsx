@@ -97,6 +97,8 @@ import {
   SenderUnconfirmed,
   ForwardedBy,
 } from "./MailFacts";
+import { OtherCases } from "./OtherCases";
+import { RabbitCards } from "./RabbitCards";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
 import { WriteNote } from "../WriteNote";
@@ -1054,6 +1056,9 @@ export function WorkView({
               </div>
             </details>
           )}
+
+          <OtherCases item={item} user={user} />
+          <RabbitCards key={`cards-${doc?.id ?? 0}`} doc={doc} />
 
           {mayAsk && (
             <AskBreeder

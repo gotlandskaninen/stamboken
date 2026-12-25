@@ -239,7 +239,8 @@
     "requestNote": "Bitte füge deiner Antwort die Bilddatei bei, damit wir sie lesen können.",
     "messageToSender": "Nachricht an den Absender",
     "requestEffect": "Beim Senden wird der Vorgang als unvollständig markiert. Der Absender kann das Bild in der Antwort anhängen.",
-    "send": "Senden"
+    "send": "Senden",
+    "maybeReply": "Vielleicht eine Antwort"
   },
   "common": {
     "save": "Speichern",
@@ -839,7 +840,7 @@
     "certificateErrorRetry": "Das Kaninchen ist registriert, aber das Zertifikat konnte nicht erstellt werden. Sehen oder erstellen Sie das Zertifikat auf der Seite des Kaninchens.",
     "unusedNote": "nicht verwendet",
     "unusedTooltip": "Die Individualnummer wird nicht verwendet, weil das Jungtier nicht registriert wird. Das hinterlässt eine Lücke in der Nummerierung, und das ist in Ordnung.",
-    "numbersHelp": "Die Individualnummer gehört zur Zeile und endet mit der Nummer der Zeile: Zeile 4 erhält …⁠4. Verschieben Sie das Jungtier in eine andere Zeile, ändert sich die Individualnummer. Ist das Jungtier registriert, steht die Nummer fest.",
+    "numbersHelp": "Die Individualnummer gehört zur Zeile und endet mit der Nummer der Zeile: Zeile 4 erhält\u00a0…⁠4. Verschieben Sie das Jungtier in eine andere Zeile, ändert sich die Individualnummer. Ist das Jungtier registriert, steht die Nummer fest.",
     "kitName": "Jungtier {{position}}",
     "kitFemale": "Häsin",
     "kitMale": "Rammler",
@@ -1281,5 +1282,22 @@
     "heading": "Notiz · {{date}}",
     "save": "Notiz speichern",
     "cancel": "Abbrechen"
+  },
+  "otherCases": {
+    "title": "Weitere Vorgänge",
+    "open_one": "{{count}} offen",
+    "open_other": "{{count}} offen",
+    "closed_one": "{{count}} geschlossen",
+    "closed_other": "{{count}} geschlossen",
+    "untaken": "nicht übernommen",
+    "mine": "bei dir",
+    "theirs": "bei {{name}}",
+    "more": "und {{count}} weitere",
+    "assign": "Alle offenen Vorgänge der Haltung zuweisen",
+    "same": {
+      "person": "dieselbe Person",
+      "address": "dieselbe E-Mail-Adresse",
+      "herd": "dieselbe Haltung"
+    }
   }
 }

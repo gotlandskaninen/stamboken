@@ -341,7 +341,28 @@ export interface NoteChoice {
   herd?: string;
 }
 
+/** #404: what another item shares with this one: the person, the mailbox, or only the herd. */
+export type SameAs = "person" | "address" | "herd";
+export type OtherCase = {
+  id: number;
+  state: ItemState;
+  assigned_to: Person | null;
+  same: SameAs;
+};
+export type OtherCases = {
+  /** The oldest first, at most ten of `open_total`. */
+  open: OtherCase[];
+  open_total: number;
+  closed: OtherCase[];
+  /** The open ones of the item's herd: what "Tilldela" would gather. */
+  herd_open: number;
+};
+/** #406: an item that came in as maybe a reply about this one. */
+export type MaybeReply = { id: number; state: ItemState; unverified: boolean };
+
 export interface InboxDetail extends Omit<InboxItem, "documents"> {
+  maybe_replies?: MaybeReply[];
+  other_cases?: OtherCases | null;
   message: string | null;
   mentioned_individuals?: string[];
   sender_address: string | null;
@@ -1064,6 +1085,8 @@ export type NearRabbit = {
   sex: string | null;
 };
 export type ReconciledRow = {
+  /** The number of the rabbit the row names, when the reader may open it (#268). */
+  link?: string;
   registry: string | number | null;
   status: RowStatus;
   /** What the status was checked against, in words ("finns i registret", "ledigt"). */
@@ -1432,4 +1455,26 @@ export function reportYears(
   if (!latest) return [];
   const before = opened(latest) ? undefined : mine.find(opened);
   return before ? [before.year, latest.year] : [latest.year];
+}
+
+/**
+ * The rabbits the reading of the document found in Stamboken (#268): the rabbit, its mother and father, and the
+ * holder of the certificate number. Only numbers the registry gave, never what was only read off the photo.
+ */
+export function cardNumbers(doc: InboxDocument | null): string[] {
+  const proposal = doc && (shownProposal(doc) ?? doc.transcription_proposal);
+  if (!proposal) return [];
+  const registered = ["individual", "paper_number", "mother", "father"].flatMap(
+    (key) => {
+      const field = proposal.fields[key];
+      return [field?.value, field?.registry];
+    },
+  );
+  const numbers = [
+    ...registered,
+    ...proposal.checks.map((c) => c.rabbit),
+  ].flatMap((v) =>
+    typeof v === "string" && /^[A-Z]+\d+-\d{4,}$/.test(v) ? [v] : [],
+  );
+  return [...new Set(numbers)];
 }
