@@ -76,6 +76,17 @@ def speaks_for(photo, user):
     return photo.herd_id in user.effective_herd_ids()
 
 
+def jpeg(photo, size):
+    """
+    The photo as a "stor" or "liten" JPEG without metadata. One with `stored` false is encoded from the main public
+    file: call it under the rabbit's row lock, with the row read again, as the address is built of the number.
+    """
+    if photo.stored:
+        return _read(path(photo, size))
+    with Image.open(path(photo, "stor")) as source:
+        return _sized(_upright(source), SIDE if size == "stor" else THUMB_SIDE)
+
+
 def add(individual, user, image, photo_id, allowed, photographer):
     """
     Adds `image` to the rabbit. The row's id is derived from the caller's `photo_id`, the user and the rabbit: a
@@ -438,9 +449,13 @@ def _upright(image):
 def _write_sizes(photo, image):
     sizes = [("liten", THUMB_SIDE), ("stor", SIDE)] + ([("original", LARGE_SIDE)] if photo.large else [])
     for size, side in sizes:
-        smaller = image.copy()
-        smaller.thumbnail((side, side))
-        _write(path(photo, size), jpeg_bytes(smaller))
+        _write(path(photo, size), _sized(image, side))
+
+
+def _sized(image, side):
+    smaller = image.copy()
+    smaller.thumbnail((side, side))
+    return jpeg_bytes(smaller)
 
 
 def _read(file):

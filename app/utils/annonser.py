@@ -11,11 +11,12 @@ from datetime import date, datetime, timedelta, timezone
 
 from peewee import JOIN, fn
 
+import utils.settings as settings
 from utils import genetics_service, mail, orter, rabbit_photo
 from utils.certificate_lifecycle import CertState
 from utils.genetics import MAX_RABBIT_AGE_DAYS
 from utils.herd_tracking import HerdTrackingInvalid, reject_contact_details
-from utils.inbox import checked_at
+from utils.inbox import RABBIT_RENUMBERED, checked_at
 from utils.matrikel import grant_is_active
 from utils.report_code import mail_addresses
 from utils.work_list import SEX_LABEL
@@ -31,6 +32,7 @@ from utils.database import (  # isort: skip
     Individual,
     Member,
     Membership,
+    RabbitPhoto,
     latest_ht_per_individual,
     lock_individuals,
     not_voided,
@@ -112,26 +114,40 @@ def _is_member_or_staff(user):
     return user is not None and bool(user.is_admin or user.is_manager or active_member(user))
 
 
-def may_contact(user, ad):
-    """Whether `user` (None: not signed in) is among those the seller sells to."""
-    if ad.audience == "alla":
-        return True
-    if user is None or ad.audience is None:
-        return False
-    if ad.audience == "medlem":
-        return _is_member_or_staff(user)
-    if _is_manager(user, ad.genebank_id):
-        return True
-    member = active_member(user)
-    if member is None:
-        return False
+def _herds_of(member, *where):
+    """The herds `member` has the right to, among those that match `where`."""
     own = [member.membership_id] if member.role == "huvudmedlem" else []  # `== None` would match unowned herds
     granted = HerdAccessGrant.select(HerdAccessGrant.herd).where(HerdAccessGrant.member == member.id)
     # only the herds that could give the right: this is asked for every ad in a list
-    herds = Herd.select().where(
-        Herd.genebank == ad.genebank_id, Herd.is_active, Herd.membership.in_(own) | Herd.id.in_(granted)
+    herds = Herd.select().where(Herd.membership.in_(own) | Herd.id.in_(granted), *where)
+    return [herd for herd in herds if member_has_right(member, herd)]
+
+
+def _buys_as_breeder(user, genebank_id):
+    """Whether `user` may answer an ad to "besattning" of this genebank."""
+    if _is_manager(user, genebank_id):
+        return True
+    member = active_member(user)
+    return bool(member and _herds_of(member, Herd.genebank == genebank_id, Herd.is_active))
+
+
+def _in_audience(audience, signed_in, member, breeder):
+    """Whether the seller sells to a reader. `member` and `breeder` are asked only when the audience needs them."""
+    if audience == "alla":
+        return True
+    if not signed_in or audience is None:
+        return False
+    return member() if audience == "medlem" else breeder()
+
+
+def may_contact(user, ad):
+    """Whether `user` (None: not signed in) is among those the seller sells to."""
+    return _in_audience(
+        ad.audience,
+        user is not None,
+        lambda: _is_member_or_staff(user),
+        lambda: _buys_as_breeder(user, ad.genebank_id),
     )
-    return any(member_has_right(member, herd) for herd in herds)
 
 
 def member_address(member, now):
@@ -398,7 +414,7 @@ def _require_not_ended(ad):
         raise AdError(409, "Annonsen är borttagen. Gör en ny annons.")
 
 
-def _require_advertiser(user, ad):
+def require_advertiser(user, ad):
     if user is None or ad.advertiser.user_id != user.id:
         raise AdError(403, "Bara den som gjorde annonsen kan ändra den.")
     if not member_has_right(ad.advertiser, ad.herd):
@@ -417,7 +433,7 @@ def _require_seen(ad, seen):
 
 def _own_change(user, seen):
     def check(ad):
-        _require_advertiser(user, ad)
+        require_advertiser(user, ad)
         _require_not_ended(ad)
         _require_seen(ad, seen)
 
@@ -667,20 +683,19 @@ def member_view(ad):
     return _view(ad, True)
 
 
-def _viewer(user, ad):
-    """What `user` may do with the ad. Of phone and e-mail only whether there is something to show."""
-    may = may_contact(user, ad)
+def _viewer(ad, *, signed_in, is_member, is_advertiser, may, removes):
+    """What a reader may do with the ad. Of phone and e-mail only whether there is something to show."""
     seller = ad.advertiser
     address = may and member_address(seller, _now()) is not None
     return {
-        "signed_in": user is not None,
-        "is_member": active_member(user) is not None,
-        "is_advertiser": user is not None and seller.user_id == user.id,
+        "signed_in": signed_in,
+        "is_member": is_member,
+        "is_advertiser": is_advertiser,
         "may_contact": may,
         "can_message": bool(address),
         "has_phone": bool(may and ad.show_phone and (seller.phone or "").strip()),
         "has_email": bool(address and ad.show_email),
-        "removes_as": removes_as(user, ad),
+        "removes_as": removes,
     }
 
 
@@ -691,7 +706,106 @@ def views(ad, user):
         if ad is None:  # deleted since the caller's check
             raise AdError(404, "Annonsen finns inte längre.")
         view = member_view(ad) if _is_member_or_staff(user) else public_view(ad)
-        return {**view, "viewer": _viewer(user, ad)}
+        viewer = _viewer(
+            ad,
+            signed_in=user is not None,
+            is_member=active_member(user) is not None,
+            is_advertiser=user is not None and ad.advertiser.user_id == user.id,
+            may=may_contact(user, ad),
+            removes=removes_as(user, ad),
+        )
+        return {**view, "viewer": viewer}
+
+
+def _is_sellers(user, ad):
+    """The advertiser, with the right left."""
+    return bool(user and ad.advertiser.user_id == user.id and member_has_right(ad.advertiser, ad.herd))
+
+
+def read(user, ad_id):
+    """`views` of an ad that is live, or the advertiser's own."""
+    with snapshot_read():  # so that an ad ended after the check is never shown
+        ad = Ad.get_or_none(Ad.id == ad_id)
+        if ad is None or not (_is_sellers(user, ad) or is_live(ad)):
+            raise AdError(404, "Annonsen finns inte längre.")
+        return views(ad, user)
+
+
+def listed_views(user, breed_id=None):
+    """The public list as `user` reads it."""
+    with snapshot_read():
+        view = member_view if _is_member_or_staff(user) else public_view
+        return [view(ad) for ad in live_ads(breed_id=breed_id)]
+
+
+def _ad_photo(user, ad_id, photo_id):
+    """The photo, if `user` may have it as one of the ad's pictures, else None."""
+    ad = Ad.get_or_none(Ad.id == ad_id)
+    photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo_id)
+    if ad is None or photo is None:
+        return None
+    if _is_sellers(user, ad):  # also rabbits not saved in the ad yet, for the preview
+        own = Individual.get_by_id(photo.individual_id)
+        rabbits = [own] if _holds(own, ad.herd_id) else _herd_rabbits(ad.herd)
+    else:
+        rabbits = applying(ad) if _published_with_right(ad, _now()) else []
+    for rabbit in rabbits:
+        if rabbit.id == photo.individual_id and photo in rabbit_photo.photos(rabbit):
+            return photo
+        litter = rabbit.breeding
+        for parent in (litter.mother, litter.father) if litter else ():
+            # of a parent only the first
+            if parent and parent.id == photo.individual_id and rabbit_photo.photos(parent)[:1] == [photo]:
+                return photo
+    return None
+
+
+def picture(user, ad_id, photo_id, size):
+    """The JPEG of one of the ad's pictures, or None."""
+    photo = _ad_photo(user, ad_id, photo_id)
+    if photo is None:
+        return None
+    try:
+        if photo.stored:
+            return rabbit_photo.jpeg(photo, size)
+        # its file is found by the number, which can pass to another rabbit: as download_photo in rabbit_photos
+        with DB_PROXY.atomic():
+            lock_individuals([photo.individual_id])
+            photo = _ad_photo(user, ad_id, photo_id)
+            return rabbit_photo.jpeg(photo, size) if photo else None
+    except OSError:  # no file, or one that cannot be read
+        logger.warning("Photo %s cannot be read", photo_id)
+        return None
+
+
+# the preview's readers: (a member, with a herd of the ad's genebank). A member is signed in.
+_PREVIEW_READERS = {"utan_konto": (False, False), "medlem": (True, False), "besattning": (True, True)}
+
+
+def preview(user, ad, fields):
+    """What each reader would get if `fields` were saved and published. Saves nothing."""
+    _, new = _clean(fields)
+
+    def check(ad):
+        require_advertiser(user, ad)
+        _require_not_ended(ad)
+
+    with DB_PROXY.atomic() as transaction:
+        ad = _locked(ad.id, check, new or ())
+        validate(ad, fields)
+        values, ids = _merge(ad, fields)
+        if not ad.published_at:
+            now = _now()
+            values.update(published_at=now, expires_at=now + LIFETIME)
+        _store(ad, values, ids if new is not None else None)
+        answers = {}
+        for reader, (member, breeder) in _PREVIEW_READERS.items():
+            view = member_view(ad) if member else public_view(ad)
+            may = _in_audience(ad.audience, member, lambda m=member: m, lambda b=breeder: b)
+            viewer = _viewer(ad, signed_in=member, is_member=member, is_advertiser=False, may=may, removes=None)
+            answers[reader] = {**view, "viewer": viewer}
+        transaction.rollback()
+    return answers
 
 
 def _herd_rabbits(herd):
@@ -743,6 +857,91 @@ def state(ad):
     if ad.expires_at <= _now():
         return "utgangen"
     return "publik" if is_live(ad) else "vilar"
+
+
+def draft_basis(user, number, individual_id):
+    """form_basis for a new ad of the rabbit the page showed as `number`."""
+    rabbit = Individual.get_or_none(Individual.id == individual_id)
+    herd = rabbit.current_herd if rabbit else None
+    # one answer for every rabbit the account may not advertise, so that none says which rabbits there are
+    if herd is None or not _holds(rabbit, herd.id) or advertiser_for(user, herd) is None:
+        raise AdError(404, "Du kan bara välja levande kaniner som finns i din besättning.")
+    if rabbit.number != number:
+        raise AdError(409, RABBIT_RENUMBERED)
+    return form_basis(user, herd)
+
+
+def _rest_reason(ad):
+    """Why a published ad does not apply: "ratt", "annan_annons", "sald" or "borta"."""
+    if not member_has_right(ad.advertiser, ad.herd):
+        return "ratt"
+    rabbits = _rabbits(_listed(ad))
+    if any(_holds(r, ad.herd_id) for r in rabbits):
+        return "annan_annons"
+    return "sald" if any(r.alive and not r.voided for r in rabbits) else "borta"
+
+
+def _summary(user, ad):
+    """A row of "mina"."""
+    current, seller = state(ad), ad.advertiser
+    return {
+        "id": ad.id,
+        # a sold or dead rabbit applies no longer, but the seller must still see which ad it is
+        "title": _title(applying(ad) or _rabbits(_listed(ad))),
+        "state": current,
+        "reason": _rest_reason(ad) if current == "vilar" else None,
+        "expires_at": _iso(ad.expires_at),
+        "updated_at": ad.updated_at.isoformat(),
+        "advertiser_name": _name(seller),
+        "mine": seller.user_id == user.id,
+    }
+
+
+def own_ads(user):
+    """The ads of `user`, also without the right left, and the others of the herds `user` has the right to."""
+    with snapshot_read():
+        member = active_member(user)
+        herds = [herd.id for herd in _herds_of(member)] if member else []
+        persons = Member.select(Member.id).where(Member.user == user.id)
+        query = Ad.select().where(Ad.advertiser.in_(persons) | Ad.herd.in_(herds))
+        return [_summary(user, ad) for ad in query.order_by(Ad.updated_at.desc(), Ad.id.desc())]
+
+
+def _name(member):
+    return f"{member.first_name} {member.last_name}".strip()
+
+
+def _rabbit_state(state_, user=None, ad=None):
+    return {
+        "state": state_,
+        "id": ad.id if ad else None,
+        "expires_at": _iso(ad.expires_at) if ad else None,
+        "mine": bool(ad and ad.advertiser.user_id == user.id),
+        "advertiser_name": _name(ad.advertiser) if ad else None,
+    }
+
+
+def on_rabbit(user, rabbit):
+    """The `ad` field of the rabbit's page; None with the feature off or nothing `user` could advertise."""
+    herd = rabbit.current_herd
+    if not settings.annonser.enabled or user is None or herd is None or not _holds(rabbit, herd.id):
+        return None
+    if advertiser_for(user, herd) is None:
+        return _rabbit_state("ej_kopplad") if user.owns_herd_of(herd) else None
+    ads = list(
+        Ad.select()
+        .join(AdRabbit)
+        .where(AdRabbit.individual == rabbit.id, Ad.herd == herd.id, Ad.ended_at.is_null(True))
+        .order_by(Ad.updated_at.desc())
+    )
+    now = _now()
+    for ad in ads:
+        if _published_with_right(ad, now) and rabbit.id in [r.id for r in applying(ad, now)]:
+            return _rabbit_state("publik", user, ad)
+    for ad in ads:
+        if not ad.published_at and ad.advertiser.user_id == user.id:
+            return _rabbit_state("utkast", user, ad)
+    return _rabbit_state("kan")
 
 
 def edit_view(ad):

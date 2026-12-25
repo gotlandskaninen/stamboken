@@ -110,6 +110,7 @@ def _individual_v2(number):
     individual["paper_certificate_checked"] = None
     individual["paper_certificate_photo"] = None
     individual["inactive_reason"] = None  # why is_active is false, for a living rabbit (#676)
+    individual["ad"] = None
     try:
         ind = IndividualModel.get_by_id(individual["id"])  # the rabbit checked above: the number may have moved
         if ind.updated_at:
@@ -123,6 +124,7 @@ def _individual_v2(number):
         if shown:  # Ladda upp intyg (#532), for the one who keeps the rabbit and its breeder
             individual["paper_certificate_photo"] = paper_photo_state(current_user, ind)
         individual["inactive_reason"] = ind.inactive_reason
+        individual["ad"] = annonser.on_rabbit(da.fetch_user_info(user_uuid), ind)
         individual["former_numbers"] = da.former_numbers(ind, user_uuid)
     except IndividualModel.DoesNotExist:
         pass

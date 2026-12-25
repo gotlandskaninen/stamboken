@@ -1,0 +1,157 @@
+"""
+The public rabbit ads (#60). The rules are utils/annonser.py's.
+
+The paths and names say "marknad": ad blockers filter on "annons". Everything but `status` answers 404 while the
+feature is off.
+"""
+
+import hashlib
+
+import utils.annonser as annonser
+import utils.orter as orter
+import utils.settings as settings
+from extensions import limiter
+from flask import Blueprint, Response, jsonify, request, send_file
+from flask_login import current_user
+from utils.database import Ad
+
+from .common import json_login_required, problem
+
+annonser_bp = Blueprint("marknad", __name__, url_prefix="/api/v2/marknad")
+
+_TITLES = {400: "Bad Request", 403: "Forbidden", 404: "Not Found", 409: "Conflict"}
+
+
+@annonser_bp.before_request
+def _off():
+    if not settings.annonser.enabled and request.endpoint != "marknad.status":
+        return problem(404, "Not Found", "Sidan finns inte.")
+    return None
+
+
+@annonser_bp.after_request
+def _not_stored(response):
+    response.headers.setdefault("Cache-Control", "no-store")  # the answers depend on who asks
+    return response
+
+
+@annonser_bp.errorhandler(annonser.AdError)
+def _ad_error(exc):
+    return problem(exc.status, _TITLES[exc.status], exc.detail, field=exc.field)
+
+
+def _user():
+    """The signed-in account, or None: Flask-Login's anonymous user has no id."""
+    return current_user._get_current_object() if current_user.is_authenticated else None
+
+
+def _body():
+    body = request.get_json(silent=True)
+    return body if isinstance(body, dict) else {}
+
+
+def _ad(ad_id):
+    ad = Ad.get_or_none(Ad.id == ad_id)
+    if ad is None:
+        raise annonser.AdError(404, "Annonsen finns inte längre.")
+    return ad
+
+
+def _own(ad_id):
+    """The ad, for its advertiser with the right left; 403 for everyone else, before anything else is checked."""
+    ad = _ad(ad_id)
+    annonser.require_advertiser(_user(), ad)
+    return ad
+
+
+@annonser_bp.route("/status", methods=["GET"])  # [Next.js]
+def status():
+    return jsonify(enabled=settings.annonser.enabled)
+
+
+@annonser_bp.route("", methods=["GET"])  # [Next.js]
+def listing():
+    return jsonify(ads=annonser.listed_views(_user(), request.args.get("ras", type=int)))
+
+
+@annonser_bp.route("/orter", methods=["GET"])  # [Next.js]
+def towns():
+    return send_file(orter.PATH, mimetype="application/json", max_age=86400)
+
+
+@annonser_bp.route("/mina", methods=["GET"])  # [Next.js]
+@json_login_required
+def mine():
+    return jsonify(ads=annonser.own_ads(_user()))
+
+
+@annonser_bp.route("/underlag", methods=["GET"])  # [Next.js]
+@json_login_required
+def basis():
+    number, individual_id = request.args.get("kanin"), request.args.get("id", type=int)
+    return jsonify(annonser.draft_basis(_user(), number, individual_id))
+
+
+@annonser_bp.route("/<int:ad_id>", methods=["GET"])  # [Next.js]
+def show(ad_id):
+    return jsonify(annonser.read(_user(), ad_id))
+
+
+@annonser_bp.route("/<int:ad_id>/bild/<uuid:photo_id>", methods=["GET"])  # [Next.js]
+@limiter.exempt  # as the colour atlas's photos: a list of ads is more than the default 100 a minute
+def image(ad_id, photo_id):
+    size = request.args.get("s", "stor")
+    data = annonser.picture(_user(), ad_id, photo_id, size) if size in ("stor", "liten") else None
+    if data is None:
+        return problem(404, "Not Found", "Bilden finns inte.")
+    response = Response(data, mimetype="image/jpeg")
+    response.set_etag(hashlib.sha256(data).hexdigest())
+    response.headers["Cache-Control"] = "private, no-cache"  # checked again: a removed photo stops at once
+    return response.make_conditional(request)
+
+
+@annonser_bp.route("", methods=["POST"])  # [Next.js]
+@json_login_required
+def create():
+    ad = annonser.save_draft(_user(), _body())
+    return jsonify(id=ad.id, **annonser.edit_view(ad)), 201
+
+
+@annonser_bp.route("/<int:ad_id>/redigera", methods=["GET"])  # [Next.js]
+@json_login_required
+def edit(ad_id):
+    return jsonify(annonser.edit_view(_own(ad_id)))
+
+
+@annonser_bp.route("/<int:ad_id>", methods=["PATCH"])  # [Next.js]
+@json_login_required
+def change(ad_id):
+    body = _body()
+    ad = annonser.update(_user(), _own(ad_id), body, body.get("seen_updated_at"))
+    return jsonify(annonser.edit_view(ad))
+
+
+@annonser_bp.route("/<int:ad_id>/forhandsgranska", methods=["POST"])  # [Next.js]
+@json_login_required
+def preview(ad_id):
+    return jsonify(annonser.preview(_user(), _own(ad_id), _body()))
+
+
+@annonser_bp.route("/<int:ad_id>/publicera", methods=["POST"])  # [Next.js]
+@json_login_required
+def publish(ad_id):
+    ad = annonser.publish(_user(), _own(ad_id), _body().get("seen_updated_at"))
+    return jsonify(annonser.edit_view(ad))
+
+
+@annonser_bp.route("/<int:ad_id>/forlang", methods=["POST"])  # [Next.js]
+@json_login_required
+def extend(ad_id):
+    return jsonify(annonser.edit_view(annonser.extend(_own(ad_id))))
+
+
+@annonser_bp.route("/<int:ad_id>/avsluta", methods=["POST"])  # [Next.js]
+@json_login_required
+def end(ad_id):
+    ad = annonser.end(_user(), _ad(ad_id), _body().get("note"))
+    return jsonify(state=annonser.state(ad))
