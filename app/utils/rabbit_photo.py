@@ -439,9 +439,19 @@ def _copy_private(photo, ind):
     # during a renumbering the public file may be another rabbit's; missing here, the folder is not mounted
     if _unfinished_renumbering(ind.number) or not os.path.exists(source):
         raise PhotoError(409, "Försök igen om en stund.")
+    data = _read(source)
+    # A JPEG cut before its end marker can decode black, without an error: WeasyPrint sets LOAD_TRUNCATED_IMAGES for the
+    # whole process. Its file is the only one, so it stays.
+    if data.rfind(b"\xff\xd9") < data.rfind(b"\xff\xda"):
+        raise PhotoError(409, "Den nuvarande profilbilden är skadad. Ta bort den först, eller behåll den.")
     photo.stored = True
-    with Image.open(source) as image:
-        _write_sizes(photo, _upright(image))  # encoded anew: nothing the phone put in the file may follow
+    with Image.open(io.BytesIO(data)) as image:
+        upright = _upright(image)
+    small = upright.copy()
+    small.thumbnail((THUMB_SIDE, THUMB_SIDE))
+    _write(path(photo, "liten"), jpeg_bytes(small))
+    # encoded anew, as nothing the phone put in the file may follow, but in full size: no larger copy is kept
+    _write(path(photo, "stor"), jpeg_bytes(upright))
     photo.save()
 
 
