@@ -1064,11 +1064,18 @@ export type Grandparents = Record<
 >;
 export type RowKey = keyof CertForm | keyof Grandparents;
 
-/** The grandparents' first values: läst and härlett carry a value, as in initialCertForm. */
+/**
+ * The grandparents as the reading has them: they have no field (#445), so this is what the table compares with the
+ * registry. A number the reading is unsure of is left out: it would only be said not to exist.
+ */
 export function initialGrandparents(proposal: Proposal | null): Grandparents {
   const value = (key: keyof Grandparents) => {
-    const v = proposal?.fields[key]?.value;
-    return v === undefined || v === null ? "" : String(v);
+    const field = proposal?.fields[key];
+    const v = field?.value;
+    if (v !== undefined && v !== null) return String(v);
+    return field?.source !== "osäker" && field?.read
+      ? (normalNumber(field.read) ?? "")
+      : "";
   };
   return {
     morfar: value("morfar"),
@@ -1091,6 +1098,8 @@ export type ReconciledRow = {
   link?: string;
   registry: string | number | null;
   status: RowStatus;
+  /** The registry's value as the field takes it, only where "Samma som Stamboken" may fill it in (#706). */
+  value?: string | number;
   /** What the status was checked against, in words ("finns i registret", "ledigt"). */
   note?: string;
   /** A new rabbit's number already in the registry: that rabbit, to switch to. */
@@ -1137,6 +1146,22 @@ export function normalNumber(text: string): string | null {
     .toUpperCase()
     .match(/^([A-Z]+)\s*(\d{1,5})\s*[-–\s]\s*(\d{4,5})$/);
   return m ? `${m[1]}${m[2]}-${m[3]}` : null;
+}
+
+/**
+ * What a number field holds after `raw` was typed or pasted into it, where it showed the genebank's `letter` while
+ * empty (#445): "" for the letter alone, the letter before digits, and never the shown letter before another one.
+ */
+export function withLetter(letter: string, raw: string): string {
+  if (!letter) return raw;
+  const text = raw.trimStart();
+  if (text.toUpperCase() === letter) return "";
+  if (/^\d/.test(text)) return letter + text;
+  // typed or pasted after the shown letter: another number with its letter, or a name ("GMira")
+  return text.toUpperCase().startsWith(letter) &&
+    /^.(?:[GMgm]\s*\d|[A-ZÅÄÖ][a-zåäö])/.test(text)
+    ? text.slice(1)
+    : raw;
 }
 
 /** A date read as ÅÅÅÅ-MM-DD, ÅÅMMDD or D/M-ÅÅ(ÅÅ), as ÅÅÅÅ-MM-DD; null otherwise. */

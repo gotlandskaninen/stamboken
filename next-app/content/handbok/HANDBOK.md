@@ -451,8 +451,19 @@ sina egna kaniner blir du alltså avsändare.
 
    Frågetecknet ovanför tabellen förklarar färgerna. Statusen räknas om medan du skriver, och
    överst står hur många rader som är i ordning, är osäkra, avviker eller är utan jämförelse. Under **Mor**
-   står **Morfar** och **Mormor**, under **Far** **Farfar** och **Farmor**. Dem skriver du av
-   bara för att jämföra; de sparas inte.
+   står **Morfar** och **Mormor**, under **Far** **Farfar** och **Farmor**. Dem skriver du inte av:
+   de har inget fält. Stamboken jämför det tolkningen läste med vad registret har via mor och far,
+   och de sparas inte.
+   - **Bokstaven i numren:** fälten för individnummer, mor och far börjar med genbankens bokstav
+     (**G** eller **M**), så du skriver bara resten (1274-2512). Byt med knapparna **G gotlandskanin**
+     och **M mellerudskanin** ovanför tabellen; valet gäller alla nummerfält. Ett nummer som du
+     skriver eller klistrar in med bokstav står kvar som det är. Bara bokstaven räknas som tomt.
+   - **Välj mor och far:** skriv numret som förut, eller sök på nummer eller namn i fältet och välj
+     i listan. Mor visar bara honor och Far bara hanar, och bara kaniner du får se. Samma sökning
+     finns vid **Individnummer i Stamboken**.
+   - **Samma som Stamboken:** när du har läst pappret och det står samma sak där som i **I
+     Stamboken** klickar du knappen på raden, så fylls fältet med Stambokens värde. Den finns när
+     fältet är tomt eller skiljer. Jämför varje rad med pappret; det finns ingen knapp för alla.
    - **Ny kanin**: I Stamboken visas mor och far med namn och deras föräldrar. Har mor och far en
      kull född den dagen visas kullens antal. Vid **Individnummer på pappret** står "Stamboken ger"
      och numret kaninen skulle få. Välj också **Päls** (**Normal** eller **Rex**). Finns numret redan står **finns redan i registret**. Får
@@ -466,8 +477,9 @@ sina egna kaniner blir du alltså avsändare.
      platshållare från det gamla registret i stället för intyg (SAKNAS-… eller FOUNDER-…) står **intyg saknas**, och
      ett ledigt intygsnummer ersätter platshållaren.
 
-     Skiljer en rad från Stamboken (till exempel farfar) låser Spara. Under tabellen står vad som
-     skiljer, till exempel "Farfar skiljer: intyget visar G9004-1812, Stamboken har G9004-1811.", och
+     Skiljer en rad från Stamboken låser Spara. Under tabellen står vad som
+     skiljer, till exempel "Antal födda skiljer: intyget visar 6, Stamboken har 5." (för en far- eller
+     morförälder "tolkningen av fotot läste"), och
      **Vad gäller?** Klicka **Fotot lästes fel, Stamboken stämmer** när du har kontrollerat fotot:
      då gäller Stamboken för raden, och Spara öppnas. **Ändra** tar valet tillbaka. Tror du att
      intyget är fel, klicka **Intyget kan vara fel: fråga uppfödaren**. Frågan står färdig, med raderna
@@ -486,6 +498,9 @@ sina egna kaniner blir du alltså avsändare.
    andra genbanken. Arbetar du i båda jämförs kaninen som vanligt, och en kontroll säger att du
    ska flytta ärendet dit. Arbetar du bara i ärendets genbank står bara att numret hör till den
    andra genbanken och att du ska flytta ärendet dit; då kan du inte spara intyget.
+
+   Vid **Besättning** bredvid dokumenten är ärendets besättning en länk i ny flik, när du får se
+   besättningen.
 
    Under **I Stamboken** är mor, far och far- och morföräldrar länkar till kaninerna. De öppnas i
    en ny flik, så att det du har fyllt i står kvar. Vill du se mer utan att lämna ärendet öppnar du

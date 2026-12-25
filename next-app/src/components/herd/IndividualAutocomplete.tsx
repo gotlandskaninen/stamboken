@@ -46,6 +46,8 @@ interface IndividualAutocompleteProps {
   error?: boolean;
   helperText?: React.ReactNode;
   required?: boolean;
+  /** Attributes for the input itself, for a field in a table with its own label and form. */
+  htmlInput?: React.InputHTMLAttributes<HTMLInputElement>;
 }
 
 const statusColors: Record<
@@ -90,6 +92,7 @@ export function IndividualAutocomplete({
   error,
   helperText,
   required,
+  htmlInput,
 }: IndividualAutocompleteProps) {
   const [inputValue, setInputValue] = useState(
     typeof value === "string" ? value : "",
@@ -263,6 +266,7 @@ export function IndividualAutocomplete({
           required={required}
           slotProps={{
             ...params.slotProps,
+            htmlInput: { ...params.slotProps.htmlInput, ...htmlInput },
 
             input: {
               ...params.slotProps.input,

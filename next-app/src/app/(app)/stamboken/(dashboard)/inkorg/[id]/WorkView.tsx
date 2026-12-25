@@ -449,6 +449,7 @@ export function WorkView({
     item.ref_type === "forsaljningsbegaran" ? item.sale_request : null;
   const purchaseData =
     item.ref_data && "from_herd" in item.ref_data ? item.ref_data : null;
+  const herdLink = herds.find((h) => h.herd === item.herd)?.herd;
   const purchaseUpload = item.kind === "upload" ? purchaseData : null;
   const kit =
     item.ref_data && "vantande_unge" in item.ref_data
@@ -963,8 +964,23 @@ export function WorkView({
                   current={item.herd}
                   choices={item.herd_choices}
                 />
-              ) : (
+              ) : herdLink ? null : (
                 (item.herd ?? "–")
+              )}
+              {/* only a herd the reader may open: `herds` are the genebank's, for one with access to it */}
+              {herdLink && (
+                <>
+                  {" "}
+                  <Link
+                    prefetch={false}
+                    href={`/stamboken/min-besattning?herd=${encodeURIComponent(herdLink)}`}
+                    target="_blank"
+                    rel="noopener"
+                    title="Öppnas i ny flik"
+                  >
+                    {herdLink}
+                  </Link>
+                </>
               )}
             </dd>
             <dt>Genbank</dt>
@@ -1569,6 +1585,7 @@ export function WorkView({
             />
           ) : registration && correction?.docId === doc.id ? (
             <CertificateForm
+              genebankLetter={item.genebank?.[0]?.toUpperCase()}
               key={doc.id}
               itemId={item.id}
               doc={doc}
@@ -1991,6 +2008,7 @@ export function WorkView({
             </>
           ) : doc.doc_type === "intyg" ? (
             <CertificateForm
+              genebankLetter={item.genebank?.[0]?.toUpperCase()}
               key={doc.id}
               itemId={item.id}
               doc={doc}
