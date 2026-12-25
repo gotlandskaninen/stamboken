@@ -741,6 +741,20 @@ class TestConcurrencyAndNumbers(PhotoTest):
 
 
 class TestUpgrade(IsolatedSchemaTest):
+    def test_the_backfill_runs_also_when_the_table_is_already_there(self):
+        flagged = self.individuals[:3]
+        for rabbit in flagged:
+            db.Individual.update(has_photo=True).where(db.Individual.id == rabbit.id).execute()
+        for rows_before in (0, 1):
+            with self.subTest(rows_before=rows_before):
+                db.RabbitPhoto.delete().execute()
+                if rows_before:
+                    db.RabbitPhoto.create(id=uuid.uuid4(), individual=flagged[0], herd=self.herds[0], is_first=True)
+                rewind_migrations(81)
+                db.check_migrations()
+                rows = sorted(r.individual_id for r in db.RabbitPhoto.select())
+                self.assertEqual(rows, sorted(i.id for i in flagged))
+
     def test_upgrade_from_80(self):
         g1, g2 = self.herds[0], self.herds[1]
         sold, at_home = self.individuals[0], self.individuals[3]

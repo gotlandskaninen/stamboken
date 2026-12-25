@@ -6298,9 +6298,8 @@ WHERE i.has_photo AND NOT EXISTS (SELECT 1 FROM rabbit_photo p WHERE p.individua
 def migrate_80_to_81():
     """rabbit_photo (#703): several photos per rabbit; one row for each photo there already is."""
     with DATABASE.atomic():
-        created = "rabbit_photo" not in DATABASE.get_tables()
         DATABASE.create_tables([RabbitPhoto], safe=True)
-        if created and not isinstance(DATABASE, SqliteDatabase):
+        if not isinstance(DATABASE, SqliteDatabase):
             DATABASE.execute_sql(RABBIT_PHOTO_BACKFILL_SQL)
         SchemaHistory.insert(  # pylint: disable=E1120
             version=81, comment="rabbit_photo", applied=datetime.now()
