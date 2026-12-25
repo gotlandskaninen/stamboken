@@ -298,7 +298,7 @@ describe("RabbitPhotos: adding", () => {
     fireEvent.click(button("Avbryt"));
     expect(
       screen.getByText(
-        "Alla bilder är inte uppladdade. Stänger du nu tas de inte med.",
+        "Några bilder är inte uppladdade. Stänger du nu tas de inte med.",
       ),
     ).toBeInTheDocument();
     fireEvent.click(button("Gå tillbaka"));
@@ -580,7 +580,7 @@ describe("RabbitPhotos: uploading and leaving", () => {
   it("cannot be closed while a retried photo is being sent", async () => {
     let answer: (value: unknown) => void = () => {};
     actions.addPhoto
-      .mockResolvedValueOnce(refused)
+      .mockResolvedValueOnce({ ...refused, status: 500 })
       .mockReturnValueOnce(new Promise((r) => (answer = r)));
     show();
     await loaded();
@@ -1363,5 +1363,117 @@ describe("RabbitPhotos: round 2", () => {
     cleanup();
     show({ mayExpect: true });
     expect(screen.getByRole("heading", { name: "Bilder" })).toBeVisible();
+  });
+});
+
+describe("RabbitPhotos: last batch before the PR", () => {
+  const view = async (
+    photos: Photo[] = [photo("p1", { first: true }), photo("p2")],
+  ) => {
+    serve({ photos });
+    show();
+    await loaded();
+    fireEvent.click(button(/^Förstora bilden/));
+  };
+  const field = () =>
+    screen.getByLabelText("Fotograf (om du vill)") as HTMLInputElement;
+  const type = (value: string) => {
+    field().focus();
+    fireEvent.change(field(), { target: { value } });
+  };
+  const savedName = () =>
+    expect(actions.changePhoto.mock.calls).toEqual([
+      ["p1", { photographer: "Kim" }, "prod"],
+    ]);
+
+  it.each([
+    ["Nästa", () => fireEvent.click(button("Nästa"))],
+    ["Förra", () => fireEvent.click(button("Förra"))],
+  ])("saves a typed photographer before %s", async (_, move) => {
+    await view();
+    type("Kim");
+    move();
+    expect(
+      await screen.findByRole("heading", { name: "Bild 2 av 2" }),
+    ).toBeVisible();
+    savedName();
+  });
+
+  it.each([
+    ["Stäng", () => fireEvent.click(button("Stäng"))],
+    ["Esc", () => fireEvent.keyDown(field(), { key: "Escape" })],
+  ])("saves a typed photographer before %s", async (_, close) => {
+    await view();
+    type("Kim");
+    close();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    savedName();
+  });
+
+  it("saves the photographer when the field is left, once", async () => {
+    await view();
+    type("Kim");
+    fireEvent.blur(field());
+    await act(async () => {});
+    savedName();
+  });
+
+  it("does not take the focus from the field on a press of a button", async () => {
+    await view();
+    for (const name of ["Nästa", "Stäng", "Ta bort bilden"])
+      expect(fireEvent.mouseDown(button(name)), name).toBe(false);
+  });
+
+  it("stays on a photographer that was not saved, and moves at the next press", async () => {
+    actions.changePhoto.mockResolvedValue({
+      ok: false,
+      status: 409,
+      detail: "Det gick inte.",
+    });
+    await view();
+    type("Kim");
+    fireEvent.click(button("Nästa"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Det gick inte.",
+    );
+    expect(screen.getByRole("heading", { name: "Bild 1 av 2" })).toBeVisible();
+    fireEvent.click(button("Nästa"));
+    expect(screen.getByRole("heading", { name: "Bild 2 av 2" })).toBeVisible();
+    expect(actions.changePhoto).toHaveBeenCalledTimes(1);
+  });
+
+  it("scrolls the question about removing into view", async () => {
+    const into = vi.fn();
+    Element.prototype.scrollIntoView = into;
+    await view();
+    fireEvent.click(button("Ta bort bilden"));
+    expect(into).toHaveBeenCalledWith({ block: "nearest" });
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  it("says beside Ta bort krysset what taking it back does", async () => {
+    await view([photo("p1", { allowed: true, may_tick: false })]);
+    expect(screen.getByRole("dialog").textContent).toContain(
+      "Tar du bort krysset använder vi inte bilden igen, men det som redan är tryckt finns kvar.",
+    );
+    expect(screen.getByRole("dialog").textContent).not.toContain("senare");
+  });
+
+  it.each([
+    [{ ok: false, status: 415, detail: "Otillåten filtyp." }, false],
+    [{ ok: false, status: 422, detail: "Går inte att läsa." }, false],
+    [{ ok: false, status: 413, detail: "Filen är för stor." }, false],
+    [{ ok: false, status: 429, detail: "" }, true],
+    [{ ok: false, status: 500, detail: "" }, true],
+  ])("offers a new try only where it can help: %o", async (answer, offered) => {
+    actions.addPhoto.mockResolvedValue(answer);
+    show();
+    await loaded();
+    choose("a.jpg");
+    fireEvent.click(button("Ladda upp"));
+    await screen.findByRole("alert");
+    expect(!!screen.queryByRole("button", { name: "Försök igen" })).toBe(
+      offered,
+    );
   });
 });

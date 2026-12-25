@@ -26,6 +26,8 @@ type Chosen = {
   name: string;
   preview: boolean;
   error?: string;
+  /** Refused for what the file is: another try would be too */
+  final?: boolean;
 };
 
 /** A local file as a picture. Its address lives exactly as long as the element, StrictMode or not. */
@@ -162,7 +164,11 @@ export function PhotoAdd({
         setUploaded(++done);
         continue;
       }
-      change(item.id, { error: error! });
+      change(item.id, {
+        error: error!,
+        final:
+          typeof failed === "string" || [413, 415, 422].includes(failed.status),
+      });
       if (typeof failed !== "string" && failed.status === 401) {
         // signed out: the rest would only be refused too
         items
@@ -234,14 +240,16 @@ export function PhotoAdd({
                     <p role="alert" className={styles.error}>
                       {c.error}
                     </p>
-                    <button
-                      type="button"
-                      className={button}
-                      disabled={!!sending}
-                      onClick={() => upload([c])}
-                    >
-                      {t("common.retry")}
-                    </button>
+                    {!c.final && (
+                      <button
+                        type="button"
+                        className={button}
+                        disabled={!!sending}
+                        onClick={() => upload([c])}
+                      >
+                        {t("common.retry")}
+                      </button>
+                    )}
                   </>
                 )}
               </li>

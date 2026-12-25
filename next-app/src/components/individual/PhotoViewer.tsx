@@ -1,6 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import {
+  useCallback,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import { Dialog, useMediaQuery } from "@mui/material";
 import { PictureAsPdfOutlined } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
@@ -72,19 +78,33 @@ export function PhotoViewer(props: Props) {
   const { waiting: busy, slow } = change;
   const [done, setDone] = useState<{ id: string; text: string } | null>(null);
   const [large, setLarge] = useState<string | null>(null);
+  // Saves a typed photographer: true when there is nothing to save, else whether it was saved
+  const save = useRef<() => true | Promise<boolean>>(null);
+  // Moving and closing wait for the save and do not happen over its error; true while it is on its way
+  const saved = (then: () => void) => {
+    const done = save.current?.() ?? true;
+    if (done === true) then();
+    else void done.then((ok) => ok && then());
+    return done !== true;
+  };
   const show = (id: string) => {
     setDone(null);
     setLarge(null);
     onShow(id);
   };
   const step = (by: number) =>
-    show(pictures[(index + by + pictures.length) % pictures.length].id);
+    saved(() =>
+      show(pictures[(index + by + pictures.length) % pictures.length].id),
+    );
+  /** True when the dialog stays open */
   const close = () => {
-    if (busy && !slow) return;
-    change.reset();
-    setDone(null);
-    setLarge(null);
-    onClose();
+    if (busy && !slow) return true;
+    return saved(() => {
+      change.reset();
+      setDone(null);
+      setLarge(null);
+      onClose();
+    });
   };
   const title = !picture?.photo
     ? t("individual.view.certificate")
@@ -102,14 +122,7 @@ export function PhotoViewer(props: Props) {
 
   return (
     <>
-      {open && (
-        <BackStep
-          onBack={() => {
-            close();
-            return busy && !slow;
-          }}
-        />
-      )}
+      {open && <BackStep onBack={close} />}
       <Dialog
         open={open}
         onClose={close}
@@ -131,7 +144,14 @@ export function PhotoViewer(props: Props) {
         }}
       >
         {picture && (
-          <div className={styles.viewer}>
+          <div
+            className={styles.viewer}
+            // the field keeps the focus: saving it on blur would disable the button before its click
+            onMouseDown={(event) => {
+              if ((event.target as Element).closest("button, label"))
+                event.preventDefault();
+            }}
+          >
             <div className={styles.viewerHead}>
               <h2 id="photo-viewer-title" className={styles.viewerTitle}>
                 {title}
@@ -199,6 +219,8 @@ export function PhotoViewer(props: Props) {
             </p>
             <Sheet
               key={picture.id}
+              save={save}
+              saved={saved}
               {...props}
               picture={picture}
               // with one photo there is nothing to choose between
@@ -228,7 +250,11 @@ function Sheet({
   onEnlarge,
   onChange,
   onRemove,
+  save,
+  saved,
 }: Props & {
+  save: Ref<() => true | Promise<boolean>>;
+  saved: (then: () => void) => void;
   picture: Picture;
   single: boolean;
   busy: boolean;
@@ -260,10 +286,27 @@ function Sheet({
       const failed = await call();
       setError(failed);
       if (!failed) onDone(message);
+      return !failed;
     } finally {
       answered();
     }
   };
+  // tried once, until typed again: the blur of a closing dialog sends nothing, and after an error a press leaves
+  const tried = useRef<string | null>(null);
+  const savePhotographer = () => {
+    if (!photo?.may_tick || typed === stored || typed === tried.current)
+      return true;
+    tried.current = typed;
+    return run(
+      () => onChange(photo, { photographer: typed }),
+      t("photos.photographerSaved"),
+    );
+  };
+  useImperativeHandle(save, () => savePhotographer);
+  const intoView = useCallback(
+    (el: HTMLElement | null) => el?.scrollIntoView?.({ block: "nearest" }),
+    [],
+  );
   const button = `sb-btn sb-btn-secondary ${styles.button}`;
 
   return (
@@ -310,19 +353,21 @@ function Sheet({
                 className="sb-input"
                 maxLength={80}
                 value={photographer}
-                onChange={(e) => setPhotographer(e.target.value)}
+                onChange={(e) => {
+                  tried.current = null;
+                  setPhotographer(e.target.value);
+                }}
+                onBlur={() => void savePhotographer()}
               />
               {typed !== stored && (
                 <button
                   type="button"
                   className={button}
                   disabled={busy}
-                  onClick={() =>
-                    run(
-                      () => onChange(photo, { photographer: typed }),
-                      t("photos.photographerSaved"),
-                    )
-                  }
+                  onClick={() => {
+                    tried.current = null;
+                    void savePhotographer();
+                  }}
                 >
                   {t("photos.savePhotographer")}
                 </button>
@@ -369,12 +414,12 @@ function Sheet({
                 >
                   {t("photos.untick")}
                 </button>
-                <p className={styles.small}>{t("photos.withdraw")}</p>
+                <p className={styles.small}>{t("photos.untickNote")}</p>
               </div>
             )
           )}
           {removing ? (
-            <div className={styles.field}>
+            <div ref={intoView} className={styles.field}>
               <p>{t("photos.removeQuestion")}</p>
               <div className={styles.row}>
                 <button
@@ -405,7 +450,10 @@ function Sheet({
                   type="button"
                   className={button}
                   disabled={busy}
-                  onClick={() => run(() => onChange(photo, { first: true }))}
+                  // it closes the viewer
+                  onClick={() =>
+                    saved(() => run(() => onChange(photo, { first: true })))
+                  }
                 >
                   {t("photos.makeFirst")}
                 </button>
