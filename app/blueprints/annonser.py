@@ -221,8 +221,8 @@ def reply(ad_id):
 
 @annonser_bp.route("/<int:ad_id>/svar/kod", methods=["POST"])  # [Next.js]
 def reply_code(ad_id):
-    ad, body = kontakt.open_for_code(ad_id), _body()
-    message = kontakt.confirm(ad, body.get("message_id"), body.get("browser"), body.get("code"), _user())
+    body = _body()
+    message = kontakt.confirm(ad_id, body.get("message_id"), body.get("browser"), body.get("code"), _user())
     return _answer(message, False)
 
 

@@ -968,7 +968,7 @@ class ConcurrencyTest(ContactTest):
         self.assertEqual(first, second)
         self.assertEqual([m.kind for m in self.mails()], ["annons.kod"])
         code = self.code_of(first[0])
-        first, second = self.twice(lambda: kontakt.confirm(self.listing, first[0], BROWSER, code).id, "_queue")
+        first, second = self.twice(lambda: kontakt.confirm(self.listing.id, first[0], BROWSER, code).id, "_queue")
         self.assertEqual(first, second)
         self.assertEqual([m.kind for m in self.mails()], ["annons.kod", "annons.svar"])
 
@@ -977,7 +977,7 @@ class ConcurrencyTest(ContactTest):
         wrong = f"{(int(self.code_of(answer['message_id'])) + 1) % 10**8:08d}"
 
         def guess():
-            return kontakt.confirm(self.listing, answer["message_id"], BROWSER, wrong)
+            return kontakt.confirm(self.listing.id, answer["message_id"], BROWSER, wrong)
 
         there, resume = self.paused("_usable")  # the message is read, the try not yet counted
         results = {}
@@ -993,17 +993,10 @@ class ConcurrencyTest(ContactTest):
         run_all(self.writing(results, 3, guess))
         self.assertEqual(db.AdMessage.get_by_id(answer["message_id"]).failed, 3)
 
-    def test_removed_between_the_routes_check_and_the_code(self):
+    def test_removed_before_the_code_is_entered(self):
         answer = self.reply(self.listing, None)
-        check = kontakt.open_for_code
-
-        def then_removed(ad_id):
-            ad = check(ad_id)
-            annonser.end(self.owner, ad)
-            return ad
-
-        with mock.patch.object(kontakt, "open_for_code", then_removed):
-            self.confirm(answer, status=409)
+        annonser.end(self.owner, self.listing)
+        self.confirm(answer, status=409)
         self.assertEqual(self.mails("annons.svar"), [])
 
     def test_erase_waits_for_the_ads_lock(self):

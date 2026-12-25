@@ -134,14 +134,6 @@ def _require_codes():
         raise AdError(503, "Det går inte att skicka någon kod just nu. Försök igen senare.") from exc
 
 
-def open_for_code(ad_id):
-    """live_or_error for the code step, where the writer has seen the ad: 409."""
-    try:
-        return live_or_error(ad_id)
-    except AdError as exc:
-        raise AdError(409, GONE) from exc
-
-
 def _require_buyer(user, ad, status):
     if not may_contact(user, ad):
         raise AdError(status, _SOLD_TO.get(ad.audience, GONE))
@@ -356,14 +348,19 @@ def _refused_code(message, code):
     return "Koden stämmer inte. Läs i mejlet och försök igen."
 
 
-def confirm(ad, message_id, browser, code, user=None):
+def confirm(ad_id, message_id, browser, code, user=None):
     """
     The code was right: the reply is queued, once. `user` is who is signed in now, who must be who wrote it. The ad's
-    lock makes the count of tries exact.
+    lock makes the count of tries exact. The writer has seen the ad, so one that is gone is 409.
     """
     _require_codes()
     with DB_PROXY.atomic():
-        ad = _locked(ad.id, lambda locked: None)
+        try:
+            ad = _locked(ad_id, lambda locked: None)
+        except AdError as exc:
+            if exc.status != 404:
+                raise
+            raise AdError(409, GONE) from exc
         if not is_live(ad):
             raise AdError(409, GONE)
         message = _browsers_message(ad, message_id, browser)

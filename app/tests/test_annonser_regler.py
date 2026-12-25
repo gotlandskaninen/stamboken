@@ -222,7 +222,7 @@ class DraftTest(WritingTest):
             ("body", 5),
             ("body", "a\0b"),
             ("body", "halv \ud83d"),
-            ("body", "x" * 20001),
+            ("body", "x" * 2001),
             ("individuals", list(range(1, 52))),
             ("region", 5),
             ("price", "400"),
@@ -266,7 +266,6 @@ class DraftTest(WritingTest):
 
 class PublishTest(WritingTest):
     BAD = [
-        ({"body": "x" * 2001}, 400, "body"),
         ({"body": "ring 070-174 06 05"}, 400, "body"),
         ({"town": None, "region": None}, 400, "town"),
         ({"audience": None}, 400, "audience"),
@@ -385,8 +384,6 @@ class PublishTest(WritingTest):
     def test_live_or_error(self):
         ad = self.published()
         self.assertEqual(annonser.live_or_error(ad.id), ad)
-        with db.DB_PROXY.atomic():
-            self.assertEqual(annonser.live_or_error(ad.id, lock=True), ad)
         self.refused(404, annonser.live_or_error, self.draft(self.second).id)
         self.refused(404, annonser.live_or_error, 999999)
 

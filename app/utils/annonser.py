@@ -49,8 +49,6 @@ logger = logging.getLogger(__name__)
 
 LIFETIME = timedelta(days=90)
 MAX_BODY = 2000
-# what a request may hold at all, a draft included
-MAX_BODY_SENT = 20000
 MAX_RABBITS = 20
 MAX_PRICE = 100000
 MAX_LISTED = 200
@@ -253,9 +251,8 @@ def is_live(ad, now=None):
     return _published_with_right(ad, now) and bool(applying(ad, now))
 
 
-def live_or_error(ad_id, lock=False):
-    query = Ad.select().where(Ad.id == ad_id)
-    ad = (query.for_update() if lock else query).first()
+def live_or_error(ad_id):
+    ad = Ad.get_or_none(Ad.id == ad_id)
     if ad is None or not is_live(ad):
         raise AdError(404, "Annonsen finns inte längre.")
     return ad
@@ -303,9 +300,10 @@ def _clean(fields):
         body = fields["body"]
         if not _storable(body):
             raise _bad("body", "Texten innehåller tecken som inte går att spara.")
-        if len(body) > MAX_BODY_SENT:
+        body = body.strip()
+        if len(body) > MAX_BODY:
             raise _bad("body", "Texten får vara högst 2 000 tecken.")
-        values["body"] = body.strip()
+        values["body"] = body
     if "price" in fields:
         price = fields["price"]
         if price is not None and not (type(price) is int and 0 <= price <= MAX_PRICE):
@@ -368,8 +366,6 @@ def validate(ad, fields):
     if not rabbits:
         raise AdError(409, NO_RABBIT, "individuals")
     _require_free(ad, [r.id for r in rabbits])
-    if len(merged["body"]) > MAX_BODY:
-        raise _bad("body", "Texten får vara högst 2 000 tecken.")
     problem = check_text(merged["body"])
     if problem:
         raise _bad("body", problem)
@@ -377,7 +373,7 @@ def validate(ad, fields):
         raise _bad("town", "Välj en ort.")
     if not merged.get("audience"):
         raise _bad("audience", "Välj vem du vill sälja till.")
-    if merged["audience"] == "besattning" and not all(r.certificate or r.digital_certificate for r in rabbits):
+    if merged["audience"] == "besattning" and not all(_certificate(r) for r in rabbits):
         raise _bad("audience", "En kanin utan intyg kan inte säljas till en besättning. Välj Medlemmar eller Alla.")
     member = Member.get_by_id(ad.advertiser_id)
     if member_address(member, _now()) is None and not (merged["show_phone"] and (member.phone or "").strip()):
