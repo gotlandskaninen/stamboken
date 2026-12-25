@@ -265,16 +265,14 @@ function Sheet({
   const { photo } = picture;
   const stored = photo?.photographer ?? "";
   const [photographer, setPhotographer] = useState(stored);
-  // The name last sent: the next move or close does not send it again, also after its error
+  // The name last saved: a move or close does not send it again, so after its error the next press leaves
   const [sent, setSent] = useState<string | null>(null);
-  // The server's name changed (saved, or gone with the tick): the field follows, unless more has been typed
+  // The server's name changed (saved, or gone with the tick): the field follows
   const [seen, setSeen] = useState(stored);
   if (seen !== stored) {
     setSeen(stored);
-    if ([seen, sent].includes(photographer.trim())) {
-      setPhotographer(stored);
-      setSent(null);
-    }
+    setPhotographer(stored);
+    setSent(null);
   }
   const typed = photographer.trim();
 
@@ -299,7 +297,9 @@ function Sheet({
     );
   };
   useImperativeHandle(save, () => () => {
-    if (!photo?.may_tick || typed === stored || typed === sent) return true;
+    // closing a viewer that waits too long sends nothing more
+    if (busy || !photo?.may_tick || typed === stored || typed === sent)
+      return true;
     return savePhotographer();
   });
   const intoView = useCallback(
@@ -352,6 +352,7 @@ function Sheet({
                 className="sb-input"
                 maxLength={80}
                 value={photographer}
+                readOnly={busy}
                 onChange={(e) => setPhotographer(e.target.value)}
               />
               {typed !== stored && (
@@ -374,18 +375,18 @@ function Sheet({
             <Consent
               checked={photo.allowed}
               disabled={busy}
-              onChange={(allowed) => {
-                const named = allowed && typed !== stored;
-                if (named) setSent(typed);
-                void run(
+              onChange={(allowed) =>
+                run(
                   () =>
                     onChange(photo, {
                       allowed,
-                      ...(named ? { photographer: typed } : {}),
+                      ...(allowed && typed !== stored
+                        ? { photographer: typed }
+                        : {}),
                     }),
                   t(allowed ? "photos.ticked" : "photos.unticked"),
-                );
-              }}
+                )
+              }
             />
           ) : (
             photo.allowed &&

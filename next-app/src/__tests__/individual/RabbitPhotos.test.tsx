@@ -1449,18 +1449,41 @@ describe("RabbitPhotos: last batch before the PR", () => {
     },
   );
 
-  it("keeps what is typed while the name is being saved", async () => {
+  it("sends nothing more while a change is on its way", async () => {
     let answer: (value: unknown) => void = () => {};
-    actions.changePhoto.mockReturnValue(new Promise((r) => (answer = r)));
+    actions.changePhoto
+      .mockReturnValueOnce(new Promise((r) => (answer = r)))
+      .mockReturnValue(new Promise(() => {}));
+    await view([photo("p1", { first: true, allowed: true }), photo("p2")]);
+    type("Kim");
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(field()).toHaveAttribute("readonly");
+    await act(async () =>
+      answer({ ok: false, status: 409, detail: "Det gick inte." }),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Det gick inte.");
+    expect(screen.queryByText("Fotografen är sparad.")).toBeNull();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(screen.getByRole("checkbox"));
+    await act(() => vi.advanceTimersByTimeAsync(21_000));
+    fireEvent.click(button("Stäng"));
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    vi.useRealTimers();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(actions.changePhoto.mock.calls).toEqual([
+      ["p1", { allowed: false }, "prod"],
+      ["p1", { allowed: false }, "prod"],
+    ]);
+  });
+
+  it("sends only the removal of a photo with a name not saved", async () => {
     await view();
     type("Kim");
-    fireEvent.click(button("Spara fotografen"));
-    type("Kim Berg");
-    serve({ photos: [photo("p1", { first: true, photographer: "Kim" })] });
-    await act(async () => answer({ ok: true, data: photo("p1") }));
-    await screen.findByText("Fotografen är sparad.");
-    expect(field().value).toBe("Kim Berg");
-    button("Spara fotografen");
+    fireEvent.click(button("Ta bort bilden"));
+    fireEvent.click(button("Ja, ta bort bilden"));
+    await waitFor(() => expect(actions.removePhoto).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(actions.changePhoto).not.toHaveBeenCalled();
   });
 
   it("scrolls the question about removing into view", async () => {
