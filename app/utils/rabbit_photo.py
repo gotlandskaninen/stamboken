@@ -213,7 +213,7 @@ def remove_all(individual):
 
 def _remove_undone(individual_id, number, ids):
     ind = Individual.get_by_id(individual_id)
-    if not ind.voided:
+    if not ind.voided or _rows(individual_id):
         return  # the undo was rolled back
     for photo_id in ids:
         _remove_files(photo_id)
@@ -393,10 +393,11 @@ def _new_code_since():
 def _mark_public_as_going(ind):
     """
     Before a photo that is only at the public address is removed: a new mtime lets the nightly job remove the files
-    if the mirror never does. Under the number lock, and not during an unfinished renumbering.
+    if the mirror never does. Under the number lock; not during an unfinished renumbering, nor while the file is
+    away: the row would go and the file come back public.
     """
     lock_number(ind.number, xact=True)
-    if _unfinished_renumbering(ind.number):
+    if _unfinished_renumbering(ind.number) or not os.path.exists(_public(ind.number)[0]):
         raise PhotoError(409, "Försök igen om en stund.")
     for public in filter(os.path.exists, _public(ind.number)):
         os.utime(public)

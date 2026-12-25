@@ -129,6 +129,15 @@ class TestUndoPhotos(UndoTest):
         number_assets.finish()  # as teardown_request does
         self.assertEqual((self._rows(), self._public(), self._private()), (2, *before))
 
+    def test_a_rabbit_voided_after_a_rolled_back_undo_keeps_its_files(self):
+        before = (self._public(), self._private())
+        with self.assertRaises(RuntimeError), db.DB_PROXY.atomic():
+            undo_registration(self.owner, self.rabbit.id, shown_number=self.rabbit.number)
+            raise RuntimeError("the caller's transaction")
+        db.Individual.update(voided=True).where(db.Individual.id == self.rabbit.id).execute()  # by something else
+        number_assets.finish()
+        self.assertEqual((self._public(), self._private()), before)
+
     def test_a_rolled_back_undo_leaves_an_old_file_without_rows_old(self):
         db.RabbitPhoto.delete().execute()
         for name in self._public():  # from before has_photo: only its age keeps the nightly job off it

@@ -237,12 +237,13 @@ class TestMirror(PhotoTest):
         self.assertEqual(colour_of(rp.path(old, "liten")), RED)
         self.assertEqual(self.shown(), GREEN)
 
-    def test_a_photo_from_before_with_no_file_is_dropped(self):
+    def test_a_photo_from_before_is_neither_removed_nor_replaced_while_its_file_is_away(self):
         old = self.legacy(RED)
-        os.remove(self.public())
-        rp.replace_first(self.rabbit, self.seller, image(GREEN))
-        self.assertIsNone(self.fresh(old))
-        self.assertEqual(self.shown(), GREEN)
+        os.remove(self.public())  # the volume away: the row would go and the file come back public
+        self.refused(409, rp.remove, old, self.seller)
+        self.refused(409, rp.replace_first, self.rabbit, self.seller, image(GREEN))
+        self.assertIsNotNone(self.fresh(old))
+        self.assertEqual(db.RabbitPhoto.select().count(), 1)
 
     def _flag_without_file(self):
         """A row the migration made of has_photo, with no public file behind it."""
