@@ -305,7 +305,8 @@
     "requestNote": "Bifoga bildfilen i ditt svar så att vi kan läsa den.",
     "messageToSender": "Meddelande till avsändaren",
     "requestEffect": "När du skickar markeras ärendet som ofullständigt. Avsändaren kan svara på mejlet med bilden.",
-    "send": "Skicka"
+    "send": "Skicka",
+    "maybeReply": "Kanske ett svar"
   },
   "common": {
     "save": "Spara",
@@ -1132,7 +1133,7 @@
     "certificateErrorRetry": "Kaninen är registrerad, men intyget kunde inte skapas. Se eller skapa intyget på kaninens sida.",
     "unusedNote": "används inte",
     "unusedTooltip": "Individnumret används inte, eftersom ungen inte registreras. Det blir ett hål i numreringen, och det går bra.",
-    "numbersHelp": "Individnumret hör till raden och slutar med radens nummer: rad 4 får …⁠4. Flyttar du ungen till en annan rad byter den individnummer. När ungen är registrerad ligger numret fast.",
+    "numbersHelp": "Individnumret hör till raden och slutar med radens nummer: rad 4 får\u00a0…⁠4. Flyttar du ungen till en annan rad byter den individnummer. När ungen är registrerad ligger numret fast.",
     "kitName": "Unge {{position}}",
     "kitFemale": "hona",
     "kitMale": "hane",
@@ -1578,5 +1579,23 @@
     "heading": "Anteckning · {{date}}",
     "save": "Spara anteckningen",
     "cancel": "Avbryt"
+  },
+  "otherCases": {
+    "title": "Fler ärenden",
+    "open_one": "{{count}} öppet",
+    "open_other": "{{count}} öppna",
+    "closed_one": "{{count}} stängt",
+    "closed_other": "{{count}} stängda",
+    "untaken": "ingen har tagit det",
+    "mine": "hos dig",
+    "theirs": "hos {{name}}",
+    "more": "och {{count}} till",
+    "assign": "Tilldela alla öppna ärenden i besättningen",
+    "same": {
+      "person": "samma person",
+      "address": "samma e-postadress",
+      "herd": "samma besättning"
+    },
+    "older": "och {{count}} äldre stängda"
   }
 }

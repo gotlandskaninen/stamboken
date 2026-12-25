@@ -74,6 +74,49 @@ class ReconcileTest(InboxTest, ProposalTest):
 
 
 class TestNewRabbit(ReconcileTest):
+    def test_the_rabbits_named_are_links_only_for_who_may_read_them(self):
+        answer = self.answer()
+        links = {key: row.get("link") for key, row in answer["rows"].items()}
+        for key in ("mother", "father", "morfar", "mormor", "farfar", "farmor"):
+            self.assertEqual(links[key], TYPED[key], key)
+        self.assertIsNone(links["paper_number"])
+        make_individual(self.h["M9005"], "M9005-2511", date(2025, 5, 10))
+        self.assertNotIn("link", self.answer(mother="M9005-2511")["rows"]["mother"])  # no right to Mellerud
+        self.assertNotIn("link", self.answer(mother="G9001-9999")["rows"]["mother"])
+
+    def test_a_voided_grandparent_is_no_link(self):
+        db.Individual.update(voided=True).where(db.Individual.number == "G9004-2011").execute()
+        self.assertNotIn("link", self.answer()["rows"]["morfar"])
+        self.assertNotIn("link", self.answer(morfar="")["rows"]["morfar"])
+
+    def test_a_certificate_holder_moved_to_the_other_genebank_is_not_named_by_the_reading(self):
+        db.Individual.update(certificate="50501").where(db.Individual.number == "G9001-2211").execute()
+        holder = db.Individual.get(db.Individual.number == "G9001-2211")
+        ht_row(
+            "TRANSFER",
+            from_herd=self.h["G9001"],
+            herd=self.h["M9005"],
+            individual=holder,
+            herd_tracking_date=date(2025, 1, 10),
+        )
+        proposal = inbox_proposal.build_proposal({"intygsnummer": "50501"}, self.genebanks[0].id, self.h["G9001"].id)
+        self.assertNotIn("G9001-2211", str(proposal["checks"]))
+
+    def test_a_holder_without_a_current_herd_is_not_named(self):
+        db.Individual.update(certificate="50501").where(db.Individual.number == "G9001-2211").execute()
+        holder = db.Individual.get(db.Individual.number == "G9001-2211")
+        moved = date(2025, 1, 10)
+        ht_row("TRANSFER", from_herd=self.h["G9001"], herd=None, individual=holder, herd_tracking_date=moved)
+        genebank = self.genebanks[0].id
+        proposal = inbox_proposal.build_proposal({"intygsnummer": "50501"}, genebank, self.h["G9001"].id)
+        self.assertIn("Intygsnumret 50501 används redan.", [c["text"] for c in proposal["checks"]])
+
+    def test_the_certificate_holder_is_a_link(self):
+        db.Individual.update(certificate="50501").where(db.Individual.number == "G9001-2211").execute()
+        checks = self.answer()["checks"]
+        self.assertIn("G9001-2211", [check.get("rabbit") for check in checks])
+        self.assertEqual(self.answer()["rows"]["paper_certificate"]["link"], "G9001-2211")
+
     def test_typed_right_agrees_with_the_registry(self):
         answer = self.answer()
         self.assertNotIn("individual", answer["rows"])
@@ -701,6 +744,8 @@ class TestWhatTheUserMayRead(ReconcileTest):
         }
         answer = self.answer()
         expected_rows = rows_of(NEW_ROWS, **seen, father=("ingen", HIDDEN))
+        links = {key: row.pop("link") for key, row in answer["rows"].items() if "link" in row}
+        self.assertEqual(sorted(links), ["farfar", "farmor", "morfar", "mormor", "mother"])  # none to the father
         self.assertEqual(answer["rows"], expected_rows)
         self.assertEqual(
             answer["checks"],
@@ -719,6 +764,8 @@ class TestWhatTheUserMayRead(ReconcileTest):
             "paper_certificate": ("skiljer", "används redan", "används redan"),
         }
         expected_rows = rows_of(NEW_ROWS, **(seen | changed))
+        links = {key: row.pop("link") for key, row in answer["rows"].items() if "link" in row}
+        self.assertNotIn(self.father.number, links.values())
         self.assertEqual(answer["rows"], expected_rows)
         self.assertEqual(
             answer["checks"],
@@ -765,6 +812,7 @@ class TestCheckedAsSavingTakesIt(ReconcileTest):
         # The rabbit's number not yet typed (it was unsure on the photo): whose certificate it is, never "ledigt".
         answer = self.reconcile(mode="pappersintyg", individual="", paper_certificate="9001").get_json()
         self.assertEqual(self.row(answer, "paper_certificate"), ("skiljer", "G9001-2411"))
+        self.assertEqual(answer["rows"]["paper_certificate"]["link"], "G9001-2411")
         self.assertIn(own, self.texts(answer, False))
         self.assertNotIn("Intygsnumret är ledigt.", self.texts(answer))
         inbox.take(self.queue_item, self.manager, over=False)

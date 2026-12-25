@@ -14,6 +14,8 @@ import re
 import uuid
 from collections import Counter
 from datetime import datetime, timedelta, timezone
+from functools import reduce
+from operator import or_
 
 from peewee import fn
 from PIL import Image, ImageDraw, ImageFilter, ImageStat
@@ -1406,6 +1408,133 @@ def not_held():
     return InboxItem.ref_data.is_null() | ~InboxItem.ref_data.has_key(PURPOSE)
 
 
+def queued():
+    """The items in the queue's lists: not a held report photo, nor one waiting for its mother's litter."""
+    return not_held() & (InboxItem.state != WAITING_FOR_LITTER)
+
+
+def maybe_replies(item):
+    """#406: the items that came in as maybe a reply about this one ("Gäller kanske", `maybe_item`)."""
+    about = InboxEvent.select(InboxEvent.item).where(
+        InboxEvent.kind == "inkommen",
+        fn.jsonb_extract_path_text(InboxEvent.detail, "maybe_item") == str(item.id),
+    )
+    replies = InboxItem.select().where(queued(), InboxItem.id.in_(about)).order_by(InboxItem.id)
+    return [{"id": r.id, "state": r.state, "unverified": r.sender_authenticated is False} for r in replies]
+
+
+OTHER_OPEN, OTHER_CLOSED = 10, 3
+MAILED = ("mail", "meddelande")  # with and without attachments: the member is found by the address  # how many of each "Fler ärenden" lists
+
+
+def other_cases(item):
+    """
+    #404 "Fler ärenden": the same sender's and herd's other items, open and the latest closed. `same` says what they
+    share: "person" (the account, or a member's own address), "address" (a mailbox others use too, or one no member
+    has) or "herd". A mail Gmail did not confirm is joined to nothing, not even by the herd guessed from its address.
+    A colleague's own item is grouped by its herd only: they upload for others.
+    """
+    if item.sender_authenticated is False:
+        return None
+    users, members = set(), set()
+    address = (item.sender_address or "").strip().lower()
+    if is_colleague(item) or item.id in _said([item.id], "colleague"):
+        address = ""
+    elif item.id not in _said([item.id], "shared_address"):
+        # A mail's member is found by its address, which must then be theirs alone. Elsewhere the member is known.
+        if item.sender_user_id:
+            users.add(item.sender_user_id)
+        if item.member_id and (item.kind not in MAILED or own_address(item.member)):
+            members.add(item.member_id)
+            if item.member.user_id:
+                users.add(item.member.user_id)
+        if users:
+            members |= {m.id for m in Member.select().where(Member.user.in_(users))}
+    herd = item.herd_id if item.herd_id and item.herd.herd not in OUTSIDE_GENEBANK_HERDS else None
+    shared = []
+    if users:
+        shared.append(InboxItem.sender_user.in_(users))
+    if members:
+        shared.append(InboxItem.member.in_(members))
+    if address:
+        shared.append(fn.LOWER(fn.TRIM(InboxItem.sender_address)) == address)
+    if herd:
+        shared.append(InboxItem.herd == herd)
+    if not shared:
+        return None
+
+    def same(other):
+        named = other.sender_user_id in users or (
+            other.sender_user_id is None
+            and other.member_id in members
+            and (other.kind not in MAILED or own_address(other.member))
+        )
+        if other.id in colleagues:
+            return "herd" if herd and other.herd_id == herd else None
+        if named and other.id not in guessed:
+            return "person"
+        if address and (other.sender_address or "").strip().lower() == address:
+            return "address"
+        return "herd" if herd and other.herd_id == herd else None
+
+    confirmed = InboxItem.sender_authenticated.is_null() | (InboxItem.sender_authenticated == True)  # noqa: E712
+    query = InboxItem.select().where(queued(), confirmed, InboxItem.id != item.id, reduce(or_, shared))
+    candidates = list(query.order_by(InboxItem.received_at, InboxItem.id))
+    ids = [o.id for o in candidates]
+    colleagues, guessed = _said(ids, "colleague"), _said(ids, "shared_address")
+    found = [(o, kind) for o in candidates if (kind := same(o))]
+    opened = [pair for pair in found if pair[0].state in OPEN_STATES]
+    closed = sorted(
+        (pair for pair in found if pair[0].state in CLOSED_STATES),
+        key=lambda pair: (pair[0].closed_at or pair[0].received_at, pair[0].id),
+        reverse=True,
+    )
+    if not opened and not closed:
+        return None
+    names = person_names([o.assigned_to_id for o, _ in opened + closed])
+
+    def rows(pairs):
+        return [
+            {"id": o.id, "state": o.state, "assigned_to": _person(o.assigned_to_id, names), "same": kind}
+            for o, kind in pairs
+        ]
+
+    return {
+        "open": rows(opened[:OTHER_OPEN]),
+        "open_total": len(opened),
+        "closed": rows(closed[:OTHER_CLOSED]),
+        "closed_total": len(closed),
+        # what "Tilldela" would gather (herd_items)
+        "herd_open": sum(1 for o, _ in opened if herd and o.herd_id == herd and o.ref_type not in DECIDED_ELSEWHERE),
+    }
+
+
+def _said(item_ids, key):
+    """
+    The items whose arrival (`inkommen`) said `key`, kept since the address is purged and the register changes later:
+    "colleague", or "shared_address" for a mail from an address several persons had.
+    """
+    if not item_ids:
+        return set()
+    events = InboxEvent.select(InboxEvent.item).where(
+        InboxEvent.item.in_(item_ids),
+        InboxEvent.kind == "inkommen",
+        fn.jsonb_extract_path_text(InboxEvent.detail, key) == "true",
+    )
+    return {e.item_id for e in events}
+
+
+def own_address(member):
+    """The member's address is theirs alone: no other active person in the register has it (a family may share one)."""
+    address = (member.email or "").strip().lower()
+    if not address:
+        return False
+    having = Member.select(Member.id, Member.user).where(
+        fn.LOWER(fn.TRIM(Member.email)) == address, Member.end_date.is_null(True)
+    )
+    return len({m.user_id or -m.id for m in having} | {member.user_id or -member.id}) == 1
+
+
 def unread(item):
     """
     The model never reads the item's photos: a purchase notice's, and a report photo held (`ref_data` PURPOSE) for a
@@ -2110,6 +2239,8 @@ def item_detail(item, user):
             for e in events
         ],
         "registered": registered_rabbit(item),
+        "maybe_replies": maybe_replies(item),
+        "other_cases": other_cases(item),
         "sex_change": _sex_case(item, user) if item.ref_type == SEX_CHANGE else None,
     }
 

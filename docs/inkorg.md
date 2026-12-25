@@ -291,6 +291,23 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 }
 ```
 
+`maybe_replies` (#406) är de poster som kom in som ett möjligt svar på den här (`maybe_item`):
+`[{"id": 57, "state": "ny", "unverified": true}]`, också stängda och flyttade till den andra
+genbanken; `unverified` när Gmail inte godkände avsändaren.
+
+`other_cases` (#404, "Fler ärenden") är samma avsändares och besättnings andra poster, eller `null`
+när det inte finns några: `{"open": [rad], "open_total": 12, "closed": [rad], "closed_total": 1, "herd_open": 1}` med
+högst 10 öppna (äldst först) och de 3 senast stängda (`closed_total` är alla). En rad är
+`{"id", "state", "assigned_to": {"id", "name"} | null, "same": "person" | "address" | "herd"}`.
+`person` är samma konto, eller samma medlem när adressen bara är hennes; `address` är samma
+e-postadress (en familj kan dela den), `herd` bara samma besättning. Ett mejl vars avsändare Gmail
+inte har godkänt kopplas inte till något, varken som post eller som rad. Ett eget inskick från någon
+som arbetar i kön grupperas bara på besättningen. Ett mejl vars adress flera hade när det kom namnger
+ingen person. Årsrapportfoton som inte är skickade, kullar som
+väntar på modern och GX1/MX1 räknas inte som besättning eller rad. `herd_open` är de öppna i
+postens besättning. Gallrade poster finns inte kvar, så listan kan vara ofullständig. Inga adresser
+skickas.
+
 `herd_choices` är avsändarens besättningar för en post som saknar besättning (se
 [Välja besättning](#välja-besättning)). `reply_to` är vem "Svara avsändaren" mejlar, varje dokuments `breeder_herd` besättningen som "Fråga uppfödaren" föreslår, och `can_ask_managers` om "Fråga genbanksansvarig" har någon att fråga (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)). `sales_waiting` är sant medan en försäljningsbegäran från posten väntar på svar: svaret stänger posten, och
 "Gör ärendet klart" är låst så länge (#599).
@@ -1180,6 +1197,8 @@ stämmer också i en äldre form och kopplas som förut. Gamla registrets platsh
 `FOUNDER-…`, `F`) är inget intyg: raden visar `"intyg saknas"`, ett ledigt nummer stämmer, och en kontroll
 säger att platshållaren ersätts. En färg stämmer bara med genbankens stavning.
 
+- En rad som nämner en kanin som användaren får läsa har också `link`, kaninens individnummer
+  (#268): mor, far, far- och morföräldrar, kaninen själv och den som har intygsnumret.
 - `pappersintyg`: finns `individual` i genbanken kommer varje rads `registry` från den kaninen:
   numret, intygsnumret, namnet, könet, färgen, kullens födelsedatum och antal, mor och far, och deras
   föräldrar som far- och morföräldrar. Har kaninen digitalt intyg är intygsnumrets `registry`

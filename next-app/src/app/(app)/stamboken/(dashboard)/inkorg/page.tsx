@@ -129,7 +129,11 @@ export default async function InkorgPage({
         selected={selected}
         userId={user.id}
         now={now}
-        assignment={canAssign && <AssignHerd people={pickable} />}
+        assignment={
+          canAssign && (
+            <AssignHerd people={pickable} defaultHerd={sp.tilldela} />
+          )
+        }
       >
         {item ? (
           <CasePane
