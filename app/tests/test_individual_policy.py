@@ -145,6 +145,9 @@ class TestIndividualPolicy(unittest.TestCase):
                     allowed(command, roles, state) is not before for command, _, roles, state, before in cells
                 )
                 self.assertTrue(changed, "removing the row changes nothing")
+        # matrix() itself follows the table too.
+        with mock.patch.object(policy, "POLICY", POLICY[1:]):
+            self.assertNotEqual(matrix(), baseline)
 
     def test_matrix_covers_every_role_field_state(self):
         fields = sum(len(f) for f in COMMAND_FIELDS.values())
