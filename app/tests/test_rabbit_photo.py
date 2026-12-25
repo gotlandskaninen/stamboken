@@ -171,16 +171,16 @@ class TestMirror(PhotoTest):
         self.assertTrue(self.has_photo())
 
     def test_the_photo_is_turned_and_carries_no_exif(self):
-        source = image(RED, (40, 20))
+        source = image(RED, (2000, 1000))  # large enough to get an "original"
         exif = source.getexif()
         exif[0x0112], exif[0x010F] = 6, "Kameran"  # turned a quarter; the maker
         buffer = io.BytesIO()
         source.save(buffer, "JPEG", exif=exif)
         photo = rp.add(self.rabbit, self.seller, Image.open(buffer), uuid.uuid4(), True, None)
 
-        for size in ("liten", "stor", "original"):
+        for size, turned in (("liten", (200, 400)), ("stor", (800, 1600)), ("original", (1000, 2000))):
             with Image.open(rp.path(photo, size)) as img:
-                self.assertEqual(img.size, (20, 40))
+                self.assertEqual(img.size, turned)
                 self.assertEqual(dict(img.getexif()), {})
 
     def test_choosing_first_swaps_the_mirror(self):
@@ -611,8 +611,14 @@ class TestRules(PhotoTest):
         self.assertFalse(self.fresh(ticked).large)
         self.assertFalse(os.path.exists(rp.path(ticked, "original")))
 
+    def test_no_original_of_a_picture_that_is_not_larger(self):
+        small = self.add(RED, allowed=True, size=(800, 600))
+        self.assertFalse(small.large)
+        self.assertFalse(os.path.exists(rp.path(small, "original")))
+        self.assertTrue(self.add(RED, allowed=True, size=(rp.SIDE + 1, 10)).large)
+
     def test_nightly_removes_a_left_over_original(self):
-        photo = self.add(RED, allowed=True)
+        photo = self.add(RED, allowed=True, size=(2000, 1000))
         with mock.patch.object(rp, "_remove_files"):
             rp.change(photo, self.seller, allowed=False)
         folder = os.path.dirname(rp.path(photo, "stor"))

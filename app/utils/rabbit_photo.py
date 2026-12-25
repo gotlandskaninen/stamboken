@@ -93,7 +93,7 @@ def add(individual, user, image, photo_id, allowed, photographer):
                 is_first=not rows,
                 uploaded_by=user.id,
                 photographer=photographer,
-                large=bool(allowed),
+                large=bool(allowed) and max(image.size) > SIDE,  # else no more than "stor"
                 **(_allowance(user) if allowed else {}),
             )
             _write_sizes(photo, image)

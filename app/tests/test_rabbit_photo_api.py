@@ -268,7 +268,7 @@ class TestPhotos(ApiTest):
 class TestPost(ApiTest):
     def test_no_gps_and_the_right_way_up(self):
         client = self.client(self.owner)
-        source = image(RED, (40, 20))
+        source = image(RED, (2000, 1000))  # large enough to be "large"
         exif = source.getexif()
         exif[0x0112] = 6  # turned a quarter
         exif.get_ifd(0x8825)[1] = "N"
@@ -283,10 +283,10 @@ class TestPost(ApiTest):
                 self.assertEqual(resp.status_code, 201, resp.get_json())
                 body = resp.get_json()
                 self.assertEqual((body["allowed"], body["large"]), (True, True))
-                for size in ("liten", "stor"):
+                for size, turned in (("liten", (200, 400)), ("stor", (800, 1600))):
                     served = client.get(f"/api/v2/foton/{body['id']}/{size}").data
                     with Image.open(io.BytesIO(served)) as img:
-                        self.assertEqual(img.size, (20, 40))
+                        self.assertEqual(img.size, turned)
                         self.assertEqual(dict(img.getexif()), {})
 
     def test_broken_files(self):
