@@ -114,6 +114,7 @@ class TestPhotos(ApiTest):
                 for extra in rp.photos(self.rabbit)[1:]:
                     rp.remove(extra, self.seller)
                 rp.change(photo, self.seller, allowed=False)
+        rp.change(photo, self.seller, allowed=True)  # ticked, and still unknown to a stranger
         for user, status in ((other_genebank, 404), (None, 401)):
             with self.subTest(user=user and user.email):
                 client = self.client(user)
@@ -123,9 +124,10 @@ class TestPhotos(ApiTest):
                     client.get(self.url(photo, "liten")).status_code,
                     client.patch(self.url(photo), json={"first": True}).status_code,
                     client.delete(self.url(photo)).status_code,
+                    client.patch(self.url(photo), json={"allowed": False}).status_code,
                 ]
-                self.assertEqual(statuses, [status] * 5)
-        self.assertIsNotNone(self.fresh(photo))
+                self.assertEqual(statuses, [status] * 6)
+        self.assertIsNotNone(self.fresh(photo).allowed_at)
 
     def test_a_photo_from_before_is_served_from_the_public_file(self):
         photo = self.legacy(GREEN)

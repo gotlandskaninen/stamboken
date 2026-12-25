@@ -227,8 +227,7 @@ def _private(response):
 @json_login_required
 def photo_file(photo_id, size):
     photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo_id)
-    # The association's own right is to the small picture of its page: the full file goes through the logged download.
-    if photo is None or not ((size == "liten" and _association_reads(photo)) or _sees(photo)):
+    if photo is None or not _sees(photo):
         return _no_photo()
     try:  # abspath: send_file would read a relative folder from the app's own
         return _private(send_file(os.path.abspath(rp.path(photo, size)), mimetype="image/jpeg", max_age=0))

@@ -29,8 +29,7 @@ interface Props {
   pictures: Picture[];
   /** The one shown; null closes the dialog */
   current: string | null;
-  mayRemove: boolean;
-  mayMakeFirst: boolean;
+  mayEdit: boolean;
   onShow: (id: string) => void;
   onClose: () => void;
   onClosed: () => void;
@@ -220,8 +219,7 @@ export function PhotoViewer(props: Props) {
 /** What can be done with one picture; mounted anew for each, so nothing typed or failed follows along. */
 function Sheet({
   picture,
-  mayRemove,
-  mayMakeFirst,
+  mayEdit,
   single,
   busy,
   start,
@@ -402,7 +400,7 @@ function Sheet({
               {photo.first && !single && (
                 <span className={styles.profile}>{t("photos.profile")}</span>
               )}
-              {mayMakeFirst && !photo.first && (
+              {mayEdit && !photo.first && (
                 <button
                   type="button"
                   className={button}
@@ -412,7 +410,7 @@ function Sheet({
                   {t("photos.makeFirst")}
                 </button>
               )}
-              {mayRemove && (
+              {mayEdit && (
                 <button
                   type="button"
                   className={`${button} ${styles.danger}`}

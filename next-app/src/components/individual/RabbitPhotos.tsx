@@ -500,8 +500,7 @@ export function RabbitPhotos({
         number={number}
         pictures={viewable}
         current={viewing}
-        mayRemove={edit}
-        mayMakeFirst={edit}
+        mayEdit={edit}
         onShow={(id) => {
           setViewing(id);
           setPicked(id);

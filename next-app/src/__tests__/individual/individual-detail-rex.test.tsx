@@ -36,6 +36,9 @@ const {
   mode: { value: "prod" },
   user: { value: { is_admin: true } as Record<string, unknown> },
 }));
+const { getGenebankHerds } = vi.hoisted(() => ({
+  getGenebankHerds: vi.fn((): Promise<unknown> => new Promise(() => {})),
+}));
 const { listPhotos } = vi.hoisted(() => ({
   listPhotos: vi.fn(async () => ({
     ok: true,
@@ -49,7 +52,7 @@ const { listPhotos } = vi.hoisted(() => ({
 vi.mock("@/components/individual/photo-actions", () => ({ listPhotos }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
   updateIndividual,
-  getGenebankHerds: vi.fn(() => new Promise(() => {})),
+  getGenebankHerds,
   voidHerdTracking: vi.fn(),
   correctHerdTracking: vi.fn(),
   undoHerdTrackingOperation: vi.fn(),
@@ -1553,4 +1556,89 @@ describe("individual-detail bilder och intyget (#703)", () => {
     );
     expect(screen.getByRole("dialog", { name: "Bild 1 av 1" })).toBeTruthy();
   });
+});
+
+describe("försäljningen och bilderna (#703)", () => {
+  const PHOTOS = /följer med till den nya ägaren/;
+  const ok = (count: number) => ({
+    ok: true,
+    data: {
+      photos: Array.from({ length: count }, (_, i) => ({
+        id: `p${i}`,
+        first: i === 0,
+        allowed: false,
+        photographer: null,
+        large: false,
+        may_tick: false,
+        may_untick: false,
+      })),
+      may_edit: false,
+      max: 8,
+    },
+  });
+  const usual = listPhotos.getMockImplementation()!;
+
+  afterEach(() => {
+    listPhotos.mockImplementation(usual);
+    getGenebankHerds.mockImplementation(() => new Promise(() => {}));
+    window.history.replaceState(null, "", "/");
+  });
+
+  async function sell() {
+    search.value = "salj=1&till=G2&datum=2026-01-01&miljo=prod";
+    getGenebankHerds.mockResolvedValue({
+      success: true,
+      herds: [{ herd: "G2", herd_name: "Grannen", is_active: true }],
+    });
+    updateIndividual.mockResolvedValue({ success: true });
+    render(
+      <LocalizationProvider dateAdapter={AdapterDateFns}>
+        {ui({ ...individual, can_transfer: true, is_registered: true })}
+      </LocalizationProvider>,
+    );
+    const dialog = screen.getByRole("dialog");
+    await within(dialog).findByTestId("sell-summary");
+    // the page's own call and the dialog's
+    await waitFor(() => expect(listPhotos).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    return dialog;
+  }
+
+  it("visar antalet bilder som följer med", async () => {
+    listPhotos.mockResolvedValue(ok(3));
+    const dialog = await sell();
+    expect(dialog.textContent).toContain(
+      "Kaninens 3 bilder följer med till den nya ägaren.",
+    );
+  });
+
+  it("säger inget om bilder vid en flytt till en egen besättning", async () => {
+    user.value = { is_owner: ["G1", "G2"] };
+    listPhotos.mockResolvedValue(ok(3));
+    const dialog = await sell();
+    expect(dialog.textContent).not.toMatch(PHOTOS);
+  });
+
+  it.each([
+    ["svarar med fel", async () => ({ ...ok(0), ok: false })],
+    ["kastar", () => Promise.reject(new Error("nät"))],
+  ])(
+    "säger inget och går att bekräfta när bildfrågan %s",
+    async (_, answer) => {
+      listPhotos.mockImplementation(answer);
+      const dialog = await sell();
+      expect(dialog.textContent).not.toMatch(PHOTOS);
+      fireEvent.click(within(dialog).getByRole("checkbox"));
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "Bekräfta försäljning" }),
+      );
+      await waitFor(() =>
+        expect(updateIndividual).toHaveBeenCalledWith(
+          "G1-2401",
+          expect.objectContaining({ herd: "G2" }),
+          "prod",
+        ),
+      );
+    },
+  );
 });

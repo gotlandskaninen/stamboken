@@ -729,6 +729,31 @@ describe("RabbitPhotos: the viewer and who may do what", () => {
       no(name);
   });
 
+  it("the seller of a sold rabbit can still take the tick back, and remove nothing", async () => {
+    serve({
+      photos: [
+        photo("min", {
+          first: true,
+          allowed: true,
+          may_tick: false,
+          may_untick: true,
+        }),
+      ],
+      may_edit: false,
+    });
+    show();
+    await open();
+    no("Ta bort bilden");
+    fireEvent.click(button("Ta bort krysset"));
+    await waitFor(() =>
+      expect(actions.changePhoto).toHaveBeenCalledWith(
+        "min",
+        { allowed: false },
+        "prod",
+      ),
+    );
+  });
+
   it("changes photo with the arrows, keeps focus and gives it back", async () => {
     serve({ photos: eight(3) });
     show();

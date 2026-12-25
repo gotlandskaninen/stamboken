@@ -12,6 +12,11 @@ import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
 import { SellRabbitDialog } from "@/components/individual/SellRabbitDialog";
 import type { GenebankHerd } from "@/utils/saleRules";
 
+const { findBuyerMember } = vi.hoisted(() => ({ findBuyerMember: vi.fn() }));
+vi.mock("@/components/individual/buyerMemberActions", () => ({
+  findBuyerMember,
+}));
+
 beforeAll(async () => {
   await import("@/i18n");
 });
@@ -187,6 +192,32 @@ describe("SellRabbitDialog", () => {
       await sell(1, herd, kind, member);
       expect(screen.getByText(single)).toBeTruthy();
       expect(screen.getAllByText(ANY)).toHaveLength(1);
+    });
+
+    it("says nothing once the member chosen turns out to have a herd", async () => {
+      findBuyerMember.mockResolvedValue({
+        ok: true,
+        items: [
+          {
+            member_id: 7,
+            name: "Anna T.",
+            herds: [{ genebank_id: 1, herd: "G2" }],
+          },
+        ],
+      });
+      await sell(3, "GX1", /Medlem utan besättning/, {
+        memberLookup: { genebankId: 1, reader: false },
+      });
+      expect(screen.getByText(ANY)).toBeTruthy();
+      fireEvent.change(screen.getByLabelText("Medlemsnummer"), {
+        target: { value: "7" },
+      });
+      fireEvent.change(screen.getByLabelText("Efternamn"), {
+        target: { value: "Testsson" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Hitta medlemmen" }));
+      await screen.findByText("Anna T.");
+      expect(screen.queryByText(ANY)).toBeNull();
     });
 
     it.each([

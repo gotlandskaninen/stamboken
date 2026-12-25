@@ -360,11 +360,11 @@ def _unfinished_renumbering(number):
 
 def _copy_private(photo, ind):
     """
-    Gives a photo from before #703 its private copy, before another becomes first. False, with the row deleted, if
-    the public file is gone: nothing is left of the photo.
+    Gives a photo from before #703 its private copy, before another becomes first. If the public file is gone the
+    row is deleted: nothing is left of the photo.
     """
     if photo.stored:
-        return True
+        return
     lock_number(ind.number, xact=True)
     if _unfinished_renumbering(ind.number):
         raise PhotoError(409, "Försök igen om en stund.")  # the public file may be another rabbit's
@@ -372,7 +372,7 @@ def _copy_private(photo, ind):
     if not os.path.exists(source):
         logger.warning("Photo %s has no file; removed", photo.id)
         photo.delete_instance()
-        return False
+        return
     photo.stored = True
     with Image.open(source) as image:
         small = image.convert("RGB")
@@ -380,7 +380,6 @@ def _copy_private(photo, ind):
     _write(path(photo, "liten"), jpeg_bytes(small))
     _write(path(photo, "stor"), _read(source))
     photo.save()
-    return True
 
 
 def _upright(image):
