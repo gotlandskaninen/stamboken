@@ -212,7 +212,8 @@ function RabbitField({
 }: {
   sex?: "female" | "male";
   value: string;
-  onType: (text: string) => void;
+  /** Returns what the field then shows. */
+  onType: (text: string) => string;
   onPick: (number: string) => void;
   id: string;
   required: boolean;
@@ -300,8 +301,11 @@ export function ReconcileTable({
   const field = (key: RowKey, label: string) => {
     const error = errors[key as keyof CertForm];
     const prefix = NUMBER_FIELDS.includes(key) ? letter : "";
-    const type = (text: string) =>
-      onChange(key, withLetter(prefix, text, !values[key]));
+    const type = (text: string) => {
+      const stored = withLetter(prefix, text, !values[key]);
+      onChange(key, stored);
+      return stored || prefix;
+    };
     const props = {
       id: `${id}-${key}`,
       className: styles.reconcileInput,

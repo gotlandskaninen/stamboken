@@ -39,7 +39,8 @@ interface IndividualAutocompleteProps {
   emphasizedStatus?: string;
   formatOptionLabel?: (item: PaginatedIndividualItem) => string;
   freeSolo?: boolean;
-  onInputChange?: (text: string) => void;
+  /** What was typed. A returned string is what the field shows instead. */
+  onInputChange?: (text: string) => string | void;
   noOptionsText?: string;
   readOnly?: boolean;
   inputRef?: React.Ref<HTMLInputElement>;
@@ -191,8 +192,9 @@ export function IndividualAutocomplete({
       onClose={() => setOpen(false)}
       inputValue={inputValue}
       onInputChange={(_, text, reason) => {
-        setInputValue(text);
-        if (reason === "input" || reason === "clear") onInputChange?.(text);
+        const typed = reason === "input" || reason === "clear";
+        const shown = typed ? onInputChange?.(text) : undefined;
+        setInputValue(shown ?? text);
       }}
       loading={isFetching}
       loadingText={search ? "Söker..." : undefined}

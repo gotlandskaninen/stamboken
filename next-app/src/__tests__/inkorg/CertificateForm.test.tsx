@@ -2646,6 +2646,14 @@ describe("CertificateForm: Samma som Stamboken and the genebank's letter (#706, 
     ).toBeInTheDocument();
   });
 
+  it("types a name that starts with the genebank's letter once in Mor's search", async () => {
+    await opened({ genebankLetter: "G" });
+    type("Mor", "GG"); // "G" typed after the shown one
+    expect(input("Mor")).toHaveValue("G");
+    type("Mor", "Ga");
+    expect(input("Mor")).toHaveValue("Ga");
+  });
+
   it("starts the number fields with the genebank's letter, which alone counts as empty", async () => {
     await opened({ genebankLetter: "M" });
     for (const label of [

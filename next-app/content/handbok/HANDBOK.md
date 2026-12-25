@@ -457,7 +457,7 @@ sina egna kaniner blir du alltså avsändare.
    - **Bokstaven i numren:** fälten för individnummer, mor och far börjar med genbankens bokstav
      (**G** eller **M**), så du skriver bara resten (1274-2512). Byt med knapparna **G gotlandskanin**
      och **M mellerudskanin** ovanför tabellen; valet gäller alla nummerfält. Ett nummer som du
-     skriver eller klistrar in med bokstav står kvar som det är. Bara bokstaven räknas som tomt.
+     skriver eller klistrar in med bokstav står kvar som det är, tills du väljer den andra bokstaven. Bara bokstaven räknas som tomt.
    - **Välj mor och far:** skriv numret som förut, eller sök på nummer eller namn i fältet och välj
      i listan. Mor visar bara honor och Far bara hanar, och bara kaniner du får se. Samma sökning
      finns vid **Individnummer i Stamboken**.
