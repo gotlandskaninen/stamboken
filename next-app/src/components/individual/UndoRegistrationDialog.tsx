@@ -82,13 +82,19 @@ export function UndoRegistrationDialog({
             )}
           </li>
         </ul>
-        {photos !== 0 && (
-          <p>
-            {photos === null
-              ? t("individual.registration.photosUnknown")
-              : t("individual.registration.photos", { count: photos })}
-          </p>
-        )}
+        {/* the longest sentence keeps the line's place, so the buttons stay when the count comes */}
+        <p style={{ display: "grid" }}>
+          <span aria-hidden style={{ gridArea: "1 / 1", visibility: "hidden" }}>
+            {t("individual.registration.photosUnknown")}
+          </span>
+          {photos !== 0 && (
+            <span style={{ gridArea: "1 / 1" }}>
+              {photos === null
+                ? t("individual.registration.photosUnknown")
+                : t("individual.registration.photos", { count: photos })}
+            </span>
+          )}
+        </p>
         {status.needs_reason && (
           <>
             <label className="sb-label" htmlFor="registration-undo-reason">

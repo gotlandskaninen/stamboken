@@ -37,7 +37,14 @@ async function open() {
     </ModeProvider>,
   );
   await act(async () => {});
-  return screen.getByRole("dialog").textContent;
+  return shown();
+}
+
+/** The dialog's text without what only keeps a place. */
+function shown() {
+  const dialog = screen.getByRole("dialog").cloneNode(true) as HTMLElement;
+  dialog.querySelectorAll("[aria-hidden]").forEach((el) => el.remove());
+  return dialog.textContent;
 }
 
 afterEach(() => {
@@ -59,6 +66,16 @@ describe("UndoRegistrationDialog: the photos (#703)", () => {
     listPhotos.mockResolvedValue(list(0));
     expect(await open()).not.toMatch(/bild/i);
   });
+
+  it.each([0, 1, 3])(
+    "keeps the photo line's place, so the buttons stay, with %i photos",
+    async (count) => {
+      listPhotos.mockResolvedValue(list(count));
+      await open();
+      const room = screen.getByText(UNKNOWN, { selector: "[aria-hidden]" });
+      expect(room).not.toBeVisible();
+    },
+  );
 
   it.each([
     ["is refused", async () => ({ ok: false })],
