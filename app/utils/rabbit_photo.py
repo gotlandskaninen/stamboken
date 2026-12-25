@@ -211,7 +211,12 @@ def _sync(individual_id, since=None):
         lock_number(ind.number, xact=True)
         if _unfinished_renumbering(ind.number):
             return kept
-        shown = _first(_without_gone(ind, _rows(ind.id)))
+        rows = _rows(ind.id)
+        # left out, never deleted here: the nightly job sees every rabbit, and an empty volume has none of the files.
+        # Without the folder an old photo stays first, so that no mirror makes the folder again.
+        if os.path.isdir(kaniner_path()):
+            rows = [row for row in rows if not _gone(row, ind.number)]
+        shown = _first(rows)
         changed = False
         if shown is None:
             for public in filter(os.path.exists, _public(ind.number)):
@@ -243,12 +248,7 @@ def nightly(now):
     kept_ids = []
     since = _new_code_since()
     with_rows = {r.individual_id for r in RabbitPhoto.select(RabbitPhoto.individual).distinct()}
-    rabbits = sorted(with_rows | _left_public())
-    # decided before any mirror: writing one makes the folder again, and old photos would then look gone
-    if not os.path.isdir(kaniner_path()) and RabbitPhoto.select().where(RabbitPhoto.stored == False).exists():  # noqa: E712
-        logger.warning("The public photo folder is missing; public photos not tidied")
-        rabbits = []
-    for individual_id in rabbits:
+    for individual_id in sorted(with_rows | _left_public()):
         try:
             older = _sync(individual_id, since)
             if older:
@@ -357,7 +357,7 @@ def _make_first(photo):
 
 
 def _set_has_photo(ind):
-    ind.has_photo = bool(_rows(ind.id))
+    ind.has_photo = any(not _gone(row, ind.number) for row in _rows(ind.id))
     # Only this column: a full save would write back whatever changed since the rabbit was read.
     ind.save(only=[Individual.has_photo, Individual.updated_at])
 

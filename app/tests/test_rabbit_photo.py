@@ -261,22 +261,22 @@ class TestMirror(PhotoTest):
         self.assertTrue(self.fresh(new).is_first)
         self.assertEqual(self.shown(), GREEN)
 
-    def test_nightly_removes_a_row_without_a_file(self):
-        old = self._flag_without_file()
-        with self.assertLogs(rp.logger, "WARNING"):
-            rp.nightly(NOW)
-        self.assertIsNone(self.fresh(old))
+    def test_nightly_deletes_no_row_while_the_public_folder_is_empty(self):
+        self._rabbit("G1-2621")
+        old = [self.legacy(RED), self.legacy(GREEN, "G1-2621")]
+        away = os.path.join(self._dir, "away")
+        os.rename(self.kaniner, away)
+        os.makedirs(self.kaniner)  # as a volume that is mounted empty
+        rp.nightly(NOW)
+        for row in old:
+            self.assertIsNotNone(self.fresh(row))
         self.assertFalse(self.has_photo())
 
-    def test_nightly_without_the_folder_removes_no_row_after_mirroring_another(self):
-        self.add(RED)  # stored, a lower id: mirrored first, which makes the folder again
-        self._rabbit("G1-2621")
-        old = self.legacy(GREEN, "G1-2621")
-        shutil.rmtree(self.kaniner)  # as a mount that is not there
-        with self.assertLogs(rp.logger, "WARNING"):
-            rp.nightly(NOW)
-        self.assertIsNotNone(self.fresh(old))
-        self.assertTrue(db.Individual.get_by_id(old.individual_id).has_photo)
+        os.rmdir(self.kaniner)
+        os.rename(away, self.kaniner)
+        rp.nightly(NOW)
+        self.assertEqual(self.ids(rp.photos(self.rabbit)), [old[0].id])
+        self.assertTrue(self.has_photo())
 
     def test_a_missing_folder_or_a_renumbering_removes_no_row(self):
         for case in ("no folder", "renumbering"):
