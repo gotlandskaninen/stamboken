@@ -1,5 +1,5 @@
 name: API test image
-description: Build herdbook-api-test:latest (the test stage of .docker/api), with cached layers.
+description: Build herdbook-api-test:latest (the test stage of .docker/api), with the layers main last built.
 
 runs:
   using: composite
@@ -19,4 +19,5 @@ runs:
         tags: herdbook-api-test:latest
         load: true
         cache-from: type=gha,scope=api-test
-        cache-to: type=gha,scope=api-test
+        # Only main writes: writing takes a minute, and GitHub keeps a PR's copy to that PR.
+        cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=api-test' || '' }}
