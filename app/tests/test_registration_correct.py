@@ -100,6 +100,7 @@ class TestCorrection(CorrectionTest):
             for suffix in (".jpg", "_thumb.jpg"):
                 if Path(folder, "kaniner", rabbit.number + suffix).exists():
                     raise OldPhotoAtReusedNumber(suffix)
+            self.assertEqual(os.listdir(Path(folder, "kaniner")), [])  # nor is a staged copy left public
 
     def test_photo_publication_failure_does_not_expose_the_photo_at_a_reused_number(self):
         self._reuse_after_failed_publication(".jpg")

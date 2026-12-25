@@ -203,8 +203,10 @@ def remove_all(individual):
     individual.has_photo = False
     if settings.service.demo_instance:
         return  # its rows are copies and the public files are production's
-    with contextlib.suppress(OSError):  # a new mtime, kept by the move: nightly takes what a failed removal leaves
-        for public in filter(os.path.exists, _public(individual.number)):
+    # a new mtime, kept by the move: nightly takes what a failed removal leaves. Not without a row: after a rollback
+    # only the age of such a file keeps the nightly job off it
+    with contextlib.suppress(OSError):
+        for public in filter(os.path.exists, _public(individual.number) if ids else []):
             os.utime(public)
     number_assets.after_move(functools.partial(_remove_undone, individual.id, individual.number, ids))
 
@@ -216,7 +218,7 @@ def _remove_undone(individual_id, number, ids):
     for photo_id in ids:
         _remove_files(photo_id)
     with DB_PROXY.atomic():
-        for name in (number, ind.number):
+        for name in (number, ind.number, "~" + ind.number):  # "~": staged, if the move stopped
             lock_number(name, xact=True)
             if name == number and Individual.select().where(Individual.number == name).exists():
                 continue  # another rabbit has the number by now
