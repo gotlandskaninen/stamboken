@@ -254,6 +254,13 @@ class TestMirror(PhotoTest):
                 self.assertEqual(dict(copy.getexif()), {})
                 self.assertNotIn("exif", copy.info)
 
+    def test_the_copy_keeps_the_size_of_a_large_photo(self):
+        old = self.legacy(RED)
+        image(RED, (2400, 1800)).save(self.public(), "JPEG")
+        rp.change(self.add(GREEN), self.seller, first=True)
+        with Image.open(rp.path(self.fresh(old), "stor")) as copy:
+            self.assertEqual(copy.size, (2400, 1800))
+
     def test_a_photo_from_before_is_neither_removed_nor_replaced_while_its_file_is_away(self):
         old = self.legacy(RED)
         os.remove(self.public())  # the volume away: the row would go and the file come back public
