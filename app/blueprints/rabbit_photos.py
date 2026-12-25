@@ -20,7 +20,16 @@ from flask import Blueprint, jsonify, request, send_file
 from flask_login import current_user
 from peewee import JOIN, Case
 from utils.cert_acess import filename_part
-from utils.database import Color, Herd, Individual, RabbitPhoto, latest_ht_per_individual, not_voided
+from utils.database import (
+    DB_PROXY,
+    Color,
+    Herd,
+    Individual,
+    RabbitPhoto,
+    latest_ht_per_individual,
+    lock_individuals,
+    not_voided,
+)
 from utils.inbox import jpeg_bytes
 
 from .certificates import requested_certificate_pdf
@@ -286,19 +295,26 @@ def download_photo(photo_id):
         return problem(403, "Inte i testmiljön", DEMO_EXPORT_REFUSED)
     rabbit = Individual.get_by_id(photo.individual_id)
     filename = "-".join(filter(None, map(filename_part, (rabbit.name, rabbit.number)))) + ".jpg"
-    try:
-        path = os.path.abspath(rp.path(photo, "original" if photo.large else "stor"))
-    except FileNotFoundError:
-        return _no_photo()
-    if not os.path.isfile(path):
-        return _no_photo()
-    # As blankett_pdf: never conditional, so no 304 or part of the file is logged as a download of it.
-    response = send_file(
-        path, mimetype="image/jpeg", as_attachment=True, download_name=filename, conditional=False, etag=False
-    )
-    response.headers.pop("Last-Modified", None)
-    if request.method == "GET":  # a HEAD sends no file
-        log_export(RabbitPhoto, "bild", photo_id=str(photo.id), actor_id=current_user.id)  # raises: no log, no file
+    # An old photo is read at the public address, which shows whichever photo is first: read the row again and open
+    # the file under the rabbit's lock
+    with DB_PROXY.atomic():
+        lock_individuals([photo.individual_id])
+        photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo_id)
+        if photo is None or not _association_reads(photo):
+            return _no_photo()
+        try:
+            path = os.path.abspath(rp.path(photo, "original" if photo.large else "stor"))
+        except FileNotFoundError:
+            return _no_photo()
+        if not os.path.isfile(path):
+            return _no_photo()
+        # As blankett_pdf: never conditional, so no 304 or part of the file is logged as a download of it.
+        response = send_file(
+            path, mimetype="image/jpeg", as_attachment=True, download_name=filename, conditional=False, etag=False
+        )
+        response.headers.pop("Last-Modified", None)
+        if request.method == "GET":  # a HEAD sends no file
+            log_export(RabbitPhoto, "bild", photo_id=str(photo.id), actor_id=current_user.id)  # raises: no log, no file
     return _private(response)
 
 

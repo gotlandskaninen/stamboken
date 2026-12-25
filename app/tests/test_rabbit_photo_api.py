@@ -23,7 +23,7 @@ from herdbook import APP, limiter
 from pdfrw import PdfReader
 from PIL import Image
 from utils import herd_tracking, individual_commands
-from utils.cert_acess import get_certificate, get_certificate_data
+from utils.cert_acess import filename_part, get_certificate, get_certificate_data
 
 from tests.ht_helpers import ht_row
 from tests.inbox_fixtures import encoded, pdf
@@ -611,6 +611,24 @@ class TestTheAssociationsPage(ApiTest):
         for size in ("liten", "stor", "original"):
             self.assertEqual(client.get(self.url(photo, size)).status_code, 404, size)
         self.assertEqual(self.logged(), [])
+
+    def test_a_download_reads_the_photo_again_under_the_lock(self):
+        old = self.legacy(GREEN)
+        db.RabbitPhoto.update(allowed_at=datetime.now(timezone.utc)).where(db.RabbitPhoto.id == old.id).execute()
+        new = self.add(RED)
+        with open(self.public(), "rb") as file:
+            picture = file.read()
+        client = self.client(self.manager)
+        changed = []
+
+        def change_between(value):  # called for the file's name, between reading the row and opening its file
+            if not changed:
+                changed.append(rp.change(new, self.owner, first=True))
+            return filename_part(value)
+
+        with mock.patch("blueprints.rabbit_photos.filename_part", side_effect=change_between):
+            resp = client.get(self.url(old, "original"))
+        self.assertEqual(resp.data, picture)
 
     def test_no_download_in_the_demo(self):
         photo = self.add(RED, allowed=True)
