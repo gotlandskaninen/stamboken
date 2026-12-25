@@ -249,6 +249,9 @@ test.describe("Bakåt på telefonen", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/stamboken/min-besattning?tab=individuals");
     await page.goto("/stamboken/individ/G1274-1911");
+    // the photo list arrives after the page and grows it: not between the scroll measurements (#703)
+    await expect(page.getByText("Hämtar bilderna…")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: /^Bilder/ })).toBeVisible();
   });
 
   for (const name of [

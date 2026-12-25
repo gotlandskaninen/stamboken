@@ -14,6 +14,8 @@ export const TEST_USERS = {
   manager: { username: "test-gk-manager", password: "test-gk-pass" },
   helper: { username: "test-gk-helper", password: "test-gk-helper-pass" },
   member: { username: "test-member", password: "test-member-pass" },
+  // owner of another Gotland herd, G1500: a buyer, and to G1274's rabbits someone who may only look
+  empty: { username: "test-empty", password: "test-empty-pass" },
 } as const;
 
 export type TestRole = keyof typeof TEST_USERS;

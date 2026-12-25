@@ -26,3 +26,7 @@ setup("authenticate as manager", async ({ page, context }) => {
     "e2e/.auth/gk-manager.json",
   );
 });
+
+setup("authenticate as owner of another herd", async ({ page, context }) => {
+  await loginAndSaveState(page, context, "empty", "e2e/.auth/gk-empty.json");
+});
