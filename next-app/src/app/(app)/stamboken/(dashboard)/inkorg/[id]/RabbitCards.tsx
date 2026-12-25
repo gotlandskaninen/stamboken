@@ -108,7 +108,7 @@ export function RabbitCards({ doc }: { doc: InboxDocument | null }) {
   const read = found?.key === wanted ? found : undefined;
   return (
     <details
-      className={styles.history}
+      className={styles.disclosure}
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary>Kaniner i Stamboken</summary>
@@ -138,7 +138,7 @@ export function RabbitCards({ doc }: { doc: InboxDocument | null }) {
           )}
           {read && read.rabbits.length > 0 && (
             <>
-              <h3 className="sb-h5">Numren på intyget, i Stamboken</h3>
+              <h3>Numren på intyget, i Stamboken</h3>
               {read.rabbits.map((r) => (
                 <Card key={r.number} rabbit={r} />
               ))}

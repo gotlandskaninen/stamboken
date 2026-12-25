@@ -67,7 +67,7 @@ export function OtherCases({
   );
   const more = cases.open_total - cases.open.length;
   return (
-    <details className={styles.history} data-tyck-till="dolj">
+    <details className={styles.disclosure} data-tyck-till="dolj">
       <summary>
         {paneT?.("otherCases.title") ?? "Fler ärenden"}: {count}
       </summary>
