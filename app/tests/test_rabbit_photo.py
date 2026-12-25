@@ -245,38 +245,38 @@ class TestMirror(PhotoTest):
         self.assertEqual(self.shown(), GREEN)
 
     def _flag_without_file(self):
-        """has_photo set by hand in the old form, and the row the migration made of it."""
+        """A row the migration made of has_photo, with no public file behind it."""
         old = self.legacy(RED)
         for suffix in ("", "_thumb"):
             os.remove(self.public(suffix))
         return old
 
-    def test_a_row_without_a_file_is_left_out_and_goes_at_the_next_write(self):
-        old = self._flag_without_file()
-        self.assertEqual(rp.photos(self.rabbit), [])
-        self.assertIsNotNone(self.fresh(old), "reading deletes nothing")
-        with self.assertLogs(rp.logger, "WARNING"):
-            new = self.add(GREEN)
-        self.assertIsNone(self.fresh(old))
-        self.assertTrue(self.fresh(new).is_first)
-        self.assertEqual(self.shown(), GREEN)
-
-    def test_nightly_deletes_no_row_while_the_public_folder_is_empty(self):
-        self._rabbit("G1-2621")
-        old = [self.legacy(RED), self.legacy(GREEN, "G1-2621")]
+    def test_an_old_photo_whose_file_is_away_never_gets_another_picture(self):
+        old = self.legacy(RED)
+        self.add(GREEN)
         away = os.path.join(self._dir, "away")
         os.rename(self.kaniner, away)
         os.makedirs(self.kaniner)  # as a volume that is mounted empty
-        rp.nightly(NOW)
-        for row in old:
-            self.assertIsNotNone(self.fresh(row))
-        self.assertFalse(self.has_photo())
+        with self.assertLogs(rp.logger, "WARNING"):
+            rp.nightly(NOW)
+            self.add(BLUE)
+        self.assertEqual(os.listdir(self.kaniner), [])
+        self.assertIsNotNone(self.fresh(old))
+        self.assertTrue(self.has_photo())
+        self.assertNotIn(old.id, self.ids(rp.photos(self.rabbit)))
 
         os.rmdir(self.kaniner)
         os.rename(away, self.kaniner)
         rp.nightly(NOW)
-        self.assertEqual(self.ids(rp.photos(self.rabbit)), [old[0].id])
-        self.assertTrue(self.has_photo())
+        self.assertEqual(self.shown(), RED)
+        self.assertEqual(rp.photos(self.rabbit)[0].id, old.id)
+
+    def test_the_tick_is_taken_back_while_the_file_is_away(self):
+        old = self.legacy(RED)
+        rp.change(old, self.seller, allowed=True)
+        os.remove(self.public())
+        rp.change(old, self.seller, allowed=False)
+        self.assertIsNone(self.fresh(old).allowed_at)
 
     def test_a_missing_folder_or_a_renumbering_removes_no_row(self):
         for case in ("no folder", "renumbering"):
@@ -828,6 +828,46 @@ class TestConcurrencyAndNumbers(PhotoTest):
 
 
 class TestUpgrade(IsolatedSchemaTest):
+    def setUp(self):
+        self._dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self._dir, ignore_errors=True)
+        env = mock.patch.dict(os.environ, {"UPLOAD_FOLDER": os.path.join(self._dir, "public")})
+        private = mock.patch.object(settings.service, "private_upload_folder", os.path.join(self._dir, "private"))
+        for patcher in (env, private):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        super().setUp()
+        self.kaniner = os.path.join(self._dir, "public", "kaniner")
+
+    def _migrate(self, flagged, files):
+        """Upgrades from 80 with `flagged` rabbits and the public folder holding `files`; None: no folder."""
+        db.RabbitPhoto.delete().execute()
+        shutil.rmtree(self.kaniner, ignore_errors=True)
+        if files is not None:
+            os.makedirs(self.kaniner)
+            for name in files:
+                image(RED).save(os.path.join(self.kaniner, name), "JPEG")
+        for rabbit in flagged:
+            db.Individual.update(has_photo=True).where(db.Individual.id == rabbit.id).execute()
+        rewind_migrations(81)
+        db.check_migrations()
+        return sorted(r.individual_id for r in db.RabbitPhoto.select())
+
+    def test_the_migration_drops_only_rows_without_a_file(self):
+        here, staged, gone = self.individuals[:3]
+        all_three = sorted(r.id for r in (here, staged, gone))
+        files = [f"{here.number}.jpg", f"~{staged.number}.jpg"]
+        self.assertEqual(self._migrate((here, staged, gone), None), all_three)
+        self.assertEqual(self._migrate((here, staged, gone), []), all_three)
+        self.assertEqual(self._migrate((here, staged, gone), files), sorted((here.id, staged.id)))
+
+    def test_a_flag_without_a_file_is_no_photo_after_the_migration(self):
+        other, rabbit = self.individuals[:2]
+        self.assertEqual(self._migrate((other, rabbit), [f"{other.number}.jpg"]), [other.id])
+        photo = rp.add(rabbit, self.admin, image(GREEN), uuid.uuid4(), False, None)
+        self.assertTrue(db.RabbitPhoto.get_by_id(photo.id).is_first)
+        self.assertEqual(colour_of(os.path.join(self.kaniner, f"{rabbit.number}.jpg")), GREEN)
+
     def test_the_backfill_runs_also_when_the_table_is_already_there(self):
         flagged = self.individuals[:3]
         for rabbit in flagged:

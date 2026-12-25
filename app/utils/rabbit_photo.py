@@ -211,12 +211,10 @@ def _sync(individual_id, since=None):
         lock_number(ind.number, xact=True)
         if _unfinished_renumbering(ind.number):
             return kept
-        rows = _rows(ind.id)
-        # left out, never deleted here: the nightly job sees every rabbit, and an empty volume has none of the files.
-        # Without the folder an old photo stays first, so that no mirror makes the folder again.
-        if os.path.isdir(kaniner_path()):
-            rows = [row for row in rows if not _gone(row, ind.number)]
-        shown = _first(rows)
+        shown = _first(_rows(ind.id))
+        if shown is not None and _gone(shown, ind.number):
+            logger.warning("Photo %s has no file; public photos left for it", shown.id)
+            return kept
         changed = False
         if shown is None:
             for public in filter(os.path.exists, _public(ind.number)):
@@ -290,27 +288,12 @@ def _locked(individual_id):
     ind = Individual.get_or_none(Individual.id == individual_id)
     if ind is None or ind.current_herd is None:
         raise PhotoError(404, "Kaninen finns inte.")
-    return ind, ind.current_herd.id, _without_gone(ind, _rows(ind.id))
+    return ind, ind.current_herd.id, _rows(ind.id)
 
 
 def _gone(row, number):
     """A photo from before #703 whose only file is not there."""
     return not row.stored and not os.path.exists(_public(number)[0])
-
-
-def _without_gone(ind, rows):
-    """Under the rabbit's lock: deletes a row with nothing left of its photo (the old form sets has_photo by hand)."""
-    if all(row.stored for row in rows) or not ind.number:
-        return rows
-    lock_number(ind.number, xact=True)
-    # during a renumbering, or without the mounted folder, a missing file says nothing
-    if _unfinished_renumbering(ind.number) or not os.path.isdir(kaniner_path()):
-        return rows
-    gone = [row for row in rows if _gone(row, ind.number)]
-    for row in gone:
-        logger.warning("Photo %s has no file; removed", row.id)
-        row.delete_instance()
-    return [row for row in rows if row not in gone]
 
 
 def _among(rows, photo):
@@ -357,7 +340,7 @@ def _make_first(photo):
 
 
 def _set_has_photo(ind):
-    ind.has_photo = any(not _gone(row, ind.number) for row in _rows(ind.id))
+    ind.has_photo = bool(_rows(ind.id))
     # Only this column: a full save would write back whatever changed since the rabbit was read.
     ind.save(only=[Individual.has_photo, Individual.updated_at])
 

@@ -6295,12 +6295,27 @@ WHERE i.has_photo AND NOT EXISTS (SELECT 1 FROM rabbit_photo p WHERE p.individua
 """
 
 
+def _drop_photo_rows_without_a_file():
+    """has_photo is set by hand in the old form, so a flag can have no file. Settled once, here."""
+    from utils.number_assets import kaniner_path  # it imports this module
+
+    folder = kaniner_path()
+    files = set(os.listdir(folder)) if os.path.isdir(folder) else set()
+    if any(name.endswith(".jpg") for name in files):  # no folder, or mounted empty, says nothing about a photo
+        rows = RabbitPhoto.select(RabbitPhoto.id, Individual.number).join(Individual).where(~RabbitPhoto.stored)
+        # "~": a renumbering left the file staged
+        gone = [i for i, n in rows.tuples() if not files & {f"{n}.jpg", f"~{n}.jpg", f"~{n}_thumb.jpg"}]
+        count = RabbitPhoto.delete().where(RabbitPhoto.id.in_(gone)).execute()
+        logger.info("rabbit_photo: %s rows without a file removed", count)
+
+
 def migrate_80_to_81():
     """rabbit_photo (#703): several photos per rabbit; one row for each photo there already is."""
     with DATABASE.atomic():
         DATABASE.create_tables([RabbitPhoto], safe=True)
         if not isinstance(DATABASE, SqliteDatabase):
             DATABASE.execute_sql(RABBIT_PHOTO_BACKFILL_SQL)
+            _drop_photo_rows_without_a_file()
         SchemaHistory.insert(  # pylint: disable=E1120
             version=81, comment="rabbit_photo", applied=datetime.now()
         ).execute()
