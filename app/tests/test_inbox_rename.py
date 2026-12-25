@@ -166,7 +166,7 @@ class TestAColleagueSends(ReconcileTest):
         mail = {"sender_user": None, "sender_address": "Kollega@example.com"}
         for name, sender, expected in (
             ("a member", {"sender_user": self.owner}, False),
-            ("a colleague's upload", {"sender_user": self.helper}, True),
+            ("a colleague's upload for another's herd", {"sender_user": self.helper}, False),
             ("a colleague's mail", {**mail, "sender_authenticated": True}, True),
             ("an unconfirmed From", {**mail, "sender_authenticated": False}, False),
             ("another address", {**mail, "sender_address": "medlem@example.com"}, False),
@@ -181,12 +181,32 @@ class TestAColleagueSends(ReconcileTest):
         db.InboxEvent.create(item=self.queue_item, kind="svar", detail=detail)
         self.assertEqual(from_colleague(self.reload(self.queue_item)), set())
 
+    def test_an_upload_counts_only_for_the_colleagues_own_herd(self):
+        item = self.item(sender=self.helper)  # for a member's herd
+        self.assertFalse(sender_works_queue(item))
+        self.helper.add_role("owner", self.herds[0].id)  # hers, when it comes in
+        item = self.item(sender=self.helper)
+        self.assertTrue(sender_works_queue(item))
+        for name, herd in (("moved to another herd", self.herds[1]), ("no herd", None)):
+            with self.subTest(name):
+                db.InboxItem.update(herd=herd).where(db.InboxItem.id == item.id).execute()
+                self.assertFalse(sender_works_queue(self.reload(item)))
+        db.InboxItem.update(herd=self.herds[0]).where(db.InboxItem.id == item.id).execute()  # chosen later
+        self.assertTrue(sender_works_queue(self.reload(item)))
+
+    def test_a_herd_of_the_same_code_in_the_other_genebank_is_not_the_colleagues(self):
+        twin = db.Herd.create(genebank=self.genebanks[1], herd=self.herds[0].herd, herd_name="Tvilling")
+        self.helper.add_role("owner", twin.id)
+        self.assertFalse(sender_works_queue(self.item(sender=self.helper)))
+
     def test_it_is_judged_when_the_item_comes_in(self):
+        self.helper.add_role("owner", self.herds[0].id)
         item = self.item(sender=self.helper)
         db.InboxItem.update(sender_user=None).where(db.InboxItem.id == item.id).execute()  # as a forgotten address
         self.assertTrue(sender_works_queue(self.reload(item)))
 
     def test_a_purchase_announced_in_the_report_is_one(self):
+        self.helper.add_role("owner", self.herds[0].id)
         item = self.item(sender=self.helper)
         db.InboxItem.update(ref_data={"number": NUMBER, "from_herd": "G9001", "date": "2026-01-01"}).where(
             db.InboxItem.id == item.id

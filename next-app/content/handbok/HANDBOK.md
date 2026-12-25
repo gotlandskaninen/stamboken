@@ -670,14 +670,15 @@ dokument klara men ärendet fortfarande öppet, klickar du **Gör ärendet klart
 från ärendet går det inte, och inte heller **Skräp** eller **Dubblett**. Ärendet stängs själv när
 begäran är besvarad.
 
-Har en
-kollega som arbetar i inkorgen skickat in fotot är det aldrig förvalt, ingen försäljning
-efterfrågas, och **Försäljningen till** visas inte för en ny kanin. Har kollegan ändå köpt
-kaninen väljer du **Köpt kanin** innan du sparar; efter sparandet finns **Visar intyget en
-försäljning?** under maskningen. Det är vem som skickade som avgör, inte vems papperet är: laddar en
-kollega upp en medlems intyg, eller skickar vidare från en adress som inte finns i matrikeln, får du
-själv se efter att ingen försäljning fattas. Skickar en medlem in ett intyg som svar i en
-kollegas ärende räknas det som medlemmens. Ett köp som är anmält i årsrapporten räknas alltid.
+Har en kollega som arbetar i inkorgen mejlat in eller skickat vidare fotot, eller laddat upp det
+för sin egen besättning, är **Köpt kanin** aldrig förvalt, ingen försäljning efterfrågas, och
+**Försäljningen till** visas inte för en ny kanin. Har kollegan ändå köpt kaninen väljer du **Köpt
+kanin** innan du sparar; efter sparandet finns **Visar intyget en försäljning?** under maskningen.
+Laddar du upp en medlems intyg för medlemmens besättning fungerar ärendet som medlemmens eget, och
+försäljningen efterfrågas. Det gör den också för ett foto som en medlem skickar som svar i en
+kollegas ärende och för ett köp som är anmält i årsrapporten. Skickar du vidare ett mejl från en
+adress som inte finns i matrikeln räknas det som ditt: se då själv efter att ingen försäljning
+fattas.
 
 **Försäljningsbegäran hos genbanksansvarig.** En begäran som säljaren inte har svarat på inom 14
 dagar, som säljaren inte kan få, som säljaren har avvisat, eller där säljaren har svarat att

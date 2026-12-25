@@ -1884,12 +1884,19 @@ Förvalet följer en inläsning som kommer senare, tills handläggaren har valt 
 **En kollega som skickar in har inte köpt något (#701).** Arbetar avsändaren i inkorgen när posten kommer in
 (uppladdarens konto, eller en adress som Gmail har bekräftat och som hör till någon som arbetar i kön) får
 händelsen `inkommen` `colleague: true`, så att svaret står kvar när adressen är raderad; en äldre post bedöms
-när den läses. Detaljen ger `from_colleague` per dokument (inte för ett foto som någon annan har lagt till med ett svar): då är **Köpt kanin** aldrig förvalt, `sale_missing` är `null`,
-en ny kanin född i en annan besättning sparas utan **Försäljningen till**, och panelen **Köpt kanin** under
-maskningen visas bara för en begäran som väntar. **Köpt kanin** går att välja som vanligt. Ett köp anmält i
-årsrapporten (`ref_data.from_herd`) räknas aldrig så. Regeln går på vem som skickade, inte på vems papperet är:
-en medlems mejl som en kollega har skickat vidare är medlemmens bara när adressen finns i matrikeln (#698),
-och en kollegas uppladdning för en medlems besättning räknas som kollegans. Ett sparat eller
+när den läses. Ett mejl som en kollega skickar eller vidarebefordrar räknas så. En uppladdning i Stamboken
+räknas så bara när postens besättning är kollegans egen (`own_herds` på händelsen, besättningarnas id): en
+uppladdning för någon annans besättning, eller utan besättning, räknas som en medlems. Besättningen läses som
+den är nu, så en post som flyttas eller får sin besättning senare bedöms efter den.
+
+Detaljen ger `from_colleague` per dokument (inte för ett foto som någon annan har lagt till med ett svar): då
+är **Köpt kanin** aldrig förvalt, `sale_missing` är `null`, en ny kanin född i en annan besättning sparas utan
+**Försäljningen till**, och panelen **Köpt kanin** under maskningen visas bara för en begäran som väntar.
+**Köpt kanin** går att välja som vanligt. Ett köp anmält i årsrapporten (`ref_data.from_herd`) räknas aldrig
+så, och inte heller en försäljning som har registrerats genom dokumentet. En medlems mejl som en kollega har
+skickat vidare är medlemmens bara när adressen finns i matrikeln (#698).
+
+Ett sparat eller
 klart intyg med `held_elsewhere` visar samma panel under maskningen. Ett dokument ger en begäran: medan den väntar
 svarar POST 409. Ett dokument bär också en försäljning: när en försäljning är registrerad genom det
 (`…/overlat`) eller en begäran från det är godkänd, finns ingen `held_elsewhere`, och POST svarar 409.

@@ -1393,15 +1393,25 @@ def _held_json(item, rabbit, holder, user):
 
 def sender_works_queue(item):
     """
-    #701: a colleague sent the item in (papers missing in the register), so no rabbit in it is assumed bought. As
-    judged when it came in: the address is forgotten and roles change later; an older item is judged now. A purchase
-    announced in the report (#542) is one, whoever sent it.
+    #701: a colleague sent the item in (papers missing in the register), so no rabbit in it is assumed bought. An
+    upload only for the colleague's own herd, by id (the other genebank may have the code): one made for a member
+    is the member's, as is one with no herd (Jonas 2026-12-25). As judged when it came in: the address is forgotten
+    and roles change later; an older item is judged now. The herd is the item's now. A purchase announced in the
+    report (#542) is one, whoever sent it.
     """
     if purchase_notice.sent(item):
         return False
     arrived = item.events.where(InboxEvent.kind == "inkommen").first()
-    stored = (arrived.detail or {}).get("colleague") if arrived is not None else None
-    return inbox.is_colleague(item) if stored is None else stored
+    detail = (arrived.detail or {}) if arrived is not None else {}
+    colleague = detail.get("colleague")
+    if colleague is None:
+        colleague = inbox.is_colleague(item)
+    own = detail.get("own_herds")
+    if own is None and item.sender_user_id is not None:
+        own = item.sender_user.owned_herd_ids()
+    if own is None:  # mail: the colleague's own, or passed on by them
+        return colleague
+    return colleague and item.herd_id in own
 
 
 def from_colleague(item):

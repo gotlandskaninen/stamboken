@@ -465,19 +465,37 @@ class TestAHandTypedNumber(BuyerTest):
         self.assertFalse([line for line in plan if "inskrivet för hand" in line], plan)
 
 
-class TestAColleaguesItem(BuyerTest):
-    def test_no_sale_is_asked_of_a_rabbit_a_colleague_sent_in(self):  # #701
-        self.save()  # the rabbit stays in G9001, not the item's herd
-        db.InboxEvent.update(detail={"colleague": True}).where(
+class TestAColleaguesItem(BuyerTest):  # #701
+    def arrived(self, **detail):
+        db.InboxEvent.update(detail={"colleague": True, **detail}).where(
             (db.InboxEvent.item == self.queue_item.id) & (db.InboxEvent.kind == "inkommen")
         ).execute()
-        self.assertIsNone(self.detail()["sale_missing"])
+
+    def mailed(self):
+        """A colleague's mail, sent or passed on: no uploader."""
+        db.InboxItem.update(sender_user=None).where(db.InboxItem.id == self.queue_item.id).execute()
+        self.arrived()
+
+    def own_herd(self):
+        """A colleague's upload for their own herd."""
+        self.arrived(own_herds=[self.queue_item.herd_id])
+
+    def test_no_sale_is_asked_of_a_colleagues_mail_or_upload_for_their_own_herd(self):
+        self.save()  # the rabbit stays in G9001, not the item's herd
+        for sent in (self.mailed, self.own_herd):
+            with self.subTest(sent.__name__):
+                sent()
+                self.assertIsNone(self.detail()["sale_missing"])
         self.assertEqual(self.masked().state, "klar")
 
-    def test_a_sale_registered_through_it_and_voided_is_still_missed(self):  # #701
-        db.InboxEvent.update(detail={"colleague": True}).where(
-            (db.InboxEvent.item == self.queue_item.id) & (db.InboxEvent.kind == "inkommen")
-        ).execute()
+    def test_a_sale_is_asked_of_an_upload_for_anothers_herd(self):
+        self.save()
+        self.arrived(own_herds=[])
+        self.assertEqual(self.detail()["sale_missing"]["number"], NUMBER)
+        self.assertEqual(self.masked().state, "tagen")
+
+    def test_a_sale_registered_through_it_and_voided_is_still_missed(self):
+        self.own_herd()
         self.save(sale={"date": SALE_DATE, "buyer": "G1"})
         row = db.InboxDocument.get_by_id(self.document.id).herd_tracking_id
         db.HerdTracking.update(

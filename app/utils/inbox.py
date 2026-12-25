@@ -398,7 +398,10 @@ def create_upload(
         )
         for path, sha256, quality in stored
     ]
-    log_event(item, user, "inkommen", documents=len(documents), colleague=is_colleague(item), **detail)
+    colleague = is_colleague(item)
+    if colleague and user is not None:  # #701: whose herds the upload may be for without a sale (sender_works_queue)
+        detail["own_herds"] = sorted(user.owned_herd_ids())
+    log_event(item, user, "inkommen", documents=len(documents), colleague=colleague, **detail)
     if notify_workers and not report_photo(item):
         _notify_workers(item, user)
     return item, documents
