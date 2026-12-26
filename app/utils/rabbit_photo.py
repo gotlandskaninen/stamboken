@@ -19,6 +19,7 @@ import struct
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from peewee import fn
 from PIL import Image, ImageOps
 
 import utils.number_assets as number_assets
@@ -75,6 +76,20 @@ def speaks_for(photo, user):
     if photo.uploaded_by_id:
         return photo.uploaded_by_id == user.id
     return photo.herd_id in user.effective_herd_ids()
+
+
+def source(photo, size):
+    """
+    The bytes a "stor" or "liten" of the photo is made of: its private file of that size, else (`stored` false) the
+    main public file, for `jpeg`. Read that one under the rabbit's row lock: its address is built of the number.
+    """
+    return _read(path(photo, size if photo.stored else "stor"))
+
+
+def jpeg(data, size):
+    """A "stor" or "liten" JPEG without metadata of a public file's bytes."""
+    with Image.open(io.BytesIO(data)) as image:
+        return _sized(_upright(image), SIDE if size == "stor" else THUMB_SIDE)
 
 
 def add(individual, user, image, photo_id, allowed, photographer):
@@ -386,9 +401,12 @@ def _set_has_photo(ind):
 
 
 def _new_code_since():
-    """When migration 81 ran, as a timestamp: a public file written later is ours. Unknown: no file is."""
-    row = SchemaHistory.get_or_none(SchemaHistory.version == 81)
-    return row.applied.timestamp() if row and row.applied else math.inf
+    """
+    When migration 81 ran, as a timestamp: a public file written later is ours. Unknown: no file is. A database
+    created after 81 has only its first version's row.
+    """
+    applied = SchemaHistory.select(fn.MIN(SchemaHistory.applied)).where(SchemaHistory.version >= 81).scalar()
+    return applied.timestamp() if applied else math.inf
 
 
 def _mark_public_as_going(ind):
@@ -449,9 +467,13 @@ def _upright(image):
 def _write_sizes(photo, image):
     sizes = [("liten", THUMB_SIDE), ("stor", SIDE)] + ([("original", LARGE_SIDE)] if photo.large else [])
     for size, side in sizes:
-        smaller = image.copy()
-        smaller.thumbnail((side, side))
-        _write(path(photo, size), jpeg_bytes(smaller))
+        _write(path(photo, size), _sized(image, side))
+
+
+def _sized(image, side):
+    smaller = image.copy()
+    smaller.thumbnail((side, side))
+    return jpeg_bytes(smaller)
 
 
 def _read(file):

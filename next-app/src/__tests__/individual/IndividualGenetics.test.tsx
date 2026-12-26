@@ -28,6 +28,7 @@ describe("IndividualGenetics", () => {
       pedigree_completeness: 1,
       reference_size: 820,
       definition_version: 2,
+      valuable: true,
       preliminary: true,
       stale: false,
     });

@@ -60,6 +60,8 @@ RECLAIM_AFTER = timedelta(minutes=10)
 PAUSE_AFTER_SYSTEMIC = timedelta(minutes=5)
 REFUSALS_BEFORE_PAUSE = 3  # permanent failures in a row in one run: the relay refuses everything
 STALLED_AFTER = timedelta(minutes=5)  # no sender run for this long: the scheduler is dead
+# Strangers can trigger ad mail, so its refusals, 421s and dropped connections hold back only other ad mail.
+AD_KINDS = "annons."
 # After the 1st..6th counted failure; the 7th fails the mail.
 RETRY_DELAYS = (
     timedelta(minutes=1),
@@ -343,8 +345,10 @@ class _Relay:
         self.dropped = False  # the previous mail lost the connection
         self.timed_out = False
         self.refused = 0  # permanent failures in a row
+        self.ad_refused = 0  # the same for ad mail, counted apart
+        self.hold_ads = False  # send_pending postpones the queued ad mail
 
-    def send(self, msg, address, still_ours):
+    def send(self, msg, address, still_ours, ad):
         """
         One mail's whole SMTP conversation, connecting included, cut off at SEND_DEADLINE. Per-step socket
         timeouts alone do not bound it: a relay can drip its replies a byte at a time. `still_ours` is asked
@@ -355,14 +359,14 @@ class _Relay:
         timer = threading.Timer(SEND_DEADLINE, self._cut)
         timer.start()
         try:
-            self._send(msg, address, still_ours)
+            self._send(msg, address, still_ours, ad)
         finally:
             timer.cancel()
             timer.join()
             if self.timed_out:
                 self.close()  # its socket is shut down, also if the reply came just in time
 
-    def _send(self, msg, address, still_ours):
+    def _send(self, msg, address, still_ours, ad):
         if self.conn is None:
             self.conn = smtplib.SMTP(local_hostname=_hostname(), timeout=SMTP_TIMEOUT)  # set first: _cut reaches it
             try:
@@ -381,9 +385,10 @@ class _Relay:
                 self.dropped = False  # the relay answered
                 raise
             self.close()  # the next mail reconnects; if that fails, it is systemic
-            if self.dropped:  # twice in a row: the relay drops us, not this mail
-                raise _Systemic(None, _describe(self._why(exc))) from exc
-            self.dropped = True
+            if not ad:
+                if self.dropped:  # twice in a row: the relay drops us, not this mail
+                    raise _Systemic(None, _describe(self._why(exc))) from exc
+                self.dropped = True
             if self.timed_out:
                 raise self._why(exc) from exc
             raise
@@ -565,17 +570,35 @@ def _systemic(row, now, smtp_code, detail):
     return False
 
 
-def _refused_in_a_row(relay, now, result):
+def _refused_in_a_row(relay, now, result, ad):
     """
     A relay that refuses every recipient (quota, policy, our IP) answers each mail with a 5xx at RCPT or DATA.
     Three permanent failures in a row stop the run and pause the sender like a systemic failure; the three
-    rows stay failed. Returns False when the run stops.
+    rows stay failed. Returns False when the run stops. Ad mail only holds back ad mail, and the run goes on.
     """
+    if ad:
+        relay.ad_refused = relay.ad_refused + 1 if result == "permanent" else 0
+        if relay.ad_refused >= REFUSALS_BEFORE_PAUSE:
+            relay.hold_ads = True
+        return True
     relay.refused = relay.refused + 1 if result == "permanent" else 0
     if relay.refused < REFUSALS_BEFORE_PAUSE:
         return True
     MailSender.update(paused_until=now + PAUSE_AFTER_SYSTEMIC).where(MailSender.id == 1).execute()
     return False
+
+
+def _postpone_ads(now):
+    """
+    The due ones only: pushing a waiting ad again could keep it waiting for ever. SKIP LOCKED, so it never waits for
+    or deadlocks with a write that holds ad rows; those stay due.
+    """
+    due = MailMessage.select(MailMessage.id).where(
+        MailMessage.kind.startswith(AD_KINDS), MailMessage.status == "queued", MailMessage.next_attempt_at <= now
+    )
+    MailMessage.update(next_attempt_at=now + PAUSE_AFTER_SYSTEMIC).where(
+        MailMessage.id.in_(due.for_update("FOR UPDATE SKIP LOCKED"))
+    ).execute()
 
 
 def _allowed(address):
@@ -649,9 +672,9 @@ def _send_one(row, relay, now):
         buyer_certificate = row.kind == "kopare.information" and msg.is_multipart()
         return _renew(row, login_address, address, buyer_certificate)
 
-    # For buyer mail, keep _renew's row lock through the SMTP handoff and its outcome.
+    # For buyer and ad mail, keep _renew's row lock through the SMTP handoff and its outcome.
     # forget_recipient then either cancels before the handoff or waits until it is over.
-    with DB_PROXY.atomic() if row.kind.startswith("kopare.") else contextlib.nullcontext():
+    with DB_PROXY.atomic() if row.kind.startswith(("kopare.", AD_KINDS)) else contextlib.nullcontext():
         if row.kind == "kopare.medlemskap":
             key = address_hash(address)
             DB_PROXY.execute_sql("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"buyer_invitation:{key}",))
@@ -661,8 +684,9 @@ def _send_one(row, relay, now):
 
 
 def _deliver(row, relay, now, msg, address, note, still_ours):
+    ad = row.kind.startswith(AD_KINDS)
     try:
-        relay.send(msg, address, still_ours)
+        relay.send(msg, address, still_ours, ad)
     except _ClaimLost:
         logger.warning("Mail %s was reclaimed by another sender or lost its recipient; it is not sent", row.id)
         return True
@@ -678,9 +702,11 @@ def _deliver(row, relay, now, msg, address, note, still_ours):
         return _smtp_error(row, now, relay, exc.smtp_code, exc.smtp_error, address)
     except Exception as exc:  # pylint: disable=broad-except  # disconnect, timeout or anything else on this mail
         relay.close()  # the next mail reconnects; if that fails, it is systemic
-        relay.refused = 0
+        _refused_in_a_row(relay, now, "temporary", ad)
+        if ad and _lost(exc):  # or a hanging relay costs SEND_DEADLINE once per queued ad before the next mail
+            relay.hold_ads = True
         return _failed(row, now, "temporary", None, _describe(exc))
-    relay.refused = 0
+    _refused_in_a_row(relay, now, "sent", ad)
     if row.kind == "kopare.medlemskap":
         BuyerInvitation.create(email_hash=address_hash(address), created_at=row.created_at)
     return _finish(
@@ -699,10 +725,13 @@ def _smtp_error(row, now, relay, code, text, address, systemic=False):
     text = text.decode(errors="replace") if isinstance(text, bytes) else str(text)
     result, smtp_code = _classify(code, text)
     detail = f"{code} {text}"
-    if systemic or result == "systemic":
+    ad = row.kind.startswith(AD_KINDS)
+    if ad and code == 421:  # also at MAIL FROM
+        result, relay.hold_ads = "temporary", True
+    elif systemic or result == "systemic":
         return _systemic(row, now, smtp_code, detail)
     _failed(row, now, result, smtp_code, detail, address)
-    return _refused_in_a_row(relay, now, result)
+    return _refused_in_a_row(relay, now, result, ad)
 
 
 def send_pending(now=None):
@@ -732,6 +761,11 @@ def send_pending(now=None):
             outcome = _send_one(row, relay, tick)
             if outcome is not PUT_BACK:
                 taken += 1
+            # After _send_one's transaction, so that the other ad rows are not locked through an SMTP handover.
+            if relay.hold_ads:
+                relay.hold_ads, relay.ad_refused = False, 0
+                relay.close()  # the next mail gets a new connection
+                _postpone_ads(tick)
             if not outcome:
                 break
     finally:

@@ -1,0 +1,19 @@
+{% block subject %}En annons i Stamboken har anmälts{% endblock %}
+{% block body %}
+Hej!
+
+Någon har anmält den här annonsen:
+{{ base_url }}/annonser/{{ ad_id }}
+
+Det här har personen skrivit:
+
+{% for line in message -%}
+> {{ line }}
+{% endfor %}
+{% if address -%}
+Personen har skrivit den här adressen: {{ address }}. Den är inte kontrollerad.
+Svara på det här mejlet för att skriva till personen.
+{% else -%}
+Personen har inte lämnat någon e-postadress.
+{% endif -%}
+{% endblock %}

@@ -1,0 +1,22 @@
+{% block subject %}Någon har svarat på din annons{% endblock %}
+{% block body %}
+Hej!
+
+Du har fått ett svar på annonsen "{{ title }}".
+
+Det här har personen skrivit:
+
+{% for line in message -%}
+> {{ line }}
+{% endfor %}
+Det här vet Stamboken om personen
+{% for line in lines -%}
+{{ line }}
+{% endfor %}
+Svara på det här mejlet för att skriva till personen. Då ser personen din e-postadress.
+
+Är kaninen såld? Registrera försäljningen på kaninens sida i Stamboken, så visas den inte längre i annonsen.
+
+Hälsningar
+Stamboken
+{% endblock %}

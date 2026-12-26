@@ -23,10 +23,13 @@ from pathlib import Path
 from unittest import mock
 
 import utils.database as db
+import utils.login_code  # noqa: F401  # registers konto.kod before a test patches it
 import utils.mail as mail
 import utils.settings as settings
-from jinja2 import DictLoader, Environment, StrictUndefined
+from jinja2 import ChoiceLoader, DictLoader, Environment, StrictUndefined
+from peewee import OperationalError
 
+from tests.concurrency import in_thread, join_started
 from tests.database_test import _USE_POSTGRES, DatabaseTest
 
 SECRET = "test-link-secret"
@@ -585,6 +588,183 @@ class TestErrorClasses(MailTest):
         mail.send_pending(self.now + timedelta(minutes=2))
         self.assertEqual(len(failing_id), 2)
         self.assertEqual(failing_id[0], failing_id[1])
+
+
+class TestAdMail(MailTest):
+    """Strangers can trigger ad mail (annons.*), so it must never pause or delay the rest of the queue (#60)."""
+
+    def setUp(self):
+        super().setUp()
+        template = "{% block subject %}Prov{% endblock %}{% block body %}Text{% endblock %}"
+        templates = Environment(  # nosemgrep
+            loader=ChoiceLoader([DictLoader({"annons.prov.txt": template}), mail._TEMPLATES.loader]),
+            undefined=StrictUndefined,
+        )
+        login_code = mail.MailKind(0, "T", lambda params: {"code": "0000 0000", "token": None})
+        recipient = mail.Recipient("annons@example.org", "Annons")
+        for patch in (
+            mock.patch.object(mail, "_TEMPLATES", templates),
+            mock.patch.dict(
+                mail.MAIL_KINDS, {"annons.prov": mail.MailKind(0, "T", lambda params: {}), "konto.kod": login_code}
+            ),
+            mock.patch.dict(mail.RECIPIENT_KINDS, {"annons.prov": lambda recipient_id: recipient}),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.tried = []
+
+    def ad(self):
+        return mail.enqueue_mail("annons.prov", "annons.prov", 1)
+
+    def login_code(self):
+        a = self.application()
+        return mail.enqueue_mail("konto.kod", "application", a.id)
+
+    def ad_relay(self, replies):
+        return self.relay(replies=replies, gate=lambda msg: self.tried.append(_row_id(msg)))
+
+    def paused_until(self):
+        return db.MailSender.get_by_id(1).paused_until
+
+    def test_three_refused_ad_mails_do_not_pause_a_login_code(self):
+        ads = [self.ad() for _ in range(4)]
+        code = self.login_code()
+        relay = self.ad_relay([_refused(550, "5.1.1 unknown")] * 3)
+        self.assertEqual(mail.send_pending(self.now), 4)
+        self.assertEqual(self.tried, ads[:3] + [code])
+        self.assertEqual([self.row(i).status for i in ads], ["failed"] * 3 + ["queued"])
+        self.assertEqual(self.row(ads[3]).next_attempt_at, self.now + mail.PAUSE_AFTER_SYSTEMIC)
+        self.assertEqual(self.row(code).status, "sent")
+        self.assertIsNone(self.paused_until())
+        self.assertEqual(len(relay.opened), 2)
+
+    def test_421_on_ad_mails_does_not_pause_the_queue(self):
+        closing = b"4.7.0 Closing connection"
+        for stage, error in (
+            ("MAIL FROM", smtplib.SMTPSenderRefused(421, closing, settings.mail.sender)),
+            ("RCPT", _refused(421, closing.decode(), "annons@example.org")),
+            ("DATA", smtplib.SMTPDataError(421, closing)),
+        ):
+            with self.subTest(stage):
+                db.MailMessage.delete().execute()
+                first, second = self.ad(), self.ad()
+                now = self.now
+                for run in (1, 2):
+                    code = self.login_code()
+                    relay = self.ad_relay([error])
+                    self.tried.clear()
+                    self.assertEqual(mail.send_pending(now), 2)
+                    self.assertEqual(self.tried, [first, code])
+                    self.assertEqual((self.row(first).status, self.row(first).attempts), ("queued", run))
+                    self.assertEqual([a.result for a in self.attempts(first)], ["temporary"] * run)
+                    self.assertEqual(self.row(code).status, "sent")
+                    self.assertIsNone(self.paused_until())
+                    self.assertEqual(len(relay.opened), 2)
+                    now += mail.PAUSE_AFTER_SYSTEMIC if run == 1 else timedelta()
+                    self.assertEqual(self.row(second).attempts, 0)
+
+    def test_dropped_connections_on_ad_mails_do_not_pause_the_queue(self):
+        """A hanging relay costs one ad's SEND_DEADLINE, not one per queued ad, before the next mail."""
+        for error in (smtplib.SMTPServerDisconnected("Connection unexpectedly closed"), TimeoutError("timed out")):
+            with self.subTest(type(error).__name__):
+                db.MailMessage.delete().execute()
+                first, second = self.ad(), self.ad()
+                code = self.login_code()
+                self.ad_relay([error])
+                self.tried.clear()
+                self.assertEqual(mail.send_pending(self.now), 2)
+                self.assertEqual(self.tried, [first, code])
+                self.assertEqual((self.row(first).status, self.row(first).attempts), ("queued", 1))
+                self.assertEqual(self.row(second).next_attempt_at, self.now + mail.PAUSE_AFTER_SYSTEMIC)
+                self.assertEqual(self.row(code).status, "sent")
+                self.assertIsNone(self.paused_until())
+
+    def test_a_refused_sender_on_an_ad_pauses_everything(self):
+        first, code = self.ad(), self.login_code()
+        self.ad_relay([smtplib.SMTPSenderRefused(550, b"5.7.1 Sender rejected", settings.mail.sender)])
+        self.assertEqual(mail.send_pending(self.now), 1)
+        self.assertEqual([a.result for a in self.attempts(first)], ["systemic"])
+        self.assertEqual(self.row(code).status, "queued")
+        self.assertEqual(self.paused_until(), self.now + mail.PAUSE_AFTER_SYSTEMIC)
+
+    def test_an_ad_that_goes_through_resets_the_ad_refusal_count(self):
+        ads = [self.ad() for _ in range(5)]
+        refusal = _refused(550, "5.1.1 unknown")
+        self.ad_relay([refusal, refusal, None, refusal, refusal])
+        self.assertEqual(mail.send_pending(self.now), 5)
+        self.assertEqual([self.row(i).status for i in ads], ["failed", "failed", "sent", "failed", "failed"])
+
+    def test_a_postponed_ad_is_not_pushed_again(self):
+        """Or one failing ad after another would keep the older ones waiting for ever."""
+        later = self.now + timedelta(minutes=2)
+        waiting = self.ad()
+        db.MailMessage.update(next_attempt_at=later).where(db.MailMessage.id == waiting).execute()
+        self.ad()
+        self.ad_relay([_refused(421, "4.7.0 Closing connection", "annons@example.org")])
+        self.assertEqual(mail.send_pending(self.now), 1)
+        self.assertEqual(self.row(waiting).next_attempt_at, later)
+
+    def test_a_locked_ad_row_neither_blocks_nor_fails_the_run(self):
+        first, locked = self.ad(), self.ad()
+        code = self.login_code()
+        self.ad_relay([_refused(421, "4.7.0 Closing connection", "annons@example.org")])
+        results = {}
+        sender = in_thread(results, "taken", lambda: mail.send_pending(self.now))
+        try:
+            with db.DB_PROXY.atomic():
+                db.DB_PROXY.execute_sql("SELECT id FROM mail_message WHERE id = %s FOR UPDATE", (locked,))
+                sender.start()
+                sender.join(timeout=10)
+                self.assertFalse(sender.is_alive(), "the run waits for the locked row")
+        finally:
+            join_started(sender)
+        self.assertEqual(results, {"taken": 2})
+        self.assertEqual(self.tried, [first, code])
+        self.assertEqual(self.row(code).status, "sent")
+
+    def test_ad_refusals_do_not_reset_the_count_of_others(self):
+        ids = [self.login_code(), self.login_code(), self.ad(), self.login_code(), self.login_code()]
+        self.ad_relay([_refused(550, "5.1.1 unknown")] * 4)
+        self.assertEqual(mail.send_pending(self.now), 4)
+        self.assertEqual([self.row(i).status for i in ids], ["failed"] * 4 + ["queued"])
+        self.assertEqual(self.paused_until(), self.now + mail.PAUSE_AFTER_SYSTEMIC)
+
+    def test_a_relay_that_is_down_still_pauses_everything(self):
+        first, code = self.ad(), self.login_code()
+        self.relay(refuse=ConnectionRefusedError("connection refused"))
+        self.assertEqual(mail.send_pending(self.now), 1)
+        self.assertEqual([a.result for a in self.attempts(first)], ["systemic"])
+        self.assertEqual(self.row(code).status, "queued")
+        self.assertEqual(self.paused_until(), self.now + mail.PAUSE_AFTER_SYSTEMIC)
+
+    def test_erasure_waits_for_the_handover(self):
+        row_id = self.ad()
+        started, resume = threading.Event(), threading.Event()
+
+        def handover(_msg):
+            started.set()
+            resume.wait(timeout=10)
+
+        def send():
+            try:
+                mail.send_pending()
+            finally:
+                db.DB_PROXY.close()
+
+        relay = self.relay(gate=handover)
+        sender = threading.Thread(target=send)
+        sender.start()
+        try:
+            self.assertTrue(started.wait(timeout=10))
+            with self.assertRaisesRegex(OperationalError, "lock timeout"), db.DB_PROXY.atomic():
+                db.DB_PROXY.execute_sql("SET LOCAL lock_timeout = '250ms'")
+                mail.forget_recipient("annons.prov", 1)
+        finally:
+            resume.set()
+            sender.join(timeout=10)
+        self.assertEqual(len(relay.sent), 1)
+        self.assertEqual(self.row(row_id).status, "sent")
+        self.assertEqual(mail.forget_recipient("annons.prov", 1), 1)
 
 
 class TestCancel(MailTest):

@@ -130,7 +130,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # rabbit had, individual_former_number (77) + a buyer who is a member without a herd in the genebank,
 # herd_tracking.buyer_member, and a proof's second rabbit, inbox_document.second_individual (78) + each genebank's
 # limits for the verdict in Provparning, genebank.inbreeding_good_max and inbreeding_check_max (79).
-CURRENT_SCHEMA_VERSION = 81
+CURRENT_SCHEMA_VERSION = 82
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -3100,6 +3100,80 @@ RabbitPhoto.add_index(
 )
 
 
+class Ad(BaseModel):
+    """A rabbit ad (#60). Not in AUDITED_TABLES: its text and contact choices must not stay in audit_log."""
+
+    id = AutoField()
+    genebank = ForeignKeyField(Genebank, backref="+")
+    herd = ForeignKeyField(Herd, backref="+")
+    advertiser = ForeignKeyField(Member, on_delete="CASCADE", backref="+")
+    created_by = ForeignKeyField(User, null=True, on_delete="SET NULL", backref="+")
+    body = TextField(default="")
+    town = TextField(null=True)
+    town_region = TextField(null=True)
+    town_lat = DoubleField(null=True)
+    town_lon = DoubleField(null=True)
+    price = IntegerField(null=True)
+    audience = TextField(null=True)
+    show_phone = BooleanField(default=False)
+    show_email = BooleanField(default=False)
+    show_number = BooleanField(default=False)
+    contact_consent_at = TimestampTZField(null=True)
+    published_at = TimestampTZField(null=True)
+    expires_at = TimestampTZField(null=True)
+    ended_at = TimestampTZField(null=True)
+    ended_reason = TextField(null=True)
+    ended_by = ForeignKeyField(User, null=True, on_delete="SET NULL", backref="+")
+    ended_note = TextField(null=True)
+    reminded_at = TimestampTZField(null=True)
+    created_at = TimestampTZField(default=_utcnow)
+    updated_at = TimestampTZField(default=_utcnow)
+
+    class Meta:
+        table_name = "ad"
+        constraints = [
+            SQL(f"CONSTRAINT ad_audience_check CHECK ({_sql_in('audience', ('besattning', 'medlem', 'alla'))})"),
+            SQL(f"CONSTRAINT ad_ended_reason_check CHECK ({_sql_in('ended_reason', ('borttagen', 'nekad'))})"),
+            SQL("CONSTRAINT ad_ended_check CHECK ((ended_at IS NULL) = (ended_reason IS NULL))"),
+            SQL("CONSTRAINT ad_published_check CHECK ((published_at IS NULL) = (expires_at IS NULL))"),
+            SQL("CONSTRAINT ad_price_check CHECK (price IS NULL OR price BETWEEN 0 AND 100000)"),
+        ]
+
+
+class AdRabbit(BaseModel):
+    """A rabbit in an ad."""
+
+    id = AutoField()
+    ad = ForeignKeyField(Ad, on_delete="CASCADE", backref="+")
+    individual = ForeignKeyField(Individual, on_delete="CASCADE", backref="+")
+    position = SmallIntegerField()
+
+    class Meta:
+        table_name = "ad_rabbit"
+        indexes = ((("ad", "individual"), True),)
+
+
+class AdMessage(BaseModel):
+    """A reply to an ad, or a report of it."""
+
+    id = AutoField()
+    ad = ForeignKeyField(Ad, on_delete="CASCADE", backref="+")
+    kind = TextField()
+    sender_member = ForeignKeyField(Member, null=True, on_delete="CASCADE", backref="+")
+    sender_user = ForeignKeyField(User, null=True, on_delete="CASCADE", backref="+")
+    sender_email = TextField(null=True)
+    body = TextField()
+    nonce = TextField(null=True)
+    browser_hash = TextField(null=True)
+    failed = SmallIntegerField(default=0)
+    created_at = TimestampTZField(default=_utcnow)
+    confirmed_at = TimestampTZField(null=True)
+
+    class Meta:
+        table_name = "ad_message"
+        constraints = [SQL(f"CONSTRAINT ad_message_kind_check CHECK ({_sql_in('kind', ('svar', 'anmalan'))})")]
+
+
 def former_positions(breeding_id) -> list:
     """
     The places in the litter that a rabbit had and left (#484), given out last, the last left last: an open row
@@ -3241,6 +3315,9 @@ MODELS = [
     PendingLitter,
     IndividualFormerNumber,
     RabbitPhoto,
+    Ad,
+    AdRabbit,
+    AdMessage,
 ]
 
 
@@ -6321,6 +6398,15 @@ def migrate_80_to_81():
         ).execute()
 
 
+def migrate_81_to_82():
+    """ad, ad_rabbit and ad_message (#60)."""
+    with DATABASE.atomic():
+        DATABASE.create_tables([Ad, AdRabbit, AdMessage], safe=True)
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=82, comment="ad, ad_rabbit, ad_message", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -6873,6 +6959,7 @@ MIGRATIONS = {
     (78, 79): migrate_78_to_79,  # genebank.inbreeding_good_max, inbreeding_check_max
     (79, 80): migrate_79_to_80,  # inbox_item.reminded_at
     (80, 81): migrate_80_to_81,  # rabbit_photo
+    (81, 82): migrate_81_to_82,  # ad, ad_rabbit, ad_message
 }
 
 

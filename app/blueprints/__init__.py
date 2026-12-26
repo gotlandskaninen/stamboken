@@ -5,6 +5,7 @@ See ADR-0007 for blueprint conventions and migration plan.
 """
 
 from .admin import admin_bp
+from .annonser import annonser_bp
 from .arsrapport import arsrapport_bp
 from .audit import audit_bp
 from .avelsrad_v2 import avelsrad_v2_bp
@@ -43,6 +44,7 @@ from .uploads import uploads_bp
 def register_blueprints(app):
     """Register all domain blueprints with the Flask app."""
     app.register_blueprint(admin_bp)
+    app.register_blueprint(annonser_bp)
     app.register_blueprint(arsrapport_bp)
     app.register_blueprint(audit_bp)
     app.register_blueprint(blanketter_bp)

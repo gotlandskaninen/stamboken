@@ -1,0 +1,17 @@
+{% block subject %}Din annons är borttagen{% endblock %}
+{% block body %}
+Hej!
+
+Föreningen har tagit bort din annons "{{ title }}". Den syns inte längre.
+
+Det här är skälet:
+
+{{ reason }}
+
+Har du frågor? Svara på det här mejlet.
+
+Du kan göra en ny annons i Stamboken.
+
+Hälsningar
+Stamboken
+{% endblock %}

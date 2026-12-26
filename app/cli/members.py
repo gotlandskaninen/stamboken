@@ -8,6 +8,7 @@ Usage:
     flask members link-by-herd [--apply --actor-user-id <id> --plan <value>]
     flask members link-same-number [--apply --actor-user-id <id> --plan <value>]
     flask members link-household --workspace <csv> [--apply --actor-user-id <id> --plan <value>]
+    flask members radera-avsandare <e-post>
 
 `import` expects the MATR2026 paper-matrikel layout (headers matched
 case-insensitively after normalization):
@@ -2219,3 +2220,12 @@ def link_household_cmd(workspace_path: str, apply_links: bool, actor_user_id: in
     if not apply_links:
         click.echo(f"Kontrollvärde: {value}")
         click.echo("(endast plan — läs raderna ovan, inget skrevs; kör om med --apply --plan <kontrollvärde>)")
+
+
+@members_cli.command("radera-avsandare")
+@click.argument("email")
+def erase_sender_cmd(email: str) -> None:
+    """Radera alla annonssvar och anmälningar som skrivits med e-postadressen EMAIL."""
+    from utils.annonser_kontakt import erase_sender  # pylint: disable=import-outside-toplevel
+
+    click.echo(f"Raderade {erase_sender(email)} meddelanden.")

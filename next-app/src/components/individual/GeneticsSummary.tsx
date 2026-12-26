@@ -102,9 +102,7 @@ export function GeneticsSummary({
                 <>
                   <p>För kaninen: {BAND_MEANING[data.band]}</p>
                   <p>
-                    Det här kan du göra:{" "}
-                    {/* A non-member may be dead or lack a certificate. */}
-                    {data.in_reference && data.band <= "B" && BREED_ON}
+                    Det här kan du göra: {data.valuable && BREED_ON}
                     {CHECK_PAIR}
                   </p>
                 </>

@@ -177,8 +177,9 @@ docker exec "$CONTAINER" psql -U "$DB_USER" -d postgres -v ON_ERROR_STOP=1 -c \
 # have no place in the test environment.
 # The yearly report's drafts, change requests and sale proposals hold unsent text or buyer data; a buyer's
 # request (#374) holds a seller's free-text reason, and the demo must not act on production's open requests.
+# Rabbit ads (#60) carry sellers' texts and contact choices, and their messages senders' addresses.
 # Photo rows (#703) carry ticks and photographers' names: the demo makes its own from has_photo after the load.
-SKIP_QUEUE_DATA="--exclude-table-data='mail_*' --exclude-table-data='inbox_*' --exclude-table-data=notice --exclude-table-data='gmail_*' --exclude-table-data=login_code --exclude-table-data=member_previous_address --exclude-table-data=yearly_report_draft --exclude-table-data=member_change_request --exclude-table-data=sale_proposal --exclude-table-data=sale_request --exclude-table-data=pending_litter --exclude-table-data=rabbit_photo"
+SKIP_QUEUE_DATA="--exclude-table-data='mail_*' --exclude-table-data='inbox_*' --exclude-table-data=notice --exclude-table-data='gmail_*' --exclude-table-data=login_code --exclude-table-data=member_previous_address --exclude-table-data=yearly_report_draft --exclude-table-data=member_change_request --exclude-table-data=sale_proposal --exclude-table-data=sale_request --exclude-table-data=pending_litter --exclude-table-data=rabbit_photo --exclude-table-data=ad --exclude-table-data=ad_rabbit --exclude-table-data=ad_message"
 echo "Syncing $SOURCE_DB -> $STAGING_DB via pg_dump..."
 # ON_ERROR_STOP=1 aborts psql on the first SQL error; the
 # outer set -Eeo pipefail then fires the ERR trap so the failure telemetry row

@@ -240,6 +240,12 @@ tyck_till.key_path = Path(os.environ.get("GITHUB_APP_KEY") or "/config/github_ap
 tyck_till.project_id = os.environ.get("TYCK_TILL_PROJEKT") or "PVT_kwDOFJznr84Bq3Yo"
 tyck_till.recipient = os.environ.get("TYCK_TILL_MOTTAGARE") or "admin@gotlandskaninen.se"
 
+annonser = Namespace()  # pylint: disable=C0103
+# Public rabbit ads (#60). Off: every request answers 404 and there is no button or menu.
+annonser.enabled = os.environ.get("ANNONSER", "false").lower() == "true"
+# Where a report of an ad goes, by genebank id (1 Gotland, 2 Mellerud, as the genetics page has them)
+annonser.contacts = {1: "gotlandskanin@gotlandskaninen.se", 2: "mellerudskanin@gotlandskaninen.se"}
+
 s3.bucket = os.environ.get("S3_BUCKET", "test")
 s3.endpoint = os.environ.get("S3_ENDPOINT", None)
 s3.region = os.environ.get("S3_REGION", "us-east-1")

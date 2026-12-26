@@ -90,6 +90,7 @@ from utils import sale_request  # isort:skip
 from utils import data_checks  # isort:skip
 from utils import tyck_till  # isort:skip
 from utils import rabbit_photo  # isort:skip
+from utils import annonser_kontakt  # isort:skip
 from utils.inbox_interpreter import interpret_next  # isort:skip
 from utils.members import try_auto_link_member  # isort:skip
 from utils.matrikel import anonymize_ended_persons  # isort:skip
@@ -332,6 +333,26 @@ def _sale_request_deadlines():
         sale_request.run_deadlines(datetime.datetime.now(datetime.timezone.utc))
     except Exception:  # pylint: disable=broad-except
         APP.logger.exception("The sale request deadlines failed")
+    finally:
+        genetics.ps._close_db_connection()  # pylint: disable=protected-access
+
+
+def _remind_ads():
+    """Daily leader job (#60): the reminder before a rabbit ad ends; nothing with the feature off."""
+    try:
+        APP.logger.info("Queued %s ad reminders", annonser_kontakt.remind(datetime.datetime.now(datetime.timezone.utc)))
+    except Exception:  # pylint: disable=broad-except
+        APP.logger.exception("The ad reminders failed")
+    finally:
+        genetics.ps._close_db_connection()  # pylint: disable=protected-access
+
+
+def _purge_ads():
+    """Nightly leader job (#60), also with the feature off: old ads and messages are deleted."""
+    try:
+        annonser_kontakt.purge(datetime.datetime.now(datetime.timezone.utc))
+    except Exception:  # pylint: disable=broad-except
+        APP.logger.exception("The ad purge failed")
     finally:
         genetics.ps._close_db_connection()  # pylint: disable=protected-access
 
@@ -3495,6 +3516,18 @@ def initialize_app():
             coalesce=True,
             misfire_grace_time=3600,
         )
+
+        for job, job_id, hour, minute in ((_remind_ads, "ad_reminders", 8, 5), (_purge_ads, "ad_purge", 4, 5)):
+            scheduler.add_job(
+                job,
+                "cron",
+                hour=hour,
+                minute=minute,
+                id=job_id,
+                max_instances=1,
+                coalesce=True,
+                misfire_grace_time=3600,
+            )
 
         # Reads the association's mailbox into the intake queue (docs/inkorg-gmail.md); never on the demo.
         if settings.gmail.mode == "on":

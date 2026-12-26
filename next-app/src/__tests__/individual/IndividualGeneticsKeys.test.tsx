@@ -64,6 +64,7 @@ const deadGenetics: IndividualGeneticsData = {
   pedigree_completeness: 0.97,
   reference_size: 820,
   definition_version: 2,
+  valuable: true,
   preliminary: true,
   stale: false,
 };
