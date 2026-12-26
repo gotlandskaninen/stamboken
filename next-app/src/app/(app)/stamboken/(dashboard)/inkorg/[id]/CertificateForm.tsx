@@ -57,7 +57,7 @@ import {
   NUMBER_FIELDS,
   ReconcileTable,
 } from "./ReconcileTable";
-import { SkiljerBox } from "./SkiljerBox";
+import { isWritable, SkiljerBox } from "./SkiljerBox";
 import { SaleRequestFromItem } from "./SaleRequestFromItem";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 
@@ -403,34 +403,44 @@ function NewCertificateForm({
             : r,
         )
       : [];
-  // #701: "the paper is right" for the name, when nothing else differs; also offered where Stamboken has none, which
-  // locks nothing. A choice holds for the rabbit and the two names it was made for.
-  const [renameId, setRenameId] = useState<string | null>(null);
+  // #701, #729: "the paper is right" for the name and the free texts, when nothing else differs. A name Stamboken has
+  // none of locks nothing and is offered by itself. A choice holds for the rabbit and the values it was made for.
+  const [changeId, setChangeId] = useState<string | null>(null);
+  const [nameId, setNameId] = useState<string | null>(null);
+  const writes = effective === "pappersintyg" && !buying;
+  const keptNow = differs.filter((r) => kept.includes(r.id));
+  const pending = differs.filter((r) => !kept.includes(r.id));
+  // the rows carry the same rabbit and right: the rabbit page's
   const nameRow = last?.rows.name;
-  const typedName = form.name.trim();
-  const onlyName = differs.length === 1 && differs[0].key === "name";
-  const nameless = nameRow?.status === "ingen" && !nameRow.registry;
-  const rename =
-    effective === "pappersintyg" && !buying && typedName && nameRow
-      ? onlyName
-        ? { ...differs[0], may: !!nameRow.may_change }
-        : nameless && nameRow.may_change
-          ? {
-              id: `${form.individual.trim()}|name|${typedName}|`,
-              typed: typedName,
-              registry: "",
-              raw: "",
-              may: true,
-            }
-          : null
+  const owner = last?.rows[pending[0]?.key ?? "name"];
+  const change =
+    writes && pending.length && pending.every((r) => isWritable(r.key))
+      ? { rows: pending, may: !!owner?.may_change }
       : null;
   // with the rabbit: a number that has passed to another rabbit asks again
-  const renameKey = rename && `${rename.id}|${nameRow?.rabbit}`;
-  const renaming = !!rename?.may && renameId === renameKey;
-  const locked = differs.filter(
-    (r) => !kept.includes(r.id) && !(renaming && r.key === "name"),
-  );
-  const keptNow = differs.filter((r) => kept.includes(r.id));
+  const changeKey =
+    change && `${change.rows.map((r) => r.id).join()}|${owner?.rabbit}`;
+  const changing = !!change?.may && changeId === changeKey;
+  const typedName = form.name.trim();
+  const newName =
+    writes &&
+    typedName &&
+    nameRow?.status === "ingen" &&
+    !nameRow.registry &&
+    nameRow.may_change
+      ? typedName
+      : null;
+  const nameKey = `${form.individual.trim()}|${newName}|${nameRow?.rabbit}`;
+  const naming = !!newName && nameId === nameKey;
+  const locked = changing ? [] : pending;
+  // field -> the registry's value the handler saw
+  const changed: Record<string, string> = {
+    ...(naming ? { name: "" } : {}),
+    ...(changing
+      ? Object.fromEntries(change.rows.map((r) => [r.key, r.raw]))
+      : {}),
+  };
+  const changedKeys = JSON.stringify(changed);
   // The rows kept, with the registry value seen: a value changed since is refused by the API.
   const keptRows = Object.fromEntries(keptNow.map((r) => [r.key, r.raw]));
   const keptKeys = JSON.stringify(keptRows);
@@ -441,9 +451,12 @@ function NewCertificateForm({
             DATA_ROWS.map((key) => [key, (values[key] ?? "").trim()]),
           ),
           registry_kept: keptRows,
-          ...(renaming
+          ...(changedKeys !== "{}"
             ? {
-                registry_changed: { name: rename.raw, rabbit: nameRow?.rabbit },
+                registry_changed: {
+                  ...changed,
+                  rabbit: (changing ? owner : nameRow)?.rabbit,
+                },
               }
             : {}),
         }
@@ -542,8 +555,8 @@ function NewCertificateForm({
     mode,
     effective,
     buying,
-    keptKeys, // skiljerBody reads it
-    renaming,
+    keptKeys, // skiljerBody reads these two
+    changedKeys,
     form,
     grandparents,
     latest,
@@ -672,22 +685,32 @@ function NewCertificateForm({
       locked={locked}
       kept={keptNow}
       canAsk={!!askBreeder}
-      rename={rename}
-      renaming={renaming}
-      onRename={() => {
-        setRenameId(renameKey);
+      change={change}
+      changing={changing}
+      onChange={() => {
+        setChangeId(changeKey);
         dropTrial(); // "När du sparar" is asked again
         setAsking(null);
       }}
-      onUndoRename={() => {
-        setRenameId(null);
+      onUndoChange={() => {
+        setChangeId(null);
+        dropTrial();
+      }}
+      newName={newName}
+      naming={naming}
+      onName={() => {
+        setNameId(nameKey);
+        dropTrial();
+      }}
+      onUndoName={() => {
+        setNameId(null);
         dropTrial();
       }}
       asking={asking === form.individual.trim()}
       onAsk={() => setAsking(form.individual.trim())}
       onKeep={() => {
         setKept((k) => [...k, ...locked.map((r) => r.id)]);
-        if (locked.some((r) => r.key === "name")) setRenameId(null);
+        setChangeId(null);
         setAsking(null); // the question is for rows still to decide
       }}
       onUndo={() => {

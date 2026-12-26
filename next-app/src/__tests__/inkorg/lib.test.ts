@@ -380,6 +380,14 @@ describe("the …/spara payload", () => {
     expect(initialSaveMode({ fields: {}, checks: [] })).toBe("ny_kanin");
     expect(initialSaveMode(null)).toBe("ny_kanin");
   });
+  it("the optional colours go with a new rabbit only when typed (#729)", () => {
+    const form = { ...filled, eye_color: " Brun ", claw_color: "  " };
+    const sent = buildSavePayload("ny_kanin", form);
+    expect(sent.eye_color).toBe("Brun");
+    expect(sent).not.toHaveProperty("claw_color");
+    expect(sent).not.toHaveProperty("belly_color");
+  });
+
   it("a new rabbit: every field of the certificate, numbers trimmed and upper case", () => {
     expect(buildSavePayload("ny_kanin", filled)).toEqual({
       action: "ny_kanin",

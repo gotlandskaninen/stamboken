@@ -147,6 +147,9 @@ const ALL_ROWS = [
   "Kön",
   "Födelsedatum",
   "Färg",
+  "Ögonfärg",
+  "Klofärg",
+  "Färg på buken",
   "Antal födda",
   "Levande efter 6 veckor",
   "Mor",
@@ -2280,6 +2283,108 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       expect(
         screen.getByText(/Namnet blir Ängens Elsa när du sparar/),
       ).toBeInTheDocument();
+    });
+  });
+
+  describe("#729: eye colour, claw colour and belly colour", () => {
+    // Stamboken has Blå eyes and no claw colour; the other rows are as the test says
+    const answer =
+      (may: boolean, more: Reconciliation["rows"] = {}) =>
+      async (
+        _item: number,
+        _doc: number,
+        values: Record<string, string>,
+      ): Promise<Reconciliation> => ({
+        rows: {
+          eye_color: {
+            registry: "Blå",
+            status: values.eye_color === "Brun" ? "skiljer" : "ingen",
+            may_change: may,
+            rabbit: 5,
+          },
+          claw_color: { registry: null, status: "ingen" },
+          ...more,
+        },
+        checks: [],
+      });
+    const typed = async (
+      respond: ReturnType<typeof answer>,
+      values: Record<string, string>,
+    ) => {
+      vi.mocked(reconcileDocument).mockImplementation(respond);
+      vi.mocked(trySave).mockResolvedValue({ plan: [], refused: false });
+      show(doc({ proposal: FOUND }));
+      type("Individnummer i Stamboken", "G9001-2411");
+      for (const [label, value] of Object.entries(values)) type(label, value);
+      await wait(250);
+    };
+    const button = (name: string) => screen.queryByRole("button", { name });
+    const EYE = "Intyget stämmer: ändra ögonfärgen i Stamboken till Brun";
+
+    it("changes the value with the save once chosen, and can be taken back", async () => {
+      await typed(answer(true), { Ögonfärg: "Brun" });
+      expect(
+        screen.getByText(
+          "Ögonfärg skiljer: intyget visar Brun, Stamboken har Blå.",
+        ),
+      ).toBeInTheDocument();
+      fireEvent.click(button(EYE)!);
+      expect(
+        screen.getByText(/Ögonfärgen ändras från Blå till Brun när du sparar/),
+      ).toBeInTheDocument();
+      await wait(250);
+      expect(vi.mocked(trySave).mock.lastCall?.[2]).toMatchObject({
+        registry_changed: { eye_color: "Blå", rabbit: 5 },
+        compared: { eye_color: "Brun" },
+        registry_kept: {},
+      });
+      fireEvent.click(button("Ändra inte i Stamboken")!);
+      expect(screen.getByText("Vad gäller?")).toBeInTheDocument();
+    });
+
+    it("changes the name and the value with one choice", async () => {
+      await typed(
+        answer(true, {
+          name: {
+            registry: "Elsa",
+            status: "skiljer",
+            may_change: true,
+            rabbit: 5,
+          },
+        }),
+        { Ögonfärg: "Brun", Namn: "Elsie" },
+      );
+      fireEvent.click(
+        button("Intyget stämmer: ändra namnet och ögonfärgen i Stamboken")!,
+      );
+      await wait(250);
+      expect(vi.mocked(trySave).mock.lastCall?.[2]).toMatchObject({
+        registry_changed: { name: "Elsa", eye_color: "Blå", rabbit: 5 },
+      });
+    });
+
+    it("offers no change while another row differs too", async () => {
+      await typed(
+        answer(true, { litter_size: { registry: "5", status: "skiljer" } }),
+        { Ögonfärg: "Brun" },
+      );
+      expect(button(EYE)).toBeNull();
+      expect(button("Fotot lästes fel, Stamboken stämmer")).not.toBeNull();
+    });
+
+    it("tells one who may not change it", async () => {
+      await typed(answer(false), { Ögonfärg: "Brun" });
+      expect(button(EYE)).toBeNull();
+      expect(
+        screen.getByText(/Du får inte ändra ögonfärgen\./),
+      ).toBeInTheDocument();
+    });
+
+    it("gives an empty row no status and does not count it", async () => {
+      await typed(answer(true), {});
+      expect(rowOf("Klofärg")).not.toHaveTextContent("inget att jämföra");
+      expect(screen.getByText(/· 0 utan jämförelse/)).toBeInTheDocument();
+      expect(input("Klofärg")).not.toBeRequired();
     });
   });
 

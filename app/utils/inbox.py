@@ -3214,7 +3214,7 @@ def follow_rabbit(item, certificates=None):
         _move(item, genebank_id, None, letter=letter)
 
 
-def saved(item, document, user, individual, action, paper_number=None, attested=False, registry_kept=(), renamed=None):
+def saved(item, document, user, individual, action, paper_number=None, attested=False, registry_kept=(), renamed=None, texts_written=()):
     """
     The rabbit a certificate document registered or certified, with the certificate number it was saved as and
     the individual number the paper shows (`paper_number`: a paper Stamboken's number overrode is not this
@@ -3237,6 +3237,8 @@ def saved(item, document, user, individual, action, paper_number=None, attested=
         extra["registry_kept"] = list(registry_kept)
     if renamed:  # #701. Not the name before: the event is read by the whole queue, also of the other genebank
         extra["name_to"] = renamed
+    if texts_written:  # #729: which, never the text
+        extra["texts_written"] = list(texts_written)
     log_event(item, user, "sparad", document=document.id, action=action, individual=individual.number, **extra)
 
 
