@@ -5,6 +5,7 @@ import { LinkButton } from "@/components/public/LinkButton";
 import { NavDropdown } from "./NavDropdown.client";
 import { NavLink } from "./NavLink.client";
 import { MobileDrawer } from "./MobileDrawer.client";
+import { listingsEnabled } from "@/lib/marknad-server";
 import { getNavigation } from "@/lib/payload-queries";
 
 // Safety net used only if the CMS Navigation collection is empty/unreachable,
@@ -42,8 +43,17 @@ const FALLBACK_NAV_LINKS = [
 ];
 
 export async function PublicNav() {
-  const cmsLinks = await getNavigation();
-  const NAV_LINKS = cmsLinks.length ? cmsLinks : FALLBACK_NAV_LINKS;
+  const [cmsLinks, listings] = await Promise.all([
+    getNavigation(),
+    listingsEnabled(),
+  ]);
+  // The ads take the forum's place the moment they are switched on, also in the CMS's own menu (#60).
+  const NAV_LINKS = (cmsLinks.length ? cmsLinks : FALLBACK_NAV_LINKS).map(
+    (link) =>
+      listings && link.href === "/medlemsforum"
+        ? { ...link, label: "Annonser", href: "/annonser" }
+        : link,
+  );
   return (
     <Box
       component="header"
@@ -126,7 +136,7 @@ export async function PublicNav() {
         sx={{
           display: { xs: "none", md: "flex" },
           alignItems: "center",
-          gap: { md: 3.5, lg: 6 },
+          gap: { md: 3, lg: 5 },
         }}
       >
         {NAV_LINKS.map((link) =>
@@ -167,7 +177,11 @@ export async function PublicNav() {
               <circle cx={12} cy={7} r={4} />
             </Box>
           }
-          sx={{ display: { xs: "none", md: "inline-flex" } }}
+          sx={{
+            display: { xs: "none", md: "inline-flex" },
+            whiteSpace: "nowrap",
+            flexShrink: 0,
+          }}
         >
           Logga in
         </LinkButton>

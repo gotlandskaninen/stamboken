@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { appVersion } from "@/lib/appVersion";
+import { listingsEnabled } from "@/lib/marknad-server";
 import Image from "next/image";
 import { Box, Typography } from "@mui/material";
 import { EUFundingBadge } from "./EUFundingBadge";
@@ -13,7 +14,9 @@ type FooterLink = {
 
 const CONTACT_EMAIL = "info@gotlandskaninen.se";
 
-const FOOTER_ROWS: Array<{ heading: string; links: FooterLink[] }> = [
+const footerRows = (
+  listings: boolean,
+): Array<{ heading: string; links: FooterLink[] }> => [
   {
     heading: "Läs mer",
     links: [
@@ -29,7 +32,9 @@ const FOOTER_ROWS: Array<{ heading: string; links: FooterLink[] }> = [
     heading: "Medlem",
     links: [
       { label: "Bli medlem", href: "/bli-medlem" },
-      { label: "Medlemsforum", href: "/medlemsforum" },
+      listings
+        ? { label: "Annonser", href: "/annonser" }
+        : { label: "Medlemsforum", href: "/medlemsforum" },
       { label: "Stamboken Online", href: "/stamboken-online" },
       {
         label: "Facebooksida",
@@ -58,7 +63,8 @@ const footerLinkSx = {
   "&:hover": { textDecorationColor: "var(--sb-lera)" },
 } as const;
 
-export function PublicFooter() {
+export async function PublicFooter() {
+  const rows = footerRows(await listingsEnabled());
   return (
     <Box
       component="footer"
@@ -160,7 +166,7 @@ export function PublicFooter() {
       {/* One row per group: label left, links flowing right. Phones: the
           label on top and the links in two columns. */}
       <Box sx={{ mt: 8, borderTop: 1, borderColor: "line.main" }}>
-        {FOOTER_ROWS.map((row) => (
+        {rows.map((row) => (
           <Box
             key={row.heading}
             sx={{

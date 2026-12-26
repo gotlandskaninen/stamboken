@@ -4,6 +4,7 @@ import { Box, Typography } from "@mui/material";
 import { LinkButton } from "@/components/public/LinkButton";
 import { Icon, ICONS } from "@/components/public/Icons";
 import { EUFundingBadge } from "@/components/public/EUFundingBadge";
+import { listingsEnabled } from "@/lib/marknad-server";
 
 const heroLinkSx = {
   display: "inline-block",
@@ -16,10 +17,12 @@ const heroLinkSx = {
 } as const;
 
 // Members' errands from the first screen: log in (the same target as the
-// menu's button), the forum, and contact for intyg and questions.
-const MEMBER_LINKS = [
+// menu's button), the forum or the ads that replace it, and contact for intyg and questions.
+const memberLinks = (listings: boolean) => [
   { href: "/stamboken/min-besattning", label: "Logga in" },
-  { href: "/medlemsforum", label: "Medlemsforum" },
+  listings
+    ? { href: "/annonser", label: "Annonser" }
+    : { href: "/medlemsforum", label: "Medlemsforum" },
   { href: "/kontakt", label: "Kontakt" },
 ];
 
@@ -28,7 +31,7 @@ const italicSx = {
   fontStyle: "italic",
 } as const;
 
-function HeroSection() {
+function HeroSection({ listings }: { listings: boolean }) {
   return (
     <Box
       component="section"
@@ -117,7 +120,7 @@ function HeroSection() {
           >
             Redan medlem?
           </Box>
-          {MEMBER_LINKS.map((l) => (
+          {memberLinks(listings).map((l) => (
             <Link key={l.href} href={l.href} style={{ textDecoration: "none" }}>
               <Box component="span" sx={heroLinkSx}>
                 {l.label}
@@ -167,13 +170,13 @@ function HeroSection() {
   );
 }
 
-const MISSION_LINKS = [
+const missionLinks = (listings: boolean) => [
   { href: "/foreningen", label: "Så fungerar genbanken" },
   { href: "/bli-genbanksbesattning", label: "Bli genbanksbesättning" },
-  { href: "/kontakt", label: "Köpa kanin" },
+  { href: listings ? "/annonser" : "/kontakt", label: "Köpa kanin" },
 ];
 
-function MissionSection() {
+function MissionSection({ listings }: { listings: boolean }) {
   return (
     <Box component="section" sx={{ px: { xs: 6, md: 14 }, pt: 16 }}>
       <Box
@@ -198,7 +201,7 @@ function MissionSection() {
             kanin i genbanken har ett intyg och finns i stamboken.
           </Typography>
           <Box sx={{ mt: 2, display: "flex", flexWrap: "wrap", columnGap: 6 }}>
-            {MISSION_LINKS.map((l) => (
+            {missionLinks(listings).map((l) => (
               <Link
                 key={l.href}
                 href={l.href}
@@ -411,22 +414,31 @@ function EUSection() {
   );
 }
 
-const MEMBER_BENEFITS: {
+const memberBenefits = (
+  listings: boolean,
+): {
   title: string;
   text: string;
   href?: string;
   cta?: string;
-}[] = [
+}[] => [
   {
     title: "Tidskriften Koharen",
     text: "Tre nummer om året med artiklar, reportage, annonser och kontaktuppgifter.",
   },
-  {
-    title: "Medlemsforum",
-    text: "Fråga och jämför med andra uppfödare.",
-    href: "/medlemsforum",
-    cta: "Läs mer",
-  },
+  listings
+    ? {
+        title: "Annonser",
+        text: "Sälj dina kaniner, eller hitta en ny.",
+        href: "/annonser",
+        cta: "Läs mer",
+      }
+    : {
+        title: "Medlemsforum",
+        text: "Fråga och jämför med andra uppfödare.",
+        href: "/medlemsforum",
+        cta: "Läs mer",
+      },
   {
     title: "Stamboken Online",
     text: "Registrera kaniner, kullar och härstamning.",
@@ -435,7 +447,8 @@ const MEMBER_BENEFITS: {
   },
 ];
 
-function MemberSection() {
+function MemberSection({ listings }: { listings: boolean }) {
+  const benefits = memberBenefits(listings);
   return (
     <Box component="section" sx={{ px: { xs: 6, md: 14 }, py: 20 }}>
       <Box
@@ -455,9 +468,9 @@ function MemberSection() {
             variant="lede"
             sx={{ mt: 3.5, maxWidth: 720, display: "block" }}
           >
-            Som medlem får du en tidskrift, ett forum och en stambok. Och du är
-            med och håller raserna vid liv, oavsett om du föder upp kaniner
-            själv.
+            Som medlem får du en tidskrift,{" "}
+            {listings ? "annonser" : "ett forum"} och en stambok. Och du är med
+            och håller raserna vid liv, oavsett om du föder upp kaniner själv.
           </Typography>
         </Box>
       </Box>
@@ -493,7 +506,7 @@ function MemberSection() {
         </Box>
         <Box>
           <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
-            {MEMBER_BENEFITS.map((b, i) => (
+            {benefits.map((b, i) => (
               <Box
                 component="li"
                 key={b.title}
@@ -505,7 +518,7 @@ function MemberSection() {
                   py: 4.5,
                   borderTop: "1px solid var(--sb-line)",
                   borderBottom:
-                    i === MEMBER_BENEFITS.length - 1
+                    i === benefits.length - 1
                       ? "1px solid var(--sb-line)"
                       : "none",
                 }}
@@ -576,13 +589,14 @@ function MemberSection() {
   );
 }
 
-export default function HomePage() {
+export default async function HomePage() {
+  const listings = await listingsEnabled();
   return (
     <>
-      <HeroSection />
-      <MissionSection />
+      <HeroSection listings={listings} />
+      <MissionSection listings={listings} />
       <BreedsSection />
-      <MemberSection />
+      <MemberSection listings={listings} />
       <EUSection />
     </>
   );

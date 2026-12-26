@@ -88,6 +88,7 @@ def _own(ad_id):
 
 
 @annonser_bp.route("/status", methods=["GET"])  # [Next.js]
+@limiter.exempt  # asked for the menu of every page on the site; reads a setting, no database
 def status():
     return jsonify(enabled=settings.annonser.enabled)
 
