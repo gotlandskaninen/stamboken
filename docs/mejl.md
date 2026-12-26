@@ -288,6 +288,12 @@ Två mejl går till annonsören själv (mottagartypen `member`, kategori `T`, pa
 - `annons.borttagen` (prioritet 1): föreningen har tagit bort annonsen; skälet står i mejlet. `Reply-To` är
   genbankens adress.
 
+`annons.paminnelse` blir `cancelled` om annonsen har förlängts, tagits bort eller slutat visas, med `ANNONSER`
+av, eller utan användbar adress. `annons.borttagen` går bara för en annons som föreningen har tagit bort.
+Meddelanden begränsas innan något köas: tre per annons och avsändare, 20 om dagen per konto, tre koder per
+adress och dygn, tio per IP-adress och timme och 60 sammanlagt i timmen. Anmälningar: tre per IP-adress och
+dygn och 20 sammanlagt i timmen.
+
 Gallringen (dagligen 04:05, före 04:10 då kopiorna i Skickat slängs) raderar gamla annonser och meddelanden
 och glömmer deras mejl; koden glöms efter ett dygn, och annonsörens två mejl märks för papperskorgen när
 annonsen gallras. Anonymiseras en medlem eller raderas ett konto går annonserna och meddelandena med.
