@@ -222,7 +222,11 @@ describe("the contact panel", () => {
       canChangeEmail: true,
     });
     expect(screen.getByText(member.lines[0])).toBeTruthy();
-    expect(screen.getByText(note)).toBeTruthy();
+    const field = screen.getByLabelText("Din e-post");
+    const hint = document.getElementById(
+      field.getAttribute("aria-describedby")!,
+    );
+    expect(hint?.textContent).toContain(note);
     expect(screen.queryByRole("link", { name: "Byt e-post" })).toBeNull();
     type("Meddelande", "Hej");
     type("Din e-post", "ny@example.com");

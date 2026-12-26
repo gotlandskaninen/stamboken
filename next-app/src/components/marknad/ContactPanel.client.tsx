@@ -324,22 +324,25 @@ export function ContactPanel({
             </div>
           )}
           {needsEmail && (
-            <>
-              {sender?.note && <p id="adress-not">{sender.note}</p>}
-              <Field
-                id="din-epost"
-                label="Din e-post"
-                type="email"
-                autoComplete="email"
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                hint="Vi mejlar en kod till dig, så att säljaren vet att adressen stämmer."
-                value={email}
-                onText={setEmail}
-                error={errorOf("email")}
-              />
-            </>
+            <Field
+              id="din-epost"
+              label="Din e-post"
+              type="email"
+              autoComplete="email"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              // the note is about the register's address, so it is read with the field
+              hint={[
+                sender?.note,
+                "Vi mejlar en kod till dig, så att säljaren vet att adressen stämmer.",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              value={email}
+              onText={setEmail}
+              error={errorOf("email")}
+            />
           )}
           <Trap value={trap} onText={setTrap} />
           {byButton}
