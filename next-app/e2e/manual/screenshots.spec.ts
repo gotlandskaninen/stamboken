@@ -92,8 +92,10 @@ async function makeListing(
   expect(shown.ok(), await shown.text()).toBeTruthy();
   const rabbit: ListingRabbit = await shown.json();
   if (rabbit.ad?.id) return rabbit.ad.id;
+  const { id: user } = await (await page.request.get("/api/user")).json();
   const created = await page.request.post("/api/v2/marknad", {
     data: {
+      konto: `konto-${user}`,
       individuals: [rabbit.id],
       body: "Lugn och social kanin, van vid barn.\nHämtas i Visby.",
       town: "Visby",
