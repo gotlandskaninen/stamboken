@@ -169,3 +169,27 @@ describe("MobileMenu", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("MobileMenu: Annonser (#60)", () => {
+  const items = (listings?: "prod") => {
+    mocks.user = { is_owner: ["G1"], listings } as unknown as UserContext;
+    render(<MobileMenu onNavigate={vi.fn()} onTyckTill={vi.fn()} />, {
+      wrapper: SnackbarProvider,
+    });
+    const links = screen
+      .getAllByRole("link")
+      .map((a) => [a.textContent, a.getAttribute("href")].join(" "));
+    cleanup();
+    return links;
+  };
+
+  it("adds Annonser while the public ads are on, and changes nothing else", () => {
+    const off = items();
+    const on = items("prod");
+    expect(off.join()).not.toContain("annonser");
+    expect(on.filter((link) => !off.includes(link))).toEqual([
+      "Annonser /stamboken/annonser",
+    ]);
+    expect(on).toHaveLength(off.length + 1);
+  });
+});

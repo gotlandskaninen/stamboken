@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   type ReactNode,
   useEffect,
+  useId,
   useRef,
   useState,
   useTransition,
@@ -13,17 +14,31 @@ import { NOT_SENT, type Viewer } from "@/lib/marknad";
 import { Field } from "./Field";
 import styles from "./marknad.module.css";
 
+const SWEDISH = {
+  ask: "Ta bort annonsen",
+  question: "Ta bort annonsen? Det går inte att ångra.",
+  cancel: "Avbryt",
+  done: "Annonsen är borttagen.",
+  all: "Se alla annonser",
+};
+
 /** "Ta bort annonsen", asked once more; the association also says why. */
 export function RemoveListing({
   listingId,
   removesAs,
   children,
+  text = SWEDISH,
+  onRemoved,
 }: {
   listingId: number;
   removesAs: NonNullable<Viewer["removes_as"]>;
   /** The owner's banner around the button: gone with the ad. */
   children?: ReactNode;
+  /** For the pages that are read in other languages. */
+  text?: typeof SWEDISH;
+  onRemoved?: () => void;
 }) {
+  const questionId = useId();
   const [open, setOpen] = useState<boolean | null>(null); // null: never asked
   const [done, setDone] = useState(false);
   const [note, setNote] = useState("");
@@ -41,10 +56,10 @@ export function RemoveListing({
     return (
       <div className={styles.stack}>
         <p ref={start} tabIndex={-1} role="status">
-          Annonsen är borttagen.
+          {text.done}
         </p>
         <Link href="/annonser" className={styles.link}>
-          Se alla annonser
+          {text.all}
         </Link>
       </div>
     );
@@ -56,12 +71,12 @@ export function RemoveListing({
       autoFocus={open === false} // back from Avbryt
       onClick={() => setOpen(true)}
     >
-      Ta bort annonsen
+      {text.ask}
     </button>
   ) : (
     <form
       className={`${styles.stack} ${styles.panel} ${styles.one}`}
-      aria-labelledby="ta-bort-fraga"
+      aria-labelledby={questionId}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -69,16 +84,18 @@ export function RemoveListing({
         startTransition(async () => {
           try {
             const answer = await removeListing(listingId, note);
-            if (answer.ok) setDone(true);
-            else setRefused(answer);
+            if (answer.ok) {
+              setDone(true);
+              onRemoved?.();
+            } else setRefused(answer);
           } catch {
             setRefused({ error: NOT_SENT });
           }
         });
       }}
     >
-      <p ref={start} tabIndex={-1} id="ta-bort-fraga" className={styles.h2}>
-        Ta bort annonsen? Det går inte att ångra.
+      <p ref={start} tabIndex={-1} id={questionId} className={styles.h2}>
+        {text.question}
       </p>
       {removesAs === "forening" && (
         <Field
@@ -102,7 +119,7 @@ export function RemoveListing({
           className={`sb-btn ${styles.button} ${styles.remove}`}
           disabled={pending}
         >
-          Ta bort annonsen
+          {text.ask}
         </button>
         <button
           type="button"
@@ -110,7 +127,7 @@ export function RemoveListing({
           disabled={pending}
           onClick={() => setOpen(false)}
         >
-          Avbryt
+          {text.cancel}
         </button>
       </div>
     </form>

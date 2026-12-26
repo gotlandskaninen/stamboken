@@ -87,11 +87,12 @@ export function genebanksFor(
 }
 
 // "Genetik" only for those with a genebank above; "Min besättning" only for those who own a herd; "Inkorg" only for those who work
-// in the intake queue (works_in_queue from /v2/inkorg/notiser/antal).
+// in the intake queue (works_in_queue from /v2/inkorg/notiser/antal); "Annonser" only while the public ads are on.
 export function navItemsFor(
   worksInQueue: boolean,
   hasHerd: boolean,
   genetics = false,
+  listings = false,
 ): NavItem[] {
   return [
     ...NAV_ITEMS.filter(
@@ -99,6 +100,16 @@ export function navItemsFor(
         (hasHerd || i.key !== "min-besattning") &&
         (genetics || i.key !== "genetik"),
     ),
+    ...(listings
+      ? [
+          {
+            key: "annonser",
+            i18nKey: "sidebar.annonser",
+            href: "/stamboken/annonser",
+            icon: "pin" as const,
+          },
+        ]
+      : []),
     {
       key: "arsrapport",
       i18nKey: "sidebar.arsrapport",
