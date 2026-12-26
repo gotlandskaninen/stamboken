@@ -542,6 +542,11 @@
   overflow-wrap: anywhere;
 }
 
+/* nothing to press here: below the buttons, so that they are in view on a phone (#676) */
+.after {
+  order: 1;
+}
+
 .onRabbit p {
   margin: 0;
 }

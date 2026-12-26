@@ -73,7 +73,9 @@ export function RabbitListing({
     );
   const button = `sb-btn sb-btn-secondary ${rabbit.button}`;
   return (
-    <div className={styles.onRabbit}>
+    <div
+      className={`${styles.onRabbit} ${state === "ej_kopplad" ? styles.after : ""}`}
+    >
       {state === "ej_kopplad" ? (
         <p>{t("ads.rabbit.notLinked")}</p>
       ) : (
