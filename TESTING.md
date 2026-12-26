@@ -150,9 +150,12 @@ skrivas om i samma PR.
 
 - Kontrollera vilken checkout som äger portarna innan du verifierar:
   `docker ps --format '{{.Names}}\t{{.Ports}}' | grep -E "9090|3000"`.
-- Gå alltid via nginx på `https://localhost`, aldrig direkt mot `:3000` eller
-  `:9090`. Certifikatet är självsignerat, så ignorera certifikatfel
-  (`ignoreHTTPSErrors: true` i Playwright).
+- En egen stack för en UI-ändring, med roller, bredder och skärmbilder:
+  [VERIFICATION.md](VERIFICATION.md).
+- Genetiksidorna fungerar bara via nginx på `https://localhost`. Certifikatet är
+  självsignerat, så ignorera certifikatfel (`ignoreHTTPSErrors: true` i Playwright).
+  I en ny checkout startar nginx inte förrän bara `nginx/herdbook.conf` är
+  monterad; filen för local-production pekar på `api-test`, som inte finns här.
 - Starta hela stacken med `docker compose up -d`, inte enstaka tjänster. API:t
   startar utan `s3backend`, men foton, intyg och uppladdningar fallerar då.
   Kontrollera före genomklickningen att alla tjänster är uppe och friska:
@@ -241,8 +244,8 @@ lokalt och behövs inte inför en PR. Använd det för att felsöka ett steg.
 | Arbetsflöde | Trigger | Innehåll |
 |-------------|---------|----------|
 | `python_tests.yml` | push och PR mot `main` | skripttester (`scripts/tests/`) + pytest mot PostgreSQL-servicecontainer, i fyra delar; se nedan |
-| `playwright.yml` | PR mot `main`, push till `feature/**` | `Playwright — Next.js` (e2e mot dev-server, i fyra delar med var sin databas) och `Playwright — Legacy (advisory)` (`continue-on-error`, blockerar inte) |
-| `next_tests.yml` | push och PR mot `main` | `Vitest, ESLint, tsc` i `next-app/` |
+| `playwright.yml` | PR mot och push till `main` och `release/**`, push till `feature/**` | `Playwright — Next.js` (e2e mot dev-server, i fyra delar med var sin databas) och `Playwright — Legacy (advisory)` (`continue-on-error`, blockerar inte) |
+| `next_tests.yml` | push och PR mot `main` och `release/**` | `Vitest, ESLint, tsc` i `next-app/`: Vitest i två delar, med tsc i den ena och ESLint i den andra |
 | `lint.yml` | push till `main` och `release/**`, alla PR:er | super-linter |
 | `security.yml` | push och PR mot `main` | Trivy och Semgrep |
 | `build-and-publish.yml` | se filen | image-byggen och release |
@@ -310,5 +313,6 @@ användarnamn och roller står där.
 - [next-app/README.md](next-app/README.md) - Playwright-konfigurationer
 - [docs/legacy-regression-testing.md](docs/legacy-regression-testing.md) - Legacy-regression
 - [docs/db-migrations.md](docs/db-migrations.md) - Databasmigrationer
+- [VERIFICATION.md](VERIFICATION.md) - Verifiera en UI-ändring
 - [CLAUDE.md](CLAUDE.md) - AI-assistentguide
 - [ADR-0006](docs/adr/0006-api-compatibility-during-migration.md) - API-kompatibilitet under migration
