@@ -18,6 +18,7 @@ const USERS = {
   },
   manager: { username: "test-gk-manager", password: "test-gk-pass" },
   admin: { username: "test-admin", password: "test-admin-pass" },
+  buyer: { username: "test-buyer", password: "test-buyer-pass" },
 } as const;
 type Role = keyof typeof USERS | "anonymous";
 
@@ -77,6 +78,53 @@ async function makeSexRequest(page: Page, context: BrowserContext) {
   sexRequestMade = true;
 }
 
+// The public ads (#60), as test-member sells them: one published and one draft, each of a rabbit that is in no other
+// picture. Once for both widths, and a run by hand finds them again.
+type ListingRabbit = { id: number; ad: { id: number | null } | null };
+async function makeListing(
+  page: Page,
+  context: BrowserContext,
+  number: string,
+  publish: boolean,
+) {
+  await login(page, context, "member");
+  const shown = await page.request.get(`/api/v2/individual/${number}`);
+  expect(shown.ok(), await shown.text()).toBeTruthy();
+  const rabbit: ListingRabbit = await shown.json();
+  if (rabbit.ad?.id) return rabbit.ad.id;
+  const created = await page.request.post("/api/v2/marknad", {
+    data: {
+      individuals: [rabbit.id],
+      body: "Lugn och social kanin, van vid barn.\nHämtas i Visby.",
+      town: "Visby",
+      region: "Gotland",
+      price: 600,
+      audience: "alla",
+    },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const { id, updated_at } = await created.json();
+  if (publish) {
+    const published = await page.request.post(
+      `/api/v2/marknad/${id}/publicera`,
+      { data: { seen_updated_at: updated_at } },
+    );
+    expect(published.status(), await published.text()).toBe(200);
+  }
+  return id as number;
+}
+const publishedListing = (page: Page, context: BrowserContext) =>
+  makeListing(page, context, "G1274-2311", true);
+
+// The button's and the form's rabbit has no ad.
+async function findNewListingForm(page: Page, context: BrowserContext) {
+  await login(page, context, "member");
+  const shown = await page.request.get("/api/v2/individual/G1274-2353");
+  expect(shown.ok(), await shown.text()).toBeTruthy();
+  const { id } = await shown.json();
+  return `/stamboken/annonser/ny?kanin=G1274-2353&id=${id}`;
+}
+
 type Shot = {
   name: string;
   role: Role;
@@ -86,7 +134,8 @@ type Shot = {
   /** A heading that must be on the page, where a 200 can still be an error page. */
   heading?: string;
   /** What the seed lacks, made through the API before the page is opened. */
-  setup?: (page: Page, context: BrowserContext) => Promise<void>;
+  /** A returned string is the path to open instead of `path`. */
+  setup?: (page: Page, context: BrowserContext) => Promise<string | void>;
 };
 
 const SHOTS: Shot[] = [
@@ -401,6 +450,13 @@ async function act(page: Page, action: string) {
           summary.scrollIntoView();
         });
       break;
+    case "align":
+      // to the top, also when a part of it is already in view; the sticky header covers the first 100 px
+      await page.getByRole("heading", { name: arg }).evaluate((el) => {
+        el.scrollIntoView();
+        window.scrollBy(0, -100);
+      });
+      break;
     case "scroll":
       await page
         .getByRole("heading", { name: arg })
@@ -416,6 +472,58 @@ test.beforeEach(async ({ page }) => {
   await answerTourOffer(page);
 });
 
+// After the others: the rabbits' pages say "Annonserad till" from here on.
+SHOTS.push(
+  {
+    name: "annons-knapp",
+    role: "member",
+    path: "/stamboken/individ/G1274-2353",
+    heading: "Visby Test-04",
+  },
+  {
+    name: "annons-formular",
+    role: "member",
+    path: "",
+    setup: findNewListingForm,
+    heading: "Skriv annonsen",
+  },
+  {
+    name: "annons-forhandsgranskning",
+    role: "member",
+    path: "",
+    setup: async (page, context) =>
+      `/stamboken/annonser/${await makeListing(page, context, "G1274-2113", false)}`,
+    actions: ["click:Förhandsgranska", "top:"],
+    heading: "Så här ser annonsen ut",
+  },
+  {
+    name: "mina-annonser",
+    role: "member",
+    path: "/stamboken/annonser",
+    setup: async (page, context) => {
+      await publishedListing(page, context);
+      await makeListing(page, context, "G1274-2113", false);
+    },
+    heading: "Mina annonser",
+    fullPage: true,
+  },
+  {
+    name: "annons-publik",
+    role: "anonymous",
+    path: "",
+    setup: async (page, context) =>
+      `/annonser/${await publishedListing(page, context)}`,
+  },
+  {
+    name: "annons-kontakt",
+    role: "buyer",
+    path: "",
+    setup: async (page, context) =>
+      `/annonser/${await publishedListing(page, context)}`,
+    actions: ["align:Kontakta säljaren"],
+  },
+);
+
 for (const shot of SHOTS) {
   for (const [suffix, viewport] of [
     ["mobil", { width: 375, height: 812 }],
@@ -428,11 +536,11 @@ for (const shot of SHOTS) {
         "taken by the other project",
       );
       await page.setViewportSize(viewport);
-      await shot.setup?.(page, context);
+      const path = (await shot.setup?.(page, context)) || shot.path;
       await login(page, context, shot.role);
-      const res = await page.goto(shot.path, { waitUntil: "networkidle" });
+      const res = await page.goto(path, { waitUntil: "networkidle" });
       // A 404 or a redirect to sign-in must fail, not become a picture.
-      expect(res?.status(), shot.path).toBeLessThan(400);
+      expect(res?.status(), path).toBeLessThan(400);
       if (shot.role !== "anonymous")
         expect(new URL(page.url()).pathname).not.toBe("/auth/sign-in");
       await page
