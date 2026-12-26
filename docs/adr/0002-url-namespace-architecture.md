@@ -46,7 +46,7 @@ namespaces.
 | `/medlem/*` | Medlemsregister | Middleware `session` + `requireUser()` | `(app)/medlem` | Next.js |
 | `/ansok` | Publik medlemsansökan | Ingen — publik POST | `(app)/(public)/ansok` | Next.js |
 | `/medlemsforum` | Publik sida | Ingen | `(app)/(public)/medlemsforum` | Next.js |
-| /annonser/* | Publika kaninannonser | Ingen; Flask avgör vad läsaren får se | (app)/(public)/annonser | Next.js |
+| `/annonser/*` | Publika kaninannonser | Ingen; Flask avgör vad läsaren får se | `(app)/(public)/annonser` | Next.js |
 | `/stamboken-online` | Publik sida | Ingen | `(app)/(public)/stamboken-online` | Next.js |
 | `/bli-genbanksbesattning` | Publik informationssida (steg-för-steg) | Ingen | `(app)/(public)/bli-genbanksbesattning` | Next.js |
 | `/integritetspolicy` | Publik sida: hur föreningen behandlar personuppgifter | Ingen | `(app)/(public)/integritetspolicy` | Next.js |
