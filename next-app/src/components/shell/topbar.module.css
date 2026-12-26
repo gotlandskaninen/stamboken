@@ -479,6 +479,18 @@
   }
 }
 
+/* With Annonser (#60) the links of a genbanksansvarig with a herd need about 65 px more than there is
+   just above the breakpoint: the emblem stands alone there, its link keeps the name. */
+@media (min-width: 1280px) and (max-width: 1365px) {
+  .left:has([data-tour="nav-genetik"]) .wordmarkText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 .navBadge {
   display: inline-block;
   margin-left: 6px;
