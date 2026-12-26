@@ -359,7 +359,7 @@ class OutsiderTest(ContactTest):
         other = self.ad()
         answer = self.reply(self.listing, None)
         unknown = {**answer, "message_id": 999999}
-        expected = {"field": "code", "detail": "Koden gäller inte. Skicka meddelandet igen för att få en ny kod."}
+        expected = {"field": "code", "detail": "Koden gäller inte. Klicka på Skicka koden igen för att få en ny."}
         for refused in (
             self.confirm(unknown, status=400, code="00000000"),
             self.confirm(answer, ad=other, status=400),

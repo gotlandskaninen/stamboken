@@ -2223,7 +2223,7 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Ett mejl om annonsen skickas just nu. Försök igen om en stund. | Ta bort annons | Vänta en stund och försök igen. |
 | Annonsen är borttagen. Gör en ny annons. | Annons | Börja om på kaninens sida. |
 | Koden stämmer inte. Läs i mejlet och försök igen. | Kontakta säljaren | Skriv de åtta siffrorna ur det senaste mejlet. |
-| Koden gäller inte längre. Skicka meddelandet igen för att få en ny kod. | Kontakta säljaren | Klicka **Skicka koden igen**. |
+| Koden gäller inte längre. Klicka på Skicka koden igen för att få en ny. | Kontakta säljaren | Klicka **Skicka koden igen**. |
 | Du har redan skickat tre meddelanden om den här annonsen. | Kontakta säljaren | Vänta på säljarens svar. |
 | Det har gjorts för många försök. Försök igen senare. | Kontakta säljaren | Vänta till senare, till exempel nästa dag. |
 

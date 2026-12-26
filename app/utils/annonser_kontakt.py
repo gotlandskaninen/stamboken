@@ -331,14 +331,14 @@ def _browsers_message(ad, message_id, browser):
             AdMessage.browser_hash == login_code.browser_hash(browser),
         )
     if message is None:
-        raise AdError(400, "Koden gäller inte. Skicka meddelandet igen för att få en ny kod.", "code")
+        raise AdError(400, "Koden gäller inte. Klicka på Skicka koden igen för att få en ny.", "code")
     return message
 
 
 def _refused_code(message, code):
     """None when the code is right, else what to say. A wrong try is counted here: the caller commits, then raises."""
     if message.confirmed_at is None and not _usable(message):
-        return "Koden gäller inte längre. Skicka meddelandet igen för att få en ny kod."
+        return "Koden gäller inte längre. Klicka på Skicka koden igen för att få en ny."
     digits = re.sub(r"[\s-]", "", code) if isinstance(code, str) and len(code) <= 20 else ""
     right = mail.one_time_code(message.id, message.nonce)
     if re.fullmatch("[0-9]{8}", digits) and hmac.compare_digest(right, digits):
