@@ -127,6 +127,9 @@ export default async function ListingPage(props: Props) {
             <ContactUnreachable />
           ) : (
             <ContactPanel
+              // another account gets nothing that was written for the last one
+              key={`${accountKey(user)}:${id}`}
+              rabbits={ad.rabbits.length}
               listingId={id}
               breed={ad.breed}
               audience={ad.audience}

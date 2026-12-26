@@ -92,6 +92,7 @@ export function ListingPreview({
                 breed={view.breed}
                 audience={view.audience}
                 viewer={view.viewer}
+                rabbits={view.rabbits.length}
                 account="forhandsvisning"
                 sender={null}
                 canChangeEmail={false}

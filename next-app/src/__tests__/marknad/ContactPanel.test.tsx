@@ -141,7 +141,9 @@ describe("the contact panel", () => {
     press("Skicka meddelandet");
     await screen.findByRole("alert");
     await pressWhenFree("Skicka koden igen");
-    await screen.findByText("Koden i mejlet gäller fortfarande.");
+    await screen.findByText(
+      "Vi har mejlat en ny kod. Den gamla gäller inte längre.",
+    );
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByLabelText("Kod")),
     );
@@ -150,6 +152,7 @@ describe("the contact panel", () => {
       body: "Hej! Finns den kvar?",
       email: "a@example.com",
       webbplats: "",
+      igen: true,
     });
     send.mockResolvedValue({
       ok: true,
@@ -304,7 +307,7 @@ describe("the contact panel", () => {
     });
   });
 
-  it("shows the new account's form after another has signed in, with the text kept", async () => {
+  it("asks for the new account's page after another has signed in", async () => {
     send.mockResolvedValue({
       ok: false,
       status: 409,
@@ -360,6 +363,88 @@ describe("the contact panel", () => {
     await waitFor(() => expect(submit().disabled).toBe(false));
     expect(screen.getByRole("alert").textContent).toBe("Upptaget.");
     expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("the final round", () => {
+  it("shows the message and the address again when the code has run out over a reload", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await codeStep();
+      await waitFor(() => expect(sessionStorage.length).toBe(1));
+      cleanup();
+      vi.setSystemTime(Date.now() + 11 * 60 * 1000);
+      panel();
+      expect(message().value).toBe("Hej! Finns den kvar?");
+      expect(
+        (screen.getByLabelText("Din e-post") as HTMLInputElement).value,
+      ).toBe("a@example.com");
+      expect(
+        screen.getByText("Koden gäller inte längre. Skicka meddelandet igen."),
+      ).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads nothing kept for a reader who may not send", () => {
+    const draft = { body: "Gästens", email: "gast@example.com", step: "form" };
+    sessionStorage.setItem(
+      "marknad:svar:ingen:7",
+      JSON.stringify({ ...draft, sent: {}, until: Date.now() + 60_000 }),
+    );
+    panel({ can_message: false, has_phone: true });
+    cleanup();
+    panel({ can_message: true });
+    expect(message().value).toBe("Gästens");
+    cleanup();
+    panel({ can_message: false, may_contact: false });
+    expect(screen.queryByDisplayValue("gast@example.com")).toBeNull();
+  });
+
+  it("locks the message and the address while the code is asked for", async () => {
+    let answer!: (value: never) => void;
+    send.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    panel();
+    type("Meddelande", "Hej");
+    type("Din e-post", "a@example.com");
+    press("Fortsätt");
+    await waitFor(() => expect(submit().disabled).toBe(true));
+    expect(message().readOnly).toBe(true);
+    expect(
+      (screen.getByLabelText("Din e-post") as HTMLInputElement).readOnly,
+    ).toBe(true);
+    await act(async () =>
+      answer({ ok: false, status: 429, error: "Försök senare." } as never),
+    );
+    expect(message().readOnly).toBe(false);
+  });
+
+  it("tells a signed-in reader who is not a member where to write", () => {
+    const sentence = "Är du redan medlem? Mejla stamboken@gotlandskaninen.se.";
+    const closed = { may_contact: false, can_message: false };
+    panel({ ...closed, signed_in: true }, { audience: "medlem" });
+    expect(screen.getByText(sentence)).toBeTruthy();
+    cleanup();
+    panel(closed, { audience: "medlem" });
+    expect(screen.queryByText(sentence)).toBeNull();
+  });
+
+  it("writes of several rabbits as several", () => {
+    panel(
+      { may_contact: false, can_message: false },
+      { audience: "besattning", rabbits: 2 },
+    );
+    expect(
+      screen.getByText(/Säljaren vill att kaninerna kommer till/),
+    ).toBeTruthy();
+    cleanup();
+    panel({}, { rabbits: 2 });
+    expect(
+      screen.getByText(
+        "Träffa kaninerna innan du betalar. Be att få se intygen.",
+      ),
+    ).toBeTruthy();
   });
 });
 
@@ -457,12 +542,14 @@ describe("the code step", () => {
     expect(screen.queryByRole("heading", { name: "Skriv koden" })).toBeNull();
   });
 
-  it("forgets it after ten minutes", async () => {
+  it("forgets it after an hour", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       await codeStep();
       await waitFor(() => expect(sessionStorage.length).toBe(1));
       await act(() => vi.advanceTimersByTimeAsync(10 * 60 * 1000));
+      expect(sessionStorage.length).toBe(1);
+      await act(() => vi.advanceTimersByTimeAsync(50 * 60 * 1000));
       expect(sessionStorage.length).toBe(0);
       cleanup();
       // also when the tab slept and no timer ran

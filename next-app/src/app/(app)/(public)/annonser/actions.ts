@@ -17,6 +17,8 @@ export async function sendReply(
     body: string;
     email: string;
     webbplats: string;
+    /** A new code for a message that waits for one. */
+    igen?: boolean;
   },
 ) {
   const jar = await cookies();

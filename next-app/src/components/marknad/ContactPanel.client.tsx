@@ -23,8 +23,9 @@ type Refusal = Extract<Answer, { ok: false }>;
 const offline: Refusal = { ok: false, status: 0, error: NOT_SENT };
 const SIGNED_OUT = "Du är utloggad. Logga in och försök igen.";
 
-/** As long as a code holds. */
-const KEEP_MS = 10 * 60 * 1000;
+/** As long as a code holds; what is written is kept longer, for a new code. */
+const CODE_MS = 10 * 60 * 1000;
+const KEEP_MS = 60 * 60 * 1000;
 
 /**
  * What is written while a code is awaited, or over a new sign-in: a phone loads the tab again when the reader fetches
@@ -36,6 +37,7 @@ interface Draft {
   step: "form" | "code";
   sent: { messageId: number; replyTo: string };
   until: number;
+  codeUntil: number;
 }
 
 // storage may be switched off or full: then nothing is kept
@@ -67,6 +69,7 @@ export function ContactPanel({
   account,
   sender,
   canChangeEmail,
+  rabbits = 1,
 }: {
   listingId: number;
   breed: string;
@@ -77,6 +80,8 @@ export function ContactPanel({
   /** Only for who is signed in. */
   sender: Sender | null;
   canChangeEmail: boolean;
+  /** How many the ad has, for the words. */
+  rabbits?: number;
 }) {
   const router = useRouter();
   // here, not in the steps: what is written survives every step and refusal
@@ -89,15 +94,24 @@ export function ContactPanel({
   const [refused, setRefused] = useState<Refusal | null>(null);
   const [resent, setResent] = useState<string>(); // what to say after "igen"
   const [pending, startTransition] = useTransition();
+  const [expired, setExpired] = useState(false); // the code, over a reload
 
-  const key = `marknad:svar:${account}:${listingId}`;
-  const [kept, setKept] = useState<{ key: string; until: number } | null>(null);
+  // who may not send has nothing kept, and reads nothing: a guest's address is in the guest's
+  const key = viewer.can_message
+    ? `marknad:svar:${account}:${listingId}`
+    : null;
+  const [kept, setKept] = useState<{
+    key: string;
+    until: number;
+    codeUntil: number;
+  } | null>(null);
   // Before the recall: in Strict Mode this must not write the empty form over what is kept.
   useEffect(() => {
     // another key: another account is signed in now, which gets nothing of it
     if (!kept || kept.key !== key || step === "sent") return;
-    if (Date.now() < kept.until)
-      keep(key, { body, email, step, sent, until: kept.until });
+    const { until, codeUntil } = kept;
+    if (Date.now() < until)
+      keep(kept.key, { body, email, step, sent, until, codeUntil });
   }, [kept, key, body, email, step, sent]);
   useEffect(() => {
     try {
@@ -105,14 +119,16 @@ export function ContactPanel({
       for (const name of Object.keys(sessionStorage))
         if (name.startsWith("marknad:svar:")) recall(name);
     } catch {}
-    const draft = recall(key);
+    const draft = key && recall(key);
     if (!draft) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- storage is only in the browser, after hydration
     setBody(draft.body);
     setEmail(draft.email);
     setSent(draft.sent);
-    setStep(draft.step);
-    setKept({ key, until: draft.until });
+    const over = draft.step === "code" && draft.codeUntil <= Date.now();
+    setStep(over ? "form" : draft.step);
+    setExpired(over);
+    setKept({ key, until: draft.until, codeUntil: draft.codeUntil });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!kept) return;
@@ -120,7 +136,10 @@ export function ContactPanel({
     return () => clearTimeout(timer);
   }, [kept]);
 
-  const keepFromNow = () => setKept({ key, until: Date.now() + KEEP_MS });
+  const keepFromNow = () => {
+    const now = Date.now();
+    if (key) setKept({ key, until: now + KEEP_MS, codeUntil: now + CODE_MS });
+  };
   function drop() {
     if (kept) forget(kept.key);
     setKept(null);
@@ -157,6 +176,7 @@ export function ContactPanel({
   function act(action: () => Promise<void>) {
     setRefused(null);
     setResent(undefined);
+    setExpired(false);
     startTransition(async () => {
       try {
         await action();
@@ -166,13 +186,15 @@ export function ContactPanel({
     });
   }
 
-  const send = () =>
+  /** `again`: the button asks for a new code for the same message. */
+  const send = (again = false) =>
     act(async () => {
       const answer = await sendReply(listingId, {
         konto: account,
         body,
         email,
         webbplats: trap,
+        ...(again && { igen: true }),
       });
       if (!answer.ok) {
         if (answer.field === "body" || answer.field === "email")
@@ -181,15 +203,11 @@ export function ContactPanel({
       }
       setSent({ messageId: answer.message_id, replyTo: answer.reply_to });
       setCode("");
-      // a dead or expired code gives a new message and a new mail; a live one is answered with the same
       if (step === "code")
-        setResent(
-          answer.message_id === sent.messageId
-            ? "Koden i mejlet gäller fortfarande."
-            : "Vi har mejlat en ny kod. Den gamla gäller inte längre.",
-        );
+        setResent("Vi har mejlat en ny kod. Den gamla gäller inte längre.");
       if (!answer.code_required) drop();
-      else if (answer.message_id !== sent.messageId || !kept) keepFromNow();
+      else if (again || answer.message_id !== sent.messageId || !kept)
+        keepFromNow();
       setStep(answer.code_required ? "code" : "sent");
     });
 
@@ -227,6 +245,7 @@ export function ContactPanel({
 
   if (!viewer.may_contact) {
     const herds = audience === "besattning";
+    const several = rabbits > 1;
     const inactive = viewer.signed_in && !viewer.is_member && (
       <p>Ditt konto hör inte till ett aktivt medlemskap.</p>
     );
@@ -238,8 +257,8 @@ export function ContactPanel({
         {herds ? (
           <>
             <p>
-              Säljaren vill att kaninen kommer till en besättning som föder upp{" "}
-              {breed}er åt genbanken.
+              Säljaren vill att {several ? "kaninerna" : "kaninen"} kommer till
+              en besättning som föder upp {breed}er åt genbanken.
             </p>
             <p>
               Vill du starta en besättning? Genbanksansvarig hjälper dig att
@@ -263,6 +282,10 @@ export function ContactPanel({
             <p>{herds ? "Har du redan en besättning?" : "Redan medlem?"}</p>
             {login}
           </div>
+        )}
+        {/* a member whose account is not linked would else be asked to join again */}
+        {!herds && viewer.signed_in && !viewer.is_member && (
+          <p>Är du redan medlem? Mejla stamboken@gotlandskaninen.se.</p>
         )}
         {inactive}
       </section>
@@ -332,7 +355,7 @@ export function ContactPanel({
           type="button"
           className={`sb-btn sb-btn-secondary ${styles.button}`}
           disabled={pending}
-          onClick={send}
+          onClick={() => send(true)}
         >
           Skicka koden igen
         </button>
@@ -368,10 +391,16 @@ export function ContactPanel({
             send();
           }}
         >
+          {expired && (
+            <p role="status">
+              Koden gäller inte längre. Skicka meddelandet igen.
+            </p>
+          )}
           <Field
             id="meddelande"
             label="Meddelande"
             multiline
+            readOnly={pending}
             value={body}
             onText={setBody}
             error={errorOf("body")}
@@ -411,6 +440,7 @@ export function ContactPanel({
             <Field
               id="din-epost"
               label="Din e-post"
+              readOnly={pending}
               type="email"
               autoComplete="email"
               autoCorrect="off"
@@ -443,7 +473,9 @@ export function ContactPanel({
       )}
       <Details listingId={listingId} viewer={viewer} />
       <p className={styles.muted}>
-        Träffa kaninen innan du betalar. Be att få se intyget.
+        {rabbits > 1
+          ? "Träffa kaninerna innan du betalar. Be att få se intygen."
+          : "Träffa kaninen innan du betalar. Be att få se intyget."}
       </p>
     </section>
   );

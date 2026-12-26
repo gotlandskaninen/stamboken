@@ -172,6 +172,17 @@ describe("the public pages", () => {
     expect(screen.queryByRole("link", { name: "Byt e-post" })).toBeNull();
   });
 
+  it("gives another account nothing of what the first one wrote", async () => {
+    reader = viewer({ signed_in: true, is_member: true });
+    const page = render(await AdPage(params("7")));
+    const message = () =>
+      screen.getByLabelText("Meddelande") as HTMLTextAreaElement;
+    fireEvent.change(message(), { target: { value: "Första säljarens" } });
+    account = () => ({ id: 6, v2_prod_access: true });
+    page.rerender(await AdPage(params("7")));
+    expect(message().value).toBe("");
+  });
+
   it("gives the advertiser the removal and no form, others the form and Anmäl", async () => {
     render(await AdPage(params("7")));
     expect(screen.getByRole("button", { name: "Anmäl annonsen" })).toBeTruthy();
