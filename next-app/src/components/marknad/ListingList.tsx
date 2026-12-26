@@ -75,6 +75,7 @@ export function ListingList({
   const [error, setError] = useState("");
   const [waiting, setWaiting] = useState(false);
   const loading = useRef<Promise<Town[]> | null>(null);
+  const field = useRef<HTMLInputElement>(null);
   // an answer that a later press has overtaken is dropped
   const press = useRef(0);
 
@@ -159,6 +160,7 @@ export function ListingList({
           {/* No name: a submit before the script has loaded must not put the postal code in the address */}
           <input
             id="var-ar-du"
+            ref={field}
             className={`sb-input ${styles.input}`}
             list="orter"
             autoComplete="off"
@@ -207,6 +209,7 @@ export function ListingList({
               setFrom(null);
               setText("");
               answer(null);
+              field.current?.focus(); // this button is gone
             }}
           >
             Rensa
@@ -235,7 +238,7 @@ export function ListingList({
                 <Photo
                   adId={listing.id}
                   onTestHost={onTestHost}
-                  photo={listing.rabbits[0]?.photos[0]}
+                  photo={listing.rabbits.flatMap((rabbit) => rabbit.photos)[0]}
                   alt={`Bild på ${listing.title}`}
                   className={styles.cardPhoto}
                 />

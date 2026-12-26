@@ -84,6 +84,7 @@ describe("ListingList", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(window.location.search).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "Rensa" }));
+    expect(document.activeElement).toBe(field());
     expect(order()).toEqual(["Norr", "Utan ort", "Gotland"]);
   });
 
@@ -149,6 +150,19 @@ describe("ListingList", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mellerudskanin" }));
     expect(order()).toEqual(["Gotland"]);
     expect(screen.queryByText(/Verifierad av/)).toBeNull();
+  });
+
+  it("shows the first photo among all the rabbits", () => {
+    const second = rabbit({ photos: [{ id: "p2", photographer: null }] });
+    render(
+      <ListingList
+        listings={[listing({ rabbits: [rabbit(), second] })]}
+        onTestHost={false}
+      />,
+    );
+    expect(screen.getByAltText("Bild på Testa").getAttribute("src")).toBe(
+      "/api/v2/marknad/7/bild/p2?s=liten",
+    );
   });
 
   it("says when there are none", () => {
