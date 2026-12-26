@@ -832,6 +832,26 @@ describe("CertificateForm sells a bought new rabbit in the same save", () => {
     expect(saleDate()).toHaveValue("2025-07-15");
   });
 
+  it("keeps the rabbit beside a typed sale date when the photo is read again (#726)", () => {
+    const { rerender } = render(buyerForm(doc(), "G1"));
+    fireEvent.change(saleDate(), { target: { value: "2025-08-01" } });
+    rerender(
+      buyerForm(doc({ interpretation_status: "vantar", proposal: null }), "G1"),
+    );
+    const other = {
+      ...PROPOSAL,
+      fields: {
+        ...PROPOSAL.fields,
+        paper_number: { value: "G9001-2512", source: "läst" as const },
+      },
+    };
+    rerender(buyerForm(doc({ proposal: other }), "G1"));
+    expect(input("Individnummer på pappret")).toHaveValue("G9001-2511");
+    expect(
+      screen.getByRole("button", { name: "Fyll i det inlästa" }),
+    ).toBeInTheDocument();
+  });
+
   it("without a date on the photo, says to ask the breeder and the sender", () => {
     render(buyerForm(doc(), "G1"));
     expect(

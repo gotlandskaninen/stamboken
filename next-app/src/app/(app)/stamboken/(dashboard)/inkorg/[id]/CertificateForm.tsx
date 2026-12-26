@@ -850,6 +850,7 @@ function NewCertificateForm({
                   onChange={(date) => {
                     setVersion((v) => v + 1);
                     setSaleDate(date);
+                    setTouched(true); // a later reading must not put another rabbit beside the date (#726)
                   }}
                 />
                 {readSaleDate && readSaleDate !== saleDate ? (
@@ -859,6 +860,7 @@ function NewCertificateForm({
                     onClick={() => {
                       setVersion((v) => v + 1);
                       setSaleDate(readSaleDate);
+                      setTouched(true);
                     }}
                   >
                     Använd datumet på fotot: {readSaleDate}

@@ -1337,8 +1337,10 @@ export function provenSale<
 export type FieldKey = keyof CertForm | keyof SaleForm;
 
 const DETAIL_FIELDS: [RegExp, FieldKey][] = [
-  [/^Välj mor och far/, "father"], // the first of the two boxes (#728)
-  [/^Modern |^Du får inte registrera kaniner i den här kullen/, "mother"],
+  [
+    /^Välj mor och far|^Modern |^Du får inte registrera kaniner i den här kullen/,
+    "mother",
+  ],
   [/^Fadern /, "father"],
   [/levande vid 6 veckor|litter_size6w/i, "litter_size6w"],
   [/antal födda/i, "litter_size"],

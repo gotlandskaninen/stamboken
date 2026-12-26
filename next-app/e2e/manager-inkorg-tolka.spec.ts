@@ -95,6 +95,7 @@ for (const width of [375, 1280]) {
 
       await helper.getByRole("button", { name: "Vrid höger" }).click();
       await expect(notice(helper)).toBeVisible();
+      await expect(name).toHaveValue("Testkanin");
       await expect(reread(helper)).toHaveCount(1);
       await expect(
         notice(helper).getByRole("button", { name: "Tolka igen" }),

@@ -336,6 +336,7 @@ class TestTurnedSinceReading(InterpretationTest):
             self.assertFalse(self.turned())
 
     def test_not_said_of_a_reading_that_failed_or_a_photo_too_small(self):
+        interpreter.interpret_next()  # a reading and its angle are there: only the status says no
         for status in ("misslyckad", "for_litet"):
             with self.subTest(status):
                 db.InboxDocument.update(interpretation_status=status).execute()

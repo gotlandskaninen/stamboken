@@ -1318,7 +1318,7 @@ byggs om.
 {
   "plan": [
     "Kaninen registreras som G1-2512 med pappersintyg 1234.",
-    "En ny kull skapas, kull 1 år 2025 i G1: mor G1-1911, far G2-1711, född 2025-05-10. Parningsdatum blir 2025-04-09.",
+    "En ny kull skapas, kull 1 år 2025 i G1: far G2-1711, mor G1-1911, född 2025-05-10. Parningsdatum blir 2025-04-09.",
     "Kullen har sedan 5 födda och 4 levande efter 6 veckor.",
     "Efter Spara visas fotot igen: dölj säljare och köpare och bekräfta maskningen, så läggs en kopia av intyget på kaninens sida. Visar intyget en försäljning registrerar du den också där."
   ],

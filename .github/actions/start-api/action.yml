@@ -62,6 +62,7 @@ runs:
           -e LINK_SECRET=ci-throwaway-link-secret \
           -e AUTHCONFIGFILE=/app/tests/auth.ini.test \
           -e ALLOW_ROLE_PASSWORD_LOGIN=true \
+          -e INLASNING_TOLKARE=gemma \
           -e S3_ENDPOINT=http://localhost:9000 \
           -e S3_USESSL=false \
           -e S3_VERIFY=false \

@@ -863,7 +863,7 @@ export function WorkView({
     doc.interpretation_status !== "av";
   const turnedNotice =
     !!doc?.turned_since_reading &&
-    (toCompare ? checking && doc.status === "sparad" : canReread);
+    (canReread || (!!toCompare && checking && doc.status === "sparad"));
   const reread = () => {
     if (!doc) return;
     run(
@@ -1212,7 +1212,7 @@ export function WorkView({
                       Fotot är vridet efter tolkningen. Tolka igen tar bort den
                       förra tolkningen och läser fotot på nytt.
                       {!toCompare &&
-                        " Det du har skrivit finns kvar tills du laddar om sidan."}
+                        " Det du har fyllt i men inte sparat kan försvinna."}
                       <br />
                       {reinterpretButton}
                     </p>

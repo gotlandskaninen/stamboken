@@ -2950,7 +2950,7 @@ describe("WorkView: turned after the reading (#726)", () => {
     actions.reinterpretDocument.mockResolvedValue({ ok: true, data: {} });
     render(view(item({ documents: [read()] })));
     const notice = screen.getByText(NOTICE);
-    expect(notice).toHaveTextContent("Det du har skrivit finns kvar");
+    expect(notice).toHaveTextContent("Det du har fyllt i men inte sparat");
     expect(buttons()).toHaveLength(1);
     expect(notice).toContainElement(buttons()[0]);
     expect(actions.reinterpretDocument).not.toHaveBeenCalled();
@@ -2982,6 +2982,22 @@ describe("WorkView: turned after the reading (#726)", () => {
     expect(buttons()).toHaveLength(0);
   });
 
+  it("says so for a new attachment on a registered report item", () => {
+    render(
+      view(
+        item({
+          kind: "kontroll",
+          ref_type: "individual",
+          ref_id: 51,
+          registered: { paper_number: "G9001-2511", name: "Kulla" },
+          documents: [read()],
+        }),
+      ),
+    );
+    expect(buttons()).toHaveLength(1);
+    expect(screen.getByText(NOTICE)).toContainElement(buttons()[0]);
+  });
+
   it("says so for a report photo, without a word on typed fields", () => {
     render(
       view(
@@ -2995,7 +3011,7 @@ describe("WorkView: turned after the reading (#726)", () => {
       ),
     );
     const notice = screen.getByText(NOTICE);
-    expect(notice).not.toHaveTextContent("Det du har skrivit");
+    expect(notice).not.toHaveTextContent("Det du har fyllt i");
     expect(buttons()).toHaveLength(1);
     expect(notice).toContainElement(buttons()[0]);
   });
