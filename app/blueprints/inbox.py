@@ -1649,6 +1649,10 @@ def _written(body, result, before, grant, user, item, document):
         for key, (seen, new) in written.items():  # #701, #729: the save took it, so it did change
             was = f"ändras från {seen} till" if seen else "blir"
             lines.append(f"{inbox_reconcile.THE[key].capitalize()} {was} {new}.")
+        if not inbox_reconcile.may_edit(user, rabbit):  # #729: typed, but not the handler's to write
+            for key in inbox_reconcile.paper_texts(body.get("compared")):
+                if not inbox_reconcile.paper_text(rabbit, key):
+                    lines.append(f"{inbox_reconcile.THE[key].capitalize()} sparas inte: du får inte ändra kaninen.")
         if "name" in written:
             compared_only = "Kön"
         rest = f"{compared_only}, färg, kull och föräldrar jämförs bara. De ändras inte på kaninen."

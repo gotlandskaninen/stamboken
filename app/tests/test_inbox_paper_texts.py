@@ -216,6 +216,12 @@ class TestExistingRabbit(PaperTextsTest):
         self.assertEqual((self.rabbit().certificate, self.stored()), ("620801", dict.fromkeys(TEXTS)))
         self.assertEqual(self.commands(), [])
 
+    def test_a_helper_is_told_before_saving_that_the_texts_are_left(self):
+        self.as_helper()
+        lines = self.ok(self.save({"eye_color": "Brun"}, verb="provspara"))["plan"]
+        self.assertIn("Ögonfärgen sparas inte: du får inte ändra kaninen.", lines)
+        self.untouched()
+
     def test_a_helper_may_not_change_a_value(self):
         self.as_helper()
         self.has(eye_color="Blå")
