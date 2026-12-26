@@ -11,6 +11,10 @@ describe("validateSlug", () => {
     },
   );
 
+  it("refuses annonser, where the rabbit ads are", () => {
+    expect(() => run("annonser")).toThrow(/reserved/);
+  });
+
   it.each(["om-foreningen", "g1274", "g1274-2512-ny", "x1-2"])(
     "allows %s",
     (slug) => {

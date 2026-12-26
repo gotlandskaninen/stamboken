@@ -339,7 +339,8 @@
     "hjalpOchKonto": "Hjälp och konto",
     "medlemsansokningar": "Medlemsansökningar",
     "matrikel": "Matrikel",
-    "medlemsstatistik": "Statistik"
+    "medlemsstatistik": "Statistik",
+    "annonser": "Annonser"
   },
   "coat": {
     "label": "Päls",
@@ -1136,7 +1137,7 @@
     "certificateErrorRetry": "Kaninen är registrerad, men intyget kunde inte skapas. Se eller skapa intyget på kaninens sida.",
     "unusedNote": "används inte",
     "unusedTooltip": "Individnumret används inte, eftersom ungen inte registreras. Det blir ett hål i numreringen, och det går bra.",
-    "numbersHelp": "Individnumret hör till raden och slutar med radens nummer: rad 4 får\u00a0…⁠4. Flyttar du ungen till en annan rad byter den individnummer. När ungen är registrerad ligger numret fast.",
+    "numbersHelp": "Individnumret hör till raden och slutar med radens nummer: rad 4 får\u00a0…\u20604. Flyttar du ungen till en annan rad byter den individnummer. När ungen är registrerad ligger numret fast.",
     "kitName": "Unge {{position}}",
     "kitFemale": "hona",
     "kitMale": "hane",
@@ -1644,7 +1645,10 @@
     "saving": "Sparar…",
     "loading": "Hämtar bilderna…",
     "certificateBroken": "Bilden av intyget gick inte att visa.",
-    "enlargeNamed": "Förstora bilden: {{what}}"
+    "enlargeNamed": "Förstora bilden: {{what}}",
+    "belongAds": "Alla kan se bilderna när kaninen har en annons. Fotografens namn ser bara inloggade medlemmar.",
+    "removeQuestionAds": "Ta bort bilden? Den försvinner också ur annonsen. Det går inte att ångra.",
+    "certificateNeverAds": "Det kommer aldrig med i en annons."
   },
   "otherCases": {
     "title": "Fler ärenden",
@@ -1663,5 +1667,132 @@
       "herd": "samma besättning"
     },
     "older": "och {{count}} äldre stängda"
+  },
+  "ads": {
+    "rabbit": {
+      "advertise": "Annonsera {{name}}",
+      "continue": "Fortsätt på annonsen",
+      "until": "Annonserad till {{date}}",
+      "see": "Se annonsen",
+      "change": "Ändra annonsen",
+      "by": "Annonsen står på {{name}}.",
+      "notLinked": "Ditt konto är inte kopplat till medlemsregistret. Mejla stamboken@gotlandskaninen.se."
+    },
+    "remove": {
+      "ask": "Ta bort annonsen",
+      "question": "Ta bort annonsen? Det går inte att ångra.",
+      "cancel": "Avbryt",
+      "done": "Annonsen är borttagen.",
+      "all": "Se alla annonser",
+      "signedOut": "Du är utloggad. Logga in och försök igen.",
+      "signIn": "Logga in"
+    },
+    "form": {
+      "write": "Skriv annonsen",
+      "change": "Ändra annonsen",
+      "unsaved": "Du har ändringar som inte är sparade.",
+      "changed": "Annonsen har ändrats sedan du skrev det här. Sparar du ersätts den.",
+      "discard": "Ta bort ändringarna",
+      "fromStamboken": "Det här hämtas från Stamboken",
+      "born": "född {{date}}",
+      "parents": "Mor {{mother}}, far {{father}}",
+      "unknown": "okänd",
+      "takeOut": "Ta bort {{name}} ur annonsen",
+      "choose": "Lägg till fler kaniner",
+      "sameAd": "Alla visas i samma annons.",
+      "more": "Lägg till fler kaniner",
+      "done": "Klar",
+      "photosOf": "Bilder på {{name}}",
+      "uploadCertificate": "Ladda upp ett foto av intyget, så kan annonsen få märket Verifierad",
+      "photosDirect": "Ändringar av bilderna gäller direkt.",
+      "photosShown": "Alla kaninens bilder visas i annonsen, för vem som helst. Ta bort den du inte vill visa.",
+      "about": "Berätta om {{name}}",
+      "aboutMany": "Berätta om kaninerna",
+      "count": "{{count}} av 2 000 tecken",
+      "town": "Ort",
+      "townHint": "Bara orten visas, aldrig din adress.",
+      "price": "Pris i kronor (om du vill)",
+      "audience": "Vem vill du sälja till?",
+      "audienceHint": "Alla kan läsa annonsen på webben, vad du än väljer. Du väljer vem som får kontakta dig.",
+      "valuable": "{{name}} är värdefull för aveln. Sälj helst till en annan besättning.",
+      "noCertificate": "{{name}} saknar intyg och kan därför inte säljas till en annan besättning. Skapa intyget först.",
+      "to": {
+        "besattning": "Genbanksbesättningar",
+        "medlem": "Medlemmar",
+        "alla": "Alla"
+      },
+      "who": {
+        "besattning": "Den som har en besättning med samma ras kan kontakta dig, och genbanksansvarig för rasen.",
+        "medlem": "Alla medlemmar i föreningen kan kontakta dig.",
+        "alla": "Vem som helst kan kontakta dig."
+      },
+      "number": "Individnumret",
+      "numberHint": "Medlemmar ser alltid numret. Du väljer om andra också ska se det.",
+      "showNumber": "Visa individnumret för alla",
+      "showNumberWhat": "Numret visar vilken besättning kaninen kommer från. Har numret visats för alla kan sökmotorer ha kvar det en tid efter att du tagit bort krysset.",
+      "contact": "Köparen skriver till dig genom Stamboken",
+      "contactHint": "Du får meddelandet som ett mejl. Vill du också visa något av det här?",
+      "myPhone": "Mitt telefonnummer",
+      "myEmail": "Min e-post",
+      "notOnFile": "Finns inte i dina medlemsuppgifter.",
+      "preview": "Förhandsgranska",
+      "cancel": "Avbryt",
+      "publish": "Publicera",
+      "save": "Spara ändringarna",
+      "back": "Ändra",
+      "signedOut": "Du är utloggad. Det du har skrivit finns kvar. Logga in igen.",
+      "chooseAudience": "Välj vem du vill sälja till.",
+      "contactNoEmail": "Vi har ingen e-postadress till dig. Köpare når dig på telefonnumret, så kryssa för att visa det. Du får ingen påminnelse innan annonsen går ut.",
+      "taken": "Finns redan i en annan annons"
+    },
+    "preview": {
+      "title": "Så här ser annonsen ut",
+      "unseen": "Den syns inte för någon annan förrän du publicerar.",
+      "unsaved": "Ändringarna syns inte för någon annan förrän du sparar dem.",
+      "readers": "Visa annonsen för",
+      "utan_konto": "Utan konto",
+      "medlem": "Medlem",
+      "besattning": "Besättning",
+      "lasts": "Annonsen ligger uppe till {{date}}. Vi mejlar dig en vecka innan, så kan du förlänga den.",
+      "expired": "Annonsen gick ut {{date}}. Förläng den under Mina annonser.",
+      "lastsNoMail": "Annonsen ligger uppe till {{date}}. Du får ingen påminnelse, eftersom vi inte har din e-postadress."
+    },
+    "mine": {
+      "title": "Mina annonser",
+      "public": "Se alla annonser",
+      "none": "Du har inga annonser.",
+      "herd": "Min besättning",
+      "state": {
+        "utkast": "Utkast, inte publicerad",
+        "publik": "Publicerad till {{date}}",
+        "vilar": "Visas inte just nu. Sista dag {{date}}",
+        "utgangen": "Gick ut {{date}}",
+        "borttagen": "Borttagen",
+        "nekad": "Borttagen av föreningen"
+      },
+      "reason": {
+        "ratt": "Du har inte längre tillgång till besättningen.",
+        "atkomst": "Ditt konto har inte tillgång till riktiga Stamboken än.",
+        "annan_annons": "Kaninen finns i en nyare annons.",
+        "sald": "Kaninen är såld.",
+        "borta": "Kaninen finns inte längre i besättningen."
+      },
+      "by": "Står på {{name}}.",
+      "see": "Se",
+      "edit": "Ändra",
+      "extend": "Förläng 90 dagar",
+      "extended": "Annonsen ligger uppe till {{date}}.",
+      "editLink": "Ändra annonsen",
+      "failed": "Det gick inte. Kontrollera att du har internet och försök igen.",
+      "testHost": "Annonserna är riktiga, också när du är i testmiljön.",
+      "earlier": "Tidigare annonser ({{n}})",
+      "start": "Börja på kaninens sida."
+    },
+    "gate": {
+      "title": "Annonser skrivs i den riktiga stamboken.",
+      "switch": "Du är i testmiljön. Byt till den riktiga stamboken.",
+      "noAccess": "Du är i testmiljön, och ditt konto har inte tillgång till den riktiga stamboken. Mejla stamboken@gotlandskaninen.se.",
+      "back": "Till Mina annonser"
+    }
   }
 }

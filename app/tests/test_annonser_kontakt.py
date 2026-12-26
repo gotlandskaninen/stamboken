@@ -359,7 +359,7 @@ class OutsiderTest(ContactTest):
         other = self.ad()
         answer = self.reply(self.listing, None)
         unknown = {**answer, "message_id": 999999}
-        expected = {"field": "code", "detail": "Koden gäller inte. Skicka meddelandet igen för att få en ny kod."}
+        expected = {"field": "code", "detail": "Koden gäller inte. Klicka på Skicka koden igen för att få en ny."}
         for refused in (
             self.confirm(unknown, status=400, code="00000000"),
             self.confirm(answer, ad=other, status=400),
@@ -419,6 +419,30 @@ class OutsiderTest(ContactTest):
         sent = self.send_all()[-1]
         back = email.message_from_bytes(sent.as_bytes(policy=email.policy.SMTP), policy=email.policy.default)
         self.assertEqual(str(back["Reply-To"]), address)
+
+    def test_the_button_sends_a_new_code(self):
+        first = self.reply(self.listing, None)
+        old = self.code_of(first["message_id"])
+        self.send_all()
+        db.AdMessage.update(failed=2, created_at=datetime.now(timezone.utc) - timedelta(minutes=9)).execute()
+        again = self.reply(self.listing, None, igen=True)
+        self.assertEqual(again, first)
+        self.assertNotEqual(self.code_of(first["message_id"]), old)
+        (sent,) = self.send_all()
+        self.assertEqual(sent["To"], OUTSIDER)
+        message = db.AdMessage.get_by_id(first["message_id"])
+        self.assertEqual(message.failed, 0)
+        self.assertGreater(message.created_at, datetime.now(timezone.utc) - timedelta(minutes=1))
+        self.confirm(again, code=old, status=400)
+        self.confirm(again)
+        queued = len(self.mails())
+        self.assertFalse(self.reply(self.listing, None, igen=True)["code_required"])
+        self.assertEqual(len(self.mails()), queued)
+
+    def test_the_button_never_sends_the_message_itself(self):
+        self.reply(self.listing, self.buyer, igen=True, status=409)
+        self.assertEqual(db.AdMessage.select().count(), 0)
+        self.assertEqual(self.mails(), [])
 
     def test_the_code_works_after_sending_again(self):
         first = self.reply(self.listing, None)
@@ -548,6 +572,15 @@ class LimitTest(ContactTest):
         self.assertEqual(refused["type"], "rate-limit-exceeded")
         self.ask(4, ip="192.0.2.9")
         self.assertEqual(len(self.mails("annons.kod")), 4)
+
+    def test_the_limits_a_code_sent_again(self):
+        self.limits_on()
+        first = self.ask(1, email=OUTSIDER)
+        for _ in range(2):
+            self.reply(self.listing, None, "Fråga 1", ip="192.0.2.1", igen=True)
+        code = self.code_of(first["message_id"])
+        self.reply(self.listing, None, "Fråga 1", ip="192.0.2.1", igen=True, status=429)
+        self.assertEqual((self.code_of(first["message_id"]), len(self.mails())), (code, 3))
 
     def test_the_limits_codes_an_address_whatever_its_tag(self):
         self.limits_on()
@@ -720,7 +753,8 @@ class ReportTest(ContactTest):
         self.assertEqual(self.send_all()[0]["To"], "mellerudskanin@gotlandskaninen.se")
 
     def test_what_is_refused_and_the_trap(self):
-        self.assertEqual(self.report(body="", status=400)["field"], "body")
+        empty = self.report(body=" ", status=400)
+        self.assertEqual((empty["field"], empty["detail"]), ("body", "Skriv vad som är fel."))
         self.report(email="a@example.com,b@example.com", status=400)
         self.assertEqual(self.report(webbplats="x"), {})
         self.assertEqual((db.AdMessage.select().count(), self.mails()), (0, []))

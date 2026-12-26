@@ -393,8 +393,6 @@ class PublishTest(WritingTest):
         second = self.published(self.second)
         self.draft()
         self.assertEqual(annonser.live_ads(), [second, first])
-        self.assertEqual(annonser.live_ads(breed_id=self.herd.genebank_id), [second, first])
-        self.assertEqual(annonser.live_ads(breed_id=self.genebanks[1].id), [])
         self.assertEqual(annonser.live_ads(now=now() + annonser.LIFETIME + timedelta(days=1)), [])
 
 

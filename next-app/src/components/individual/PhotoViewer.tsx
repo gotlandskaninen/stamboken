@@ -10,6 +10,7 @@ import {
 import { Dialog, useMediaQuery } from "@mui/material";
 import { PictureAsPdfOutlined } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
+import { useOptionalUser } from "@/lib/user-context";
 import { BackStep } from "@/hooks/useBackStep";
 import type { Photo } from "./photo-actions";
 import { Consent, useWaiting } from "./photoText";
@@ -260,6 +261,7 @@ function Sheet({
   onEnlarge: () => void;
 }) {
   const { t } = useTranslation();
+  const listings = useOptionalUser()?.listings;
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const { photo } = picture;
@@ -317,7 +319,10 @@ function Sheet({
       )}
       {!photo ? (
         <>
-          <p>{t("photos.certificateNote")}</p>
+          <p>
+            {t("photos.certificateNote")}
+            {listings && ` ${t("photos.certificateNeverAds")}`}
+          </p>
           <div className={styles.row}>
             <button type="button" className={button} onClick={onEnlarge}>
               {t(
@@ -413,7 +418,13 @@ function Sheet({
           )}
           {removing ? (
             <div ref={intoView} className={styles.field}>
-              <p>{t("photos.removeQuestion")}</p>
+              <p>
+                {t(
+                  listings
+                    ? "photos.removeQuestionAds"
+                    : "photos.removeQuestion",
+                )}
+              </p>
               <div className={styles.row}>
                 <button
                   type="button"

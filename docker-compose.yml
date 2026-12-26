@@ -50,6 +50,8 @@ services:
       - MAIL_MODE=log
       # The seed's admin and genebank managers sign in with a password.
       - ALLOW_ROLE_PASSWORD_LOGIN=true
+      # The public rabbit ads (#60): off unless asked for.
+      - ANNONSER=${ANNONSER:-}
     ports:
       - "127.0.0.1:9090:9090"
     volumes:

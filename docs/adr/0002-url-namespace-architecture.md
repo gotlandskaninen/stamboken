@@ -46,6 +46,7 @@ namespaces.
 | `/medlem/*` | Medlemsregister | Middleware `session` + `requireUser()` | `(app)/medlem` | Next.js |
 | `/ansok` | Publik medlemsansökan | Ingen — publik POST | `(app)/(public)/ansok` | Next.js |
 | `/medlemsforum` | Publik sida | Ingen | `(app)/(public)/medlemsforum` | Next.js |
+| `/annonser/*` | Publika kaninannonser | Ingen; Flask avgör vad läsaren får se | `(app)/(public)/annonser` | Next.js |
 | `/stamboken-online` | Publik sida | Ingen | `(app)/(public)/stamboken-online` | Next.js |
 | `/bli-genbanksbesattning` | Publik informationssida (steg-för-steg) | Ingen | `(app)/(public)/bli-genbanksbesattning` | Next.js |
 | `/integritetspolicy` | Publik sida: hur föreningen behandlar personuppgifter | Ingen | `(app)/(public)/integritetspolicy` | Next.js |
@@ -91,7 +92,7 @@ med tabellen ovan:
 
 ```text
 admin, ansok, api, api-test, cms-api, cms-graphql, auth, stamboken,
-stamboken-online, medlem, medlemsforum, rapport, bli-genbank, bli-genbanksbesattning,
+stamboken-online, medlem, medlemsforum, annonser, rapport, bli-genbank, bli-genbanksbesattning,
 integritetspolicy, dataskydd, styrelsen, kopare, v2, uppladdningar, _next, static, favicon.ico,
 robots.txt, sitemap.xml, manifest.webmanifest, error, not-found, preview
 ```
@@ -169,3 +170,4 @@ inloggning.
 | 2026-11-06 | Jonas | `api-test` reserverad och tillagd i namnrymdstabellen |
 | 2026-11-14 | Jonas | `kopare` reserverad och tillagd i namnrymdstabellen |
 | 2026-12-07 | Jonas | Kort adress till kaninens sida (nginx) och spärr i `validateSlug` |
+| 2026-12-26 | Jonas | `annonser` reserverad och tillagd i namnrymdstabellen |

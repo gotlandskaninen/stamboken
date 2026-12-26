@@ -157,6 +157,8 @@ export interface Individual extends LimitedIndividual {
   sex_editor?: boolean;
   /** Holds the rabbit but changes its sex only by a request: a certificate, and it has left its origin herd. */
   sex_by_request?: boolean;
+  /** Its public ad, for someone who could advertise it (v2 GET only, #60); null otherwise. */
+  ad?: import("@/lib/marknad").RabbitListingState | null;
   /** May issue or update the digital certificate (the breeder, #141). */
   can_issue_certificate?: boolean;
   /** May correct the digital certificate as genebank manager or admin; the breeder stays the attester (#375). */

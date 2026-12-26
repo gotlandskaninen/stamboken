@@ -120,6 +120,12 @@ beforeEach(() => {
   actions.removePhoto.mockResolvedValue({ ok: true, data: undefined });
   serve();
 });
+const { signedIn } = vi.hoisted(() => ({
+  signedIn: { value: null as { listings?: "prod" } | null },
+}));
+vi.mock("@/lib/user-context", () => ({
+  useOptionalUser: () => signedIn.value,
+}));
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -1520,4 +1526,59 @@ describe("RabbitPhotos: last batch before the PR", () => {
       offered,
     );
   });
+});
+
+describe("RabbitPhotos: while the public ads are on (#60)", () => {
+  const sentence =
+    "Alla kan se bilderna när kaninen har en annons. Fotografens namn ser bara inloggade medlemmar.";
+
+  it("says at removal and at upload who sees the photos", async () => {
+    signedIn.value = { listings: "prod" };
+    serve({ photos: eight(2) });
+    show();
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Förstora bilden/ }),
+    );
+    fireEvent.click(button("Ta bort bilden"));
+    expect(
+      screen.getByText(
+        "Ta bort bilden? Den försvinner också ur annonsen. Det går inte att ångra.",
+      ),
+    ).toBeTruthy();
+    cleanup();
+    serve({ photos: [] });
+    show();
+    await screen.findByRole("button", { name: "Lägg till bilder" });
+    fireEvent.change(screen.getByTestId("photo-files"), {
+      target: { files: [new File(["x"], "a.jpg", { type: "image/jpeg" })] },
+    });
+    expect(screen.getByText(sentence, { exact: false })).toBeTruthy();
+    signedIn.value = null;
+    cleanup();
+    show();
+    await screen.findByRole("button", { name: "Lägg till bilder" });
+    fireEvent.change(screen.getByTestId("photo-files"), {
+      target: { files: [new File(["x"], "a.jpg", { type: "image/jpeg" })] },
+    });
+    expect(screen.queryByText(sentence, { exact: false })).toBeNull();
+  });
+});
+
+describe("RabbitPhotos: the certificate and the ads", () => {
+  it.each([true, false])(
+    "says that the certificate is in no ad only with the ads on: %s",
+    async (on) => {
+      signedIn.value = on ? { listings: "prod" } : null;
+      serve({ photos: eight(1) });
+      show({ certificate });
+      await loaded();
+      fireEvent.click(button("Visa intyget"));
+      fireEvent.click(button(/^Förstora bilden/));
+      const said = screen
+        .getByRole("dialog", { name: "Intyg" })
+        .textContent!.includes("Det kommer aldrig med i en annons.");
+      expect(said).toBe(on);
+      signedIn.value = null;
+    },
+  );
 });

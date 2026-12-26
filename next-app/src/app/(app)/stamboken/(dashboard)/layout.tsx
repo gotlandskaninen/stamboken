@@ -1,11 +1,12 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { fetchApi } from "@/lib/api";
 import { hasProdAccess, requireDashboardSession } from "@/lib/auth";
 import { NO_INBOX } from "@/lib/inkorg";
 import { getInboxCount } from "@/lib/inkorg-server";
+import { listingsEnabled } from "@/lib/marknad-server";
 import { UserProvider } from "@/lib/user-context";
 import { buildId } from "@/lib/buildId";
-import { MODE_COOKIE, parseMode } from "@/lib/mode";
+import { isTestHost, MODE_COOKIE, parseMode } from "@/lib/mode";
 import { ModeProvider } from "@/lib/mode-context";
 import { DemoAccountMissing } from "@/components/public/DemoAccountMissing.client";
 import { ClientProviders } from "../../client-providers";
@@ -44,7 +45,7 @@ export default async function DashboardLayout({
   // The check page choice (stamboken #6) from production, where it is saved: the demo copy can be a day old. Only
   // for those who issue certificates, the hint's only readers; unknown leaves the hint hidden.
   const issues = user.is_admin || user.is_manager || user.is_owner;
-  const [inbox, checkPage, access] = await Promise.all([
+  const [inbox, checkPage, access, listings] = await Promise.all([
     // The menu must render even when the notice count is unavailable.
     getInboxCount().catch(() => NO_INBOX),
     issues
@@ -54,7 +55,9 @@ export default async function DashboardLayout({
         }).catch(() => null)
       : null,
     hasProdAccess(user),
+    listingsEnabled(),
   ]);
+  const host = isTestHost(await headers()) ? "demo" : "prod";
   return (
     <ClientProviders>
       <UserProvider
@@ -62,6 +65,7 @@ export default async function DashboardLayout({
           ...user,
           v2_prod_access: access,
           name_on_check_page: checkPage ? checkPage.show : undefined,
+          listings: listings ? host : undefined,
         }}
       >
         {/* A refresh after a switch in another tab remounts the page: no form typed in one environment saves in the other. */}

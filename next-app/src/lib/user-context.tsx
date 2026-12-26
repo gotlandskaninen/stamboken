@@ -1,5 +1,6 @@
 "use client";
 import { createContext, useContext } from "react";
+import type { Mode } from "@/lib/mode";
 
 // Matches User.frontend_data() from database.py:1099-1118
 export interface UserContext {
@@ -20,6 +21,8 @@ export interface UserContext {
   use_google_picture: boolean;
   v2_prod_access: boolean;
   name_on_check_page?: boolean | null; // set by the dashboard layout from production (stamboken #6); null = not chosen
+  /** Set by the layouts while the public ads are on (#60): the host's database, where the ads are. */
+  listings?: Mode;
 }
 
 const UserCtx = createContext<UserContext | null>(null);

@@ -93,6 +93,7 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
             hasHerd={!!user?.is_owner?.length}
             forms={mayFetchForms(user)}
             genetics={genebanksFor(user).length > 0}
+            listings={!!user?.listings}
           />
           <span className={styles.wideOnly}>
             <AdminMenu worksInQueue={inbox.works_in_queue} />

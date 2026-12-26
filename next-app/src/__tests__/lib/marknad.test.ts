@@ -1,0 +1,96 @@
+/**
+ * #60: the public rabbit ads in Next.js.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fetchApi } from "@/lib/api";
+import { ageText, distanceKm, distanceText, imageUrl } from "@/lib/marknad";
+import { getListing, getListings, listingsEnabled } from "@/lib/marknad-server";
+
+vi.mock("@/lib/api", () => ({ fetchApi: vi.fn() }));
+
+const called = () => vi.mocked(fetchApi).mock.calls[0];
+
+describe("distances", () => {
+  it("measures the straight line", () => {
+    const stockholm = { lat: 59.33, lon: 18.07 };
+    const goteborg = { lat: 57.71, lon: 11.97 };
+    expect(distanceKm(stockholm, goteborg)).toBeCloseTo(398, -1);
+    expect(distanceKm(stockholm, stockholm)).toBe(0);
+  });
+
+  it.each([
+    [4, "mindre än 1 mil bort"],
+    [9.9, "mindre än 1 mil bort"],
+    [10, "cirka 1 mil bort"],
+    [284, "cirka 28 mil bort"],
+  ])("says %s km as %s", (km, text) => {
+    expect(distanceText(km)).toBe(text);
+  });
+});
+
+describe("ageText", () => {
+  it.each([
+    ["2026-12", "mindre än 1 månad"],
+    ["2026-11", "1 månad"],
+    ["2026-05", "7 månader"],
+    ["2025-12", "1 år"],
+    ["2025-11", "1 år och 1 månad"],
+    ["2025-07", "1 år och 5 månader"],
+    ["2023-12", "3 år"],
+  ])("born %s", (born, text) => {
+    expect(ageText(born, new Date("2026-12-24"))).toBe(text);
+  });
+});
+
+describe("imageUrl", () => {
+  it("follows the host", () => {
+    expect(imageUrl(7, "0b7e", "stor", true)).toBe(
+      "/api-test/v2/marknad/7/bild/0b7e?s=stor",
+    );
+    expect(imageUrl(7, "0b7e", "liten", false)).toBe(
+      "/api/v2/marknad/7/bild/0b7e?s=liten",
+    );
+  });
+});
+
+describe("fetching", () => {
+  beforeEach(() => {
+    vi.mocked(fetchApi).mockReset(); // a returned mock would be run as the cleanup
+  });
+
+  it("unwraps the list", async () => {
+    vi.mocked(fetchApi).mockResolvedValue({ ads: [{ id: 7 }] });
+    expect(await getListings()).toEqual([{ id: 7 }]);
+    expect(called()).toEqual(["/v2/marknad", { byHost: true }]);
+  });
+
+  it("fetches an ad as the reader", async () => {
+    await getListing(7);
+    expect(called()).toEqual(["/v2/marknad/7", { byHost: true }]);
+  });
+
+  it("fetches an ad without cookies", async () => {
+    await getListing(7, { anonymous: true });
+    expect(called()).toEqual([
+      "/v2/marknad/7",
+      { byHost: true, credentials: "omit" },
+    ]);
+  });
+
+  it.each([true, false])(
+    "asks the server whether ads are on: %s",
+    async (on) => {
+      vi.mocked(fetchApi).mockResolvedValue({ enabled: on });
+      expect(await listingsEnabled()).toBe(on);
+      expect(called()).toEqual([
+        "/v2/marknad/status",
+        { byHost: true, timeout: 2500 },
+      ]);
+    },
+  );
+
+  it("takes ads to be off when the API does not answer", async () => {
+    vi.mocked(fetchApi).mockRejectedValue(new Error("down"));
+    expect(await listingsEnabled()).toBe(false);
+  });
+});

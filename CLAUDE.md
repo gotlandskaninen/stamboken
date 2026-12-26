@@ -19,6 +19,7 @@ gotlandskaninen.se/stamboken/verifiera/<uuid> → Publik verifiering av digitalt
 gotlandskaninen.se/G1274-2512    → Kort adress till kaninens sida, 301 till /stamboken/individ/<NUMMER> (nginx; tryckt på intyget)
 gotlandskaninen.se/medlem/       → Medlemsregister (inloggning krävs)
 gotlandskaninen.se/ansok         → Publik medlemsansökan
+gotlandskaninen.se/annonser      → Publika kaninannonser (avstängda tills ANNONSER=true)
 gotlandskaninen.se/integritetspolicy → Hur föreningen behandlar personuppgifter (kort adress: /dataskydd)
 gotlandskaninen.se/kopare/ta-bort → Publik: köparens länk för att ta bort sina uppgifter
 gotlandskaninen.se/admin         → Payload CMS admin
@@ -70,6 +71,9 @@ läggs till med `gh project item-add`
 - Behörighet avgörs i Flask per endpoint mot resursen anropet rör;
   `@manager_required` är en grov gate, per-genbank-endpoints anropar även
   `check_genebank_access` ([ADR-0014](docs/adr/0014-authorization-model.md)).
+- Annonser: alla får läsa, målgruppen styr bara vem som får kontakta, och
+  servern avgör vad varje läsare får
+  ([ADR-0022](docs/adr/0022-annonser-synlighet.md)).
 - Skrivningar på individ går genom kommandon i `app/utils/individual_commands.py`
   med policytabellen i `individual_policy.py`, aldrig direkt via
   `update_individual` ([ADR-0015](docs/adr/0015-individual-write-commands.md));

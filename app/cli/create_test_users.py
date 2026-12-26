@@ -14,7 +14,7 @@ import sys
 from utils import data_access as da
 from utils.database import DB_PROXY, Genebank, Herd, Individual, Member, User, latest_ht_per_individual, not_voided
 from utils.herd_contact import link_herd
-from utils.matrikel import new_membership
+from utils.matrikel import create_grant, new_membership
 from utils.membership_lifecycle import Status
 
 
@@ -64,6 +64,37 @@ def find_empty_herd(genebank):
         )
         print(f"  Created empty fixture herd {fixture_code}")
     return herd
+
+
+def _own_member(username, first_name):
+    """The account's own active membership with it as main member; kept as it is on a second run."""
+    user = User.get(User.username == username)
+    member = Member.select().where(Member.user == user).first()
+    if member is None:
+        member = Member.create(
+            first_name=first_name,
+            last_name="E2E",
+            email=user.email,
+            membership=new_membership(Status.ACTIVE),
+            role="huvudmedlem",
+            user=user,  # direct link, as for test-member
+        )
+        print(f"  Created linked Member for {username}")
+    return member
+
+
+def _listing_accounts(gk, seller_membership):
+    """For the public ads (#60): a keeper of the seller's herd, a member without a herd and one with their own."""
+    keeper = _own_member("test-keeper", "Skötare")
+    _own_member("test-newcomer", "Nykomling")
+    buyer = _own_member("test-buyer", "Köpare")
+    seller_herd = Herd.select().where(Herd.membership == seller_membership, Herd.genebank == gk).first()
+    if seller_herd is not None:
+        create_grant(keeper, seller_herd, None, User.get(User.username == "test-admin"))
+    if not Herd.select().where(Herd.membership == buyer.membership).exists():
+        herd, _ = Herd.get_or_create(genebank=gk, herd="G9960", defaults={"herd_name": "E2E köparbesättning"})
+        herd.is_active, herd.membership = True, buyer.membership
+        herd.save()
 
 
 def create_test_users():
@@ -174,6 +205,28 @@ def create_test_users():
             "password": "test-family-pass",
             "username": "test-family",
             "fullname": "Test Family",
+            "roles": [],
+        },
+        # The public ads (#60): test-member sells; these three have their own memberships.
+        {
+            "email": "test-keeper@example.org",
+            "password": "test-keeper-pass",
+            "username": "test-keeper",
+            "fullname": "Test Skötare",
+            "roles": [],
+        },
+        {
+            "email": "test-newcomer@example.org",
+            "password": "test-newcomer-pass",
+            "username": "test-newcomer",
+            "fullname": "Test Medlem utan besättning",
+            "roles": [],
+        },
+        {
+            "email": "test-buyer@example.org",
+            "password": "test-buyer-pass",
+            "username": "test-buyer",
+            "fullname": "Test Köpare med besättning",
             "roles": [],
         },
     ]
@@ -365,6 +418,8 @@ def create_test_users():
                 Herd.id == gk_herd.id, Herd.membership.is_null(True)
             ).execute()
             link_herd(gk_herd.id, link_to.id)
+
+    _listing_accounts(gk, owner_row.membership)
 
     print(f"  Done: {created} created, {len(users) - created} existing")
 

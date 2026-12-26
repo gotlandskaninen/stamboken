@@ -16,6 +16,7 @@ from extensions import limiter
 from flask import Blueprint, Response, jsonify, request, send_file
 from flask_login import current_user
 from utils.database import Ad
+from utils.legacy_compat import refusal
 
 from .common import json_login_required, problem
 
@@ -66,6 +67,12 @@ def _body():
     return body if isinstance(body, dict) else {}
 
 
+def _require_account(user, shown_to):
+    """The account the form was shown to: nothing written there may go out under another's name and address."""
+    if shown_to != (f"konto-{user.id}" if user else "ingen"):
+        raise annonser.AdError(409, annonser.OTHER_ACCOUNT)
+
+
 def _ad(ad_id):
     ad = Ad.get_or_none(Ad.id == ad_id)
     if ad is None:
@@ -87,7 +94,7 @@ def status():
 
 @annonser_bp.route("", methods=["GET"])  # [Next.js]
 def listing():
-    return jsonify(ads=annonser.listed_views(_user(), request.args.get("ras", type=int)))
+    return jsonify(ads=annonser.listed_views(_user()))
 
 
 @annonser_bp.route("/orter", methods=["GET"])  # [Next.js]
@@ -98,7 +105,10 @@ def towns():
 @annonser_bp.route("/mina", methods=["GET"])  # [Next.js]
 @json_login_required
 def mine():
-    return jsonify(ads=annonser.own_ads(_user()))
+    user = _user()
+    # this list is open to every account; the form and the extension are the access rules' to close
+    closed = settings.service.access_rules == "enforce" and refusal("marknad.edit", "GET", user, log=False) is not None
+    return jsonify(ads=annonser.own_ads(user, closed))
 
 
 @annonser_bp.route("/underlag", methods=["GET"])  # [Next.js]
@@ -141,7 +151,9 @@ def image(ad_id, photo_id):
 @annonser_bp.route("", methods=["POST"])  # [Next.js]
 @json_login_required
 def create():
-    ad = annonser.save_draft(_user(), _body())
+    user, body = _user(), _body()
+    _require_account(user, body.get("konto"))
+    ad = annonser.save_draft(user, body)
     return jsonify(id=ad.id, **annonser.edit_view(ad)), 201
 
 
@@ -212,11 +224,10 @@ def _answer(message, code_required):
 @annonser_bp.route("/<int:ad_id>/svar", methods=["POST"])  # [Next.js]
 def reply(ad_id):
     ad, user, body = annonser.live_or_error(ad_id), _user(), _body()
-    # the account the form was shown to: a draft must never go out under another's name and address
-    if body.get("konto") != (f"konto-{user.id}" if user else "ingen"):
-        raise annonser.AdError(409, kontakt.OTHER_ACCOUNT)
+    _require_account(user, body.get("konto"))
+    message = (body.get("body"), body.get("email"), body.get("browser"))
     trap = bool(body.get("webbplats"))  # the hidden field: only a bot fills it in
-    return _answer(*kontakt.reply(ad, user, body.get("body"), body.get("email"), body.get("browser"), trap=trap))
+    return _answer(*kontakt.reply(ad, user, *message, trap=trap, again=body.get("igen") is True))
 
 
 @annonser_bp.route("/<int:ad_id>/svar/kod", methods=["POST"])  # [Next.js]

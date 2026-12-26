@@ -1,0 +1,560 @@
+/* The public rabbit ads (#60), after the owner's sketch. */
+.page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px 16px 72px;
+  overflow-wrap: anywhere;
+}
+
+.page p {
+  margin: 0;
+}
+
+/* The ad itself, also in the preview, which has no .page around it */
+.view {
+  overflow-wrap: anywhere;
+}
+
+.view p {
+  margin: 0;
+}
+
+.narrow {
+  max-width: 640px;
+  margin-inline: auto;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.one {
+  max-width: 640px;
+}
+
+.two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--sb-display);
+  font-size: clamp(30px, 7.5vw, 42px);
+  font-weight: 400;
+  line-height: 1.12;
+}
+
+.name,
+.rabbitName {
+  margin: 0;
+  font-family: var(--sb-display);
+  font-size: var(--sb-fs-2xl);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.rabbitName {
+  font-size: 28px;
+}
+
+.h2 {
+  margin: 0 0 10px;
+  font-family: var(--sb-body);
+  font-size: var(--sb-fs-lg);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* A rule's heading belongs to the text under it */
+.h2.ruleHeading {
+  margin: 10px 0 0;
+}
+
+/* An empty status line is in the page, but takes no gap */
+.quiet:empty {
+  position: absolute;
+}
+
+.asWritten {
+  text-transform: none;
+}
+
+.eyebrow {
+  font-family: var(--sb-mono);
+  font-size: 12px;
+  letter-spacing: var(--sb-track-eyebrow);
+  text-transform: uppercase;
+  color: var(--sb-ink-3);
+}
+
+.muted {
+  color: var(--sb-ink-3);
+}
+
+.number {
+  font-family: var(--sb-mono);
+  font-size: 14px;
+  color: var(--sb-ink-3);
+}
+
+.text {
+  white-space: pre-wrap;
+}
+
+/* A link that stands alone: 44 px to touch */
+.link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.section {
+  padding-top: 22px;
+  border-top: 1px solid var(--sb-line);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  font-family: var(--sb-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sb-ink-2);
+  background: var(--sb-paper-2);
+  border: 1px solid var(--sb-line);
+  border-radius: 4px;
+}
+
+.verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--sb-skog-deep);
+  background: var(--sb-skog-soft);
+  border: 1px solid var(--sb-line-strong);
+  border-radius: 4px;
+}
+
+.verified svg {
+  flex: none;
+}
+
+.badgeDetails summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.badgeDetails summary::-webkit-details-marker {
+  display: none;
+}
+
+.ask {
+  font-size: 14px;
+  color: var(--sb-ink-2);
+  text-decoration: underline;
+}
+
+.badgeDetails p {
+  padding: 12px 14px;
+  background: var(--sb-card);
+  border: 1px solid var(--sb-line);
+  border-radius: 8px;
+}
+
+.figure {
+  margin: 0;
+}
+
+.picture {
+  display: block;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: var(--sb-paper-2);
+  border-radius: 8px;
+}
+
+.picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.credit {
+  padding-top: 4px;
+  font-size: 14px;
+  color: var(--sb-ink-3);
+}
+
+.cardNoPhoto {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 4 / 3;
+  color: var(--sb-ink-2); /* ink-3 is 4.3:1 on this background */
+  background: var(--sb-paper-2);
+  border-radius: 8px;
+}
+
+.stage {
+  position: relative;
+}
+
+/* Over the picture's lower corners; the credit line under it stays clear */
+.steps {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  aspect-ratio: 4 / 3;
+  padding: 8px;
+  pointer-events: none;
+}
+
+.steps button {
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 14px;
+  color: #fff;
+  background: rgb(31 27 22 / 82%);
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.gallery {
+  display: grid;
+  gap: 10px;
+}
+
+.thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 8px;
+}
+
+.thumbs button {
+  min-height: 48px;
+  padding: 0;
+  overflow: hidden;
+  background: none;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.thumbs button[aria-pressed="true"] {
+  border-color: var(--sb-skog);
+}
+
+.parents {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 12px;
+}
+
+.parent {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  background: var(--sb-card);
+  border: 1px solid var(--sb-line);
+  border-radius: 8px;
+}
+
+.parent > div {
+  min-width: 0;
+}
+
+.parentPhoto,
+.noPhoto {
+  flex: none;
+  width: 92px;
+}
+
+.noPhoto {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 4 / 3;
+  font-size: 13px;
+  text-align: center;
+  color: var(--sb-ink-3);
+}
+
+.search {
+  max-width: 640px;
+  padding: 20px;
+  background: var(--sb-card);
+  border: 1px solid var(--sb-line);
+  border-radius: 8px;
+}
+
+.label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+/* 16 px also with a mouse: these readers need it */
+.input.input {
+  min-height: 48px;
+  font-size: var(--sb-fs-base);
+}
+
+.button {
+  justify-content: center;
+  min-height: 48px;
+}
+
+.clear {
+  align-self: flex-start;
+}
+
+.error {
+  font-weight: 500;
+  color: var(--sb-danger);
+}
+
+.panel,
+.receipt {
+  padding: 20px;
+  background: var(--sb-card);
+  border: 1px solid var(--sb-line);
+  border-radius: 8px;
+}
+
+.receipt {
+  background: var(--sb-skog-soft);
+}
+
+.about {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  background: var(--sb-skog-soft);
+  border-radius: 8px;
+}
+
+/* Out of sight, not display: none: a bot must find it */
+.trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+/* A button that opens the question; the one that removes is solid */
+.removeAsk.removeAsk {
+  color: var(--sb-danger);
+}
+
+.remove.remove {
+  background: var(--sb-danger);
+  border-color: var(--sb-danger);
+}
+
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter button {
+  min-height: 44px;
+  padding: 8px 16px;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 1px solid var(--sb-line-strong);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.filter button[aria-pressed="true"] {
+  color: var(--sb-paper);
+  background: var(--sb-ink);
+  border-color: var(--sb-ink);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  gap: 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grid li {
+  display: flex;
+  min-width: 0;
+}
+
+.card {
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  background: var(--sb-card);
+  border: 1px solid var(--sb-line);
+  border-radius: 8px;
+}
+
+.card:hover {
+  border-color: var(--sb-skog);
+}
+
+.cardPhoto figcaption {
+  padding-inline: 16px;
+}
+
+.cardText {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px 16px;
+}
+
+.cardTitle {
+  margin: 0;
+  font-family: var(--sb-display);
+  font-size: var(--sb-fs-lg);
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: underline;
+  text-decoration-color: var(--sb-line-strong);
+  text-underline-offset: 4px;
+}
+
+@media (min-width: 860px) {
+  .page {
+    padding-top: 36px;
+  }
+
+  .name {
+    font-size: var(--sb-fs-3xl);
+  }
+
+  .two {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+}
+
+/* The seller's form */
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fieldset p {
+  margin: 0;
+}
+
+.fieldset legend {
+  margin-bottom: 8px;
+}
+
+/* A box and what it says, all of it to press */
+.pick {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+
+.pick input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--sb-skog);
+}
+
+.pick > span,
+.pick > span > span {
+  display: block;
+  min-width: 0;
+}
+
+/* A greyed choice: the reason under it stays in ordinary ink */
+.off > span > b {
+  color: var(--sb-ink-3);
+}
+
+/* The preview, where nothing answers */
+.frame {
+  padding: 16px;
+  border: 1px dashed var(--sb-line-strong);
+  border-radius: 8px;
+}
+
+/* On the rabbit's page: a row of its own above the buttons */
+.onRabbit {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* nothing to press here: below the buttons, so that they are in view on a phone (#676) */
+.after {
+  order: 1;
+}
+
+.onRabbit p {
+  margin: 0;
+}
+
+/* "Tidigare annonser": a heading that opens, as large as a button */
+.earlier {
+  min-height: 44px;
+  padding-block: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}

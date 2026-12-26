@@ -266,7 +266,8 @@ och parametern är bara `message_id` (`ad_message.id`), som också är mottagare
 - `annons.kod` (mottagartypen `ad_message_code`) går till den adress någon skrivit utan att vara inloggad,
   eller som medlem utan användbar adress. Det innehåller koden och att adressen har skrivits i ett formulär,
   aldrig meddelandet eller annonsens text: formuläret skulle annars skicka valfri text till valfri adress.
-  Blir `cancelled` när koden är använd, förbrukad eller äldre än tio minuter.
+  Blir `cancelled` när koden är använd, förbrukad eller äldre än tio minuter. **Skicka koden igen** ger samma
+  meddelande en ny kod och köar ett nytt mejl; den gamla koden slutar gälla.
 - `annons.svar` (`ad_message_seller`) går till annonsörens adress (`member_address`): meddelandet, citerat
   med `>`, och sedan det Stamboken vet om avsändaren, hämtat när mejlet byggs. Har kontot kopplats bort eller
   till en annan medlem sedan meddelandet skrevs står det bara att avsändaren inte är inloggad som medlem.
@@ -287,6 +288,12 @@ Två mejl går till annonsören själv (mottagartypen `member`, kategori `T`, pa
   adressen; den slutar gälla när annonsen är borttagen och 30 dagar efter slutdatumet. Jobb dagligen 08:05.
 - `annons.borttagen` (prioritet 1): föreningen har tagit bort annonsen; skälet står i mejlet. `Reply-To` är
   genbankens adress.
+
+`annons.paminnelse` blir `cancelled` om annonsen har förlängts, tagits bort eller slutat visas, med `ANNONSER`
+av, eller utan användbar adress. `annons.borttagen` går bara för en annons som föreningen har tagit bort.
+Meddelanden begränsas innan något köas: tre per annons och avsändare, 20 om dagen per konto, tre koder per
+adress och dygn, tio per IP-adress och timme och 60 sammanlagt i timmen; en ny kod räknas också. Anmälningar: tre per IP-adress och
+dygn och 20 sammanlagt i timmen.
 
 Gallringen (dagligen 04:05, före 04:10 då kopiorna i Skickat slängs) raderar gamla annonser och meddelanden
 och glömmer deras mejl; koden glöms efter ett dygn, och annonsörens två mejl märks för papperskorgen när

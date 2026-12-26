@@ -19,7 +19,7 @@ administratör gör du det också. Här står det som bara du gör. Varje del b�
     [rätta en kanins nummer](#rätta-en-kanins-nummer), [rätta historiken](#rätta-besättningshistoriken), [ändringshistorik](#läsa-och-ångra-i-ändringshistoriken),
     [ångra eller rätta som genbanksansvarig eller handläggare](#ångra-eller-rätta-som-genbanksansvarig-eller-handläggare),
     [kullnummer](#numrera-om-kullar-med-registrerade-kaniner), [genetik](#använda-genetiksidan), [inavelsgränser](#ändra-inavelsgränserna-i-provparning),
-    [besättningar](#skapa-och-redigera-besättningar-i-din-genbank), [inkorgen](#arbeta-i-inkorgen)
+    [besättningar](#skapa-och-redigera-besättningar-i-din-genbank), [annonser](#ta-hand-om-en-anmäld-annons), [inkorgen](#arbeta-i-inkorgen)
   - Skärmarna: [Genetik](#genetik), [Registrera kanin](#registrera-kanin), [Adminpanelen för genbanksansvarig](#adminpanelen-för-genbanksansvarig),
     [Inkorg](#inkorg), [Inkorg – ärende](#inkorg--ärende), [Status för årsrapporten](#status-för-årsrapporten)
 - [Administratör](#administratör)
@@ -382,6 +382,35 @@ matrikeladministratören kopplar besättningen till ett medlemskap i matrikeln m
 genbanksansvarig kan också skapa en ny besättning där med **Ny besättning**; den
 kopplas direkt. Rollen ger administratören, se
 [Byta ägare på en besättning](#byta-ägare-på-en-besättning).
+
+### Ta hand om en anmäld annons
+
+Annonserna är inte öppna än. Föreningen säger till när de öppnar.
+
+Medlemmar annonserar kaniner på gotlandskaninen.se/annonser. Vem som helst kan anmäla en
+annons. Anmälan kommer som ett mejl till genbankens adress, med ämnet **En annons i
+Stamboken har anmälts**. Där står en länk till annonsen och vad personen har skrivit. Har
+personen lämnat en adress kan du svara på mejlet. Adressen är inte kontrollerad.
+
+1. Logga in och öppna länken i mejlet.
+2. Ska annonsen bort klickar du **Ta bort annonsen**.
+3. Skriv skälet under **Varför tas annonsen bort?** Säljaren får det ordagrant.
+4. Klicka **Ta bort annonsen**. Det går inte att ångra. I annonsens ställe står **Annonsen
+   är borttagen.**
+
+Säljaren får mejlet **Din annons är borttagen** med skälet, och kan svara till genbankens
+adress. Skälet står också under **Mina annonser**. Har föreningen ingen e-postadress till
+säljaren går inget mejl.
+
+Har du själv rätt till besättningen tas annonsen bort som din egen. Då frågar sidan inte
+efter något skäl, och inget mejl går.
+
+Det här kan du inte:
+
+- skriva, ändra eller förlänga en annons åt någon annan,
+- se eller ta bort ett utkast,
+- ta bort annonser i en annan genbank (administratören kan det),
+- hindra säljaren från att göra en ny annons.
 
 ### Arbeta i inkorgen
 

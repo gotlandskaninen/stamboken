@@ -152,3 +152,16 @@ describe("TopbarNav", () => {
     expect(screen.queryByRole("link", { name: "Färgatlas" })).toBeNull();
   });
 });
+
+describe("TopbarNav: Annonser (#60)", () => {
+  it("is there only while the public ads are on", () => {
+    render(<TopbarNav />);
+    expect(screen.queryByRole("link", { name: "Annonser" })).toBeNull();
+    cleanup();
+    render(<TopbarNav listings />);
+    expect(screen.getByRole("link", { name: "Annonser" })).toHaveAttribute(
+      "href",
+      "/stamboken/annonser",
+    );
+  });
+});

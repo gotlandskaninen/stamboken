@@ -33,6 +33,7 @@ import {
 } from "@/components/individual/RabbitFacts";
 import type { RabbitAction } from "@/components/individual/MoreActions";
 import { RabbitHeader } from "@/components/individual/RabbitHeader";
+import { RabbitListing } from "@/components/marknad/RabbitListing.client";
 import {
   mergeChanges,
   printedChanges,
@@ -420,17 +421,21 @@ export function IndividualDetail({
   );
   const [deathError, setDeathError] = React.useState<string | null>(null);
   // Links that open something on the page: ?salj=1&till=<herd>&datum=<date>&miljo=<env> the sale (the queue's
-  // purchase notice fills it in, and only in the environment it was shown in), ?dod=1 Rapportera död on the rabbit's
+  // purchase notice fills it in, and only in the environment it was shown in; a public ad's link also has
+  // &kanin=<id>, as the number can have passed to another rabbit), ?dod=1 Rapportera död on the rabbit's
   // card, ?edit=true the form. Read once and taken out of the address, so that neither a reload, a remount after an
   // environment switch nor Back opens it again. In a layout effect: before BackStep adds its entry on top.
   const [saleLink] = React.useState(() =>
-    searchParams.get("salj") === "1" && searchParams.get("miljo") === mode
+    searchParams.get("salj") === "1" &&
+    searchParams.get("miljo") === mode &&
+    (searchParams.get("kanin") ?? String(individual.id)) ===
+      String(individual.id)
       ? { herd: searchParams.get("till"), date: searchParams.get("datum") }
       : null,
   );
   React.useLayoutEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const links = ["salj", "till", "datum", "miljo", "dod", "edit"];
+    const links = ["salj", "till", "datum", "miljo", "kanin", "dod", "edit"];
     if (!links.some((key) => params.has(key))) return;
     for (const key of links) params.delete(key);
     window.history.replaceState(
@@ -920,6 +925,20 @@ export function IndividualDetail({
           }
           more={more}
           onPhoto={photoRead ? () => photos.current?.show() : undefined}
+          listing={
+            // only where the page's environment is the database the ads are in: else its ids are another's
+            user.listings === mode &&
+            individual.ad &&
+            individual.number &&
+            individual.id != null ? (
+              <RabbitListing
+                listing={individual.ad}
+                individualId={individual.id}
+                number={individual.number}
+                name={individual.name ?? null}
+              />
+            ) : undefined
+          }
         />
       )}
 

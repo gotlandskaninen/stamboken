@@ -1,0 +1,259 @@
+// The public rabbit ads (#60): types and pure helpers. No server imports, so client components can use them;
+// the fetchers are in marknad-server.ts. The types follow the views in app/utils/annonser.py.
+
+export interface ListingPhoto {
+  id: string;
+  photographer: string | null;
+}
+
+export interface ListingParent {
+  name: string | null;
+  color: string | null;
+  photo: ListingPhoto | null;
+  /** Only for members and staff. */
+  number?: string;
+}
+
+export interface ListingRabbit {
+  name: string | null;
+  sex: string | null;
+  color: string | null;
+  rex: boolean;
+  /** "2026-05" */
+  born_month: string | null;
+  certificate: "digital" | "papper" | null;
+  /** The "Verifierad" mark. */
+  badge: "digital" | "digital_aldre" | "papper" | null;
+  photos: ListingPhoto[];
+  mother: ListingParent | null;
+  father: ListingParent | null;
+  /** For members and staff, and for everyone when the advertiser ticked it. */
+  number?: string;
+  /** Only for members and staff, as is birth_date. */
+  certificate_number?: string | null;
+  birth_date?: string | null;
+}
+
+/** An ad in the list. The nulls and an empty `rabbits` also occur in the advertiser's own draft. */
+export interface Listing {
+  id: number;
+  breed: string;
+  title: string;
+  body: string;
+  town: string | null;
+  region: string | null;
+  lat: number | null;
+  lon: number | null;
+  price: number | null;
+  audience: "besattning" | "medlem" | "alla" | null;
+  published_at: string | null;
+  expires_at: string | null;
+  rabbits: ListingRabbit[];
+}
+
+/** What the reader may do with an ad; only the single ad has it. */
+export interface Viewer {
+  signed_in: boolean;
+  is_member: boolean;
+  is_advertiser: boolean;
+  may_contact: boolean;
+  can_message: boolean;
+  has_phone: boolean;
+  has_email: boolean;
+  removes_as: "egen" | "forening" | null;
+}
+
+/** A town as GET /api/v2/marknad/orter lists it, in `towns`. */
+export type Town = [
+  name: string,
+  region: string,
+  lat: number,
+  lon: number,
+  postalCodes: string[],
+];
+
+export const townLabel = ([name, region]: Town) => `${name}, ${region}`;
+
+export const UNKNOWN_TOWN =
+  "Vi hittar inte orten. Välj en i listan eller skriv ett postnummer.";
+
+/** The one town that was meant, or why there is none. */
+export function findTown(towns: Town[], text: string): Town | string {
+  const value = text.trim().toLowerCase();
+  const code = value.replace(/\s/g, "");
+  if (/^\d{5}$/.test(code))
+    return towns.find((town) => town[4].includes(code)) ?? UNKNOWN_TOWN;
+  const exact = towns.find((town) => townLabel(town).toLowerCase() === value);
+  if (exact) return exact;
+  const named = towns.filter((town) => town[0].toLowerCase() === value);
+  if (named.length > 1)
+    return "Flera orter heter så. Välj den med rätt län i listan eller skriv ditt postnummer.";
+  return named[0] ?? UNKNOWN_TOWN;
+}
+
+type Point = { lat: number; lon: number };
+
+/** As the crow flies. */
+export function distanceKm(a: Point, b: Point): number {
+  const rad = Math.PI / 180;
+  const h =
+    Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 +
+    Math.cos(a.lat * rad) *
+      Math.cos(b.lat * rad) *
+      Math.sin(((b.lon - a.lon) * rad) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+export function distanceText(km: number): string {
+  return km < 10
+    ? "mindre än 1 mil bort"
+    : `cirka ${Math.round(km / 10)} mil bort`;
+}
+
+/** The age in whole calendar months from a birth month ("2026-05"): all an outsider gets to know. */
+export function ageText(born: string, today: Date): string {
+  const [year, month] = born.split("-").map(Number);
+  const total =
+    (today.getFullYear() - year) * 12 + today.getMonth() + 1 - month;
+  const years = Math.floor(total / 12);
+  const months = total % 12;
+  const parts = [
+    years > 0 && `${years} år`,
+    months > 0 && `${months} ${months === 1 ? "månad" : "månader"}`,
+  ].filter(Boolean);
+  return parts.join(" och ") || "mindre än 1 månad";
+}
+
+/** A photo's address in the browser: the test host's API is under /api-test. */
+export function imageUrl(
+  id: number,
+  key: string,
+  size: "stor" | "liten",
+  onTestHost: boolean,
+): string {
+  return `${onTestHost ? "/api-test" : "/api"}/v2/marknad/${id}/bild/${key}?s=${size}`;
+}
+
+/** What GET /<id>/avsandare says the seller gets to know about who is signed in. */
+export interface Sender {
+  lines: string[];
+  /** The matrikel's address; null when the reply needs a typed one and a code. */
+  reply_to: string | null;
+  note?: string;
+}
+
+/** An action's answer: a refusal carries the server's own words and, when it names one, the field. */
+export type Answer<T = object> =
+  | ({ ok: true } & T)
+  | { ok: false; status: number; error: string; field?: string };
+
+export const NOT_SENT =
+  "Det gick inte. Kontrollera att du har internet och försök igen.";
+
+/** A rabbit the seller's form may list (GET /underlag). */
+export interface FormRabbit {
+  id: number;
+  number: string;
+  name: string | null;
+  sex: string | null;
+  color: string | null;
+  born: string | null;
+  certificate: "digital" | "papper" | null;
+  valuable: boolean;
+  badge: ListingRabbit["badge"];
+  breed: string;
+  mother: string | null;
+  father: string | null;
+  /** Applies in another live ad. */
+  taken: boolean;
+}
+
+/** What the form starts from: the herd's rabbits and the advertiser's own details. */
+export interface Underlag {
+  rabbits: FormRabbit[];
+  town: string | null;
+  region: string | null;
+  phone: string | null;
+  email: string | null;
+}
+
+/** What POST and PATCH take, and GET /<id>/redigera gives back. */
+export interface ListingFields {
+  individuals: number[];
+  body: string;
+  town: string | null;
+  region: string | null;
+  /** A text that is not a number is sent as it is written, for the server to refuse. */
+  price: number | string | null;
+  audience: Listing["audience"];
+  show_phone: boolean;
+  show_email: boolean;
+  show_number: boolean;
+}
+
+export type ListingState =
+  | "utkast"
+  | "publik"
+  | "vilar"
+  | "utgangen"
+  | "borttagen"
+  | "nekad";
+
+export interface EditView {
+  state: ListingState;
+  /** Why a published ad does not apply now. */
+  reason: OwnListing["reason"];
+  /** With microseconds: sent back as seen_updated_at. */
+  updated_at: string;
+  expires_at: string | null;
+  fields: ListingFields;
+  underlag: Underlag;
+}
+
+export type Preview = Record<
+  "utan_konto" | "medlem" | "besattning",
+  Listing & { viewer: Viewer }
+>;
+
+/** A row of "Mina annonser". */
+export interface OwnListing {
+  id: number;
+  title: string;
+  ended_note: string | null;
+  state: ListingState;
+  reason: "ratt" | "atkomst" | "annan_annons" | "sald" | "borta" | null;
+  /** False when the server would refuse to extend it for its rabbits. */
+  extendable: boolean;
+  expires_at: string | null;
+  advertiser_name: string;
+  mine: boolean;
+}
+
+/** The `ad` field of the rabbit's page. */
+export interface RabbitListingState {
+  state: "kan" | "utkast" | "publik" | "ej_kopplad";
+  id: number | null;
+  expires_at: string | null;
+  mine: boolean;
+  advertiser_name: string | null;
+}
+
+/** A moment from the server as the day it is in Sweden: "5 januari 2027". */
+export const dayText = (moment: string, locale = "sv-SE") =>
+  new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Europe/Stockholm",
+  }).format(new Date(moment));
+
+/** A rabbit's sex as the ads write it, mid-sentence. */
+export const SEX: Record<string, [sign: string, label: string]> = {
+  female: ["♀", "hona"],
+  male: ["♂", "hane"],
+  eunuch: ["♂", "hane (kastrerad)"],
+};
+
+export function priceText(price: number): string {
+  return price === 0 ? "Skänks" : `${price.toLocaleString("sv-SE")} kr`;
+}

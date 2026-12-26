@@ -16,6 +16,7 @@ from unittest import mock
 import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
 from cli.create_test_users import create_test_users  # noqa: E402
+from utils.annonser import member_has_right  # noqa: E402
 from utils.herd_contact import herd_contact  # noqa: E402
 
 from tests.database_test import DatabaseTest  # noqa: E402
@@ -102,6 +103,25 @@ class TestCreateTestUsersSeed(DatabaseTest):
         self.assertEqual(family.membership_id, own.membership_id)
         self.assertEqual(family.role, "familjemedlem")
         self.assertEqual(family.user.email, "test-family@test.local")
+
+    def test_listing_accounts(self):
+        """#60: a keeper of the seller's herd, a member without a herd and one with their own; twice gives the same."""
+        with redirect_stdout(io.StringIO()):
+            create_test_users()
+            create_test_users()
+
+        def member(username):
+            return db.Member.get(db.Member.user == db.User.get(db.User.username == username))
+
+        seller_herd = db.Herd.get_by_id(self.herds[0].id)
+        keeper, newcomer, buyer = member("test-keeper"), member("test-newcomer"), member("test-buyer")
+        self.assertEqual(len({m.membership_id for m in (member("test-member"), keeper, newcomer, buyer)}), 4)
+        self.assertTrue(member_has_right(keeper, seller_herd))
+        self.assertFalse(member_has_right(newcomer, seller_herd))
+        self.assertEqual(db.Herd.select().where(db.Herd.membership == newcomer.membership).count(), 0)
+        own = db.Herd.get(db.Herd.membership == buyer.membership)
+        self.assertTrue(own.is_active and member_has_right(buyer, own))
+        self.assertEqual(own.genebank_id, seller_herd.genebank_id)
 
     def test_seed_gives_pending_mobile_and_derived_email(self):
         """#117: the seeded herd is linked with link_herd once both persons exist. Its name is the main member's, so

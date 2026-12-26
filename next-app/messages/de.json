@@ -274,7 +274,8 @@
     "hjalpOchKonto": "Hilfe und Konto",
     "medlemsansokningar": "Mitgliedsanträge",
     "matrikel": "Mitgliederverzeichnis",
-    "medlemsstatistik": "Statistik"
+    "medlemsstatistik": "Statistik",
+    "annonser": "Anzeigen"
   },
   "coat": {
     "label": "Fell",
@@ -844,7 +845,7 @@
     "certificateErrorRetry": "Das Kaninchen ist registriert, aber das Zertifikat konnte nicht erstellt werden. Sehen oder erstellen Sie das Zertifikat auf der Seite des Kaninchens.",
     "unusedNote": "nicht verwendet",
     "unusedTooltip": "Die Individualnummer wird nicht verwendet, weil das Jungtier nicht registriert wird. Das hinterlässt eine Lücke in der Nummerierung, und das ist in Ordnung.",
-    "numbersHelp": "Die Individualnummer gehört zur Zeile und endet mit der Nummer der Zeile: Zeile 4 erhält\u00a0…⁠4. Verschieben Sie das Jungtier in eine andere Zeile, ändert sich die Individualnummer. Ist das Jungtier registriert, steht die Nummer fest.",
+    "numbersHelp": "Die Individualnummer gehört zur Zeile und endet mit der Nummer der Zeile: Zeile 4 erhält\u00a0…\u20604. Verschieben Sie das Jungtier in eine andere Zeile, ändert sich die Individualnummer. Ist das Jungtier registriert, steht die Nummer fest.",
     "kitName": "Jungtier {{position}}",
     "kitFemale": "Häsin",
     "kitMale": "Rammler",
@@ -1348,7 +1349,10 @@
     "saving": "Wird gespeichert…",
     "loading": "Bilder werden geladen…",
     "certificateBroken": "Das Bild der Bescheinigung konnte nicht angezeigt werden.",
-    "enlargeNamed": "Bild vergrößern: {{what}}"
+    "enlargeNamed": "Bild vergrößern: {{what}}",
+    "belongAds": "Alle können die Bilder sehen, wenn das Kaninchen eine Anzeige hat. Den Namen des Fotografen sehen nur angemeldete Mitglieder.",
+    "removeQuestionAds": "Bild entfernen? Es verschwindet auch aus der Anzeige. Das lässt sich nicht rückgängig machen.",
+    "certificateNeverAds": "Sie kommt nie in eine Anzeige."
   },
   "otherCases": {
     "title": "Weitere Vorgänge",
@@ -1367,5 +1371,132 @@
       "herd": "dieselbe Haltung"
     },
     "older": "und {{count}} ältere geschlossene"
+  },
+  "ads": {
+    "rabbit": {
+      "advertise": "{{name}} inserieren",
+      "continue": "Anzeige weiter bearbeiten",
+      "until": "Inseriert bis {{date}}",
+      "see": "Anzeige ansehen",
+      "change": "Anzeige ändern",
+      "by": "Die Anzeige läuft auf {{name}}.",
+      "notLinked": "Dein Konto ist nicht mit dem Mitgliederverzeichnis verknüpft. Schreib an stamboken@gotlandskaninen.se."
+    },
+    "remove": {
+      "ask": "Anzeige entfernen",
+      "question": "Anzeige entfernen? Das lässt sich nicht rückgängig machen.",
+      "cancel": "Abbrechen",
+      "done": "Die Anzeige ist entfernt.",
+      "all": "Alle Anzeigen ansehen",
+      "signedOut": "Du bist abgemeldet. Melde dich an und versuche es erneut.",
+      "signIn": "Anmelden"
+    },
+    "form": {
+      "write": "Anzeige schreiben",
+      "change": "Anzeige ändern",
+      "unsaved": "Du hast Änderungen, die nicht gespeichert sind.",
+      "changed": "Die Anzeige wurde geändert, seit du das geschrieben hast. Wenn du speicherst, wird sie ersetzt.",
+      "discard": "Änderungen verwerfen",
+      "fromStamboken": "Das kommt aus Stamboken",
+      "born": "geboren {{date}}",
+      "parents": "Mutter {{mother}}, Vater {{father}}",
+      "unknown": "unbekannt",
+      "takeOut": "{{name}} aus der Anzeige nehmen",
+      "choose": "Weitere Kaninchen hinzufügen",
+      "sameAd": "Alle erscheinen in derselben Anzeige.",
+      "more": "Weitere Kaninchen hinzufügen",
+      "done": "Fertig",
+      "photosOf": "Bilder von {{name}}",
+      "uploadCertificate": "Lade ein Foto der Bescheinigung hoch, damit die Anzeige das Zeichen Verifiziert bekommen kann",
+      "photosDirect": "Änderungen an den Bildern gelten sofort.",
+      "photosShown": "Alle Bilder des Kaninchens erscheinen in der Anzeige, für jeden sichtbar. Entferne die, die du nicht zeigen willst.",
+      "about": "Erzähle über {{name}}",
+      "aboutMany": "Erzähle über die Kaninchen",
+      "count": "{{count}} von 2.000 Zeichen",
+      "town": "Ort",
+      "townHint": "Nur der Ort wird angezeigt, nie deine Adresse.",
+      "price": "Preis in Kronen (freiwillig)",
+      "audience": "An wen möchtest du verkaufen?",
+      "audienceHint": "Jeder kann die Anzeige im Web lesen, egal was du wählst. Du wählst, wer dich kontaktieren darf.",
+      "valuable": "{{name}} ist wertvoll für die Zucht. Verkaufe möglichst an eine andere Zucht.",
+      "noCertificate": "{{name}} hat keine Bescheinigung und kann deshalb nicht an eine andere Zucht verkauft werden. Erstelle zuerst die Bescheinigung.",
+      "to": {
+        "besattning": "Genbankzuchten",
+        "medlem": "Mitglieder",
+        "alla": "Alle"
+      },
+      "who": {
+        "besattning": "Wer eine Zucht derselben Rasse hat, kann dich kontaktieren, und auch die Genbankverantwortlichen der Rasse.",
+        "medlem": "Alle Mitglieder des Vereins können dich kontaktieren.",
+        "alla": "Jeder kann dich kontaktieren."
+      },
+      "number": "Die Tiernummer",
+      "numberHint": "Mitglieder sehen die Nummer immer. Du wählst, ob andere sie auch sehen.",
+      "showNumber": "Tiernummer für alle anzeigen",
+      "showNumberWhat": "Die Nummer zeigt, aus welcher Zucht das Kaninchen kommt. War sie für alle sichtbar, können Suchmaschinen sie noch eine Weile behalten, nachdem du das Häkchen entfernt hast.",
+      "contact": "Der Käufer schreibt dir über Stamboken",
+      "contactHint": "Du bekommst die Nachricht als E-Mail. Möchtest du auch etwas davon zeigen?",
+      "myPhone": "Meine Telefonnummer",
+      "myEmail": "Meine E-Mail",
+      "notOnFile": "Steht nicht in deinen Mitgliedsdaten.",
+      "preview": "Vorschau",
+      "cancel": "Abbrechen",
+      "publish": "Veröffentlichen",
+      "save": "Änderungen speichern",
+      "back": "Ändern",
+      "signedOut": "Du bist abgemeldet. Was du geschrieben hast, bleibt erhalten. Melde dich wieder an.",
+      "chooseAudience": "Wähle, an wen du verkaufen möchtest.",
+      "contactNoEmail": "Wir haben keine E-Mail-Adresse von dir. Käufer erreichen dich per Telefon, also setze den Haken, um deine Nummer zu zeigen. Du bekommst keine Erinnerung, bevor die Anzeige abläuft.",
+      "taken": "Ist schon in einer anderen Anzeige"
+    },
+    "preview": {
+      "title": "So sieht die Anzeige aus",
+      "unseen": "Niemand sonst sieht sie, bevor du sie veröffentlichst.",
+      "unsaved": "Niemand sonst sieht die Änderungen, bevor du sie speicherst.",
+      "readers": "Anzeige ansehen als",
+      "utan_konto": "Ohne Konto",
+      "medlem": "Mitglied",
+      "besattning": "Zucht",
+      "lasts": "Die Anzeige bleibt bis {{date}} online. Wir schreiben dir eine Woche vorher, dann kannst du sie verlängern.",
+      "expired": "Die Anzeige ist am {{date}} abgelaufen. Verlängere sie unter Meine Anzeigen.",
+      "lastsNoMail": "Die Anzeige läuft bis {{date}}. Du bekommst keine Erinnerung, weil wir deine E-Mail-Adresse nicht haben."
+    },
+    "mine": {
+      "title": "Meine Anzeigen",
+      "public": "Alle Anzeigen ansehen",
+      "none": "Du hast keine Anzeigen.",
+      "herd": "Meine Zucht",
+      "state": {
+        "utkast": "Entwurf, nicht veröffentlicht",
+        "publik": "Veröffentlicht bis {{date}}",
+        "vilar": "Wird gerade nicht angezeigt. Letzter Tag {{date}}",
+        "utgangen": "Abgelaufen am {{date}}",
+        "borttagen": "Entfernt",
+        "nekad": "Vom Verein entfernt"
+      },
+      "reason": {
+        "ratt": "Du hast keinen Zugriff mehr auf die Zucht.",
+        "atkomst": "Dein Konto hat noch keinen Zugang zum echten Stamboken.",
+        "annan_annons": "Das Kaninchen steht in einer neueren Anzeige.",
+        "sald": "Das Kaninchen ist verkauft.",
+        "borta": "Das Kaninchen ist nicht mehr in der Zucht."
+      },
+      "by": "Läuft auf {{name}}.",
+      "see": "Ansehen",
+      "edit": "Ändern",
+      "extend": "90 Tage verlängern",
+      "extended": "Die Anzeige ist bis {{date}} sichtbar.",
+      "editLink": "Anzeige ändern",
+      "failed": "Das hat nicht geklappt. Prüfe deine Internetverbindung und versuche es erneut.",
+      "testHost": "Die Anzeigen sind echt, auch wenn du in der Testumgebung bist.",
+      "earlier": "Frühere Anzeigen ({{n}})",
+      "start": "Beginne auf der Seite des Kaninchens."
+    },
+    "gate": {
+      "title": "Anzeigen werden im echten Stamboken geschrieben.",
+      "switch": "Du bist in der Testumgebung. Wechsle zum echten Stamboken.",
+      "noAccess": "Du bist in der Testumgebung, und dein Konto hat keinen Zugang zum echten Stamboken. Schreib an stamboken@gotlandskaninen.se.",
+      "back": "Zu Meine Anzeigen"
+    }
   }
 }

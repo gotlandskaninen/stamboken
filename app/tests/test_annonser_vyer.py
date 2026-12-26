@@ -6,7 +6,7 @@ isort:skip_file
 
 import json
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
 import utils.annonser as annonser
@@ -159,6 +159,9 @@ class SecretTest(ViewTest):
                 view = annonser.public_view(ad)
                 self.assertEqual(view["title"], "Hona, viltgrå och Bertil")
                 self.assertIsNone(view["rabbits"][0]["name"])
+        # the register writes some colours with a capital
+        db.Color.update(name="Viltgrå").where(db.Color.id == self.color.id).execute()
+        self.assertEqual(annonser.public_view(ad)["title"], "Hona, viltgrå och Bertil")
         self.change(self.second, sex=None, color=None, name=None)
         self.assertEqual(annonser.public_view(ad)["title"], "Hona, viltgrå och Kanin")
 
@@ -202,7 +205,7 @@ class SecretTest(ViewTest):
         for number in numbers:
             self.change(self.rabbit, name=number)
             with self.subTest(number=number):
-                (rabbit,) = annonser.public_view(ad)["rabbits"]
+                (rabbit,) = annonser.member_view(ad)["rabbits"]
                 self.assertIsNone(rabbit["name"])
                 self.assertEqual({p["photographer"] for p in rabbit["photos"]}, {None})
         for name in ("Greta 2", "Nr 12", "Anna-Karin"):
@@ -277,12 +280,16 @@ class PhotoViewTest(ViewTest):
         second = self.add(self.rabbit, "070-174 06 05")
         mothers = self.add(self.mother, "Anna", self.admin), self.add(self.mother, user=self.admin)
         ad = self.published()
-        (rabbit,) = annonser.public_view(ad)["rabbits"]
+        (rabbit,) = annonser.member_view(ad)["rabbits"]
         self.assertEqual(
             rabbit["photos"],
             [{"id": first, "photographer": "Anna Andersson"}, {"id": second, "photographer": None}],
         )
         self.assertEqual(rabbit["mother"]["photo"], {"id": mothers[0], "photographer": "Anna"})
+        # without an account: the photos, never who took them
+        (rabbit,) = annonser.public_view(ad)["rabbits"]
+        self.assertEqual(rabbit["photos"], [{"id": p, "photographer": None} for p in (first, second)])
+        self.assertEqual(rabbit["mother"]["photo"], {"id": mothers[0], "photographer": None})
         rp.change(db.RabbitPhoto.get_by_id(mothers[1]), self.admin, first=True)
         rp.change(db.RabbitPhoto.get_by_id(second), self.owner, first=True)
         (rabbit,) = annonser.public_view(ad)["rabbits"]
@@ -297,7 +304,7 @@ class PhotoViewTest(ViewTest):
         draft = {"individuals": [self.rabbit.id], "town": "Visby", "region": "Gotland", "audience": "alla"}
         ad = annonser.save_draft(buyer, draft)
         ad = annonser.publish(buyer, ad, ad.updated_at)
-        (rabbit,) = annonser.public_view(ad)["rabbits"]
+        (rabbit,) = annonser.member_view(ad)["rabbits"]
         self.assertEqual(rabbit["photos"], [{"id": photo, "photographer": "Anna"}])
 
 
@@ -375,7 +382,8 @@ class EditTest(ViewTest):
         ad = db.Ad.get_by_id(ad.id)
         view = annonser.edit_view(ad)
         json.dumps(view)
-        self.assertEqual(list(view), ["state", "updated_at", "fields", "underlag"])
+        self.assertEqual(list(view), ["state", "reason", "updated_at", "expires_at", "fields", "underlag"])
+        self.assertEqual(view["expires_at"], annonser._iso(ad.expires_at))
         self.assertEqual((view["state"], view["updated_at"]), ("publik", ad.updated_at.isoformat()))
         self.assertEqual(
             view["fields"],
@@ -391,7 +399,26 @@ class EditTest(ViewTest):
                 "show_number": False,
             },
         )
-        self.assertEqual(view["underlag"], annonser.form_basis(self.owner, self.herd))
+        self.assertEqual(view["underlag"], annonser.form_basis(self.owner, self.herd, ad))
+
+    def test_a_parent_without_a_name(self):
+        self.change(self.mother, name=None)
+        db.Individual.update(breeding=None).where(db.Individual.id == self.second.id).execute()
+        listed = {r["id"]: r for r in annonser.form_basis(self.owner, self.herd)["rabbits"]}
+        self.assertEqual(listed[self.rabbit.id]["mother"], self.mother.number)
+        self.assertEqual((listed[self.second.id]["mother"], listed[self.second.id]["father"]), (None, None))
+
+    def test_mina_gives_the_reason_for_what_the_seller_cannot_do(self):
+        def reasons(user):
+            return [ad["reason"] for ad in annonser.own_ads(user)]
+
+        ad = self.published()
+        annonser.save_draft(self.owner, {"individuals": [self.second.id]})
+        self.assertEqual(reasons(self.owner), [None, None])
+        db.Ad.update(expires_at=annonser._now() - timedelta(days=1)).where(db.Ad.id == ad.id).execute()
+        self.assertEqual(reasons(self.owner), [None, None])
+        db.Membership.update(membership_status="inactive").where(db.Membership.id == self.herd.membership_id).execute()
+        self.assertEqual(reasons(self.owner), ["ratt", "ratt"])
 
     def test_the_form_basis(self):
         db.Membership.update(postal_code="621 55").where(db.Membership.id == self.herd.membership_id).execute()
@@ -418,6 +445,10 @@ class EditTest(ViewTest):
                 "certificate": "papper",
                 "valuable": False,
                 "badge": None,
+                "breed": "gotlandskanin",
+                "mother": self.mother.name,
+                "father": self.father.name,
+                "taken": False,
             },
         )
         with self.assertRaises(annonser.AdError) as caught:

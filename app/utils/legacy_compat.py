@@ -204,12 +204,12 @@ def report_link_only():
     )
 
 
-def refusal(endpoint, method, user):
+def refusal(endpoint, method, user, *, log=True):
     """
     The access rules for a logged-in `user`: the 403 text when this request
     is refused, None when it may proceed. On a legacy host the legacy
     frontend's functions need `validated`; everything else, on every host,
-    needs v2_prod_access or admin.
+    needs v2_prod_access or admin. `log=False` only asks: no request is refused.
     """
     pair = (endpoint, "GET" if method == "HEAD" else method)
     if pair in EXEMPT_ENDPOINTS or report_link_only():
@@ -218,6 +218,6 @@ def refusal(endpoint, method, user):
         message = None if user.validated else course_message()
     else:
         message = None if user.v2_promoted else NOT_PROMOTED
-    if message:
+    if message and log:
         logger.warning("Access rules refused %s %s", pair[1], endpoint)
     return message
