@@ -277,10 +277,14 @@ bilderna läggs in i manualen står i [docs/manual/README.md](docs/manual/README
 
 ## Per PR och per release
 
-**Varje PR som ändrar gränssnittet:** specar för flödena den ändrar i samma PR, en roll utan behörighet,
-bredderna i tabellen, udda data, och checklistan från `verify-ui` som kommentar på PR:en.
+**Varje PR som ändrar gränssnittet:** specar i samma PR för flödena den ändrar, med varje berörd roll, en roll
+utan behörighet, bredderna i tabellen och kantfallen, och checklistan från `verify-ui` som kommentar på PR:en.
 
 **Före en release:** `main` är grön också i Playwright, `manual-screenshots.yml` har körts på `main`, och
 `docs/legacy-regression-testing.md` är följd.
 
-Dessutom klickas huvudflödet för varje berörd roll, och varje kantfall, igenom för hand i 375 och 1280 px.
+**Klicka för hand:**
+
+- **Varje UI-PR:** huvudflödet en gång, i 375 och 1280 px. Roller och kantfall prövas av specarna.
+- **En ny sida, ett omgjort flöde och före en release:** hela genomklickningen, med varje berörd roll och varje
+  kantfall i båda bredderna.
