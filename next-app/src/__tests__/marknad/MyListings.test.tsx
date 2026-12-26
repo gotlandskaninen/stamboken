@@ -45,7 +45,7 @@ const row = (over: Partial<OwnListing> = {}): OwnListing => ({
   state: "publik",
   reason: null,
   expires_at: "2027-03-23T10:00:00+00:00",
-  updated_at: "2026-12-23T10:00:00+00:00",
+  extendable: true,
   advertiser_name: "Testa Testsson",
   mine: true,
   ...over,

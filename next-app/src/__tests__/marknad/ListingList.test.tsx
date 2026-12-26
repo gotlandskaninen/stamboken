@@ -73,6 +73,14 @@ describe("ListingList", () => {
     expect(field().getAttribute("name")).toBeNull();
   });
 
+  it("asks for a town or a postal code when the field is empty", async () => {
+    list();
+    search("  ");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Skriv en ort eller ett postnummer.",
+    );
+  });
+
   it("sorts by distance after a postal code", async () => {
     list();
     expect(order()).toEqual(["Norr", "Utan ort", "Gotland"]);

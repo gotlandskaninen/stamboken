@@ -38,7 +38,7 @@ export default async function NewListingPage({
           <Refused detail={basis} />
         ) : (
           <ListingForm
-            key={id}
+            key={`${account!.id}:${host}:${id}`}
             // the layout has sent a signed-out reader to sign in
             account={account!.id}
             host={host}

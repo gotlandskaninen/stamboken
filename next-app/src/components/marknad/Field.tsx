@@ -7,6 +7,7 @@ export function Field({
   label,
   hint,
   error,
+  over,
   multiline,
   onText,
   ...input
@@ -15,6 +16,8 @@ export function Field({
   label: string;
   hint?: string;
   error?: string;
+  /** The text is past its limit, which the hint counts. */
+  over?: boolean;
   multiline?: boolean;
   onText: (value: string) => void;
 }) {
@@ -29,7 +32,7 @@ export function Field({
         {label}
       </label>
       {hint && (
-        <p id={`${id}-hint`} className={styles.muted}>
+        <p id={`${id}-hint`} className={over ? styles.error : styles.muted}>
           {hint}
         </p>
       )}
@@ -39,7 +42,7 @@ export function Field({
         id={id}
         className={`sb-input ${styles.input}`}
         {...(multiline && { rows: 5 })}
-        aria-invalid={error ? true : undefined}
+        aria-invalid={error || over ? true : undefined}
         aria-describedby={
           [hint && `${id}-hint`, error && `${id}-error`]
             .filter(Boolean)

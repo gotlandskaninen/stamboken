@@ -69,6 +69,7 @@ export const formRabbit = (over: Partial<FormRabbit> = {}): FormRabbit => ({
   breed: "gotlandskanin",
   mother: "Mora",
   father: "Faro",
+  taken: false,
   ...over,
 });
 

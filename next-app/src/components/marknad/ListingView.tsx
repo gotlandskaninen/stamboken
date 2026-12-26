@@ -72,11 +72,17 @@ export function ListingView({
   listing,
   contact,
   onTestHost,
+  preview,
 }: {
   listing: Listing;
   contact: ReactNode;
   onTestHost: boolean;
+  /** The seller's preview: a picture that cannot be read keeps its place, and says so. */
+  preview?: boolean;
 }) {
+  const unseen = preview
+    ? "Bilden kunde inte visas här, men den syns i annonsen."
+    : undefined;
   const several = listing.rabbits.length > 1;
   const Sub = several ? "h3" : "h2";
   const photos = listing.rabbits.flatMap((rabbit) =>
@@ -92,7 +98,12 @@ export function ListingView({
   return (
     <div className={`${styles.view} ${contact ? styles.two : styles.one}`}>
       <div className={styles.stack}>
-        <Gallery adId={listing.id} onTestHost={onTestHost} photos={photos} />
+        <Gallery
+          adId={listing.id}
+          onTestHost={onTestHost}
+          photos={photos}
+          unseen={unseen}
+        />
         <div>
           <p className={styles.eyebrow}>
             {listing.price === 0 ? "Skänks" : "Säljes"}
@@ -148,6 +159,7 @@ export function ListingView({
                   onTestHost={onTestHost}
                   mother={rabbit.mother}
                   father={rabbit.father}
+                  unseen={unseen}
                 />
               </div>
             </section>

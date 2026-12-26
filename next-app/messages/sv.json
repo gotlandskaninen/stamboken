@@ -1137,7 +1137,7 @@
     "certificateErrorRetry": "Kaninen är registrerad, men intyget kunde inte skapas. Se eller skapa intyget på kaninens sida.",
     "unusedNote": "används inte",
     "unusedTooltip": "Individnumret används inte, eftersom ungen inte registreras. Det blir ett hål i numreringen, och det går bra.",
-    "numbersHelp": "Individnumret hör till raden och slutar med radens nummer: rad 4 får\u00a0…⁠4. Flyttar du ungen till en annan rad byter den individnummer. När ungen är registrerad ligger numret fast.",
+    "numbersHelp": "Individnumret hör till raden och slutar med radens nummer: rad 4 får\u00a0…\u20604. Flyttar du ungen till en annan rad byter den individnummer. När ungen är registrerad ligger numret fast.",
     "kitName": "Unge {{position}}",
     "kitFemale": "hona",
     "kitMale": "hane",
@@ -1683,7 +1683,9 @@
       "question": "Ta bort annonsen? Det går inte att ångra.",
       "cancel": "Avbryt",
       "done": "Annonsen är borttagen.",
-      "all": "Se alla annonser"
+      "all": "Se alla annonser",
+      "signedOut": "Du är utloggad. Logga in och försök igen.",
+      "signIn": "Logga in"
     },
     "form": {
       "write": "Skriv annonsen",
@@ -1737,7 +1739,11 @@
       "cancel": "Avbryt",
       "publish": "Publicera",
       "save": "Spara ändringarna",
-      "back": "Ändra"
+      "back": "Ändra",
+      "signedOut": "Du är utloggad. Det du har skrivit finns kvar. Logga in igen.",
+      "chooseAudience": "Välj vem du vill sälja till.",
+      "contactNoEmail": "Vi har ingen e-postadress till dig. Köpare når dig på telefonnumret, så kryssa för att visa det. Du får ingen påminnelse innan annonsen går ut.",
+      "taken": "Finns redan i en annan annons"
     },
     "preview": {
       "title": "Så här ser annonsen ut",
@@ -1748,7 +1754,8 @@
       "medlem": "Medlem",
       "besattning": "Besättning",
       "lasts": "Annonsen ligger uppe till {{date}}. Vi mejlar dig en vecka innan, så kan du förlänga den.",
-      "expired": "Annonsen gick ut {{date}}. Förläng den under Mina annonser."
+      "expired": "Annonsen gick ut {{date}}. Förläng den under Mina annonser.",
+      "lastsNoMail": "Annonsen ligger uppe till {{date}}. Du får ingen påminnelse, eftersom vi inte har din e-postadress."
     },
     "mine": {
       "title": "Mina annonser",
@@ -1776,7 +1783,10 @@
       "extend": "Förläng 90 dagar",
       "extended": "Annonsen ligger uppe till {{date}}.",
       "editLink": "Ändra annonsen",
-      "failed": "Det gick inte. Kontrollera att du har internet och försök igen."
+      "failed": "Det gick inte. Kontrollera att du har internet och försök igen.",
+      "capped": "Här visas de 200 senast ändrade annonserna.",
+      "testHost": "Annonserna är riktiga, också när du är i testmiljön.",
+      "earlier": "Tidigare annonser ({{n}})"
     },
     "gate": {
       "title": "Annonser skrivs i den riktiga stamboken.",

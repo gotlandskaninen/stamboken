@@ -72,6 +72,25 @@ export type Town = [
   postalCodes: string[],
 ];
 
+export const townLabel = ([name, region]: Town) => `${name}, ${region}`;
+
+export const UNKNOWN_TOWN =
+  "Vi hittar inte orten. Välj en i listan eller skriv ett postnummer.";
+
+/** The one town that was meant, or why there is none. */
+export function findTown(towns: Town[], text: string): Town | string {
+  const value = text.trim().toLowerCase();
+  const code = value.replace(/\s/g, "");
+  if (/^\d{5}$/.test(code))
+    return towns.find((town) => town[4].includes(code)) ?? UNKNOWN_TOWN;
+  const exact = towns.find((town) => townLabel(town).toLowerCase() === value);
+  if (exact) return exact;
+  const named = towns.filter((town) => town[0].toLowerCase() === value);
+  if (named.length > 1)
+    return "Flera orter heter så. Välj den med rätt län i listan eller skriv ditt postnummer.";
+  return named[0] ?? UNKNOWN_TOWN;
+}
+
 type Point = { lat: number; lon: number };
 
 /** As the crow flies. */
@@ -145,6 +164,8 @@ export interface FormRabbit {
   breed: string;
   mother: string | null;
   father: string | null;
+  /** Applies in another live ad. */
+  taken: boolean;
 }
 
 /** What the form starts from: the herd's rabbits and the advertiser's own details. */
@@ -180,6 +201,8 @@ export type ListingState =
 
 export interface EditView {
   state: ListingState;
+  /** Why a published ad does not apply now. */
+  reason: OwnListing["reason"];
   /** With microseconds: sent back as seen_updated_at. */
   updated_at: string;
   expires_at: string | null;
@@ -199,8 +222,9 @@ export interface OwnListing {
   ended_note: string | null;
   state: ListingState;
   reason: "ratt" | "atkomst" | "annan_annons" | "sald" | "borta" | null;
+  /** False when the server would refuse to extend it for its rabbits. */
+  extendable: boolean;
   expires_at: string | null;
-  updated_at: string;
   advertiser_name: string;
   mine: boolean;
 }

@@ -7,15 +7,18 @@ import { useTranslation } from "react-i18next";
 import { Autocomplete, createFilterOptions } from "@mui/material";
 import {
   createListing,
+  isPublished,
   previewListing,
   publishListing,
   updateListing,
 } from "@/app/(app)/stamboken/(dashboard)/annonser/actions";
+import { lost } from "@/components/individual/photoText";
 import { RabbitPhotos } from "@/components/individual/RabbitPhotos";
 import {
   type Answer,
   dayText,
   type EditView,
+  findTown,
   type FormRabbit,
   type ListingFields,
   type ListingState,
@@ -23,6 +26,7 @@ import {
   type Preview,
   SEX,
   type Town,
+  townLabel,
   type Underlag,
 } from "@/lib/marknad";
 import type { Mode } from "@/lib/mode";
@@ -30,6 +34,7 @@ import { draftKey, forgetDraft, keepDraft, recallDraft } from "./draft";
 import { Field } from "./Field";
 import { ListingPreview } from "./ListingPreview.client";
 import styles from "./marknad.module.css";
+import { SignedOut } from "./SignedOut.client";
 
 type Refusal = Extract<Answer, { ok: false }>;
 type Audience = NonNullable<ListingFields["audience"]>;
@@ -53,7 +58,7 @@ interface Values {
   town: string;
   region: string;
   price: string;
-  /** undefined: not chosen, so the preselection holds. */
+  /** undefined: not chosen, so the preselection holds. null: the seller has to choose. */
   audience?: Audience | null;
   show_phone: boolean;
   show_email: boolean;
@@ -76,25 +81,19 @@ const valuesOf = (fields: ListingFields): Values => ({
   town: fields.town ?? "",
   region: fields.region ?? "",
   price: fields.price === null ? "" : String(fields.price),
-  audience: fields.audience ?? undefined,
+  audience: fields.audience,
   show_phone: fields.show_phone,
   show_email: fields.show_email,
   show_number: fields.show_number,
 });
 
-const townLabel = ([name, region]: Town) => `${name}, ${region}`;
-
-/** The county of a town that was written and not picked, when only one town has the name. */
-function regionOf(towns: Town[], name: string) {
-  const value = name.trim().toLowerCase();
-  const found = towns.filter((town) => town[0].toLowerCase() === value);
-  return found.length === 1 ? found[0] : null;
-}
-
 const filterTowns = createFilterOptions<Town>({
   limit: 30,
   stringify: (town) => `${townLabel(town)} ${town[4].join(" ")}`,
 });
+/** A postal code is listed without its space. */
+const joinCode = (text: string) =>
+  /^[\d\s]+$/.test(text) ? text.replace(/\s/g, "") : text;
 
 /** The seller's form, its preview, and publishing (#60). What is refused and what each reader sees is the server's. */
 export function ListingForm({
@@ -237,7 +236,9 @@ export function ListingForm({
         : values.audience;
 
   const toFields = (): ListingFields => {
-    const picked = values.region ? null : regionOf(towns, values.town);
+    // written and not picked: the county comes from the list
+    const found = values.region ? null : findTown(towns, values.town);
+    const picked = typeof found === "string" ? null : found;
     const price = values.price.replace(/\s/g, "");
     return {
       individuals: chosen.map((rabbit) => rabbit.id),
@@ -258,13 +259,21 @@ export function ListingForm({
       try {
         await action();
       } catch {
-        setRefused({ ok: false, status: 0, error: NOT_SENT });
+        const { status } = await lost();
+        setRefused({ ok: false, status, error: NOT_SENT });
       }
     });
   }
 
   const see = () =>
     act(async () => {
+      if (audience === null)
+        return setRefused({
+          ok: false,
+          status: 0,
+          field: "audience",
+          error: t("ads.form.chooseAudience"),
+        });
       const fields = toFields();
       // a preselection is not stored as the seller's choice; publishing stores it
       const draft = {
@@ -298,6 +307,8 @@ export function ListingForm({
         current = { ...current, updatedAt: answer.updated_at };
         setSaved(current);
         settle(values, current.id, current.updatedAt);
+        // else Back to this page shows it as it was first loaded
+        if (ad) router.refresh();
       }
       const answer = await previewListing(current.id, fields);
       if (!answer.ok) return setRefused(answer);
@@ -309,20 +320,29 @@ export function ListingForm({
       const { id } = saved!;
       const { fields, values: sent } = preview!;
       let { updatedAt } = saved!;
+      const done = () => {
+        settle(sent, id, updatedAt);
+        // no form is left behind for Back to show
+        router.replace(`/annonser/${id}`);
+      };
+      const refuse = async (answer: Refusal) => {
+        // the answer to an earlier Publicera was lost: the ad is live
+        if (answer.status === 409 && !published && (await isPublished(id)))
+          return done();
+        setRefused(answer);
+      };
       if (published || sent.audience === undefined) {
         const answer = await updateListing(id, fields, updatedAt);
-        if (!answer.ok) return setRefused(answer);
+        if (!answer.ok) return refuse(answer);
         updatedAt = answer.updated_at;
         setSaved({ ...saved!, updatedAt });
       }
       if (!published) {
         const answer = await publishListing(id, updatedAt);
-        if (!answer.ok) return setRefused(answer);
+        if (!answer.ok) return refuse(answer);
         updatedAt = answer.updated_at;
       }
-      settle(sent, id, updatedAt);
-      // no form is left behind for Back to show
-      router.replace(`/annonser/${id}`);
+      done();
     });
 
   // Field takes focus for its own; the others are found by their id
@@ -353,7 +373,11 @@ export function ListingForm({
   const byButton =
     refused &&
     (preview || !PLACES.includes(refused.field ?? "")) &&
-    alert(refused.error);
+    (refused.status === 401 ? (
+      <SignedOut text={t("ads.form.signedOut")} link={t("ads.remove.signIn")} />
+    ) : (
+      alert(refused.error)
+    ));
 
   if (stale && !ad) return null;
   if (preview)
@@ -363,6 +387,7 @@ export function ListingForm({
         headingRef={top}
         host={host}
         published={published}
+        mails={!!underlag.email}
         pending={pending}
         refusal={byButton}
         onFinish={finish}
@@ -464,28 +489,40 @@ export function ListingForm({
           <fieldset className={styles.fieldset}>
             <legend className={styles.label}>{t("ads.form.choose")}</legend>
             <p>{t("ads.form.sameAd")}</p>
-            {underlag.rabbits.map((rabbit) => (
-              <label key={rabbit.id} className={styles.pick}>
-                <input
-                  type="checkbox"
-                  checked={values.individuals.includes(rabbit.id)}
-                  disabled={chosen.length === 1 && chosen[0].id === rabbit.id}
-                  onChange={() => toggle(rabbit.id)}
-                />
-                <span>
-                  <b>{nameOf(rabbit)}</b>
+            {underlag.rabbits.map((rabbit) => {
+              const checked = values.individuals.includes(rabbit.id);
+              // one already in this ad can still be unticked
+              const off = rabbit.taken && !checked;
+              return (
+                <label
+                  key={rabbit.id}
+                  className={`${styles.pick} ${off ? styles.off : ""}`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={
+                      off || (chosen.length === 1 && chosen[0].id === rabbit.id)
+                    }
+                    onChange={() => toggle(rabbit.id)}
+                  />
                   <span>
-                    {[
-                      SEX[rabbit.sex ?? ""]?.[1],
-                      rabbit.color?.toLowerCase(),
-                      rabbit.number,
-                    ]
-                      .filter(Boolean)
-                      .join(", ")}
+                    <b>{nameOf(rabbit)}</b>
+                    <span>
+                      {[
+                        SEX[rabbit.sex ?? ""]?.[1],
+                        rabbit.color?.toLowerCase(),
+                        // without a name the number is the heading already
+                        rabbit.name && rabbit.number,
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </span>
+                    {rabbit.taken && <span>{t("ads.form.taken")}</span>}
                   </span>
-                </span>
-              </label>
-            ))}
+                </label>
+              );
+            })}
           </fieldset>
         )}
         {underlag.rabbits.length > 1 && (
@@ -528,7 +565,8 @@ export function ListingForm({
             : t("ads.form.aboutMany")
         }
         multiline
-        maxLength={MAX_BODY}
+        // a pasted text is kept whole: the count says it, the server refuses it
+        over={values.body.length > MAX_BODY}
         hint={t("ads.form.count", { count: count })}
         value={values.body}
         onText={(body) => change({ body })}
@@ -541,7 +579,12 @@ export function ListingForm({
         // no town stays selected, so the same one can be picked again
         value=""
         options={towns}
-        filterOptions={filterTowns}
+        filterOptions={(options, state) =>
+          filterTowns(options, {
+            ...state,
+            inputValue: joinCode(state.inputValue),
+          })
+        }
         getOptionLabel={(town) =>
           typeof town === "string" ? town : townLabel(town)
         }
@@ -646,7 +689,11 @@ export function ListingForm({
 
       <fieldset className={styles.fieldset}>
         <legend className={styles.label}>{t("ads.form.contact")}</legend>
-        <p>{t("ads.form.contactHint")}</p>
+        <p>
+          {t(
+            underlag.email ? "ads.form.contactHint" : "ads.form.contactNoEmail",
+          )}
+        </p>
         {TICKS.map((tick) => {
           const phone = tick === "show_phone";
           return (

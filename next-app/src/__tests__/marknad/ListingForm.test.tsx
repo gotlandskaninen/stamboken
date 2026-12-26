@@ -23,12 +23,18 @@ const actions = vi.hoisted(() => ({
   previewListing: vi.fn(),
   publishListing: vi.fn(),
   extendListing: vi.fn(),
+  isPublished: vi.fn(),
 }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/annonser/actions", () => actions);
 vi.mock("@/app/(app)/(public)/annonser/actions", () => ({}));
 vi.mock("@/components/shell/ModeSwitch.client", () => ({
   useModeSwitch: () => ({ label: "Byt till stamboken" }),
   ModeSwitchButton: () => <button type="button">Byt till stamboken</button>,
+}));
+const lost = vi.hoisted(() => vi.fn());
+vi.mock("@/components/individual/photoText", async (original) => ({
+  ...(await original<object>()),
+  lost,
 }));
 vi.mock("@/components/individual/photo-actions", () => ({
   listPhotos: vi.fn(async (number: string) => ({
@@ -112,6 +118,8 @@ beforeEach(() => {
   actions.updateListing.mockResolvedValue(saved("t2"));
   actions.previewListing.mockResolvedValue({ ok: true, ...preview() });
   actions.publishListing.mockResolvedValue(saved("t3", { state: "publik" }));
+  lost.mockResolvedValue({ ok: false, status: 0, detail: "" });
+  actions.isPublished.mockResolvedValue(false);
 });
 afterEach(() => {
   cleanup();
@@ -230,7 +238,7 @@ describe("what is written is kept", () => {
     },
   );
 
-  it("counts the text and stops at 2,000", () => {
+  it("counts the text", () => {
     form();
     write("a".repeat(1850));
     expect(
@@ -238,7 +246,6 @@ describe("what is written is kept", () => {
         normalizer: (s) => s,
       }),
     ).toBeTruthy();
-    expect(text().maxLength).toBe(2000);
   });
 });
 
@@ -579,6 +586,7 @@ describe("Back and old text", () => {
     form({ ad: draft() });
     press("Förhandsgranska");
     await screen.findByRole("alert");
+    await waitFor(() => expect(document.activeElement).toBe(text()));
     press("Ta bort ändringarna");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(document.activeElement).toBe(heading());
@@ -593,15 +601,15 @@ describe("Back and old text", () => {
       status: 409,
       error: "Försök igen.",
     });
-    form({ ad: draft({ fields: fields({ audience: null }) }) });
+    form();
     press("Förhandsgranska");
     await screen.findByRole("heading", { name: "Så här ser annonsen ut" });
     await pressWhenReady("Publicera");
     await screen.findByRole("alert");
     await pressWhenReady("Ändra");
     press("Förhandsgranska");
-    await waitFor(() => expect(actions.updateListing).toHaveBeenCalledTimes(3));
-    expect(actions.updateListing.mock.calls[2][2]).toBe("t3");
+    await waitFor(() => expect(actions.updateListing).toHaveBeenCalledTimes(2));
+    expect(actions.updateListing.mock.calls[1][2]).toBe("t2");
   });
 });
 
@@ -647,14 +655,14 @@ describe("what the browser and the review found", () => {
   });
 
   it("a preselected audience is not saved as chosen, and publishing stores it", async () => {
-    form({ ad: draft({ fields: fields({ audience: null }) }) });
+    form();
     press("Förhandsgranska");
     await screen.findByRole("heading", { name: "Så här ser annonsen ut" });
-    expect(actions.updateListing.mock.calls[0][1].audience).toBeNull();
+    expect(actions.createListing.mock.calls[0][1].audience).toBeNull();
     expect(actions.previewListing.mock.calls[0][1].audience).toBe("alla");
     await pressWhenReady("Publicera");
     await waitFor(() => expect(actions.publishListing).toHaveBeenCalled());
-    expect(actions.updateListing.mock.calls[1][1].audience).toBe("alla");
+    expect(actions.updateListing.mock.calls[0][1].audience).toBe("alla");
     expect(actions.publishListing).toHaveBeenCalledWith(7, "t2");
   });
 
@@ -736,13 +744,18 @@ describe("rules that hold", () => {
   });
 
   it("Publicera is disabled while pending, and the preview's heading has focus", async () => {
-    actions.publishListing.mockReturnValue(new Promise(() => {}));
+    // answered at the end: React holds every later transition while one is open
+    let answer!: (value: unknown) => void;
+    actions.publishListing.mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    );
     form({ ad: draft() });
     press("Förhandsgranska");
     const shown = await preview_();
     await waitFor(() => expect(document.activeElement).toBe(shown));
     await pressWhenReady("Publicera");
     expect(screen.getByRole("button", { name: "Publicera" })).toBeDisabled();
+    await act(async () => answer(saved("t3", { state: "publik" })));
   });
 
   it("sends a price that is not a number as written, and finds a typed town's county", async () => {
@@ -798,5 +811,207 @@ describe("rules that hold", () => {
     press("Lägg till fler kaniner");
     expect(screen.getByRole("checkbox", { name: /^Greta/ })).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: /^Bertil/ })).toBeEnabled();
+  });
+});
+
+describe("the final round", () => {
+  const shown = () =>
+    screen.findByRole("heading", { name: "Så här ser annonsen ut" });
+  const town = () =>
+    screen.getByRole("combobox", { name: "Ort" }) as HTMLInputElement;
+  const writeTown = (value: string) =>
+    fireEvent.change(town(), { target: { value } });
+  const loaded = async () => {
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await act(async () => {});
+  };
+
+  it("fetches the page again after a saved draft, but not for a new ad", async () => {
+    form({ ad: draft() });
+    press("Förhandsgranska");
+    await shown();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    cleanup();
+    refresh.mockClear();
+    form();
+    press("Förhandsgranska");
+    await shown();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("a stored draft without an audience has none chosen, and is not previewed", async () => {
+    form({ ad: draft({ fields: fields({ audience: null }) }) });
+    for (const option of screen.getAllByRole("radio"))
+      expect(option).not.toBeChecked();
+    press("Förhandsgranska");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Välj vem du vill sälja till.",
+    );
+    expect(actions.updateListing).not.toHaveBeenCalled();
+    fireEvent.click(all());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each(["Testby, Testlän", "621 55", "testby"])(
+    "accepts the town written as %s",
+    async (value) => {
+      form({ underlag: underlag({ town: null, region: null }) });
+      await loaded();
+      writeTown(value);
+      press("Förhandsgranska");
+      await waitFor(() => expect(actions.createListing).toHaveBeenCalled());
+      expect(actions.createListing.mock.calls[0][1]).toMatchObject({
+        town: "Testby",
+        region: "Testlän",
+      });
+    },
+  );
+
+  it("lists the town for a postcode written with a space", async () => {
+    form({ underlag: underlag({ town: null, region: null }) });
+    await loaded();
+    writeTown("621 55");
+    expect(
+      screen.getByRole("option", { name: "Testby, Testlän" }),
+    ).toBeInTheDocument();
+  });
+
+  it("promises no mail to a seller without an e-mail", async () => {
+    form({ underlag: underlag({ email: null }) });
+    expect(
+      screen.getByText(/Köpare når dig på telefonnumret/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Du får meddelandet som ett mejl/)).toBeNull();
+    press("Förhandsgranska");
+    await shown();
+    expect(screen.getByText(/Du får ingen påminnelse/)).toBeInTheDocument();
+    expect(screen.queryByText(/Vi mejlar dig en vecka innan/)).toBeNull();
+  });
+
+  it("says that the seller is signed out, with the way back", async () => {
+    lost.mockResolvedValue({ ok: false, status: 401, detail: "" });
+    actions.createListing.mockRejectedValue(new TypeError("turned away"));
+    window.history.replaceState(
+      null,
+      "",
+      "/stamboken/annonser/ny?kanin=x&id=1",
+    );
+    form();
+    write("Min text");
+    press("Förhandsgranska");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Du är utloggad. Det du har skrivit finns kvar.",
+    );
+    expect(screen.getByRole("link", { name: "Logga in" })).toHaveAttribute(
+      "href",
+      `/auth/sign-in?return_to=${encodeURIComponent("/stamboken/annonser/ny?kanin=x&id=1")}`,
+    );
+    expect(sessionStorage.getItem("marknad:5:prod:kanin1")).toContain(
+      "Min text",
+    );
+  });
+
+  it("keeps a pasted text that is too long, with the count marked", () => {
+    form();
+    const long = "a".repeat(2001);
+    expect(text()).not.toHaveAttribute("maxlength");
+    write(long);
+    expect(text().value).toBe(long);
+    expect(screen.getByText(/av 2 000 tecken/).className).toMatch(/error/);
+    write("kort");
+    expect(screen.getByText(/av 2 000 tecken/).className).not.toMatch(/error/);
+  });
+
+  it("greys a rabbit that another ad has, with the reason", () => {
+    form({
+      underlag: underlag({
+        rabbits: [
+          formRabbit(),
+          formRabbit({
+            id: 2,
+            number: "G9001-2602",
+            name: "Bertil",
+            taken: true,
+          }),
+        ],
+      }),
+    });
+    press("Lägg till fler kaniner");
+    const box = screen.getByRole("checkbox", { name: /^Bertil/ });
+    expect(box).toBeDisabled();
+    expect(box.closest("label")).toHaveTextContent(
+      "Finns redan i en annan annons",
+    );
+    expect(box.closest("label")!.className).toMatch(/off/);
+  });
+
+  it("writes a rabbit without a name once", () => {
+    form({
+      underlag: underlag({
+        rabbits: [
+          formRabbit(),
+          formRabbit({ id: 2, number: "G9001-2602", name: null }),
+        ],
+      }),
+    });
+    press("Lägg till fler kaniner");
+    const label = screen
+      .getByRole("checkbox", { name: /G9001-2602/ })
+      .closest("label")!;
+    expect(label.textContent!.split("G9001-2602")).toHaveLength(2);
+  });
+
+  it("goes to the ad when the answer to Publicera was lost", async () => {
+    actions.publishListing.mockResolvedValue({
+      ok: false,
+      status: 409,
+      error: "Annonsen har ändrats sedan du öppnade den.",
+    });
+    actions.isPublished.mockResolvedValue(true);
+    form({ ad: draft() });
+    press("Förhandsgranska");
+    await shown();
+    await pressWhenReady("Publicera");
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/annonser/7"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("labels the switch of the preview where it is seen", async () => {
+    const answer = preview();
+    answer.medlem.title = "Testa, för medlemmar";
+    actions.previewListing.mockResolvedValue({ ok: true, ...answer });
+    form();
+    press("Förhandsgranska");
+    await shown();
+    expect(screen.getByText("Visa annonsen för")).toBeVisible();
+    expect(
+      screen.getByRole("group", { name: "Visa annonsen för" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("a picture that fails in the preview", () => {
+  const UNSEEN = "Bilden kunde inte visas här, men den syns i annonsen.";
+
+  it("keeps its place and says so, also for a parent", async () => {
+    const answer = preview({
+      rabbits: [
+        rabbit({
+          photos: [{ id: "p1", photographer: null }],
+          father: {
+            name: "Faro",
+            color: "gul",
+            photo: { id: "f1", photographer: null },
+          },
+        }),
+      ],
+    });
+    actions.previewListing.mockResolvedValue({ ok: true, ...answer });
+    form();
+    press("Förhandsgranska");
+    await screen.findByRole("heading", { name: "Så här ser annonsen ut" });
+    fireEvent.error(screen.getByRole("img", { name: /^Bild 1 av 1/ }));
+    fireEvent.error(screen.getByRole("img", { name: /^Far: Faro/ }));
+    expect(screen.getAllByText(UNSEEN)).toHaveLength(2);
   });
 });

@@ -14,6 +14,7 @@ export function ListingPreview({
   headingRef,
   host,
   published,
+  mails,
   pending,
   refusal,
   onFinish,
@@ -23,6 +24,8 @@ export function ListingPreview({
   headingRef: Ref<HTMLHeadingElement>;
   host: Mode;
   published: boolean;
+  /** The seller has an e-mail in the register: without one no reminder comes. */
+  mails: boolean;
   pending: boolean;
   refusal: ReactNode;
   onFinish: () => void;
@@ -53,21 +56,26 @@ export function ListingPreview({
       </h1>
       <p>{t(published ? "ads.preview.unsaved" : "ads.preview.unseen")}</p>
       {readers.length > 1 && (
-        <div
-          role="group"
-          aria-label={t("ads.preview.readers")}
-          className={styles.filter}
-        >
-          {readers.map((name) => (
-            <button
-              key={name}
-              type="button"
-              aria-pressed={name === reader}
-              onClick={() => setReader(name)}
-            >
-              {t(`ads.preview.${name}`)}
-            </button>
-          ))}
+        <div>
+          <p id="visa-for" className={styles.label}>
+            {t("ads.preview.readers")}
+          </p>
+          <div
+            role="group"
+            aria-labelledby="visa-for"
+            className={styles.filter}
+          >
+            {readers.map((name) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={name === reader}
+                onClick={() => setReader(name)}
+              >
+                {t(`ads.preview.${name}`)}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       <div className={styles.frame}>
@@ -75,6 +83,7 @@ export function ListingPreview({
           key={reader}
           listing={view}
           onTestHost={host === "demo"}
+          preview
           // shown as the reader gets it, but nothing in it answers
           contact={
             <div inert>
@@ -93,9 +102,14 @@ export function ListingPreview({
       </div>
       {view.expires_at && (
         <p>
-          {t(expired ? "ads.preview.expired" : "ads.preview.lasts", {
-            date: dayText(view.expires_at, locale),
-          })}
+          {t(
+            expired
+              ? "ads.preview.expired"
+              : mails
+                ? "ads.preview.lasts"
+                : "ads.preview.lastsNoMail",
+            { date: dayText(view.expires_at, locale) },
+          )}
         </p>
       )}
       {refusal}

@@ -81,11 +81,16 @@ export function Photo({
 /** One large picture and the others as small buttons. A picture that cannot be read is left out. */
 export function Gallery({
   photos,
+  unseen,
   ...source
-}: Source & { photos: (ListingPhoto & { alt: string })[] }) {
+}: Source & {
+  photos: (ListingPhoto & { alt: string })[];
+  /** Said in the place of a picture that cannot be read, which is then kept: the seller's preview. */
+  unseen?: string;
+}) {
   const [broken, setBroken] = useState<string[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
-  const shown = photos.filter((p) => !broken.includes(p.id));
+  const shown = unseen ? photos : photos.filter((p) => !broken.includes(p.id));
   if (!shown.length) return null;
   const n = Math.max(
     0,
@@ -103,6 +108,7 @@ export function Gallery({
           size="stor"
           lazy={false}
           onBroken={() => leaveOut(shown[n].id)}
+          empty={unseen && <p className={styles.cardNoPhoto}>{unseen}</p>}
         />
         {shown.length > 1 && (
           <div className={styles.steps}>

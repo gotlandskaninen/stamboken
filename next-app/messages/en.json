@@ -953,7 +953,7 @@
     "certificateErrorRetry": "The rabbit is registered, but the certificate could not be created. See or create the certificate on the rabbit's page.",
     "unusedNote": "not used",
     "unusedTooltip": "The individual number is not used, because the kit is not registered. It leaves a gap in the numbering, and that is fine.",
-    "numbersHelp": "The individual number belongs to the row and ends with the row's number: row 4 gets\u00a0…⁠4. If you move a kit to another row, it changes individual number. Once the kit is registered, the number is fixed.",
+    "numbersHelp": "The individual number belongs to the row and ends with the row's number: row 4 gets\u00a0…\u20604. If you move a kit to another row, it changes individual number. Once the kit is registered, the number is fixed.",
     "kitName": "Kit {{position}}",
     "kitFemale": "doe",
     "kitMale": "buck",
@@ -1541,7 +1541,9 @@
       "question": "Remove the ad? This cannot be undone.",
       "cancel": "Cancel",
       "done": "The ad is removed.",
-      "all": "See all ads"
+      "all": "See all ads",
+      "signedOut": "You are signed out. Sign in and try again.",
+      "signIn": "Sign in"
     },
     "form": {
       "write": "Write the ad",
@@ -1595,7 +1597,11 @@
       "cancel": "Cancel",
       "publish": "Publish",
       "save": "Save changes",
-      "back": "Change"
+      "back": "Change",
+      "signedOut": "You are signed out. What you have written is kept. Sign in again.",
+      "chooseAudience": "Choose who you want to sell to.",
+      "contactNoEmail": "We have no e-mail address for you. Buyers reach you by phone, so tick to show your number. You get no reminder before the ad expires.",
+      "taken": "Already in another ad"
     },
     "preview": {
       "title": "This is what the ad looks like",
@@ -1606,7 +1612,8 @@
       "medlem": "Member",
       "besattning": "Herd",
       "lasts": "The ad stays up until {{date}}. We email you a week before, so you can extend it.",
-      "expired": "The ad expired {{date}}. Extend it under My ads."
+      "expired": "The ad expired {{date}}. Extend it under My ads.",
+      "lastsNoMail": "The ad is up until {{date}}. You get no reminder, since we do not have your e-mail address."
     },
     "mine": {
       "title": "My ads",
@@ -1634,7 +1641,10 @@
       "extend": "Extend 90 days",
       "extended": "The ad is up until {{date}}.",
       "editLink": "Change the ad",
-      "failed": "It did not work. Check that you are online and try again."
+      "failed": "It did not work. Check that you are online and try again.",
+      "capped": "The 200 most recently changed ads are shown.",
+      "testHost": "The ads are real, also when you are in the test environment.",
+      "earlier": "Earlier ads ({{n}})"
     },
     "gate": {
       "title": "Ads are written in the real stamboken.",

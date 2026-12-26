@@ -845,7 +845,7 @@
     "certificateErrorRetry": "Das Kaninchen ist registriert, aber das Zertifikat konnte nicht erstellt werden. Sehen oder erstellen Sie das Zertifikat auf der Seite des Kaninchens.",
     "unusedNote": "nicht verwendet",
     "unusedTooltip": "Die Individualnummer wird nicht verwendet, weil das Jungtier nicht registriert wird. Das hinterlässt eine Lücke in der Nummerierung, und das ist in Ordnung.",
-    "numbersHelp": "Die Individualnummer gehört zur Zeile und endet mit der Nummer der Zeile: Zeile 4 erhält\u00a0…⁠4. Verschieben Sie das Jungtier in eine andere Zeile, ändert sich die Individualnummer. Ist das Jungtier registriert, steht die Nummer fest.",
+    "numbersHelp": "Die Individualnummer gehört zur Zeile und endet mit der Nummer der Zeile: Zeile 4 erhält\u00a0…\u20604. Verschieben Sie das Jungtier in eine andere Zeile, ändert sich die Individualnummer. Ist das Jungtier registriert, steht die Nummer fest.",
     "kitName": "Jungtier {{position}}",
     "kitFemale": "Häsin",
     "kitMale": "Rammler",
@@ -1387,7 +1387,9 @@
       "question": "Anzeige entfernen? Das lässt sich nicht rückgängig machen.",
       "cancel": "Abbrechen",
       "done": "Die Anzeige ist entfernt.",
-      "all": "Alle Anzeigen ansehen"
+      "all": "Alle Anzeigen ansehen",
+      "signedOut": "Du bist abgemeldet. Melde dich an und versuche es erneut.",
+      "signIn": "Anmelden"
     },
     "form": {
       "write": "Anzeige schreiben",
@@ -1441,7 +1443,11 @@
       "cancel": "Abbrechen",
       "publish": "Veröffentlichen",
       "save": "Änderungen speichern",
-      "back": "Ändern"
+      "back": "Ändern",
+      "signedOut": "Du bist abgemeldet. Was du geschrieben hast, bleibt erhalten. Melde dich wieder an.",
+      "chooseAudience": "Wähle, an wen du verkaufen möchtest.",
+      "contactNoEmail": "Wir haben keine E-Mail-Adresse von dir. Käufer erreichen dich per Telefon, also setze den Haken, um deine Nummer zu zeigen. Du bekommst keine Erinnerung, bevor die Anzeige abläuft.",
+      "taken": "Ist schon in einer anderen Anzeige"
     },
     "preview": {
       "title": "So sieht die Anzeige aus",
@@ -1452,7 +1458,8 @@
       "medlem": "Mitglied",
       "besattning": "Zucht",
       "lasts": "Die Anzeige bleibt bis {{date}} online. Wir schreiben dir eine Woche vorher, dann kannst du sie verlängern.",
-      "expired": "Die Anzeige ist am {{date}} abgelaufen. Verlängere sie unter Meine Anzeigen."
+      "expired": "Die Anzeige ist am {{date}} abgelaufen. Verlängere sie unter Meine Anzeigen.",
+      "lastsNoMail": "Die Anzeige läuft bis {{date}}. Du bekommst keine Erinnerung, weil wir deine E-Mail-Adresse nicht haben."
     },
     "mine": {
       "title": "Meine Anzeigen",
@@ -1480,7 +1487,10 @@
       "extend": "90 Tage verlängern",
       "extended": "Die Anzeige ist bis {{date}} sichtbar.",
       "editLink": "Anzeige ändern",
-      "failed": "Das hat nicht geklappt. Prüfe deine Internetverbindung und versuche es erneut."
+      "failed": "Das hat nicht geklappt. Prüfe deine Internetverbindung und versuche es erneut.",
+      "capped": "Die 200 zuletzt geänderten Anzeigen werden gezeigt.",
+      "testHost": "Die Anzeigen sind echt, auch wenn du in der Testumgebung bist.",
+      "earlier": "Frühere Anzeigen ({{n}})"
     },
     "gate": {
       "title": "Anzeigen werden im echten Stamboken geschrieben.",

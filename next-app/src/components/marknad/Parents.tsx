@@ -11,11 +11,14 @@ export function Parents({
   onTestHost,
   mother,
   father,
+  unseen,
 }: {
   adId: number;
   onTestHost: boolean;
   mother: ListingParent | null;
   father: ListingParent | null;
+  /** As Gallery's. */
+  unseen?: string;
 }) {
   const parents = [
     ["Mor", mother],
@@ -40,7 +43,11 @@ export function Parents({
                   .filter(Boolean)
                   .join(", ")}
                 className={styles.parentPhoto}
-                empty={<span className={styles.noPhoto}>Foto saknas</span>}
+                empty={
+                  <span className={styles.noPhoto}>
+                    {(parent.photo && unseen) || "Foto saknas"}
+                  </span>
+                }
               />
             )}
             <div>

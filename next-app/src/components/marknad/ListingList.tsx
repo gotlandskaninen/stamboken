@@ -5,10 +5,12 @@ import { useRef, useState } from "react";
 import {
   distanceKm,
   distanceText,
+  findTown,
   priceText,
   SEX,
   type Listing,
   type Town,
+  townLabel as label,
 } from "@/lib/marknad";
 import { Photo } from "./Gallery";
 import { Verified } from "./Verified";
@@ -24,25 +26,6 @@ const SOLD_TO = {
   medlem: "Säljs till medlemmar",
   besattning: "Säljs till genbanksbesättningar",
 };
-const UNKNOWN =
-  "Vi hittar inte orten. Välj en i listan eller skriv ett postnummer.";
-
-const label = ([name, region]: Town) => `${name}, ${region}`;
-
-/** The one town that was meant, or why there is none. */
-function findTown(towns: Town[], text: string): Town | string {
-  const value = text.trim().toLowerCase();
-  const code = value.replace(/\s/g, "");
-  if (/^\d{5}$/.test(code))
-    return towns.find((town) => town[4].includes(code)) ?? UNKNOWN;
-  const exact = towns.find((town) => label(town).toLowerCase() === value);
-  if (exact) return exact;
-  const named = towns.filter((town) => town[0].toLowerCase() === value);
-  if (named.length > 1)
-    return "Flera orter heter så. Välj den med rätt län i listan eller skriv ditt postnummer.";
-  return named[0] ?? UNKNOWN;
-}
-
 type Place = { name: string; lat: number; lon: number };
 
 const distance = (from: Place, { lat, lon }: Listing) =>
@@ -107,6 +90,7 @@ export function ListingList({
     const mine = ++press.current;
     setError("");
     setWaiting(false);
+    if (!text.trim()) return answer(null, "Skriv en ort eller ett postnummer.");
     try {
       const found = findTown(await load(), text);
       if (mine !== press.current) return;
