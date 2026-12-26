@@ -55,9 +55,10 @@ runs:
           -e REDIS_URL=redis://localhost:6379/1 \
           -e SECRET_KEY=dev-secret-do-not-use-in-prod \
           -e SESSION_REDIS_URL=redis://localhost:6379/2 \
-          -e KODINLOGGNING -e SJALVSKAPAT_KONTO_PROD -e NEXT_INTERNAL_ORIGIN -e ANNONSER \
+          -e KODINLOGGNING -e SJALVSKAPAT_KONTO_PROD -e NEXT_INTERNAL_ORIGIN \
           -e MAIL_MODE -e LINK_SECRET \
           -e RATELIMIT_ENABLED=false \
+          -e ANNONSER=true \
           -e LINK_SECRET=ci-throwaway-link-secret \
           -e AUTHCONFIGFILE=/app/tests/auth.ini.test \
           -e ALLOW_ROLE_PASSWORD_LOGIN=true \
