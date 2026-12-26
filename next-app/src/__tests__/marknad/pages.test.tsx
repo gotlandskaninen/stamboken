@@ -7,6 +7,7 @@ import AdPage, {
 import Gone from "@/app/(app)/(public)/annonser/[id]/not-found";
 import ListPage from "@/app/(app)/(public)/annonser/page";
 import RulesPage from "@/app/(app)/(public)/annonser/regler/page";
+import LinkPage from "@/app/(app)/(public)/annonser/forlang/page";
 import ErrorPage from "@/app/(app)/(public)/annonser/error";
 import { listing, rabbit, viewer } from "./fixtures";
 
@@ -22,12 +23,13 @@ vi.mock("next/headers", () => ({
       jar.has(name) ? { value: jar.get(name) } : undefined,
   }),
 }));
+const refresh = vi.fn();
 vi.mock("next/navigation", () => ({
   unstable_isUnrecognizedActionError: () => false,
   notFound: () => {
     throw new Error("NOT_FOUND");
   },
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh }),
 }));
 
 afterEach(cleanup);
@@ -35,10 +37,17 @@ const api = vi.mocked(fetchApi);
 let enabled = true;
 let answer: () => Promise<unknown>;
 let reader: ReturnType<typeof viewer>;
+let account: () => unknown;
+let senderAnswer: () => unknown;
 beforeEach(() => {
   enabled = true;
   jar.clear();
   reader = viewer();
+  account = () => ({ id: 5, v2_prod_access: true });
+  senderAnswer = () => ({
+    lines: ["Medlem i föreningen."],
+    reply_to: "m@example.com",
+  });
   answer = async () => ({
     ...listing({
       body: "Lugn hona.",
@@ -50,9 +59,8 @@ beforeEach(() => {
   api.mockImplementation((async (path: string) => {
     if (path === "/v2/marknad/status") return { enabled };
     if (!enabled) return gone();
-    if (path === "/user") return { id: 5, v2_prod_access: true };
-    if (path === "/v2/marknad/7/avsandare")
-      return { lines: ["Medlem i föreningen."], reply_to: "m@example.com" };
+    if (path === "/user") return account();
+    if (path === "/v2/marknad/7/avsandare") return senderAnswer();
     return answer();
   }) as typeof fetchApi);
 });
@@ -177,5 +185,62 @@ describe("the public pages", () => {
     ).toBeTruthy();
     expect(screen.queryByLabelText("Meddelande")).toBeNull();
     expect(screen.queryByRole("button", { name: "Anmäl annonsen" })).toBeNull();
+  });
+
+  it("shows the ad when the reader's account cannot be fetched, and no outsider's form", async () => {
+    reader = viewer({ signed_in: true, is_member: true });
+    const down = () => {
+      throw new ApiError({ status: 503, title: "", detail: "" });
+    };
+    for (const fail of ["account", "sender"] as const) {
+      account = fail === "account" ? down : () => ({ id: 5 });
+      senderAnswer = down;
+      render(await AdPage(params("7")));
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+        "Testa",
+      );
+      expect(screen.queryByLabelText("Meddelande")).toBeNull();
+      expect(screen.queryByLabelText("Din e-post")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Försök igen" }));
+      expect(refresh).toHaveBeenCalled();
+      refresh.mockClear();
+      cleanup();
+    }
+  });
+
+  it("offers Byt e-post only to an account with access to the real Stamboken", async () => {
+    reader = viewer({ signed_in: true, is_member: true });
+    account = () => ({ id: 5, v2_prod_access: false });
+    render(await AdPage(params("7")));
+    expect(screen.queryByRole("link", { name: "Byt e-post" })).toBeNull();
+    expect(screen.getByText(/Fel adress\?/)).toBeTruthy();
+  });
+
+  it("gives the association the removal and no Anmäl", async () => {
+    reader = viewer({ signed_in: true, removes_as: "forening" });
+    render(await AdPage(params("7")));
+    expect(
+      screen.getByRole("button", { name: "Ta bort annonsen" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Anmäl annonsen" })).toBeNull();
+  });
+
+  it("leaves only the receipt of the owner's banner after the removal", async () => {
+    reader = viewer({
+      signed_in: true,
+      is_advertiser: true,
+      removes_as: "egen",
+    });
+    render(await AdPage(params("7")));
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort annonsen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort annonsen" }));
+    await screen.findByText("Annonsen är borttagen.");
+    expect(screen.queryByText("Det här är din annons.")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Ändra annonsen" })).toBeNull();
+  });
+
+  it("has the link's page also when the server does not answer", async () => {
+    api.mockRejectedValue(new TypeError("fetch failed"));
+    await expect(LinkPage()).resolves.toBeTruthy();
   });
 });

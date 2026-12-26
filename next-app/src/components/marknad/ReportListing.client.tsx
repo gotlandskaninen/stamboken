@@ -106,6 +106,7 @@ export function ReportListing({ listingId }: { listingId: number }) {
         <button
           type="button"
           className={`sb-btn sb-btn-ghost ${styles.button}`}
+          disabled={pending}
           onClick={() => setOpen(false)}
         >
           Avbryt

@@ -1,6 +1,13 @@
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { LinkActions } from "@/components/marknad/LinkActions.client";
 import * as actions from "@/app/(app)/(public)/annonser/actions";
 
@@ -31,8 +38,14 @@ const open = () =>
       <LinkActions />
     </StrictMode>,
   );
-const press = async (name: string) =>
-  fireEvent.click(await screen.findByRole("button", { name }));
+/** An answer shows a moment before the buttons are free again. */
+const press = async (name: string) => {
+  const button = (await screen.findByRole("button", {
+    name,
+  })) as HTMLButtonElement;
+  await waitFor(() => expect(button.disabled).toBe(false));
+  fireEvent.click(button);
+};
 
 describe("the reminder's link", () => {
   it("opening the extend page posts nothing but the lookup", async () => {
@@ -84,6 +97,7 @@ describe("the reminder's link", () => {
     await press("Ta bort annonsen");
     expect(actions.endByLink).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /Förläng/ })).toBeNull();
+    expect(screen.getByText("Kaninen finns i en nyare annons.")).toBeTruthy();
     await press("Ta bort annonsen");
     expect(await screen.findByText("Annonsen är borttagen.")).toBeTruthy();
     expect(actions.endByLink).toHaveBeenCalledWith("7.token");
@@ -107,5 +121,62 @@ describe("the reminder's link", () => {
       screen.getByText("Öppna länken i mejlet för att förlänga annonsen."),
     ).toBeTruthy();
     expect(look).not.toHaveBeenCalled();
+  });
+
+  it("takes a second link opened in the same tab, and forgets the first ad", async () => {
+    look.mockImplementation(async (token) =>
+      token === "7.token" ? view : { ...view, id: 8, title: "Andra" },
+    );
+    open();
+    await press("Ta bort annonsen");
+    window.location.hash = "8.token";
+    await screen.findByRole("heading", { name: "Andra" });
+    expect(window.location.hash).toBe("");
+    expect(screen.queryByText(/Det går inte att ångra/)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Testa" })).toBeNull();
+    expect(look).toHaveBeenLastCalledWith("8.token");
+  });
+
+  it("offers the ad when the link died with a lost answer, else all ads", async () => {
+    const extend = vi.mocked(actions.extendByLink);
+    extend.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    extend.mockResolvedValue({
+      ok: false,
+      status: 404,
+      error: "Länken gäller inte längre.",
+    });
+    open();
+    await press("Förläng 90 dagar");
+    await screen.findByRole("alert");
+    await press("Förläng 90 dagar");
+    expect(
+      (await screen.findByRole("link", { name: "Se annonsen" })).getAttribute(
+        "href",
+      ),
+    ).toBe("/annonser/7");
+    cleanup();
+    look.mockResolvedValue({ ok: false, status: 404, error: "Borta." });
+    window.history.replaceState(null, "", "/annonser/forlang#7.token");
+    open();
+    expect(
+      (await screen.findByRole("link", { name: "Alla annonser" })).getAttribute(
+        "href",
+      ),
+    ).toBe("/annonser");
+  });
+
+  it("drops a late answer for the link that was replaced", async () => {
+    let late!: (answer: typeof view) => void;
+    look.mockImplementation((token) =>
+      token === "7.token"
+        ? new Promise((resolve) => (late = resolve))
+        : Promise.resolve({ ...view, id: 8, title: "Andra" }),
+    );
+    open();
+    window.location.hash = "8.token";
+    await waitFor(() => expect(look).toHaveBeenCalledWith("8.token"));
+    await act(async () => late(view));
+    await screen.findByRole("heading", { name: "Andra" });
+    expect(screen.queryByRole("heading", { name: "Testa" })).toBeNull();
   });
 });

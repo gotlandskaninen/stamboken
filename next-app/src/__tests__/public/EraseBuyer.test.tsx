@@ -16,7 +16,7 @@ vi.mock("@/app/(app)/(public)/kopare/ta-bort/actions", () => ({
   eraseBuyer: eraseBuyerMock,
 }));
 
-import { takeToken } from "@/app/(app)/(public)/kopare/ta-bort/EraseBuyer";
+import { takeToken } from "@/lib/takeToken";
 import TaBortPage from "@/app/(app)/(public)/kopare/ta-bort/page";
 
 const PAGE = "/kopare/ta-bort";

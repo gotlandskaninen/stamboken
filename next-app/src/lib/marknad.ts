@@ -129,7 +129,7 @@ export type Answer<T = object> =
   | { ok: false; status: number; error: string; field?: string };
 
 export const NOT_SENT =
-  "Det gick inte att skicka. Kontrollera att du har internet och försök igen.";
+  "Det gick inte. Kontrollera att du har internet och försök igen.";
 
 /** A moment from the server as the day it is in Sweden: "5 januari 2027". */
 export const dayText = (moment: string) =>

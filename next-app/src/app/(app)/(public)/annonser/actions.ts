@@ -33,8 +33,9 @@ async function call<T extends object>(
     return {
       ok: false,
       status,
-      // a server fault's text is not for the reader; 503 is the ads' own sentence
-      error: status >= 500 && status !== 503 ? NOT_SENT : detail,
+      // a fault's or a time-out's text is not for the reader; 503 is the ads' own sentence
+      error:
+        status === 408 || (status >= 500 && status !== 503) ? NOT_SENT : detail,
       ...(typeof field === "string" && { field }),
     };
   }

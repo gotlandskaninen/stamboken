@@ -7,8 +7,8 @@ import {
   extendByLink,
   lookUpLink,
 } from "@/app/(app)/(public)/annonser/actions";
-import { takeToken } from "@/app/(app)/(public)/kopare/ta-bort/EraseBuyer";
 import { type Answer, dayText, NOT_SENT } from "@/lib/marknad";
+import { takeToken } from "@/lib/takeToken";
 import styles from "./marknad.module.css";
 
 type Looked = Awaited<ReturnType<typeof lookUpLink>>;
@@ -16,7 +16,7 @@ type State =
   | Extract<Looked, { ok: true }>
   | { done: "extended"; id: number; expiresAt: string }
   | { done: "removed" }
-  | { done: "gone"; error: string }
+  | { done: "gone"; error: string; id?: number }
   | { done: "no-token" }
   | null;
 
@@ -32,36 +32,53 @@ export function LinkActions() {
   const receipt = useRef<HTMLDivElement>(null);
 
   // a refusal ends the page only when the link itself is gone
-  function refuse(answer: Extract<Answer, { ok: false }>) {
-    if (answer.status === 404) setState({ done: "gone", error: answer.error });
+  function refuse(answer: Extract<Answer, { ok: false }>, id?: number) {
+    if (answer.status === 404)
+      setState({ done: "gone", error: answer.error, id });
     else setError(answer.error);
   }
 
-  function run(action: (token: string) => Promise<void>) {
+  /** `action` with the link's token; what answers for a link that another has replaced is dropped. */
+  function run<T>(
+    action: (token: string) => Promise<T>,
+    then: (answer: T) => void,
+  ) {
+    const used = token.current!;
     setError(null);
     startTransition(async () => {
       try {
-        await action(token.current!);
+        const answer = await action(used);
+        if (token.current === used) then(answer);
       } catch {
-        setError(NOT_SENT);
+        if (token.current === used) setError(NOT_SENT);
       }
     });
   }
 
   const lookUp = () =>
-    run(async (found) => {
-      const answer = await lookUpLink(found);
+    run(lookUpLink, (answer) => {
       if (answer.ok) setState(answer);
       else refuse(answer);
     });
 
   useEffect(() => {
+    function take() {
+      const found = takeToken(window.location, window.history);
+      if (!found) return false;
+      token.current = found;
+      setState(null);
+      setAsking(null);
+      lookUp();
+      return true;
+    }
     // once: Strict Mode runs the effect twice, and the second finds the fragment gone
-    if (looked.current) return;
-    looked.current = true;
-    token.current = takeToken(window.location, window.history);
-    if (token.current) lookUp();
-    else setState({ done: "no-token" });
+    if (!looked.current) {
+      looked.current = true;
+      if (!take()) setState({ done: "no-token" });
+    }
+    // another link from a mail in the same tab changes only the fragment: no page load
+    window.addEventListener("hashchange", take);
+    return () => window.removeEventListener("hashchange", take);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -100,7 +117,17 @@ export function LinkActions() {
         {state.done === "no-token" && (
           <p>Öppna länken i mejlet för att förlänga annonsen.</p>
         )}
-        {state.done === "gone" && <p>{state.error}</p>}
+        {state.done === "gone" && (
+          <>
+            <p>{state.error}</p>
+            <Link
+              href={state.id ? `/annonser/${state.id}` : "/annonser"}
+              className={styles.link}
+            >
+              {state.id ? "Se annonsen" : "Alla annonser"}
+            </Link>
+          </>
+        )}
         {state.done === "removed" && <p>Annonsen är borttagen.</p>}
         {state.done === "extended" && (
           <>
@@ -136,10 +163,9 @@ export function LinkActions() {
             className={`sb-btn ${styles.button} ${styles.remove}`}
             disabled={pending}
             onClick={() =>
-              run(async (found) => {
-                const answer = await endByLink(found);
+              run(endByLink, (answer) => {
                 if (answer.ok) setState({ done: "removed" });
-                else refuse(answer);
+                else refuse(answer, state.id);
               })
             }
           >
@@ -148,6 +174,7 @@ export function LinkActions() {
           <button
             type="button"
             className={`sb-btn sb-btn-ghost ${styles.button}`}
+            disabled={pending}
             onClick={() => setAsking(false)}
           >
             Avbryt
@@ -161,15 +188,14 @@ export function LinkActions() {
               className={`sb-btn ${styles.button}`}
               disabled={pending}
               onClick={() =>
-                run(async (found) => {
-                  const answer = await extendByLink(found);
+                run(extendByLink, (answer) => {
                   if (answer.ok)
                     setState({
                       done: "extended",
                       id: state.id,
                       expiresAt: answer.expires_at,
                     });
-                  else refuse(answer);
+                  else refuse(answer, state.id);
                 })
               }
             >

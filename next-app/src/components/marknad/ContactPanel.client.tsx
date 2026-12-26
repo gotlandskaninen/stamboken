@@ -21,6 +21,42 @@ import styles from "./marknad.module.css";
 
 type Refusal = Extract<Answer, { ok: false }>;
 const offline: Refusal = { ok: false, status: 0, error: NOT_SENT };
+const SIGNED_OUT = "Du är utloggad. Logga in och försök igen.";
+
+/** As long as a code holds. */
+const KEEP_MS = 10 * 60 * 1000;
+
+/**
+ * What is written while a code is awaited, or over a new sign-in: a phone loads the tab again when the reader fetches
+ * the code. In the tab only (sessionStorage), per ad and account.
+ */
+interface Draft {
+  body: string;
+  email: string;
+  step: "form" | "code";
+  sent: { messageId: number; replyTo: string };
+  until: number;
+}
+
+// storage may be switched off or full: then nothing is kept
+function forget(key: string) {
+  try {
+    sessionStorage.removeItem(key);
+  } catch {}
+}
+function keep(key: string, draft: Draft) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(draft));
+  } catch {}
+}
+function recall(key: string): Draft | null {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(key) ?? "null") as Draft;
+    if (draft && draft.until > Date.now()) return draft;
+  } catch {}
+  forget(key);
+  return null;
+}
 
 /** How the buyer reaches the seller: what may be done is `viewer`'s, decided on the server. */
 export function ContactPanel({
@@ -54,6 +90,37 @@ export function ContactPanel({
   const [resent, setResent] = useState<string>(); // what to say after "igen"
   const [pending, startTransition] = useTransition();
 
+  const key = `marknad:svar:${account}:${listingId}`;
+  const [kept, setKept] = useState<{ key: string; until: number } | null>(null);
+  // Before the recall: in Strict Mode this must not write the empty form over what is kept.
+  useEffect(() => {
+    // another key: another account is signed in now, which gets nothing of it
+    if (!kept || kept.key !== key || step === "sent") return;
+    if (Date.now() < kept.until)
+      keep(key, { body, email, step, sent, until: kept.until });
+  }, [kept, key, body, email, step, sent]);
+  useEffect(() => {
+    const draft = recall(key);
+    if (!draft) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- storage is only in the browser, after hydration
+    setBody(draft.body);
+    setEmail(draft.email);
+    setSent(draft.sent);
+    setStep(draft.step);
+    setKept({ key, until: draft.until });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!kept) return;
+    const timer = setTimeout(() => forget(kept.key), kept.until - Date.now());
+    return () => clearTimeout(timer);
+  }, [kept]);
+
+  const keepFromNow = () => setKept({ key, until: Date.now() + KEEP_MS });
+  function drop() {
+    if (kept) forget(kept.key);
+    setKept(null);
+  }
+
   const stepStart = useRef<HTMLElement>(null);
   const shown = useRef({ step, resent });
   useEffect(() => {
@@ -67,15 +134,19 @@ export function ContactPanel({
 
   async function refuse(answer: Refusal) {
     setRefused(answer);
-    // only then: a page rendered again for an ad that is gone would take the message with it
-    if (
-      answer.status === 409 &&
-      // unanswered: the server's sentence stays
-      (await currentAccount().catch(() => account)) !== account
-    ) {
-      setStep("form");
-      router.refresh();
+    if (answer.status !== 409) return;
+    // unanswered: the server's sentence stays
+    const now = await currentAccount().catch(() => account);
+    if (now === account) return;
+    if (now === "ingen") {
+      // no refresh: it would give a member the outsider's form
+      setRefused({ ...answer, error: SIGNED_OUT });
+      keepFromNow();
+      return;
     }
+    // only here: a page rendered again for an ad that is gone would take the message with it
+    setStep("form");
+    router.refresh();
   }
 
   function act(action: () => Promise<void>) {
@@ -112,6 +183,8 @@ export function ContactPanel({
             ? "Koden i mejlet gäller fortfarande."
             : "Vi har mejlat en ny kod. Den gamla gäller inte längre.",
         );
+      if (!answer.code_required) drop();
+      else if (answer.message_id !== sent.messageId || !kept) keepFromNow();
       setStep(answer.code_required ? "code" : "sent");
     });
 
@@ -119,30 +192,37 @@ export function ContactPanel({
     act(async () => {
       const answer = await confirmCode(listingId, sent.messageId, code);
       if (!answer.ok) return refuse(answer);
+      drop();
       setStep("sent");
     });
 
   const errorOf = (field: string) =>
     refused?.field === field ? refused.error : undefined;
-  const byButton = refused &&
-    !["body", "email", "code"].includes(refused.field ?? "") && (
+  const login = (
+    <Link
+      href={`/auth/sign-in?return_to=/annonser/${listingId}`}
+      className={styles.link}
+    >
+      Logga in
+    </Link>
+  );
+  const needsEmail = !sender?.reply_to;
+  // a refusal is always seen: at its field when that is on the screen, else by the button
+  const onScreen =
+    step === "code" ? ["code"] : ["body", ...(needsEmail ? ["email"] : [])];
+  const byButton = refused && !onScreen.includes(refused.field ?? "") && (
+    <>
       <p role="alert" className={styles.error}>
         {refused.error}
       </p>
-    );
+      {refused.error === SIGNED_OUT && login}
+    </>
+  );
 
   if (!viewer.may_contact) {
     const herds = audience === "besattning";
-    const login = (
-      <Link
-        href={`/auth/sign-in?return_to=/annonser/${listingId}`}
-        className={styles.link}
-      >
-        Logga in
-      </Link>
-    );
     const inactive = viewer.signed_in && !viewer.is_member && (
-      <p>Ditt medlemskap är inte aktivt.</p>
+      <p>Ditt konto hör inte till ett aktivt medlemskap.</p>
     );
     return (
       <section className={`${styles.stack} ${styles.panel}`}>
@@ -220,6 +300,7 @@ export function ContactPanel({
           Vi har mejlat en kod till <b>{sent.replyTo}</b>. Meddelandet skickas
           när du har skrivit koden.
         </p>
+        <p>Det kan ta någon minut. Titta i skräpposten om den inte kommer.</p>
         <Field
           id="kod"
           label="Kod"
@@ -241,16 +322,14 @@ export function ContactPanel({
         >
           Skicka meddelandet
         </button>
-        {errorOf("code") && (
-          <button
-            type="button"
-            className={`sb-btn sb-btn-secondary ${styles.button}`}
-            disabled={pending}
-            onClick={send}
-          >
-            Skicka meddelandet igen
-          </button>
-        )}
+        <button
+          type="button"
+          className={`sb-btn sb-btn-secondary ${styles.button}`}
+          disabled={pending}
+          onClick={send}
+        >
+          Skicka koden igen
+        </button>
         <button
           type="button"
           className={`sb-btn sb-btn-ghost ${styles.button}`}
@@ -265,7 +344,6 @@ export function ContactPanel({
       </form>
     );
 
-  const needsEmail = !sender?.reply_to;
   return (
     <section className={`${styles.stack} ${styles.panel}`}>
       <h2 className={styles.h2} id="kontakt-rubrik">
@@ -361,6 +439,24 @@ export function ContactPanel({
       <p className={styles.muted}>
         Träffa kaninen innan du betalar. Be att få se intyget.
       </p>
+    </section>
+  );
+}
+
+/** In the panel's place when the server did not say who is signed in. */
+export function ContactUnreachable() {
+  const router = useRouter();
+  return (
+    <section className={`${styles.stack} ${styles.panel}`}>
+      <h2 className={styles.h2}>Kontakta säljaren</h2>
+      <p>Vi kunde inte visa kontaktformuläret.</p>
+      <button
+        type="button"
+        className={`sb-btn sb-btn-secondary ${styles.button}`}
+        onClick={() => router.refresh()}
+      >
+        Försök igen
+      </button>
     </section>
   );
 }

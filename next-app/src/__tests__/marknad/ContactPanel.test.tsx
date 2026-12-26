@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -27,7 +28,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 afterEach(cleanup);
 const send = vi.mocked(actions.sendReply);
 const confirm = vi.mocked(actions.confirmCode);
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  sessionStorage.clear();
+});
 
 const member = {
   lines: ["Medlem i föreningen, medlemsnummer 9912."],
@@ -76,6 +80,10 @@ const codeStep = async () => {
   type("Din e-post", "a@example.com");
   press("Fortsätt");
   await screen.findByRole("heading", { name: "Skriv koden" });
+  const button = screen.getByRole("button", { name: "Skicka meddelandet" });
+  await waitFor(() =>
+    expect((button as HTMLButtonElement).disabled).toBe(false),
+  );
 };
 
 describe("the contact panel", () => {
@@ -128,7 +136,7 @@ describe("the contact panel", () => {
     type("Kod", "1111 1111");
     press("Skicka meddelandet");
     await screen.findByRole("alert");
-    await pressWhenFree("Skicka meddelandet igen");
+    await pressWhenFree("Skicka koden igen");
     await screen.findByText("Koden i mejlet gäller fortfarande.");
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByLabelText("Kod")),
@@ -152,8 +160,8 @@ describe("the contact panel", () => {
       error: "Koden gäller inte längre.",
     });
     await pressWhenFree("Skicka meddelandet");
-    await screen.findByRole("button", { name: "Skicka meddelandet igen" });
-    await pressWhenFree("Skicka meddelandet igen");
+    await screen.findByRole("button", { name: "Skicka koden igen" });
+    await pressWhenFree("Skicka koden igen");
     await screen.findByText(
       "Vi har mejlat en ny kod. Den gamla gäller inte längre.",
     );
@@ -176,7 +184,7 @@ describe("the contact panel", () => {
     ).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("link", { name: "Logga in" })).toBeNull();
-    expect(screen.queryByText(/inte aktivt/)).toBeNull();
+    expect(screen.queryByText(/aktivt medlemskap/)).toBeNull();
   });
 
   it("an outsider on an ad for herds sees both the page about herds and Logga in", () => {
@@ -203,7 +211,9 @@ describe("the contact panel", () => {
     expect(screen.getByRole("link", { name: "Logga in" })).toBeTruthy();
     cleanup();
     panel({ signed_in: true, may_contact: false }, { audience: "medlem" });
-    expect(screen.getByText("Ditt medlemskap är inte aktivt.")).toBeTruthy();
+    expect(
+      screen.getByText("Ditt konto hör inte till ett aktivt medlemskap."),
+    ).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Logga in" })).toBeNull();
   });
 
@@ -401,5 +411,153 @@ describe("removing and reporting", () => {
       email: "",
       webbplats: "",
     });
+  });
+});
+
+const outsidersPanel = () => panel();
+const signedOut = "Du är utloggad. Logga in och försök igen.";
+
+describe("the code step", () => {
+  it("can send the code again at once, and says where the mail may be", async () => {
+    await codeStep();
+    expect(
+      screen.getByRole("button", { name: "Skicka koden igen" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Det kan ta någon minut\. Titta i skräpposten om den inte kommer\./,
+      ),
+    ).toBeTruthy();
+  });
+
+  it("is still there after the tab is loaded again, and nothing is kept once sent", async () => {
+    await codeStep();
+    cleanup();
+    outsidersPanel();
+    await screen.findByRole("heading", { name: "Skriv koden" });
+    expect(screen.getByText("a@example.com")).toBeTruthy();
+    expect(localStorage.length).toBe(0);
+    confirm.mockResolvedValue({ ok: true });
+    type("Kod", "2222 2222");
+    await pressWhenFree("Skicka meddelandet");
+    await screen.findByRole("heading", { name: "Meddelandet är skickat" });
+    expect(confirm).toHaveBeenCalledWith(7, 3, "2222 2222");
+    await waitFor(() => expect(sessionStorage.length).toBe(0));
+  });
+
+  it("gives another account in the tab nothing of it", async () => {
+    await codeStep();
+    cleanup();
+    panel(signedIn, { sender: member, account: "konto-6" });
+    expect(message().value).toBe("");
+    expect(screen.queryByRole("heading", { name: "Skriv koden" })).toBeNull();
+  });
+
+  it("forgets it after ten minutes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await codeStep();
+      await waitFor(() => expect(sessionStorage.length).toBe(1));
+      await act(() => vi.advanceTimersByTimeAsync(10 * 60 * 1000));
+      expect(sessionStorage.length).toBe(0);
+      cleanup();
+      // also when the tab slept and no timer ran
+      sessionStorage.setItem(
+        "marknad:svar:ingen:7",
+        JSON.stringify({ body: "Gammalt", until: Date.now() - 1 }),
+      );
+      outsidersPanel();
+      expect(message().value).toBe("");
+      expect(sessionStorage.length).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is left when another account has signed in", async () => {
+    await codeStep();
+    confirm.mockResolvedValue({
+      ok: false,
+      status: 409,
+      error: "Ett annat konto är inloggat nu.",
+    });
+    vi.mocked(actions.currentAccount).mockResolvedValue("konto-6");
+    type("Kod", "1111 1111");
+    await pressWhenFree("Skicka meddelandet");
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(screen.queryByRole("heading", { name: "Skriv koden" })).toBeNull();
+    expect(message().value).toBe("Hej! Finns den kvar?");
+  });
+});
+
+describe("a refusal", () => {
+  it("is shown by the button when its field is not on the screen", async () => {
+    send.mockResolvedValue({
+      ok: false,
+      status: 400,
+      field: "email",
+      error: "Skriv en giltig e-postadress.",
+    });
+    panel(signedIn, { sender: member, account: "konto-5" });
+    press("Skicka");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Skriv en giltig e-postadress.",
+    );
+    cleanup();
+    vi.mocked(actions.removeListing).mockResolvedValue({
+      ok: false,
+      status: 400,
+      field: "note",
+      error: "Skriv varför annonsen tas bort.",
+    });
+    render(<RemoveListing listingId={7} removesAs="egen" />);
+    press("Ta bort annonsen");
+    press("Ta bort annonsen");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Skriv varför annonsen tas bort.",
+    );
+  });
+
+  it("says that the reader is signed out, and keeps the text over the sign-in", async () => {
+    send.mockResolvedValue({
+      ok: false,
+      status: 409,
+      error: "Ett annat konto är inloggat nu.",
+    });
+    vi.mocked(actions.currentAccount).mockResolvedValue("ingen");
+    panel(signedIn, { sender: member, account: "konto-5" });
+    type("Meddelande", "Hej");
+    press("Skicka");
+    await screen.findByText(signedOut);
+    expect(
+      screen.getByRole("link", { name: "Logga in" }).getAttribute("href"),
+    ).toBe("/auth/sign-in?return_to=/annonser/7");
+    expect(screen.queryByLabelText("Din e-post")).toBeNull();
+    expect(refresh).not.toHaveBeenCalled();
+    cleanup();
+    panel(signedIn, { sender: member, account: "konto-5" });
+    expect(message().value).toBe("Hej");
+    cleanup();
+    outsidersPanel();
+    expect(message().value).toBe("");
+  });
+});
+
+describe("while the removal or report runs", () => {
+  const cancel = () =>
+    screen.getByRole("button", { name: "Avbryt" }) as HTMLButtonElement;
+
+  it("Avbryt is disabled", async () => {
+    vi.mocked(actions.removeListing).mockReturnValue(new Promise(() => {}));
+    render(<RemoveListing listingId={7} removesAs="egen" />);
+    press("Ta bort annonsen");
+    press("Ta bort annonsen");
+    await waitFor(() => expect(cancel().disabled).toBe(true));
+    cleanup();
+    vi.mocked(actions.reportListing).mockReturnValue(new Promise(() => {}));
+    render(<ReportListing listingId={7} />);
+    press("Anmäl annonsen");
+    press("Skicka");
+    await waitFor(() => expect(cancel().disabled).toBe(true));
   });
 });

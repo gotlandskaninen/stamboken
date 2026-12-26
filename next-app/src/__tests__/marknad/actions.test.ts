@@ -116,6 +116,18 @@ describe("the actions of the public ads", () => {
     );
     const fault = await actions.contactDetails(7);
     expect(!fault.ok && fault.error).not.toContain("<");
+    api.mockRejectedValue(
+      new ApiError({
+        status: 408,
+        title: "Timeout",
+        detail: "Servern svarade inte i tid",
+      }),
+    );
+    expect(await actions.contactDetails(7)).toEqual({
+      ok: false,
+      status: 408,
+      error: "Det gick inte. Kontrollera att du har internet och försök igen.",
+    });
   });
 
   it("names an account as the server does, and the link alone speaks for the link", async () => {
@@ -125,12 +137,15 @@ describe("the actions of the public ads", () => {
     expect(await actions.currentAccount()).toBe("ingen");
     api.mockReset();
     api.mockResolvedValue({} as never);
+    await actions.lookUpLink("7.x");
     await actions.extendByLink("7.x");
-    expect(api).toHaveBeenCalledWith("/v2/marknad/lank/forlang", {
-      method: "POST",
-      body: JSON.stringify({ token: "7.x" }),
-      byHost: true,
-      credentials: "omit",
-    });
+    await actions.endByLink("7.x");
+    for (const route of ["visa", "forlang", "avsluta"])
+      expect(api).toHaveBeenCalledWith(`/v2/marknad/lank/${route}`, {
+        method: "POST",
+        body: JSON.stringify({ token: "7.x" }),
+        byHost: true,
+        credentials: "omit",
+      });
   });
 });

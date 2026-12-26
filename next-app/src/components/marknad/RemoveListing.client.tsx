@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { removeListing } from "@/app/(app)/(public)/annonser/actions";
 import { NOT_SENT, type Viewer } from "@/lib/marknad";
 import { Field } from "./Field";
@@ -11,9 +17,12 @@ import styles from "./marknad.module.css";
 export function RemoveListing({
   listingId,
   removesAs,
+  children,
 }: {
   listingId: number;
   removesAs: NonNullable<Viewer["removes_as"]>;
+  /** The owner's banner around the button: gone with the ad. */
+  children?: ReactNode;
 }) {
   const [open, setOpen] = useState<boolean | null>(null); // null: never asked
   const [done, setDone] = useState(false);
@@ -39,18 +48,17 @@ export function RemoveListing({
         </Link>
       </div>
     );
-  if (!open)
-    return (
-      <button
-        type="button"
-        className={`sb-btn sb-btn-secondary ${styles.button} ${styles.clear} ${styles.removeAsk}`}
-        autoFocus={open === false} // back from Avbryt
-        onClick={() => setOpen(true)}
-      >
-        Ta bort annonsen
-      </button>
-    );
-  return (
+  const noteShown = removesAs === "forening" && refused?.field === "note";
+  const control = !open ? (
+    <button
+      type="button"
+      className={`sb-btn sb-btn-secondary ${styles.button} ${styles.clear} ${styles.removeAsk}`}
+      autoFocus={open === false} // back from Avbryt
+      onClick={() => setOpen(true)}
+    >
+      Ta bort annonsen
+    </button>
+  ) : (
     <form
       className={`${styles.stack} ${styles.panel} ${styles.one}`}
       aria-labelledby="ta-bort-fraga"
@@ -80,10 +88,10 @@ export function RemoveListing({
           hint="Säljaren får motiveringen i ett mejl."
           value={note}
           onText={setNote}
-          error={refused?.field === "note" ? refused.error : undefined}
+          error={noteShown ? refused.error : undefined}
         />
       )}
-      {refused && refused.field !== "note" && (
+      {refused && !noteShown && (
         <p role="alert" className={styles.error}>
           {refused.error}
         </p>
@@ -99,11 +107,19 @@ export function RemoveListing({
         <button
           type="button"
           className={`sb-btn sb-btn-ghost ${styles.button}`}
+          disabled={pending}
           onClick={() => setOpen(false)}
         >
           Avbryt
         </button>
       </div>
     </form>
+  );
+  if (!children) return control;
+  return (
+    <div className={`${styles.row} ${styles.receipt}`}>
+      {children}
+      {control}
+    </div>
   );
 }
