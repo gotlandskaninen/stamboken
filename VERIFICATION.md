@@ -41,18 +41,24 @@ Pröva minst en roll utan behörighet för varje område som ändringen rör.
 
 | Område | Får | Pröva utan behörighet | Ska ge |
 |---|---|---|---|
-| Allt under `/stamboken` och `/medlem` | inloggade | utloggad | inloggningen, med `return_to` |
+| Allt under `/stamboken` och `/medlem`, utom kontrollsidan nedan | inloggade | utloggad | inloggningen, med `return_to` |
+| Kontrollsidan `/stamboken/verifiera/<uuid>` (QR på intyget) | alla, också utloggade | – | aldrig inloggningen; ett okänt id får ett besked på sidan |
 | Min besättning | den som har en besättning | `test-newcomer` | skickas till sin startsida |
-| Kaninens sida, ändra | besättningens uppfödare, genbanksansvarig | `test-empty` på en kanin i G1274 | sidan går att läsa men inte ändra |
-| Annonsera från kaninens sida | huvudmedlemmen, skötare med tillgång | `test-gk-owner` (bara den äldre ägarrollen) | ingen länk Annonsera, och texten "Ditt konto är inte kopplat till medlemsregistret." |
-| Svara på en annons för besättningar | medlem med besättning i genbanken, genbanksansvarig | `test-newcomer` | får läsa men inte svara |
+| Någon annans besättning (`?herd=`) | alla inloggade får läsa | `test-empty` på G1274 | inga knappar som ändrar |
+| Kaninens sida, ändra | den som har tillgång till besättningen (också skötare och familjemedlem med tillgång), genbankens ansvariga, administratör | `test-empty` på en kanin i G1274 | sidan går att läsa men inte ändra |
+| Annonsera från kaninens sida | huvudmedlemmen, skötare och familjemedlem med tillgång | `test-gk-owner` (bara den äldre ägarrollen) | ingen länk Annonsera, och texten "Ditt konto är inte kopplat till medlemsregistret." |
+| Svara på en annons för besättningar | medlem med tillgång till en besättning i genbanken, genbankens ansvariga, administratör | `test-newcomer` | får läsa men inte svara |
 | Blanketter | besättning, genbanksansvarig, administratör | `test-newcomer` | "Blanketterna är för dig som har en besättning." |
 | Genetik | genbanksansvarig, administratör | `test-gk-owner` | "Den här sidan är till för genbanksansvariga." |
 | Inkorg, Registrera, Handbok, årsrapportens status | genbankshjälpare, genbanksansvarig, administratör | `test-gk-owner` | 404-sidan |
 | Adminpanelen: besättningar, genbanker, köpare, bilder, utskick | genbanksansvarig, administratör | `test-gk-helper` | 404 |
 | Adminpanelen: användare, system | administratör | `test-gk-manager` | 404 |
 | Matrikeln, statistik, ansökningar | matrikeladministratör, genbanksansvarig, administratör | `test-gk-helper` | "Du har ingen behörighet till matrikeln." |
+| Matrikeln, ändra och exportera | matrikeladministratör, administratör | `test-gk-manager` | får läsa, men inga knappar som ändrar |
 | Matrikelguiden | matrikeladministratör, administratör | `test-gk-manager` | 404 |
+
+På en sida som rollen får läsa räcker det inte att den öppnas: kontrollera också att knappar och uppgifter
+som rollen inte ska ha saknas. Hjälparen ser till exempel årsrapportens status utan telefonnummer.
 
 De publika sidorna, också annonserna, läses av alla: pröva dem utloggad och som medlem. Projektet har ingen
 gemensam spec som går igenom alla sidor per roll, så skriv nekandet i specen för området.
@@ -65,9 +71,8 @@ behöver också ett pytest för rollen som nekas.
 
 | Område | Bredd | Källa |
 |---|---|---|
-| Uppfödarens sidor och de publika sidorna | 375 × 812 först, sedan 1280 × 900 | [ADR-0010](docs/adr/0010-mobile-first-responsive-strategy.md) |
+| Uppfödarens sidor och de publika sidorna | 375 × 812 först, sedan en bredd mellan 640 och 899 (till exempel 768 × 1024) och 1280 × 900 | [ADR-0010](docs/adr/0010-mobile-first-responsive-strategy.md) |
 | Sidor för genbanksansvariga, matrikeln och adminpanelen | 1280 × 900 först; 375 × 812 ska gå att läsa | ADR-0010 |
-| Ändrad layout på de sidorna | dessutom en bredd från 640 px och en från 900 px | ADR-0010 |
 | Stambokens meny | 1279 och 1280 px: där byter den mellan låda och länkar | `WIDE_NAV` i `nav-items.ts`, `mobilmeny.spec.ts` |
 | De publika sidornas meny | 899 och 900 px, av samma skäl | `PublicNav.tsx`, `MobileDrawer.client.tsx` (`md`) |
 
@@ -85,64 +90,77 @@ Allt är påhittat. `flask seed create` och `flask seed arsrapport` i [`app/cli/
 - **Kaniner:** utan kön (G1274-2114), död (G1274-2011), såld till en annan besättning (G1274-2312), utan
   färg, utan intyg, med gammalt nummerformat.
 - **Kullar:** 14 ungar, 0 ungar, en pågående dräktighet i M1220.
-- **Årsrapporten:** en öppen gotländsk runda för 2025. G9001 har vanliga svar, G9002 en pappersblankett i
+- **Årsrapporten:** en runda för 2025 som ingen genbank har aktiverat, och inga svar. Aktivera den som
+  genbanksansvarig på statussidan innan du provar som uppfödare. G9001 är ett vanligt fall, G9002 en pappersblankett i
   inkorgen, G9003 ingen e-post, G9004 183 kaniner. M9001–M9007, M9101 och M9102 är typfallen i
   `arsrapport-typer.spec.ts`; M9201–M9203 hör till de personliga länkarna.
 - **Saknas i seeden:** medlemsansökningar och annonser, som specarna skapar själva, och CMS-sidor: `/kontakt` och
   de andra föreningssidorna svarar 404 tills de är inlagda enligt
   [docs/local-cms-testing.md](docs/local-cms-testing.md).
 
-Specarna `mutation-*` och `arsrapport-*` ändrar data, och några av dem kräver en nyseedad databas. Börja
-om med `docker compose down -v` när testdatan inte längre stämmer.
+Specarna `mutation-*` och `arsrapport-*` ändrar data. `arsrapport-runda.spec.ts` kräver en nyseedad databas
+där ingen har aktiverat rundan. När testdatan inte längre stämmer: riv stacken och börja om.
 
 ## Köra lokalt
 
 Kör bara de specar du har ändrat. Hela sviten körs i Actions.
 
-**Portar.** Playwright går mot `localhost:3000` och Flask på `:9090`, och grundfilen tar dessutom 5432, 80
-och 443. Bara en sådan stack ryms på datorn åt gången. Se efter vem som har portarna först, och stoppa
-aldrig någon annans stack:
+Arbeta i en egen worktree. Alla kommandon körs i dess rot eller i `next-app/`, för `docker compose` väljer stack
+efter katalogen.
+
+**Portar.** Stacken tar 80, 443, 3000, 5432 och 9090, så bara en ryms på datorn åt gången. Kontrollera att de
+är lediga. Skriver kommandot ut något, är porten upptagen: se vems det är med `docker ps`, och stoppa aldrig
+någon annans stack.
 
 ```bash
-docker ps --format '{{.Names}}\t{{.Ports}}' | grep -E ':(3000|9090|5432|80|443)->'
+ss -ltn | grep -E ':(80|443|3000|5432|9090)\s'
 ```
 
-**Stacken.** Spara det här som `docker-compose.override.yml` i roten. Filen är gitignorerad och läses
-automatiskt. Den lägger databaserna i namngivna volymer, ger bilderna egna namn så att andra checkouts
-behåller sina, slår på det CI slår på, håller nginx borta från nätverket och monterar bara den nginx-fil som
-stacken klarar.
+**Stacken.** Spara det här som `docker-compose.override.yml` i roten, med ditt ämne i `name`. Filen är
+gitignorerad och läses automatiskt. Finns det redan en där, är checkouten någon annans: ta en egen worktree.
+
+Filen gör stacken ofarlig: den läser bara mallarna `.env.default`, så att en kopia av produktionens
+inställningar i `.docker/` aldrig används (med dem kan API:t läsa och slänga föreningens mejl och skriva till
+det riktiga bildlagret). Databaser och uppladdade bilder ligger i egna volymer, och bilderna av programmen har
+egna namn.
 
 ```yaml
+name: stamboken-<ämne>
 services:
   database:
+    env_file: !override [.docker/database-variables.env.default]
     volumes: !override ["pg:/var/lib/postgresql"]
   cms-database:
+    env_file: !override [.docker/cms-database-variables.env.default]
     volumes: !override ["cmspg:/var/lib/postgresql"]
   s3backend:
     image: ${COMPOSE_PROJECT_NAME}-s3backend
     volumes: !override ["s3:/data"]
   api:
+    env_file: !override [.docker/database-variables.env.default, .docker/api-variables.env.default]
     environment:
       - RATELIMIT_ENABLED=false
       - ANNONSER=${ANNONSER:-true}
       - LINK_SECRET=local-throwaway
+    volumes: ["public:/app/uppladdningar", "private:/app/skyddat"]
   next-app:
     image: ${COMPOSE_PROJECT_NAME}-next-app
+    env_file: !override [.docker/next-app-variables.env.default]
+    volumes: ["public:/app/uppladdningar"]
   nginx:
     ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443"]
     volumes: !override
       - ./nginx/herdbook.conf:/etc/nginx/user_conf.d/herdbook.conf:ro
       - certs:/etc/letsencrypt
       - ca:/etc/local_ca
-      - ./uppladdningar:/app/uppladdningar:ro
-volumes: {pg: , cmspg: , s3: , certs: , ca: }
+      - public:/app/uppladdningar:ro
+volumes: {pg: , cmspg: , s3: , public: , private: , certs: , ca: }
 ```
 
-Starta och seeda, med ett eget projektnamn:
+Starta och seeda. Avbryt om ett kommando misslyckas:
 
 ```bash
-export COMPOSE_PROJECT_NAME=stamboken-<ämne>
-for f in .docker/*.env.default; do cp --update=none "$f" "${f%.default}"; done
+set -e
 mkdir -p config logs uppladdningar skyddat
 docker compose build api next-app s3backend
 docker compose run --rm -T api python3 -c "from utils.database import init, DATABASE; DATABASE.connect(reuse_if_open=True); init()"
@@ -153,16 +171,17 @@ docker compose exec -T api flask seed arsrapport
 docker compose exec -T api python3 -m cli.create_test_users
 ```
 
-**Specar.** Kör dem bakom samma lås som `scripts/ci-local.sh`, som använder samma portar:
+**Specar.** Playwright använder den server som svarar på port 3000, vems den än är. Kontrollera därför att
+`docker compose ps` visar både `api` och `next-app` innan du kör. Låset är samma som i `scripts/ci-local.sh`:
 
 ```bash
 cd next-app && pnpm install --frozen-lockfile
-flock /tmp/stamboken-ci-local.lock env E2E_API_CONTAINER="$COMPOSE_PROJECT_NAME-api-1" \
+flock /tmp/stamboken-ci-local.lock env E2E_API_CONTAINER="$(docker compose ps -q api)" \
   pnpm exec playwright test medlem-behorighet touch-targets --reporter=list
 ```
 
 Filnamnets början väljer inloggning: `admin-`, `manager-`, `public-` (utloggad), `mutation-` (uppfödare
-som ändrar data), och allt annat som uppfödare.
+som ändrar data), och allt annat som uppfödare. `arsrapport-lank` kör utloggad.
 
 **Klicka.** Använd `playwright-cli` med en egen session och ett eget värdnamn, så att kakorna inte delas
 med andra stackar på `localhost`:
@@ -177,10 +196,18 @@ playwright-cli -s=<ämne> screenshot --filename=<fil>.png
 Hela sidan på en bild: `screenshot --full-page --filename=<fil>.png`. Kör kommandona från en katalog utanför
 repot, annars hamnar bilderna i arbetskopian.
 
-Annonserna är på i stacken. Pröva läget där de är av med `ANNONSER=false docker compose up -d api`, och slå på
-dem igen med `docker compose up -d api`.
+Annonserna är på i stacken. Pröva läget där de är av med
+`ANNONSER=false docker compose up -d api && docker compose restart next-app`, och slå på dem igen med samma
+kommando utan `ANNONSER=false`. Utan omstarten visar menyn och forumsidan det gamla läget i upp till en minut.
 
-Genetiksidorna behöver nginx: öppna dem på `https://localhost` och godta det självsignerade certifikatet.
+**Via nginx** på `https://localhost` öppnar du det som port 3000 inte klarar: genetiksidorna, uppladdade foton
+(kaninens foto och profilbilden) och kortadressen `/G1274-2312`. På port 3000 döljs ett foto som inte gick att
+hämta, så felet syns inte. Certifikatet är självsignerat, så öppna med en konfiguration som godtar det:
+
+```bash
+echo '{"browser":{"contextOptions":{"ignoreHTTPSErrors":true}}}' > nginx.json
+playwright-cli -s=<ämne>-nginx open --config=nginx.json https://localhost/auth/sign-in
+```
 
 **Riv** när du är klar:
 
@@ -189,13 +216,16 @@ playwright-cli -s=<ämne> close
 docker compose down -v
 ```
 
+Kommandot tar bort stackens databaser och bilder. Kör det bara i din egen worktree.
+
 ## Skärmbilder från CI
 
 En vanlig grön PR lämnar **inga** skärmbilder. Det som finns:
 
 | Artefakt | Arbetsflöde | När |
 |---|---|---|
-| `manual-screenshots` | `manual-screenshots.yml` | Körningen är grön. Bara bilder i manualen, handboken och matrikelguiden vars pixlar ändrats, i 375 och 1280 px |
+| `manual-screenshots` | `manual-screenshots.yml` | Körningen är grön och någon bild har ändrats. Manualen och handboken finns i 375 och 1280 px, matrikelguiden och inloggningen bara i 1280 |
+| `manual-screenshots-report` | `manual-screenshots.yml` | Bara när körningen är röd |
 | `playwright-nextjs-report-1` till `-4` | `playwright.yml` | Bara när den delen är röd: rapport med bild och spår av testet som föll |
 | `playwright-legacy-report` | `playwright.yml` | Alltid, men bilder bara av test som föll |
 
@@ -224,8 +254,13 @@ bilderna läggs in i manualen står i [docs/manual/README.md](docs/manual/README
 - **Riktiga Stamboken och testmiljön:** stacken ovan har bara det ena API:t och visar alltid riktiga Stamboken.
   Växlingen testas av `e2e-access/` i jobbet `Playwright — Legacy (advisory)`, som inte stoppar en PR.
 - **`Playwright — Next.js` är inte ett obligatoriskt villkor** i GitHub. Vänta på det ändå.
-- **Kodinloggningen** (`public-code-login.spec.ts`) hoppas över lokalt, och `arsrapport-lank.spec.ts` kräver
-  en container med namnet `test-api` och en fil med länkar. Båda körs i Actions.
+- **Kodinloggningen är avstängd i stacken**, men på i CI (`KODINLOGGNING`, `SJALVSKAPAT_KONTO_PROD`).
+  Inloggningssidan ser därför annorlunda ut lokalt.
+- **Specar som bara går i Actions:** `public-code-login`, `arsrapport-lank`, `mutation-kop-draktig-hona` och
+  andra som använder en fixtur med kravet `FLASK_ENV=testing`. Fixturen vägrar annars, och det ska den göra.
+- **Grönt i Actions betyder inte att allt kördes.** `manager-audit-timeline` och delar av `litter-roster` hoppas
+  alltid över, och `public-next-steps` och en del av `landing` när CMS-sidorna saknas. Läs efter `skipped` för
+  flödet du ändrar.
 - **Inloggningssidan hämtar Googles knapp** från accounts.google.com, och lokalt ger den fel i konsolen. De är inte
   ändringens fel.
 - **Designens källor:** repot har varken PRODUCT.md eller DESIGN.md. Granska mot `next-app/src/styles/tokens.css`,
@@ -236,10 +271,9 @@ bilderna läggs in i manualen står i [docs/manual/README.md](docs/manual/README
 ## Per PR och per release
 
 **Varje PR som ändrar gränssnittet:** specar för flödena den ändrar i samma PR, en roll utan behörighet,
-båda bredderna, udda data, och checklistan från `verify-ui` som kommentar på PR:en.
+bredderna i tabellen, udda data, och checklistan från `verify-ui` som kommentar på PR:en.
 
 **Före en release:** `main` är grön också i Playwright, `manual-screenshots.yml` har körts på `main`, och
 `docs/legacy-regression-testing.md` är följd.
 
-Tills [#721](https://github.com/gotlandskaninen/stamboken/issues/721) är avgjort klickas dessutom huvudflödet
-för varje berörd roll, och varje kantfall, igenom för hand i båda bredderna.
+Dessutom klickas huvudflödet för varje berörd roll, och varje kantfall, igenom för hand i 375 och 1280 px.

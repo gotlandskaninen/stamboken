@@ -152,7 +152,8 @@ skrivas om i samma PR.
   `docker ps --format '{{.Names}}\t{{.Ports}}' | grep -E "9090|3000"`.
 - En egen stack för en UI-ändring, med roller, bredder och skärmbilder:
   [VERIFICATION.md](VERIFICATION.md).
-- Genetiksidorna fungerar bara via nginx på `https://localhost`. Certifikatet är
+- Genetiksidorna, uppladdade foton och kortadresser som `/G1274-2312` fungerar
+  bara via nginx på `https://localhost`. Certifikatet är
   självsignerat, så ignorera certifikatfel (`ignoreHTTPSErrors: true` i Playwright).
   I en ny checkout startar nginx inte förrän bara `nginx/herdbook.conf` är
   monterad; filen för local-production pekar på `api-test`, som inte finns här.
@@ -243,11 +244,11 @@ lokalt och behövs inte inför en PR. Använd det för att felsöka ett steg.
 
 | Arbetsflöde | Trigger | Innehåll |
 |-------------|---------|----------|
-| `python_tests.yml` | push och PR mot `main` | skripttester (`scripts/tests/`) + pytest mot PostgreSQL-servicecontainer, i fyra delar; se nedan |
+| `python_tests.yml` | push och PR mot `main` och `release/**` | skripttester (`scripts/tests/`) + pytest mot PostgreSQL-servicecontainer, i fyra delar; se nedan |
 | `playwright.yml` | PR mot och push till `main` och `release/**`, push till `feature/**` | `Playwright — Next.js` (e2e mot dev-server, i fyra delar med var sin databas) och `Playwright — Legacy (advisory)` (`continue-on-error`, blockerar inte) |
 | `next_tests.yml` | push och PR mot `main` och `release/**` | `Vitest, ESLint, tsc` i `next-app/`: Vitest i två delar, med tsc i den ena och ESLint i den andra |
 | `lint.yml` | push till `main` och `release/**`, alla PR:er | super-linter |
-| `security.yml` | push och PR mot `main` | Trivy och Semgrep |
+| `security.yml` | push och PR mot `main` och `release/**` | Trivy och Semgrep |
 | `build-and-publish.yml` | se filen | image-byggen och release |
 
 Branch protection (vilka jobb som är obligatoriska) ställs in i
