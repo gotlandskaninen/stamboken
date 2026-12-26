@@ -114,3 +114,28 @@ export function imageUrl(
 ): string {
   return `${onTestHost ? "/api-test" : "/api"}/v2/marknad/${id}/bild/${key}?s=${size}`;
 }
+
+/** What GET /<id>/avsandare says the seller gets to know about who is signed in. */
+export interface Sender {
+  lines: string[];
+  /** The matrikel's address; null when the reply needs a typed one and a code. */
+  reply_to: string | null;
+  note?: string;
+}
+
+/** An action's answer: a refusal carries the server's own words and, when it names one, the field. */
+export type Answer<T = object> =
+  | ({ ok: true } & T)
+  | { ok: false; status: number; error: string; field?: string };
+
+export const NOT_SENT =
+  "Det gick inte att skicka. Kontrollera att du har internet och försök igen.";
+
+/** A moment from the server as the day it is in Sweden: "5 januari 2027". */
+export const dayText = (moment: string) =>
+  new Intl.DateTimeFormat("sv-SE", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Europe/Stockholm",
+  }).format(new Date(moment));

@@ -1,4 +1,4 @@
-import type { Listing, ListingRabbit } from "@/lib/marknad";
+import type { Listing, ListingRabbit, Viewer } from "@/lib/marknad";
 
 export const rabbit = (over: Partial<ListingRabbit> = {}): ListingRabbit => ({
   name: "Testa",
@@ -32,5 +32,18 @@ export const listing = (over: Partial<Listing> = {}): Listing => ({
   published_at: "2026-12-01T10:00:00",
   expires_at: "2027-03-01T10:00:00",
   rabbits: [rabbit()],
+  ...over,
+});
+
+/** An outsider on an ad for everyone, with a seller who takes messages. */
+export const viewer = (over: Partial<Viewer> = {}): Viewer => ({
+  signed_in: false,
+  is_member: false,
+  is_advertiser: false,
+  may_contact: true,
+  can_message: true,
+  has_phone: false,
+  has_email: false,
+  removes_as: null,
   ...over,
 });

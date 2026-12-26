@@ -7,35 +7,51 @@ import AdPage, {
 import Gone from "@/app/(app)/(public)/annonser/[id]/not-found";
 import ListPage from "@/app/(app)/(public)/annonser/page";
 import RulesPage from "@/app/(app)/(public)/annonser/regler/page";
-import { listing, rabbit } from "./fixtures";
+import { listing, rabbit, viewer } from "./fixtures";
 
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   fetchApi: vi.fn(),
 }));
+const jar = new Map<string, string>();
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ host: "example.test" }),
+  cookies: async () => ({
+    get: (name: string) =>
+      jar.has(name) ? { value: jar.get(name) } : undefined,
+  }),
 }));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NOT_FOUND");
   },
+  useRouter: () => ({ refresh: vi.fn() }),
 }));
 
 afterEach(cleanup);
 const api = vi.mocked(fetchApi);
 let enabled = true;
 let answer: () => Promise<unknown>;
+let reader: ReturnType<typeof viewer>;
 beforeEach(() => {
   enabled = true;
-  answer = async () =>
-    listing({
+  jar.clear();
+  reader = viewer();
+  answer = async () => ({
+    ...listing({
       body: "Lugn hona.",
       rabbits: [rabbit({ photos: [{ id: "p1", photographer: null }] })],
-    });
+    }),
+    viewer: reader,
+  });
   api.mockReset();
-  api.mockImplementation((async (path: string) =>
-    path === "/v2/marknad/status" ? { enabled } : answer()) as typeof fetchApi);
+  api.mockImplementation((async (path: string) => {
+    if (path === "/v2/marknad/status") return { enabled };
+    if (path === "/user") return { id: 5, v2_prod_access: true };
+    if (path === "/v2/marknad/7/avsandare")
+      return { lines: ["Medlem i föreningen."], reply_to: "m@example.com" };
+    return answer();
+  }) as typeof fetchApi);
 });
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
 const gone = async () => {
@@ -98,5 +114,39 @@ describe("the public pages", () => {
     render(await ListPage());
     expect(screen.getByText("Orter: GeoNames, CC BY 4.0")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Testa");
+  });
+
+  it("asks who is signed in of the host's database, and offers Byt e-post in its mode only", async () => {
+    reader = viewer({ signed_in: true, is_member: true });
+    render(await AdPage(params("7")));
+    expect(api).toHaveBeenCalledWith("/user", { byHost: true });
+    expect(api).toHaveBeenCalledWith("/v2/marknad/7/avsandare", {
+      byHost: true,
+    });
+    expect(screen.getByRole("link", { name: "Byt e-post" })).toBeTruthy();
+    cleanup();
+    jar.set("sb_mode", "demo");
+    render(await AdPage(params("7")));
+    expect(screen.queryByRole("link", { name: "Byt e-post" })).toBeNull();
+  });
+
+  it("gives the advertiser the removal and no form, others the form and Anmäl", async () => {
+    render(await AdPage(params("7")));
+    expect(screen.getByRole("button", { name: "Anmäl annonsen" })).toBeTruthy();
+    expect(screen.getByLabelText("Meddelande")).toBeTruthy();
+    expect(api).not.toHaveBeenCalledWith("/user", expect.anything());
+    cleanup();
+    reader = viewer({
+      signed_in: true,
+      is_advertiser: true,
+      removes_as: "egen",
+    });
+    render(await AdPage(params("7")));
+    expect(screen.getByText("Det här är din annons.")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Ta bort annonsen" }),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Meddelande")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Anmäl annonsen" })).toBeNull();
   });
 });

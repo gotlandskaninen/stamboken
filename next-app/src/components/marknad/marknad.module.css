@@ -293,6 +293,45 @@
   color: var(--sb-danger);
 }
 
+.panel,
+.receipt {
+  padding: 20px;
+  background: var(--sb-card);
+  border: 1px solid var(--sb-line);
+  border-radius: 8px;
+}
+
+.receipt {
+  background: var(--sb-skog-soft);
+}
+
+.about {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  background: var(--sb-skog-soft);
+  border-radius: 8px;
+}
+
+/* Out of sight, not display: none: a bot must find it */
+.trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+/* A button that opens the question; the one that removes is solid */
+.removeAsk.removeAsk {
+  color: var(--sb-danger);
+}
+
+.remove.remove {
+  background: var(--sb-danger);
+  border-color: var(--sb-danger);
+}
+
 .filter {
   display: flex;
   flex-wrap: wrap;
