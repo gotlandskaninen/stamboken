@@ -479,8 +479,9 @@ sina egna kaniner blir du alltså avsändare.
    - grå: **inget att jämföra**.
 
    Frågetecknet ovanför tabellen förklarar färgerna. Statusen räknas om medan du skriver, och
-   överst står hur många rader som är i ordning, är osäkra, avviker eller är utan jämförelse. Under **Mor**
-   står **Morfar** och **Mormor**, under **Far** **Farfar** och **Farmor**. Dem skriver du inte av:
+   överst står hur många rader som är i ordning, är osäkra, avviker eller är utan jämförelse. Raderna står
+   som på intyget: **Far** med **Farfar** och **Farmor** under, sedan **Mor** med **Morfar** och
+   **Mormor**. Far- och morföräldrarna skriver du inte av:
    de har inget fält. Stamboken jämför det tolkningen läste med vad registret har via mor och far,
    och de sparas inte.
    - **Bokstaven i numren:** fälten för individnummer, mor och far börjar med genbankens bokstav
@@ -549,7 +550,7 @@ sina egna kaniner blir du alltså avsändare.
    Rader med stjärna (*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
    själv, individnumret och intygsnumret på pappret, kön (**Hona** eller **Hane**),
    födelsedatum, färg ur genbankens lista, antal födda, antal levande efter 6 veckor (högst antal
-   födda), mor och far. Pappersintyg på en kanin som finns behöver de tre numren överst. Går
+   födda), far och mor. Pappersintyg på en kanin som finns behöver de tre numren överst. Går
    intyget inte att läsa letar du fram uppgifterna innan kaninen sparas: **Spara och nästa** går
    inte att klicka förrän allt obligatoriskt är ifyllt, och under knappen står "Kvar att fylla i"
    med det som fattas. För en ny kanin kan du spara fast en rad skiljer sig från registret, men

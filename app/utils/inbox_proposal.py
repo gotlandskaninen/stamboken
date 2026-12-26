@@ -797,7 +797,7 @@ def _proposal(registry, raw, struck, herd_id, registered):
         fields["birth_date"] = _field(READ, birth.isoformat(), read=birth_text)
 
     parents, found = {}, {}
-    for role in ("mother", "father"):
+    for role in ("father", "mother"):
         parents[role], found[role] = _branch(registry, raw, struck, role, fields, checks)
     litter = None
     if parents["mother"] and parents["father"]:

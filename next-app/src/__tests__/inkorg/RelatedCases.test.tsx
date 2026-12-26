@@ -170,8 +170,8 @@ const card = (number: string, name: string) => ({
 describe("Kaniner i Stamboken (#268)", () => {
   it("says what each looked-up number is, and where the photo and Stamboken differ", () => {
     expect(cardNumbers(doc)).toEqual([
-      { number: "G9001-2211", label: "Mor" },
       { number: "G9003-2311", label: "Far" },
+      { number: "G9001-2211", label: "Mor" },
       { number: "G9001-2411", label: "Har intygsnumret" },
     ]);
     const differing = {
@@ -198,9 +198,9 @@ describe("Kaniner i Stamboken (#268)", () => {
       },
     } as unknown as InboxDocument;
     expect(cardNumbers(bare, "G").map((n) => n.number)).toEqual([
+      "G9003-2311",
       "G9001-2212",
       "G9001-2211",
-      "G9003-2311",
     ]);
     const typed = {
       ...differing,

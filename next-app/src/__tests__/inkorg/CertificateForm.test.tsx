@@ -149,12 +149,12 @@ const ALL_ROWS = [
   "Färg",
   "Antal födda",
   "Levande efter 6 veckor",
-  "Mor",
-  "Morfar",
-  "Mormor",
   "Far",
   "Farfar",
   "Farmor",
+  "Mor",
+  "Morfar",
+  "Mormor",
 ];
 
 // by the row's header: a grandparent has no field to find it by
@@ -248,6 +248,13 @@ describe("CertificateForm with the image reading's proposal", () => {
     expect(rowOf("Farfar")).toHaveAttribute("data-grandparent", "true");
     expect(rowOf("Födelsedatum")).toHaveTextContent("10/5");
     expect(rowOf("Intygsnummer")).toHaveTextContent("–");
+  });
+
+  it("tabs from Far to Mor, as on the certificate (#728)", () => {
+    show(doc());
+    const fields = Array.from(document.querySelectorAll("input, select"));
+    const after = fields.slice(fields.indexOf(input("Far")) + 1);
+    expect(after).toContain(input("Mor")); // no grandparent has a field
   });
 
   it("lists the checks of what is typed, with the note to compare with the photo", async () => {
@@ -1390,7 +1397,7 @@ describe("CertificateForm's mandatory rows", () => {
     show(doc({ proposal: null, interpretation_status: "misslyckad" }));
     expect(spara()).toBeDisabled();
     expect(left()).toBe(
-      "Kvar att fylla i: individnummer på pappret, intygsnummer, kön, födelsedatum, färg, antal födda, levande efter 6 veckor, mor, far.",
+      "Kvar att fylla i: individnummer på pappret, intygsnummer, kön, födelsedatum, färg, antal födda, levande efter 6 veckor, far, mor.",
     );
     for (const [label, value] of FILLED) type(label, value);
     expect(spara()).toBeEnabled();

@@ -534,7 +534,7 @@ describe("problemField", () => {
     ],
     [
       p(400, "Bad Request", "Välj mor och far bland registrerade kaniner."),
-      "mother",
+      "father", // the first of the two boxes (#728)
     ],
     [
       p(403, "Forbidden", "Du får inte registrera kaniner i den här kullen."),

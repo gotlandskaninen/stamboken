@@ -226,8 +226,8 @@ const COMPARED: [keyof CertForm, string][] = [
   ["color", "Färg"],
   ["litter_size", "Födda i kullen"],
   ["litter_size6w", "Levande efter 6 veckor"],
-  ["mother", "Mor"],
   ["father", "Far"],
+  ["mother", "Mor"],
 ];
 
 /**
@@ -1337,10 +1337,8 @@ export function provenSale<
 export type FieldKey = keyof CertForm | keyof SaleForm;
 
 const DETAIL_FIELDS: [RegExp, FieldKey][] = [
-  [
-    /^Välj mor och far|^Modern |^Du får inte registrera kaniner i den här kullen/,
-    "mother",
-  ],
+  [/^Välj mor och far/, "father"], // the first of the two boxes (#728)
+  [/^Modern |^Du får inte registrera kaniner i den här kullen/, "mother"],
   [/^Fadern /, "father"],
   [/levande vid 6 veckor|litter_size6w/i, "litter_size6w"],
   [/antal födda/i, "litter_size"],
@@ -1502,8 +1500,8 @@ export const stateLabel = (state: ItemState, t?: TFunction) =>
 const ROLES = {
   individual: "Kaninen",
   paper_number: "Kaninen",
-  mother: "Mor",
   father: "Far",
+  mother: "Mor",
 };
 
 /**

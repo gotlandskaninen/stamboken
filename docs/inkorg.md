@@ -434,6 +434,7 @@ dokumentet. Andra poster har inte nyckeln.
 
   Nycklarna i `fields` är fälten i `…/spara` (se [Spara det intyget visar](#spara-det-intyget-visar)),
   `individual` när kaninen redan finns i Stamboken, och `farfar`, `farmor`, `morfar` och `mormor`.
+  Arbetsvyn visar dem som på intyget: far, farfar, farmor, mor, morfar, mormor (#728).
   Ett fält som tolkningen inte såg saknas. `source` säger varifrån värdet kommer: `läst` (läst på
   intyget; ett nummer är dessutom bekräftat av registret, medan namn, kön, färg, intygsnummer och, för
   en kull som inte finns i Stamboken, födelsedatum och antal bara är lästa och giltiga), `härlett`
@@ -1279,7 +1280,7 @@ inte hör till den; 429 vid för många anrop.
 ### Rader som skiljer från registret (#617)
 
 Vid `action: "pappersintyg"` tar `…/spara` två valfria fält: `compared`, de avskrivna raderna (`name`, `sex`,
-`birth_date`, `color`, `litter_size`, `litter_size6w`, `mother`, `morfar`, `mormor`, `father`, `farfar`,
+`birth_date`, `color`, `litter_size`, `litter_size6w`, `father`, `farfar`, `farmor`, `mother`, `morfar`,
 `farmor`, alla som text), och `registry_kept`, ett objekt `{rad: registrets värde}` för de rader där
 handläggaren valde att Stamboken gäller, med det värde i `registry` som avstämningen visade henne. Ett okänt
 nyckelnamn, ett `registry_kept` som inte är ett objekt eller ett värde av fel typ ger 400. Finns `compared`
