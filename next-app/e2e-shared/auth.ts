@@ -16,6 +16,10 @@ export const TEST_USERS = {
   member: { username: "test-member", password: "test-member-pass" },
   // owner of another Gotland herd, G1500: a buyer, and to G1274's rabbits someone who may only look
   empty: { username: "test-empty", password: "test-empty-pass" },
+  // the public ads (#60): they act on the herd of `member`, the seller there
+  keeper: { username: "test-keeper", password: "test-keeper-pass" },
+  newcomer: { username: "test-newcomer", password: "test-newcomer-pass" },
+  buyer: { username: "test-buyer", password: "test-buyer-pass" },
 } as const;
 
 export type TestRole = keyof typeof TEST_USERS;
