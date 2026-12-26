@@ -119,7 +119,11 @@ export function LinkActions() {
   return (
     <div className={`${styles.stack} ${styles.panel}`}>
       <h2 className={styles.h2}>{state.title}</h2>
-      <p>Annonsen ligger uppe till {dayText(state.expires_at)}.</p>
+      {/* the link works for a while after the end date */}
+      <p>
+        Annonsen {new Date(state.expires_at) < new Date() ? "låg" : "ligger"}{" "}
+        uppe till {dayText(state.expires_at)}.
+      </p>
       {state.reason && <p>{state.reason}</p>}
       {problem}
       {asking ? (

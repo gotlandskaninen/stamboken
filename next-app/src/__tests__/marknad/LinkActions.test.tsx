@@ -16,7 +16,7 @@ const view = {
   ok: true as const,
   id: 7,
   title: "Testa",
-  expires_at: "2027-01-05T10:00:00+00:00",
+  expires_at: "2099-01-05T10:00:00+00:00",
   may_extend: true,
   reason: null,
 };
@@ -44,7 +44,18 @@ describe("the reminder's link", () => {
     expect(actions.endByLink).not.toHaveBeenCalled();
     expect(window.location.hash).toBe("");
     expect(
-      screen.getByText("Annonsen ligger uppe till 5 januari 2027."),
+      screen.getByText("Annonsen ligger uppe till 5 januari 2099."),
+    ).toBeTruthy();
+  });
+
+  it("speaks of an ad that has run out in the past tense", async () => {
+    look.mockResolvedValue({
+      ...view,
+      expires_at: "2020-01-05T10:00:00+00:00",
+    });
+    open();
+    expect(
+      await screen.findByText("Annonsen låg uppe till 5 januari 2020."),
     ).toBeTruthy();
   });
 

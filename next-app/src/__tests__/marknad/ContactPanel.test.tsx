@@ -54,6 +54,12 @@ const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const press = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
+/** An answer shows a moment before the buttons are free again. */
+const pressWhenFree = async (name: string) => {
+  const button = screen.getByRole("button", { name }) as HTMLButtonElement;
+  await waitFor(() => expect(button.disabled).toBe(false));
+  fireEvent.click(button);
+};
 const message = () =>
   screen.getByLabelText("Meddelande") as HTMLTextAreaElement;
 const submit = () =>
@@ -88,7 +94,7 @@ describe("the contact panel", () => {
   it("an outsider gets the code step, and the message survives a wrong code", async () => {
     await codeStep();
     const code = screen.getByLabelText("Kod");
-    expect(document.activeElement).toBe(code);
+    await waitFor(() => expect(document.activeElement).toBe(code));
     expect(code.getAttribute("autocomplete")).toBe("one-time-code");
     expect(code.getAttribute("inputmode")).toBe("numeric");
     confirm.mockResolvedValue({
@@ -104,7 +110,7 @@ describe("the contact panel", () => {
     );
     expect(code.getAttribute("aria-invalid")).toBe("true");
     expect(confirm).toHaveBeenCalledWith(7, 3, "1111 1111");
-    press("Ändra e-post eller meddelande");
+    await pressWhenFree("Ändra e-post eller meddelande");
     expect(message().value).toBe("Hej! Finns den kvar?");
     expect(
       (screen.getByLabelText("Din e-post") as HTMLInputElement).value,
@@ -122,26 +128,42 @@ describe("the contact panel", () => {
     type("Kod", "1111 1111");
     press("Skicka meddelandet");
     await screen.findByRole("alert");
-    const again = screen.getByRole("button", {
-      name: "Skicka meddelandet igen",
-    }) as HTMLButtonElement;
-    await waitFor(() => expect(again.disabled).toBe(false));
-    fireEvent.click(again);
-    await screen.findByText("Titta efter koden i mejlet.");
-    expect(document.activeElement).toBe(screen.getByLabelText("Kod"));
+    await pressWhenFree("Skicka meddelandet igen");
+    await screen.findByText("Koden i mejlet gäller fortfarande.");
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByLabelText("Kod")),
+    );
     expect(send).toHaveBeenLastCalledWith(7, {
       konto: "ingen",
       body: "Hej! Finns den kvar?",
       email: "a@example.com",
       webbplats: "",
     });
+    send.mockResolvedValue({
+      ok: true,
+      code_required: true,
+      message_id: 4,
+      reply_to: "a@example.com",
+    });
+    confirm.mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      field: "code",
+      error: "Koden gäller inte längre.",
+    });
+    await pressWhenFree("Skicka meddelandet");
+    await screen.findByRole("button", { name: "Skicka meddelandet igen" });
+    await pressWhenFree("Skicka meddelandet igen");
+    await screen.findByText(
+      "Vi har mejlat en ny kod. Den gamla gäller inte längre.",
+    );
     confirm.mockResolvedValue({ ok: true });
     type("Kod", "2222 2222");
-    press("Skicka meddelandet");
+    await pressWhenFree("Skicka meddelandet");
     const receipt = await screen.findByRole("heading", {
       name: "Meddelandet är skickat",
     });
-    expect(document.activeElement).toBe(receipt);
+    await waitFor(() => expect(document.activeElement).toBe(receipt));
     expect(
       screen.getByText("Säljaren svarar till a@example.com."),
     ).toBeTruthy();
@@ -289,7 +311,7 @@ describe("the contact panel", () => {
     await waitFor(() => expect(button.disabled).toBe(true));
     answer({ ok: false, status: 400, field: "body", error: "Skriv något." });
     await waitFor(() => expect(button.disabled).toBe(false));
-    expect(document.activeElement).toBe(message());
+    await waitFor(() => expect(document.activeElement).toBe(message()));
   });
 
   it("the message stays after 409, 429 and 503, with the error by the button", async () => {
@@ -302,8 +324,7 @@ describe("the contact panel", () => {
       [503, "Det går inte att skicka just nu. Försök igen om en stund."],
     ] as const) {
       send.mockResolvedValue({ ok: false, status, error });
-      await waitFor(() => expect(submit().disabled).toBe(false));
-      press("Fortsätt");
+      await pressWhenFree("Fortsätt");
       await screen.findByText(error);
       expect(screen.getByRole("alert").nextElementSibling?.textContent).toBe(
         "Fortsätt",
@@ -311,10 +332,15 @@ describe("the contact panel", () => {
       expect(message().value).toBe("Hej");
     }
     send.mockRejectedValue(new TypeError("Failed to fetch"));
-    await waitFor(() => expect(submit().disabled).toBe(false));
-    press("Fortsätt");
+    await pressWhenFree("Fortsätt");
     await screen.findByText(/Kontrollera att du har internet/);
     expect(message().value).toBe("Hej");
+    // the question who is signed in gets no answer: the server's sentence stays
+    vi.mocked(actions.currentAccount).mockRejectedValue(new TypeError("gone"));
+    send.mockResolvedValue({ ok: false, status: 409, error: "Upptaget." });
+    await pressWhenFree("Fortsätt");
+    await waitFor(() => expect(submit().disabled).toBe(false));
+    expect(screen.getByRole("alert").textContent).toBe("Upptaget.");
     expect(refresh).not.toHaveBeenCalled();
   });
 });
@@ -352,18 +378,20 @@ describe("removing and reporting", () => {
     render(<ReportListing listingId={7} />);
     press("Anmäl annonsen");
     press("Avbryt");
-    expect(document.activeElement?.textContent).toBe("Anmäl annonsen");
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe("Anmäl annonsen"),
+    );
     press("Anmäl annonsen");
     press("Skicka");
     await screen.findByRole("alert");
     expect(screen.queryByText(/Tack\./)).toBeNull();
     report.mockResolvedValue({ ok: true });
     type("Vad är fel?", "Fel pris.");
-    press("Skicka");
+    await pressWhenFree("Skicka");
     const receipt = await screen.findByText(
       "Tack. Genbanksansvarig tittar på annonsen.",
     );
-    expect(document.activeElement).toBe(receipt);
+    await waitFor(() => expect(document.activeElement).toBe(receipt));
     expect(report).toHaveBeenLastCalledWith(7, {
       body: "Fel pris.",
       email: "",

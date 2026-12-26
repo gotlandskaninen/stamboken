@@ -51,7 +51,7 @@ export function ContactPanel({
   const [step, setStep] = useState<"form" | "code" | "sent">("form");
   const [sent, setSent] = useState({ messageId: 0, replyTo: "" });
   const [refused, setRefused] = useState<Refusal | null>(null);
-  const [resent, setResent] = useState(false);
+  const [resent, setResent] = useState<string>(); // what to say after "igen"
   const [pending, startTransition] = useTransition();
 
   const stepStart = useRef<HTMLElement>(null);
@@ -59,7 +59,7 @@ export function ContactPanel({
   useEffect(() => {
     const before = shown.current;
     shown.current = { step, resent };
-    if (before.step === step && (before.resent || !resent)) return;
+    if (before.step === step && (before.resent === resent || !resent)) return;
     if (refused) return; // the field in error takes focus, or the alert is read
     const start = stepStart.current;
     (start?.querySelector<HTMLElement>("input, textarea") ?? start)?.focus();
@@ -68,7 +68,11 @@ export function ContactPanel({
   async function refuse(answer: Refusal) {
     setRefused(answer);
     // only then: a page rendered again for an ad that is gone would take the message with it
-    if (answer.status === 409 && (await currentAccount()) !== account) {
+    if (
+      answer.status === 409 &&
+      // unanswered: the server's sentence stays
+      (await currentAccount().catch(() => account)) !== account
+    ) {
       setStep("form");
       router.refresh();
     }
@@ -76,7 +80,7 @@ export function ContactPanel({
 
   function act(action: () => Promise<void>) {
     setRefused(null);
-    setResent(false);
+    setResent(undefined);
     startTransition(async () => {
       try {
         await action();
@@ -101,7 +105,13 @@ export function ContactPanel({
       }
       setSent({ messageId: answer.message_id, replyTo: answer.reply_to });
       setCode("");
-      setResent(step === "code");
+      // a dead or expired code gives a new message and a new mail; a live one is answered with the same
+      if (step === "code")
+        setResent(
+          answer.message_id === sent.messageId
+            ? "Koden i mejlet gäller fortfarande."
+            : "Vi har mejlat en ny kod. Den gamla gäller inte längre.",
+        );
       setStep(answer.code_required ? "code" : "sent");
     });
 
@@ -217,7 +227,10 @@ export function ContactPanel({
           autoComplete="one-time-code"
           value={code}
           onText={setCode}
-          hint={resent ? "Titta efter koden i mejlet." : undefined}
+          hint={resent}
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
           error={errorOf("code")}
         />
         {byButton}
@@ -318,6 +331,9 @@ export function ContactPanel({
                 label="Din e-post"
                 type="email"
                 autoComplete="email"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 hint="Vi mejlar en kod till dig, så att säljaren vet att adressen stämmer."
                 value={email}
                 onText={setEmail}

@@ -28,6 +28,11 @@ export function Field({
       <label className={styles.label} htmlFor={id}>
         {label}
       </label>
+      {hint && (
+        <p id={`${id}-hint`} className={styles.muted}>
+          {hint}
+        </p>
+      )}
       <Tag
         {...input}
         ref={ref}
@@ -42,11 +47,6 @@ export function Field({
         }
         onChange={(event) => onText(event.target.value)}
       />
-      {hint && (
-        <p id={`${id}-hint`} className={styles.muted}>
-          {hint}
-        </p>
-      )}
       {error && (
         <p id={`${id}-error`} role="alert" className={styles.error}>
           {error}
