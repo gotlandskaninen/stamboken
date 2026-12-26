@@ -336,21 +336,24 @@ export function ListingForm({
             ))}
           </div>
         )}
-        <div className={styles.frame} inert>
+        <div className={styles.frame}>
           <ListingView
             key={reader}
             listing={view}
             onTestHost={host === "demo"}
+            // shown as the reader gets it, but nothing in it answers
             contact={
-              <ContactPanel
-                listingId={view.id}
-                breed={view.breed}
-                audience={view.audience}
-                viewer={view.viewer}
-                account="forhandsvisning"
-                sender={null}
-                canChangeEmail={false}
-              />
+              <div inert>
+                <ContactPanel
+                  listingId={view.id}
+                  breed={view.breed}
+                  audience={view.audience}
+                  viewer={view.viewer}
+                  account="forhandsvisning"
+                  sender={null}
+                  canChangeEmail={false}
+                />
+              </div>
             }
           />
         </div>
@@ -506,7 +509,7 @@ export function ListingForm({
             />
             {rabbit.certificate === "papper" && !rabbit.badge && (
               <Link href={rabbitPage(rabbit)} className={styles.link}>
-                {t("ads.form.uploadCertificate", { name: nameOf(rabbit) })}
+                {t("ads.form.uploadCertificate")}
               </Link>
             )}
           </div>

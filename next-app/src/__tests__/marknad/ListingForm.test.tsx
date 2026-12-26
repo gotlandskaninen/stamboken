@@ -318,15 +318,19 @@ describe("preview and publish", () => {
       title: "Rubrik bara från servern",
       audience: "besattning",
     });
+    answer.utan_konto.viewer.may_contact = false;
     // a member is told the numbers
     for (const view of [answer.medlem, answer.besattning])
       view.rabbits = [rabbit({ number: "G9001-2601" })];
     actions.previewListing.mockResolvedValue({ ok: true, ...answer });
     form({ rabbitId: undefined, ad: draft() });
     press("Förhandsgranska");
-    expect(
-      await screen.findByRole("heading", { name: "Rubrik bara från servern" }),
-    ).toBeTruthy();
+    const title = await screen.findByRole("heading", {
+      name: "Rubrik bara från servern",
+    });
+    // the photos can be looked through; only the contact part is dead
+    expect(title.closest("[inert]")).toBeNull();
+    expect(document.querySelector("[inert]")).toHaveTextContent("Säljs till");
     const views = screen.getByRole("group", { name: "Visa annonsen för" });
     // the server answered medlem and besättning the same: one button for the two
     expect(

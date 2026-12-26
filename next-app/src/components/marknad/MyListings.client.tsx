@@ -61,8 +61,10 @@ function Row({
   const removeText = useRemoveText();
   const [refused, setRefused] = useState<Refusal | null>(null);
   const [extended, setExtended] = useState(false);
+  const [removed, setRemoved] = useState(false);
   const [pending, startTransition] = useTransition();
-  const { id, state, reason, mine } = listing;
+  const { id, reason, mine } = listing;
+  const state = removed ? "borttagen" : listing.state;
   const ended = state === "borttagen" || state === "nekad";
   // what the server would answer 403, 404 or 409 is not offered
   const lost = reason === "ratt";
@@ -103,7 +105,7 @@ function Row({
             date: listing.expires_at ? dayText(listing.expires_at, locale) : "",
           })}
         </p>
-        {reason && <p>{t(`ads.mine.reason.${reason}`)}</p>}
+        {reason && !removed && <p>{t(`ads.mine.reason.${reason}`)}</p>}
         {listing.ended_note && <p>{listing.ended_note}</p>}
         {!mine && <p>{t("ads.mine.by", { name: listing.advertiser_name })}</p>}
       </div>
@@ -120,7 +122,8 @@ function Row({
           {t("ads.mine.editLink")}
         </Link>
       )}
-      {!ended && (
+      {/* stays for the receipt after the removal */}
+      {(!ended || removed) && (
         <div className={styles.row}>
           {see && (
             <Link href={`/annonser/${id}`} className={button}>
@@ -146,7 +149,10 @@ function Row({
             listingId={id}
             removesAs="egen"
             text={removeText}
-            onRemoved={() => forgetDraft(draftKey(account, host, { ad: id }))}
+            onRemoved={() => {
+              setRemoved(true);
+              forgetDraft(draftKey(account, host, { ad: id }));
+            }}
           />
         </div>
       )}

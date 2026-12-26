@@ -176,5 +176,10 @@ describe("Mina annonser", () => {
       await screen.findByText("Annonsen är borttagen."),
     ).toBeInTheDocument();
     expect(sessionStorage.getItem("marknad:5:prod:7")).toBeNull();
+    // nothing left to press on an ad that is gone
+    expect(screen.queryByRole("link", { name: "Ändra" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Förläng 90 dagar" }),
+    ).toBeNull();
   });
 });
