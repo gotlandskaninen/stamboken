@@ -1,0 +1,116 @@
+// The public rabbit ads (#60): types and pure helpers. No server imports, so client components can use them;
+// the fetchers are in marknad-server.ts. The types follow the views in app/utils/annonser.py.
+
+export interface ListingPhoto {
+  id: string;
+  photographer: string | null;
+}
+
+export interface ListingParent {
+  name: string | null;
+  color: string | null;
+  photo: ListingPhoto | null;
+  /** Only for members and staff. */
+  number?: string;
+}
+
+export interface ListingRabbit {
+  name: string | null;
+  sex: string | null;
+  color: string | null;
+  rex: boolean;
+  /** "2026-05" */
+  born_month: string | null;
+  certificate: "digital" | "papper" | null;
+  /** The "Verifierad" mark. */
+  badge: "digital" | "digital_aldre" | "papper" | null;
+  photos: ListingPhoto[];
+  mother: ListingParent | null;
+  father: ListingParent | null;
+  /** For members and staff, and for everyone when the advertiser ticked it. */
+  number?: string;
+  /** Only for members and staff, as is birth_date. */
+  certificate_number?: string | null;
+  birth_date?: string | null;
+}
+
+/** An ad in the list. The nulls and an empty `rabbits` also occur in the advertiser's own draft. */
+export interface Listing {
+  id: number;
+  breed: string;
+  title: string;
+  body: string;
+  town: string | null;
+  region: string | null;
+  lat: number | null;
+  lon: number | null;
+  price: number | null;
+  audience: "besattning" | "medlem" | "alla" | null;
+  published_at: string | null;
+  expires_at: string | null;
+  rabbits: ListingRabbit[];
+}
+
+/** What the reader may do with an ad; only the single ad has it. */
+export interface Viewer {
+  signed_in: boolean;
+  is_member: boolean;
+  is_advertiser: boolean;
+  may_contact: boolean;
+  can_message: boolean;
+  has_phone: boolean;
+  has_email: boolean;
+  removes_as: "egen" | "forening" | null;
+}
+
+/** A town as GET /api/v2/marknad/orter lists it, in `towns`. */
+export type Town = [
+  name: string,
+  region: string,
+  lat: number,
+  lon: number,
+  postalCodes: string[],
+];
+
+type Point = { lat: number; lon: number };
+
+/** As the crow flies. */
+export function distanceKm(a: Point, b: Point): number {
+  const rad = Math.PI / 180;
+  const h =
+    Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 +
+    Math.cos(a.lat * rad) *
+      Math.cos(b.lat * rad) *
+      Math.sin(((b.lon - a.lon) * rad) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+export function distanceText(km: number): string {
+  return km < 10
+    ? "mindre än 1 mil bort"
+    : `cirka ${Math.round(km / 10)} mil bort`;
+}
+
+/** The age in whole calendar months from a birth month ("2026-05"): all an outsider gets to know. */
+export function ageText(born: string, today: Date): string {
+  const [year, month] = born.split("-").map(Number);
+  const total =
+    (today.getFullYear() - year) * 12 + today.getMonth() + 1 - month;
+  const years = Math.floor(total / 12);
+  const months = total % 12;
+  const parts = [
+    years > 0 && `${years} år`,
+    months > 0 && `${months} ${months === 1 ? "månad" : "månader"}`,
+  ].filter(Boolean);
+  return parts.join(" och ") || "mindre än 1 månad";
+}
+
+/** A photo's address in the browser: the test host's API is under /api-test. */
+export function imageUrl(
+  id: number,
+  key: string,
+  size: "stor" | "liten",
+  onTestHost: boolean,
+): string {
+  return `${onTestHost ? "/api-test" : "/api"}/v2/marknad/${id}/bild/${key}?s=${size}`;
+}

@@ -1,7 +1,7 @@
 import type { CollectionBeforeValidateHook } from "payload";
 
 // Keep in sync with: top-level app routes that stay code (admin, auth, stamboken,
-// stamboken-online, medlemsforum, bli-genbanksbesattning and its old address bli-genbank,
+// stamboken-online, medlemsforum, annonser, bli-genbanksbesattning and its old address bli-genbank,
 // integritetspolicy and its short address dataskydd, styrelsen, the contact page's old address,
 // kopare, preview) and nginx-owned paths (api, api-test,
 // cms-api, cms-graphql, v2, uppladdningar). Editorial slugs are intentionally NOT reserved
@@ -18,6 +18,7 @@ const RESERVED_SLUGS = new Set([
   "stamboken-online",
   "medlem",
   "medlemsforum",
+  "annonser",
   "rapport",
   "bli-genbank",
   "bli-genbanksbesattning",
