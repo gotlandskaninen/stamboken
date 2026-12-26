@@ -236,7 +236,7 @@ class DraftTest(WritingTest):
             ("show_email", None),
             ("show_number", 1),
         ]:
-            with self.subTest(field=field, value=value):
+            with self.subTest(field=field, value=ascii(value)):
                 self.refused(400, annonser.save_draft, self.owner, {**base, field: value})
         self.refused(400, annonser.save_draft, self.owner, ["inte ett objekt"])
         self.assertEqual(db.Ad.select().count(), 0)
@@ -249,7 +249,7 @@ class DraftTest(WritingTest):
         self.sell(sold)
         ad = self.draft(self.rabbit, self.second)
         for bad in (foreign.id, dead.id, sold.id, voided.id, 999999):
-            with self.subTest(rabbit=bad):
+            with self.subTest(rabbit=repr(bad)):
                 self.refused(400, annonser.save_draft, self.owner, {"individuals": [bad]})
                 self.refused(400, annonser.save_draft, self.owner, {"individuals": [self.rabbit.id, bad]})
                 self.refused(400, lambda bad=bad: self.change(ad, individuals=[self.rabbit.id, bad]))
@@ -346,7 +346,7 @@ class PublishTest(WritingTest):
         ad = self.draft()
         read = self.fresh(ad).updated_at
         for bad in (None, "", "igår", 5, read - timedelta(microseconds=1), read.replace(tzinfo=None)):
-            with self.subTest(seen=bad):
+            with self.subTest(seen=repr(bad)):
                 self.refused(409, annonser.update, self.owner, ad, {"body": "Ny"}, bad)
         annonser.update(self.owner, ad, {"body": "Ny"}, read.isoformat())  # as it goes out and comes back
         self.refused(409, annonser.update, self.owner, ad, {"body": "Nyare"}, read.isoformat())

@@ -68,7 +68,7 @@ class TestUpgrade(IsolatedSchemaTest):
             (db.AdMessage, message, {"kind": "annat"}),
         ]
         for model, row, values in bad:
-            with self.subTest(values=values), self.assertRaises(peewee.IntegrityError):
+            with self.subTest(values=repr(values)), self.assertRaises(peewee.IntegrityError):
                 with db.DATABASE.atomic():
                     model.update(values).where(model.id == row.id).execute()
         db.Ad.update(
