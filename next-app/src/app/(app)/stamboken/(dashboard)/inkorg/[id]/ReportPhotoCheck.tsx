@@ -187,7 +187,7 @@ export function ReportPhotoCheck({
             >
               Rättat
             </button>
-            {doc.interpretation_status !== "av" && (
+            {onReinterpret && doc.interpretation_status !== "av" && (
               <button
                 type="button"
                 className="sb-btn sb-btn-secondary"

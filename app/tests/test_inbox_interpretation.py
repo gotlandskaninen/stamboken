@@ -17,6 +17,7 @@ import utils.settings as settings  # noqa: E402
 from tests.inbox_fixtures import InboxTest, encoded, photo  # noqa: E402
 
 READING = {"genbanksnr": "G1", "ar_kull_individ": "2111", "namn": "Testa"}
+KEPT = {**READING, interpreter.READ_TURN: [0, 0]}  # as it is stored, with the angle the photo was read at
 # The seller and buyer at the bottom, as the second reading answers (made-up names, a reserved domain).
 SALE = {
     "saljare_besattning": "G1",
@@ -70,7 +71,7 @@ class TestJob(InterpretationTest):
         self.assertEqual(len(self.calls), 1)
         done = self.doc(first)
         self.assertEqual((done.interpretation_status, done.attempts, done.interpreter), ("klar", 1, "gemma"))
-        self.assertEqual(done.interpretation, READING)
+        self.assertEqual(done.interpretation, KEPT)
         self.assertIn("fields", done.proposal)
         self.assertIsNotNone(done.interpreted_at)
         self.assertEqual(self.doc(second).interpretation_status, "vantar")
@@ -276,6 +277,87 @@ class TestReinterpret(InterpretationTest):
         self.assertEqual(self.reinterpret(item, document).status_code, 409)
 
 
+class TestTurnedSinceReading(InterpretationTest):
+    """#726: the API says when the photo has been turned or straightened since it was read."""
+
+    def setUp(self):
+        super().setUp()
+        self.item, (self.document,) = self.uploaded()
+        inbox.take(self.item, self.helper, over=False)
+        self.login("hjalp")
+
+    def patch(self, **changes):
+        url = f"/api/v2/inkorg/{self.item.id}/dokument/{self.document.id}"
+        resp = self.client.patch(url, json=changes)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        return resp.get_json()["document"]["turned_since_reading"]
+
+    def turned(self):
+        """As a reloaded page gets it."""
+        resp = self.client.get(f"/api/v2/inkorg/{self.item.id}")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        return resp.get_json()["documents"][0]["turned_since_reading"]
+
+    def before_726(self):
+        """The reading as one made before #726 is: nothing about its angle."""
+        reading = dict(self.doc(self.document).interpretation)
+        del reading[interpreter.READ_TURN]
+        db.InboxDocument.update(interpretation=reading).where(db.InboxDocument.id == self.document.id).execute()
+
+    def test_turned_and_turned_back(self):
+        interpreter.interpret_next()
+        self.assertFalse(self.turned())
+        self.assertTrue(self.patch(rotation=90))
+        self.assertTrue(self.turned())
+        self.assertFalse(self.patch(rotation=0))
+
+    def test_straightened(self):
+        interpreter.interpret_next()
+        self.assertTrue(self.patch(straighten=2.5))
+        self.assertFalse(self.patch(straighten=0))
+
+    def test_turned_before_the_reading(self):
+        self.patch(rotation=90, straighten=2.5)
+        interpreter.interpret_next()
+        self.assertFalse(self.turned())
+
+    def test_read_again(self):
+        interpreter.interpret_next()
+        self.patch(rotation=90)
+        resp = self.client.post(f"/api/v2/inkorg/{self.item.id}/dokument/{self.document.id}/tolka-igen")
+        self.assertFalse(resp.get_json()["document"]["turned_since_reading"])  # waiting
+        interpreter.interpret_next()
+        self.assertFalse(self.turned())
+
+    def test_not_said_when_the_reading_is_off(self):
+        interpreter.interpret_next()
+        self.patch(rotation=90)
+        with mock.patch.object(settings.interpretation, "interpreter", "av"):
+            self.assertFalse(self.turned())
+
+    def test_not_said_of_a_reading_that_failed_or_a_photo_too_small(self):
+        for status in ("misslyckad", "for_litet"):
+            with self.subTest(status):
+                db.InboxDocument.update(interpretation_status=status).execute()
+                self.assertFalse(self.patch(rotation=90))
+                self.patch(rotation=0)
+
+    def test_a_report_photo(self):
+        db.InboxItem.update(kind="kontroll", ref_type="individual").where(db.InboxItem.id == self.item.id).execute()
+        interpreter.interpret_next()
+        self.assertTrue(self.patch(rotation=180))
+
+    def test_a_reading_from_before_counts_the_turns_logged_after_it(self):
+        self.patch(rotation=90)
+        interpreter.interpret_next()
+        self.before_726()
+        self.assertFalse(self.turned())  # turned before it was read
+        self.patch(cert_format=None)
+        self.assertFalse(self.turned())  # logged after it, but no turn
+        self.assertTrue(self.patch(straighten=1))
+        self.assertTrue(self.patch(straighten=0))  # its angle is not known: turned back counts too
+
+
 class TestSaleReading(InterpretationTest):
     """Rule 5 b (Jonas 2026-11-27): a queue certificate's seller and buyer are read in a second call of their own."""
 
@@ -285,7 +367,7 @@ class TestSaleReading(InterpretationTest):
         interpreter.interpret_next()
         (main_image, _), (sale_image, schema) = self.calls[0], self.sale_calls[0]
         self.assertEqual((sale_image, schema), (main_image, interpreter.SALE_SCHEMA))
-        self.assertEqual(self.doc(document).interpretation, {**READING, "forsaljning": SALE})
+        self.assertEqual(self.doc(document).interpretation, {**KEPT, "forsaljning": SALE})
         sale = self.doc(document).proposal["sale"]  # the seller and buyer for the sale panel (inbox_proposal)
         self.assertEqual((sale["buyer"]["name"], sale["date"]), ("Köpa Testsson", "2024-06-01"))
 
@@ -295,7 +377,7 @@ class TestSaleReading(InterpretationTest):
         self.sale = SALE
         self.assertEqual(interpreter.interpret_next(), document.id)
         self.assertEqual((len(self.calls), self.sale_calls), (1, []))
-        self.assertEqual(self.doc(document).interpretation, READING)
+        self.assertEqual(self.doc(document).interpretation, KEPT)
 
     def test_a_failed_or_empty_second_reading_leaves_the_first(self):
         _, documents = self.uploaded(files=3)
@@ -305,7 +387,7 @@ class TestSaleReading(InterpretationTest):
                 self.sale = answer
                 self.assertEqual(interpreter.interpret_next(), document.id)
                 done = self.doc(document)
-                self.assertEqual((done.interpretation_status, done.interpretation), ("klar", READING))
+                self.assertEqual((done.interpretation_status, done.interpretation), ("klar", KEPT))
         self.assertEqual(len(self.sale_calls), 3)
 
     def test_no_sale_reading_lands_on_a_document_finished_while_the_model_read(self):
@@ -326,7 +408,7 @@ class TestSaleReading(InterpretationTest):
 
                 with mock.patch.dict(interpreter.INTERPRETERS, {"gemma": finished_meanwhile}):
                     self.assertEqual(interpreter.interpret_next(), document.id)
-                self.assertEqual(self.doc(document).interpretation, READING)
+                self.assertEqual(self.doc(document).interpretation, KEPT)
 
     def test_contact_fields_that_are_not_what_they_say_are_dropped(self):
         _, (wrong, right) = self.uploaded(files=2)
@@ -419,7 +501,7 @@ class TestSaleReading(InterpretationTest):
         ):
             self.assertEqual(interpreter.interpret_next(), document.id)
         self.assertEqual((closed, self.reload(item).state), ([True], "tagen"))
-        self.assertEqual(self.doc(document).interpretation, READING)
+        self.assertEqual(self.doc(document).interpretation, KEPT)
 
     def test_an_erasure_during_the_sale_reading_ends_the_job_quietly(self):
         item, (document,) = self.uploaded()
@@ -464,7 +546,7 @@ class TestSaleReading(InterpretationTest):
         with self.assertRaises(SystemExit):
             interpreter.interpret_next()
         kept = self.doc(document)
-        self.assertEqual((kept.interpretation_status, kept.attempts, kept.interpretation), ("klar", 1, READING))
+        self.assertEqual((kept.interpretation_status, kept.attempts, kept.interpretation), ("klar", 1, KEPT))
         self.assertIsNone(interpreter.interpret_next())  # read: it does not wait again
 
     def test_a_reading_in_flight_over_a_close_and_a_reopen_brings_no_buyer_back(self):
@@ -483,7 +565,7 @@ class TestSaleReading(InterpretationTest):
         with mock.patch.dict(interpreter.INTERPRETERS, {"gemma": closed_and_reopened}):
             self.assertEqual(interpreter.interpret_next(), document.id)
         self.assertEqual(self.reload(item).state, "tagen")
-        self.assertEqual(self.doc(document).interpretation, READING)
+        self.assertEqual(self.doc(document).interpretation, KEPT)
 
     def test_tolka_igen_after_a_sale_reads_only_the_rabbit(self):
         item, (document,) = self.uploaded()
@@ -498,7 +580,7 @@ class TestSaleReading(InterpretationTest):
         self.assertEqual(resp.status_code, 200, resp.get_json())
         interpreter.interpret_next()
         self.assertEqual((len(self.calls), len(self.sale_calls)), (2, 1))
-        self.assertEqual(self.doc(document).interpretation, READING)
+        self.assertEqual(self.doc(document).interpretation, KEPT)
 
     def test_tolka_igen_reads_both_again(self):
         item, (document,) = self.uploaded()
@@ -533,7 +615,7 @@ class TestSaleReadingGoes(InterpretationTest):
     def assertGone(self, document):  # pylint: disable=invalid-name
         """The sale part is gone from the reading and the proposal; the rabbit's stays."""
         gone = self.doc(document)
-        self.assertEqual(gone.interpretation, READING)
+        self.assertEqual(gone.interpretation, KEPT)
         self.assertEqual(set(gone.proposal), {"fields", "checks"})
 
     def test_a_sale_saved_from_the_document(self):

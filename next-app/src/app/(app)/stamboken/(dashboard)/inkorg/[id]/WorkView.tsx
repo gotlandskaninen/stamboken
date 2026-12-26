@@ -581,7 +581,9 @@ export function WorkView({
       () =>
         setAngleNote(
           doc.doc_type === "intyg" &&
+            // once read, the notice by the photo says it (#726)
             doc.interpretation_status !== "av" &&
+            doc.interpretation_status !== "klar" &&
             !purchase
             ? "Vinkeln är sparad. Klicka Tolka igen om fotot ska läsas om med den."
             : "Vinkeln är sparad.",
@@ -850,6 +852,37 @@ export function WorkView({
     !noRole &&
     item.assigned_to?.id === user.id &&
     item.state === "tagen";
+
+  // "Tolka igen", once on the page: in the notice by the photo when it was turned after the reading (#726), else
+  // where the certificate's buttons are (a report photo's in ReportPhotoCheck).
+  const canReread =
+    editable &&
+    fresh &&
+    !purchase &&
+    doc?.doc_type === "intyg" &&
+    doc.interpretation_status !== "av";
+  const turnedNotice =
+    !!doc?.turned_since_reading &&
+    (toCompare ? checking && doc.status === "sparad" : canReread);
+  const reread = () => {
+    if (!doc) return;
+    run(
+      () => reinterpretDocument(item.id, doc.id, mode),
+      () => setNotice("Fotot tolkas igen."),
+    );
+  };
+  const reinterpretButton = (
+    <button
+      type="button"
+      className="sb-btn sb-btn-secondary sb-btn-sm"
+      disabled={
+        pending || doc?.interpretation_status === "vantar" || unsavedAngle
+      }
+      onClick={reread}
+    >
+      Tolka igen
+    </button>
+  );
 
   return (
     <div className={styles.container}>
@@ -1211,6 +1244,15 @@ export function WorkView({
                       : undefined
                 }
               />
+              {turnedNotice && (
+                <p role="status" className={styles.note}>
+                  Fotot är vridet efter tolkningen. Tolka igen tar bort den
+                  förra tolkningen och läser fotot på nytt.
+                  {!toCompare &&
+                    " Det du har skrivit finns kvar tills du laddar om sidan."}{" "}
+                  {reinterpretButton}
+                </p>
+              )}
               {maskStep && unsavedAngle
                 ? !digital && (
                     <p className={styles.note}>
@@ -1344,28 +1386,7 @@ export function WorkView({
                       Avfärda
                     </button>
                   )}
-                  {fresh &&
-                    !purchase &&
-                    doc.doc_type === "intyg" &&
-                    doc.interpretation_status !== "av" && (
-                      <button
-                        type="button"
-                        className="sb-btn sb-btn-secondary sb-btn-sm"
-                        disabled={
-                          pending ||
-                          doc.interpretation_status === "vantar" ||
-                          unsavedAngle
-                        }
-                        onClick={() =>
-                          run(
-                            () => reinterpretDocument(item.id, doc.id, mode),
-                            () => setNotice("Fotot tolkas igen."),
-                          )
-                        }
-                      >
-                        Tolka igen
-                      </button>
-                    )}
+                  {canReread && !turnedNotice && reinterpretButton}
                   {doc.status === "avfardad" &&
                     doc.sale_ended !== "godkand" && (
                       <button
@@ -1577,12 +1598,7 @@ export function WorkView({
                   (d) => advance(d.document, true),
                 )
               }
-              onReinterpret={() =>
-                run(
-                  () => reinterpretDocument(item.id, doc.id, mode),
-                  () => setNotice("Fotot tolkas igen."),
-                )
-              }
+              onReinterpret={turnedNotice ? undefined : reread}
             />
           ) : registration && correction?.docId === doc.id ? (
             <CertificateForm

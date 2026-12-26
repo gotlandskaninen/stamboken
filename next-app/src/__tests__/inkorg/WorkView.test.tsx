@@ -1215,9 +1215,9 @@ describe("WorkView: straightening the photo", () => {
       },
       "prod",
     );
-    expect(
-      await screen.findByText(/Vinkeln är sparad\. Klicka Tolka igen/),
-    ).toBeInTheDocument();
+    // read already: the notice by the photo asks for Tolka igen, not this one too (#726)
+    expect(await screen.findByText("Vinkeln är sparad.")).toBeInTheDocument();
+    expect(screen.queryByText(/Klicka Tolka igen/)).toBeNull();
   });
 
   it("takes an unsaved angle into the masking, locks it there and sends it with the masking", () => {
@@ -2928,5 +2928,72 @@ describe("WorkView: Varför? (#402)", () => {
       { note: "" },
     );
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+});
+
+describe("WorkView: turned after the reading (#726)", () => {
+  const NOTICE = /Fotot är vridet efter tolkningen/;
+  const read = (changes: Partial<InboxDocument> = {}) =>
+    doc({
+      status: "ny",
+      individual: null,
+      interpretation_status: "klar",
+      turned_since_reading: true,
+      ...changes,
+    });
+  const buttons = () => screen.queryAllByRole("button", { name: "Tolka igen" });
+
+  it("says so by the photo, with the page's only Tolka igen", async () => {
+    actions.reinterpretDocument.mockResolvedValue({ ok: true, data: {} });
+    render(view(item({ documents: [read()] })));
+    const notice = screen.getByText(NOTICE);
+    expect(notice).toHaveTextContent("Det du har skrivit finns kvar");
+    expect(buttons()).toHaveLength(1);
+    expect(notice).toContainElement(buttons()[0]);
+    expect(actions.reinterpretDocument).not.toHaveBeenCalled();
+    fireEvent.click(buttons()[0]);
+    await waitFor(() =>
+      expect(actions.reinterpretDocument).toHaveBeenCalledWith(12, 31, "prod"),
+    );
+  });
+
+  it("is silent about a photo not turned, with Tolka igen where it was", () => {
+    render(view(item({ documents: [read({ turned_since_reading: false })] })));
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(buttons()).toHaveLength(1);
+  });
+
+  it.each([
+    ["a saved certificate", item({ documents: [read({ status: "sparad" })] })],
+    [
+      "a purchase notice",
+      item({ ref_type: "kopanmalan", documents: [read()] }),
+    ],
+    [
+      "an item someone else has",
+      item({ assigned_to: other, documents: [read()] }),
+    ],
+  ])("is silent for %s", (_name, shown) => {
+    render(view(shown));
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(buttons()).toHaveLength(0);
+  });
+
+  it("says so for a report photo, without a word on typed fields", () => {
+    render(
+      view(
+        item({
+          kind: "kontroll",
+          ref_type: "individual",
+          ref_id: 51,
+          registered: { paper_number: "G9001-2511", name: "Kulla" },
+          documents: [read({ status: "sparad" })],
+        }),
+      ),
+    );
+    const notice = screen.getByText(NOTICE);
+    expect(notice).not.toHaveTextContent("Det du har skrivit");
+    expect(buttons()).toHaveLength(1);
+    expect(notice).toContainElement(buttons()[0]);
   });
 });

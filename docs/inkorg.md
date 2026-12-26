@@ -409,6 +409,11 @@ dokumentet. Andra poster har inte nyckeln.
   `misslyckad` (två försök gick fel, eller svaret kapades; handläggaren skriver av fälten själv) eller `for_litet`
   (fotots kortsida är under 1000 pixlar, `MIN_READ_SIDE`, så det tolkas inte av sig självt;
   "Tolka igen" tolkar det ändå).
+- `turned_since_reading`: `true` när fotot har vridits eller rätats upp efter att det tolkades och
+  "Tolka igen" går att använda (#726), annars `false`: tolkningen är på, `interpretation_status` är
+  `klar`, och `rotation` eller `straighten` är inte de fotot tolkades med (tolkningen sparar dem).
+  En tolkning från före #726 saknar dem: då räknas varje vridning som loggats efter den, också en som
+  vridits tillbaka. Om dokumentet är sparat eller vem som har posten avgör gränssnittet.
 - `proposal`: `null`, eller förslaget från tolkningen när `interpretation_status` är `klar`:
 
   ```json

@@ -87,6 +87,8 @@ export interface InboxDocument {
   frame_suggestion: Rect | null;
   waiting_for: string[] | null;
   interpretation_status: InterpretationStatus;
+  /** Turned or straightened after it was read, and "Tolka igen" can be used (#726). */
+  turned_since_reading?: boolean;
   proposal: Proposal | null;
   /** What the sender read off the certificate herself (#463), and the proposal built from it as the reading's is. */
   transcription?: Record<string, unknown> | null;
