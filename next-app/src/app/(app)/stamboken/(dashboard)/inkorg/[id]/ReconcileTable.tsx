@@ -506,6 +506,13 @@ export function ReconcileTable({
                   key={key}
                   className={styles.reconcileRow}
                   data-grandparent={gp}
+                  // #729: an optional row with nothing beside the field takes no more room than the field
+                  data-bare={
+                    ((PAPER_TEXTS as readonly string[]).includes(key) &&
+                      !read &&
+                      row?.registry == null) ||
+                    undefined
+                  }
                   data-missing={lacks(mode, key, values, colors) || undefined}
                 >
                   <th scope="row">

@@ -810,6 +810,10 @@
     text-transform: uppercase;
     color: var(--sb-ink-3);
   }
+  .reconcileFrame tr.reconcileRow[data-bare] > .reconcileRead,
+  .reconcileFrame tr.reconcileRow[data-bare] > .reconcileRegistry {
+    display: none;
+  }
   .reconcileFrame tr[data-grandparent] {
     margin-left: 14px;
     border-left: 2px solid var(--sb-line);
