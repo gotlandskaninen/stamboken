@@ -80,8 +80,9 @@ function show(props: Partial<Props> = {}, mode: "prod" | "demo" = "prod") {
   );
 }
 async function loaded() {
-  await waitFor(() => expect(actions.listPhotos).toHaveBeenCalled());
+  // the list arrives inside act, so that its last render is done before the test goes on
   await act(async () => {});
+  expect(actions.listPhotos).toHaveBeenCalled();
   expect(screen.queryByText("Hämtar bilderna…")).toBeNull();
 }
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
@@ -606,6 +607,8 @@ describe("RabbitPhotos: uploading and leaving", () => {
   });
 
   it("takes Back twice as Escape twice", async () => {
+    // the dialog of the test before counts its own Back down one turn after it has landed (useBackStep)
+    await new Promise((resolve) => setTimeout(resolve));
     show();
     await loaded();
     choose("a.jpg");
