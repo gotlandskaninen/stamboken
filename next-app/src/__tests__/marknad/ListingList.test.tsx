@@ -241,6 +241,29 @@ describe("ListingList", () => {
       }),
     );
     expect(order()[0]).toBe("Gotland");
+    act(() => position.mock.calls[0][1]({ code: 3 }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says nothing of a town list that failed after Nära mig was pressed", async () => {
+    let fail!: () => void;
+    fetchMock.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = () => reject(new Error("offline"));
+        }),
+    );
+    list();
+    search("Hemse");
+    near();
+    act(() =>
+      position.mock.calls[0][0]({
+        coords: { latitude: 57.6, longitude: 18.3 },
+      }),
+    );
+    await act(async () => fail());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(order()[0]).toBe("Gotland");
   });
 
   it("drops a town that was still on its way when Nära mig was pressed", async () => {

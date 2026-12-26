@@ -36,13 +36,15 @@ describe("ListingView", () => {
   it('shows "Okänd" for a missing father', () => {
     view({ rabbits: [rabbit({ father: null })] });
     expect(screen.getByText("Okänd")).toBeTruthy();
-    // a parent without a name is known, just not named
-    view({
-      rabbits: [rabbit({ father: { name: null, color: "gul", photo: null } })],
+    cleanup();
+    // a withheld name leaves its line out: the parent is known, just not named
+    const photo = { id: "f1", photographer: null };
+    const { container } = view({
+      rabbits: [rabbit({ father: { name: null, color: "Gul", photo } })],
     });
-    // a withheld name leaves its line out: it is not "no name"
-    expect(screen.queryByText("Utan namn")).toBeNull();
-    expect(screen.getAllByText("Okänd")).toHaveLength(1);
+    expect(screen.queryByText(/Utan namn|Okänd/)).toBeNull();
+    expect(screen.getByAltText("Far, gul")).toBeTruthy();
+    expect(container.querySelector("strong:empty")).toBeNull();
   });
 
   it("renders the text as text", () => {
@@ -187,7 +189,10 @@ describe("ListingView", () => {
     const { container, unmount } = view({ price: 1500 });
     expect(container.textContent).toContain("1\u00a0500 kr");
     unmount();
-    expect(view({ price: 0 }).container.textContent).toContain("Skänks");
+    expect(view({ price: 0 }).container.textContent).toContain(
+      "Skänks i Testby",
+    );
+    expect(document.body.textContent).not.toContain("Säljes");
     expect(document.body.textContent).not.toContain("0 kr");
   });
 

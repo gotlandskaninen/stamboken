@@ -791,7 +791,8 @@ def _rabbit(individual, member, show_number):
 
 def _title_part(individual):
     name = _public_text(individual.name)
-    return name or ", ".join(filter(None, (SEX_LABEL.get(individual.sex, "Kanin"), _color(individual))))
+    color = (_color(individual) or "").lower()
+    return name or ", ".join(filter(None, (SEX_LABEL.get(individual.sex, "Kanin"), color)))
 
 
 def _title(rabbits):

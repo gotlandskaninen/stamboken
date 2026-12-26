@@ -95,8 +95,9 @@ export function ListingView({
         <Gallery adId={listing.id} onTestHost={onTestHost} photos={photos} />
         <div>
           <p className={styles.eyebrow}>
-            {listing.town ? `Säljes i ${listing.town}` : "Säljes"}
-            {listing.price !== null && (
+            {listing.price === 0 ? "Skänks" : "Säljes"}
+            {listing.town && ` i ${listing.town}`}
+            {!!listing.price && (
               // "KR" is not how it is written
               <span className={styles.asWritten}>
                 {` · ${priceText(listing.price)}`}

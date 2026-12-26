@@ -134,7 +134,10 @@ describe("the public pages", () => {
     const retry = vi.fn();
     render(<ErrorPage error={new Error("x")} retry={retry} />);
     expect(
-      screen.getByText("Vi kunde inte hämta annonserna. Försök igen."),
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Vi kunde inte hämta annonserna. Försök igen.",
+      }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Försök igen" }));
     expect(retry).toHaveBeenCalled();

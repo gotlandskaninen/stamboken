@@ -159,6 +159,9 @@ class SecretTest(ViewTest):
                 view = annonser.public_view(ad)
                 self.assertEqual(view["title"], "Hona, viltgrå och Bertil")
                 self.assertIsNone(view["rabbits"][0]["name"])
+        # the register writes some colours with a capital
+        db.Color.update(name="Viltgrå").where(db.Color.id == self.color.id).execute()
+        self.assertEqual(annonser.public_view(ad)["title"], "Hona, viltgrå och Bertil")
         self.change(self.second, sex=None, color=None, name=None)
         self.assertEqual(annonser.public_view(ad)["title"], "Hona, viltgrå och Kanin")
 

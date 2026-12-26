@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Box, Button } from "@mui/material";
+import { Alert, Box, Button, Typography } from "@mui/material";
 import { unstable_isUnrecognizedActionError as isFromOldPage } from "next/navigation";
 import { OldPageError } from "@/components/shell/OldPageError";
 
@@ -26,7 +26,9 @@ export default function ListingsError({
             </Button>
           }
         >
-          Vi kunde inte hämta annonserna. Försök igen.
+          <Typography component="h1" variant="body2">
+            Vi kunde inte hämta annonserna. Försök igen.
+          </Typography>
         </Alert>
       )}
     </Box>
