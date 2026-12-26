@@ -95,14 +95,33 @@ export function Gallery({
     setBroken((ids) => (ids.includes(id) ? ids : [...ids, id]));
   return (
     <div className={styles.gallery}>
-      <Photo
-        {...source}
-        photo={shown[n]}
-        alt={`Bild ${n + 1} av ${shown.length}: ${shown[n].alt}`}
-        size="stor"
-        lazy={false}
-        onBroken={() => leaveOut(shown[n].id)}
-      />
+      <div className={styles.stage}>
+        <Photo
+          {...source}
+          photo={shown[n]}
+          alt={`Bild ${n + 1} av ${shown.length}: ${shown[n].alt}`}
+          size="stor"
+          lazy={false}
+          onBroken={() => leaveOut(shown[n].id)}
+        />
+        {shown.length > 1 && (
+          <div className={styles.steps}>
+            {[[-1, "Förra bilden"] as const, [1, "Nästa bild"] as const].map(
+              ([by, name]) => (
+                <button
+                  key={by}
+                  type="button"
+                  onClick={() =>
+                    setChosen(shown[(n + by + shown.length) % shown.length].id)
+                  }
+                >
+                  {name}
+                </button>
+              ),
+            )}
+          </div>
+        )}
+      </div>
       {shown.length > 1 && (
         <div className={styles.thumbs} role="group" aria-label="Bilder">
           {shown.map((photo, i) => (

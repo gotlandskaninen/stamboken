@@ -24,7 +24,8 @@ export function Parents({
   return (
     <div className={styles.parents}>
       {parents.map(([label, parent]) => {
-        const name = parent ? (parent.name ?? "Utan namn") : "Okänd";
+        // a name the server withholds is left out; only a parent that is not registered is "Okänd"
+        const name = parent ? parent.name : "Okänd";
         return (
           <div key={label} className={styles.parent}>
             {parent && (
@@ -32,7 +33,10 @@ export function Parents({
                 adId={adId}
                 onTestHost={onTestHost}
                 photo={parent.photo}
-                alt={[`${label}: ${name}`, parent.color]
+                alt={[
+                  name ? `${label}: ${name}` : label,
+                  parent.color?.toLowerCase(),
+                ]
                   .filter(Boolean)
                   .join(", ")}
                 className={styles.parentPhoto}
@@ -41,9 +45,11 @@ export function Parents({
             )}
             <div>
               <p className={styles.eyebrow}>{label}</p>
-              <p>
-                <strong>{name}</strong>
-              </p>
+              {name && (
+                <p>
+                  <strong>{name}</strong>
+                </p>
+              )}
               {parent?.color && <p>{capitalized(parent.color)}</p>}
               {parent?.number && (
                 <p className={styles.number}>{parent.number}</p>

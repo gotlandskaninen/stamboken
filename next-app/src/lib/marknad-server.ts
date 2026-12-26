@@ -5,10 +5,9 @@ import type { UserContext } from "./user-context";
 
 // Every call to marknad is byHost: the host, never sb_mode, says which database.
 
-/** The public ads, newest first; `ras` is a genebank's id. */
-export async function getListings(ras?: number): Promise<Listing[]> {
-  const query = ras === undefined ? "" : `?ras=${ras}`;
-  const { ads } = await fetchApi<{ ads: Listing[] }>(`/v2/marknad${query}`, {
+/** The public ads, newest first. */
+export async function getListings(): Promise<Listing[]> {
+  const { ads } = await fetchApi<{ ads: Listing[] }>("/v2/marknad", {
     byHost: true,
   });
   return ads;
@@ -22,15 +21,15 @@ export function getListing(id: number, { anonymous = false } = {}) {
   });
 }
 
-/** The server's ANNONSER flag, off when it does not answer. One call per request. */
-export const listingsEnabled = cache(() =>
+/** The server's ANNONSER flag; throws when it does not answer. */
+export const listingsStatus = () =>
   fetchApi<{ enabled: boolean }>("/v2/marknad/status", {
     byHost: true,
     timeout: 2500,
-  })
-    .then((status) => status.enabled === true)
-    .catch(() => false),
-);
+  }).then((status) => status.enabled === true);
+
+/** For menus and buttons: off when the server does not answer. One call per request. */
+export const listingsEnabled = cache(() => listingsStatus().catch(() => false));
 
 /** Who is signed in of the host's database, where the ads are; null for nobody. */
 export function getAccount(): Promise<UserContext | null> {

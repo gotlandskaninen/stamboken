@@ -139,3 +139,14 @@ export const dayText = (moment: string) =>
     year: "numeric",
     timeZone: "Europe/Stockholm",
   }).format(new Date(moment));
+
+/** A rabbit's sex as the ads write it, mid-sentence. */
+export const SEX: Record<string, [sign: string, label: string]> = {
+  female: ["♀", "hona"],
+  male: ["♂", "hane"],
+  eunuch: ["♂", "hane (kastrerad)"],
+};
+
+export function priceText(price: number): string {
+  return price === 0 ? "Skänks" : `${price.toLocaleString("sv-SE")} kr`;
+}

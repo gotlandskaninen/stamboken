@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ApiError, fetchApi } from "@/lib/api";
 import AdPage, {
   generateMetadata,
@@ -7,6 +7,7 @@ import AdPage, {
 import Gone from "@/app/(app)/(public)/annonser/[id]/not-found";
 import ListPage from "@/app/(app)/(public)/annonser/page";
 import RulesPage from "@/app/(app)/(public)/annonser/regler/page";
+import ErrorPage from "@/app/(app)/(public)/annonser/error";
 import { listing, rabbit, viewer } from "./fixtures";
 
 vi.mock("@/lib/api", async (original) => ({
@@ -22,6 +23,7 @@ vi.mock("next/headers", () => ({
   }),
 }));
 vi.mock("next/navigation", () => ({
+  unstable_isUnrecognizedActionError: () => false,
   notFound: () => {
     throw new Error("NOT_FOUND");
   },
@@ -47,6 +49,7 @@ beforeEach(() => {
   api.mockReset();
   api.mockImplementation((async (path: string) => {
     if (path === "/v2/marknad/status") return { enabled };
+    if (!enabled) return gone();
     if (path === "/user") return { id: 5, v2_prod_access: true };
     if (path === "/v2/marknad/7/avsandare")
       return { lines: ["Medlem i föreningen."], reply_to: "m@example.com" };
@@ -107,6 +110,32 @@ describe("the public pages", () => {
       screen.getByRole("heading", { name: "Sidan kunde inte hittas" }),
     ).toBeTruthy();
     expect(document.querySelector("a[href^='/annonser']")).toBeNull();
+  });
+
+  it("does not call a server that fails a missing page", async () => {
+    const down = new ApiError({ status: 503, title: "", detail: "" });
+    api.mockRejectedValue(down);
+    await expect(ListPage()).rejects.toBe(down);
+    await expect(AdPage(params("7"))).rejects.toBe(down);
+    await expect(RulesPage()).rejects.toBe(down);
+    api.mockRejectedValue(new TypeError("fetch failed"));
+    expect(await generateMetadata(params("7"))).toEqual({ title: "Annons" });
+  });
+
+  it("offers to try again when the ads cannot be fetched", () => {
+    const retry = vi.fn();
+    render(<ErrorPage error={new Error("x")} retry={retry} />);
+    expect(
+      screen.getByText("Vi kunde inte hämta annonserna. Försök igen."),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Försök igen" }));
+    expect(retry).toHaveBeenCalled();
+  });
+
+  it("cuts the share text between characters, not inside one", async () => {
+    answer = async () => listing({ body: `${"a".repeat(159)}🐇🐇` });
+    const meta = await generateMetadata(params("7"));
+    expect(meta.description).toBe(`${"a".repeat(159)}🐇`);
   });
 
   it("lists with the source of the towns", async () => {

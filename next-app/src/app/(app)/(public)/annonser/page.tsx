@@ -4,7 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ListingList } from "@/components/marknad/ListingList";
 import styles from "@/components/marknad/marknad.module.css";
-import { getListings, listingsEnabled } from "@/lib/marknad-server";
+import { ApiError } from "@/lib/api";
+import { getListings } from "@/lib/marknad-server";
 import { isTestHost } from "@/lib/mode";
 
 export const dynamic = "force-dynamic";
@@ -16,8 +17,11 @@ export const metadata: Metadata = {
 };
 
 export default async function ListingsPage() {
-  if (!(await listingsEnabled())) notFound();
-  const listings = await getListings();
+  // 404 is the feature switched off; anything else is a failure, shown by error.tsx
+  const listings = await getListings().catch((error) => {
+    if (error instanceof ApiError && error.status === 404) notFound();
+    throw error;
+  });
   return (
     <div className={`${styles.page} ${styles.stack}`}>
       <h1 className={styles.title}>Annonser</h1>

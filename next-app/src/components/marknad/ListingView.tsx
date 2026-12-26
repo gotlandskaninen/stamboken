@@ -1,15 +1,16 @@
 import type { ReactNode } from "react";
-import { ageText, type Listing, type ListingRabbit } from "@/lib/marknad";
+import {
+  ageText,
+  priceText,
+  SEX,
+  type Listing,
+  type ListingRabbit,
+} from "@/lib/marknad";
+import { stockholmToday } from "@/utils/saleRules";
 import { Gallery } from "./Gallery";
 import { capitalized, Parents } from "./Parents";
 import { Verified } from "./Verified";
 import styles from "./marknad.module.css";
-
-const SEX: Record<string, [sign: string, label: string]> = {
-  female: ["♀", "hona"],
-  male: ["♂", "hane"],
-  eunuch: ["♂", "hane (kastrerad)"],
-};
 
 const BADGE = {
   digital:
@@ -19,10 +20,18 @@ const BADGE = {
     "har ett genbanksintyg på papper. Föreningen Gotlandskaninen har kontrollerat det mot Stamboken.",
 };
 
-const nameOf = (rabbit: ListingRabbit) => rabbit.name ?? "Kaninen";
+/** Without a name: sex and colour, as the ad's title has it, so that two such rabbits differ. */
+const headingOf = (rabbit: ListingRabbit) =>
+  rabbit.name ??
+  [
+    capitalized(SEX[rabbit.sex ?? ""]?.[1] ?? "kanin"),
+    rabbit.color?.toLowerCase(),
+  ]
+    .filter(Boolean)
+    .join(", ");
 
 function Certificate({ rabbit }: { rabbit: ListingRabbit }) {
-  const name = nameOf(rabbit);
+  const name = rabbit.name ?? "Kaninen";
   if (rabbit.badge)
     return (
       <details className={styles.badgeDetails}>
@@ -55,7 +64,7 @@ function birth(rabbit: ListingRabbit) {
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(rabbit.birth_date ?? `${rabbit.born_month}-01`));
-  return `Född ${rabbit.birth_date ? "" : "i "}${date}, ${ageText(rabbit.born_month, new Date())}.`;
+  return `Född ${rabbit.birth_date ? "" : "i "}${date}, ${ageText(rabbit.born_month, stockholmToday())}.`;
 }
 
 /** An ad as its reader sees it; also the advertiser's preview, where a draft may have nothing filled in. */
@@ -73,41 +82,47 @@ export function ListingView({
   const photos = listing.rabbits.flatMap((rabbit) =>
     rabbit.photos.map((photo) => ({
       ...photo,
-      alt: [nameOf(rabbit), rabbit.color, SEX[rabbit.sex ?? ""]?.[1]]
-        .filter(Boolean)
-        .join(", "),
+      alt: rabbit.name
+        ? [rabbit.name, rabbit.color?.toLowerCase(), SEX[rabbit.sex ?? ""]?.[1]]
+            .filter(Boolean)
+            .join(", ")
+        : headingOf(rabbit),
     })),
   );
   return (
-    <div className={contact ? styles.two : styles.one}>
+    <div className={`${styles.view} ${contact ? styles.two : styles.one}`}>
       <div className={styles.stack}>
         <Gallery adId={listing.id} onTestHost={onTestHost} photos={photos} />
         <div>
           <p className={styles.eyebrow}>
             {listing.town ? `Säljes i ${listing.town}` : "Säljes"}
-            {listing.price !== null && ` · ${listing.price} kr`}
+            {listing.price !== null && (
+              // "KR" is not how it is written
+              <span className={styles.asWritten}>
+                {` · ${priceText(listing.price)}`}
+              </span>
+            )}
           </p>
-          <h1 className={styles.name}>{listing.title}</h1>
+          <h1 className={styles.name}>{listing.title || "Annons"}</h1>
         </div>
         {listing.body && <p className={styles.text}>{listing.body}</p>}
         {listing.rabbits.map((rabbit, i) => {
           const sex = SEX[rabbit.sex ?? ""];
+          const facts = [
+            birth(rabbit),
+            rabbit.color && `${capitalized(rabbit.color)}.`,
+          ]
+            .filter(Boolean)
+            .join(" ");
           return (
             <section
               key={i}
               className={`${styles.stack} ${several ? styles.section : ""}`}
             >
               {several && (
-                <h2 className={styles.rabbitName}>{nameOf(rabbit)}</h2>
+                <h2 className={styles.rabbitName}>{headingOf(rabbit)}</h2>
               )}
-              <p>
-                {[
-                  birth(rabbit),
-                  rabbit.color && `${capitalized(rabbit.color)}.`,
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-              </p>
+              {facts && <p>{facts}</p>}
               <div className={styles.tags}>
                 {sex && (
                   <span className={styles.tag}>

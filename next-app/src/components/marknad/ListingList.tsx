@@ -5,6 +5,8 @@ import { useRef, useState } from "react";
 import {
   distanceKm,
   distanceText,
+  priceText,
+  SEX,
   type Listing,
   type Town,
 } from "@/lib/marknad";
@@ -22,11 +24,6 @@ const SOLD_TO = {
   medlem: "Säljs till medlemmar",
   besattning: "Säljs till genbanksbesättningar",
 };
-const SEX: Record<string, string> = {
-  female: "hona",
-  male: "hane",
-  eunuch: "hane (kastrerad)",
-};
 const UNKNOWN =
   "Vi hittar inte orten. Välj en i listan eller skriv ett postnummer.";
 
@@ -42,7 +39,7 @@ function findTown(towns: Town[], text: string): Town | string {
   if (exact) return exact;
   const named = towns.filter((town) => town[0].toLowerCase() === value);
   if (named.length > 1)
-    return "Flera orter heter så. Välj den med rätt län i listan.";
+    return "Flera orter heter så. Välj den med rätt län i listan eller skriv ditt postnummer.";
   return named[0] ?? UNKNOWN;
 }
 
@@ -55,7 +52,9 @@ function summary({ breed, rabbits, town }: Listing) {
   const [first] = rabbits;
   const what =
     rabbits.length === 1
-      ? [SEX[first.sex ?? ""], first.color].filter(Boolean).join(", ")
+      ? [SEX[first.sex ?? ""]?.[1], first.color?.toLowerCase()]
+          .filter(Boolean)
+          .join(", ")
       : `${rabbits.length} kaniner`;
   return `${[breed, what].filter(Boolean).join(", ")}${town ? ` i ${town}` : ""}`;
 }
@@ -69,6 +68,8 @@ export function ListingList({
   onTestHost: boolean;
 }) {
   const [breed, setBreed] = useState("");
+  // the count is said once a breed has been chosen, not on arrival
+  const [chose, setChose] = useState(false);
   const [text, setText] = useState("");
   const [towns, setTowns] = useState<Town[]>([]);
   const [from, setFrom] = useState<Place | null>(null);
@@ -194,7 +195,7 @@ export function ListingList({
           </button>
         </div>
         {/* There before its text, or a screen reader may not say it */}
-        <p role="status">
+        <p role="status" className={styles.quiet}>
           {waiting
             ? "Hämtar din plats…"
             : from &&
@@ -222,12 +223,19 @@ export function ListingList({
             key={value}
             type="button"
             aria-pressed={breed === value}
-            onClick={() => setBreed(value)}
+            onClick={() => {
+              setBreed(value);
+              setChose(true);
+            }}
           >
             {name}
           </button>
         ))}
       </div>
+      <p role="status" className={`${styles.quiet} ${styles.muted}`}>
+        {chose &&
+          `${shown.length} ${shown.length === 1 ? "annons" : "annonser"}`}
+      </p>
       {shown.length === 0 ? (
         <p>Inga annonser här just nu.</p>
       ) : (
@@ -241,10 +249,18 @@ export function ListingList({
                   photo={listing.rabbits.flatMap((rabbit) => rabbit.photos)[0]}
                   alt={`Bild på ${listing.title}`}
                   className={styles.cardPhoto}
+                  empty={
+                    <span className={styles.cardNoPhoto}>Foto saknas</span>
+                  }
                 />
                 <div className={styles.cardText}>
                   <h2 className={styles.cardTitle}>{listing.title}</h2>
                   <p>{summary(listing)}</p>
+                  {listing.price !== null && (
+                    <p>
+                      <strong>{priceText(listing.price)}</strong>
+                    </p>
+                  )}
                   {km !== null && (
                     <p>
                       <strong>{distanceText(km)}</strong>

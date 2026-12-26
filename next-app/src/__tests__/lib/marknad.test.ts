@@ -64,12 +64,6 @@ describe("fetching", () => {
     expect(called()).toEqual(["/v2/marknad", { byHost: true }]);
   });
 
-  it("filters the list on the genebank", async () => {
-    vi.mocked(fetchApi).mockResolvedValue({ ads: [] });
-    await getListings(2);
-    expect(called()[0]).toBe("/v2/marknad?ras=2");
-  });
-
   it("fetches an ad as the reader", async () => {
     await getListing(7);
     expect(called()).toEqual(["/v2/marknad/7", { byHost: true }]);

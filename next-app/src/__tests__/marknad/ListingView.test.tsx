@@ -40,7 +40,8 @@ describe("ListingView", () => {
     view({
       rabbits: [rabbit({ father: { name: null, color: "gul", photo: null } })],
     });
-    expect(screen.getByText("Utan namn")).toBeTruthy();
+    // a withheld name leaves its line out: it is not "no name"
+    expect(screen.queryByText("Utan namn")).toBeNull();
     expect(screen.getAllByText("Okänd")).toHaveLength(1);
   });
 
@@ -149,8 +150,79 @@ describe("ListingView", () => {
     ).toBeTruthy();
   });
 
+  it("tells several rabbits without names apart by sex and colour", () => {
+    view({
+      rabbits: [
+        rabbit({ name: null, color: "Svart", badge: "papper" }),
+        rabbit({ name: null, color: "Gul", sex: null }),
+      ],
+    });
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
+    ).toEqual(["Hona, svart", "Kanin, gul"]);
+    expect(screen.getByText(/^Kaninen har ett genbanksintyg/)).toBeTruthy();
+  });
+
+  it("leaves no empty paragraph without birth month and colour", () => {
+    const { container } = view({
+      rabbits: [rabbit({ born_month: null, color: null })],
+    });
+    expect(
+      [...container.querySelectorAll("p")].filter((p) => !p.textContent),
+    ).toHaveLength(0);
+  });
+
+  it("says nothing about a digital certificate without the mark", () => {
+    const { container } = view({ rabbits: [rabbit({ badge: null })] });
+    expect(container.textContent).not.toMatch(/genbanksintyg|Verifierad/);
+  });
+
+  it('shows "Foto saknas" for a parent photo that cannot be fetched', () => {
+    view();
+    fireEvent.error(screen.getByAltText("Far: Faro, gul"));
+    expect(screen.getAllByText("Foto saknas")).toHaveLength(2);
+  });
+
+  it("groups the price, and gives away what costs nothing", () => {
+    const { container, unmount } = view({ price: 1500 });
+    expect(container.textContent).toContain("1\u00a0500 kr");
+    unmount();
+    expect(view({ price: 0 }).container.textContent).toContain("Skänks");
+    expect(document.body.textContent).not.toContain("0 kr");
+  });
+
+  it("steps through the pictures with Förra and Nästa", () => {
+    view({ rabbits: [rabbit({ photos })] });
+    const shown = () =>
+      screen.getByAltText(/^Bild \d av 2/).getAttribute("src");
+    const next = screen.getByRole("button", { name: "Nästa bild" });
+    fireEvent.click(next);
+    expect(shown()).toContain("/p2?");
+    fireEvent.click(next);
+    expect(shown()).toContain("/p1?");
+    fireEvent.click(screen.getByRole("button", { name: "Förra bilden" }));
+    expect(shown()).toContain("/p2?");
+  });
+
+  it("has no Förra or Nästa for one picture", () => {
+    view({ rabbits: [rabbit({ photos: [photos[0]] })] });
+    expect(screen.queryByRole("button", { name: /Förra|Nästa/ })).toBeNull();
+  });
+
+  it("counts the age from the day in Sweden, not the server's", () => {
+    vi.stubEnv("TZ", "UTC");
+    vi.useFakeTimers({ now: new Date("2026-05-31T23:00:00Z") });
+    const { container } = view();
+    expect(container.textContent).toContain("Född i maj 2026, 1 månad.");
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
   it("shows a draft that has nothing filled in", () => {
     view({ town: null, price: null, audience: null, rabbits: [], title: "" });
     expect(screen.getByText("Säljes")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Annons",
+    );
   });
 });

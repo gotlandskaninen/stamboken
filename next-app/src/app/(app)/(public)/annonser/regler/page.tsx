@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import styles from "@/components/marknad/marknad.module.css";
-import { listingsEnabled } from "@/lib/marknad-server";
+import { listingsStatus } from "@/lib/marknad-server";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Regler för annonser" };
 
 export default async function RulesPage() {
-  if (!(await listingsEnabled())) notFound();
+  if (!(await listingsStatus())) notFound();
   return (
     <div className={`${styles.page} ${styles.narrow} ${styles.stack}`}>
       <Link href="/annonser" className={styles.link}>
@@ -17,13 +17,17 @@ export default async function RulesPage() {
       </Link>
       <h1 className={styles.title}>Regler för annonser</h1>
 
-      <h2 className={styles.h2}>Vem får annonsera</h2>
+      <h2 className={`${styles.h2} ${styles.ruleHeading}`}>
+        Vem får annonsera
+      </h2>
       <p>
         Du som är medlem och har rätt till besättningen: ägare, familjemedlem
         eller skötare med åtkomst.
       </p>
 
-      <h2 className={styles.h2}>Vilka kaniner får annonseras</h2>
+      <h2 className={`${styles.h2} ${styles.ruleHeading}`}>
+        Vilka kaniner får annonseras
+      </h2>
       <p>
         Gotlandskaniner och mellerudskaniner som finns i din besättning i
         Stamboken. En kanin kan bara finnas i en annons åt gången.
@@ -33,20 +37,24 @@ export default async function RulesPage() {
         till medlemmar eller till alla.
       </p>
 
-      <h2 className={styles.h2}>Vad du inte får skriva</h2>
+      <h2 className={`${styles.h2} ${styles.ruleHeading}`}>
+        Vad du inte får skriva
+      </h2>
       <p>
         Skriv inte telefonnummer, e-postadress, individnummer eller
         besättningsnummer i texten. Vill du visa telefon eller e-post kryssar du
         för det i stället.
       </p>
 
-      <h2 className={styles.h2}>Hur länge en annons ligger uppe</h2>
+      <h2 className={`${styles.h2} ${styles.ruleHeading}`}>
+        Hur länge en annons ligger uppe
+      </h2>
       <p>
         En annons ligger uppe i 90 dagar. En vecka innan får du ett mejl, och då
         kan du förlänga den.
       </p>
 
-      <h2 className={styles.h2}>Vad tas bort</h2>
+      <h2 className={`${styles.h2} ${styles.ruleHeading}`}>Vad tas bort</h2>
       <p>
         En kanin som säljs eller dör försvinner ur annonsen. Du kan alltid ta
         bort din annons. Andra med rätt till besättningen kan också ta bort den.
@@ -56,7 +64,9 @@ export default async function RulesPage() {
         får annonsören motiveringen i ett mejl.
       </p>
 
-      <h2 className={styles.h2}>Så anmäler du en annons</h2>
+      <h2 className={`${styles.h2} ${styles.ruleHeading}`}>
+        Så anmäler du en annons
+      </h2>
       <p>
         Tryck på Anmäl annonsen på annonsen och skriv vad som är fel.
         Genbanksansvarig läser anmälan. Du behöver inte lämna din e-post, men

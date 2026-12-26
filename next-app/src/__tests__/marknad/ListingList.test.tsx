@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -66,7 +67,9 @@ describe("ListingList", () => {
       expect(document.querySelectorAll("datalist option")).toHaveLength(3),
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/v2/marknad/orter");
+    expect(fetchMock).toHaveBeenCalledWith("/api/v2/marknad/orter", {
+      credentials: "omit",
+    });
     expect(field().getAttribute("name")).toBeNull();
   });
 
@@ -77,9 +80,11 @@ describe("ListingList", () => {
     await waitFor(() =>
       expect(order()).toEqual(["Gotland", "Norr", "Utan ort"]),
     );
-    expect(screen.getByRole("status").textContent).toContain(
-      "Närmast Hemse, Gotland visas först. Avstånden är fågelvägen.",
-    );
+    expect(
+      screen.getByText(
+        "Närmast Hemse, Gotland visas först. Avstånden är fågelvägen.",
+      ),
+    ).toBeTruthy();
     expect(screen.getAllByText(/bort$/)).toHaveLength(2);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(window.location.search).toBe("");
@@ -99,8 +104,8 @@ describe("ListingList", () => {
   it("does not guess between two towns with the same name", async () => {
     list();
     search("nyby");
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "Flera orter",
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Flera orter heter så. Välj den med rätt län i listan eller skriv ditt postnummer.",
     );
     search("Nyby, Uppsala");
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
@@ -136,7 +141,7 @@ describe("ListingList", () => {
     list();
     near();
     expect(order()).toEqual(["Gotland", "Norr", "Utan ort"]);
-    expect(screen.getByRole("status").textContent).toContain("Närmast dig");
+    expect(screen.getByText(/^Närmast dig visas först/)).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(window.location.href).not.toContain("57.6");
     expect(localStorage.length + sessionStorage.length).toBe(0);
@@ -163,6 +168,97 @@ describe("ListingList", () => {
     expect(screen.getByAltText("Bild på Testa").getAttribute("src")).toBe(
       "/api/v2/marknad/7/bild/p2?s=liten",
     );
+  });
+
+  it("shows the price on the card, and the colour in lower case", () => {
+    render(
+      <ListingList
+        listings={[
+          listing({ price: 1500, rabbits: [rabbit({ color: "Svart" })] }),
+          listing({ id: 8, price: 0 }),
+        ]}
+        onTestHost={false}
+      />,
+    );
+    expect(screen.getByText("1 500 kr")).toBeTruthy();
+    expect(screen.getByText("Skänks")).toBeTruthy();
+    expect(
+      screen.getByText("gotlandskanin, hona, svart i Testby"),
+    ).toBeTruthy();
+  });
+
+  it('has a "Foto saknas" area without a photo, or with one that fails', () => {
+    render(
+      <ListingList
+        listings={[
+          listing(),
+          listing({
+            id: 8,
+            rabbits: [rabbit({ photos: [{ id: "p", photographer: null }] })],
+          }),
+        ]}
+        onTestHost={false}
+      />,
+    );
+    expect(screen.getAllByText("Foto saknas")).toHaveLength(1);
+    fireEvent.error(screen.getByAltText("Bild på Testa"));
+    expect(screen.getAllByText("Foto saknas")).toHaveLength(2);
+  });
+
+  it("says how many ads a breed has, once one is chosen", () => {
+    list();
+    expect(screen.queryByText(/^\d+ annons/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Mellerudskanin" }));
+    expect(screen.getByText("1 annons").getAttribute("role")).toBe("status");
+    fireEvent.click(screen.getByRole("button", { name: "Alla" }));
+    expect(screen.getByText("3 annonser")).toBeTruthy();
+  });
+
+  it("asks for a town without geolocation, and when it times out", () => {
+    position.mockImplementation((_ok, refuse) => refuse({ code: 3 }));
+    list();
+    near();
+    expect(position.mock.calls[0][2]).toEqual({ timeout: 10_000 });
+    expect(screen.getByRole("alert").textContent).toContain("din plats");
+    cleanup();
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: undefined,
+    });
+    list();
+    near();
+    expect(screen.getByRole("alert").textContent).toContain("din plats");
+  });
+
+  it("drops the position when a town was asked for after it", async () => {
+    list();
+    near();
+    search("623 50");
+    await screen.findByText(/^Närmast Hemse/);
+    act(() =>
+      position.mock.calls[0][0]({
+        coords: { latitude: 63.8, longitude: 20.3 },
+      }),
+    );
+    expect(order()[0]).toBe("Gotland");
+  });
+
+  it("drops a town that was still on its way when Nära mig was pressed", async () => {
+    let arrive!: () => void;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          arrive = () => resolve({ ok: true, json: async () => towns });
+        }),
+    );
+    position.mockImplementation((ok) =>
+      ok({ coords: { latitude: 63.8, longitude: 20.3 } }),
+    );
+    list();
+    search("623 50");
+    near();
+    await act(async () => arrive());
+    expect(order()[0]).toBe("Norr");
   });
 
   it("says when there are none", () => {

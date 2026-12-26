@@ -15,7 +15,6 @@ import {
   getAccount,
   getListing,
   getSender,
-  listingsEnabled,
 } from "@/lib/marknad-server";
 import { isTestHost, MODE_COOKIE, parseMode } from "@/lib/mode";
 
@@ -36,7 +35,8 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   try {
     const ad = await getListing(id, { anonymous: true });
     const photo = ad.rabbits.flatMap((rabbit) => rabbit.photos)[0];
-    const description = ad.body.slice(0, 160) || undefined;
+    // whole characters: half an emoji is not one
+    const description = Array.from(ad.body).slice(0, 160).join("") || undefined;
     return {
       title: ad.title,
       description,
@@ -48,16 +48,15 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
         }),
       },
     };
-  } catch (error) {
+  } catch {
     // the advertiser still sees an expired ad; an outsider gets no title from it
-    if (error instanceof ApiError) return unknown;
-    throw error;
+    return unknown;
   }
 }
 
 export default async function ListingPage(props: Props) {
   const id = await adId(props);
-  if (id === null || !(await listingsEnabled())) notFound();
+  if (id === null) notFound();
   const ad = await getListing(id).catch((error) => {
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;
