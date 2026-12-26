@@ -127,7 +127,8 @@ describe("ListingList", () => {
       "Flera orter heter så. Välj den med rätt län i listan eller skriv ditt postnummer.",
     );
     search("Nyby, Uppsala");
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    await screen.findByText(/^Närmast Nyby, Uppsala visas först/);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("says so when the towns cannot be fetched, and tries again", async () => {
@@ -138,8 +139,8 @@ describe("ListingList", () => {
       "Vi kunde inte hämta ortslistan",
     );
     search("Hemse");
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-    expect(order()[0]).toBe("Gotland");
+    await waitFor(() => expect(order()[0]).toBe("Gotland"));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("a refused position keeps the list and asks for a town", () => {
