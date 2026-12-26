@@ -5,6 +5,7 @@ by the rabbit page's rule for who.
 """
 
 from datetime import date
+from unittest import mock
 
 import utils.database as db
 import utils.inbox as inbox
@@ -40,7 +41,7 @@ class PaperTextsTest(ReconcileTest):
         return self.reconcile(body=body).get_json()["rows"]
 
     def save(self, compared, seen=None, verb="spara", **extra):
-        body = {**PAPER, "compared": compared, **extra}
+        body = {**PAPER, "compared": compared, "compared_rabbit": self.rabbit().id, **extra}
         if seen is not None:
             body["registry_changed"] = {"rabbit": self.rabbit().id, **seen}
         return self.call(verb, body)
@@ -172,6 +173,35 @@ class TestExistingRabbit(PaperTextsTest):
         self.has(certificate="620801")
         plan = self.ok(self.save(TEXTS, verb="provspara"))["plan"]
         self.assertEqual(plan[0], f"{NUMBER} har redan intyget 620801. Fotot kopplas till den.")
+
+    def test_a_number_that_passed_to_another_rabbit_fills_in_nothing(self):
+        resp = self.save(TEXTS, compared_rabbit=self.r["G9001-2211"].id)
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.untouched()
+
+    def test_a_kept_value_changed_before_the_lock_is_refused(self):
+        self.has(eye_color="Grön")  # the table's check, made before the lock, saw Blå
+        with mock.patch("utils.inbox_reconcile.kept_rows", return_value=["eye_color"]):
+            resp = self.save({"eye_color": "Brun"}, registry_kept={"eye_color": "Blå"})
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.untouched(eye_color="Grön")
+
+    def test_a_long_stored_text_can_be_kept_or_matched(self):
+        long = "x" * 130
+        self.has(belly_color=long)
+        self.assertEqual(self.rows(belly_color=long)["belly_color"]["status"], "stammer")
+        self.ok(self.save({"belly_color": "Vit"}, registry_kept={"belly_color": long}))
+        self.assertEqual(self.rabbit().belly_color, long)
+
+    def test_an_owner_of_the_same_herd_code_in_the_other_genebank_saves_without_the_texts(self):
+        self.has(certificate=None)
+        twin = db.Herd.create(genebank=self.genebanks[1], herd="G9001", herd_name="Tvilling")
+        self.helper.add_role("owner", twin.id)
+        inbox.take(self.queue_item, self.helper, over=True)
+        self.login("hjalp")
+        self.assertFalse(self.rows(eye_color="Brun")["eye_color"]["may_change"])
+        self.ok(self.save(TEXTS))
+        self.assertEqual(self.stored(), dict.fromkeys(TEXTS))
 
     def as_helper(self):
         self.has(certificate=None)  # hers to add

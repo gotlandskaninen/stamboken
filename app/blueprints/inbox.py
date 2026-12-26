@@ -1190,18 +1190,19 @@ class _TraceOnly:
             copy.copy(self.grant).trace(row["operation_id"])
 
 
-def _write_paper(individual, change, texts, kept, user, grant):
+def _write_paper(individual, change, texts, seen_rabbit, kept, user, grant):
     """
     What the certificate's save writes on the rabbit beside the certificate: the values the handler chose to change
     (#701, #729), and the free texts the paper has where Stamboken has none. The rabbit page's command and its rule
-    for who (#368), not the grant's: the grant only traces it. Called with the rabbit locked. Returns the rabbit and
+    for who (#368), not the grant's: the grant only traces it. `seen_rabbit` is the id the free texts were compared
+    with, `kept` the registry values the handler let stand. Called with the rabbit locked. Returns the rabbit and
     {field: (before, after)}.
     """
     rabbit, chosen = change or (individual.id, {})
     if rabbit != individual.id:
         raise inbox.InboxError(409, f"{individual.number} är en annan kanin än när du valde. Ladda om sidan.")
     current = Individual.get_by_id(individual.id)
-    may = bool(chosen or texts) and user.can_edit(individual.id)
+    may = bool(chosen or texts) and inbox_reconcile.may_edit(user, current)
     written = {}
     for key, (seen, new) in chosen.items():
         label = inbox_reconcile.LABELS[key].lower()
@@ -1210,15 +1211,23 @@ def _write_paper(individual, change, texts, kept, user, grant):
         was = inbox_reconcile.paper_text(current, key)
         if was != seen.strip():
             raise inbox.InboxError(409, f"Stamboken har ändrats för {label} sedan du valde. Ladda om sidan.")
+        inbox_reconcile.check_length(key, new)
         written[key] = (was, new)
     for key, new in texts.items():
         was = inbox_reconcile.paper_text(current, key)
-        if key in chosen or key in kept or (was and inbox_reconcile.same_text(was, new)):
+        if key in chosen or (was and inbox_reconcile.same_text(was, new)):
             continue
-        if was:  # filled in by another since the table was compared
+        if key in kept and str(kept[key]) == was:  # read again, now that the rabbit is locked
+            continue
+        if was or key in kept:  # filled in by another since the table was compared
             label = inbox_reconcile.LABELS[key].lower()
             raise inbox.InboxError(409, f"Stamboken har ändrats för {label} sedan du valde. Ladda om sidan.")
         if may:  # without the right the paper's text is left, as the row said
+            if seen_rabbit != individual.id:  # the number has passed to another rabbit since the table was compared
+                raise inbox.InboxError(
+                    409, f"{individual.number} är en annan kanin än den du jämförde med. Ladda om sidan."
+                )
+            inbox_reconcile.check_length(key, new)
             written[key] = ("", new)
     if not written:
         return current, written
@@ -1230,7 +1239,7 @@ def _write_paper(individual, change, texts, kept, user, grant):
     return Individual.get_by_id(individual.id), written
 
 
-def _assign_certificate(body, user, grant, document, change=None, texts=None, kept=()):
+def _assign_certificate(body, user, grant, document, change=None, texts=None):
     """The paper certificate on a rabbit already in Stamboken (AssignPaperCertificate), and what _write_paper adds."""
     individual = _live_individual(body.get("individual"))
     if not inbox.can_handle(user, individual.origin_herd.genebank_id):  # a number not_worked cannot read (#600)
@@ -1265,7 +1274,9 @@ def _assign_certificate(body, user, grant, document, change=None, texts=None, ke
                 409,
                 f"Intyget {certificate.strip()} gäller {individual.number}, men numret på intyget är {paper_number}.",
             )
-        individual, written = _write_paper(individual, change, texts or {}, kept, user, grant)
+        individual, written = _write_paper(
+            individual, change, texts or {}, body.get("compared_rabbit"), body.get("registry_kept") or {}, user, grant
+        )
         return {"individual": individual.as_dict(), "written": written}, individual
     if refused := inbox_reconcile.not_a_certificate(certificate):  # a rabbit's own of an older form is linked above
         raise inbox.InboxError(400, refused)
@@ -1284,7 +1295,9 @@ def _assign_certificate(body, user, grant, document, change=None, texts=None, ke
     if not _same_number(paper_number, individual):
         raise inbox.InboxError(409, f"Intyget gäller {individual.number}, men numret på intyget är {paper_number}.")
     # after the check that the certificate itself wrote something
-    individual, written = _write_paper(individual, change, texts or {}, kept, user, grant)
+    individual, written = _write_paper(
+        individual, change, texts or {}, body.get("compared_rabbit"), body.get("registry_kept") or {}, user, grant
+    )
     result = {"individual": individual.as_dict(), "written": written}
     if confirmed is not None:
         result["litter_size6w_confirmed"] = confirmed  # the preview tells it (_written)
@@ -1322,7 +1335,13 @@ def _save(item_id, document_id, body, user):
         change = inbox_reconcile.registry_change(compared, body.get("registry_changed"))
         texts = inbox_reconcile.paper_texts(compared)
         kept = inbox_reconcile.kept_rows(
-            item, document, compared, body.get("registry_kept"), number, user, written=tuple(change[1]) if change else ()
+            item,
+            document,
+            compared,
+            body.get("registry_kept"),
+            number,
+            user,
+            written=tuple(change[1]) if change else (),
         )
     if "litter_size" in kept:  # the registry's born count stands: _confirm_counts must not hold the paper's to it
         body = {**body, "litter_size": None}
@@ -1330,7 +1349,7 @@ def _save(item_id, document_id, body, user):
         inbox.require_same_rabbit(document)  # a rabbit sold through the document is not a new one
         result = _register_new(body, user, grant, item)
     elif action == "pappersintyg":
-        result = _assign_certificate(body, user, grant, document, change, texts, kept)
+        result = _assign_certificate(body, user, grant, document, change, texts)
     else:
         raise inbox.InboxError(400, 'action är "ny_kanin" eller "pappersintyg".')
     written = result[0].get("written") or {}

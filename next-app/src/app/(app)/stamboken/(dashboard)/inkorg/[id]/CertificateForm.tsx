@@ -34,6 +34,7 @@ import {
   enteredKeys,
   DIGITAL_FORMATS,
   initialCertForm,
+  PAPER_TEXTS,
   initialGrandparents,
   initialSaveMode,
   numberCheckOf,
@@ -338,7 +339,11 @@ function NewCertificateForm({
   const fill = (p: Proposal, from: "reading" | "transcription" = "reading") => {
     setFilledFrom(from);
     setVersion((v) => v + 1);
-    setForm(initialCertForm(p));
+    // the reading never has the free texts (#729): what is typed there stays
+    setForm((f) => ({
+      ...initialCertForm(p),
+      ...Object.fromEntries(PAPER_TEXTS.map((key) => [key, f[key]])),
+    }));
     setModeState(initialSaveMode(p));
     setApplied(true);
   };
@@ -451,6 +456,8 @@ function NewCertificateForm({
             DATA_ROWS.map((key) => [key, (values[key] ?? "").trim()]),
           ),
           registry_kept: keptRows,
+          // the free texts are filled in on this rabbit only (#729)
+          compared_rabbit: last?.rows.eye_color?.rabbit,
           ...(changedKeys !== "{}"
             ? {
                 registry_changed: {

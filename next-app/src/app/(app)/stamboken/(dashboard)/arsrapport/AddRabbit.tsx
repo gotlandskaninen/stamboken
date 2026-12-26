@@ -128,6 +128,7 @@ function readDrafts(
       ...d,
       // an older draft may hold "unknown": no sex chosen now
       form: {
+        ...initialCertForm(null), // a draft from before a field existed lacks it
         ...d.form,
         sex: d.form.sex === "male" || d.form.sex === "female" ? d.form.sex : "",
       },

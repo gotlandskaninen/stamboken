@@ -46,7 +46,9 @@ from utils.inbox_proposal import (
     _Registry,
     _sex,
 )
+from utils.individual_commands import roles_for, state_for
 from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, digital_holder, parse_number
+from utils.individual_policy import allowed
 
 MATCH, DIFFERS, UNSURE, NOTHING = "stammer", "skiljer", "osaker", "ingen"
 # A row's `note`: what its status was checked against, for the status column (Jonas 2026-11-30: "stämmer med vad
@@ -154,6 +156,17 @@ def paper_text(rabbit, key):
     return (getattr(rabbit, key) or "").strip()
 
 
+def may_edit(user, rabbit):
+    """The rabbit page's command and rule (#368), asked as the write asks it: by herd id, not by herd code."""
+    return user.can_edit(rabbit.id) and allowed("EditDescription", roles_for(user, rabbit), state_for(rabbit))
+
+
+def check_length(key, value):
+    """A free text the save would write on the rabbit."""
+    if key in PAPER_TEXTS and len(value) > MAX_TYPED:
+        raise InboxError(400, f"Skriv {LABELS[key].lower()} med högst {MAX_TYPED} tecken.")
+
+
 def _number(text):
     """A typed individual number as the registry writes it (G1-2311), its letter as typed; None for another shape."""
     match = re.fullmatch(r"([A-Z]+)\s*(\d{1,5})\s*[-–\s]\s*(\d{4,5})", text.upper())
@@ -225,6 +238,8 @@ def reconcile(item, document, body, user):
     existing = body.get("mode") == "pappersintyg"
     order = ("individual", *ROWS) if existing else ROWS
     typed = {key: _typed(body, key) for key in ("individual", *ROWS)}
+    # compared whole, as stored: they are only compared, and a stored text may be longer than what is looked at
+    typed.update({key: str(body.get(key) or "").strip() for key in PAPER_TEXTS})
     if not existing:
         typed["individual"] = ""
     numbers = {key: _number(typed[key]) for key in ("paper_number", *_RABBITS)}
@@ -424,7 +439,7 @@ def reconcile(item, document, body, user):
     theirs = (rabbit.name or None) if rabbit else None
     rows["name"] = valued(compare("name", theirs, lambda a, b: a.casefold() == b.casefold()), theirs)
     if existing and rabbit:  # #701: the rabbit page's rule for Namn (#368); the save asks again
-        rows["name"]["may_change"] = user.can_edit(rabbit.id)
+        rows["name"]["may_change"] = may_edit(user, rabbit)
         rows["name"]["rabbit"] = rabbit.id  # a renumbering meanwhile must not move the choice to another rabbit
     theirs = _sex(rabbit.sex) if rabbit else None
     rows["sex"] = valued(compare("sex", theirs, lambda text, theirs: _typed_sex(text) == theirs), theirs)
@@ -459,7 +474,7 @@ def reconcile(item, document, body, user):
         theirs = (paper_text(rabbit, key) or None) if rabbit else None
         rows[key] = valued(compare(key, theirs, same_text), theirs)
         if existing and rabbit:  # the rabbit page's rule, as for the name; the save asks again
-            may = user.can_edit(rabbit.id)
+            may = may_edit(user, rabbit)
             rows[key].update(may_change=may, rabbit=rabbit.id)
             if typed[key] and theirs is None:
                 rows[key]["note"] = EMPTY_HERE if may else f"{EMPTY_HERE}, och du får inte ändra"
@@ -800,12 +815,9 @@ def registry_change(compared, changed):
 
 
 def paper_texts(compared):
-    """The optional free texts typed (#729), trimmed, the empty ones left out. 400 for one too long to save."""
+    """The optional free texts typed (#729), trimmed, the empty ones left out."""
     typed = compared if isinstance(compared, dict) else {}
-    texts = {k: typed[k].strip() for k in PAPER_TEXTS if isinstance(typed.get(k), str) and typed[k].strip()}
-    if long := [LABELS[k].lower() for k, v in texts.items() if len(v) > MAX_TYPED]:
-        raise InboxError(400, f"Skriv {long[0]} med högst {MAX_TYPED} tecken.")
-    return texts
+    return {k: typed[k].strip() for k in PAPER_TEXTS if isinstance(typed.get(k), str) and typed[k].strip()}
 
 
 def _names(keys):

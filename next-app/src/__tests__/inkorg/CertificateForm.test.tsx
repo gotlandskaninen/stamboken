@@ -2342,6 +2342,26 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       expect(screen.getByText("Vad gäller?")).toBeInTheDocument();
     });
 
+    it("says which rabbit the free texts were compared with", async () => {
+      vi.mocked(saveCertificate).mockResolvedValue({ ok: false } as never);
+      await typed(answer(true), { Ögonfärg: "Grön" });
+      fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
+      await wait(0);
+      expect(vi.mocked(saveCertificate).mock.lastCall?.[2]).toMatchObject({
+        compared_rabbit: 5,
+      });
+    });
+
+    it("keeps them when the reading is filled in afterwards", async () => {
+      const view = show(doc({ interpretation_status: "vantar" }));
+      type("Ögonfärg", "Brun");
+      view.rerender(form(doc({ proposal: FOUND })));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Fyll i det inlästa" }),
+      );
+      expect(input("Ögonfärg")).toHaveValue("Brun");
+    });
+
     it("changes the name and the value with one choice", async () => {
       await typed(
         answer(true, {

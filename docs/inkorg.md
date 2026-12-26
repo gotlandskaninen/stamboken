@@ -1301,7 +1301,8 @@ bara i kaninens historik: hela kön läser händelsen, också den andra genbanke
 
 **Ögonfärg, klofärg och färg på buken (#729).** Fritext: stora bokstäver och mellanslag är ingen skillnad.
 Har Stamboken inget värde skriver `…/spara` det i `compared` på kaninen utan att `registry_changed` behövs,
-med samma kommando och behörighet; den som inte får ändra kaninen sparar intyget, och fältet lämnas tomt.
+med samma kommando och behörighet. `compared_rabbit` (id ur radens `rabbit`) måste då vara den kanin som numret
+pekar ut, annars 409. Ett värde i `registry_kept` läses om när kaninen är låst (409 om det har ändrats); den som inte får ändra kaninen sparar intyget, och fältet lämnas tomt.
 Ett tomt fält i `compared` tar aldrig bort något. Har någon annan fyllt i ett annat värde sedan avstämningen
 blir det 409. Högst 100 tecken (400). Händelsen `sparad` får `texts_written`, en lista med nycklarna till de
 fält som skrevs. Svaret har `written`: `{fält: [före, efter]}`, tomt när inget skrevs.

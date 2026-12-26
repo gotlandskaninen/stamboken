@@ -1424,7 +1424,10 @@ def maybe_replies(item):
 
 
 OTHER_OPEN, OTHER_CLOSED = 10, 3
-MAILED = ("mail", "meddelande")  # with and without attachments: the member is found by the address  # how many of each "Fler ärenden" lists
+MAILED = (
+    "mail",
+    "meddelande",
+)  # with and without attachments: the member is found by the address  # how many of each "Fler ärenden" lists
 
 
 def other_cases(item):
@@ -3214,7 +3217,18 @@ def follow_rabbit(item, certificates=None):
         _move(item, genebank_id, None, letter=letter)
 
 
-def saved(item, document, user, individual, action, paper_number=None, attested=False, registry_kept=(), renamed=None, texts_written=()):
+def saved(
+    item,
+    document,
+    user,
+    individual,
+    action,
+    paper_number=None,
+    attested=False,
+    registry_kept=(),
+    renamed=None,
+    texts_written=(),
+):
     """
     The rabbit a certificate document registered or certified, with the certificate number it was saved as and
     the individual number the paper shows (`paper_number`: a paper Stamboken's number overrode is not this
