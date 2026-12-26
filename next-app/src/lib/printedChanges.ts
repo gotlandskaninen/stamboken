@@ -51,6 +51,16 @@ export function mergeChanges(
   );
 }
 
+/**
+ * The changes to write on a paper certificate (#730): a value that was missing is usually copied from the paper, so
+ * it counts only where every paper form has a box for it. All changes stay merged, so that a value filled in and then
+ * corrected is still one that was missing.
+ */
+export const paperChanges = (changes: PrintedChange[]): PrintedChange[] =>
+  changes.filter(
+    ({ from, onEveryPaper }) => onEveryPaper || (from ?? "") !== "",
+  );
+
 /** What a save changed that the rabbit's certificate shows. The digital one prints Päls, not Hårlag. */
 export function printedChanges(
   before: Individual,

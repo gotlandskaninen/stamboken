@@ -982,7 +982,8 @@ Har kaninen ett intyg och du har ändrat något som står på det, kommer en på
 har sparat:
 
 - **Ändra på pappersintyget också**: skriv samma sak på pappret. Saknar pappret en ruta för
-  det behöver du inte göra något.
+  det behöver du inte göra något. Fyller du i en färganteckning, ögonfärg, klofärg, färg på
+  buken, hårlag eller övrigt som var tomt kommer ingen påminnelse om pappret.
 - **Vill du uppdatera intyget också?**: är du uppfödaren klickar du **Uppdatera intyget**, så
   får kaninen ett nytt digitalt intyg. Med **Inte nu** gäller det gamla tills vidare.
 - **Intyget visar de gamla uppgifterna**: bara uppfödaren kan uppdatera intyget.

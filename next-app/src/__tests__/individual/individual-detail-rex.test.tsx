@@ -477,6 +477,12 @@ describe("påminnelsen om intyget efter Spara (#368, #676)", () => {
     certificate: "12345",
     digital_certificate: null,
     current_certificate: null,
+    color_note: "Gammal anteckning",
+    eye_color: "Blå",
+    claw_color: "Ljus",
+    belly_color: "Vit",
+    hair_notes: "Kort",
+    notes: "Pigg",
   } as Individual;
   const notice = () => screen.findByRole("status");
 
@@ -595,6 +601,79 @@ describe("påminnelsen om intyget efter Spara (#368, #676)", () => {
     expect(text).toContain("Brun");
     if (name) expect(text).toContain(`Gammal → ${name}`);
     else expect(text).not.toContain("Gammal");
+  });
+
+  const bare = {
+    ...paper,
+    color_note: null,
+    eye_color: "",
+    claw_color: undefined,
+    belly_color: null,
+    hair_notes: null,
+    notes: null,
+  } as unknown as Individual;
+  const again = async (label: string, value: string) => {
+    fireEvent.click(screen.getByRole("button", { name: "Ändra uppgifter" }));
+    fireEvent.change(screen.getByRole("textbox", { name: label }), {
+      target: { value },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await screen.findByRole("button", { name: "Ändra uppgifter" });
+  };
+
+  it.each([
+    "color_note",
+    "eye_color",
+    "claw_color",
+    "belly_color",
+    "hair_notes",
+    "notes",
+  ])("påminner inte om pappret när %s fylls i (#730)", async (field) => {
+    await save(bare, { [field]: "Nytt" });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("påminner om ett namn som var tomt, för alla papper har en ruta för det", async () => {
+    await save({ ...paper, name: null } as Individual, { name: "Nytt" });
+    expect((await notice()).textContent).toContain("Namnet: tomt → Nytt");
+  });
+
+  it("påminner när en uppgift töms", async () => {
+    await save(paper, { eye_color: "" });
+    expect((await notice()).textContent).toContain("Ögonfärgen: Blå → tomt");
+  });
+
+  it("nämner bara den uppgift som fanns när båda sorterna ändras", async () => {
+    await save({ ...paper, eye_color: "" } as Individual, {
+      eye_color: "Brun",
+      claw_color: "Mörk",
+    });
+    const { textContent } = await notice();
+    expect(textContent).toContain("Du har ändrat klofärgen i Stamboken.");
+    expect(textContent).not.toContain("Brun");
+  });
+
+  it("en ifylld uppgift som sedan rättas var fortfarande tom", async () => {
+    await save(bare, { eye_color: "Brun" });
+    await again("Ögonfärg", "Blå");
+    expect(screen.queryByRole("status")).toBeNull();
+    await again("Namn", "Nytt");
+    const { textContent } = await notice();
+    expect(textContent).toContain("Du har ändrat namnet i Stamboken.");
+    expect(textContent).not.toContain("Blå");
+  });
+
+  it("en uppgift som töms och fylls i igen är en ändring", async () => {
+    await save(paper, { eye_color: "" });
+    await again("Ögonfärg", "Brun");
+    expect((await notice()).textContent).toContain("Ögonfärgen: Blå → Brun");
+  });
+
+  it("det digitala intyget frågar även när en uppgift fylls i", async () => {
+    await save(digital, { eye_color: "Brun" });
+    expect((await notice()).textContent).toContain(
+      "Vill du uppdatera intyget också?",
+    );
   });
 
   it("hårlag står inte på ett digitalt intyg", async () => {

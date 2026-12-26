@@ -36,6 +36,7 @@ import { RabbitHeader } from "@/components/individual/RabbitHeader";
 import { RabbitListing } from "@/components/marknad/RabbitListing.client";
 import {
   mergeChanges,
+  paperChanges,
   printedChanges,
   type PrintedChange,
 } from "@/lib/printedChanges";
@@ -891,6 +892,11 @@ export function IndividualDetail({
   const onAsk =
     canEdit && !mayCorrectNumber ? () => setAskOpen(true) : undefined;
 
+  const shownChanges =
+    printed?.duty === "paper"
+      ? paperChanges(printed.changes)
+      : (printed?.changes ?? []);
+
   return (
     <Box sx={{ pb: isEditing ? 10 : 0 }}>
       {(openCount > 0 || isEditing) && (
@@ -986,11 +992,11 @@ export function IndividualDetail({
           />
         )}
 
-        {printed && !isEditing && (
+        {shownChanges.length > 0 && printed && !isEditing && (
           <CertificateNotice
             rabbit={individual}
             duty={printed.duty}
-            changes={printed.changes}
+            changes={shownChanges}
             onDone={() => setPrinted(null)}
           />
         )}
