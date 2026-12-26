@@ -83,6 +83,7 @@ jobs:
       # Code login on, as in production: the login screenshots need it.
       - uses: ./.github/actions/start-api
         env:
+          ANNONSER: 'true'
           KODINLOGGNING: 'true'
           SJALVSKAPAT_KONTO_PROD: 'true'
           NEXT_INTERNAL_ORIGIN: http://localhost:3000
