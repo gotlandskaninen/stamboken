@@ -102,6 +102,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/mode-context", () => ({ useMode: () => mode.value }));
 vi.mock("@/lib/user-context", () => ({
   useUser: () => user.value,
+  useOptionalUser: () => user.value,
 }));
 vi.mock("@/components/SnackbarProvider", () => ({
   useSnackbar: () => ({ showSnackbar }),

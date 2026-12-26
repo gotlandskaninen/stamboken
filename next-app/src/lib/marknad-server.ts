@@ -1,6 +1,15 @@
 import { cache } from "react";
 import { ApiError, fetchApi } from "./api";
-import type { Listing, Sender, Viewer } from "./marknad";
+import {
+  type Answer,
+  type EditView,
+  type Listing,
+  NOT_SENT,
+  type OwnListing,
+  type Sender,
+  type Underlag,
+  type Viewer,
+} from "./marknad";
 import type { UserContext } from "./user-context";
 
 // Every call to marknad is byHost: the host, never sb_mode, says which database.
@@ -45,4 +54,55 @@ export const accountKey = (user: UserContext | null) =>
 
 export function getSender(id: number) {
   return fetchApi<Sender>(`/v2/marknad/${id}/avsandare`, { byHost: true });
+}
+
+/** A write for an action: a refusal is an answer with the server's own words, never a throw. */
+export async function callListings<T extends object>(
+  path: string,
+  body: object,
+  {
+    method = "POST",
+    credentials,
+  }: { method?: "POST" | "PATCH"; credentials?: "omit" } = {},
+): Promise<Answer<T>> {
+  try {
+    const data = await fetchApi<T>(`/v2/marknad${path}`, {
+      method,
+      body: JSON.stringify(body),
+      byHost: true,
+      ...(credentials && { credentials }),
+    });
+    return { ...data, ok: true };
+  } catch (error) {
+    if (!(error instanceof ApiError))
+      return { ok: false, status: 0, error: NOT_SENT };
+    const { status, detail, extensions } = error;
+    const { field } = extensions;
+    return {
+      ok: false,
+      status,
+      // a fault's or a time-out's text is not for the reader; 503 is the ads' own sentence
+      error:
+        status === 408 || (status >= 500 && status !== 503) ? NOT_SENT : detail,
+      ...(typeof field === "string" && { field }),
+    };
+  }
+}
+
+export async function getOwnListings() {
+  const { ads } = await fetchApi<{ ads: OwnListing[] }>("/v2/marknad/mina", {
+    byHost: true,
+  });
+  return ads;
+}
+
+export const getEditView = (id: number) =>
+  fetchApi<EditView>(`/v2/marknad/${id}/redigera`, { byHost: true });
+
+export function getUnderlag(number: string, individualId: number) {
+  const query = new URLSearchParams({
+    kanin: number,
+    id: String(individualId),
+  });
+  return fetchApi<Underlag>(`/v2/marknad/underlag?${query}`, { byHost: true });
 }

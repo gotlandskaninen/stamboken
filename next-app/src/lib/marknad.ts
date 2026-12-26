@@ -131,9 +131,91 @@ export type Answer<T = object> =
 export const NOT_SENT =
   "Det gick inte. Kontrollera att du har internet och försök igen.";
 
+/** A rabbit the seller's form may list (GET /underlag). */
+export interface FormRabbit {
+  id: number;
+  number: string;
+  name: string | null;
+  sex: string | null;
+  color: string | null;
+  born: string | null;
+  certificate: "digital" | "papper" | null;
+  valuable: boolean;
+  badge: ListingRabbit["badge"];
+  breed: string;
+  mother: string | null;
+  father: string | null;
+}
+
+/** What the form starts from: the herd's rabbits and the advertiser's own details. */
+export interface Underlag {
+  rabbits: FormRabbit[];
+  town: string | null;
+  region: string | null;
+  phone: string | null;
+  email: string | null;
+}
+
+/** What POST and PATCH take, and GET /<id>/redigera gives back. */
+export interface ListingFields {
+  individuals: number[];
+  body: string;
+  town: string | null;
+  region: string | null;
+  /** A text that is not a number is sent as it is written, for the server to refuse. */
+  price: number | string | null;
+  audience: Listing["audience"];
+  show_phone: boolean;
+  show_email: boolean;
+  show_number: boolean;
+}
+
+export type ListingState =
+  | "utkast"
+  | "publik"
+  | "vilar"
+  | "utgangen"
+  | "borttagen"
+  | "nekad";
+
+export interface EditView {
+  state: ListingState;
+  /** With microseconds: sent back as seen_updated_at. */
+  updated_at: string;
+  fields: ListingFields;
+  underlag: Underlag;
+}
+
+export type Preview = Record<
+  "utan_konto" | "medlem" | "besattning",
+  Listing & { viewer: Viewer }
+>;
+
+/** A row of "Mina annonser". */
+export interface OwnListing {
+  id: number;
+  title: string;
+  ended_note: string | null;
+  state: ListingState;
+  reason: "ratt" | "annan_annons" | "sald" | "borta" | null;
+  expires_at: string | null;
+  updated_at: string;
+  advertiser_name: string;
+  mine: boolean;
+}
+
+/** The `ad` field of the rabbit's page. */
+export interface RabbitListingState {
+  state: "kan" | "utkast" | "publik" | "ej_kopplad";
+  id: number | null;
+  expires_at: string | null;
+  mine: boolean;
+  advertiser_name: string | null;
+}
+
 /** A moment from the server as the day it is in Sweden: "5 januari 2027". */
-export const dayText = (moment: string) =>
-  new Intl.DateTimeFormat("sv-SE", {
+export const dayText = (moment: string, locale = "sv-SE") =>
+  new Intl.DateTimeFormat(locale, {
     day: "numeric",
     month: "long",
     year: "numeric",

@@ -1,4 +1,12 @@
-import type { Listing, ListingRabbit, Viewer } from "@/lib/marknad";
+import type {
+  FormRabbit,
+  Listing,
+  ListingFields,
+  ListingRabbit,
+  Preview,
+  Underlag,
+  Viewer,
+} from "@/lib/marknad";
 
 export const rabbit = (over: Partial<ListingRabbit> = {}): ListingRabbit => ({
   name: "Testa",
@@ -46,4 +54,54 @@ export const viewer = (over: Partial<Viewer> = {}): Viewer => ({
   has_email: false,
   removes_as: null,
   ...over,
+});
+
+export const formRabbit = (over: Partial<FormRabbit> = {}): FormRabbit => ({
+  id: 1,
+  number: "G9001-2601",
+  name: "Greta",
+  sex: "female",
+  color: "madagaskar",
+  born: "2026-05-04",
+  certificate: "digital",
+  valuable: false,
+  badge: "digital",
+  breed: "gotlandskanin",
+  mother: "Mora",
+  father: "Faro",
+  ...over,
+});
+
+export const underlag = (over: Partial<Underlag> = {}): Underlag => ({
+  rabbits: [formRabbit()],
+  town: "Testby",
+  region: "Testlän",
+  phone: "070-000 00 00",
+  email: "m@example.com",
+  ...over,
+});
+
+export const fields = (over: Partial<ListingFields> = {}): ListingFields => ({
+  individuals: [1],
+  body: "Lugn hona.",
+  town: "Testby",
+  region: "Testlän",
+  price: 300,
+  audience: "alla",
+  show_phone: false,
+  show_email: false,
+  show_number: false,
+  ...over,
+});
+
+export const preview = (over: Partial<Listing> = {}): Preview => ({
+  utan_konto: { ...listing(over), viewer: viewer() },
+  medlem: {
+    ...listing(over),
+    viewer: viewer({ signed_in: true, is_member: true }),
+  },
+  besattning: {
+    ...listing(over),
+    viewer: viewer({ signed_in: true, is_member: true }),
+  },
 });

@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { BackStep } from "@/hooks/useBackStep";
 import { useLeaveWarning } from "@/app/(app)/stamboken/(dashboard)/arsrapport/useLeaveWarning";
 import { useMode } from "@/lib/mode-context";
+import { useOptionalUser } from "@/lib/user-context";
 import { newOperationId } from "@/lib/herdTracking";
 import { addPhoto } from "./photo-actions";
 import {
@@ -72,6 +73,7 @@ export function PhotoAdd({
   const { t } = useTranslation();
   const env = useMode();
   const words = usePhotoError();
+  const listings = useOptionalUser()?.listings;
   const phone = useMediaQuery("(max-width: 599px)");
   const [chosen, setChosen] = useState<Chosen[]>(() =>
     files.map((file) => ({
@@ -267,7 +269,10 @@ export function PhotoAdd({
               {t("photos.crop")}
             </button>
           )}
-          <p className={styles.small}>{t("photos.belong")}</p>
+          <p className={styles.small}>
+            {t("photos.belong")}
+            {listings && ` ${t("photos.belongAds")}`}
+          </p>
           {/* Fixed from the first try: a retry of a photo that arrived would not change it */}
           <Consent checked={allowed} disabled={started} onChange={setAllowed} />
           <div className={styles.field}>

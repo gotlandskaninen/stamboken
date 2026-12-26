@@ -339,7 +339,8 @@
     "hjalpOchKonto": "Help and account",
     "medlemsansokningar": "Membership applications",
     "matrikel": "Member registry",
-    "medlemsstatistik": "Statistics"
+    "medlemsstatistik": "Statistics",
+    "annonser": "Ads"
   },
   "coat": {
     "label": "Coat",
@@ -1502,7 +1503,10 @@
     "saving": "Saving…",
     "loading": "Fetching the photos…",
     "certificateBroken": "The picture of the certificate could not be shown.",
-    "enlargeNamed": "Enlarge the photo: {{what}}"
+    "enlargeNamed": "Enlarge the photo: {{what}}",
+    "belongAds": "Everyone can see the photos and the photographer's name when the rabbit has an ad.",
+    "removeQuestionAds": "Remove the photo? It also disappears from the ad. This cannot be undone.",
+    "certificateNeverAds": "It is never included in an ad."
   },
   "otherCases": {
     "title": "More cases",
@@ -1521,5 +1525,119 @@
       "herd": "same herd"
     },
     "older": "and {{count}} older closed"
+  },
+  "ads": {
+    "rabbit": {
+      "advertise": "Advertise {{name}}",
+      "continue": "Continue the ad",
+      "until": "Advertised until {{date}}",
+      "see": "See the ad",
+      "change": "Change the ad",
+      "by": "The ad is in the name of {{name}}.",
+      "notLinked": "Your account is not linked to the member register. Email stamboken@gotlandskaninen.se."
+    },
+    "remove": {
+      "ask": "Remove the ad",
+      "question": "Remove the ad? This cannot be undone.",
+      "cancel": "Cancel",
+      "done": "The ad is removed.",
+      "all": "See all ads"
+    },
+    "form": {
+      "write": "Write the ad",
+      "change": "Change the ad",
+      "unsaved": "You have changes that are not saved.",
+      "fromStamboken": "This is taken from Stamboken",
+      "born": "born {{date}}",
+      "parents": "Mother {{mother}}, father {{father}}",
+      "unknown": "unknown",
+      "takeOut": "Take {{name}} out of the ad",
+      "choose": "Add more rabbits",
+      "sameAd": "All are shown in the same ad.",
+      "more": "Add more rabbits",
+      "done": "Done",
+      "photosOf": "Photos of {{name}}",
+      "uploadCertificate": "Upload a photo of the certificate, so the ad can get the Verified mark",
+      "photosDirect": "Changes to the photos apply at once.",
+      "photosShown": "All the rabbit's photos are shown in the ad, to anyone. Remove the ones you do not want to show.",
+      "about": "Tell about {{name}}",
+      "aboutMany": "Tell about the rabbits",
+      "count": "{{count}} of 2,000 characters",
+      "town": "Town",
+      "townHint": "Only the town is shown, never your address.",
+      "price": "Price in kronor (optional)",
+      "audience": "Who do you want to sell to?",
+      "audienceHint": "Anyone can read the ad on the web, whatever you choose. You choose who may contact you.",
+      "valuable": "{{name}} is valuable for breeding. Preferably sell to another herd.",
+      "noCertificate": "{{name}} has no certificate and so cannot be sold to another herd. Create the certificate first.",
+      "to": {
+        "besattning": "Genebank herds",
+        "medlem": "Members",
+        "alla": "Everyone"
+      },
+      "who": {
+        "besattning": "Only those with a herd of the same breed can contact you.",
+        "medlem": "All members of the association can contact you.",
+        "alla": "Anyone can contact you."
+      },
+      "number": "The individual number",
+      "numberHint": "Members always see the number. You choose whether others see it too.",
+      "showNumber": "Show the individual number to everyone",
+      "showNumberWhat": "The number shows which herd the rabbit comes from. If it has been shown to everyone, search engines may keep it for a while after you untick the box.",
+      "contact": "The buyer writes to you through Stamboken",
+      "contactHint": "You get the message as an email. Do you also want to show any of this?",
+      "myPhone": "My phone number",
+      "myEmail": "My email",
+      "notOnFile": "Not in your member details.",
+      "preview": "Preview",
+      "cancel": "Cancel",
+      "publish": "Publish",
+      "save": "Save changes",
+      "back": "Change"
+    },
+    "preview": {
+      "title": "This is what the ad looks like",
+      "unseen": "Nobody else sees it until you publish.",
+      "unsaved": "Nobody else sees the changes until you save them.",
+      "readers": "Show the ad as seen by",
+      "utan_konto": "No account",
+      "medlem": "Member",
+      "besattning": "Herd",
+      "lasts": "The ad stays up until {{date}}. We email you a week before, so you can extend it.",
+      "expired": "The ad expired {{date}}. Extend it under My ads."
+    },
+    "mine": {
+      "title": "My ads",
+      "public": "See all ads",
+      "none": "You have no ads. Start on the rabbit's page.",
+      "herd": "My herd",
+      "state": {
+        "utkast": "Draft, not published",
+        "publik": "Published until {{date}}",
+        "vilar": "Not shown right now. Last day {{date}}",
+        "utgangen": "Expired {{date}}",
+        "borttagen": "Removed",
+        "nekad": "Removed by the association"
+      },
+      "reason": {
+        "ratt": "You no longer have access to the herd.",
+        "annan_annons": "The rabbit is in a newer ad.",
+        "sald": "The rabbit is sold.",
+        "borta": "The rabbit is no longer in the herd."
+      },
+      "by": "In the name of {{name}}.",
+      "see": "See",
+      "edit": "Change",
+      "extend": "Extend 90 days",
+      "extended": "The ad is extended by 90 days.",
+      "editLink": "Change the ad",
+      "failed": "It did not work. Check that you are online and try again."
+    },
+    "gate": {
+      "title": "Ads are written in the real stamboken.",
+      "switch": "You are in the test environment. Switch to the real stamboken.",
+      "noAccess": "You are in the test environment, and your account has no access to the real stamboken. Email stamboken@gotlandskaninen.se.",
+      "back": "To My ads"
+    }
   }
 }

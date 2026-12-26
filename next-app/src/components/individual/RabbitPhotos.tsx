@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
   useRef,
   useState,
@@ -50,6 +51,7 @@ export function RabbitPhotos({
   mayExpect = mayEdit,
   version,
   onRead,
+  title,
 }: {
   number: string;
   individualId: number;
@@ -65,8 +67,11 @@ export function RabbitPhotos({
   version?: string;
   /** Whether there is a photo to show, once the list is read */
   onRead?: (hasPhotos: boolean) => void;
+  /** In place of the count, where several rabbits' photos share a page */
+  title?: string;
 }) {
   const { t } = useTranslation();
+  const titleId = useId();
   const env = useMode();
   const expects = mayExpect && env !== "demo"; // nothing is added in the demo
   const words = usePhotoError();
@@ -258,11 +263,12 @@ export function RabbitPhotos({
   if (waiting && !hasPhoto && !certificate && !expects) return null;
 
   return (
-    <section className={styles.section} aria-labelledby="rabbit-photos-title">
-      <h2 id="rabbit-photos-title" className={styles.title}>
-        {photos.length
-          ? t("photos.count", { count: photos.length })
-          : t("photos.title")}
+    <section className={styles.section} aria-labelledby={titleId}>
+      <h2 id={titleId} className={styles.title}>
+        {title ??
+          (photos.length
+            ? t("photos.count", { count: photos.length })
+            : t("photos.title"))}
       </h2>
       {/* There before its text, or a screen reader may not say it */}
       <p

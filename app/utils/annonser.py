@@ -1006,6 +1006,12 @@ def _herd_rabbits(herd):
     return [r for r in _in_herd(herd.id).order_by(Individual.number) if _holds(r, herd.id)]
 
 
+def _parent_name(individual, which):
+    """For the seller's own form: the name as the register has it, or None."""
+    parent = getattr(individual.breeding, which) if individual.breeding else None
+    return parent.name if parent else None
+
+
 def form_basis(user, herd):
     """What the seller's form starts from: the herd's rabbits, and `user`'s own town, phone and e-mail."""
     member = advertiser_for(user, herd)
@@ -1024,6 +1030,9 @@ def form_basis(user, herd):
                 "certificate": _certificate(r),
                 "valuable": is_valuable(r),
                 "badge": badge(r),
+                "breed": breed_of(herd.genebank),
+                "mother": _parent_name(r, "mother"),
+                "father": _parent_name(r, "father"),
             }
             for r in _herd_rabbits(herd)
         ],

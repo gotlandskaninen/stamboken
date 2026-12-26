@@ -1,0 +1,33 @@
+import type { Mode } from "@/lib/mode";
+
+// What the seller has written and not yet published or saved: in the tab only (sessionStorage), per account and
+// database, so that it is back after a new sign-in and another account never gets it.
+
+/** `ad`: an ad's id; `kanin`: a rabbit's, before there is an ad. The two series of ids overlap. */
+export const draftKey = (
+  account: number,
+  host: Mode,
+  of: { ad: number } | { kanin: number },
+) => `marknad:${account}:${host}:${"ad" in of ? of.ad : `kanin${of.kanin}`}`;
+
+// storage may be switched off or full: then nothing is kept
+export function forgetDraft(key: string) {
+  try {
+    sessionStorage.removeItem(key);
+  } catch {}
+}
+
+export function keepDraft(key: string, value: object) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {}
+}
+
+export function recallDraft<T extends object>(key: string): Partial<T> | null {
+  try {
+    const value: unknown = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    return value && typeof value === "object" ? (value as Partial<T>) : null;
+  } catch {
+    return null;
+  }
+}

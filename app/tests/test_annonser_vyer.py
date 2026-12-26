@@ -421,6 +421,9 @@ class EditTest(ViewTest):
                 "certificate": "papper",
                 "valuable": False,
                 "badge": None,
+                "breed": "gotlandskanin",
+                "mother": self.mother.name,
+                "father": self.father.name,
             },
         )
         with self.assertRaises(annonser.AdError) as caught:

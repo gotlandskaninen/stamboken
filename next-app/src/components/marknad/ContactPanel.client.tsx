@@ -206,7 +206,8 @@ export function ContactPanel({
       Logga in
     </Link>
   );
-  const needsEmail = !sender?.reply_to;
+  // signed in without a sender is only the seller's preview: the page replaces the panel instead
+  const needsEmail = sender ? !sender.reply_to : !viewer.signed_in;
   // a refusal is always seen: at its field when that is on the screen, else by the button
   const onScreen =
     step === "code" ? ["code"] : ["body", ...(needsEmail ? ["email"] : [])];
