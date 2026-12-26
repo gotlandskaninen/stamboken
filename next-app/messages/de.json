@@ -1393,6 +1393,7 @@
       "write": "Anzeige schreiben",
       "change": "Anzeige ändern",
       "unsaved": "Du hast Änderungen, die nicht gespeichert sind.",
+      "changed": "Die Anzeige wurde geändert, seit du das geschrieben hast. Wenn du speicherst, wird sie ersetzt.",
       "discard": "Änderungen verwerfen",
       "fromStamboken": "Das kommt aus Stamboken",
       "born": "geboren {{date}}",

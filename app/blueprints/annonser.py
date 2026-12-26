@@ -101,7 +101,7 @@ def towns():
 def mine():
     user = _user()
     # this list is open to every account; the form and the extension are the access rules' to close
-    closed = settings.service.access_rules == "enforce" and refusal("marknad.edit", "GET", user) is not None
+    closed = settings.service.access_rules == "enforce" and refusal("marknad.edit", "GET", user, log=False) is not None
     return jsonify(ads=annonser.own_ads(user, closed))
 
 
