@@ -1064,11 +1064,24 @@ export type Grandparents = Record<
 >;
 export type RowKey = keyof CertForm | keyof Grandparents;
 
-/** The grandparents' first values: läst and härlett carry a value, as in initialCertForm. */
-export function initialGrandparents(proposal: Proposal | null): Grandparents {
+/**
+ * The grandparents as the reading has them: they have no field (#445), so this is what the table compares with the
+ * registry. Nothing not read off the paper (the proposal fills an unread box from the registry itself), and nothing
+ * the reading is unsure of. A number read without its letter gets the genebank's.
+ */
+export function initialGrandparents(
+  proposal: Proposal | null,
+  letter = "",
+): Grandparents {
   const value = (key: keyof Grandparents) => {
-    const v = proposal?.fields[key]?.value;
-    return v === undefined || v === null ? "" : String(v);
+    const field = proposal?.fields[key];
+    if (!field?.read) return "";
+    if (field.value !== undefined && field.value !== null)
+      return String(field.value);
+    if (field.source === "osäker") return "";
+    return (
+      normalNumber(field.read) ?? normalNumber(letter + field.read.trim()) ?? ""
+    );
   };
   return {
     morfar: value("morfar"),
@@ -1091,6 +1104,8 @@ export type ReconciledRow = {
   link?: string;
   registry: string | number | null;
   status: RowStatus;
+  /** The registry's value as the field takes it, only where "Samma som Stamboken" may fill it in (#706). */
+  value?: string | number;
   /** What the status was checked against, in words ("finns i registret", "ledigt"). */
   note?: string;
   /** A new rabbit's number already in the registry: that rabbit, to switch to. */
@@ -1137,6 +1152,24 @@ export function normalNumber(text: string): string | null {
     .toUpperCase()
     .match(/^([A-Z]+)\s*(\d{1,5})\s*[-–\s]\s*(\d{4,5})$/);
   return m ? `${m[1]}${m[2]}-${m[3]}` : null;
+}
+
+/**
+ * What a number field holds after `raw` was typed or pasted into it (#445): "" for the genebank's `letter` alone, the
+ * letter before digits. While the field was `empty` it showed the letter, so a letter after it replaces it: another
+ * number with its letter, or a name ("Gmira"). GX1 and MX1 are herds of their own.
+ */
+export function withLetter(letter: string, raw: string, empty = true): string {
+  if (!letter) return raw;
+  const text = raw.trimStart();
+  if (text.toUpperCase() === letter) return "";
+  if (/^\d/.test(text)) return letter + text;
+  // never "MM1274-2512", whatever the field had
+  const after =
+    text.toUpperCase().startsWith(letter) &&
+    (/^.[GM]\s*\d/i.test(text) ||
+      (empty && /^.\p{L}/u.test(text) && !/^[GM]X(\d|$)/i.test(text)));
+  return after ? text.slice(1) : raw;
 }
 
 /** A date read as ÅÅÅÅ-MM-DD, ÅÅMMDD or D/M-ÅÅ(ÅÅ), as ÅÅÅÅ-MM-DD; null otherwise. */

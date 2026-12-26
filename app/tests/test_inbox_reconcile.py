@@ -1254,3 +1254,52 @@ class TestWhyAGrandparentDiffers(ReconcileTest):
         answer = self.answer(farfar="G9003-2311")
         self.assertIn("Farfar har samma nummer som far.", self.texts(answer, False))
         self.assertNotIn(self.NONE_FITS, self.texts(answer))
+
+
+class TestSameAsStamboken(ReconcileTest):
+    """`value` (#706): what "Samma som Stamboken" fills the field with."""
+
+    OTHER = {
+        "paper_number": "G9001-2512",
+        "paper_certificate": "99999",
+        "name": "Fel",
+        "sex": "male",
+        "birth_date": "2024-01-01",
+        "color": "svart",
+        "litter_size": "9",
+        "litter_size6w": "8",
+        "mother": "G9004-2112",
+        "father": "G9004-2011",
+    }
+
+    def existing(self, **typed):
+        body = {"mode": "pappersintyg", "individual": "G9001-2211", **typed}
+        resp = self.reconcile(body=body)
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        return resp.get_json()["rows"]
+
+    def values(self, rows):
+        return {key: row["value"] for key, row in rows.items() if "value" in row}
+
+    def test_every_value_typed_back_agrees(self):
+        offered = self.values(self.existing())
+        self.assertGreaterEqual(set(offered), {"paper_number", "name", "sex"})
+        rows = self.existing(**offered)
+        self.assertEqual({k: rows[k]["status"] for k in offered}, dict.fromkeys(offered, "stammer"))
+        # and the same value is offered for a field that differs
+        differing = self.existing(**{key: self.OTHER[key] for key in offered if key in self.OTHER})
+        for key in offered:
+            if differing[key]["status"] == "skiljer":
+                self.assertEqual(differing[key].get("value"), offered[key], key)
+
+    def test_the_forms_shape_not_the_text_shown(self):
+        offered = self.values(self.existing())
+        self.assertEqual(offered["paper_number"], "G9001-2211")
+        self.assertIn(offered["sex"], ("female", "male"))
+
+    def test_nothing_offered_for_words_or_rabbits_only_looked_up(self):
+        rows = self.existing(paper_certificate="")
+        self.assertNotIn("value", rows["individual"])
+        new = self.answer(paper_certificate="77777", color="BLEIGHE")["rows"]
+        for key in ("paper_number", "paper_certificate", "mother", "father", "color"):
+            self.assertNotIn("value", new[key], key)

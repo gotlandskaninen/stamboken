@@ -1,6 +1,6 @@
 "use client";
 
-import type { Differing } from "./ReconcileTable";
+import { GRANDPARENTS, type Differing } from "./ReconcileTable";
 import styles from "../inkorg.module.css";
 
 /**
@@ -59,8 +59,11 @@ export function SkiljerBox({
           <ul>
             {locked.map((r) => (
               <li key={r.key}>
-                {r.label} skiljer: intyget visar {r.typed}, Stamboken har{" "}
-                {r.registry}.
+                {r.label} skiljer:{" "}
+                {GRANDPARENTS.has(r.key)
+                  ? "tolkningen av fotot läste"
+                  : "intyget visar"}{" "}
+                {r.typed}, Stamboken har {r.registry}.
               </li>
             ))}
           </ul>

@@ -278,30 +278,32 @@ describe("Kaniner i Stamboken (#268)", () => {
 describe("links in the table and the facts (#268)", () => {
   it("links a named rabbit in a new tab", () => {
     render(
-      <ReconcileTable
-        mode="ny_kanin"
-        values={
-          new Proxy({}, { get: () => "" }) as unknown as Parameters<
-            typeof ReconcileTable
-          >[0]["values"]
-        }
-        onChange={() => {}}
-        proposal={null}
-        answer={{
-          rows: {
-            mother: {
-              registry: "G9001-2211 Mira",
-              status: "stammer",
-              link: "G9001-2211",
+      <ModeProvider mode="prod">
+        <ReconcileTable
+          mode="ny_kanin"
+          values={
+            new Proxy({}, { get: () => "" }) as unknown as Parameters<
+              typeof ReconcileTable
+            >[0]["values"]
+          }
+          onChange={() => {}}
+          proposal={null}
+          answer={{
+            rows: {
+              mother: {
+                registry: "G9001-2211 Mira",
+                status: "stammer",
+                link: "G9001-2211",
+              },
             },
-          },
-          checks: [],
-        }}
-        waiting={false}
-        colors={[]}
-        errors={{}}
-        onExisting={() => {}}
-      />,
+            checks: [],
+          }}
+          waiting={false}
+          colors={[]}
+          errors={{}}
+          onExisting={() => {}}
+        />
+      </ModeProvider>,
     );
     const link = screen.getByRole("link", { name: "G9001-2211 Mira" });
     expect(link).toHaveAttribute("href", "/stamboken/individ/G9001-2211");
