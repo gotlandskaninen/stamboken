@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { appVersion } from "@/lib/appVersion";
-import { listingsEnabled } from "@/lib/marknad-server";
+import { siteListingsEnabled } from "@/lib/marknad-server";
 import Image from "next/image";
 import { Box, Typography } from "@mui/material";
 import { EUFundingBadge } from "./EUFundingBadge";
@@ -64,7 +64,7 @@ const footerLinkSx = {
 } as const;
 
 export async function PublicFooter() {
-  const rows = footerRows(await listingsEnabled());
+  const rows = footerRows(await siteListingsEnabled());
   return (
     <Box
       component="footer"

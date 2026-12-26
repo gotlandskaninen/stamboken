@@ -4,9 +4,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchApi } from "@/lib/api";
 import { ageText, distanceKm, distanceText, imageUrl } from "@/lib/marknad";
-import { getListing, getListings, listingsEnabled } from "@/lib/marknad-server";
+import { TEST_HOST } from "@/lib/mode";
+import {
+  getListing,
+  getListings,
+  listingsEnabled,
+  siteListingsEnabled,
+} from "@/lib/marknad-server";
 
 vi.mock("@/lib/api", () => ({ fetchApi: vi.fn() }));
+const host = vi.hoisted(() => ({ name: "" }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ host: host.name }),
+}));
 
 const called = () => vi.mocked(fetchApi).mock.calls[0];
 
@@ -84,7 +94,7 @@ describe("fetching", () => {
       expect(await listingsEnabled()).toBe(on);
       expect(called()).toEqual([
         "/v2/marknad/status",
-        { byHost: true, timeout: 2500 },
+        { byHost: true, credentials: "omit", timeout: 2500 },
       ]);
     },
   );
@@ -92,5 +102,43 @@ describe("fetching", () => {
   it("takes ads to be off when the API does not answer", async () => {
     vi.mocked(fetchApi).mockRejectedValue(new Error("down"));
     expect(await listingsEnabled()).toBe(false);
+  });
+});
+
+describe("siteListingsEnabled", () => {
+  it("asks once a minute and host, and keeps the last answer when the API is down", async () => {
+    vi.useFakeTimers();
+    vi.mocked(fetchApi).mockReset();
+    const asked = () => vi.mocked(fetchApi).mock.calls.length;
+    const down = () =>
+      vi.mocked(fetchApi).mockRejectedValueOnce(new Error("down"));
+    const later = (seconds: number) =>
+      vi.setSystemTime(Date.now() + seconds * 1000);
+
+    host.name = "gotlandskaninen.se";
+    down();
+    expect(await siteListingsEnabled()).toBe(false);
+    later(11); // a first failure is asked again soon
+    vi.mocked(fetchApi).mockResolvedValue({ enabled: true });
+    expect(await siteListingsEnabled()).toBe(true);
+    later(59);
+    expect(await siteListingsEnabled()).toBe(true);
+    expect(asked()).toBe(2);
+
+    later(2);
+    down();
+    expect(await siteListingsEnabled()).toBe(true); // not the forum again
+    expect(await siteListingsEnabled()).toBe(true);
+    expect(asked()).toBe(3); // and nobody waits for the next failure at once
+
+    host.name = TEST_HOST;
+    vi.mocked(fetchApi).mockResolvedValue({ enabled: false });
+    expect(await siteListingsEnabled()).toBe(false); // the test host's own answer
+    host.name = "gotlandskaninen.se";
+    expect(await siteListingsEnabled()).toBe(true);
+
+    later(61);
+    expect(await siteListingsEnabled()).toBe(false); // switched off
+    vi.useRealTimers();
   });
 });

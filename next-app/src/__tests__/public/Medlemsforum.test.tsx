@@ -9,7 +9,7 @@ vi.mock("@/components/public/PageHeader", () => ({
 
 const listings = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/marknad-server", () => ({
-  listingsEnabled: async () => listings.on,
+  siteListingsEnabled: async () => listings.on,
 }));
 
 afterEach(cleanup);

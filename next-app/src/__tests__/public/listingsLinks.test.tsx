@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   cms: [] as { label: string; href: string }[],
 }));
 vi.mock("@/lib/marknad-server", () => ({
-  listingsEnabled: async () => mocks.listings,
+  siteListingsEnabled: async () => mocks.listings,
 }));
 vi.mock("@/lib/payload-queries", () => ({
   getNavigation: async () => mocks.cms,

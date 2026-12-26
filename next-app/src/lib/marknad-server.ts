@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { cache } from "react";
 import { ApiError, fetchApi } from "./api";
 import {
@@ -10,6 +11,7 @@ import {
   type Underlag,
   type Viewer,
 } from "./marknad";
+import { isTestHost } from "./mode";
 import type { UserContext } from "./user-context";
 
 // Every call to marknad is byHost: the host, never sb_mode, says which database.
@@ -30,15 +32,33 @@ export function getListing(id: number, { anonymous = false } = {}) {
   });
 }
 
-/** The server's ANNONSER flag; throws when it does not answer. */
+/** The server's ANNONSER flag; throws when it does not answer. The same for everyone, so asked without the session. */
 export const listingsStatus = () =>
   fetchApi<{ enabled: boolean }>("/v2/marknad/status", {
     byHost: true,
+    credentials: "omit",
     timeout: 2500,
   }).then((status) => status.enabled === true);
 
 /** For menus and buttons: off when the server does not answer. One call per request. */
 export const listingsEnabled = cache(() => listingsStatus().catch(() => false));
+
+const known = new Map<boolean, { on: boolean; until: number }>();
+
+/**
+ * For the website, where every page has the links: asked once a minute and host, not once a visitor. The last answer
+ * stands when the server is down, or a closed forum would open again in the menu.
+ */
+export const siteListingsEnabled = cache(async () => {
+  const testHost = isTestHost(await headers());
+  const last = known.get(testHost);
+  if (last && Date.now() < last.until) return last.on;
+  const answer = await listingsStatus().catch(() => null);
+  const on = answer ?? last?.on ?? false;
+  const seconds = answer === null ? 10 : 60;
+  known.set(testHost, { on, until: Date.now() + seconds * 1000 });
+  return on;
+});
 
 /** Who is signed in of the host's database, where the ads are; null for nobody. */
 export function getAccount(): Promise<UserContext | null> {

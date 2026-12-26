@@ -5,7 +5,7 @@ import { LinkButton } from "@/components/public/LinkButton";
 import { NavDropdown } from "./NavDropdown.client";
 import { NavLink } from "./NavLink.client";
 import { MobileDrawer } from "./MobileDrawer.client";
-import { listingsEnabled } from "@/lib/marknad-server";
+import { siteListingsEnabled } from "@/lib/marknad-server";
 import { getNavigation } from "@/lib/payload-queries";
 
 // Safety net used only if the CMS Navigation collection is empty/unreachable,
@@ -45,7 +45,7 @@ const FALLBACK_NAV_LINKS = [
 export async function PublicNav() {
   const [cmsLinks, listings] = await Promise.all([
     getNavigation(),
-    listingsEnabled(),
+    siteListingsEnabled(),
   ]);
   // The ads take the forum's place the moment they are switched on, also in the CMS's own menu (#60).
   const NAV_LINKS = (cmsLinks.length ? cmsLinks : FALLBACK_NAV_LINKS).map(

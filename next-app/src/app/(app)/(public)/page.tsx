@@ -4,7 +4,7 @@ import { Box, Typography } from "@mui/material";
 import { LinkButton } from "@/components/public/LinkButton";
 import { Icon, ICONS } from "@/components/public/Icons";
 import { EUFundingBadge } from "@/components/public/EUFundingBadge";
-import { listingsEnabled } from "@/lib/marknad-server";
+import { siteListingsEnabled } from "@/lib/marknad-server";
 
 const heroLinkSx = {
   display: "inline-block",
@@ -590,7 +590,7 @@ function MemberSection({ listings }: { listings: boolean }) {
 }
 
 export default async function HomePage() {
-  const listings = await listingsEnabled();
+  const listings = await siteListingsEnabled();
   return (
     <>
       <HeroSection listings={listings} />

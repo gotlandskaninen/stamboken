@@ -1,7 +1,7 @@
 import { Box, Link, Typography } from "@mui/material";
 import { LinkButton } from "@/components/public/LinkButton";
 import { PageHeader } from "@/components/public/PageHeader";
-import { listingsEnabled } from "@/lib/marknad-server";
+import { siteListingsEnabled } from "@/lib/marknad-server";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Medlemsforum" };
@@ -36,8 +36,12 @@ function ForumClosed() {
           Till annonserna
         </LinkButton>
         <Typography sx={paragraph}>
-          <strong>Vill du sälja en kanin?</strong> Logga in i Stamboken, öppna
-          kaninens sida och klicka på knappen Annonsera. Behöver du hjälp? Mejla{" "}
+          <strong>Vill du sälja en kanin?</strong> Logga in i{" "}
+          <Link href="/stamboken/min-besattning" color="inherit" sx={tapTarget}>
+            Stamboken Online
+          </Link>
+          , öppna kaninens sida och klicka på knappen där det står Annonsera.
+          Behöver du hjälp? Mejla{" "}
           <Link
             href="mailto:stamboken@gotlandskaninen.se"
             color="inherit"
@@ -72,7 +76,7 @@ function ForumClosed() {
 }
 
 export default async function MedlemsforumPage() {
-  if (await listingsEnabled()) return <ForumClosed />;
+  if (await siteListingsEnabled()) return <ForumClosed />;
   return (
     <>
       <PageHeader
