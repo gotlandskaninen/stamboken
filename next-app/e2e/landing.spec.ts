@@ -22,7 +22,7 @@ test.describe("Landing page sections", () => {
     await expect(hero.getByText(/200 kr om året/)).toBeVisible();
     for (const [name, href] of [
       ["Logga in", "/stamboken/min-besattning"],
-      ["Medlemsforum", "/medlemsforum"],
+      ["Annonser", "/annonser"], // the test stack has the ads on
       ["Kontakt", "/kontakt"],
     ]) {
       await expect(
@@ -67,13 +67,13 @@ test.describe("Landing page sections", () => {
     ).toHaveAttribute("href", "/foreningen");
     await expect(
       page.getByRole("link", { name: /Köpa kanin/ }),
-    ).toHaveAttribute("href", "/kontakt");
+    ).toHaveAttribute("href", "/annonser");
   });
 
   test("member list links say where they lead", async ({ page }) => {
     await expect(
-      page.getByRole("link", { name: "Läs mer om Medlemsforum" }),
-    ).toHaveAttribute("href", "/medlemsforum");
+      page.getByRole("link", { name: "Läs mer om Annonser" }),
+    ).toHaveAttribute("href", "/annonser");
     await expect(
       page.getByRole("link", { name: "Läs mer om Stamboken Online" }),
     ).toHaveAttribute("href", "/stamboken-online");

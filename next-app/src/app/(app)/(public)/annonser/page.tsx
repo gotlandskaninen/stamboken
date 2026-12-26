@@ -30,6 +30,13 @@ export default async function ListingsPage() {
         listings={listings}
         onTestHost={isTestHost(await headers())}
       />
+      <p>
+        Hittar du ingen kanin?{" "}
+        <Link href="/kontakt" className={styles.link}>
+          Fråga genbanksansvarig
+        </Link>
+        .
+      </p>
       <Link href="/annonser/regler" className={styles.link}>
         Regler för annonser
       </Link>

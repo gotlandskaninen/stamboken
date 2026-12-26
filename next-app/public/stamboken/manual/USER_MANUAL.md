@@ -1162,7 +1162,8 @@ först till den riktiga stamboken; annonsen har en knapp för det.
 
 Annonserna är inte öppna än. Föreningen säger till när de öppnar.
 
-Annonserna finns på gotlandskaninen.se/annonser. Du behöver inget konto för att läsa dem.
+Annonserna finns på gotlandskaninen.se/annonser. Klicka **Annonser** i menyn på hemsidan.
+Du behöver inget konto för att läsa dem.
 
 1. Öppna annonsen. Under **Kontakta säljaren** skriver du ett **Meddelande**.
 2. Är du inloggad medlem ser du vad säljaren får veta om dig. Klicka **Skicka**.
