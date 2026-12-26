@@ -116,6 +116,8 @@ testas för sig, så körningen på `main` är den enda som testar summan.
 
 ## Tester och verktyg
 
+- **UI-ändringar** verifieras efter [VERIFICATION.md](VERIFICATION.md): roller, bredder,
+  testdata, egen stack och var CI lägger skärmbilderna.
 - **Kör aldrig pytest i dev-containern**, testerna tömmer databasen. Isolerad
   pytest-stack och dess fällor, vitest och Playwright: [TESTING.md](TESTING.md).
 - GitHub Actions är grinden för en PR: alla kontroller ska vara gröna före
@@ -126,8 +128,6 @@ testas för sig, så körningen på `main` är den enda som testar summan.
 - CMS lokalt från tom databas: [docs/local-cms-testing.md](docs/local-cms-testing.md).
   Google-inloggning lokalt: [docs/google-oauth-local-dev.md](docs/google-oauth-local-dev.md).
 - Genetik: `docker exec <api-container> flask genetics --help`.
-- Playwright MCP mot dev-stacken: alltid `https://localhost` via nginx, ignorera
-  certifikatfel, logga in med en testanvändare först; se [TESTING.md](TESTING.md).
 
 ## Git
 
