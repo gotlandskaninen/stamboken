@@ -550,3 +550,11 @@
 .onRabbit p {
   margin: 0;
 }
+
+/* "Tidigare annonser": a heading that opens, as large as a button */
+.earlier {
+  min-height: 44px;
+  padding-block: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}

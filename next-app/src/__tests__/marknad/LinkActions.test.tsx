@@ -98,6 +98,9 @@ describe("the reminder's link", () => {
     expect(actions.endByLink).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /Förläng/ })).toBeNull();
     expect(screen.getByText("Kaninen finns i en nyare annons.")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Ändra annonsen" }).getAttribute("href"),
+    ).toBe("/stamboken/annonser/7");
     await press("Ta bort annonsen");
     expect(await screen.findByText("Annonsen är borttagen.")).toBeTruthy();
     expect(actions.endByLink).toHaveBeenCalledWith("7.token");

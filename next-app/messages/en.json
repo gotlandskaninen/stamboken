@@ -1618,7 +1618,7 @@
     "mine": {
       "title": "My ads",
       "public": "See all ads",
-      "none": "You have no ads. Start on the rabbit's page.",
+      "none": "You have no ads.",
       "herd": "My herd",
       "state": {
         "utkast": "Draft, not published",
@@ -1642,9 +1642,9 @@
       "extended": "The ad is up until {{date}}.",
       "editLink": "Change the ad",
       "failed": "It did not work. Check that you are online and try again.",
-      "capped": "The 200 most recently changed ads are shown.",
       "testHost": "The ads are real, also when you are in the test environment.",
-      "earlier": "Earlier ads ({{n}})"
+      "earlier": "Earlier ads ({{n}})",
+      "start": "Start on the rabbit's page."
     },
     "gate": {
       "title": "Ads are written in the real stamboken.",

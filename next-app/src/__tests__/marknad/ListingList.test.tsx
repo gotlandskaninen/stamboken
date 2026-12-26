@@ -81,6 +81,17 @@ describe("ListingList", () => {
     );
   });
 
+  it("says when the list stops at 200 ads", () => {
+    const many = Array.from({ length: 200 }, (_, id) => listing({ id }));
+    render(<ListingList listings={many} onTestHost={false} />);
+    expect(
+      screen.getByText("Här visas de 200 senast publicerade annonserna."),
+    ).toBeTruthy();
+    cleanup();
+    list();
+    expect(screen.queryByText(/Här visas de 200/)).toBeNull();
+  });
+
   it("sorts by distance after a postal code", async () => {
     list();
     expect(order()).toEqual(["Norr", "Utan ort", "Gotland"]);

@@ -28,6 +28,7 @@ export default async function MyListingsPage() {
       <MyListings
         listings={listings}
         account={account.id}
+        hasHerd={!!account.is_owner?.length}
         host={isTestHost(await headers()) ? "demo" : "prod"}
       />
     </div>

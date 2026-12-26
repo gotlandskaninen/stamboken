@@ -153,6 +153,12 @@ export function LinkActions() {
       </p>
       {state.reason && <p>{state.reason}</p>}
       {problem}
+      {/* what stops the extension is mended in the form */}
+      {(!state.may_extend || error) && (
+        <Link href={`/stamboken/annonser/${state.id}`} className={styles.link}>
+          Ändra annonsen
+        </Link>
+      )}
       {asking ? (
         <>
           <p ref={question} tabIndex={-1} className={styles.label}>

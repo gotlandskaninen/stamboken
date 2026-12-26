@@ -1464,7 +1464,7 @@
     "mine": {
       "title": "Meine Anzeigen",
       "public": "Alle Anzeigen ansehen",
-      "none": "Du hast keine Anzeigen. Beginne auf der Seite des Kaninchens.",
+      "none": "Du hast keine Anzeigen.",
       "herd": "Meine Zucht",
       "state": {
         "utkast": "Entwurf, nicht veröffentlicht",
@@ -1488,9 +1488,9 @@
       "extended": "Die Anzeige ist bis {{date}} sichtbar.",
       "editLink": "Anzeige ändern",
       "failed": "Das hat nicht geklappt. Prüfe deine Internetverbindung und versuche es erneut.",
-      "capped": "Die 200 zuletzt geänderten Anzeigen werden gezeigt.",
       "testHost": "Die Anzeigen sind echt, auch wenn du in der Testumgebung bist.",
-      "earlier": "Frühere Anzeigen ({{n}})"
+      "earlier": "Frühere Anzeigen ({{n}})",
+      "start": "Beginne auf der Seite des Kaninchens."
     },
     "gate": {
       "title": "Anzeigen werden im echten Stamboken geschrieben.",

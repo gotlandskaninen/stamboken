@@ -265,6 +265,10 @@ export function ListingList({
           ))}
         </ul>
       )}
+      {/* the server's MAX_LISTED */}
+      {listings.length >= 200 && (
+        <p>Här visas de 200 senast publicerade annonserna.</p>
+      )}
       <p className={styles.muted}>Orter: GeoNames, CC BY 4.0</p>
     </div>
   );

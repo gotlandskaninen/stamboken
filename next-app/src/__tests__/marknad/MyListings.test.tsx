@@ -11,6 +11,8 @@ import {
 import "@/i18n";
 import ListPage from "@/app/(app)/stamboken/(dashboard)/annonser/page";
 import { MyListings } from "@/components/marknad/MyListings.client";
+import { ModeProvider } from "@/lib/mode-context";
+import type { Mode } from "@/lib/mode";
 import { fetchApi } from "@/lib/api";
 import type { OwnListing } from "@/lib/marknad";
 
@@ -50,8 +52,25 @@ const row = (over: Partial<OwnListing> = {}): OwnListing => ({
   mine: true,
   ...over,
 });
-const show = (over: Partial<OwnListing> = {}) =>
-  render(<MyListings listings={[row(over)]} account={5} host="prod" />);
+const list = (
+  listings: OwnListing[],
+  {
+    mode = "prod",
+    host = "prod",
+    hasHerd = true,
+  }: { mode?: Mode; host?: Mode; hasHerd?: boolean } = {},
+) =>
+  render(
+    <ModeProvider mode={mode}>
+      <MyListings
+        listings={listings}
+        account={5}
+        host={host}
+        hasHerd={hasHerd}
+      />
+    </ModeProvider>,
+  );
+const show = (over: Partial<OwnListing> = {}) => list([row(over)]);
 const controls = () =>
   [...screen.queryAllByRole("link"), ...screen.queryAllByRole("button")]
     .map((el) => el.textContent)
@@ -67,7 +86,7 @@ describe("Mina annonser", () => {
   it.each<[string, Partial<OwnListing>, string, string[]]>([
     [
       "utkast",
-      { state: "utkast", expires_at: null },
+      { state: "utkast", expires_at: null, extendable: false },
       "Utkast, inte publicerad",
       ["Ändra", "Ta bort annonsen"],
     ],
@@ -79,21 +98,21 @@ describe("Mina annonser", () => {
     ],
     [
       "sold",
-      { state: "vilar", reason: "sald" },
+      { state: "vilar", reason: "sald", extendable: false },
       "Kaninen är såld.",
-      ["Se", "Ändra", "Förläng 90 dagar", "Ta bort annonsen"],
+      ["Ändra", "Ta bort annonsen"],
     ],
     [
       "gone",
-      { state: "vilar", reason: "borta" },
+      { state: "vilar", reason: "borta", extendable: false },
       "Kaninen finns inte längre i besättningen.",
-      ["Se", "Ändra", "Förläng 90 dagar", "Ta bort annonsen"],
+      ["Ändra", "Ta bort annonsen"],
     ],
     [
       "in a newer ad",
-      { state: "vilar", reason: "annan_annons" },
+      { state: "vilar", reason: "annan_annons", extendable: false },
       "Kaninen finns i en nyare annons.",
-      ["Se", "Ändra", "Förläng 90 dagar", "Ta bort annonsen"],
+      ["Se", "Ändra", "Ta bort annonsen"],
     ],
     [
       "no right left",
@@ -118,6 +137,12 @@ describe("Mina annonser", () => {
       { state: "utgangen" },
       "Gick ut 23 mars 2027",
       ["Se", "Ändra", "Förläng 90 dagar", "Ta bort annonsen"],
+    ],
+    [
+      "expired and sold",
+      { state: "utgangen", reason: "sald", extendable: false },
+      "Kaninen är såld.",
+      ["Ändra", "Ta bort annonsen"],
     ],
     ["removed", { state: "borttagen" }, "Borttagen", []],
     [
@@ -158,20 +183,73 @@ describe("Mina annonser", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
-  it("puts ended and removed ads last and keeps the server's order", () => {
+  it("puts the ads that are over last, and the removed ones under a closed heading", () => {
     const states = ["borttagen", "utgangen", "publik", "nekad", "utkast"];
-    render(
-      <MyListings
-        listings={states.map((state, id) =>
-          row({ id, title: state, state: state as OwnListing["state"] }),
-        )}
-        account={5}
-        host="prod"
-      />,
+    list(
+      states.map((state, id) =>
+        row({ id, title: state, state: state as OwnListing["state"] }),
+      ),
     );
     expect(
       screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
-    ).toEqual(["publik", "utkast", "borttagen", "utgangen", "nekad"]);
+    ).toEqual(["publik", "utkast", "utgangen", "nekad", "borttagen"]);
+    const earlier = screen
+      .getByText("Tidigare annonser (1)")
+      .closest("details")!;
+    expect(earlier.open).toBe(false);
+    expect(earlier).toHaveTextContent("borttagen");
+    expect(earlier).not.toHaveTextContent("nekad");
+  });
+
+  it("has no heading for earlier ads without any", () => {
+    show();
+    expect(screen.queryByText(/Tidigare annonser/)).toBeNull();
+  });
+
+  it("sends only a member with a herd to the rabbit's page", () => {
+    list([]);
+    expect(screen.getByText("Börja på kaninens sida.")).toBeInTheDocument();
+    cleanup();
+    list([], { hasHerd: false });
+    expect(screen.getByText("Du har inga annonser.")).toBeInTheDocument();
+    expect(screen.queryByText("Börja på kaninens sida.")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Min besättning" })).toBeNull();
+  });
+
+  const REAL = "Annonserna är riktiga, också när du är i testmiljön.";
+
+  it("says that the ads are real to who is in the testmiljö, also before a removal", () => {
+    list([row()], { mode: "demo" });
+    expect(screen.getAllByText(REAL)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort annonsen" }));
+    expect(screen.getAllByText(REAL)).toHaveLength(2);
+  });
+
+  it.each([
+    ["prod", "prod"],
+    ["demo", "demo"],
+    ["prod", "demo"],
+  ] as const)("says nothing of it with mode %s on host %s", (mode, host) => {
+    list([row()], { mode, host });
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort annonsen" }));
+    expect(screen.queryByText(REAL)).toBeNull();
+  });
+
+  it("says that the reader is signed out, with the way back", async () => {
+    extendListing.mockResolvedValue({
+      ok: false,
+      status: 401,
+      error: "Logga in.",
+    });
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Förläng 90 dagar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Du är utloggad. Logga in och försök igen.",
+    );
+    expect(screen.getByRole("link", { name: "Logga in" })).toHaveAttribute(
+      "href",
+      `/auth/sign-in?return_to=${encodeURIComponent("/")}`,
+    );
   });
 
   it("shows why it cannot be extended, with the way to change it", async () => {
@@ -197,7 +275,8 @@ describe("Mina annonser", () => {
     }) as typeof fetchApi);
     removeListing.mockResolvedValue({ ok: true });
     sessionStorage.setItem("marknad:5:prod:7", "{}");
-    render(await ListPage()); // the mode cookie says demo, the host is production's
+    // the mode cookie says demo, the host is production's
+    render(<ModeProvider mode="demo">{await ListPage()}</ModeProvider>);
     for (const [, options] of vi.mocked(fetchApi).mock.calls)
       expect(options?.byHost).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Ta bort annonsen" }));

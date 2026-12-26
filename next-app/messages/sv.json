@@ -1760,7 +1760,7 @@
     "mine": {
       "title": "Mina annonser",
       "public": "Se alla annonser",
-      "none": "Du har inga annonser. Börja på kaninens sida.",
+      "none": "Du har inga annonser.",
       "herd": "Min besättning",
       "state": {
         "utkast": "Utkast, inte publicerad",
@@ -1784,9 +1784,9 @@
       "extended": "Annonsen ligger uppe till {{date}}.",
       "editLink": "Ändra annonsen",
       "failed": "Det gick inte. Kontrollera att du har internet och försök igen.",
-      "capped": "Här visas de 200 senast ändrade annonserna.",
       "testHost": "Annonserna är riktiga, också när du är i testmiljön.",
-      "earlier": "Tidigare annonser ({{n}})"
+      "earlier": "Tidigare annonser ({{n}})",
+      "start": "Börja på kaninens sida."
     },
     "gate": {
       "title": "Annonser skrivs i den riktiga stamboken.",
