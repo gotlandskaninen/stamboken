@@ -6,7 +6,12 @@ import type { PaginatedIndividualItem } from "@/redux/api/apiSlice";
 import type { SaleBuyer } from "@/components/individual/BuyerFields";
 import { fetchApi, ApiError } from "@/lib/api";
 import { crops, toApiFrame } from "./image";
-import { CERT_FORMAT_LABEL, DIGITAL_FORMATS, UNMASKED_FORMATS } from "./lib";
+import {
+  CERT_FORMAT_LABEL,
+  DIGITAL_FORMATS,
+  UNMASKED_FORMATS,
+  normalNumber,
+} from "./lib";
 import type {
   InboxDocument,
   InboxItem,
@@ -602,13 +607,16 @@ export async function rabbitCard(
 export async function searchRabbits(
   text: string,
   env: Mode,
+  sex?: "female" | "male",
 ): Promise<{ items: PaginatedIndividualItem[]; total: number }> {
   if (typeof text !== "string") return { items: [], total: 0 };
   const query = new URLSearchParams({
-    search: text.trim().slice(0, 50),
+    // a whole number typed as on the paper ("g9001 2511") is searched as the registry writes it
+    search: (normalNumber(text) ?? text.trim()).slice(0, 50),
     per_page: "20",
     sort: "number",
   });
+  if (sex === "female" || sex === "male") query.set("sex", sex);
   const found = await fetchApi<{
     items: PaginatedIndividualItem[];
     total_count: number;

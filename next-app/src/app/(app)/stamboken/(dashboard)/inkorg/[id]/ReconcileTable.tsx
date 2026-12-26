@@ -1,9 +1,10 @@
 "use client";
 
-import { useId } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import Link from "next/link";
 import {
   takeRead,
+  withLetter,
   type CertForm,
   type Grandparents,
   type Proposal,
@@ -13,6 +14,9 @@ import {
   type SaveMode,
 } from "../lib";
 import HelpTooltip from "@/components/genetics/HelpTooltip";
+import { IndividualAutocomplete } from "@/components/herd/IndividualAutocomplete";
+import { useMode } from "@/lib/mode-context";
+import { searchRabbits } from "../actions";
 import styles from "../inkorg.module.css";
 
 const ROWS: [RowKey, string][] = [
@@ -32,7 +36,23 @@ const ROWS: [RowKey, string][] = [
   ["farfar", "Farfar"],
   ["farmor", "Farmor"],
 ];
-const GRANDPARENTS = new Set<RowKey>(["morfar", "mormor", "farfar", "farmor"]);
+export const GRANDPARENTS = new Set<RowKey>([
+  "morfar",
+  "mormor",
+  "farfar",
+  "farmor",
+]);
+/** The fields that hold an individual number: they start with the genebank's letter (#445). */
+export const NUMBER_FIELDS: RowKey[] = [
+  "individual",
+  "paper_number",
+  "mother",
+  "father",
+];
+const LETTERS = [
+  ["G", "gotlandskanin"],
+  ["M", "mellerudskanin"],
+];
 // What Spara needs in each mode. A new rabbit, as in "Registrera kanin" (Jonas 2026-11-27): nothing on the
 // paper is left out; a certificate that cannot be read waits until the handler has found the details.
 const REQUIRED: Record<SaveMode, RowKey[]> = {
@@ -179,12 +199,75 @@ const shown = (key: RowKey, value: string | number | null | undefined) =>
       ? (SEX[value] ?? String(value))
       : String(value);
 
+/** Mor, far or the rabbit itself: typed as before, or picked from a search by number or name (#445). */
+function RabbitField({
+  sex,
+  value,
+  onType,
+  onPick,
+  id,
+  required,
+  error,
+  htmlInput,
+}: {
+  sex?: "female" | "male";
+  value: string;
+  /** Returns what the field then shows. */
+  onType: (text: string, ownLetter: boolean) => string;
+  onPick: (number: string) => void;
+  id: string;
+  required: boolean;
+  error: boolean;
+  htmlInput: React.InputHTMLAttributes<HTMLInputElement>;
+}) {
+  const env = useMode();
+  // the last input left nothing but the genebank's letter, typed over what was there: it is the user's, not the shown one
+  const ownLetter = useRef(false);
+  const [total, setTotal] = useState(0);
+  const search = useCallback(
+    async (text: string) => {
+      const found = await searchRabbits(text, env, sex);
+      setTotal(found.total);
+      return found.items;
+    },
+    [env, sex],
+  );
+  return (
+    <IndividualAutocomplete
+      id={id}
+      label=""
+      sex={sex}
+      search={search}
+      freeSolo
+      value={value}
+      onInputChange={(text, deleting) => {
+        const shown = onType(text, ownLetter.current);
+        ownLetter.current = !deleting && text.trim().toUpperCase() === shown;
+        return shown;
+      }}
+      onChange={(item) => {
+        if (!item) return;
+        setTotal(0); // "Många träffar" is about a search, not the rabbit picked
+        onPick(item.number);
+      }}
+      required={required}
+      error={error}
+      htmlInput={htmlInput}
+      noOptionsText="Ingen kanin hittades. Numret går att skriva."
+      helperText={
+        total > 20 ? "Många träffar: skriv mer för att se rätt kanin." : null
+      }
+    />
+  );
+}
+
 /**
  * The queue's certificate form as a table: per row what the image reading
  * read (Inläst från fotot), what the handler types off the paper (Avskrivet), the
  * registry's value and a status in words, recomputed by the caller as she
- * types. A number not in the registry offers those one character off, and an
- * osäker row offers to take what was read. A new rabbit's number already in
+ * types. A number not in the registry offers those one character off, an
+ * osäker row offers to take what was read, and a row the registry has a value
+ * for offers "Samma som Stamboken" (#706). The grandparents have no field. A new rabbit's number already in
  * the registry offers to switch to that rabbit. In a narrow pane each row is a
  * card.
  */
@@ -199,6 +282,8 @@ export function ReconcileTable({
   errors,
   onExisting,
   fixed = [],
+  letter = "",
+  onLetter,
 }: {
   mode: SaveMode;
   values: CertForm & Grandparents;
@@ -213,15 +298,24 @@ export function ReconcileTable({
   onExisting: (number: string) => void;
   /** Rows shown but not typed into: Köpt kanin compares the rabbit the sale is for. */
   fixed?: RowKey[];
+  /** The genebank's letter the empty number fields show; "" while unknown. */
+  letter?: string;
+  onLetter?: (letter: string) => void;
 }) {
   const id = useId();
 
   const field = (key: RowKey, label: string) => {
     const error = errors[key as keyof CertForm];
+    const prefix = NUMBER_FIELDS.includes(key) ? letter : "";
+    const type = (text: string, ownLetter = false) => {
+      const stored = withLetter(prefix, text, !values[key] && !ownLetter);
+      onChange(key, stored);
+      return stored || prefix;
+    };
     const props = {
       id: `${id}-${key}`,
       className: styles.reconcileInput,
-      value: values[key],
+      value: values[key] || prefix,
       required: REQUIRED[mode].includes(key),
       readOnly: fixed.includes(key),
       // Compared only, never saved: owned by no form, so it never stops Spara.
@@ -230,47 +324,73 @@ export function ReconcileTable({
       "aria-invalid": error ? true : false,
       "aria-describedby": error ? `${id}-${key}-error` : undefined,
       onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-        onChange(key, e.target.value),
+        type(e.target.value),
     };
-    const input =
-      key === "sex" || (key === "color" && colors.length > 0) ? (
-        <select {...props}>
-          <option value="">Välj</option>
-          {key === "sex"
-            ? Object.entries(SEX).map(([value, word]) => (
-                <option key={value} value={value}>
-                  {word}
-                </option>
-              ))
-            : colors.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-        </select>
-      ) : (
-        <input
-          {...props}
-          type={
-            key === "birth_date"
-              ? "date"
-              : key === "litter_size" || key === "litter_size6w"
-                ? "number"
-                : "text"
-          }
-          min={key === "litter_size" || key === "litter_size6w" ? 1 : undefined}
-          max={
-            key === "litter_size6w" && whole(values.litter_size) >= 1
-              ? whole(values.litter_size)
-              : undefined
-          }
-          maxLength={
-            key === "paper_certificate" ? 20 : key === "name" ? 50 : undefined
-          }
-          autoComplete="off"
-          spellCheck={false}
-        />
-      );
+    const searched =
+      (key === "individual" || key === "mother" || key === "father") &&
+      !fixed.includes(key);
+    // Stamboken's colour may be off the list: the menu must still show it after "Samma som Stamboken".
+    const options =
+      values.color === answer?.rows.color?.value &&
+      !colors.includes(values.color)
+        ? [values.color, ...colors]
+        : colors;
+    const input = searched ? (
+      <RabbitField
+        sex={
+          key === "mother" ? "female" : key === "father" ? "male" : undefined
+        }
+        id={props.id}
+        value={props.value}
+        onType={type}
+        onPick={(number) => onChange(key, number)}
+        required={props.required}
+        error={!!error}
+        htmlInput={{
+          form: props.form,
+          // only when set: undefined would take the help text's own link away
+          ...(error && { "aria-describedby": props["aria-describedby"] }),
+          spellCheck: false,
+        }}
+      />
+    ) : key === "sex" || (key === "color" && colors.length > 0) ? (
+      <select {...props}>
+        <option value="">Välj</option>
+        {key === "sex"
+          ? Object.entries(SEX).map(([value, word]) => (
+              <option key={value} value={value}>
+                {word}
+              </option>
+            ))
+          : options.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+      </select>
+    ) : (
+      <input
+        {...props}
+        type={
+          key === "birth_date"
+            ? "date"
+            : key === "litter_size" || key === "litter_size6w"
+              ? "number"
+              : "text"
+        }
+        min={key === "litter_size" || key === "litter_size6w" ? 1 : undefined}
+        max={
+          key === "litter_size6w" && whole(values.litter_size) >= 1
+            ? whole(values.litter_size)
+            : undefined
+        }
+        maxLength={
+          key === "paper_certificate" ? 20 : key === "name" ? 50 : undefined
+        }
+        autoComplete="off"
+        spellCheck={false}
+      />
+    );
     return (
       <>
         {input}
@@ -305,6 +425,28 @@ export function ReconcileTable({
             ? "Jämför med registret …"
             : null}
       </p>
+      {onLetter && (
+        <div className={styles.row}>
+          <span className={styles.muted}>Bokstav i numren:</span>
+          <div
+            className={styles.segment}
+            role="group"
+            aria-label="Bokstav i numren"
+          >
+            {LETTERS.map(([value, breed]) => (
+              <button
+                key={value}
+                type="button"
+                className="sb-btn sb-btn-secondary sb-btn-sm"
+                aria-pressed={letter === value}
+                onClick={() => onLetter(value)}
+              >
+                {value} {breed}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className={styles.reconcileFrame}>
         <table>
           <thead>
@@ -320,20 +462,29 @@ export function ReconcileTable({
             {rowKeys(mode).map(([key, label]) => {
               const row = answer?.rows[key];
               const read = proposal?.fields[key]?.read;
+              const gp = GRANDPARENTS.has(key) || undefined;
               const take =
-                row?.status === "osaker" && read
+                !gp && row?.status === "osaker" && read
                   ? takeRead(key, read, colors)
                   : null;
               // A colour in another case than the genebank's list: registration takes only the list's spelling.
               const spelled =
                 key === "color" &&
+                row?.value === undefined &&
                 row?.status === "skiljer" &&
                 typeof row.registry === "string" &&
                 row.registry !== values.color &&
                 row.registry.toLowerCase() === values.color.toLowerCase()
                   ? row.registry
                   : null;
-              const gp = GRANDPARENTS.has(key) || undefined;
+              // #706: the handler read the paper, and it says what Stamboken says
+              const same =
+                !gp &&
+                !fixed.includes(key) &&
+                row?.value !== undefined &&
+                (!values[key].trim() || row.status === "skiljer")
+                  ? String(row.value)
+                  : null;
               return [
                 <tr
                   key={key}
@@ -342,7 +493,11 @@ export function ReconcileTable({
                   data-missing={lacks(mode, key, values, colors) || undefined}
                 >
                   <th scope="row">
-                    <label htmlFor={`${id}-${key}`}>{label}</label>
+                    {gp ? (
+                      label
+                    ) : (
+                      <label htmlFor={`${id}-${key}`}>{label}</label>
+                    )}
                     {REQUIRED[mode].includes(key) && (
                       <span aria-hidden="true" className={styles.requiredMark}>
                         *
@@ -355,7 +510,52 @@ export function ReconcileTable({
                   >
                     {read || "–"}
                   </td>
-                  <td className={styles.reconcilePaper}>{field(key, label)}</td>
+                  <td
+                    className={styles.reconcilePaper}
+                    // the other genebank's letter left alone in a number field is nothing typed (#445)
+                    onBlur={() => {
+                      if (
+                        NUMBER_FIELDS.includes(key) &&
+                        /^\s*[GM]{1,2}\s*$/i.test(values[key])
+                      )
+                        onChange(key, "");
+                    }}
+                  >
+                    {gp ? null : field(key, label)}
+                    {(take !== null || same !== null || spelled !== null) && (
+                      <div className={styles.rowButtons}>
+                        {take !== null && (
+                          <button
+                            type="button"
+                            className="sb-btn sb-btn-secondary sb-btn-sm"
+                            aria-label={`Ta inläst: ${label}`}
+                            onClick={() => onChange(key, take)}
+                          >
+                            Ta inläst
+                          </button>
+                        )}
+                        {same !== null && (
+                          <button
+                            type="button"
+                            className="sb-btn sb-btn-secondary sb-btn-sm"
+                            aria-label={`Samma som Stamboken: ${label}`}
+                            onClick={() => onChange(key, same)}
+                          >
+                            Samma som Stamboken
+                          </button>
+                        )}
+                        {spelled !== null && (
+                          <button
+                            type="button"
+                            className="sb-btn sb-btn-secondary sb-btn-sm"
+                            onClick={() => onChange(key, spelled)}
+                          >
+                            Skriv {spelled}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </td>
                   <td
                     className={styles.reconcileRegistry}
                     data-label="I Stamboken"
@@ -390,33 +590,10 @@ export function ReconcileTable({
                         Byt till kanin som finns
                       </button>
                     )}
-                    {take !== null && (
-                      <button
-                        type="button"
-                        className="sb-btn sb-btn-secondary sb-btn-sm"
-                        aria-label={`Ta inläst: ${label}`}
-                        onClick={() => onChange(key, take)}
-                      >
-                        Ta inläst
-                      </button>
-                    )}
-                    {spelled !== null && (
-                      <button
-                        type="button"
-                        className="sb-btn sb-btn-secondary sb-btn-sm"
-                        onClick={() => onChange(key, spelled)}
-                      >
-                        Skriv {spelled}
-                      </button>
-                    )}
                   </td>
                 </tr>,
-                row?.near?.length ? (
-                  <tr
-                    key={`${key}-near`}
-                    className={styles.nearRow}
-                    data-grandparent={gp}
-                  >
+                !gp && row?.near?.length ? (
+                  <tr key={`${key}-near`} className={styles.nearRow}>
                     <td colSpan={5}>
                       <div className={styles.near}>
                         <span>Menar du:</span>
