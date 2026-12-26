@@ -334,6 +334,12 @@ for (const width of WIDTHS) {
       await outsider.goto("/annonser/regler");
       await expect(heading(outsider, "Regler för annonser")).toBeVisible();
       await check(outsider);
+      // the reminder's page, here without the mail's token
+      await outsider.goto("/annonser/forlang");
+      await expect(
+        outsider.getByText("Öppna länken i mejlet för att förlänga annonsen."),
+      ).toBeVisible();
+      await check(outsider);
 
       const message = `Finns hon kvar? ${randomUUID()}`;
       const email = await writeAsOutsider(outsider, id, message);
