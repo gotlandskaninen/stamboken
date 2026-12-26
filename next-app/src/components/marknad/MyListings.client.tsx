@@ -31,7 +31,8 @@ export function MyListings({
 }) {
   const { t } = useTranslation();
   // the ads are the host's: on the real one they are real also in the testmiljö
-  const real = host === "prod" && useMode() !== host;
+  const mode = useMode();
+  const real = host === "prod" && mode !== host;
   // the server's order, newest first, with the ads that are over last
   const over = ({ state }: OwnListing) =>
     Number(["utgangen", "nekad"].includes(state));
