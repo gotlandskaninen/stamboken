@@ -8,6 +8,8 @@ import Gone from "@/app/(app)/(public)/annonser/[id]/not-found";
 import ListPage from "@/app/(app)/(public)/annonser/page";
 import RulesPage from "@/app/(app)/(public)/annonser/regler/page";
 import LinkPage from "@/app/(app)/(public)/annonser/forlang/page";
+import EditPage from "@/app/(app)/stamboken/(dashboard)/annonser/[id]/page";
+import NewPage from "@/app/(app)/stamboken/(dashboard)/annonser/ny/page";
 import ErrorPage from "@/app/(app)/(public)/annonser/error";
 import { fields, listing, rabbit, underlag, viewer } from "./fixtures";
 
@@ -267,5 +269,53 @@ describe("the public pages", () => {
   it("has the link's page also when the server does not answer", async () => {
     api.mockRejectedValue(new TypeError("fetch failed"));
     await expect(LinkPage()).resolves.toBeTruthy();
+  });
+});
+
+describe("the seller's pages", () => {
+  it("answers not found for an ended ad", async () => {
+    api.mockImplementation((async (path: string) => {
+      if (path === "/v2/marknad/status") return { enabled: true };
+      if (path === "/user") return { id: 5 };
+      return { state: "borttagen", fields: fields(), underlag: underlag() };
+    }) as typeof fetchApi);
+    await expect(EditPage(params("7"))).rejects.toThrow("NOT_FOUND");
+  });
+
+  it("asks the host's database for the form's underlag and the edit view", async () => {
+    api.mockImplementation((async (path: string) => {
+      if (path === "/v2/marknad/status") return { enabled: true };
+      if (path === "/user") return { id: 5 };
+      return { state: "utkast", fields: fields(), underlag: underlag() };
+    }) as typeof fetchApi);
+    await EditPage(params("7"));
+    await NewPage({
+      searchParams: Promise.resolve({ kanin: "G9001-2601", id: "1" }),
+    });
+    const calls = api.mock.calls.filter(([path]) =>
+      /redigera|underlag/.test(path),
+    );
+    expect(calls).toHaveLength(2);
+    for (const [, options] of calls) expect(options?.byHost).toBe(true);
+  });
+
+  it("offers no sale link on the seller's draft", async () => {
+    reader = viewer({
+      signed_in: true,
+      is_advertiser: true,
+      removes_as: "egen",
+    });
+    const before = api.getMockImplementation()!;
+    api.mockImplementation((async (path: string) => {
+      if (path === "/v2/marknad/7/redigera")
+        return { fields: fields(), underlag: underlag() };
+      if (path === "/v2/marknad/7")
+        return { ...listing({ published_at: null }), viewer: reader };
+      return before(path);
+    }) as typeof fetchApi);
+    render(await AdPage(params("7")));
+    expect(
+      screen.queryByRole("link", { name: "Registrera försäljningen" }),
+    ).toBeNull();
   });
 });

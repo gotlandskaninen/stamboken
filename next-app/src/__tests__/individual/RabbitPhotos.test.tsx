@@ -1563,3 +1563,22 @@ describe("RabbitPhotos: while the public ads are on (#60)", () => {
     expect(screen.queryByText(sentence, { exact: false })).toBeNull();
   });
 });
+
+describe("RabbitPhotos: the certificate and the ads", () => {
+  it.each([true, false])(
+    "says that the certificate is in no ad only with the ads on: %s",
+    async (on) => {
+      signedIn.value = on ? { listings: "prod" } : null;
+      serve({ photos: eight(1) });
+      show({ certificate });
+      await loaded();
+      fireEvent.click(button("Visa intyget"));
+      fireEvent.click(button(/^Förstora bilden/));
+      const said = screen
+        .getByRole("dialog", { name: "Intyg" })
+        .textContent!.includes("Det kommer aldrig med i en annons.");
+      expect(said).toBe(on);
+      signedIn.value = null;
+    },
+  );
+});

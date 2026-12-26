@@ -38,6 +38,7 @@ const {
   mode: { value: "prod" },
   user: { value: { is_admin: true } as Record<string, unknown> },
 }));
+const { removeListing } = vi.hoisted(() => ({ removeListing: vi.fn() }));
 const { getGenebankHerds } = vi.hoisted(() => ({
   getGenebankHerds: vi.fn((): Promise<unknown> => new Promise(() => {})),
 }));
@@ -95,7 +96,7 @@ vi.mock("@/components/individual/NotesSection", () => ({
   ),
 }));
 vi.mock("@/app/(app)/(public)/annonser/actions", () => ({
-  removeListing: vi.fn(),
+  removeListing,
 }));
 vi.mock("@/components/tyck-till/TyckTillDialog.client", () => ({
   TyckTillLink: () => null,
@@ -262,6 +263,20 @@ describe("the rabbit's page", () => {
       screen.getByRole("button", { name: "Ta bort annonsen" }),
     ).toBeInTheDocument();
     expect(advertise()).toBeNull();
+  });
+
+  it("removing the ad forgets the text kept for it", async () => {
+    user.value = on;
+    removeListing.mockResolvedValue({ ok: true });
+    sessionStorage.setItem("marknad:5:prod:7", "{}");
+    render(
+      ui({ ...saga, ad: listing({ state: "publik", id: 7, mine: true }) }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort annonsen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort annonsen" }));
+    await waitFor(() =>
+      expect(sessionStorage.getItem("marknad:5:prod:7")).toBeNull(),
+    );
   });
 
   it("an ad in another's name: who, to see it and to remove it", () => {

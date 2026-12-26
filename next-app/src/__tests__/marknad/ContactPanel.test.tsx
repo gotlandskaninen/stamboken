@@ -7,7 +7,11 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { ContactPanel } from "@/components/marknad/ContactPanel.client";
+import { Suspense, use, useState } from "react";
+import {
+  ContactPanel,
+  ContactUnreachable,
+} from "@/components/marknad/ContactPanel.client";
 import { RemoveListing } from "@/components/marknad/RemoveListing.client";
 import { ReportListing } from "@/components/marknad/ReportListing.client";
 import * as actions from "@/app/(app)/(public)/annonser/actions";
@@ -559,5 +563,91 @@ describe("while the removal or report runs", () => {
     press("Anmäl annonsen");
     press("Skicka");
     await waitFor(() => expect(cancel().disabled).toBe(true));
+  });
+});
+
+describe("the kept message", () => {
+  const stored = (until: number) =>
+    JSON.stringify({
+      body: "Hej!",
+      email: "",
+      step: "form",
+      sent: { messageId: 0, replyTo: "" },
+      until,
+    });
+  const props = { sender: member, account: "konto-5" };
+
+  it("is not written for another account that the page is rendered again for", async () => {
+    sessionStorage.setItem(
+      "marknad:svar:konto-5:7",
+      stored(Date.now() + 60_000),
+    );
+    const { rerender } = panel(signedIn, props);
+    rerender(
+      <ContactPanel
+        listingId={7}
+        breed="gotlandskanin"
+        audience="alla"
+        viewer={viewer(signedIn)}
+        account="konto-6"
+        sender={member}
+        canChangeEmail={false}
+      />,
+    );
+    type("Meddelande", "Något nytt");
+    expect(sessionStorage.getItem("marknad:svar:konto-6:7")).toBeNull();
+  });
+
+  it("is dropped when a member's message went without a code", async () => {
+    sessionStorage.setItem(
+      "marknad:svar:konto-5:7",
+      stored(Date.now() + 60_000),
+    );
+    send.mockResolvedValue({
+      ok: true,
+      code_required: false,
+      message_id: 3,
+      reply_to: member.reply_to,
+    });
+    panel(signedIn, props);
+    press("Skicka");
+    await waitFor(() => expect(sessionStorage.length).toBe(0));
+  });
+
+  it("older than it holds is swept for every ad and account", () => {
+    sessionStorage.setItem("marknad:svar:ingen:9", stored(Date.now() - 1));
+    sessionStorage.setItem(
+      "marknad:svar:konto-6:8",
+      stored(Date.now() + 60_000),
+    );
+    sessionStorage.setItem("marknad:5:prod:7", "{}");
+    panel();
+    expect(Object.keys(sessionStorage).sort()).toEqual([
+      "marknad:5:prod:7",
+      "marknad:svar:konto-6:8",
+    ]);
+  });
+});
+
+describe("the form that could not be shown", () => {
+  it("Försök igen is disabled while it works", async () => {
+    function Page() {
+      const [waits, setWaits] = useState<Promise<never> | null>(null);
+      refresh.mockImplementation(() => setWaits(new Promise(() => {})));
+      return (
+        <>
+          <ContactUnreachable />
+          <Suspense>{waits && <Wait on={waits} />}</Suspense>
+        </>
+      );
+    }
+    const Wait = ({ on }: { on: Promise<never> }) => use(on);
+    render(<Page />);
+    press("Försök igen");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Försök igen" }),
+      ).toHaveProperty("disabled", true),
+    );
   });
 });

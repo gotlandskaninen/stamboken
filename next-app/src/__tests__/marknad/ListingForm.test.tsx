@@ -11,6 +11,7 @@ import {
   within,
 } from "@testing-library/react";
 import "@/i18n";
+import { NOT_SENT } from "@/lib/marknad";
 import { HostGate } from "@/components/marknad/HostGate.client";
 import { ListingForm } from "@/components/marknad/ListingForm.client";
 import { ModeProvider } from "@/lib/mode-context";
@@ -605,5 +606,95 @@ describe("what the browser and the review found", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("region", { name: "Det här hämtas från Stamboken" }),
     );
+  });
+});
+
+describe("rules that hold", () => {
+  const preview_ = () =>
+    screen.findByRole("heading", { name: "Så här ser annonsen ut" });
+  const input = (name: string) => screen.getByRole("textbox", { name });
+
+  it("a chosen Genbanksbesättningar is dropped when a rabbit without a certificate is added", () => {
+    const two = underlag({
+      rabbits: [
+        formRabbit(),
+        formRabbit({
+          id: 2,
+          number: "G9001-2602",
+          name: "Bertil",
+          certificate: null,
+        }),
+      ],
+    });
+    form({ underlag: two });
+    fireEvent.click(herds());
+    press("Lägg till fler kaniner");
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Bertil/ }));
+    for (const radio_ of screen.getAllByRole("radio"))
+      expect(radio_).not.toBeChecked();
+  });
+
+  it("Publicera is disabled while pending, and the preview's heading has focus", async () => {
+    actions.publishListing.mockReturnValue(new Promise(() => {}));
+    form({ ad: draft() });
+    press("Förhandsgranska");
+    const shown = await preview_();
+    await waitFor(() => expect(document.activeElement).toBe(shown));
+    await pressWhenReady("Publicera");
+    expect(screen.getByRole("button", { name: "Publicera" })).toBeDisabled();
+  });
+
+  it("sends a price that is not a number as written, and finds a typed town's county", async () => {
+    form();
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await act(async () => {});
+    fireEvent.change(screen.getByRole("combobox", { name: "Ort" }), {
+      target: { value: "testby" },
+    });
+    fireEvent.change(input("Pris i kronor (om du vill)"), {
+      target: { value: "400 kr" },
+    });
+    press("Förhandsgranska");
+    await waitFor(() => expect(actions.createListing).toHaveBeenCalled());
+    expect(actions.createListing.mock.calls[0][0]).toMatchObject({
+      price: "400 kr",
+      town: "Testby",
+      region: "Testlän",
+    });
+  });
+
+  it.each([
+    ["prod", "/api/v2/marknad/orter"],
+    ["demo", "/api-test/v2/marknad/orter"],
+  ] as const)("asks for the towns of the %s host", (host, url) => {
+    render(
+      <ModeProvider mode={host}>
+        <ListingForm
+          account={5}
+          host={host}
+          underlag={underlag()}
+          rabbitId={1}
+        />
+      </ModeProvider>,
+    );
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe(url);
+  });
+
+  it("says when the message did not get through", async () => {
+    actions.createListing.mockRejectedValue(new TypeError("Failed to fetch"));
+    form();
+    press("Förhandsgranska");
+    expect(await screen.findByRole("alert")).toHaveTextContent(NOT_SENT);
+  });
+
+  it("the last rabbit cannot be unticked", () => {
+    form({
+      underlag: underlag({
+        rabbits: [formRabbit(), formRabbit({ id: 2, name: "Bertil" })],
+      }),
+    });
+    press("Lägg till fler kaniner");
+    expect(screen.getByRole("checkbox", { name: /^Greta/ })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /^Bertil/ })).toBeEnabled();
   });
 });

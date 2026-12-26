@@ -214,3 +214,12 @@ describe("Mina annonser", () => {
     ).toBeNull();
   });
 });
+
+it("says when Förläng did not get through", async () => {
+  extendListing.mockRejectedValue(new TypeError("Failed to fetch"));
+  show();
+  fireEvent.click(screen.getByRole("button", { name: "Förläng 90 dagar" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Det gick inte. Kontrollera att du har internet och försök igen.",
+  );
+});

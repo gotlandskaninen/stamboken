@@ -100,6 +100,11 @@ export function ContactPanel({
       keep(key, { body, email, step, sent, until: kept.until });
   }, [kept, key, body, email, step, sent]);
   useEffect(() => {
+    try {
+      // what has run out goes also for the ads and accounts that are not on the screen
+      for (const name of Object.keys(sessionStorage))
+        if (name.startsWith("marknad:svar:")) recall(name);
+    } catch {}
     const draft = recall(key);
     if (!draft) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- storage is only in the browser, after hydration
@@ -447,6 +452,7 @@ export function ContactPanel({
 /** In the panel's place when the server did not say who is signed in. */
 export function ContactUnreachable() {
   const router = useRouter();
+  const [pending, startTransition] = useTransition();
   return (
     <section className={`${styles.stack} ${styles.panel}`}>
       <h2 className={styles.h2}>Kontakta säljaren</h2>
@@ -454,7 +460,8 @@ export function ContactUnreachable() {
       <button
         type="button"
         className={`sb-btn sb-btn-secondary ${styles.button}`}
-        onClick={() => router.refresh()}
+        disabled={pending}
+        onClick={() => startTransition(() => router.refresh())}
       >
         Försök igen
       </button>

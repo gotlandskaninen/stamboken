@@ -165,6 +165,20 @@ describe("the reminder's link", () => {
     ).toBe("/annonser");
   });
 
+  it("shows nothing of the first ad while the second link is looked up", async () => {
+    look.mockImplementation((token) =>
+      token === "7.token" ? Promise.resolve(view) : new Promise(() => {}),
+    );
+    open();
+    await screen.findByRole("heading", { name: "Testa" });
+    window.location.hash = "8.token";
+    await waitFor(() => expect(look).toHaveBeenCalledWith("8.token"));
+    expect(screen.queryByRole("heading", { name: "Testa" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Förläng|Ta bort/ }),
+    ).toBeNull();
+  });
+
   it("drops a late answer for the link that was replaced", async () => {
     let late!: (answer: typeof view) => void;
     look.mockImplementation((token) =>
