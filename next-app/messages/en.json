@@ -1580,7 +1580,7 @@
         "alla": "Everyone"
       },
       "who": {
-        "besattning": "Only those with a herd of the same breed can contact you.",
+        "besattning": "Those with a herd of the same breed can contact you, and the genebank manager for the breed.",
         "medlem": "All members of the association can contact you.",
         "alla": "Anyone can contact you."
       },

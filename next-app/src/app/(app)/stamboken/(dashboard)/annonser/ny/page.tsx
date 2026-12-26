@@ -5,7 +5,7 @@ import { HostGate, Refused } from "@/components/marknad/HostGate.client";
 import { ListingForm } from "@/components/marknad/ListingForm.client";
 import styles from "@/components/marknad/marknad.module.css";
 import { ApiError } from "@/lib/api";
-import { getAccount, getUnderlag, listingsEnabled } from "@/lib/marknad-server";
+import { getAccount, getUnderlag, listingsStatus } from "@/lib/marknad-server";
 import { isTestHost } from "@/lib/mode";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ export default async function NewListingPage({
   searchParams: Promise<{ kanin?: string; id?: string }>;
 }) {
   const { kanin, id } = await searchParams;
-  if (!kanin || !/^\d+$/.test(id ?? "") || !(await listingsEnabled()))
+  if (!kanin || !/^\d+$/.test(id ?? "") || !(await listingsStatus()))
     notFound();
   const host = isTestHost(await headers()) ? "demo" : "prod";
   const [account, basis] = await Promise.all([

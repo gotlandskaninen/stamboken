@@ -5,7 +5,7 @@ import { HostGate, Refused } from "@/components/marknad/HostGate.client";
 import { ListingForm } from "@/components/marknad/ListingForm.client";
 import styles from "@/components/marknad/marknad.module.css";
 import { ApiError } from "@/lib/api";
-import { getAccount, getEditView, listingsEnabled } from "@/lib/marknad-server";
+import { getAccount, getEditView, listingsStatus } from "@/lib/marknad-server";
 import { isTestHost } from "@/lib/mode";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +18,7 @@ export default async function EditListingPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  if (!/^\d+$/.test(id) || !(await listingsEnabled())) notFound();
+  if (!/^\d+$/.test(id) || !(await listingsStatus())) notFound();
   const host = isTestHost(await headers()) ? "demo" : "prod";
   const [account, view] = await Promise.all([
     getAccount(),

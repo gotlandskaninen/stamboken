@@ -385,6 +385,8 @@ kopplas direkt. Rollen ger administratören, se
 
 ### Ta hand om en anmäld annons
 
+Annonserna är inte öppna än. Föreningen säger till när de öppnar.
+
 Medlemmar annonserar kaniner på gotlandskaninen.se/annonser. Vem som helst kan anmäla en
 annons. Anmälan kommer som ett mejl till genbankens adress, med ämnet **En annons i
 Stamboken har anmälts**. Där står en länk till annonsen och vad personen har skrivit. Har
@@ -393,7 +395,8 @@ personen lämnat en adress kan du svara på mejlet. Adressen är inte kontroller
 1. Logga in och öppna länken i mejlet.
 2. Ska annonsen bort klickar du **Ta bort annonsen**.
 3. Skriv skälet under **Varför tas annonsen bort?** Säljaren får det ordagrant.
-4. Klicka **Ta bort annonsen**. Det går inte att ångra.
+4. Klicka **Ta bort annonsen**. Det går inte att ångra. I annonsens ställe står **Annonsen
+   är borttagen.**
 
 Säljaren får mejlet **Din annons är borttagen** med skälet, och kan svara till genbankens
 adress. Skälet står också under **Mina annonser**. Har föreningen ingen e-postadress till

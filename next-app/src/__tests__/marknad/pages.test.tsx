@@ -383,6 +383,16 @@ describe("the seller's pages", () => {
     await expect(EditPage(params("7"))).rejects.toThrow("NOT_FOUND");
   });
 
+  it("does not call a server that does not answer a missing page", async () => {
+    api.mockRejectedValue(new TypeError("fetch failed"));
+    await expect(EditPage(params("7"))).rejects.toThrow("fetch failed");
+    await expect(
+      NewPage({
+        searchParams: Promise.resolve({ kanin: "G9001-2601", id: "1" }),
+      }),
+    ).rejects.toThrow("fetch failed");
+  });
+
   it("asks the host's database for the form's underlag and the edit view", async () => {
     api.mockImplementation((async (path: string) => {
       if (path === "/v2/marknad/status") return { enabled: true };

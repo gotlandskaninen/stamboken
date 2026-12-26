@@ -152,7 +152,7 @@ Under formuläret leder länken **Kom igång** till introduktionen för nya anv�
 ### Hitta i Stamboken
 
 Högst upp finns menyn med länkarna **Min besättning**, **Alla kaniner**,
-**Provparning**, **Annonser** och **Årsrapport**. Genbanksansvariga och administratörer har också
+**Provparning**, **Annonser** (när annonserna har öppnat) och **Årsrapport**. Genbanksansvariga och administratörer har också
 **Genetik**. Arbetar du med inläsningen av intyg finns också **Inkorg**. Under
 **Resurser** finns **Färgatlas** och **Avelsråd**. Har du en besättning, eller är
 genbanksansvarig eller administratör, finns också **Blanketter** där. Har du en roll i
@@ -1091,6 +1091,8 @@ står vid varje kanin.
 
 ### Annonsera en kanin
 
+Annonserna är inte öppna än. Föreningen säger till när de öppnar.
+
 Du kan annonsera en levande kanin i din besättning. Det gäller dig som är medlem och har
 rätt till besättningen: ägare, familjemedlem eller skötare med åtkomst. Alla kan läsa
 annonsen på webben, också de som inte är medlemmar.
@@ -1098,13 +1100,15 @@ annonsen på webben, också de som inte är medlemmar.
 1. Öppna kaninens sida och klicka **Annonsera Namn**. Har kaninen inget namn står numret
    på knappen. Har du ett utkast heter knappen **Fortsätt på annonsen**.
 2. Under **Det här hämtas från Stamboken** ser du kaninen. Vill du ha med fler i samma
-   annons klickar du **Lägg till fler kaniner**, kryssar i dem och klickar **Klar**.
+   annons klickar du **Lägg till fler kaniner**, kryssar i dem och klickar **Klar**. En kanin
+   som redan är med i en annan annons är grå, med texten **Finns redan i en annan annons**.
 3. **Bilder.** Alla kaninens bilder visas i annonsen, för vem som helst. Ta bort dem du
    inte vill visa. Ändringar av bilderna gäller direkt, redan innan du har sparat
    annonsen. Se [Lägg till bilder på en kanin](#lägg-till-bilder-på-en-kanin).
 4. Berätta om kaninen, högst 2 000 tecken. Skriv inte telefonnummer, e-post, individnummer
-   eller besättningsnummer i texten.
-5. Välj **Ort**. Bara orten visas, aldrig din adress. Skriv **Pris i kronor (om du vill)**.
+   eller besättningsnummer i texten. Klistrar du in en längre text blir räknaren röd, och
+   du får korta texten.
+5. Välj **Ort**, eller skriv orten eller postnumret. Bara orten visas, aldrig din adress. Skriv **Pris i kronor (om du vill)**.
    Priset 0 betyder att kaninen skänks.
 6. **Vem vill du sälja till?** Det styr vem som får kontakta dig, inte vem som får läsa.
    Genbanksansvarig och administratören kan alltid kontakta dig.
@@ -1112,12 +1116,14 @@ annonsen på webben, också de som inte är medlemmar.
      i annonsen måste ha intyg.
    - **Medlemmar**: alla medlemmar i föreningen.
    - **Alla**: vem som helst.
+
+   Står inget valt när du kommer tillbaka till ett utkast väljer du igen.
 7. **Individnumret.** Medlemmar ser alltid numret. Kryssa i **Visa individnumret för alla**
    om andra också ska se det. Numret visar vilken besättning kaninen kommer från.
 8. **Köparen skriver till dig genom Stamboken.** Du får meddelandet som ett mejl. Vill du
    också visa **Mitt telefonnummer** eller **Min e-post** kryssar du i det. Uppgifterna
    hämtas ur dina medlemsuppgifter. Har föreningen ingen e-postadress till dig måste du
-   visa telefonnumret.
+   visa telefonnumret, och du får ingen påminnelse innan annonsen går ut.
 9. Klicka **Förhandsgranska**. Under **Visa annonsen för** kan du se hur annonsen ser ut
    **Utan konto**, som **Medlem** och som **Besättning**, när det är någon skillnad.
 10. Klicka **Publicera**. Vill du ändra något först klickar du **Ändra**. Ingen annan ser
@@ -1133,10 +1139,11 @@ annonser**. Klicka **Förhandsgranska** och sedan **Spara ändringarna**. Står 
 sedan du skrev det här. Sparar du ersätts den.** har annonsen ändrats eller förlängts efter
 att du skrev.
 
-**Förlänga.** En annons ligger uppe i 90 dagar. En vecka innan får du ett mejl med en länk.
+**Förlänga.** En annons ligger uppe i 90 dagar. En vecka innan får du ett mejl med en länk,
+om föreningen har din e-postadress.
 Där klickar du **Förläng 90 dagar** eller **Ta bort annonsen**, utan att logga in. Du kan
 också klicka **Förläng 90 dagar** under **Mina annonser**. De 90 dagarna räknas från den
-dag du förlänger.
+dag du förlänger. Knappen visas inte när kaninen är såld, död eller med i en nyare annons.
 
 **Ta bort.** Klicka **Ta bort annonsen** på kaninens sida, i annonsen eller under **Mina
 annonser**. Klicka **Ta bort annonsen** en gång till. Det går inte att ångra.
@@ -1147,9 +1154,13 @@ Vill du svara, svara på mejlet. Då ser köparen din e-postadress.
 **När kaninen är såld** registrerar du försäljningen, se
 [Sälja eller flytta en kanin](#sälja-eller-flytta-en-kanin). Länken **Registrera
 försäljningen** finns också i din annons. Kaninen försvinner då ur annonsen. Fanns bara
-den kaninen visas annonsen inte längre. Samma sak gäller en kanin som har dött.
+den kaninen visas annonsen inte längre, och din annons säger **Kaninen är såld. Ingen
+annan ser annonsen.** Samma sak gäller en kanin som har dött. Är du i testmiljön byter du
+först till den riktiga stamboken; annonsen har en knapp för det.
 
 ### Köpa en kanin genom en annons
+
+Annonserna är inte öppna än. Föreningen säger till när de öppnar.
 
 Annonserna finns på gotlandskaninen.se/annonser. Du behöver inget konto för att läsa dem.
 
@@ -1158,7 +1169,9 @@ Annonserna finns på gotlandskaninen.se/annonser. Du behöver inget konto för a
 3. Annars skriver du **Din e-post** och klickar **Fortsätt**. Du får en kod i ett mejl.
    Det kan ta någon minut. Titta i skräpposten om den inte kommer.
 4. Skriv koden i fältet **Kod** och klicka **Skicka meddelandet**. Koden gäller i tio
-   minuter. Kom den inte fram klickar du **Skicka koden igen**.
+   minuter. Kom den inte fram klickar du **Skicka koden igen**. Då får du en ny kod, och den
+   gamla gäller inte längre. Laddas sidan om efter tio minuter finns ditt meddelande kvar
+   i en timme, och du skickar det igen.
 5. Sidan visar **Meddelandet är skickat**. Säljaren svarar till din e-post.
 
 Koden loggar inte in dig. Den visar bara att adressen är din.
@@ -1730,7 +1743,9 @@ Du öppnar sidan med **Annonser** i menyn. Här står dina annonser och andras a
 dina besättningar. Vid varje annons står läget, till exempel **Publicerad till** och ett
 datum, **Utkast, inte publicerad** eller **Gick ut**. Har föreningen tagit bort annonsen
 står det **Borttagen av föreningen** och skälet. Knapparna **Se**, **Ändra**, **Förläng 90
-dagar** och **Ta bort annonsen** visas när du får använda dem.
+dagar** och **Ta bort annonsen** visas när du får använda dem. Annonser som du eller någon
+i besättningen har tagit bort ligger längst ned under **Tidigare annonser**. Sidan går att
+använda i testmiljön, men annonserna är riktiga också därifrån.
 
 #### Skriv annonsen
 
@@ -2214,8 +2229,13 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Välj vem du vill sälja till. | Annons | Välj ett av de tre alternativen. |
 | En kanin utan intyg kan inte säljas till en besättning. Välj Medlemmar eller Alla. | Annons | Välj **Medlemmar** eller **Alla**, eller skapa intyget först. |
 | Skriv priset i hela kronor, högst 100 000. | Annons | Skriv bara siffror, utan ören. |
-| Vi har ingen e-postadress till dig. Kryssa i att telefonnumret ska visas. … | Annons | Kryssa i **Mitt telefonnummer**, eller be föreningen lägga in din e-post. |
-| En av kaninerna finns redan i en annan annons. … | Annons | Ta bort kaninen ur en av annonserna. |
+| Vi har ingen e-postadress till dig. Kryssa i att telefonnumret ska visas. … | Annons | Kryssa i **Mitt telefonnummer**, eller lägg in din e-post i **Min profil**. |
+| … finns redan i en annan annons. Ta bort den ur en av annonserna. | Annons | Ta bort kaninen som texten nämner ur en av annonserna. |
+| Du är utloggad. Det du har skrivit finns kvar. Logga in igen. | Annons | Klicka **Logga in**. Du kommer tillbaka till samma sida. |
+| Texten får vara högst 2 000 tecken. | Annons | Korta texten. |
+| Bilden kunde inte visas här, men den syns i annonsen. | Förhandsgranskningen | Ingen åtgärd. Kontrollera bilden i annonsen när du har publicerat. |
+| Skriv vad som är fel. | Anmäl annonsen | Skriv i fältet **Vad är fel?**. |
+| Koden gäller inte längre. Skicka meddelandet igen. | Kontakta säljaren | Skicka meddelandet igen. Du får en ny kod. |
 | Annonsen har ingen kanin som kan säljas. Välj en kanin. | Annons | Kaninen är såld eller död. Välj en annan. |
 | Du kan bara välja levande kaniner som finns i din besättning. | Annons | Kontrollera att kaninen lever och står i din besättning. |
 | Du har inte längre rätt till besättningen. Du kan bara ta bort annonsen. | Annons | Ta bort annonsen, eller be besättningens ägare om åtkomst. |

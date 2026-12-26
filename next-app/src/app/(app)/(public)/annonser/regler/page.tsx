@@ -50,8 +50,8 @@ export default async function RulesPage() {
         Hur länge en annons ligger uppe
       </h2>
       <p>
-        En annons ligger uppe i 90 dagar. En vecka innan får du ett mejl, och då
-        kan du förlänga den.
+        En annons ligger uppe i 90 dagar. En vecka innan får du ett mejl, om
+        föreningen har din e-postadress, och då kan du förlänga den.
       </p>
 
       <h2 className={`${styles.h2} ${styles.ruleHeading}`}>Vad tas bort</h2>

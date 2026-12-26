@@ -1722,7 +1722,7 @@
         "alla": "Alla"
       },
       "who": {
-        "besattning": "Bara den som har en besättning med samma ras kan kontakta dig.",
+        "besattning": "Den som har en besättning med samma ras kan kontakta dig, och genbanksansvarig för rasen.",
         "medlem": "Alla medlemmar i föreningen kan kontakta dig.",
         "alla": "Vem som helst kan kontakta dig."
       },
