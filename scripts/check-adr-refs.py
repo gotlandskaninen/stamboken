@@ -173,7 +173,9 @@ def token_defined(ref, tokens):
 
 
 def in_code(text, corpus):
-    return re.search(r"(?<![\w-])" + re.escape(text) + r"(?![\w-])", corpus) is not None
+    # The word first, then what stands before it: a pattern that opens with a lookbehind is tried at every character.
+    word = re.escape(text)
+    return re.search(rf"{word}(?<![\w-]{word})(?![\w-])", corpus) is not None
 
 
 def check_url_namespace_adr():
@@ -275,6 +277,8 @@ if __name__ == "__main__":
     assert not endpoint_matches("/api/v2/individual", ("/api/v2/individual/<number>", {"GET"}))
     assert token_defined(".sb-card", ".sb-card { x }") and not token_defined(".sb-car", ".sb-card { x }")
     assert not token_defined("--sb-in", "--sb-ink: #1F1B16;") and token_defined("--sb-*", "--sb-ink: #1F1B16;")
+    assert in_code("herd_id", "x.herd_id = 1") and in_code("a", "ab a")
+    assert not in_code("herd_id", "old-herd_id herd_ids")
     assert classify("GET /api/individual/<n>") == ("endpoint", ("/api/individual/<n>", "GET"))
     assert classify("v1.2.3-rc.1") is None
     # numbers outside the ADR range, so renumbering never rewrites this test

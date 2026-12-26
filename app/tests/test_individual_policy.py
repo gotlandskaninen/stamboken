@@ -44,6 +44,7 @@ IN_GENEBANK = State(False, False)
 
 
 # subTest parameters are plain strings: pytest-xdist cannot serialize enums or dataclasses in reports.
+# One subTest per command and state, not per role set: xdist ships a report for each, and 150 000 of them took a minute.
 class TestIndividualPolicy(unittest.TestCase):
     def test_deny_by_default(self):
         self.assertIs(allowed("Unknown", frozenset(Role), IN_GENEBANK), False)
@@ -90,9 +91,13 @@ class TestIndividualPolicy(unittest.TestCase):
 
     def test_genebank_correction_admin_only(self):
         for state in STATES:
-            for roles in policy.ROLE_SETS:
-                with self.subTest(state=str(state), roles=sorted(r.value for r in roles)):
-                    self.assertIs(allowed("GenebankCorrection", roles, state), Role.ADMIN in roles)
+            with self.subTest(state=str(state)):
+                wrong = [
+                    sorted(r.value for r in roles)
+                    for roles in policy.ROLE_SETS
+                    if allowed("GenebankCorrection", roles, state) is not (Role.ADMIN in roles)
+                ]
+                self.assertEqual(wrong, [])
             everyone_else = frozenset({Role.MANAGER_CURRENT, Role.MANAGER_ORIGIN, Role.OWNER, Role.CARETAKER})
             self.assertIs(allowed("GenebankCorrection", everyone_else, state), False)
 
@@ -120,18 +125,29 @@ class TestIndividualPolicy(unittest.TestCase):
     def test_actor_grants_nothing_else(self):
         for command in ["Entry", *[c for c in COMMAND_FIELDS if c != "Undo"]]:
             for state in STATES:
-                for roles in policy.ROLE_SETS:
-                    with self.subTest(command=command, state=str(state), roles=sorted(r.value for r in roles)):
-                        self.assertIs(
-                            allowed(command, roles | {Role.ACTOR}, state), allowed(command, roles - {Role.ACTOR}, state)
-                        )
+                with self.subTest(command=command, state=str(state)):
+                    wrong = [
+                        sorted(r.value for r in roles)
+                        for roles in policy.ROLE_SETS
+                        if allowed(command, roles | {Role.ACTOR}, state)
+                        is not allowed(command, roles - {Role.ACTOR}, state)
+                    ]
+                    self.assertEqual(wrong, [])
 
     def test_every_policy_row_is_load_bearing(self):
         """The table is data, which mutmut does not mutate: removing any row must change the matrix."""
         baseline = matrix()
         for i, row in enumerate(POLICY):
+            # Every cell, the row's own command first: the search stops at the first cell that changes.
+            cells = sorted(baseline, key=lambda cell: cell[0] != row.command)
             with self.subTest(row=repr(row)), mock.patch.object(policy, "POLICY", POLICY[:i] + POLICY[i + 1 :]):
-                self.assertNotEqual(matrix(), baseline)
+                changed = any(
+                    allowed(command, roles, state) is not before for command, _, roles, state, before in cells
+                )
+                self.assertTrue(changed, "removing the row changes nothing")
+        # matrix() itself follows the table too.
+        with mock.patch.object(policy, "POLICY", POLICY[1:]):
+            self.assertNotEqual(matrix(), baseline)
 
     def test_matrix_covers_every_role_field_state(self):
         fields = sum(len(f) for f in COMMAND_FIELDS.values())

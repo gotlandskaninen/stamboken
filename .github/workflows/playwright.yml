@@ -9,16 +9,22 @@ on:
 
 jobs:
   # ═══════════════════════════════════════════════════════════
-  # Next.js e2e tests — REQUIRED CHECK (blocks PR merge)
+  # Next.js e2e tests, in four parts side by side, each with its own
+  # databases, API and dev server. The job playwright-nextjs below is
+  # the one check for all four.
   #
   # After the RSC migration (ADR-0008), dashboard pages fetch data
   # server-side via fetchApi. The Next.js dev server needs a reachable
   # Flask API for server-side auth (requireUser) and data loading.
   # ═══════════════════════════════════════════════════════════
-  playwright-nextjs:
-    name: Playwright — Next.js
+  playwright-nextjs-parts:
+    name: Playwright — Next.js ${{ matrix.part }}/${{ strategy.job-total }}
     runs-on: ubuntu-24.04  # Playwright has no Chromium build for ubuntu-26.04 yet
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
 
     services:
       postgres:
@@ -105,7 +111,7 @@ jobs:
       - name: Run Next.js e2e tests
         run: |
           pnpm exec payload run e2e/fixtures/code-login-rules.ts
-          pnpm exec playwright test --config=playwright.config.ts --reporter=github,html
+          pnpm exec playwright test --config=playwright.config.ts --shard=${{ matrix.part }}/${{ strategy.job-total }} --reporter=github,html
         working-directory: next-app
         env:
           E2E_CODE_LOGIN: '1'
@@ -116,13 +122,31 @@ jobs:
         uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-nextjs-report
+          name: playwright-nextjs-report-${{ matrix.part }}
           path: next-app/playwright-report/
           retention-days: 14
 
       - name: Stop API
         if: always()
         run: docker rm -f test-api 2>/dev/null || true
+
+  # ═══════════════════════════════════════════════════════════
+  # Next.js e2e tests — the check for all four parts. We merge only when
+  # it is green, but the ruleset on main does not require it (2026-12-25).
+  # Fails when a part failed, was cancelled or did not start.
+  # ═══════════════════════════════════════════════════════════
+  playwright-nextjs:
+    name: Playwright — Next.js
+    if: always()
+    needs: playwright-nextjs-parts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the parts
+        env:
+          PARTS: ${{ needs.playwright-nextjs-parts.result }}
+        run: |
+          echo "parts=$PARTS"
+          [ "$PARTS" = success ]
 
   # ═══════════════════════════════════════════════════════════
   # Legacy regression tests — ADVISORY (does NOT block merge)

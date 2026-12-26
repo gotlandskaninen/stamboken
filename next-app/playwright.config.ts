@@ -37,7 +37,7 @@ export default defineConfig({
       // the global testIgnore because a project-level testIgnore overrides it).
       testIgnore: [
         /[\\/](?:(?:admin|manager|mutation|public)-[^\\/]*|demo-banner|promoted-toggle|fargatlas\.demo)\.spec\.ts$/,
-        /arsrapport-lank\.spec\.ts$/,
+        /arsrapport-(?:lank|typer)\.spec\.ts$/,
         /e2e\/admin\//,
         /e2e\/manual\/[^\\/]*screenshots\.spec\.ts$/,
       ],
@@ -45,11 +45,19 @@ export default defineConfig({
       dependencies: ["setup"],
     },
     {
+      // A project of its own, for arsrapport-lank to wait for: CI splits the suite with --shard, and a project
+      // that another one waits for runs whole, in the part where that one runs.
+      name: "arsrapport-typer",
+      testMatch: /arsrapport-typer\.spec\.ts$/,
+      use: { storageState: "e2e/.auth/gk-owner.json" },
+      dependencies: ["setup"],
+    },
+    {
       // The personal report links: nobody is signed in, and the herds are its own (M9201-M9203). It waits for
-      // owner-tests, so the Mellerud round that arsrapport-typer activates is already open (it tolerates either).
+      // arsrapport-typer, so the Mellerud round that file activates is already open (it tolerates either).
       name: "arsrapport-lank",
       testMatch: /arsrapport-lank\.spec\.ts$/,
-      dependencies: ["owner-tests"],
+      dependencies: ["arsrapport-typer"],
     },
     {
       name: "public-tests",
