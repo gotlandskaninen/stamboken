@@ -182,6 +182,13 @@ for (const width of [375, 1280]) {
       ).toHaveCount(0);
       await expect(save).toBeDisabled();
       await noSideScroll(page);
+      // nothing differs: the certificate can be saved, and the plan says what is left out
+      await field(page, "Ögonfärg").fill("Blå");
+      await expect(
+        page.getByRole("region", { name: "När du sparar" }),
+      ).toContainText("Klofärgen sparas inte: du får inte ändra kaninen.");
+      await expect(save).toBeEnabled();
+      await noSideScroll(page);
     });
 
     await test.step("administratören: tomt fylls i, annat värde väljs", async () => {
