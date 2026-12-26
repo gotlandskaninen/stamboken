@@ -1281,7 +1281,7 @@ inte hör till den; 429 vid för många anrop.
 
 Vid `action: "pappersintyg"` tar `…/spara` två valfria fält: `compared`, de avskrivna raderna (`name`, `sex`,
 `birth_date`, `color`, `litter_size`, `litter_size6w`, `father`, `farfar`, `farmor`, `mother`, `morfar`,
-`farmor`, alla som text), och `registry_kept`, ett objekt `{rad: registrets värde}` för de rader där
+`mormor`, alla som text), och `registry_kept`, ett objekt `{rad: registrets värde}` för de rader där
 handläggaren valde att Stamboken gäller, med det värde i `registry` som avstämningen visade henne. Ett okänt
 nyckelnamn, ett `registry_kept` som inte är ett objekt eller ett värde av fel typ ger 400. Finns `compared`
 räknas samma rader som i `…/avstamning` om, och varje rad med status `skiljer` som inte står i `registry_kept`
