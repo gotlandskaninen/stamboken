@@ -115,7 +115,10 @@ function Row({
             date: listing.expires_at ? dayText(listing.expires_at, locale) : "",
           })}
         </p>
-        {reason && !removed && <p>{t(`ads.mine.reason.${reason}`)}</p>}
+        {/* "ratt" is about the advertiser's right, which the reader of another's ad still has */}
+        {reason && !removed && (mine || reason !== "ratt") && (
+          <p>{t(`ads.mine.reason.${reason}`)}</p>
+        )}
         {listing.ended_note && <p>{listing.ended_note}</p>}
         {!mine && <p>{t("ads.mine.by", { name: listing.advertiser_name })}</p>}
       </div>

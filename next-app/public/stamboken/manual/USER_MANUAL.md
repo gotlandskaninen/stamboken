@@ -1129,7 +1129,9 @@ annonsen på webben, också de som inte är medlemmar.
 **Ändra.** Klicka **Ändra annonsen** på kaninens sida, eller **Ändra** under **Mina
 annonser**. Klicka **Förhandsgranska** och sedan **Spara ändringarna**. Står det **Du har
 ändringar som inte är sparade.** finns din text kvar från förra gången. Klicka **Ta bort
-ändringarna** om du hellre vill ha den sparade annonsen.
+ändringarna** om du hellre vill ha den sparade annonsen. Står det **Annonsen har ändrats
+sedan du skrev det här. Sparar du ersätts den.** har annonsen ändrats eller förlängts efter
+att du skrev.
 
 **Förlänga.** En annons ligger uppe i 90 dagar. En vecka innan får du ett mejl med en länk.
 Där klickar du **Förläng 90 dagar** eller **Ta bort annonsen**, utan att logga in. Du kan

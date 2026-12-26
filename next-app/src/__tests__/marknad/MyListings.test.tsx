@@ -223,3 +223,10 @@ it("says when Förläng did not get through", async () => {
     "Det gick inte. Kontrollera att du har internet och försök igen.",
   );
 });
+
+it("does not tell the owner that a keeper's lost right is theirs", () => {
+  show({ mine: false, state: "vilar", reason: "ratt" });
+  expect(screen.getByText("Står på Testa Testsson.")).toBeInTheDocument();
+  expect(screen.queryByText(/Du har inte längre tillgång/)).toBeNull();
+  expect(controls()).toEqual(["Ta bort annonsen"]);
+});

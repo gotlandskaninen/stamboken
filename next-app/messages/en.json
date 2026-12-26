@@ -1547,6 +1547,7 @@
       "write": "Write the ad",
       "change": "Change the ad",
       "unsaved": "You have changes that are not saved.",
+      "changed": "The ad has changed since you wrote this. If you save, it is replaced.",
       "discard": "Discard the changes",
       "fromStamboken": "This is taken from Stamboken",
       "born": "born {{date}}",

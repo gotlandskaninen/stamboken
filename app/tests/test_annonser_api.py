@@ -17,6 +17,7 @@ import utils.rabbit_photo as rp
 import utils.settings as settings
 from herdbook import APP, limiter
 from PIL import Image
+from utils import legacy_compat
 from utils.legacy_compat import NOT_PROMOTED
 
 from tests.annonser_fixtures import AdTest
@@ -657,6 +658,13 @@ class AccessRulesTest(ApiTest):
         with mock.patch.object(settings.service, "access_rules", "off"):
             self.assertEqual(self.client.get(f"{BASE}/{self.published.id}/redigera", base_url=NEW).status_code, 200)
             self.assertIsNone(reason())
+
+    def test_only_a_refused_request_is_logged(self):
+        with self.assertNoLogs(legacy_compat.logger, "WARNING"):
+            self.ok(self.client.get(f"{BASE}/mina", base_url=NEW))
+        with self.assertLogs(legacy_compat.logger, "WARNING") as log:
+            self.client.get(f"{BASE}/underlag", base_url=NEW)
+        self.assertIn("Access rules refused GET marknad.basis", log.output[0])
 
     def test_the_list_without_production_access(self):
         self.assertEqual(self.client.get(f"{BASE}/orter", base_url=NEW).status_code, 200)

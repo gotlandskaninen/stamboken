@@ -1689,6 +1689,7 @@
       "write": "Skriv annonsen",
       "change": "Ändra annonsen",
       "unsaved": "Du har ändringar som inte är sparade.",
+      "changed": "Annonsen har ändrats sedan du skrev det här. Sparar du ersätts den.",
       "discard": "Ta bort ändringarna",
       "fromStamboken": "Det här hämtas från Stamboken",
       "born": "född {{date}}",

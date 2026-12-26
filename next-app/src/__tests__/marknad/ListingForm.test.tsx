@@ -504,15 +504,104 @@ describe("Back and old text", () => {
     ).toBeNull();
   });
 
-  it("kept text written on an older version does not overwrite a newer one", async () => {
+  const changed =
+    "Annonsen har ändrats sedan du skrev det här. Sparar du ersätts den.";
+  const unsaved = "Du har ändringar som inte är sparade.";
+
+  it("text written on an older version is announced as such and can be saved", async () => {
     sessionStorage.setItem(
       "marknad:5:prod:7",
       JSON.stringify({ body: "Kvar sedan förut.", base: "t0" }),
     );
     form({ ad: draft() });
+    expect(screen.getByText(changed)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Ta bort ändringarna" }),
+    ).toBeInTheDocument();
+    write("Kvar och mer.");
+    cleanup();
+    form({ ad: draft() }); // still says it after more typing and a reload
+    expect(screen.getByText(changed)).toBeInTheDocument();
     press("Förhandsgranska");
-    await waitFor(() => expect(actions.updateListing).toHaveBeenCalled());
-    expect(actions.updateListing.mock.calls[0][2]).toBe("t0");
+    await screen.findByRole("heading", { name: "Så här ser annonsen ut" });
+    expect(actions.updateListing.mock.calls[0][2]).toBe(draft().updated_at);
+  });
+
+  it("an ad extended elsewhere after the text was written can still be saved", async () => {
+    form({ ad: published() });
+    write("Osparat.");
+    expect(JSON.parse(kept("marknad:5:prod:7")!).base).toBe(
+      published().updated_at,
+    );
+    expect(screen.queryByText(unsaved)).toBeNull();
+    cleanup();
+    form({ ad: published({ updated_at: "t9" }) });
+    expect(screen.getByText(changed)).toBeInTheDocument();
+    press("Förhandsgranska");
+    await screen.findByRole("heading", { name: "Så här ser annonsen ut" });
+    await pressWhenReady("Spara ändringarna");
+    await waitFor(() => expect(replace).toHaveBeenCalled());
+    expect(actions.updateListing.mock.calls[0][2]).toBe("t9");
+  });
+
+  it("text written on this version gets the ordinary notice", () => {
+    form({ ad: published() });
+    write("Osparat.");
+    cleanup();
+    form({ ad: published() });
+    expect(screen.getByText(unsaved)).toBeInTheDocument();
+    expect(screen.queryByText(changed)).toBeNull();
+  });
+
+  it("a saved draft takes the notice with it", async () => {
+    form({ ad: draft() });
+    write("Osparat.");
+    cleanup();
+    form({ ad: draft() });
+    press("Förhandsgranska");
+    await screen.findByRole("heading", { name: "Så här ser annonsen ut" });
+    expect(kept("marknad:5:prod:7")).toBeNull();
+    await pressWhenReady("Ändra");
+    expect(screen.queryByText(unsaved)).toBeNull();
+  });
+
+  it("Ta bort ändringarna takes the error too, and focuses the heading", async () => {
+    actions.updateListing.mockResolvedValue({
+      ok: false,
+      status: 400,
+      field: "body",
+      error: "Texten går inte.",
+    });
+    sessionStorage.setItem(
+      "marknad:5:prod:7",
+      JSON.stringify({ body: "Kvar.", base: draft().updated_at }),
+    );
+    form({ ad: draft() });
+    press("Förhandsgranska");
+    await screen.findByRole("alert");
+    press("Ta bort ändringarna");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it("after a refused publishing, the stored audience's updated_at is sent", async () => {
+    actions.updateListing
+      .mockResolvedValueOnce(saved("t2"))
+      .mockResolvedValue(saved("t3"));
+    actions.publishListing.mockResolvedValue({
+      ok: false,
+      status: 409,
+      error: "Försök igen.",
+    });
+    form({ ad: draft({ fields: fields({ audience: null }) }) });
+    press("Förhandsgranska");
+    await screen.findByRole("heading", { name: "Så här ser annonsen ut" });
+    await pressWhenReady("Publicera");
+    await screen.findByRole("alert");
+    await pressWhenReady("Ändra");
+    press("Förhandsgranska");
+    await waitFor(() => expect(actions.updateListing).toHaveBeenCalledTimes(3));
+    expect(actions.updateListing.mock.calls[2][2]).toBe("t3");
   });
 });
 

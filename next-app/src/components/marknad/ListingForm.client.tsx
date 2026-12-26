@@ -143,7 +143,9 @@ export function ListingForm({
   const [stale, setStale] = useState(false);
   const latest = useRef(initial);
   const [refused, setRefused] = useState<Refusal | null>(null);
-  const [restored, setRestored] = useState(false);
+  /** Kept text on the screen: "changed" when the ad is another one than it was written on. */
+  const [restored, setRestored] = useState<"unsaved" | "changed" | null>(null);
+  const writtenOn = useRef<string | undefined>(undefined);
   const [adding, setAdding] = useState(() => !initial.individuals.length);
   const [towns, setTowns] = useState<Town[]>([]);
   const [pending, startTransition] = useTransition();
@@ -174,9 +176,8 @@ export function ListingForm({
     };
     latest.current = next;
     setValues(next);
-    setRestored(true);
-    // the old value is sent, so that the server refuses to write old text over a newer ad
-    if (base) setSaved((now) => now && { ...now, updatedAt: base });
+    writtenOn.current = base;
+    setRestored(ad && base && base !== ad.updated_at ? "changed" : "unsaved");
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -194,7 +195,7 @@ export function ListingForm({
     const next = { ...values, ...patch };
     latest.current = next;
     setValues(next);
-    keepDraft(key, { ...next, base: saved?.updatedAt });
+    keepDraft(key, { ...next, base: writtenOn.current ?? saved?.updatedAt });
     if (refused?.field && refused.field in patch) setRefused(null);
   };
 
@@ -206,15 +207,16 @@ export function ListingForm({
         ...latest.current,
         base: updatedAt,
       });
-    setRestored(false);
+    writtenOn.current = undefined;
+    setRestored(null);
   };
 
   const discard = () => {
     forgetDraft(key);
     latest.current = initial;
     setValues(initial);
-    if (ad) setSaved((now) => now && { ...now, updatedAt: ad.updated_at });
-    setRestored(false);
+    writtenOn.current = undefined;
+    setRestored(null);
     setRefused(null);
     top.current?.focus();
   };
@@ -396,7 +398,7 @@ export function ListingForm({
       {/* a new ad has no saved version to go back to */}
       {restored && saved && (
         <div className={styles.stack}>
-          <p role="status">{t("ads.form.unsaved")}</p>
+          <p role="status">{t(`ads.form.${restored}`)}</p>
           <button
             type="button"
             className={`sb-btn sb-btn-secondary ${styles.button} ${styles.clear}`}
