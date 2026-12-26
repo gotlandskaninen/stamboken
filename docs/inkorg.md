@@ -1089,6 +1089,11 @@ läser bara: inget skrivs och posten låses inte.
 **Vem:** den som arbetar i postens genbank: admin, eller genbanksansvarig eller genbankshjälpare i den.
 En post utan genbank: admin eller genbanksansvarig. Högst 600 anrop i minuten per användare (429).
 
+Far- och morföräldrarna har inga fält (#445): formuläret skickar det tolkningen läste (`value`,
+annars `read` skrivet som i registret och med genbankens bokstav när den saknas, utom när
+tolkningen är osäker). Det som inte lästes från pappret skickas inte. Nummerfälten visar genbankens
+bokstav när de är tomma; bara bokstaven skickas som tomt.
+
 Kroppen har formulärets fält och far- och morföräldrarna, som strängar (antalen får vara tal). Alla
 är valfria:
 
@@ -1197,6 +1202,9 @@ stämmer också i en äldre form och kopplas som förut. Gamla registrets platsh
 `FOUNDER-…`, `F`) är inget intyg: raden visar `"intyg saknas"`, ett ledigt nummer stämmer, och en kontroll
 säger att platshållaren ersätts. En färg stämmer bara med genbankens stavning.
 
+- En rad har `value` när "Samma som Stamboken" (#706) får fylla fältet: registrets värde i fältets
+  form (`female`/`male`, ett nummer utan namn). Aldrig för en far- eller morförälder, en kanin som
+  bara slås upp, en dold eller makulerad kanin eller för ord som "ledigt".
 - En rad som nämner en kanin som användaren får läsa har också `link`, kaninens individnummer
   (#268): mor, far, far- och morföräldrar, kaninen själv och den som har intygsnumret.
 - `pappersintyg`: finns `individual` i genbanken kommer varje rads `registry` från den kaninen:

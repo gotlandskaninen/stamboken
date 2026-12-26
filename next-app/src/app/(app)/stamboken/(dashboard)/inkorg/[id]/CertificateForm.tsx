@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -51,7 +52,9 @@ import {
 import {
   DATA_ROWS,
   differingRows,
+  GRANDPARENTS,
   missingRows,
+  NUMBER_FIELDS,
   ReconcileTable,
 } from "./ReconcileTable";
 import { SkiljerBox } from "./SkiljerBox";
@@ -153,6 +156,8 @@ interface CertificateFormProps {
    * number; null when the lists could not be fetched. Left out for an item with a genebank.
    */
   colorsByLetter?: Record<string, string[]> | null;
+  /** The item's genebank's letter (G or M): the empty number fields start with it (#445). */
+  genebankLetter?: string;
   canSave: boolean;
   /** Köpt kanin may send a request: also while the item waits for its other requests (#450). */
   canAsk?: boolean;
@@ -237,6 +242,7 @@ function NewCertificateForm({
   doc,
   colors: itemColors,
   colorsByLetter,
+  genebankLetter,
   canSave,
   canAsk = canSave,
   canRetract,
@@ -264,9 +270,6 @@ function NewCertificateForm({
     initialSaveMode(latest),
   );
   const [form, setForm] = useState<CertForm>(() => initialCertForm(latest));
-  const [grandparents, setGrandparents] = useState<Grandparents>(() =>
-    initialGrandparents(latest),
-  );
   const [rex, setRex] = useState(false);
   // #602: the sale to the item's herd, saved with a new rabbit born in another herd; the photo's date if read.
   // the date read off the photo is offered, never filled by itself: the handler fills the sale with a click
@@ -295,14 +298,47 @@ function NewCertificateForm({
   const set = (key: RowKey, value: string) => {
     setTouched(true);
     setVersion((v) => v + 1);
-    if (key in grandparents) setGrandparents((g) => ({ ...g, [key]: value }));
-    else setForm((f) => ({ ...f, [key]: value }));
+    setForm((f) => ({ ...f, [key]: value }));
+  };
+  const [pickedLetter, setPickedLetter] = useState("");
+  // the genebank's, else what the paper's number says
+  const shownLetter =
+    pickedLetter ||
+    genebankLetter ||
+    (form.paper_number.match(/^\s*([GM])/i)?.[1].toUpperCase() ?? "");
+  // no fields (#445): compared as the reading has them; a bare number in the genebank the table looks in, which is
+  // the rabbit's own number's before the item's
+  const comparedLetter =
+    pickedLetter ||
+    ((form.individual || form.paper_number)
+      .match(/^\s*([GM])/i)?.[1]
+      .toUpperCase() ??
+      shownLetter);
+  const grandparents = useMemo(
+    () => initialGrandparents(latest, comparedLetter),
+    [latest, comparedLetter],
+  );
+  // one choice for every number field of the document, also those filled in
+  const setLetter = (letter: string) => {
+    setPickedLetter(letter);
+    setVersion((v) => v + 1);
+    setForm((f) => ({
+      ...f,
+      ...Object.fromEntries(
+        // in Köpt kanin the rabbit's own number is the sale's, not the handler's to change
+        NUMBER_FIELDS.filter((k) => !(buying && k === "individual")).map(
+          (k) => [
+            k,
+            f[k as keyof CertForm].replace(/^\s*[GM]?(?=\s*\d)/i, letter),
+          ],
+        ),
+      ),
+    }));
   };
   const fill = (p: Proposal, from: "reading" | "transcription" = "reading") => {
     setFilledFrom(from);
     setVersion((v) => v + 1);
     setForm(initialCertForm(p));
-    setGrandparents(initialGrandparents(p));
     setModeState(initialSaveMode(p));
     setApplied(true);
   };
@@ -360,7 +396,12 @@ function NewCertificateForm({
   const [asking, setAsking] = useState<string | null>(null);
   const differs =
     effective === "pappersintyg"
-      ? differingRows(last, { ...form, ...grandparents })
+      ? differingRows(last, { ...form, ...grandparents }).map((r) =>
+          // what the reading saw, not the number it was compared as
+          GRANDPARENTS.has(r.key)
+            ? { ...r, typed: latest?.fields[r.key]?.read ?? r.typed }
+            : r,
+        )
       : [];
   // #701: "the paper is right" for the name, when nothing else differs; also offered where Stamboken has none, which
   // locks nothing. A choice holds for the rabbit and the two names it was made for.
@@ -407,9 +448,12 @@ function NewCertificateForm({
             : {}),
         }
       : {};
+  const onPaper = (key: RowKey) =>
+    GRANDPARENTS.has(key) ? "tolkningen av fotot läste" : "på intyget";
   const draft = `Hej! Vi lägger in pappersintyget för ${form.individual.trim()} i Stamboken. Intyget och Stamboken skiljer sig åt:\n${differs
     .map(
-      (r) => `- ${r.label}: på intyget ${r.typed}, i Stamboken ${r.registry}`,
+      (r) =>
+        `- ${r.label}: ${onPaper(r.key)} ${r.typed}, i Stamboken ${r.registry}`,
     )
     .join(
       "\n",
@@ -676,6 +720,11 @@ function NewCertificateForm({
             setChoice(true); // an edit must not take the handler out of Köpt kanin
             set(key, value);
           }}
+          letter={shownLetter}
+          onLetter={(value) => {
+            setChoice(true);
+            setLetter(value);
+          }}
           proposal={latest}
           answer={shown}
           waiting={!shown && !failed}
@@ -760,6 +809,11 @@ function NewCertificateForm({
               mode={mode}
               values={{ ...form, ...grandparents }}
               onChange={set}
+              letter={shownLetter}
+              onLetter={(value) => {
+                setTouched(true);
+                setLetter(value);
+              }}
               proposal={latest}
               answer={shown}
               waiting={!shown && !failed}
@@ -824,7 +878,17 @@ function NewCertificateForm({
                 Kontrollerna kunde inte räknas om just nu.
               </p>
             )}
-            {shown && <ProposalChecks checks={shown.checks} onFill={set} />}
+            {shown && (
+              <ProposalChecks
+                // a grandparent has no field to fill
+                checks={shown.checks.map((c) =>
+                  c.fill && GRANDPARENTS.has(c.fill.key)
+                    ? { ...c, fill: undefined }
+                    : c,
+                )}
+                onFill={set}
+              />
+            )}
             {skiljer}
             {complete && trial !== undefined && (
               <section

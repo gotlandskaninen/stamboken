@@ -39,13 +39,16 @@ interface IndividualAutocompleteProps {
   emphasizedStatus?: string;
   formatOptionLabel?: (item: PaginatedIndividualItem) => string;
   freeSolo?: boolean;
-  onInputChange?: (text: string) => void;
+  /** What was typed. A returned string is what the field shows instead. */
+  onInputChange?: (text: string, deleting: boolean) => string | void;
   noOptionsText?: string;
   readOnly?: boolean;
   inputRef?: React.Ref<HTMLInputElement>;
   error?: boolean;
   helperText?: React.ReactNode;
   required?: boolean;
+  /** Attributes for the input itself, for a field in a table with its own label and form. */
+  htmlInput?: React.InputHTMLAttributes<HTMLInputElement>;
 }
 
 const statusColors: Record<
@@ -90,6 +93,7 @@ export function IndividualAutocomplete({
   error,
   helperText,
   required,
+  htmlInput,
 }: IndividualAutocompleteProps) {
   const [inputValue, setInputValue] = useState(
     typeof value === "string" ? value : "",
@@ -180,16 +184,19 @@ export function IndividualAutocomplete({
       getOptionLabel={getOptionLabel}
       value={value}
       onChange={(_, newValue) => {
-        if (typeof newValue === "string") onInputChange?.(newValue);
+        if (typeof newValue === "string") onInputChange?.(newValue, false);
         else onChange(newValue);
       }}
       openOnFocus
       onOpen={() => setOpen(true)}
       onClose={() => setOpen(false)}
       inputValue={inputValue}
-      onInputChange={(_, text, reason) => {
-        setInputValue(text);
-        if (reason === "input" || reason === "clear") onInputChange?.(text);
+      onInputChange={(event, text, reason) => {
+        const typed = reason === "input" || reason === "clear";
+        const native = event?.nativeEvent as InputEvent | undefined;
+        const deleting = !!native?.inputType?.startsWith("delete");
+        const shown = typed ? onInputChange?.(text, deleting) : undefined;
+        setInputValue(shown ?? text);
       }}
       loading={isFetching}
       loadingText={search ? "Söker..." : undefined}
@@ -263,6 +270,7 @@ export function IndividualAutocomplete({
           required={required}
           slotProps={{
             ...params.slotProps,
+            htmlInput: { ...params.slotProps.htmlInput, ...htmlInput },
 
             input: {
               ...params.slotProps.input,

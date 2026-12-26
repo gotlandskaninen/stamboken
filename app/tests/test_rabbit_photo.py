@@ -224,7 +224,6 @@ class TestMirror(PhotoTest):
 
     def test_a_photo_from_before_gets_its_copy_before_another_is_first(self):
         old = self.legacy(RED)
-        original = read(self.public())
         self.assertEqual(rp.path(old, "stor"), self.public())
         self.assertEqual(rp.path(old, "liten"), self.public("_thumb"))
         new = self.add(GREEN)
@@ -233,8 +232,50 @@ class TestMirror(PhotoTest):
 
         old = self.fresh(old)
         self.assertTrue(old.stored)
-        self.assertEqual(read(rp.path(old, "stor")), original)
-        self.assertEqual(colour_of(rp.path(old, "liten")), RED)
+        for size in ("stor", "liten"):
+            self.assertEqual(colour_of(rp.path(old, size)), RED)
+            with Image.open(rp.path(old, size)) as copy:
+                self.assertEqual(copy.size, (64, 48))
+        self.assertEqual(self.shown(), GREEN)
+
+    def test_the_copy_holds_nothing_the_phone_wrote(self):
+        old = self.legacy(RED)
+        exif = Image.Exif()
+        exif[0x010F] = "Phone"
+        exif.get_ifd(0x8825).update({1: "N", 2: (57.0, 38.0, 0.0), 3: "E", 4: (18.0, 17.0, 0.0)})  # GPS
+        image(RED).save(self.public(), "JPEG", exif=exif)
+        with Image.open(self.public()) as public:
+            self.assertTrue(public.getexif().get_ifd(0x8825))
+
+        rp.change(self.add(GREEN), self.seller, first=True)
+
+        for size in ("stor", "liten"):
+            with Image.open(rp.path(self.fresh(old), size)) as copy:
+                self.assertEqual(dict(copy.getexif()), {})
+                self.assertNotIn("exif", copy.info)
+
+    def test_the_copy_keeps_the_size_of_a_large_photo(self):
+        old = self.legacy(RED)
+        image(RED, (2400, 1800)).save(self.public(), "JPEG")
+        rp.change(self.add(GREEN), self.seller, first=True)
+        with Image.open(rp.path(self.fresh(old), "stor")) as copy:
+            self.assertEqual(copy.size, (2400, 1800))
+
+    def test_a_cut_photo_from_before_is_not_replaced(self):
+        old = self.legacy(RED)
+        image(RED).save(self.public(), "JPEG", progressive=True)
+        cut = read(self.public())[:-10]  # a browser shows it, Pillow gives black
+        with open(self.public(), "wb") as file:
+            file.write(cut)
+        new = self.add(GREEN)
+        with self.assertRaises(rp.PhotoError) as caught:
+            rp.change(new, self.seller, first=True)
+        self.assertEqual(caught.exception.status, 409)
+        old = self.fresh(old)
+        self.assertEqual((old.stored, old.is_first), (False, True))
+        self.assertEqual(read(self.public()), cut)
+
+        rp.remove(old, self.seller)  # as the message says
         self.assertEqual(self.shown(), GREEN)
 
     def test_a_photo_from_before_is_neither_removed_nor_replaced_while_its_file_is_away(self):
