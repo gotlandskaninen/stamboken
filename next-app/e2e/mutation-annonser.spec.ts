@@ -1,0 +1,591 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
+import sharp from "sharp";
+import { loginInline, TEST_USERS, type TestRole } from "../e2e-shared/auth";
+
+// The public rabbit ads (#60). The API runs with ANNONSER=true and log-only mail. test-member sells from G1274; each
+// rabbit here is one no other spec uses. Its ads are ended and its sale, photos and certificate taken away before and
+// after, so the spec can run again on the same database. Each flow runs at both widths.
+const RABBIT = {
+  seller: { number: "G1274-2368", name: "Visby Test-19" },
+  breeders: { number: "G1274-2469", name: "Visby Test-20" },
+  removed: { number: "G1274-2267", name: "Visby Test-18" },
+  edited: { number: "G1274-2166", name: "Visby Test-17" },
+};
+type Rabbit = (typeof RABBIT)[keyof typeof RABBIT];
+const HERD = "G1274";
+const BUYER_HERD = "G9960";
+const PHONE = 375;
+const WIDTHS = [1280, PHONE];
+// a run by hand names its API container, as for mutation-rabbit-photos
+const container = process.env.E2E_API_CONTAINER ?? "test-api";
+
+test.describe.configure({ timeout: 180_000 });
+
+const open: BrowserContext[] = [];
+test.afterEach(async () => {
+  for (const context of open.splice(0)) await context.close();
+});
+
+/** A reader of their own: signed in as `role`, or without an account. */
+async function as(browser: Browser, role: TestRole | null, width = 1280) {
+  const context = await browser.newContext({
+    // the project's state is test-gk-owner's
+    storageState: { cookies: [], origins: [] },
+    viewport: { width, height: width === PHONE ? 812 : 900 },
+  });
+  open.push(context);
+  const page = await context.newPage();
+  if (role) {
+    await loginInline(page, context, TEST_USERS[role]);
+    // the seller's pages are in riktiga stamboken, where the host's ads are
+    await context.addCookies([
+      { name: "sb_mode", value: "prod", url: test.info().project.use.baseURL! },
+    ]);
+  }
+  return page;
+}
+
+function fixture(
+  argument:
+    | { number: string; certificate: string | null }
+    | { from: string; kind: "annons.kod" | "annons.svar" }
+    | { removed: number },
+): { text: string } | null {
+  const output = execFileSync(
+    "docker",
+    ["exec", "-i", container, "python3", "-", JSON.stringify(argument)],
+    {
+      input: readFileSync(new URL("fixtures/annonser.py", import.meta.url)),
+      encoding: "utf8",
+    },
+  );
+  return JSON.parse(output.trim().split("\n").at(-1)!); // the app logs to stdout too
+}
+
+/** The mail's text; the queue is written after the answer, so it is waited for. */
+async function mailText(argument: Parameters<typeof fixture>[0]) {
+  let text = "";
+  await expect(() => {
+    const queued = fixture(argument);
+    expect(queued).not.toBeNull();
+    text = queued!.text;
+  }).toPass({ timeout: 15_000 });
+  return text;
+}
+
+async function individual(page: Page, number: string) {
+  const response = await page.request.get(`/api/v2/individual/${number}`);
+  expect(response.ok()).toBeTruthy();
+  return response.json();
+}
+
+/** Takes back a sale to the buyer, ends the rabbit's ads and removes its photos. */
+async function reset(browser: Browser, { number }: Rabbit) {
+  const admin = (await as(browser, "admin")).request;
+  const history = await admin.get(`/api/v2/individual/${number}/herd-tracking`);
+  expect(history.ok()).toBeTruthy();
+  for (const row of (await history.json()).rows) {
+    if (row.voided_at || row.herd?.herd !== BUYER_HERD) continue;
+    const voided = await admin.post(`/api/v2/herd-tracking/${row.id}/void`, {
+      data: { reason: "Testet återställer", operation_id: randomUUID() },
+    });
+    expect(voided.ok()).toBeTruthy();
+  }
+  const seller = await as(browser, "member");
+  await expect(async () => {
+    const { ad } = await individual(seller, number);
+    if (ad?.id) {
+      const ended = await seller.request.post(
+        `/api/v2/marknad/${ad.id}/avsluta`,
+        { data: {} },
+      );
+      expect(ended.ok()).toBeTruthy();
+    }
+    // an older ad of the same rabbit shows when the newer is gone
+    expect((await individual(seller, number)).ad?.state).toBe("kan");
+  }).toPass({ timeout: 30_000 });
+  const photos = await admin.get(`/api/v2/individual/${number}/foton`);
+  for (const { id } of (await photos.json()).photos)
+    expect((await admin.delete(`/api/v2/foton/${id}`)).status()).toBe(204);
+}
+
+async function addPhoto(page: Page, number: string) {
+  const buffer = await sharp({
+    create: { width: 800, height: 600, channels: 3, background: "#7a9e7e" },
+  })
+    .jpeg()
+    .toBuffer();
+  const response = await page.request.post(
+    `/api/v2/individual/${number}/foton`,
+    {
+      multipart: {
+        file: { name: "kanin.jpg", mimeType: "image/jpeg", buffer },
+        id: randomUUID(),
+        individual_id: String((await individual(page, number)).id),
+        allowed: "false",
+        photographer: "",
+      },
+    },
+  );
+  expect(response.status()).toBe(201);
+}
+
+/** A published ad, made through the API by the seller. */
+async function publish(
+  seller: Page,
+  number: string,
+  fields: Record<string, unknown> = {},
+) {
+  const created = await seller.request.post("/api/v2/marknad", {
+    data: {
+      individuals: [(await individual(seller, number)).id],
+      body: "Lugn och social.",
+      town: "Visby",
+      region: "Gotland",
+      price: 500,
+      audience: "alla",
+      ...fields,
+    },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const { id, updated_at } = await created.json();
+  const published = await seller.request.post(
+    `/api/v2/marknad/${id}/publicera`,
+    { data: { seen_updated_at: updated_at } },
+  );
+  expect(published.status(), await published.text()).toBe(200);
+  return id as number;
+}
+
+/** Waits until React has taken over the element: what is typed or clicked before that is lost. */
+async function hydrated(element: Locator) {
+  await expect
+    .poll(
+      () =>
+        element.evaluate((el) =>
+          Object.keys(el).some((key) => key.startsWith("__reactProps")),
+        ),
+      { timeout: 60_000 },
+    )
+    .toBe(true);
+}
+
+/** No sideways scrolling, and nothing serious or critical for axe. */
+async function check(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      ),
+    )
+    .toBeLessThanOrEqual(0);
+  // Again until it holds: a fade ends, and after a server action Next streams the title in a moment behind the page
+  await expect(async () => {
+    const { violations } = await new AxeBuilder({ page })
+      // the shell's top bar has its own fault (label-content-name-mismatch), not the ads'
+      .exclude("header")
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(
+      violations
+        .filter((v) => v.impact === "serious" || v.impact === "critical")
+        .map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`),
+    ).toEqual([]);
+  }).toPass({ timeout: 15_000 });
+}
+
+const heading = (page: Page, name: string) =>
+  page.getByRole("heading", { level: 1, name });
+const gone = (page: Page) => heading(page, "Annonsen finns inte längre");
+const contact = (page: Page) =>
+  page.getByRole("button", { name: /^(Skicka|Fortsätt)$/ });
+
+/** The reply form of someone without an account, up to the code. Returns the address written. */
+async function writeAsOutsider(page: Page, id: number, message: string) {
+  const email = `pw-annons-${randomUUID().slice(0, 12)}@example.org`;
+  await page.goto(`/annonser/${id}`);
+  const send = page.getByRole("button", { name: "Fortsätt" });
+  await hydrated(send);
+  await page.getByLabel("Meddelande").fill(message);
+  await page.getByLabel("Din e-post").fill(email);
+  await send.click();
+  await expect(
+    page.getByRole("heading", { name: "Skriv koden" }),
+  ).toBeVisible();
+  return email;
+}
+
+async function typeCode(page: Page, email: string) {
+  const text = await mailText({ from: email, kind: "annons.kod" });
+  await page
+    .getByLabel("Kod", { exact: true })
+    .fill(/^\d{4} \d{4}$/m.exec(text)![0]);
+  await page.getByRole("button", { name: "Skicka meddelandet" }).click();
+}
+
+/** A member has opened the ad: without an account no address of it holds the numbers. */
+async function expectNoNumber(
+  browser: Browser,
+  id: number,
+  { number, name }: Rabbit,
+) {
+  const member = await as(browser, "newcomer");
+  await member.goto(`/annonser/${id}`);
+  // the control: the number is there to be leaked
+  await expect(member.getByText(number, { exact: true })).toBeVisible();
+
+  const { request } = await as(browser, null);
+  const answers = [
+    ["text/html", await request.get(`/annonser/${id}`)],
+    [
+      "text/x-component",
+      await request.get(`/annonser/${id}`, { headers: { RSC: "1" } }),
+    ],
+  ] as const;
+  let image = "";
+  for (const [type, answer] of answers) {
+    expect(answer.status()).toBe(200);
+    expect(answer.headers()["content-type"]).toContain(type);
+    const text = await answer.text();
+    expect(text).toContain(name);
+    // the herd is the first half of the number
+    expect(text).not.toContain(HERD);
+    image ||= /property="og:image" content="([^"]+)"/.exec(text)?.[1] ?? "";
+  }
+  const url = new URL(image, test.info().project.use.baseURL);
+  const picture = await request.get(url.pathname + url.search);
+  expect(picture.status()).toBe(200);
+  expect(picture.headers()["content-type"]).toBe("image/jpeg");
+  expect((await picture.body()).includes(HERD)).toBe(false);
+  expect(image).not.toContain(HERD);
+  expect(picture.headers()["content-disposition"] ?? "").not.toContain(HERD);
+}
+
+for (const width of WIDTHS) {
+  test(`säljaren annonserar från kaninens sida, och en utomstående läser och svarar med kod vid ${width} px`, async ({
+    browser,
+  }) => {
+    const rabbit = RABBIT.seller;
+    await reset(browser, rabbit);
+    try {
+      const seller = await as(browser, "member", width);
+      await addPhoto(seller, rabbit.number);
+      await seller.goto(`/stamboken/individ/${rabbit.number}`);
+      const advertise = seller.getByRole("link", {
+        name: `Annonsera ${rabbit.name}`,
+      });
+      await expect(advertise).toBeVisible({ timeout: 60_000 });
+      await check(seller);
+      await advertise.click();
+
+      await expect(heading(seller, "Skriv annonsen")).toBeVisible({
+        timeout: 60_000,
+      });
+      const preview = seller.getByRole("button", { name: "Förhandsgranska" });
+      await hydrated(preview);
+      await seller
+        .getByLabel(`Berätta om ${rabbit.name}`)
+        .fill("Lugn hona som är van vid barn.");
+      await seller.getByRole("combobox", { name: "Ort" }).fill("Visby");
+      await seller.getByRole("option", { name: "Visby, Gotland" }).click();
+      await seller.getByLabel("Pris i kronor (om du vill)").fill("600");
+      await check(seller);
+      await preview.click();
+
+      await expect(heading(seller, "Så här ser annonsen ut")).toBeVisible();
+      await expect(seller.getByText("Säljes i Visby")).toBeVisible();
+      await expect(
+        seller.getByText(rabbit.number, { exact: true }),
+      ).toHaveCount(0);
+      await seller.getByRole("button", { name: "Medlem", exact: true }).click();
+      await expect(
+        seller.getByText(rabbit.number, { exact: true }),
+      ).toBeVisible();
+      await check(seller);
+      await seller.getByRole("button", { name: "Publicera" }).click();
+
+      await expect(seller.getByText("Det här är din annons.")).toBeVisible({
+        timeout: 60_000,
+      });
+      const id = Number(new URL(seller.url()).pathname.split("/").at(-1));
+      await check(seller);
+      await seller.goto(`/stamboken/individ/${rabbit.number}`);
+      await expect(seller.getByText(/^Annonserad till /)).toBeVisible();
+      await check(seller);
+
+      await expectNoNumber(browser, id, rabbit);
+
+      const outsider = await as(browser, null, width);
+      await outsider.goto("/annonser");
+      const card = outsider.locator(`a[href="/annonser/${id}"]`);
+      await expect(card).toContainText(rabbit.name);
+      await check(outsider);
+      await outsider.goto("/annonser/regler");
+      await expect(heading(outsider, "Regler för annonser")).toBeVisible();
+      await check(outsider);
+
+      const message = `Finns hon kvar? ${randomUUID()}`;
+      const email = await writeAsOutsider(outsider, id, message);
+      await check(outsider);
+      await typeCode(outsider, email);
+      await expect(
+        outsider.getByRole("heading", { name: "Meddelandet är skickat" }),
+      ).toBeVisible();
+      await check(outsider);
+      const mail = await mailText({ from: email, kind: "annons.svar" });
+      expect(mail).toContain(message);
+      expect(mail).toContain("E-postadressen är bekräftad med kod.");
+    } finally {
+      await reset(browser, rabbit);
+    }
+  });
+
+  test(`en annons för besättningar nekar medlemmen utan besättning och tar emot den som har en vid ${width} px`, async ({
+    browser,
+  }) => {
+    const rabbit = RABBIT.breeders;
+    await reset(browser, rabbit);
+    try {
+      // an ad to breeders needs a certificate
+      fixture({ number: rabbit.number, certificate: "E2E-ANNONS" });
+      const seller = await as(browser, "member");
+      const id = await publish(seller, rabbit.number, {
+        audience: "besattning",
+      });
+
+      const newcomer = await as(browser, "newcomer", width);
+      await newcomer.goto(`/annonser/${id}`);
+      await expect(
+        newcomer.getByRole("heading", {
+          name: "Säljs till genbanksbesättningar",
+        }),
+      ).toBeVisible();
+      await expect(
+        newcomer.getByRole("link", { name: "Så blir du en besättning" }),
+      ).toBeVisible();
+      await expect(newcomer.getByLabel("Meddelande")).toHaveCount(0);
+      await check(newcomer);
+      const refused = await newcomer.request.post(
+        `/api/v2/marknad/${id}/kontaktuppgifter`,
+        { data: {} },
+      );
+      expect(refused.status()).toBe(403);
+
+      const buyer = await as(browser, "buyer", width);
+      await buyer.goto(`/annonser/${id}`);
+      await expect(
+        buyer.getByText(`Har genbanksbesättningen ${BUYER_HERD}`, {
+          exact: false,
+        }),
+      ).toBeVisible();
+      await hydrated(contact(buyer));
+      const message = `Jag har plats i min besättning. ${randomUUID()}`;
+      await buyer.getByLabel("Meddelande").fill(message);
+      await check(buyer);
+      await contact(buyer).click();
+      // signed in with an address in the register: no code
+      await expect(
+        buyer.getByRole("heading", { name: "Meddelandet är skickat" }),
+      ).toBeVisible();
+      const mail = await mailText({
+        from: TEST_USERS.buyer.username + "@example.org",
+        kind: "annons.svar",
+      });
+      expect(mail).toContain(message);
+      expect(mail).toContain(BUYER_HERD);
+    } finally {
+      fixture({ number: rabbit.number, certificate: null });
+      await reset(browser, rabbit);
+    }
+  });
+
+  test(`genbanksansvarig tar bort en annons med motivering vid ${width} px`, async ({
+    browser,
+  }) => {
+    const rabbit = RABBIT.removed;
+    await reset(browser, rabbit);
+    try {
+      const seller = await as(browser, "member", width);
+      const id = await publish(seller, rabbit.number);
+
+      const manager = await as(browser, "manager", width);
+      await manager.goto(`/annonser/${id}`);
+      const remove = manager.getByRole("button", { name: "Ta bort annonsen" });
+      await hydrated(remove);
+      await remove.click();
+      const why = manager.getByLabel("Varför tas annonsen bort?");
+      await expect(why).toBeVisible();
+      await check(manager);
+      await remove.click();
+      await expect(why).toHaveAccessibleDescription(
+        /Skriv varför annonsen tas bort\./,
+      );
+      const note = `Texten hör inte hemma här. ${randomUUID()}`;
+      await why.fill(note);
+      await remove.click();
+      await expect(manager.getByText("Annonsen är borttagen.")).toBeVisible();
+      await check(manager);
+
+      const outsider = await as(browser, null, width);
+      await outsider.goto(`/annonser/${id}`);
+      await expect(gone(outsider)).toBeVisible();
+      await check(outsider);
+      await seller.goto("/stamboken/annonser");
+      const row = seller.locator(`section[aria-labelledby="rad-${id}"]`);
+      await expect(row).toContainText("Borttagen av föreningen");
+      await expect(row).toContainText(note);
+      await check(seller);
+      expect(await mailText({ removed: id })).toContain(note);
+    } finally {
+      await reset(browser, rabbit);
+    }
+  });
+
+  test(`säljaren ändrar och förlänger en publicerad annons från Mina annonser vid ${width} px`, async ({
+    browser,
+  }) => {
+    const rabbit = RABBIT.edited;
+    await reset(browser, rabbit);
+    try {
+      const seller = await as(browser, "member", width);
+      const id = await publish(seller, rabbit.number, { body: "Före." });
+      const outsider = await as(browser, null, width);
+
+      await seller.goto("/stamboken/annonser");
+      const row = seller.locator(`section[aria-labelledby="rad-${id}"]`);
+      await expect(row).toContainText("Publicerad till");
+      await check(seller);
+      await row.getByRole("link", { name: "Ändra" }).click();
+      await expect(heading(seller, "Ändra annonsen")).toBeVisible({
+        timeout: 60_000,
+      });
+      const preview = seller.getByRole("button", { name: "Förhandsgranska" });
+      await hydrated(preview);
+      await seller.getByLabel(`Berätta om ${rabbit.name}`).fill("Efter.");
+      await preview.click();
+      await expect(heading(seller, "Så här ser annonsen ut")).toBeVisible();
+      await expect(seller.getByText("Efter.", { exact: true })).toBeVisible();
+      await check(seller);
+      // previewed, not saved
+      await outsider.goto(`/annonser/${id}`);
+      await expect(outsider.getByText("Före.", { exact: true })).toBeVisible();
+      await seller.getByRole("button", { name: "Spara ändringarna" }).click();
+      await expect(seller.getByText("Det här är din annons.")).toBeVisible({
+        timeout: 60_000,
+      });
+      await outsider.reload();
+      await expect(outsider.getByText("Efter.", { exact: true })).toBeVisible();
+
+      const expires = async () => {
+        const view = await seller.request.get(`/api/v2/marknad/${id}/redigera`);
+        return Date.parse((await view.json()).expires_at);
+      };
+      const before = await expires();
+      await seller.goto("/stamboken/annonser");
+      const extend = row.getByRole("button", { name: "Förläng 90 dagar" });
+      await hydrated(extend);
+      await extend.click();
+      await expect(row.getByRole("status").first()).toContainText(
+        "Annonsen ligger uppe till",
+      );
+      expect(await expires()).toBeGreaterThan(before);
+      await check(seller);
+    } finally {
+      await reset(browser, rabbit);
+    }
+  });
+
+  test(`kaninen säljs medan en kod väntar, och annonsen försvinner vid ${width} px`, async ({
+    browser,
+  }) => {
+    const rabbit = RABBIT.seller;
+    await reset(browser, rabbit);
+    try {
+      // without a certificate it can only be sold outside the genebank
+      fixture({ number: rabbit.number, certificate: "E2E-ANNONS-SALD" });
+      const seller = await as(browser, "member", width);
+      const id = await publish(seller, rabbit.number);
+      const outsider = await as(browser, null, width);
+      const email = await writeAsOutsider(outsider, id, "Finns hon kvar?");
+
+      await seller.goto(`/annonser/${id}`);
+      await seller
+        .getByRole("link", { name: "Registrera försäljningen" })
+        .click();
+      const sale = seller.getByRole("dialog", { name: /^Sälj / });
+      await expect(sale).toBeVisible({ timeout: 60_000 });
+      await sale
+        .getByRole("combobox", { name: "Ny besättning" })
+        .fill(BUYER_HERD);
+      await seller.getByRole("option", { name: BUYER_HERD }).click();
+      await sale.getByRole("checkbox", { name: /^Jag har tagit del/ }).check();
+      await sale.getByRole("button", { name: "Bekräfta försäljning" }).click();
+      await expect(seller.getByText(/ är såld till /).first()).toBeVisible({
+        timeout: 30_000,
+      });
+
+      await typeCode(outsider, email);
+      await expect(
+        outsider.getByText("Annonsen går inte längre att svara på."),
+      ).toBeVisible();
+      await check(outsider);
+      expect(fixture({ from: email, kind: "annons.svar" })).toBeNull();
+      await outsider.reload();
+      await expect(gone(outsider)).toBeVisible();
+      await outsider.goto("/annonser");
+      await expect(heading(outsider, "Annonser")).toBeVisible();
+      await expect(outsider.locator(`a[href="/annonser/${id}"]`)).toHaveCount(
+        0,
+      );
+      await check(outsider);
+    } finally {
+      await reset(browser, rabbit);
+      fixture({ number: rabbit.number, certificate: null });
+    }
+  });
+}
+
+test("den som bara har den äldre ägarrollen får inte annonsera", async ({
+  browser,
+}) => {
+  const { number, name } = RABBIT.edited;
+  const owner = await as(browser, "owner", PHONE);
+  await owner.goto(`/stamboken/individ/${number}`);
+  await expect(
+    owner.getByText("Ditt konto är inte kopplat till medlemsregistret.", {
+      exact: false,
+    }),
+  ).toBeVisible({ timeout: 60_000 });
+  await expect(
+    owner.getByRole("link", { name: `Annonsera ${name}` }),
+  ).toHaveCount(0);
+  await check(owner);
+  const refused = await owner.request.post("/api/v2/marknad", {
+    data: { individuals: [(await individual(owner, number)).id] },
+  });
+  expect(refused.status()).toBe(400);
+});
+
+test("skötaren med tillgång till besättningen erbjuds att annonsera", async ({
+  browser,
+}) => {
+  const { number, name } = RABBIT.edited;
+  await reset(browser, RABBIT.edited);
+  const keeper = await as(browser, "keeper", PHONE);
+  await keeper.goto(`/stamboken/individ/${number}`);
+  await expect(
+    keeper.getByRole("link", { name: `Annonsera ${name}` }),
+  ).toBeVisible({ timeout: 60_000 });
+  await check(keeper);
+});

@@ -226,7 +226,7 @@
   align-items: center;
   justify-content: center;
   aspect-ratio: 4 / 3;
-  color: var(--sb-ink-3);
+  color: var(--sb-ink-2); /* ink-3 is 4.3:1 on this background */
   background: var(--sb-paper-2);
   border-radius: 8px;
 }
