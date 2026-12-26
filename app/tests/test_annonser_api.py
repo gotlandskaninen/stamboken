@@ -648,6 +648,16 @@ class AccessRulesTest(ApiTest):
                 resp = self.client.open(path, method=method, json={}, base_url=NEW)
                 self.assertEqual((resp.status_code, resp.get_json()["message"]), (403, NOT_PROMOTED))
 
+    def test_mina_says_what_the_rules_close(self):
+        def reason():
+            (ad,) = self.ok(self.client.get(f"{BASE}/mina", base_url=NEW))["ads"]
+            return ad["reason"]
+
+        self.assertEqual(reason(), "atkomst")
+        with mock.patch.object(settings.service, "access_rules", "off"):
+            self.assertEqual(self.client.get(f"{BASE}/{self.published.id}/redigera", base_url=NEW).status_code, 200)
+            self.assertIsNone(reason())
+
     def test_the_list_without_production_access(self):
         self.assertEqual(self.client.get(f"{BASE}/orter", base_url=NEW).status_code, 200)
 

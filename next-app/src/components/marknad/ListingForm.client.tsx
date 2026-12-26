@@ -393,7 +393,8 @@ export function ListingForm({
       <h1 ref={top} tabIndex={-1} className={styles.title}>
         {t(published ? "ads.form.change" : "ads.form.write")}
       </h1>
-      {restored && (
+      {/* a new ad has no saved version to go back to */}
+      {restored && saved && (
         <div className={styles.stack}>
           <p role="status">{t("ads.form.unsaved")}</p>
           <button

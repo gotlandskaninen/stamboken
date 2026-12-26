@@ -473,6 +473,18 @@ describe("Back and old text", () => {
     expect(kept("marknad:5:prod:7")).toBeNull();
   });
 
+  it("a new ad's kept text has no saved version to go back to", () => {
+    sessionStorage.setItem(
+      "marknad:5:prod:kanin1",
+      JSON.stringify({ body: "Enda kopian." }),
+    );
+    form();
+    expect(text().value).toBe("Enda kopian.");
+    expect(
+      screen.queryByRole("button", { name: "Ta bort ändringarna" }),
+    ).toBeNull();
+  });
+
   it("kept text on a draft is announced and can be thrown away", () => {
     const old = draft().updated_at;
     sessionStorage.setItem(

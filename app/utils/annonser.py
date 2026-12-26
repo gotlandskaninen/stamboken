@@ -1076,12 +1076,12 @@ def _rest_reason(ad):
     return "sald" if any(r.alive and not r.voided for r in rabbits) else "borta"
 
 
-def _summary(user, ad):
+def _summary(user, ad, closed):
     """A row of "mina"."""
     current, seller = state(ad), ad.advertiser
     reason = None
-    if ad.ended_at is None and not user.v2_promoted:
-        reason = "atkomst"  # legacy_compat refuses such an account all but reading this list and removing
+    if ad.ended_at is None and closed:
+        reason = "atkomst"
     elif current == "vilar":
         reason = _rest_reason(ad)
     elif current in ("utkast", "utgangen") and not member_has_right(seller, ad.herd):
@@ -1099,14 +1099,14 @@ def _summary(user, ad):
     }
 
 
-def own_ads(user):
+def own_ads(user, closed=False):
     """The ads of `user`, also without the right left, and the others of the herds `user` has the right to."""
     with snapshot_read():
         member = active_member(user)
         herds = [herd.id for herd in _herds_of(member)] if member else []
         persons = Member.select(Member.id).where(Member.user == user.id)
         query = Ad.select().where(Ad.advertiser.in_(persons) | Ad.herd.in_(herds))
-        return [_summary(user, ad) for ad in query.order_by(Ad.updated_at.desc(), Ad.id.desc())]
+        return [_summary(user, ad, closed) for ad in query.order_by(Ad.updated_at.desc(), Ad.id.desc())]
 
 
 def _name(member):

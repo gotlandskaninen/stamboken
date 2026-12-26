@@ -408,17 +408,9 @@ class EditTest(ViewTest):
         def reasons(user):
             return [ad["reason"] for ad in annonser.own_ads(user)]
 
-        def access(value):
-            db.User.update(v2_prod_access=value).where(db.User.id == self.owner.id).execute()
-            self.owner = db.User.get_by_id(self.owner.id)
-
         ad = self.published()
         annonser.save_draft(self.owner, {"individuals": [self.second.id]})
-        access(True)
         self.assertEqual(reasons(self.owner), [None, None])
-        access(False)
-        self.assertEqual(reasons(self.owner), ["atkomst", "atkomst"])
-        access(True)
         db.Ad.update(expires_at=annonser._now() - timedelta(days=1)).where(db.Ad.id == ad.id).execute()
         self.assertEqual(reasons(self.owner), [None, None])
         db.Membership.update(membership_status="inactive").where(db.Membership.id == self.herd.membership_id).execute()

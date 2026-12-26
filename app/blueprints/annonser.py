@@ -16,6 +16,7 @@ from extensions import limiter
 from flask import Blueprint, Response, jsonify, request, send_file
 from flask_login import current_user
 from utils.database import Ad
+from utils.legacy_compat import refusal
 
 from .common import json_login_required, problem
 
@@ -98,7 +99,10 @@ def towns():
 @annonser_bp.route("/mina", methods=["GET"])  # [Next.js]
 @json_login_required
 def mine():
-    return jsonify(ads=annonser.own_ads(_user()))
+    user = _user()
+    # this list is open to every account; the form and the extension are the access rules' to close
+    closed = settings.service.access_rules == "enforce" and refusal("marknad.edit", "GET", user) is not None
+    return jsonify(ads=annonser.own_ads(user, closed))
 
 
 @annonser_bp.route("/underlag", methods=["GET"])  # [Next.js]
