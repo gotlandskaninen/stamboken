@@ -523,6 +523,11 @@
   min-width: 0;
 }
 
+/* A greyed choice: the reason under it stays in ordinary ink */
+.off > span > b {
+  color: var(--sb-ink-3);
+}
+
 /* The preview, where nothing answers */
 .frame {
   padding: 16px;

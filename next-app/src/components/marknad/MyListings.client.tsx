@@ -25,6 +25,9 @@ export function MyListings({
   host: Mode;
 }) {
   const { t } = useTranslation();
+  // the server's order, newest first, with the ads that are over last
+  const over = ({ state }: OwnListing) =>
+    Number(["utgangen", "borttagen", "nekad"].includes(state));
   return (
     <div className={`${styles.stack} ${styles.one}`}>
       <h1 className={styles.title}>{t("ads.mine.title")}</h1>
@@ -39,9 +42,16 @@ export function MyListings({
           </Link>
         </>
       )}
-      {listings.map((listing) => (
-        <Row key={listing.id} listing={listing} account={account} host={host} />
-      ))}
+      {listings
+        .toSorted((a, b) => over(a) - over(b))
+        .map((listing) => (
+          <Row
+            key={listing.id}
+            listing={listing}
+            account={account}
+            host={host}
+          />
+        ))}
     </div>
   );
 }
@@ -60,14 +70,14 @@ function Row({
   const router = useRouter();
   const removeText = useRemoveText();
   const [refused, setRefused] = useState<Refusal | null>(null);
-  const [extended, setExtended] = useState(false);
+  const [extended, setExtended] = useState<string | null>(null);
   const [removed, setRemoved] = useState(false);
   const [pending, startTransition] = useTransition();
   const { id, reason, mine } = listing;
   const state = removed ? "borttagen" : listing.state;
   const ended = state === "borttagen" || state === "nekad";
   // what the server would answer 403, 404 or 409 is not offered
-  const lost = reason === "ratt";
+  const lost = reason === "ratt" || reason === "atkomst";
   // a draft is read in the form: its public page would look published
   const see =
     !ended && !lost && state !== "utkast" && (mine || state === "publik");
@@ -78,12 +88,12 @@ function Row({
 
   const onExtend = () => {
     setRefused(null);
-    setExtended(false);
+    setExtended(null);
     startTransition(async () => {
       try {
         const answer = await extendListing(id);
         if (!answer.ok) return setRefused(answer);
-        setExtended(true);
+        setExtended(dayText(answer.expires_at!, locale));
         router.refresh();
       } catch {
         setRefused({ ok: false, status: 0, error: t("ads.mine.failed") });
@@ -110,7 +120,7 @@ function Row({
         {!mine && <p>{t("ads.mine.by", { name: listing.advertiser_name })}</p>}
       </div>
       <p role="status" className={styles.quiet}>
-        {extended && t("ads.mine.extended")}
+        {extended && t("ads.mine.extended", { date: extended })}
       </p>
       {refused && (
         <p role="alert" className={styles.error}>

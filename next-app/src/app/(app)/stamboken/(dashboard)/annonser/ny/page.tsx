@@ -34,12 +34,13 @@ export default async function NewListingPage({
   return (
     <div className={styles.page}>
       <HostGate host={host}>
-        {typeof basis === "string" || !account ? (
-          <Refused detail={typeof basis === "string" ? basis : ""} />
+        {typeof basis === "string" ? (
+          <Refused detail={basis} />
         ) : (
           <ListingForm
             key={id}
-            account={account.id}
+            // the layout has sent a signed-out reader to sign in
+            account={account!.id}
             host={host}
             underlag={basis}
             rabbitId={Number(id)}

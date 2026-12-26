@@ -26,10 +26,9 @@ import {
   type Underlag,
 } from "@/lib/marknad";
 import type { Mode } from "@/lib/mode";
-import { ContactPanel } from "./ContactPanel.client";
 import { draftKey, forgetDraft, keepDraft, recallDraft } from "./draft";
 import { Field } from "./Field";
-import { ListingView } from "./ListingView";
+import { ListingPreview } from "./ListingPreview.client";
 import styles from "./marknad.module.css";
 
 type Refusal = Extract<Answer, { ok: false }>;
@@ -60,6 +59,9 @@ interface Values {
   show_email: boolean;
   show_number: boolean;
 }
+
+/** Kept text, with the `updated_at` of the ad it was written on. */
+type Kept = Values & { base?: string };
 
 /** An ad that is saved on the server. */
 interface Saved {
@@ -132,8 +134,14 @@ export function ListingForm({
   const [saved, setSaved] = useState<Saved | null>(
     ad ? { id: ad.id, state: ad.state, updatedAt: ad.updated_at } : null,
   );
-  const [preview, setPreview] = useState<Preview | null>(null);
-  const [reader, setReader] = useState<keyof Preview>("utan_konto");
+  // what was previewed is what is saved, whatever has been typed since
+  const [preview, setPreview] = useState<{
+    answers: Preview;
+    fields: ListingFields;
+    values: Values;
+  } | null>(null);
+  const [stale, setStale] = useState(false);
+  const latest = useRef(initial);
   const [refused, setRefused] = useState<Refusal | null>(null);
   const [restored, setRestored] = useState(false);
   const [adding, setAdding] = useState(() => !initial.individuals.length);
@@ -148,16 +156,27 @@ export function ListingForm({
 
   // Only change() writes, so what is kept is never written over by the form as it was read
   useEffect(() => {
-    const kept = recallDraft<Values>(key);
-    if (!kept) return;
+    // Back can bring up the new ad's form again, under the address of the ad it saved: fetch that one instead
+    if (!ad && /^\/stamboken\/annonser\/\d+$/.test(window.location.pathname)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is only in the browser
+      setStale(true);
+      router.refresh();
+      return;
+    }
+    const recalled = recallDraft<Kept>(key);
+    if (!recalled) return;
+    const { base, ...kept } = recalled;
     const individuals = kept.individuals?.filter((id) => known.has(id));
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- storage is only in the browser, after hydration
-    setValues((now) => ({
-      ...now,
+    const next = {
+      ...initial,
       ...kept,
-      individuals: individuals?.length ? individuals : now.individuals,
-    }));
+      individuals: individuals?.length ? individuals : initial.individuals,
+    };
+    latest.current = next;
+    setValues(next);
     setRestored(true);
+    // the old value is sent, so that the server refuses to write old text over a newer ad
+    if (base) setSaved((now) => now && { ...now, updatedAt: base });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -173,8 +192,31 @@ export function ListingForm({
 
   const change = (patch: Partial<Values>) => {
     const next = { ...values, ...patch };
+    latest.current = next;
     setValues(next);
-    keepDraft(key, next);
+    keepDraft(key, { ...next, base: saved?.updatedAt });
+    if (refused?.field && refused.field in patch) setRefused(null);
+  };
+
+  /** `sent` is saved on the server: only what was typed after it is still kept. */
+  const settle = (sent: Values, id: number, updatedAt: string) => {
+    forgetDraft(key);
+    if (latest.current !== sent)
+      keepDraft(draftKey(account, host, { ad: id }), {
+        ...latest.current,
+        base: updatedAt,
+      });
+    setRestored(false);
+  };
+
+  const discard = () => {
+    forgetDraft(key);
+    latest.current = initial;
+    setValues(initial);
+    if (ad) setSaved((now) => now && { ...now, updatedAt: ad.updated_at });
+    setRestored(false);
+    setRefused(null);
+    top.current?.focus();
   };
 
   const chosen = values.individuals
@@ -222,9 +264,14 @@ export function ListingForm({
   const see = () =>
     act(async () => {
       const fields = toFields();
+      // a preselection is not stored as the seller's choice; publishing stores it
+      const draft = {
+        ...fields,
+        audience: values.audience === undefined ? null : fields.audience,
+      };
       let current = saved;
       if (!current) {
-        const answer = await createListing(fields);
+        const answer = await createListing(draft);
         if (!answer.ok) return setRefused(answer);
         current = {
           id: answer.id,
@@ -232,8 +279,7 @@ export function ListingForm({
           updatedAt: answer.updated_at,
         };
         setSaved(current);
-        forgetDraft(key);
-        keepDraft(draftKey(account, host, { ad: current.id }), values);
+        settle(values, current.id, current.updatedAt);
         // a reload now opens this draft rather than making another
         window.history.replaceState(
           null,
@@ -243,28 +289,38 @@ export function ListingForm({
       } else if (current.state === "utkast") {
         const answer = await updateListing(
           current.id,
-          fields,
+          draft,
           current.updatedAt,
         );
         if (!answer.ok) return setRefused(answer);
         current = { ...current, updatedAt: answer.updated_at };
         setSaved(current);
+        settle(values, current.id, current.updatedAt);
       }
       const answer = await previewListing(current.id, fields);
       if (!answer.ok) return setRefused(answer);
-      setReader("utan_konto");
-      setPreview(answer);
+      setPreview({ answers: answer, fields, values });
     });
 
   const finish = () =>
     act(async () => {
-      const { id, updatedAt } = saved!;
-      const answer = published
-        ? await updateListing(id, toFields(), updatedAt)
-        : await publishListing(id, updatedAt);
-      if (!answer.ok) return setRefused(answer);
-      forgetDraft(key);
-      router.push(`/annonser/${id}`);
+      const { id } = saved!;
+      const { fields, values: sent } = preview!;
+      let { updatedAt } = saved!;
+      if (published || sent.audience === undefined) {
+        const answer = await updateListing(id, fields, updatedAt);
+        if (!answer.ok) return setRefused(answer);
+        updatedAt = answer.updated_at;
+        setSaved({ ...saved!, updatedAt });
+      }
+      if (!published) {
+        const answer = await publishListing(id, updatedAt);
+        if (!answer.ok) return setRefused(answer);
+        updatedAt = answer.updated_at;
+      }
+      settle(sent, id, updatedAt);
+      // no form is left behind for Back to show
+      router.replace(`/annonser/${id}`);
     });
 
   // Field takes focus for its own; the others are found by their id
@@ -274,7 +330,8 @@ export function ListingForm({
   useEffect(() => {
     if (shownStep.current === step) return;
     shownStep.current = step;
-    if (!refused) top.current?.focus();
+    if (!(refused?.field && document.getElementById(`falt-${refused.field}`)))
+      top.current?.focus();
   }, [step, refused]);
   useEffect(() => {
     if (step === "form" && refused?.field)
@@ -296,96 +353,20 @@ export function ListingForm({
     (preview || !PLACES.includes(refused.field ?? "")) &&
     alert(refused.error);
 
-  if (preview) {
-    // A reader is offered only when the server's answer to them shows something the one before does not
-    const shows = ({ viewer, ...view }: Preview[keyof Preview]) =>
-      JSON.stringify([
-        view,
-        viewer.may_contact,
-        viewer.can_message,
-        viewer.has_phone,
-        viewer.has_email,
-      ]);
-    const readers = (["utan_konto", "medlem", "besattning"] as const).filter(
-      (name, i, all) =>
-        i === 0 || shows(preview[name]) !== shows(preview[all[i - 1]]),
-    );
-    const view = preview[reader];
-    const expired = saved?.state === "utgangen";
+  if (stale && !ad) return null;
+  if (preview)
     return (
-      <div className={styles.stack}>
-        <h1 ref={top} tabIndex={-1} className={styles.title}>
-          {t("ads.preview.title")}
-        </h1>
-        <p>{t(published ? "ads.preview.unsaved" : "ads.preview.unseen")}</p>
-        {readers.length > 1 && (
-          <div
-            role="group"
-            aria-label={t("ads.preview.readers")}
-            className={styles.filter}
-          >
-            {readers.map((name) => (
-              <button
-                key={name}
-                type="button"
-                aria-pressed={name === reader}
-                onClick={() => setReader(name)}
-              >
-                {t(`ads.preview.${name}`)}
-              </button>
-            ))}
-          </div>
-        )}
-        <div className={styles.frame}>
-          <ListingView
-            key={reader}
-            listing={view}
-            onTestHost={host === "demo"}
-            // shown as the reader gets it, but nothing in it answers
-            contact={
-              <div inert>
-                <ContactPanel
-                  listingId={view.id}
-                  breed={view.breed}
-                  audience={view.audience}
-                  viewer={view.viewer}
-                  account="forhandsvisning"
-                  sender={null}
-                  canChangeEmail={false}
-                />
-              </div>
-            }
-          />
-        </div>
-        {view.expires_at && (
-          <p>
-            {t(expired ? "ads.preview.expired" : "ads.preview.lasts", {
-              date: dayText(view.expires_at, locale),
-            })}
-          </p>
-        )}
-        {byButton}
-        <div className={styles.row}>
-          <button
-            type="button"
-            className={`sb-btn ${styles.button}`}
-            disabled={pending}
-            onClick={finish}
-          >
-            {t(published ? "ads.form.save" : "ads.form.publish")}
-          </button>
-          <button
-            type="button"
-            className={`sb-btn sb-btn-secondary ${styles.button}`}
-            disabled={pending}
-            onClick={() => setPreview(null)}
-          >
-            {t("ads.form.back")}
-          </button>
-        </div>
-      </div>
+      <ListingPreview
+        answers={preview.answers}
+        headingRef={top}
+        host={host}
+        published={published}
+        pending={pending}
+        refusal={byButton}
+        onFinish={finish}
+        onBack={() => setPreview(null)}
+      />
     );
-  }
 
   const toggle = (id: number) =>
     change({
@@ -412,15 +393,29 @@ export function ListingForm({
       <h1 ref={top} tabIndex={-1} className={styles.title}>
         {t(published ? "ads.form.change" : "ads.form.write")}
       </h1>
-      {published && restored && <p role="status">{t("ads.form.unsaved")}</p>}
+      {restored && (
+        <div className={styles.stack}>
+          <p role="status">{t("ads.form.unsaved")}</p>
+          <button
+            type="button"
+            className={`sb-btn sb-btn-secondary ${styles.button} ${styles.clear}`}
+            onClick={discard}
+          >
+            {t("ads.form.discard")}
+          </button>
+        </div>
+      )}
 
       <section
         id="falt-individuals"
         tabIndex={-1}
+        aria-labelledby="falt-individuals-heading"
         aria-describedby={described("individuals")}
         className={`${styles.stack} ${styles.panel}`}
       >
-        <h2 className={styles.eyebrow}>{t("ads.form.fromStamboken")}</h2>
+        <h2 id="falt-individuals-heading" className={styles.eyebrow}>
+          {t("ads.form.fromStamboken")}
+        </h2>
         {chosen.map((rabbit) => (
           <div key={rabbit.id}>
             <p>
@@ -450,7 +445,11 @@ export function ListingForm({
               <button
                 type="button"
                 className={`sb-btn sb-btn-ghost ${styles.button} ${styles.clear}`}
-                onClick={() => toggle(rabbit.id)}
+                onClick={() => {
+                  toggle(rabbit.id);
+                  // the button goes with the rabbit
+                  document.getElementById("falt-individuals")?.focus();
+                }}
               >
                 {t("ads.form.takeOut", { name: nameOf(rabbit) })}
               </button>
@@ -536,6 +535,8 @@ export function ListingForm({
       <Autocomplete
         freeSolo
         disableClearable
+        // no town stays selected, so the same one can be picked again
+        value=""
         options={towns}
         filterOptions={filterTowns}
         getOptionLabel={(town) =>
@@ -597,7 +598,10 @@ export function ListingForm({
         {AUDIENCES.map((option) => {
           const off = option === "besattning" && !!uncertified;
           return (
-            <label key={option} className={styles.pick}>
+            <label
+              key={option}
+              className={`${styles.pick} ${off ? styles.off : ""}`}
+            >
               <input
                 type="radio"
                 name="audience"

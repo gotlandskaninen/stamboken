@@ -1009,7 +1009,7 @@ def _herd_rabbits(herd):
 def _parent_name(individual, which):
     """For the seller's own form: the name as the register has it, or None."""
     parent = getattr(individual.breeding, which) if individual.breeding else None
-    return parent.name if parent else None
+    return (parent.name or parent.number) if parent else None
 
 
 def form_basis(user, herd):
@@ -1079,12 +1079,19 @@ def _rest_reason(ad):
 def _summary(user, ad):
     """A row of "mina"."""
     current, seller = state(ad), ad.advertiser
+    reason = None
+    if ad.ended_at is None and not user.v2_promoted:
+        reason = "atkomst"  # legacy_compat refuses such an account all but reading this list and removing
+    elif current == "vilar":
+        reason = _rest_reason(ad)
+    elif current in ("utkast", "utgangen") and not member_has_right(seller, ad.herd):
+        reason = "ratt"
     return {
         "id": ad.id,
         "title": own_title_of(ad),
         "ended_note": ad.ended_note,  # only the association's removal has one
         "state": current,
-        "reason": _rest_reason(ad) if current == "vilar" else None,
+        "reason": reason,
         "expires_at": _iso(ad.expires_at),
         "updated_at": ad.updated_at.isoformat(),
         "advertiser_name": _name(seller),
@@ -1144,6 +1151,7 @@ def edit_view(ad):
     return {
         "state": state(ad),
         "updated_at": ad.updated_at.isoformat(),  # Flask's own format drops the microseconds _require_seen compares
+        "expires_at": _iso(ad.expires_at),
         "fields": {
             "individuals": [r.id for r in _rabbits(_listed(ad)) if _holds(r, ad.herd_id)],
             "body": ad.body,

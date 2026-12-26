@@ -1393,6 +1393,7 @@
       "write": "Anzeige schreiben",
       "change": "Anzeige ändern",
       "unsaved": "Du hast Änderungen, die nicht gespeichert sind.",
+      "discard": "Änderungen verwerfen",
       "fromStamboken": "Das kommt aus Stamboken",
       "born": "geboren {{date}}",
       "parents": "Mutter {{mother}}, Vater {{father}}",
@@ -1467,6 +1468,7 @@
       },
       "reason": {
         "ratt": "Du hast keinen Zugriff mehr auf die Zucht.",
+        "atkomst": "Ihr Konto hat noch keinen Zugang zum echten Stamboken.",
         "annan_annons": "Das Kaninchen steht in einer neueren Anzeige.",
         "sald": "Das Kaninchen ist verkauft.",
         "borta": "Das Kaninchen ist nicht mehr in der Zucht."
@@ -1475,7 +1477,7 @@
       "see": "Ansehen",
       "edit": "Ändern",
       "extend": "90 Tage verlängern",
-      "extended": "Die Anzeige ist um 90 Tage verlängert.",
+      "extended": "Die Anzeige ist bis {{date}} sichtbar.",
       "editLink": "Anzeige ändern",
       "failed": "Das hat nicht geklappt. Prüfe deine Internetverbindung und versuche es erneut."
     },

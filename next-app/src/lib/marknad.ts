@@ -182,6 +182,7 @@ export interface EditView {
   state: ListingState;
   /** With microseconds: sent back as seen_updated_at. */
   updated_at: string;
+  expires_at: string | null;
   fields: ListingFields;
   underlag: Underlag;
 }
@@ -197,7 +198,7 @@ export interface OwnListing {
   title: string;
   ended_note: string | null;
   state: ListingState;
-  reason: "ratt" | "annan_annons" | "sald" | "borta" | null;
+  reason: "ratt" | "atkomst" | "annan_annons" | "sald" | "borta" | null;
   expires_at: string | null;
   updated_at: string;
   advertiser_name: string;

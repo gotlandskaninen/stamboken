@@ -1547,6 +1547,7 @@
       "write": "Write the ad",
       "change": "Change the ad",
       "unsaved": "You have changes that are not saved.",
+      "discard": "Discard the changes",
       "fromStamboken": "This is taken from Stamboken",
       "born": "born {{date}}",
       "parents": "Mother {{mother}}, father {{father}}",
@@ -1621,6 +1622,7 @@
       },
       "reason": {
         "ratt": "You no longer have access to the herd.",
+        "atkomst": "Your account does not have access to the real Stamboken yet.",
         "annan_annons": "The rabbit is in a newer ad.",
         "sald": "The rabbit is sold.",
         "borta": "The rabbit is no longer in the herd."
@@ -1629,7 +1631,7 @@
       "see": "See",
       "edit": "Change",
       "extend": "Extend 90 days",
-      "extended": "The ad is extended by 90 days.",
+      "extended": "The ad is up until {{date}}.",
       "editLink": "Change the ad",
       "failed": "It did not work. Check that you are online and try again."
     },

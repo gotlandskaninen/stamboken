@@ -1689,6 +1689,7 @@
       "write": "Skriv annonsen",
       "change": "Ändra annonsen",
       "unsaved": "Du har ändringar som inte är sparade.",
+      "discard": "Ta bort ändringarna",
       "fromStamboken": "Det här hämtas från Stamboken",
       "born": "född {{date}}",
       "parents": "Mor {{mother}}, far {{father}}",
@@ -1763,6 +1764,7 @@
       },
       "reason": {
         "ratt": "Du har inte längre tillgång till besättningen.",
+        "atkomst": "Ditt konto har inte tillgång till riktiga Stamboken än.",
         "annan_annons": "Kaninen finns i en nyare annons.",
         "sald": "Kaninen är såld.",
         "borta": "Kaninen finns inte längre i besättningen."
@@ -1771,7 +1773,7 @@
       "see": "Se",
       "edit": "Ändra",
       "extend": "Förläng 90 dagar",
-      "extended": "Annonsen är förlängd med 90 dagar.",
+      "extended": "Annonsen ligger uppe till {{date}}.",
       "editLink": "Ändra annonsen",
       "failed": "Det gick inte. Kontrollera att du har internet och försök igen."
     },

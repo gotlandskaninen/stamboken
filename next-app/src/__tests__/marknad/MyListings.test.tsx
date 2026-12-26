@@ -102,6 +102,18 @@ describe("Mina annonser", () => {
       ["Ta bort annonsen"],
     ],
     [
+      "expired and no right left",
+      { state: "utgangen", reason: "ratt" },
+      "Du har inte längre tillgång till besättningen.",
+      ["Ta bort annonsen"],
+    ],
+    [
+      "no access to the real Stamboken",
+      { reason: "atkomst" },
+      "Ditt konto har inte tillgång till riktiga Stamboken än.",
+      ["Ta bort annonsen"],
+    ],
+    [
       "expired",
       { state: "utgangen" },
       "Gick ut 23 mars 2027",
@@ -133,14 +145,33 @@ describe("Mina annonser", () => {
   });
 
   it("Förläng 90 dagar calls forlang", async () => {
-    extendListing.mockResolvedValue({ ok: true });
+    extendListing.mockResolvedValue({
+      ok: true,
+      expires_at: "2027-03-26T10:00:00+00:00",
+    });
     show();
     fireEvent.click(screen.getByRole("button", { name: "Förläng 90 dagar" }));
     expect(
-      await screen.findByText("Annonsen är förlängd med 90 dagar."),
+      await screen.findByText("Annonsen ligger uppe till 26 mars 2027."),
     ).toBeInTheDocument();
     expect(extendListing).toHaveBeenCalledWith(7);
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it("puts ended and removed ads last and keeps the server's order", () => {
+    const states = ["borttagen", "utgangen", "publik", "nekad", "utkast"];
+    render(
+      <MyListings
+        listings={states.map((state, id) =>
+          row({ id, title: state, state: state as OwnListing["state"] }),
+        )}
+        account={5}
+        host="prod"
+      />,
+    );
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
+    ).toEqual(["publik", "utkast", "borttagen", "utgangen", "nekad"]);
   });
 
   it("shows why it cannot be extended, with the way to change it", async () => {
