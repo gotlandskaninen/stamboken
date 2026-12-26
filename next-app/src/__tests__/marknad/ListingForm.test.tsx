@@ -80,6 +80,13 @@ const write = (value: string) =>
   fireEvent.change(text(), { target: { value } });
 const press = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
+/** A button is disabled until the last press is answered. */
+const pressWhenReady = async (name: string) => {
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name })).toBeEnabled(),
+  );
+  press(name);
+};
 const radio = (name: RegExp) =>
   screen.getByRole("radio", { name }) as HTMLInputElement;
 const herds = () => radio(/^Genbanksbesättningar/);
@@ -244,12 +251,7 @@ describe("preview and publish", () => {
       screen.getByRole("combobox", { name: "Ort" }),
     );
     expect(window.location.pathname).toBe("/stamboken/annonser/7");
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Förhandsgranska" }),
-      ).toBeEnabled(),
-    );
-    press("Förhandsgranska");
+    await pressWhenReady("Förhandsgranska");
     await screen.findByRole("heading", { name: "Så här ser annonsen ut" });
     expect(actions.createListing).toHaveBeenCalledTimes(1);
     expect(actions.updateListing).toHaveBeenCalledWith(
@@ -277,7 +279,7 @@ describe("preview and publish", () => {
     press("Förhandsgranska");
     await screen.findByRole("heading", { name: "Så här ser annonsen ut" });
     expect(actions.updateListing).not.toHaveBeenCalled();
-    press("Spara ändringarna");
+    await pressWhenReady("Spara ändringarna");
     await waitFor(() => expect(push).toHaveBeenCalledWith("/annonser/7"));
     expect(actions.updateListing).toHaveBeenCalledWith(
       7,
@@ -297,15 +299,15 @@ describe("preview and publish", () => {
     write("Kvar efter 409");
     press("Förhandsgranska");
     await screen.findByRole("heading", { name: "Så här ser annonsen ut" });
-    press("Publicera");
+    await pressWhenReady("Publicera");
     expect(await screen.findByRole("alert")).toHaveTextContent("har ändrats");
     expect(actions.publishListing).toHaveBeenCalledWith(7, "t1");
-    press("Ändra");
+    await pressWhenReady("Ändra");
     expect(text().value).toBe("Kvar efter 409");
     expect(sessionStorage.getItem("marknad:5:prod:7")).toContain("Kvar");
-    press("Förhandsgranska");
+    await pressWhenReady("Förhandsgranska");
     await screen.findByRole("heading", { name: "Så här ser annonsen ut" });
-    press("Publicera");
+    await pressWhenReady("Publicera");
     await waitFor(() => expect(push).toHaveBeenCalledWith("/annonser/7"));
     expect(actions.publishListing).toHaveBeenLastCalledWith(7, "t2");
     expect(sessionStorage.length).toBe(0);

@@ -133,6 +133,7 @@ export function RabbitHeader({
   onReportDeath,
   more,
   onPhoto,
+  listing,
 }: {
   rabbit: Individual;
   back: React.ReactNode;
@@ -143,6 +144,8 @@ export function RabbitHeader({
   more: RabbitAction[];
   /** Opens the photo in full size; undefined until there is a photo to open */
   onPhoto?: () => void;
+  /** The way to the rabbit's public ad, first among the buttons (#60) */
+  listing?: React.ReactNode;
 }) {
   const { t } = useTranslation();
   // The server's own text: a time parsed here differs between the server's zone and the browser's
@@ -191,8 +194,9 @@ export function RabbitHeader({
           <Badges rabbit={rabbit} />
         </div>
       </div>
-      {(onEdit || more.length > 0) && (
+      {(onEdit || more.length > 0 || listing) && (
         <div className={styles.actions}>
+          {listing}
           {onEdit && (
             <button
               type="button"

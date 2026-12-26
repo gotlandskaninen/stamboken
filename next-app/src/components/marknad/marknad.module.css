@@ -529,3 +529,14 @@
   border: 1px dashed var(--sb-line-strong);
   border-radius: 8px;
 }
+
+/* On the rabbit's page: a row of its own above the buttons */
+.onRabbit {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.onRabbit p {
+  margin: 0;
+}

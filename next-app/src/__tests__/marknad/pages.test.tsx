@@ -9,7 +9,7 @@ import ListPage from "@/app/(app)/(public)/annonser/page";
 import RulesPage from "@/app/(app)/(public)/annonser/regler/page";
 import LinkPage from "@/app/(app)/(public)/annonser/forlang/page";
 import ErrorPage from "@/app/(app)/(public)/annonser/error";
-import { listing, rabbit, viewer } from "./fixtures";
+import { fields, listing, rabbit, underlag, viewer } from "./fixtures";
 
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
@@ -188,6 +188,28 @@ describe("the public pages", () => {
     ).toBeTruthy();
     expect(screen.queryByLabelText("Meddelande")).toBeNull();
     expect(screen.queryByRole("button", { name: "Anmäl annonsen" })).toBeNull();
+  });
+
+  it("gives the advertiser the way to the sale dialog of each rabbit in the ad", async () => {
+    reader = viewer({
+      signed_in: true,
+      is_advertiser: true,
+      removes_as: "egen",
+    });
+    const before = api.getMockImplementation()!;
+    api.mockImplementation((async (path: string) => {
+      if (path !== "/v2/marknad/7/redigera") return before(path);
+      return {
+        fields: fields(),
+        underlag: underlag(),
+      };
+    }) as typeof fetchApi);
+    render(await AdPage(params("7")));
+    expect(
+      screen
+        .getByRole("link", { name: "Registrera försäljningen" })
+        .getAttribute("href"),
+    ).toBe("/stamboken/individ/G9001-2601?salj=1&miljo=prod&kanin=1");
   });
 
   it("shows the ad when the reader's account cannot be fetched, and no outsider's form", async () => {

@@ -16,6 +16,7 @@ import { imageUrl } from "@/lib/marknad";
 import {
   accountKey,
   getAccount,
+  getEditView,
   getListing,
   getSender,
 } from "@/lib/marknad-server";
@@ -79,6 +80,15 @@ export default async function ListingPage(props: Props) {
     }
     unreachable = !sender;
   }
+  // the sale dialog of each rabbit in the ad; none for a draft, or without the right to the herd
+  const sales =
+    viewer.is_advertiser && ad.published_at
+      ? await getEditView(id)
+          .then(({ fields, underlag }) =>
+            underlag.rabbits.filter((r) => fields.individuals.includes(r.id)),
+          )
+          .catch(() => [])
+      : [];
   // Min profil changes the address of the mode's database: only where that is the host's, where the ad is
   const canChangeEmail =
     !!sender &&
@@ -98,6 +108,16 @@ export default async function ListingPage(props: Props) {
           <Link href={`/stamboken/annonser/${id}`} className={styles.link}>
             Ändra annonsen
           </Link>
+          {sales.map((rabbit) => (
+            <Link
+              key={rabbit.id}
+              href={`/stamboken/individ/${encodeURIComponent(rabbit.number)}?salj=1&miljo=${onTestHost ? "demo" : "prod"}&kanin=${rabbit.id}`}
+              className={styles.link}
+            >
+              Registrera försäljningen
+              {sales.length > 1 && ` av ${rabbit.name ?? rabbit.number}`}
+            </Link>
+          ))}
         </RemoveListing>
       )}
       <ListingView
