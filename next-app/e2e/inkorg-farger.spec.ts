@@ -35,7 +35,7 @@ async function syntheticCertificate(page: Page): Promise<Buffer> {
 }
 
 /** A certificate photo sent in for G1274 and taken by the one logged in: the work view. */
-async function openCertificate(page: Page) {
+async function openCertificate(page: Page, items: string[]) {
   await page.goto("/stamboken/registrera");
   await page.getByRole("combobox", { name: "Besättning" }).fill("G1274");
   await page
@@ -56,6 +56,7 @@ async function openCertificate(page: Page) {
   if (await sendAnyway.isVisible()) await sendAnyway.click();
   await page.waitForURL(/\/stamboken\/inkorg\/\d+$/, { timeout: 60000 });
   await expect(page.getByLabel("Individnummer på pappret")).toBeVisible();
+  items.push(page.url().split("/").pop()!);
 }
 
 const colours = async (page: Page, number: string) => {
@@ -87,6 +88,7 @@ for (const width of [375, 1280]) {
     // 9xxxxxx is above the seed's digital numbers
     const certificate = `9${String((Date.now() + width) % 1e6).padStart(6, "0")}`;
     let rabbit = "";
+    const items: string[] = [];
 
     await test.step("ny kanin: två fält ifyllda, det tredje tomt", async () => {
       await as(TEST_USERS.admin);
@@ -94,7 +96,7 @@ for (const width of [375, 1280]) {
         `/api/v2/individual/suggest-number?mother=${MOTHER}&father=${FATHER}&birth_date=${BIRTH_DATE}`,
       );
       rabbit = (await suggestion.json()).suggested;
-      await openCertificate(page);
+      await openCertificate(page, items);
       await field(page, "Individnummer på pappret").fill(rabbit);
       await page.getByLabel(/^Intygsnummer/).fill(certificate);
       await field(page, "Kön").selectOption("female");
@@ -141,7 +143,7 @@ for (const width of [375, 1280]) {
     // the administrator sends the photo in; `taker` takes the case over (the helper may not upload here)
     const secondCertificate = async (taker?: typeof TEST_USERS.helper) => {
       await as(TEST_USERS.admin);
-      await openCertificate(page);
+      await openCertificate(page, items);
       if (taker) {
         const item = page.url().split("/").pop();
         await as(taker);
@@ -200,6 +202,18 @@ for (const width of [375, 1280]) {
       });
       // the empty field took nothing away
       expect(await colours(page, rabbit)).toEqual(["Brun", "Ljus", "Vit"]);
+    });
+
+    // open items widen the admin's Inkorg badge, which mobilmeny.spec.ts measures the top bar against
+    await test.step("ärendena stängs efter testet", async () => {
+      await as(TEST_USERS.admin);
+      for (const item of items) {
+        await page.request.post(`/api/v2/inkorg/${item}/ta-over`);
+        const closed = await page.request.post(`/api/v2/inkorg/${item}/lage`, {
+          data: { state: "skrap" },
+        });
+        expect(closed.ok(), await closed.text()).toBeTruthy();
+      }
     });
 
     await test.step("uppfödaren når inte inkorgen", async () => {
