@@ -63,11 +63,11 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 }
 
 /** What the seller's banner says about the ad. */
-function stateLine({ state, reason, expires_at }: EditView) {
+function stateLine({ state, reason, expires_at, fields }: EditView) {
   if (state === "utgangen") return "Annonsen har gått ut. Ingen annan ser den.";
   if (state === "publik") return `Publicerad till ${dayText(expires_at!)}.`;
   return reason === "sald"
-    ? "Kaninen är såld. Ingen annan ser annonsen."
+    ? `${fields.individuals.length > 1 ? "Kaninerna är sålda" : "Kaninen är såld"}. Ingen annan ser annonsen.`
     : "Annonsen visas inte just nu.";
 }
 
@@ -124,6 +124,7 @@ export default async function ListingPage(props: Props) {
             <p>
               <b>Det här är din annons.</b>
             </p>
+            {!ad.published_at && <p>Utkast. Ingen annan ser annonsen.</p>}
             {view && <p>{stateLine(view)}</p>}
             <Link href={`/stamboken/annonser/${id}`} className={styles.link}>
               Ändra annonsen

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ApiError, fetchApi } from "@/lib/api";
 import AdPage, {
@@ -416,6 +417,28 @@ describe("the seller's pages", () => {
     for (const [, options] of calls) expect(options?.byHost).toBe(true);
   });
 
+  it("mounts the form anew for another account, which gets nothing of what the first one wrote", async () => {
+    const before = api.getMockImplementation()!;
+    api.mockImplementation((async (path: string) =>
+      /underlag/.test(path) ? underlag() : before(path)) as typeof fetchApi);
+    // HostGate > ListingForm
+    const formKey = async (id: number, page: () => Promise<ReactElement>) => {
+      account = () => ({ id });
+      const gate = (await page()) as ReactElement<{ children: ReactElement }>;
+      const form = gate.props.children.props as { children: ReactElement };
+      return form.children.key;
+    };
+    const create = () =>
+      NewPage({
+        searchParams: Promise.resolve({ kanin: "G9001-2601", id: "1" }),
+      });
+    for (const page of [() => EditPage(params("7")), create]) {
+      const first = await formKey(5, page);
+      expect(first).toBeTruthy();
+      expect(await formKey(6, page)).not.toBe(first);
+    }
+  });
+
   it("offers no sale link on the seller's draft", async () => {
     reader = viewer({
       signed_in: true,
@@ -431,6 +454,7 @@ describe("the seller's pages", () => {
       return before(path);
     }) as typeof fetchApi);
     render(await AdPage(params("7")));
+    expect(screen.getByText("Utkast. Ingen annan ser annonsen.")).toBeTruthy();
     expect(
       screen.queryByRole("link", { name: "Registrera försäljningen" }),
     ).toBeNull();

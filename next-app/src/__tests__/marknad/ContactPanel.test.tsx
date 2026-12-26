@@ -400,6 +400,24 @@ describe("the final round", () => {
     cleanup();
     panel({ can_message: false, may_contact: false });
     expect(screen.queryByDisplayValue("gast@example.com")).toBeNull();
+    cleanup();
+    // in the code step the address stands in the text
+    sessionStorage.setItem(
+      "marknad:svar:null:7",
+      JSON.stringify({
+        ...draft,
+        step: "code",
+        sent: { messageId: 1, replyTo: "gast@example.com" },
+        until: Date.now() + 60_000,
+        codeUntil: Date.now() + 60_000,
+      }),
+    );
+    sessionStorage.setItem(
+      "marknad:svar:ingen:7",
+      sessionStorage.getItem("marknad:svar:null:7")!,
+    );
+    panel({ can_message: false, has_phone: true });
+    expect(screen.queryByText(/gast@example\.com/)).toBeNull();
   });
 
   it("locks the message and the address while the code is asked for", async () => {
@@ -424,6 +442,9 @@ describe("the final round", () => {
     const sentence = "Är du redan medlem? Mejla stamboken@gotlandskaninen.se.";
     const closed = { may_contact: false, can_message: false };
     panel({ ...closed, signed_in: true }, { audience: "medlem" });
+    expect(screen.getByText(sentence)).toBeTruthy();
+    cleanup();
+    panel({ ...closed, signed_in: true }, { audience: "besattning" });
     expect(screen.getByText(sentence)).toBeTruthy();
     cleanup();
     panel(closed, { audience: "medlem" });

@@ -165,7 +165,14 @@ export function ContactPanel({
     if (now === "ingen") {
       // no refresh: it would give a member the outsider's form
       setRefused({ ...answer, error: SIGNED_OUT });
-      keepFromNow();
+      // the text gets its hour again, the code does not
+      const now = Date.now();
+      if (key)
+        setKept({
+          key,
+          until: now + KEEP_MS,
+          codeUntil: kept?.codeUntil ?? now + CODE_MS,
+        });
       return;
     }
     // only here: a page rendered again for an ad that is gone would take the message with it
@@ -284,7 +291,7 @@ export function ContactPanel({
           </div>
         )}
         {/* a member whose account is not linked would else be asked to join again */}
-        {!herds && viewer.signed_in && !viewer.is_member && (
+        {viewer.signed_in && !viewer.is_member && (
           <p>Är du redan medlem? Mejla stamboken@gotlandskaninen.se.</p>
         )}
         {inactive}
