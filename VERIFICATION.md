@@ -15,7 +15,8 @@ fungerar och reglerna för nya e2e-tester står i [TESTING.md](TESTING.md).
 ## Roller och testkonton
 
 Kontona skapas av [`app/cli/create_test_users.py`](app/cli/create_test_users.py), där lösenorden står.
-I specar importeras de från `TEST_USERS` i [`next-app/e2e-shared/auth.ts`](next-app/e2e-shared/auth.ts).
+I specar importeras de från `TEST_USERS` i [`next-app/e2e-shared/auth.ts`](next-app/e2e-shared/auth.ts), utom
+`test-mk-manager`, `test-mk-owner`, `test-dual` och `test-family`: lägg till dem där när en spec behöver dem.
 Besättningarna gäller den seedade stacken.
 
 | Konto | Roll |
@@ -43,6 +44,8 @@ Pröva minst en roll utan behörighet för varje område som ändringen rör.
 | Allt under `/stamboken` och `/medlem` | inloggade | utloggad | inloggningen, med `return_to` |
 | Min besättning | den som har en besättning | `test-newcomer` | skickas till sin startsida |
 | Kaninens sida, ändra | besättningens uppfödare, genbanksansvarig | `test-empty` på en kanin i G1274 | sidan går att läsa men inte ändra |
+| Annonsera från kaninens sida | huvudmedlemmen, skötare med tillgång | `test-gk-owner` (bara den äldre ägarrollen) | ingen länk Annonsera, och texten "Ditt konto är inte kopplat till medlemsregistret." |
+| Svara på en annons för besättningar | medlem med besättning i genbanken, genbanksansvarig | `test-newcomer` | får läsa men inte svara |
 | Blanketter | besättning, genbanksansvarig, administratör | `test-newcomer` | "Blanketterna är för dig som har en besättning." |
 | Genetik | genbanksansvarig, administratör | `test-gk-owner` | "Den här sidan är till för genbanksansvariga." |
 | Inkorg, Registrera, Handbok, årsrapportens status | genbankshjälpare, genbanksansvarig, administratör | `test-gk-owner` | 404-sidan |
@@ -50,6 +53,9 @@ Pröva minst en roll utan behörighet för varje område som ändringen rör.
 | Adminpanelen: användare, system | administratör | `test-gk-manager` | 404 |
 | Matrikeln, statistik, ansökningar | matrikeladministratör, genbanksansvarig, administratör | `test-gk-helper` | "Du har ingen behörighet till matrikeln." |
 | Matrikelguiden | matrikeladministratör, administratör | `test-gk-manager` | 404 |
+
+De publika sidorna, också annonserna, läses av alla: pröva dem utloggad och som medlem. Projektet har ingen
+gemensam spec som går igenom alla sidor per roll, så skriv nekandet i specen för området.
 
 Rör ändringen uppgifter i en viss genbank, pröva också `test-mk-manager` mot gotlandskaninens data.
 Behörigheten avgörs i Flask ([ADR-0014](docs/adr/0014-authorization-model.md)), så ett nytt API-anrop
@@ -61,8 +67,9 @@ behöver också ett pytest för rollen som nekas.
 |---|---|---|
 | Uppfödarens sidor och de publika sidorna | 375 × 812 först, sedan 1280 × 900 | [ADR-0010](docs/adr/0010-mobile-first-responsive-strategy.md) |
 | Sidor för genbanksansvariga, matrikeln och adminpanelen | 1280 × 900 först; 375 × 812 ska gå att läsa | ADR-0010 |
-| Ändrad layout på uppfödarens sidor | dessutom en bredd från 640 px och en från 900 px | ADR-0010 |
-| Menyn och sidhuvudet | 1279 och 1280 px: där byter menyn mellan låda och länkar | `WIDE_NAV` i `nav-items.ts`, `mobilmeny.spec.ts` |
+| Ändrad layout på de sidorna | dessutom en bredd från 640 px och en från 900 px | ADR-0010 |
+| Stambokens meny | 1279 och 1280 px: där byter den mellan låda och länkar | `WIDE_NAV` i `nav-items.ts`, `mobilmeny.spec.ts` |
+| De publika sidornas meny | 899 och 900 px, av samma skäl | `PublicNav.tsx`, `MobileDrawer.client.tsx` (`md`) |
 
 Playwright-konfigurationen har inga projekt per bredd. Varje spec sätter sin egen, med
 `test.use({ viewport: … })` eller `page.setViewportSize`. Lägg till `hasTouch` och `isMobile` när
@@ -81,7 +88,9 @@ Allt är påhittat. `flask seed create` och `flask seed arsrapport` i [`app/cli/
 - **Årsrapporten:** en öppen gotländsk runda för 2025. G9001 har vanliga svar, G9002 en pappersblankett i
   inkorgen, G9003 ingen e-post, G9004 183 kaniner. M9001–M9007, M9101 och M9102 är typfallen i
   `arsrapport-typer.spec.ts`; M9201–M9203 hör till de personliga länkarna.
-- **Saknas i seeden:** medlemsansökningar, CMS-sidor och annonser. Specarna skapar det de behöver.
+- **Saknas i seeden:** medlemsansökningar och annonser, som specarna skapar själva, och CMS-sidor: `/kontakt` och
+  de andra föreningssidorna svarar 404 tills de är inlagda enligt
+  [docs/local-cms-testing.md](docs/local-cms-testing.md).
 
 Specarna `mutation-*` och `arsrapport-*` ändrar data, och några av dem kräver en nyseedad databas. Börja
 om med `docker compose down -v` när testdatan inte längre stämmer.
@@ -115,7 +124,7 @@ services:
   api:
     environment:
       - RATELIMIT_ENABLED=false
-      - ANNONSER=true
+      - ANNONSER=${ANNONSER:-true}
       - LINK_SECRET=local-throwaway
   next-app:
     image: ${COMPOSE_PROJECT_NAME}-next-app
@@ -165,6 +174,12 @@ playwright-cli -s=<ämne> snapshot
 playwright-cli -s=<ämne> screenshot --filename=<fil>.png
 ```
 
+Hela sidan på en bild: `screenshot --full-page --filename=<fil>.png`. Kör kommandona från en katalog utanför
+repot, annars hamnar bilderna i arbetskopian.
+
+Annonserna är på i stacken. Pröva läget där de är av med `ANNONSER=false docker compose up -d api`, och slå på
+dem igen med `docker compose up -d api`.
+
 Genetiksidorna behöver nginx: öppna dem på `https://localhost` och godta det självsignerade certifikatet.
 
 **Riv** när du är klar:
@@ -185,7 +200,8 @@ En vanlig grön PR lämnar **inga** skärmbilder. Det som finns:
 | `playwright-legacy-report` | `playwright.yml` | Alltid, men bilder bara av test som föll |
 
 `manual-screenshots.yml` körs av sig självt bara när skärmbildsskripten ändras. För en annan PR startar
-du det på grenen, väntar tills det är grönt och hämtar bilderna:
+du det på grenen, väntar tills det är grönt och hämtar bilderna. Agenternas botkonto får inte starta
+arbetsflöden (403), så be en person om det första steget, eller ta bilderna lokalt som i [Klicka](#köra-lokalt):
 
 ```bash
 gh workflow run manual-screenshots.yml --repo gotlandskaninen/stamboken --ref <gren>
@@ -210,6 +226,10 @@ bilderna läggs in i manualen står i [docs/manual/README.md](docs/manual/README
 - **`Playwright — Next.js` är inte ett obligatoriskt villkor** i GitHub. Vänta på det ändå.
 - **Kodinloggningen** (`public-code-login.spec.ts`) hoppas över lokalt, och `arsrapport-lank.spec.ts` kräver
   en container med namnet `test-api` och en fil med länkar. Båda körs i Actions.
+- **Inloggningssidan hämtar Googles knapp** från accounts.google.com, och lokalt ger den fel i konsolen. De är inte
+  ändringens fel.
+- **Designens källor:** repot har varken PRODUCT.md eller DESIGN.md. Granska mot `next-app/src/styles/tokens.css`,
+  [ADR-0009](docs/adr/0009-stamboken-design-system.md), `docs/design/` och [docs/ORDLISTA.md](docs/ORDLISTA.md).
 - **Den röda rutan "Issue"** nere till vänster är Next.js utvecklingsverktyg, inte en del av sidan. Läs vad
   den säger, men rapportera den inte som layoutfel.
 
@@ -221,5 +241,5 @@ båda bredderna, udda data, och checklistan från `verify-ui` som kommentar på 
 **Före en release:** `main` är grön också i Playwright, `manual-screenshots.yml` har körts på `main`, och
 `docs/legacy-regression-testing.md` är följd.
 
-Hur mycket som dessutom klickas för hand på varje PR är inte avgjort, se
-[#721](https://github.com/gotlandskaninen/stamboken/issues/721).
+Tills [#721](https://github.com/gotlandskaninen/stamboken/issues/721) är avgjort klickas dessutom huvudflödet
+för varje berörd roll, och varje kantfall, igenom för hand i båda bredderna.
