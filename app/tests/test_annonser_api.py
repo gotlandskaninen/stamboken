@@ -390,17 +390,17 @@ class ImageTest(ApiTest):
             self.assertTrue(source.getexif().get_ifd(GPS))
         ad = self.ad(individuals=[self.rabbit])
 
-        def check(when):
-            for size, expected in (("stor", (800, 1600)), ("liten", (200, 400))):
+        def check(when, large):
+            for size, expected in (("stor", large), ("liten", (200, 400))):
                 with self.subTest(f"{when} {size}"), Image.open(io.BytesIO(self.get(ad, old, size).data)) as image:
                     self.assertEqual(image.size, expected)
                     self.assertEqual(dict(image.getexif()), {})
 
-        check("before")
+        check("before", (800, 1600))
         new = self.add(self.rabbit, GREEN)
         rp.change(new, self.admin, first=True)
         self.assertTrue(db.RabbitPhoto.get_by_id(old.id).stored)
-        check("after")
+        check("after", (1000, 2000))  # the only copy left keeps its size
 
     def test_an_old_photo_whose_file_is_away_is_404(self):
         old = self.legacy(self.rabbit, RED)
