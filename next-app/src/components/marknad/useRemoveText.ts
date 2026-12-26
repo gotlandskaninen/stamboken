@@ -11,5 +11,7 @@ export function useRemoveText() {
     cancel: t("ads.remove.cancel"),
     done: t("ads.remove.done"),
     all: t("ads.remove.all"),
+    signedOut: t("ads.remove.signedOut"),
+    signIn: t("ads.remove.signIn"),
   };
 }

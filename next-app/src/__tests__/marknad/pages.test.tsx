@@ -11,8 +11,14 @@ import LinkPage from "@/app/(app)/(public)/annonser/forlang/page";
 import EditPage from "@/app/(app)/stamboken/(dashboard)/annonser/[id]/page";
 import NewPage from "@/app/(app)/stamboken/(dashboard)/annonser/ny/page";
 import ErrorPage from "@/app/(app)/(public)/annonser/error";
+import { removeListing } from "@/app/(app)/(public)/annonser/actions";
 import { fields, listing, rabbit, underlag, viewer } from "./fixtures";
 
+const switchMode = vi.hoisted(() => vi.fn());
+vi.mock("@/components/shell/ModeSwitch.client", () => ({ switchMode }));
+vi.mock("@/app/(app)/(public)/annonser/actions", () => ({
+  removeListing: vi.fn(async () => ({ ok: true })),
+}));
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   fetchApi: vi.fn(),
@@ -63,6 +69,14 @@ beforeEach(() => {
     if (!enabled) return gone();
     if (path === "/user") return account();
     if (path === "/v2/marknad/7/avsandare") return senderAnswer();
+    if (path === "/v2/marknad/7/redigera")
+      return {
+        state: "publik",
+        reason: null,
+        expires_at: "2027-03-01T10:00:00+00:00",
+        fields: fields(),
+        underlag: underlag(),
+      };
     return answer();
   }) as typeof fetchApi);
 });
@@ -263,18 +277,94 @@ describe("the public pages", () => {
     expect(screen.queryByRole("button", { name: "Anmäl annonsen" })).toBeNull();
   });
 
-  it("leaves only the receipt of the owner's banner after the removal", async () => {
+  it.each(["egen", "forening"] as const)(
+    "puts the receipt in place of the ad after a removal as %s, and focuses it",
+    async (removes_as) => {
+      reader = viewer({
+        signed_in: true,
+        is_advertiser: removes_as === "egen",
+        removes_as,
+      });
+      vi.mocked(removeListing).mockResolvedValue({ ok: true });
+      render(await AdPage(params("7")));
+      const press = () =>
+        fireEvent.click(
+          screen.getByRole("button", { name: "Ta bort annonsen" }),
+        );
+      press();
+      press();
+      const receipt = await screen.findByText("Annonsen är borttagen.");
+      expect(document.activeElement).toBe(receipt);
+      expect(screen.queryByRole("heading")).toBeNull();
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(screen.queryByRole("textbox")).toBeNull();
+      expect(screen.queryByText("Det här är din annons.")).toBeNull();
+      expect(
+        screen
+          .getByRole("link", { name: "Se alla annonser" })
+          .getAttribute("href"),
+      ).toBe("/annonser");
+    },
+  );
+
+  const sellers = (view: object = {}) => {
     reader = viewer({
       signed_in: true,
       is_advertiser: true,
       removes_as: "egen",
     });
+    const before = api.getMockImplementation()!;
+    api.mockImplementation((async (path: string) => {
+      if (path !== "/v2/marknad/7/redigera") return before(path);
+      return {
+        state: "publik",
+        reason: null,
+        expires_at: "2027-03-01T10:00:00+00:00",
+        fields: fields(),
+        underlag: underlag(),
+        ...view,
+      };
+    }) as typeof fetchApi);
+  };
+
+  it.each([
+    [{}, "Publicerad till 1 mars 2027."],
+    [{ state: "utgangen" }, "Annonsen har gått ut. Ingen annan ser den."],
+    [
+      { state: "vilar", reason: "sald" },
+      "Kaninen är såld. Ingen annan ser annonsen.",
+    ],
+    [{ state: "vilar", reason: "borta" }, "Annonsen visas inte just nu."],
+  ])("tells the seller how the ad is: %o", async (view, line) => {
+    sellers(view);
     render(await AdPage(params("7")));
-    fireEvent.click(screen.getByRole("button", { name: "Ta bort annonsen" }));
-    fireEvent.click(screen.getByRole("button", { name: "Ta bort annonsen" }));
-    await screen.findByText("Annonsen är borttagen.");
-    expect(screen.queryByText("Det här är din annons.")).toBeNull();
-    expect(screen.queryByRole("link", { name: "Ändra annonsen" })).toBeNull();
+    expect(screen.getByText(line)).toBeTruthy();
+  });
+
+  it("offers the change of mode instead of the sale from the testmiljö", async () => {
+    sellers();
+    jar.set("sb_mode", "demo");
+    switchMode.mockResolvedValue("switched");
+    render(await AdPage(params("7")));
+    expect(
+      screen.queryByRole("link", { name: "Registrera försäljningen" }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Byt till riktiga stamboken" }),
+    );
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(switchMode).toHaveBeenCalledWith("prod");
+  });
+
+  it("says where to write when the account cannot leave the testmiljö", async () => {
+    sellers();
+    jar.set("sb_mode", "demo");
+    account = () => ({ id: 5, v2_prod_access: false });
+    render(await AdPage(params("7")));
+    expect(screen.queryByRole("button", { name: /Byt till/ })).toBeNull();
+    expect(
+      screen.getByText(/inte tillgång till den riktiga stamboken/),
+    ).toBeTruthy();
   });
 
   it("has the link's page also when the server does not answer", async () => {

@@ -8,11 +8,15 @@ import {
 } from "@/components/marknad/ContactPanel.client";
 import { ListingView } from "@/components/marknad/ListingView";
 import styles from "@/components/marknad/marknad.module.css";
-import { RemoveListing } from "@/components/marknad/RemoveListing.client";
+import {
+  AdUntilRemoved,
+  RemoveListing,
+} from "@/components/marknad/RemoveListing.client";
 import { ReportListing } from "@/components/marknad/ReportListing.client";
+import { ToRealStamboken } from "@/components/marknad/ToRealStamboken.client";
 import { ApiError } from "@/lib/api";
 import { hasProdAccess } from "@/lib/auth";
-import { imageUrl } from "@/lib/marknad";
+import { dayText, type EditView, imageUrl } from "@/lib/marknad";
 import {
   accountKey,
   getAccount,
@@ -58,6 +62,15 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   }
 }
 
+/** What the seller's banner says about the ad. */
+function stateLine({ state, reason, expires_at }: EditView) {
+  if (state === "utgangen") return "Annonsen har gått ut. Ingen annan ser den.";
+  if (state === "publik") return `Publicerad till ${dayText(expires_at!)}.`;
+  return reason === "sald"
+    ? "Kaninen är såld. Ingen annan ser annonsen."
+    : "Annonsen visas inte just nu.";
+}
+
 export default async function ListingPage(props: Props) {
   const id = await adId(props);
   if (id === null) notFound();
@@ -80,80 +93,93 @@ export default async function ListingPage(props: Props) {
     }
     unreachable = !sender;
   }
-  // the sale dialog of each rabbit in the ad; none for a draft, or without the right to the herd
-  const sales =
+  const view =
     viewer.is_advertiser && ad.published_at
-      ? await getEditView(id)
-          .then(({ fields, underlag }) =>
-            underlag.rabbits.filter((r) => fields.individuals.includes(r.id)),
-          )
-          .catch(() => [])
-      : [];
-  // Min profil changes the address of the mode's database: only where that is the host's, where the ad is
-  const canChangeEmail =
-    !!sender &&
-    (onTestHost ||
-      parseMode((await cookies()).get(MODE_COOKIE)?.value) === "prod") &&
-    (await hasProdAccess(user!));
+      ? await getEditView(id).catch(() => null)
+      : null;
+  // the sale dialog of each rabbit in the ad; none for a draft, or without the right to the herd
+  const sales = view
+    ? view.underlag.rabbits.filter((r) =>
+        view.fields.individuals.includes(r.id),
+      )
+    : [];
+  // where sb_mode is another database than the host's, the dashboard would change that one
+  const hostsMode =
+    onTestHost ||
+    parseMode((await cookies()).get(MODE_COOKIE)?.value) === "prod";
+  const canChangeEmail = !!sender && hostsMode && (await hasProdAccess(user!));
+  let mayProd = false;
+  if (!hostsMode && sales.length) {
+    const account = await getAccount().catch(() => null);
+    mayProd = !!account && (await hasProdAccess(account));
+  }
   return (
     <div className={`${styles.page} ${styles.stack}`}>
-      <Link href="/annonser" className={styles.link}>
-        Alla annonser
-      </Link>
-      {viewer.is_advertiser && viewer.removes_as && (
-        <RemoveListing listingId={id} removesAs={viewer.removes_as}>
-          <p>
-            <b>Det här är din annons.</b>
-          </p>
-          <Link href={`/stamboken/annonser/${id}`} className={styles.link}>
-            Ändra annonsen
-          </Link>
-          {sales.map((rabbit) => (
-            <Link
-              key={rabbit.id}
-              href={`/stamboken/individ/${encodeURIComponent(rabbit.number)}?salj=1&miljo=${onTestHost ? "demo" : "prod"}&kanin=${rabbit.id}`}
-              className={styles.link}
-            >
-              Registrera försäljningen
-              {sales.length > 1 && ` av ${rabbit.name ?? rabbit.number}`}
+      <AdUntilRemoved>
+        <Link href="/annonser" className={styles.link}>
+          Alla annonser
+        </Link>
+        {viewer.is_advertiser && viewer.removes_as && (
+          <RemoveListing listingId={id} removesAs={viewer.removes_as}>
+            <p>
+              <b>Det här är din annons.</b>
+            </p>
+            {view && <p>{stateLine(view)}</p>}
+            <Link href={`/stamboken/annonser/${id}`} className={styles.link}>
+              Ändra annonsen
             </Link>
-          ))}
-        </RemoveListing>
-      )}
-      <ListingView
-        listing={ad}
-        contact={
-          viewer.is_advertiser ? null : unreachable ? (
-            <ContactUnreachable />
-          ) : (
-            <ContactPanel
-              // another account gets nothing that was written for the last one
-              key={`${accountKey(user)}:${id}`}
-              rabbits={ad.rabbits.length}
-              listingId={id}
-              breed={ad.breed}
-              audience={ad.audience}
-              viewer={viewer}
-              account={accountKey(user)}
-              sender={sender}
-              canChangeEmail={canChangeEmail}
-            />
-          )
-        }
-        onTestHost={onTestHost}
-      />
-      {!viewer.is_advertiser && (
-        <div className={`${styles.stack} ${styles.section}`}>
-          {viewer.removes_as && (
-            <RemoveListing listingId={id} removesAs={viewer.removes_as} />
-          )}
-          {/* who may remove it has no one to tell */}
-          {viewer.removes_as !== "forening" && <ReportListing listingId={id} />}
-        </div>
-      )}
-      <Link href="/annonser/regler" className={styles.link}>
-        Regler för annonser
-      </Link>
+            {!hostsMode && sales.length > 0 && (
+              <ToRealStamboken mayProd={mayProd} />
+            )}
+            {(hostsMode ? sales : []).map((rabbit) => (
+              <Link
+                key={rabbit.id}
+                href={`/stamboken/individ/${encodeURIComponent(rabbit.number)}?salj=1&miljo=${onTestHost ? "demo" : "prod"}&kanin=${rabbit.id}`}
+                className={styles.link}
+              >
+                Registrera försäljningen
+                {sales.length > 1 && ` av ${rabbit.name ?? rabbit.number}`}
+              </Link>
+            ))}
+          </RemoveListing>
+        )}
+        <ListingView
+          listing={ad}
+          contact={
+            viewer.is_advertiser ? null : unreachable ? (
+              <ContactUnreachable />
+            ) : (
+              <ContactPanel
+                // another account gets nothing that was written for the last one
+                key={`${accountKey(user)}:${id}`}
+                rabbits={ad.rabbits.length}
+                listingId={id}
+                breed={ad.breed}
+                audience={ad.audience}
+                viewer={viewer}
+                account={accountKey(user)}
+                sender={sender}
+                canChangeEmail={canChangeEmail}
+              />
+            )
+          }
+          onTestHost={onTestHost}
+        />
+        {!viewer.is_advertiser && (
+          <div className={`${styles.stack} ${styles.section}`}>
+            {viewer.removes_as && (
+              <RemoveListing listingId={id} removesAs={viewer.removes_as} />
+            )}
+            {/* who may remove it has no one to tell */}
+            {viewer.removes_as !== "forening" && (
+              <ReportListing listingId={id} />
+            )}
+          </div>
+        )}
+        <Link href="/annonser/regler" className={styles.link}>
+          Regler för annonser
+        </Link>
+      </AdUntilRemoved>
     </div>
   );
 }
