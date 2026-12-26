@@ -738,3 +738,38 @@ describe("the form that could not be shown", () => {
     );
   });
 });
+
+it.each([
+  [
+    "a 401 answer",
+    () =>
+      vi.mocked(actions.removeListing).mockResolvedValue({
+        ok: false,
+        status: 401,
+        error: "Logga in.",
+      }),
+  ],
+  [
+    "a thrown call",
+    () => {
+      vi.mocked(actions.removeListing).mockRejectedValue(new TypeError("gone"));
+      // what lost() asks
+      vi.stubGlobal(
+        "fetch",
+        async () => ({ type: "opaqueredirect" }) as Response,
+      );
+    },
+  ],
+])("says that who removes is signed out after %s", async (_, answer) => {
+  answer();
+  render(<RemoveListing listingId={7} removesAs="egen" />);
+  const remove = () => screen.getByRole("button", { name: "Ta bort annonsen" });
+  fireEvent.click(remove());
+  fireEvent.click(remove());
+  expect(await screen.findByRole("alert")).toHaveProperty(
+    "textContent",
+    expect.stringContaining("Du är utloggad. Logga in och försök igen."),
+  );
+  expect(screen.getByRole("link", { name: "Logga in" })).toBeTruthy();
+  vi.unstubAllGlobals();
+});

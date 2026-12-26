@@ -448,6 +448,8 @@ for (const width of WIDTHS) {
       await why.fill(note);
       await remove.click();
       await expect(manager.getByText("Annonsen är borttagen.")).toBeVisible();
+      await expect(remove).toHaveCount(0);
+      await expect(why).toHaveCount(0);
       await check(manager);
 
       const outsider = await as(browser, null, width);

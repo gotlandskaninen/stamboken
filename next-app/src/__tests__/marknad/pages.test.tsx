@@ -129,6 +129,12 @@ describe("the public pages", () => {
     await expect(ListPage()).rejects.toThrow("NOT_FOUND");
     await expect(AdPage(params("7"))).rejects.toThrow("NOT_FOUND");
     await expect(RulesPage()).rejects.toThrow("NOT_FOUND");
+    await expect(EditPage(params("7"))).rejects.toThrow("NOT_FOUND");
+    await expect(
+      NewPage({
+        searchParams: Promise.resolve({ kanin: "G9001-2601", id: "1" }),
+      }),
+    ).rejects.toThrow("NOT_FOUND");
     render(await Gone());
     expect(
       screen.getByRole("heading", { name: "Sidan kunde inte hittas" }),
