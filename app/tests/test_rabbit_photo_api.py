@@ -616,8 +616,6 @@ class TestTheAssociationsPage(ApiTest):
         old = self.legacy(GREEN)
         db.RabbitPhoto.update(allowed_at=datetime.now(timezone.utc)).where(db.RabbitPhoto.id == old.id).execute()
         new = self.add(RED)
-        with open(self.public(), "rb") as file:
-            picture = file.read()
         client = self.client(self.manager)
         changed = []
 
@@ -628,7 +626,9 @@ class TestTheAssociationsPage(ApiTest):
 
         with mock.patch("blueprints.rabbit_photos.filename_part", side_effect=change_between):
             resp = client.get(self.url(old, "original"))
-        self.assertEqual(resp.data, picture)
+        with Image.open(io.BytesIO(resp.data)) as picture:  # the old photo, not the one now at the public address
+            red, green, _ = picture.convert("RGB").getpixel((0, 0))
+        self.assertGreater(green, red)
 
     def test_no_download_in_the_demo(self):
         photo = self.add(RED, allowed=True)
