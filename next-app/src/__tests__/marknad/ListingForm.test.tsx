@@ -757,7 +757,8 @@ describe("rules that hold", () => {
     });
     press("Förhandsgranska");
     await waitFor(() => expect(actions.createListing).toHaveBeenCalled());
-    expect(actions.createListing.mock.calls[0][0]).toMatchObject({
+    expect(actions.createListing.mock.calls[0][0]).toBe("konto-5");
+    expect(actions.createListing.mock.calls[0][1]).toMatchObject({
       price: "400 kr",
       town: "Testby",
       region: "Testlän",

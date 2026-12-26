@@ -259,12 +259,10 @@ def live_or_error(ad_id):
     return ad
 
 
-def live_ads(now=None, breed_id=None):
+def live_ads(now=None):
     """The public ads, newest first."""
     now = now or _now()
     where = [Ad.published_at.is_null(False), Ad.ended_at.is_null(True), Ad.expires_at > now]
-    if breed_id is not None:
-        where.append(Ad.genebank == breed_id)
     listed = []
     # shortcut: a few queries per ad; select in SQL if the list gets slow
     for ad in Ad.select().where(*where).order_by(Ad.published_at.desc(), Ad.id.desc()):
@@ -351,12 +349,19 @@ def _merge(ad, fields):
     return values, ids + hidden
 
 
-def _require_free(ad, ids):
-    """409 if one of `ids` applies in another live ad. An older ad that this one has taken over does not count."""
+def _taken(ad, ids):
+    """Those of `ids` that apply in another live ad than `ad`; one that `ad` has taken over does not count."""
     now = _now()
     others = {other.id: other for other, _ in _others(ad, ids, now)}
-    if any(r.id in ids for other in others.values() for r in applying(other, now)):
-        raise AdError(409, "En av kaninerna finns redan i en annan annons. Ta bort den ur en av annonserna.")
+    return [r for other in others.values() for r in applying(other, now) if r.id in ids]
+
+
+def _require_free(ad, ids):
+    """409 if one of `ids` is taken."""
+    taken = _taken(ad, ids)
+    if taken:
+        name = taken[0].name or taken[0].number
+        raise AdError(409, f"{name} finns redan i en annan annons. Ta bort den ur en av annonserna.")
 
 
 def validate(ad, fields):
@@ -894,11 +899,11 @@ def read(user, ad_id):
         return views(ad, user)
 
 
-def listed_views(user, breed_id=None):
+def listed_views(user):
     """The public list as `user` reads it."""
     with snapshot_read():
         view = member_view if _is_member_or_staff(user) else public_view
-        return [view(ad) for ad in live_ads(breed_id=breed_id)]
+        return [view(ad) for ad in live_ads()]
 
 
 def _concerns(rabbit_id, among):
@@ -1012,12 +1017,14 @@ def _parent_name(individual, which):
     return (parent.name or parent.number) if parent else None
 
 
-def form_basis(user, herd):
-    """What the seller's form starts from: the herd's rabbits, and `user`'s own town, phone and e-mail."""
+def form_basis(user, herd, ad=None):
+    """The form of `ad` (None: a new one) starts from the herd's rabbits and `user`'s own town, phone and e-mail."""
     member = advertiser_for(user, herd)
     if member is None:
         raise AdError(403, "Du har inte rätt till besättningen.")
     town = orter.by_postal_code(member.membership.postal_code)
+    rabbits = _herd_rabbits(herd)
+    taken = {r.id for r in _taken(ad or Ad(herd=herd), [r.id for r in rabbits])}
     return {
         "rabbits": [
             {
@@ -1033,8 +1040,9 @@ def form_basis(user, herd):
                 "breed": breed_of(herd.genebank),
                 "mother": _parent_name(r, "mother"),
                 "father": _parent_name(r, "father"),
+                "taken": r.id in taken,
             }
-            for r in _herd_rabbits(herd)
+            for r in rabbits
         ],
         "town": town.name if town else None,
         "region": town.region if town else None,
@@ -1076,24 +1084,32 @@ def _rest_reason(ad):
     return "sald" if any(r.alive and not r.voided for r in rabbits) else "borta"
 
 
+def _rabbits_allow_extension(ad):
+    ids = [r.id for r in _rabbits(_listed(ad)) if _holds(r, ad.herd_id)]
+    return bool(ids) and not _taken(ad, ids)
+
+
 def _summary(user, ad, closed):
     """A row of "mina"."""
     current, seller = state(ad), ad.advertiser
     reason = None
+    extendable = current in ("publik", "vilar", "utgangen") and _rabbits_allow_extension(ad)
     if ad.ended_at is None and closed:
         reason = "atkomst"
     elif current == "vilar":
         reason = _rest_reason(ad)
     elif current in ("utkast", "utgangen") and not member_has_right(seller, ad.herd):
         reason = "ratt"
+    elif current == "utgangen" and not any(_holds(r, ad.herd_id) for r in _rabbits(_listed(ad))):
+        reason = _rest_reason(ad)
     return {
         "id": ad.id,
         "title": own_title_of(ad),
         "ended_note": ad.ended_note,  # only the association's removal has one
         "state": current,
         "reason": reason,
+        "extendable": extendable,  # as far as the rabbits go: the right is `reason`'s, the rest `extend` says
         "expires_at": _iso(ad.expires_at),
-        "updated_at": ad.updated_at.isoformat(),
         "advertiser_name": _name(seller),
         "mine": seller.user_id == user.id,
     }
@@ -1148,8 +1164,10 @@ def on_rabbit(user, rabbit):
 
 def edit_view(ad):
     """The advertiser's form. The caller has checked that it is the advertiser who asks."""
+    current = state(ad)
     return {
-        "state": state(ad),
+        "state": current,
+        "reason": _rest_reason(ad) if current == "vilar" else None,
         "updated_at": ad.updated_at.isoformat(),  # Flask's own format drops the microseconds _require_seen compares
         "expires_at": _iso(ad.expires_at),
         "fields": {
@@ -1163,5 +1181,5 @@ def edit_view(ad):
             "show_email": ad.show_email,
             "show_number": ad.show_number,
         },
-        "underlag": form_basis(ad.advertiser.user, ad.herd),
+        "underlag": form_basis(ad.advertiser.user, ad.herd, ad),
     }

@@ -5,8 +5,9 @@ import { callListings } from "@/lib/marknad-server";
 
 // The seller's writes (#60). The server decides what each may do: see marknad-server.ts.
 
-export async function createListing(fields: ListingFields) {
-  return callListings<EditView & { id: number }>("", fields);
+/** `konto`: the account the form was made for; another one that has signed in since gets a 409. */
+export async function createListing(konto: string, fields: ListingFields) {
+  return callListings<EditView & { id: number }>("", { ...fields, konto });
 }
 
 export async function updateListing(

@@ -141,6 +141,12 @@ async function addPhoto(page: Page, number: string) {
   expect(response.status()).toBe(201);
 }
 
+/** The account as a draft says who wrote it. */
+async function konto(page: Page) {
+  const user = await (await page.request.get("/api/user")).json();
+  return `konto-${user.id}`;
+}
+
 /** A published ad, made through the API by the seller. */
 async function publish(
   seller: Page,
@@ -149,6 +155,7 @@ async function publish(
 ) {
   const created = await seller.request.post("/api/v2/marknad", {
     data: {
+      konto: await konto(seller),
       individuals: [(await individual(seller, number)).id],
       body: "Lugn och social.",
       town: "Visby",
@@ -578,7 +585,10 @@ test("den som bara har den äldre ägarrollen får inte annonsera", async ({
   ).toHaveCount(0);
   await check(owner);
   const refused = await owner.request.post("/api/v2/marknad", {
-    data: { individuals: [(await individual(owner, number)).id] },
+    data: {
+      konto: await konto(owner),
+      individuals: [(await individual(owner, number)).id],
+    },
   });
   expect(refused.status()).toBe(400);
 });

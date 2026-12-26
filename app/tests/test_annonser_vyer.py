@@ -378,7 +378,7 @@ class EditTest(ViewTest):
         ad = db.Ad.get_by_id(ad.id)
         view = annonser.edit_view(ad)
         json.dumps(view)
-        self.assertEqual(list(view), ["state", "updated_at", "expires_at", "fields", "underlag"])
+        self.assertEqual(list(view), ["state", "reason", "updated_at", "expires_at", "fields", "underlag"])
         self.assertEqual(view["expires_at"], annonser._iso(ad.expires_at))
         self.assertEqual((view["state"], view["updated_at"]), ("publik", ad.updated_at.isoformat()))
         self.assertEqual(
@@ -395,7 +395,7 @@ class EditTest(ViewTest):
                 "show_number": False,
             },
         )
-        self.assertEqual(view["underlag"], annonser.form_basis(self.owner, self.herd))
+        self.assertEqual(view["underlag"], annonser.form_basis(self.owner, self.herd, ad))
 
     def test_a_parent_without_a_name(self):
         self.change(self.mother, name=None)
@@ -444,6 +444,7 @@ class EditTest(ViewTest):
                 "breed": "gotlandskanin",
                 "mother": self.mother.name,
                 "father": self.father.name,
+                "taken": False,
             },
         )
         with self.assertRaises(annonser.AdError) as caught:

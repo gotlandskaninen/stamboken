@@ -105,10 +105,15 @@ def _limit(*limits):
         raise AdError(429, TOO_MANY)
 
 
-def _text(body):
+TOO_LONG = "Skriv ett meddelande på högst 3 000 tecken."
+
+
+def _text(body, empty=TOO_LONG):
     body = body.replace("\r\n", "\n").strip() if _storable(body) else ""
-    if not 1 <= len(body) <= MAX_MESSAGE:
-        raise AdError(400, "Skriv ett meddelande på högst 3 000 tecken.", "body")
+    if not body:
+        raise AdError(400, empty, "body")
+    if len(body) > MAX_MESSAGE:
+        raise AdError(400, TOO_LONG, "body")
     return body
 
 
@@ -188,10 +193,28 @@ def _code_key(address):
     return mail.address_hash(f"{local.split('+')[0]}@{domain}")
 
 
-def reply(ad, user, body, email, browser, trap=False):
+def _code_limits(address):
+    """Each code is a mail to an address that anyone may have typed."""
+    return [
+        ("10 per hour", f"code-ip:{request.remote_addr}"),
+        ("3 per day", f"code-to:{_code_key(address)}"),
+        ("60 per hour", "codes"),
+    ]
+
+
+def _new_code(message, address):
+    """Another code for the same message: the old one stops working, and the ten minutes and the tries start over."""
+    _limit(*_code_limits(address))
+    message.nonce, message.failed, message.created_at = secrets.token_hex(16), 0, _now()
+    message.save()
+    _queue("annons.kod", "ad_message_code", message)
+
+
+def reply(ad, user, body, email, browser, trap=False, again=False):
     """
-    (the message, whether its code is needed). A code or the reply is queued here. With `trap` every check is made and
-    the answer looks the same, but nothing is stored, sent or counted.
+    (the message, whether its code is needed). A code or the reply is queued here; `again` asks for a new code for a
+    message that waits for one. With `trap` every check is made and the answer looks the same, but nothing is stored,
+    sent or counted.
     """
     body = _text(body)
     with DB_PROXY.atomic():
@@ -211,19 +234,18 @@ def reply(ad, user, body, email, browser, trap=False):
         _require_seller_address(ad)
         found = _sent_before(ad, user, body, address, browser if code else None)
         if found:
-            return found, code and not found.confirmed_at
+            waiting = code and not found.confirmed_at
+            if waiting and again and not trap:
+                _new_code(found, address)
+            return found, waiting
         if not code:
             _require_room(ad, user, address)
         if trap:
             next_id = (AdMessage.select(fn.MAX(AdMessage.id)).scalar() or 0) + 1
             return AdMessage(id=next_id, sender_email=address), code
         limits = [("20 per day", f"reply:{user.id}")] if user else []
-        if code:  # each of these is a mail to an address that anyone may have typed
-            limits += [
-                ("10 per hour", f"code-ip:{request.remote_addr}"),
-                ("3 per day", f"code-to:{_code_key(address)}"),
-                ("60 per hour", "codes"),
-            ]
+        if code:
+            limits += _code_limits(address)
         _limit(*limits)
         message = AdMessage.create(
             ad=ad,
@@ -243,20 +265,21 @@ def reply(ad, user, body, email, browser, trap=False):
     return message, code
 
 
-def _queue(kind, recipient, message, key):
+def _queue(kind, recipient, message, key=None):
+    """`key`: at most one such mail for the message."""
     mail.enqueue_mail(
         kind,
         recipient,
         message.id,
         {"message_id": message.id},
         ref=("ad_message", message.id),
-        dedupe_key=f"{key}:{message.id}",
+        dedupe_key=key and f"{key}:{message.id}",
     )
 
 
 def report(ad, user, body, email):
     """An ad is reported to those who look after the breed. An address is asked for, never required."""
-    body = _text(body)
+    body = _text(body, "Skriv vad som är fel.")
     email = None if email in (None, "") else _typed_address(email, None)
     _limit(("3 per day", f"report-ip:{request.remote_addr}"), ("20 per hour", "reports"))
     with DB_PROXY.atomic():

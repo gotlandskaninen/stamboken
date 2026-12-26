@@ -61,6 +61,7 @@ class ApiTest(AdTest):
 
     def draft(self, client, *rabbits, **fields):
         ids = [r.id for r in rabbits]
+        fields.setdefault("konto", f"konto-{self.owner.id}")
         return self.ok(client.post(BASE, json={**FIELDS, "individuals": ids, **fields}), 201)
 
     def fresh(self, ad):
@@ -137,8 +138,17 @@ class WriteTest(ApiTest):
             with self.subTest(f"{method} {path}"):
                 self.assertEqual(self.anonymous.open(path, method=method, json={}).status_code, 401)
 
+    def test_a_draft_is_made_for_the_account_that_wrote_it(self):
+        for konto in (None, "konto-999999", "ingen"):
+            with self.subTest(konto):
+                fields = {**FIELDS, "individuals": [self.rabbit.id], "konto": konto}
+                body = self.ok(self.client.post(BASE, json=fields), 409)
+                self.assertEqual(body["detail"], "Ett annat konto är inloggat nu.")
+        self.assertEqual(db.Ad.select().count(), 0)
+
     def test_an_error_names_its_field(self):
-        resp = self.client.post(BASE, json={**FIELDS, "individuals": [self.rabbit.id], "price": -1})
+        konto = f"konto-{self.owner.id}"
+        resp = self.client.post(BASE, json={**FIELDS, "individuals": [self.rabbit.id], "price": -1, "konto": konto})
         body = self.ok(resp, 400)
         self.assertEqual((resp.mimetype, body["field"]), ("application/problem+json", "price"))
 
@@ -246,12 +256,11 @@ class PreviewAndReadTest(ApiTest):
         body = self.ok(self.client.post(url, json={"body": "Ring 070-000 00 00"}), 400)
         self.assertEqual(body["field"], "body")
 
-    def test_the_list_by_breed_and_reader(self):
+    def test_the_list_by_reader(self):
         self.ad(individuals=[self.rabbit])
-        (ad,) = self.ok(self.anonymous.get(f"{BASE}?ras={self.genebanks[0].id}"))["ads"]
+        (ad,) = self.ok(self.anonymous.get(BASE))["ads"]
         self.assertNotIn("number", ad["rabbits"][0])
         self.assertNotIn("viewer", ad)
-        self.assertEqual(self.ok(self.anonymous.get(f"{BASE}?ras={self.genebanks[1].id}")), {"ads": []})
         (ad,) = self.ok(self.client.get(BASE))["ads"]
         self.assertEqual(ad["rabbits"][0]["number"], self.rabbit.number)
 
@@ -503,7 +512,6 @@ class SellerTest(ApiTest):
         own, shared = self.mine()[ad.id], self.mine(keeper)[ad.id]
         self.assertEqual((own["state"], own["reason"], own["mine"], shared["mine"]), ("publik", None, True, False))
         self.assertEqual(shared["advertiser_name"], "Test Huvudmedlem")
-        self.assertEqual(own["updated_at"], self.fresh(ad).updated_at.isoformat())
         self.assertEqual(self.mine(self.as_user(self.user("framling"))), {})
         self.assertEqual(self.anonymous.get(f"{BASE}/mina").status_code, 401)
 
@@ -524,12 +532,37 @@ class SellerTest(ApiTest):
                 reason = "borta" if case == "angrad" else case
                 title = f"{rabbit.number} Greta"
                 self.assertEqual((row["state"], row["reason"], row["title"]), ("vilar", reason, title))
+                self.assertFalse(row["extendable"])
+                self.assertEqual(self.ok(self.client.get(f"{BASE}/{ad.id}/redigera"))["reason"], reason)
+                db.Ad.update(expires_at=annonser._now()).where(db.Ad.id == ad.id).execute()
+                row = self.mine()[ad.id]
+                self.assertEqual((row["state"], row["reason"], row["extendable"]), ("utgangen", reason, False))
         older, newer = self.ad(individuals=[self.rabbit]), self.ad(individuals=[self.second])
         db.AdRabbit.create(ad=newer, individual=self.rabbit.id, position=1)
         self.assertEqual((self.mine()[older.id]["reason"], self.mine()[newer.id]["state"]), ("annan_annons", "publik"))
+        self.assertEqual((self.mine()[older.id]["extendable"], self.mine()[newer.id]["extendable"]), (False, True))
         self.main.role = "skotare"  # no longer the main member, and without a grant
         self.main.save()
         self.assertEqual({row["reason"] for row in self.mine().values() if row["state"] == "vilar"}, {"ratt"})
+
+    def test_the_form_says_which_rabbits_another_ad_has(self):
+        self.second.name = "Greta"
+        self.second.save()
+        other = self.ad(individuals=[self.second])
+        draft = self.draft(self.client, self.rabbit)
+
+        def taken(basis):
+            return {r["id"]: r["taken"] for r in basis["rabbits"] if r["id"] in (self.rabbit.id, self.second.id)}
+
+        expected = {self.rabbit.id: False, self.second.id: True}
+        self.assertEqual(taken(self.ok(self.underlag(self.client))), expected)
+        self.assertEqual(taken(self.ok(self.client.get(f"{BASE}/{draft['id']}/redigera"))["underlag"]), expected)
+        # the ad's own rabbits are not taken in its own form
+        own = self.ok(self.client.get(f"{BASE}/{other.id}/redigera"))["underlag"]
+        self.assertFalse(taken(own)[self.second.id])
+        both = {"individuals": [self.rabbit.id, self.second.id]}
+        refused = self.ok(self.client.post(f"{BASE}/{draft['id']}/forhandsgranska", json=both), 409)
+        self.assertEqual(refused["detail"], "Greta finns redan i en annan annons. Ta bort den ur en av annonserna.")
 
     def test_two_drafts_with_one_title(self):
         for rabbit in (self.rabbit, self.second):
@@ -728,9 +761,10 @@ class ReviewTest(ApiTest):
 
     def test_at_most_20_rabbits(self):
         ids = [r.id for r in self.rabbits(self.herd, 21)]
-        body = self.ok(self.client.post(BASE, json={**FIELDS, "individuals": ids}), 400)
+        fields = {**FIELDS, "konto": f"konto-{self.owner.id}"}
+        body = self.ok(self.client.post(BASE, json={**fields, "individuals": ids}), 400)
         self.assertIn("högst 20 ", body["detail"])
-        self.ok(self.client.post(BASE, json={**FIELDS, "individuals": ids[:20]}), 201)
+        self.ok(self.client.post(BASE, json={**fields, "individuals": ids[:20]}), 201)
 
     def test_the_association_cannot_end_a_draft(self):
         ad = self.ad(individuals=[self.rabbit], publish=False)
