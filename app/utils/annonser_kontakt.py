@@ -223,6 +223,8 @@ def reply(ad, user, body, email, browser, trap=False, again=False):
         member = active_member(user)
         address = member_address(member, _now()) if member else None
         code = address is None
+        if again and not code:  # their address began to work while they waited: "a new code" must not send the message
+            raise AdError(409, "Du behöver ingen kod längre. Skicka meddelandet igen.")
         if code:
             address = _typed_address(email, member)
             _require_browser(browser)

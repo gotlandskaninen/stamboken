@@ -2233,7 +2233,7 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | … finns redan i en annan annons. Ta bort den ur en av annonserna. | Annons | Ta bort kaninen som texten nämner ur en av annonserna. |
 | Du är utloggad. Det du har skrivit finns kvar. Logga in igen. | Annons | Klicka **Logga in**. Du kommer tillbaka till samma sida. |
 | Texten får vara högst 2 000 tecken. | Annons | Korta texten. |
-| Bilden kunde inte visas här, men den syns i annonsen. | Förhandsgranskningen | Ingen åtgärd. Kontrollera bilden i annonsen när du har publicerat. |
+| Bilden kunde inte visas här, men den kan synas i annonsen. | Förhandsgranskningen | Ingen åtgärd. Kontrollera bilden i annonsen när du har publicerat. |
 | Skriv vad som är fel. | Anmäl annonsen | Skriv i fältet **Vad är fel?**. |
 | Koden gäller inte längre. Skicka meddelandet igen. | Kontakta säljaren | Skicka meddelandet igen. Du får en ny kod. |
 | Annonsen har ingen kanin som kan säljas. Välj en kanin. | Annons | Kaninen är såld eller död. Välj en annan. |

@@ -204,6 +204,48 @@ describe("the public pages", () => {
     expect(message().value).toBe("");
   });
 
+  it("leaves nothing of a guest's code step to a reader who may only phone", async () => {
+    sessionStorage.setItem(
+      "marknad:svar:ingen:7",
+      JSON.stringify({
+        body: "Hej",
+        email: "gast@example.com",
+        step: "code",
+        sent: { messageId: 1, replyTo: "gast@example.com" },
+        until: Date.now() + 60_000,
+        codeUntil: Date.now() + 60_000,
+      }),
+    );
+    const page = render(await AdPage(params("7")));
+    expect(screen.getByText(/gast@example\.com/)).toBeTruthy();
+    reader = viewer({ signed_in: true, can_message: false, has_phone: true });
+    page.rerender(await AdPage(params("7")));
+    expect(screen.queryByText(/gast@example\.com/)).toBeNull();
+    sessionStorage.clear();
+  });
+
+  it("says that the seller's ad has run out also when the edit view is refused", async () => {
+    reader = viewer({
+      signed_in: true,
+      is_advertiser: true,
+      removes_as: "egen",
+    });
+    const before = api.getMockImplementation()!;
+    api.mockImplementation((async (path: string) => {
+      if (path === "/v2/marknad/7/redigera") return gone();
+      if (path === "/v2/marknad/7")
+        return {
+          ...listing({ expires_at: "2020-01-01T10:00:00+00:00" }),
+          viewer: reader,
+        };
+      return before(path);
+    }) as typeof fetchApi);
+    render(await AdPage(params("7")));
+    expect(
+      screen.getByText("Annonsen har gått ut. Ingen annan ser den."),
+    ).toBeTruthy();
+  });
+
   it("gives the advertiser the removal and no form, others the form and Anmäl", async () => {
     render(await AdPage(params("7")));
     expect(screen.getByRole("button", { name: "Anmäl annonsen" })).toBeTruthy();
@@ -337,10 +379,7 @@ describe("the public pages", () => {
   it.each([
     [{}, "Publicerad till 1 mars 2027."],
     [{ state: "utgangen" }, "Annonsen har gått ut. Ingen annan ser den."],
-    [
-      { state: "vilar", reason: "sald" },
-      "Kaninen är såld. Ingen annan ser annonsen.",
-    ],
+    [{ state: "vilar", reason: "sald" }, "Såld. Ingen annan ser annonsen."],
     [{ state: "vilar", reason: "borta" }, "Annonsen visas inte just nu."],
   ])("tells the seller how the ad is: %o", async (view, line) => {
     sellers(view);

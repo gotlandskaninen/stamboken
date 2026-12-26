@@ -991,7 +991,7 @@ describe("the final round", () => {
 });
 
 describe("a picture that fails in the preview", () => {
-  const UNSEEN = "Bilden kunde inte visas här, men den syns i annonsen.";
+  const UNSEEN = "Bilden kunde inte visas här, men den kan synas i annonsen.";
 
   it("keeps its place and says so, also for a parent", async () => {
     const answer = preview({

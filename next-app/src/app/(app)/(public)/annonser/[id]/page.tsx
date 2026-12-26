@@ -63,11 +63,11 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 }
 
 /** What the seller's banner says about the ad. */
-function stateLine({ state, reason, expires_at, fields }: EditView) {
+function stateLine({ state, reason, expires_at }: EditView) {
   if (state === "utgangen") return "Annonsen har gått ut. Ingen annan ser den.";
   if (state === "publik") return `Publicerad till ${dayText(expires_at!)}.`;
   return reason === "sald"
-    ? `${fields.individuals.length > 1 ? "Kaninerna är sålda" : "Kaninen är såld"}. Ingen annan ser annonsen.`
+    ? "Såld. Ingen annan ser annonsen."
     : "Annonsen visas inte just nu.";
 }
 
@@ -125,7 +125,15 @@ export default async function ListingPage(props: Props) {
               <b>Det här är din annons.</b>
             </p>
             {!ad.published_at && <p>Utkast. Ingen annan ser annonsen.</p>}
-            {view && <p>{stateLine(view)}</p>}
+            {view ? (
+              <p>{stateLine(view)}</p>
+            ) : (
+              // the edit view may be refused where the ad is not
+              ad.published_at &&
+              new Date(ad.expires_at!) < new Date() && (
+                <p>Annonsen har gått ut. Ingen annan ser den.</p>
+              )
+            )}
             <Link href={`/stamboken/annonser/${id}`} className={styles.link}>
               Ändra annonsen
             </Link>
@@ -152,7 +160,8 @@ export default async function ListingPage(props: Props) {
             ) : (
               <ContactPanel
                 // another account gets nothing that was written for the last one
-                key={`${accountKey(user)}:${id}`}
+                // (who may not write is not asked for: no guest's step or address stays on the screen)
+                key={`${viewer.can_message ? accountKey(user) : "stängd"}:${id}`}
                 rabbits={ad.rabbits.length}
                 listingId={id}
                 breed={ad.breed}

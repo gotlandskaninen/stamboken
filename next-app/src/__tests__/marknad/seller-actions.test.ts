@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createListing,
   extendListing,
+  isPublished,
   previewListing,
   publishListing,
   updateListing,
@@ -35,5 +36,20 @@ describe("the seller's actions", () => {
     expect(JSON.parse(String(calls[3][1]?.body))).toEqual({
       seen_updated_at: "t2",
     });
+  });
+
+  it("takes the ad for published only as it was sent", async () => {
+    const sent = fields({ body: "Lugn hona. ", individuals: [2, 1] });
+    const answer = (over: object, state = "publik") =>
+      vi.mocked(fetchApi).mockResolvedValueOnce({
+        state,
+        fields: { ...sent, body: "Lugn hona.", individuals: [1, 2], ...over },
+      });
+    answer({});
+    expect(await isPublished(7, sent)).toBe(true);
+    answer({ audience: "medlem" });
+    expect(await isPublished(7, sent)).toBe(false);
+    answer({}, "utkast");
+    expect(await isPublished(7, sent)).toBe(false);
   });
 });

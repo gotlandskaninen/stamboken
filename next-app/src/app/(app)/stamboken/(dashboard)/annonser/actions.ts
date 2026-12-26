@@ -37,9 +37,18 @@ export async function extendListing(id: number) {
 }
 
 /** Asked after a refused "Publicera": the answer to an earlier one may have been lost. */
-export async function isPublished(id: number) {
+export async function isPublished(id: number, sent: ListingFields) {
+  // as sent: another tab may have published something else
+  const same = (saved: ListingFields) =>
+    (Object.keys(saved) as (keyof ListingFields)[]).every(
+      (key) => comparable(saved[key]) === comparable(sent[key]),
+    );
   return getEditView(Number(id)).then(
-    ({ state }) => state === "publik" || state === "vilar",
+    ({ state, fields }) =>
+      (state === "publik" || state === "vilar") && same(fields),
     () => false,
   );
 }
+
+const comparable = (value: unknown) =>
+  Array.isArray(value) ? [...value].sort().join() : String(value ?? "").trim();

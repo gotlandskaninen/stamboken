@@ -439,6 +439,11 @@ class OutsiderTest(ContactTest):
         self.assertFalse(self.reply(self.listing, None, igen=True)["code_required"])
         self.assertEqual(len(self.mails()), queued)
 
+    def test_the_button_never_sends_the_message_itself(self):
+        self.reply(self.listing, self.buyer, igen=True, status=409)
+        self.assertEqual(db.AdMessage.select().count(), 0)
+        self.assertEqual(self.mails(), [])
+
     def test_the_code_works_after_sending_again(self):
         first = self.reply(self.listing, None)
         self.assertEqual(self.reply(self.listing, None), first)

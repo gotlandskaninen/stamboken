@@ -81,7 +81,7 @@ export function ListingView({
   preview?: boolean;
 }) {
   const unseen = preview
-    ? "Bilden kunde inte visas här, men den syns i annonsen."
+    ? "Bilden kunde inte visas här, men den kan synas i annonsen."
     : undefined;
   const several = listing.rabbits.length > 1;
   const Sub = several ? "h3" : "h2";

@@ -327,7 +327,11 @@ export function ListingForm({
       };
       const refuse = async (answer: Refusal) => {
         // the answer to an earlier Publicera was lost: the ad is live
-        if (answer.status === 409 && !published && (await isPublished(id)))
+        if (
+          answer.status === 409 &&
+          !published &&
+          (await isPublished(id, fields))
+        )
           return done();
         setRefused(answer);
       };

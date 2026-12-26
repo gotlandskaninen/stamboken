@@ -204,7 +204,12 @@ export function ContactPanel({
         ...(again && { igen: true }),
       });
       if (!answer.ok) {
-        if (answer.field === "body" || answer.field === "email")
+        // or a code is not needed any more
+        if (
+          answer.field === "body" ||
+          answer.field === "email" ||
+          (again && answer.status === 409)
+        )
           setStep("form");
         return refuse(answer);
       }
