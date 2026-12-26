@@ -204,8 +204,9 @@ for (const width of [375, 1280]) {
       expect(await colours(page, rabbit)).toEqual(["Brun", "Ljus", "Vit"]);
     });
 
-    // open items widen the admin's Inkorg badge, which mobilmeny.spec.ts measures the top bar against
-    await test.step("ärendena stängs efter testet", async () => {
+    // the helper's take-over leaves the admin an unread notice, whose badge narrows the top bar that
+    // mobilmeny.spec.ts measures
+    await test.step("ärendena stängs och notiserna läses efter testet", async () => {
       await as(TEST_USERS.admin);
       for (const item of items) {
         await page.request.post(`/api/v2/inkorg/${item}/ta-over`);
@@ -214,6 +215,10 @@ for (const width of [375, 1280]) {
         });
         expect(closed.ok(), await closed.text()).toBeTruthy();
       }
+      const read = await page.request.post("/api/v2/inkorg/notiser/las", {
+        data: { all: true },
+      });
+      expect((await read.json()).unread).toBe(0);
     });
 
     await test.step("uppfödaren når inte inkorgen", async () => {
