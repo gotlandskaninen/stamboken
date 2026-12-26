@@ -47,6 +47,8 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
 
+      # No cache: writing it took longer than the build it would save, and
+      # this way every image gets the system packages of the day.
       - name: Build and push API
         uses: docker/build-push-action@v7
         with:
@@ -58,8 +60,6 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             APP_VERSION=${{ steps.meta.outputs.version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
 
   # ============================================
   # Build Next.js container
@@ -109,8 +109,10 @@ jobs:
             APP_VERSION=${{ steps.meta.outputs.version }}
             NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
             NEXT_PUBLIC_API_TEST_URL=/api-test
+          # One cache for both Next.js images: they share the deps stage. Only main
+          # writes it: a PR or a tag would spend a minute on a copy only itself can read.
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
 
   # ============================================
   # Build CMS migrate image (Payload `pnpm migrate`)
@@ -160,7 +162,6 @@ jobs:
           build-args: |
             APP_VERSION=${{ steps.meta.outputs.version }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
 
   # ============================================
   # Build Legacy Frontend - PRODUCTION branch
