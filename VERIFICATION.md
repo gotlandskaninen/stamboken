@@ -47,14 +47,14 @@ Pröva minst en roll utan behörighet för varje område som ändringen rör.
 | Någon annans besättning (`?herd=`) | alla inloggade får läsa | `test-empty` på G1274 | inga knappar som ändrar |
 | Kaninens sida, ändra | den som har tillgång till besättningen (också skötare och familjemedlem med tillgång), genbankens ansvariga, administratör | `test-empty` på en kanin i G1274 | sidan går att läsa men inte ändra |
 | Annonsera från kaninens sida | huvudmedlemmen, skötare och familjemedlem med tillgång | `test-gk-owner` (bara den äldre ägarrollen) | ingen länk Annonsera, och texten "Ditt konto är inte kopplat till medlemsregistret." |
-| Svara på en annons för besättningar | medlem med tillgång till en besättning i genbanken, genbankens ansvariga, administratör | `test-newcomer` | får läsa men inte svara |
+| Svara på en annons för besättningar | aktiv medlem med tillgång till en aktiv besättning i genbanken, genbankens ansvariga, administratör | `test-newcomer` | får läsa men inte svara |
 | Blanketter | besättning, genbanksansvarig, administratör | `test-newcomer` | "Blanketterna är för dig som har en besättning." |
 | Genetik | genbanksansvarig, administratör | `test-gk-owner` | "Den här sidan är till för genbanksansvariga." |
 | Inkorg, Registrera, Handbok, årsrapportens status | genbankshjälpare, genbanksansvarig, administratör | `test-gk-owner` | 404-sidan |
 | Adminpanelen: besättningar, genbanker, köpare, bilder, utskick | genbanksansvarig, administratör | `test-gk-helper` | 404 |
 | Adminpanelen: användare, system | administratör | `test-gk-manager` | 404 |
 | Matrikeln, statistik, ansökningar | matrikeladministratör, genbanksansvarig, administratör | `test-gk-helper` | "Du har ingen behörighet till matrikeln." |
-| Matrikeln, ändra och exportera | matrikeladministratör, administratör | `test-gk-manager` | får läsa, men inga knappar som ändrar |
+| Matrikeln, ändra medlemskap och personer, exportera | matrikeladministratör, administratör | `test-gk-manager` | får läsa, och koppla eller skapa besättningar i sin egen genbank, men inte ändra medlemskapet eller exportera |
 | Matrikelguiden | matrikeladministratör, administratör | `test-gk-manager` | 404 |
 
 På en sida som rollen får läsa räcker det inte att den öppnas: kontrollera också att knappar och uppgifter
@@ -142,10 +142,13 @@ services:
       - RATELIMIT_ENABLED=false
       - ANNONSER=${ANNONSER:-true}
       - LINK_SECRET=local-throwaway
+      - HERDBOOK_HOST=https://localhost
+      - AUTHCONFIGFILE=/app/tests/auth.ini.test
     volumes: ["public:/app/uppladdningar", "private:/app/skyddat"]
   next-app:
     image: ${COMPOSE_PROJECT_NAME}-next-app
     env_file: !override [.docker/next-app-variables.env.default]
+    environment: [CMS_ADMIN_EMAIL=test-admin@test.local]
     volumes: ["public:/app/uppladdningar"]
   nginx:
     ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443"]
@@ -157,10 +160,13 @@ services:
 volumes: {pg: , cmspg: , s3: , public: , private: , certs: , ca: }
 ```
 
-Starta och seeda. Avbryt om ett kommando misslyckas:
+Starta och seeda. Avbryt om ett kommando misslyckas. `COMPOSE_PROJECT_NAME` i skalet går före `name` i filen, så
+utan de första raderna kan kommandona träffa en annan stack:
 
 ```bash
 set -e
+unset COMPOSE_PROJECT_NAME COMPOSE_FILE
+test "$(docker compose config | head -1)" = "name: stamboken-<ämne>"
 mkdir -p config logs uppladdningar skyddat
 docker compose build api next-app s3backend
 docker compose run --rm -T api python3 -c "from utils.database import init, DATABASE; DATABASE.connect(reuse_if_open=True); init()"
@@ -176,7 +182,8 @@ docker compose exec -T api python3 -m cli.create_test_users
 
 ```bash
 cd next-app && pnpm install --frozen-lockfile
-flock /tmp/stamboken-ci-local.lock env E2E_API_CONTAINER="$(docker compose ps -q api)" \
+flock /tmp/stamboken-ci-local.lock env E2E_API_URL=http://localhost:9090 \
+  E2E_API_CONTAINER="$(docker compose -p stamboken-<ämne> ps -q api)" \
   pnpm exec playwright test medlem-behorighet touch-targets --reporter=list
 ```
 
@@ -187,11 +194,15 @@ som ändrar data), och allt annat som uppfödare. `arsrapport-lank` kör utlogga
 med andra stackar på `localhost`:
 
 ```bash
-playwright-cli -s=<ämne> open http://<ämne>.localhost:3000/auth/sign-in
-playwright-cli -s=<ämne> resize 375 812
+echo '{"browser":{"contextOptions":{"viewport":{"width":375,"height":812},"hasTouch":true,"isMobile":true,"ignoreHTTPSErrors":true}}}' > telefon.json
+echo '{"browser":{"contextOptions":{"viewport":{"width":1280,"height":900},"ignoreHTTPSErrors":true}}}' > dator.json
+playwright-cli -s=<ämne> open --config=telefon.json http://<ämne>.localhost:3000/auth/sign-in
 playwright-cli -s=<ämne> snapshot
 playwright-cli -s=<ämne> screenshot --filename=<fil>.png
 ```
+
+Byt till `dator.json` för 1280 px. `resize` ändrar bara bredden, och utan `hasTouch` visas inte telefonens större
+knappar och fält (`pointer: coarse`).
 
 Hela sidan på en bild: `screenshot --full-page --filename=<fil>.png`. Kör kommandona från en katalog utanför
 repot, annars hamnar bilderna i arbetskopian.
@@ -202,21 +213,17 @@ kommando utan `ANNONSER=false`. Utan omstarten visar menyn och forumsidan det ga
 
 **Via nginx** på `https://localhost` öppnar du det som port 3000 inte klarar: genetiksidorna, uppladdade foton
 (kaninens foto och profilbilden) och kortadressen `/G1274-2312`. På port 3000 döljs ett foto som inte gick att
-hämta, så felet syns inte. Certifikatet är självsignerat, så öppna med en konfiguration som godtar det:
-
-```bash
-echo '{"browser":{"contextOptions":{"ignoreHTTPSErrors":true}}}' > nginx.json
-playwright-cli -s=<ämne>-nginx open --config=nginx.json https://localhost/auth/sign-in
-```
+hämta, så felet syns inte, och `mutation-rabbit-photos` faller lokalt av samma skäl. Certifikatet är självsignerat;
+båda konfigurationerna ovan godtar det.
 
 **Riv** när du är klar:
 
 ```bash
 playwright-cli -s=<ämne> close
-docker compose down -v
+env -u COMPOSE_FILE docker compose -p stamboken-<ämne> down -v
 ```
 
-Kommandot tar bort stackens databaser och bilder. Kör det bara i din egen worktree.
+Det sista kommandot tar bort stackens databaser och bilder. Skriv alltid ut namnet på din egen stack.
 
 ## Skärmbilder från CI
 
@@ -224,9 +231,9 @@ En vanlig grön PR lämnar **inga** skärmbilder. Det som finns:
 
 | Artefakt | Arbetsflöde | När |
 |---|---|---|
-| `manual-screenshots` | `manual-screenshots.yml` | Körningen är grön och någon bild har ändrats. Manualen och handboken finns i 375 och 1280 px, matrikelguiden och inloggningen bara i 1280 |
+| `manual-screenshots` | `manual-screenshots.yml` | Körningen är grön och någon bild har ändrats. Manualen och handboken finns i 375 och 1280 px, matrikelguiden och stegen i kodinloggningen bara i 1280 |
 | `manual-screenshots-report` | `manual-screenshots.yml` | Bara när körningen är röd |
-| `playwright-nextjs-report-1` till `-4` | `playwright.yml` | Bara när den delen är röd: rapport med bild och spår av testet som föll |
+| `playwright-nextjs-report-1` till `-4` | `playwright.yml` | Bara när den delen är röd: rapport med bild av testet som föll, och spår om det kördes om. `public-code-login` sparar ingetdera |
 | `playwright-legacy-report` | `playwright.yml` | Alltid, men bilder bara av test som föll |
 
 `manual-screenshots.yml` körs av sig självt bara när skärmbildsskripten ändras. För en annan PR startar
@@ -251,8 +258,8 @@ bilderna läggs in i manualen står i [docs/manual/README.md](docs/manual/README
 - **Tillgänglighetstestet är rådgivande.** `a11y-axe.spec.ts` blir aldrig rött. Läs körningens sammanfattning.
 - **Adminpanelens och demons sviter körs inte i CI** (`playwright.admin.config.ts`,
   `playwright.demo.config.ts`). Ändrar du adminpanelen måste rollerna prövas lokalt.
-- **Riktiga Stamboken och testmiljön:** stacken ovan har bara det ena API:t och visar alltid riktiga Stamboken.
-  Växlingen testas av `e2e-access/` i jobbet `Playwright — Legacy (advisory)`, som inte stoppar en PR.
+- **Riktiga Stamboken och testmiljön:** stacken ovan har bara det ena API:t och börjar i riktiga Stamboken. Ett
+  konto med `v2_prod_access` kan byta läge i menyn, men då finns ingen testmiljö bakom. Växlingen testas av `e2e-access/` i jobbet `Playwright — Legacy (advisory)`, som inte stoppar en PR.
 - **`Playwright — Next.js` är inte ett obligatoriskt villkor** i GitHub. Vänta på det ändå.
 - **Kodinloggningen är avstängd i stacken**, men på i CI (`KODINLOGGNING`, `SJALVSKAPAT_KONTO_PROD`).
   Inloggningssidan ser därför annorlunda ut lokalt.
