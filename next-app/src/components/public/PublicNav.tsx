@@ -47,7 +47,7 @@ export async function PublicNav() {
     getNavigation(),
     siteListingsEnabled(),
   ]);
-  // The ads take the forum's place the moment they are switched on, also in the CMS's own menu (#60).
+  // The ads take the forum's place when they are switched on, also in the CMS's own menu (#60).
   const NAV_LINKS = (cmsLinks.length ? cmsLinks : FALLBACK_NAV_LINKS).map(
     (link) =>
       listings && link.href === "/medlemsforum"

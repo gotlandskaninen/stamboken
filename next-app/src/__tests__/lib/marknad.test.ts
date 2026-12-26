@@ -141,4 +141,37 @@ describe("siteListingsEnabled", () => {
     expect(await siteListingsEnabled()).toBe(false); // switched off
     vi.useRealTimers();
   });
+
+  it("lets one visitor wait, and no late failure undo a newer answer", async () => {
+    vi.resetModules(); // as after a start
+    const { siteListingsEnabled: site } = await import("@/lib/marknad-server");
+    vi.mocked(fetchApi).mockReset();
+    host.name = "gotlandskaninen.se";
+    let fail = (_: Error) => {};
+    const hang = () =>
+      vi.mocked(fetchApi).mockReturnValueOnce(
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+      );
+    hang();
+    const slow = site();
+    await vi.waitFor(() => expect(fetchApi).toHaveBeenCalledTimes(1));
+    vi.mocked(fetchApi).mockResolvedValueOnce({ enabled: true });
+    expect(await site()).toBe(true);
+    fail(new Error("timeout"));
+    expect(await slow).toBe(true);
+    expect(await site()).toBe(true);
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 61_000);
+    hang();
+    const asking = site();
+    await vi.waitFor(() => expect(fetchApi).toHaveBeenCalledTimes(3));
+    expect(await site()).toBe(true); // at once, while the first still waits
+    expect(fetchApi).toHaveBeenCalledTimes(3);
+    fail(new Error("timeout"));
+    expect(await asking).toBe(true);
+    vi.useRealTimers();
+  });
 });

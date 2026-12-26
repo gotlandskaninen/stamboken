@@ -53,11 +53,17 @@ export const siteListingsEnabled = cache(async () => {
   const testHost = isTestHost(await headers());
   const last = known.get(testHost);
   if (last && Date.now() < last.until) return last.on;
-  const answer = await listingsStatus().catch(() => null);
-  const on = answer ?? last?.on ?? false;
-  const seconds = answer === null ? 10 : 60;
-  known.set(testHost, { on, until: Date.now() + seconds * 1000 });
-  return on;
+  const keep = (on: boolean, seconds: number) => {
+    known.set(testHost, { on, until: Date.now() + seconds * 1000 });
+    return on;
+  };
+  // one visitor asks and waits; the others get the last answer meanwhile
+  if (last) keep(last.on, 10);
+  return listingsStatus().then(
+    (on) => keep(on, 60),
+    // read again: another visitor may have had an answer by now
+    () => keep(known.get(testHost)?.on ?? false, 10),
+  );
 });
 
 /** Who is signed in of the host's database, where the ads are; null for nobody. */
