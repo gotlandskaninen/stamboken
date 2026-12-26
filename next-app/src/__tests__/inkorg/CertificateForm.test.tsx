@@ -2342,6 +2342,32 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       expect(screen.getByText("Vad gäller?")).toBeInTheDocument();
     });
 
+    it("keeps the choice and the rabbit when the next comparison has changed", async () => {
+      vi.mocked(saveCertificate).mockResolvedValue({ ok: false } as never);
+      await typed(answer(true), { Ögonfärg: "Brun" });
+      fireEvent.click(button("Fotot lästes fel, Stamboken stämmer")!);
+      // since then: the eye colour cleared, and the number now another rabbit's
+      vi.mocked(reconcileDocument).mockResolvedValue({
+        rows: {
+          eye_color: {
+            registry: null,
+            status: "ingen",
+            may_change: true,
+            rabbit: 6,
+          },
+        },
+        checks: [],
+      });
+      type("Klofärg", "Ljus");
+      await wait(250);
+      fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
+      await wait(0);
+      expect(vi.mocked(saveCertificate).mock.lastCall?.[2]).toMatchObject({
+        registry_kept: { eye_color: "Blå" },
+        compared_rabbit: 5,
+      });
+    });
+
     it("says which rabbit the free texts were compared with", async () => {
       vi.mocked(saveCertificate).mockResolvedValue({ ok: false } as never);
       await typed(answer(true), { Ögonfärg: "Grön" });

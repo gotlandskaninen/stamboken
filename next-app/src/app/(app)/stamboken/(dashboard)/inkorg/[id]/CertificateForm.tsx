@@ -447,7 +447,28 @@ function NewCertificateForm({
   };
   const changedKeys = JSON.stringify(changed);
   // The rows kept, with the registry value seen: a value changed since is refused by the API.
-  const keptRows = Object.fromEntries(keptNow.map((r) => [r.key, r.raw]));
+  // A free text kept stays kept after another has cleared it: the API then refuses, and the typed text is not
+  // written over the handler's "Stamboken is right" (#729).
+  const held = PAPER_TEXTS.filter(
+    (key) => !differs.some((r) => r.key === key),
+  ).flatMap((key) => {
+    const prefix = `${form.individual.trim()}|${key}|${form[key].trim()}|`;
+    const id = kept.findLast((k) => k.startsWith(prefix));
+    return id ? [[key, id.slice(prefix.length)]] : [];
+  });
+  const keptRows = Object.fromEntries([
+    ...held,
+    ...keptNow.map((r) => [r.key, r.raw]),
+  ]);
+  // The rabbit first compared for this number: the free texts are filled in on that one only, also after a refusal
+  // asks again and the number has passed to another (#729).
+  const comparedNumber = form.individual.trim();
+  const comparedId = shown?.rows.eye_color?.rabbit;
+  const [first, setFirst] = useState<{ number: string; id: unknown } | null>(
+    null,
+  );
+  if (writes && comparedId != null && first?.number !== comparedNumber)
+    setFirst({ number: comparedNumber, id: comparedId });
   const keptKeys = JSON.stringify(keptRows);
   const skiljerBody = (values: Record<string, string>) =>
     effective === "pappersintyg"
@@ -457,7 +478,10 @@ function NewCertificateForm({
           ),
           registry_kept: keptRows,
           // the free texts are filled in on this rabbit only (#729)
-          compared_rabbit: last?.rows.eye_color?.rabbit,
+          compared_rabbit:
+            first?.number === comparedNumber
+              ? first.id
+              : last?.rows.eye_color?.rabbit,
           ...(changedKeys !== "{}"
             ? {
                 registry_changed: {

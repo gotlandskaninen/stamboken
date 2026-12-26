@@ -186,6 +186,13 @@ class TestExistingRabbit(PaperTextsTest):
         self.assertEqual(resp.status_code, 409, resp.get_json())
         self.untouched(eye_color="Grön")
 
+    def test_a_kept_value_changed_to_the_papers_before_the_lock_is_refused(self):
+        self.has(eye_color="Brun")
+        with mock.patch("utils.inbox_reconcile.kept_rows", return_value=["eye_color"]):
+            resp = self.save({"eye_color": "Brun"}, registry_kept={"eye_color": "Blå"})
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.untouched(eye_color="Brun")
+
     def test_a_long_stored_text_can_be_kept_or_matched(self):
         long = "x" * 130
         self.has(belly_color=long)

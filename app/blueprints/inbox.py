@@ -1215,11 +1215,14 @@ def _write_paper(individual, change, texts, seen_rabbit, kept, user, grant):
         written[key] = (was, new)
     for key, new in texts.items():
         was = inbox_reconcile.paper_text(current, key)
-        if key in chosen or (was and inbox_reconcile.same_text(was, new)):
+        if key in chosen:
             continue
-        if key in kept and str(kept[key]) == was:  # read again, now that the rabbit is locked
+        # a kept value is read again, now that the rabbit is locked; any other was filled in by another since
+        if key in kept and str(kept[key]) == was:
             continue
-        if was or key in kept:  # filled in by another since the table was compared
+        if key not in kept and was and inbox_reconcile.same_text(was, new):
+            continue
+        if was or key in kept:
             label = inbox_reconcile.LABELS[key].lower()
             raise inbox.InboxError(409, f"Stamboken har ändrats för {label} sedan du valde. Ladda om sidan.")
         if may:  # without the right the paper's text is left, as the row said
