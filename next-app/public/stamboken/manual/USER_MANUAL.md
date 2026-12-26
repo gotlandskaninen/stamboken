@@ -861,7 +861,7 @@ bilderna och klicka **Gör till profilbild**.
 **Ta bort en bild.** Tryck på den stora bilden, klicka **Ta bort bilden** och sedan **Ja, ta bort bilden**. Det går
 inte att ångra. Bilden försvinner också ur kaninens annons.
 
-**I en annons** kan alla se bilderna och fotografens namn. Intyget kommer aldrig med.
+**I en annons** kan alla se bilderna. Fotografens namn ser bara inloggade medlemmar. Intyget kommer aldrig med.
 
 **När kaninen säljs** ligger alla bilder kvar på kaninens sida.
 

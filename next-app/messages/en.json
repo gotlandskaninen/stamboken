@@ -1504,7 +1504,7 @@
     "loading": "Fetching the photos…",
     "certificateBroken": "The picture of the certificate could not be shown.",
     "enlargeNamed": "Enlarge the photo: {{what}}",
-    "belongAds": "Everyone can see the photos and the photographer's name when the rabbit has an ad.",
+    "belongAds": "Everyone can see the photos when the rabbit has an ad. Only signed-in members see the photographer's name.",
     "removeQuestionAds": "Remove the photo? It also disappears from the ad. This cannot be undone.",
     "certificateNeverAds": "It is never included in an ad."
   },

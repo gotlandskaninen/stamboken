@@ -1530,7 +1530,7 @@ describe("RabbitPhotos: last batch before the PR", () => {
 
 describe("RabbitPhotos: while the public ads are on (#60)", () => {
   const sentence =
-    "Alla kan se bilderna och fotografens namn när kaninen har en annons.";
+    "Alla kan se bilderna när kaninen har en annons. Fotografens namn ser bara inloggade medlemmar.";
 
   it("says at removal and at upload who sees the photos", async () => {
     signedIn.value = { listings: "prod" };

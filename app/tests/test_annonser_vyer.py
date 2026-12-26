@@ -205,7 +205,7 @@ class SecretTest(ViewTest):
         for number in numbers:
             self.change(self.rabbit, name=number)
             with self.subTest(number=number):
-                (rabbit,) = annonser.public_view(ad)["rabbits"]
+                (rabbit,) = annonser.member_view(ad)["rabbits"]
                 self.assertIsNone(rabbit["name"])
                 self.assertEqual({p["photographer"] for p in rabbit["photos"]}, {None})
         for name in ("Greta 2", "Nr 12", "Anna-Karin"):
@@ -280,12 +280,16 @@ class PhotoViewTest(ViewTest):
         second = self.add(self.rabbit, "070-174 06 05")
         mothers = self.add(self.mother, "Anna", self.admin), self.add(self.mother, user=self.admin)
         ad = self.published()
-        (rabbit,) = annonser.public_view(ad)["rabbits"]
+        (rabbit,) = annonser.member_view(ad)["rabbits"]
         self.assertEqual(
             rabbit["photos"],
             [{"id": first, "photographer": "Anna Andersson"}, {"id": second, "photographer": None}],
         )
         self.assertEqual(rabbit["mother"]["photo"], {"id": mothers[0], "photographer": "Anna"})
+        # without an account: the photos, never who took them
+        (rabbit,) = annonser.public_view(ad)["rabbits"]
+        self.assertEqual(rabbit["photos"], [{"id": p, "photographer": None} for p in (first, second)])
+        self.assertEqual(rabbit["mother"]["photo"], {"id": mothers[0], "photographer": None})
         rp.change(db.RabbitPhoto.get_by_id(mothers[1]), self.admin, first=True)
         rp.change(db.RabbitPhoto.get_by_id(second), self.owner, first=True)
         (rabbit,) = annonser.public_view(ad)["rabbits"]
@@ -300,7 +304,7 @@ class PhotoViewTest(ViewTest):
         draft = {"individuals": [self.rabbit.id], "town": "Visby", "region": "Gotland", "audience": "alla"}
         ad = annonser.save_draft(buyer, draft)
         ad = annonser.publish(buyer, ad, ad.updated_at)
-        (rabbit,) = annonser.public_view(ad)["rabbits"]
+        (rabbit,) = annonser.member_view(ad)["rabbits"]
         self.assertEqual(rabbit["photos"], [{"id": photo, "photographer": "Anna"}])
 
 

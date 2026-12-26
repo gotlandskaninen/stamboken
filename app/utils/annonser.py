@@ -746,8 +746,9 @@ def _iso(value):
     return value.isoformat() if value else None
 
 
-def _photo(photo):
-    return {"id": str(photo.id), "photographer": _public_text(photo.photographer)}
+def _photo(photo, member):
+    """The photographer is often the seller, whom an ad never names: for members only."""
+    return {"id": str(photo.id), "photographer": _public_text(photo.photographer) if member else None}
 
 
 def breed_of(genebank):
@@ -764,7 +765,7 @@ def _parent(individual, member):
     shown = {
         "name": _public_text(individual.name),
         "color": _color(individual),
-        "photo": _photo(photos[0]) if photos else None,
+        "photo": _photo(photos[0], member) if photos else None,
     }
     if member:
         shown["number"] = individual.number
@@ -781,7 +782,7 @@ def _rabbit(individual, member, show_number):
         "born_month": f"{born:%Y-%m}" if born else None,
         "certificate": _certificate(individual),
         "badge": badge(individual),
-        "photos": [_photo(p) for p in rabbit_photo.photos(individual)],
+        "photos": [_photo(p, member) for p in rabbit_photo.photos(individual)],
         "mother": _parent(litter.mother if litter else None, member),
         "father": _parent(litter.father if litter else None, member),
     }
@@ -847,7 +848,7 @@ def public_view(ad):
 
 
 def member_view(ad):
-    """public_view and the numbers, for _is_member_or_staff."""
+    """public_view, the numbers and the photographers, for _is_member_or_staff."""
     return _view(ad, True)
 
 

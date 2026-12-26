@@ -1646,7 +1646,7 @@
     "loading": "Hämtar bilderna…",
     "certificateBroken": "Bilden av intyget gick inte att visa.",
     "enlargeNamed": "Förstora bilden: {{what}}",
-    "belongAds": "Alla kan se bilderna och fotografens namn när kaninen har en annons.",
+    "belongAds": "Alla kan se bilderna när kaninen har en annons. Fotografens namn ser bara inloggade medlemmar.",
     "removeQuestionAds": "Ta bort bilden? Den försvinner också ur annonsen. Det går inte att ångra.",
     "certificateNeverAds": "Det kommer aldrig med i en annons."
   },

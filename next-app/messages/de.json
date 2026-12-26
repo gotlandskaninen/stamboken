@@ -1350,7 +1350,7 @@
     "loading": "Bilder werden geladen…",
     "certificateBroken": "Das Bild der Bescheinigung konnte nicht angezeigt werden.",
     "enlargeNamed": "Bild vergrößern: {{what}}",
-    "belongAds": "Alle können die Bilder und den Namen des Fotografen sehen, wenn das Kaninchen eine Anzeige hat.",
+    "belongAds": "Alle können die Bilder sehen, wenn das Kaninchen eine Anzeige hat. Den Namen des Fotografen sehen nur angemeldete Mitglieder.",
     "removeQuestionAds": "Bild entfernen? Es verschwindet auch aus der Anzeige. Das lässt sich nicht rückgängig machen.",
     "certificateNeverAds": "Sie kommt nie in eine Anzeige."
   },

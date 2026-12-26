@@ -32,7 +32,7 @@ function Img({
   );
 }
 
-/** A photo and its photographer: the one place that decides who sees the name. */
+/** A photo and its photographer. The server sends the name to members only. */
 export function Photo({
   adId,
   onTestHost,
