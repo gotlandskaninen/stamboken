@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { ApiError, fetchApi } from "@/lib/api";
 import AdPage, {
   generateMetadata,
@@ -343,7 +349,8 @@ describe("the public pages", () => {
       press();
       press();
       const receipt = await screen.findByText("Annonsen är borttagen.");
-      expect(document.activeElement).toBe(receipt);
+      // the text is there before the effect that focuses it
+      await waitFor(() => expect(document.activeElement).toBe(receipt));
       expect(screen.queryByRole("heading")).toBeNull();
       expect(screen.queryByRole("button")).toBeNull();
       expect(screen.queryByRole("textbox")).toBeNull();

@@ -194,7 +194,10 @@ describe("TyckTillDialog", () => {
     view.rerender(ui({ ...member, id: 2 }));
     fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
     expect(await screen.findByText(refusal)).toBeInTheDocument();
-    expect(scroll.mock.contexts[0]).toHaveTextContent(refusal);
+    // the text is there before the effect that scrolls to it
+    await waitFor(() =>
+      expect(scroll.mock.contexts[0]).toHaveTextContent(refusal),
+    );
     expect(send.mock.calls[0][0].get("kontakt")).toBe("konto-1");
     expect(screen.getByLabelText("Beskriv med egna ord")).toHaveValue(
       "Knappen gör inget",
