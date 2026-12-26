@@ -1206,6 +1206,18 @@ export function WorkView({
                     : undefined
                 }
                 busy={pending}
+                note={
+                  turnedNotice && (
+                    <p role="status" className={styles.note}>
+                      Fotot är vridet efter tolkningen. Tolka igen tar bort den
+                      förra tolkningen och läser fotot på nytt.
+                      {!toCompare &&
+                        " Det du har skrivit finns kvar tills du laddar om sidan."}
+                      <br />
+                      {reinterpretButton}
+                    </p>
+                  )
+                }
                 onReady={(shown) => setDrawn(shown ? doc.id : null)}
                 mask={
                   masking && mayMask && !digital
@@ -1244,15 +1256,6 @@ export function WorkView({
                       : undefined
                 }
               />
-              {turnedNotice && (
-                <p role="status" className={styles.note}>
-                  Fotot är vridet efter tolkningen. Tolka igen tar bort den
-                  förra tolkningen och läser fotot på nytt.
-                  {!toCompare &&
-                    " Det du har skrivit finns kvar tills du laddar om sidan."}{" "}
-                  {reinterpretButton}
-                </p>
-              )}
               {maskStep && unsavedAngle
                 ? !digital && (
                     <p className={styles.note}>

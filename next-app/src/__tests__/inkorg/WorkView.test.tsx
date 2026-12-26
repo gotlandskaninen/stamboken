@@ -46,6 +46,7 @@ vi.mock(
         onFindPaper,
         mask,
         onReady,
+        note,
       }: {
         rotation: number;
         onRotate: (q: number) => void;
@@ -55,10 +56,12 @@ vi.mock(
         onFindPaper?: () => void;
         mask?: MaskLayer;
         onReady?: (drawn: boolean) => void;
+        note?: React.ReactNode;
       }) => {
         useEffect(() => onReady?.(photo.drawn), [onReady]);
         return (
           <div>
+            {note}
             <span data-testid="rotation">{rotation}</span>
             <span data-testid="straighten">{straighten}</span>
             <button onClick={() => onRotate(1)}>Vrid</button>

@@ -91,6 +91,7 @@ export function PhotoViewer({
   busy = false,
   mask,
   onReady,
+  note,
 }: {
   src: string;
   rotation: number;
@@ -106,6 +107,8 @@ export function PhotoViewer({
   mask?: MaskLayer;
   /** The original is drawn (true) or could not be fetched (false): a masking is confirmed on a drawn photo only. */
   onReady?: (drawn: boolean) => void;
+  /** Said between the controls and the photo (#726). */
+  note?: React.ReactNode;
 }) {
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -507,6 +510,7 @@ export function PhotoViewer({
           Förstärk blyerts
         </label>
       </div>
+      {note}
       <div
         ref={viewportRef}
         className={styles.viewport}
