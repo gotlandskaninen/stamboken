@@ -265,6 +265,7 @@ class LinkTest(LifeTest):
         shown = self.by_link("visa", token)
         self.assertEqual(shown["id"], before.id)
         self.assertTrue(shown["may_extend"])
+        self.assertIsNone(shown["reason"])
         self.assertEqual(shown["title"], annonser.own_title_of(before))
         after = db.Ad.get_by_id(before.id)
         for column in ("expires_at", "updated_at", "ended_at", "reminded_at"):
@@ -289,8 +290,24 @@ class LinkTest(LifeTest):
         self.ad(individuals=[first])
         self.due(ad)
         token = self.token(ad)
-        self.assertFalse(self.by_link("visa", token)["may_extend"])
-        self.assertIn("finns redan i en annan annons", self.by_link("forlang", token, 409)["detail"])
+        shown = self.by_link("visa", token)
+        self.assertFalse(shown["may_extend"])
+        self.assertIn("finns redan i en annan annons", shown["reason"])
+        self.assertEqual(self.by_link("forlang", token, 409)["detail"], shown["reason"])
+
+    def test_no_extension_of_an_ad_that_could_not_be_published(self):
+        self.due(days=-1)
+        token = self.token()
+        before = db.Ad.get_by_id(self.listing.id).expires_at
+        rabbit = db.AdRabbit.get(db.AdRabbit.ad == self.listing.id).individual_id
+        db.Ad.update(audience="besattning").where(db.Ad.id == self.listing.id).execute()
+        db.Individual.update(certificate=None, digital_certificate=None).where(db.Individual.id == rabbit).execute()
+        shown = self.by_link("visa", token)
+        self.assertFalse(shown["may_extend"])
+        self.assertIn("utan intyg", shown["reason"])
+        self.by_link("forlang", token, 400)
+        self.post(self.owner, f"{self.listing.id}/forlang", 400)
+        self.assertEqual(db.Ad.get_by_id(self.listing.id).expires_at, before)
 
     def test_too_many_calls_of_a_link_answer_as_the_ads_do(self):
         with mock.patch.object(herdbook.limiter, "enabled", True):

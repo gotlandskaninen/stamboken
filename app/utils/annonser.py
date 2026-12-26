@@ -57,14 +57,15 @@ MAIL_WAIT = "10s"  # how long `end` waits for a mail that is being handed over
 MAIL_BUSY = "Ett mejl om annonsen skickas just nu. Försök igen om en stund."
 OTHER_ACCOUNT = "Ett annat konto är inloggat nu."
 TOO_MANY = "Det har gjorts för många försök. Försök igen senare."
+NO_RIGHT = "Du har inte längre rätt till besättningen. Du kan bara ta bort annonsen."
 NO_RABBIT = "Annonsen har ingen kanin som kan säljas. Välj en kanin."
 AUDIENCES = ("besattning", "medlem", "alla")
 TICKS = ("show_phone", "show_email", "show_number")
 
-# A herd or rabbit number: written together in either case (G1274, m902-2603; not m2 or m3), spaced or hyphenated only
-# with a capital and three digits (G 1274), as grams and metres are small letters.
+# A herd or rabbit number: written together in either case (G1274, m902-2603; not "6 m2" or "3 m3"), spaced or
+# hyphenated only with a capital and three digits (G 1274), as grams and metres are small letters.
 # shortcut: "G 12" and "g 1274" pass; tighten if sellers write numbers that way.
-_NUMBER = re.compile(r"(?<!\w)(?:(?!m[23](?![\w-]))[gm]\d+|(?-i:[GM])[ -]\d{3,})", re.IGNORECASE)
+_NUMBER = re.compile(r"(?<!\w)(?:(?!(?-i:m)[23](?![\w-]))[gm]\d+|(?-i:[GM])[ -]\d{3,})", re.IGNORECASE)
 CONTACT_IN_TEXT = (
     "Skriv inte telefonnummer, e-post, individnummer eller besättningsnummer i texten. "
     "Telefon och e-post visar du med kryssen."
@@ -530,22 +531,15 @@ def publish(user, ad, seen_updated_at):
     return ad
 
 
-def _require_extendable(ad):
-    """What an extension needs of the rabbits: the same question for `extend` and the link's page."""
-    held = [r.id for r in _rabbits(_listed(ad)) if _holds(r, ad.herd_id)]
-    if not held:
-        raise AdError(409, NO_RABBIT, "individuals")
-    _require_free(ad, held)
-
-
-def may_extend(ad):
+def extension_refused(ad):
+    """Why the ad cannot be extended, for the link's page; None when it can."""
     if not member_has_right(ad.advertiser, ad.herd):
-        return False
+        return NO_RIGHT
     try:
-        _require_extendable(ad)
-    except AdError:
-        return False
-    return True
+        validate(ad, {})
+    except AdError as exc:
+        return exc.detail
+    return None
 
 
 def extend(ad, now=None):
@@ -559,7 +553,7 @@ def extend(ad, now=None):
     now = now or _now()
     with DB_PROXY.atomic():
         ad = _locked(ad.id, check)
-        _require_extendable(ad)
+        validate(ad, {})  # an extension may open an ad that has run out: the same rules as publishing it
         _store(ad, {"expires_at": now + LIFETIME, "reminded_at": None})
     return ad
 

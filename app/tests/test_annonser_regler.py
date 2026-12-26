@@ -29,6 +29,7 @@ STOPPED = [
     "G 1274",
     "M-902",
     "från g1274",
+    "från besättning M3",
 ]
 ALLOWED = ["född 2026-05-04", "400 kr", "väger 3,5 kg", "7 ungar", "623 55 Visby", "ute året om"]
 ALLOWED += ["väger 900 g 2026", "väger 3500 g 1200 kr", "200 g 100 kr", "m 150 kr", "hage på 6 m2", "3 m3 hö"]

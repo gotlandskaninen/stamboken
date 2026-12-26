@@ -199,6 +199,12 @@ class MemberReplyTest(ContactTest):
         written_without = self.reply(self.listing, None)
         self.assertEqual(self.lines(written_without["message_id"]), NOT_A_MEMBER)
 
+    def test_the_sender_is_looked_up_once(self):
+        answer = self.reply(self.listing, self.buyer)
+        with mock.patch.object(kontakt, "active_member", side_effect=kontakt.active_member) as looked_up:
+            self.lines(answer["message_id"])
+        looked_up.assert_called_once()  # relinked between two, the second would name another member
+
     def test_the_reply_mail_says_that_only_the_sold_rabbit_leaves(self):
         self.reply(self.listing, self.buyer)
         [sent] = self.send_all()

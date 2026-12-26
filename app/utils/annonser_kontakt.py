@@ -22,6 +22,7 @@ from peewee import fn
 
 from utils import login_code, mail, settings
 from utils.annonser import (
+    NO_RIGHT,
     OTHER_ACCOUNT,
     TOO_MANY,
     AdError,
@@ -36,11 +37,11 @@ from utils.annonser import (
     breed_of,
     delete_messages,
     extend,
+    extension_refused,
     is_live,
     live_or_error,
     lock_account,
     may_contact,
-    may_extend,
     member_address,
     member_has_right,
     own_title_of,
@@ -379,12 +380,11 @@ def confirm(ad_id, message_id, browser, code, user=None):
     return message
 
 
-def _lines(user, by_code):
+def _lines(user, member, by_code):
     """
     What Stamboken knows about the sender, as it is now: a role taken back shows. `by_code` says whether the address
     was proven with a code, which a member who has since left may never have done.
     """
-    member = active_member(user)
     if member is None:
         roles = []
         if user is not None:
@@ -410,15 +410,15 @@ def sender_lines(message):
     user = message.sender_user
     member = active_member(user)
     if (member.id if member else None) != message.sender_member_id:
-        user = None
-    return _lines(user, message.nonce is not None)
+        user = member = None
+    return _lines(user, member, message.nonce is not None)
 
 
 def sender_view(user):
     """For the box "Det här ser säljaren om dig", before anything is sent."""
     member = active_member(user)
     address = member_address(member, _now()) if member else None
-    view = {"lines": _lines(user, True), "reply_to": address.strip().lower() if address else None}
+    view = {"lines": _lines(user, member, True), "reply_to": address.strip().lower() if address else None}
     if member and not address and (member.email or "").strip():
         view["note"] = UNUSABLE_ADDRESS
     return view
@@ -584,18 +584,20 @@ def _linked(token):
 def link_view(token):
     """What the link's page shows. Changes nothing: mail filters open links."""
     with _linked(token) as ad:
+        refused = extension_refused(ad)
         return {
             "id": ad.id,
             "title": own_title_of(ad),
             "expires_at": ad.expires_at.isoformat(),
-            "may_extend": may_extend(ad),
+            "may_extend": refused is None,
+            "reason": refused,
         }
 
 
 def link_extend(token):
     with _linked(token) as ad:
         if not member_has_right(ad.advertiser, ad.herd):
-            raise AdError(403, "Du har inte längre rätt till besättningen. Du kan bara ta bort annonsen.")
+            raise AdError(403, NO_RIGHT)
         return extend(ad).expires_at
 
 
