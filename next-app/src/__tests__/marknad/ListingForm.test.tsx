@@ -1009,10 +1009,11 @@ describe("a picture that fails in the preview", () => {
     actions.previewListing.mockResolvedValue({ ok: true, ...answer });
     form();
     press("Förhandsgranska");
-    const title = await screen.findByRole("heading", {
-      name: "Så här ser annonsen ut",
-    });
-    await waitFor(() => expect(document.activeElement).toBe(title));
+    await screen.findByRole("heading", { name: "Så här ser annonsen ut" });
+    // the answer's last render is done; act() loses an event sent before it
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Publicera" })).toBeEnabled(),
+    );
     fireEvent.error(screen.getByRole("img", { name: /^Bild 1 av 1/ }));
     fireEvent.error(screen.getByRole("img", { name: /^Far: Faro/ }));
     expect(screen.getAllByText(UNSEEN)).toHaveLength(2);
