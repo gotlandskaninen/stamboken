@@ -76,6 +76,7 @@ function open(onSaved = vi.fn(), onRosterChanged = vi.fn()) {
       colorOptions={[
         { id: 3, name: "Svart", comment: null },
         { id: 22, name: "Viltgrå", comment: null },
+        { id: 31, name: "Svartbrokig", comment: null },
       ]}
     />,
   );
@@ -225,5 +226,65 @@ describe("BunnyEditDialog skriven färg", () => {
     spara();
     await waitFor(() => expect(patchBunny).toHaveBeenCalled());
     expect(patchBunny.mock.calls[0][1].observed_color).toBe("Viltgrå");
+  });
+});
+
+describe("BunnyEditDialog när färglistan inte går att hämta", () => {
+  it("still saves after text typed while it was loading", async () => {
+    getAuditHistory.mockResolvedValue({ data: [] });
+    patchBunny.mockResolvedValue({ success: true, data: {} });
+    const dialog = (loading: boolean) => (
+      <BunnyEditDialog
+        open
+        bunny={roster[0]}
+        roster={roster}
+        onClose={() => {}}
+        onSaved={() => {}}
+        onDeleted={() => {}}
+        herdId="G1"
+        colorOptions={[]}
+        colorsLoading={loading}
+      />
+    );
+    const { rerender } = render(dialog(true));
+    const field = screen.getByRole("combobox", { name: "Färg" });
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: "vilt" } });
+    rerender(dialog(false));
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(patchBunny).toHaveBeenCalled());
+  });
+});
+
+describe("BunnyEditDialog skrivet tecken för tecken", () => {
+  const field = () =>
+    screen.getByRole("combobox", { name: "Färg" }) as HTMLInputElement;
+  // one change per key, as a keyboard does
+  const type = (text: string) => {
+    fireEvent.focus(field());
+    for (let n = 1; n <= text.length; n++)
+      fireEvent.change(field(), { target: { value: text.slice(0, n) } });
+    fireEvent.blur(field());
+  };
+  const spara = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+
+  it("does not stop at a shorter name on the way", async () => {
+    open();
+    type("Svartbrokig");
+    spara();
+    await waitFor(() => expect(patchBunny).toHaveBeenCalled());
+    expect(patchBunny.mock.calls[0][1].observed_color).toBe("Svartbrokig");
+  });
+
+  it("keeps and reports text typed over a chosen colour", async () => {
+    open();
+    fireEvent.mouseDown(field());
+    fireEvent.click(screen.getByRole("option", { name: "22 Viltgrå" }));
+    type("ljusbrun");
+    spara();
+    expect(await screen.findByText(/Välj en färg ur listan/)).toBeTruthy();
+    expect(field().value).toBe("ljusbrun");
+    expect(patchBunny).not.toHaveBeenCalled();
   });
 });

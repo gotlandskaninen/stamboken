@@ -1239,7 +1239,7 @@
     "delete": "Remove kit",
     "deleteConfirm": "The kit is removed from the litter overview. This cannot be undone.",
     "deleteConfirmButton": "Yes, remove",
-    "errorColor": "Choose a colour from the list, or empty the colour field and write your own words in the colour note.",
+    "errorColor": "Choose a colour from the list, or delete what you typed in the colour field and write your own words in the colour note.",
     "errorSave": "Could not save the changes",
     "errorDelete": "Could not remove the kit",
     "deleteConfirmTitle": "Remove the kit?",

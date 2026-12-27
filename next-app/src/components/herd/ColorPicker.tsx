@@ -29,8 +29,10 @@ interface ColorPickerProps {
   required?: boolean;
   /** The colour may be left out, and taken away again */
   clearable?: boolean;
-  /** Told while the field holds typed text that is no colour: it stays on screen, and nothing is chosen */
-  onUnmatched?: (unmatched: boolean) => void;
+  /** With onTyped: the caller keeps what is typed (null: the field shows the colour). It stays on screen when the
+   *  field is left, and the caller decides at save what it means. */
+  typed?: string | null;
+  onTyped?: (text: string) => void;
   /** Gets a function that closes the colour guide or card while one is open, null when none is: Back steps back
    *  to the form (useBackStep). */
   onDialogOpen?: (close: (() => void) | null) => void;
@@ -69,7 +71,8 @@ export function ColorPicker({
   label = "Färg",
   required,
   clearable,
-  onUnmatched,
+  typed,
+  onTyped,
   onDialogOpen,
 }: ColorPickerProps) {
   const [showColor, setShowColor] = useState(false);
@@ -129,17 +132,13 @@ export function ColorPicker({
         value={selected as ColorOption}
         disableClearable={!clearable}
         clearText="Ta bort färgen"
-        clearOnBlur={!onUnmatched}
-        onInputChange={(_, text, reason) => {
-          if (!onUnmatched) return;
-          const typed = reason === "input" ? text.trim().toLowerCase() : "";
-          // a whole name typed out is a choice, also without a tap in the list
-          const match = options.find((o) =>
-            [o.name, optionLabel(o)].some((s) => s.toLowerCase() === typed),
-          );
-          if (match) onChange(match.name);
-          onUnmatched(!!typed && !match);
-        }}
+        {...(onTyped && {
+          inputValue: typed ?? (selected ? optionLabel(selected) : ""),
+          // MUI's own resets (blur, a new value) are not typing
+          onInputChange: (_: unknown, text: string, reason: string) => {
+            if (reason === "input") onTyped(text);
+          },
+        })}
         loading={loading}
         filterOptions={filter}
         onChange={(_, v) => {

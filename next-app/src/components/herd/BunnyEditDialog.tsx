@@ -23,7 +23,7 @@ import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
 import { kitName, swapRows } from "@/components/herd/rosterRows";
 import AuditTimeline from "@/components/audit/AuditTimeline";
-import { ColorPicker } from "@/components/herd/ColorPicker";
+import { ColorPicker, optionLabel } from "@/components/herd/ColorPicker";
 import { useBackStep } from "@/hooks/useBackStep";
 import type { AuditLogResponse } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types";
 import {
@@ -86,8 +86,8 @@ export function BunnyEditDialog({
     bunny.observed_color || "",
   );
   const [colorNote, setColorNote] = useState(bunny.color_note || "");
-  // Text in the colour field that is no colour on the list: Spara would drop it unsaid
-  const unmatched = useRef(false);
+  // What is typed in the colour field; null when it shows the chosen colour
+  const [colorText, setColorText] = useState<string | null>(null);
   const [notes, setNotes] = useState(bunny.notes || "");
   const [fate, setFate] = useState<string>(bunny.fate);
   // The id of the row to swap numbers with ("" none)
@@ -109,7 +109,7 @@ export function BunnyEditDialog({
     setObservedSex(bunny.observed_sex || "");
     setObservedColor(bunny.observed_color || "");
     setColorNote(bunny.color_note || "");
-    unmatched.current = false;
+    setColorText(null);
     setNotes(bunny.notes || "");
     setFate(bunny.fate);
     setSwapWith("");
@@ -145,9 +145,21 @@ export function BunnyEditDialog({
 
   const handleSave = () => {
     setError(null);
-    if (unmatched.current) {
-      setError(t("bunnyEdit.errorColor"));
-      return;
+    // Typed text is a whole name, the stored text, or nothing: anything else would be dropped unsaid. Not when
+    // the list failed to load: the field is then plain text, which the server checks.
+    let color = observedColor;
+    const typed = colorText?.trim().toLowerCase();
+    if (typed != null && (colorsLoading || colorOptions.length > 0)) {
+      const match =
+        colorOptions.find((c) =>
+          [c.name, optionLabel(c)].some((s) => s.toLowerCase() === typed),
+        )?.name ??
+        [bunny.observed_color].find((s) => s?.toLowerCase() === typed);
+      if (typed && !match) {
+        setError(t("bunnyEdit.errorColor"));
+        return;
+      }
+      color = match ?? "";
     }
     startTransition(async () => {
       const result = await patchBunny(
@@ -155,7 +167,7 @@ export function BunnyEditDialog({
         {
           label: label || null,
           observed_sex: observedSex || null,
-          observed_color: observedColor || null,
+          observed_color: color || null,
           color_note: colorNote || null,
           notes: notes || null,
           fate: fate as RosterBunny["fate"],
@@ -259,15 +271,17 @@ export function BunnyEditDialog({
             options={colorOptions}
             loading={colorsLoading}
             value={observedColor}
-            onChange={setObservedColor}
+            onChange={(name) => {
+              setObservedColor(name);
+              setColorText(null);
+            }}
+            typed={colorText}
+            onTyped={setColorText}
             genebank={
               herdId.startsWith("M") ? "Mellerudskanin" : "Gotlandskanin"
             }
             label={t("bunnyEdit.color")}
             clearable
-            onUnmatched={(value) => {
-              unmatched.current = value;
-            }}
             onDialogOpen={(close) => {
               colorOpen.current = close;
             }}

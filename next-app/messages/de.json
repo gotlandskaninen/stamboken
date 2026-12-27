@@ -1085,7 +1085,7 @@
     "delete": "Jungtier entfernen",
     "deleteConfirm": "Das Jungtier wird aus der Wurfübersicht entfernt. Dies kann nicht rückgängig gemacht werden.",
     "deleteConfirmButton": "Ja, entfernen",
-    "errorColor": "Wähle eine Farbe aus der Liste oder leere das Feld und schreibe eigene Worte in die Farbnotiz.",
+    "errorColor": "Wähle eine Farbe aus der Liste oder lösche deine Eingabe und schreibe eigene Worte in die Farbnotiz.",
     "errorSave": "Die Änderungen konnten nicht gespeichert werden",
     "errorDelete": "Das Jungtier konnte nicht entfernt werden",
     "deleteConfirmTitle": "Jungtier entfernen?",
