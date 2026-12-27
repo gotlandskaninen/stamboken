@@ -360,7 +360,8 @@ describe("the form of a litter's ad", () => {
       ]),
     );
     expect(kits().map((box) => box.checked)).toEqual([true, true, false]);
-    expect(screen.getByText("Kön inte klart än")).toBeInTheDocument();
+    expect(screen.getByText("Oklart om hona eller hane")).toBeInTheDocument();
+    expect(screen.getByText(/Unge 2 kallar vi Sotis/)).toBeInTheDocument();
     // the roster's place and name, to tell kits that are alike from each other
     expect(kits()[1]).toHaveAccessibleName(/^Unge 4, Lilla/);
     expect(screen.getByText(/^Född 2 november 2026/)).toBeInTheDocument();
@@ -541,22 +542,7 @@ describe("what a reader gets of a litter's ad", () => {
       within(list)
         .getAllByRole("listitem")
         .map((li) => li.textContent),
-    ).toEqual(["♀Hona, viltgrå", "Kön inte klart än"]);
-    cleanup();
-    const unknown = { sex: null, color: null };
-    view(
-      litterAd({
-        litter: litter({
-          kits: [unknown, { sex: "male", color: null }, unknown, unknown],
-        }),
-      }),
-    );
-    expect(
-      screen
-        .getAllByRole("listitem")
-        .map((li) => li.textContent)
-        .slice(0, 2),
-    ).toEqual(["Kön inte klart än (3 ungar)", "♂Hane"]);
+    ).toEqual(["Unge 1Hona, viltgrå", "Unge 3Oklart om hona eller hane"]);
     expect(screen.getByText("Alva")).toBeInTheDocument();
     expect(screen.getByText("Bertil")).toBeInTheDocument();
     expect(
@@ -572,7 +558,7 @@ describe("what a reader gets of a litter's ad", () => {
       litterAd({
         litter: litter({
           size: undefined,
-          kits: [{ sex: "male", color: "mycket mörk viltgrå med vita tecken" }],
+          kits: [{ position: 9, sex: "male", color: "mycket mörk viltgrå" }],
           father: null,
         }),
       }),

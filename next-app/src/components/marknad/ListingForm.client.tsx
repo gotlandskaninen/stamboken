@@ -796,7 +796,11 @@ export function ListingForm({
         multiline
         // a pasted text is kept whole: the count says it, the server refuses it
         over={values.body.length > MAX_BODY}
-        tip={wanted || litter ? undefined : t("ads.form.aboutTip")}
+        tip={
+          wanted
+            ? undefined
+            : t(litter ? "ads.litter.aboutTip" : "ads.form.aboutTip")
+        }
         hint={t("ads.form.count", { count: count })}
         value={values.body}
         onText={(body) => change({ body })}

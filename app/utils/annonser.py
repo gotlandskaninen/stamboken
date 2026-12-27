@@ -1080,20 +1080,29 @@ def _rabbit(individual, member, show_number):
     return shown
 
 
+def _places(litter):
+    """Each kit's number in the roster, by id. Rabbits without a row in it come first, as on the litter's card."""
+    from utils.registration import unlisted_individuals  # pylint: disable=import-outside-toplevel,cyclic-import
+
+    first = unlisted_individuals(litter).count() + 1
+    return {b.id: place for place, b in enumerate(_litter_kits(litter.id), first)}
+
+
 def _kits(ad):
     """
-    What a reader sees of the kits, does first: never a label or a note, nor the place in the roster. A colour is one
-    on the genebank's list: an undone change can put an old free text in the row.
+    What a reader sees of the kits: the place in the roster ("Unge 2"), so that buyer and seller mean the same one, and
+    never a label or a note. A colour is one on the genebank's list: an undone change can put an old free text in it.
     """
+    places = _places(ad.breeding)
     colours = {c.name for c in Color.select(Color.name).where(Color.genebank == ad.genebank_id)}
-    shown = [
+    return [
         {
+            "position": places[b.id],
             "sex": b.observed_sex if b.observed_sex in SEX_LABEL else None,
             "color": b.observed_color if b.observed_color in colours else None,
         }
         for b in applying_kits(ad)
     ]
-    return sorted(shown, key=lambda kit: (kit["sex"] or "~", kit["color"] or "~"))
 
 
 def _litter(ad, member):
@@ -1431,13 +1440,11 @@ def wanted_basis(user):
 
 def _litter_form(litter):
     """The seller's own view. A kit has the place and the name it has in the roster, to be told from its siblings."""
-    from utils.registration import unlisted_individuals  # pylint: disable=import-outside-toplevel,cyclic-import
-
-    first = unlisted_individuals(litter).count() + 1
+    places = _places(litter)
     kits = [
         {
             "id": b.id,
-            "position": position,
+            "position": places[b.id],
             "label": b.label,
             "sex": b.observed_sex,
             "color": b.observed_color,
@@ -1445,7 +1452,7 @@ def _litter_form(litter):
             "selectable": _for_sale(b),
             "preselected": _for_sale(b) and b.fate == "undecided",
         }
-        for position, b in enumerate(_litter_kits(litter.id), first)
+        for b in _litter_kits(litter.id)
     ]
     parents = [p and (p.name or p.number) for p in (litter.mother, litter.father)]
     return {
@@ -1716,7 +1723,16 @@ def _printed_litter(ad):
     size = litter.litter_size
     said = f"{size} {'unge föddes' if size == 1 else 'ungar föddes'}, " if size is not None else ""
     each = [
-        ", ".join(filter(None, (SEX_LABEL.get(k["sex"], "kön inte klart än").lower(), (k["color"] or "").lower())))
+        ", ".join(
+            filter(
+                None,
+                (
+                    f"unge {k['position']}",
+                    SEX_LABEL.get(k["sex"], "oklart om hona eller hane").lower(),
+                    (k["color"] or "").lower(),
+                ),
+            )
+        )
         for k in kits
     ]
     return f"{litter_title(litter, True)}, {born}. {said}{len(kits)} är till salu: {'; '.join(each)}."
