@@ -272,9 +272,24 @@
     "kind": "Art",
     "received": "Eingang",
     "registration": "Erfassung und Verlauf ansehen",
+    "mail": "E-Mail",
+    "reply": "Antwort · {{date}}",
+    "replyFrom": "Antwort von {{name}} · {{date}}",
+    "question": "An {{to}} · {{date}}",
     "toSender": "den Absender",
     "toHolder": "den Halter",
     "toManagers": "die Genbankverantwortlichen",
+    "noAnswer": "noch keine Antwort",
+    "mailStatus": {
+      "queued": "wartet in der Mail-Warteschlange",
+      "sending": "wird gesendet",
+      "sent": "gesendet",
+      "bounced": "unzustellbar",
+      "failed": "konnte nicht gesendet werden",
+      "cancelled": "gestoppt",
+      "logged": "protokolliert, nicht gesendet",
+      "blocked": "gesperrt"
+    },
     "subject": "Betreff",
     "unverified": "Absender nicht bestätigt",
     "noEmail": "An diese Adresse wird keine E-Mail gesendet.",
@@ -297,67 +312,7 @@
     "messageToSender": "Nachricht an den Absender",
     "requestEffect": "Beim Senden wird der Vorgang als unvollständig markiert. Der Absender kann das Bild in der Antwort anhängen.",
     "send": "Senden",
-    "maybeReply": "Vielleicht eine Antwort",
-    "messages": "Nachrichten",
-    "noMessages": "Noch keine Nachrichten.",
-    "toHolderOf": "Halter von {{herd}}",
-    "sellerOf": "Verkäufer ({{herd}})",
-    "message": {
-      "you": "Du",
-      "me": "dir",
-      "someone": "Jemand",
-      "arrived": "{{name}} hat euch geschrieben",
-      "arrivedUnknown": "Eine Nachricht ist eingegangen",
-      "sent": "{{name}} an {{to}}",
-      "answer": "{{name}} hat {{to}} geantwortet",
-      "answerUnknown": "Eine Antwort ist eingegangen",
-      "note": "Notiz von {{name}}",
-      "private": "Nur für das Team des Posteingangs",
-      "toQuestion": "Antwort auf die Frage vom {{date}}",
-      "answered": "Beantwortet",
-      "noAnswer": "Gesendet, noch keine Antwort",
-      "noAnswerYet": "Noch keine Antwort",
-      "soon": "Wird bald gesendet",
-      "logged": "Protokolliert, nicht gesendet",
-      "notSent": "Nicht gesendet",
-      "why": {
-        "bounced": "Die E-Mail hat die Adresse nicht erreicht.",
-        "failed": "Die E-Mail konnte nicht gesendet werden.",
-        "cancelled": "Die E-Mail wurde vor dem Senden gestoppt.",
-        "blocked": "E-Mails an die Adresse sind gesperrt."
-      }
-    },
-    "wait": {
-      "since": "seit {{since}}",
-      "notAsked": "Im Fall gibt es keine gesendete Frage.",
-      "lost": "Die E-Mail mit der Frage kam nicht an, niemand hat sie erhalten.",
-      "notTold": "Dazu ging keine E-Mail an den Absender.",
-      "answer": {
-        "badge": "Wartet auf Antwort",
-        "full": "Der Fall wartet seit {{since}} auf Antwort: {{who}}.",
-        "bare": "Der Fall wartet seit {{since}} auf Antwort."
-      },
-      "sale": {
-        "badge": "Wartet auf Antwort zum Verkauf",
-        "full": "Der Fall wartet seit {{since}} auf Antwort auf die Verkaufsanfrage: {{who}}.",
-        "bare": "Der Fall wartet seit {{since}} auf Antwort auf die Verkaufsanfrage."
-      },
-      "parent": {
-        "badge": "Wartet auf ein Elterntier",
-        "bare": "Der Fall wartet seit {{since}} auf die Registrierung eines Elterntiers."
-      },
-      "rest": {
-        "badge": "Wartet auf Ergänzung",
-        "full": "Der Fall wartet seit {{since}} auf Ergänzung: {{who}}.",
-        "bare": "Der Fall wartet seit {{since}} auf Ergänzung."
-      },
-      "manager": {
-        "badge": "Wartet auf die Genbankleitung",
-        "full": "Der Fall wartet seit {{since}} auf die Genbankleitung: {{who}}.",
-        "bare": "Der Fall wartet seit {{since}} auf die Genbankleitung."
-      }
-    },
-    "toBreederOf": "Züchter, {{herd}}"
+    "maybeReply": "Vielleicht eine Antwort"
   },
   "common": {
     "save": "Speichern",
@@ -1404,6 +1359,7 @@
       "avsandaren": "Betrifft den Absender",
       "innehavaren": "Betrifft den Halter von {{herd}}"
     },
+    "heading": "Notiz · {{date}}",
     "save": "Notiz speichern",
     "cancel": "Abbrechen"
   },
@@ -1645,31 +1601,5 @@
       "download": "Anzeigen herunterladen",
       "testHost": "Die Datei lässt sich nur im echten Stamboken holen."
     }
-  },
-  "ask": {
-    "reply": "{{name}} antworten",
-    "replyHelp": "Was macht Antworten?",
-    "replyTip": "Eine E-Mail an die Person, die dies eingesendet hat. Die Antwort kommt in den Fall.",
-    "other": "Jemand anderen fragen",
-    "someone": "Jemanden fragen",
-    "otherHelp": "Was macht Jemand anderen fragen?",
-    "otherTip": "Eine E-Mail an einen Züchter oder an die anderen Verantwortlichen der Genbank. Du wählst. Die Antwort kommt in den Fall.",
-    "formReply": "Dem Absender antworten",
-    "formOther": "Jemand anderen fragen",
-    "whom": "Wen möchtest du fragen?",
-    "to": {
-      "innehavaren": "Züchter oder ein anderer Bestand",
-      "genbanksansvarig": "Die anderen Verantwortlichen der Genbank"
-    },
-    "managers": "die anderen Verantwortlichen der Genbank",
-    "herd": "Bestand",
-    "goesTo": "Dies wird eine E-Mail an",
-    "comesBack": "Die Antwort kommt hier in den Fall.",
-    "noHerd": "Gib den Bestand ein, der die Frage erhalten soll.",
-    "attach": "Ausschnitt beifügen",
-    "frame": "Ziehe den Rahmen auf dem Foto um das, worum es geht.",
-    "frameDiffers": "Ziehe den Rahmen auf dem Foto um die Zeilen, die abweichen. Verkäufer und Käufer gehören nicht dazu.",
-    "send": "E-Mail senden",
-    "cancel": "Abbrechen"
   }
 }

@@ -488,15 +488,17 @@ har också `mail`: `{"name": "Test Innehavare", "herd": "G1", "status": "sent"}`
 namn (`null` för en mejlad posts adress, som historiken aldrig visar; flera namn, med kommatecken
 emellan, för en fråga till genbanksansvarig; aldrig den vars mejl stoppades på vägen), besättningen och mejlkönens
 status (`queued`, `sending`, `sent`, `bounced`, `failed`, `cancelled`, `logged`, `blocked`), eller
-`null` när raden i mejlkön saknas. För flera mejl visas den status som mest behöver ses: studsat
+`null` när raden i mejlkön saknas. `reached` är sant när minst ett av mejlen kan ha kommit fram. För flera mejl visas den status som mest behöver ses: studsat
 eller misslyckat före köat, och skickat före stoppat (frågan gick, fast ett mejl stoppades). Gränssnittet visar frågorna och svaren i ordning. Vid en fråga vars
 mejl har gått står "Skickat, inget svar ännu" tills ett svar med frågans `question` har kommit, eller, för en fråga till
-avsändaren, ett svar helt utan `question` (det hittades bara på ärendenumret) före nästa fråga. En
+avsändaren, ett svar helt utan `question` (det hittades bara på ärendenumret) före nästa fråga, eller
+avsändarens egen text (`uploader`) före nästa fråga till avsändaren. En
 `svar` har också `from`: namnet på medlemmen eller kontot som svarade, eller `null`.
 
 `mails` är mejlen Stamboken har skickat om posten (#450): till avsändaren (`"to": "sender"`), och svaret på
 postens försäljningsbegäranden till köparbesättningens huvudmedlem (`"to": "buyer"`). Varje mejl har `kind`,
-`at`, `status` (som ovan) och `sale`, läget för begäran mejlet gäller eller `null`. Mottagaren står aldrig med.
+`at`, `status` (som ovan), `sale`, läget för begäran mejlet gäller eller `null`, och `event`, händelsen vars
+anteckning mejlet innehåller (en ofullständig post) eller `null`. Mottagaren står aldrig med.
 Frågornas mejl syns på sina händelser, och mejlen till säljaren är säljarens. Ett dokument vars försäljningsbegäran är
 besvarad har `sale_ended` (`godkand` eller `avvisad`), och gränssnittet skriver då "Försäljningen registrerad" eller
 "Försäljningen avvisad" i stället för "Avfärdat" när dokumentet är avfärdat (`status` `avfardad`). Har
@@ -1874,7 +1876,9 @@ svaret som avslutar posten ("Besvarat"). Posten blir `vantar_uppfodare`.
 **En fråga till medan posten väntar (#758).** Frågan sparas med `further: true`, och läget, `state_changed_at` och
 påminnelserna ändras inte: väntan är den första frågans. `waiting_on` är den första frågans mottagare. En fråga till
 genbanksansvarig räknas som deras att besluta om också när den kom senare, och det första svaret på någon av
-frågorna gör posten `tagen`. Väntar posten på en försäljningsbegäran, en förälder eller en komplettering är det 409.
+frågorna gör posten `tagen`. Ett sent svar på en fråga från en tidigare väntan avslutar inte den nya: det läggs på
+posten och handläggaren får notisen, men läget står kvar. Väntar posten på en försäljningsbegäran, en förälder eller en komplettering är det 409.
+Har ingen fråga i väntan kommit fram börjar nästa fråga en ny väntan.
 
 Svaret kommer till föreningens brevlåda. Det läggs på posten som händelsen `svar`, med svarets
 foton som nya dokument, bara när Gmail har godkänt avsändarens domän och avsändaren är den som

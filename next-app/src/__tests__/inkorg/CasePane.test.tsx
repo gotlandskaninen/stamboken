@@ -126,6 +126,32 @@ describe("CasePane", () => {
     sessionStorage.clear();
   });
 
+  it("fills in the breeder only when every photo names the same one (#758)", () => {
+    const herds = (...found: string[]) => {
+      view({
+        state: "tagen",
+        assigned_to: { id: user.id, name: "Handläggare" },
+        documents: found.map((breeder_herd, i) => ({
+          ...(letter.documents as object[])[0],
+          id: i + 1,
+          doc_type: "intyg",
+          status: "ny",
+          breeder_herd,
+        })) as InboxDetail["documents"],
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Fråga någon( annan)?$/ }),
+      );
+      const value = screen.getByRole<HTMLInputElement>("textbox", {
+        name: "Besättningen som ska få frågan",
+      }).value;
+      cleanup();
+      return value;
+    };
+    expect(herds("G2", "G2")).toBe("G2");
+    expect(herds("G1", "G2")).toBe("");
+  });
+
   it("keeps the subject, full mail thread, skipped files and accessible rabbits together", () => {
     view();
     expect(
@@ -211,7 +237,7 @@ describe("CasePane", () => {
 
   it.each([
     ["en", "Next case", /wrote to your team$/],
-    ["de", "Nächster Vorgang", /hat euch geschrieben$/],
+    ["de", "Nächster Vorgang", /skrev till er$/],
   ])(
     "localizes pane labels in %s and preserves the sender's subject and text",
     async (language, next, mail) => {

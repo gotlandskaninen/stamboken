@@ -389,8 +389,13 @@
         "bounced": "The mail did not reach the address.",
         "failed": "The mail could not be sent.",
         "cancelled": "The mail was stopped before it was sent.",
-        "blocked": "Mail to the address is blocked."
-      }
+        "blocked": "Mail to the address is blocked.",
+        "nobody": "No mail can go to the sender."
+      },
+      "partly": "The mail to one of them did not arrive.",
+      "rest": "About what is missing",
+      "wasSent": "Sent",
+      "part": "With a part of the photo"
     },
     "wait": {
       "since": "since {{since}}",
@@ -420,9 +425,39 @@
         "badge": "Waiting for the gene bank manager",
         "full": "The case has waited for the gene bank manager, {{who}}, since {{since}}.",
         "bare": "The case has waited for the gene bank manager since {{since}}."
-      }
+      },
+      "sinceFirst": "Since {{since}}"
     },
-    "toBreederOf": "the breeder, {{herd}}"
+    "toBreederOf": "the breeder, {{herd}}",
+    "ask": {
+      "reply": "Reply to {{name}}",
+      "replyHelp": "What does Reply do?",
+      "replyTip": "A mail to the person who sent this in. The answer comes to the case.",
+      "other": "Ask someone else",
+      "someone": "Ask someone",
+      "otherHelp": "What does Ask someone else do?",
+      "otherTip": "A mail to a breeder or to the gene bank's other managers. You choose. The answer comes to the case.",
+      "formReply": "Reply to the sender",
+      "formOther": "Ask someone else",
+      "whom": "Whom do you want to ask?",
+      "to": {
+        "innehavaren": "The breeder or another herd",
+        "genbanksansvarig": "The gene bank's other managers"
+      },
+      "managers": "the gene bank's other managers",
+      "herd": "The herd that should get the question",
+      "goesTo": "This will be a mail to",
+      "comesBack": "The answer comes here, to the case.",
+      "attach": "Attach part of the photo",
+      "frame": "Drag the frame on the photo around what the question is about.",
+      "frameDiffers": "Drag the frame on the photo around the lines that differ. Leave out the seller and the buyer.",
+      "send": "Send the mail",
+      "cancel": "Cancel",
+      "question": "Your question",
+      "unsure": "The connection was lost. We do not know whether the mail was sent. Open the case in a new tab and look at the messages before you send again.",
+      "showPhoto": "Show the photo",
+      "backToForm": "Back to the question"
+    }
   },
   "common": {
     "save": "Save",
@@ -1799,31 +1834,5 @@
       "download": "Download the ads",
       "testHost": "The file can only be fetched in the real Stamboken."
     }
-  },
-  "ask": {
-    "reply": "Reply to {{name}}",
-    "replyHelp": "What does Reply do?",
-    "replyTip": "A mail to the person who sent this in. The answer comes to the case.",
-    "other": "Ask someone else",
-    "someone": "Ask someone",
-    "otherHelp": "What does Ask someone else do?",
-    "otherTip": "A mail to a breeder or to the gene bank's other managers. You choose. The answer comes to the case.",
-    "formReply": "Reply to the sender",
-    "formOther": "Ask someone else",
-    "whom": "Whom do you want to ask?",
-    "to": {
-      "innehavaren": "The breeder or another herd",
-      "genbanksansvarig": "The gene bank's other managers"
-    },
-    "managers": "the gene bank's other managers",
-    "herd": "Herd",
-    "goesTo": "This will be a mail to",
-    "comesBack": "The answer comes here, to the case.",
-    "noHerd": "Enter the herd that should get the question.",
-    "attach": "Attach part of the photo",
-    "frame": "Drag the frame on the photo around what the question is about.",
-    "frameDiffers": "Drag the frame on the photo around the lines that differ. Leave out the seller and the buyer.",
-    "send": "Send the mail",
-    "cancel": "Cancel"
   }
 }

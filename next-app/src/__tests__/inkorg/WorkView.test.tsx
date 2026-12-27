@@ -1186,10 +1186,78 @@ describe("WorkView: masking", () => {
   });
 });
 
+describe("WorkView: the line at the form of a waiting item (#758)", () => {
+  it("names whom the item waits for, hidden in a Tyck till picture", () => {
+    render(
+      view(
+        item({
+          state: "ofullstandig",
+          assigned_to: me,
+          sender: null,
+          sender_address: "greta@example.com",
+          documents: [doc({ status: "ny", interpretation_status: "klar" })],
+          events: [
+            {
+              id: 1,
+              kind: "lage",
+              at: "2026-12-20T10:00:00Z",
+              user: me,
+              detail: { to: "ofullstandig", note: "Skicka baksidan." },
+            },
+          ],
+          mails: [
+            {
+              kind: "inlasning.ofullstandig",
+              at: "2026-12-20T10:00:00Z",
+              status: "sent",
+              to: "sender",
+              sale: null,
+              event: 1,
+            },
+          ],
+        }),
+      ),
+    );
+    const named = screen.getAllByText(/greta@example\.com/);
+    expect(named.length).toBeGreaterThan(1); // the messages, and the line at the form
+    for (const text of named)
+      expect(text.closest('[data-tyck-till="dolj"]')).not.toBeNull();
+    expect(screen.getByText(/Klicka på Arbeta vidare/)).toBeInTheDocument();
+  });
+});
+
 describe("WorkView: straightening the photo", () => {
   // The paper with its margin, and tight: 0.015 in from each side.
   const paper = { x: 0.1, y: 0.05, w: 0.8, h: 0.9 };
   const paper_tight = { x: 0.115, y: 0.065, w: 0.77, h: 0.87 };
+
+  it("sends the framed part only with the question it was framed for (#758)", () => {
+    render(
+      view(
+        item({
+          documents: [doc({ status: "ny", interpretation_status: "klar" })],
+        }),
+      ),
+    );
+    const differs = () =>
+      (
+        certificateForm.mock.lastCall![0] as {
+          askBreeder: (
+            text: string,
+            herd: null,
+            onDone: () => void,
+          ) => { props: { crop: unknown; onFrame: (on: boolean) => void } };
+        }
+      ).askBreeder("Hej!", null, () => {}).props;
+    act(() => differs().onFrame(true));
+    expect(differs().crop).not.toBeNull();
+    expect(screen.queryByText("Utsnittet är ritat")).toBeNull(); // the form in the messages has none
+    fireEvent.click(screen.getByRole("button", { name: "Bifoga utsnitt" }));
+    expect(screen.getByText("Utsnittet är ritat")).toBeInTheDocument();
+    expect(differs().crop).toBeNull();
+    act(() => differs().onFrame(false)); // closing the one leaves the other's frame
+    expect(screen.getByText("Utsnittet är ritat")).toBeInTheDocument();
+  });
 
   it("keeps an angle unsaved until the handler saves it, with no part of the photo or new reading meanwhile", async () => {
     render(

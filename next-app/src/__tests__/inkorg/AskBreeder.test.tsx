@@ -52,7 +52,7 @@ const send = (text: string) => {
   askBreeder.mockResolvedValue({ ok: true, data: {} });
   fireEvent.change(
     screen.getByRole("textbox", {
-      name: /Svaret hamnar här|Skriv besättningen/,
+      name: /Svaret hamnar här|Din fråga/,
     }),
     {
       target: { value: text },
@@ -62,6 +62,23 @@ const send = (text: string) => {
 };
 
 describe("Svara och Fråga någon annan", () => {
+  it("keeps the text when the connection is lost, and drops an error that no longer holds", async () => {
+    ask(null, "G2", true);
+    fireEvent.click(screen.getByRole("button", { name: "Fråga någon" }));
+    const text = () => screen.getByRole("textbox", { name: /Svaret hamnar/ });
+    fireEvent.change(text(), { target: { value: "Vilken färg?" } });
+    askBreeder.mockRejectedValue(new Error("fetch failed"));
+    fireEvent.click(screen.getByRole("button", { name: "Skicka mejlet" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /^Anslutningen bröts\. Vi vet inte om mejlet gick iväg\./,
+    );
+    expect(text()).toHaveValue("Vilken färg?");
+    fireEvent.click(
+      screen.getByRole("radio", { name: "Genbankens andra genbanksansvariga" }),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("replies to the sender and says who gets it before it goes", async () => {
     ask("Test Avsändare", null);
     fireEvent.click(
@@ -91,7 +108,9 @@ describe("Svara och Fråga någon annan", () => {
     ask(null, "G2");
     fireEvent.click(screen.getByRole("button", { name: "Fråga någon" }));
     expect(screen.queryByRole("radio")).toBeNull(); // no managers to choose
-    const herd = screen.getByRole("textbox", { name: "Besättning" });
+    const herd = screen.getByRole("textbox", {
+      name: "Besättningen som ska få frågan",
+    });
     expect(herd).toHaveValue("G2");
     expect(
       screen.getByRole("textbox", {
@@ -126,7 +145,9 @@ describe("Svara och Fråga någon annan", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fråga någon" }));
     // The document became a yearly form: the API no longer suggests G2.
     rerender(<AskBreeder {...props(null, null)} />);
-    const herd = screen.getByRole("textbox", { name: "Besättning" });
+    const herd = screen.getByRole("textbox", {
+      name: "Besättningen som ska få frågan",
+    });
     expect(herd).toHaveValue("");
     fireEvent.change(herd, { target: { value: "G7" } });
     rerender(<AskBreeder {...props(null, "G2")} />);
@@ -136,14 +157,16 @@ describe("Svara och Fråga någon annan", () => {
   it("lets the handler choose the herd when the breeder cannot be told, and asks the genebank's managers", async () => {
     ask(null, null, true);
     fireEvent.click(screen.getByRole("button", { name: "Fråga någon" }));
-    expect(screen.getByRole("textbox", { name: "Besättning" })).toHaveValue("");
     expect(
-      screen.getByText(/Skriv besättningen som ska få frågan\./),
-    ).toBeVisible();
+      screen.getByRole("textbox", { name: "Besättningen som ska få frågan" }),
+    ).toHaveValue("");
+    expect(screen.getByText("Din fråga")).toBeVisible();
     fireEvent.click(
       screen.getByRole("radio", { name: "Genbankens andra genbanksansvariga" }),
     );
-    expect(screen.queryByRole("textbox", { name: "Besättning" })).toBeNull();
+    expect(
+      screen.queryByRole("textbox", { name: "Besättningen som ska få frågan" }),
+    ).toBeNull();
     send("Godkänns färgen?");
     await waitFor(() =>
       expect(askBreeder).toHaveBeenCalledWith(
@@ -262,7 +285,9 @@ describe("a drafted question (#617)", () => {
     expect(screen.getByRole("textbox", { name: /ett mejl till/ })).toHaveValue(
       "Hej!\n- Farfar: på intyget A, i Stamboken B",
     );
-    expect(screen.getByLabelText("Besättning")).toHaveValue("G9001");
+    expect(screen.getByLabelText("Besättningen som ska få frågan")).toHaveValue(
+      "G9001",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
     expect(onClose).toHaveBeenCalledTimes(1);
     onFrame.mockClear();
@@ -274,8 +299,12 @@ describe("a drafted question (#617)", () => {
     const { rerender } = render(
       <AskBreeder {...props(null, "G9001")} draft="Hej!" />,
     );
-    expect(screen.getByLabelText("Besättning")).toHaveValue("G9001");
+    expect(screen.getByLabelText("Besättningen som ska få frågan")).toHaveValue(
+      "G9001",
+    );
     rerender(<AskBreeder {...props(null, "G9002")} draft="Hej!" />);
-    expect(screen.getByLabelText("Besättning")).toHaveValue("G9002");
+    expect(screen.getByLabelText("Besättningen som ska få frågan")).toHaveValue(
+      "G9002",
+    );
   });
 });

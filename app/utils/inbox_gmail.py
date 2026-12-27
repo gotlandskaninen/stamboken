@@ -1059,7 +1059,7 @@ def ask_breeder(
     if not isinstance(text, str) or not text.strip() or len(text) > inbox.MAX_NOTE:
         raise inbox.InboxError(400, f"Skriv frågan, högst {inbox.MAX_NOTE} tecken.")
     detail = {"text": mask_tokens(text.strip()), "to": to}
-    further = not sex and item.state != "tagen"
+    further = not sex and item.state != "tagen" and inbox.someone_has_the_question(item)
     if further:
         detail["further"] = True  # the wait is still the first question's: its recipient, its days, its reminders
     if crop is not None:

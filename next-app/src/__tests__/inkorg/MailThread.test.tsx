@@ -1,6 +1,6 @@
 import "@/i18n";
 import "@testing-library/jest-dom/vitest";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import i18n from "i18next";
 import {
@@ -12,7 +12,14 @@ import {
   type InboxDetail,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 
-afterEach(cleanup);
+// a date says its year only when that is another one
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-27T12:00Z") });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const you = { id: 7, name: "Stina Dahl" };
 const other = { id: 8, name: "Maja Norén" };
@@ -117,6 +124,74 @@ describe("MailThread: who wrote what to whom (#758)", () => {
     ).toBeVisible();
   });
 
+  it("shows the sender's own text as the answer to them, also after a question to someone else", () => {
+    show(
+      item([
+        question(1, "avsandaren", null),
+        question(2, "innehavaren", "Bo Lind", "sent", { further: true }),
+        event(3, "svar", { text: "I maj.", uploader: true }),
+      ]),
+    );
+    expect(
+      message("Du skrev till Greta Alm").getByText("Besvarat"),
+    ).toBeVisible();
+    expect(
+      message("Du skrev till Bo Lind").getByText("Skickat, inget svar ännu"),
+    ).toBeVisible();
+  });
+
+  it("does not say that nobody got a question that one of two managers got", () => {
+    const asked = question(1, "genbanksansvarig", "Ett, Två", "bounced");
+    const thread = item(
+      [
+        {
+          ...asked,
+          mail: { name: "Ett, Två", status: "bounced", reached: true },
+        },
+      ],
+      { state: "vantar_uppfodare" },
+    );
+    show(thread);
+    expect(screen.getByText("Skickat, inget svar ännu")).toBeVisible();
+    expect(
+      screen.getByText(/Mejlet till en av dem kom inte fram\./),
+    ).toBeVisible();
+    expect(waitFacts(thread, { t, lang: "sv" })?.full).toContain(
+      "från Ett, Två",
+    );
+  });
+
+  it("shows what the sender was asked to send, and whether that mail went", () => {
+    const lage = event(
+      1,
+      "lage",
+      { to: "ofullstandig", note: "Skicka baksidan." },
+      { user: you },
+    );
+    const thread = (status?: string) =>
+      item([lage], {
+        state: "ofullstandig",
+        // the mail of an earlier request says nothing about this one
+        mails: [
+          { kind: "inlasning.ofullstandig", status: "sent", event: 99 },
+          ...(status
+            ? [{ kind: "inlasning.ofullstandig", status, event: 1 }]
+            : []),
+        ],
+      });
+    const { rerender } = show(thread("sent"));
+    const asked = message("Du skrev till Greta Alm");
+    expect(asked.getByText("Skicka baksidan.")).toBeVisible();
+    expect(asked.getByText("Skickat")).toBeVisible();
+    rerender(
+      <MailThread item={thread("bounced")} userId={7} t={t} lang="sv" />,
+    );
+    expect(screen.getByText("Inte skickat")).toBeVisible();
+    expect(
+      screen.getByText(/Avsändaren har inte fått något mejl om det\./),
+    ).toBeVisible();
+  });
+
   it("never says that a mail still in the queue waits for an answer", () => {
     show(item([question(1, "innehavaren", "Bo Lind", "queued")]));
     expect(screen.getByText("Skickas snart")).toBeVisible();
@@ -193,7 +268,8 @@ describe("what a waiting case waits for (#758)", () => {
         since,
       ]),
     ).toBe(
-      "Ärendet väntar på svar från Ansvarig Ett (genbanksansvarig) sedan 21 december.",
+      // since they were asked, not since the wait began
+      "Ärendet väntar på svar från Ansvarig Ett (genbanksansvarig) sedan 12 december.",
     );
     // a question of an earlier wait is not what this one waits for
     expect(
@@ -211,14 +287,14 @@ describe("what a waiting case waits for (#758)", () => {
       "Ärendet väntar på svar sedan 21 december. Mejlet med frågan kom inte fram, så ingen har fått den.",
     );
     expect(full("ofullstandig")).toBe(
-      "Ärendet väntar på komplettering sedan 21 december. Inget mejl om det har gått till avsändaren.",
+      "Ärendet väntar på komplettering sedan 21 december. Avsändaren har inte fått något mejl om det.",
     );
   });
 
   it("says it for every waiting state, and nothing for a case that does not wait", () => {
     expect(
-      full("ofullstandig", [], {
-        mails: [{ kind: "inlasning.ofullstandig", status: "sent" }],
+      full("ofullstandig", [event(1, "lage", { to: "ofullstandig" })], {
+        mails: [{ kind: "inlasning.ofullstandig", status: "sent", event: 1 }],
       }),
     ).toBe("Ärendet väntar på komplettering från Greta Alm sedan 21 december.");
     expect(full("vantar_foralder")).toBe(
@@ -252,6 +328,14 @@ describe("mayAsk", () => {
     expect(may({ ...asked, waiting_on: { to: "saljaren", herd: "G1" } })).toBe(
       false,
     );
+    // an escalated sale waits for genbanksansvarig too
+    expect(
+      may({
+        ...asked,
+        waits_for_sales: true,
+        waiting_on: { to: "genbanksansvarig", herd: null },
+      }),
+    ).toBe(false);
     expect(may({ ...asked, waiting_on: null })).toBe(false);
     expect(may({ state: "ofullstandig" })).toBe(false);
   });

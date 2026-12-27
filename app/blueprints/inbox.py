@@ -677,6 +677,7 @@ def item_detail(item_id):
 def _shown(item):
     """The item's detail, read under its lock as a move takes it (#506): its genebank and proposals are one."""
     detail = inbox.item_detail(item, current_user)
+    detail["waits_for_sales"] = sale_request.waits_for_sales(item)  # its handler asks for the next meanwhile
     if item.ref_type == sale_request.KIND:  # why it came: in sale_request, for those who work its genebank only
         detail["ref_data"] = None
     if inbox.can_handle(current_user, item.genebank_id):  # the register's holder, as _suggested shows the breeder
@@ -694,7 +695,6 @@ def _shown(item):
         colleagues = sale_request.from_colleague(item)  # #701: nothing bought is assumed
         for document in detail["documents"]:
             document["from_colleague"] = document["id"] in colleagues
-        detail["waits_for_sales"] = sale_request.waits_for_sales(item)  # its handler asks for the next meanwhile
         missing = inbox.sales_missing(item)  # #602: the item does not close before its sales
         detail["sale_missing"] = (
             {

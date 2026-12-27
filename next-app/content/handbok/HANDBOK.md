@@ -707,7 +707,8 @@ sina egna kaniner blir du alltså avsändare.
    ärendets dokument har lagts in på eller sålts genom, med länk, också när ärendet är stängt. Ett ärende utan dokument, till exempel ett meddelande, stänger du som
    handläggare med **Gör ärendet klart** (**Besvarat** för typen Meddelande) när det är besvarat.
 
-**Meddelanden.** Överst i ärendet står allt som har skrivits. Rubriken säger vem som skrev till vem, till
+**Meddelanden.** Allt som har skrivits i ärendet står samlat, överst på ärendets egen sida och under fotona
+bredvid listan. Rubriken säger vem som skrev till vem, till
 exempel **Du skrev till Greta Alm**. Det som har kommit in står till vänster, det ni har skickat till höger och
 anteckningarna på gul bakgrund. Under en fråga står hur det gick: **Skickas snart**, **Skickat, inget svar
 ännu**, **Besvarat** eller **Inte skickat** med skälet. Väntar ärendet står det överst vad det väntar på, vem som
@@ -722,7 +723,7 @@ som ska få frågan. Den tredje knappen är **Skriv anteckning**, se längre ned
 
 Formuläret säger vem mejlet går till innan du skickar. Skriv frågan och klicka **Skicka mejlet**. Vill du skicka en
 del av fotot öppnar du ärendets egen sida med **Visa registrering och historik** och kryssar i **Bifoga
-utsnitt** i formuläret. Då lägger sig en streckad ram på fotot. Dra ramen runt det frågan gäller, så följer den
+utsnitt** i formuläret. Då lägger sig en streckad ram på fotot. Klicka **Visa fotot** och dra ramen runt det frågan gäller, så följer den
 delen med mejlet.
 
 Ärendet väntar på svar tills svaret kommer. Du kan skicka en fråga till under tiden. Väntan räknas då

@@ -27,6 +27,7 @@ export function AskBreeder({
   crop,
   turn,
   onFrame,
+  onShowPhoto,
   draft,
   onClose,
 }: {
@@ -38,6 +39,8 @@ export function AskBreeder({
   crop: Rect | null;
   turn: { rotation: number; straighten: number } | null;
   onFrame: (on: boolean) => void;
+  /** The photo stands far from the form: takes the handler to it. */
+  onShowPhoto?: () => void;
   draft?: string;
   onClose?: () => void;
 }) {
@@ -45,6 +48,10 @@ export function AskBreeder({
   const env = useMode();
   const [to, setTo] = useState<AskTo | null>(draft ? "innehavaren" : null);
   const [text, setText] = useState(draft ?? "");
+  const choose = (next: AskTo | null) => {
+    setTo(next);
+    setError(null); // what was wrong with the other one
+  };
   // null: the field shows the suggestion, and follows it while the handler has not typed.
   const [herd, setHerd] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -78,34 +85,40 @@ export function AskBreeder({
     to === "avsandaren"
       ? replyTo
       : to === "genbanksansvarig"
-        ? t("ask.managers")
+        ? t("queueDetail.ask.managers")
         : chosen && t("queueDetail.toHolderOf", { herd: chosen });
 
   if (!to)
     return (
       <>
         {replyTo && (
-          <HelpTooltip tooltip={t("ask.replyTip")} label={t("ask.replyHelp")}>
+          <HelpTooltip
+            tooltip={t("queueDetail.ask.replyTip")}
+            label={t("queueDetail.ask.replyHelp")}
+          >
             <button
               type="button"
               className="sb-btn sb-btn-secondary"
-              onClick={() => setTo("avsandaren")}
+              onClick={() => choose("avsandaren")}
               data-tyck-till="dolj"
             >
-              {t("ask.reply", { name: sender })}
+              {t("queueDetail.ask.reply", { name: sender })}
             </button>
           </HelpTooltip>
         )}
-        <HelpTooltip tooltip={t("ask.otherTip")} label={t("ask.otherHelp")}>
+        <HelpTooltip
+          tooltip={t("queueDetail.ask.otherTip")}
+          label={t("queueDetail.ask.otherHelp")}
+        >
           <button
             type="button"
             className="sb-btn sb-btn-secondary"
             onClick={() => {
               setHerd(null);
-              setTo("innehavaren");
+              choose("innehavaren");
             }}
           >
-            {t(replyTo ? "ask.other" : "ask.someone")}
+            {t(replyTo ? "queueDetail.ask.other" : "queueDetail.ask.someone")}
           </button>
         </HelpTooltip>
       </>
@@ -113,8 +126,13 @@ export function AskBreeder({
 
   return (
     <form
+      id={draft ? undefined : `ask-${itemId}`}
       className={styles.ask}
-      aria-label={t(to === "avsandaren" ? "ask.formReply" : "ask.formOther")}
+      aria-label={t(
+        to === "avsandaren"
+          ? "queueDetail.ask.formReply"
+          : "queueDetail.ask.formOther",
+      )}
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
@@ -122,6 +140,7 @@ export function AskBreeder({
             crop && turn && documentId !== null
               ? { document: documentId, crop, ...turn }
               : null;
+          // a lost connection says nothing of whether the mail went: the text stays, and one looks before sending again
           const res = await askBreeder(
             itemId,
             text,
@@ -129,7 +148,8 @@ export function AskBreeder({
             part,
             to,
             to === "innehavaren" ? chosen : null,
-          );
+          ).catch(() => null);
+          if (!res) return setError(t("queueDetail.ask.unsure"));
           if (res.ok) close();
           else setError(res.problem.detail);
         });
@@ -137,7 +157,7 @@ export function AskBreeder({
     >
       {to !== "avsandaren" && managers && (
         <fieldset className={styles.noteAbout} disabled={pending}>
-          <legend>{t("ask.whom")}</legend>
+          <legend>{t("queueDetail.ask.whom")}</legend>
           {(["innehavaren", "genbanksansvarig"] as const).map((choice) => (
             <label key={choice}>
               <input
@@ -145,20 +165,23 @@ export function AskBreeder({
                 name={`ask-${itemId}`}
                 checked={to === choice}
                 autoFocus={!breederHerd && to === choice}
-                onChange={() => setTo(choice)}
+                onChange={() => choose(choice)}
               />
-              {t(`ask.to.${choice}`)}
+              {t(`queueDetail.ask.to.${choice}`)}
             </label>
           ))}
         </fieldset>
       )}
       {to === "innehavaren" && (
         <label className="sb-label">
-          {t("ask.herd")}
+          {t("queueDetail.ask.herd")}
           <input
             className="sb-input"
             value={shown}
-            onChange={(e) => setHerd(e.target.value)}
+            onChange={(e) => {
+              setHerd(e.target.value);
+              setError(null);
+            }}
             maxLength={20}
             required
             autoFocus={!breederHerd && !managers}
@@ -168,11 +191,12 @@ export function AskBreeder({
       <label className="sb-label">
         {goesTo ? (
           <span>
-            {t("ask.goesTo")} <span data-tyck-till="dolj">{goesTo}</span>.{" "}
-            {t("ask.comesBack")}
+            {t("queueDetail.ask.goesTo")}{" "}
+            <span data-tyck-till="dolj">{goesTo}</span>.{" "}
+            {t("queueDetail.ask.comesBack")}
           </span>
         ) : (
-          t("ask.noHerd")
+          t("queueDetail.ask.question")
         )}
         <textarea
           className="sb-input"
@@ -191,12 +215,21 @@ export function AskBreeder({
             checked={crop !== null}
             onChange={(e) => onFrame(e.target.checked)}
           />
-          {t("ask.attach")}
+          {t("queueDetail.ask.attach")}
         </label>
       )}
       {crop && (
         <p className={styles.muted}>
-          {t(draft ? "ask.frameDiffers" : "ask.frame")}
+          {t(draft ? "queueDetail.ask.frameDiffers" : "queueDetail.ask.frame")}{" "}
+          {onShowPhoto && (
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              onClick={onShowPhoto}
+            >
+              {t("queueDetail.ask.showPhoto")}
+            </button>
+          )}
         </p>
       )}
       {error && (
@@ -210,14 +243,14 @@ export function AskBreeder({
           className="sb-btn sb-btn-secondary"
           disabled={pending}
         >
-          {t("ask.send")}
+          {t("queueDetail.ask.send")}
         </button>
         <button
           type="button"
           className="sb-btn sb-btn-secondary"
           onClick={close}
         >
-          {t("ask.cancel")}
+          {t("queueDetail.ask.cancel")}
         </button>
       </div>
     </form>

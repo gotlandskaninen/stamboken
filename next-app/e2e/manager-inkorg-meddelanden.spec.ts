@@ -52,10 +52,18 @@ for (const width of [375, 1280])
       await page.waitForLoadState("networkidle"); // a click before the page is hydrated does nothing
 
       const ask = async (text: string) => {
-        await box.getByRole("button", { name: /^Svara / }).click();
-        await box
-          .getByRole("textbox", { name: /^Det här blir ett mejl till/ })
-          .fill(text);
+        const field = box.getByRole("textbox", {
+          name: /^Det här blir ett mejl till/,
+        });
+        // the page may still move while it loads, and a click then lands beside the button
+        await expect(async () => {
+          if (!(await field.isVisible()))
+            await box
+              .getByRole("button", { name: /^Svara / })
+              .click({ timeout: 2000 });
+          await expect(field).toBeVisible({ timeout: 2000 });
+        }).toPass();
+        await field.fill(text);
         await box.getByRole("button", { name: "Skicka mejlet" }).click();
         await expect(
           box.getByRole("article").filter({ hasText: text }),

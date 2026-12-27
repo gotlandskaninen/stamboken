@@ -568,9 +568,9 @@ def waited_for(item_ids):
     if not item_ids:
         return {}
     waits = {}
-    events = InboxEvent.select(InboxEvent.item, InboxEvent.kind, InboxEvent.detail, InboxEvent.user).where(
-        InboxEvent.item.in_(item_ids), InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT))
-    )
+    events = InboxEvent.select(
+        InboxEvent.id, InboxEvent.item, InboxEvent.kind, InboxEvent.detail, InboxEvent.user
+    ).where(InboxEvent.item.in_(item_ids), InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT)))
     for event in events.order_by(InboxEvent.id):
         detail = event.detail or {}
         if event.kind != "fraga":
@@ -585,6 +585,20 @@ def waited_for(item_ids):
 
 def waits_for_answer(item):
     return item.state == "vantar_uppfodare" and bool(waited_for([item.id]).get(item.id))
+
+
+def someone_has_the_question(item):
+    """A question the item waits for may have arrived: none did when every mail of the wait bounced or was stopped."""
+    sent = questions_sent(item)
+    asked = waited_for([item.id]).get(item.id) or ()
+    return any(question.id not in sent or sent[question.id]["reached"] for question in asked)
+
+
+def _late(item, question):
+    """An answer to a question of an earlier wait: what the item waits for now is still to come (#758)."""
+    if item.state != "vantar_uppfodare" or question is None:
+        return False
+    return question not in [asked.id for asked in waited_for([item.id]).get(item.id) or ()]
 
 
 def state_context(items):
@@ -2504,6 +2518,7 @@ def item_mails(item):
             "status": row.status,
             "to": "sender" if row.ref_type == "inbox_item" else "buyer",
             "sale": states.get((row.params or {}).get("request_id")),
+            "event": (row.params or {}).get("event_id"),  # the event whose note it carries, for an incomplete item
         }
         for row in MailMessage.select().where(about).order_by(MailMessage.id)
     ]
@@ -2531,7 +2546,8 @@ def questions_sent(item):
     """
     The mail of each question on the item (inlasning.fraga), by its `fraga` event: whom it went to, as names (none
     for a mailed item's address, which the history never shows) and the herd, and the mail queue's status. A question
-    to the genebank's managers is one mail each: their names, and the status that most needs seeing.
+    to the genebank's managers is one mail each: their names, the status that most needs seeing, and whether any of
+    them may have it (`reached`).
     """
     rows = list(
         MailMessage.select()
@@ -2559,6 +2575,7 @@ def questions_sent(item):
             "name": ", ".join(filter(None, [n for n, status in mail["names"] if status != "cancelled"])) or None,
             "herd": mail["herd"],
             "status": min(mail["statuses"], key=lambda s: _MAIL_CONCERN.index(s) if s in _MAIL_CONCERN else 0),
+            "reached": any(s not in ("bounced", "failed", "blocked", "cancelled") for s in mail["statuses"]),
         }
         for event_id, mail in sent.items()
     }
@@ -2927,6 +2944,7 @@ def add_answer(item, detail):
     if (
         item.state in ("vantar_uppfodare", "ofullstandig")
         and not detail.get("forwarder")
+        and not _late(item, detail.get("question"))
         and (not detail.get("uploader") or item.id in _waiting_for_sender([item]))
     ):
         _set_state(item, "tagen")

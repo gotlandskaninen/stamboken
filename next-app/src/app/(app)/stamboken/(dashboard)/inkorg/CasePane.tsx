@@ -96,6 +96,10 @@ export function CasePane({
   const mentioned = item.mentioned_individuals ?? [];
   const noRole = lacksRole(user, item.genebank_id, myGenebanks);
   const asks = !noRole && mayAsk(item, user);
+  // the breeder is filled in only when every photo that names one names the same
+  const breeders = [
+    ...new Set(item.documents.flatMap((d) => d.breeder_herd ?? [])),
+  ];
   const canAsk =
     !noRole &&
     itemActions(item, user, myGenebanks).includes("ofullstandig") &&
@@ -197,10 +201,7 @@ export function CasePane({
                 key={`ask-${item.id}`}
                 itemId={item.id}
                 replyTo={item.reply_to ?? null}
-                breederHerd={
-                  item.documents.find((d) => d.breeder_herd)?.breeder_herd ??
-                  null
-                }
+                breederHerd={breeders.length === 1 ? breeders[0] : null}
                 managers={item.can_ask_managers === true}
                 // a part of the photo is framed where the photo is worked on
                 documentId={null}

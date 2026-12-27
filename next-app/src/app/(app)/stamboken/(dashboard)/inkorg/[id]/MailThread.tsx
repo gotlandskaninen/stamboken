@@ -11,6 +11,13 @@ type Reader = { t: TFunction; lang: string };
 
 /** The mail never reached anyone: nobody has the question. */
 const LOST = ["bounced", "failed", "cancelled", "blocked"];
+const lost = (mail: InboxEvent["mail"]) =>
+  !!mail && LOST.includes(mail.status) && !mail.reached;
+/** "Något saknas": what the sender was asked to send is their message too. */
+const askedForRest = (e: InboxEvent) =>
+  e.kind === "lage" &&
+  e.detail?.to === "ofullstandig" &&
+  typeof e.detail.note === "string";
 const ICON = {
   in: CallReceivedOutlined,
   out: SendOutlined,
@@ -39,11 +46,15 @@ const askedName = (item: InboxDetail, e: InboxEvent) =>
  * reached anyone. `full` is the same in one sentence. Null when it does not wait.
  */
 export function waitFacts(item: InboxDetail, { t, lang }: Reader) {
-  const since = formatDay(item.state_changed_at, lang);
   const facts = (
     kind: string,
     who: string | null,
-    { role, note }: { role?: string; note?: string } = {},
+    {
+      role,
+      note,
+      from = item.state_changed_at,
+    }: { role?: string; note?: string; from?: string } = {},
+    since = formatDay(from, lang),
   ) => ({
     badge: t(`queueDetail.wait.${kind}.badge`),
     who,
@@ -61,15 +72,18 @@ export function waitFacts(item: InboxDetail, { t, lang }: Reader) {
   if (item.state === "hos_genbanksansvarig")
     return facts("manager", item.genebank_managers?.join(", ") || null);
   if (item.state === "ofullstandig") {
+    const asked = item.events.findLast(
+      (e) => e.kind === "lage" && e.detail?.to === "ofullstandig",
+    );
     const told = item.mails?.some(
-      (m) => m.kind === "inlasning.ofullstandig" && !LOST.includes(m.status),
+      (m) => m.event === asked?.id && !LOST.includes(m.status),
     );
     return told
       ? facts("rest", senderText(item) ?? t("queueDetail.toSender"))
       : facts("rest", null, { note: t("queueDetail.wait.notTold") });
   }
   if (item.state !== "vantar_uppfodare") return null;
-  if (item.waits_for_sales)
+  if (item.waits_for_sales || item.waiting_on?.to === "saljaren")
     return facts(
       "sale",
       item.waiting_on?.to === "genbanksansvarig"
@@ -82,14 +96,18 @@ export function waitFacts(item: InboxDetail, { t, lang }: Reader) {
   const asked = item.events.filter((e) => e.kind === "fraga");
   const began = asked.findLastIndex((e) => !e.detail?.further);
   const waits = asked.slice(Math.max(began, 0));
-  const first = waits.find((e) => !e.mail || !LOST.includes(e.mail.status));
+  const first = waits.find((e) => !lost(e.mail));
   if (!first)
     return facts("answer", null, {
       note: t(`queueDetail.wait.${waits.length ? "lost" : "notAsked"}`),
     });
   const name = askedName(item, first);
   const role = askedRole(item, first, t);
-  return name ? facts("answer", name, { role }) : facts("answer", role);
+  // one asked later has not had it since the wait began
+  const from = first === waits[0] ? undefined : first.at;
+  return name
+    ? facts("answer", name, { role, from })
+    : facts("answer", role, { from });
 }
 
 type Message = {
@@ -113,7 +131,7 @@ function messagesOf(
     t(`queueDetail.message.${key}`, values);
   const arrived = item.events.find((e) => e.kind === "inkommen");
   const exchange = item.events.filter(
-    (e) => e.kind === "fraga" || e.kind === "svar" || e.kind === "anteckning",
+    (e) => ["fraga", "svar", "anteckning"].includes(e.kind) || askedForRest(e),
   );
   const questions = exchange.filter((e) => e.kind === "fraga");
   const sender = senderText(item);
@@ -121,23 +139,29 @@ function messagesOf(
     e.user?.id === userId ? say("you") : (e.user?.name ?? say("someone"));
 
   // Answered: a reply to this question's mail, or, for a question to the sender (or one from before #377, without
-  // `to`), a reply found by the case number alone (no `question` at all) before the next question: the sender has the
-  // case number from the receipt, the breeder and the managers answer the question's mail.
+  // `to`), a reply found by the case number alone (no `question` at all) before the next question, or the sender's own
+  // text (`uploader`) before the next question to them: the sender has the case number from the receipt, the breeder
+  // and the managers answer the question's mail.
   const answers = (e: InboxEvent) => {
     const next = exchange.slice(exchange.indexOf(e) + 1);
     const end = next.findIndex((n) => n.kind === "fraga");
+    const again = next.findIndex((n) => n.detail?.to === "avsandaren");
+    const own = again < 0 ? next : next.slice(0, again);
     return (
       exchange.some((n) => n.kind === "svar" && n.detail?.question === e.id) ||
       (!["innehavaren", "genbanksansvarig"].includes(e.detail?.to as string) &&
-        (end < 0 ? next : next.slice(0, end)).some(
+        ((end < 0 ? next : next.slice(0, end)).some(
           (n) => n.kind === "svar" && n.detail?.question === undefined,
-        ))
+        ) ||
+          own.some((n) => n.detail?.uploader && !n.detail.question)))
     );
   };
   const badge = (e: InboxEvent): Message["badge"] => {
     const status = e.mail?.status;
     if (answers(e)) return { tone: "done", text: say("answered") };
-    if (status && LOST.includes(status))
+    if (status && LOST.includes(status) && e.mail?.reached)
+      return { tone: "waits", text: say("noAnswer"), why: say("partly") };
+    if (lost(e.mail))
       return {
         tone: "lost",
         text: say("notSent"),
@@ -206,6 +230,33 @@ function messagesOf(
         text: e.detail?.text,
       };
     }
+    if (askedForRest(e)) {
+      const status = item.mails?.find((m) => m.event === e.id)?.status;
+      const missed = !status || LOST.includes(status);
+      return {
+        id: e.id,
+        way: "out",
+        title: say("sent", {
+          name: by(e),
+          to: sender ?? t("queueDetail.toSender"),
+        }),
+        at: e.at,
+        about: [capital(t("queueDetail.toSender")), say("rest")],
+        text: e.detail?.note,
+        badge: missed
+          ? {
+              tone: "lost",
+              text: say("notSent"),
+              why: say(`why.${status ?? "nobody"}`),
+            }
+          : {
+              tone: "waits",
+              text: say(
+                ["queued", "sending"].includes(status) ? "soon" : "wasSent",
+              ),
+            },
+      };
+    }
     const name = askedName(item, e);
     const role = askedRole(item, e, t);
     return {
@@ -213,7 +264,7 @@ function messagesOf(
       way: "out",
       title: say("sent", { name: by(e), to: name ?? role }),
       at: e.at,
-      about: [name && capital(role)],
+      about: [name && capital(role), e.detail?.crop ? say("part") : null],
       text: e.detail?.text ?? "", // a purged question keeps its place without the text
       badge: badge(e),
     };
@@ -260,10 +311,12 @@ export function MailThread({
             {wait.badge}
           </span>{" "}
           <span data-tyck-till="dolj">
-            {wait.who && <strong>{wait.who}</strong>}
+            {wait.who && <strong>{capital(wait.who)}</strong>}
             {wait.role && <span className={styles.muted}> ({wait.role})</span>}
             {wait.who && ", "}
-            {t("queueDetail.wait.since", { since: wait.since })}
+            {t(`queueDetail.wait.${wait.who ? "since" : "sinceFirst"}`, {
+              since: wait.since,
+            })}
             {wait.note && `. ${wait.note}`}
           </span>
         </p>
