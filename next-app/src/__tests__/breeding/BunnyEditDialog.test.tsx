@@ -26,6 +26,9 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   getAuditHistory,
   reorderRoster,
 }));
+vi.mock("@/app/(app)/stamboken/(dashboard)/fargatlas/actions", () => ({
+  getFargatlas: vi.fn().mockResolvedValue(null),
+}));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 
 function kit(id: number, extra: Partial<RosterBunny> = {}): RosterBunny {
@@ -69,6 +72,11 @@ function open(onSaved = vi.fn(), onRosterChanged = vi.fn()) {
       onSaved={onSaved}
       onRosterChanged={onRosterChanged}
       onDeleted={() => {}}
+      herdId="G1"
+      colorOptions={[
+        { id: 3, name: "Svart", comment: null },
+        { id: 22, name: "Viltgrå", comment: null },
+      ]}
     />,
   );
   return onSaved;
@@ -140,5 +148,53 @@ describe("BunnyEditDialog Byt nummer med", () => {
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith("undecided"));
     expect(reorderRoster).not.toHaveBeenCalled();
+  });
+});
+
+describe("BunnyEditDialog färg", () => {
+  const color = () =>
+    screen.getByRole("combobox", { name: "Färg" }) as HTMLInputElement;
+  const save = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(patchBunny).toHaveBeenCalled());
+    return patchBunny.mock.calls[0][1];
+  };
+  const choose = (name: string) => {
+    fireEvent.mouseDown(color());
+    fireEvent.click(screen.getByRole("option", { name }));
+  };
+
+  it("saves a colour from the list and a note beside it", async () => {
+    open();
+    choose("22 Viltgrå");
+    expect(color().value).toBe("22 Viltgrå");
+    fireEvent.change(screen.getByRole("textbox", { name: "Färganteckning" }), {
+      target: { value: "lite ljus" },
+    });
+    expect(await save()).toMatchObject({
+      observed_color: "Viltgrå",
+      color_note: "lite ljus",
+    });
+  });
+
+  it("can take a chosen colour away again", async () => {
+    open();
+    choose("3 Svart");
+    fireEvent.click(screen.getByTitle("Ta bort färgen"));
+    expect(await save()).toMatchObject({
+      observed_color: null,
+      color_note: null,
+    });
+  });
+
+  it("says what the server says when the colour is not on the list", async () => {
+    open();
+    patchBunny.mockResolvedValue({
+      success: false,
+      error: "Välj färgen ur listan.",
+      errorTitle: "unknown_color",
+    });
+    await save();
+    expect(await screen.findByText("Välj färgen ur listan.")).toBeTruthy();
   });
 });

@@ -27,6 +27,8 @@ interface ColorPickerProps {
   genebank: string;
   label?: string;
   required?: boolean;
+  /** The colour may be left out, and taken away again */
+  clearable?: boolean;
   /** Gets a function that closes the colour guide or card while one is open, null when none is: Back steps back
    *  to the form (useBackStep). */
   onDialogOpen?: (close: (() => void) | null) => void;
@@ -47,7 +49,7 @@ export function colorsFor(
   return all[key] ?? [];
 }
 
-const optionLabel = (c: ColorOption) =>
+export const optionLabel = (c: ColorOption) =>
   c.id != null ? `${c.id} ${c.name}` : c.name;
 
 // Search the comment too (synonyms such as havanna, hargrå, tricolor).
@@ -64,6 +66,7 @@ export function ColorPicker({
   genebank,
   label = "Färg",
   required,
+  clearable,
   onDialogOpen,
 }: ColorPickerProps) {
   const [showColor, setShowColor] = useState(false);
@@ -121,16 +124,17 @@ export function ColorPicker({
       <Autocomplete
         options={shown}
         value={selected as ColorOption}
-        disableClearable
+        disableClearable={!clearable}
+        clearText="Ta bort färgen"
         loading={loading}
         filterOptions={filter}
         onChange={(_, v) => {
           setPaminnelser([]);
-          onChange(v.name);
+          onChange(v?.name ?? "");
         }}
         getOptionLabel={optionLabel}
         isOptionEqualToValue={(a, b) =>
-          a.name === b.name && (a.id == null || b.id == null || a.id === b.id)
+          a.name === b?.name && (a.id == null || b.id == null || a.id === b.id)
         }
         size="small"
         fullWidth

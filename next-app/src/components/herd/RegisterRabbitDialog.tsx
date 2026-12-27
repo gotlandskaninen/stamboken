@@ -361,7 +361,7 @@ function NewRegistrationDialog({
   const [colorOptions, setColorOptions] = useState<ColorOption[]>([]);
   const [colorsLoading, setColorsLoading] = useState(true);
   const [name, setName] = useState(bunny?.label || "");
-  const [colorNote, setColorNote] = useState("");
+  const [colorNote, setColorNote] = useState(bunny?.color_note || "");
   const [eyeColor, setEyeColor] = useState("");
   const [clawColor, setClawColor] = useState("");
   const [bellyColor, setBellyColor] = useState("");
@@ -761,7 +761,7 @@ function NewRegistrationDialog({
     setSex(initialSex);
     setColor(bunny?.observed_color || "");
     setName("");
-    setColorNote("");
+    setColorNote(bunny?.color_note || "");
     setEyeColor("");
     setClawColor("");
     setBellyColor("");
@@ -870,7 +870,8 @@ function NewRegistrationDialog({
     const fields = {
       color,
       name: name || undefined,
-      color_note: colorNote || undefined,
+      // "": the row's note was taken away here; left out, the server takes the row's
+      color_note: colorNote || (bunny?.color_note ? "" : undefined),
       eye_color: eyeColor || undefined,
       claw_color: clawColor || undefined,
       belly_color: bellyColor || undefined,

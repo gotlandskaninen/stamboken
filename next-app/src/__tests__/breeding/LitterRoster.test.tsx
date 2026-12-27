@@ -71,6 +71,9 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   patchBunny,
   addBunnies,
   reorderRoster,
+  getColors: vi.fn().mockResolvedValue({
+    Gotlandskanin: [{ id: 22, name: "Viltgrå", comment: null }],
+  }),
 }));
 vi.mock("@hello-pangea/dnd", async (importOriginal) => {
   const m = await importOriginal<typeof import("@hello-pangea/dnd")>();
@@ -1716,6 +1719,48 @@ describe("LitterRoster numbers follow the row", () => {
     );
     await waitFor(() =>
       expect(screen.queryByText("Flytta upp ungarna under?")).toBeNull(),
+    );
+  });
+});
+
+describe("LitterRoster färg", () => {
+  const coloured = {
+    ...kit(1),
+    observed_color: "Viltgrå",
+    color_note: "lite ljus",
+  };
+  const show = () => {
+    getLitterRoster.mockResolvedValue({ success: true, data: [coloured] });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 1 }}
+        herdId="G1"
+      />,
+    );
+  };
+
+  it("shows the colour's number and name, and the note", async () => {
+    show();
+    expect(await screen.findByText("22 Viltgrå")).toBeTruthy();
+    expect(screen.getByText("lite ljus")).toBeTruthy();
+  });
+
+  it("puts colour and note back when a deleted kit is restored", async () => {
+    addBunnies.mockResolvedValue({ success: true, data: [kit(5)] });
+    reorderRoster.mockResolvedValue({ success: true, data: null });
+    show();
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Redigera unge \d+$/ }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ta bort ungen" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Ångra" }));
+    await waitFor(() =>
+      expect(addBunnies).toHaveBeenCalledWith(1, "prod", 1, {
+        observed_color: "Viltgrå",
+        color_note: "lite ljus",
+      }),
     );
   });
 });

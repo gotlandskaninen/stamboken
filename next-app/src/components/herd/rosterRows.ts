@@ -66,7 +66,7 @@ export function numberChanges(
 
 /** A kit with something typed in: a number that moves under it is worth a question */
 export const hasData = (b: RosterBunny) =>
-  !!(b.label || b.notes || b.observed_sex || b.observed_color);
+  !!(b.label || b.notes || b.observed_sex || b.observed_color || b.color_note);
 
 /** The roster with the given rows moved last, the rest in their order */
 export function moveLast(roster: RosterBunny[], ids: number[]): RosterBunny[] {
