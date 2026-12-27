@@ -300,11 +300,10 @@ class LinkTest(LifeTest):
         token = self.token()
         before = db.Ad.get_by_id(self.listing.id).expires_at
         rabbit = db.AdRabbit.get(db.AdRabbit.ad == self.listing.id).individual_id
-        db.Ad.update(audience="besattning").where(db.Ad.id == self.listing.id).execute()
         db.Individual.update(certificate=None, digital_certificate=None).where(db.Individual.id == rabbit).execute()
         shown = self.by_link("visa", token)
         self.assertFalse(shown["may_extend"])
-        self.assertIn("utan intyg", shown["reason"])
+        self.assertIn("saknar intyg", shown["reason"])
         self.by_link("forlang", token, 400)
         self.post(self.owner, f"{self.listing.id}/forlang", 400)
         self.assertEqual(db.Ad.get_by_id(self.listing.id).expires_at, before)

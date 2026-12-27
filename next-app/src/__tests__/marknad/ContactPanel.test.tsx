@@ -194,6 +194,21 @@ describe("the contact panel", () => {
     expect(screen.queryByText(/aktivt medlemskap/)).toBeNull();
   });
 
+  it.each([
+    [1, "kaninen"],
+    [2, "kaninerna"],
+  ])(
+    "a reader who has found %s for a herd is offered help to find more",
+    (rabbits, found) => {
+      panel({ may_contact: false }, { audience: "besattning", rabbits });
+      expect(
+        screen.getByText(
+          `Vill du starta en besättning med ${found}? Genbanksansvarig kan hjälpa dig att hitta fler.`,
+        ),
+      ).toBeTruthy();
+    },
+  );
+
   it("an outsider on an ad for herds sees both the page about herds and Logga in", () => {
     panel(
       { may_contact: false, can_message: false },

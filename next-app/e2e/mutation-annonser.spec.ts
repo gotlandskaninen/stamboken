@@ -90,8 +90,15 @@ async function individual(page: Page, number: string) {
   return response.json();
 }
 
-/** Takes back a sale to the buyer, ends the rabbit's ads and removes its photos. */
-async function reset(browser: Browser, { number }: Rabbit) {
+/**
+ * Takes back a sale to the buyer, ends the rabbit's ads and removes its photos. The seed's rabbits have no certificate,
+ * and only a rabbit with one may be advertised.
+ */
+async function reset(
+  browser: Browser,
+  { number }: Rabbit,
+  certificate: string | null = `E2E-${number}`,
+) {
   const admin = (await as(browser, "admin")).request;
   const history = await admin.get(`/api/v2/individual/${number}/herd-tracking`);
   expect(history.ok()).toBeTruthy();
@@ -113,11 +120,12 @@ async function reset(browser: Browser, { number }: Rabbit) {
       expect(ended.ok()).toBeTruthy();
     }
     // an older ad of the same rabbit shows when the newer is gone
-    expect((await individual(seller, number)).ad?.state).toBe("kan");
+    expect((await individual(seller, number)).ad).toMatchObject({ id: null });
   }).toPass({ timeout: 30_000 });
   const photos = await admin.get(`/api/v2/individual/${number}/foton`);
   for (const { id } of (await photos.json()).photos)
     expect((await admin.delete(`/api/v2/foton/${id}`)).status()).toBe(204);
+  fixture({ number, certificate });
 }
 
 async function addPhoto(page: Page, number: string) {
@@ -360,7 +368,7 @@ for (const width of WIDTHS) {
       expect(mail).toContain(message);
       expect(mail).toContain("E-postadressen är bekräftad med kod.");
     } finally {
-      await reset(browser, rabbit);
+      await reset(browser, rabbit, null);
     }
   });
 
@@ -370,8 +378,6 @@ for (const width of WIDTHS) {
     const rabbit = RABBIT.breeders;
     await reset(browser, rabbit);
     try {
-      // an ad to breeders needs a certificate
-      fixture({ number: rabbit.number, certificate: "E2E-ANNONS" });
       const seller = await as(browser, "member");
       const id = await publish(seller, rabbit.number, {
         audience: "besattning",
@@ -418,8 +424,7 @@ for (const width of WIDTHS) {
       expect(mail).toContain(message);
       expect(mail).toContain(BUYER_HERD);
     } finally {
-      fixture({ number: rabbit.number, certificate: null });
-      await reset(browser, rabbit);
+      await reset(browser, rabbit, null);
     }
   });
 
@@ -463,7 +468,7 @@ for (const width of WIDTHS) {
       await check(seller);
       expect(await mailText({ removed: id })).toContain(note);
     } finally {
-      await reset(browser, rabbit);
+      await reset(browser, rabbit, null);
     }
   });
 
@@ -517,7 +522,7 @@ for (const width of WIDTHS) {
       expect(await expires()).toBeGreaterThan(before);
       await check(seller);
     } finally {
-      await reset(browser, rabbit);
+      await reset(browser, rabbit, null);
     }
   });
 
@@ -527,8 +532,6 @@ for (const width of WIDTHS) {
     const rabbit = RABBIT.seller;
     await reset(browser, rabbit);
     try {
-      // without a certificate it can only be sold outside the genebank
-      fixture({ number: rabbit.number, certificate: "E2E-ANNONS-SALD" });
       const seller = await as(browser, "member", width);
       const id = await publish(seller, rabbit.number);
       const outsider = await as(browser, null, width);
@@ -565,8 +568,7 @@ for (const width of WIDTHS) {
       );
       await check(outsider);
     } finally {
-      await reset(browser, rabbit);
-      fixture({ number: rabbit.number, certificate: null });
+      await reset(browser, rabbit, null);
     }
   });
 }
@@ -595,15 +597,21 @@ test("den som bara har den äldre ägarrollen får inte annonsera", async ({
   expect(refused.status()).toBe(400);
 });
 
-test("skötaren med tillgång till besättningen erbjuds att annonsera", async ({
+test("skötaren med tillgång till besättningen erbjuds att annonsera, när kaninen har intyg", async ({
   browser,
 }) => {
   const { number, name } = RABBIT.edited;
   await reset(browser, RABBIT.edited);
   const keeper = await as(browser, "keeper", PHONE);
+  const advertise = keeper.getByRole("link", { name: `Annonsera ${name}` });
   await keeper.goto(`/stamboken/individ/${number}`);
+  await expect(advertise).toBeVisible({ timeout: 60_000 });
+  await check(keeper);
+  await reset(browser, RABBIT.edited, null);
+  await keeper.reload();
   await expect(
-    keeper.getByRole("link", { name: `Annonsera ${name}` }),
+    keeper.getByText("Kaninen behöver ett intyg innan du kan annonsera den."),
   ).toBeVisible({ timeout: 60_000 });
+  await expect(advertise).toHaveCount(0);
   await check(keeper);
 });

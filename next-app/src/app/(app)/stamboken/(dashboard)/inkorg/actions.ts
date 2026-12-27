@@ -11,6 +11,7 @@ import {
   DIGITAL_FORMATS,
   UNMASKED_FORMATS,
   normalNumber,
+  type ItemState,
 } from "./lib";
 import type {
   InboxDocument,
@@ -126,15 +127,34 @@ export async function takeItem(
     : call<AssignmentResult>(id, `/${id}/ta`, "POST", env);
 }
 
+/** "Arbeta vidare": …/ta with the assignment the page shows, so an old page ends no newer wait (#740). */
+export async function resumeItem(
+  id: number,
+  env: Mode,
+  expected: ReturnType<typeof shownAssignment>,
+) {
+  if (!isId(id)) return refused("Ogiltigt ärende.");
+  return call<AssignmentResult>(id, `/${id}/ta`, "POST", env, expected);
+}
+
 export async function releaseItem(id: number, env: Mode) {
   if (!isId(id)) return refused("Ogiltigt ärende.");
   return call<AssignmentResult>(id, `/${id}/slapp`, "POST", env);
 }
 
-export async function assignItem(id: number, userId: number, env: Mode) {
+export async function assignItem(
+  id: number,
+  userId: number,
+  env: Mode,
+  expected: ReturnType<typeof shownAssignment> & {
+    state: ItemState;
+    state_changed_at: string;
+  },
+) {
   if (!isId(id) || !isId(userId)) return refused("Välj en person.");
   return call<AssignmentResult>(id, `/${id}/tilldela`, "POST", env, {
     user_id: userId,
+    ...expected,
   });
 }
 

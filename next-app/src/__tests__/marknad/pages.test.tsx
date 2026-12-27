@@ -185,6 +185,32 @@ describe("the public pages", () => {
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Testa");
   });
 
+  it("asks only a reader who is not signed in to join and advertise", async () => {
+    answer = async () => ({ ads: [] });
+    const invitation = () =>
+      screen.queryByRole("heading", { name: "Vill du också annonsera här?" });
+    render(await ListPage());
+    expect(invitation()).toBeNull();
+    cleanup();
+
+    const refuse = (status: number) => () => {
+      throw new ApiError({ status, title: "", detail: "" });
+    };
+    account = refuse(503); // not known who it is: the ads are still shown
+    render(await ListPage());
+    expect(screen.getByRole("heading", { name: "Annonser" })).toBeTruthy();
+    expect(invitation()).toBeNull();
+    cleanup();
+
+    account = refuse(401);
+    render(await ListPage());
+    expect(invitation()).toBeTruthy();
+    const href = (name: string) =>
+      screen.getByRole("link", { name }).getAttribute("href");
+    expect(href("Bli medlem")).toBe("/bli-medlem");
+    expect(href("Logga in")).toBe("/auth/sign-in?return_to=/annonser");
+  });
+
   it("asks who is signed in of the host's database, and offers Byt e-post in its mode only", async () => {
     reader = viewer({ signed_in: true, is_member: true });
     render(await AdPage(params("7")));
@@ -387,6 +413,10 @@ describe("the public pages", () => {
     [{}, "Publicerad till 1 mars 2027."],
     [{ state: "utgangen" }, "Annonsen har gått ut. Ingen annan ser den."],
     [{ state: "vilar", reason: "sald" }, "Såld. Ingen annan ser annonsen."],
+    [
+      { state: "vilar", reason: "utan_intyg" },
+      "Kaninen saknar intyg. Ingen annan ser annonsen.",
+    ],
     [{ state: "vilar", reason: "borta" }, "Annonsen visas inte just nu."],
   ])("tells the seller how the ad is: %o", async (view, line) => {
     sellers(view);

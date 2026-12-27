@@ -983,6 +983,7 @@
     }
   },
   "queueAssignment": {
+    "resume": "Resume work",
     "takeIt": "I'll take it",
     "register": "Start registration",
     "takeOver": "Take over from {{name}}",
@@ -1532,6 +1533,7 @@
   "ads": {
     "rabbit": {
       "advertise": "Advertise {{name}}",
+      "noCertificate": "The rabbit needs a certificate before you can advertise it.",
       "continue": "Continue the ad",
       "until": "Advertised until {{date}}",
       "see": "See the ad",
@@ -1564,11 +1566,12 @@
       "more": "Add more rabbits",
       "done": "Done",
       "photosOf": "Photos of {{name}}",
-      "uploadCertificate": "Upload a photo of the certificate, so the ad can get the Verified mark",
+      "uploadCertificate": "Upload a photo of the certificate on the rabbit's page, so the ad can get the Verified mark",
       "photosDirect": "Changes to the photos apply at once.",
-      "photosShown": "All the rabbit's photos are shown in the ad, to anyone. Remove the ones you do not want to show.",
+      "photosShown": "All the rabbit's photos are shown in the ad, to anyone. Remove the ones you do not want to show. Do not put the certificate among the photos: it may show other people's names and addresses.",
       "about": "Tell about {{name}}",
       "aboutMany": "Tell about the rabbits",
+      "aboutTip": "Please say how big the litter was and what the parents are like. It helps those looking for breeding rabbits.",
       "count": "{{count}} of 2,000 characters",
       "town": "Town",
       "townHint": "Only the town is shown, never your address.",
@@ -1576,7 +1579,8 @@
       "audience": "Who do you want to sell to?",
       "audienceHint": "Anyone can read the ad on the web, whatever you choose. You choose who may contact you.",
       "valuable": "{{name}} is valuable for breeding. Preferably sell to another herd.",
-      "noCertificate": "{{name}} has no certificate and so cannot be sold to another herd. Create the certificate first.",
+      "noCertificate": "{{name}} has no certificate and cannot be advertised. Click Issue digital certificate on the rabbit's page. If the button is not there, the genebank manager will help you.",
+      "lacksCertificate": "Has no certificate",
       "to": {
         "besattning": "Genebank herds",
         "medlem": "Members",
@@ -1635,6 +1639,7 @@
         "ratt": "You no longer have access to the herd.",
         "atkomst": "Your account does not have access to the real Stamboken yet.",
         "annan_annons": "The rabbit is in a newer ad.",
+        "utan_intyg": "The rabbit has no certificate. No one else sees the ad.",
         "sald": "The rabbit is sold.",
         "borta": "The rabbit is no longer in the herd."
       },

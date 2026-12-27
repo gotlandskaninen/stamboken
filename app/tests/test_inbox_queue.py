@@ -3,7 +3,9 @@
 isort:skip_file
 """
 
+import threading  # noqa: E402
 from datetime import date, timedelta  # noqa: E402
+from unittest import mock  # noqa: E402
 
 import utils.database as db  # noqa: E402
 import utils.inbox as inbox  # noqa: E402
@@ -11,7 +13,7 @@ import utils.inbox_purge as inbox_purge  # noqa: E402
 import utils.mail as mail  # noqa: E402
 
 from tests.ht_helpers import ht_row  # noqa: E402
-from tests.inbox_fixtures import InboxTest  # noqa: E402
+from tests.inbox_fixtures import APP, InboxTest  # noqa: E402
 
 
 class TestVisibility(InboxTest):
@@ -952,6 +954,214 @@ class TestStateContext(InboxTest):
         rows = {r["id"]: r for r in self.client.get("/api/v2/inkorg?scope=alla").get_json()["items"]}
         self.assertEqual(rows[item.id]["member_name"], "Eva Exempel")
         self.assertEqual(self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["member_name"], "Eva Exempel")
+
+
+class TestHandover(InboxTest):
+    """#740: "Ta över" keeps a wait. #741: "Tilldela" never overwrites what the manager did not see."""
+
+    WAITS = ("vantar_uppfodare", "vantar_foralder", "ofullstandig")
+
+    def setUp(self):
+        super().setUp()
+        self.second = self.user("hjalp2", ("helper", self.genebanks[0].id))
+        db.User.update(v2_prod_access=True).where(db.User.id == self.second.id).execute()
+
+    def held(self, state="vantar_uppfodare", days=0):
+        item = self.item()
+        inbox.take(item, self.helper, over=False)
+        db.InboxItem.update(state=state, state_changed_at=inbox.now() - timedelta(days=days)).where(
+            db.InboxItem.id == item.id
+        ).execute()
+        return self.reload(item)
+
+    def expected(self, item):
+        shown = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()
+        return {"assigned_to": (shown["assigned_to"] or {}).get("id"), "assigned_at": shown["assigned_at"]}
+
+    def told(self, kind):
+        return sorted(n.user_id for n in db.Notice.select().where(db.Notice.kind == kind))
+
+    def test_take_over_keeps_the_wait_and_its_start(self):
+        for state in self.WAITS:
+            for name, user in (("hjalp2", self.second), ("man", self.manager), ("admin", self.admin)):
+                with self.subTest(state=state, by=name):
+                    item = self.held(state, days=6)
+                    self.login(name)
+                    self.assertEqual(self.post(f"/{item.id}/ta-over").status_code, 200)
+                    after = self.reload(item)
+                    self.assertEqual((after.state, after.assigned_to_id), (state, user.id))
+                    self.assertEqual(after.state_changed_at, item.state_changed_at)
+                    # the new handler's own "Arbeta vidare" ends the wait
+                    self.assertEqual(self.post(f"/{item.id}/ta").get_json()["state"], "tagen")
+
+    def test_taken_over_on_day_six_reminds_the_new_handler_on_day_seven_and_the_managers_on_day_14(self):
+        item = self.held(days=6)
+        self.login("hjalp2")
+        self.post(f"/{item.id}/ta-over")
+        inbox_purge.remind_waiting(inbox.now() + timedelta(days=1))
+        self.assertEqual((self.told("vantat_7"), self.told("vantat_14")), ([self.second.id], []))
+        inbox_purge.remind_waiting(inbox.now() + timedelta(days=8))
+        managers = [u.id for u in inbox.queue_workers(item.genebank_id, managers_only=True)]
+        self.assertEqual(self.told("vantat_14"), sorted(managers))
+
+    def test_undo_of_a_take_over_of_a_wait(self):
+        for state in self.WAITS:
+            with self.subTest(state=state):
+                item = self.held(state, days=3)
+                self.login("hjalp2")
+                token = self.post(f"/{item.id}/ta-over").get_json()["undo"]
+                self.assertEqual(self.post("/angra", undo=token).status_code, 200)
+                after = self.reload(item)
+                self.assertEqual(
+                    (after.state, after.assigned_to_id, after.state_changed_at),
+                    (state, self.helper.id, item.state_changed_at),
+                )
+
+    def test_an_account_without_the_queue_moves_nothing(self):
+        item = self.held()
+        for name in ("owner", "spec"):  # a herd owner and a viewer: no inbox
+            with self.subTest(name):
+                self.login(name)
+                self.assertEqual(self.post(f"/{item.id}/ta-over").status_code, 403)
+                self.assertEqual(self.post(f"/{item.id}/tilldela", user_id=self.second.id).status_code, 403)
+        self.assertEqual(self.reload(item).assigned_to_id, self.helper.id)
+
+    def test_assign_requires_the_displayed_handler(self):
+        item = self.item()
+        path = f"/{item.id}/tilldela"
+        self.login("man")
+        nobody = self.expected(item)
+        self.assertEqual(nobody, {"assigned_to": None, "assigned_at": None})
+        self.assertEqual(self.post(path, user_id=self.helper.id, **nobody).status_code, 200)
+        held = self.expected(item)
+
+        stale = self.post(path, user_id=self.second.id, **nobody)
+        self.assertEqual(stale.status_code, 409)
+        self.assertIn(f"Konto {self.helper.id} har ärendet nu", stale.get_json()["detail"])
+        inbox.release(self.reload(item), self.helper)
+        gone = self.post(path, user_id=self.second.id, **held)
+        self.assertEqual(gone.status_code, 409)
+        self.assertIn("Ingen har ärendet nu", gone.get_json()["detail"])
+        self.assertIsNone(self.reload(item).assigned_to_id)
+
+        for half in ({"assigned_to": None}, {"assigned_at": None}, {"assigned_to": "1", "assigned_at": None}):
+            with self.subTest(half):
+                self.assertEqual(self.post(path, user_id=self.second.id, **half).status_code, 400)
+        # an old tab sends neither, and assigns as before
+        self.assertEqual(self.post(path, user_id=self.second.id).status_code, 200)
+
+    def test_two_assignments_at_once_and_only_the_first_goes_through(self):
+        item = self.item()
+        admin = APP.test_client(use_cookies=True)
+        admin.post("/api/login", json={"username": "admin", "password": "pass"})
+        self.login("man")
+        entered, release, answers = threading.Event(), threading.Event(), {}
+        real = inbox.log_event
+
+        def pause(*args, **kwargs):
+            if not entered.is_set():  # the first holds the item's lock here
+                entered.set()
+                release.wait(20)
+            return real(*args, **kwargs)
+
+        def assign(name, client, to):
+            try:
+                body = {"user_id": to.id, "assigned_to": None, "assigned_at": None}
+                answers[name] = client.post(f"/api/v2/inkorg/{item.id}/tilldela", json=body).status_code
+            finally:
+                db.DB_PROXY.close()
+
+        with mock.patch.object(inbox, "log_event", pause):
+            first = threading.Thread(target=assign, args=("first", self.client, self.helper))
+            first.start()
+            self.assertTrue(entered.wait(20))
+            second = threading.Thread(target=assign, args=("second", admin, self.second))
+            second.start()
+            second.join(1.5)
+            waited = second.is_alive()
+            release.set()
+            first.join(30)
+            second.join(30)
+        self.assertTrue(waited, "the second did not wait for the first")
+        self.assertEqual(answers, {"first": 200, "second": 409})
+        self.assertEqual(self.reload(item).assigned_to_id, self.helper.id)
+
+    def test_who_loses_an_item_is_told_unless_they_move_it_themselves(self):
+        item = self.held("tagen")
+        self.login("man")
+        token = self.post(f"/{item.id}/tilldela", user_id=self.second.id).get_json()["undo"]
+        self.assertEqual((self.told("omfordelad"), self.told("tilldelad")), ([self.helper.id], [self.second.id]))
+        self.assertEqual(self.post("/angra", undo=token).status_code, 200)
+        self.assertEqual(db.Notice.select().where(db.Notice.kind.in_(("omfordelad", "tilldelad"))).count(), 0)
+
+        self.post(f"/{item.id}/tilldela", user_id=self.helper.id)  # to the one who has it
+        self.assertEqual(self.told("omfordelad"), [])
+        inbox.assign(self.reload(item), self.manager, self.manager)  # the manager takes it from the helper
+        self.assertEqual(self.told("omfordelad"), [self.helper.id])
+        db.Notice.delete().execute()
+        self.post(f"/{item.id}/tilldela", user_id=self.second.id)  # and moves their own on
+        self.assertEqual(self.told("omfordelad"), [])
+
+    def test_a_whole_herd_tells_each_who_loses_an_item(self):
+        first, second = self.item(), self.item()
+        inbox.take(first, self.helper, over=False)
+        inbox.take(second, self.manager, over=False)
+        self.login("man")
+        revision = self.client.get("/api/v2/inkorg/tilldela?herd=G1").get_json()["revision"]
+        token = self.post("/tilldela", herd="G1", user_id=self.second.id, revision=revision).get_json()["undo"]
+        lost = db.Notice.select().where(db.Notice.kind == "omfordelad")
+        self.assertEqual([(n.user_id, n.item_id) for n in lost], [(self.helper.id, first.id)])
+        self.assertEqual(self.post("/angra", undo=token).status_code, 200)
+        self.assertEqual(db.Notice.select().where(db.Notice.kind.in_(("omfordelad", "tilldelad"))).count(), 0)
+
+    def test_an_old_page_does_not_end_an_escalation_nobody_saw(self):
+        item = self.item()
+        self.login("man")
+        shown = {**self.expected(item), "state": "ny"}  # nobody has it, before and after
+        inbox.take(self.reload(item), self.helper, over=False)
+        inbox.change_state(self.reload(item), self.helper, "hos_genbanksansvarig")
+        stale = self.post(f"/{item.id}/tilldela", user_id=self.second.id, **shown)
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(self.reload(item).state, "hos_genbanksansvarig")
+        fresh = {**shown, "state": "hos_genbanksansvarig"}
+        self.assertEqual(self.post(f"/{item.id}/tilldela", user_id=self.second.id, **fresh).status_code, 200)
+
+    def test_a_second_take_over_by_the_same_one_leaves_the_wait(self):
+        item = self.held("ofullstandig", days=3)
+        self.login("hjalp2")
+        self.post(f"/{item.id}/ta-over")
+        again = self.post(f"/{item.id}/ta-over").get_json()
+        self.assertEqual((again["state"], again["undo"]), ("ofullstandig", None))
+        self.assertEqual(self.reload(item).state_changed_at, item.state_changed_at)
+
+    def test_an_old_page_does_not_end_a_newer_escalation(self):
+        item = self.item()
+        inbox.take(item, self.helper, over=False)
+        inbox.change_state(item, self.helper, "hos_genbanksansvarig")
+        self.login("man")
+        path = f"/{item.id}/tilldela"
+
+        def shown():
+            now = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()
+            return {**self.expected(item), "state": now["state"], "state_changed_at": now["state_changed_at"]}
+
+        old = shown()
+        inbox.assign(self.reload(item), self.manager, self.helper)
+        inbox.change_state(self.reload(item), self.helper, "hos_genbanksansvarig")
+        self.assertEqual(self.post(path, user_id=self.second.id, **old).status_code, 409)
+        self.assertEqual(self.reload(item).state, "hos_genbanksansvarig")
+        self.assertEqual(self.post(path, user_id=self.second.id, **shown()).status_code, 200)
+
+    def test_arbeta_vidare_from_an_old_page_leaves_a_newer_wait(self):
+        item = self.held("ofullstandig")
+        self.login("hjalp")
+        old = self.expected(item)
+        inbox.assign(self.reload(item), self.manager, self.manager)
+        inbox.assign(self.reload(item), self.manager, self.helper)  # back with the same one, a newer assignment
+        refused = self.post(f"/{item.id}/ta", **old)
+        self.assertEqual(refused.status_code, 409)
+        self.assertEqual(self.reload(item).state, "ofullstandig")
+        self.assertEqual(self.post(f"/{item.id}/ta", **self.expected(item)).get_json()["state"], "tagen")
 
 
 class TestNextInList(InboxTest):

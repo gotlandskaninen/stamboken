@@ -798,15 +798,20 @@ vad som saknas), **Lämna till** genbanksansvarig för rasen (för en korrigerin
 **Fler åtgärder**, och frågetecknet bredvid varje knapp förklarar vad den gör. Vid **Lämna till**,
 **Dubblett** och **Skräp** finns rutan **Varför? (frivilligt)**. Det du skriver där står i
 ärendets **Historik**, så att nästa som tar ärendet slipper läsa in sig från början. **Arbeta vidare** tar
-upp ett väntande ärende igen. I ärendet bredvid listan lämnar **Lägg tillbaka** ett
+upp ett väntande ärende igen. Tar du över eller får du ett ärende som väntar fortsätter väntan,
+och de påminnelser som återstår går till dig. Klicka **Arbeta vidare** först när du vill arbeta med det. I ärendet
+bredvid listan lämnar **Lägg tillbaka** ett
 ärende du har tagit, så att någon annan kan ta det. Genbanksansvarig och administratör kan också **Öppna igen** ett
 stängt ärende och tilldela ärenden:
 
 - ett ärende: i registreringen, välj person i listan **Välj person** och
-  klicka **Tilldela**;
+  klicka **Tilldela**. Har någon annan hunnit flytta ärendet står det vem som har det nu. Välj
+  person igen om du fortfarande vill flytta det;
 - alla öppna ärenden i en besättning: i inkorgen, under **Ge en hel besättning till en
   person**, skriv **Besättning**, välj **Till** och klicka knappen med antalet, till
   exempel **Tilldela 3 ärenden**.
+
+Den som blir av med ett ärende får en notis, utom när man flyttar det själv.
 
 När du har tagit, tagit över, lagt tillbaka eller tilldelat ett ärende visas en rad längst
 ned med knappen **Ångra**. Klickar du den står det "Ändringen har ångrats."
@@ -933,7 +938,8 @@ genbanksansvarig registrerar, godkänner eller avgör finns ingen knapp; så är
 genbankshjälpare vid ett anmält köp och en försäljning i årsrapporten. Finns kaninen inte längre i
 Stamboken står det, med knappen **Öppna ärendet**. Den som bara får läsa ärendet, och ett
 stängt ärende, har inte den delen. Sedan knapparna:
-**Börja registrera** (vanliga ärenden), **Ta över från** och ett namn, **Lägg tillbaka**, **Nästa
+**Börja registrera** (vanliga ärenden), **Ta över från** och ett namn, **Arbeta vidare** (ett väntande köp eller en väntande
+försäljning som är din), **Lägg tillbaka**, **Nästa
 ärende** och **Nästa lediga ärende**. **Nästa ärende** går till raden under i listan du har
 framme, med samma flik, sökning och ordning, också över till nästa sida. **Nästa lediga ärende** går
 till det äldsta ärendet efter det öppna som ingen har tagit, och byter till **Nya** om det inte syns
