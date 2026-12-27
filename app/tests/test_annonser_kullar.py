@@ -110,8 +110,7 @@ class TestPublishing(LitterTest):
             },
         )
         self.assertEqual(annonser.member_view(ad)["litter"]["mother"]["number"], self.mother.number)
-        self.change(ad, show_number=True)
-        self.assertEqual(annonser.public_view(self.fresh(ad))["litter"]["father"]["number"], self.father.number)
+        self.refused(400, lambda: self.change(ad, show_number=True), field="show_number")  # the parents' numbers
         db.Breeding.update(litter_size=None).where(db.Breeding.id == self.litter.id).execute()
         self.assertNotIn("size", annonser.public_view(self.fresh(ad))["litter"])
 

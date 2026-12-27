@@ -481,7 +481,8 @@ def _merge(ad, fields):
     values, ids = _clean(fields)
     if fields.get("kind", ad.kind) != ad.kind:
         raise _bad("kind", "Det går inte att ändra vad för slags annons det är. Gör en ny annons.")
-    not_for = (*_NOT_FOR[ad.kind], "individuals" if ad.breeding_id else "kits")
+    # a litter has no number of its own, and its parents' may name another member's herd
+    not_for = (*_NOT_FOR[ad.kind], *(("individuals", "show_number") if ad.breeding_id else ("kits",)))
     other = next((name for name in not_for if name in fields), None)
     if other:
         raise _bad(other, "Fältet hör inte till den här sortens annons.")
@@ -1033,7 +1034,7 @@ def breed_of(genebank):
 
 
 # The views are built key by key, never by removing from a fuller object: a new column must not leak by default.
-def _parent(individual, member, show_number=False):
+def _parent(individual, member):
     if individual is None:
         return None
     photos = rabbit_photo.photos(individual)
@@ -1042,7 +1043,7 @@ def _parent(individual, member, show_number=False):
         "color": _color(individual),
         "photo": _photo(photos[0], member) if photos else None,
     }
-    if member or show_number:
+    if member:
         shown["number"] = individual.number
     return shown
 
@@ -1077,13 +1078,12 @@ def _kit(bunny):
 
 
 def _litter(ad, member):
-    """A litter has no number of its own: `show_number` shows its parents'."""
     litter = ad.breeding
     shown = {
         "born": _iso(litter.birth_date),
         "kits": [_kit(b) for b in applying_kits(ad)],
-        "mother": _parent(litter.mother, member, ad.show_number),
-        "father": _parent(litter.father, member, ad.show_number),
+        "mother": _parent(litter.mother, member),
+        "father": _parent(litter.father, member),
         "photos": [_photo(p, member) for p in rabbit_photo.litter_photos(litter.id)],
     }
     if litter.litter_size is not None:
@@ -1619,7 +1619,6 @@ def edit_view(ad):
             "price": ad.price,
             "audience": ad.audience,
             **ticks,
-            "show_number": ad.show_number,
         }
         underlag = {"rabbits": [], "litter": _litter_form(ad.breeding), **_contact_basis(ad.advertiser)}
     else:
