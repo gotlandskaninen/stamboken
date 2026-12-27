@@ -19,6 +19,7 @@ import pypdfium2
 import utils.data_access as da
 import utils.inbox as inbox
 import utils.inbox_interpreter as interpreter
+import utils.inbox_move_answer as inbox_move_answer
 import utils.inbox_paper as inbox_paper
 import utils.inbox_purge as inbox_purge
 import utils.inbox_reconcile as inbox_reconcile
@@ -769,6 +770,32 @@ def choose_herd(item_id):
 def move_item(item_id):
     genebank_id = _body().get("genebank_id")
     return _locked(item_id, _then_item(lambda item: inbox.move_item(item, current_user, genebank_id)))
+
+
+def _moved(move):
+    """move() in one transaction; answers with the list form of the item the answer now lies in."""
+    try:
+        with DB_PROXY.atomic():
+            return jsonify(inbox.items_json([move()])[0])
+    except inbox.InboxError as exc:
+        return problem(exc.status, exc.title, exc.detail)
+
+
+# [Next.js] #412 "Flytta svaret till ärende …": a mail that is an answer in another item, and its undo.
+@inbox_bp.route("/inkorg/<int:item_id>/flytta-svar", methods=["POST"])
+@json_login_required
+@_queue_worker
+def move_answer(item_id):
+    to = _body().get("to")
+    return _moved(lambda: inbox_move_answer.move(item_id, to, current_user))
+
+
+@inbox_bp.route("/inkorg/<int:item_id>/angra-flytt", methods=["POST"])
+@json_login_required
+@_queue_worker
+def undo_moved_answer(item_id):
+    event = _body().get("event")
+    return _moved(lambda: inbox_move_answer.undo(item_id, event, current_user))
 
 
 @inbox_bp.route("/inkorg/<int:item_id>/tilldela", methods=["POST"])

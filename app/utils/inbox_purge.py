@@ -34,6 +34,7 @@ from utils.database import (
     YearlyReportRound,
 )
 from utils.herd_tracking import forget_member_buyer, sold_on
+from utils.inbox_move_answer import moved_answers
 from utils.mail import address_hash, forget_recipient
 
 logger = logging.getLogger("herdbook.inbox_purge")
@@ -664,12 +665,16 @@ def erase_user_from_inbox(user_id):
 
 def _erase_sent(sent, replies, user_id):
     """The items matching `sent` and the reply events matching `replies`; returns the paths of the deleted files."""
+    ids = [item_id for (item_id,) in InboxItem.select(InboxItem.id).where(sent).tuples()]
+    # An answer moved into another item (#412) lies there with its photos, which are the sender's all the same.
+    events, photos = moved_answers(replies, ids)
+    _clear_event_text(InboxEvent.id.in_(events))
+    paths = _null_originals(InboxDocument.id.in_(photos)) if photos else []
     _clear_event_text((InboxEvent.kind == "svar") & replies)
     if user_id is not None:
         _erase_notes(InboxEvent.detail.contains({"about_user": user_id}))
-    ids = [item_id for (item_id,) in InboxItem.select(InboxItem.id).where(sent).tuples()]
     if not ids:
-        return []
+        return paths
     to_sender = (MailMessage.recipient_kind == "inbox_sender") & MailMessage.recipient_id.in_(ids)
     if user_id is not None:
         to_sender |= (MailMessage.recipient_kind == "user") & (MailMessage.recipient_id == user_id)
@@ -686,7 +691,7 @@ def _erase_sent(sent, replies, user_id):
     InboxItem.update(sender_address=None, message_id_hash=None).where(InboxItem.id.in_(kept)).execute()
     for item_id in kept:
         forget_recipient("inbox_sender", item_id)
-    return more
+    return paths + more
 
 
 def erase_document(item, document, user):

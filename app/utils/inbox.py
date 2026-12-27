@@ -1633,6 +1633,12 @@ def queued():
     return not_held() & (InboxItem.state != WAITING_FOR_LITTER)
 
 
+def _answer_to(item, user):
+    from utils.inbox_move_answer import offer  # pylint: disable=import-outside-toplevel  # it imports us
+
+    return offer(item, user)
+
+
 def maybe_replies(item):
     """#406: the items that came in as maybe a reply about this one ("Gäller kanske", `maybe_item`)."""
     about = InboxEvent.select(InboxEvent.item).where(
@@ -2492,6 +2498,7 @@ def item_detail(item, user):
         ],
         "registered": registered_rabbit(item),
         "maybe_replies": maybe_replies(item),
+        "answer_to": _answer_to(item, user),
         "other_cases": other_cases(item),
         "sex_change": _sex_case(item, user) if item.ref_type == SEX_CHANGE else None,
     }
@@ -2966,7 +2973,7 @@ def add_answer(item, detail):
         handlers += [event.user_id for event in asked if event.user_id and event.user_id not in handlers]
         handlers = list(dict.fromkeys(handlers))
     for handler in handlers:
-        if handler != detail.get("sender_user"):  # not a notice about their own text
+        if handler not in (detail.get("sender_user"), detail.get("moved_by")):  # not about what they did themselves
             notify(handler, "svar", item)
 
 
@@ -3292,19 +3299,21 @@ def choose_herd(item, user, number):
     item.herd, item.genebank = herd.id, herd.genebank_id
     item.save()
     log_event(item, user, "besattning", herd=herd.herd)
-    _rebuild_proposals(item)
+    rebuild_proposals(item)
 
 
-def _rebuild_proposals(item):
-    """The proposals of the item's readings, built again against its genebank and herd, which changed."""
-    for document in item.documents.where(InboxDocument.interpretation.is_null(False)):
+def rebuild_proposals(item, documents=None):
+    """The proposals of the item's readings (all, or of these documents), built again against its genebank and herd,
+    which changed."""
+    which = InboxDocument.id.in_(documents) if documents is not None else InboxDocument.item == item.id
+    for document in item.documents.where(which, InboxDocument.interpretation.is_null(False)):
         proposal = build_proposal(document.interpretation, item.genebank_id, item.herd_id)
         if "sale" in (document.proposal or {}):  # the seller and buyer were read (inbox_interpreter)
             proposal["sale"] = sale_part(document.interpretation, item.genebank_id, proposal["fields"])
         document.proposal = proposal
         document.save(only=[InboxDocument.proposal])
     # The sender's own readings were built against the same register: built again as well.
-    for document in item.documents.where(InboxDocument.transcription.is_null(False)):
+    for document in item.documents.where(which, InboxDocument.transcription.is_null(False)):
         document.transcription_proposal = transcription.propose(document.transcription, item)
         document.save(only=[InboxDocument.transcription_proposal])
 
@@ -3386,7 +3395,7 @@ def _move(item, genebank_id, user, **detail):
         **({"herd_id": herd_before} if herd_before else {}),
     }
     log_event(item, user, "flyttad", **moved, **detail)
-    _rebuild_proposals(item)
+    rebuild_proposals(item)
     workers = {w.id: w for w in queue_workers(genebank_id)}
     unread = Notice.item == item.id, Notice.read_at.is_null()
     # by user, as the digest (queue_digests) marks them: never the other's order, which could deadlock
