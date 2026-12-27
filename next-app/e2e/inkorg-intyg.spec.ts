@@ -55,10 +55,7 @@ for (const width of [375, 1280]) {
       await as(TEST_USERS.admin);
       await page.goto("/stamboken/registrera");
       await page.getByRole("combobox", { name: "Besättning" }).fill(herd);
-      await page
-        .getByRole("option", { name: new RegExp(`^${herd}\\b`) })
-        .first()
-        .click();
+      await page.getByRole("option", { name: herd }).first().click();
       await page.getByTestId("inskick-files").setInputFiles({
         name: "intyg.png",
         mimeType: "image/png",
