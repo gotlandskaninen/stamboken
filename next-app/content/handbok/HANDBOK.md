@@ -545,8 +545,21 @@ sina egna kaniner blir du alltså avsändare.
      skiljer, till exempel "Antal födda skiljer: intyget visar 6, Stamboken har 5." (för en far- eller
      morförälder "tolkningen av fotot läste"), och
      **Vad gäller?** Klicka **Fotot lästes fel, Stamboken stämmer** när du har kontrollerat fotot:
-     då gäller Stamboken för raden, och Spara öppnas. **Ändra** tar valet tillbaka. Tror du att
-     intyget är fel, klicka **Intyget kan vara fel: fråga uppfödaren**. Frågan står färdig, med raderna
+     då gäller Stamboken för raden, och Spara öppnas. **Ändra** tar valet tillbaka.
+
+     De tre valen om samma rad betyder olika saker. **Samma som Stamboken** är till för när pappret
+     säger samma sak som Stamboken och du inte har skrivit av det. **Fotot lästes fel, Stamboken
+     stämmer** är när pappret stämmer med Stamboken men tolkningen eller din avskrift hade fel.
+     **Intyget är fel, Stamboken stämmer** är när pappret verkligen har fel uppgift, till exempel
+     ett födelseår som inte kan stämma med numret. Stamboken ändras inte, intyget går att spara och
+     ärendets historik säger vilken uppgift som är fel och vad det står på pappret. Du kan sedan
+     klicka **Skriv till den som har kaninen att pappret behöver rättas**. Mejlet är ifyllt, inget
+     skickas förrän du klickar **Skicka**, och det är frivilligt. Skickar du väntar ärendet på
+     svar; gör det till tagen igen för att spara. Valet finns inte för **Köpt kanin**.
+     Står det under **Födelsedatum** till exempel "Numret börjar med 22, så kaninen är född 2022."
+     stämmer inte året du skrivit med numret.
+
+     Tror du att intyget är fel men vill veta mer, klicka **Intyget kan vara fel: fråga uppfödaren**. Frågan står färdig, med raderna
      som skiljer; kryssa i **Bifoga utsnitt**, rama in dem på fotot och skicka. Det öppnar inget: när uppfödaren har svarat
      väljer du antingen det första alternativet eller rättar kaninen på dess sida så att raden stämmer.
      Ändrar du en rad efter valet låser den igen. Valet sparas i ärendets historik.

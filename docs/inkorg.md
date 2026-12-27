@@ -1351,6 +1351,16 @@ också innan allt är besvarat, efter en rad om vad som återstår. För en ny k
 allt som formuläret lägger på kaninen, läst från den provsparade kaninen: namn, kön, färg,
 färganteckning, ögonfärg, klofärg, färg på buken och päls.
 
+**Pappret är fel (#763).** `…/spara` och `…/provspara` för `pappersintyg` tar också `paper_wrong`, en
+lista med nycklar ur `registry_kept` där handläggaren har sagt att pappret är fel (annars 400).
+Händelsen `sparad` får `paper_wrong`, `{rad: det pappret säger}`, aldrig Stambokens värde; en rad som inte
+längre skiljer lämnas utanför. Försäljningsbegäran tar inte emot fältet.
+
+`…/avstamning` svarar också med `holder`, den jämförda kaninens nuvarande besättning, och raden
+`birth_date` med `tip` när året i numret ("Numret börjar med 22, så kaninen är född 2022.") inte är det
+inskrivna. Tipset ges bara för ett nummer i formen besättning-ÅÅ, kullnummer och plats, med ett år
+till och med i år, och inte när kaninens kull i Stamboken har ett annat år.
+
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/provspara`
 
 Vad `…/spara` skulle skriva, i ord, så att handläggaren ser det före klicket (Jonas 2026-11-30: "vad är

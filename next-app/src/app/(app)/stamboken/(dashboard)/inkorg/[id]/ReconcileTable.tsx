@@ -409,6 +409,11 @@ export function ReconcileTable({
     return (
       <>
         {input}
+        {key === "birth_date" && answer?.rows.birth_date?.tip && (
+          <span className={styles.reconcileHint}>
+            {answer.rows.birth_date.tip}
+          </span>
+        )}
         {key === "litter_size6w" && (
           <span className={styles.reconcileHint}>
             Står inte alltid på intyget.

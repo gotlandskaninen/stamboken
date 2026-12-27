@@ -155,10 +155,19 @@ function withoutSaleText(
 function eventText(e: InboxEvent): string {
   const d = (e.detail ?? {}) as Record<string, string>;
   // #617: the handler let the registry stand for these rows of the table
+  // #763: and on some said the paper is wrong: which, and what it says there
+  const wrong = (e.detail?.paper_wrong ?? {}) as Record<string, string>;
+  const stands = (
+    Array.isArray(d.registry_kept) ? (d.registry_kept as string[]) : []
+  ).filter((k) => !(k in wrong));
+  const said = Object.entries(wrong).map(
+    ([k, v]) =>
+      `${labelOf(k as RowKey).toLowerCase()} (där står ${k === "sex" ? (v === "female" ? "hona" : "hane") : v})`,
+  );
   const kept =
-    Array.isArray(d.registry_kept) && d.registry_kept.length
-      ? `. Stamboken gäller för ${(d.registry_kept as string[]).map((k) => labelOf(k as RowKey).toLowerCase()).join(" och ")}`
-      : "";
+    (stands.length
+      ? `. Stamboken gäller för ${stands.map((k) => labelOf(k as RowKey).toLowerCase()).join(" och ")}`
+      : "") + (said.length ? `. Intyget är fel: ${said.join(", ")}` : "");
   // #729: what the certificate's save wrote beside the certificate, the name (#701) apart
   const texts = Array.isArray(d.texts_written)
     ? `. Skrivet på kaninen från intyget: ${(d.texts_written as string[]).map((k) => labelOf(k as RowKey).toLowerCase()).join(", ")}`

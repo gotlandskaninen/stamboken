@@ -675,6 +675,35 @@ class TestNumberCheckNames(ReconcileTest):
         self.assertEqual(self.sibling_line(self.answer()), "En kanin i kullen saknar intyg. Är det samma kanin?")
 
 
+class TestTheYearTheNumberCarries(ReconcileTest):
+    """#763: "Numret börjar med 22, så kaninen är född 2022", only where the number surely carries a year."""
+
+    def tip(self, number, birth, **more):
+        answer = self.answer(paper_number=number, birth_date=birth, **more)
+        return answer["rows"]["birth_date"].get("tip")
+
+    def test_the_typed_year_is_not_the_numbers(self):
+        said = "Numret börjar med 22, så kaninen är född 2022."
+        self.assertEqual(self.tip("G9001-2212", "2020-05-10"), said)
+        self.assertEqual(self.tip("G9001-22102", "2020-05-10"), said)  # a litter number of two digits
+
+    def test_no_tip_when_they_agree_or_the_number_is_not_sure(self):
+        for number, birth in (
+            ("G9001-2212", "2022-05-10"),
+            ("G9001-221", "2020-05-10"),  # an older form: no year
+            ("G9001-9912", "2020-05-10"),  # after this year: not a year of this century
+            ("G9001-2212", ""),
+        ):
+            with self.subTest(number, birth=birth):
+                self.assertIsNone(self.tip(number, birth))
+
+    def test_no_tip_against_the_rabbits_own_litter(self):
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), [("G9001-2212", "female", "Elsa")])
+        rabbit = {"mode": "pappersintyg", "individual": "G9001-2212"}  # born 2024 in Stamboken, its number says 22
+        self.assertIsNone(self.tip("G9001-2212", "2020-05-10", **rabbit))
+        self.assertEqual(self.answer(**rabbit)["holder"], "G9001")
+
+
 def rows_of(order, **changes):
     """Every row of an answer: nothing to compare with, unless `changes` (status, registry[, note]) says otherwise."""
     rows = {key: {"registry": None, "status": "ingen"} for key in order}

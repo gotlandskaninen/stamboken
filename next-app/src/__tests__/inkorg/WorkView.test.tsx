@@ -1782,6 +1782,30 @@ describe("WorkView on a report photo", () => {
       screen.getByText(/till G9002: G9002-2501\. Stamboken gäller för farfar/),
     ).toBeInTheDocument();
   });
+
+  it("says which rows of the paper are wrong and what it says there (#763)", () => {
+    const item = photoItem({ fields: {}, checks: [] });
+    item.events = [
+      {
+        id: 3,
+        kind: "sparad",
+        at: "2026-12-27T10:00:00Z",
+        user: null,
+        detail: {
+          individual: "G9001-2411",
+          action: "pappersintyg",
+          registry_kept: ["birth_date", "sex", "color"],
+          paper_wrong: { birth_date: "2020-05-01", sex: "male" },
+        },
+      },
+    ];
+    render(view(item));
+    expect(
+      screen.getByText(
+        /Stamboken gäller för färg\. Intyget är fel: födelsedatum \(där står 2020-05-01\), kön \(där står hane\)/,
+      ),
+    ).toBeInTheDocument();
+  });
 });
 
 // Checking a report photo: its handler compares it (the masking closes it), or has it read again (4b).

@@ -380,6 +380,8 @@ function NewCertificateForm({
   const waiting = effective === "pappersintyg" && !shown;
   // The rows where the paper differs from the registry: a choice kept holds only for the two values it was made for.
   const [kept, setKept] = useState<string[]>([]);
+  // #763: those of them where the handler said the paper is wrong, not the photo read wrong
+  const [wrong, setWrong] = useState<string[]>([]);
   // the rabbit the open question is about: another one compared closes it (Codex 2026-12-19)
   const [asking, setAsking] = useState<string | null>(null);
   const differs =
@@ -398,6 +400,7 @@ function NewCertificateForm({
   const writes = effective === "pappersintyg" && !buying;
   const keptNow = differs.filter((r) => kept.includes(r.id));
   const pending = differs.filter((r) => !kept.includes(r.id));
+  const wrongNow = keptNow.filter((r) => wrong.includes(r.id));
   // the rows carry the same rabbit and right: the rabbit page's
   const nameRow = last?.rows.name;
   const owner = last?.rows[pending[0]?.key ?? "name"];
@@ -460,6 +463,9 @@ function NewCertificateForm({
             DATA_ROWS.map((key) => [key, (values[key] ?? "").trim()]),
           ),
           registry_kept: keptRows,
+          ...(writes && wrongNow.length
+            ? { paper_wrong: wrongNow.map((r) => r.key) }
+            : {}),
           // the free texts are filled in on this rabbit only (#729)
           compared_rabbit:
             first?.number === comparedNumber
@@ -488,6 +494,14 @@ function NewCertificateForm({
   // as the compared rabbit's herd: the breeder is the holder of the herd in its number
   const comparedHerd = (normalNumber(form.individual) ?? "").split("-")[0];
   const breederHerd = /^[A-Z]+\d+$/.test(comparedHerd) ? comparedHerd : null;
+  const fixDraft = `Hej! Pappersintyget för ${form.individual.trim()} har fel uppgifter och behöver rättas. Stamboken stämmer:\n${wrongNow
+    .map(
+      (r) =>
+        `- ${r.label}: ${onPaper(r.key)} ${r.typed}, rätt är ${r.registry}`,
+    )
+    .join("\n")}`;
+  const holderHerd = last?.holder ?? breederHerd;
+  const telling = `rätta|${form.individual.trim()}`;
   const blockedBy = locked.length
     ? `Vad som gäller för ${locked.map((r) => r.label.toLowerCase()).join(" och ")}`
     : null;
@@ -571,6 +585,7 @@ function NewCertificateForm({
     buying,
     keptKeys, // skiljerBody reads these two
     changedKeys,
+    wrongNow.length,
     form,
     grandparents,
     latest,
@@ -744,14 +759,32 @@ function NewCertificateForm({
       }}
       onUndo={() => {
         setKept((k) => k.filter((id) => !keptNow.some((r) => r.id === id)));
+        setWrong([]);
+        setAsking(null);
       }}
+      wrong={wrongNow}
+      onWrong={
+        writes
+          ? () => {
+              setKept((k) => [...k, ...locked.map((r) => r.id)]);
+              setWrong((k) => [...k, ...locked.map((r) => r.id)]);
+              setChangeId(null);
+              setAsking(null);
+              dropTrial();
+            }
+          : undefined
+      }
+      onTell={askBreeder ? () => setAsking(telling) : undefined}
+      telling={asking === telling}
     />
   );
   // the question to the breeder is a form: beside the one with Spara, not in it
   const askForm =
     asking === form.individual.trim() && locked.length > 0
       ? askBreeder?.(draft, breederHerd, () => setAsking(null))
-      : null;
+      : asking === telling && wrongNow.length > 0
+        ? askBreeder?.(fixDraft, holderHerd, () => setAsking(null))
+        : null;
   const saleRead = String(
     readOf("individual") ?? readOf("paper_certificate") ?? "",
   );

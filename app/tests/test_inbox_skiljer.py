@@ -47,6 +47,21 @@ class TestSave(ReconcileTest):
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertEqual(self.sparad()["registry_kept"], ["farfar"])
 
+    def test_a_paper_said_to_be_wrong_is_recorded_with_what_it_says(self):
+        resp = self.save(compared=WRONG, registry_kept=KEPT, paper_wrong=["farfar"])
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(self.sparad()["paper_wrong"], {"farfar": WRONG["farfar"]})
+
+    def test_a_kept_row_alone_says_nothing_of_the_paper(self):
+        self.assertEqual(self.save(compared=WRONG, registry_kept=KEPT).status_code, 200)
+        self.assertNotIn("paper_wrong", self.sparad())
+
+    def test_paper_wrong_is_only_for_kept_rows(self):
+        for wrong in ("farfar", ["name"], [5], {"farfar": "x"}):
+            with self.subTest(wrong):
+                resp = self.save(compared=WRONG, registry_kept=KEPT, paper_wrong=wrong)
+                self.assertEqual(resp.status_code, 400, resp.get_json())
+
     def test_a_body_without_compared_saves_as_before(self):
         resp = self.save()
         self.assertEqual(resp.status_code, 200, resp.get_json())

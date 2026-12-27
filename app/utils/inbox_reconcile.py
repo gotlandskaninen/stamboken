@@ -26,6 +26,7 @@ of theirs); any other is "en kanin i en annan genbank", and nothing is compared 
 
 import operator
 import re
+from datetime import date
 from zoneinfo import ZoneInfo
 
 from utils.data_access import get_audit_genebank_id
@@ -502,7 +503,38 @@ def reconcile(item, document, body, user):
             theirs = None  # a copy of the count born, not confirmed: nothing to compare with (as in the proposal)
         rows[key] = valued(compare(key, theirs, lambda text, theirs: _count(text) == theirs), theirs)
 
-    return {"rows": {key: rows[key] for key in order}, "checks": checks}
+    if tip := _year_tip(paper or numbers["individual"], birth, litter if existing else None):
+        rows["birth_date"]["tip"] = tip
+    answer = {"rows": {key: rows[key] for key in order}, "checks": checks}
+    if existing and rabbit and rabbit.current_herd:  # #763: who has the rabbit, to be told the paper is wrong
+        answer["holder"] = rabbit.current_herd.herd
+    return answer
+
+
+def _year_tip(number, birth, litter):
+    """
+    #763: the birth year the number carries, when the typed date says another; only when the number surely carries
+    one: two year digits, a litter number and a position, as registration writes it, not after this year, and not
+    against the year of the rabbit's litter in Stamboken (a number kept through a move or an old one).
+    """
+    parts = parse_number(number)
+    if not parts or not birth or parts[1] == f"{birth:%y}" or int(parts[1]) > date.today().year % 100:
+        return None
+    if litter is not None and litter.birth_date and f"{litter.birth_date:%y}" != parts[1]:
+        return None
+    return f"Numret börjar med {parts[1]}, så kaninen är född 20{parts[1]}."
+
+
+def paper_wrong(compared, wrong, kept, body_kept):
+    """
+    #763: the rows the handler says the paper has wrong, with what it says, for the event: {row: typed}. `wrong` is
+    a list of rows among `body_kept` (registry_kept); one that no longer differs (not in `kept`) is left out.
+    """
+    if wrong is None:
+        return {}
+    if not isinstance(wrong, list) or not all(isinstance(k, str) and k in (body_kept or {}) for k in wrong):
+        raise InboxError(400, "paper_wrong ska vara rader som står i registry_kept.")
+    return {k: str((compared or {}).get(k, "")).strip()[:MAX_TYPED] for k in kept if k in wrong}
 
 
 def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks, user):

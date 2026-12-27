@@ -2314,6 +2314,92 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
     });
   });
 
+  describe('#763: "Intyget är fel, Stamboken stämmer"', () => {
+    const WRONG = "Intyget är fel, Stamboken stämmer";
+    const TELL = "Skriv till den som har kaninen att pappret behöver rättas";
+    const ask = vi.fn((text: string, herd: string | null) => (
+      <textarea data-testid="ask" data-herd={herd} defaultValue={text} />
+    ));
+    const choose = async (extra = {}) => {
+      await shownWith({ askBreeder: ask, ...extra });
+      vi.mocked(reconcileDocument).mockImplementation(async (...args) => ({
+        ...(await answerFor(
+          args[0],
+          args[1],
+          args[2] as Record<string, string>,
+        )),
+        holder: "G9005",
+      }));
+      type("Namn", "Elsa");
+      await wait(250);
+      fireEvent.click(screen.getByRole("button", { name: WRONG }));
+      await wait(250);
+    };
+
+    it("keeps Stamboken, opens Spara and says which rows of the paper are wrong", async () => {
+      await choose();
+      expect(
+        screen.getByText(/Antal födda: intyget är fel, Stamboken gäller/),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(LOCK)).toBeNull();
+      expect(vi.mocked(reconcileDocument)).toHaveBeenCalled();
+      type("Intygsnummer", "P-1");
+      type("Individnummer på pappret", "G9001-2411");
+      await wait(250);
+      await wait(250);
+      expect(vi.mocked(trySave).mock.lastCall?.[2]).toMatchObject({
+        registry_kept: { litter_size: "5" },
+        paper_wrong: ["litter_size"],
+      });
+    });
+
+    it("offers the mail to who has the rabbit, filled in and never sent by itself", async () => {
+      await choose();
+      expect(screen.queryByTestId("ask")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: TELL }));
+      const box = screen.getByTestId("ask") as HTMLTextAreaElement;
+      expect(box.dataset.herd).toBe("G9005");
+      expect(box.value).toContain("behöver rättas");
+      expect(box.value).toContain("- Antal födda: på intyget 6, rätt är 5");
+    });
+
+    it("asks again when the value changes, and Ändra takes the choice back", async () => {
+      await choose();
+      type("Antal födda", "7");
+      await wait(250);
+      expect(screen.getByText("Vad gäller?")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: TELL })).toBeNull();
+      type("Antal födda", "6");
+      await wait(250);
+      fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+      expect(screen.getByText("Vad gäller?")).toBeInTheDocument();
+    });
+
+    it("is not offered in Köpt kanin, where it would not be recorded", async () => {
+      await shownWith(
+        { doc: doc({ proposal: FOUND, held_elsewhere: held }), buyer: "G9001" },
+        false,
+      );
+      expect(
+        screen.getByRole("button", {
+          name: "Fotot lästes fel, Stamboken stämmer",
+        }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: WRONG })).toBeNull();
+    });
+
+    it("shows the number's year under the birth date", async () => {
+      const TIP = "Numret börjar med 22, så kaninen är född 2022.";
+      vi.mocked(reconcileDocument).mockResolvedValue({
+        rows: { birth_date: { registry: null, status: "ingen", tip: TIP } },
+        checks: [],
+      });
+      show(doc({ proposal: FOUND }));
+      await wait(250);
+      expect(screen.getByText(TIP)).toBeInTheDocument();
+    });
+  });
+
   describe("#762: what the save adds, shown before everything is answered", () => {
     const ADDS = "Klofärgen läggs till: brun.";
     const respond = async (): Promise<Reconciliation> => ({

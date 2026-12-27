@@ -1367,7 +1367,7 @@ def _save(item_id, document_id, body, user):
     if refused := inbox_reconcile.not_worked(item, number, user):  # never whether a rabbit there has it (#600)
         raise inbox.InboxError(403, refused)
     _require_paper(document, body, user)
-    kept, change, texts = [], None, {}
+    kept, change, texts, wrong = [], None, {}, {}
     if action == "pappersintyg":  # before anything is written; an older body has no `compared`
         compared = body.get("compared")
         change = inbox_reconcile.registry_change(compared, body.get("registry_changed"))
@@ -1381,6 +1381,7 @@ def _save(item_id, document_id, body, user):
             user,
             written=tuple(change[1]) if change else (),
         )
+        wrong = inbox_reconcile.paper_wrong(compared, body.get("paper_wrong"), kept, body.get("registry_kept"))
     if "litter_size" in kept:  # the registry's born count stands: _confirm_counts must not hold the paper's to it
         body = {**body, "litter_size": None}
     if action == "ny_kanin":
@@ -1399,6 +1400,7 @@ def _save(item_id, document_id, body, user):
         action,
         body.get("paper_number"),
         registry_kept=kept,
+        paper_wrong=wrong,
         renamed=written["name"][1] if "name" in written else None,
         texts_written=[key for key in written if key != "name"],
     )
