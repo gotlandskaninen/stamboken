@@ -885,10 +885,17 @@ def forget_recipient(kind, recipient_id):
 def forget_register_address(user_id):
     """
     The account is unlinked from its person: its mails went to the person's address (user_address), and an erasure of
-    the person no longer finds them. The queue forgets the address now, and the copies in Sent go to the trash.
+    the person no longer finds them. The queue forgets the address now, and the copies in Sent go to the trash. One
+    being built or sent right now loses its claim, as in forget_recipient, and is built again for the account's address.
     """
-    MailMessage.update(address_hash=None, trash_sent_copy=True).where(
-        MailMessage.recipient_kind == "user", MailMessage.recipient_id == user_id, MailMessage.status != "queued"
+    own = (MailMessage.recipient_kind == "user") & (MailMessage.recipient_id == user_id)
+    # a queued one too, if it has been out: retried after a bounce
+    out = (
+        (MailMessage.status != "queued") | MailMessage.address_hash.is_null(False) | MailMessage.sent_at.is_null(False)
+    )
+    MailMessage.update(address_hash=None, trash_sent_copy=True).where(own & out).execute()
+    MailMessage.update(status="queued", claim_token=None, claimed_at=None, next_attempt_at=_utcnow()).where(
+        own & (MailMessage.status == "sending")
     ).execute()
 
 

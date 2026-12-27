@@ -114,6 +114,44 @@ class TestUserAddress(MailTest):
                 row = self.row(row.id)
                 self.assertEqual((row.address_hash, row.trash_sent_copy), (None, True))
 
+    def test_an_unlink_takes_the_address_from_a_mail_on_its_way(self):
+        kind, connect = mail.MAIL_KINDS["ansokan.ny"], mail._connect
+        person = link(self.owner)
+
+        def unlink():
+            if db.Member.get_by_id(person.id).user_id:
+                unlink_member_user(person.id, actor=self.admin)
+
+        def built(params):
+            unlink()
+            return kind.build(params)
+
+        def connected(conn):
+            connect(conn)
+            unlink()
+
+        for step, patched in (
+            ("build", mock.patch.dict(mail.MAIL_KINDS, {"ansokan.ny": kind._replace(build=built)})),
+            ("connect", mock.patch.object(mail, "_connect", connected)),
+        ):
+            with self.subTest(step):
+                db.Member.update(user=self.owner.id).where(db.Member.id == person.id).execute()
+                with patched:
+                    row, sent = self.send(self.owner)
+                self.assertNotIn([REGISTER], sent)
+                self.assertNotEqual(row.address_hash, mail.address_hash(REGISTER))
+                mail.send_pending(mail._utcnow() + timedelta(minutes=1))
+                row = self.row(row.id)
+                self.assertEqual((row.status, row.address_hash), ("sent", mail.address_hash(ACCOUNT)))
+
+    def test_an_unlink_forgets_a_bounced_mail_that_waits_to_go_again(self):
+        person = link(self.owner)
+        row, _ = self.send(self.owner)
+        db.MailMessage.update(status="queued").where(db.MailMessage.id == row.id).execute()  # "Försök igen"
+        unlink_member_user(person.id, actor=self.admin)
+        row = self.row(row.id)
+        self.assertEqual((row.status, row.address_hash, row.trash_sent_copy), ("queued", None, True))
+
 
 class TestTyckTill(TyckTillTest):
     def test_the_form_the_receipt_and_the_mail_say_the_same_address(self):
