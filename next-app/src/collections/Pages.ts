@@ -11,6 +11,7 @@ import { GalleryBlock } from "../blocks/GalleryBlock";
 import { ColumnsBlock } from "../blocks/ColumnsBlock";
 import { DividerBlock } from "../blocks/DividerBlock";
 import { EmbedBlock } from "../blocks/EmbedBlock";
+import { IMAGE_ONLY } from "../lib/films";
 
 export const Pages: CollectionConfig = {
   slug: "pages",
@@ -72,6 +73,7 @@ export const Pages: CollectionConfig = {
       name: "featuredImage",
       type: "upload",
       relationTo: "media",
+      filterOptions: IMAGE_ONLY,
       label: "Utvald bild (hero-banner)",
     },
     {
