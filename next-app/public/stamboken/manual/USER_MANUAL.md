@@ -134,20 +134,20 @@ Under formuläret leder länken **Kom igång** till introduktionen för nya anv�
 
 #### Felmeddelanden vid inloggning
 
-| Text | Betyder |
-| --- | --- |
-| Koden kunde inte godkännas. … | Fel siffror, koden är äldre än tio minuter, eller du använder en annan webbläsare än den där du bad om koden. |
-| Länken fungerar bara i webbläsaren där du bad om koden. … | Skriv koden på inloggningssidan i stället, eller be om en ny. |
-| Ett annat konto är inloggat i den här webbläsaren. Vill du byta konto? | Klicka **Byt konto och logga in**. Annars klickar du **Begär en ny kod**, eller **Till inloggningen** på sidan för länken. |
-| Tiden för att skapa kontot har gått ut. … | Mer än 15 minuter har gått sedan koden. Be om en ny kod. |
-| Reglerna har uppdaterats. … | Reglerna ändrades medan du läste. Läs dem igen och kryssa i rutan. |
-| Det finns redan ett konto som kan vara ditt. … | Logga in med det kontot, eller mejla <stamboken@gotlandskaninen.se>. |
-| Tjänsten är tillfälligt otillgänglig. Försök igen senare. | Tillfälligt fel i tjänsten. |
-| Felaktigt användarnamn eller lösenord | Kontrollera stavning och versaler. Är du genbanksansvarig, genbankshjälpare, matrikeladministratör eller administratör fungerar bara föreningskontot. |
-| För många inloggningsförsök. Vänta en minut och försök igen. | Fem försök per minut är gränsen. |
-| Inloggning misslyckades. Försök igen senare. | Tillfälligt fel i tjänsten. |
-| Endast @gotlandskaninen.se-konton kan användas för Google-inloggning. … | Du valde ett privat Google-konto. Välj föreningskontot. |
-| Ditt föreningskonto är inte kopplat till Stamboken än. Kontakta administratören. | Föreningskontot finns men har inget konto i Stamboken. Mejla <stamboken@gotlandskaninen.se>. |
+| Text                                                                             | Betyder                                                                                                                                               |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Koden kunde inte godkännas. …                                                    | Fel siffror, koden är äldre än tio minuter, eller du använder en annan webbläsare än den där du bad om koden.                                         |
+| Länken fungerar bara i webbläsaren där du bad om koden. …                        | Skriv koden på inloggningssidan i stället, eller be om en ny.                                                                                         |
+| Ett annat konto är inloggat i den här webbläsaren. Vill du byta konto?           | Klicka **Byt konto och logga in**. Annars klickar du **Begär en ny kod**, eller **Till inloggningen** på sidan för länken.                            |
+| Tiden för att skapa kontot har gått ut. …                                        | Mer än 15 minuter har gått sedan koden. Be om en ny kod.                                                                                              |
+| Reglerna har uppdaterats. …                                                      | Reglerna ändrades medan du läste. Läs dem igen och kryssa i rutan.                                                                                    |
+| Det finns redan ett konto som kan vara ditt. …                                   | Logga in med det kontot, eller mejla <stamboken@gotlandskaninen.se>.                                                                                  |
+| Tjänsten är tillfälligt otillgänglig. Försök igen senare.                        | Tillfälligt fel i tjänsten.                                                                                                                           |
+| Felaktigt användarnamn eller lösenord                                            | Kontrollera stavning och versaler. Är du genbanksansvarig, genbankshjälpare, matrikeladministratör eller administratör fungerar bara föreningskontot. |
+| För många inloggningsförsök. Vänta en minut och försök igen.                     | Fem försök per minut är gränsen.                                                                                                                      |
+| Inloggning misslyckades. Försök igen senare.                                     | Tillfälligt fel i tjänsten.                                                                                                                           |
+| Endast @gotlandskaninen.se-konton kan användas för Google-inloggning. …          | Du valde ett privat Google-konto. Välj föreningskontot.                                                                                               |
+| Ditt föreningskonto är inte kopplat till Stamboken än. Kontakta administratören. | Föreningskontot finns men har inget konto i Stamboken. Mejla <stamboken@gotlandskaninen.se>.                                                          |
 
 ### Hitta i Stamboken
 
@@ -229,6 +229,7 @@ rutan finns kvar när du stänger Tyck till.
    synas, så titta på bilden innan du skickar. Vill du visa vad du skrev, skriv det i
    texten. Med **Bifoga bild** lägger du till en egen bild. Du kan skicka högst fyra
    bilder. Bilderna mejlas bara till föreningen och läggs aldrig ut öppet.
+
 4. Välj under **Vem får läsa det du skriver?**:
    - **Bara föreningen** – de som utvecklar Stamboken läser den.
    - **Alla** – texten läggs ut öppet på GitHub, utan ditt namn. Skriv inte andras
@@ -448,8 +449,7 @@ du har svarat på frågan om årets första kull, när den visas.
 
 #### Är det årets första kull?
 
-Kullnumren följer födelsedatumen under året: den första kullen är kull 1, den andra kull
-2. Registrerar du augustikullen först vet Stamboken inte om det fötts kullar tidigare i
+Kullnumren följer födelsedatumen under året: den första kullen är kull 1, den andra kull 2. Registrerar du augustikullen först vet Stamboken inte om det fötts kullar tidigare i
 år. Därför frågar Stamboken **Är det årets första kull?** innan kullen får sitt nummer.
 
 - **Ja, det är kull 1** – kullen får nummer 1.
@@ -615,14 +615,14 @@ Intyget går att verifiera av vem som helst genom QR-koden på PDF:en, se
 
 Meddelanden som stoppar registreringen:
 
-| Text | Betyder |
-| --- | --- |
-| Kan registreras om N dag(ar) | Kullen är yngre än 42 dagar. |
-| Fyll i hur många kaniner som var levande efter 6 veckor innan du kan utfärda intyg. | Fyll i fältet i steg 5 eller **Antal vid 6 veckor** på kullen. |
-| Kullen har … levande i kullistan men … levande vid 6 veckor. … | Markera de ungar som dog med öde **Död** först. Knappen **Välj kaniner att markera som döda** hjälper till. |
-| Kullen har inga fler intyg kvar: … | Antalet intyg begränsas av antalet levande vid sex veckor. Är det antalet fel, rätta det under **Kullar och parningar**, **Redigera**. |
-| Kullen är full: högst 9 kaniner per kull kan få individnummer. | Fler ungar än nio kan inte registreras i samma kull. |
-| Intyget kunde inte skapas: … | Kaninen är registrerad men intyget misslyckades. Försök igen senare eller kontakta genbanksansvarig. |
+| Text                                                                                | Betyder                                                                                                                                |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Kan registreras om N dag(ar)                                                        | Kullen är yngre än 42 dagar.                                                                                                           |
+| Fyll i hur många kaniner som var levande efter 6 veckor innan du kan utfärda intyg. | Fyll i fältet i steg 5 eller **Antal vid 6 veckor** på kullen.                                                                         |
+| Kullen har … levande i kullistan men … levande vid 6 veckor. …                      | Markera de ungar som dog med öde **Död** först. Knappen **Välj kaniner att markera som döda** hjälper till.                            |
+| Kullen har inga fler intyg kvar: …                                                  | Antalet intyg begränsas av antalet levande vid sex veckor. Är det antalet fel, rätta det under **Kullar och parningar**, **Redigera**. |
+| Kullen är full: högst 9 kaniner per kull kan få individnummer.                      | Fler ungar än nio kan inte registreras i samma kull.                                                                                   |
+| Intyget kunde inte skapas: …                                                        | Kaninen är registrerad men intyget misslyckades. Försök igen senare eller kontakta genbanksansvarig.                                   |
 
 ![Registrera kanin](registrera-kanin-mobil.png)
 
@@ -722,15 +722,15 @@ födelseordningen kan kaninen inte läggas till så, se tabellen.
 
 Meddelanden som stoppar registreringen:
 
-| Text | Betyder |
-| --- | --- |
-| Inget ledigt kullnummer passar kullens födelsedatum… | Kullarna som är födda före och efter den nya kullen har nummer i följd, till exempel 1 och 2. Registrera kullen med **+ Ny kull** och numrera om, se [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer). |
-| Honan har en kull som föddes …. Kullar av samma hona måste födas med minst 26 dagars mellanrum. | Honan har en annan kull nära det datumet. Kontrollera datumet, eller registrera kaninen från den kullen under **Kullar och parningar**. |
-| Fadern måste vara registrerad i samma genbank som modern. | Välj en hane av samma ras. |
-| Du får inte registrera kaniner i den här kullen. | Honan har sålts eller finns i en annan besättning. |
-| Parningen … är registrerad i besättning … (eller i en annan besättning). Kontakta genbanksansvarig. | Parningen är registrerad i en besättning som inte sålde honan direkt till dig, till exempel för att hon har sålts två gånger. Eller så köpte säljaren själv honan efter parningen, eller så finns det redan kaniner i parningen. |
-| Honan har en parning … utan registrerad födsel, eller Honan har en parning … inom dräktighetstiden | Honan har en parning utan födsel inom dräktighetstiden (38 dagar), men den ligger inte 26–38 dagar före födelsedatumet. Kontrollera datumen. Blev parningen ingen kull, ta bort den under **Kullar och parningar** först. Står det en besättning efter datumet registrerade säljaren parningen: kontrollera också fadern, och be den besättningen ta bort parningen om den inte blev någon kull. |
-| Kaninen måste vara minst 42 dagar gammal för att registreras. | Vänta tills kullen är sex veckor. |
+| Text                                                                                                | Betyder                                                                                                                                                                                                                                                                                                                                                                                          |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Inget ledigt kullnummer passar kullens födelsedatum…                                                | Kullarna som är födda före och efter den nya kullen har nummer i följd, till exempel 1 och 2. Registrera kullen med **+ Ny kull** och numrera om, se [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer).                                                                                                                                                                                |
+| Honan har en kull som föddes …. Kullar av samma hona måste födas med minst 26 dagars mellanrum.     | Honan har en annan kull nära det datumet. Kontrollera datumet, eller registrera kaninen från den kullen under **Kullar och parningar**.                                                                                                                                                                                                                                                          |
+| Fadern måste vara registrerad i samma genbank som modern.                                           | Välj en hane av samma ras.                                                                                                                                                                                                                                                                                                                                                                       |
+| Du får inte registrera kaniner i den här kullen.                                                    | Honan har sålts eller finns i en annan besättning.                                                                                                                                                                                                                                                                                                                                               |
+| Parningen … är registrerad i besättning … (eller i en annan besättning). Kontakta genbanksansvarig. | Parningen är registrerad i en besättning som inte sålde honan direkt till dig, till exempel för att hon har sålts två gånger. Eller så köpte säljaren själv honan efter parningen, eller så finns det redan kaniner i parningen.                                                                                                                                                                 |
+| Honan har en parning … utan registrerad födsel, eller Honan har en parning … inom dräktighetstiden  | Honan har en parning utan födsel inom dräktighetstiden (38 dagar), men den ligger inte 26–38 dagar före födelsedatumet. Kontrollera datumen. Blev parningen ingen kull, ta bort den under **Kullar och parningar** först. Står det en besättning efter datumet registrerade säljaren parningen: kontrollera också fadern, och be den besättningen ta bort parningen om den inte blev någon kull. |
+| Kaninen måste vara minst 42 dagar gammal för att registreras.                                       | Vänta tills kullen är sex veckor.                                                                                                                                                                                                                                                                                                                                                                |
 
 ### När pappret och Stamboken har olika individnummer
 
@@ -1119,6 +1119,7 @@ annonsen på webben, också de som inte är medlemmar.
    - **Alla**: vem som helst.
 
    Står inget valt när du kommer tillbaka till ett utkast väljer du igen.
+
 7. **Individnumret.** Medlemmar ser alltid numret. Kryssa i **Visa individnumret för alla**
    om andra också ska se det. Numret visar vilken besättning kaninen kommer från.
 8. **Köparen skriver till dig genom Stamboken.** Du får meddelandet som ett mejl. Vill du
@@ -1239,8 +1240,8 @@ flyttar utan att säljas.
      också **Varför saknas försäljningsbeviset?**: **Sålde på ett äldre intyg**,
      **Köparen ville inte lämna uppgifter**, **Beviset skrevs aldrig** eller **Annan
      orsak**. **Köparen ville inte lämna uppgifter** finns bara när köparen har ingen
-    e-post: har du fyllt i köparens uppgifter kan den inte vara orsaken, och
-    Stamboken visar den inte. Du kan inte gå vidare utan orsak. Den sparas med försäljningen, och
+     e-post: har du fyllt i köparens uppgifter kan den inte vara orsaken, och
+     Stamboken visar den inte. Du kan inte gå vidare utan orsak. Den sparas med försäljningen, och
      genbanksansvarig ser den i kaninens historik. Genbanksansvarig som lägger in
      försäljningen från ett papper eller i en rättelse har också **Framgår inte av
      underlaget**.
@@ -1345,9 +1346,11 @@ raden säger att du har avvisat den. Har du svarat **Finns kvar** för kaninen d
 godkänner. En familjemedlem eller skötare med åtkomst svarar på samma sätt. Har begäran gått
 till genbanksansvarig säger raden det, men du kan fortfarande svara.
 
-Har du skickat ett intyg på en kanin som står i en annan besättning, kan genbanksansvarig skicka
-samma fråga åt dig. Du får då ett mejl om att frågan är skickad, och begäran syns i rutan
-**Köpta kaniner**.
+Har du skickat ett intyg på en kanin som står i en annan besättning, kan den som handlägger
+intyget skicka samma fråga åt dig. Du får då ett mejl om att frågan är skickad, och begäran syns i
+rutan **Köpta kaniner**. Har säljaren redan undertecknat försäljningen på intyget kan den
+registreras direkt. Då får du ett mejl om att kaninen är registrerad i din besättning, och säljaren
+får besked utan att behöva svara.
 
 ### Provpara
 
@@ -1493,6 +1496,7 @@ e-postadress och en kod, och kan sköta besättningen när du har gett personen
    Huvudmedlemmen behöver ingen **Ge åtkomst**: när medlemskapet är aktivt har
    huvudmedlemmen alla medlemskapets besättningar. På raden står till exempel
    "G1274 (huvudmedlem)".
+
 7. Be personen gå till inloggningen och logga in med sin e-postadress och koden i
    mejlet, se [Logga in med kod](#logga-in-med-kod). Kontot skapas första gången
    personen loggar in, se [Skapa ditt konto första gången](#skapa-ditt-konto-första-gången).
@@ -2193,63 +2197,63 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 
 ### Felmeddelanden och vad de betyder
 
-| Text | Var | Gör så här |
-| --- | --- | --- |
-| Sessionen har gått ut | Överallt | Klicka **Logga in igen**. |
-| Det gick inte att logga ut. Du kan fortfarande vara inloggad. … | Överallt | Vänta en stund och klicka **Logga ut** igen. Lämna inte en delad dator innan du är utloggad. |
-| Ditt konto finns inte i testmiljön ännu | Testmiljön | Dina medlemsuppgifter är oftast nyare än kopian. Klicka **Byt till riktiga stamboken**. Finns inte knappen klickar du **Logga ut**. Mejla <stamboken@gotlandskaninen.se> om du vill komma in i testmiljön. |
-| Det gick inte att byta. Du är kvar i … | När du byter mellan testmiljön och riktiga stamboken | Klicka på knappen en gång till. Går det ändå inte, kontrollera att du har internet. |
-| Du har bytt till … i en annan flik. … | Överst på sidan | Klicka **Ladda om sidan** innan du fortsätter. |
-| Miljön har bytts. Ladda om sidan. | När du sparar, skickar eller provparar | Du har bytt mellan testmiljön och riktiga stamboken i en annan flik. Inget sparades. Ladda om sidan. |
-| Stamboken har uppdaterats, och det senaste du gjorde sparades inte. … | Överallt | Se [När Stamboken uppdateras](#när-stamboken-uppdateras). |
-| Du har inte behörighet | Parning, kull | Du äger inte besättningen. Kontakta genbanksansvarig. |
-| Parningen är redan registrerad | Ny parning | Samma par och datum finns redan. |
-| Parningen … är redan registrerad i besättning … (eller i en annan besättning) | Ny parning, ny kull | Besättningen som sålde honan har registrerat parningen. Föddes kullen innan honan flyttade är det den besättningen som registrerar den. |
-| Honan har en parning … utan registrerad födsel | Ny parning, ny kull | Kontrollera datumen. Kom kullen från den parningen, registrera födseln på den. Blev parningen ingen kull, ta bort den. Står det en besättning efter datumet är det den besättningen som kan ta bort parningen. |
-| Honan har en kull som föddes …, efter parningen … | Registrera födsel | Honan födde en annan kull mellan parningen och den här födseln. Kontrollera datumen. |
-| Kullen som föddes … har parningen …, före den här kullens födsel … | Ny kull | Den senare kullen registrerades först och fick ett uppskattat parningsdatum. Ändra det datumet på den kullen under **Kullar och parningar**, sedan går den tidigare kullen att registrera. |
-| Honan var dräktig från parningen … tills kullen föddes … | Ny parning | Parningen ligger inom en tidigare dräktighet. Tidigast samma dag som kullen föddes. |
-| Kullar av samma hona måste födas med minst 26 dagars mellanrum | Ny kull, Registrera födsel | Kontrollera födelsedatumet. Två kullar kan inte födas närmare än en dräktighet (26 dagar). |
-| Födseln är redan registrerad | Registrera födsel | Kullen finns redan på kortet. |
-| Modern stod inte i … på födelsedagen … | Ny kull, Registrera födsel, ny kanin | Har du köpt honan: registrera först köpet, med rätt datum. Kullen hör till den besättning där hon stod när ungarna föddes, så har du sålt honan registrerar köparen kullen. |
-| Stamboken vet inte var modern stod på födelsedagen … | Ny kull, Registrera födsel, ny kanin | En gammal flytt saknar besättning. Kontakta genbanksansvarig. |
-| Datumet får inte vara tidigare än … | Sälj eller flytta | Kaninen är yngre än 43 dagar eller såldes nyligen. |
-| Kaninen är registrerad som död … Säljdatumet kan inte vara senare. | Årsrapport | Kaninen dog enligt Stamboken före säljdagen. Välj ett tidigare säljdatum. Är dödsdatumet fel rättas det först: **Ångra dödsrapportering** på kaninens sida, eller be genbanksansvarig. |
-| Stamboken visar att kaninen levde … Dödsdatumet kan inte vara tidigare. | Rapportera död, Årsrapport | Kaninen köptes, fick en kull eller årsrapporterades efter dagen du skrev. Kontrollera datumet, eller kontakta genbanksansvarig om uppgiften i Stamboken är fel. |
-| Årsrapporten säger att kaninen finns kvar 31 december … Har den dött, ändra det i årsrapporten. | Rapportera död | Årsrapporten är skickad med svaret att kaninen finns kvar. Öppna den, välj **Ändra** och svara **Död** för kaninen. |
-| Försäljningen registrerades för mer än 7 dagar sedan | Ångra försäljning | Kontakta genbanksansvarig. |
-| Texten innehåller en e-postadress eller ett telefonnummer | Ångra, korrigera | Ta bort personuppgiften ur anledningen. |
-| Kunde inte ladda kaniner. Försök igen senare. | Alla kaniner | Tillfälligt fel; ladda om sidan. |
-| Du har inte behörighet att se genetiken för den här genbanken. | Genetik | Du är inte genbanksansvarig för vald genbank. |
-| Beräkningen gick inte att hämta. Försök igen om en stund. | Genetik | Tillfälligt fel; klicka **Försök igen** eller ladda om sidan om en stund. |
-| Du är utloggad. Logga in igen för att se beräkningen. | Genetik | Logga in igen. |
-| Kullarnas genomsnitt gick inte att hämta. Försök igen om en stund. | Genetik, Inavelsgränser | Tillfälligt fel. Gränserna går ändå att ändra. Klicka **Försök igen** om en stund. |
-| Utred närmare upp till kan inte vara lägre än Bra upp till. | Genetik, Inavelsgränser | Den andra gränsen är lägre än den första. Inget är sparat. Höj den andra eller lämna den tom. |
-| Gränserna har ändrats sedan sidan öppnades. Ladda om sidan och försök igen. | Genetik, Inavelsgränser | Någon annan ändrade gränserna medan du hade sidan öppen. Inget är sparat. Ladda om sidan och se de nya gränserna innan du ändrar. |
-| Skriv inte telefonnummer, e-post, individnummer eller besättningsnummer i texten. … | Annons | Ta bort numret eller adressen ur texten. Telefon och e-post visar du med kryssen. |
-| Välj en ort. / Orten finns inte i listan. Välj en ort i listan. | Annons | Skriv orten eller postnumret och välj i listan. |
-| Välj vem du vill sälja till. | Annons | Välj ett av de tre alternativen. |
-| En kanin utan intyg kan inte säljas till en besättning. Välj Medlemmar eller Alla. | Annons | Välj **Medlemmar** eller **Alla**, eller skapa intyget först. |
-| Skriv priset i hela kronor, högst 100 000. | Annons | Skriv bara siffror, utan ören. |
-| Vi har ingen e-postadress till dig. Kryssa i att telefonnumret ska visas. … | Annons | Kryssa i **Mitt telefonnummer**, eller lägg in din e-post i **Min profil**. |
-| … finns redan i en annan annons. Ta bort den ur en av annonserna. | Annons | Ta bort kaninen som texten nämner ur en av annonserna. |
-| Du är utloggad. Det du har skrivit finns kvar. Logga in igen. | Annons | Klicka **Logga in**. Du kommer tillbaka till samma sida. |
-| Texten får vara högst 2 000 tecken. | Annons | Korta texten. |
-| Bilden kunde inte visas här, men den kan synas i annonsen. | Förhandsgranskningen | Ingen åtgärd. Kontrollera bilden i annonsen när du har publicerat. |
-| Skriv vad som är fel. | Anmäl annonsen | Skriv i fältet **Vad är fel?**. |
-| Koden gäller inte längre. Skicka meddelandet igen. | Kontakta säljaren | Skicka meddelandet igen. Du får en ny kod. |
-| Annonsen har ingen kanin som kan säljas. Välj en kanin. | Annons | Kaninen är såld eller död. Välj en annan. |
-| Du kan bara välja levande kaniner som finns i din besättning. | Annons | Kontrollera att kaninen lever och står i din besättning. |
-| Du har inte längre rätt till besättningen. Du kan bara ta bort annonsen. | Annons | Ta bort annonsen, eller be besättningens ägare om åtkomst. |
-| Numret gäller en annan kanin sedan sidan laddades. Ladda om sidan. | Annons | Ladda om sidan. |
-| Annonsen har ändrats sedan du öppnade den. Ladda om sidan och försök igen. | Annons | Ladda om sidan. |
-| Annonsen eller kaninen ändras av någon annan just nu. Försök igen om en stund. | Annons | Vänta en stund och försök igen. |
-| Ett mejl om annonsen skickas just nu. Försök igen om en stund. | Ta bort annons | Vänta en stund och försök igen. |
-| Annonsen är borttagen. Gör en ny annons. | Annons | Börja om på kaninens sida. |
-| Koden stämmer inte. Läs i mejlet och försök igen. | Kontakta säljaren | Skriv de åtta siffrorna ur det senaste mejlet. |
-| Koden gäller inte längre. Klicka på Skicka koden igen för att få en ny. | Kontakta säljaren | Klicka **Skicka koden igen**. |
-| Du har redan skickat tre meddelanden om den här annonsen. | Kontakta säljaren | Vänta på säljarens svar. |
-| Det har gjorts för många försök. Försök igen senare. | Kontakta säljaren | Vänta till senare, till exempel nästa dag. |
+| Text                                                                                            | Var                                                  | Gör så här                                                                                                                                                                                                     |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sessionen har gått ut                                                                           | Överallt                                             | Klicka **Logga in igen**.                                                                                                                                                                                      |
+| Det gick inte att logga ut. Du kan fortfarande vara inloggad. …                                 | Överallt                                             | Vänta en stund och klicka **Logga ut** igen. Lämna inte en delad dator innan du är utloggad.                                                                                                                   |
+| Ditt konto finns inte i testmiljön ännu                                                         | Testmiljön                                           | Dina medlemsuppgifter är oftast nyare än kopian. Klicka **Byt till riktiga stamboken**. Finns inte knappen klickar du **Logga ut**. Mejla <stamboken@gotlandskaninen.se> om du vill komma in i testmiljön.     |
+| Det gick inte att byta. Du är kvar i …                                                          | När du byter mellan testmiljön och riktiga stamboken | Klicka på knappen en gång till. Går det ändå inte, kontrollera att du har internet.                                                                                                                            |
+| Du har bytt till … i en annan flik. …                                                           | Överst på sidan                                      | Klicka **Ladda om sidan** innan du fortsätter.                                                                                                                                                                 |
+| Miljön har bytts. Ladda om sidan.                                                               | När du sparar, skickar eller provparar               | Du har bytt mellan testmiljön och riktiga stamboken i en annan flik. Inget sparades. Ladda om sidan.                                                                                                           |
+| Stamboken har uppdaterats, och det senaste du gjorde sparades inte. …                           | Överallt                                             | Se [När Stamboken uppdateras](#när-stamboken-uppdateras).                                                                                                                                                      |
+| Du har inte behörighet                                                                          | Parning, kull                                        | Du äger inte besättningen. Kontakta genbanksansvarig.                                                                                                                                                          |
+| Parningen är redan registrerad                                                                  | Ny parning                                           | Samma par och datum finns redan.                                                                                                                                                                               |
+| Parningen … är redan registrerad i besättning … (eller i en annan besättning)                   | Ny parning, ny kull                                  | Besättningen som sålde honan har registrerat parningen. Föddes kullen innan honan flyttade är det den besättningen som registrerar den.                                                                        |
+| Honan har en parning … utan registrerad födsel                                                  | Ny parning, ny kull                                  | Kontrollera datumen. Kom kullen från den parningen, registrera födseln på den. Blev parningen ingen kull, ta bort den. Står det en besättning efter datumet är det den besättningen som kan ta bort parningen. |
+| Honan har en kull som föddes …, efter parningen …                                               | Registrera födsel                                    | Honan födde en annan kull mellan parningen och den här födseln. Kontrollera datumen.                                                                                                                           |
+| Kullen som föddes … har parningen …, före den här kullens födsel …                              | Ny kull                                              | Den senare kullen registrerades först och fick ett uppskattat parningsdatum. Ändra det datumet på den kullen under **Kullar och parningar**, sedan går den tidigare kullen att registrera.                     |
+| Honan var dräktig från parningen … tills kullen föddes …                                        | Ny parning                                           | Parningen ligger inom en tidigare dräktighet. Tidigast samma dag som kullen föddes.                                                                                                                            |
+| Kullar av samma hona måste födas med minst 26 dagars mellanrum                                  | Ny kull, Registrera födsel                           | Kontrollera födelsedatumet. Två kullar kan inte födas närmare än en dräktighet (26 dagar).                                                                                                                     |
+| Födseln är redan registrerad                                                                    | Registrera födsel                                    | Kullen finns redan på kortet.                                                                                                                                                                                  |
+| Modern stod inte i … på födelsedagen …                                                          | Ny kull, Registrera födsel, ny kanin                 | Har du köpt honan: registrera först köpet, med rätt datum. Kullen hör till den besättning där hon stod när ungarna föddes, så har du sålt honan registrerar köparen kullen.                                    |
+| Stamboken vet inte var modern stod på födelsedagen …                                            | Ny kull, Registrera födsel, ny kanin                 | En gammal flytt saknar besättning. Kontakta genbanksansvarig.                                                                                                                                                  |
+| Datumet får inte vara tidigare än …                                                             | Sälj eller flytta                                    | Kaninen är yngre än 43 dagar eller såldes nyligen.                                                                                                                                                             |
+| Kaninen är registrerad som död … Säljdatumet kan inte vara senare.                              | Årsrapport                                           | Kaninen dog enligt Stamboken före säljdagen. Välj ett tidigare säljdatum. Är dödsdatumet fel rättas det först: **Ångra dödsrapportering** på kaninens sida, eller be genbanksansvarig.                         |
+| Stamboken visar att kaninen levde … Dödsdatumet kan inte vara tidigare.                         | Rapportera död, Årsrapport                           | Kaninen köptes, fick en kull eller årsrapporterades efter dagen du skrev. Kontrollera datumet, eller kontakta genbanksansvarig om uppgiften i Stamboken är fel.                                                |
+| Årsrapporten säger att kaninen finns kvar 31 december … Har den dött, ändra det i årsrapporten. | Rapportera död                                       | Årsrapporten är skickad med svaret att kaninen finns kvar. Öppna den, välj **Ändra** och svara **Död** för kaninen.                                                                                            |
+| Försäljningen registrerades för mer än 7 dagar sedan                                            | Ångra försäljning                                    | Kontakta genbanksansvarig.                                                                                                                                                                                     |
+| Texten innehåller en e-postadress eller ett telefonnummer                                       | Ångra, korrigera                                     | Ta bort personuppgiften ur anledningen.                                                                                                                                                                        |
+| Kunde inte ladda kaniner. Försök igen senare.                                                   | Alla kaniner                                         | Tillfälligt fel; ladda om sidan.                                                                                                                                                                               |
+| Du har inte behörighet att se genetiken för den här genbanken.                                  | Genetik                                              | Du är inte genbanksansvarig för vald genbank.                                                                                                                                                                  |
+| Beräkningen gick inte att hämta. Försök igen om en stund.                                       | Genetik                                              | Tillfälligt fel; klicka **Försök igen** eller ladda om sidan om en stund.                                                                                                                                      |
+| Du är utloggad. Logga in igen för att se beräkningen.                                           | Genetik                                              | Logga in igen.                                                                                                                                                                                                 |
+| Kullarnas genomsnitt gick inte att hämta. Försök igen om en stund.                              | Genetik, Inavelsgränser                              | Tillfälligt fel. Gränserna går ändå att ändra. Klicka **Försök igen** om en stund.                                                                                                                             |
+| Utred närmare upp till kan inte vara lägre än Bra upp till.                                     | Genetik, Inavelsgränser                              | Den andra gränsen är lägre än den första. Inget är sparat. Höj den andra eller lämna den tom.                                                                                                                  |
+| Gränserna har ändrats sedan sidan öppnades. Ladda om sidan och försök igen.                     | Genetik, Inavelsgränser                              | Någon annan ändrade gränserna medan du hade sidan öppen. Inget är sparat. Ladda om sidan och se de nya gränserna innan du ändrar.                                                                              |
+| Skriv inte telefonnummer, e-post, individnummer eller besättningsnummer i texten. …             | Annons                                               | Ta bort numret eller adressen ur texten. Telefon och e-post visar du med kryssen.                                                                                                                              |
+| Välj en ort. / Orten finns inte i listan. Välj en ort i listan.                                 | Annons                                               | Skriv orten eller postnumret och välj i listan.                                                                                                                                                                |
+| Välj vem du vill sälja till.                                                                    | Annons                                               | Välj ett av de tre alternativen.                                                                                                                                                                               |
+| En kanin utan intyg kan inte säljas till en besättning. Välj Medlemmar eller Alla.              | Annons                                               | Välj **Medlemmar** eller **Alla**, eller skapa intyget först.                                                                                                                                                  |
+| Skriv priset i hela kronor, högst 100 000.                                                      | Annons                                               | Skriv bara siffror, utan ören.                                                                                                                                                                                 |
+| Vi har ingen e-postadress till dig. Kryssa i att telefonnumret ska visas. …                     | Annons                                               | Kryssa i **Mitt telefonnummer**, eller lägg in din e-post i **Min profil**.                                                                                                                                    |
+| … finns redan i en annan annons. Ta bort den ur en av annonserna.                               | Annons                                               | Ta bort kaninen som texten nämner ur en av annonserna.                                                                                                                                                         |
+| Du är utloggad. Det du har skrivit finns kvar. Logga in igen.                                   | Annons                                               | Klicka **Logga in**. Du kommer tillbaka till samma sida.                                                                                                                                                       |
+| Texten får vara högst 2 000 tecken.                                                             | Annons                                               | Korta texten.                                                                                                                                                                                                  |
+| Bilden kunde inte visas här, men den kan synas i annonsen.                                      | Förhandsgranskningen                                 | Ingen åtgärd. Kontrollera bilden i annonsen när du har publicerat.                                                                                                                                             |
+| Skriv vad som är fel.                                                                           | Anmäl annonsen                                       | Skriv i fältet **Vad är fel?**.                                                                                                                                                                                |
+| Koden gäller inte längre. Skicka meddelandet igen.                                              | Kontakta säljaren                                    | Skicka meddelandet igen. Du får en ny kod.                                                                                                                                                                     |
+| Annonsen har ingen kanin som kan säljas. Välj en kanin.                                         | Annons                                               | Kaninen är såld eller död. Välj en annan.                                                                                                                                                                      |
+| Du kan bara välja levande kaniner som finns i din besättning.                                   | Annons                                               | Kontrollera att kaninen lever och står i din besättning.                                                                                                                                                       |
+| Du har inte längre rätt till besättningen. Du kan bara ta bort annonsen.                        | Annons                                               | Ta bort annonsen, eller be besättningens ägare om åtkomst.                                                                                                                                                     |
+| Numret gäller en annan kanin sedan sidan laddades. Ladda om sidan.                              | Annons                                               | Ladda om sidan.                                                                                                                                                                                                |
+| Annonsen har ändrats sedan du öppnade den. Ladda om sidan och försök igen.                      | Annons                                               | Ladda om sidan.                                                                                                                                                                                                |
+| Annonsen eller kaninen ändras av någon annan just nu. Försök igen om en stund.                  | Annons                                               | Vänta en stund och försök igen.                                                                                                                                                                                |
+| Ett mejl om annonsen skickas just nu. Försök igen om en stund.                                  | Ta bort annons                                       | Vänta en stund och försök igen.                                                                                                                                                                                |
+| Annonsen är borttagen. Gör en ny annons.                                                        | Annons                                               | Börja om på kaninens sida.                                                                                                                                                                                     |
+| Koden stämmer inte. Läs i mejlet och försök igen.                                               | Kontakta säljaren                                    | Skriv de åtta siffrorna ur det senaste mejlet.                                                                                                                                                                 |
+| Koden gäller inte längre. Klicka på Skicka koden igen för att få en ny.                         | Kontakta säljaren                                    | Klicka **Skicka koden igen**.                                                                                                                                                                                  |
+| Du har redan skickat tre meddelanden om den här annonsen.                                       | Kontakta säljaren                                    | Vänta på säljarens svar.                                                                                                                                                                                       |
+| Det har gjorts för många försök. Försök igen senare.                                            | Kontakta säljaren                                    | Vänta till senare, till exempel nästa dag.                                                                                                                                                                     |
 
 ### Kontakt
 

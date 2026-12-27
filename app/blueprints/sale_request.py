@@ -143,6 +143,7 @@ def create_from_item(item_id):
             body.get("buyer"),
             decide=body.get("decide") is True,
             signed=body.get("signed") is True,
+            compared_rabbit=body.get("compared_rabbit"),
             compared=body.get("compared"),
             registry_kept=body.get("registry_kept"),
         )

@@ -3,7 +3,7 @@
 {% block body %}
 Hej!
 
-{% if signed %}{{ number }} är registrerad som såld från {{ herd }} till {{ buyer_herd }}. Försäljningsdatum: {{ datum }}.
+{% if signed %}{{ number }} är registrerad som såld från {{ herd }} till {{ buyer_herd }}. Säljdatum: {{ datum }}.
 
 Föreningen har fått kaninens intyg, och där har säljaren undertecknat försäljningen. Därför får du ingen fråga om att godkänna den, och du behöver inte göra något.
 

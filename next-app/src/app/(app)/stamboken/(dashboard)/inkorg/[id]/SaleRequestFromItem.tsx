@@ -199,6 +199,7 @@ export function SaleRequestFromItem({
             " Har den skickats av misstag kan du dra tillbaka den och skicka en ny."}
           {retractable &&
             asksSigned &&
+            !escalated &&
             " Har säljaren undertecknat försäljningen på intyget, dra tillbaka begäran och registrera försäljningen direkt."}
         </p>
         {item && (
@@ -373,7 +374,8 @@ export function SaleRequestFromItem({
           {asksSigned && (
             <fieldset className={styles.noteAbout} disabled={pending}>
               <legend>
-                Har säljaren undertecknat försäljningen på intyget?
+                Har säljaren, {found.herd}, undertecknat försäljningen till{" "}
+                {buyer} på intyget?
               </legend>
               {(
                 [
@@ -386,14 +388,23 @@ export function SaleRequestFromItem({
                     type="radio"
                     name={signedId}
                     checked={signed === value}
-                    onChange={() => setSigned(value)}
+                    onChange={() => {
+                      setSigned(value);
+                      setError(null);
+                    }}
                   />
                   {label}
                 </label>
               ))}
             </fieldset>
           )}
-          <SaleDatePicker value={date} onChange={setDate} />
+          <SaleDatePicker
+            value={date}
+            onChange={(value) => {
+              setDate(value);
+              setError(null);
+            }}
+          />
           {asksSigned && signed === null ? (
             <p className={styles.muted}>
               Svara först på frågan om underskriften. Titta efter säljarens
@@ -402,8 +413,8 @@ export function SaleRequestFromItem({
           ) : asksSigned && signed ? (
             <p className={styles.muted}>
               Skriv datumet som står på intyget. Kaninen flyttas till {buyer}{" "}
-              direkt. {found.herd} och avsändaren får veta att försäljningen är
-              registrerad.
+              direkt, och säljaren får ingen fråga. Avsändaren får veta att
+              försäljningen är registrerad.
             </p>
           ) : found.decides ? (
             <p className={styles.muted}>

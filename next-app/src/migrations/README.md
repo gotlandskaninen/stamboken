@@ -31,9 +31,9 @@ volume rebuilds correctly from scratch.
 
 **production (`docker-compose.production.yml`):** next-app is a prebuilt ghcr
 image, so CI must also build+push the `migrate`-target image, and the deploy
-must run it (`cms-migrate`) before the data seed. *(Wired: `build-and-publish.yml`
+must run it (`cms-migrate`) before the data seed. _(Wired: `build-and-publish.yml`
 builds/pushes the image and the deploy gates on `docker compose run --rm cms-migrate`
-before restarting next-app.)*
+before restarting next-app.)_
 
 ### Workflow for later schema changes
 

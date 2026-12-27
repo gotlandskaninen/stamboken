@@ -309,6 +309,15 @@ NOT_WAITING_FOR_SALES = "Posten väntar på ett svar. Arbeta vidare med den för
 ONLY_MANAGERS = "Bara genbanksansvarig registrerar försäljningen direkt."
 ASKABLE = "Säljaren kan få frågan. Skicka en försäljningsbegäran i stället."
 NO_SELLER_BOX = "Intyget har ingen ruta för säljarens underskrift. Skicka en försäljningsbegäran i stället."
+DIGITAL_PAPER = (
+    "Fotot ser ut att vara av ett digitalt intyg, som inte har någon ruta för säljarens underskrift. Är det ett äldre "
+    "pappersintyg, välj det i Format under fotot. Annars skicka en försäljningsbegäran."
+)
+OTHER_RABBIT = "Numret har gått till en annan kanin sedan du öppnade ärendet. Ladda om sidan."
+REFUSED_BEFORE = (
+    "Säljaren eller genbanksansvarig har sagt nej till försäljningen, så bara genbanksansvarig registrerar den direkt. "
+    "Skicka en försäljningsbegäran i stället."
+)
 LATER_THAN_SALE = (  # as LATER_EVENT, to the queue's handler who registers at once
     "Kaninen har en registrerad händelse på säljdatumet eller senare, till exempel säljarens Finns kvar den "
     "31 december. Skicka en försäljningsbegäran i stället, så avgör genbanksansvarig försäljningen."
@@ -383,6 +392,7 @@ def create_for_item(
     signed=False,
     compared=None,
     registry_kept=None,
+    compared_rabbit=None,
 ) -> SaleRequest:
     """
     The handler's request from `item`, locked by the caller, for the rabbit `document_id`'s certificate is of: from
@@ -392,7 +402,8 @@ def create_for_item(
     handler may ask for its other certificates meanwhile (#450).
     With `decide`, genbanksansvarig registers the sale at once, when the request would come to them (#450: nobody
     can ask the seller), and the sender hears that it is registered. With `signed`, the handler has seen the seller's
-    signature on the certificate: any handler registers it at once and nobody is asked (#734), except from GX1/MX1.
+    signature on the certificate: any handler registers it at once and nobody is asked (#734), except from GX1/MX1 or
+    after a no. `compared_rabbit` is the id of the rabbit the form compared: its number may have passed to another.
     """
     decide = decide or signed
     inbox.require_handler(item, user)
@@ -416,6 +427,12 @@ def create_for_item(
         raise SaleRequestError(404, NOT_IN_GENEBANK, field="number")
     if document.individual_id is not None and rabbit.id != document.individual_id:  # the certificate and its copy
         raise SaleRequestError(409, SAVED_ON.format(number=document.individual.number), field="number")
+    if signed and compared_rabbit is not None and compared_rabbit != rabbit.id:
+        raise SaleRequestError(409, OTHER_RABBIT, field="number")
+    # a format not set, and no copy made of it as a paper: the numbers tell, as in _copy_follows
+    if signed and document.cert_format is None and document.public_path is None:
+        if _digital_photo(document, rabbit, number):
+            raise SaleRequestError(409, DIGITAL_PAPER)
     sent = _waiting_from(item, document)  # one request per certificate: its answer closes the document
     if sent is not None and (sent.individual_id, sent.to_herd_id) != (rabbit.id, herd.id):
         raise SaleRequestError(409, SENT_ALREADY)  # the same rabbit and buyer: _create's older requests give way
@@ -488,8 +505,11 @@ def _create(
         if decide and why is None and not signed:  # under the lock: the seller is asked, not passed over
             raise SaleRequestError(409, ASKABLE, field="number")
         # as decides_for_seller: the buyer's genebank. A signature is the herd's in the genebank, never GX1/MX1's.
-        if decide and not (signed and why != "utanfor") and not inbox.manages(user, herd.genebank_id):
-            raise SaleRequestError(403, ONLY_MANAGERS)
+        if decide and not inbox.manages(user, herd.genebank_id):
+            if not signed or why == "utanfor":
+                raise SaleRequestError(403, ONLY_MANAGERS)
+            if _refused_before(rabbit, seller, herd):
+                raise SaleRequestError(403, REFUSED_BEFORE)
         later = _registered_since(rabbit.id, sale_date)  # the seller could not approve it (#542)
         if later and signed:
             raise SaleRequestError(400, LATER_THAN_SALE, field="sale_date")
@@ -540,6 +560,21 @@ def _create(
                 inbox.notify(member.user_id, "forsaljning_begard", None, individual=rabbit.id, mailed=True)
             _mail("forsaljning.begaran", member, request, user)
     return request
+
+
+def _refused_before(rabbit, seller, herd):
+    """The seller, or genbanksansvarig, has said no (`reason`) to this sale, also to a request taken back since."""
+    return (
+        SaleRequest.select()
+        .where(
+            SaleRequest.individual == rabbit.id,
+            SaleRequest.from_herd == seller.id,
+            SaleRequest.to_herd == herd.id,
+            SaleRequest.state != "godkand",
+            SaleRequest.reason.is_null(False),
+        )
+        .exists()
+    )
 
 
 def _active(herd):
@@ -834,21 +869,27 @@ def _normal_number(text):
 def _copy_follows(item, document, request, sent, state):
     """
     An approved sale from a paper certificate on an open item, its original kept: its copy goes on the rabbit. A
-    digital one's never does: marked so, read or searched by a digital certificate's number, or of a rabbit with a
-    digital certificate unless the paper read is its paper one. A closed item has no handler to make it.
+    digital one's never does: marked so, or _digital_photo. A closed item has no handler to make it.
     """
     if state != "godkand" or item.state not in inbox.OPEN_STATES or document.doc_type != "intyg":
         return False
     if document.original_path is None or document.cert_format in inbox.DIGITAL_FORMATS:
         return False
+    return not _digital_photo(document, request.individual, (sent.detail or {}).get("searched"))
+
+
+def _digital_photo(document, rabbit, searched):
+    """
+    By its numbers the photo is of a digital certificate: read or searched by a digital certificate's number, or of a
+    rabbit with a digital certificate unless the paper read is its paper one.
+    """
     read = _read(document, "paper_certificate")
-    if any(digital_holder(n) is not None for n in (read, (sent.detail or {}).get("searched")) if isinstance(n, str)):
-        return False
-    rabbit = request.individual
-    if rabbit.digital_certificate is None:
+    if any(digital_holder(n) is not None for n in (read, searched) if isinstance(n, str)):
         return True
+    if rabbit.digital_certificate is None:
+        return False
     paper = re.sub(r"\s", "", rabbit.certificate or "").upper()
-    return bool(paper) and isinstance(read, str) and re.sub(r"\s", "", read).upper() == paper
+    return not (paper and isinstance(read, str) and re.sub(r"\s", "", read).upper() == paper)
 
 
 def _member_account(member_id):
@@ -1222,6 +1263,12 @@ def _withdrawn_mail(params):
     }
 
 
+def _transfer_undone(request):
+    """The request's transfer was undone or corrected before its mail went: every recipient's mail gives way."""
+    moved = HerdTracking.get_or_none(HerdTracking.id == request.herd_tracking_id)
+    return moved is not None and moved.voided_at is not None
+
+
 @mail_kind("forsaljning.svar", priority=1, category="T")
 def _answer_mail(params):
     """To the buyer herd's main member once the seller has answered: approved, or rejected with the reason."""
@@ -1230,9 +1277,7 @@ def _answer_mail(params):
         return None
     if _report_tells(params.get("herd_tracking_id")):  # the main member's: #540's mail tells them instead
         return None
-    # the request's own: only the main member's mail carries it, but every recipient's gives way
-    moved = HerdTracking.get_or_none(HerdTracking.id == request.herd_tracking_id)
-    if moved is not None and moved.voided_at is not None:  # the transfer undone or corrected before the mail went
+    if _transfer_undone(request):
         return None
     direct = _direct(request)
     return {
@@ -1566,7 +1611,7 @@ def _reminder_mail(params):
 def _decided_mail(params):
     """To the seller herd's main member: genbanksansvarig answered in their place, or the sale they signed is in."""
     request = SaleRequest.get_or_none(SaleRequest.id == params["request_id"])
-    if request is None or request.state not in ("godkand", "avvisad"):
+    if request is None or request.state not in ("godkand", "avvisad") or _transfer_undone(request):
         return None
     escalation = _escalations(request).first()
     return {

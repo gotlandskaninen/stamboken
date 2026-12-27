@@ -1427,7 +1427,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         [(row, subject, seller)] = self.mails("forsaljning.avgjord")
         self.assertEqual((row.recipient_kind, row.herd_id), ("member", self.seller_herd.id))
         self.assertEqual(subject, f"Försäljningen av {self.rabbit.number} är registrerad")
-        self.assertIn("är registrerad som såld från G2 till G1. Försäljningsdatum: 1 juni 2026.", seller)
+        self.assertIn("är registrerad som såld från G2 till G1. Säljdatum: 1 juni 2026.", seller)
         for mail_text in (text, seller):
             self.assertNotIn("enbanksansvarig", mail_text)
             self.assertNotIn("godkänt", mail_text)
@@ -1485,6 +1485,38 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(self.state(), "tagen")
         self.copied()
         self.assertEqual(self.state(), "klar")
+
+    def test_a_helper_does_not_pass_over_a_no_by_taking_the_request_back(self):
+        # Codex and Opus 2026-12-27
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.as_(self.helper)
+        url = f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran/{request_id}/dra-tillbaka"
+        self.assertEqual(self.client.post(url).status_code, 200)
+        self.refused_signed(403, sale_request.REFUSED_BEFORE)
+        self.assertEqual(self.holder(), "G2")
+        inbox.take(self.reload(self.queue_item), self.manager, over=True)
+        response = self.from_item(user=self.manager, signed=True)  # who decides after a no
+        self.assertEqual((response.status_code, self.holder()), (201, "G1"), response.get_json())
+
+    def test_a_photo_with_a_digital_certificates_number_takes_no_signature_before_its_format_is_set(self):
+        db.Individual.update(digital_certificate=100533).where(db.Individual.id == self.rabbit.id).execute()
+        self.take()
+        self.refused_signed(409, sale_request.DIGITAL_PAPER)
+        db.InboxDocument.update(cert_format="handskrivet").where(db.InboxDocument.id == self.document_id).execute()
+        self.assertEqual(self.from_item(signed=True).status_code, 201)
+
+    def test_a_number_that_passed_to_another_rabbit_sells_neither(self):
+        self.take()
+        self.refused_signed(409, sale_request.OTHER_RABBIT, compared_rabbit=self.rabbit.id + 1000)
+        self.assertEqual(self.from_item(signed=True, compared_rabbit=self.rabbit.id).status_code, 201)
+
+    def test_a_signed_sale_undone_before_the_mails_went_tells_nobody(self):
+        self.assertEqual(self.signed_by(self.helper).status_code, 201)
+        self.assertEqual((len(self.mails("forsaljning.svar")), len(self.mails("forsaljning.avgjord"))), (1, 1))
+        self.void(db.HerdTracking.id == db.SaleRequest.get().herd_tracking_id)
+        self.assertEqual((self.mails("forsaljning.svar"), self.mails("forsaljning.avgjord")), ([], []))
 
     def test_only_the_items_handler_registers_a_signed_sale(self):
         self.take()

@@ -1992,6 +1992,10 @@ det, också en genbankshjälpare. Det ersätter regeln i #450 att en nåbar säl
 - Kaninen står i GX1 eller MX1: reglerna för `decide` gäller, så en genbankshjälpare får 403.
 - Intyget är digitalt eller det nya tomma intyget (`cert_format` `v1_pdf`, `digitalt_v2`, `intyg_b`), som saknar
   ruta för säljarens underskrift: 409. Är formatet inte angivet godtas uppgiften.
+- Formatet är inte angivet, men numren på fotot är ett digitalt intygs: 409, tills handläggaren har valt formatet.
+- Säljaren eller genbanksansvarig har sagt nej till en begäran om samma försäljning, också en som är tillbakadragen:
+  403 för en genbankshjälpare. Genbanksansvarig får registrera.
+- `compared_rabbit` (kaninens id som formuläret jämförde) är en annan kanin än den som har numret nu: 409.
 - Kaninen har en händelse från säljaren på säljdatumet eller senare, till exempel Finns kvar den 31 december: 400
   för fältet `sale_date`. En försäljningsbegäran går i stället till genbanksansvarig.
 - En begäran eller en försäljning från årsrapporten väntar redan för kaninen: 409. Handläggaren drar tillbaka

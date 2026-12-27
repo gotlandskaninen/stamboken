@@ -2116,11 +2116,21 @@ describe("WorkView: a saved certificate of a rabbit in another herd (#374)", () 
         render(view(item({ documents: [saved] })));
         expect(
           !!screen.queryByRole("group", {
-            name: "Har säljaren undertecknat försäljningen på intyget?",
+            name: /^Har säljaren, G9002, undertecknat försäljningen till/,
           }),
         ).toBe(asked);
         cleanup();
       }
+  });
+
+  it("says a saved certificate's sale is registered, and asks for no other", () => {
+    for (const status of ["sparad", "klar"] as const) {
+      const sold = doc({ status, sale_ended: "godkand" });
+      render(view(item({ documents: [sold] })));
+      expect(screen.getByText("Försäljningen är registrerad.")).toBeVisible();
+      expect(screen.queryByText("Visar intyget en försäljning?")).toBeNull();
+      cleanup();
+    }
   });
 
   it("offers Köpt kanin only where the item may ask for a sale", () => {

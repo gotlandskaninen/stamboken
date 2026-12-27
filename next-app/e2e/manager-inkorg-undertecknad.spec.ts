@@ -15,7 +15,7 @@ test.afterEach(async ({ browser }) => {
   await Promise.all(browser.contexts().map((c) => c.close()));
 });
 
-const QUESTION = "Har säljaren undertecknat försäljningen på intyget?";
+const QUESTION = /^Har säljaren, G\d+, undertecknat försäljningen till G\d+/;
 const YES = "Ja, registrera försäljningen nu";
 const NO = "Nej eller osäkert, fråga säljaren först";
 
@@ -124,6 +124,9 @@ for (const width of [375, 1280])
         /Handläggaren angav att säljaren har undertecknat försäljningen på intyget/,
       );
       await expect(history).toBeAttached();
+      await expect(
+        page.getByText("Försäljningen är registrerad.", { exact: true }),
+      ).toBeVisible();
       await page.screenshot({
         path: info.outputPath("efter.png"),
         fullPage: true,

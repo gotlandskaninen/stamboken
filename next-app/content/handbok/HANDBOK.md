@@ -522,6 +522,7 @@ sina egna kaniner blir du alltså avsändare.
      som skiljer; kryssa i **Bifoga utsnitt**, rama in dem på fotot och skicka. Det öppnar inget: när uppfödaren har svarat
      väljer du antingen det första alternativet eller rättar kaninen på dess sida så att raden stämmer.
      Ändrar du en rad efter valet låser den igen. Valet sparas i ärendets historik.
+
    - Skiljer **bara namnet, ögonfärgen, klofärgen eller färgen på buken**, och stämmer intyget,
      klicka **Intyget stämmer: ändra … i Stamboken**. Skiljer flera av dem ändras alla. Ändringen
      görs när du sparar, i samma steg som intyget. För namnet: knappen heter **Intyget stämmer: ändra namnet i
@@ -555,7 +556,7 @@ sina egna kaniner blir du alltså avsändare.
    morförälder kan de föreslå varför, till exempel "troligen felskrivet eller felläst".
    Har den som skickade in intyget skrivit av det visas avskriften ovanför tabellen, och **Fyll i
    avskriften** lägger in den i fälten. Jämför den med fotot.
-   Rader med stjärna (*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
+   Rader med stjärna (\*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
    själv, individnumret och intygsnumret på pappret, kön (**Hona** eller **Hane**),
    födelsedatum, färg ur genbankens lista, antal födda, antal levande efter 6 veckor (högst antal
    födda), far och mor. Pappersintyg på en kanin som finns behöver de tre numren överst. Går
@@ -603,6 +604,7 @@ sina egna kaniner blir du alltså avsändare.
    Det du har skrivit skrivs aldrig över: har du redan börjat fylla i när tolkningen blir klar
    står "Bildtolkningen har läst fotot", och först när du klickar **Fyll i det inlästa** läggs
    det in.
+
 4. Dölj säljaren och köparen. Kortet har en egen väljare för **Format**, och formatet sparas med
    kopian. Det nya intyget (formatet **Intyg B (nytt, tomt)**) har inga rutor för säljare och köpare
    och maskas inte: kortet heter **Kopian på kaninen**, kopian blir hela fotot och du klickar
@@ -706,7 +708,9 @@ intyget visas samma ruta, **Köpt kanin**, under maskningen. När ärendet är d
 taget visas samma tabell som för **Pappersintyg på en kanin som finns**. Skiljer en rad från
 Stamboken gäller samma ruta, **Vad gäller?**, och knappen väntar tills du har valt.
 
-Titta sedan på fotot och svara på frågan **Har säljaren undertecknat försäljningen på intyget?**
+Titta sedan på fotot och svara på frågan om säljaren har undertecknat försäljningen på intyget.
+Frågan nämner besättningen som har kaninen i dag och besättningen som köper. Det är den
+försäljningen underskriften ska gälla, inte en äldre försäljning på samma intyg.
 
 - **Ja, registrera försäljningen nu.** Fyll i **Säljdatum** med datumet som står på intyget och
   klicka **Registrera försäljningen**. Kaninen flyttas direkt. Säljaren får veta att försäljningen
@@ -718,7 +722,8 @@ Titta sedan på fotot och svara på frågan **Har säljaren undertecknat försä
 Frågan visas inte för ett digitalt intyg eller för det nya pappersintyget, som inte har någon ruta
 för säljarens underskrift, och inte för en kanin i GX1/MX1. Har säljaren redan svarat att kaninen
 fanns kvar efter säljdatumet går det inte att registrera direkt: skicka en försäljningsbegäran, så
-avgör genbanksansvarig. Väntar redan en begäran som ärendet har skickat, klickar du **Dra tillbaka
+avgör genbanksansvarig. Har säljaren eller genbanksansvarig sagt nej till försäljningen kan bara
+genbanksansvarig registrera den direkt. Väntar redan en begäran som ärendet har skickat, klickar du **Dra tillbaka
 begäran** först.
 
 Datumet kan du skriva eller klistra in som ÅÅÅÅ-MM-DD. När du skickar en försäljningsbegäran får
@@ -1015,7 +1020,7 @@ adminpanelen.
 Genbanksansvarig, administratör och genbankshjälpare ser hur rundan går i en genbank; länken
 **Status för genbanken** finns på **Årsrapport** för genbanksansvariga. Överst väljer du
 genbank (om du har flera) och **Runda** (om det finns flera år), och kan **Skriv ut tom
-blankett**. En runda som stängde utan att aktiveras visar "Rundan *år* är stängd". En
+blankett**. En runda som stängde utan att aktiveras visar "Rundan _år_ är stängd". En
 genbank kan inte ha två aktiverade rundor samtidigt. Är rundan inte aktiverad för
 genbanken visar sidan de tre datumen (**Öppnar**, **Sista dag för stödet**, **Stänger**),
 ifyllda på förhand, och **Aktivera**; datumen gäller alla genbanker. Under datumen står hur många besättningar
@@ -1182,7 +1187,7 @@ kontot också. Ditt eget konto kan du inte radera.
 2. Bekräfta "Radera kontots uppgifter?" med **Radera**.
 
 Namn, e-post, inloggningar och profilbild raderas, och kontot maskeras i
-ändringsloggen. Det går inte att ångra. Raden finns kvar som raderad-*nummer*, eftersom
+ändringsloggen. Det går inte att ångra. Raden finns kvar som raderad-_nummer_, eftersom
 andra uppgifter pekar på den, och sidan visar en gul ruta om det.
 
 ### Skapa en besättning

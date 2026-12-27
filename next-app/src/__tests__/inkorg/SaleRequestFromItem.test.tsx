@@ -596,12 +596,36 @@ describe("SaleRequestFromItem, the seller signed on the certificate (#734)", () 
     expect(screen.getByRole("radio", { name: YES })).not.toBeChecked();
   });
 
+  it("drops the refusal of the date when the date is changed", async () => {
+    createSaleRequest.mockResolvedValue({
+      ok: false,
+      problem: { status: 400, title: "Bad Request", detail: "För tidigt." },
+    });
+    showPaper();
+    setDate();
+    fireEvent.click(screen.getByRole("radio", { name: YES }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Registrera försäljningen" }),
+    );
+    expect(await screen.findByText("För tidigt.")).toBeInTheDocument();
+    fireEvent.change(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+      { target: { value: "2026-06-02" } },
+    );
+    expect(screen.queryByText("För tidigt.")).not.toBeInTheDocument();
+  });
+
   it("tells how to register it when the item's request already waits", () => {
     const waiting = { id: 5, herd: "G9002", from_item: true };
     showPaper({ waiting });
     expect(
       screen.getByText(/dra tillbaka begäran och registrera försäljningen/),
     ).toBeInTheDocument();
+    cleanup();
+    showPaper({ waiting: { ...waiting, escalated: true } }); // the seller may have said no
+    expect(
+      screen.queryByText(/dra tillbaka begäran och registrera/),
+    ).not.toBeInTheDocument();
     cleanup();
     showPaper({ waiting }, false);
     expect(

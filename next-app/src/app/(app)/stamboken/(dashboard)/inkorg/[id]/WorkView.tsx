@@ -496,6 +496,11 @@ export function WorkView({
       ? item.registered
       : null;
   const maskStep = masking && !toCompare;
+  const sold = doc?.sale_ended === "godkand" && (
+    <p>
+      <strong>Försäljningen är registrerad.</strong>
+    </p>
+  );
   // The format the masking card names: the stored one until the card changes it, then sent with the copy
   const [formatChoice, setFormatChoice] = useState<string | null | undefined>(
     undefined,
@@ -1634,6 +1639,7 @@ export function WorkView({
               >
                 {docStatusLabel(doc)}
               </OutcomeHeading>
+              {doc.status === "klar" && sold}
               {doc.individual && (
                 <p>
                   <Link
@@ -1716,6 +1722,7 @@ export function WorkView({
                       ? "Kopian på kaninen"
                       : "Dölj säljare och köpare"}
                 </OutcomeHeading>
+                {sold}
                 {digital ? (
                   <p className={styles.muted}>
                     {doc.individual} är sparad. Ett digitalt intyg finns redan i
@@ -2015,7 +2022,7 @@ export function WorkView({
                   </p>
                 )}
               </div>
-              {doc.status === "sparad" && (
+              {doc.status === "sparad" && doc.sale_ended !== "godkand" && (
                 <details className={styles.history}>
                   <summary>Visar intyget en försäljning?</summary>
                   <SalePanel
@@ -2156,7 +2163,9 @@ export function WorkView({
                   buyer={item.herd ?? null}
                   canAsk={requesting}
                   canRetract={editable}
-                  signable={hasSellerBox(doc.cert_format)}
+                  signable={
+                    hasSellerBox(doc.cert_format) && hasSellerBox(format)
+                  }
                   search={false}
                 />
               </div>
