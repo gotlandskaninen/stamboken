@@ -4,7 +4,7 @@ export const inboxItemsForHerd = (page: Page, herd: string) =>
   page
     .getByRole("region", { name: "Ärendelista", exact: true })
     .getByRole("link")
-    .filter({ hasText: new RegExp(`\\b${herd}\\b`) }); // also in "1 foto från M9006"
+    .filter({ hasText: herd }); // also in "1 foto från M9006"
 
 export async function takePaperForm(page: Page, herd: string) {
   await page.goto(`/stamboken/inkorg?herd=${herd}`);
