@@ -16,6 +16,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({}),
   usePathname: () => "/rapport",
 }));
+vi.mock("@/lib/films-server", () => ({ hasReportFilm: async () => true }));
 vi.mock("@/lib/code-login-enabled", () => ({
   codeLoginEnabled: async () => false,
 }));
@@ -43,6 +44,11 @@ it("hides the sign-in tip on the configured test host", async () => {
     fetchApi.mockResolvedValueOnce(view({ access: "code", source: "link" }));
     render(await RapportPage({ searchParams: Promise.resolve({}) }));
     expect(!!screen.queryByRole("link", { name: "Logga in" })).toBe(show);
+    expect(
+      screen
+        .getByRole("link", { name: "Se filmen: så gör du årsrapporten" })
+        .getAttribute("href"),
+    ).toBe("/stamboken-online/manual#årsrapport-för-en-besättning");
     cleanup();
   }
 });

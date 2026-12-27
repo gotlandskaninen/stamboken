@@ -3,6 +3,8 @@
 import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { MANUAL_PATH } from "@/lib/constants";
+import { REPORT_FILM_ANCHOR } from "@/lib/films";
 import { readModeCookieClient, type Mode } from "@/lib/mode";
 import { useOptionalUser } from "@/lib/user-context";
 import { readsMatrikel } from "@/components/individual/BuyerFields";
@@ -402,6 +404,8 @@ type ReportFormProps = {
   accountOffer?: boolean;
   // The member's other herds still to report this year, for the receipt (#565).
   others?: string[];
+  // The film about the report is in the media library: link to it in the manual (#753).
+  film?: boolean;
 };
 
 // "Få hjälp" (#473): the member's question to the genebank's manager, from the link and from the logged-in page
@@ -450,6 +454,7 @@ function ReportFormBody({
   paper,
   accountOffer,
   others,
+  film,
   onHelp,
 }: ReportFormProps & { onHelp?: () => void }) {
   const router = useRouter();
@@ -1909,6 +1914,19 @@ function ReportFormBody({
         Besättning {herd.herd}
         {herd.name ? ` · ${herd.name}` : ""}
       </p>
+      {film && (
+        <p className={styles.herdLine}>
+          {/* a new tab: the film is watched beside the report */}
+          <a
+            href={MANUAL_PATH + REPORT_FILM_ANCHOR}
+            target="_blank"
+            rel="noopener"
+          >
+            Se filmen: så gör du årsrapporten
+          </a>{" "}
+          (öppnas i ny flik)
+        </p>
+      )}
     </header>
   );
   const helpButton = onHelp && (

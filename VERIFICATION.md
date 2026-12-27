@@ -278,13 +278,47 @@ bilderna läggs in i manualen står i [docs/manual/README.md](docs/manual/README
 ## Per PR och per release
 
 **Varje PR som ändrar gränssnittet:** specar i samma PR för flödena den ändrar, med varje berörd roll, en roll
-utan behörighet, bredderna i tabellen och kantfallen, och checklistan från `verify-ui` som kommentar på PR:en.
+utan behörighet, bredderna i tabellen och kantfallen, och rapporten nedan som kommentar på PR:en.
+
+**Design:** varje UI-PR kör impeccables detektor på de ändrade sidorna, i 375 och 1280 px. En ny sida och ett
+omgjort flöde får också `/impeccable critique`. Detektorn är `~/.claude/skills/impeccable/scripts/impeccable`, nedan
+`impeccable`. Så här når den sidan:
+
+- **Utan inloggning:** `impeccable detect --viewport 375x812 http://<ämne>.localhost:3000/<sida>`, och en gång till
+  med `--viewport 1280x900`.
+- **Bakom inloggning:** lägg till `"launchOptions":{"args":["--remote-debugging-port=<port>"]}` under `browser` i
+  `telefon.json` och `dator.json` ([Köra lokalt](#köra-lokalt)). Öppna sidan inloggad med `playwright-cli` och kör
+  `impeccable detect --cdp <port> --target <del av adressen>`, en gång per fil. Fönstrets bredd gäller, för
+  `--viewport` går inte ihop med `--cdp`. Med bara adressen granskas inloggningssidan i stället.
+- **En körning på källfilerna räcker inte:** den prövar varken kontrast eller textstorlek.
+
+`cream-palette` är designsystemets bakgrund: räkna inte med den. Övriga fynd rättas, eller står med skälet på raden
+**Design** i rapporten.
 
 **Före en release:** `main` är grön också i Playwright, `manual-screenshots.yml` har körts på `main`, och
-`docs/legacy-regression-testing.md` är följd.
+`docs/legacy-regression-testing.md` är följd. Releasens nya och omgjorda sidor har fått `/impeccable critique`.
 
 **Klicka för hand:**
 
 - **Varje UI-PR:** huvudflödet en gång, i 375 och 1280 px. Roller och kantfall prövas av specarna.
 - **En ny sida, ett omgjort flöde och före en release:** hela genomklickningen, med varje berörd roll och varje
   kantfall i båda bredderna.
+
+**Rapporten** har exakt den här formen, avsnitt 9 i `verify-ui`. Alla rader är med, men `FEL` bara när det finns ett
+fel. Är detektorn eller critique inte körd står skälet på raden **Design**. Allt annat som inte är gjort står med
+skälet på **Inte verifierat**.
+
+```markdown
+### Verifiering <PR>, <datum>, <commit>
+CI: <länk till körningen>, skärmdumpar: <artefakt>
+Roller: <roll, roll, roll (utan behörighet)>   Bredder: <1280, 375, …>
+Nya eller ändrade specar: <fil: vad den kontrollerar>
+- [x] <flöde> som <roll>, <bredd>: <prövat av spec | sett i skärmdump | klickat> → <resultat>
+- [x] utan behörighet: <meddelandet som visas>
+- [x] udda data: <läge> → <resultat>
+- [ ] FEL: <vad>, <steg>, <skärmdump> → issue #… / fix i <commit>
+Konsol och nätverk: inga fel | <fel>
+Design: impeccable detect <n fynd>, critique <poäng eller "ej körd: skäl">
+Klickat för hand: <vad och varför det inte kunde vara en spec>
+Inte verifierat: <vad och varför>
+```

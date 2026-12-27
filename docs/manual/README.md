@@ -121,6 +121,31 @@ Så förs bilderna in:
 Bilderna visar seedens påhittade besättningar (Visby Kaninuppfödning, G1274) och
 testanvändarna, inga riktiga medlemmar.
 
+## Filmer
+
+Filmerna ligger i CMS:ets mediebibliotek, inte i repot, så att en film kan bytas utan en
+release. I manualen är en film en länk som står ensam i ett stycke:
+
+```markdown
+[Film: Så gör du årsrapporten](https://gotlandskaninen.se/stamboken-online/manual#film-sa-gor-du-arsrapporten)
+```
+
+Hemsidan visar en spelare i stället för länken, med länktexten som rubrik. På GitHub leder
+länken till spelaren. Finns filmen inte i mediebiblioteket visar hemsidan ingenting där, och
+länken på sidan Årsrapport visas inte heller.
+
+**Lägg in en film:** öppna `/admin` → Media och ladda upp stillbilden (png eller jpg) och
+filmen (mp4, högst 25 MB). Öppna **Film i manualen** på filmen och fyll i filmens namn,
+formatet och stillbilden. Gör det en gång för det stående formatet (mobil) och en gång för
+det liggande (dator). Finns bara ett format visas det överallt.
+
+**Byt en film:** ladda upp den nya som en egen post, med samma filmnamn och format. Den som
+sparades senast visas, direkt. Radera sedan den gamla posten: sparar någon den igen visas den på
+nytt. Filen på en videopost går inte att byta ut, för ett nekat byte skulle radera filmen.
+
+**En ny film:** lägg till namnet i `FILM_NAMES` i `next-app/src/lib/films.ts` och länken i
+manualen.
+
 ## Guiden för matrikeln
 
 Medlemsregistret (`/medlem`) har en egen guide för matrikeladministratörer:
