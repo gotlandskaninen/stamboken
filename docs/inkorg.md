@@ -745,8 +745,8 @@ första som passar (`queue_groups` i `app/utils/inbox.py`):
 | Grupp | Poster |
 |---|---|
 | `nytt` | anroparens, med `news` |
-| `beslut` | för genbanksansvarig och admin: i läget `hos_genbanksansvarig`, en fråga till genbanksansvarig, byte av kön och försäljningsbegäran som avgörs i posten |
-| `folj` | anroparens som väntat i 7 dagar eller står still. För genbanksansvarig och admin också andras som väntat i 14 dagar eller står still |
+| `beslut` | för genbanksansvarig och admin: i läget `hos_genbanksansvarig`, en fråga till genbanksansvarig som någon annan har ställt, och det bara de kan avgöra (byte av kön, försäljningsbegäran, försäljning i årsrapporten och anmält köp) om de inte redan har tagit det |
+| `folj` | anroparens som väntat i 7 dagar eller står still. För genbanksansvarig och admin också andras som väntat i 14 dagar eller står still, och de utan handläggare som väntat i 7 dagar |
 | `mina` | anroparens i läget `tagen` |
 | `nya` | utan handläggare, som anroparen får ta |
 | `vantar` | anroparens övriga |
@@ -761,6 +761,8 @@ första som passar (`queue_groups` i `app/utils/inbox.py`):
   "next_in_list": {"id": 14, "group": "vantar"}
 }
 ```
+
+En handläggare som inte längre får arbeta i postens genbank räknas inte som handläggare.
 
 `mode_counts`, `next_untaken`, `interpretation`, `scope` och `my_genebanks` är som ovan. `groups` har bara grupper
 med poster, i listans ordning, och `items` följer den. En grupp visar sina fem första poster, `vantar` och `andra`

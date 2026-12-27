@@ -663,51 +663,57 @@ NEEDS_YOU = ("nytt", "beslut", "folj")
 WAITED_LONG, WAITED_TOO_LONG = timedelta(days=7), timedelta(days=14)  # as inbox_purge's reminders (#407)
 
 
-def queue_groups(items, user):
+def queue_groups(items, user, fresh=None):
     """
     {item id: its group} (#743) for open items: what each asks of the user, the first that fits, so that an item
-    stands in one place. The list and every count of what "behöver dig" read it here.
+    stands in one place. The list and every count of what "behöver dig" read it here. `fresh` is news(items, user).
     """
-    fresh, at = news(items, user), now()
-    others = [i for i in items if i.assigned_to_id != user.id and manages(user, i.genebank_id)]
+    fresh, at = news(items, user) if fresh is None else fresh, now()
+    managed = {i.id for i in items if manages(user, i.genebank_id)}
     asked = {}  # the latest question or sale request: a question to genbanksansvarig waits for the user
-    events = InboxEvent.select(InboxEvent.item, InboxEvent.kind, InboxEvent.detail).where(
-        InboxEvent.item.in_([i.id for i in others if i.state == "vantar_uppfodare"]),
+    events = InboxEvent.select(InboxEvent.item, InboxEvent.kind, InboxEvent.detail, InboxEvent.user).where(
+        InboxEvent.item.in_([i.id for i in items if i.id in managed and i.state == "vantar_uppfodare"]),
         InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT)),
     )
     for event in events.order_by(InboxEvent.id):
         detail = event.detail or {}
         if event.kind == "fraga" or not detail.get("direct"):  # an escalated request is an item of its own
-            asked[event.item_id] = event.kind == "fraga" and detail.get("to") == "genbanksansvarig"
-    managed = {i.id for i in others}
+            asked[event.item_id] = (
+                event.kind == "fraga" and detail.get("to") == "genbanksansvarig" and event.user_id != user.id
+            )
+    handlers = {u.id: u for u in User.select().where(User.id.in_({i.assigned_to_id for i in items} - {None}))}
 
     def group(item):
-        mine = item.assigned_to_id == user.id
-        waited = at - item.state_changed_at if item.state not in ("ny", "tagen") else timedelta(0)
         if item.id in fresh:
             return "nytt"
-        decided = item.state == "hos_genbanksansvarig" or item.ref_type in DECIDED_ELSEWHERE
-        if item.id in managed and (decided or asked.get(item.id)):
+        # one who has lost the role or the account cannot work the item (as remind_waiting)
+        handler = handlers.get(item.assigned_to_id)
+        handler = handler if handler and can_handle(handler, item.genebank_id) else None
+        mine = handler is not None and handler.id == user.id
+        handed_over, for_manager = item.state == "hos_genbanksansvarig", item.ref_type in MANAGER_DECIDES
+        if item.id in managed and (handed_over or asked.get(item.id) or (for_manager and not mine)):
             return "beslut"
-        if mine and (item.stalled or waited >= WAITED_LONG):
-            return "folj"
-        if item.id in managed and item.assigned_to_id and (item.stalled or waited >= WAITED_TOO_LONG):
-            return "folj"
+        waited = at - item.state_changed_at if item.state not in ("ny", "tagen") else timedelta(0)
+        # the nightly flag outlives a new state or handler
+        stalled = item.stalled and item.state == "tagen" and at - (item.assigned_at or at) >= WAITED_TOO_LONG
         if mine:
+            if stalled or waited >= WAITED_LONG:
+                return "folj"
             return "mina" if item.state == "tagen" else "vantar"
-        # without a handler: a new one, or one whose handler's account is gone
-        if item.assigned_to_id is None and not decided and can_handle(user, item.genebank_id):
+        if item.id in managed and (stalled or waited >= (WAITED_TOO_LONG if handler else WAITED_LONG)):
+            return "folj"
+        if handler is None and not (handed_over or for_manager) and can_handle(user, item.genebank_id):
             return "nya"
         return "andra"
 
     return {item.id: group(item) for item in items}
 
 
-def queue_items_json(items, user):
+def queue_items_json(items, user, fresh=None):
     """The worker's list: mail metadata from the events that own and purge the text, and the reader's news."""
     listed = items_json(items)
     context = state_context(items)
-    fresh = news(items, user)
+    fresh = news(items, user) if fresh is None else fresh
     by_id = {row["id"]: row for row in listed}
     for row, item in zip(listed, items, strict=True):
         row.update(subject=None, has_skipped=False, news=fresh.get(item.id), **context[item.id])
@@ -2709,6 +2715,8 @@ DECIDED_ELSEWHERE = {
     SEX_CHANGE: "Ärendet om kön avgörs med Godkänn eller Avslå.",
     SALE_REQUEST_ITEM: "Försäljningsbegäran avgörs med Godkänn eller Avvisa i ärendet.",
 }
+# what only genbanksansvarig can do (CaseTask.tsx): a helper has no step there
+MANAGER_DECIDES = {*DECIDED_ELSEWHERE, "sale_proposal", "kopanmalan"}
 
 
 def sex_change(item):

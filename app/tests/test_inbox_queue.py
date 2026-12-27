@@ -1115,7 +1115,15 @@ class TestGroups(InboxTest):
             (self.put(None, "hos_genbanksansvarig", 1), "andra", "beslut"),
             (self.put(kind="kontroll", ref_type="kon", ref_data={}), "andra", "beslut"),
             (self.put(kind="kontroll", ref_type="forsaljningsbegaran"), "andra", "beslut"),
-            (self.put(None, "vantar_uppfodare", 9), "nya", "nya"),  # its handler's account is gone
+            (self.put(kind="kontroll", ref_type="sale_proposal"), "andra", "beslut"),  # a helper has no step there
+            (self.put(helper, "tagen", kind="kontroll", ref_type="kopanmalan"), "mina", "beslut"),
+            (self.put(manager, "tagen", kind="kontroll", ref_type="kopanmalan"), "andra", "mina"),
+            (self.put(None, "vantar_uppfodare", 6), "nya", "nya"),  # its handler's account is gone
+            (self.put(None, "vantar_uppfodare", 9), "nya", "folj"),  # as the reminder after 7 days
+            (self.put(self.mellerud_helper, "tagen"), "nya", "nya"),  # one who has no role here any more
+            (self.put(self.mellerud_helper, "vantar_uppfodare", 9), "nya", "folj"),
+            (self.put(helper, "vantar_uppfodare", 1, stalled=True), "vantar", "andra"),  # the flag goes at night
+            (self.put(helper, "tagen", 2, stalled=True), "mina", "andra"),
             (self.put(herd=2), "andra", "andra"),  # the other genebank's
             (self.put(genebank=None), "nya", "nya"),
         ]
@@ -1135,6 +1143,19 @@ class TestGroups(InboxTest):
         found = self.groups("man")
         self.assertEqual([found[i.id] for i in (asked, answered, sale)], ["beslut", "andra", "andra"])
         self.assertEqual({self.groups()[i.id] for i in (asked, answered, sale)}, {"vantar"})
+        # taken over it still waits for the manager; the one who asked never answers it
+        db.InboxItem.update(assigned_to=self.manager).where(db.InboxItem.id == asked.id).execute()
+        self.assertEqual(self.groups("man")[asked.id], "beslut")
+        inbox.log_event(asked, self.manager, "fraga", to="genbanksansvarig")
+        self.assertEqual(self.groups("man")[asked.id], "vantar")
+        db.InboxItem.update(assigned_to=self.helper).where(db.InboxItem.id == asked.id).execute()
+        self.assertEqual(self.groups("man")[asked.id], "andra")
+
+    def test_a_handler_without_the_role_left_has_nothing_of_it_to_do(self):
+        left = self.put(self.mellerud_helper, "vantar_uppfodare", 9)
+        inbox.log_event(left, self.manager, "anteckning", anteckning="Ringde.")
+        body = self.listed("mhjalp", after=left.id, group="nytt")
+        self.assertEqual((body["items"][0]["group"], body["needs_you"]), ("andra", 0))
 
     def test_the_counts_add_up_for_every_role_whatever_the_state(self):
         for state in inbox.OPEN_STATES:
@@ -1169,6 +1190,8 @@ class TestGroups(InboxTest):
         self.assertEqual((body["total"], body["needs_you"]), (9, 1))
         for query in ({"show": "nya,vantar"}, {"herd": "G1"}, {"herd_prefix": "g"}):
             self.assertEqual(len(self.listed(**query)["items"]), 9, query)
+        for query in ({"bought": "0"}, {"herd_prefix": " "}):  # no search: nothing unfolds
+            self.assertEqual(len(self.listed(**query)["items"]), 6, query)
         self.assertEqual(len(self.listed(after=new[6].id)["items"]), 8)  # the open case's row is never hidden
         self.assertIn(waits.id, [r["id"] for r in self.listed(after=waits.id)["items"]])
         found = self.listed(herd="G2")

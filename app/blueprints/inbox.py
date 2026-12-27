@@ -50,6 +50,7 @@ from utils.database import (
     lock_breedings,
     lock_individuals,
     not_voided,
+    snapshot_read,
 )
 from utils.herd_tracking import (
     HerdTrackingError,
@@ -470,17 +471,23 @@ def _next_row(query, ordering, after, newest, limit):
 GROUP_SHOWS = 5  # rows of a group before "Visa alla"; what waits or is a colleague's shows none
 
 
-def _grouped(query, args, newest):
+@snapshot_read()
+def _grouped(query, args, newest, searched):
     """
     #743 `grouped=1`: the open items in `query` by what they ask of the reader, each group with its first rows. The
     row `after` (the open case) is always among them, and stays under `group` "nytt" while it is open: opening it
-    read its news. `next_in_list` goes on from the group it stood in, also when it is closed or moved since.
+    read its news. `next_in_list` goes on from the group it stood in, also when it is closed or moved since. A list
+    that is `searched` hides none of what it found.
     """
     after, stood = args.get("after", type=int), args.get("group")
     every = list(InboxItem.select().where(inbox.queued(), InboxItem.state.in_(inbox.OPEN_STATES)))
-    group_of = inbox.queue_groups(every, current_user)
+    fresh = inbox.news(every, current_user)
+    group_of = inbox.queue_groups(every, current_user, fresh)
     listed = set(query.where(InboxItem.state.in_(inbox.OPEN_STATES)).select(InboxItem.id).scalars())
-    if stood == "nytt" and any(i.id == after and i.assigned_to_id == current_user.id for i in every):
+    if stood == "nytt" and any(
+        i.id == after and i.assigned_to_id == current_user.id and inbox.can_handle(current_user, i.genebank_id)
+        for i in every
+    ):
         group_of[after] = "nytt"
     needs_you = sum(g in inbox.NEEDS_YOU for g in group_of.values())
     if stood not in inbox.GROUPS:
@@ -499,9 +506,7 @@ def _grouped(query, args, newest):
         rest = (i for i in items if i.id != after and place(i, group_of[i.id]) > place(opened, stood))
         if row := next(rest, None):
             next_in_list = {"id": row.id, "group": group_of[row.id]}
-    whole = set(args.get("show", "").split(","))
-    if any(args.get(name) for name in ("herd", "herd_prefix", "bought")):  # a search hides none of what it found
-        whole = set(inbox.GROUPS)
+    whole = set(inbox.GROUPS if searched else args.get("show", "").split(","))
     groups, shown = [], []
     for name in inbox.GROUPS:
         rows = [i for i in items if group_of[i.id] == name]
@@ -511,7 +516,7 @@ def _grouped(query, args, newest):
             groups.append({"group": name, "count": len(rows), "shown": len(some)})
             shown += some
     return {
-        "items": [{**row, "group": group_of[row["id"]]} for row in inbox.queue_items_json(shown, current_user)],
+        "items": [{**row, "group": group_of[row["id"]]} for row in inbox.queue_items_json(shown, current_user, fresh)],
         "groups": groups,
         "needs_you": needs_you,
         "total": len(items),
@@ -597,7 +602,8 @@ def queue():
         "my_genebanks": mine,
     }
     if args.get("grouped") == "1":
-        return jsonify({**_grouped(query, args, order == "newest"), **common})
+        searched = bool(args.get("herd") or prefix or args.get("bought") == "1")
+        return jsonify({**_grouped(query, args, order == "newest", searched), **common})
     counts = dict(query.select(InboxItem.state, fn.COUNT(InboxItem.id)).group_by(InboxItem.state).tuples())
     if mode:
         query = query.where(modes[mode])
