@@ -271,7 +271,8 @@ class BadgeTest(ViewTest):
         self.assertEqual(self.shown(), ("papper", "papper", "P-77"))
 
         self.change(self.rabbit, certificate=None)
-        self.assertEqual(self.shown(), (None, None, None))
+        self.assertIsNone(annonser.badge(self.rabbit_now()))
+        self.assertEqual(annonser.member_view(self.ad_)["rabbits"], [])  # not advertised without one
 
 
 class PhotoViewTest(ViewTest):

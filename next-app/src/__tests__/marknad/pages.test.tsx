@@ -413,6 +413,10 @@ describe("the public pages", () => {
     [{}, "Publicerad till 1 mars 2027."],
     [{ state: "utgangen" }, "Annonsen har gått ut. Ingen annan ser den."],
     [{ state: "vilar", reason: "sald" }, "Såld. Ingen annan ser annonsen."],
+    [
+      { state: "vilar", reason: "utan_intyg" },
+      "Kaninen saknar intyg. Ingen annan ser annonsen.",
+    ],
     [{ state: "vilar", reason: "borta" }, "Annonsen visas inte just nu."],
   ])("tells the seller how the ad is: %o", async (view, line) => {
     sellers(view);

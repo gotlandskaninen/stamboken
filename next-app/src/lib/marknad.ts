@@ -221,7 +221,14 @@ export interface OwnListing {
   title: string;
   ended_note: string | null;
   state: ListingState;
-  reason: "ratt" | "atkomst" | "annan_annons" | "sald" | "borta" | null;
+  reason:
+    | "ratt"
+    | "atkomst"
+    | "annan_annons"
+    | "utan_intyg"
+    | "sald"
+    | "borta"
+    | null;
   /** False when the server would refuse to extend it for its rabbits. */
   extendable: boolean;
   expires_at: string | null;

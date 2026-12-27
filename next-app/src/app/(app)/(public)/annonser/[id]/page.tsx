@@ -66,8 +66,9 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 function stateLine({ state, reason, expires_at }: EditView) {
   if (state === "utgangen") return "Annonsen har gått ut. Ingen annan ser den.";
   if (state === "publik") return `Publicerad till ${dayText(expires_at!)}.`;
-  return reason === "sald"
-    ? "Såld. Ingen annan ser annonsen."
+  if (reason === "sald") return "Såld. Ingen annan ser annonsen.";
+  return reason === "utan_intyg"
+    ? "Kaninen saknar intyg. Ingen annan ser annonsen."
     : "Annonsen visas inte just nu.";
 }
 

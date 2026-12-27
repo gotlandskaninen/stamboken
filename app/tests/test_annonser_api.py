@@ -520,6 +520,7 @@ class SellerTest(ApiTest):
             "sald": lambda r: ht_row("TRANSFER", herd=self.herds[1], individual=r, herd_tracking_date=date.today()),
             "borta": lambda r: db.Individual.update(death_date=date.today()).where(db.Individual.id == r.id).execute(),
             "angrad": lambda r: db.Individual.update(voided=True).where(db.Individual.id == r.id).execute(),
+            "utan_intyg": lambda r: db.Individual.update(certificate=None).where(db.Individual.id == r.id).execute(),
         }
         for case, happens in cases.items():
             with self.subTest(case):

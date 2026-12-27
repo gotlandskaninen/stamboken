@@ -22,6 +22,7 @@ from utils.certificate_lifecycle import CertState
 from utils.genetics import MAX_RABBIT_AGE_DAYS
 from utils.herd_tracking import HerdTrackingInvalid, reject_contact_details
 from utils.inbox import RABBIT_RENUMBERED, checked_at
+from utils.inbox_reconcile import placeholder
 from utils.matrikel import grant_is_active
 from utils.report_code import mail_addresses
 from utils.work_list import SEX_LABEL
@@ -244,6 +245,11 @@ def _holds(rabbit, herd_id):
     return herd is not None and herd.id == herd_id
 
 
+def _sellable(rabbit, herd_id):
+    """_holds, and has the certificate every advertised rabbit must have."""
+    return _holds(rabbit, herd_id) and _certificate(rabbit) is not None
+
+
 def _listed(ad):
     """The ids of the ad's rows, also of rabbits that do not apply now."""
     query = AdRabbit.select(AdRabbit.individual).where(AdRabbit.ad == ad.id).order_by(AdRabbit.position)
@@ -280,7 +286,7 @@ def applying(ad, now=None):
     if ad.published_at:
         mine = (ad.published_at, ad.id)
         newer = {i for other, i in _others(ad, ids, now or _now()) if (other.published_at, other.id) > mine}
-    return [r for r in _rabbits(ids) if r.id not in newer and _holds(r, ad.herd_id)]
+    return [r for r in _rabbits(ids) if r.id not in newer and _sellable(r, ad.herd_id)]
 
 
 def is_live(ad, now=None):
@@ -832,7 +838,11 @@ def _certificate(individual):
     """Which certificate the rabbit has. A digital one is shown also beside an old paper number."""
     if individual.digital_certificate is not None:
         return "digital"
-    return "papper" if individual.certificate else None
+    paper = (individual.certificate or "").strip()
+    if paper and not placeholder(paper):
+        return "papper"
+    # without a digital number, cert_state is None only for a current certificate whose number was lost (37→38)
+    return "digital" if individual.cert_state() is None else None
 
 
 def _public_text(text):
@@ -1204,17 +1214,19 @@ def draft_basis(user, number, individual_id):
 
 
 def _rest_reason(ad):
-    """Why a published ad does not apply: "ratt", "annan_annons", "sald" or "borta"."""
+    """Why a published ad does not apply: "ratt", "annan_annons", "utan_intyg", "sald" or "borta"."""
     if not has_right(ad):
         return "ratt"
     rabbits = _rabbits(_listed(ad))
-    if any(_holds(r, ad.herd_id) for r in rabbits):
+    if any(_sellable(r, ad.herd_id) for r in rabbits):
         return "annan_annons"
+    if any(_holds(r, ad.herd_id) for r in rabbits):
+        return "utan_intyg"
     return "sald" if any(r.alive and not r.voided for r in rabbits) else "borta"
 
 
 def _rabbits_allow_extension(ad):
-    ids = [r.id for r in _rabbits(_listed(ad)) if _holds(r, ad.herd_id)]
+    ids = [r.id for r in _rabbits(_listed(ad)) if _sellable(r, ad.herd_id)]
     return bool(ids) and not _taken(ad, ids)
 
 
@@ -1229,7 +1241,7 @@ def _summary(user, ad, closed):
         reason = _rest_reason(ad)
     elif current in ("utkast", "utgangen") and not has_right(ad):
         reason = "ratt"
-    elif current == "utgangen" and not wanted and not any(_holds(r, ad.herd_id) for r in _rabbits(_listed(ad))):
+    elif current == "utgangen" and not wanted and not any(_sellable(r, ad.herd_id) for r in _rabbits(_listed(ad))):
         reason = _rest_reason(ad)
     return {
         "id": ad.id,

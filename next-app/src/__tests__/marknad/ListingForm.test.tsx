@@ -173,7 +173,7 @@ describe("who the seller sells to", () => {
       });
     const notice = () =>
       screen.queryByRole("link", {
-        name: "Greta saknar intyg och kan inte annonseras. Skapa intyget på kaninens sida.",
+        name: "Greta saknar intyg och kan inte annonseras. Klicka på Utfärda digitalt intyg på kaninens sida. Finns inte knappen hjälper genbanksansvarig dig.",
       });
     form({ underlag: two({}) });
     expect(notice()).toBeNull();
@@ -207,8 +207,12 @@ describe("who the seller sells to", () => {
     });
     press("Lägg till fler kaniner");
     expect(screen.getByRole("checkbox", { name: /^Bertil/ })).toBeEnabled();
+    expect(screen.getByText(/Bertil saknar intyg och/)).toBeTruthy();
     press("Ta bort Bertil ur annonsen");
     expect(screen.queryByText(/Bertil saknar intyg och/)).toBeNull();
+    const box = screen.getByRole("checkbox", { name: /^Bertil/ });
+    expect(box).not.toBeChecked();
+    expect(box).toBeDisabled();
   });
 
   it("the number tick is off, and the explanation names the herd", () => {

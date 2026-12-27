@@ -314,6 +314,18 @@ class PublishTest(WritingTest):
         self.change(ad, individuals=both)
         self.assertEqual(len(self.rows(ad)), 2)
 
+    def test_the_old_registrys_marker_is_no_certificate(self):
+        for marker in ("SAKNAS-12", "FOUNDER-3", "F", " "):
+            with self.subTest(marker=marker):
+                db.Individual.update(certificate=marker).where(db.Individual.id == self.second.id).execute()
+                self.refused(400, self.publish, self.draft(self.second), field="individuals")
+
+    def test_a_current_certificate_whose_number_was_lost_counts(self):
+        db.Individual.update(certificate=None).where(db.Individual.id == self.second.id).execute()
+        db.DigitalCertificateV2.create(individual=self.second, issued_by=self.admin, file_path="x.pdf", checksum="0")
+        ad = self.fresh(self.publish(self.draft(self.second)))
+        self.assertEqual(self.ids(ad), [self.second.id])
+
     def test_without_an_address_the_phone_must_show(self):
         db.Member.update(email=None).where(db.Member.id == self.main.id).execute()
         ad = self.draft()
@@ -468,6 +480,24 @@ class LifetimeTest(WritingTest):
         self.assertEqual(self.fresh(ad).updated_at, stamp)  # nothing is written
         self.undo_sale(self.rabbit)
         self.assertEqual(self.ids(ad), [self.rabbit.id, self.second.id])
+
+    def test_a_rabbit_that_loses_its_certificate_leaves_the_ad_until_it_has_one_again(self):
+        ad = self.published(self.rabbit, self.second)
+
+        def certificate(rabbit, value):
+            db.Individual.update(certificate=value).where(db.Individual.id == rabbit.id).execute()
+
+        for lost in (None, "", " ", "SAKNAS-12", "founder-3", "F"):
+            with self.subTest(lost=lost):
+                certificate(self.rabbit, lost)
+                self.assertEqual(self.ids(ad), [self.second.id])
+                self.assertTrue(annonser.is_live(self.fresh(ad)))
+                certificate(self.second, None)  # the number is unique
+                self.assertFalse(annonser.is_live(self.fresh(ad)))
+                self.assertEqual(self.rows(ad), [self.rabbit.id, self.second.id])  # the seller's own list is kept
+                certificate(self.rabbit, "P-1")
+                certificate(self.second, "P-2")
+                self.assertEqual(self.ids(ad), [self.rabbit.id, self.second.id])
 
     def test_the_buyer_may_advertise_while_the_sellers_ad_remains(self):
         ad = self.published(self.rabbit, self.second)

@@ -109,6 +109,12 @@ describe("Mina annonser", () => {
       ["Ändra", "Ta bort annonsen"],
     ],
     [
+      "without a certificate",
+      { state: "vilar", reason: "utan_intyg", extendable: false },
+      "Kaninen saknar intyg. Ingen annan ser annonsen.",
+      ["Ändra", "Ta bort annonsen"],
+    ],
+    [
       "in a newer ad",
       { state: "vilar", reason: "annan_annons", extendable: false },
       "Kaninen finns i en nyare annons.",
