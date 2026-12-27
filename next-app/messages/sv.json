@@ -76,25 +76,17 @@
     "lastRead": "Senast klar {{time}}.",
     "selectCase": "Välj ett ärende i listan.",
     "toolsLabel": "Inkorgsverktyg",
-    "modesLabel": "Lägen",
     "modes": {
-      "nya": "Nya",
-      "mina": "Mina",
-      "oppna": "Alla öppna",
       "klara": "Klara"
     },
     "helpTitle": "Vad betyder lägena?",
     "help": {
-      "nya": "Ingen handlägger ärendet. Lägg tillbaka kan användas när ett taget ärende inte väntar på något. Ärendet hamnar under Nya, så att någon annan kan ta det.",
-      "mina": "Ärenden du har tagit, också de som väntar på svar.",
-      "oppna": "Allt som inte är klart, oavsett vem som har det.",
       "klara": "Registrerade och stängda. Mejl och meddelanden utan dokument gallras efter 13 månader."
     },
     "listLabel": "Ärendelista",
     "caseLabel": "Valt ärende",
-    "scope": "Genbanker",
-    "myScope": "Mina genbanker",
-    "allScope": "Alla",
+    "myScope": "Visa bara mina genbanker",
+    "allScope": "Visa alla genbanker",
     "search": "Sök besättning",
     "order": "Ordning",
     "oldest": "Äldst först",
@@ -122,17 +114,13 @@
       "waited": "i {{time}}",
       "closed": "för {{time}} sedan"
     },
-    "news": {
-      "svar": "Svar kom för {{time}} sedan",
-      "anteckning": "Ny anteckning för {{time}} sedan",
-      "kanske_svar": "Kanske ett svar, kom för {{time}} sedan"
-    },
     "flags": {
       "blurry": "kan vara oskarp",
       "noProof": "bevis saknas",
       "stalled": "står still",
       "skipped": "bilden sparades inte",
-      "longWait": "har väntat länge"
+      "longWait": "har väntat länge",
+      "unsaved": "Du har en anteckning som inte är sparad"
     },
     "states": {
       "ny": "Ny",
@@ -262,7 +250,78 @@
       "sell": "Registrera försäljningen",
       "status": "Öppna statusvyn",
       "open": "Öppna ärendet"
-    }
+    },
+    "todo": {
+      "svar": "Ett svar har kommit",
+      "anteckning": "En kollega har skrivit en anteckning",
+      "kanske_svar": "Ett mejl kan vara svaret du väntar på",
+      "seen": "Du har läst det som var nytt",
+      "sex": "Någon vill ändra kön på en kanin",
+      "asked": "Du har fått en fråga från en kollega",
+      "decide": "Väntar på ditt beslut",
+      "stalled": "Ärendet har stått still",
+      "started": "Du har börjat med ärendet",
+      "unanswered": "{{who}} har inte svarat på {{time}}",
+      "incomplete": "{{who}} har inte skickat det som saknas på {{time}}",
+      "parent": "Föräldern har saknats i {{time}}",
+      "waited": "Har väntat i {{time}}",
+      "sender": "Avsändaren",
+      "read": "Läs",
+      "compare": "Jämför",
+      "open": "Öppna",
+      "goOn": "Fortsätt",
+      "chase": "Följ upp",
+      "bought": "Ett köp har anmälts",
+      "sold": "En försäljning ska godkännas",
+      "managerSilent": "Genbanksansvarig har inte svarat än",
+      "noAnswer": "Inget svar på {{time}}"
+    },
+    "groups": {
+      "nytt": {
+        "name": "Nytt till dig",
+        "why": "Olästa svar och anteckningar i dina ärenden"
+      },
+      "beslut": {
+        "name": "Du ska besluta",
+        "why": "Det här avgör genbanksansvarig"
+      },
+      "folj": {
+        "name": "Behöver följas upp",
+        "why": "Har väntat i en vecka eller mer, eller stått still"
+      },
+      "mina": {
+        "name": "Du arbetar med"
+      },
+      "nya": {
+        "name": "Nya att ta",
+        "why": "Har du tid över? Ingen har tagit dem än"
+      },
+      "vantar": {
+        "name": "Väntar",
+        "why": "Kommer tillbaka när svaret har kommit"
+      },
+      "andra": {
+        "name": "Andra har hand om"
+      }
+    },
+    "closed": "Klara ({{count}})",
+    "toOpen": "Tillbaka till öppna ärenden",
+    "show": "Visa",
+    "hide": "Dölj",
+    "showFewer": "Visa färre",
+    "showWhole": "Visa alla {{count}}",
+    "hello": "Hej {{name}}!",
+    "needsYou_one": "1 ärende behöver dig.",
+    "needsYou_other": "{{count}} ärenden behöver dig.",
+    "needsNone": "Inget behöver dig just nu.",
+    "jumpLabel": "Gå till en grupp",
+    "allDone": "Inget väntar på dig",
+    "spareTime": "Har du tid över kan du ta ett nytt ärende.",
+    "with": "ligger hos {{name}}",
+    "photosFrom_one": "1 foto från {{herd}}",
+    "photosFrom_other": "{{count}} foton från {{herd}}",
+    "noneFound": "Inget av det som hittades behöver dig",
+    "elsewhere": "Det som behöver dig hör till en annan genbank"
   },
   "queueDetail": {
     "back": "Tillbaka till listan",
@@ -1150,7 +1209,7 @@
     "certificateErrorRetry": "Kaninen är registrerad, men intyget kunde inte skapas. Se eller skapa intyget på kaninens sida.",
     "unusedNote": "används inte",
     "unusedTooltip": "Individnumret används inte, eftersom ungen inte registreras. Det blir ett hål i numreringen, och det går bra.",
-    "numbersHelp": "Individnumret hör till raden och slutar med radens nummer: rad 4 får\u00a0…\u20604. Flyttar du ungen till en annan rad byter den individnummer. När ungen är registrerad ligger numret fast.",
+    "numbersHelp": "Individnumret hör till raden och slutar med radens nummer: rad 4 får\u00a0…⁠4. Flyttar du ungen till en annan rad byter den individnummer. När ungen är registrerad ligger numret fast.",
     "kitName": "Unge {{position}}",
     "kitFemale": "hona",
     "kitMale": "hane",

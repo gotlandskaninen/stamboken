@@ -58,7 +58,23 @@ export interface InboxItem {
   genebank_managers?: string[];
   /** #743: what came on the reader's own item since they last had it open; in the list only. */
   news?: { kind: "svar" | "anteckning" | "kanske_svar"; at: string } | null;
+  /** #743: where the grouped list puts the item for the reader. */
+  group?: QueueGroup;
 }
+
+/** #743: what an open item asks of the reader, in the list's order (app/utils/inbox.py GROUPS). */
+export const QUEUE_GROUPS = [
+  "nytt",
+  "beslut",
+  "folj",
+  "mina",
+  "nya",
+  "vantar",
+  "andra",
+] as const;
+export type QueueGroup = (typeof QUEUE_GROUPS)[number];
+/** The groups whose rows say what to do; the others tell what there is. */
+export const YOUR_GROUPS: QueueGroup[] = ["nytt", "beslut", "folj", "mina"];
 
 export type AskTarget = "innehavaren" | "avsandaren" | "genbanksansvarig";
 
@@ -452,7 +468,10 @@ export interface QueueList {
   counts: Partial<Record<ItemState, number>>;
   next_untaken?: number[];
   /** With `after`: the next row of the filtered list and its page's offset (#742). */
-  next_in_list?: { id: number; offset: number } | null;
+  next_in_list?: { id: number; offset?: number; group?: QueueGroup } | null;
+  /** The grouped list (#743): each group with its items, how many of them are sent, and all that need the reader. */
+  groups?: { group: QueueGroup; count: number; shown: number }[];
+  needs_you?: number;
   mode_counts?: Record<QueueMode, number>;
   interpretation?: InterpretationSummary;
   /** The scope the server applied, and the genebanks the user manages or helps in. */
@@ -460,8 +479,7 @@ export interface QueueList {
   my_genebanks?: number[];
 }
 
-export const QUEUE_MODES = ["nya", "mina", "oppna", "klara"] as const;
-export type QueueMode = (typeof QUEUE_MODES)[number];
+export type QueueMode = "nya" | "mina" | "oppna" | "klara";
 export type QueueScope = "mina" | "alla";
 
 /** An item of a genebank the user has no role in: readable, but nothing can be saved. */
@@ -640,9 +658,26 @@ export const purchaseStep = (
   };
 };
 
+/** An upload has no subject: its photos and herd name it (#743); null for the rest, and without a herd or photos. */
+export const uploadTitle = (
+  item: Pick<InboxItem, "subject" | "kind"> & {
+    herd?: string | null;
+    documents?: number | unknown[];
+  },
+  t: TFunction,
+) => {
+  const count = Array.isArray(item.documents)
+    ? item.documents.length
+    : item.documents;
+  return item.kind === "upload" && !item.subject?.trim() && item.herd && count
+    ? t("queue.photosFrom", { count, herd: item.herd })
+    : null;
+};
+
 export const queueSubject = (
   item: Pick<InboxItem, "subject" | "kind" | "sex_change"> &
-    Partial<Pick<InboxItem, "ref_type" | "rabbit_number">>,
+    Partial<Pick<InboxItem, "ref_type" | "rabbit_number">> &
+    Parameters<typeof uploadTitle>[0],
   t: TFunction,
 ) =>
   (item.sex_change &&
@@ -653,6 +688,7 @@ export const queueSubject = (
     })) ||
   caseTitle(item, t) ||
   item.subject?.trim() ||
+  uploadTitle(item, t) ||
   t(`queue.kinds.${item.kind}`, { defaultValue: kindLabel(item.kind) });
 
 type StateFacts = Pick<InboxItem, "state" | "assigned_to"> &
@@ -675,6 +711,18 @@ const managerNames = (item: StateFacts, t: TFunction) => {
     : null;
 };
 
+/** Whom the item's question went to; null when that is not known. */
+const askedWho = (item: StateFacts, t: TFunction) => {
+  const asked = item.waiting_on;
+  return asked?.to === "innehavaren" || asked?.to === "saljaren"
+    ? asked.herd
+    : asked?.to === "avsandaren"
+      ? (item.sender?.name ?? item.member_name)
+      : asked?.to === "genbanksansvarig"
+        ? t("queue.genebankManager")
+        : null;
+};
+
 /** #599: one name per state; the text says exactly where the item is (docs/inkorg.md "Lägen"). */
 export function queueStatus(item: StateFacts, userId: number, t: TFunction) {
   const name = item.assigned_to?.name;
@@ -683,15 +731,7 @@ export function queueStatus(item: StateFacts, userId: number, t: TFunction) {
     return name ? t("queue.states.tagen", { name }) : t("queue.states.taken");
   }
   if (item.state === "vantar_uppfodare") {
-    const asked = item.waiting_on;
-    const who =
-      asked?.to === "innehavaren" || asked?.to === "saljaren"
-        ? asked.herd
-        : asked?.to === "avsandaren"
-          ? (item.sender?.name ?? item.member_name)
-          : asked?.to === "genbanksansvarig"
-            ? t("queue.genebankManager")
-            : null;
+    const who = askedWho(item, t);
     return who
       ? t("queue.states.waitingFrom", { who })
       : t("queue.states.vantar_uppfodare");
@@ -707,9 +747,15 @@ export function queueStatus(item: StateFacts, userId: number, t: TFunction) {
   return t(`queue.states.${item.state}`);
 }
 
+/** One who sent the item works it too: their name as handler is the sender's. */
+export const handlerSent = (
+  item: Pick<InboxItem, "assigned_to"> & Partial<Pick<InboxItem, "sender">>,
+) => Boolean(item.sender) && item.sender?.id === item.assigned_to?.id;
+
 /** The label names the sender: hidden from a Tyck till report (docs/tyck-till.md), as the sender's name is. */
 export const namesSender = (item: StateFacts) =>
-  item.state === "vantar_uppfodare" && item.waiting_on?.to === "avsandaren";
+  (item.state === "vantar_uppfodare" && item.waiting_on?.to === "avsandaren") ||
+  (item.state === "tagen" && handlerSent(item));
 
 /** The button that hands the item to genbanksansvarig, naming who gets it. */
 export function handoverLabel(item: StateFacts, t: TFunction) {
@@ -733,6 +779,55 @@ export function queueWait(from: string, now: number, t: TFunction) {
   if (minutes < 1440)
     return t("queue.hours", { count: Math.round(minutes / 60) });
   return t("queue.days", { count: Math.floor(minutes / 1440) });
+}
+
+/** #743: what a row of the reader's groups asks for, and the word on its button. `named`: it names the sender. */
+export function queueTodo(
+  item: InboxItem,
+  userId: number,
+  now: number,
+  t: TFunction,
+) {
+  const time = queueWait(item.state_changed_at, now, t);
+  const say = (key: string, action: string, who?: string | null) => ({
+    text: t(`queue.todo.${key}`, {
+      time,
+      who: who || t("queue.todo.sender"),
+    }),
+    action: t(`queue.todo.${action}`),
+    named: Boolean(who),
+  });
+  if (item.group === "nytt")
+    return item.news
+      ? say(
+          item.news.kind,
+          item.news.kind === "kanske_svar" ? "compare" : "read",
+        )
+      : say("seen", "open"); // read by opening it, which the reader is doing
+  if (item.group === "beslut") {
+    if (item.sex_change) return say("sex", "open");
+    if (item.ref_type === "kopanmalan") return say("bought", "open");
+    if (item.ref_type === "sale_proposal") return say("sold", "open");
+    // who asked is in the case: the handler may have changed since
+    return say(
+      item.waiting_on?.to === "genbanksansvarig" ? "asked" : "decide",
+      "open",
+    );
+  }
+  if (item.state === "tagen")
+    return item.group === "folj"
+      ? say("stalled", item.assigned_to?.id === userId ? "goOn" : "chase")
+      : say("started", "goOn");
+  if (item.state === "vantar_uppfodare") {
+    // an escalated sale waits for them only since the escalation, not since the state began
+    if (item.waiting_on?.to === "genbanksansvarig")
+      return say("managerSilent", "chase");
+    const who = askedWho(item, t);
+    return who ? say("unanswered", "chase", who) : say("noAnswer", "chase");
+  }
+  if (item.state === "ofullstandig")
+    return say("incomplete", "chase", accountOrLink(item) ?? item.member_name);
+  return say(item.state === "vantar_foralder" ? "parent" : "waited", "chase");
 }
 
 const WAITED_LONG = 7 * 86_400_000; // as the first reminder (app/utils/inbox_purge.py REMIND_WAITING_AFTER)

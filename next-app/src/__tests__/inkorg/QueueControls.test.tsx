@@ -242,6 +242,17 @@ describe("tilldelning av en besättning", () => {
     fireEvent.change(screen.getByLabelText("Till"), { target: { value: "3" } });
   }
 
+  it("is where the link from a case leads, with the herd filled in", () => {
+    actions.previewHerd.mockResolvedValue({ ok: false });
+    render(
+      <QueueUndoProvider>
+        <AssignHerd people={[me, other]} defaultHerd="G9001" />
+      </QueueUndoProvider>,
+    );
+    expect(screen.getByLabelText("Besättning")).toHaveValue("G9001");
+    expect(screen.getByLabelText("Till")).toHaveFocus(); // below the groups: out of sight otherwise
+  });
+
   it("shows who already handles items and assigns the exact preview with one undo", async () => {
     actions.previewHerd.mockResolvedValue({
       ok: true,

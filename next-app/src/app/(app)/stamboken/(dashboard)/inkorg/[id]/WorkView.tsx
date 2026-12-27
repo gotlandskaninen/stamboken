@@ -48,6 +48,7 @@ import {
   DOC_TYPE_LABEL,
   handoverLabel,
   itemActions,
+  handlerSent,
   klarLeft,
   klarSteps,
   manages,
@@ -990,7 +991,7 @@ export function WorkView({
               </dd>
             )}
             <dt>Handläggare</dt>
-            <dd>
+            <dd data-tyck-till={handlerSent(item) ? "dolj" : undefined}>
               {item.assigned_to ? (
                 <AccountRef person={item.assigned_to} user={user} />
               ) : (
@@ -1176,8 +1177,9 @@ export function WorkView({
           <QueueUndoStatus />
           {item.note_choices && (
             <WriteNote
-              key={`note-${item.id}`}
+              key={`note-${user.id}-${item.id}`}
               itemId={item.id}
+              userId={user.id}
               choices={item.note_choices}
             />
           )}
