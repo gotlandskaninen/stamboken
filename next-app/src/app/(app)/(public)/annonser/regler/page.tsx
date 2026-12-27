@@ -24,6 +24,17 @@ export default async function RulesPage() {
         Annonserna är en medlemsförmån. Du får annonsera om du är medlem och har
         rätt till besättningen: ägare, familjemedlem eller skötare med åtkomst.
       </p>
+      <p>
+        En sökes-annons, om vad du söker, får du skriva som medlem också utan
+        besättning. Bara medlemmar kan svara på den. Alla kan läsa den.
+      </p>
+
+      <h2 className={`${styles.h2} ${styles.ruleHeading}`}>Koharen</h2>
+      <p>
+        Du kan kryssa för att annonsen också ska vara med i tidningen Koharen.
+        Du måste då visa ditt telefonnummer eller din e-post. En tryckt annons
+        går inte att ta tillbaka.
+      </p>
 
       <h2 className={`${styles.h2} ${styles.ruleHeading}`}>
         Vilka kaniner får annonseras
@@ -61,7 +72,8 @@ export default async function RulesPage() {
       <h2 className={`${styles.h2} ${styles.ruleHeading}`}>Vad tas bort</h2>
       <p>
         En kanin som säljs eller dör försvinner ur annonsen. Du kan alltid ta
-        bort din annons. Andra med rätt till besättningen kan också ta bort den.
+        bort din annons. Andra med rätt till besättningen kan också ta bort en
+        annons om deras kaniner. En sökes-annons kan bara du själv ta bort.
       </p>
       <p>
         Genbanksansvarig och föreningens administratör kan ta bort en annons. Då

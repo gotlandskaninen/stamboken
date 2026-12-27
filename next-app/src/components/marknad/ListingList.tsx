@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import {
+  breedText,
   distanceKm,
   distanceText,
   findTown,
@@ -21,6 +22,11 @@ const BREEDS = [
   ["gotlandskanin", "Gotlandskanin"],
   ["mellerudskanin", "Mellerudskanin"],
 ];
+const KINDS = [
+  ["", "Alla"],
+  ["salj", "Säljes"],
+  ["sok", "Sökes"],
+];
 const SOLD_TO = {
   alla: "Säljs till alla",
   medlem: "Säljs till medlemmar",
@@ -31,7 +37,9 @@ type Place = { name: string; lat: number; lon: number };
 const distance = (from: Place, { lat, lon }: Listing) =>
   lat === null || lon === null ? null : distanceKm(from, { lat, lon });
 
-function summary({ breed, rabbits, town }: Listing) {
+function summary({ kind, breed, rabbits, town }: Listing) {
+  const where = town ? ` i ${town}` : "";
+  if (kind === "sok") return `${breedText(breed)}${where}`;
   const [first] = rabbits;
   const what =
     rabbits.length === 1
@@ -39,7 +47,7 @@ function summary({ breed, rabbits, town }: Listing) {
           .filter(Boolean)
           .join(", ")
       : `${rabbits.length} kaniner`;
-  return `${[breed, what].filter(Boolean).join(", ")}${town ? ` i ${town}` : ""}`;
+  return `${[breed, what].filter(Boolean).join(", ")}${where}`;
 }
 
 /** The public list. Where the visitor is stays in this component: never in an address, storage or a request. */
@@ -51,7 +59,8 @@ export function ListingList({
   onTestHost: boolean;
 }) {
   const [breed, setBreed] = useState("");
-  // the count is said once a breed has been chosen, not on arrival
+  const [kind, setKind] = useState("");
+  // the count is said once something has been chosen, not on arrival
   const [chose, setChose] = useState(false);
   const [text, setText] = useState("");
   const [towns, setTowns] = useState<Town[]>([]);
@@ -122,7 +131,11 @@ export function ListingList({
   };
 
   const shown = listings
-    .filter((listing) => !breed || listing.breed === breed)
+    .filter((listing) => !kind || listing.kind === kind)
+    .filter(
+      (listing) =>
+        !breed || listing.breed === breed || listing.breed === "bada",
+    )
     .map((listing) => ({
       listing,
       km: from && distance(from, listing),
@@ -201,21 +214,31 @@ export function ListingList({
           </button>
         )}
       </form>
-      <div className={styles.filter} role="group" aria-label="Ras">
-        {BREEDS.map(([value, name]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={breed === value}
-            onClick={() => {
-              setBreed(value);
-              setChose(true);
-            }}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
+      {[
+        { label: "Säljes eller sökes", options: KINDS, on: kind, set: setKind },
+        { label: "Ras", options: BREEDS, on: breed, set: setBreed },
+      ].map(({ label: name, options, on, set }) => (
+        <div
+          key={name}
+          className={styles.filter}
+          role="group"
+          aria-label={name}
+        >
+          {options.map(([value, text]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={on === value}
+              onClick={() => {
+                set(value);
+                setChose(true);
+              }}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+      ))}
       <p role="status" className={`${styles.quiet} ${styles.muted}`}>
         {chose &&
           `${shown.length} ${shown.length === 1 ? "annons" : "annonser"}`}
@@ -227,17 +250,24 @@ export function ListingList({
           {shown.map(({ listing, km }) => (
             <li key={listing.id}>
               <Link href={`/annonser/${listing.id}`} className={styles.card}>
-                <Photo
-                  adId={listing.id}
-                  onTestHost={onTestHost}
-                  photo={listing.rabbits.flatMap((rabbit) => rabbit.photos)[0]}
-                  alt={`Bild på ${listing.title}`}
-                  className={styles.cardPhoto}
-                  empty={
-                    <span className={styles.cardNoPhoto}>Foto saknas</span>
-                  }
-                />
+                {listing.kind !== "sok" && (
+                  <Photo
+                    adId={listing.id}
+                    onTestHost={onTestHost}
+                    photo={
+                      listing.rabbits.flatMap((rabbit) => rabbit.photos)[0]
+                    }
+                    alt={`Bild på ${listing.title}`}
+                    className={styles.cardPhoto}
+                    empty={
+                      <span className={styles.cardNoPhoto}>Foto saknas</span>
+                    }
+                  />
+                )}
                 <div className={styles.cardText}>
+                  {listing.kind === "sok" && (
+                    <p className={styles.eyebrow}>Sökes</p>
+                  )}
                   <h2 className={styles.cardTitle}>{listing.title}</h2>
                   <p>{summary(listing)}</p>
                   {listing.price !== null && (
@@ -250,7 +280,7 @@ export function ListingList({
                       <strong>{distanceText(km)}</strong>
                     </p>
                   )}
-                  {listing.audience && (
+                  {listing.kind !== "sok" && listing.audience && (
                     <p className={styles.muted}>{SOLD_TO[listing.audience]}</p>
                   )}
                   {listing.rabbits.length > 0 &&

@@ -99,10 +99,10 @@ export default async function ListingPage(props: Props) {
       ? await getEditView(id).catch(() => null)
       : null;
   // the sale dialog of each rabbit in the ad; none for a draft, or without the right to the herd
+  const listed =
+    view && view.fields.kind !== "sok" ? view.fields.individuals : [];
   const sales = view
-    ? view.underlag.rabbits.filter((r) =>
-        view.fields.individuals.includes(r.id),
-      )
+    ? view.underlag.rabbits.filter((r) => listed.includes(r.id))
     : [];
   // where sb_mode is another database than the host's, the dashboard would change that one
   const hostsMode =
@@ -157,13 +157,14 @@ export default async function ListingPage(props: Props) {
           listing={ad}
           contact={
             viewer.is_advertiser ? null : unreachable ? (
-              <ContactUnreachable />
+              <ContactUnreachable wanted={ad.kind === "sok"} />
             ) : (
               <ContactPanel
                 // another account gets nothing that was written for the last one
                 // (who may not write is not asked for: no guest's step or address stays on the screen)
                 key={`${viewer.can_message ? accountKey(user) : "stängd"}:${id}`}
                 rabbits={ad.rabbits.length}
+                kind={ad.kind}
                 listingId={id}
                 breed={ad.breed}
                 audience={ad.audience}
@@ -179,7 +180,11 @@ export default async function ListingPage(props: Props) {
         {!viewer.is_advertiser && (
           <div className={`${styles.stack} ${styles.section}`}>
             {viewer.removes_as && (
-              <RemoveListing listingId={id} removesAs={viewer.removes_as} />
+              <RemoveListing
+                listingId={id}
+                removesAs={viewer.removes_as}
+                wanted={ad.kind === "sok"}
+              />
             )}
             {/* who may remove it has no one to tell */}
             {viewer.removes_as !== "forening" && (
