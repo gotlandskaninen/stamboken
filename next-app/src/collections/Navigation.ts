@@ -4,6 +4,7 @@ import {
   revalidateNavAfterChange,
   revalidateNavAfterDelete,
 } from "../hooks/revalidateCache";
+import { IMAGE_ONLY } from "../lib/films";
 
 export const Navigation: CollectionConfig = {
   slug: "navigation",
@@ -36,6 +37,7 @@ export const Navigation: CollectionConfig = {
       name: "image",
       type: "upload",
       relationTo: "media",
+      filterOptions: IMAGE_ONLY,
       label: "Bild (dropdown)",
     },
     {

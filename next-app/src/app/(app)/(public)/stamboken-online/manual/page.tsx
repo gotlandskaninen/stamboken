@@ -4,6 +4,7 @@ import { Box } from "@mui/material";
 import type { Metadata } from "next";
 import { ManualArticle } from "@/components/manual/ManualArticle";
 import { PageHeader } from "@/components/public/PageHeader";
+import { getFilms } from "@/lib/films-server";
 
 export const metadata: Metadata = {
   title: "Manual för Stamboken",
@@ -17,7 +18,10 @@ const DIR = "/stamboken/manual/";
 const ROOT = path.join(process.cwd(), "public", DIR);
 
 export default async function ManualPage() {
-  const markdown = await readFile(path.join(ROOT, "USER_MANUAL.md"), "utf8");
+  const [markdown, films] = await Promise.all([
+    readFile(path.join(ROOT, "USER_MANUAL.md"), "utf8"),
+    getFilms(),
+  ]);
 
   return (
     <>
@@ -33,6 +37,7 @@ export default async function ManualPage() {
           imageDir={ROOT}
           imageUrl={DIR}
           partsLabel="Manualens delar"
+          films={films}
         />
       </Box>
     </>

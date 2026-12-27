@@ -148,6 +148,15 @@ export interface Media {
    * Visas under bilden i sidhuvudet och i brödtexten. Ange ras (gotlandskanin eller mellerudskanin) och gärna teckning.
    */
   caption?: string | null;
+  /**
+   * Ett av namnen: forbered-arsrapporten, sa-gor-du-arsrapporten, kopt-kanin-och-kull.
+   */
+  film?: string | null;
+  filmFormat?: ('staende' | 'liggande') | null;
+  /**
+   * Bilden som visas innan någon trycker på spela, i samma format som filmen.
+   */
+  filmStill?: (number | null) | Media;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -409,6 +418,9 @@ export interface UsersSelect<T extends boolean = true> {
 export interface MediaSelect<T extends boolean = true> {
   alt?: T;
   caption?: T;
+  film?: T;
+  filmFormat?: T;
+  filmStill?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;
