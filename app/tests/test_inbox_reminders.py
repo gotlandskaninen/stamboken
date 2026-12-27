@@ -39,15 +39,26 @@ class ReminderTest(InboxMailTest):
         mail.send_pending()
         return [(msg["Subject"], to, msg.get_content()) for msg, _, to in relay.sent]
 
+    def take_over_and_resume(self, item):
+        """ "Ta över" keeps the wait (#740), so it is "Arbeta vidare" that ends it; its undo token."""
+        self.assertEqual(self.post(f"/{item.id}/ta-over").status_code, 200)
+        return self.post(f"/{item.id}/ta").get_json()["undo"]
+
 
 class TestIncompleteMail(ReminderTest):
+    def test_a_take_over_leaves_the_queued_request_to_be_sent(self):  # #740
+        item, _ = self.incomplete()
+        self.login(self.manager.email)
+        self.assertEqual(self.post(f"/{item.id}/ta-over").get_json()["state"], "ofullstandig")
+        self.assertEqual(len(self.sent()), 1)
+
     def test_undo_takeover_requeues_only_the_cancelled_request_once(self):
         item, _ = self.incomplete()
         inbox.change_state(item, self.helper, "tagen")
         self.assertEqual(self.sent(), [])  # an older, cancelled request for the same item
         inbox.change_state(item, self.helper, "ofullstandig", note="Skicka den saknade bilagan.")
         self.login(self.manager.email)  # InboxMailTest gives every account a new address
-        token = self.post(f"/{item.id}/ta-over").get_json()["undo"]
+        token = self.take_over_and_resume(item)
         self.assertEqual(self.sent(), [])
         older, current = self.mails("inlasning.ofullstandig")
         self.assertEqual(current.status, "cancelled")
@@ -68,7 +79,7 @@ class TestIncompleteMail(ReminderTest):
 
         def while_sending(_msg):
             nonlocal token, refused
-            token = self.post(f"/{item.id}/ta-over").get_json()["undo"]
+            token = self.take_over_and_resume(item)
             refused = self.post("/angra", undo=token)
 
         relay = self.relay(gate=while_sending)
@@ -84,7 +95,7 @@ class TestIncompleteMail(ReminderTest):
     def test_undo_restores_handler_and_reports_a_permanently_cancelled_request(self):
         item, _ = self.incomplete()
         self.login(self.manager.email)
-        undo = self.post(f"/{item.id}/ta-over").get_json()["undo"]
+        undo = self.take_over_and_resume(item)
         (request,) = self.mails("inlasning.ofullstandig")
         db.MailMessage.update(status="cancelled", last_error="mottagaren saknar e-post").where(
             db.MailMessage.id == request.id
@@ -93,7 +104,7 @@ class TestIncompleteMail(ReminderTest):
         self.assertEqual(response.status_code, 200)
         self.assertIn("kunde inte skickas om", response.get_json()["warning"])
         restored = self.reload(item)
-        self.assertEqual((restored.assigned_to_id, restored.state), (self.helper.id, "ofullstandig"))
+        self.assertEqual((restored.assigned_to_id, restored.state), (self.manager.id, "ofullstandig"))
         self.assertEqual(self.row(request.id).status, "cancelled")
 
     def test_queued_with_ids_only_and_the_note_read_when_it_goes(self):
@@ -174,7 +185,7 @@ class TestReminder(ReminderTest):
         self.sent()
         self.assertEqual(purge.remind_incomplete(NOW), 1)
         self.login(self.manager.email)
-        undo = self.post(f"/{item.id}/ta-over").get_json()["undo"]
+        undo = self.take_over_and_resume(item)
         self.assertEqual(self.sent(), [])
         (reminder,) = self.mails("inlasning.paminnelse")
         self.assertEqual(reminder.status, "cancelled")

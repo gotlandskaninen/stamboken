@@ -781,7 +781,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.as_(self.manager)
         self.second_document()  # left: the answer does not close the item
         token = self.client.post(f"/api/v2/inkorg/{self.queue_item.id}/ta-over").get_json()["undo"]
-        self.assertEqual(self.state(), "tagen")
+        self.assertEqual(self.state(), "vantar_uppfodare")
         self.assertEqual(self.answer(request_id, "godkann").status_code, 200)
         self.as_(self.manager)
         self.assertEqual(self.client.post("/api/v2/inkorg/angra", json={"undo": token}).status_code, 409)
