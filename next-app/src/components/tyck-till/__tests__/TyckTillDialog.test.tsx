@@ -133,6 +133,41 @@ describe("TyckTillDialog", () => {
     },
   );
 
+  it("names the new address, and keeps the text, once it is changed in the other tab", async () => {
+    let answer = new Response(null, { status: 401 }); // the change signs the member out
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => answer),
+    );
+    const me = { ...member, register_email: "gammal@exempel.se" };
+    render(
+      <ModeProvider mode="prod">
+        {ui({ ...me, can_change_email: true })}
+      </ModeProvider>,
+    );
+    const text = screen.getByLabelText(/Beskriv med egna ord/);
+    fireEvent.change(text, { target: { value: "Knappen svarar inte" } });
+    const back = () =>
+      act(
+        async () => void document.dispatchEvent(new Event("visibilitychange")),
+      );
+    const line = () => screen.getByText(/Vi mejlar dig på/);
+    await back();
+    expect(fetch).not.toHaveBeenCalled(); // only after Byt adress
+    fireEvent.click(screen.getByRole("link", { name: "Byt adress" }));
+    await back();
+    expect(line()).toHaveTextContent("gammal@exempel.se");
+    const changed = { ...me, register_email: "ny@exempel.se" };
+    answer = Response.json({ ...changed, id: member.id + 1 });
+    await back();
+    expect(line()).toHaveTextContent("gammal@exempel.se"); // another account's
+    answer = Response.json(changed);
+    await back();
+    expect(line()).toHaveTextContent("ny@exempel.se");
+    expect(text).toHaveValue("Knappen svarar inte");
+    vi.unstubAllGlobals();
+  });
+
   it.each([
     ["in testmiljön", "demo", true],
     ["without a person whose address can be changed", "prod", false],

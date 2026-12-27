@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { EMAIL_CHANGE_HREF } from "@/lib/inkorg";
 import { useOptionalMode } from "@/lib/mode-context";
@@ -23,7 +24,25 @@ export function MailAddressLine({
   newTab?: boolean;
 }) {
   const mode = useOptionalMode();
-  const address = mailAddress(user);
+  const [changing, setChanging] = useState(false);
+  const [reread, setReread] = useState<UserContext | null>(null);
+  // Back from the other tab: the address may be another. Signed out by the change, the old one stays until login.
+  useEffect(() => {
+    if (!changing) return;
+    const read = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const res = await fetch("/api/user");
+        const me = res.ok ? ((await res.json()) as UserContext) : null;
+        if (me?.id === user.id) setReread(me);
+      } catch {
+        // No answer: the receipt names the address used.
+      }
+    };
+    document.addEventListener("visibilitychange", read);
+    return () => document.removeEventListener("visibilitychange", read);
+  }, [changing, user.id]);
+  const address = mailAddress(reread ?? user);
   if (!address) return null;
   return (
     <>
@@ -35,7 +54,11 @@ export function MailAddressLine({
           <Link
             href={EMAIL_CHANGE_HREF}
             className="sb-link"
-            {...(newTab && { target: "_blank", rel: "noopener" })}
+            {...(newTab && {
+              target: "_blank",
+              rel: "noopener",
+              onClick: () => setChanging(true),
+            })}
           >
             Byt adress
           </Link>
