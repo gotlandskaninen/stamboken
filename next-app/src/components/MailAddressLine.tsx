@@ -29,20 +29,25 @@ export function MailAddressLine({
   // Back from the other tab: the address may be another. Signed out by the change, the old one stays until login.
   useEffect(() => {
     if (!changing) return;
+    let latest: AbortController | undefined; // a slow answer from before the change must not come last
     const read = async () => {
       if (document.visibilityState !== "visible") return;
+      latest?.abort();
+      latest = new AbortController();
       try {
-        const res = await fetch("/api/user");
-        const me = res.ok ? ((await res.json()) as UserContext) : null;
-        if (me?.id === user.id) setReread(me);
+        const res = await fetch("/api/user", { signal: latest.signal });
+        if (res.ok) setReread((await res.json()) as UserContext);
       } catch {
         // No answer: the receipt names the address used.
       }
     };
     document.addEventListener("visibilitychange", read);
-    return () => document.removeEventListener("visibilitychange", read);
-  }, [changing, user.id]);
-  const address = mailAddress(reread ?? user);
+    return () => {
+      latest?.abort();
+      document.removeEventListener("visibilitychange", read);
+    };
+  }, [changing]);
+  const address = mailAddress(reread?.id === user.id ? reread : user);
   if (!address) return null;
   return (
     <>

@@ -168,6 +168,40 @@ describe("TyckTillDialog", () => {
     vi.unstubAllGlobals();
   });
 
+  it("drops a slow answer from before the change, and one of the account before", async () => {
+    const answers: ((address: string) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      (_: string, init: RequestInit) =>
+        new Promise((resolve, reject) => {
+          init.signal?.addEventListener("abort", () => reject(new Error()));
+          answers.push((register_email) =>
+            resolve(Response.json({ ...member, register_email })),
+          );
+        }),
+    );
+    const page = (user: UserContext) => (
+      <ModeProvider mode="prod">
+        {ui({ ...user, can_change_email: true })}
+      </ModeProvider>
+    );
+    const { rerender } = render(page(member));
+    fireEvent.click(screen.getByRole("link", { name: "Byt adress" }));
+    const back = () =>
+      act(
+        async () => void document.dispatchEvent(new Event("visibilitychange")),
+      );
+    await back();
+    await back();
+    await act(async () => answers[1]("ny@exempel.se"));
+    await act(async () => answers[0]("gammal@exempel.se"));
+    const line = () => screen.getByText(/Vi mejlar dig på/);
+    expect(line()).toHaveTextContent("ny@exempel.se");
+    rerender(page({ ...member, id: 2, email: "bo@exempel.se" }));
+    expect(line()).toHaveTextContent("bo@exempel.se");
+    vi.unstubAllGlobals();
+  });
+
   it.each([
     ["in testmiljön", "demo", true],
     ["without a person whose address can be changed", "prod", false],
