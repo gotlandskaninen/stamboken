@@ -445,8 +445,10 @@ sina egna kaniner blir du alltså avsändare.
 
 1. Öppna **Inkorg** i menyn och klicka på ett ärende i listan. Ärendet visas bredvid
    listan. Klicka **Börja registrera**: då tar du ärendet och kommer till registreringen.
-   Har någon annan ärendet står det **Ta över från** och personens förnamn; klicka det
-   om du ska ta över. I registreringen heter knapparna **Jag tar den** och **Ta över**.
+   Har någon annan ärendet står det **Ta över från** och personens förnamn. Klickar du det
+   tar du över ärendet och kommer också till registreringen. Tog du över av misstag, klicka
+   **Ångra**, som visas i 20 sekunder. I registreringen heter knapparna **Jag tar den** och
+   **Ta över**.
 2. Välj ett dokument i listan till vänster. Vrid fotot med **Vrid vänster** eller
    **Vrid höger** tills intyget står rätt. Vridningen sparas bara medan du har ärendet och
    innan kopian finns; den följer också med när du bekräftar maskningen, och kopian görs
