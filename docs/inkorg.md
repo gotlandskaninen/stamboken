@@ -1161,7 +1161,9 @@ En post utan genbank: admin eller genbanksansvarig. Högst 600 anrop i minuten p
 Far- och morföräldrarna har inga fält (#445): formuläret skickar det tolkningen läste (`value`,
 annars `read` skrivet som i registret och med genbankens bokstav när den saknas, utom när
 tolkningen är osäker). Det som inte lästes från pappret skickas inte. Nummerfälten visar genbankens
-bokstav när de är tomma; bara bokstaven skickas som tomt.
+bokstav när de är tomma; bara bokstaven skickas som tomt. **Börja numren med G** (eller M) slår av och
+på det (#759): en kryssruta, ikryssad från början, saknas för en post utan genbank (då tas bokstaven ur numret på pappret),
+och ändrar aldrig ett ifyllt nummer. Far- och morföräldrarna påverkas inte av rutan.
 
 Kroppen har formulärets fält och far- och morföräldrarna, som strängar (antalen får vara tal). Alla
 är valfria:
@@ -1380,6 +1382,23 @@ fält som skrevs. Svaret har `written`: `{fält: [före, efter]}`, tomt när ing
 `…/forsaljningsbegaran` tar samma två fält och kontrollerar
 dem mot kaninen som begäran gäller (den som `number` pekar ut, vare sig det är individnummer eller
 intygsnummer), med samma 409; händelsen `forsaljning` får `registry_kept` på samma sätt.
+
+**Vad som läggs till (#762).** För en kanin som finns får varje ögonfärg, klofärg eller bukfärg som
+Stamboken saknar, och som anroparen får skriva, en kontroll med `adds: true`, till exempel "Ögonfärgen
+läggs till: brun.". Samma ord står i `…/provspara`. Formuläret upprepar raderna under "När du sparar"
+också innan allt är besvarat, efter en rad om vad som återstår. För en ny kanin säger `…/provspara`
+allt som formuläret lägger på kaninen, läst från den provsparade kaninen: namn, kön, färg,
+färganteckning, ögonfärg, klofärg, färg på buken och päls.
+
+**Pappret är fel (#763).** `…/spara` och `…/provspara` för `pappersintyg` tar också `paper_wrong`, en
+lista med nycklar ur `registry_kept` där handläggaren har sagt att pappret är fel (annars 400).
+Händelsen `sparad` får `paper_wrong`, `{rad: det pappret säger}`, aldrig Stambokens värde; en rad som inte
+längre skiljer lämnas utanför. Försäljningsbegäran tar inte emot fältet.
+
+`…/avstamning` svarar också med `holder`, den jämförda kaninens nuvarande besättning, och raden
+`birth_date` med `tip` när året i numret ("Numret börjar med 22, så kaninen är född 2022.") inte är det
+inskrivna. Tipset ges bara för ett nummer i formen besättning-ÅÅ, kullnummer och plats, med ett år
+till och med i år, och inte när kaninens kull i Stamboken har ett annat år.
 
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/provspara`
 

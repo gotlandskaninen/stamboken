@@ -54,10 +54,6 @@ export const NUMBER_FIELDS: RowKey[] = [
   "father",
   "mother",
 ];
-const LETTERS = [
-  ["G", "gotlandskanin"],
-  ["M", "mellerudskanin"],
-];
 // What Spara needs in each mode. A new rabbit, as in "Registrera kanin" (Jonas 2026-11-27): nothing on the
 // paper is left out; a certificate that cannot be read waits until the handler has found the details.
 const REQUIRED: Record<SaveMode, RowKey[]> = {
@@ -295,6 +291,7 @@ export function ReconcileTable({
   onExisting,
   fixed = [],
   letter = "",
+  genebankLetter,
   onLetter,
   written,
 }: {
@@ -313,7 +310,9 @@ export function ReconcileTable({
   fixed?: RowKey[];
   /** The genebank's letter the empty number fields show; "" while unknown. */
   letter?: string;
-  onLetter?: (letter: string) => void;
+  /** The item's genebank's: the button that puts it in front of the numbers (#759); none without a genebank. */
+  genebankLetter?: string;
+  onLetter?: (on: boolean) => void;
   /** #756: the sender's grandparents, which the reading column does not have. */
   written?: Partial<Grandparents> | null;
 }) {
@@ -415,6 +414,11 @@ export function ReconcileTable({
     return (
       <>
         {input}
+        {key === "birth_date" && answer?.rows.birth_date?.tip && (
+          <span className={styles.reconcileHint}>
+            {answer.rows.birth_date.tip}
+          </span>
+        )}
         {key === "litter_size6w" && (
           <span className={styles.reconcileHint}>
             Står inte alltid på intyget.
@@ -446,27 +450,15 @@ export function ReconcileTable({
             ? "Jämför med registret …"
             : null}
       </p>
-      {onLetter && (
-        <div className={styles.row}>
-          <span className={styles.muted}>Bokstav i numren:</span>
-          <div
-            className={styles.segment}
-            role="group"
-            aria-label="Bokstav i numren"
-          >
-            {LETTERS.map(([value, breed]) => (
-              <button
-                key={value}
-                type="button"
-                className="sb-btn sb-btn-secondary sb-btn-sm"
-                aria-pressed={letter === value}
-                onClick={() => onLetter(value)}
-              >
-                {value} {breed}
-              </button>
-            ))}
-          </div>
-        </div>
+      {genebankLetter && onLetter && (
+        <label className={styles.letter}>
+          <input
+            type="checkbox"
+            checked={letter !== ""}
+            onChange={(e) => onLetter(e.target.checked)}
+          />
+          Börja numren med {genebankLetter}
+        </label>
       )}
       <div className={styles.reconcileFrame}>
         <table>

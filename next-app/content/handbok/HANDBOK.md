@@ -512,10 +512,12 @@ sina egna kaniner blir du alltså avsändare.
    **Mormor**. Far- och morföräldrarna skriver du inte av:
    de har inget fält. Stamboken jämför det tolkningen läste med vad registret har via mor och far,
    och de sparas inte.
-   - **Bokstaven i numren:** fälten för individnummer, mor och far börjar med genbankens bokstav
-     (**G** eller **M**), så du skriver bara resten (1274-2512). Byt med knapparna **G gotlandskanin**
-     och **M mellerudskanin** ovanför tabellen; valet gäller alla nummerfält. Ett nummer som du
-     skriver eller klistrar in med bokstav står kvar som det är, tills du väljer den andra bokstaven. Bara bokstaven räknas som tomt.
+   - **Bokstaven i numren:** fälten för individnummer, mor och far börjar med bokstaven för
+     ärendets genbank, så du skriver bara resten (1274-2512). Vill du skriva hela numret själv
+     bockar du ur **Börja numren med G** (eller **M**) ovanför tabellen. Ett nummer som redan är
+     ifyllt ändras inte, och ett nummer som du skriver eller klistrar in med bokstav står kvar som
+     det är. Bara bokstaven räknas som tomt. Har ärendet ingen genbank finns ingen ruta: då
+     kommer bokstaven från numret på pappret, eller så skriver du den.
    - **Välj mor och far:** skriv numret som förut, eller sök på nummer eller namn i fältet och välj
      i listan. Mor visar bara honor och Far bara hanar, och bara kaniner du får se. Samma sökning
      finns vid **Individnummer i Stamboken**.
@@ -545,8 +547,21 @@ sina egna kaniner blir du alltså avsändare.
      skiljer, till exempel "Antal födda skiljer: intyget visar 6, Stamboken har 5." (för en far- eller
      morförälder "tolkningen av fotot läste"), och
      **Vad gäller?** Klicka **Fotot lästes fel, Stamboken stämmer** när du har kontrollerat fotot:
-     då gäller Stamboken för raden, och Spara öppnas. **Ändra** tar valet tillbaka. Tror du att
-     intyget är fel, klicka **Intyget kan vara fel: fråga uppfödaren**. Frågan står färdig, med raderna
+     då gäller Stamboken för raden, och Spara öppnas. **Ändra** tar valet tillbaka.
+
+     De tre valen om samma rad betyder olika saker. **Samma som Stamboken** är till för när pappret
+     säger samma sak som Stamboken och du inte har skrivit av det. **Fotot lästes fel, Stamboken
+     stämmer** är när pappret stämmer med Stamboken men tolkningen eller din avskrift hade fel.
+     **Intyget är fel, Stamboken stämmer** är när pappret verkligen har fel uppgift, till exempel
+     ett födelseår som inte kan stämma med numret. Stamboken ändras inte, intyget går att spara och
+     ärendets historik säger vilken uppgift som är fel och vad det står på pappret. Du kan sedan
+     klicka **Skriv till den som har kaninen att pappret behöver rättas**. Mejlet är ifyllt, inget
+     skickas förrän du klickar **Skicka**, och det är frivilligt. Skickar du väntar ärendet på
+     svar; gör det till tagen igen för att spara. Valet finns inte för **Köpt kanin**.
+     Står det under **Födelsedatum** till exempel "Numret börjar med 22, så kaninen är född 2022."
+     stämmer inte året du skrivit med numret.
+
+     Tror du att intyget är fel men vill veta mer, klicka **Intyget kan vara fel: fråga uppfödaren**. Frågan står färdig, med raderna
      som skiljer; kryssa i **Skicka med en del av fotot**, rama in dem på fotot och skicka. Det öppnar inget: när uppfödaren har svarat
      väljer du antingen det första alternativet eller rättar kaninen på dess sida så att raden stämmer.
      Ändrar du en rad efter valet låser den igen. Valet sparas i ärendets historik.
@@ -592,6 +607,11 @@ sina egna kaniner blir du alltså avsändare.
    med det som fattas. För en ny kanin kan du spara fast en rad skiljer sig från registret, men
    inte när kullen redan har andra antal i Stamboken: ta reda på vilka som stämmer först. För en
    kanin som finns gäller **Vad gäller?** ovan.
+   Fyller du i ögonfärg, klofärg eller färg på buken på en kanin som finns och saknar uppgiften,
+   står det genast bland kontrollerna, till exempel "Ögonfärgen läggs till: brun.". **När du sparar**
+   visar samma rader redan innan allt är klart, överst med vad som återstår, till exempel "Svara
+   först på vad som gäller för namnet.". För en ny kanin står allt som sparas: namn, kön, färg,
+   ögonfärg, klofärg, färg på buken och päls.
    När allt obligatoriskt är ifyllt står **När du sparar** ovanför knappen. Där står vad Stamboken
    kommer att göra: Stamboken provar att spara, läser av vad som skulle sparas och ångrar sedan
    allt. För en ny kanin står det vilket nummer den får, om den läggs i en kull som redan finns

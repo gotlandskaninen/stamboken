@@ -1201,6 +1201,7 @@ def _register_new(body, user, grant, item):
     if missing := _missing_from_paper(body):
         raise inbox.InboxError(400, missing)
     form = {key: body[key] for key in REGISTRATION_FIELDS if key in body}
+    form.update(inbox_reconcile.paper_texts(form))  # #762: stored and listed without the spaces typed around them
     form["certificate_type"] = "paper"
     try:
         inbox.check_kit_litter(item, form)
@@ -1386,6 +1387,8 @@ def _assign_certificate(body, user, grant, document, change=None, texts=None):
         return {"individual": individual.as_dict(), "written": written}, individual
     if refused := inbox_reconcile.not_a_certificate(certificate):  # a rabbit's own of an older form is linked above
         raise inbox.InboxError(400, refused)
+    litter = Breeding.get_or_none(Breeding.id == individual.breeding_id) if individual.breeding_id else None
+    born_missing = litter is not None and litter.litter_size is None
     confirmed = _confirm_counts(body, individual, user, grant)
     try:
         execute(
@@ -1407,6 +1410,8 @@ def _assign_certificate(body, user, grant, document, change=None, texts=None):
     result = {"individual": individual.as_dict(), "written": written}
     if confirmed is not None:
         result["litter_size6w_confirmed"] = confirmed  # the preview tells it (_written)
+        if born_missing and body.get("litter_size") is not None:
+            result["litter_size_added"] = body["litter_size"]
     return result, individual
 
 
@@ -1435,7 +1440,7 @@ def _save(item_id, document_id, body, user):
     if refused := inbox_reconcile.not_worked(item, number, user):  # never whether a rabbit there has it (#600)
         raise inbox.InboxError(403, refused)
     _require_paper(document, body, user)
-    kept, change, texts = [], None, {}
+    kept, change, texts, wrong = [], None, {}, {}
     if action == "pappersintyg":  # before anything is written; an older body has no `compared`
         compared = body.get("compared")
         change = inbox_reconcile.registry_change(compared, body.get("registry_changed"))
@@ -1449,6 +1454,7 @@ def _save(item_id, document_id, body, user):
             user,
             written=tuple(change[1]) if change else (),
         )
+        wrong = inbox_reconcile.paper_wrong(compared, body.get("paper_wrong"), kept, body.get("registry_kept"))
     if "litter_size" in kept:  # the registry's born count stands: _confirm_counts must not hold the paper's to it
         body = {**body, "litter_size": None}
     if action == "ny_kanin":
@@ -1467,6 +1473,7 @@ def _save(item_id, document_id, body, user):
         action,
         body.get("paper_number"),
         registry_kept=kept,
+        paper_wrong=wrong,
         renamed=written["name"][1] if "name" in written else None,
         texts_written=[key for key in written if key != "name"],
     )
@@ -1752,9 +1759,14 @@ def _written(body, result, before, grant, user, item, document):
         if counts is not None:
             lines.append(f"Kullens antal vid 6 veckor blir {counts} och gäller också syskonens intyg.")
         compared_only = "Namn, kön"
+        born = result[0].get("litter_size_added")
+        if born is not None:
+            lines.append(f"Kullens antal födda blir {born}.")
         for key, (seen, new) in written.items():  # #701, #729: the save took it, so it did change
-            was = f"ändras från {seen} till" if seen else "blir"
-            lines.append(f"{inbox_reconcile.THE[key].capitalize()} {was} {new}.")
+            if seen:
+                lines.append(f"{inbox_reconcile.THE[key].capitalize()} ändras från {seen} till {new}.")
+            else:
+                lines.append(inbox_reconcile.added(key, new))
         if not inbox_reconcile.may_edit(user, rabbit):  # #729: typed, but not the handler's to write
             for key in inbox_reconcile.paper_texts(body.get("compared")):
                 if not inbox_reconcile.paper_text(rabbit, key):
@@ -1779,12 +1791,26 @@ def _written(body, result, before, grant, user, item, document):
     sold = body.get("sale")
     return [
         f"Kaninen registreras som {rabbit.number} med pappersintyg {rabbit.certificate}.",
+        *_saved_on_rabbit(rabbit),
         *_hand_typed(document, body.get("paper_number")),
         where,
         f"Kullen har sedan {litter.litter_size} födda och {litter.litter_size6w} levande efter 6 veckor.",
         *([f"Försäljningen till {item.herd.herd} registreras med datum {sold['date']}."] if sold else []),
         AFTER_SAVE_SOLD if sold else AFTER_SAVE,
     ]
+
+
+def _saved_on_rabbit(rabbit):
+    """#762: what the form puts on a new rabbit, read back from the trial's rabbit: what was saved, not sent."""
+    values = {
+        "name": rabbit.name,
+        "sex": {"female": "hona", "male": "hane"}.get(rabbit.sex),
+        "color": rabbit.color.name if rabbit.color_id else None,
+        "color_note": rabbit.color_note,
+        **{key: getattr(rabbit, key) for key in inbox_reconcile.PAPER_TEXTS},
+        "rex": "rex" if rabbit.rex else "normal",
+    }
+    return [inbox_reconcile.added(key, value) for key, value in values.items() if value]
 
 
 def _hand_typed(document, number):

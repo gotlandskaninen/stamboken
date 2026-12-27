@@ -201,7 +201,7 @@ for (const width of [375, 1280]) {
         .click();
       const plan = page.getByRole("region", { name: "När du sparar" });
       await expect(plan).toContainText("Ögonfärgen ändras från Blå till Brun.");
-      await expect(plan).toContainText("Klofärgen blir Ljus.");
+      await expect(plan).toContainText("Klofärgen läggs till: Ljus.");
       await noSideScroll(page);
       await save.click();
       await expect(page.getByText(/är sparad\./)).toBeVisible({

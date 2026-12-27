@@ -2314,6 +2314,336 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
     });
   });
 
+  describe('#763: "Intyget är fel, Stamboken stämmer"', () => {
+    const WRONG = "Intyget är fel, Stamboken stämmer";
+    const TELL = "Skriv till den som har kaninen att pappret behöver rättas";
+    const ask = vi.fn((text: string, herd: string | null) => (
+      <textarea data-testid="ask" data-herd={herd} defaultValue={text} />
+    ));
+    const choose = async (extra = {}) => {
+      await shownWith({ askBreeder: ask, ...extra });
+      vi.mocked(reconcileDocument).mockImplementation(async (...args) => ({
+        ...(await answerFor(
+          args[0],
+          args[1],
+          args[2] as Record<string, string>,
+        )),
+        holder: "G9005",
+      }));
+      type("Namn", "Elsa");
+      await wait(250);
+      fireEvent.click(screen.getByRole("button", { name: WRONG }));
+      await wait(250);
+    };
+
+    it("keeps Stamboken, opens Spara and says which rows of the paper are wrong", async () => {
+      await choose();
+      expect(
+        screen.getByText(/Antal födda: intyget är fel, Stamboken gäller/),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(LOCK)).toBeNull();
+      expect(vi.mocked(reconcileDocument)).toHaveBeenCalled();
+      type("Intygsnummer", "P-1");
+      type("Individnummer på pappret", "G9001-2411");
+      await wait(250);
+      await wait(250);
+      expect(vi.mocked(trySave).mock.lastCall?.[2]).toMatchObject({
+        registry_kept: { litter_size: "5" },
+        paper_wrong: ["litter_size"],
+      });
+    });
+
+    it("offers the mail to who has the rabbit, filled in and never sent by itself", async () => {
+      await choose();
+      expect(screen.queryByTestId("ask")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: TELL }));
+      const box = screen.getByTestId("ask") as HTMLTextAreaElement;
+      expect(box.dataset.herd).toBe("G9005");
+      expect(box.value).toContain("behöver rättas");
+      expect(box.value).toContain("- Antal födda: på intyget 6, rätt är 5");
+    });
+
+    it("asks again when the value changes, and Ändra takes the choice back", async () => {
+      await choose();
+      type("Antal födda", "7");
+      await wait(250);
+      expect(screen.getByText("Vad gäller?")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: TELL })).toBeNull();
+      type("Antal födda", "6");
+      await wait(250);
+      fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+      expect(screen.getByText("Vad gäller?")).toBeInTheDocument();
+    });
+
+    it("is not offered in Köpt kanin, where it would not be recorded", async () => {
+      await shownWith(
+        { doc: doc({ proposal: FOUND, held_elsewhere: held }), buyer: "G9001" },
+        false,
+      );
+      expect(
+        screen.getByRole("button", {
+          name: "Fotot lästes fel, Stamboken stämmer",
+        }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: WRONG })).toBeNull();
+    });
+
+    it("offers no mail when Stamboken has not said who has the rabbit", async () => {
+      await shownWith({ askBreeder: ask });
+      fireEvent.click(screen.getByRole("button", { name: WRONG }));
+      expect(screen.queryByRole("button", { name: TELL })).toBeNull();
+    });
+
+    it("keeps a count the handler let stand though the registry's has become preliminary", async () => {
+      await choose();
+      vi.mocked(reconcileDocument).mockResolvedValue({
+        rows: { litter_size: { registry: null, status: "ingen" } },
+        checks: [],
+      });
+      type("Intygsnummer", "P-1");
+      type("Individnummer på pappret", "G9001-2411");
+      await wait(250);
+      await wait(250);
+      expect(vi.mocked(trySave).mock.lastCall?.[2]).toMatchObject({
+        registry_kept: { litter_size: "5" },
+      });
+    });
+
+    it("drops the paper-is-wrong choice in Köpt kanin, where it is not recorded", async () => {
+      // the same rabbit in both views: its certificate, not yet asked for
+      const held = {
+        id: 7,
+        number: "G9001-2411",
+        name: "Kanel",
+        herd: "G9001",
+        waiting: null,
+      };
+      await shownWith({
+        doc: doc({ proposal: FOUND, held_elsewhere: held }),
+        buyer: "G9002",
+      });
+      const tab = (name: string) =>
+        fireEvent.click(screen.getByRole("button", { name }));
+      tab("Pappersintyg på en kanin som finns");
+      type("Individnummer i Stamboken", "G9001-2411");
+      await wait(250);
+      tab(WRONG);
+      expect(screen.getByText(/intyget är fel/)).toBeInTheDocument();
+      tab("Köpt kanin");
+      await wait(250);
+      expect(screen.getByLabelText("Individnummer i Stamboken")).toHaveValue(
+        "G9001-2411",
+      );
+      expect(screen.getByText(/Stamboken gäller\./)).toBeInTheDocument();
+      expect(screen.queryByText(/intyget är fel/)).toBeNull();
+      expect(screen.queryByRole("button", { name: TELL })).toBeNull();
+    });
+
+    it("opens a new letter when the other one is asked for", async () => {
+      await choose();
+      type("Namn", "Elsie");
+      vi.mocked(reconcileDocument).mockImplementation(async (...args) => ({
+        rows: {
+          ...(
+            await answerFor(args[0], args[1], args[2] as Record<string, string>)
+          ).rows,
+          name: { registry: "Elsa", status: "skiljer" },
+        },
+        checks: [],
+        holder: "G9005",
+      }));
+      type("Namn", "Elsie B");
+      await wait(250);
+      const box = () => screen.getByTestId("ask") as HTMLTextAreaElement;
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Intyget kan vara fel: fråga uppfödaren",
+        }),
+      );
+      expect(box().value).toContain("Vilket är rätt?");
+      fireEvent.click(screen.getByRole("button", { name: TELL }));
+      expect(box().value).toContain("behöver rättas");
+    });
+
+    it("never says that nothing in Stamboken is the right value", async () => {
+      await choose();
+      vi.mocked(reconcileDocument).mockResolvedValue({
+        rows: { farfar: { registry: "finns inte", status: "skiljer" } },
+        checks: [],
+        holder: "G9005",
+      });
+      type("Namn", "Ny");
+      await wait(250);
+      fireEvent.click(screen.getByRole("button", { name: WRONG }));
+      fireEvent.click(screen.getByRole("button", { name: TELL }));
+      const box = screen.getByTestId("ask") as HTMLTextAreaElement;
+      expect(box.value).toContain("- Farfar:");
+      expect(box.value).not.toContain("rätt är finns inte");
+    });
+
+    it("lets go of a count once Stamboken agrees with what is typed", async () => {
+      await choose();
+      vi.mocked(reconcileDocument).mockResolvedValue({
+        rows: { litter_size: { registry: "6", status: "stammer" } },
+        checks: [],
+      });
+      type("Intygsnummer", "P-1");
+      type("Individnummer på pappret", "G9001-2411");
+      await wait(250);
+      await wait(250);
+      expect(vi.mocked(trySave).mock.lastCall?.[2]?.registry_kept).toEqual({});
+    });
+
+    it("keeps the mark on a row that Ändra did not show", async () => {
+      vi.mocked(trySave).mockResolvedValue({ plan: [], refused: false });
+      await choose(); // Antal födda is marked
+      vi.mocked(reconcileDocument).mockImplementation(async (...args) => ({
+        rows: {
+          ...(
+            await answerFor(args[0], args[1], args[2] as Record<string, string>)
+          ).rows,
+          name: { registry: "Elsa", status: "skiljer" },
+        },
+        checks: [],
+      }));
+      type("Namn", "Elsie");
+      await wait(250);
+      fireEvent.click(screen.getByRole("button", { name: WRONG }));
+      type("Antal födda", "7");
+      await wait(250);
+      fireEvent.click(screen.getByRole("button", { name: "Ändra" })); // the name's
+      type("Antal födda", "6");
+      await wait(250);
+      expect(
+        screen.getByText(/Antal födda: intyget är fel, Stamboken gäller/),
+      ).toBeInTheDocument();
+    });
+
+    it("never offers the mail to the holder of the rabbit compared before", async () => {
+      await choose();
+      vi.mocked(reconcileDocument).mockImplementation(
+        () => new Promise(() => undefined),
+      );
+      type("Individnummer i Stamboken", "G9001-2499");
+      await wait(250);
+      // the rows are still the last rabbit's answer: choosing again must not reach its holder
+      fireEvent.click(screen.getByRole("button", { name: WRONG }));
+      expect(screen.queryByRole("button", { name: TELL })).toBeNull();
+      expect(screen.queryByTestId("ask")).toBeNull();
+    });
+
+    it("closes the letter when one of the rows it names is no longer wrong", async () => {
+      vi.mocked(trySave).mockResolvedValue({ plan: [], refused: false });
+      await shownWith({ askBreeder: ask });
+      vi.mocked(reconcileDocument).mockImplementation(async (...args) => {
+        const typed = args[2] as Record<string, string>;
+        return {
+          rows: {
+            ...(await answerFor(args[0], args[1], typed)).rows,
+            name: {
+              registry: "Elsa",
+              status: typed.name === "Elsa" ? "stammer" : "skiljer",
+            },
+          },
+          checks: [],
+          holder: "G9005",
+        };
+      });
+      type("Namn", "Elsie");
+      await wait(250);
+      fireEvent.click(screen.getByRole("button", { name: WRONG }));
+      fireEvent.click(screen.getByRole("button", { name: TELL }));
+      const box = () => screen.queryByTestId("ask") as HTMLTextAreaElement;
+      expect(box().value).toContain("Namn");
+      type("Namn", "Elsa");
+      await wait(250);
+      expect(box()).toBeNull();
+    });
+
+    it("names no number as right that Stamboken does not link to", async () => {
+      await choose();
+      vi.mocked(reconcileDocument).mockResolvedValue({
+        rows: { farfar: { registry: "G9003-1111", status: "skiljer" } }, // voided: no link
+        checks: [],
+        holder: "G9005",
+      });
+      type("Namn", "Ny");
+      await wait(250);
+      fireEvent.click(screen.getByRole("button", { name: WRONG }));
+      fireEvent.click(screen.getByRole("button", { name: TELL }));
+      const box = screen.getByTestId("ask") as HTMLTextAreaElement;
+      expect(box.value).toContain("- Farfar:");
+      expect(box.value).not.toContain("rätt är G9003-1111");
+    });
+
+    it("shows the number's year under the birth date", async () => {
+      const TIP = "Numret börjar med 22, så kaninen är född 2022.";
+      vi.mocked(reconcileDocument).mockResolvedValue({
+        rows: { birth_date: { registry: null, status: "ingen", tip: TIP } },
+        checks: [],
+      });
+      show(doc({ proposal: FOUND }));
+      await wait(250);
+      expect(screen.getByText(TIP)).toBeInTheDocument();
+    });
+  });
+
+  describe("#762: what the save adds, shown before everything is answered", () => {
+    const ADDS = "Klofärgen läggs till: brun.";
+    const respond = async (): Promise<Reconciliation> => ({
+      rows: {
+        name: { registry: "Elsa", status: "skiljer", may_change: true },
+      },
+      checks: [
+        { ok: null, text: "G9001-2411 finns i Stamboken." },
+        { ok: true, text: ADDS, adds: true },
+      ],
+    });
+    const plan = () => screen.queryByRole("region", { name: "När du sparar" });
+    const open = async () => {
+      vi.mocked(reconcileDocument).mockImplementation(respond);
+      vi.mocked(trySave).mockResolvedValue({ plan: [ADDS], refused: false });
+      show(doc({ proposal: FOUND }));
+      type("Individnummer i Stamboken", "G9001-2411");
+      type("Namn", "Elsie");
+      await wait(250);
+    };
+
+    it("says first what to answer, then what is added", async () => {
+      await open();
+      const lines = within(plan()!)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent);
+      expect(lines).toEqual([
+        "Svara först på vad som gäller för namnet.",
+        ADDS,
+      ]);
+      expect(trySave).not.toHaveBeenCalled();
+    });
+
+    it("says nothing is left once the name is answered, and keeps the same words", async () => {
+      await open();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Fotot lästes fel, Stamboken stämmer",
+        }),
+      );
+      type("Intygsnummer", "P-1");
+      type("Individnummer på pappret", "G9001-2411");
+      await wait(250);
+      await wait(250); // the answer first, then the trial
+      expect(plan()).toHaveTextContent(ADDS);
+      expect(plan()).not.toHaveTextContent("Svara först");
+    });
+
+    it("shows no list when nothing is added and nothing differs", async () => {
+      vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+      show(doc({ proposal: FOUND }));
+      await wait(250);
+      expect(plan()).toBeNull();
+    });
+  });
+
   describe("#729: eye colour, claw colour and belly colour", () => {
     // Stamboken has Blå eyes and no claw colour; the other rows are as the test says
     const answer =
@@ -2626,14 +2956,6 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
     ).toBeInTheDocument();
   });
 
-  it("in Köpt kanin keeps the sale's rabbit when the letter changes", async () => {
-    await buying();
-    fireEvent.click(screen.getByRole("button", { name: "M mellerudskanin" }));
-    expect(screen.getByLabelText("Individnummer i Stamboken")).toHaveValue(
-      "G9002-2501",
-    );
-  });
-
   it("in Köpt kanin compares the rabbit the request is for, which cannot be typed over", async () => {
     vi.mocked(createSaleRequest).mockResolvedValue({
       ok: true,
@@ -2793,11 +3115,45 @@ describe("CertificateForm: Samma som Stamboken and the genebank's letter (#706, 
       );
   });
 
-  it("a number typed with no letter gets the one chosen", async () => {
+  const letterBox = () =>
+    screen.queryByRole("checkbox", { name: /^Börja numren med/ });
+
+  it("#759: an item without a genebank has no box, and takes the letter off the paper's number", async () => {
     await opened();
-    type("Mor", "1274-2401"); // no letter known yet: left as typed
-    fireEvent.click(screen.getByRole("button", { name: "G gotlandskanin" }));
-    expect(input("Mor")).toHaveValue("G1274-2401");
+    expect(letterBox()).toBeNull();
+    expect(input("Mor")).toHaveValue("");
+    type("Individnummer på pappret", "M1274-2512");
+    expect(input("Mor")).toHaveValue("M");
+  });
+
+  it("#759: with the box unticked the grandparents are still compared in the genebank", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    render(
+      <CertificateForm
+        itemId={12}
+        doc={doc({
+          proposal: {
+            fields: {
+              farfar: { value: null, source: "avviker", read: "9003 2012" },
+            },
+            checks: [],
+          } as never,
+        })}
+        colors={["viltgrå"]}
+        genebankLetter="M"
+        canSave
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+      />,
+    );
+    fireEvent.click(letterBox()!);
+    await wait(250);
+    expect(reconcileDocument).toHaveBeenLastCalledWith(
+      12,
+      31,
+      expect.objectContaining({ farfar: "M9003-2012" }),
+      "prod",
+    );
   });
 
   it("compares a bare grandparent in the rabbit's genebank, and quotes what was read", async () => {
@@ -2871,23 +3227,38 @@ describe("CertificateForm: Samma som Stamboken and the genebank's letter (#706, 
     expect(input("Individnummer på pappret")).toHaveValue("M1274-2512");
     type("Individnummer på pappret", "1274-2513");
     expect(input("Individnummer på pappret")).toHaveValue("M1274-2513");
-    type("Mor", "1274-2401");
-    fireEvent.click(screen.getByRole("button", { name: "G gotlandskanin" }));
-    expect(input("Mor")).toHaveValue("G1274-2401");
-    expect(input("Individnummer på pappret")).toHaveValue("G1274-2513");
-    expect(input("Far")).toHaveValue("G");
-    type("Mor", "M"); // only a letter
-    fireEvent.blur(input("Mor"));
-    expect(input("Mor")).toHaveValue("G");
-    fireEvent.click(screen.getByRole("button", { name: "M mellerudskanin" }));
-    await wait(250);
-    expect(reconcileDocument).toHaveBeenLastCalledWith(
-      12,
-      31,
-      expect.objectContaining({ mother: "", father: "", individual: "" }),
-      "prod",
-    );
   });
+
+  it.each([
+    ["G", "M"],
+    ["M", "G"],
+  ])(
+    "#759: the box (%s) takes away and brings back only the lone letter",
+    async (letter, other) => {
+      await opened({ genebankLetter: letter });
+      const box = letterBox()!;
+      expect(box).toHaveAccessibleName(`Börja numren med ${letter}`);
+      expect(box).toBeChecked();
+      expect(
+        screen.queryByRole("button", { name: /(gotlands|melleruds)kanin$/ }),
+      ).toBeNull();
+      type("Mor", `${other}1274-2401`); // the other genebank's stays (#600)
+      type("Individnummer på pappret", "1274-2512");
+      fireEvent.click(box);
+      expect(box).not.toBeChecked();
+      expect(input("Far")).toHaveValue("");
+      expect(input("Individnummer i Stamboken")).toHaveValue("");
+      expect(input("Mor")).toHaveValue(`${other}1274-2401`);
+      expect(input("Individnummer på pappret")).toHaveValue(
+        `${letter}1274-2512`,
+      );
+      type("Far", "1274-2402"); // off: the whole number is the handler's
+      expect(input("Far")).toHaveValue("1274-2402");
+      fireEvent.click(box);
+      expect(input("Far")).toHaveValue("1274-2402");
+      expect(input("Individnummer i Stamboken")).toHaveValue(letter);
+    },
+  );
 });
 
 it("fills the three colours and the grandparents from the transcription (#756)", async () => {
@@ -2961,4 +3332,38 @@ it("shows a written number the register does not confirm, which the fill leaves 
     }),
   );
   expect(screen.getByText(/avsändaren skrev: Far G9001-2412\./)).toBeTruthy();
+});
+
+it('a grandparent from the transcription says so, and offers "Intyget är fel" (#756 with #763)', async () => {
+  vi.mocked(reconcileDocument).mockResolvedValue({
+    rows: { farfar: { registry: "G9001-2301", status: "skiljer" } },
+    checks: [],
+  });
+  show(
+    doc({
+      individual: "G9001-2512",
+      proposal: {
+        fields: { individual: { value: "G9001-2512", source: "läst" } },
+        checks: [],
+      },
+      transcription: { farfar: { genbanksnr: "G9001-2401" } },
+      transcription_proposal: { fields: {}, checks: [] },
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Pappersintyg på en kanin som finns",
+    }),
+  );
+  type("Individnummer i Stamboken", "G9001-2512");
+  expect(
+    await screen.findByText(/Farfar skiljer: i avskriften står G9001-2401/),
+  ).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Intyget är fel, Stamboken stämmer" }),
+  );
+  expect(
+    screen.getByText(/Farfar: intyget är fel, Stamboken gäller/),
+  ).toBeTruthy();
 });

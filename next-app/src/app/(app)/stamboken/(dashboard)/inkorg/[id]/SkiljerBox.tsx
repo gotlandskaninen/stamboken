@@ -5,7 +5,7 @@ import type { RowKey } from "../lib";
 import styles from "../inkorg.module.css";
 
 /** The rows the certificate's save may write on the rabbit (#701, #729), as a sentence names them. */
-const THE: Partial<Record<RowKey, string>> = {
+export const THE: Partial<Record<RowKey, string>> = {
   name: "namnet",
   eye_color: "ögonfärgen",
   claw_color: "klofärgen",
@@ -13,7 +13,7 @@ const THE: Partial<Record<RowKey, string>> = {
 };
 export const isWritable = (key: RowKey) => key in THE;
 
-const listed = (words: string[]) =>
+export const listed = (words: string[]) =>
   words.length > 1
     ? `${words.slice(0, -1).join(", ")} och ${words[words.length - 1]}`
     : words[0];
@@ -32,6 +32,10 @@ export function SkiljerBox({
   onAsk,
   onKeep,
   onUndo,
+  wrong,
+  onWrong,
+  onTell,
+  telling,
   change,
   changing,
   onChange,
@@ -50,6 +54,13 @@ export function SkiljerBox({
   onAsk: () => void;
   onKeep: () => void;
   onUndo: () => void;
+  /** #763: the rows of `kept` where the handler said the paper is wrong. */
+  wrong: Differing[];
+  /** Left out where that is not recorded (Köpt kanin). */
+  onWrong?: () => void;
+  /** Write to who has the rabbit that the paper needs correcting; left out when this handler may not ask. */
+  onTell?: () => void;
+  telling: boolean;
   /** #701, #729: the paper's values may replace Stamboken's. `may` false: not for this handler. */
   change: { rows: Differing[]; may: boolean } | null;
   changing: boolean;
@@ -105,6 +116,15 @@ export function SkiljerBox({
             >
               Fotot lästes fel, Stamboken stämmer
             </button>
+            {onWrong && (
+              <button
+                type="button"
+                className="sb-btn sb-btn-secondary sb-btn-sm"
+                onClick={onWrong}
+              >
+                Intyget är fel, Stamboken stämmer
+              </button>
+            )}
             {canAsk && (
               <button
                 type="button"
@@ -163,7 +183,13 @@ export function SkiljerBox({
       )}
       {kept.length > 0 && (
         <p>
-          {kept.map((r) => r.label).join(" och ")}: Stamboken gäller.{" "}
+          {wrong.length < kept.length &&
+            `${kept
+              .filter((r) => !wrong.includes(r))
+              .map((r) => r.label)
+              .join(" och ")}: Stamboken gäller. `}
+          {wrong.length > 0 &&
+            `${wrong.map((r) => r.label).join(" och ")}: intyget är fel, Stamboken gäller. `}
           <button
             type="button"
             className="sb-btn sb-btn-ghost sb-btn-sm"
@@ -172,6 +198,24 @@ export function SkiljerBox({
             Ändra
           </button>
         </p>
+      )}
+      {wrong.length > 0 && onTell && (
+        <>
+          <div className={styles.row}>
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              aria-expanded={telling}
+              onClick={onTell}
+            >
+              Skriv till den som har kaninen att pappret behöver rättas
+            </button>
+          </div>
+          <p className={styles.muted}>
+            Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen
+            igen för att spara.
+          </p>
+        </>
       )}
     </section>
   );
