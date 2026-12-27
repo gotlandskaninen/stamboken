@@ -11,7 +11,7 @@ from flask_login import current_user
 from limits import parse
 from utils import login_code as lc
 from utils import settings
-from utils.data_access import auth_log, fetch_user_info, login_generation, logout_epoch
+from utils.data_access import auth_log, end_login, fetch_user_info, login_generation, logout_epoch
 from utils.database import DB_PROXY
 from utils.login_account import start_pending
 from utils.mail import address_hash, enqueue_mail
@@ -153,6 +153,7 @@ def _redeem(*, link, preview=False):
     if user is None:
         start_pending(person, row, verified_epoch)
         return jsonify(pending=True)
+    end_login(session)
     session.clear()
     current_app.extensions["establish_session"](user, "kod", generation, verified_epoch=verified_epoch)
     auth_log.info("Login ok: kod, user id=%s", user.id)

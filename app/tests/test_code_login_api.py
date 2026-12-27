@@ -291,8 +291,17 @@ class CodeLoginTest(MatrikelApiTest):
             self.assertEqual(self.client.get("/api/user").get_json()["id"], self.viewer.id)
             self.assertIsNone(db.LoginCode.get().used_at)
             self.assertEqual(db.LoginCode.get().failed, 0)
+        cookie = APP.config["SESSION_COOKIE_NAME"]
+        old = self.client.get_cookie(cookie).value
+        store = APP.config["SESSION_REDIS"]
+        stored = store.get("session:" + old)
         self.assertEqual(self.redeem("/lank", token=token, confirm_user_id=self.viewer.id).status_code, 200)
         self.assertEqual(self.client.get("/api/user").get_json()["id"], self.user.id)
+        # A request in flight across the switch saves the old account's session again (#154).
+        store.set("session:" + old, stored, ex=60)
+        tab = APP.test_client(use_cookies=True)
+        tab.set_cookie(cookie, old)
+        self.assertEqual(tab.get("/api/user").status_code, 401)
 
     def test_concurrent_link_and_code_sign_in_only_once(self):
         self.ask()

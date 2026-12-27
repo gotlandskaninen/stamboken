@@ -923,6 +923,16 @@ def _drop_header_auth_session(response):
     return response
 
 
+@APP.after_request
+def _drop_ended_session(response):
+    # A request that was in flight across a logout or a new login saves nothing and sends no cookie, so it
+    # neither brings the old login back nor replaces the new one's cookie (#154).
+    if "user_id" in session and da.login_ended(session):
+        session.clear()
+        session.modified = False
+    return response
+
+
 def _session_revoked():
     """
     Every login stamps the logout epoch into the session, and a mass
@@ -975,6 +985,7 @@ def establish_session(user, method, generation, on_domain=False, *, verified_epo
     if not user.is_active:
         # login_user refuses it too: a refused login must not leave a user and a mark that wake on reactivation.
         return
+    da.end_login(session)  # a login over another one ends that one
     _stamp_login(verified_epoch)
     session["auth_method"] = method
     # A session an inactive account left uncleared must not lend its stamp to this login.
@@ -2127,6 +2138,7 @@ def logout():
     """
     Logs out the current user from the system.
     """
+    da.end_login(session)
     logout_user()
     # A verification of a new address that already read this session must not finish after the logout.
     login_code.cancel(session.get("login_request"))
