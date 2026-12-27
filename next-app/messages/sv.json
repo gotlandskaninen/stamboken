@@ -1652,7 +1652,11 @@
     "enlargeNamed": "Förstora bilden: {{what}}",
     "belongAds": "Alla kan se bilderna när kaninen har en annons. Fotografens namn ser bara inloggade medlemmar.",
     "removeQuestionAds": "Ta bort bilden? Den försvinner också ur annonsen. Det går inte att ångra.",
-    "certificateNeverAds": "Det kommer aldrig med i en annons."
+    "certificateNeverAds": "Det kommer aldrig med i en annons.",
+    "litterAlt": "Bild {{n}} av {{total}} på kullen",
+    "litterBelong": "Bilderna hör till kullen och stannar på kullen. Har kullen en annons kan alla se dem.",
+    "litterFull": "Kullen har åtta bilder. Ta bort en om du vill lägga till en ny.",
+    "litterMadeFirst": "Bilden visas nu först."
   },
   "otherCases": {
     "title": "Fler ärenden",
@@ -1797,7 +1801,9 @@
         "utan_intyg": "Kaninen saknar intyg. Ingen annan ser annonsen.",
         "sald": "Kaninen är såld.",
         "borta": "Kaninen finns inte längre i besättningen.",
-        "medlemskap": "Ditt medlemskap är inte aktivt. Du kan bara ta bort annonsen."
+        "medlemskap": "Ditt medlemskap är inte aktivt. Du kan bara ta bort annonsen.",
+        "kull_slut": "Det finns inga ungar till salu. Ingen annan ser annonsen.",
+        "kull_ofullstandig": "Kullen saknar mor, far eller födelsedatum. Lägg till det på kullen, så visas annonsen igen."
       },
       "by": "Står på {{name}}.",
       "see": "Se",
@@ -1825,6 +1831,31 @@
       "none": "Inga annonser är kryssade för Koharen just nu.",
       "download": "Ladda ner annonserna",
       "testHost": "Filen går bara att hämta i riktiga Stamboken."
+    },
+    "litter": {
+      "advertise": "Annonsera kullen",
+      "needs_mother": "Lägg till mor på kullen, så kan du annonsera den.",
+      "needs_father": "Lägg till far på kullen, så kan du annonsera den.",
+      "needs_parents": "Lägg till mor och far på kullen, så kan du annonsera den.",
+      "needs_born": "Rätta kullens födelsedatum, så kan du annonsera den.",
+      "rests": "Annonsen visas inte just nu.",
+      "back_mother": "Lägg till mor på kullen, så visas den igen.",
+      "back_father": "Lägg till far på kullen, så visas den igen.",
+      "back_parents": "Lägg till mor och far på kullen, så visas den igen.",
+      "back_born": "Rätta kullens födelsedatum, så visas den igen.",
+      "noKits": "Det finns inga ungar till salu.",
+      "photos": "Bilder på kullen",
+      "which": "Vilka ungar är till salu?",
+      "fromRoster": "Ungarna kommer från kullistan. Stämmer inte kön eller färg ändrar du det där.",
+      "sexUnknown": "Kön inte klart än",
+      "keeping": "Enligt kullistan ska du behålla den.",
+      "about": "Berätta om ungarna",
+      "price": "Pris i kronor per unge (om du vill)",
+      "certificate": "Ungarna får intyg innan de säljs.",
+      "photosShown": "Alla bilder på kullen visas i annonsen, för vem som helst. Ta bort den du inte vill visa. Lägg inte intyg bland bilderna, för där kan andras namn och adresser stå.",
+      "koharen": "Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Mor och far, när ungarna föddes, hur många de var och kön och färg trycks också. Bilderna, med fotografens namn, är med om föreningen får använda dem.",
+      "size_one": "{{count}} född unge",
+      "size_other": "{{count}} födda ungar"
     }
   }
 }

@@ -1510,7 +1510,11 @@
     "enlargeNamed": "Enlarge the photo: {{what}}",
     "belongAds": "Everyone can see the photos when the rabbit has an ad. Only signed-in members see the photographer's name.",
     "removeQuestionAds": "Remove the photo? It also disappears from the ad. This cannot be undone.",
-    "certificateNeverAds": "It is never included in an ad."
+    "certificateNeverAds": "It is never included in an ad.",
+    "litterAlt": "Photo {{n}} of {{total}} of the litter",
+    "litterBelong": "The photos belong to the litter and stay with the litter. When the litter has an ad, everyone can see them.",
+    "litterFull": "The litter has eight photos. Remove one if you want to add a new one.",
+    "litterMadeFirst": "The photo is now shown first."
   },
   "otherCases": {
     "title": "More cases",
@@ -1655,7 +1659,9 @@
         "utan_intyg": "The rabbit has no certificate. No one else sees the ad.",
         "sald": "The rabbit is sold.",
         "borta": "The rabbit is no longer in the herd.",
-        "medlemskap": "Your membership is not active. You can only remove the ad."
+        "medlemskap": "Your membership is not active. You can only remove the ad.",
+        "kull_slut": "There are no kits for sale. No one else sees the ad.",
+        "kull_ofullstandig": "The litter lacks a mother, father or birth date. Add it to the litter, then the ad is shown again."
       },
       "by": "In the name of {{name}}.",
       "see": "See",
@@ -1683,6 +1689,31 @@
       "none": "No ads are ticked for Koharen right now.",
       "download": "Download the ads",
       "testHost": "The file can only be fetched in the real Stamboken."
+    },
+    "litter": {
+      "advertise": "Advertise the litter",
+      "needs_mother": "Add the mother to the litter, then you can advertise it.",
+      "needs_father": "Add the father to the litter, then you can advertise it.",
+      "needs_parents": "Add the mother and father to the litter, then you can advertise it.",
+      "needs_born": "Correct the litter's birth date, then you can advertise it.",
+      "rests": "The ad is not shown right now.",
+      "back_mother": "Add the mother to the litter, then it is shown again.",
+      "back_father": "Add the father to the litter, then it is shown again.",
+      "back_parents": "Add the mother and father to the litter, then it is shown again.",
+      "back_born": "Correct the litter's birth date, then it is shown again.",
+      "noKits": "There are no kits for sale.",
+      "photos": "Photos of the litter",
+      "which": "Which kits are for sale?",
+      "fromRoster": "The kits come from the litter list. If a sex or colour is wrong, change it there.",
+      "sexUnknown": "Sex not known yet",
+      "keeping": "According to the litter list you are keeping this one.",
+      "about": "Tell about the kits",
+      "price": "Price in kronor per kit (optional)",
+      "certificate": "The kits get certificates before they are sold.",
+      "photosShown": "All photos of the litter are shown in the ad, to anyone. Remove any you do not want to show. Do not put certificates among the photos, as they may carry other people's names and addresses.",
+      "koharen": "The gene bank manager collects the ads when the next issue is made. Your name, your herd number, the town and the contact details you have ticked are then printed. Mother and father, when the kits were born, how many they were and their sex and colour are printed too. The photos, with the photographer's name, are included if the association may use them.",
+      "size_one": "{{count}} kit born",
+      "size_other": "{{count}} kits born"
     }
   }
 }
