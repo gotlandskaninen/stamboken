@@ -75,9 +75,7 @@ class TestLitterPhotos(LitterPhotoTest):
         self.assertTrue(theirs["first"])
         rp.change(second, self.owner, first=True)
         flags = {str(p.id): p.is_first for p in db.RabbitPhoto.select()}
-        self.assertEqual(
-            flags, {str(mine.id): False, str(second.id): True, theirs["id"]: True, str(rabbits.id): True}
-        )
+        self.assertEqual(flags, {str(mine.id): False, str(second.id): True, theirs["id"]: True, str(rabbits.id): True})
         self.assertEqual(rp.photos(self.rabbit), [rabbits])
         self.assertEqual(rp.litter_photos(self.litter.id), [second, mine])
 

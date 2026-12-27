@@ -934,9 +934,7 @@ def _named(ad):
 
 def litter_title(litter, member):
     """ "Kull efter Alva och Bertil"; a parent without a name that may be shown gives its number, to members only."""
-    named = [
-        p and (_public_text(p.name) or (p.number if member else None)) for p in (litter.mother, litter.father)
-    ]
+    named = [p and (_public_text(p.name) or (p.number if member else None)) for p in (litter.mother, litter.father)]
     if all(named):
         return f"Kull efter {_joined(named)}"
     return f"Kull född {sv_date(litter.birth_date)}" if litter.birth_date else "Kull"
