@@ -592,6 +592,11 @@ sina egna kaniner blir du alltså avsändare.
    med det som fattas. För en ny kanin kan du spara fast en rad skiljer sig från registret, men
    inte när kullen redan har andra antal i Stamboken: ta reda på vilka som stämmer först. För en
    kanin som finns gäller **Vad gäller?** ovan.
+   Fyller du i ögonfärg, klofärg eller färg på buken på en kanin som finns och saknar uppgiften,
+   står det genast bland kontrollerna, till exempel "Ögonfärgen läggs till: brun.". **När du sparar**
+   visar samma rader redan innan allt är klart, överst med vad som återstår, till exempel "Svara
+   först på vad som gäller för namnet.". För en ny kanin står allt som sparas: namn, kön, färg,
+   ögonfärg, klofärg, färg på buken och päls.
    När allt obligatoriskt är ifyllt står **När du sparar** ovanför knappen. Där står vad Stamboken
    kommer att göra: Stamboken provar att spara, läser av vad som skulle sparas och ångrar sedan
    allt. För en ny kanin står det vilket nummer den får, om den läggs i en kull som redan finns

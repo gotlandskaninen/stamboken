@@ -59,7 +59,7 @@ import {
   NUMBER_FIELDS,
   ReconcileTable,
 } from "./ReconcileTable";
-import { isWritable, SkiljerBox } from "./SkiljerBox";
+import { isWritable, listed, SkiljerBox, THE } from "./SkiljerBox";
 import { SaleRequestFromItem } from "./SaleRequestFromItem";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 
@@ -581,6 +581,21 @@ function NewCertificateForm({
     saleDate,
   ]);
   const trial = answer?.version === version ? answer.trial : undefined;
+  // #762: before everything is answered the trial cannot be run (…/provspara refuses): "När du sparar" then says
+  // what is left, and what the table already knows is added.
+  const adds =
+    shown?.checks.filter((c) => c.adds).map((c) => c.text) ?? ([] as string[]);
+  const left = locked.length
+    ? `Svara först på vad som gäller för ${listed(locked.map((r) => THE[r.key] ?? r.label.toLowerCase()))}.`
+    : lacking.length
+      ? `Fyll först i: ${lacking.map((l) => l.toLowerCase()).join(", ")}.`
+      : null;
+  const early =
+    canSave && !complete && effective === "pappersintyg" && !waiting && left
+      ? locked.length || adds.length
+        ? [left, ...adds]
+        : null
+      : null;
 
   const header = (
     <>
@@ -926,6 +941,20 @@ function NewCertificateForm({
               />
             )}
             {skiljer}
+            {early && (
+              <section
+                className={styles.plan}
+                aria-label="När du sparar"
+                data-state="unknown"
+              >
+                <h3>När du sparar</h3>
+                <ul>
+                  {early.map((line, i) => (
+                    <li key={`${i}-${line}`}>{line}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
             {complete && trial !== undefined && (
               <section
                 className={styles.plan}

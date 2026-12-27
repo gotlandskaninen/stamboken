@@ -118,8 +118,24 @@ LABELS = {
 # #729: optional free text on a genebank certificate, not read by the interpreter.
 PAPER_TEXTS = ("eye_color", "claw_color", "belly_color")
 EMPTY_HERE = "tomt i Stamboken"
+
+
+def added(key, value):
+    """#762: a value the save adds, in the same words among the checks and in "När du sparar"."""
+    return f"{THE[key].capitalize()} läggs till: {value}."
+
+
 # The fields the save may write, as a sentence names them.
-THE = {"name": "namnet", "eye_color": "ögonfärgen", "claw_color": "klofärgen", "belly_color": "färgen på buken"}
+THE = {
+    "name": "namnet",
+    "sex": "könet",
+    "color": "färgen",
+    "color_note": "färganteckningen",
+    "eye_color": "ögonfärgen",
+    "claw_color": "klofärgen",
+    "belly_color": "färgen på buken",
+    "rex": "pälsen",
+}
 _RABBITS = ("individual", "mother", "father", "morfar", "mormor", "farfar", "farmor")
 # Each grandparent: the parent it is a parent of, and which of that parent's parents it is.
 _GRANDPARENTS = {
@@ -478,6 +494,8 @@ def reconcile(item, document, body, user):
             rows[key].update(may_change=may, rabbit=rabbit.id)
             if typed[key] and theirs is None:
                 rows[key]["note"] = EMPTY_HERE if may else f"{EMPTY_HERE}, och du får inte ändra"
+                if may:
+                    checks.append({**_check(True, added(key, typed[key])), "adds": True})
     for key in ("litter_size", "litter_size6w"):
         theirs = getattr(litter, key) if litter else None
         if key == "litter_size6w" and litter and litter.litter_size6w_preliminary:

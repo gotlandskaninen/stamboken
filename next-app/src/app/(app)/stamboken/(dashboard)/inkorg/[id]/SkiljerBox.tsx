@@ -5,7 +5,7 @@ import type { RowKey } from "../lib";
 import styles from "../inkorg.module.css";
 
 /** The rows the certificate's save may write on the rabbit (#701, #729), as a sentence names them. */
-const THE: Partial<Record<RowKey, string>> = {
+export const THE: Partial<Record<RowKey, string>> = {
   name: "namnet",
   eye_color: "ögonfärgen",
   claw_color: "klofärgen",
@@ -13,7 +13,7 @@ const THE: Partial<Record<RowKey, string>> = {
 };
 export const isWritable = (key: RowKey) => key in THE;
 
-const listed = (words: string[]) =>
+export const listed = (words: string[]) =>
   words.length > 1
     ? `${words.slice(0, -1).join(", ")} och ${words[words.length - 1]}`
     : words[0];

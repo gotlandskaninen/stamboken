@@ -90,6 +90,16 @@ class TestExistingRabbit(PaperTextsTest):
         self.assertEqual(after, TEXTS)
         self.assertEqual({key: before[key] or "" for key in TEXTS}, dict.fromkeys(TEXTS, ""))
 
+    def test_the_checks_say_what_is_added_and_only_that(self):
+        self.has(eye_color="Blå")
+        body = {"mode": "pappersintyg", "individual": "G9001-2411", **TEXTS}
+        checks = self.reconcile(body=body).get_json()["checks"]
+        added = [c["text"] for c in checks if c.get("adds")]
+        self.assertEqual(
+            added,
+            [f"Klofärgen läggs till: {TEXTS['claw_color']}.", f"Färgen på buken läggs till: {TEXTS['belly_color']}."],
+        )
+
     def test_the_rabbit_that_has_the_certificate_already(self):
         self.has(certificate="620801")
         self.ok(self.save(TEXTS))
@@ -165,7 +175,7 @@ class TestExistingRabbit(PaperTextsTest):
         self.has(eye_color="Blå")
         plan = self.ok(self.save(TEXTS, {"eye_color": "Blå"}, verb="provspara"))["plan"]
         self.assertIn("Ögonfärgen ändras från Blå till Brun.", plan)
-        self.assertIn("Klofärgen blir Ljus.", plan)
+        self.assertIn("Klofärgen läggs till: Ljus.", plan)
         self.assertIn("Namn, kön, färg, kull och föräldrar jämförs bara. De ändras inte på kaninen.", plan)
         self.untouched(eye_color="Blå")
 
@@ -219,6 +229,9 @@ class TestExistingRabbit(PaperTextsTest):
         self.as_helper()
         row = self.rows(eye_color="Brun")["eye_color"]
         self.assertEqual((row["may_change"], row["note"]), (False, "tomt i Stamboken, och du får inte ändra"))
+        body = {"mode": "pappersintyg", "individual": NUMBER, "eye_color": "Brun"}
+        checks = self.reconcile(body=body).get_json()["checks"]
+        self.assertFalse([c for c in checks if c.get("adds")])
         self.ok(self.save(TEXTS))
         self.assertEqual((self.rabbit().certificate, self.stored()), ("620801", dict.fromkeys(TEXTS)))
         self.assertEqual(self.commands(), [])

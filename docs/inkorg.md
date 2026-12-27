@@ -1344,6 +1344,13 @@ fält som skrevs. Svaret har `written`: `{fält: [före, efter]}`, tomt när ing
 dem mot kaninen som begäran gäller (den som `number` pekar ut, vare sig det är individnummer eller
 intygsnummer), med samma 409; händelsen `forsaljning` får `registry_kept` på samma sätt.
 
+**Vad som läggs till (#762).** För en kanin som finns får varje ögonfärg, klofärg eller bukfärg som
+Stamboken saknar, och som anroparen får skriva, en kontroll med `adds: true`, till exempel "Ögonfärgen
+läggs till: brun.". Samma ord står i `…/provspara`. Formuläret upprepar raderna under "När du sparar"
+också innan allt är besvarat, efter en rad om vad som återstår. För en ny kanin säger `…/provspara`
+allt som formuläret lägger på kaninen, läst från den provsparade kaninen: namn, kön, färg,
+färganteckning, ögonfärg, klofärg, färg på buken och päls.
+
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/provspara`
 
 Vad `…/spara` skulle skriva, i ord, så att handläggaren ser det före klicket (Jonas 2026-11-30: "vad är

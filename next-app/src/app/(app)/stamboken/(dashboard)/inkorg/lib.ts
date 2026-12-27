@@ -1164,7 +1164,8 @@ export type ReconciledRow = {
 };
 export type Reconciliation = {
   rows: Partial<Record<RowKey, ReconciledRow>>;
-  checks: Proposal["checks"];
+  /** `adds` (#762): a value the save adds to the rabbit, repeated under "När du sparar". */
+  checks: (Proposal["checks"][number] & { adds?: boolean })[];
 };
 /**
  * What Spara would write, from the save itself run and rolled back

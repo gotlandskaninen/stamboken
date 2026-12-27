@@ -2314,6 +2314,62 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
     });
   });
 
+  describe("#762: what the save adds, shown before everything is answered", () => {
+    const ADDS = "Klofärgen läggs till: brun.";
+    const respond = async (): Promise<Reconciliation> => ({
+      rows: {
+        name: { registry: "Elsa", status: "skiljer", may_change: true },
+      },
+      checks: [
+        { ok: null, text: "G9001-2411 finns i Stamboken." },
+        { ok: true, text: ADDS, adds: true },
+      ],
+    });
+    const plan = () => screen.queryByRole("region", { name: "När du sparar" });
+    const open = async () => {
+      vi.mocked(reconcileDocument).mockImplementation(respond);
+      vi.mocked(trySave).mockResolvedValue({ plan: [ADDS], refused: false });
+      show(doc({ proposal: FOUND }));
+      type("Individnummer i Stamboken", "G9001-2411");
+      type("Namn", "Elsie");
+      await wait(250);
+    };
+
+    it("says first what to answer, then what is added", async () => {
+      await open();
+      const lines = within(plan()!)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent);
+      expect(lines).toEqual([
+        "Svara först på vad som gäller för namnet.",
+        ADDS,
+      ]);
+      expect(trySave).not.toHaveBeenCalled();
+    });
+
+    it("says nothing is left once the name is answered, and keeps the same words", async () => {
+      await open();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Fotot lästes fel, Stamboken stämmer",
+        }),
+      );
+      type("Intygsnummer", "P-1");
+      type("Individnummer på pappret", "G9001-2411");
+      await wait(250);
+      await wait(250); // the answer first, then the trial
+      expect(plan()).toHaveTextContent(ADDS);
+      expect(plan()).not.toHaveTextContent("Svara först");
+    });
+
+    it("shows no list when nothing is added and nothing differs", async () => {
+      vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+      show(doc({ proposal: FOUND }));
+      await wait(250);
+      expect(plan()).toBeNull();
+    });
+  });
+
   describe("#729: eye colour, claw colour and belly colour", () => {
     // Stamboken has Blå eyes and no claw colour; the other rows are as the test says
     const answer =
