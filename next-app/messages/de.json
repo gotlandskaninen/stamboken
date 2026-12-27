@@ -193,6 +193,7 @@
     "herd": "Bestand {{herd}}",
     "elapsed": "Zeit seit Eingang: {{age}}",
     "next": "Nächster Vorgang",
+    "nextFree": "Nächster freier Vorgang",
     "skipped": "Nicht gespeichert",
     "skippedReply": "Aus der Antwort vom {{date}} nicht gespeichert",
     "mentioned": "Erwähnte Kaninchen",

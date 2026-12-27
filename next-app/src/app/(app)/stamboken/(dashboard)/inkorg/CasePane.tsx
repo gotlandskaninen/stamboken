@@ -35,12 +35,31 @@ import { SexCase } from "./SexCase";
 import { CaseTask } from "./CaseTask";
 import { WriteNote } from "./WriteNote";
 
+/** A way to another case, disabled when there is none. */
+function Step({ href, label }: { href: string | null; label: string }) {
+  return href ? (
+    <Link
+      href={href}
+      scroll={false}
+      prefetch={false}
+      className="sb-btn sb-btn-secondary"
+    >
+      {label}
+    </Link>
+  ) : (
+    <button type="button" className="sb-btn sb-btn-secondary" disabled>
+      {label}
+    </button>
+  );
+}
+
 export function CasePane({
   item,
   user,
   myGenebanks,
   backHref,
   nextHref,
+  freeHref,
   now,
 }: {
   item: InboxDetail;
@@ -48,6 +67,7 @@ export function CasePane({
   myGenebanks: number[] | null;
   backHref: string;
   nextHref: string | null;
+  freeHref: string | null;
   now: number;
 }) {
   const { t } = useTranslation();
@@ -136,20 +156,8 @@ export function CasePane({
       <CaseTask item={item} user={user} myGenebanks={myGenebanks} />
       <div className={styles.caseActions}>
         <ItemControls item={item} user={user} myGenebanks={myGenebanks} />
-        {nextHref ? (
-          <Link
-            href={nextHref}
-            scroll={false}
-            prefetch={false}
-            className="sb-btn sb-btn-secondary"
-          >
-            {t("queueDetail.next")}
-          </Link>
-        ) : (
-          <button type="button" className="sb-btn sb-btn-secondary" disabled>
-            {t("queueDetail.next")}
-          </button>
-        )}
+        <Step href={nextHref} label={t("queueDetail.next")} />
+        <Step href={freeHref} label={t("queueDetail.nextFree")} />
       </div>
       {item.documents.length > 0 && (
         <CasePhotos itemId={item.id} documents={item.documents} />

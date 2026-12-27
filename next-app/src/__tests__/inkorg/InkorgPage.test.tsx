@@ -296,6 +296,7 @@ describe("Inkorg", () => {
           }
         : {
             ...queue,
+            next_in_list: { id: 18, offset: 100 },
             next_untaken:
               new URL(path, "https://example.org").searchParams.get("after") ===
               "17"
@@ -313,7 +314,14 @@ describe("Inkorg", () => {
     expect(
       screen.getByRole("heading", { name: "#17 Mejlet i länken" }),
     ).toBeVisible();
+    // the next row, on its page, with the tab and the filter kept (#742)
     expect(screen.getByRole("link", { name: "Nästa ärende" })).toHaveAttribute(
+      "href",
+      "/stamboken/inkorg?scope=alla&mode=mina&herd=G12&offset=100&arende=18",
+    );
+    expect(
+      screen.getByRole("link", { name: "Nästa lediga ärende" }),
+    ).toHaveAttribute(
       "href",
       "/stamboken/inkorg?scope=alla&mode=nya&arende=25",
     );
@@ -322,6 +330,25 @@ describe("Inkorg", () => {
         .getByRole("link", { name: "Tillbaka till listan" })
         .getAttribute("href"),
     ).toContain("offset=50");
+  });
+
+  it("goes back to the first page without an offset, and disables both at the end", async () => {
+    let next: { id: number; offset: number } | null = { id: 18, offset: 0 };
+    fetchApi.mockImplementation(async (path: string) =>
+      path === "/v2/inkorg/17"
+        ? { ...row, id: 17, documents: [], events: [] }
+        : { ...queue, next_in_list: next, next_untaken: [] },
+    );
+    await show({ arende: "17", order: "newest", offset: "50" });
+    expect(screen.getByRole("link", { name: "Nästa ärende" })).toHaveAttribute(
+      "href",
+      "/stamboken/inkorg?order=newest&arende=18",
+    );
+    cleanup();
+    next = null;
+    await show({ arende: "17" });
+    for (const name of ["Nästa ärende", "Nästa lediga ärende"])
+      expect(screen.getByRole("button", { name })).toBeDisabled();
   });
 
   it.each([

@@ -78,12 +78,17 @@ export default async function InkorgPage({
     for (const key of ["mode", "herd", "order"]) filters.delete(key);
   }
   const query = filters.toString();
-  const next = data.next_untaken?.find((id) => id !== selected);
+  // "Nästa ärende" stays in the list one stands in; only the free one may leave it (#742)
+  const next = data.next_in_list;
   const nextHref = next
+    ? queueHref(query, { arende: next.id, offset: next.offset || null })
+    : null;
+  const free = data.next_untaken?.find((id) => id !== selected);
+  const freeHref = free
     ? queueHref(
         query,
-        data.items.some((item) => item.id === next)
-          ? { arende: next }
+        data.items.some((item) => item.id === free)
+          ? { arende: free }
           : {
               mode: "nya",
               herd: null,
@@ -91,7 +96,7 @@ export default async function InkorgPage({
               offset: null,
               bought: null,
               exact: null,
-              arende: next,
+              arende: free,
             },
       )
     : null;
@@ -147,6 +152,7 @@ export default async function InkorgPage({
             myGenebanks={data.my_genebanks ?? null}
             now={now}
             nextHref={nextHref}
+            freeHref={freeHref}
             backHref={queueHref(query, {})}
           />
         ) : selected !== null ? (

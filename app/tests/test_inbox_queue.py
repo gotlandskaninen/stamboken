@@ -952,3 +952,54 @@ class TestStateContext(InboxTest):
         rows = {r["id"]: r for r in self.client.get("/api/v2/inkorg?scope=alla").get_json()["items"]}
         self.assertEqual(rows[item.id]["member_name"], "Eva Exempel")
         self.assertEqual(self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["member_name"], "Eva Exempel")
+
+
+class TestNextInList(InboxTest):
+    """#742: "Nästa ärende" is the next row of the list one stands in, with its tab, filter and order."""
+
+    def next(self, after, **params):
+        query = "&".join(f"{key}={value}" for key, value in {"after": after.id, **params}.items())
+        response = self.client.get(f"/api/v2/inkorg?{query}")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        return response.get_json()["next_in_list"]
+
+    def test_follows_the_tab_the_filter_and_the_order_across_pages(self):
+        a, b, c, d = self.item(), self.item(), self.item(1), self.item()
+        for name, user in (("hjalp", self.helper), ("man", self.manager), ("admin", self.admin)):
+            with self.subTest(by=name):
+                db.InboxItem.update(assigned_to=user, state="tagen").where(db.InboxItem.id.in_([a.id, d.id])).execute()
+                self.login(name)
+                self.assertEqual(self.next(a, mode="mina"), {"id": d.id, "offset": 0})
+                self.assertEqual(self.next(a, mode="oppna", limit=2), {"id": b.id, "offset": 0})
+                self.assertEqual(self.next(b, mode="oppna", limit=2), {"id": c.id, "offset": 2})
+                self.assertEqual(self.next(b, mode="oppna", herd="G1"), {"id": d.id, "offset": 0})
+                self.assertEqual(self.next(b, mode="oppna", herd_prefix="G1", limit=2), {"id": d.id, "offset": 2})
+                self.assertEqual(self.next(d, mode="oppna", order="newest"), {"id": c.id, "offset": 0})
+                self.assertIsNone(self.next(a, mode="oppna", order="newest"))
+                self.assertIsNone(self.next(d, mode="oppna"))  # the last row of the last page
+                self.assertIsNone(self.next(a, mode="klara"))  # an empty list
+
+    def test_goes_on_from_an_item_that_just_left_the_list(self):
+        a, b, c = self.item(), self.item(), self.item()
+        self.login("hjalp")
+        self.post(f"/{b.id}/ta")
+        self.assertEqual(self.next(b, mode="nya", limit=1), {"id": c.id, "offset": 1})
+        self.post(f"/{b.id}/lage", state="skrap")
+        self.assertEqual(self.next(b, mode="oppna"), {"id": c.id, "offset": 0})
+        self.assertEqual(self.next(a, mode="nya"), {"id": c.id, "offset": 0})
+
+    def test_the_tie_on_received_at_goes_by_id(self):
+        a, b = self.item(), self.item()
+        db.InboxItem.update(received_at=a.received_at).where(db.InboxItem.id == b.id).execute()
+        self.login("hjalp")
+        self.assertEqual(self.next(a)["id"], b.id)
+        self.assertEqual(self.next(b, order="newest")["id"], a.id)
+
+    def test_nothing_without_a_known_item_and_nothing_to_an_account_without_the_queue(self):
+        a = self.item()
+        self.login("hjalp")
+        self.assertIsNone(self.client.get("/api/v2/inkorg").get_json()["next_in_list"])
+        self.assertIsNone(self.client.get(f"/api/v2/inkorg?after={a.id + 999}").get_json()["next_in_list"])
+        for name in ("owner", "spec"):
+            self.login(name)
+            self.assertEqual(self.client.get(f"/api/v2/inkorg?after={a.id}").status_code, 403)
