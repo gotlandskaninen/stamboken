@@ -608,7 +608,8 @@ def _left_public():
     # not by has_photo: the old form sets it by hand
     query = Individual.select(Individual.id).where(
         Individual.number.in_(numbers),
-        Individual.id.not_in(RabbitPhoto.select(RabbitPhoto.individual)),
+        # a NULL in the list, from a litter's photo, would match no rabbit at all
+        Individual.id.not_in(RabbitPhoto.select(RabbitPhoto.individual).where(RabbitPhoto.individual.is_null(False))),
     )
     return {i.id for i in query}
 

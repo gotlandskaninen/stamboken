@@ -315,20 +315,20 @@ def _for_sale(bunny):
     return bunny.individual_id is None and bunny.fate in FOR_SALE_FATES
 
 
-def _litter_kits(breeding_id):
-    return list(Bunny.select().where(Bunny.breeding == breeding_id).order_by(Bunny.slot_order, Bunny.id))
+def _litter_kits(breeding_id, ad=None):
+    """The litter's roster in its order; with `ad` only the kits listed in it."""
+    kits = Bunny.select().where(Bunny.breeding == breeding_id).order_by(Bunny.slot_order, Bunny.id)
+    return list(kits.where(Bunny.id.in_(AdKit.select(AdKit.bunny).where(AdKit.ad == ad.id))) if ad else kits)
 
 
 def _listed_kits(ad):
     """The ids of the litter ad's rows, also of kits that do not apply now, in the litter's order."""
-    ids = {row.bunny_id for row in AdKit.select(AdKit.bunny).where(AdKit.ad == ad.id)}
-    return [b.id for b in _litter_kits(ad.breeding_id) if b.id in ids]
+    return [b.id for b in _litter_kits(ad.breeding_id, ad)]
 
 
 def _offered(ad):
     """The listed kits that are for sale."""
-    ids = set(_listed_kits(ad))
-    return [b for b in _litter_kits(ad.breeding_id) if b.id in ids and _for_sale(b)]
+    return [b for b in _litter_kits(ad.breeding_id, ad) if _for_sale(b)]
 
 
 def _other_litter_ads(ad, now):
@@ -344,7 +344,7 @@ def _other_litter_ads(ad, now):
 
 
 def applying_kits(ad, now=None):
-    """The litter ad's kits that apply now. None when a newer ad has taken the litter."""
+    """The litter ad's kits that apply now: no kits when a newer ad has taken the litter."""
     if ad.published_at:
         mine = (ad.published_at, ad.id)
         if any((other.published_at, other.id) > mine for other in _other_litter_ads(ad, now or _now())):
@@ -742,6 +742,8 @@ def _litter_of(user, breeding_id):
 
 def _save_litter(user, fields):
     with DB_PROXY.atomic():
+        # the litter first, as in _locked: neither it nor its kits are removed before the ad's rows point at them
+        Breeding.select(Breeding.id).where(Breeding.id == fields["litter"]).for_update().first()
         lock_account(user)
         litter, member = _litter_of(user, fields["litter"])
         herd = litter.breeding_herd_id
@@ -853,6 +855,7 @@ def forget_litter(breeding_id):
     ads = [a.id for a in Ad.select(Ad.id).where(Ad.breeding == breeding_id).order_by(Ad.id).for_update()]
     delete_messages(AdMessage.ad.in_(ads))
     Ad.delete().where(Ad.id.in_(ads)).execute()
+    MailMessage.update(trash_sent_copy=True).where(MailMessage.ref_type == "ad", MailMessage.ref_id.in_(ads)).execute()
     RabbitPhoto.delete().where(RabbitPhoto.breeding == breeding_id).execute()
 
 
@@ -1143,7 +1146,7 @@ def _breed(ad):
 
 
 def _view(ad, member):
-    rabbits = applying(ad)
+    rabbits = [] if ad.breeding_id else applying(ad)
     if ad.kind == "sok":
         title = title_of(ad)
     else:
@@ -1464,19 +1467,16 @@ def on_litters(user, herd_id):
     listed = {}
     for litter in litters:
         mine = ads.get(litter.id, [])
+        lacking = _lacking(litter, litter.id in for_sale)
         entry = next((_rabbit_state("publik", user, a) for a in mine if is_live(a, now)), None)
         resting = next((a for a in mine if _published_with_right(a, now)), None) if entry is None else None
         if resting:
             entry = _rabbit_state("vilar", user, resting)
-            lacking = _lacking(litter, litter.id in for_sale)
-            if lacking:
-                entry["saknar"] = lacking
         elif entry is None:
             draft = next((a for a in mine if not a.published_at and a.advertiser.user_id == user.id), None)
-            lacking = _lacking(litter, litter.id in for_sale)
             entry = _rabbit_state("utkast", user, draft) if draft else _rabbit_state("saknar" if lacking else "kan")
-            if lacking:
-                entry["saknar"] = lacking
+        if lacking and entry["state"] != "publik":
+            entry["saknar"] = lacking
         listed[str(litter.id)] = entry
     return listed
 
@@ -1522,7 +1522,7 @@ def _rest_reason(ad):
 
 def _has_for_sale(ad):
     if ad.breeding_id:
-        return bool(_offered(ad))
+        return bool(_offered(ad)) and _complete(ad.breeding)
     return any(_sellable(r, ad.herd_id) for r in _rabbits(_listed(ad)))
 
 
@@ -1691,7 +1691,7 @@ def _printed(ad):
     wanted, seller = ad.kind == "sok", ad.advertiser
     breed = "gotlandskanin och mellerudskanin" if _breed(ad) == BOTH_BREEDS else _breed(ad)
     lines = [f"{'SÖKES' if wanted else 'SÄLJES'}: {breed}"]
-    rabbits = applying(ad)
+    rabbits = [] if ad.breeding_id else applying(ad)
     if wanted:
         lines.append(ad.title)
     for rabbit in rabbits:
