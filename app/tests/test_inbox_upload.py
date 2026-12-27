@@ -10,6 +10,7 @@ from unittest import mock
 
 import utils.database as db  # noqa: E402
 import utils.inbox as inbox  # noqa: E402
+import utils.inbox_transcription as transcription  # noqa: E402
 from herdbook import limiter  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
@@ -337,6 +338,11 @@ class TestTranscription(InboxTest):
         self.login("owner")
         self.upload(transcription=json.dumps({"0": {"namn": "Lotta", "hemlig": "x", "farfar": {"hemlig": "Y"}}}))
         self.assertEqual(db.InboxDocument.get().transcription, {"namn": "Lotta"})
+
+    def test_the_lenient_cleaner_takes_a_blank_field_before_a_written_one(self):
+        written = {"far": {"namn": "", "genbanksnr": "G9002-2401"}}
+        self.assertEqual(transcription.lenient(written), {"far": {"genbanksnr": "G9002-2401"}})
+        self.assertIsNone(transcription.lenient({"far": {"namn": ""}, "namn": ""}))
 
     def test_the_colours_and_grandparents_are_kept_and_the_colours_proposed(self):
         written = {"ogonfarg": "Brun", "klofarg": "Mörk", "bukfarg": "Vit", "farfar": {"namn": "Y"}}

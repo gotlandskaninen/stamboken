@@ -91,11 +91,14 @@ function TranscriptionNote({
   note,
   reading,
   onFill,
+  grandparents,
 }: {
   proposal: Proposal | null;
   note: string | null;
   reading: Proposal | null;
   onFill: () => void;
+  /** #756: she wrote grandparents, which the comparison below does not cover. */
+  grandparents: boolean;
 }) {
   const compared = proposal && compareTranscription(proposal, reading);
   const fill = (
@@ -124,7 +127,9 @@ function TranscriptionNote({
         </blockquote>
       )}
       {proposal && note && <p>{fill}</p>}
-      {compared?.same && <p>Samma i avskriften och bildtolkningen.</p>}
+      {compared?.same && !grandparents && (
+        <p>Samma i avskriften och bildtolkningen.</p>
+      )}
       {compared && !compared.same && (
         <ul aria-label="Avskriften och bildtolkningen skiljer sig">
           {compared.differences.map((d) => (
@@ -417,10 +422,12 @@ function NewCertificateForm({
   const differs =
     effective === "pappersintyg"
       ? differingRows(last, { ...form, ...grandparents }).map((r) =>
-          // what the reading saw, not the number it was compared as
-          GRANDPARENTS.has(r.key) && !isWritten(r.key)
-            ? { ...r, typed: latest?.fields[r.key]?.read ?? r.typed }
-            : r,
+          !GRANDPARENTS.has(r.key)
+            ? r
+            : isWritten(r.key)
+              ? { ...r, from: "i avskriften står" }
+              : // what the reading saw, not the number it was compared as
+                { ...r, typed: latest?.fields[r.key]?.read ?? r.typed },
         )
       : [];
   // #701, #729: "the paper is right" for the name and the free texts, when nothing else differs. A name Stamboken has
@@ -656,6 +663,9 @@ function NewCertificateForm({
           proposal={doc.transcription_proposal ?? null}
           note={senderNote}
           reading={latest}
+          grandparents={["farfar", "farmor", "morfar", "mormor"].some(
+            (key) => doc.transcription?.[key],
+          )}
           onFill={() => {
             // An edit of the form: only the rows the sender filled in are replaced, also with an empty value when
             // the register could not confirm hers; the rest of the form stays.

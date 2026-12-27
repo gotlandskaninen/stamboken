@@ -2936,6 +2936,8 @@ it("keeps the reading's grandparent where the sender wrote none, and names whose
   );
   fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
   expect(await screen.findByText("G9001-2401")).toBeTruthy();
+  // grandparents are not compared with the reading, so the two are not called the same
+  expect(screen.queryByText(/^Samma i avskriften/)).toBeNull();
   expect(api).toBeTruthy();
   await waitFor(() =>
     expect(

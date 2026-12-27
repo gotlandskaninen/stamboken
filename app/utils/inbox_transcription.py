@@ -56,7 +56,7 @@ def lenient(value):
                 got = clean({key: part}) or {}
             except TranscriptionError:
                 continue
-            kept[key] = {**kept.get(key, {}), **got[key]} if nested and got else got.get(key, kept.get(key))
+            kept[key] = {**(kept.get(key) or {}), **got[key]} if nested and got else got.get(key, kept.get(key))
     kept = {key: text for key, text in kept.items() if text}
     return kept or None
 

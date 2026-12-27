@@ -837,6 +837,10 @@ class PurchaseNoticeTest(ArsrapportTest):
         again = self.client.post(url, json={**body, "documents": [{**document, "transcription": {"namn": "Lotta"}}]})
         self.assertEqual((again.status_code, again.get_json()["id"]), (200, first.get_json()["id"]))
         self.assertEqual(db.InboxDocument.get_by_id(uploaded["document_id"]).transcription, {"namn": "Lotta"})
+        # an original erased since takes nothing back
+        db.InboxDocument.update(original_path=None, transcription=None).execute()
+        self.client.post(url, json={**body, "documents": [{**document, "transcription": {"namn": "Lotta"}}]})
+        self.assertIsNone(db.InboxDocument.get_by_id(uploaded["document_id"]).transcription)
 
     def test_an_accounts_transcription_goes_with_its_photo(self):
         self.login("owner")

@@ -335,10 +335,14 @@ def send_photos(herd, round_, access, user, *, number, from_herd, date, document
             receipt = item.ref_data.get("receipt") if item is not None and sent(item) else None
             # its receipt: this actor, herd, year and payload, from photos this session uploaded (photos keeps them)
             if receipt and receipt["request"] == request and set(receipt["staged"]) <= set(photos):
-                for document_id, doc_type in types.items():  # written or corrected before the retry (#756)
+                # under the item's lock, as the interpreter saves, and only while no one has taken it (#756)
+                locked = InboxItem.select().where(InboxItem.id == item.id).for_update().get()
+                # written or corrected before the retry
+                for document_id, doc_type in types.items() if locked.state == "ny" else ():
                     written = dict.fromkeys(("transcription", "transcription_proposal"))  # removed: gone
                     written |= _written(item, doc_type, readings.get(document_id))
                     mine = (InboxDocument.id == document_id) & (InboxDocument.item == item.id)
+                    mine &= InboxDocument.original_path.is_null(False)
                     InboxDocument.update(**written).where(mine).execute()
                 return item
         data = {

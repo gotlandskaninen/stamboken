@@ -237,7 +237,7 @@ export type InterpretationSummary = {
 export const shownProposal = (doc: InboxDocument): Proposal | null =>
   doc.interpretation_status === "klar" ? doc.proposal : null;
 
-const COMPARED: [RowKey, string][] = [
+const COMPARED: [keyof CertForm, string][] = [
   ["paper_number", "Individnummer"],
   ["paper_certificate", "Intygsnummer"],
   ["name", "Namn"],
@@ -248,10 +248,6 @@ const COMPARED: [RowKey, string][] = [
   ["litter_size6w", "Levande efter 6 veckor"],
   ["father", "Far"],
   ["mother", "Mor"],
-  ["farfar", "Farfar"],
-  ["farmor", "Farmor"],
-  ["morfar", "Morfar"],
-  ["mormor", "Mormor"],
 ];
 
 /**

@@ -84,6 +84,8 @@ export const labelOf = (key: RowKey) => ROWS.find(([k]) => k === key)![1];
 
 /** A row that differs from the registry, with what the paper and Stamboken say, as the table shows them. */
 export interface Differing {
+  /** #756: where the typed value was read, when not where the row's kind says. */
+  from?: string;
   key: RowKey;
   label: string;
   typed: string;
