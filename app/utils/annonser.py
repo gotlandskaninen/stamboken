@@ -6,9 +6,12 @@ writes nothing here. Lock order: the ads' rows by id, then the rabbits in one so
 membership and user, then the mail rows by id.
 """
 
+import io
 import logging
 import re
+import zipfile
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from peewee import JOIN, Case, OperationalError
 from psycopg2.errors import DeadlockDetected, LockNotAvailable
@@ -62,6 +65,12 @@ NO_RIGHT = "Du har inte längre rätt till besättningen. Du kan bara ta bort an
 NO_RABBIT = "Annonsen har ingen kanin som kan säljas. Välj en kanin."
 NO_MEMBERSHIP = "Ditt medlemskap är inte aktivt. Du kan bara ta bort annonsen."
 MAX_TITLE = 80
+KOHAREN_CONTACT = "Koharens läsare behöver ditt telefonnummer eller din e-post. Kryssa för något av dem."
+_SOLD_IN_PRINT = {
+    "besattning": "Säljs till genbanksbesättningar.",
+    "medlem": "Säljs till medlemmar.",
+    "alla": "Säljs till alla.",
+}
 BOTH_BREEDS = "bada"  # a wanted ad's genebank is then NULL
 # a wanted ad has no rabbits, price or audience of its own; a sale ad's title and breed come from its rabbits
 _NOT_FOR = {"sok": ("individuals", "price", "audience", "show_number"), "salj": ("title", "breed")}
@@ -388,6 +397,10 @@ def _merge(ad, fields):
         values["title"] = _title_text(fields["title"])
     if "breed" in fields:
         values["genebank"] = _genebank_of(fields["breed"])
+    if "koharen" in fields:
+        if not isinstance(fields["koharen"], bool):
+            raise _bad("koharen", "Kryssa i rutan eller låt den vara tom.")
+        values["koharen_at"] = (ad.koharen_at or _now()) if fields["koharen"] else None
     if "town" in fields or "region" in fields:
         values.update(_town(fields.get("town", ad.town), fields.get("region", ad.town_region)))
     listed = _listed(ad) if ad.id else []
@@ -444,6 +457,10 @@ def validate(ad, fields):
             "Vi har ingen e-postadress till dig. Kryssa i att telefonnumret ska visas. "
             "Numret måste finnas i dina medlemsuppgifter.",
         )
+    if merged.get("koharen_at"):  # who reads it on paper cannot use the form
+        phone = merged["show_phone"] and (member.phone or "").strip()
+        if not phone and not (merged["show_email"] and member_address(member, _now())):
+            raise _bad("koharen", KOHAREN_CONTACT)
 
 
 def _validate_rabbits(ad, ids):
@@ -1046,8 +1063,11 @@ def _ad_photo(user, ad_id, photo_id):
 def picture(user, ad_id, photo_id, size):
     """(rabbit_photo.source, stored) of one of the ad's pictures, or None."""
     photo = _ad_photo(user, ad_id, photo_id)
-    if photo is None:
-        return None
+    return None if photo is None else _photo_source(photo, size)
+
+
+def _photo_source(photo, size):
+    """(rabbit_photo.source, stored), or None without a readable file."""
     try:
         if photo.stored:
             return rabbit_photo.source(photo, size), True
@@ -1055,10 +1075,10 @@ def picture(user, ad_id, photo_id, size):
         # rabbit's lock, and nothing more: the encoding is slow
         with DB_PROXY.atomic():
             lock_individuals([photo.individual_id])
-            photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo_id)
+            photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo.id)
             return (rabbit_photo.source(photo, size), photo.stored) if photo else None
     except OSError:  # no file, or one that cannot be read
-        logger.warning("Photo %s cannot be read", photo_id)
+        logger.warning("Photo %s cannot be read", photo.id)
         return None
 
 
@@ -1276,7 +1296,7 @@ def edit_view(ad):
     """The advertiser's form. The caller has checked that it is the advertiser who asks."""
     current = state(ad)
     place = {"body": ad.body, "town": ad.town, "region": ad.town_region}
-    ticks = {"show_phone": ad.show_phone, "show_email": ad.show_email}
+    ticks = {"show_phone": ad.show_phone, "show_email": ad.show_email, "koharen": ad.koharen_at is not None}
     if ad.kind == "sok":
         fields = {"kind": ad.kind, "title": ad.title, "breed": _breed(ad), **place, **ticks}
         underlag = wanted_basis(ad.advertiser.user)
@@ -1299,3 +1319,96 @@ def edit_view(ad):
         "fields": fields,
         "underlag": underlag,
     }
+
+
+# --- Koharen, the member magazine ---
+
+
+def koharen_ads(now=None):
+    """The public ads ticked for Koharen: sales, then wanted, the breeds apart, the newest first."""
+    now = now or _now()
+    where = [Ad.published_at.is_null(False), Ad.ended_at.is_null(True), Ad.expires_at > now]
+    newest = Ad.select().where(*where, Ad.koharen_at.is_null(False)).order_by(Ad.published_at.desc(), Ad.id.desc())
+    breeds = ("gotlandskanin", "mellerudskanin", BOTH_BREEDS)
+    live = [ad for ad in newest if is_live(ad, now)]
+    return sorted(live, key=lambda ad: (ad.kind == "sok", breeds.index(_breed(ad))))
+
+
+def _printed_rabbit(individual):
+    born = _birth_date(individual)
+    about = [SEX_LABEL.get(individual.sex), (_color(individual) or "").lower(), born and f"född {born.isoformat()}"]
+    who = ", ".join(filter(None, (_public_text(individual.name), individual.number)))
+    said = ", ".join(filter(None, about))
+    lines = [f"{who}. {said}." if said else f"{who}."]
+    litter = individual.breeding
+    parents = [("Mor", litter.mother), ("Far", litter.father)] if litter else []
+    named = [f"{label}: {' '.join(filter(None, (_public_text(p.name), p.number)))}." for label, p in parents if p]
+    return lines + ([" ".join(named)] if named else [])
+
+
+def _printed(ad):
+    """(id, the lines before the pictures, the photos, the last line) of an ad in the file."""
+    wanted, seller = ad.kind == "sok", ad.advertiser
+    breed = "gotlandskanin och mellerudskanin" if _breed(ad) == BOTH_BREEDS else _breed(ad)
+    lines = [f"{'SÖKES' if wanted else 'SÄLJES'}: {breed}"]
+    rabbits = applying(ad)
+    if wanted:
+        lines.append(ad.title)
+    for rabbit in rabbits:
+        lines += _printed_rabbit(rabbit)
+    if ad.body:
+        lines.append(ad.body.replace("\r\n", "\n"))
+    place = [f"Finns i {ad.town}, {ad.town_region}."]
+    if ad.price is not None:
+        place.append(f"Pris: {ad.price} kr.")
+    if not wanted:
+        place.append(_SOLD_IN_PRINT[ad.audience])
+    lines.append(" ".join(place))
+    contact = [f"Kontakt: {', '.join(filter(None, (_name(seller), None if wanted else ad.herd.herd)))}."]
+    phone = (seller.phone or "").strip() if ad.show_phone else ""
+    if phone:
+        contact.append(f"Telefon: {phone}.")
+    email = member_address(seller, _now()) if ad.show_email else None
+    if email:
+        contact.append(f"E-post: {email.strip().lower()}.")
+    lines.append(" ".join(contact))
+    photos = [photo for rabbit in rabbits for photo in rabbit_photo.photos(rabbit)]
+    ends = ad.expires_at.astimezone(ZoneInfo("Europe/Stockholm")).date()
+    return ad.id, lines, photos, f"Annonsen gäller till {ends.isoformat()}."
+
+
+def _print_picture(photo):
+    """The largest JPEG that is kept, without metadata; None without a readable file."""
+    found = _photo_source(photo, "original" if photo.large else "stor")
+    if found is None:
+        return None
+    data, stored = found
+    try:
+        return data if stored else rabbit_photo.jpeg(data, "stor")  # a public file may carry metadata
+    except OSError:  # not an image
+        return None
+
+
+def koharen_file():
+    """
+    (the zip, the ids of its ads). Ads and contacts are read in one snapshot, the picture files after it: an old photo
+    is read under its rabbit's lock, which a read-only transaction cannot take.
+    """
+    with snapshot_read():
+        entries = [_printed(ad) for ad in koharen_ads()]
+    buffer, blocks = io.BytesIO(), []
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for ad_id, lines, photos, last in entries:
+            names = []
+            for photo in photos:
+                data = _print_picture(photo)
+                if data is None:
+                    continue
+                name = f"annons-{ad_id}-{len(names) + 1}.jpg"
+                archive.writestr(name, data)
+                by = _public_text(photo.photographer)
+                names.append(f"{name} (foto: {by})" if by else name)
+            pictures = [f"Bilder: {', '.join(names)}"] if names else []
+            blocks.append("".join(f"{line}\n" for line in [*lines, *pictures, last]))
+        archive.writestr("annonser.txt", "\n".join(blocks).encode("utf-8-sig"))
+    return buffer.getvalue(), [entry[0] for entry in entries]

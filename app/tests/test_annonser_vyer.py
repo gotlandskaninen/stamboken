@@ -397,6 +397,7 @@ class EditTest(ViewTest):
                 "show_phone": True,
                 "show_email": False,
                 "show_number": False,
+                "koharen": False,
             },
         )
         self.assertEqual(view["underlag"], annonser.form_basis(self.owner, self.herd, ad))

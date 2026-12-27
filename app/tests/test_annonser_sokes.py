@@ -55,7 +55,7 @@ class WritingSokTest(SokTest):
         self.assertEqual((draft["kind"], draft["state"]), ("sok", "utkast"))
         self.assertEqual(
             draft["fields"],
-            {**WANTED, **PLACE, "show_phone": False, "show_email": True},
+            {**WANTED, **PLACE, "show_phone": False, "show_email": True, "koharen": False},
         )
         self.assertEqual(draft["underlag"]["email"], "kopare@example.com")
         self.assertEqual(draft["underlag"]["rabbits"], [])
