@@ -135,7 +135,7 @@ export function WriteNote({
         </button>
         <button
           type="button"
-          className="sb-btn sb-btn-secondary"
+          className="sb-btn sb-btn-ghost"
           onClick={() => {
             forgetDraft(key);
             close();

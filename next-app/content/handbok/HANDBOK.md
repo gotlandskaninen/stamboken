@@ -545,7 +545,7 @@ sina egna kaniner blir du alltså avsändare.
      **Vad gäller?** Klicka **Fotot lästes fel, Stamboken stämmer** när du har kontrollerat fotot:
      då gäller Stamboken för raden, och Spara öppnas. **Ändra** tar valet tillbaka. Tror du att
      intyget är fel, klicka **Intyget kan vara fel: fråga uppfödaren**. Frågan står färdig, med raderna
-     som skiljer; kryssa i **Bifoga utsnitt**, rama in dem på fotot och skicka. Det öppnar inget: när uppfödaren har svarat
+     som skiljer; kryssa i **Skicka med en del av fotot**, rama in dem på fotot och skicka. Det öppnar inget: när uppfödaren har svarat
      väljer du antingen det första alternativet eller rättar kaninen på dess sida så att raden stämmer.
      Ändrar du en rad efter valet låser den igen. Valet sparas i ärendets historik.
    - Skiljer **bara namnet, ögonfärgen, klofärgen eller färgen på buken**, och stämmer intyget,
@@ -722,9 +722,9 @@ uppfödaren inte att läsa ut av intyget, eller är det avsändarens egen besät
 som ska få frågan. Den tredje knappen är **Skriv anteckning**, se längre ned.
 
 Formuläret säger vem mejlet går till innan du skickar. Skriv frågan och klicka **Skicka mejlet**. Vill du skicka en
-del av fotot öppnar du ärendets egen sida med **Visa registrering och historik** och kryssar i **Bifoga
-utsnitt** i formuläret. Då lägger sig en streckad ram på fotot. Klicka **Visa fotot** och dra ramen runt det frågan gäller, så följer den
-delen med mejlet.
+del av fotot öppnar du ärendets egen sida med **Visa registrering och historik** och kryssar i **Skicka med en del
+av fotot** i formuläret. Då lägger sig en streckad ram på fotot. Klicka **Visa fotot** och dra ramen runt det
+frågan gäller, så följer den delen med mejlet.
 
 Ärendet väntar på svar tills svaret kommer. Du kan skicka en fråga till under tiden. Väntan räknas då
 fortfarande från den första frågan. Väntar ärendet på en försäljning, en förälder eller en komplettering klickar

@@ -11,8 +11,8 @@ import styles from "../inkorg.module.css";
 /**
  * **Svara**, to the item's sender (`replyTo`, who the API says gets it, null when nobody can), and **Fråga någon
  * annan**: the holder of a herd the handler chooses (filled in with `breederHerd`, the shown document's breeder_herd,
- * when it can be told) or the genebank's other managers (`managers`, when there are any). They get a mail and answer
- * by replying. The form says who gets it before it goes. With "Bifoga utsnitt" a frame lies on the photo (the caller
+ * when it can be told, or else the herd already asked) or the genebank's other managers (`managers`, when there are any). They get a mail and answer
+ * by replying. The form says who gets it before it goes. With "Skicka med en del av fotot" a frame lies on the photo (the caller
  * draws it with the photo's rectangle editor) and its part of the photo goes along. `crop` is the frame in the
  * document's saved rotation, as the API takes it, and `turn` that rotation and the straighten it was drawn in.
  * With `draft` (#617) the form starts open to the breeder with the text filled in; `onClose` is told when it
@@ -187,7 +187,7 @@ export function AskBreeder({
       )}
       <label className="sb-label">
         {goesTo ? (
-          <span>
+          <span className={styles.goesTo}>
             {t("queueDetail.ask.goesTo")}{" "}
             <span data-tyck-till="dolj">{goesTo}</span>.{" "}
             {t("queueDetail.ask.comesBack")}
@@ -242,11 +242,7 @@ export function AskBreeder({
         >
           {t("queueDetail.ask.send")}
         </button>
-        <button
-          type="button"
-          className="sb-btn sb-btn-secondary"
-          onClick={close}
-        >
+        <button type="button" className="sb-btn sb-btn-ghost" onClick={close}>
           {t("queueDetail.ask.cancel")}
         </button>
       </div>

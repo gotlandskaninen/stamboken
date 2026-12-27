@@ -110,11 +110,16 @@ jobs:
 
       - name: Run Next.js e2e tests
         run: |
+          # The CMS writes its uploads here (Media.ts); admin-filmer.spec.ts uploads films.
+          sudo install -d -o "$USER" /app/uppladdningar
           pnpm exec payload run e2e/fixtures/code-login-rules.ts
           pnpm exec playwright test --config=playwright.config.ts --shard=${{ matrix.part }}/${{ strategy.job-total }} --reporter=github,html
         working-directory: next-app
         env:
           E2E_CODE_LOGIN: '1'
+          # test-admin, whose password session the dev server lets into the CMS
+          CMS_ADMIN_EMAIL: test-admin@test.local
+          ALLOW_ROLE_PASSWORD_LOGIN: 'true'
           API_INTERNAL_URL: http://localhost:9090
           CMS_DATABASE_URL: postgres://herdbook_cms:herdbook_cms_insecure@localhost:5433/herdbook_cms
 
