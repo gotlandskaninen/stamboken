@@ -36,8 +36,9 @@ export const checkFilmBeforeFileSwap: CollectionBeforeOperationHook = async ({
   };
   check("film", filmNameError(data.film));
   check("filmFormat", filmFormatError(data.film, data.filmFormat));
+  // On the name's field: the form has no field for the file, and would hide the message.
   check(
-    "file",
+    "film",
     req.file.mimetype === "video/mp4" ||
       "En film är en mp4-fil. Töm Filmens namn för att byta till en annan fil.",
   );
