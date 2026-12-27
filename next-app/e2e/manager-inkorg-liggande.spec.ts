@@ -78,7 +78,7 @@ for (const width of [375, 1280]) {
         const says = `${count} ${count === 1 ? "ärende" : "ärenden"} behöver dig`;
         const name = (await menu.getAttribute("aria-label")) ?? "";
         const badge = menu.getByLabel(says, { exact: true });
-        if (!count) expect(await menu.innerText()).not.toMatch(/behöver dig/);
+        if (!count) await expect(menu).not.toHaveAccessibleName(/behöver dig/);
         else if (width < 1100) expect(name).toBe(`Meny, ${says}`);
         else await expect(badge).toBeVisible({ timeout: 500 });
       }).toPass();

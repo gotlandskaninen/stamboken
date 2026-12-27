@@ -1,8 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { ApiError, fetchApi } from "@/lib/api";
-import { getNeedsYou } from "@/lib/inkorg-server";
-import { NeedsYou } from "@/components/shell/NeedsYou";
 import { hasReportFilm } from "@/lib/films-server";
 import { MODE_COOKIE, parseMode } from "@/lib/mode";
 import { RequireMode } from "@/lib/mode-context";
@@ -65,10 +63,8 @@ export default async function ReportPage({
   if (post && view.item) {
     // The queue item behind the paper form: its pages and its other documents.
     const item = await fetchApi<InboxDetail>(`/v2/inkorg/${post}`);
-    const needsYou = await getNeedsYou(); // the form before this one is sent
     return (
       <RequireMode mode={env}>
-        <NeedsYou count={needsYou} />
         <PaperEntry
           key={`${env}:${post}`}
           env={env}

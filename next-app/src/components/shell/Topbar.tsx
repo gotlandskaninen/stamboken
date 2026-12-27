@@ -22,6 +22,7 @@ import { AvatarMenu } from "./AvatarMenu";
 import { AdminMenu } from "./AdminMenu";
 import { useModeSwitch } from "./ModeSwitch.client";
 import { useAccount } from "./useAccount";
+import { useNeedsYou } from "./useNeedsYou";
 import { useStartTour } from "@/components/tour/Tour.client";
 import {
   adminRoleLine,
@@ -30,10 +31,10 @@ import {
 import { badgeLabel, genebanksFor, WIDE_NAV, mayFetchForms } from "./nav-items";
 import { TyckTillDialog } from "@/components/tyck-till/TyckTillDialog.client";
 import { SbIcon } from "./SbIcon";
-import { NO_INBOX, type MenuCount } from "@/lib/inkorg";
+import { NO_INBOX, type InboxCount } from "@/lib/inkorg";
 import styles from "./topbar.module.css";
 
-export function Topbar({ inbox = NO_INBOX }: { inbox?: MenuCount }) {
+export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [tyckTillOpen, setTyckTillOpen] = useState(false);
   const pathname = usePathname();
@@ -45,7 +46,8 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: MenuCount }) {
   const tourAfterClose = useRef(false);
   const { t } = useTranslation();
   // on the phone: what needs the user in the Inkorg before what they have not read
-  const pip = badgeLabel(inbox.needs_you || inbox.unread);
+  const needsYou = useNeedsYou(inbox);
+  const pip = badgeLabel(needsYou === null ? 0 : needsYou || inbox.unread);
   // From WIDE_NAV the top links show and the menu button hides; a drawer left open closes.
   const wide = useMediaQuery(WIDE_NAV);
   // Closed for good, not just hidden: narrowing again must not reopen it.
@@ -64,8 +66,8 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: MenuCount }) {
             type="button"
             className={styles.menuBtn}
             aria-label={
-              inbox.needs_you
-                ? `Meny, ${t("sidebar.needsYou", { count: inbox.needs_you })}`
+              needsYou
+                ? `Meny, ${t("sidebar.needsYou", { count: needsYou })}`
                 : pip
                   ? `Meny, ${pip} olästa notiser`
                   : "Meny"
@@ -96,7 +98,7 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: MenuCount }) {
           </Link>
           <TopbarNav
             worksInQueue={inbox.works_in_queue}
-            needsYou={inbox.needs_you}
+            needsYou={needsYou ?? 0}
             hasHerd={!!user?.is_owner?.length}
             forms={mayFetchForms(user)}
             genetics={genebanksFor(user).length > 0}
@@ -209,7 +211,7 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: MenuCount }) {
           }}
           worksInQueue={inbox.works_in_queue}
           unread={inbox.unread}
-          needsYou={inbox.needs_you}
+          needsYou={needsYou ?? 0}
         />
       </Drawer>
       <TyckTillDialog

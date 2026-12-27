@@ -295,7 +295,8 @@ describe("Inkorg", () => {
     await show({ arende: "15" });
     expect(refresh).not.toHaveBeenCalled();
     cleanup();
-    for (const [n, arende] of ["14", "16"].entries()) {
+    // 99 is not in the list: a filter hides it, or the opening closed it
+    for (const [n, arende] of ["14", "16", "99"].entries()) {
       await show({ arende });
       expect(refresh).toHaveBeenCalledTimes(n + 1);
       cleanup();

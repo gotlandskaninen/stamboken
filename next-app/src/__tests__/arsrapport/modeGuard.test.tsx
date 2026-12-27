@@ -33,10 +33,7 @@ vi.mock("@/lib/auth", () => ({
   requireDashboardSession: async () => mocks.session,
   requireUser: async () => mocks.session.user,
 }));
-vi.mock("@/lib/inkorg-server", () => ({
-  getMenuCount: async () => ({}),
-  getNeedsYou: async () => null,
-}));
+vi.mock("@/lib/inkorg-server", () => ({ getInboxCount: async () => ({}) }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm", () => ({
   ReportForm: ({ env }: { env: string }) => <p>rapport {env}</p>,
 }));
