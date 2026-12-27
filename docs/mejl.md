@@ -48,7 +48,8 @@ Kontots egen adress är ofta en gammal föreningsadress från Google-inloggninge
 En ny adress gäller genast, också under inloggningens sju dagars väntan, och får delas av flera i en familj.
 Så gör mottagartypen `member` redan. De reglerna skyddar mejl med en personlig länk, som har en egen
 `login_address` och aldrig går till ett konto. Lägg därför aldrig en personlig länk i ett mejl till `user`.
-`writes_from(user, sender)` känner igen ett svar från båda adresserna. Kopplas kontot bort från personen
+`writes_from(user, sender)` känner igen ett svar från båda adresserna, och från en tidigare adress i
+matrikeln så länge den gäller för inloggning. Kopplas kontot bort från personen
 glömmer kön var kontots mejl gick (`forget_register_address`), eftersom en senare radering av personen
 inte hittar raderna.
 

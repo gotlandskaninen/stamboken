@@ -284,9 +284,9 @@ def _create(inskick_id, folder, fields):
     sender = ()
     if current_user.is_authenticated:
         sender = [current_user.fullname, current_user.google_name, current_user.username, current_user.email]
-        # Min profil shows the names of the membership register, which the account may lack or spell otherwise.
+        # Min profil shows the membership register's names and address, which the account may lack or spell otherwise.
         for person in Member.select().where(Member.user == current_user.id):
-            sender += [person.first_name, person.last_name, f"{person.first_name} {person.last_name}"]
+            sender += [person.first_name, person.last_name, f"{person.first_name} {person.last_name}", person.email]
     ref = tt.reference(inskick_id)
     saved = {**fields, "images": [f"bild-{n}.jpg" for n in range(len(images))], "reply_to": reply_to}
     (folder / "inskick.json").write_text(json.dumps(saved))

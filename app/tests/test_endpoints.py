@@ -106,6 +106,7 @@ class TestEndpoints(FlaskTest):
                 # frontend_data derives this: admins are implicitly promoted
                 "v2_prod_access": test_user.v2_prod_access or test_user.is_admin,
                 "auth_method": "losenord",
+                "register_email": None,  # none of them is a person in the matrikel (#748)
             }
             with self.app as context:
                 # Unauthenticated users get an error response

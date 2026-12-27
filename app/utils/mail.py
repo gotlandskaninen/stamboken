@@ -269,8 +269,18 @@ def user_address(user):
 
 
 def writes_from(user, sender):
-    """Is `sender`, a mail's normalized address, one the account answers from: the matrikel's or its own?"""
-    return sender is not None and sender in (register_address(user), _normalize(user.email))
+    """
+    Is `sender`, a mail's normalized address, one the account answers from: the matrikel's, its own, or an earlier one
+    in the matrikel that still counts for login? Our mail may have gone there just before the change (as #543).
+    """
+    from utils.report_code import mail_addresses  # pylint: disable=import-outside-toplevel  # it imports this module
+
+    if sender is None:
+        return False
+    if sender in (register_address(user), _normalize(user.email)):
+        return True
+    person = Member.get_or_none(Member.user == user.id, Member.end_date.is_null(True))
+    return person is not None and sender in map(_normalize, mail_addresses(person, _utcnow()))
 
 
 def _delivery_hash(row, address):

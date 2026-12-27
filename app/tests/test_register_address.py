@@ -10,6 +10,7 @@ import utils.database as db
 import utils.inbox as inbox
 import utils.mail as mail
 import utils.purchase_notice as purchase_notice
+import utils.sale_request as sale_request
 import utils.settings as settings
 from utils.matrikel import anonymize_person, unlink_member_user
 
@@ -168,6 +169,12 @@ class TestTyckTill(TyckTillTest):
                 self.assertEqual((sent["reply_to"], built["email"], built["reply_to"]), (expected,) * 3)
                 self.assertNotIn("example.org", json.dumps(self.github.created[-1]))
 
+    def test_the_matriklens_address_cut_off_in_what_was_pointed_at_leaves_the_issue(self):
+        self.login("hjalp")
+        link(self.helper)
+        self.send(email=None, kontakt="1", pekat="raden ”E-post matrikel@exam…”")
+        self.assertNotIn("matrikel@", self.github.created[-1]["body"])
+
 
 class TestInbox(GmailTest):
     """An uploader whose account has another address, or none, than the matrikel."""
@@ -194,6 +201,11 @@ class TestInbox(GmailTest):
         )
         self.read()
 
+    def reply_by_number(self, item, sender):
+        """Not to our mail, but with its case number in the subject."""
+        self.fake.deliver(message(sender=sender, auth=self.dkim, body="Ja.", subject=f"Sv: Intyg (ärende {item.id})"))
+        self.read()
+
     def test_an_answer_is_the_uploaders_from_either_address_and_from_no_other(self):
         link(self.owner, address=SENDER)
         item = self.uploaded()
@@ -205,6 +217,28 @@ class TestInbox(GmailTest):
         self.reply(row, "okand@example.org")
         self.reply(row, SENDER, auth="spf=fail smtp.mailfrom=annan@example.net")
         self.assertEqual(len(self.answers(item)), 2)
+
+    def test_an_answer_with_only_the_case_number_counts_from_the_matriklens_address(self):
+        link(self.owner, address=SENDER)
+        item = self.uploaded()
+        self.reply_by_number(item, "okand@example.org")
+        self.assertEqual(self.answers(item), [])
+        self.reply_by_number(item, SENDER)
+        self.assertEqual([a["sender_user"] for a in self.answers(item)], [self.owner.id])
+
+    def test_an_answer_from_the_address_we_mailed_counts_after_it_was_changed(self):
+        person = link(self.owner, address=SENDER)
+        item = self.uploaded()
+        (row,) = self.receipts()
+        db.Member.update(email="ny@example.org").where(db.Member.id == person.id).execute()
+        self.reply(row, SENDER)
+        self.assertEqual(self.answers(item), [])  # nobody's address any more
+        now = inbox.now()
+        db.MemberPreviousAddress.create(
+            member=person, address=SENDER, login_until=now + timedelta(days=7), purge_at=now + timedelta(days=60)
+        )
+        self.reply(row, SENDER)
+        self.assertEqual([a["uploader"] for a in self.answers(item)], [True])
 
     def test_the_address_of_a_person_who_ended_is_not_the_accounts(self):
         person = link(self.owner, address=SENDER)
@@ -232,8 +266,9 @@ class TestInbox(GmailTest):
         params = {"item_id": item.id, "event_id": event.id, "manager": self.manager.id}
         row_id = mail.enqueue_mail("inlasning.fraga", "user", self.manager.id, params, ref=("inbox_item", item.id))
         self.reply(db.MailMessage.get_by_id(row_id), SENDER)
-        (answer,) = self.answers(item)
-        self.assertEqual((answer["sender_user"], answer.get("uploader")), (self.manager.id, None))
+        self.reply_by_number(item, SENDER)
+        whose = [(answer["sender_user"], answer.get("uploader")) for answer in self.answers(item)]
+        self.assertEqual(whose, [(self.manager.id, None)] * 2)
 
 
 class TestSaleAnswer(SaleRequestCase):
@@ -253,3 +288,10 @@ class TestSaleAnswer(SaleRequestCase):
                 self.refuse(self.ask(user=family).get_json()["id"])
                 told = [(row.recipient_kind, row.recipient_id) for row, *_ in self.mails("forsaljning.svar")]
                 self.assertEqual(told, expected)
+
+    def test_the_senders_own_answer_is_weighed_by_the_matriklens_address(self):
+        family = self.user("familj", ("owner", self.buyer_herd.id))
+        link(family)
+        item = self.item(herd=0)
+        db.InboxItem.update(sender_user=family.id).where(db.InboxItem.id == item.id).execute()
+        self.assertEqual(sale_request._sender_address(self.reload(item)), REGISTER)
