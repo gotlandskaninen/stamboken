@@ -80,7 +80,17 @@ async function signedIn(
 
 async function open(page: Page, path: string) {
   await page.goto(path);
-  await page.waitForLoadState("networkidle"); // a click before the page is hydrated does nothing
+  await page.waitForLoadState("networkidle");
+}
+
+/** The dialog `button` opens. A click before the page is hydrated does nothing, so it is tried again. */
+async function dialogFrom(page: Page, button: Locator) {
+  const dialog = page.getByRole("dialog");
+  await expect(async () => {
+    if (!(await dialog.isVisible())) await button.click({ timeout: 2000 });
+    await expect(dialog).toBeVisible({ timeout: 2000 });
+  }).toPass();
+  return dialog;
 }
 
 /** A picture of the state for the PR's checklist; nothing on it may be wider than the screen. */
@@ -116,9 +126,11 @@ async function send(page: Page, item: number, info: TestInfo) {
   await open(page, `/stamboken/inkorg/${item}`);
   const box = page.getByRole("form", { name: "Försäljningsbegäran" });
   await expect(box.getByRole("checkbox", { name: UNKNOWN })).toHaveCount(0);
-  await box
-    .getByRole("radio", { name: "Ja, registrera försäljningen nu" })
-    .check();
+  await expect(async () => {
+    await box
+      .getByRole("radio", { name: "Ja, registrera försäljningen nu" })
+      .check({ timeout: 2000 }); // undone when the page is hydrated after it
+  }).toPass();
   await expect(box.getByRole("checkbox", { name: UNKNOWN })).toHaveCount(0); // registered at once: always dated
   await box
     .getByRole("radio", { name: "Nej eller osäkert, fråga säljaren först" })
@@ -149,8 +161,7 @@ async function answer(page: Page, rabbit: string, info: TestInfo) {
   const row = page.getByRole("button", {
     name: `ber dig godkänna försäljningen av ${rabbit} Kanel 1. Säljdatumet är okänt.`,
   });
-  await row.click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await dialogFrom(page, row);
   await expect(
     dialog.getByRole("button", { name: "Godkänn försäljningen" }),
   ).toBeDisabled();
@@ -245,10 +256,10 @@ for (const width of [375, 1280]) {
     await expect(manager.getByText(/None|Invalid|null/)).toHaveCount(0);
     await shot(manager, info, "5-hos-genbanksansvarig");
     await manager.waitForLoadState("networkidle");
-    await manager
-      .getByRole("button", { name: "Svara i säljarens ställe" })
-      .click();
-    const reply = manager.getByRole("dialog");
+    const reply = await dialogFrom(
+      manager,
+      manager.getByRole("button", { name: "Svara i säljarens ställe" }),
+    );
     await expect(
       reply.getByRole("button", { name: "Jag vet inte datumet" }),
     ).toHaveCount(0);
@@ -290,10 +301,13 @@ for (const width of [375, 1280]) {
       manager.getByText(/Säljarens skäl: Inte såld\./),
     ).toBeVisible();
     await shot(manager, info, "4-genbanksansvarig-ser-skalet");
-    await manager
-      .getByRole("button", { name: "Svara i säljarens ställe" })
-      .click();
-    await reject(manager.getByRole("dialog"), "Kaninen är inte såld.");
+    await reject(
+      await dialogFrom(
+        manager,
+        manager.getByRole("button", { name: "Svara i säljarens ställe" }),
+      ),
+      "Kaninen är inte såld.",
+    );
 
     const buyer = await signedIn(browser, baseURL!, sale.asBuyer, width);
     await open(buyer, "/stamboken/min-besattning");

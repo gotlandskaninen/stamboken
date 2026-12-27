@@ -627,6 +627,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
             "herd": "G2",
             "escalated": False,
             "from_item": True,
+            "undated": False,
             "request": None,
             "item": None,
         }
@@ -1705,7 +1706,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
                 response = self.answer(request_id, "godkann", sale_date=day)
                 self.assertEqual((response.status_code, response.get_json()["field"]), (400, "sale_date"))
                 self.assertIn(text, response.get_json()["detail"])
-        litter = {"breeding_herd": self.seller_herd.id, "mother": self.rabbit.id, "birth_date": date(2026, 4, 1)}
+        litter = {"breeding_herd_id": self.seller_herd.id, "mother": self.rabbit.id, "birth_date": date(2026, 4, 1)}
         db.Breeding.create(**litter)
         response = self.answer(request_id, "godkann", sale_date="2026-03-01")
         self.assertIn("Säljdatumet kan tidigast vara 1 april 2026.", response.get_json()["detail"])
@@ -1761,13 +1762,13 @@ class TestSaleRequestFromItem(SaleRequestCase):
 
     def test_a_dead_or_moved_rabbits_date_is_not_asked_for(self):
         request_id = self.undated()
-        ht_row("TRANSFER", herd=self.herds[2], individual=self.rabbit, herd_tracking_date=date(2026, 5, 20))
-        response = self.answer(request_id, "datum-okant")
-        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.MOVED))
-        db.HerdTracking.delete().where(db.HerdTracking.herd == self.herds[2].id).execute()
         db.Individual.update(death_date=date(2026, 5, 21)).where(db.Individual.id == self.rabbit.id).execute()
         response = self.answer(request_id, "datum-okant")
         self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.DEAD))
+        db.Individual.update(death_date=None).where(db.Individual.id == self.rabbit.id).execute()
+        ht_row("TRANSFER", herd=self.herds[2], individual=self.rabbit, herd_tracking_date=date(2026, 5, 20))
+        response = self.answer(request_id, "datum-okant")
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.MOVED))
 
     def test_genbanksansvarig_rejects_an_undated_request(self):
         request_id = self.undated()
@@ -1809,12 +1810,9 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual((response.status_code, response.get_json()["field"]), (400, "sale_date"))
 
     def test_no_request_for_a_rabbit_no_date_could_sell(self):
-        db.Breeding.update(birth_date=date.today() - timedelta(days=20)).where(
-            db.Breeding.id == db.Individual.get_by_id(self.rabbit.id).breeding_id
-        ).execute()
-        db.HerdTracking.delete().where(db.HerdTracking.individual == self.rabbit.id).execute()
+        (young,) = self.rabbits(self.seller_herd, 1, born=date.today() - timedelta(days=20))
         self.take()
-        response = self.from_item(sale_date=None, date_unknown=True)
+        response = self.from_item(number=young.number, sale_date=None, date_unknown=True)
         self.assertEqual(response.status_code, 400, response.get_json())
         self.assertIn("43 dagar", response.get_json()["detail"])
 
@@ -1870,6 +1868,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
 
     def test_an_undated_request_is_taken_back_and_sent_with_a_date(self):
         request_id = self.undated()
+        db.MailMessage.update(status="sent").where(db.MailMessage.kind == "forsaljning.begaran").execute()
         self.as_(self.helper)
         url = f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran/{request_id}/dra-tillbaka"
         self.assertEqual(self.client.post(url).status_code, 200)
