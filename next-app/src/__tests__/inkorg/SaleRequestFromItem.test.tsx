@@ -975,6 +975,24 @@ describe("EscalatedSaleCard (#374 step 3)", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the seller's date when the request had none (#761)", () => {
+    render(
+      <EscalatedSaleCard
+        sale={sale({ sale_date: null, seller_date: "2026-05-20" })}
+      />,
+    );
+    expect(screen.queryByText(/okänt/)).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Svara i säljarens ställe" }),
+    );
+    expect(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+    ).toHaveValue("2026-05-20");
+    expect(
+      screen.getByText(/Säljaren har angett datumet\./),
+    ).toBeInTheDocument();
+  });
+
   it("offers no answer to others, nor once decided", () => {
     for (const [over, text] of [
       [{ decides: false }, "Genbanksansvarig svarar på begäran."],

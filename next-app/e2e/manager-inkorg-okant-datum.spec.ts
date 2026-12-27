@@ -147,9 +147,7 @@ async function send(page: Page, item: number, info: TestInfo) {
 async function answer(page: Page, rabbit: string, info: TestInfo) {
   await open(page, "/stamboken/min-besattning");
   const row = page.getByRole("button", {
-    name: new RegExp(
-      `ber dig godkänna försäljningen av ${rabbit}.*Säljdatumet är okänt\\.`,
-    ),
+    name: `ber dig godkänna försäljningen av ${rabbit} Kanel 1. Säljdatumet är okänt.`,
   });
   await row.click();
   const dialog = page.getByRole("dialog");
@@ -238,7 +236,7 @@ for (const width of [375, 1280]) {
 
     const title = `Försäljningsbegäran: ${sale.rabbit}`;
     await open(manager, "/stamboken/inkorg");
-    await manager.getByRole("link", { name: new RegExp(title) }).click();
+    await manager.getByRole("link", { name: title }).click();
     await manager.waitForLoadState("networkidle");
     await manager.getByRole("link", { name: "Öppna ärendet" }).click();
     await expect(

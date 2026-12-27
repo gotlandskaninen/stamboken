@@ -1719,17 +1719,25 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.LATER_EVENT))
         item = db.InboxItem.get(db.InboxItem.ref_id == request_id, db.InboxItem.ref_type == sale_request.KIND)
         self.assertEqual(item.ref_data, {"why": "finns_kvar", "seller_date": "2025-10-01"})
+        response = self.answer(request_id, "datum-okant")  # an old tab: the date given stands
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.ANSWERED))
+        self.assertEqual(self.reload(item).ref_data, {"why": "finns_kvar", "seller_date": "2025-10-01"})
+        inbox.take(self.reload(self.queue_item), self.manager, over=True)
+        waiting = self.detail(self.manager)["documents"][0]["held_elsewhere"]["waiting"]
+        self.assertEqual((waiting["undated"], waiting["request"]["seller_date"]), (False, "2025-10-01"))
 
     def test_a_seller_who_does_not_know_the_date_leaves_it_to_genbanksansvarig(self):
         request_id = self.undated()
         for user in (self.helper, self.manager, self.owner):  # the seller's word only
             self.assertIn(self.answer(request_id, "datum-okant", user=user).status_code, (403, 404))
-        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
-        response = self.answer(request_id, "datum-okant")  # takes the place of the no
+        response = self.answer(request_id, "datum-okant")
         self.assertEqual((response.status_code, response.get_json()["escalated"]), (200, True), response.get_json())
         row = self.listed("to_answer", "G2", self.seller)
         self.assertEqual((row["escalated"], row["reason"]), (True, None))
         item = db.InboxItem.get(db.InboxItem.ref_id == request_id, db.InboxItem.ref_type == sale_request.KIND)
+        told = db.Notice.select().count()
+        self.assertEqual(self.answer(request_id, "datum-okant").status_code, 200)  # a second click
+        self.assertEqual(db.Notice.select().count(), told)
         self.as_(self.manager)
         shown = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["sale_request"]
         self.assertEqual((shown["sale_date"], shown["why"]), (None, sale_request.WHY["datum_okant"]))
@@ -1742,6 +1750,23 @@ class TestSaleRequestFromItem(SaleRequestCase):
         [(_, _, text)] = self.mails("forsaljning.avgjord")
         self.assertIn("Du svarade att du inte vet säljdatumet", text)
         self.assertIn("Försäljningsdatum: 20 maj 2026.", text)
+
+    def test_a_sellers_no_stands_when_they_do_not_know_the_date(self):
+        request_id = self.undated()
+        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        response = self.answer(request_id, "datum-okant")
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.ANSWERED))
+        self.assertEqual(db.SaleRequest.get_by_id(request_id).reason, "Inte såld.")
+
+    def test_a_dead_or_moved_rabbits_date_is_not_asked_for(self):
+        request_id = self.undated()
+        ht_row("TRANSFER", herd=self.herds[2], individual=self.rabbit, herd_tracking_date=date(2026, 5, 20))
+        response = self.answer(request_id, "datum-okant")
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.MOVED))
+        db.HerdTracking.delete().where(db.HerdTracking.herd == self.herds[2].id).execute()
+        db.Individual.update(death_date=date(2026, 5, 21)).where(db.Individual.id == self.rabbit.id).execute()
+        response = self.answer(request_id, "datum-okant")
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.DEAD))
 
     def test_genbanksansvarig_rejects_an_undated_request(self):
         request_id = self.undated()
@@ -1814,9 +1839,10 @@ class TestSaleRequestFromItem(SaleRequestCase):
 
     def test_an_ordinary_sale_settles_an_undated_request_with_its_date(self):
         request_id = self.undated()
-        ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 5, 20))
+        ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2025, 10, 1))
+        ht_row("ATTESTATION", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2025, 12, 31))
         row = self.listed("sent", "G1", self.owner)
-        self.assertEqual((row["id"], row["state"], row["sale_date"]), (request_id, "godkand", "2026-05-20"))
+        self.assertEqual((row["id"], row["state"], row["sale_date"]), (request_id, "godkand", "2025-10-01"))
 
     def test_an_undated_request_is_taken_back_and_sent_with_a_date(self):
         request_id = self.undated()

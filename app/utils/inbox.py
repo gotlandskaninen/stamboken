@@ -2777,6 +2777,7 @@ def _notice_text(notice, number):
     if notice.kind == "forsaljning_begard":
         undated = SaleRequest.select().where(
             SaleRequest.individual == notice.individual_id,
+            SaleRequest.from_herd.in_(list(notice.user.effective_herd_ids())),  # not a former holder's
             SaleRequest.state == "vantar",
             SaleRequest.sale_date.is_null(True),
             SaleRequest.created_at <= notice.created_at,

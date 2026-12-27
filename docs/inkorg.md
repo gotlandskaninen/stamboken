@@ -1937,7 +1937,7 @@ sedan intygsnumret, pappersintygets eller det digitala. Båda slås upp i posten
 skickat en begäran från dokumentet visar `held_elsewhere` den så länge den väntar. `herd` kan vara GX1 eller MX1, och då går begäran direkt till
 genbanksansvarig. `waiting` är begäran som redan väntar från den besättningen till postens
 (`{"id": 5, "herd": "G2", "escalated": false, "from_item": true, "undated": false, "request": null, "item": null}`).
-`undated` säger att begäran saknar säljdatum (#761), `escalated` att den ligger hos genbanksansvarig, och `from_item` att posten skickade den, så att handläggaren kan dra tillbaka den. För en genbanksansvarig är `request` begäran som i `sale_request` nedan när den skickades från
+`undated` säger att begäran saknar säljdatum och att säljaren inte har angett något (#761), `escalated` att den ligger hos genbanksansvarig, och `from_item` att posten skickade den, så att handläggaren kan dra tillbaka den. För en genbanksansvarig är `request` begäran som i `sale_request` nedan när den skickades från
 posten, så att hen svarar i säljarens ställe direkt på posten (#450). En annan posts begäran, eller köparens egen
 från Min besättning, besvaras på sin egen post: `item` är id:t för dess öppna eskaleringspost. `decides` är sant när begäran skulle gå till genbanksansvarig och
 användaren är genbanksansvarig för postens besättning: då registreras försäljningen direkt (se nedan). En begäran till en
@@ -2009,9 +2009,10 @@ datum. Påminnelsen och de 14 dagarna räknas från begärans dag. Årsrapporten
 finns, men visar den under "Köp du har begärt" medan den väntar.
 
 `POST /api/v2/forsaljningsbegaran/{begäran}/datum-okant` är säljarens svar att hen inte heller vet datumet. Begäran
-går till genbanksansvarig med skälet `datum_okant`, och ersätter ett tidigare nej från säljaren. **Svar 200**
+går till genbanksansvarig med skälet `datum_okant`. Samma svar en gång till gör inget. **Svar 200**
 `{"state": "vantar", "escalated": true}`. **403** för den som inte har säljarens besättning, **409** när begäran har ett
-datum eller redan är besvarad.
+datum eller redan är besvarad, när säljaren redan har avvisat den eller angett ett datum som Finns kvar stoppade, och
+när kaninen är död eller har flyttat.
 
 Med `"decide": true` registrerar genbanksansvarig försäljningen direkt (#450). Det kräver att användaren är
 genbanksansvarig för postens besättning (annars 403) och att säljaren inte kan få frågan, vilket prövas igen

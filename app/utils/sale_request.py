@@ -53,6 +53,7 @@ from utils.database import (
     User,
     current_holder_row,
     ht_not_voided,
+    ht_order_desc,
     latest_ht_per_individual,
 )
 from utils.herd_tracking import HerdTrackingError, HerdTrackingInvalid, reject_contact_details
@@ -78,6 +79,8 @@ MOVED_FROM_SELLER = "Kaninen står inte längre i säljarens besättning. Avvisa
 NO_REASON = "Skriv varför du avvisar begäran."
 NO_DATE = "Säljdatumet är okänt. Skriv datumet när försäljningen gjordes."
 HAS_DATE = "Begäran har ett säljdatum. Rätta det om det är fel, eller avvisa begäran."
+ANSWERED = "Du har redan svarat på begäran, och genbanksansvarig avgör den nu."
+DEAD = "Kaninen är registrerad som död. Avvisa begäran."
 PROPOSED = "Säljaren har redan rapporterat försäljningen. Den väntar hos genbanksansvarig."
 # the seller's proposal names another buyer: never which one (#542)
 PROPOSED_OTHER = "Säljaren har rapporterat en annan försäljning av kaninen, och genbanksansvarig avgör den."
@@ -1031,7 +1034,20 @@ def _settle_locked(request, user):
         return False
     holder = current_holder_row(request.individual_id)  # None: back in its origin herd, the buyer's
     if request.inbox_item_id is not None:  # sent from a queue item: the item tells its sender, and its handler acts
-        dated = {"sale_date": holder.herd_tracking_date} if holder and request.sale_date is None else {}
+        dated = {}
+        if request.sale_date is None:  # #761: the sale's own date, not a later Finns kvar's
+            holder = (
+                HerdTracking.select()
+                .where(
+                    HerdTracking.individual == request.individual_id,
+                    HerdTracking.herd == request.to_herd_id,
+                    HerdTracking.kind == "TRANSFER",
+                    ht_not_voided(),
+                )
+                .order_by(*ht_order_desc())
+                .first()
+            )
+            dated = {"sale_date": holder and holder.herd_tracking_date}
         return _sold_to_buyer(request) and _end(
             request, "godkand", user, herd_tracking_id=holder and holder.id, **dated
         )
@@ -1073,7 +1089,7 @@ def approve(user, request_id, sale_date=None, as_manager=False) -> SaleRequest:
         if rabbit.current_herd.id != seller.id:
             raise SaleRequestError(409, MOVED_FROM_SELLER if manager else MOVED)
         if not rabbit.alive:  # died since the request; record_sale would move it
-            raise SaleRequestError(409, "Kaninen är registrerad som död. Avvisa begäran.")
+            raise SaleRequestError(409, DEAD)
         when = sale_date or request.sale_date
         if when is None:
             raise SaleRequestError(400, NO_DATE, field="sale_date")
@@ -1123,8 +1139,8 @@ def _to_manager(request, why, user, seller_date=None):
 
 def date_unknown(user, request_id) -> None:
     """
-    The seller does not know an undated request's date either (#761): genbanksansvarig finds it out, or decides. It
-    takes the place of an earlier no of theirs, as approving would.
+    The seller does not know an undated request's date either (#761): genbanksansvarig finds it out, or decides. An
+    answer genbanksansvarig already has, a no or a date that Finns kvar stopped, stands; the same answer again is none.
     """
     with DB_PROXY.atomic():
         request = _locked(request_id, user, "from_herd")
@@ -1134,8 +1150,17 @@ def date_unknown(user, request_id) -> None:
             raise SaleRequestError(409, "Kaninen står redan i köparens besättning. Ladda om sidan.")
         if request.sale_date is not None:
             raise SaleRequestError(409, HAS_DATE)
-        SaleRequest.update(reason=None).where(SaleRequest.id == request.id).execute()
-        _to_manager(request, "datum_okant", user)
+        rabbit = Individual.get_by_id(request.individual_id)
+        if rabbit.current_herd.id != request.from_herd_id:
+            raise SaleRequestError(409, MOVED)
+        if not rabbit.alive:
+            raise SaleRequestError(409, DEAD)
+        escalation = _escalations(request).where(InboxItem.state.in_(inbox.OPEN_STATES)).first()
+        why = (escalation.ref_data or {}).get("why") if escalation else None
+        if why in ("avvisad", "finns_kvar"):
+            raise SaleRequestError(409, ANSWERED)
+        if why != "datum_okant":
+            _to_manager(request, "datum_okant", user)
 
 
 def reject(user, request_id, reason, as_manager=False) -> SaleRequest:
@@ -1502,13 +1527,18 @@ def _held_json(item, rabbit, holder, user):
         escalation = _escalations(waiting).where(InboxItem.state.in_(inbox.OPEN_STATES)).first()  # as escalated()
         own = waiting.inbox_item_id == item.id  # an answer here ends its document; another's is answered there
         answers = escalation is not None and manager
+        seller_date = (escalation.ref_data or {}).get("seller_date") if escalation else None
         waiting = {
             "id": waiting.id,
             "herd": waiting.from_herd.herd,
             "escalated": escalation is not None,
             "from_item": own,  # its handler may take it back (retract_for_item)
-            "undated": waiting.sale_date is None,  # #761
-            "request": {**_json(waiting, "seller", {waiting.id}), "seller": holder.herd} if answers and own else None,
+            "undated": waiting.sale_date is None and seller_date is None,  # #761
+            "request": (
+                {**_json(waiting, "seller", {waiting.id}), "seller": holder.herd, "seller_date": seller_date}
+                if answers and own
+                else None
+            ),
             "item": escalation.id if answers and not own else None,
         }
     return {

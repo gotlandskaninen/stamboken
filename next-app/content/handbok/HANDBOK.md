@@ -745,7 +745,9 @@ försäljningen underskriften ska gälla, inte en äldre försäljning på samma
 
 Står det inget datum på intyget eller i mejlet, bockar du i **Datumet är okänt** i stället för att
 gissa. Säljaren får då skriva datumet när hen godkänner. Vet säljaren det inte heller går begäran
-till genbanksansvarig. Rutan finns bara när du skickar en begäran: en försäljning som registreras
+till genbanksansvarig. Svarar köparen med datumet på mejlet medan begäran väntar på säljaren, klickar
+du **Dra tillbaka begäran** och skickar en ny med datumet. Ligger den hos genbanksansvarig säger du
+datumet till hen. Rutan finns bara när du skickar en begäran: en försäljning som registreras
 direkt behöver alltid ett datum.
 
 Frågan visas inte för ett digitalt intyg eller för det nya pappersintyget, som inte har någon ruta

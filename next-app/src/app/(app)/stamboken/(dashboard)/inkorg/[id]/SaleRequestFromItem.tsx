@@ -200,6 +200,10 @@ export function SaleRequestFromItem({
             ? "Försäljningsbegäran ligger hos genbanksansvarig, som svarar i säljarens ställe."
             : `En försäljningsbegäran till ${herd} väntar på svar.`}
           {found.waiting.undated && " Säljdatumet är okänt."}
+          {found.waiting.undated &&
+            retractable &&
+            !escalated &&
+            " Får du veta datumet kan du dra tillbaka begäran och skicka en ny med datumet."}
           {retractable &&
             " Har den skickats av misstag kan du dra tillbaka den och skicka en ny."}
           {retractable &&
@@ -513,7 +517,7 @@ export function EscalatedSaleCard({ sale }: { sale: EscalatedSale }) {
         att försäljningen registreras.{" "}
         {sale.sale_date
           ? `Köparen anger att den gjordes ${fmtDate(sale.sale_date)}.`
-          : "Säljdatumet är okänt."}
+          : !sale.seller_date && "Säljdatumet är okänt."}
       </p>
       {sale.why && (
         <p className={styles.muted}>

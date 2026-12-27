@@ -383,12 +383,16 @@ describe("OversiktTab försäljning som köparen begär (#374)", () => {
     expect(sale.approveSaleRequest).not.toHaveBeenCalled();
   });
 
-  it("offers no way out of a date the buyer has given (#761)", () => {
-    renderWith({ to_answer: [request], sent: [] });
-    fireEvent.click(screen.getByRole("button", { name: /ber dig godkänna/ }));
-    expect(
-      screen.queryByRole("button", { name: "Jag vet inte datumet" }),
-    ).not.toBeInTheDocument();
+  it("offers no way out of a date the buyer has given, or after a no (#761)", () => {
+    const refused = { ...request, sale_date: null, reason: "Inte såld." };
+    for (const row of [request, refused]) {
+      renderWith({ to_answer: [row], sent: [] });
+      fireEvent.click(screen.getByRole("button", { name: /ber dig godkänna/ }));
+      expect(
+        screen.queryByRole("button", { name: "Jag vet inte datumet" }),
+      ).not.toBeInTheDocument();
+      cleanup();
+    }
   });
 
   it("asks the seller for a reason before rejecting", async () => {

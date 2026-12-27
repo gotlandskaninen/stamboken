@@ -164,7 +164,8 @@ export function AnswerSaleDialog({
   seller,
   onClose,
 }: {
-  request: SaleRequest;
+  /** `seller_date`: the date the seller gave when Finns kvar stopped it, for genbanksansvarig (#542, #761). */
+  request: SaleRequest & { seller_date?: string | null };
   /** Genbanksansvarig answers in the place of `seller`, the herd holding the rabbit (#374). */
   seller?: string;
   onClose: () => void;
@@ -172,7 +173,9 @@ export function AnswerSaleDialog({
   const env = useMode();
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [date, setDate] = useState(request.sale_date ?? "");
+  const [date, setDate] = useState(
+    request.sale_date ?? request.seller_date ?? "",
+  );
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -231,12 +234,14 @@ export function AnswerSaleDialog({
               helperText={
                 request.sale_date
                   ? "Köparen har angett datumet. Rätta det om det är fel."
-                  : seller
-                    ? "Datumet är okänt. Skriv det datum som går att få fram."
-                    : "Datumet är okänt. Skriv dagen då du sålde kaninen."
+                  : request.seller_date
+                    ? "Säljaren har angett datumet. Rätta det om det är fel."
+                    : seller
+                      ? "Datumet är okänt. Skriv det datum som går att få fram."
+                      : "Datumet är okänt. Skriv dagen då du sålde kaninen."
               }
             />
-            {!request.sale_date && !seller && (
+            {!request.sale_date && !request.reason && !seller && (
               <>
                 <p>
                   Vet du inte datumet? Då går begäran till genbanksansvarig, som
