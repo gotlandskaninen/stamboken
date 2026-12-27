@@ -112,7 +112,7 @@ export function CasePane({
           <MoveAnswer key={`move-${item.id}`} item={item} userId={user.id} />
           {asks && (
             <AskBreeder
-              key={`ask-${item.id}`}
+              key={`ask-${item.id}-${item.genebank_id}`}
               itemId={item.id}
               userId={user.id}
               replyTo={item.reply_to ?? null}

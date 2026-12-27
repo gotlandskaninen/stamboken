@@ -53,6 +53,8 @@ export interface InboxItem {
   documents_done: number;
   /** #599: whom the latest question went to, while the item waits for the answer (never an address). */
   waiting_on?: { to: AskTarget | "saljaren"; herd: string | null } | null;
+  /** The item waits for its sale requests: its handler may ask for the next certificate meanwhile (#450). */
+  waits_for_sales?: boolean;
   /** The item's genebank in lower case, and its managers' names (the label "Hos … · gotlandskanin"). */
   genebank_name?: string | null;
   genebank_managers?: string[];
@@ -425,8 +427,6 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   events: InboxEvent[];
   /** What Stamboken mailed about the item (#450): to its sender, and its requests' answers to the buyer. */
   mails?: ItemMail[];
-  /** The item waits for its sale requests: its handler may ask for the next certificate meanwhile (#450). */
-  waits_for_sales?: boolean;
   /** #602: a bought rabbit of the item's certificates without its sale to the item's herd: the item waits for it. */
   sale_missing?: {
     document: number;
@@ -911,7 +911,7 @@ export const answerMovedTo = (item: InboxDetail) =>
 /** Its handler may write to someone: also one more question while it waits for an answer to one (#758). */
 export const mayAsk = (
   item: Pick<
-    InboxDetail,
+    InboxItem,
     "ref_type" | "assigned_to" | "state" | "waiting_on" | "waits_for_sales"
   >,
   user: Pick<QueueUser, "id">,

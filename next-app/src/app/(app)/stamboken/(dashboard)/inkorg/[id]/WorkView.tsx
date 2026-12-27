@@ -958,8 +958,8 @@ export function WorkView({
               />
               {asks && (
                 <AskBreeder
-                  // Another document closes a form with nothing typed: its herd was the other document's breeder.
-                  key={doc?.id ?? 0}
+                  // the managers are another genebank's after a move: the form looks at its draft again
+                  key={`ask-${item.genebank_id}`}
                   itemId={item.id}
                   userId={user.id}
                   replyTo={item.reply_to ?? null}

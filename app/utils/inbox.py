@@ -615,11 +615,11 @@ def _late(item, detail):
 def state_context(items):
     """
     {item id: what the state's label names} (#599): `waiting_on`, whom the question went to that an item in
-    vantar_uppfodare has waited for the longest (never an address), and the item's genebank's `genebank_name` and
-    `genebank_managers` (names).
+    vantar_uppfodare has waited for the longest (never an address), `waits_for_sales`, that it waits for its sale
+    requests and not for a mail, and the item's genebank's `genebank_name` and `genebank_managers` (names).
     """
     waiting = [i.id for i in items if i.state == "vantar_uppfodare"]
-    asked = {}
+    asked, sales = {}, []
     if waiting:
         for item_id, questions in waited_for(waiting).items():
             first = questions and (questions[0].detail or {})  # one from before #377 has no "to"
@@ -673,6 +673,7 @@ def state_context(items):
         item.id: {
             "member_name": member_names.get(item.member_id),
             "waiting_on": asked.get(item.id),
+            "waits_for_sales": item.id in sales,
             "genebank_name": genebanks.get(item.genebank_id),
             "genebank_managers": managers.get(item.genebank_id, []),
         }

@@ -105,7 +105,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/AskBreeder", () => ({
     turn: { rotation: number; straighten: number } | null;
     onFrame: (on: boolean) => void;
   }) => (
-    <div>
+    <div data-testid="ask">
       {turn && (
         <span data-testid="turn">{`${turn.rotation}:${turn.straighten}`}</span>
       )}
@@ -2866,6 +2866,17 @@ describe("WorkView: Fler åtgärder and the tooltips (#599)", () => {
     // Klar stays outside the group
     const klar = screen.getByRole("button", { name: "Gör ärendet klart" });
     expect(more().contains(klar)).toBe(false);
+  });
+
+  it("keeps the mail form at another photo, and starts it anew when the case has another genebank (#773)", () => {
+    const at = (genebank_id: number) =>
+      view(item({ genebank_id, documents: [doc(), doc({ id: 32 })] }));
+    const { rerender } = render(at(1));
+    const form = screen.getByTestId("ask"); // what it sends just now is not lost
+    fireEvent.click(screen.getByRole("button", { name: /^2\. / }));
+    expect(screen.getByTestId("ask")).toBe(form);
+    rerender(at(2)); // its managers are others: AskBreeder looks at its draft again
+    expect(screen.getByTestId("ask")).not.toBe(form);
   });
 
   it("says no mail goes out when the sender cannot be mailed (Codex 2026-12-20)", () => {

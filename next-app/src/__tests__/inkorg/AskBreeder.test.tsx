@@ -157,14 +157,27 @@ describe("Svara och Fråga någon annan", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       /Vi vet inte om mejlet gick iväg/,
     );
-    // to another herd it has not gone
-    fireEvent.change(screen.getByRole("textbox", { name: /^Besättningen/ }), {
-      target: { value: "G7" },
-    });
+    // to another herd it has not gone, but still to the first, also when the next try is refused
+    const herd = (value: string) =>
+      fireEvent.change(screen.getByRole("textbox", { name: /^Besättningen/ }), {
+        target: { value },
+      });
+    herd("G7");
     expect(screen.queryByRole("alert")).toBeNull();
+    herd("G2");
+    askBreeder.mockResolvedValue({
+      ok: false,
+      problem: { status: 503, detail: "Nej." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Skicka mejlet" }));
+    await screen.findByText("Nej.");
     cleanup();
     open();
     expect(text()).toHaveValue("Vilken färg?");
+    expect(screen.getByRole("alert")).toHaveTextContent(/Vi vet inte/);
+    // an emptied text is followed by another mail
+    fireEvent.change(text(), { target: { value: "" } });
+    fireEvent.change(text(), { target: { value: "Var är hon född?" } });
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -186,6 +199,19 @@ describe("Svara och Fråga någon annan", () => {
     answer({ ok: true, data: {} });
     await screen.findByRole("button", { name: "Fråga någon annan" });
     expect(sessionStorage).toHaveLength(0);
+  });
+
+  it("leaves the herd empty when a suggestion comes to a begun text (#773)", () => {
+    const { rerender } = ask("Greta", null);
+    fireEvent.click(screen.getByRole("button", { name: "Fråga någon annan" }));
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /Svaret hamnar här|Din fråga/ }),
+      { target: { value: "Vilken färg?" } },
+    );
+    rerender(<AskBreeder {...props("Greta", "G7")} />);
+    expect(screen.getByRole("textbox", { name: /^Besättningen/ })).toHaveValue(
+      "",
+    );
   });
 
   it("does not send a begun text to a new suggestion, or to another genebank's managers (#773)", () => {

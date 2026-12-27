@@ -20,8 +20,8 @@ type Kept = {
   herd: string;
   /** The genebank whose managers it is to. */
   genebank?: number | null;
-  /** The connection was lost while it was sent. */
-  unsure?: boolean;
+  /** Whom it may have gone to: the connection was lost while it was sent. */
+  unsure?: string | null;
 };
 
 /**
@@ -73,12 +73,11 @@ export function AskBreeder({
   const choose = (next: AskTo | null) => {
     setTo(next);
     setError(null); // what was wrong with the other one
-    setUnsure(false);
   };
   // null: the field shows the suggestion, and follows it while the handler has not typed.
   const [herd, setHerd] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [unsure, setUnsure] = useState(false);
+  const [unsure, setUnsure] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const shown = herd ?? breederHerd ?? "";
   const key = userId === undefined ? null : askKey(userId, env, itemId);
@@ -95,7 +94,7 @@ export function AskBreeder({
     setHerd(gone ? "" : (kept.herd ?? ""));
     setTo(gone ? "innehavaren" : kept.to);
     setRecalled(true);
-    setUnsure(!gone && !!kept.unsure);
+    setUnsure(kept.unsure ?? null);
     /* eslint-enable react-hooks/set-state-in-effect */
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once: what is typed since stands
   }, [key]);
@@ -126,12 +125,18 @@ export function AskBreeder({
     setText("");
     setRecalled(false);
     setError(null);
-    setUnsure(false);
+    setUnsure(null);
     onFrame(false);
     onClose?.();
   };
 
   const chosen = shown.trim().toUpperCase();
+  const target =
+    to === "innehavaren"
+      ? chosen
+      : to === "genbanksansvarig"
+        ? `${to}:${genebank}`
+        : to;
   // the address of one without a name stays out of the button; the form shows it
   const sender =
     replyTo && !replyTo.includes("@") ? replyTo : t("queueDetail.toSender");
@@ -190,7 +195,6 @@ export function AskBreeder({
       onSubmit={(e) => {
         e.preventDefault();
         setError(null);
-        setUnsure(false);
         start(async () => {
           // as WriteNote: one who comes back before the answer does not find it there to send again
           if (key) forgetDraft(key);
@@ -209,8 +213,9 @@ export function AskBreeder({
           ).catch(() => null);
           const lost =
             !res || (!res.ok && [408, 502, 504].includes(res.problem.status));
-          if (!res?.ok && key && !recallDraft(key)) keep({ unsure: lost });
-          if (!res || lost) return setUnsure(true);
+          if (!res?.ok && key && !recallDraft(key))
+            keep(lost ? { unsure: target } : {});
+          if (!res || lost) return setUnsure(target);
           if (res.ok) close();
           else setError(res.problem.detail);
         });
@@ -228,7 +233,7 @@ export function AskBreeder({
                 autoFocus={!recalled && !breederHerd && to === choice}
                 onChange={() => {
                   choose(choice);
-                  keep({ to: choice, unsure: false });
+                  keep({ to: choice });
                 }}
               />
               {t(`queueDetail.ask.to.${choice}`)}
@@ -244,9 +249,8 @@ export function AskBreeder({
             value={shown}
             onChange={(e) => {
               setHerd(e.target.value);
-              keep({ herd: e.target.value, unsure: false });
+              keep({ herd: e.target.value });
               setError(null);
-              setUnsure(false);
             }}
             readOnly={pending}
             maxLength={20}
@@ -270,7 +274,8 @@ export function AskBreeder({
           value={text}
           onChange={(e) => {
             setText(e.target.value);
-            if (shown) setHerd(shown); // a new suggestion does not change whom a begun text is to
+            setHerd(shown); // a new suggestion does not change whom a begun text is to
+            if (!e.target.value.trim()) setUnsure(null); // the next is another mail
             keep({ text: e.target.value });
           }}
           readOnly={pending}
@@ -304,10 +309,16 @@ export function AskBreeder({
           )}
         </p>
       )}
-      {(error || unsure) && (
-        <p role="alert" className={styles.error}>
-          {error ?? t("queueDetail.ask.unsure")}
-        </p>
+      {[
+        error,
+        unsure !== null && unsure === target && t("queueDetail.ask.unsure"),
+      ].map(
+        (text) =>
+          text && (
+            <p key={text} role="alert" className={styles.error}>
+              {text}
+            </p>
+          ),
       )}
       <div className={styles.row}>
         <button
