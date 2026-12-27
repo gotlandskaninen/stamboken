@@ -30,6 +30,9 @@ export function PhotoThumb({
       onError={() => setBroken(file)}
       style={{
         display: "block",
+        // a flex or grid parent must not stretch it: the certificate is read off this picture
+        alignSelf: "flex-start",
+        justifySelf: "start",
         maxWidth: "100%",
         maxHeight: 200,
         border: "1px solid var(--sb-ink-3)",
