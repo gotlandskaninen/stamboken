@@ -367,7 +367,6 @@ test("9. A kit and its mother from their certificates, then the report", async (
   await expect(bought.getByText("Fotot är uppladdat.")).toBeVisible({
     timeout: 30_000,
   });
-  await bought.getByRole("radio", { name: "Intyg" }).check();
   await expect(
     bought.getByText("Det går bra att skicka bara fotot."),
   ).toBeVisible();

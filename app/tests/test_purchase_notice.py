@@ -808,16 +808,18 @@ class PurchaseNoticeTest(ArsrapportTest):
 
     # #756: the certificate written off in the dialog goes with its photo
 
-    def assert_transcriptions_kept(self):
+    def assert_transcriptions_kept(self, year=2025):
+        """A proof exists from 2027 (BEVIS_FROM_YEAR); before that the certificate goes alone."""
         for index, (case, (sent, kept)) in enumerate(TRANSCRIPTIONS.items()):
             with self.subTest(case):
-                cert, proof = self.upload(purpose="inskick"), self.upload(purpose="inskick")
-                documents = [
-                    {"id": cert["document_id"], "doc_type": "intyg", "transcription": sent},
-                    {"id": proof["document_id"], "doc_type": "bevis", "transcription": {"namn": "Bevis"}},
-                ]
-                body = {"number": f"G9002-2509{index}", "from_herd": "G9002", "date": "2025-05-14"}
-                url = "/api/v2/arsrapport/besattning/G9001/2025/kop/inskick"
+                cert = self.upload(purpose="inskick", year=year)
+                documents = [{"id": cert["document_id"], "doc_type": "intyg", "transcription": sent}]
+                proof = self.upload(purpose="inskick", year=year) if year >= 2027 else None
+                if proof:
+                    bevis = {"namn": "Bevis"}
+                    documents.append({"id": proof["document_id"], "doc_type": "bevis", "transcription": bevis})
+                body = {"number": f"G9002-2509{index}", "from_herd": "G9002", "date": f"{year}-05-14"}
+                url = f"/api/v2/arsrapport/besattning/G9001/{year}/kop/inskick"
                 response = self.client.post(url, json={**body, "documents": documents})
                 self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
                 stored = db.InboxDocument.get_by_id(cert["document_id"])
@@ -825,7 +827,8 @@ class PurchaseNoticeTest(ArsrapportTest):
                 fields = (stored.transcription_proposal or {}).get("fields", {})
                 for key, field in (("ogonfarg", "eye_color"), ("klofarg", "claw_color"), ("bukfarg", "belly_color")):
                     self.assertEqual(fields.get(field, {}).get("value"), (kept or {}).get(key))
-                self.assertIsNone(db.InboxDocument.get_by_id(proof["document_id"]).transcription)
+                if proof:
+                    self.assertIsNone(db.InboxDocument.get_by_id(proof["document_id"]).transcription)
 
     def test_a_retry_keeps_what_was_written_since(self):
         self.login("owner")
@@ -843,8 +846,10 @@ class PurchaseNoticeTest(ArsrapportTest):
         self.assertIsNone(db.InboxDocument.get_by_id(uploaded["document_id"]).transcription)
 
     def test_an_accounts_transcription_goes_with_its_photo(self):
+        self.round(2027)
+        self.at(date(2028, 1, 10))
         self.login("owner")
-        self.assert_transcriptions_kept()
+        self.assert_transcriptions_kept(year=2027)
 
     def test_a_links_transcription_goes_with_its_photo(self):
         self.open_link(self.code)
