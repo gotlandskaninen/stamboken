@@ -1589,6 +1589,14 @@ describe("ReportForm", () => {
         state: "vantar",
         escalated: true,
       },
+      {
+        ...base,
+        id: 6,
+        number: "G9002-6",
+        date: null, // #761
+        state: "vantar",
+        escalated: false,
+      },
     ];
     const { unmount } = render(
       <ReportForm
@@ -1610,6 +1618,7 @@ describe("ReportForm", () => {
       "G9002-3 från G9002 · registrerad i din besättning",
       "G9002-4 från G9002 · inte godkänd: Inte såld.",
       "G9002-5 (såld utanför genbanken) · hos genbanksansvarig",
+      "G9002-6 från G9002 · väntar på svar från G9002, säljdatum okänt",
     ]);
     unmount();
     render(<ReportForm env="demo" view={view()} actions={actions()} />);

@@ -14,6 +14,7 @@ const sale = {
   sendSaleRequest: vi.fn(),
   approveSaleRequest: vi.fn(),
   rejectSaleRequest: vi.fn(),
+  saleDateUnknown: vi.fn(),
   retractSaleRequest: vi.fn(),
 };
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => sale);
@@ -342,6 +343,52 @@ describe("OversiktTab försäljning som köparen begär (#374)", () => {
       ),
     );
     await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it("asks the seller for a date nobody has given (#761)", async () => {
+    sale.approveSaleRequest.mockClear();
+    sale.saleDateUnknown.mockResolvedValue({
+      success: true,
+      data: { state: "vantar" },
+    });
+    const undated = { ...request, sale_date: null };
+    renderWith({
+      to_answer: [undated],
+      sent: [{ ...undated, id: 8, herd: "G2", holder_name: null }],
+    });
+    expect(
+      screen.getByText(
+        "G2-2501 Kanel från G2: väntar på svar från säljaren. Säljdatumet är okänt.",
+      ),
+    ).toBeInTheDocument();
+    const row = screen.getByRole("button", {
+      name: "G9001 (Anna Andersson) ber dig godkänna försäljningen av G2-2501 Kanel. Säljdatumet är okänt.",
+    });
+    fireEvent.click(row);
+    const date = screen.getByLabelText(/Säljdatum/, { selector: "input" });
+    expect(date).toHaveValue("");
+    const approve = screen.getByRole("button", {
+      name: "Godkänn försäljningen",
+    });
+    expect(approve).toBeDisabled();
+    fireEvent.change(date, { target: { value: "2026-05-20" } });
+    expect(approve).toBeEnabled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Jag vet inte datumet" }),
+    );
+    await waitFor(() =>
+      expect(sale.saleDateUnknown).toHaveBeenCalledWith(7, "prod"),
+    );
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(sale.approveSaleRequest).not.toHaveBeenCalled();
+  });
+
+  it("offers no way out of a date the buyer has given (#761)", () => {
+    renderWith({ to_answer: [request], sent: [] });
+    fireEvent.click(screen.getByRole("button", { name: /ber dig godkänna/ }));
+    expect(
+      screen.queryByRole("button", { name: "Jag vet inte datumet" }),
+    ).not.toBeInTheDocument();
   });
 
   it("asks the seller for a reason before rejecting", async () => {

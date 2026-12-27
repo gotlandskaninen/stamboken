@@ -1132,7 +1132,8 @@ export interface SaleRequest {
   id: number;
   number: string;
   name: string | null;
-  sale_date: string;
+  /** Null: the queue's handler asked without one, and the seller gives it (#761). */
+  sale_date: string | null;
   state: "vantar" | "godkand" | "avvisad";
   reason: string | null;
   /** The other party's herd: the buyer's for the seller, the seller's for the buyer */
@@ -1212,6 +1213,15 @@ export async function approveSaleRequest(
   return saleRequestCall<{ state: string }>(
     `/${id}/godkann`,
     { method: "POST", body: { sale_date: saleDate, manager } },
+    env,
+  );
+}
+
+/** #761: the seller does not know the date either, so genbanksansvarig gets the request. */
+export async function saleDateUnknown(id: number, env: Mode) {
+  return saleRequestCall<{ state: string }>(
+    `/${id}/datum-okant`,
+    { method: "POST", body: {} },
     env,
   );
 }

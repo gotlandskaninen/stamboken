@@ -78,7 +78,7 @@ export function OutcomeHeading({
  * sale is registered at once, and a request waiting at genbanksansvarig is
  * answered here (#450). An older paper may carry the seller's signature
  * (`signable`): the handler says whether it does, and a signed sale is registered
- * at once too (#734).
+ * at once too (#734). A request may lack its date (#761): the seller gives it.
  */
 export function SaleRequestFromItem({
   itemId,
@@ -136,6 +136,10 @@ export function SaleRequestFromItem({
   const asksSigned =
     signable && !!found && !found.decides && !isOutsideGenebankHerd(found.herd);
   const registers = !!found?.decides || (asksSigned && signed === true);
+  const [dateUnknown, setDateUnknown] = useState(false);
+  // Only a request may lack the date (#761): a sale registered at once never does.
+  const mayLackDate = !registers && !(asksSigned && signed === null);
+  const undated = mayLackDate && dateUnknown;
   const [error, setError] = useState<string | null>(null);
   const [answering, setAnswering] = useState(false);
   const [pending, start] = useTransition();
@@ -195,6 +199,7 @@ export function SaleRequestFromItem({
           {escalated
             ? "Försäljningsbegäran ligger hos genbanksansvarig, som svarar i säljarens ställe."
             : `En försäljningsbegäran till ${herd} väntar på svar.`}
+          {found.waiting.undated && " Säljdatumet är okänt."}
           {retractable &&
             " Har den skickats av misstag kan du dra tillbaka den och skicka en ny."}
           {retractable &&
@@ -287,7 +292,7 @@ export function SaleRequestFromItem({
         found.number,
         found.herd,
         buyer,
-        date,
+        undated ? null : date,
         env,
         !!found.decides,
         { ...extra, compared_rabbit: found.id }, // the one the answer was about
@@ -313,7 +318,12 @@ export function SaleRequestFromItem({
       if (res.data.state === "vantar")
         setFound({
           ...found,
-          waiting: { id: res.data.id, herd: found.herd, from_item: true },
+          waiting: {
+            id: res.data.id,
+            herd: found.herd,
+            from_item: true,
+            undated,
+          },
         });
       tell(
         res.data.state === "vantar"
@@ -398,13 +408,31 @@ export function SaleRequestFromItem({
               ))}
             </fieldset>
           )}
-          <SaleDatePicker
-            value={date}
-            onChange={(value) => {
-              setDate(value);
-              setError(null);
-            }}
-          />
+          {!undated && (
+            <SaleDatePicker
+              value={date}
+              onChange={(value) => {
+                setDate(value);
+                setError(null);
+              }}
+            />
+          )}
+          {mayLackDate && (
+            <div className={styles.noteAbout}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={dateUnknown}
+                  disabled={pending}
+                  onChange={(e) => {
+                    setDateUnknown(e.target.checked);
+                    setError(null);
+                  }}
+                />
+                Datumet är okänt
+              </label>
+            </div>
+          )}
           {asksSigned && signed === null ? (
             <p className={styles.muted}>
               Svara först på frågan om underskriften. Titta efter säljarens
@@ -430,6 +458,10 @@ export function SaleRequestFromItem({
               {isOutsideGenebankHerd(found.herd)
                 ? `Begäran går till genbanksansvarig, som godkänner eller avvisar försäljningen till ${buyer}.`
                 : `${found.herd} får en notis och ett mejl och godkänner eller avvisar försäljningen till ${buyer}. Kan ${found.herd} inte få frågan går den till genbanksansvarig.`}{" "}
+              {undated &&
+                (isOutsideGenebankHerd(found.herd)
+                  ? "Genbanksansvarig skriver säljdatumet. "
+                  : `${found.herd} skriver säljdatumet. Vet säljaren det inte heller går begäran till genbanksansvarig. `)}
               Avsändaren får veta att begäran är skickad. Ärendet väntar på
               svaret.
             </p>
@@ -439,7 +471,7 @@ export function SaleRequestFromItem({
             className="sb-btn"
             disabled={
               pending ||
-              !date ||
+              (!date && !undated) ||
               !!blocked ||
               waiting ||
               (asksSigned && signed === null)
@@ -478,8 +510,10 @@ export function EscalatedSaleCard({ sale }: { sale: EscalatedSale }) {
     <section aria-label="Försäljningsbegäran">
       <p>
         <BuyerHerd {...sale} /> har köpt {rabbit} av {sale.seller} och ber om
-        att försäljningen registreras. Köparen anger att den gjordes{" "}
-        {fmtDate(sale.sale_date)}.
+        att försäljningen registreras.{" "}
+        {sale.sale_date
+          ? `Köparen anger att den gjordes ${fmtDate(sale.sale_date)}.`
+          : "Säljdatumet är okänt."}
       </p>
       {sale.why && (
         <p className={styles.muted}>

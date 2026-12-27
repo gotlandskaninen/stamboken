@@ -548,6 +548,61 @@ describe("SaleRequestFromItem, the seller signed on the certificate (#734)", () 
     },
   );
 
+  it("asks without a date only when the seller is asked (#761)", async () => {
+    createSaleRequest.mockResolvedValue({
+      ok: true,
+      data: { id: 5, state: "vantar" },
+    });
+    showPaper();
+    const unknown = () =>
+      screen.queryByRole("checkbox", { name: "Datumet är okänt" });
+    const date = () =>
+      screen.queryByLabelText(/Säljdatum/, { selector: "input" });
+    expect(unknown()).not.toBeInTheDocument(); // the signature's question first
+    fireEvent.click(screen.getByRole("radio", { name: NO }));
+    const send = screen.getByRole("button", {
+      name: "Skicka försäljningsbegäran",
+    });
+    expect(send).toBeDisabled();
+    fireEvent.click(unknown()!);
+    expect(date()).not.toBeInTheDocument();
+    expect(send).toBeEnabled();
+    // a sale registered at once has its date, whatever was ticked
+    fireEvent.click(screen.getByRole("radio", { name: YES }));
+    expect(unknown()).not.toBeInTheDocument();
+    expect(date()).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Registrera försäljningen" }),
+    ).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: NO }));
+    expect(screen.getByText(/G9002 skriver säljdatumet\./)).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Skicka försäljningsbegäran" }),
+    );
+    await waitFor(() =>
+      expect(createSaleRequest).toHaveBeenCalledWith(
+        12,
+        31,
+        "G2-2501",
+        "G9002",
+        "G9001",
+        null,
+        "prod",
+        false,
+        { compared_rabbit: 7 },
+        false,
+      ),
+    );
+    expect(
+      await screen.findByText(/väntar på svar\. Säljdatumet är okänt\./),
+    ).toBeInTheDocument();
+  });
+
+  it("needs the date of genbanksansvarig, who registers at once (#761)", () => {
+    showPaper({ decides: true });
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
   it.each([
     ["a certificate without the seller's box", {}, false],
     ["a rabbit outside the genebank", { herd: "GX1" }, true],
@@ -875,6 +930,32 @@ describe("EscalatedSaleCard (#374 step 3)", () => {
         true, // in the seller's place (#542)
       ),
     );
+  });
+
+  it("asks genbanksansvarig for a date nobody has given (#761)", () => {
+    render(
+      <EscalatedSaleCard
+        sale={sale({
+          sale_date: null,
+          why: "Säljaren vet inte säljdatumet.",
+        })}
+      />,
+    );
+    expect(
+      screen.getByText(/registreras\. Säljdatumet är okänt\./),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Svara i säljarens ställe" }),
+    );
+    expect(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+    ).toHaveValue("");
+    expect(
+      screen.getByRole("button", { name: "Godkänn försäljningen" }),
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Jag vet inte datumet" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the seller's reason and own date while it waits (#542)", () => {

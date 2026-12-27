@@ -190,7 +190,7 @@ export default function OversiktTab({
       text: (
         <>
           <BuyerHerd {...r} />
-          {` ber dig godkänna försäljningen av ${r.number}${r.name ? ` ${r.name}` : ""}.${r.reason ? " Du har avvisat den, och genbanksansvarig avgör den nu." : r.escalated ? " Frågan ligger nu hos genbanksansvarig, men du kan fortfarande svara." : ""}`}
+          {` ber dig godkänna försäljningen av ${r.number}${r.name ? ` ${r.name}` : ""}.${r.sale_date ? "" : " Säljdatumet är okänt."}${r.reason ? " Du har avvisat den, och genbanksansvarig avgör den nu." : r.escalated ? " Frågan ligger nu hos genbanksansvarig, men du kan fortfarande svara." : ""}`}
         </>
       ),
       onClick: () => setAnswering(r),
@@ -390,6 +390,9 @@ export default function OversiktTab({
                     : r.state === "godkand"
                       ? "registrerad, kaninen står i din besättning."
                       : `avvisad. Skäl: ${r.reason}`}
+                  {r.state === "vantar" &&
+                    !r.sale_date &&
+                    " Säljdatumet är okänt."}
                 </p>
                 {r.state === "vantar" && (
                   <button
