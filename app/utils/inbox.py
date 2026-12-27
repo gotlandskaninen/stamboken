@@ -39,6 +39,7 @@ from utils.database import (
     IndividualCommand,
     MailMessage,
     Member,
+    Membership,
     Notice,
     NoticeSetting,
     PendingLitter,
@@ -57,7 +58,15 @@ from utils.individual_commands import litter_birth_herd, lock_individual_for_edi
 from utils.individual_number_v2 import NUMBER_PATTERN, lock_litter, parse_number
 from utils.individual_policy import Role
 from utils.log_masking import mask_tokens
-from utils.mail import MAIL_NO_LONGER_RELEVANT, enqueue_mail, forget_recipient, is_address, mail_kind, user_address
+from utils.mail import (
+    MAIL_NO_LONGER_RELEVANT,
+    enqueue_mail,
+    forget_recipient,
+    is_address,
+    mail_kind,
+    register_address,
+    user_address,
+)
 from utils.registration_post import posts_of
 
 OPEN_STATES = ("ny", "tagen", "vantar_uppfodare", "vantar_foralder", "hos_genbanksansvarig", "ofullstandig")
@@ -125,6 +134,8 @@ LITTER_NOTICES = {
     "kull_registreras": "Köpet av {number} är registrerat. Registrera kullen efter {name} under Kullar och parningar. "
     "Kullen räknas inte i årsrapporten.",
 }
+# #748, once (tell_of_register_address): the account's own address no longer gets its mail. Never in the digest.
+REGISTER_ADDRESS_NOTICE = "mejladress"
 SALE_REQUEST_EVENT = "forsaljning"  # the item's event when its handler made a sale request (utils/sale_request.py)
 SALE_REQUEST_ENDED = "forsaljning_slut"  # and when that request ended, waiting or not; `document` once answered
 SALE_SELLER_MAILS = (  # the seller's
@@ -327,6 +338,29 @@ def registered_from_document(item, document, user, posts):
 def notify(user, kind, item, *, individual=None, mailed=False):
     """A notice in Stamboken; `mailed` keeps it out of the daily digest (it has a mail of its own)."""
     return Notice.create(user=user, kind=kind, item=item, individual=individual, mailed_at=now() if mailed else None)
+
+
+def tell_of_register_address():
+    """
+    #748 (Jonas 2026-12-27): one notice, once, to the active members whose account has another address than the
+    matrikel, where their mail goes from now on. Run at every start; any such notice, read or not, says that it is
+    done, so a restart or a release never sends it again (a notice goes only with its account). Returns the number.
+    """
+    with DB_PROXY.atomic():
+        DB_PROXY.execute_sql("SELECT pg_advisory_xact_lock(hashtext('notice:mejladress'))")  # two containers at once
+        if Notice.select().where(Notice.kind == REGISTER_ADDRESS_NOTICE).exists():
+            return 0
+        linked = User.select().join(Member, on=(Member.user == User.id)).join(Membership)
+        told = [
+            user
+            for user in linked.where(
+                User.is_active, Member.end_date.is_null(True), Membership.membership_status == "active"
+            ).order_by(User.id)
+            if is_address(user.email) and user_address(user) != user.email.strip().lower()
+        ]
+        for user in told:
+            notify(user, REGISTER_ADDRESS_NOTICE, None, mailed=True)
+    return len(told)
 
 
 def queue_workers(genebank_id, *, managers_only=False):
@@ -2670,6 +2704,9 @@ def _notice_text(notice, number):
     if notice.kind in LITTER_NOTICES:  # the doe is the buyer's
         doe = notice.individual
         return LITTER_NOTICES[notice.kind].format(number=doe.number, name=doe.name or doe.number)
+    if notice.kind == REGISTER_ADDRESS_NOTICE:
+        address = register_address(notice.user)
+        return "Mejl från Stamboken går nu till adressen i matrikeln" + (f": {address}" if address else "")
     return NOTICE_TEXTS.get(notice.kind, notice.kind)
 
 
@@ -3802,8 +3839,8 @@ def _digest_mail(params):
         .where(
             (Notice.user == user.id)
             & Notice.read_at.is_null(True)
-            & Notice.kind.not_in(("klar", *SALE_REQUEST_NOTICES, *LITTER_NOTICES))
-        )  # each has its own mail
+            & Notice.kind.not_in(("klar", REGISTER_ADDRESS_NOTICE, *SALE_REQUEST_NOTICES, *LITTER_NOTICES))
+        )  # each has its own mail, or never one
         .order_by(Notice.created_at, Notice.id)
     )
     numbers = _notice_rabbit_numbers(user, notices)

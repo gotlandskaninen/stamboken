@@ -53,6 +53,9 @@ matrikeln så länge den gäller för inloggning. Kopplas kontot bort från pers
 glömmer kön var kontots mejl gick (`forget_register_address`), eftersom en senare radering av personen
 inte hittar raderna.
 
+När regeln infördes fick de aktiva medlemmar vars konto har en annan adress än matrikeln en notis i Stamboken,
+en enda gång (`tell_of_register_address`, se [inkorg.md](inkorg.md#notiser)).
+
 ## Vad en rad får innehålla
 
 En rad i kön har mallens namn, parametrar och var mottagaren finns

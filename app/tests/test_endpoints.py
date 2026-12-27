@@ -107,6 +107,7 @@ class TestEndpoints(FlaskTest):
                 "v2_prod_access": test_user.v2_prod_access or test_user.is_admin,
                 "auth_method": "losenord",
                 "register_email": None,  # none of them is a person in the matrikel (#748)
+                "can_change_email": False,
             }
             with self.app as context:
                 # Unauthenticated users get an error response

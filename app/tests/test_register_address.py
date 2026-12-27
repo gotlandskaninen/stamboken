@@ -191,17 +191,75 @@ class TestTyckTill(TyckTillTest):
                 db.Member.update(email=address).where(db.Member.id == person.id).execute()
                 me = self.client.get("/api/user").get_json()
                 self.assertEqual((me["email"], me["register_email"]), (ACCOUNT, shown))
+                self.assertTrue(me["can_change_email"])
                 inskick_id = uuid.uuid4()
                 sent = self.send(inskick_id=str(inskick_id), email="annan@example.org", kontakt="1").get_json()
                 built = mail._tyck_till(self.mails()[-1].params)
                 self.assertEqual((sent["reply_to"], built["email"], built["reply_to"]), (expected,) * 3)
                 self.assertNotIn("example.org", json.dumps(self.github.created[-1]))
 
+    def test_the_address_of_a_friexemplar_or_an_ended_person_cannot_be_changed_in_min_profil(self):
+        self.login("hjalp")
+        person = link(self.helper, status="friexemplar")
+        self.assertFalse(self.client.get("/api/user").get_json()["can_change_email"])
+        db.Membership.update(membership_status="inactive").execute()
+        self.assertTrue(self.client.get("/api/user").get_json()["can_change_email"])
+        db.Member.update(end_date=date(2026, 1, 1)).where(db.Member.id == person.id).execute()
+        self.assertFalse(self.client.get("/api/user").get_json()["can_change_email"])
+
     def test_the_matriklens_address_cut_off_in_what_was_pointed_at_leaves_the_issue(self):
         self.login("hjalp")
         link(self.helper)
         self.send(email=None, kontakt="1", pekat="raden ”E-post matrikel@exam…”")
         self.assertNotIn("matrikel@", self.github.created[-1]["body"])
+
+
+class TestNotice(GmailTest):
+    """The one notice to the accounts whose mail moved (Jonas 2026-12-27)."""
+
+    def notices(self):
+        rows = db.Notice.select().where(db.Notice.kind == "mejladress").order_by(db.Notice.id)
+        return [row.user_id for row in rows]
+
+    def test_only_an_active_member_with_another_address_is_told(self):
+        cases = {
+            "another": ({}, True),
+            "typed otherwise": ({"address": " Konto@Example.org"}, False),
+            "none in the matrikel": ({"address": None}, False),
+            "none on the account": ({"account": "namn"}, False),
+            "inactive membership": ({"status": "inactive"}, False),
+            "family member": ({"role": "familjemedlem"}, True),
+        }
+        for name, (given, told) in cases.items():
+            with self.subTest(name):
+                person = link(self.owner, **given)
+                self.assertEqual((inbox.tell_of_register_address(), self.notices()), (told, [self.owner.id] * told))
+                db.Notice.delete().execute()
+                person.delete_instance()
+        person = link(self.owner)
+        db.Member.update(end_date=date(2026, 1, 1)).where(db.Member.id == person.id).execute()
+        gone = link(self.helper)
+        db.User.update(is_active=False).where(db.User.id == gone.user_id).execute()
+        self.assertEqual(inbox.tell_of_register_address(), 0)
+
+    def test_it_is_sent_once_whatever_happens_after(self):
+        person = link(self.owner)
+        self.assertEqual(inbox.tell_of_register_address(), 1)
+        inbox.mark_read(self.owner)
+        db.Member.update(email="ny@example.org").where(db.Member.id == person.id).execute()
+        link(self.helper, address="hjalp@example.org")  # a member linked later
+        self.assertEqual((inbox.tell_of_register_address(), self.notices()), (0, [self.owner.id]))
+
+    def test_it_names_the_address_and_is_never_in_the_digest(self):
+        link(self.owner)
+        inbox.tell_of_register_address()
+        (shown,) = inbox.notices_json(self.owner, unread_only=True, limit=5, offset=0)
+        self.assertEqual(shown["text"], f"Mejl från Stamboken går nu till adressen i matrikeln: {REGISTER}")
+        self.assertEqual(inbox.queue_digests(), 0)
+        inbox.notify(self.owner, "svar", None)  # another notice's digest does not bring it along
+        self.assertEqual(inbox.queue_digests(), 1)
+        built = mail.MAIL_KINDS["notis.sammandrag"].build({"user_id": self.owner.id})
+        self.assertEqual([row["text"] for row in built["notices"]], ["Ett svar har kommit in"])
 
 
 class TestInbox(GmailTest):
