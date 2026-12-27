@@ -141,7 +141,7 @@ det liggande (dator). Finns bara ett format visas det överallt.
 
 **Byt en film:** ladda upp den nya som en egen post, med samma filmnamn och format. Den som
 sparades senast visas, direkt. Radera sedan den gamla posten: sparar någon den igen visas den på
-nytt. Filen på en filmpost går inte att byta ut, för ett nekat byte skulle radera filmen.
+nytt. Filen på en videopost går inte att byta ut, för ett nekat byte skulle radera filmen.
 
 **En ny film:** lägg till namnet i `FILM_NAMES` i `next-app/src/lib/films.ts` och länken i
 manualen.

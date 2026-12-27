@@ -208,6 +208,19 @@ test("with one format, then both, and a changed file", async ({
       expect(res.status(), `${file.name}: ${await res.text()}`).toBe(400);
       expect(await fetched(request, standing.url), file.name).toBe(200);
     }
+    // Also after the name is taken off it, and an image's post takes no video.
+    expect((await save(request, standing.id, { film: "" })).status()).toBe(200);
+    for (const [id, url, file] of [
+      [standing.id, standing.url, png("e2e-utan-filmnamn")],
+      [still.id, still.url, mp4("e2e-video-i-bild")],
+    ] as const) {
+      const res = await save(request, id, {}, file);
+      expect(res.status(), `${file.name}: ${await res.text()}`).toBe(400);
+      expect(await fetched(request, url), file.name).toBe(200);
+    }
+    expect((await save(request, standing.id, { film: NAME })).status()).toBe(
+      200,
+    );
     const bulk = await request.patch(
       `${BASE}/cms-api/media?where[id][equals]=${standing.id}`,
       { multipart: { _payload: "{}", file: png("e2e-mass") } },

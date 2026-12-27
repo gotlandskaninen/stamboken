@@ -3,7 +3,8 @@ import { ValidationError, type CollectionBeforeOperationHook } from "payload";
 /**
  * Payload removes the old file before it validates and writes, so any refused
  * or failed save would lose it, and a player that has it open would break. A
- * film's file is therefore never replaced: the new film is a post of its own.
+ * video's file is therefore never replaced, in or out, with or without a film
+ * name on it: a new film is a post of its own.
  */
 export const keepFilmFiles: CollectionBeforeOperationHook = async ({
   args,
@@ -27,9 +28,13 @@ export const keepFilmFiles: CollectionBeforeOperationHook = async ({
     req,
   });
   // On the name's field: the form has no field for the file, and would hide the message.
-  if (saved.film)
+  if (
+    saved.film ||
+    saved.mimeType === "video/mp4" ||
+    req.file.mimetype === "video/mp4"
+  )
     refuse(
       "film",
-      "En films fil byts inte här. Ladda upp den nya filmen som en egen post och radera sedan den här.",
+      "En videofil byts inte ut eller in här. Ladda upp den nya filen som en egen post och radera sedan den gamla.",
     );
 };
