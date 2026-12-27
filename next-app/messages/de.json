@@ -76,25 +76,17 @@
     "lastRead": "Zuletzt fertig um {{time}}.",
     "selectCase": "Wähle einen Vorgang aus der Liste.",
     "toolsLabel": "Werkzeuge für den Posteingang",
-    "modesLabel": "Ansichten",
     "modes": {
-      "nya": "Neu",
-      "mina": "Meine",
-      "oppna": "Alle offenen",
       "klara": "Erledigt"
     },
     "helpTitle": "Was bedeuten die Ansichten?",
     "help": {
-      "nya": "Diese Vorgänge sind niemandem zugeteilt. Zurücklegen verschiebt einen übernommenen Vorgang nach Neu, damit ihn jemand anderes übernehmen kann.",
-      "mina": "Von dir übernommene Vorgänge, auch wenn du auf eine Antwort wartest.",
-      "oppna": "Alle offenen Vorgänge, unabhängig von der Zuständigkeit.",
       "klara": "Registrierte und geschlossene Vorgänge. E-Mails und Nachrichten ohne Dokumente werden nach 13 Monaten gelöscht."
     },
     "listLabel": "Vorgangsliste",
     "caseLabel": "Ausgewählter Vorgang",
-    "scope": "Genbanken",
-    "myScope": "Meine Genbanken",
-    "allScope": "Alle",
+    "myScope": "Nur meine Genbanken anzeigen",
+    "allScope": "Alle Genbanken anzeigen",
     "search": "Bestand suchen",
     "order": "Sortierung",
     "oldest": "Älteste zuerst",
@@ -121,11 +113,6 @@
       "since": "seit {{time}}",
       "waited": "seit {{time}}",
       "closed": "vor {{time}}"
-    },
-    "news": {
-      "svar": "Antwort vor {{time}} eingegangen",
-      "anteckning": "Neue Notiz vor {{time}}",
-      "kanske_svar": "Vielleicht eine Antwort, vor {{time}} eingegangen"
     },
     "flags": {
       "blurry": "möglicherweise unscharf",
@@ -197,7 +184,78 @@
       "sell": "Verkauf registrieren",
       "status": "Statusansicht öffnen",
       "open": "Vorgang öffnen"
-    }
+    },
+    "todo": {
+      "svar": "Eine Antwort ist eingegangen",
+      "anteckning": "Jemand aus dem Team hat eine Notiz geschrieben",
+      "kanske_svar": "Eine E-Mail könnte die erwartete Antwort sein",
+      "seen": "Du hast das Neue gelesen",
+      "sex": "Jemand möchte das Geschlecht eines Kaninchens ändern",
+      "asked": "Jemand aus dem Team hat eine Frage an dich",
+      "decide": "Wartet auf deine Entscheidung",
+      "stalled": "Der Vorgang kommt nicht voran",
+      "started": "Du hast mit dem Vorgang begonnen",
+      "unanswered": "Seit {{time}} keine Antwort von {{who}}",
+      "incomplete": "Seit {{time}} fehlen Angaben von {{who}}",
+      "parent": "Das Elterntier fehlt seit {{time}}",
+      "waited": "Wartet seit {{time}}",
+      "sender": "Absender",
+      "read": "Lesen",
+      "compare": "Vergleichen",
+      "open": "Öffnen",
+      "goOn": "Weiter",
+      "chase": "Nachfassen",
+      "bought": "Ein Kauf wurde gemeldet",
+      "sold": "Ein Verkauf ist zu genehmigen",
+      "managerSilent": "Die Genbankleitung hat noch nicht geantwortet",
+      "noAnswer": "Keine Antwort seit {{time}}"
+    },
+    "groups": {
+      "nytt": {
+        "name": "Neu für dich",
+        "why": "Ungelesene Antworten und Notizen in deinen Vorgängen"
+      },
+      "beslut": {
+        "name": "Du entscheidest",
+        "why": "Darüber entscheidet die Genbankleitung"
+      },
+      "folj": {
+        "name": "Nachfassen",
+        "why": "Wartet seit einer Woche oder länger oder kommt nicht voran"
+      },
+      "mina": {
+        "name": "Du arbeitest daran"
+      },
+      "nya": {
+        "name": "Neu zu übernehmen",
+        "why": "Hast du Zeit? Noch niemand hat sie übernommen"
+      },
+      "vantar": {
+        "name": "Wartet",
+        "why": "Kommt zurück, wenn die Antwort da ist"
+      },
+      "andra": {
+        "name": "Bei anderen"
+      }
+    },
+    "closed": "Erledigt ({{count}})",
+    "toOpen": "Zurück zu offenen Vorgängen",
+    "show": "Anzeigen",
+    "hide": "Ausblenden",
+    "showFewer": "Weniger anzeigen",
+    "showWhole": "Alle {{count}} anzeigen",
+    "hello": "Hallo {{name}}!",
+    "needsYou_one": "1 Vorgang braucht dich.",
+    "needsYou_other": "{{count}} Vorgänge brauchen dich.",
+    "needsNone": "Gerade braucht dich nichts.",
+    "jumpLabel": "Zu einer Gruppe",
+    "allDone": "Nichts wartet auf dich",
+    "spareTime": "Wenn du Zeit hast, kannst du einen neuen Vorgang übernehmen.",
+    "with": "bei {{name}}",
+    "photosFrom_one": "1 Foto von {{herd}}",
+    "photosFrom_other": "{{count}} Fotos von {{herd}}",
+    "noneFound": "Nichts davon braucht dich",
+    "elsewhere": "Was dich braucht, gehört zu einer anderen Genbank"
   },
   "queueDetail": {
     "back": "Zurück zur Liste",
@@ -858,7 +916,7 @@
     "certificateErrorRetry": "Das Kaninchen ist registriert, aber das Zertifikat konnte nicht erstellt werden. Sehen oder erstellen Sie das Zertifikat auf der Seite des Kaninchens.",
     "unusedNote": "nicht verwendet",
     "unusedTooltip": "Die Individualnummer wird nicht verwendet, weil das Jungtier nicht registriert wird. Das hinterlässt eine Lücke in der Nummerierung, und das ist in Ordnung.",
-    "numbersHelp": "Die Individualnummer gehört zur Zeile und endet mit der Nummer der Zeile: Zeile 4 erhält\u00a0…\u20604. Verschieben Sie das Jungtier in eine andere Zeile, ändert sich die Individualnummer. Ist das Jungtier registriert, steht die Nummer fest.",
+    "numbersHelp": "Die Individualnummer gehört zur Zeile und endet mit der Nummer der Zeile: Zeile 4 erhält\u00a0…⁠4. Verschieben Sie das Jungtier in eine andere Zeile, ändert sich die Individualnummer. Ist das Jungtier registriert, steht die Nummer fest.",
     "kitName": "Jungtier {{position}}",
     "kitFemale": "Häsin",
     "kitMale": "Rammler",

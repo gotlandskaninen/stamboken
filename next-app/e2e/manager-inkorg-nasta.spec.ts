@@ -29,7 +29,7 @@ const heldBy = (user: string): number =>
 
 for (const width of [375, 1280])
   for (const role of ["helper", "manager", "admin"] as const)
-    test(`${role} goes through Mina row by row, at ${width} px`, async ({
+    test(`${role} goes through "Du arbetar med" row by row, at ${width} px`, async ({
       browser,
       baseURL,
     }) => {
@@ -46,9 +46,11 @@ for (const width of [375, 1280])
       expect(login.ok(), await login.text()).toBeTruthy();
       const rows = async (order: string): Promise<number[]> => {
         const res = await context.request.get(
-          `/api/v2/inkorg?mode=mina&order=${order}&limit=200`,
+          `/api/v2/inkorg?grouped=1&show=mina&order=${order}`,
         );
-        return (await res.json()).items.map((item: { id: number }) => item.id);
+        return (await res.json()).items
+          .filter((item: { group: string }) => item.group === "mina")
+          .map((item: { id: number }) => item.id);
       };
       const page = await context.newPage();
 
@@ -58,14 +60,15 @@ for (const width of [375, 1280])
         await expect(async () => {
           const [first, second] = await rows(order);
           await page.goto(
-            `/stamboken/inkorg?mode=mina&order=${order}&arende=${first}`,
+            `/stamboken/inkorg?order=${order}&arende=${first}&grupp=mina`,
           );
           await page.waitForLoadState("networkidle"); // a click before hydration does nothing
           await page
             .getByRole("link", { name: "Nästa ärende", exact: true })
             .click();
-          await expect(page).toHaveURL(new RegExp(`arende=${second}$`));
-          await expect(page).toHaveURL(/mode=mina/);
+          await expect(page).toHaveURL(
+            new RegExp(`arende=${second}&grupp=mina$`),
+          );
           await expect(
             page.getByRole("heading", { name: new RegExp(`^#${second} `) }),
           ).toBeVisible();
@@ -74,6 +77,6 @@ for (const width of [375, 1280])
 
       // the free case is a button of its own (the last row is covered by pytest and vitest)
       await page.getByRole("link", { name: "Nästa lediga ärende" }).click();
-      await expect(page).toHaveURL(/mode=nya/);
+      await expect(page).toHaveURL(/grupp=nya$/);
       await context.close();
     });
