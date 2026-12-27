@@ -259,7 +259,7 @@ class TestVisibility(InboxTest):
         a, b, c = self.item(), self.item(), self.item()
         db.InboxItem.update(received_at=a.received_at).where(db.InboxItem.id == b.id).execute()
         self.login("hjalp")
-        for selected, expected in [(a, [b.id]), (b, [c.id]), (c, [])]:
+        for selected, expected in [(a, [b.id]), (b, [c.id]), (c, [a.id])]:  # the last one starts over (#742)
             response = self.client.get(f"/api/v2/inkorg?after={selected.id}&mode=mina&order=newest")
             self.assertEqual(response.get_json()["next_untaken"], expected)
 

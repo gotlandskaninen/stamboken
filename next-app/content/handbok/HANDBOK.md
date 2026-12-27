@@ -942,8 +942,8 @@ stängt ärende, har inte den delen. Sedan knapparna:
 försäljning som är din), **Lägg tillbaka**, **Nästa
 ärende** och **Nästa lediga ärende**. **Nästa ärende** går till raden under i listan du har
 framme, med samma flik, sökning och ordning, också över till nästa sida. **Nästa lediga ärende** går
-till det äldsta ärendet efter det öppna som ingen har tagit, och byter till **Nya** om det inte syns
-i listan. Finns inget att gå till är knappen grå. Sedan fotona, mejlet, **Nämnda kaniner** (länkar till kaninerna som mejlet
+till det äldsta ärendet efter det öppna som ingen har tagit, börjar om från det äldsta när inget finns
+efter, och byter till **Nya** om det inte syns i listan. Finns inget att gå till är knappen grå. Sedan fotona, mejlet, **Nämnda kaniner** (länkar till kaninerna som mejlet
 nämner) och **Om ärendet** med **Skickat av**, **Typ** och **Inkommet**, och när det finns
 **Gäller kanske** och **Kanske ett svar**. Under dem **Fler ärenden**, hopfälld. Länken **Visa
 registrering och historik** öppnar [Inkorg – ärende](#inkorg--ärende). En administratör

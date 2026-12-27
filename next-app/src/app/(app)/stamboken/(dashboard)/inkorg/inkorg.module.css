@@ -1319,6 +1319,13 @@
 .caseActions > :last-child {
   margin-left: auto;
 }
+
+.caseSteps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .casePane h3 {
   margin: 0 0 var(--sb-s-2);
   color: var(--queue-muted);

@@ -61,6 +61,13 @@ export default async function InkorgPage({
   if (selected !== null) api.set("after", String(selected));
   api.set("limit", "50");
 
+  // before the list: opening a case can close it (a registered sale), and the next one's page must count that
+  const item = selected
+    ? await fetchApi<InboxDetail>(`/v2/inkorg/${selected}`).catch((error) => {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      })
+    : null;
   let data: QueueList;
   try {
     data = await fetchApi<QueueList>(`/v2/inkorg?${api}`);
@@ -101,13 +108,7 @@ export default async function InkorgPage({
       )
     : null;
   const canAssign = Boolean(data.mode_counts) && manages(user, null);
-  const [item, handlers, count] = await Promise.all([
-    selected
-      ? fetchApi<InboxDetail>(`/v2/inkorg/${selected}`).catch((error) => {
-          if (error instanceof ApiError && error.status === 404) return null;
-          throw error;
-        })
-      : null,
+  const [handlers, count] = await Promise.all([
     canAssign ? fetchHandlers() : [],
     selected ? getInboxCount() : null,
   ]);

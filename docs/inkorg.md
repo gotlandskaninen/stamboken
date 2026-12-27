@@ -720,7 +720,7 @@ i kön kan öppna och läsa varje post, och reglerna för att skriva är desamma
 med alla filter. `mode_counts` räknar varje vy inom vald `scope` före övriga filter.
 `next_untaken` innehåller upp till två av områdets äldsta otagna ärenden. Med `after` innehåller
 fältet endast det första otagna ärendet efter det angivna i ordningen mottagningstid och id,
-eller en tom lista vid slutet. Om id:t saknas i databasen börjar sökningen från början.
+eller, om inget finns efter det, det äldsta otagna bortsett från det angivna. Om id:t saknas i databasen börjar sökningen från början.
 `next_in_list` (#742) är raden efter `after` i listan med samma vy, filter och ordning, och `offset`
 för sidan där den står. `after` behöver inte längre vara med i listan (nyss taget eller stängt):
 listan går vidare från där det stod. `null` utan `after`, på sista raden, i en tom lista och när id:t

@@ -494,6 +494,7 @@ def queue():
     totals = query.select(*(fn.COUNT(InboxItem.id).filter(expr) for expr in modes.values())).tuples().get()
     oldest = (InboxItem.received_at, InboxItem.id)
     untaken = query.select(InboxItem.id).where(modes["nya"]).order_by(*oldest)
+    others = untaken
     if "after" in args:
         after = args.get("after", type=int)
         if after is None or after < 1:
@@ -504,6 +505,8 @@ def queue():
                 (InboxItem.received_at > received) | ((InboxItem.received_at == received) & (InboxItem.id > after))
             )
     next_untaken = list(untaken.limit(1 if "after" in args else 2).scalars())
+    if "after" in args and not next_untaken:  # #742: the free ones are all older: start over
+        next_untaken = list(others.where(InboxItem.id != after).limit(1).scalars())
     if args.get("mine") in ("1", "true"):
         query = query.where(InboxItem.assigned_to == current_user.id)
     if args.get("untaken") in ("1", "true"):

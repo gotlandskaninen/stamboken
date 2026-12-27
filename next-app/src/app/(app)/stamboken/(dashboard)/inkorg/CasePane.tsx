@@ -156,8 +156,10 @@ export function CasePane({
       <CaseTask item={item} user={user} myGenebanks={myGenebanks} />
       <div className={styles.caseActions}>
         <ItemControls item={item} user={user} myGenebanks={myGenebanks} />
-        <Step href={nextHref} label={t("queueDetail.next")} />
-        <Step href={freeHref} label={t("queueDetail.nextFree")} />
+        <div className={styles.caseSteps}>
+          <Step href={nextHref} label={t("queueDetail.next")} />
+          <Step href={freeHref} label={t("queueDetail.nextFree")} />
+        </div>
       </div>
       {item.documents.length > 0 && (
         <CasePhotos itemId={item.id} documents={item.documents} />
