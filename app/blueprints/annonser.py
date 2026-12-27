@@ -126,7 +126,7 @@ def koharen_file():
     if test_environment():
         return problem(403, "Inte i testmiljön", DEMO_EXPORT_REFUSED)
     data, ids = annonser.koharen_file()
-    log_export(Ad, "koharen", ads=ids)
+    log_export(Ad, "koharen-annonser", ads=ids)
     today = datetime.now(ZoneInfo("Europe/Stockholm")).date()
     disposition = f'attachment; filename="koharen-annonser-{today.isoformat()}.zip"'
     headers = {"Content-Disposition": disposition, "Cache-Control": "no-store"}  # a cached copy would skip the log
