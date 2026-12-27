@@ -494,7 +494,7 @@ SHOTS.push(
     role: "member",
     path: "",
     setup: async (page, context) =>
-      `/stamboken/annonser/${await makeListing(page, context, "G1274-2113", false)}`,
+      `/stamboken/annonser/${await makeListing(page, context, "G1274-2112", false)}`,
     actions: ["click:Förhandsgranska", "top:"],
     heading: "Så här ser annonsen ut",
   },
@@ -504,7 +504,7 @@ SHOTS.push(
     path: "/stamboken/annonser",
     setup: async (page, context) => {
       await publishedListing(page, context);
-      await makeListing(page, context, "G1274-2113", false);
+      await makeListing(page, context, "G1274-2112", false);
     },
     heading: "Mina annonser",
     fullPage: true,

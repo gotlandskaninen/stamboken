@@ -67,6 +67,12 @@ export function RabbitListing({
         {t("ads.rabbit.advertise", { name: name || number })}
       </Way>
     );
+  if (state === "utan_intyg")
+    return (
+      <div className={`${styles.onRabbit} ${styles.after}`}>
+        <p>{t("ads.rabbit.noCertificate")}</p>
+      </div>
+    );
   if (state === "utkast")
     return (
       <Way href={`/stamboken/annonser/${id}`}>{t("ads.rabbit.continue")}</Way>

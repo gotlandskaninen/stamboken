@@ -110,7 +110,7 @@ function Row({
   // what the server would answer 403, 404 or 409 is not offered
   const noRight = reason === "ratt" || reason === "atkomst";
   // without a rabbit left the page is empty
-  const empty = reason === "sald" || reason === "borta";
+  const empty = ["utan_intyg", "sald", "borta"].includes(reason ?? "");
   // a draft is read in the form: its public page would look published
   const see =
     !ended &&

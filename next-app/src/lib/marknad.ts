@@ -221,7 +221,14 @@ export interface OwnListing {
   title: string;
   ended_note: string | null;
   state: ListingState;
-  reason: "ratt" | "atkomst" | "annan_annons" | "sald" | "borta" | null;
+  reason:
+    | "ratt"
+    | "atkomst"
+    | "annan_annons"
+    | "utan_intyg"
+    | "sald"
+    | "borta"
+    | null;
   /** False when the server would refuse to extend it for its rabbits. */
   extendable: boolean;
   expires_at: string | null;
@@ -231,7 +238,7 @@ export interface OwnListing {
 
 /** The `ad` field of the rabbit's page. */
 export interface RabbitListingState {
-  state: "kan" | "utkast" | "publik" | "ej_kopplad";
+  state: "kan" | "utan_intyg" | "utkast" | "publik" | "ej_kopplad";
   id: number | null;
   expires_at: string | null;
   mine: boolean;

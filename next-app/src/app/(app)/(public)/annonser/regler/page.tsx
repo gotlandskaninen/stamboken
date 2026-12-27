@@ -21,8 +21,8 @@ export default async function RulesPage() {
         Vem får annonsera
       </h2>
       <p>
-        Du som är medlem och har rätt till besättningen: ägare, familjemedlem
-        eller skötare med åtkomst.
+        Annonserna är en medlemsförmån. Du får annonsera om du är medlem och har
+        rätt till besättningen: ägare, familjemedlem eller skötare med åtkomst.
       </p>
 
       <h2 className={`${styles.h2} ${styles.ruleHeading}`}>
@@ -33,17 +33,21 @@ export default async function RulesPage() {
         Stamboken. En kanin kan bara finnas i en annons åt gången.
       </p>
       <p>
-        En kanin utan intyg kan inte säljas till en besättning. Den kan säljas
-        till medlemmar eller till alla.
+        Bara kaniner med genbanksintyg får annonseras. En kanin utan intyg kan
+        inte säljas till en besättning. Den kan enbart säljas utanför genbanken.
       </p>
 
       <h2 className={`${styles.h2} ${styles.ruleHeading}`}>
-        Vad du inte får skriva
+        Vad du inte får skriva eller visa
       </h2>
       <p>
         Skriv inte telefonnummer, e-postadress, individnummer eller
         besättningsnummer i texten. Vill du visa telefon eller e-post kryssar du
         för det i stället.
+      </p>
+      <p>
+        Visa inte andras personuppgifter. Lägg därför inte intyget bland
+        kaninens bilder.
       </p>
 
       <h2 className={`${styles.h2} ${styles.ruleHeading}`}>

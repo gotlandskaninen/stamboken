@@ -1673,6 +1673,7 @@
   "ads": {
     "rabbit": {
       "advertise": "Annonsera {{name}}",
+      "noCertificate": "Kaninen behöver ett intyg innan du kan annonsera den.",
       "continue": "Fortsätt på annonsen",
       "until": "Annonserad till {{date}}",
       "see": "Se annonsen",
@@ -1705,11 +1706,12 @@
       "more": "Lägg till fler kaniner",
       "done": "Klar",
       "photosOf": "Bilder på {{name}}",
-      "uploadCertificate": "Ladda upp ett foto av intyget, så kan annonsen få märket Verifierad",
+      "uploadCertificate": "Ladda upp ett foto av intyget på kaninens sida, så kan annonsen få märket Verifierad",
       "photosDirect": "Ändringar av bilderna gäller direkt.",
-      "photosShown": "Alla kaninens bilder visas i annonsen, för vem som helst. Ta bort den du inte vill visa.",
+      "photosShown": "Alla kaninens bilder visas i annonsen, för vem som helst. Ta bort den du inte vill visa. Lägg inte intyget bland bilderna, för där kan andras namn och adresser stå.",
       "about": "Berätta om {{name}}",
       "aboutMany": "Berätta om kaninerna",
+      "aboutTip": "Skriv gärna hur stor kullen var och vilka egenskaper föräldrarna har. Det hjälper den som söker avelsdjur.",
       "count": "{{count}} av 2 000 tecken",
       "town": "Ort",
       "townHint": "Bara orten visas, aldrig din adress.",
@@ -1717,7 +1719,8 @@
       "audience": "Vem vill du sälja till?",
       "audienceHint": "Alla kan läsa annonsen på webben, vad du än väljer. Du väljer vem som får kontakta dig.",
       "valuable": "{{name}} är värdefull för aveln. Sälj helst till en annan besättning.",
-      "noCertificate": "{{name}} saknar intyg och kan därför inte säljas till en annan besättning. Skapa intyget först.",
+      "noCertificate": "{{name}} saknar intyg och kan inte annonseras. Klicka på Utfärda digitalt intyg på kaninens sida. Finns inte knappen hjälper genbanksansvarig dig.",
+      "lacksCertificate": "Saknar intyg",
       "to": {
         "besattning": "Genbanksbesättningar",
         "medlem": "Medlemmar",
@@ -1776,6 +1779,7 @@
         "ratt": "Du har inte längre tillgång till besättningen.",
         "atkomst": "Ditt konto har inte tillgång till riktiga Stamboken än.",
         "annan_annons": "Kaninen finns i en nyare annons.",
+        "utan_intyg": "Kaninen saknar intyg. Ingen annan ser annonsen.",
         "sald": "Kaninen är såld.",
         "borta": "Kaninen finns inte längre i besättningen."
       },

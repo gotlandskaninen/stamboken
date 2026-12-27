@@ -273,8 +273,9 @@ export function ContactPanel({
               en besättning som föder upp {breed}er åt genbanken.
             </p>
             <p>
-              Vill du starta en besättning? Genbanksansvarig hjälper dig att
-              hitta kaniner.
+              Vill du starta en besättning med{" "}
+              {several ? "kaninerna" : "kaninen"}? Genbanksansvarig kan hjälpa
+              dig att hitta fler.
             </p>
           </>
         ) : (
