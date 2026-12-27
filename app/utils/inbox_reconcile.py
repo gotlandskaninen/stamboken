@@ -26,10 +26,11 @@ of theirs); any other is "en kanin i en annan genbank", and nothing is compared 
 
 import operator
 import re
+from datetime import date
 from zoneinfo import ZoneInfo
 
 from utils.data_access import get_audit_genebank_id
-from utils.database import AuditLog, Breeding, Genebank, Herd, Individual
+from utils.database import OUTSIDE_GENEBANK_HERDS, AuditLog, Breeding, Genebank, Herd, Individual
 from utils.inbox import DIGITAL_FORMATS, InboxError, can_handle, manages, paper_certificate
 from utils.inbox_proposal import (
     _PARENTS,
@@ -118,8 +119,24 @@ LABELS = {
 # #729: optional free text on a genebank certificate, not read by the interpreter.
 PAPER_TEXTS = ("eye_color", "claw_color", "belly_color")
 EMPTY_HERE = "tomt i Stamboken"
+
+
+def added(key, value):
+    """#762: a value the save adds, in the same words among the checks and in "När du sparar"."""
+    return f"{THE[key].capitalize()} läggs till: {value}."
+
+
 # The fields the save may write, as a sentence names them.
-THE = {"name": "namnet", "eye_color": "ögonfärgen", "claw_color": "klofärgen", "belly_color": "färgen på buken"}
+THE = {
+    "name": "namnet",
+    "sex": "könet",
+    "color": "färgen",
+    "color_note": "färganteckningen",
+    "eye_color": "ögonfärgen",
+    "claw_color": "klofärgen",
+    "belly_color": "färgen på buken",
+    "rex": "pälsen",
+}
 _RABBITS = ("individual", "mother", "father", "morfar", "mormor", "farfar", "farmor")
 # Each grandparent: the parent it is a parent of, and which of that parent's parents it is.
 _GRANDPARENTS = {
@@ -478,13 +495,48 @@ def reconcile(item, document, body, user):
             rows[key].update(may_change=may, rabbit=rabbit.id)
             if typed[key] and theirs is None:
                 rows[key]["note"] = EMPTY_HERE if may else f"{EMPTY_HERE}, och du får inte ändra"
+                if may and not marked:  # a marked digital certificate is refused whole
+                    checks.append({**_check(True, added(key, typed[key])), "adds": True})
     for key in ("litter_size", "litter_size6w"):
         theirs = getattr(litter, key) if litter else None
         if key == "litter_size6w" and litter and litter.litter_size6w_preliminary:
             theirs = None  # a copy of the count born, not confirmed: nothing to compare with (as in the proposal)
         rows[key] = valued(compare(key, theirs, lambda text, theirs: _count(text) == theirs), theirs)
 
-    return {"rows": {key: rows[key] for key in order}, "checks": checks}
+    if tip := _year_tip(paper or numbers["individual"], birth, litter if existing else None):
+        rows["birth_date"]["tip"] = tip
+    answer = {"rows": {key: rows[key] for key in order}, "checks": checks}
+    herd = rabbit.current_herd if existing and rabbit else None  # #763: who has it, to be told the paper is wrong
+    if herd and herd.herd not in OUTSIDE_GENEBANK_HERDS and can_handle(user, herd.genebank_id):  # a herd …/fraga takes
+        answer["holder"] = herd.herd
+    return answer
+
+
+def _year_tip(number, birth, litter):
+    """
+    #763: the birth year the number carries, when the typed date says another; only when the number surely carries
+    one: two year digits, a litter number and a position, as registration writes it, not after this year, and not
+    against the year of the rabbit's litter in Stamboken (a number kept through a move or an old one).
+    """
+    parts = parse_number(number)
+    if not parts or not birth or parts[1] == f"{birth:%y}" or int(parts[1]) > date.today().year % 100:
+        return None
+    if litter is not None and litter.birth_date and f"{litter.birth_date:%y}" != parts[1]:
+        return None
+    return f"Numret börjar med {parts[1]}, så kaninen är född 20{parts[1]}."
+
+
+def paper_wrong(compared, wrong, kept, body_kept):
+    """
+    #763: the rows the handler says the paper has wrong, with what it says, for the event: {row: typed}. `wrong` is
+    a list of rows among `body_kept` (registry_kept); one that no longer differs (not in `kept`) is left out.
+    """
+    if wrong is None:
+        return {}
+    rows = body_kept if isinstance(body_kept, dict) else {}
+    if not isinstance(wrong, list) or not all(isinstance(k, str) and k in rows for k in wrong):
+        raise InboxError(400, "paper_wrong ska vara rader som står i registry_kept.")
+    return {k: str((compared or {}).get(k, "")).strip()[:MAX_TYPED] for k in kept if k in wrong}
 
 
 def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks, user):

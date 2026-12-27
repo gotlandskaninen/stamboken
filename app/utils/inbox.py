@@ -3536,6 +3536,7 @@ def saved(
     paper_number=None,
     attested=False,
     registry_kept=(),
+    paper_wrong=None,
     renamed=None,
     texts_written=(),
 ):
@@ -3559,6 +3560,8 @@ def saved(
     extra = {"attested": True} if attested else {}  # the dialog's tick: the data matches the paper
     if registry_kept:  # #617: the handler let the registry stand for these rows of the table
         extra["registry_kept"] = list(registry_kept)
+    if paper_wrong:  # #763: and said that the paper is wrong: what it says on those rows, never the registry's
+        extra["paper_wrong"] = paper_wrong
     if renamed:  # #701. Not the name before: the event is read by the whole queue, also of the other genebank
         extra["name_to"] = renamed
     if texts_written:  # #729: which, never the text
