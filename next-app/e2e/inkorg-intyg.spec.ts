@@ -107,6 +107,21 @@ for (const width of [375, 1280]) {
         );
         await toggle.click();
         await expect(field(page, "Mor")).toHaveValue(letter);
+        // pressed and hovered stays dark, so its white text can be read
+        const deep = await page.evaluate(() => {
+          const probe = document.body.appendChild(document.createElement("i"));
+          probe.style.color = "var(--sb-skog-deep)";
+          const color = getComputedStyle(probe).color;
+          probe.remove();
+          return color;
+        });
+        // hovered again until it takes: the page may still be moving under the pointer
+        await expect(async () => {
+          await toggle.hover();
+          await expect(toggle).toHaveCSS("background-color", deep, {
+            timeout: 1000,
+          });
+        }).toPass({ timeout: 10000 });
         await noSideScroll(page);
       });
     }

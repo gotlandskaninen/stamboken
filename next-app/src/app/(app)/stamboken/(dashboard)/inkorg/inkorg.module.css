@@ -558,6 +558,10 @@
   --fg: #fff;
   --bd: var(--sb-skog);
 }
+/* without this .sb-btn-secondary:hover leaves white text on paper */
+.segment button[aria-pressed="true"]:hover {
+  background: var(--sb-skog-deep);
+}
 .submitRow {
   display: flex;
   gap: 8px;
@@ -1494,6 +1498,10 @@
   padding: 0;
 }
 .caseSkipped .muted {
+  color: var(--sb-ink-2);
+}
+/* ink-3 is 4.3:1 on the warning yellow */
+.note .muted {
   color: var(--sb-ink-2);
 }
 .inbox .error {
