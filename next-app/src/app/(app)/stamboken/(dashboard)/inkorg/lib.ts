@@ -356,8 +356,8 @@ export interface InboxEvent {
     name: string | null;
     herd: string | null;
     status: string;
-    /** One of several copies may have arrived although `status` says that another did not. */
-    reached?: boolean;
+    /** The status of the copies that may arrive, although `status` says that another did not. */
+    reached?: string | null;
   } | null;
   /** An answer's (`svar`) sender, by name, when it is a member or an account; null otherwise. */
   from?: string | null;

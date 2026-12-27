@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import HelpTooltip from "@/components/genetics/HelpTooltip";
 import { useMode } from "@/lib/mode-context";
@@ -57,17 +57,13 @@ export function AskBreeder({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
-  // A form closed by its caller (a choice made, the lock gone) leaves no frame on the photo.
-  useEffect(
-    () => {
-      if (draft) onFrame(false); // a new question starts without the other form's part of the photo
-      return () => {
-        if (draft) onFrame(false);
-      };
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
+  // A form that goes (a choice made, the lock gone, the item no longer to ask about) takes its frame off the photo:
+  // the next question may be to someone else. The latest onFrame knows whose the frame is.
+  const frame = useRef(onFrame);
+  useEffect(() => {
+    frame.current = onFrame;
+  });
+  useEffect(() => () => frame.current(false), []);
   const close = () => {
     setTo(null);
     setText("");
@@ -149,7 +145,8 @@ export function AskBreeder({
             to,
             to === "innehavaren" ? chosen : null,
           ).catch(() => null);
-          if (!res) return setError(t("queueDetail.ask.unsure"));
+          if (!res || (!res.ok && [408, 502, 504].includes(res.problem.status)))
+            return setError(t("queueDetail.ask.unsure"));
           if (res.ok) close();
           else setError(res.problem.detail);
         });

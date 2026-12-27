@@ -73,6 +73,22 @@ describe("Svara och Fråga någon annan", () => {
       /^Anslutningen bröts\. Vi vet inte om mejlet gick iväg\./,
     );
     expect(text()).toHaveValue("Vilken färg?");
+    // nor does a time-out say whether the server had already sent it
+    askBreeder.mockResolvedValue({
+      ok: false,
+      problem: {
+        status: 408,
+        title: "Timeout",
+        detail: "Servern svarade inte i tid",
+      },
+    });
+    const again = screen.getByRole("button", { name: "Skicka mejlet" });
+    await waitFor(() => expect(again).toBeEnabled());
+    fireEvent.click(again);
+    await waitFor(() => expect(askBreeder).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /^Anslutningen bröts\./,
+    );
     fireEvent.click(
       screen.getByRole("radio", { name: "Genbankens andra genbanksansvariga" }),
     );
@@ -279,9 +295,7 @@ describe("a drafted question (#617)", () => {
         onClose={onClose}
       />,
     );
-    // starts without an attachment, also one another form had on (Codex 2026-12-19): never turned on by itself
-    expect(onFrame).toHaveBeenCalledTimes(1);
-    expect(onFrame).toHaveBeenLastCalledWith(false);
+    expect(onFrame).not.toHaveBeenCalled(); // never turned on by itself
     expect(screen.getByRole("textbox", { name: /ett mejl till/ })).toHaveValue(
       "Hej!\n- Farfar: på intyget A, i Stamboken B",
     );
@@ -293,6 +307,17 @@ describe("a drafted question (#617)", () => {
     onFrame.mockClear();
     unmount(); // closed by its caller: no frame is left on the photo
     expect(onFrame).toHaveBeenLastCalledWith(false);
+  });
+
+  it("takes its frame off by the latest onFrame when it goes, so the next question does not get it", () => {
+    const [first, latest] = [vi.fn(), vi.fn()];
+    const { rerender, unmount } = render(
+      <AskBreeder {...props("Greta Alm", null)} onFrame={first} />,
+    );
+    rerender(<AskBreeder {...props("Greta Alm", null)} onFrame={latest} />);
+    unmount();
+    expect(first).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledExactlyOnceWith(false);
   });
 
   it("follows the herd it is given", () => {

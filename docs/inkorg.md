@@ -488,7 +488,7 @@ har också `mail`: `{"name": "Test Innehavare", "herd": "G1", "status": "sent"}`
 namn (`null` för en mejlad posts adress, som historiken aldrig visar; flera namn, med kommatecken
 emellan, för en fråga till genbanksansvarig; aldrig den vars mejl stoppades på vägen), besättningen och mejlkönens
 status (`queued`, `sending`, `sent`, `bounced`, `failed`, `cancelled`, `logged`, `blocked`), eller
-`null` när raden i mejlkön saknas. `reached` är sant när minst ett av mejlen kan ha kommit fram. För flera mejl visas den status som mest behöver ses: studsat
+`null` när raden i mejlkön saknas. `reached` är läget för de mejl som kan komma fram, eller `null` när inget av dem kan det. För flera mejl visas den status som mest behöver ses: studsat
 eller misslyckat före köat, och skickat före stoppat (frågan gick, fast ett mejl stoppades). Gränssnittet visar frågorna och svaren i ordning. Vid en fråga vars
 mejl har gått står "Skickat, inget svar ännu" tills ett svar med frågans `question` har kommit, eller, för en fråga till
 avsändaren, ett svar helt utan `question` (det hittades bara på ärendenumret) före nästa fråga, eller
@@ -1877,7 +1877,8 @@ svaret som avslutar posten ("Besvarat"). Posten blir `vantar_uppfodare`.
 påminnelserna ändras inte: väntan är den första frågans. `waiting_on` är den första frågans mottagare. En fråga till
 genbanksansvarig räknas som deras att besluta om också när den kom senare, och det första svaret på någon av
 frågorna gör posten `tagen`. Ett sent svar på en fråga från en tidigare väntan avslutar inte den nya: det läggs på
-posten och handläggaren får notisen, men läget står kvar. Väntar posten på en försäljningsbegäran, en förälder eller en komplettering är det 409.
+posten och handläggaren får notisen, men läget står kvar. Detsamma gäller varje mejlsvar medan posten väntar på en
+försäljningsbegäran, och ett svar från någon annan än avsändaren medan posten är ofullständig. Väntar posten på en försäljningsbegäran, en förälder eller en komplettering är det 409.
 Har ingen fråga i väntan kommit fram börjar nästa fråga en ny väntan.
 
 Svaret kommer till föreningens brevlåda. Det läggs på posten som händelsen `svar`, med svarets

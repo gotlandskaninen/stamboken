@@ -146,7 +146,7 @@ describe("MailThread: who wrote what to whom (#758)", () => {
       [
         {
           ...asked,
-          mail: { name: "Ett, Två", status: "bounced", reached: true },
+          mail: { name: "Ett, Två", status: "bounced", reached: "sent" },
         },
       ],
       { state: "vantar_uppfodare" },
@@ -159,6 +159,47 @@ describe("MailThread: who wrote what to whom (#758)", () => {
     expect(waitFacts(thread, { t, lang: "sv" })?.full).toContain(
       "från Ett, Två",
     );
+  });
+
+  it("does not say sent when one copy failed and the other is still in the queue", () => {
+    const asked = question(1, "genbanksansvarig", "Ett, Två", "failed");
+    show(
+      item([
+        {
+          ...asked,
+          mail: {
+            name: "Ett, Två",
+            status: "failed",
+            reached: "queued",
+          } as never,
+        },
+      ]),
+    );
+    expect(screen.getByText("Skickas snart")).toBeVisible();
+    expect(screen.queryByText("Skickat, inget svar ännu")).toBeNull();
+  });
+
+  it("keeps a sex request's question open when the sender answers another mail, as the server does", () => {
+    const events = [
+      question(1, "avsandaren", null),
+      event(2, "svar", { text: "Tack!", uploader: true, question: null }),
+    ];
+    const { rerender } = show(item(events, { ref_type: "kon" }));
+    expect(screen.queryByText("Besvarat")).toBeNull();
+    rerender(<MailThread item={item(events)} userId={7} t={t} lang="sv" />);
+    expect(screen.getByText("Besvarat")).toBeVisible();
+  });
+
+  it("does not say that a mail never went when its row has been purged", () => {
+    const lage = event(
+      1,
+      "lage",
+      { to: "ofullstandig", note: "Skicka baksidan." },
+      { user: you },
+    );
+    show(item([lage], { state: "klar", mails: [] }));
+    expect(screen.getByText("Skicka baksidan.")).toBeVisible();
+    expect(screen.queryByText("Inte skickat")).toBeNull();
   });
 
   it("shows what the sender was asked to send, and whether that mail went", () => {

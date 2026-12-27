@@ -722,6 +722,15 @@ class TestReplyToOwnMail(GmailTest):
         self.assertEqual(self.items(), [item])
         self.assertEqual([a["uploader"] for a in self.answers(item)], [True, True])
 
+    def test_a_reply_further_down_the_thread_of_a_question_says_which_question(self):
+        item, _ = self.first()
+        params = {"item_id": item.id, "event_id": 4711}
+        row_id = mail.enqueue_mail("inlasning.fraga", "inbox_sender", item.id, params, ref=("inbox_item", item.id))
+        ours, own = mail.message_id(row_id), "<mitt-svar@example.org>"
+        self.fake.deliver(message(subject="En sak till", In_Reply_To=own, References=f"{ours} {own}"))
+        self.read()
+        self.assertEqual([a.get("question") for a in self.answers(item)], [4711])
+
     def test_a_reply_to_someone_elses_reply_is_about_theirs_not_the_first_mail(self):
         item, sent = self.first()
         other = "annan@example.net"
@@ -1773,10 +1782,21 @@ class TestAskBreeder(GmailTest):
                 self.assertEqual(db.InboxItem.get_by_id(self.item_id).state, "vantar_uppfodare")
                 self.assertEqual(db.Notice.select().where(db.Notice.kind == "svar").count(), 1)  # still told of it
         self.assertTrue(newer)
+        # no mail answers a sale request, also one that says nothing of what it answers
+        inbox.add_answer(db.InboxItem.get_by_id(self.item_id), {"text": "Hej.", "question": None})
+        self.assertEqual(db.InboxItem.get_by_id(self.item_id).state, "vantar_uppfodare")
+        # and what is missing is still to come from the sender, whose mail about it may be in the queue yet
+        db.InboxItem.update(state="ofullstandig").where(db.InboxItem.id == self.item_id).execute()
+        inbox.add_answer(db.InboxItem.get_by_id(self.item_id), {"text": "Svart.", "question": late})
+        self.assertEqual(db.InboxItem.get_by_id(self.item_id).state, "ofullstandig")
+        inbox.add_answer(
+            db.InboxItem.get_by_id(self.item_id), {"text": "Här är den.", "question": first, "uploader": True}
+        )
+        self.assertEqual(db.InboxItem.get_by_id(self.item_id).state, "tagen")
 
     def test_a_question_that_one_of_two_managers_got_has_reached_someone(self):
         event = inbox.log_event(self.item_id, self.helper, "fraga", text="Färg?", to="genbanksansvarig")
-        for status, reached in (("sent", True), ("bounced", False)):
+        for status, reached in (("sent", "sent"), ("queued", "queued"), ("bounced", None)):
             with self.subTest(status):
                 db.MailMessage.delete().execute()
                 for user, state in ((self.manager, "bounced"), (self.helper, status)):
@@ -2046,7 +2066,7 @@ class TestAskBreeder(GmailTest):
             self.assertTrue(all("mail" not in e for e in events if e["kind"] != "fraga"))
             return question["mail"]
 
-        self.assertEqual(sent(), {"name": "Test Innehavare", "herd": "G1", "status": "queued", "reached": True})
+        self.assertEqual(sent(), {"name": "Test Innehavare", "herd": "G1", "status": "queued", "reached": "queued"})
         self.relay()
         mail.send_pending()
         self.assertEqual(sent()["status"], "sent")
@@ -2056,7 +2076,7 @@ class TestAskBreeder(GmailTest):
         self.assertEqual(self.post(f"/{by_mail.id}/svara", text="Fråga").status_code, 200)
         events = self.client.get(f"/api/v2/inkorg/{by_mail.id}").get_json()["events"]
         (question,) = [e for e in events if e["kind"] == "fraga"]
-        self.assertEqual(question["mail"], {"name": None, "herd": None, "status": "queued", "reached": True})
+        self.assertEqual(question["mail"], {"name": None, "herd": None, "status": "queued", "reached": "queued"})
         self.assertNotIn(SENDER, str(question))
 
     def link_upload(self, email):

@@ -704,8 +704,9 @@ def _replied_item(msg, sender):
     The item a reply is about, locked, and what it answers: by one of our mails about it in In-Reply-To (its
     Message-ID checked like a bounce's, host and HMAC), {"question": its `fraga` event, or None for a mail that
     asked nothing}; failing that by the sender's own mail that made the item, its Message-ID in In-Reply-To or
-    References (#578), {}; failing that by our mail further up References, the nearest, {}, as a reply to the
-    sender's own answer to it; failing that by "(ärende <id>)" at the end of the subject, {}, which says no more.
+    References (#578), {}; failing that by our mail further up References, the nearest, {"question": …} if it asked
+    one, else {}, as a reply to the sender's own answer to it; failing that by "(ärende <id>)" at the end of the
+    subject, {}, which says no more.
     Last, who that mail of ours went to, (recipient kind, id), (OWN_MAIL, item id) for the sender's own mail, or None.
     This only says which item; whether the sender may answer there is _reply_sender's. The own mail is the one the
     reply answers (In-Reply-To), else the nearest in References that made an item; of several items whose mail had
@@ -735,6 +736,8 @@ def _replied_item(msg, sender):
         row = _our_mail_about_an_item(" ".join(thread))
         if row is not None:
             item_id, mailed = row.ref_id, (row.recipient_kind, row.recipient_id)
+            if row.kind == "inlasning.fraga":
+                answers = {"question": row.params.get("event_id")}
     if item_id is None:
         case = _CASE.search(" ".join(str(msg.get("Subject", "")).split()))
         item_id = int(case.group(1)) if case else None

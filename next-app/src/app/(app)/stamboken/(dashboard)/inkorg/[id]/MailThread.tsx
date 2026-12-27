@@ -153,14 +153,18 @@ function messagesOf(
         ((end < 0 ? next : next.slice(0, end)).some(
           (n) => n.kind === "svar" && n.detail?.question === undefined,
         ) ||
-          own.some((n) => n.detail?.uploader && !n.detail.question)))
+          // a sex request keeps waiting for the answer to its question itself (_unanswered_sex)
+          (item.ref_type !== "kon" &&
+            own.some((n) => n.detail?.uploader && !n.detail.question))))
     );
   };
   const badge = (e: InboxEvent): Message["badge"] => {
-    const status = e.mail?.status;
+    const status = e.mail?.reached ?? e.mail?.status;
+    const why =
+      e.mail?.reached && LOST.includes(e.mail.status)
+        ? say("partly")
+        : undefined;
     if (answers(e)) return { tone: "done", text: say("answered") };
-    if (status && LOST.includes(status) && e.mail?.reached)
-      return { tone: "waits", text: say("noAnswer"), why: say("partly") };
     if (lost(e.mail))
       return {
         tone: "lost",
@@ -168,9 +172,13 @@ function messagesOf(
         why: say(`why.${status}`),
       };
     if (status === "queued" || status === "sending")
-      return { tone: "waits", text: say("soon") };
-    if (status === "logged") return { tone: "waits", text: say("logged") };
-    return { tone: "waits", text: say(status ? "noAnswer" : "noAnswerYet") };
+      return { tone: "waits", text: say("soon"), why };
+    if (status === "logged") return { tone: "waits", text: say("logged"), why };
+    return {
+      tone: "waits",
+      text: say(status ? "noAnswer" : "noAnswerYet"),
+      why,
+    };
   };
 
   const first: Message = {
@@ -232,7 +240,10 @@ function messagesOf(
     }
     if (askedForRest(e)) {
       const status = item.mails?.find((m) => m.event === e.id)?.status;
-      const missed = !status || LOST.includes(status);
+      // an old mail's row is purged before the note: then nothing is known of it
+      const missed = status
+        ? LOST.includes(status)
+        : item.state === "ofullstandig";
       return {
         id: e.id,
         way: "out",
@@ -249,12 +260,14 @@ function messagesOf(
               text: say("notSent"),
               why: say(`why.${status ?? "nobody"}`),
             }
-          : {
-              tone: "waits",
-              text: say(
-                ["queued", "sending"].includes(status) ? "soon" : "wasSent",
-              ),
-            },
+          : status
+            ? {
+                tone: "waits",
+                text: say(
+                  ["queued", "sending"].includes(status) ? "soon" : "wasSent",
+                ),
+              }
+            : undefined,
       };
     }
     const name = askedName(item, e);

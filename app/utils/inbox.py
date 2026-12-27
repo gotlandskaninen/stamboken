@@ -594,11 +594,16 @@ def someone_has_the_question(item):
     return any(question.id not in sent or sent[question.id]["reached"] for question in asked)
 
 
-def _late(item, question):
-    """An answer to a question of an earlier wait: what the item waits for now is still to come (#758)."""
-    if item.state != "vantar_uppfodare" or question is None:
+def _late(item, detail):
+    """An answer to something else than what the item waits for now, which is still to come (#758)."""
+    question = detail.get("question")
+    if item.state == "ofullstandig":  # waits for the sender: someone else's answer to a question brings nothing of it
+        return question is not None and not detail.get("uploader")
+    waits = waited_for([item.id])
+    if item.id not in waits:
         return False
-    return question not in [asked.id for asked in waited_for([item.id]).get(item.id) or ()]
+    asked = waits[item.id]  # None: a sale request, which no mail answers
+    return asked is None or (question is not None and question not in [event.id for event in asked])
 
 
 def state_context(items):
@@ -2546,8 +2551,8 @@ def questions_sent(item):
     """
     The mail of each question on the item (inlasning.fraga), by its `fraga` event: whom it went to, as names (none
     for a mailed item's address, which the history never shows) and the herd, and the mail queue's status. A question
-    to the genebank's managers is one mail each: their names, the status that most needs seeing, and whether any of
-    them may have it (`reached`).
+    to the genebank's managers is one mail each: their names, the status that most needs seeing, and that of the
+    copies that may arrive (`reached`), None when no one can have it.
     """
     rows = list(
         MailMessage.select()
@@ -2575,7 +2580,9 @@ def questions_sent(item):
             "name": ", ".join(filter(None, [n for n, status in mail["names"] if status != "cancelled"])) or None,
             "herd": mail["herd"],
             "status": min(mail["statuses"], key=lambda s: _MAIL_CONCERN.index(s) if s in _MAIL_CONCERN else 0),
-            "reached": any(s not in ("bounced", "failed", "blocked", "cancelled") for s in mail["statuses"]),
+            "reached": min(
+                (s for s in mail["statuses"] if s in _MAY_ARRIVE), key=_MAY_ARRIVE[::-1].index, default=None
+            ),
         }
         for event_id, mail in sent.items()
     }
@@ -2583,6 +2590,7 @@ def questions_sent(item):
 
 # The mail queue's statuses, the one most in need of seeing first (questions_sent).
 _MAIL_CONCERN = ("bounced", "failed", "blocked", "queued", "sending", "logged", "sent", "cancelled")
+_MAY_ARRIVE = ("queued", "sending", "logged", "sent")
 
 
 def open_item(item, user):
@@ -2944,7 +2952,7 @@ def add_answer(item, detail):
     if (
         item.state in ("vantar_uppfodare", "ofullstandig")
         and not detail.get("forwarder")
-        and not _late(item, detail.get("question"))
+        and not _late(item, detail)
         and (not detail.get("uploader") or item.id in _waiting_for_sender([item]))
     ):
         _set_state(item, "tagen")
