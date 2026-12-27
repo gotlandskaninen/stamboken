@@ -7,6 +7,7 @@ certificate or number.
 
 from datetime import date, datetime
 from unittest import mock
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import utils.database as db
@@ -696,6 +697,15 @@ class TestTheYearTheNumberCarries(ReconcileTest):
         ):
             with self.subTest(number, birth=birth):
                 self.assertIsNone(self.tip(number, birth))
+
+    def test_no_holder_outside_the_genebank(self):
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), [("G9001-2412", "female", "Elsa")])
+        outside = db.Herd.get_or_create(herd="GX1", defaults={"genebank": self.h["G9001"].genebank_id})[0]
+        rabbit = db.Individual.get(db.Individual.number == "G9001-2412")
+        db.HerdTracking.create(
+            individual=rabbit, herd=outside, herd_tracking_date=date(2025, 1, 1), kind="TRANSFER", operation_id=uuid4()
+        )
+        self.assertNotIn("holder", self.answer(mode="pappersintyg", individual="G9001-2412"))
 
     def test_no_tip_against_the_rabbits_own_litter(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), [("G9001-2212", "female", "Elsa")])

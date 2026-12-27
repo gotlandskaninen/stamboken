@@ -57,6 +57,8 @@ class TestSave(ReconcileTest):
         self.assertNotIn("paper_wrong", self.sparad())
 
     def test_paper_wrong_is_only_for_kept_rows(self):
+        resp = self.save(registry_kept=5, paper_wrong=["farfar"])  # no `compared`: still a 400, never a 500
+        self.assertNotEqual(resp.status_code, 500, resp.get_json())
         for wrong in ("farfar", ["name"], [5], {"farfar": "x"}):
             with self.subTest(wrong):
                 resp = self.save(compared=WRONG, registry_kept=KEPT, paper_wrong=wrong)

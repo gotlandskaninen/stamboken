@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -435,10 +436,15 @@ function NewCertificateForm({
   const changedKeys = JSON.stringify(changed);
   // The rows kept, with the registry value seen: a value changed since is refused by the API.
   // A free text kept stays kept after another has cleared it: the API then refuses, and the typed text is not
-  // written over the handler's "Stamboken is right" (#729). A count likewise: one made preliminary since must not be
-  // confirmed from the paper the handler set aside.
+  // written over the handler's "Stamboken is right" (#729). A count likewise while the registry has none: one made
+  // preliminary since must not be confirmed from the paper the handler set aside. A count that now agrees is let go.
   const held = ([...PAPER_TEXTS, "litter_size", "litter_size6w"] as const)
-    .filter((key) => !differs.some((r) => r.key === key))
+    .filter(
+      (key) =>
+        !differs.some((r) => r.key === key) &&
+        ((PAPER_TEXTS as readonly string[]).includes(key) ||
+          last?.rows[key]?.registry == null),
+    )
     .flatMap((key) => {
       const prefix = `${form.individual.trim()}|${key}|${form[key].trim()}|`;
       const id = kept.findLast((k) => k.startsWith(prefix));
@@ -496,10 +502,11 @@ function NewCertificateForm({
   // as the compared rabbit's herd: the breeder is the holder of the herd in its number
   const comparedHerd = (normalNumber(form.individual) ?? "").split("-")[0];
   const breederHerd = /^[A-Z]+\d+$/.test(comparedHerd) ? comparedHerd : null;
-  const fixDraft = `Hej! Pappersintyget för ${form.individual.trim()} har fel uppgifter och behöver rättas. Stamboken stämmer:\n${wrongNow
+  const fixDraft = `Hej! Pappersintyget för ${form.individual.trim()} har fel uppgifter och behöver rättas:\n${wrongNow
     .map(
+      // no right value to give where Stamboken has none, or not the rabbit typed
       (r) =>
-        `- ${r.label}: ${onPaper(r.key)} ${r.typed}, rätt är ${r.registry}`,
+        `- ${r.label}: ${onPaper(r.key)} ${r.typed}${["", "finns inte"].includes(r.raw) ? "" : `, rätt är ${r.registry}`}`,
     )
     .join("\n")}`;
   const telling = `rätta|${form.individual.trim()}`;
@@ -759,8 +766,9 @@ function NewCertificateForm({
         setAsking(null); // the question is for rows still to decide
       }}
       onUndo={() => {
-        setKept((k) => k.filter((id) => !keptNow.some((r) => r.id === id)));
-        setWrong([]);
+        const undone = (id: string) => keptNow.some((r) => r.id === id);
+        setKept((k) => k.filter((id) => !undone(id)));
+        setWrong((k) => k.filter((id) => !undone(id)));
         setAsking(null);
       }}
       wrong={wrongNow}
@@ -819,7 +827,7 @@ function NewCertificateForm({
           fixed={["individual"]}
         />
         {skiljer}
-        {askForm}
+        <Fragment key={asking}>{askForm}</Fragment>
         <SaleRequestFromItem
           blocked={blockedBy}
           waiting={waiting}
@@ -1054,7 +1062,8 @@ function NewCertificateForm({
           </>
         }
       />
-      {askForm}
+      {/* a new letter for another choice: AskBreeder reads its draft once */}
+      <Fragment key={asking}>{askForm}</Fragment>
     </>
   );
 }

@@ -2439,6 +2439,86 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       expect(screen.queryByRole("button", { name: TELL })).toBeNull();
     });
 
+    it("opens a new letter when the other one is asked for", async () => {
+      await choose();
+      type("Namn", "Elsie");
+      vi.mocked(reconcileDocument).mockImplementation(async (...args) => ({
+        rows: {
+          ...(
+            await answerFor(args[0], args[1], args[2] as Record<string, string>)
+          ).rows,
+          name: { registry: "Elsa", status: "skiljer" },
+        },
+        checks: [],
+        holder: "G9005",
+      }));
+      type("Namn", "Elsie B");
+      await wait(250);
+      const box = () => screen.getByTestId("ask") as HTMLTextAreaElement;
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Intyget kan vara fel: fråga uppfödaren",
+        }),
+      );
+      expect(box().value).toContain("Vilket är rätt?");
+      fireEvent.click(screen.getByRole("button", { name: TELL }));
+      expect(box().value).toContain("behöver rättas");
+    });
+
+    it("never says that nothing in Stamboken is the right value", async () => {
+      await choose();
+      vi.mocked(reconcileDocument).mockResolvedValue({
+        rows: { farfar: { registry: "finns inte", status: "skiljer" } },
+        checks: [],
+        holder: "G9005",
+      });
+      type("Namn", "Ny");
+      await wait(250);
+      fireEvent.click(screen.getByRole("button", { name: WRONG }));
+      fireEvent.click(screen.getByRole("button", { name: TELL }));
+      const box = screen.getByTestId("ask") as HTMLTextAreaElement;
+      expect(box.value).toContain("- Farfar:");
+      expect(box.value).not.toContain("rätt är finns inte");
+    });
+
+    it("lets go of a count once Stamboken agrees with what is typed", async () => {
+      await choose();
+      vi.mocked(reconcileDocument).mockResolvedValue({
+        rows: { litter_size: { registry: "6", status: "stammer" } },
+        checks: [],
+      });
+      type("Intygsnummer", "P-1");
+      type("Individnummer på pappret", "G9001-2411");
+      await wait(250);
+      await wait(250);
+      expect(vi.mocked(trySave).mock.lastCall?.[2]?.registry_kept).toEqual({});
+    });
+
+    it("keeps the mark on a row that Ändra did not show", async () => {
+      vi.mocked(trySave).mockResolvedValue({ plan: [], refused: false });
+      await choose(); // Antal födda is marked
+      vi.mocked(reconcileDocument).mockImplementation(async (...args) => ({
+        rows: {
+          ...(
+            await answerFor(args[0], args[1], args[2] as Record<string, string>)
+          ).rows,
+          name: { registry: "Elsa", status: "skiljer" },
+        },
+        checks: [],
+      }));
+      type("Namn", "Elsie");
+      await wait(250);
+      fireEvent.click(screen.getByRole("button", { name: WRONG }));
+      type("Antal födda", "7");
+      await wait(250);
+      fireEvent.click(screen.getByRole("button", { name: "Ändra" })); // the name's
+      type("Antal födda", "6");
+      await wait(250);
+      expect(
+        screen.getByText(/Antal födda: intyget är fel, Stamboken gäller/),
+      ).toBeInTheDocument();
+    });
+
     it("shows the number's year under the birth date", async () => {
       const TIP = "Numret börjar med 22, så kaninen är född 2022.";
       vi.mocked(reconcileDocument).mockResolvedValue({

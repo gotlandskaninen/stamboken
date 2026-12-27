@@ -30,7 +30,7 @@ from datetime import date
 from zoneinfo import ZoneInfo
 
 from utils.data_access import get_audit_genebank_id
-from utils.database import AuditLog, Breeding, Genebank, Herd, Individual
+from utils.database import OUTSIDE_GENEBANK_HERDS, AuditLog, Breeding, Genebank, Herd, Individual
 from utils.inbox import DIGITAL_FORMATS, InboxError, can_handle, manages, paper_certificate
 from utils.inbox_proposal import (
     _PARENTS,
@@ -506,8 +506,9 @@ def reconcile(item, document, body, user):
     if tip := _year_tip(paper or numbers["individual"], birth, litter if existing else None):
         rows["birth_date"]["tip"] = tip
     answer = {"rows": {key: rows[key] for key in order}, "checks": checks}
-    if existing and rabbit and rabbit.current_herd:  # #763: who has the rabbit, to be told the paper is wrong
-        answer["holder"] = rabbit.current_herd.herd
+    herd = rabbit.current_herd if existing and rabbit else None  # #763: who has it, to be told the paper is wrong
+    if herd and herd.herd not in OUTSIDE_GENEBANK_HERDS and can_handle(user, herd.genebank_id):  # a herd …/fraga takes
+        answer["holder"] = herd.herd
     return answer
 
 
@@ -532,7 +533,8 @@ def paper_wrong(compared, wrong, kept, body_kept):
     """
     if wrong is None:
         return {}
-    if not isinstance(wrong, list) or not all(isinstance(k, str) and k in (body_kept or {}) for k in wrong):
+    rows = body_kept if isinstance(body_kept, dict) else {}
+    if not isinstance(wrong, list) or not all(isinstance(k, str) and k in rows for k in wrong):
         raise InboxError(400, "paper_wrong ska vara rader som står i registry_kept.")
     return {k: str((compared or {}).get(k, "")).strip()[:MAX_TYPED] for k in kept if k in wrong}
 
