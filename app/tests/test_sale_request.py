@@ -1445,9 +1445,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
                 inbox.take(self.reload(self.queue_item), user, over=True)
                 for signed in ({}, {"signed": False}, {"signed": "ja"}):
                     response = self.from_item(user=user, decide=True, **signed)
-                    self.assertEqual(
-                        (response.status_code, response.get_json()["detail"]), (409, sale_request.ASKABLE)
-                    )
+                    self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.ASKABLE))
         self.assertFalse(db.SaleRequest.select().exists())
 
     def test_a_signed_sale_from_a_seller_who_cannot_be_asked(self):

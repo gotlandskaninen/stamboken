@@ -466,7 +466,9 @@ def create_for_item(
     return request
 
 
-def _create(user, herd, rabbit, sale_date, seller_code, *, requested_by, item_id=None, decide=False, signed=False) -> SaleRequest:
+def _create(
+    user, herd, rabbit, sale_date, seller_code, *, requested_by, item_id=None, decide=False, signed=False
+) -> SaleRequest:
     if not isinstance(seller_code, str):
         raise SaleRequestError(400, "Ange säljarens besättning.", field="seller")
     with DB_PROXY.atomic():
