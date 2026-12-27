@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { ApiError, fetchApi } from "@/lib/api";
+import { hasReportFilm } from "@/lib/films-server";
 import { MODE_COOKIE, parseMode } from "@/lib/mode";
 import { RequireMode } from "@/lib/mode-context";
 import {
@@ -99,11 +100,13 @@ export default async function ReportPage({
   const others = mine.some((m) => m.herd === herd)
     ? mine.filter((m) => m.herd !== herd && m.open && m.due).map((m) => m.herd)
     : [];
+  const film = await hasReportFilm();
   return (
     <RequireMode mode={env}>
       <ReportForm
         key={env}
         others={others}
+        film={film}
         env={env}
         view={view}
         actions={{
