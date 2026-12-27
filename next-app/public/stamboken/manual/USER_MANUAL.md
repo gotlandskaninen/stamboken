@@ -238,8 +238,10 @@ rutan finns kvar när du stänger Tyck till.
    texten på GitHub.
 
 Skickar du inifrån Stamboken eller medlemsregistret får föreningen alltid ditt namn och din
-e-postadress, så att den kan svara dig. De läggs aldrig ut på GitHub. Har ditt konto ingen
-e-postadress kan du skriva en i **Din e-postadress (frivillig)**. På den publika
+e-postadress, så att den kan svara dig. De läggs aldrig ut på GitHub. Svaret går till din
+e-postadress i matrikeln, som du ändrar under [Profil](#uppdatera-din-profil). Finns ingen
+adress där går det till adressen på ditt konto, och har kontot heller ingen
+kan du skriva en i **Din e-postadress (frivillig)**. På den publika
 webbplatsen, inloggningssidorna, intygens kontrollsida och felsidorna frågar formuläret
 efter din e-postadress, också när du är inloggad.
 
@@ -1438,7 +1440,8 @@ medlemskapets uppgifter.
   stället slå på **Använd Google-profilbild**.
 - **Kontaktuppgifter**: fyll i **Telefon**, **E-post**, **Gatuadress**, **Postnummer**
   och **Postort**, klicka **Spara**. Uppgifterna används i medlemsmatrikeln och för
-  föreningens utskick. Byter du e-postadress får den nya adressen en kod. Skriv koden
+  föreningens utskick. Mejl från Stamboken går till e-postadressen här, också om du
+  loggar in med en annan adress. Byter du e-postadress får den nya adressen en kod. Skriv koden
   under **Kod** och klicka **Byt adress**. Sedan loggas du ut och loggar in igen.
   E-postadressen går att byta men inte att ta bort, och den byts i riktiga stamboken, inte i
   testmiljön. Har gatuadressen, postnumret eller

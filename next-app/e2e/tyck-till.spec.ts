@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { loginAndSaveState } from "../e2e-shared/auth";
 
 // Tyck till (docs/tyck-till.md). The API runs with TYCK_TILL_GITHUB=logg, a
 // fake GitHub that always succeeds. Runs as the owner from the project's
@@ -303,6 +304,47 @@ test.describe("Tyck till, inloggad", () => {
       /^https:\/\/github\.com\/gotlandskaninen\/stamboken\/issues\/\d+$/,
     );
   });
+});
+
+// #748: the association answers to the address in the matrikel, else to the account's.
+test.describe("Tyck till, adressen vi svarar till", () => {
+  test.use({ storageState: LOGGED_OUT });
+  const KEEPER = "test-keeper-matrikel@example.org"; // the account has another one
+  for (const [role, address, where] of [
+    ["keeper", KEEPER, "din e-postadress i matrikeln"],
+    ["member", "test-member@test.local", "din e-postadress i matrikeln"],
+    ["manager", "test-gk-mgr@test.local", "adressen på ditt konto"],
+  ] as const)
+    for (const width of [375, 1280])
+      test(`${role}, ${width} px: the form and the receipt name the same address`, async ({
+        page,
+        context,
+      }, info) => {
+        await page.setViewportSize({ width, height: 740 });
+        await loginAndSaveState(
+          page,
+          context,
+          role,
+          info.outputPath("state.json"),
+        );
+        await page.goto("/stamboken/profil");
+        await page
+          .getByRole("contentinfo")
+          .getByRole("button", { name: "Tyck till" })
+          .click();
+        await expect(
+          dialog(page).getByText(`skriver vi till ${address}, ${where}`),
+        ).toBeVisible();
+        await noHorizontalScroll(page);
+        if (width === 1280) return; // an account may send five an hour
+        await fillIn(page, "Något fungerar inte");
+        await dialog(page).getByRole("button", { name: "Skicka" }).click();
+        await expect(
+          dialog(page).getByText(
+            `Behöver vi svara skriver vi till ${address}.`,
+          ),
+        ).toBeVisible();
+      });
 });
 
 // The preview's width over its height, from the JPEG itself.

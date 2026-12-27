@@ -108,6 +108,19 @@ describe("TyckTillDialog", () => {
     expect(screen.queryByLabelText(/Din e-postadress/)).not.toBeInTheDocument();
   });
 
+  it.each(["anna.konto@exempel.se", ""])(
+    "names the address in the matrikel and where to change it, not the account's (%s)",
+    (email) => {
+      render(ui({ ...member, email, register_email: "anna@exempel.se" }));
+      expect(
+        screen.getByText(
+          "Behöver vi svara skriver vi till anna@exempel.se, din e-postadress i matrikeln. Du ändrar den under Profil.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByLabelText(/Din e-postadress/)).toBeNull();
+    },
+  );
+
   it("promises no address it does not have, and takes one if the member gives it", async () => {
     send.mockResolvedValue({
       ok: false,

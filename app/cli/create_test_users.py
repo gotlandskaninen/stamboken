@@ -66,7 +66,7 @@ def find_empty_herd(genebank):
     return herd
 
 
-def _own_member(username, first_name):
+def _own_member(username, first_name, email=None):
     """The account's own active membership with it as main member; kept as it is on a second run."""
     user = User.get(User.username == username)
     member = Member.select().where(Member.user == user).first()
@@ -74,7 +74,7 @@ def _own_member(username, first_name):
         member = Member.create(
             first_name=first_name,
             last_name="E2E",
-            email=user.email,
+            email=email or user.email,
             membership=new_membership(Status.ACTIVE),
             role="huvudmedlem",
             user=user,  # direct link, as for test-member
@@ -85,7 +85,8 @@ def _own_member(username, first_name):
 
 def _listing_accounts(gk, seller_membership):
     """For the public ads (#60): a keeper of the seller's herd, a member without a herd and one with their own."""
-    keeper = _own_member("test-keeper", "Skötare")
+    # Another address in the matrikel than on the account, as many members have: mail goes to the matrikel's (#748).
+    keeper = _own_member("test-keeper", "Skötare", "test-keeper-matrikel@example.org")
     _own_member("test-newcomer", "Nykomling")
     buyer = _own_member("test-buyer", "Köpare")
     seller_herd = Herd.select().where(Herd.membership == seller_membership, Herd.genebank == gk).first()
