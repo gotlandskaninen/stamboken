@@ -1151,6 +1151,35 @@ class TestGroups(InboxTest):
         db.InboxItem.update(assigned_to=self.helper).where(db.InboxItem.id == asked.id).execute()
         self.assertEqual(self.groups("man")[asked.id], "andra")
 
+    def test_the_next_free_item_is_one_the_reader_can_take(self):
+        first, theirs, last = self.put(), self.put(None, "hos_genbanksansvarig"), self.put()
+        notice = self.put(kind="kontroll", ref_type="kopanmalan")
+        for name in ("hjalp", "man"):
+            self.assertEqual(self.listed(name)["next_untaken"], [first.id, last.id])
+            for after, free in ((first, last), (theirs, last), (last, first), (notice, first)):
+                self.assertEqual(self.listed(name, after=after.id, herd="G2")["next_untaken"], [free.id])
+        self.assertEqual(self.listed("mhjalp", scope="mina")["next_untaken"], [])
+
+    def test_what_one_manager_has_taken_is_no_longer_for_the_others_to_decide(self):
+        notice = self.put(kind="kontroll", ref_type="kopanmalan")
+        self.assertEqual([self.groups(n)[notice.id] for n in ("man", "admin")], ["beslut", "beslut"])
+        self.login("man")
+        self.assertEqual(self.client.post(f"/api/v2/inkorg/{notice.id}/ta").status_code, 200)
+        self.assertEqual([self.groups(n)[notice.id] for n in ("man", "admin")], ["mina", "andra"])
+
+    def test_a_sex_request_waits_while_the_member_has_a_question(self):
+        item = self.put(kind="kontroll", ref_type="kon", ref_data={})
+        question = inbox.log_event(item, self.manager, "fraga", to="avsandaren")
+        self.assertEqual([self.groups(n)[item.id] for n in ("hjalp", "man")], ["andra", "vantar"])
+        inbox.log_event(item, None, "svar", question=question.id)
+        self.assertEqual(self.groups("man")[item.id], "beslut")
+
+    def test_an_answer_ends_the_standstill_before_the_night(self):
+        item = self.put(self.helper, "tagen", 20, stalled=True)
+        self.assertEqual(self.groups()[item.id], "folj")
+        db.InboxItem.update(state_changed_at=inbox.now()).where(db.InboxItem.id == item.id).execute()
+        self.assertEqual([self.groups(n)[item.id] for n in ("hjalp", "man")], ["mina", "andra"])
+
     def test_a_handler_without_the_role_left_has_nothing_of_it_to_do(self):
         left = self.put(self.mellerud_helper, "vantar_uppfodare", 9)
         inbox.log_event(left, self.manager, "anteckning", anteckning="Ringde.")

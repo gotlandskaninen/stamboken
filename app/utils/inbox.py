@@ -715,6 +715,7 @@ def queue_groups(items, user, fresh=None):
             asked[event.item_id] = (
                 event.kind == "fraga" and detail.get("to") == "genbanksansvarig" and event.user_id != user.id
             )
+    asks_member = _unanswered_sex(items)
     handlers = {u.id: u for u in User.select().where(User.id.in_({i.assigned_to_id for i in items} - {None}))}
 
     def group(item):
@@ -725,11 +726,15 @@ def queue_groups(items, user, fresh=None):
         handler = handler if handler and can_handle(handler, item.genebank_id) else None
         mine = handler is not None and handler.id == user.id
         handed_over, for_manager = item.state == "hos_genbanksansvarig", item.ref_type in MANAGER_DECIDES
-        if item.id in managed and (handed_over or asked.get(item.id) or (for_manager and not mine)):
+        if item.id in managed and item.id in asks_member:  # back with them when the member has answered
+            return "vantar"
+        taken = handler is not None and manages(handler, item.genebank_id)
+        if item.id in managed and (handed_over or asked.get(item.id) or (for_manager and not taken)):
             return "beslut"
         waited = at - item.state_changed_at if item.state not in ("ny", "tagen") else timedelta(0)
         # the nightly flag outlives a new state or handler
-        stalled = item.stalled and item.state == "tagen" and at - (item.assigned_at or at) >= WAITED_TOO_LONG
+        since = max(item.assigned_at or at, item.state_changed_at)
+        stalled = item.stalled and item.state == "tagen" and at - since >= WAITED_TOO_LONG
         if mine:
             if stalled or waited >= WAITED_LONG:
                 return "folj"

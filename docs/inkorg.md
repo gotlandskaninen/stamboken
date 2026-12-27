@@ -745,11 +745,11 @@ första som passar (`queue_groups` i `app/utils/inbox.py`):
 | Grupp | Poster |
 |---|---|
 | `nytt` | anroparens, med `news` |
-| `beslut` | för genbanksansvarig och admin: i läget `hos_genbanksansvarig`, en fråga till genbanksansvarig som någon annan har ställt, och det bara de kan avgöra (byte av kön, försäljningsbegäran, försäljning i årsrapporten och anmält köp) om de inte redan har tagit det |
+| `beslut` | för genbanksansvarig och admin: i läget `hos_genbanksansvarig`, en fråga till genbanksansvarig som någon annan har ställt, och det bara de kan avgöra (byte av kön, försäljningsbegäran, försäljning i årsrapporten och anmält köp) tills någon av dem har tagit det |
 | `folj` | anroparens som väntat i 7 dagar eller står still. För genbanksansvarig och admin också andras som väntat i 14 dagar eller står still, och de utan handläggare som väntat i 7 dagar |
 | `mina` | anroparens i läget `tagen` |
-| `nya` | utan handläggare, som anroparen får ta |
-| `vantar` | anroparens övriga |
+| `nya` | utan handläggare i en genbank där anroparen arbetar, utom det som står i `beslut` för genbanksansvarig |
+| `vantar` | anroparens övriga, och för genbanksansvarig och admin byte av kön medan medlemmen har en obesvarad fråga |
 | `andra` | resten |
 
 ```json
@@ -764,7 +764,7 @@ första som passar (`queue_groups` i `app/utils/inbox.py`):
 
 En handläggare som inte längre får arbeta i postens genbank räknas inte som handläggare.
 
-`mode_counts`, `next_untaken`, `interpretation`, `scope` och `my_genebanks` är som ovan. `groups` har bara grupper
+`mode_counts`, `interpretation`, `scope` och `my_genebanks` är som ovan, och `next_untaken` är de äldsta i `nya`. `groups` har bara grupper
 med poster, i listans ordning, och `items` följer den. En grupp visar sina fem första poster, `vantar` och `andra`
 ingen. `show=<grupp>[,<grupp>…]` visar hela grupper, och en sökning (`herd`, `herd_prefix`, `bought`) visar alla.
 Gruppen där `after` står visas hel om posten annars inte syns. `needs_you` räknar `nytt`, `beslut` och `folj` i hela
