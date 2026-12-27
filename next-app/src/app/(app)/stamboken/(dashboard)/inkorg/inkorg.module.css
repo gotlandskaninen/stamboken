@@ -381,9 +381,8 @@
 /* #412: who wrote beside whom the other case waits for, before the button that moves the answer */
 .moveAnswer {
   flex: 1 1 100%;
-  padding: 12px;
-  border: 1px solid var(--sb-line);
-  border-radius: var(--sb-r-3);
+  padding: 14px 0 0;
+  border-top: 1px solid var(--sb-line);
 }
 .moveAnswer > * {
   margin: 0 0 8px;
