@@ -148,7 +148,7 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
       await desk.setViewportSize({ width: 375, height: 812 });
       await desk.goto("/stamboken/inkorg?herd=G1274&order=newest");
       const row = desk.locator(`#case-row-${itemId}`);
-      await expect(desk.getByText(/Upp- och nedpil.*Enter/)).toBeVisible();
+      await expect(row).toBeVisible();
       expect(
         await desk.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(375);
@@ -179,7 +179,6 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
         await desk.emulateMedia({ colorScheme });
         expect(await background()).toBe(lightBackground);
         const contrast = await new AxeBuilder({ page: desk })
-          .include('aside[aria-label="Inkorgsverktyg"]')
           .include('section[aria-label="Ärendelista"]')
           .include('section[aria-label="Valt ärende"]')
           .withRules(["color-contrast"])

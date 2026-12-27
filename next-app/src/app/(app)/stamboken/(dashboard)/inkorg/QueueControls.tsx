@@ -1,7 +1,7 @@
 "use client";
 
 import { useMode } from "@/lib/mode-context";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import { assignHerd, assignItem, previewHerd } from "./actions";
 import { QueueUndoStatus, useQueueUndo } from "./QueueUndo";
@@ -116,6 +116,13 @@ export function AssignHerd({
   const { offerUndo, revision } = useQueueUndo();
   const [pending, start] = useTransition();
   const [herd, setHerd] = useState(defaultHerd);
+  // it stands below the groups: the link from a case leads to the form, not to the top of the list
+  const form = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!defaultHerd) return;
+    form.current?.querySelector("select")?.focus({ preventScroll: true });
+    form.current?.scrollIntoView?.({ block: "center" });
+  }, [defaultHerd]);
   const [to, setTo] = useState("");
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -170,6 +177,7 @@ export function AssignHerd({
 
   return (
     <details
+      ref={form}
       className={styles.assignHerd}
       open={defaultHerd ? true : undefined}
     >

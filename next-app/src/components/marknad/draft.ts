@@ -1,6 +1,6 @@
 import type { Mode } from "@/lib/mode";
 
-// What the seller has written and not yet published or saved: in the tab only (sessionStorage), per account and
+// What someone has written and not yet published or saved (an ad, a note in the inbox): in the tab only (sessionStorage), per account and
 // database, so that it is back after a new sign-in and another account never gets it.
 
 /**
@@ -13,6 +13,10 @@ export const draftKey = (
   of: { ad: number } | { kanin: number } | { kull: number } | { wanted: true },
 ) =>
   `marknad:${account}:${host}:${"ad" in of ? of.ad : "kanin" in of ? `kanin${of.kanin}` : "kull" in of ? `kull${of.kull}` : "sok"}`;
+
+/** An internal note on a case in the inbox (#743). */
+export const noteKey = (account: number, host: Mode, item: number) =>
+  `inkorg:${account}:${host}:${item}`;
 
 // storage may be switched off or full: then nothing is kept
 export function forgetDraft(key: string) {

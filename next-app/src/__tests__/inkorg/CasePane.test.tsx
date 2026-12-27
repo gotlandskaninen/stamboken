@@ -102,6 +102,30 @@ afterEach(cleanup);
 beforeEach(() => changeState.mockReset());
 
 describe("CasePane", () => {
+  it("does not show a note being written to the next account in the same tab", () => {
+    const pane = (id: number) => (
+      <ModeProvider mode="prod">
+        <CasePane
+          item={{ ...letter, note_choices: [{ about: "ingen" }] }}
+          user={{ ...user, id }}
+          myGenebanks={[1]}
+          backHref="/"
+          nextHref={null}
+          freeHref={null}
+          now={now}
+        />
+      </ModeProvider>
+    );
+    const { rerender } = render(pane(3));
+    fireEvent.click(screen.getByRole("button", { name: "Skriv anteckning" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Anteckning" }), {
+      target: { value: "Ringde" },
+    });
+    rerender(pane(4));
+    expect(screen.queryByRole("textbox", { name: "Anteckning" })).toBeNull();
+    sessionStorage.clear();
+  });
+
   it("keeps the subject, full mail thread, skipped files and accessible rabbits together", () => {
     view();
     expect(

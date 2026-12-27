@@ -52,12 +52,15 @@ for (const width of [375, 1280])
       const mine = await signedIn(holder);
       const theirs = await signedIn(colleague);
       const page = await mine.newPage();
-      const row = page.getByRole("link", { name: new RegExp(`^#${item} `) });
-      const list = "/stamboken/inkorg?mode=mina&order=newest";
+      const row = page.locator(`#case-row-${item}`);
+      const list = "/stamboken/inkorg?order=newest&visa=mina";
+      const group = (name: string) =>
+        page.getByRole("region", { name, exact: true }).locator(row);
 
       await page.goto(list);
-      await expect(row).toContainText(/Pågår \(du\)\s*sedan \d+ (min|tim)/);
-      await expect(row).not.toContainText("Ny anteckning");
+      await expect(group("Du arbetar med")).toContainText(
+        "Du har börjat med ärendet",
+      );
 
       const note = await theirs.request.post(
         `/api/v2/inkorg/${item}/anteckning`,
@@ -65,7 +68,9 @@ for (const width of [375, 1280])
       );
       expect(note.ok(), await note.text()).toBeTruthy();
       await page.goto(list);
-      await expect(row).toContainText(/Ny anteckning för \d+ min sedan/);
+      await expect(group("Nytt till dig")).toContainText(
+        "En kollega har skrivit en anteckning",
+      );
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -73,25 +78,24 @@ for (const width of [375, 1280])
       ).toBe(true);
 
       const others = await theirs.newPage(); // it is news to the handler only
-      await others.goto("/stamboken/inkorg?order=newest");
-      const seen = others.getByRole("link", {
-        name: new RegExp(`^#${item} `),
-      });
-      await expect(seen).toBeVisible();
-      await expect(seen).not.toContainText("Ny anteckning");
+      await others.goto("/stamboken/inkorg?order=newest&visa=andra");
+      const seen = others.locator(`#case-row-${item}`);
+      await expect(seen).toContainText("Pågår (");
+      await expect(seen).not.toContainText("anteckning");
 
       await page.waitForLoadState("networkidle"); // a click before the page is hydrated does nothing
       await row.click();
       await expect(page.getByText("Ringde. Nytt foto kommer.")).toBeVisible();
       if (width === 1280)
-        await expect(row).not.toContainText("Ny anteckning"); // beside the open case
+        // beside the open case it is read, and keeps its place
+        await expect(group("Nytt till dig")).toContainText(
+          "Du har läst det som var nytt",
+        );
       else await page.waitForLoadState("networkidle");
       await page.goBack();
-      await expect(row).toBeVisible();
-      await expect(row).not.toContainText("Ny anteckning");
+      await expect(group("Du arbetar med")).toBeVisible();
       await page.goto(list);
-      await expect(row).toBeVisible();
-      await expect(row).not.toContainText("Ny anteckning");
+      await expect(group("Du arbetar med")).toBeVisible();
       await mine.close();
       await theirs.close();
     });
