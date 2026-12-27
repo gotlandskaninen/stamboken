@@ -122,6 +122,7 @@ export function CasePane({
                 null
               }
               managers={item.can_ask_managers === true}
+              genebank={item.genebank_id}
               // a part of the photo is framed where the photo is worked on
               documentId={null}
               crop={null}

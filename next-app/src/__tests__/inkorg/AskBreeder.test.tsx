@@ -122,6 +122,9 @@ describe("Svara och Fråga någon annan", () => {
     expect(sessionStorage).toHaveLength(0); // one who comes back now finds nothing to send again
     await screen.findByText("Nej.");
     expect(sessionStorage).toHaveLength(1);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Avbryt" })).toBeEnabled(),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
     expect(sessionStorage).toHaveLength(0);
 
@@ -137,6 +140,80 @@ describe("Svara och Fråga någon annan", () => {
     fireEvent.click(screen.getByRole("button", { name: "Skicka mejlet" }));
     await screen.findByRole("button", { name: /^Fråga/ });
     expect(sessionStorage).toHaveLength(0);
+  });
+
+  it("says again that the mail may have gone when one comes back to its text (#773)", async () => {
+    const open = () =>
+      render(<AskBreeder {...props("Greta", "G2")} userId={3} />);
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Fråga någon annan" }));
+    const text = () => screen.getByRole("textbox", { name: /Svaret hamnar/ });
+    fireEvent.change(text(), { target: { value: "Vilken färg?" } });
+    askBreeder.mockRejectedValue(new Error("fetch failed"));
+    fireEvent.click(screen.getByRole("button", { name: "Skicka mejlet" }));
+    await screen.findByRole("alert");
+    cleanup();
+    open();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Vi vet inte om mejlet gick iväg/,
+    );
+    // to another herd it has not gone
+    fireEvent.change(screen.getByRole("textbox", { name: /^Besättningen/ }), {
+      target: { value: "G7" },
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    cleanup();
+    open();
+    expect(text()).toHaveValue("Vilken färg?");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("locks whom it is to and Avbryt while the mail goes, so what is sent is not kept (#773)", async () => {
+    render(<AskBreeder {...props("Greta", "G2")} userId={3} />);
+    fireEvent.click(screen.getByRole("button", { name: "Fråga någon annan" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /Svaret hamnar/ }), {
+      target: { value: "Vilken färg?" },
+    });
+    let answer = (_: unknown) => {};
+    askBreeder.mockReturnValue(new Promise((done) => (answer = done)));
+    fireEvent.click(screen.getByRole("button", { name: "Skicka mejlet" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Avbryt" })).toBeDisabled(),
+    );
+    expect(
+      screen.getByRole("textbox", { name: /^Besättningen/ }),
+    ).toHaveAttribute("readonly");
+    answer({ ok: true, data: {} });
+    await screen.findByRole("button", { name: "Fråga någon annan" });
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it("does not send a begun text to a new suggestion, or to another genebank's managers (#773)", () => {
+    const form = (breeder: string, genebank: number) => (
+      <AskBreeder
+        {...props("Greta", breeder, true)}
+        userId={3}
+        genebank={genebank}
+      />
+    );
+    const herd = () => screen.getByRole("textbox", { name: /^Besättningen/ });
+    const { rerender } = render(form("G2", 1));
+    fireEvent.click(screen.getByRole("button", { name: "Fråga någon annan" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /Svaret hamnar/ }), {
+      target: { value: "Vilken färg?" },
+    });
+    rerender(form("G7", 1));
+    expect(herd()).toHaveValue("G2");
+    fireEvent.click(screen.getByRole("radio", { name: /andra genbanks/ }));
+    cleanup();
+    render(form("G2", 1));
+    expect(screen.getByRole("radio", { name: /andra genbanks/ })).toBeChecked();
+    cleanup();
+    render(form("G2", 2)); // the case has moved
+    expect(
+      screen.getByRole("radio", { name: /andra genbanks/ }),
+    ).not.toBeChecked();
+    expect(herd()).toHaveValue("");
   });
 
   it("replies to the sender and says who gets it before it goes", async () => {

@@ -819,12 +819,17 @@ describe("Inkorg", () => {
     });
 
     it("says which case has a note or a mail that is not saved or sent, but not of the open one", async () => {
-      for (const key of ["31", "32:mejl"])
+      // 34: written while it was one's own; there is no form to go back to
+      for (const key of ["31", "32:mejl", "34:mejl"])
         sessionStorage.setItem(`inkorg:3:prod:${key}`, '{"text":"Ringde"}');
       const list = grouped([
         item(31, "folj"),
-        item(32, "nya"),
+        item(32, "nya", {
+          state: "tagen",
+          assigned_to: { id: 3, name: "Jag" },
+        }),
         item(33, "nya"),
+        item(34, "nya"),
       ]);
       fetchApi.mockImplementation(async (path: string) =>
         path === "/v2/inkorg/31"
@@ -832,7 +837,7 @@ describe("Inkorg", () => {
           : list,
       );
       const unsaved = () =>
-        [31, 32, 33].filter((id) =>
+        [31, 32, 33, 34].filter((id) =>
           link(id).textContent?.includes(
             "skrivit något som inte är sparat eller skickat",
           ),

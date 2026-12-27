@@ -745,7 +745,8 @@ uppfödaren inte att läsa ut av intyget, eller är det avsändarens egen besät
 som ska få frågan. Den tredje knappen är **Skriv anteckning**, se längre ned.
 
 Formuläret säger vem mejlet går till innan du skickar. Skriv frågan och klicka **Skicka mejlet**. Texten och vem
-den ska till ligger kvar om du går till ett annat ärende, tills du skickar, avbryter eller loggar ut. Vill du skicka en
+den ska till ligger kvar om du går till ett annat ärende, tills du skickar, avbryter eller loggar ut. Om ärendet har
+flyttats till den andra genbanken, eller avsändaren inte längre kan få mejl, väljer du mottagare igen. Vill du skicka en
 del av fotot öppnar du ärendets egen sida med **Visa registrering och historik** och kryssar i **Skicka med en del
 av fotot** i formuläret. Då lägger sig en streckad ram på fotot. Klicka **Visa fotot** och dra ramen runt det
 frågan gäller, så följer den delen med mejlet.

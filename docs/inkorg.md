@@ -478,6 +478,7 @@ dokumentet. Andra poster har inte nyckeln.
   [Gallring](#gallring)); `…/original` svarar då 404.
 - `has_copy`: kopian finns.
 - `paper_wrong`: den senaste sparningen sa att intyget är fel och Stamboken stämmer (#763).
+  En försäljning eller ett bevis från samma foto ändrar det inte (#775).
 - `verified_at`: när handläggaren bekräftade kopian med "stämmer med registret"
   (`matches_registry` i [Maskning](#maskning-och-kopian-på-kaninen)), annars `null`. Dokumentet
   sparar också intygsnumret och individnumret det sparades med (`saved_certificate`, `saved_number`,

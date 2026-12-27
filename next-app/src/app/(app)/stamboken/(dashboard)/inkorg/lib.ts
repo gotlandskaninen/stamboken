@@ -909,7 +909,13 @@ export const answerMovedTo = (item: InboxDetail) =>
   item.events.some((e) => e.kind === "svar_flyttat") ? item.duplicate_of : null;
 
 /** Its handler may write to someone: also one more question while it waits for an answer to one (#758). */
-export const mayAsk = (item: InboxDetail, user: QueueUser) =>
+export const mayAsk = (
+  item: Pick<
+    InboxDetail,
+    "ref_type" | "assigned_to" | "state" | "waiting_on" | "waits_for_sales"
+  >,
+  user: Pick<QueueUser, "id">,
+) =>
   item.ref_type !== "kon" &&
   item.assigned_to?.id === user.id &&
   (item.state === "tagen" ||

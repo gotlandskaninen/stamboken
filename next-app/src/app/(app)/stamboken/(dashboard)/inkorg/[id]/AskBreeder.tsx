@@ -14,7 +14,15 @@ import type { Rect } from "../lib";
 import { askBreeder, type AskTo } from "./ask";
 import styles from "../inkorg.module.css";
 
-type Kept = { text: string; to?: AskTo; herd: string };
+type Kept = {
+  text: string;
+  to?: AskTo;
+  herd: string;
+  /** The genebank whose managers it is to. */
+  genebank?: number | null;
+  /** The connection was lost while it was sent. */
+  unsure?: boolean;
+};
 
 /**
  * **Svara**, to the item's sender (`replyTo`, who the API says gets it, null when nobody can), and **Fråga någon
@@ -33,6 +41,7 @@ export function AskBreeder({
   replyTo,
   breederHerd,
   managers,
+  genebank,
   documentId,
   crop,
   turn,
@@ -46,6 +55,7 @@ export function AskBreeder({
   replyTo: string | null;
   breederHerd: string | null;
   managers: boolean;
+  genebank?: number | null;
   documentId: number | null;
   crop: Rect | null;
   turn: { rotation: number; straighten: number } | null;
@@ -63,10 +73,12 @@ export function AskBreeder({
   const choose = (next: AskTo | null) => {
     setTo(next);
     setError(null); // what was wrong with the other one
+    setUnsure(false);
   };
   // null: the field shows the suggestion, and follows it while the handler has not typed.
   const [herd, setHerd] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [unsure, setUnsure] = useState(false);
   const [pending, start] = useTransition();
   const shown = herd ?? breederHerd ?? "";
   const key = userId === undefined ? null : askKey(userId, env, itemId);
@@ -76,19 +88,28 @@ export function AskBreeder({
     // one who can no longer be written to: the handler chooses the herd anew
     const gone =
       (kept.to === "avsandaren" && !replyTo) ||
-      (kept.to === "genbanksansvarig" && !managers);
+      (kept.to === "genbanksansvarig" &&
+        (!managers || kept.genebank !== genebank));
     /* eslint-disable react-hooks/set-state-in-effect -- the draft exists only in the browser */
     setText(kept.text);
     setHerd(gone ? "" : (kept.herd ?? ""));
     setTo(gone ? "innehavaren" : kept.to);
     setRecalled(true);
+    setUnsure(!gone && !!kept.unsure);
     /* eslint-enable react-hooks/set-state-in-effect */
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once: what is typed since stands
   }, [key]);
   // kept with the herd it shows, which may be another document's suggestion when one comes back
   const keep = (next: Partial<Kept>) => {
     if (!key) return;
-    const now = { text, to: to ?? undefined, herd: shown, ...next };
+    const now = {
+      text,
+      to: to ?? undefined,
+      herd: shown,
+      genebank,
+      unsure,
+      ...next,
+    };
     if (now.text.trim()) keepDraft(key, now);
     else forgetDraft(key);
   };
@@ -105,6 +126,7 @@ export function AskBreeder({
     setText("");
     setRecalled(false);
     setError(null);
+    setUnsure(false);
     onFrame(false);
     onClose?.();
   };
@@ -167,6 +189,8 @@ export function AskBreeder({
       )}
       onSubmit={(e) => {
         e.preventDefault();
+        setError(null);
+        setUnsure(false);
         start(async () => {
           // as WriteNote: one who comes back before the answer does not find it there to send again
           if (key) forgetDraft(key);
@@ -183,9 +207,10 @@ export function AskBreeder({
             to,
             to === "innehavaren" ? chosen : null,
           ).catch(() => null);
-          if (!res?.ok && key && !recallDraft(key)) keep({});
-          if (!res || (!res.ok && [408, 502, 504].includes(res.problem.status)))
-            return setError(t("queueDetail.ask.unsure"));
+          const lost =
+            !res || (!res.ok && [408, 502, 504].includes(res.problem.status));
+          if (!res?.ok && key && !recallDraft(key)) keep({ unsure: lost });
+          if (!res || lost) return setUnsure(true);
           if (res.ok) close();
           else setError(res.problem.detail);
         });
@@ -203,7 +228,7 @@ export function AskBreeder({
                 autoFocus={!recalled && !breederHerd && to === choice}
                 onChange={() => {
                   choose(choice);
-                  keep({ to: choice });
+                  keep({ to: choice, unsure: false });
                 }}
               />
               {t(`queueDetail.ask.to.${choice}`)}
@@ -219,9 +244,11 @@ export function AskBreeder({
             value={shown}
             onChange={(e) => {
               setHerd(e.target.value);
-              keep({ herd: e.target.value });
+              keep({ herd: e.target.value, unsure: false });
               setError(null);
+              setUnsure(false);
             }}
+            readOnly={pending}
             maxLength={20}
             required
             autoFocus={!recalled && !breederHerd && !managers}
@@ -243,6 +270,7 @@ export function AskBreeder({
           value={text}
           onChange={(e) => {
             setText(e.target.value);
+            if (shown) setHerd(shown); // a new suggestion does not change whom a begun text is to
             keep({ text: e.target.value });
           }}
           readOnly={pending}
@@ -276,9 +304,9 @@ export function AskBreeder({
           )}
         </p>
       )}
-      {error && (
+      {(error || unsure) && (
         <p role="alert" className={styles.error}>
-          {error}
+          {error ?? t("queueDetail.ask.unsure")}
         </p>
       )}
       <div className={styles.row}>
@@ -292,6 +320,7 @@ export function AskBreeder({
         <button
           type="button"
           className="sb-btn sb-btn-ghost"
+          disabled={pending}
           onClick={() => {
             if (key) forgetDraft(key);
             close();

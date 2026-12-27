@@ -34,6 +34,7 @@ import {
   type InboxItem,
   type QueueGroup,
   type QueueList,
+  mayAsk,
 } from "./lib";
 import { formatTime } from "@/lib/inkorg";
 import styles from "./inkorg.module.css";
@@ -297,16 +298,18 @@ export function QueueBrowser({
     setUnsaved(
       new Set(
         data.items
-          .map((item) => item.id)
           .filter(
-            (id) =>
-              id !== selected &&
-              (recallDraft(noteKey(user.id, mode, id)) ??
-                recallDraft(askKey(user.id, mode, id))),
-          ),
+            (item) =>
+              item.id !== selected &&
+              (recallDraft(noteKey(user.id, mode, item.id)) ??
+                // a mail only while its form is there to go back to
+                (mayAsk(item, user) &&
+                  recallDraft(askKey(user.id, mode, item.id)))),
+          )
+          .map((item) => item.id),
       ),
     );
-  }, [data.items, selected, user.id, mode]);
+  }, [data.items, selected, user, mode]);
   const list = useRef<HTMLElement>(null);
   // where the page stood when the case was opened from the list; null: it was not
   const scrolled = useRef<number | null>(null);

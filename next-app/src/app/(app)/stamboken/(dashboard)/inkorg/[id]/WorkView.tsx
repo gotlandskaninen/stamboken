@@ -967,6 +967,7 @@ export function WorkView({
                     doc?.breeder_herd ?? item.waiting_on?.herd ?? null
                   }
                   managers={item.can_ask_managers === true}
+                  genebank={item.genebank_id}
                   // A part of the photo at an unsaved angle would be cut at the saved one.
                   documentId={doc && !masking && !unsavedAngle ? doc.id : null}
                   crop={
