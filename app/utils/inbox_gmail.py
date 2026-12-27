@@ -820,11 +820,11 @@ def _reply_identity(msg, sender, item, mailed):
         return None
     # Our mail to the uploader, answered from their address: theirs, whoever else has the address, and the one answer
     # Mina inskick shows them (`uploader`). An address alone can be shared, so nothing else is marked.
-    if mailed == ("user", item.sender_user_id) and sender == _normalize(item.sender_user.email):
+    if mailed == ("user", item.sender_user_id) and mail.writes_from(item.sender_user, sender):
         return {"sender_user": item.sender_user_id, "uploader": True}
-    if mailed is not None and mailed[0] == "user":  # the account our mail went to, from its own address (#543)
+    if mailed is not None and mailed[0] == "user":  # the account our mail went to, from an address of its own (#543)
         account = User.get_or_none(User.id == mailed[1])
-        if account is not None and account.email and sender == _normalize(account.email):
+        if account is not None and mail.writes_from(account, sender):
             return {"sender_user": account.id}
     asked = MailMessage.select(MailMessage.recipient_id).where(
         (MailMessage.kind == "inlasning.fraga")
@@ -850,7 +850,7 @@ def _reply_identity(msg, sender, item, mailed):
         # the receipt of a link's case may have gone to an earlier address that still counts for login (#543)
         if sender in map(_normalize, report_code.mail_addresses(Member.get_by_id(member.id), inbox.now())):
             return {"sender_member": member.id}
-    if item.sender_user_id and sender == _normalize(item.sender_user.email):
+    if item.sender_user_id and mail.writes_from(item.sender_user, sender):
         return {"sender_user": item.sender_user_id}
     told = MailMessage.select(MailMessage.recipient_id).where(
         MailMessage.kind.in_(("inlasning.fraga", "inlasning.kvitto"))
@@ -861,7 +861,7 @@ def _reply_identity(msg, sender, item, mailed):
     users = User.select(User.id, User.email).where(User.id.in_(told))
     # the genebank's managers asked (…/fraga-genbanksansvarig), or the account the report's receipt went to (#543)
     for asked_user in users.order_by(User.id):
-        if sender == _normalize(asked_user.email):
+        if mail.writes_from(asked_user, sender):
             return {"sender_user": asked_user.id}
     if original_sender:
         return {"sender_member": item.member_id} if item.member_id else {}

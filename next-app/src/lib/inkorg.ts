@@ -154,6 +154,9 @@ export function planImage(
   };
 }
 
+/** Where a member changes the address in the matrikel: Min profil, Kontaktuppgifter. */
+export const EMAIL_CHANGE_HREF = "/stamboken/profil#kontaktuppgifter";
+
 /** Where a notice leads: a rabbit's page, `klar` to Mina inskick, the rest to the queue. */
 export function noticeHref(
   n: Pick<Notice, "kind" | "item_id" | "individual_number" | "herd">,
@@ -164,6 +167,7 @@ export function noticeHref(
   if (n.kind === "kull_kan_slutforas") return "/stamboken/arsrapport";
   if (n.kind === "kull_registreras")
     return "/stamboken/min-besattning?tab=breeding";
+  if (n.kind === "mejladress") return EMAIL_CHANGE_HREF;
   // #374: the seller answers, and the buyer reads a rejection's reason, under Min besättning
   if (
     n.kind === "forsaljning_begard" ||

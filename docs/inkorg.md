@@ -1808,8 +1808,8 @@ Frågan sparas som händelsen `fraga`, och mejlet `inlasning.fraga` köas:
 
 - **`…/svara`:** till samma mottagare som postens andra mejl (se [Mejl](#mejl)): uppladdarens
   konto, länkens medlem för foton från årsrapportens länk, eller adressen en mejlad post kom från,
-  men bara när Gmail har godkänt den (`sender_authenticated`). Kontot eller medlemmen måste ha en
-  giltig e-postadress. Det krävs ingen besättning.
+  men bara när Gmail har godkänt den (`sender_authenticated`). Mottagaren måste ha en
+  giltig e-postadress: ett konto den i matrikeln eller sin egen ([mejl.md](mejl.md#mejl-till-ett-konto)). Det krävs ingen besättning.
   Ämnesraden är "Om ditt inskick till Stamboken (ärende 12)". Detaljsvaret visar mottagaren i
   `reply_to` (kontots eller medlemmens namn, eller adressen), och `null` när ingen kan få mejlet.
 - **`…/fraga-besattning`:** till innehavaren av `herd` enligt matrikeln (medlemskapets huvudmedlem). API:t
@@ -1835,8 +1835,8 @@ svaret som avslutar posten ("Besvarat"). Posten blir `vantar_uppfodare`.
 
 Svaret kommer till föreningens brevlåda. Det läggs på posten som händelsen `svar`, med svarets
 foton som nya dokument, bara när Gmail har godkänt avsändarens domän och avsändaren är den som
-fick frågan (också en genbanksansvarig, med sitt kontos adress), postens avsändare (uppladdarens
-konto, länkens medlem eller den mejlade postens adress) eller besättningens innehavare. Väntade posten på svaret
+fick frågan (också en genbanksansvarig), postens avsändare (uppladdarens
+konto, länkens medlem eller den mejlade postens adress) eller besättningens innehavare. Ett konto känns igen både på sin adress i matrikeln och på kontots. Väntade posten på svaret
 (`vantar_uppfodare`) eller var den `ofullstandig` blir den `tagen` igen, och handläggaren får notisen
 `svar`. Mejlen om en ofullständig post ber avsändaren svara med det som saknas. Annars blir svaret en egen post med `maybe_item` (se
 [Mejlade poster](#mejlade-poster)).
@@ -2227,7 +2227,7 @@ och `text`. `fraga` är ett mejl från "Svara avsändaren" (`…/svara`) eller a
 markerades ofullständig, och `svar` är uppladdarens svar.
 
 - Ett svar är uppladdarens bara när mejlläsaren märkte det med `uploader` när det kom in. Svaret
-  ska komma från kontots adress och svara på ett mejl som vi skickade till uppladdaren, till exempel
+  ska komma från uppladdarens adress i matrikeln eller från kontots, och svara på ett mejl som vi skickade till uppladdaren, till exempel
   från "Svara avsändaren", mejlet om ofullständig post eller påminnelsen. Svaret sparas då som
   uppladdarens (`sender_user`), också när en medlem har samma adress, så att den medlemmens radering
   inte tar det. Också en länks medlem och en mejlad posts avsändare får `uploader` när de svarar på vårt
@@ -2291,6 +2291,7 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `forsaljning_registrerad` | En kanin från din besättning är registrerad som såld | kontot för säljarbesättningens huvudmedlem när försäljningen har registrerats direkt från en post eller genbanksansvarig har godkänt den i säljarens ställe, också utan e-postadress (Jonas 2026-12-07); med kaninens nummer, länkar till kaninen |
 | `kull_kan_slutforas` | Köpet av {nummer} är registrerat. Nu kan du slutföra kullen efter {namn}. | #584: kontot för köparbesättningens huvudmedlem och kontona som sparade kullarna, om de har tillgång till besättningen och inte redan fått den sedan kullen sparades, när honan som en kull i rapporten väntade på kommer in i besättningen på eller före kullens födelsedag; aldrig i sammandraget; länkar till Årsrapport |
 | `kull_registreras` | Köpet av {nummer} är registrerat. Registrera kullen efter {namn} under Kullar och parningar. Kullen räknas inte i årsrapporten. | samma, när kullens runda har stängt; länkar till Kullar och parningar |
+| `mejladress` | Mejl från Stamboken går nu till adressen i matrikeln: {adressen} | #748, en enda gång (Jonas 2026-12-27): konton vars person har ett aktivt medlemskap och en annan adress i matrikeln än på kontot. `tell_of_register_address` körs vid varje start av riktiga stamboken, men skapar inget om någon sådan notis finns; adressen läses när notisen visas (är kontot bortkopplat från personen står det att mejlen går till kontots adress). Aldrig i sammandraget; länkar till Kontaktuppgifter i Min profil |
 
 En notis blir läst när posten öppnas (`GET /api/v2/inkorg/{id}`), när Mina inskick öppnas
 (notiser av typen `klar`) eller genom `…/notiser/las`.

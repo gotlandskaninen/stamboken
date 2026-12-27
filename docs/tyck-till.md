@@ -107,12 +107,17 @@ Det är grinden: ingen separat flagga slår funktionen på eller av.
 
 Mejlet (`tyck_till.inskick`) har ämnet `[Tyck till] <repo>#<nummer> <referens>`
 och bilderna som bilagor. Raden `Från:` har avsändarens namn och e-postadress,
-och `Reply-To` är adressen. Med `kontakt` tas namn och adress från kontot när
-mejlet byggs. Formuläret i Stamboken och medlemsregistret skickar det alltid och
-visar det i en text i stället för ett val. Ett konto utan användbar e-postadress
-kan skriva en, frivilligt; annars gäller kontots. En
+och `Reply-To` är adressen. Med `kontakt` tas kontots namn och adressen från
+matrikeln när mejlet byggs, eller kontots adress om matrikeln ingen har
+(`user_address`, se [mejl.md](mejl.md#mejl-till-ett-konto)). `reply_to` i svaret är samma
+adress, och formuläret visar den ur `register_email` i `GET /api/user`: "Vi mejlar dig på …" med länken
+**Byt adress** till Min profil, i en ny flik så att det man har skrivit står kvar. Länken visas bara när
+adressen går att byta där (`can_change_email`, inte utan person och inte för ett friexemplar) och aldrig
+i testmiljön. Konto-kortet i Min profil har samma rad (`MailAddressLine`). Formuläret i Stamboken och medlemsregistret skickar det alltid och
+visar det i en text i stället för ett val. Finns ingen användbar adress i matrikeln eller på kontot
+kan man skriva en, frivilligt. En
 sida som öppnades före ändringen och har det gamla krysset tomt skickar inte
-`kontakt`, och då går varken namn eller kontots adress med. Det gäller också
+`kontakt`, och då går varken namn eller adress med. Det gäller också
 formuläret som frågar efter adressen (den publika webbplatsen,
 inloggningssidorna, intygens kontrollsida och felsidorna), även för den som är
 inloggad.

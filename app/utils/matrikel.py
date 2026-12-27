@@ -76,7 +76,14 @@ from utils.login_code import (
     reserve_on_leaving_friexemplar,
     void,
 )
-from utils.mail import cancel_member_added, enqueue_mail, forget_recipient, queue_member_added, was_main_member
+from utils.mail import (
+    cancel_member_added,
+    enqueue_mail,
+    forget_recipient,
+    forget_register_address,
+    queue_member_added,
+    was_main_member,
+)
 from utils.membership_lifecycle import Event, Status, next_state, state_of
 from utils.organization import parse_organization_fields
 from utils.postal import (  # noqa: F401 — public helpers
@@ -1750,6 +1757,7 @@ def _detach_user_locked(person: Member, *, actor: User | None, mode: str) -> int
     user_id = person.user_id
     person.user = None
     person.save()
+    forget_register_address(user_id)
     write_matrikel_audit(
         actor, "person_user_unlinked", person.membership, {"person_id": person.id, "user_id": user_id, "source": mode}
     )

@@ -239,8 +239,12 @@ rutan finns kvar när du stänger Tyck till.
    texten på GitHub.
 
 Skickar du inifrån Stamboken eller medlemsregistret får föreningen alltid ditt namn och din
-e-postadress, så att den kan svara dig. De läggs aldrig ut på GitHub. Har ditt konto ingen
-e-postadress kan du skriva en i **Din e-postadress (frivillig)**. På den publika
+e-postadress, så att den kan svara dig. De läggs aldrig ut på GitHub. Svaret går till din
+e-postadress i matrikeln. Formuläret visar den efter "Vi mejlar dig på", och **Byt adress** öppnar
+din [profil](#uppdatera-din-profil) i en ny flik. Länken visas inte i testmiljön, där adressen inte
+går att byta. Finns ingen adress i matrikeln går svaret till
+adressen på ditt konto, och har kontot heller ingen kan du skriva en i
+**Din e-postadress (frivillig)**. På den publika
 webbplatsen, inloggningssidorna, intygens kontrollsida och felsidorna frågar formuläret
 efter din e-postadress, också när du är inloggad.
 
@@ -1512,14 +1516,17 @@ medlemskapets uppgifter.
 - **Profilbild**: klicka **Ladda upp bild**, välj en bild (gärna minst 128 × 128 pixlar,
   högst 5 MB) och klicka **Spara**. Loggar du in med föreningskontot (Google) kan du i
   stället slå på **Använd Google-profilbild**.
+- **Konto**: under "Vi mejlar dig på" står adressen som mejl från Stamboken går till. **Byt adress**
+  leder till **Kontaktuppgifter**.
 - **Kontaktuppgifter**: fyll i **Telefon**, **E-post**, **Gatuadress**, **Postnummer**
   och **Postort**, klicka **Spara**. Uppgifterna används i medlemsmatrikeln och för
-  föreningens utskick. Byter du e-postadress får den nya adressen en kod. Skriv koden
+  föreningens utskick. Mejl från Stamboken går till e-postadressen här, också om du
+  loggar in med en annan adress. Byter du e-postadress får den nya adressen en kod. Skriv koden
   under **Kod** och klicka **Byt adress**. Sedan loggas du ut och loggar in igen.
   E-postadressen går att byta men inte att ta bort, och den byts i riktiga stamboken, inte i
   testmiljön. Har gatuadressen, postnumret eller
   postorten ändrats sedan du öppnade sidan sparas ingenting. Ladda då om sidan och ändra igen.
-  Familjemedlemmar och skötare ändrar sin egen telefon och e-post på samma sätt. Adressen
+  Familjemedlemmar och skötare ändrar sin egen telefon och e-post på samma sätt. Postadressen
   gäller hela hushållet och ändras av huvudmedlemmen.
 - **Publicering i Koharen**: svara **Ja** eller **Nej** på om besättningen får stå med i
   Koharens lista över aktiva besättningar. Svarar du **Ja** står namn och besättningsnummer
@@ -2210,6 +2217,8 @@ på den. Vart den leder beror på vad den gäller:
 - en notis om köparens e-postadress leder till
   [Kontrollera köparens e-postadress](#kontrollera-köparens-e-postadress);
 - en notis om att ditt inskick är klart leder till **Mina inskick**;
+- en notis om att mejl från Stamboken nu går till adressen i matrikeln leder till
+  **Kontaktuppgifter** under **Profil**, där du kan byta den;
 - en notis om att en kull kan slutföras leder till **Årsrapport**, och efter rundan till
   **Kullar och parningar**;
 - övriga notiser leder till ärendet i inkorgen.

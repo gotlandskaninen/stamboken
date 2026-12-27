@@ -55,7 +55,7 @@ from utils.herd_tracking import HerdTrackingError, HerdTrackingInvalid, reject_c
 from utils.inbox_purge import _current_sale
 from utils.individual_commands import lock_individual_for_edit, record_sale
 from utils.individual_number_v2 import digital_holder
-from utils.mail import MAIL_KINDS, MAIL_NO_LONGER_RELEVANT, enqueue_mail, is_address, mail_kind
+from utils.mail import MAIL_KINDS, MAIL_NO_LONGER_RELEVANT, enqueue_mail, is_address, mail_kind, user_address
 from utils.members import STOCKHOLM
 from utils.purchase_notice import MATCH_DAYS, _in_genebank, individuals_in_genebank
 
@@ -913,8 +913,7 @@ def _sender_address(item):
     kind, key = inbox.sender_recipient(item)
     if kind == "inbox_sender":
         return _address(item.sender_address)
-    model = User if kind == "user" else Member
-    return _address(model.select(model.email).where(model.id == key).scalar())
+    return user_address(User.get_by_id(key)) if kind == "user" else _address(Member.get_by_id(key).email)
 
 
 def _report_tells(row_id):
@@ -959,7 +958,11 @@ def _decided(request, user, state, manager=False, **fields):
                 dedupe_key=f"forsaljning.svar:{request.id}:sender",
             )
             told = True
-    elif request.requested_by_id is not None and (member is None or member.user_id != request.requested_by_id):
+    elif (
+        request.requested_by_id is not None
+        and (member is None or member.user_id != request.requested_by_id)
+        and (mailed is None or user_address(request.requested_by) != mailed)  # a household's one mailbox: one mail
+    ):
         _mail("forsaljning.svar", None, request, user, to="user", manager=manager)  # a family member or keeper asked
     if manager and request.from_herd.herd not in OUTSIDE_GENEBANK_HERDS:  # sold outside: no seller to tell
         _mail("forsaljning.avgjord", inbox.herd_holder(request.from_herd_id), request, user)
