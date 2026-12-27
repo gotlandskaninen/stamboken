@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTranslation } from "react-i18next";
 import {
   Avatar,
   Box,
@@ -42,7 +43,9 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
   // The tour starts once the drawer has finished closing, so its focus return
   // does not pull focus out of the tour.
   const tourAfterClose = useRef(false);
-  const unreadLabel = badgeLabel(inbox.unread);
+  const { t } = useTranslation();
+  // on the phone: what needs the user in the Inkorg before what they have not read
+  const pip = badgeLabel(inbox.needs_you || inbox.unread);
   // From WIDE_NAV the top links show and the menu button hides; a drawer left open closes.
   const wide = useMediaQuery(WIDE_NAV);
   // Closed for good, not just hidden: narrowing again must not reopen it.
@@ -61,19 +64,23 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
             type="button"
             className={styles.menuBtn}
             aria-label={
-              unreadLabel ? `Meny, ${unreadLabel} olästa notiser` : "Meny"
+              inbox.needs_you
+                ? `Meny, ${t("sidebar.needsYou", { count: inbox.needs_you })}`
+                : pip
+                  ? `Meny, ${pip} olästa notiser`
+                  : "Meny"
             }
             data-tour="menu"
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen((v) => !v)}
           >
             <SbIcon name="menu" size={22} />
-            {unreadLabel && (
+            {pip && (
               <span
                 className={`${styles.navBadge} ${styles.menuPip}`}
                 aria-hidden="true"
               >
-                {unreadLabel}
+                {pip}
               </span>
             )}
           </button>
@@ -89,7 +96,7 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
           </Link>
           <TopbarNav
             worksInQueue={inbox.works_in_queue}
-            unread={inbox.unread}
+            needsYou={inbox.needs_you}
             hasHerd={!!user?.is_owner?.length}
             forms={mayFetchForms(user)}
             genetics={genebanksFor(user).length > 0}
@@ -202,6 +209,7 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
           }}
           worksInQueue={inbox.works_in_queue}
           unread={inbox.unread}
+          needsYou={inbox.needs_you}
         />
       </Drawer>
       <TyckTillDialog

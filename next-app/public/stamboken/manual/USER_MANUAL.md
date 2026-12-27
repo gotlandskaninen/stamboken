@@ -184,8 +184,8 @@ annars finns i kontomenyn ligger. Menyn stängs när du väljer något, när du 
 utanför den och med **✕**.
 
 Har du olästa notiser står antalet på knappen med ditt namn, vid **Notiser** i
-kontomenyn och på menyknappen på mobilen. Arbetar du med inläsningen står det också vid
-**Inkorg**.
+kontomenyn och på menyknappen på mobilen. Arbetar du med inläsningen står vid **Inkorg** hur
+många ärenden som behöver dig, och då är det den siffran som står på menyknappen på mobilen.
 
 #### Visa runt
 
@@ -2238,7 +2238,8 @@ på den. Vart den leder beror på vad den gäller:
 - övriga notiser leder till ärendet i inkorgen.
 
 **Markera alla som lästa** läser alla. Antalet olästa visas på knappen med ditt namn, vid **Notiser** i
-kontomenyn och på menyknappen på mobilen, och vid **Inkorg** om du arbetar med inläsningen.
+kontomenyn och på menyknappen på mobilen. Arbetar du med inläsningen och har ärenden som behöver
+dig visar menyknappen hur många de är.
 
 #### Kontrollera köparens e-postadress
 

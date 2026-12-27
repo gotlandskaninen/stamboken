@@ -57,8 +57,28 @@ for (const width of [375, 1280]) {
       return (await res.json()).total;
     };
 
+    /** The menu says as many as the top of the page, also after an action; returns how many. */
+    const needsMe = async () => {
+      const top = page
+        .getByRole("banner")
+        .getByRole("link", { name: /^Inkorg/ });
+      const menu =
+        width < 1100 ? page.getByRole("button", { name: /^Meny/ }) : top;
+      let count = "";
+      await expect(async () => {
+        const says = await page.getByText(/behöver dig\.$/).textContent();
+        count = says!.match(/\d+/)![0];
+        await expect(menu).toHaveAccessibleName(
+          new RegExp(` ${count} ärenden? behöver dig$`),
+          { timeout: 500 },
+        );
+      }).toPass();
+      return Number(count);
+    };
+
     await page.goto("/stamboken/inkorg");
     await page.waitForLoadState("networkidle"); // a click before the page is hydrated does nothing
+    const before = await needsMe();
     const person = page.getByRole("combobox", { name: "Är någon borta?" });
     await person.selectOption({ label: name });
     await expect(
@@ -125,6 +145,7 @@ for (const width of [375, 1280]) {
       page.getByRole("heading", { name: `${name} har inga öppna ärenden` }),
     ).toBeVisible();
     expect(await holders()).toBe(0);
+    expect(await needsMe()).toBeLessThan(before);
     await status.getByRole("button", { name: "Ångra" }).click();
     await expect(
       page.getByRole("heading", { name: `${name} har 3 öppna ärenden` }),

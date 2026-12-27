@@ -72,6 +72,8 @@ export interface Notice {
 export interface InboxCount {
   unread: number;
   works_in_queue: boolean;
+  /** The queue's cases that need the user, as at the top of the Inkorg (#743); 0 for one who does not work there. */
+  needs_you: number;
 }
 
 // The API sends UTC; the association reads Stockholm time. An explicit zone
@@ -104,7 +106,11 @@ export const formatDayTime = (iso: string, lang = "sv") =>
     minute: "2-digit",
   })}`;
 
-export const NO_INBOX: InboxCount = { unread: 0, works_in_queue: false };
+export const NO_INBOX: InboxCount = {
+  unread: 0,
+  works_in_queue: false,
+  needs_you: 0,
+};
 
 export const STATUS_TEXT: Record<InskickStatus, string> = {
   mottaget: "Mottaget",

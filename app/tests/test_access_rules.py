@@ -251,7 +251,7 @@ class TestOwnUploadsUnpromoted(InboxTest):
                 ids = [item["id"] for item in listed.get_json()["items"]]
                 self.assertEqual(ids, [own.id])
                 count = client.get("/api/v2/inkorg/notiser/antal", base_url=base)
-                self.assertEqual(count.get_json(), {"unread": 0, "works_in_queue": False})
+                self.assertEqual(count.get_json(), {"unread": 0, "works_in_queue": False, "needs_you": 0})
         self.assertEqual(db.InboxItem.select().count(), 2)
         self.assertEqual(os.listdir(self.folder), [])
 

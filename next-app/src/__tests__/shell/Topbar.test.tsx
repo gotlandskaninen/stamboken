@@ -40,4 +40,19 @@ describe("Topbar", () => {
     const nav = screen.getByRole("navigation", { name: "Huvudmeny" });
     expect(!!within(nav).queryByRole("link", { name: "Genetik" })).toBe(sees);
   });
+
+  it.each([
+    [2, 5, "Meny, 2 ärenden behöver dig", "2"],
+    [120, 5, "Meny, 120 ärenden behöver dig", "99+"],
+    [0, 5, "Meny, 5 olästa notiser", "5"],
+    [0, 0, "Meny", ""],
+  ])(
+    "on the phone, with %i cases that need the user and %i unread",
+    (needs_you, unread, name, shown) => {
+      render(<Topbar inbox={{ works_in_queue: true, needs_you, unread }} />);
+      expect(screen.getByRole("button", { name }).textContent).toBe(shown);
+      const inkorg = screen.getByRole("link", { name: /^Inkorg/ });
+      expect(inkorg.textContent).toBe(needs_you ? `Inkorg${shown}` : "Inkorg");
+    },
+  );
 });

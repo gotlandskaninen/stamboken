@@ -481,16 +481,16 @@ def _grouped(query, scoped, args, newest, searched):
     that is `searched` hides none of what it found. `next_untaken` is the oldest in "nya" of the items in `scoped`.
     """
     after, stood = args.get("after", type=int), args.get("group")
-    every = list(InboxItem.select().where(inbox.queued(), InboxItem.state.in_(inbox.OPEN_STATES)))
+    every = inbox.open_items()
     fresh = inbox.news(every, current_user)
     group_of = inbox.queue_groups(every, current_user, fresh)
+    needs_you = inbox.needs_you(group_of)  # as the menu's: the open item's news are read
     listed = set(query.where(InboxItem.state.in_(inbox.OPEN_STATES)).select(InboxItem.id).scalars())
     if stood == "nytt" and any(
         i.id == after and i.assigned_to_id == current_user.id and inbox.can_handle(current_user, i.genebank_id)
         for i in every
     ):
         group_of[after] = "nytt"
-    needs_you = sum(g in inbox.NEEDS_YOU for g in group_of.values())
     if stood not in inbox.GROUPS:
         stood = group_of.get(after)
 
@@ -1063,11 +1063,18 @@ def notices():
     return jsonify({"notices": rows, "unread": inbox.unread_count(current_user)})
 
 
-# [Next.js] The menu's counter, and whether to show the queue at all.
+# [Next.js] The menu's counters, and whether to show the queue at all.
 @inbox_bp.route("/inkorg/notiser/antal", methods=["GET"])
 @json_login_required
 def notice_count():
-    return jsonify({"unread": inbox.unread_count(current_user), "works_in_queue": inbox.works_in_queue(current_user)})
+    works = inbox.works_in_queue(current_user)
+    return jsonify(
+        {
+            "unread": inbox.unread_count(current_user),
+            "works_in_queue": works,
+            "needs_you": inbox.needs_you(inbox.queue_groups(inbox.open_items(), current_user)) if works else 0,
+        }
+    )
 
 
 @inbox_bp.route("/inkorg/notiser/las", methods=["POST"])
