@@ -2706,7 +2706,9 @@ def _notice_text(notice, number):
         return LITTER_NOTICES[notice.kind].format(number=doe.number, name=doe.name or doe.number)
     if notice.kind == REGISTER_ADDRESS_NOTICE:
         address = register_address(notice.user)
-        return "Mejl från Stamboken går nu till adressen i matrikeln" + (f": {address}" if address else "")
+        if address is None:  # unlinked from the person since
+            return "Mejl från Stamboken går till adressen på ditt konto"
+        return f"Mejl från Stamboken går nu till adressen i matrikeln: {address}"
     return NOTICE_TEXTS.get(notice.kind, notice.kind)
 
 

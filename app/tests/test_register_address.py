@@ -251,7 +251,7 @@ class TestNotice(GmailTest):
         self.assertEqual((inbox.tell_of_register_address(), self.notices()), (0, [self.owner.id]))
 
     def test_it_names_the_address_and_is_never_in_the_digest(self):
-        link(self.owner)
+        person = link(self.owner)
         inbox.tell_of_register_address()
         (shown,) = inbox.notices_json(self.owner, unread_only=True, limit=5, offset=0)
         self.assertEqual(shown["text"], f"Mejl från Stamboken går nu till adressen i matrikeln: {REGISTER}")
@@ -260,6 +260,9 @@ class TestNotice(GmailTest):
         self.assertEqual(inbox.queue_digests(), 1)
         built = mail.MAIL_KINDS["notis.sammandrag"].build({"user_id": self.owner.id})
         self.assertEqual([row["text"] for row in built["notices"]], ["Ett svar har kommit in"])
+        db.Member.update(user=None).where(db.Member.id == person.id).execute()
+        shown = [row["text"] for row in inbox.notices_json(self.owner, unread_only=True, limit=5, offset=0)]
+        self.assertIn("Mejl från Stamboken går till adressen på ditt konto", shown)
 
 
 class TestInbox(GmailTest):
