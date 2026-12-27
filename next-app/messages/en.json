@@ -632,6 +632,7 @@
       "buyerReason_framgar_inte": "The document does not say",
       "acknowledge": "I have read the information and want to remove the rabbit from my herd.",
       "lockNote": "After the move you can no longer edit the rabbit or issue and update digital certificates for it.",
+      "adNote": "The rabbit is also removed from the ad.",
       "confirmButton": "Confirm move",
       "moved": "{{name}} has been moved to {{herd}}.",
       "movedOutside": "{{name}} is sold outside the genebank.",

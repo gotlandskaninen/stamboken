@@ -1313,6 +1313,7 @@ export function IndividualDetail({
         error={sellError}
         countPhotos={photoCount}
         ownHerds={user.is_owner}
+        advertised={user.listings === mode && individual.ad?.state === "publik"}
         memberLookup={memberLookup}
         onPrintCertificate={
           canPrintCertificate ? () => setCertificateOpen(true) : undefined

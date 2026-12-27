@@ -533,6 +533,7 @@
       "buyerNote": "Gib dem Käufer den Übertragungsnachweis. Darauf stehen die Informationen des Vereins für den Käufer.",
       "acknowledge": "Ich habe die Informationen gelesen und möchte das Kaninchen aus meiner Herde entfernen.",
       "lockNote": "Nach dem Umzug kannst du das Kaninchen nicht mehr bearbeiten oder digitale Zertifikate dafür ausstellen und aktualisieren.",
+      "adNote": "Das Kaninchen wird auch aus der Anzeige entfernt.",
       "confirmButton": "Umzug bestätigen",
       "moved": "{{name}} wurde nach {{herd}} verschoben.",
       "movedOutside": "{{name}} ist außerhalb der Genbank verkauft.",

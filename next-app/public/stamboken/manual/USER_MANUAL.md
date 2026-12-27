@@ -1236,8 +1236,8 @@ klickar du **Anmäl annonsen**. Genbanksansvarig läser anmälan.
 
 När en kanin byter besättning registrerar säljaren försäljningen. Kaninen försvinner
 från din besättning och dyker upp hos köparen. Efter försäljningen kan du inte längre
-ändra kaninens uppgifter eller utfärda intyg för den. Samma väg används när kaninen
-flyttar utan att säljas.
+ändra kaninens uppgifter eller utfärda intyg för den. Har kaninen en annons tas den bort
+ur annonsen. Samma väg används när kaninen flyttar utan att säljas.
 
 1. Öppna kaninens sida, klicka **Sälj eller flytta**.
    Dialogen **Sälj Namn** öppnas.

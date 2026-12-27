@@ -770,6 +770,7 @@
       "buyerReason_framgar_inte": "Framgår inte av underlaget",
       "acknowledge": "Jag har tagit del av informationen och vill ta bort kaninen från min besättning.",
       "lockNote": "Efter försäljningen kan du inte längre ändra uppgifterna om kaninen eller utfärda och uppdatera digitala intyg för den.",
+      "adNote": "Kaninen tas också bort ur annonsen.",
       "confirmButton": "Bekräfta försäljning",
       "moved": "{{name}} är såld till {{herd}}.",
       "movedOutside": "{{name}} är såld utanför genbanken.",
