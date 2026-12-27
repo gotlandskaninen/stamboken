@@ -39,6 +39,9 @@ const actions = vi.hoisted(() => ({
 }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/annonser/actions", () => actions);
 vi.mock("@/app/(app)/(public)/annonser/actions", () => ({}));
+vi.mock("@/components/individual/RabbitPhotos", () => ({
+  RabbitPhotos: () => null,
+}));
 vi.mock("@/components/shell/ModeSwitch.client", () => ({
   useModeSwitch: () => ({ label: "Byt" }),
   ModeSwitchButton: () => null,
@@ -274,6 +277,31 @@ describe("the wanted form", () => {
       expect(document.activeElement?.id).toBe(`falt-${field}`),
     );
   });
+});
+
+it("a sale ad's form has the Koharen tick, and sends it", async () => {
+  actions.createListing.mockResolvedValue({
+    ok: false,
+    status: 500,
+    error: "Nej",
+  });
+  render(
+    <ModeProvider mode="prod">
+      <ListingForm account={5} host="prod" underlag={underlag()} rabbitId={1} />
+    </ModeProvider>,
+  );
+  const tick = screen.getByRole("checkbox", { name: /Koharen/ });
+  expect(tick).toHaveAccessibleName(
+    "Ta med annonsen i Koharen också Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten, bilderna och de kontaktuppgifter du har kryssat för.",
+  );
+  fireEvent.click(tick);
+  fireEvent.click(screen.getByRole("button", { name: "Förhandsgranska" }));
+  await waitFor(() =>
+    expect(actions.createListing).toHaveBeenCalledWith(
+      "konto-5",
+      expect.objectContaining({ koharen: true, individuals: [1] }),
+    ),
+  );
 });
 
 describe("the public wanted ad", () => {
