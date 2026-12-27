@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Box } from "@mui/material";
-import type { Film } from "@/lib/films";
+import type { Film, FilmFile } from "@/lib/films";
 
 /**
  * A film in the manual: standing on a phone, lying on a computer. The format is
@@ -19,14 +19,19 @@ export function FilmPlayer({
   title: string;
   film: Film;
 }) {
-  const [format, setFormat] = useState<"staende" | "liggande">();
+  // The file itself is kept, so that nothing changes it under someone watching.
+  const [file, setFile] = useState<FilmFile>();
   useEffect(() => {
+    const wide = window.matchMedia("(min-width:900px)").matches;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the server does not know the width
-    setFormat(
-      window.matchMedia("(min-width:900px)").matches ? "liggande" : "staende",
+    setFile(
+      (chosen) =>
+        chosen ??
+        film[wide ? "liggande" : "staende"] ??
+        film.liggande ??
+        film.staende,
     );
-  }, []);
-  const file = format && (film[format] ?? film.liggande ?? film.staende);
+  }, [film]);
 
   // Sized in CSS, so that the page does not move when the browser's width is known.
   const standing = { aspectRatio: "9 / 16", maxWidth: "18rem" };
@@ -53,7 +58,7 @@ export function FilmPlayer({
           width: "100%",
           // Once a file is chosen the box keeps its shape, also when the phone is turned.
           ...(file
-            ? file === film.liggande
+            ? file.url === film.liggande?.url
               ? lying
               : standing
             : {

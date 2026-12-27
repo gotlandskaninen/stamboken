@@ -86,7 +86,7 @@ export default async function ArsrapportIndex() {
           </ul>
         )}
         {film && (
-          <p>
+          <p className={styles.herdLine}>
             <a href={MANUAL_PATH + REPORT_FILM_ANCHOR}>
               Se filmen: så gör du årsrapporten
             </a>

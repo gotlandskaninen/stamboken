@@ -139,9 +139,9 @@ filmen (mp4, högst 25 MB). Öppna **Film i manualen** på filmen och fyll i fil
 formatet och stillbilden. Gör det en gång för det stående formatet (mobil) och en gång för
 det liggande (dator). Finns bara ett format visas det överallt.
 
-**Byt en film:** öppna den i Media, ladda upp den nya filen och spara. Uppgifterna under
-**Film i manualen** står kvar, och den nya filmen visas direkt. En post med filmens namn tar
-bara emot en ny mp4-fil.
+**Byt en film:** ladda upp den nya som en egen post, med samma filmnamn och format. Den som
+sparades senast visas, direkt. Radera sedan den gamla posten: sparar någon den igen visas den på
+nytt. Filen på en filmpost går inte att byta ut, för ett nekat byte skulle radera filmen.
 
 **En ny film:** lägg till namnet i `FILM_NAMES` i `next-app/src/lib/films.ts` och länken i
 manualen.

@@ -17,12 +17,12 @@ async function loadFilms(): Promise<Films> {
     if (!film || !filmFormat || !url) continue;
     const formats = (films[film] ??= {});
     // Two files for the same place: the one saved last is shown.
-    formats[filmFormat] ??= {
-      url,
-      poster:
-        (filmStill && typeof filmStill === "object" && filmStill.url) ||
-        undefined,
-    };
+    // The still's own post may have got another kind of file since it was picked.
+    const still =
+      typeof filmStill === "object" && filmStill?.mimeType?.startsWith("image/")
+        ? filmStill.url
+        : undefined;
+    formats[filmFormat] ??= { url, poster: still || undefined };
   }
   return films;
 }

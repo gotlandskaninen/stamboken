@@ -28,9 +28,15 @@ describe("the films read from the media library", () => {
   it("keeps the file saved last, and reads again at every call", async () => {
     find.mockResolvedValueOnce({
       docs: [
-        { ...file("/ny.mp4"), filmStill: { url: "/ny.jpg" } },
+        {
+          ...file("/ny.mp4"),
+          filmStill: { url: "/ny.jpg", mimeType: "image/jpeg" },
+        },
         file("/gammal.mp4"),
-        file("/l.mp4", "liggande"),
+        {
+          ...file("/l.mp4", "liggande"),
+          filmStill: { url: "/x.mp4", mimeType: "video/mp4" },
+        },
       ],
     });
     expect(await getFilms()).toEqual({

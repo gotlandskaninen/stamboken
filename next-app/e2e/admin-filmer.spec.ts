@@ -198,36 +198,33 @@ test("with one format, then both, and a changed file", async ({
     await m.context.close();
   });
 
-  await test.step("a refused change keeps the old file", async () => {
+  await test.step("a film's file is never replaced", async () => {
     for (const [data, file] of [
-      [{ film: "fel-namn" }, mp4("e2e-fel")],
-      [{ filmFormat: null }, mp4("e2e-utan-format")],
-      [{ filmFormat: "stående" }, mp4("e2e-fel-format")],
-      [{ alt: "" }, mp4("e2e-utan-alt")],
-      [{ filmStill: standing.id }, mp4("e2e-fel-stillbild")],
+      [{}, mp4("e2e-ny")],
       [{}, png("e2e-bild-i-stallet")],
+      [{ film: "", alt: "" }, mp4("e2e-utan-namn")],
     ] as const) {
       const res = await save(request, standing.id, data, file);
       expect(res.status(), `${file.name}: ${await res.text()}`).toBe(400);
       expect(await fetched(request, standing.url), file.name).toBe(200);
     }
-  });
-
-  await test.step("no file is swapped in a bulk change", async () => {
-    const res = await request.patch(
+    const bulk = await request.patch(
       `${BASE}/cms-api/media?where[id][equals]=${standing.id}`,
       { multipart: { _payload: "{}", file: png("e2e-mass") } },
     );
-    expect(res.status(), await res.text()).toBe(400);
+    expect(bulk.status(), await bulk.text()).toBe(400);
     expect(await fetched(request, standing.url)).toBe(200);
   });
 
-  await test.step("a new file is shown at once, and a removed one is gone", async () => {
-    const res = await save(request, standing.id, {}, mp4("e2e-ny"));
-    expect(res.status(), await res.text()).toBe(200);
-    const changed: Media = (await res.json()).doc;
+  await test.step("a new post is shown at once, and a removed film is gone", async () => {
+    const changed = await upload(
+      request,
+      { film: NAME, filmFormat: "staende", filmStill: still.id },
+      mp4("e2e-ny"),
+    );
     const m = await manual(browser, 375);
     await expect(m.video).toHaveAttribute("src", changed.url);
+    expect(await fetched(request, standing.url)).toBe(200);
     await removeFilms(request);
     await m.page.reload();
     await expect(m.page.locator("video")).toHaveCount(0);
