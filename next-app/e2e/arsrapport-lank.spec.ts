@@ -354,6 +354,38 @@ test("9. A kit and its mother from their certificates, then the report", async (
     });
   };
 
+  // #756: a rabbit born elsewhere, its certificate written off; closed again with nothing sent
+  await page
+    .getByRole("button", { name: "Lägg till en kanin som saknas" })
+    .click();
+  const bought = page.getByRole("dialog", {
+    name: "Lägg till en kanin som saknas",
+  });
+  await bought.getByLabel("Kaninens nummer").fill("M9201-2599");
+  await bought.getByRole("button", { name: "Fortsätt" }).click();
+  await bought.locator('input[type="file"]').first().setInputFiles(photo);
+  await expect(bought.getByText("Fotot är uppladdat.")).toBeVisible({
+    timeout: 30_000,
+  });
+  await bought.getByRole("radio", { name: "Intyg" }).check();
+  await expect(
+    bought.getByText("Det går bra att skicka bara fotot."),
+  ).toBeVisible();
+  await bought.getByRole("button", { name: "Skriv av intyget" }).click();
+  await expect(bought.locator('input[name="genbanksnr"]')).toHaveValue(
+    "M9201-2599",
+  );
+  await bought.getByLabel("Ögonfärg").fill("Röd");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
+  await bought.getByRole("button", { name: "Avbryt" }).click();
+  await bought
+    .getByRole("button", { name: "Stäng", exact: true })
+    .last()
+    .click();
+  await expect(bought).toBeHidden();
+
   await page
     .getByRole("button", { name: "Lägg till en kanin som saknas" })
     .click();
