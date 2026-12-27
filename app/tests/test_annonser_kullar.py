@@ -4,7 +4,9 @@ Litter ads (#60): a litter's kits for sale before they have certificates. Synthe
 isort:skip_file
 """
 
+import io
 import uuid
+import zipfile
 from datetime import date, timedelta
 from unittest import mock
 
@@ -166,7 +168,7 @@ class TestPublishing(LitterTest):
                 draft = self.draft()
                 db.Breeding.update(**values).where(db.Breeding.id == self.litter.id).execute()
                 self.refused(400, self.publish, draft, detail=detail)
-                self.refused(400, lambda: self.change(published, body="Ny"), detail=detail)
+                self.refused(400, lambda ad=published: self.change(ad, body="Ny"), detail=detail)
                 self.refused(400, annonser.extend, published, detail=detail)
                 self.assertFalse(annonser.is_live(self.fresh(published)))  # the parents are always in the ad
                 reset = db.Breeding.update(mother=self.mother, father=self.father, birth_date=BORN)
@@ -370,3 +372,36 @@ class TestRoutes(LitterTest):
         self.assertEqual(page.json[str(self.litter.id)]["state"], "utkast", page.data)
         self.assertEqual(client.get("/api/v2/marknad/kullar").json, {})
         self.assertEqual(APP.test_client().get("/api/v2/marknad/kullar").status_code, 401)
+
+
+class TestPrint(LitterTest):
+    def test_the_file_and_the_mails(self):
+        db.Bunny.update(observed_color="stgröhn").where(db.Bunny.id == self.second.id).execute()
+        image = Image.new("RGB", (64, 48), "red")
+        for ticked in (True, False):  # only the ticked one may be printed
+            rabbit_photo.add_litter(self.litter.id, self.owner, image, uuid.uuid4(), ticked, None)
+        ad = self.published(self.first, self.second, self.kept, price=400, show_phone=True, koharen=True)
+        data, ids = annonser.koharen_file()
+        self.assertEqual(ids, [ad.id])
+        archive = zipfile.ZipFile(io.BytesIO(data))
+        text = archive.read("annonser.txt").decode("utf-8-sig").replace("\r\n", "\n")
+        self.assertIn(
+            "Kull efter Alva och Bertil, född 2026-02-01. 7 ungar föddes, 3 är till salu: "
+            "hona, bleighe; hane, stgröhn; kön inte klart än.",
+            text,
+        )
+        self.assertIn("Pris: 400 kr per unge.", text)
+        self.assertIn("Ungarna får intyg innan de säljs.", text)
+        self.assertEqual(len([n for n in archive.namelist() if n.endswith(".jpg")]), 1)
+
+    def test_the_mails_ask_about_the_kits(self):
+        ad = self.published()
+        message = db.AdMessage.create(ad=ad, kind="svar", body="Hej", sender_email="k@example.invalid")
+        db.Ad.update(reminded_at=ad.published_at).where(db.Ad.id == ad.id).execute()
+        on = mock.patch.object(annonser.settings.annonser, "enabled", True)
+        with on, mock.patch.object(annonser.settings.mail, "link_secret", "x" * 32):
+            for kind, params in (("annons.svar", {"message_id": message.id}), ("annons.paminnelse", {"ad_id": ad.id})):
+                with self.subTest(kind=kind):
+                    body = str(mail.render(kind, {"base_url": "", **mail.MAIL_KINDS[kind].build(params)}))
+                    self.assertIn("Är ungarna sålda? Ändra i kullistan i Stamboken.", body)
+                    self.assertNotIn("Är kaninen såld?", body)

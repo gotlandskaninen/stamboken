@@ -1648,6 +1648,18 @@ def _printed_rabbit(individual):
     return lines + ([" ".join(named)] if named else [])
 
 
+def _printed_litter(ad):
+    litter, kits = ad.breeding, [_kit(b) for b in applying_kits(ad)]
+    born = f"född {litter.birth_date.isoformat()}"
+    size = litter.litter_size
+    said = f"{size} {'unge föddes' if size == 1 else 'ungar föddes'}, " if size is not None else ""
+    each = [
+        ", ".join(filter(None, (SEX_LABEL.get(k["sex"], "kön inte klart än").lower(), (k["color"] or "").lower())))
+        for k in kits
+    ]
+    return f"{litter_title(litter, True)}, {born}. {said}{len(kits)} är till salu: {'; '.join(each)}."
+
+
 def _printed(ad):
     """(id, the lines before the pictures, the photos, the last line) of an ad in the file."""
     wanted, seller = ad.kind == "sok", ad.advertiser
@@ -1658,13 +1670,17 @@ def _printed(ad):
         lines.append(ad.title)
     for rabbit in rabbits:
         lines += _printed_rabbit(rabbit)
+    if ad.breeding_id:
+        lines.append(_printed_litter(ad))
     if ad.body:
         lines.append(ad.body.replace("\r\n", "\n"))
     place = [f"Finns i {ad.town}, {ad.town_region}."]
     if ad.price is not None:
-        place.append(f"Pris: {ad.price} kr.")
+        place.append(f"Pris: {ad.price} kr{' per unge' if ad.breeding_id else ''}.")
     if not wanted:
         place.append(_SOLD_IN_PRINT[ad.audience])
+    if ad.breeding_id:
+        place.append("Ungarna får intyg innan de säljs.")
     lines.append(" ".join(place))
     contact = [f"Kontakt: {', '.join(filter(None, (_name(seller), None if wanted else ad.herd.herd)))}."]
     phone = (seller.phone or "").strip() if ad.show_phone else ""
@@ -1675,6 +1691,8 @@ def _printed(ad):
         contact.append(f"E-post: {email.strip().lower()}.")
     lines.append(" ".join(contact))
     photos = [photo for rabbit in rabbits for photo in rabbit_photo.photos(rabbit)]
+    if ad.breeding_id:  # only those the seller has ticked for the association
+        photos = [photo for photo in rabbit_photo.litter_photos(ad.breeding_id) if photo.allowed_at]
     ends = ad.expires_at.astimezone(ZoneInfo("Europe/Stockholm")).date()
     return ad.id, lines, photos, f"Annonsen gäller till {ends.isoformat()}."
 
