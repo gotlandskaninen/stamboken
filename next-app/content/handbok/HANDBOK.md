@@ -677,7 +677,8 @@ sina egna kaniner blir du alltså avsändare.
    ärendet är öppet, genbanksansvarig för kaninens genbank och administratör när som helst.
    Kopian på kaninen ersätts. Är kaninen i en genbank där du inte är hjälpare lämnar du ärendet
    till genbanksansvarig. Har kaninen fått ett annat intygsnummer sedan fotot sparades kan du
-   inte kryssa i att intyget stämmer.
+   inte kryssa i att intyget stämmer. Har du sagt att intyget är fel och att Stamboken stämmer finns rutan inte alls, för ett sådant
+   intyg kan inte märkas som kontrollerat.
 5. Visar intyget en försäljning registrerar du den innan du bekräftar maskningen: öppna
    **Visar intyget en försäljning?** och fyll i **Individnummer**, **Köparens besättning**
    eller **Köparen har ingen besättning i genbanken** (sparas på GX1 eller MX1) och **Säljdatum**.

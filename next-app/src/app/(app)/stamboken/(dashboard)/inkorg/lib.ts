@@ -127,6 +127,8 @@ export interface InboxDocument {
   /** The copy was checked against the registry (the rabbit's badge), or null. */
   verified_at?: string | null;
   seen_correction?: number;
+  /** #763: the handler said that the certificate is wrong and Stamboken right: never marked as checked. */
+  paper_wrong?: boolean;
   /** A report photo's latest check ("Stämmer"/"Rättat"), or null; the masking follows it. Absent on other items. */
   checked?: "stammer" | "rattat" | null;
   /** The genebank of the rabbit the document is saved on: where its copy is redone or removed. */

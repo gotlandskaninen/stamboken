@@ -465,7 +465,7 @@ export function WorkView({
   // "Stämmer med registret": the handler's own tick, every time; the reading only proposes it.
   const [matchedCorrection, setMatchedCorrection] = useState<number | null>();
   const shownCorrection = doc?.seen_correction ?? null;
-  const matches = matchedCorrection === shownCorrection;
+  const matches = !doc?.paper_wrong && matchedCorrection === shownCorrection;
   // Nothing saved from it yet: its type can change and it can be dismissed.
   const fresh = doc?.status === "ny" || doc?.status === "vantar_foralder";
   // A purchase notice's photo is looked at and dismissed only: never read, so no type, format or Tolka igen.
@@ -1925,23 +1925,36 @@ export function WorkView({
                               Fotot visar inga säljar- eller köparuppgifter
                             </label>
                           )}
-                        <label className={styles.row}>
-                          <input
-                            type="checkbox"
-                            checked={matches}
-                            onChange={(e) =>
-                              setMatchedCorrection(
-                                e.target.checked ? shownCorrection : undefined,
-                              )
-                            }
-                          />
-                          Jag har jämfört intyget med registret och de stämmer
-                        </label>
-                        {checksPass(doc) && (
+                        {doc.paper_wrong ? (
                           <p className={styles.muted}>
-                            Förslag: stämmer. Tolkningen hittade{" "}
-                            {doc.individual} och alla kontroller gick igenom.
+                            Intyget är markerat som fel, så det kan inte märkas
+                            som kontrollerat.
                           </p>
+                        ) : (
+                          <>
+                            <label className={styles.row}>
+                              <input
+                                type="checkbox"
+                                checked={matches}
+                                onChange={(e) =>
+                                  setMatchedCorrection(
+                                    e.target.checked
+                                      ? shownCorrection
+                                      : undefined,
+                                  )
+                                }
+                              />
+                              Jag har jämfört intyget med registret och de
+                              stämmer
+                            </label>
+                            {checksPass(doc) && (
+                              <p className={styles.muted}>
+                                Förslag: stämmer. Tolkningen hittade{" "}
+                                {doc.individual} och alla kontroller gick
+                                igenom.
+                              </p>
+                            )}
+                          </>
                         )}
                       </>
                     )}

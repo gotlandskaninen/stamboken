@@ -1053,6 +1053,20 @@ describe("WorkView: masking", () => {
     expect(box).not.toBeChecked();
   });
 
+  it("cannot say that a certificate marked as wrong agrees with Stamboken (#775)", () => {
+    const saved = doc({ status: "sparad" });
+    const { rerender } = render(view(item({ documents: [saved] })));
+    const box = () => screen.queryByLabelText(/^Jag har jämfört intyget/);
+    fireEvent.click(box()!);
+    rerender(view(item({ documents: [{ ...saved, paper_wrong: true }] })));
+    expect(box()).toBeNull();
+    expect(
+      screen.getByText(
+        "Intyget är markerat som fel, så det kan inte märkas som kontrollerat.",
+      ),
+    ).toBeVisible();
+  });
+
   it("clears the comparison when the same document refreshes with another rabbit at the same number", () => {
     const saved = doc({ individual_id: 51 });
     const { rerender } = render(view(item({ documents: [saved] })));

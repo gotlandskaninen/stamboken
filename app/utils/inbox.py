@@ -1876,6 +1876,16 @@ def _paper_corrections(item_ids):
     }
 
 
+PAPER_WRONG = "Intyget är markerat som fel, så det kan inte märkas som kontrollerat."
+
+
+def wrong_papers(item_ids):
+    """The ids of the documents whose latest save said that the paper is wrong (#763): never marked as checked."""
+    saves = InboxEvent.select(InboxEvent.detail).where(InboxEvent.item.in_(item_ids), InboxEvent.kind == "sparad")
+    latest = {e.detail["document"]: e.detail for e in saves.order_by(InboxEvent.id) if "document" in (e.detail or {})}
+    return {document for document, detail in latest.items() if detail.get("paper_wrong")}
+
+
 def _require_current_comparison(item, document, seen_correction, seen_individual_id):
     if seen_individual_id is None:
         # Older tabs omitted the id. Their comparison is safe only while the original binding still holds.
@@ -1968,6 +1978,8 @@ def confirm_mask(
         raise InboxError(400, "matches_registry är true eller false.")
     if matches_registry:
         _require_current_comparison(item, document, seen_correction, seen_individual_id)
+        if document.id in wrong_papers([item.id]):
+            raise InboxError(409, PAPER_WRONG)
     if matches_registry and (document.saved_certificate is None or document.saved_number is None):
         raise InboxError(
             409, "Fotot sparades innan Stamboken sparade intygets nummer, så det kan inte markeras kontrollerat."
@@ -2233,6 +2245,7 @@ def documents_json(documents, report=False, user=None):
     checked = report_checks(item_ids) if report and documents else {}
     dismissed = dismissed_documents({d.item_id for d in documents}) if report and documents else set()
     turned = turned_since_reading(documents)
+    wrong = wrong_papers(item_ids) if individual_ids else set()
     return [
         {
             "id": d.id,
@@ -2271,6 +2284,7 @@ def documents_json(documents, report=False, user=None):
             "has_original": d.original_path is not None,
             "has_copy": d.public_path is not None,
             "verified_at": _iso(d.verified_at),
+            "paper_wrong": d.id in wrong,
             **(
                 {"seen_correction": corrections[(d.item_id, d.individual_id)]}
                 if (d.item_id, d.individual_id) in corrections
