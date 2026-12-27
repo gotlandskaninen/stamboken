@@ -335,7 +335,7 @@ export function MailThread({
   const messages = messagesOf(item, userId, { t, lang });
   const wait = waitFacts(item, { t, lang });
   const movedTo = answerMovedTo(item);
-  if (!messages.length && !wait && !children) return null;
+  if (!messages.length && !wait && !children && movedTo === null) return null;
   const Heading = pane ? "h3" : "h2";
   return (
     <section
