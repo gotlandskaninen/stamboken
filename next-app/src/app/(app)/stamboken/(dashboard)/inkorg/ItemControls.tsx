@@ -77,8 +77,8 @@ export function ItemControls({
         t(`queueAssignment.${message[action]}`, { id: item.id }),
       );
       focusCaseHeading();
-      // "Jag tar den" on a case stays in the list: its step has its own button.
-      if (action === "take" && (!sort || compare)) router.push(href);
+      // Taken or taken over (#738), the case opens. One whose step has its own button stays in the list.
+      if (action !== "release" && (!sort || compare)) router.push(href);
     });
   }
 

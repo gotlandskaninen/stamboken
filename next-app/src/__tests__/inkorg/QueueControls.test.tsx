@@ -102,6 +102,21 @@ describe("handläggning och ångra", () => {
     );
   });
 
+  it("stays in the list when the takeover is refused", async () => {
+    actions.takeItem.mockResolvedValue({
+      ok: false,
+      problem: { status: 409, detail: "Tilldelningen har ändrats." },
+    });
+    render(itemView("tagen", other));
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: /Ta över/ })),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Tilldelningen har ändrats.",
+    );
+    expect(push).not.toHaveBeenCalled();
+  });
+
   it.each([
     [409, "Utskicket pågår. Försök igen."],
     [502, "Det gick inte att nå servern."],
@@ -170,7 +185,7 @@ describe("handläggning och ångra", () => {
       assigned_to: other.id,
       assigned_at: "2026-11-14T08:00:00+00:00",
     });
-    expect(push).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith("/stamboken/inkorg/12"); // #738
     expect(screen.getByRole("heading")).toHaveFocus();
     await advance(19_999);
     expect(screen.getByRole("button", { name: "Ångra" })).toBeEnabled();
@@ -196,6 +211,7 @@ describe("handläggning och ångra", () => {
       putBack.focus();
       fireEvent.click(putBack);
     });
+    expect(push).toHaveBeenCalledTimes(1); // not when put back
     expect(actions.releaseItem).toHaveBeenCalledWith(12, "prod");
     expect(screen.getByRole("heading")).toHaveFocus();
     expect(screen.getByRole("status")).toHaveTextContent(
