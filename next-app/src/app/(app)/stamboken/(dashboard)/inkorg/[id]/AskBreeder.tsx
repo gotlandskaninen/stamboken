@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { useTranslation } from "react-i18next";
 import HelpTooltip from "@/components/genetics/HelpTooltip";
 import { useMode } from "@/lib/mode-context";
 import type { Rect } from "../lib";
@@ -8,16 +9,12 @@ import { askBreeder, type AskTo } from "./ask";
 import styles from "../inkorg.module.css";
 
 /**
- * "Svara avsändaren", "Fråga uppfödaren" and "Fråga genbanksansvarig": a
- * question by mail to the item's sender (`replyTo`, who the API says gets it,
- * null when nobody can), to the holder of a herd the handler chooses (filled
- * in with `breederHerd`, the shown document's breeder_herd, when it can be
- * told), or to the genebank's other managers (`managers`, when the item has a
- * genebank). They answer by replying. The form says who gets the mail before
- * it goes, never an address. With "Bifoga utsnitt" a frame lies on the photo (the caller
- * draws it with the photo's rectangle editor) and its part of the photo goes
- * along. `crop` is the frame in the document's saved rotation, as the API
- * takes it, and `turn` that rotation and the straighten it was drawn in.
+ * **Svara**, to the item's sender (`replyTo`, who the API says gets it, null when nobody can), and **Fråga någon
+ * annan**: the holder of a herd the handler chooses (filled in with `breederHerd`, the shown document's breeder_herd,
+ * when it can be told) or the genebank's other managers (`managers`, when there are any). They get a mail and answer
+ * by replying. The form says who gets it before it goes. With "Bifoga utsnitt" a frame lies on the photo (the caller
+ * draws it with the photo's rectangle editor) and its part of the photo goes along. `crop` is the frame in the
+ * document's saved rotation, as the API takes it, and `turn` that rotation and the straighten it was drawn in.
  * With `draft` (#617) the form starts open to the breeder with the text filled in; `onClose` is told when it
  * is closed, by Avbryt or a sent question.
  */
@@ -44,6 +41,7 @@ export function AskBreeder({
   draft?: string;
   onClose?: () => void;
 }) {
+  const { t } = useTranslation();
   const env = useMode();
   const [to, setTo] = useState<AskTo | null>(draft ? "innehavaren" : null);
   const [text, setText] = useState(draft ?? "");
@@ -71,75 +69,52 @@ export function AskBreeder({
     onClose?.();
   };
 
-  const label: Record<AskTo, string> = {
-    avsandaren: "Svara avsändaren",
-    innehavaren: breederHerd
-      ? `Fråga uppfödaren (${breederHerd})`
-      : "Fråga uppfödaren",
-    genbanksansvarig: "Fråga genbanksansvarig",
-  };
-  const tip: Record<AskTo, string> = {
-    avsandaren: "Ett mejl till den som skickade in. Svaret hamnar i ärendet.",
-    innehavaren:
-      "Ett mejl till innehavaren av besättningen du väljer. Svaret hamnar i ärendet.",
-    genbanksansvarig:
-      "Ett mejl till genbankens andra genbanksansvariga. Svaret hamnar i ärendet.",
-  };
-  const choices: AskTo[] = [
-    ...(replyTo ? (["avsandaren"] as const) : []),
-    "innehavaren",
-    ...(managers ? (["genbanksansvarig"] as const) : []),
-  ];
   const shown = herd ?? breederHerd ?? "";
   const chosen = shown.trim().toUpperCase();
-  const goesTo: Record<AskTo, ReactNode> = {
-    avsandaren: (
-      <>
-        Mejlet går till <span data-tyck-till="dolj">{replyTo}</span>. Svaret
-        hamnar här.
-      </>
-    ),
-    innehavaren: chosen ? (
-      <>
-        Frågan går per mejl till innehavaren av{" "}
-        <span data-tyck-till="dolj">{chosen}</span>. Svaret hamnar här.
-      </>
-    ) : (
-      "Skriv besättningen som ska få frågan."
-    ),
-    genbanksansvarig:
-      "Frågan går per mejl till genbankens andra genbanksansvariga. Svaret hamnar här.",
-  };
+  // the address of one without a name stays out of the button; the form shows it
+  const sender =
+    replyTo && !replyTo.includes("@") ? replyTo : t("queueDetail.toSender");
+  const goesTo =
+    to === "avsandaren"
+      ? replyTo
+      : to === "genbanksansvarig"
+        ? t("ask.managers")
+        : chosen && t("queueDetail.toHolderOf", { herd: chosen });
 
   if (!to)
     return (
-      <div className={styles.row}>
-        {choices.map((choice) => (
-          <HelpTooltip
-            key={choice}
-            tooltip={tip[choice]}
-            label={`Vad gör ${label[choice]}?`}
-          >
+      <>
+        {replyTo && (
+          <HelpTooltip tooltip={t("ask.replyTip")} label={t("ask.replyHelp")}>
             <button
               type="button"
-              className="sb-btn sb-btn-secondary sb-btn-sm"
-              aria-expanded={false}
-              onClick={() => {
-                setHerd(null);
-                setTo(choice);
-              }}
+              className="sb-btn sb-btn-secondary"
+              onClick={() => setTo("avsandaren")}
+              data-tyck-till="dolj"
             >
-              {label[choice]}
+              {t("ask.reply", { name: sender })}
             </button>
           </HelpTooltip>
-        ))}
-      </div>
+        )}
+        <HelpTooltip tooltip={t("ask.otherTip")} label={t("ask.otherHelp")}>
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary"
+            onClick={() => {
+              setHerd(null);
+              setTo("innehavaren");
+            }}
+          >
+            {t(replyTo ? "ask.other" : "ask.someone")}
+          </button>
+        </HelpTooltip>
+      </>
     );
 
   return (
     <form
       className={styles.ask}
-      aria-label={to === "innehavaren" ? "Fråga uppfödaren" : label[to]}
+      aria-label={t(to === "avsandaren" ? "ask.formReply" : "ask.formOther")}
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
@@ -160,20 +135,45 @@ export function AskBreeder({
         });
       }}
     >
+      {to !== "avsandaren" && managers && (
+        <fieldset className={styles.noteAbout} disabled={pending}>
+          <legend>{t("ask.whom")}</legend>
+          {(["innehavaren", "genbanksansvarig"] as const).map((choice) => (
+            <label key={choice}>
+              <input
+                type="radio"
+                name={`ask-${itemId}`}
+                checked={to === choice}
+                autoFocus={!breederHerd && to === choice}
+                onChange={() => setTo(choice)}
+              />
+              {t(`ask.to.${choice}`)}
+            </label>
+          ))}
+        </fieldset>
+      )}
       {to === "innehavaren" && (
         <label className="sb-label">
-          Besättning
+          {t("ask.herd")}
           <input
             className="sb-input"
             value={shown}
             onChange={(e) => setHerd(e.target.value)}
             maxLength={20}
             required
+            autoFocus={!breederHerd && !managers}
           />
         </label>
       )}
       <label className="sb-label">
-        {goesTo[to]}
+        {goesTo ? (
+          <span>
+            {t("ask.goesTo")} <span data-tyck-till="dolj">{goesTo}</span>.{" "}
+            {t("ask.comesBack")}
+          </span>
+        ) : (
+          t("ask.noHerd")
+        )}
         <textarea
           className="sb-input"
           value={text}
@@ -181,7 +181,7 @@ export function AskBreeder({
           rows={4}
           maxLength={2000}
           required
-          autoFocus
+          autoFocus={to === "avsandaren" || !!breederHerd}
         />
       </label>
       {documentId !== null && (
@@ -191,14 +191,12 @@ export function AskBreeder({
             checked={crop !== null}
             onChange={(e) => onFrame(e.target.checked)}
           />
-          Bifoga utsnitt
+          {t("ask.attach")}
         </label>
       )}
       {crop && (
         <p className={styles.muted}>
-          {draft
-            ? "Dra ramen på fotot runt raderna som skiljer. Säljare och köpare ska inte med."
-            : "Dra ramen på fotot runt det som frågan gäller."}
+          {t(draft ? "ask.frameDiffers" : "ask.frame")}
         </p>
       )}
       {error && (
@@ -207,15 +205,19 @@ export function AskBreeder({
         </p>
       )}
       <div className={styles.row}>
-        <button type="submit" className="sb-btn sb-btn-sm" disabled={pending}>
-          Skicka
+        <button
+          type="submit"
+          className="sb-btn sb-btn-secondary"
+          disabled={pending}
+        >
+          {t("ask.send")}
         </button>
         <button
           type="button"
-          className="sb-btn sb-btn-ghost sb-btn-sm"
+          className="sb-btn sb-btn-secondary"
           onClick={close}
         >
-          Avbryt
+          {t("ask.cancel")}
         </button>
       </div>
     </form>

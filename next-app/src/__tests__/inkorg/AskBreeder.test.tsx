@@ -1,3 +1,4 @@
+import "@/i18n";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -49,21 +50,25 @@ const ask = (
 
 const send = (text: string) => {
   askBreeder.mockResolvedValue({ ok: true, data: {} });
-  fireEvent.change(screen.getByRole("textbox", { name: /Svaret hamnar här/ }), {
-    target: { value: text },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+  fireEvent.change(
+    screen.getByRole("textbox", {
+      name: /Svaret hamnar här|Skriv besättningen/,
+    }),
+    {
+      target: { value: text },
+    },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Skicka mejlet" }));
 };
 
-describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", () => {
+describe("Svara och Fråga någon annan", () => {
   it("replies to the sender and says who gets it before it goes", async () => {
     ask("Test Avsändare", null);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Svara Test Avsändare" }),
+    );
     expect(
-      screen.queryByRole("button", { name: "Fråga genbanksansvarig" }),
-    ).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Svara avsändaren" }));
-    expect(
-      screen.getByRole("textbox", { name: /Mejlet går till/ }),
+      screen.getByRole("textbox", { name: /Det här blir ett mejl till/ }),
     ).toBeVisible();
     expect(screen.getByText("Test Avsändare")).toHaveAttribute(
       "data-tyck-till",
@@ -84,25 +89,24 @@ describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", ()
 
   it("asks the holder of the breeder's herd, which the handler may change", async () => {
     ask(null, "G2");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Fråga uppfödaren (G2)" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Fråga någon" }));
+    expect(screen.queryByRole("radio")).toBeNull(); // no managers to choose
     const herd = screen.getByRole("textbox", { name: "Besättning" });
     expect(herd).toHaveValue("G2");
     expect(
       screen.getByRole("textbox", {
-        name: /Frågan går per mejl till innehavaren av G2 ?\./, // jsdom puts a space around the span
+        name: /ett mejl till innehavaren av G2 ?\./, // jsdom puts a space around the span
       }),
     ).toBeVisible();
     fireEvent.change(herd, { target: { value: " m3 " } });
     expect(
       screen.getByRole("textbox", {
-        name: /Frågan går per mejl till innehavaren av M3 ?\./,
+        name: /ett mejl till innehavaren av M3 ?\./,
       }),
     ).toBeVisible();
     // A screen reader's name for the form never repeats the code it no longer asks.
     expect(
-      screen.getByRole("form", { name: "Fråga uppfödaren" }),
+      screen.getByRole("form", { name: "Fråga någon annan" }),
     ).toBeInTheDocument();
     send("Vilken färg?");
     await waitFor(() =>
@@ -119,9 +123,7 @@ describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", ()
 
   it("follows the suggestion until the handler types, so a withdrawn one never goes", () => {
     const { rerender } = ask(null, "G2");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Fråga uppfödaren (G2)" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Fråga någon" }));
     // The document became a yearly form: the API no longer suggests G2.
     rerender(<AskBreeder {...props(null, null)} />);
     const herd = screen.getByRole("textbox", { name: "Besättning" });
@@ -133,14 +135,13 @@ describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", ()
 
   it("lets the handler choose the herd when the breeder cannot be told, and asks the genebank's managers", async () => {
     ask(null, null, true);
-    fireEvent.click(screen.getByRole("button", { name: "Fråga uppfödaren" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fråga någon" }));
     expect(screen.getByRole("textbox", { name: "Besättning" })).toHaveValue("");
     expect(
       screen.getByText(/Skriv besättningen som ska få frågan\./),
     ).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
     fireEvent.click(
-      screen.getByRole("button", { name: "Fråga genbanksansvarig" }),
+      screen.getByRole("radio", { name: "Genbankens andra genbanksansvariga" }),
     );
     expect(screen.queryByRole("textbox", { name: "Besättning" })).toBeNull();
     send("Godkänns färgen?");
@@ -226,23 +227,20 @@ describe("Välj besättning", () => {
   });
 });
 
-describe("AskBreeder: the explanations (#599)", () => {
-  it("explains each mail button in the words the association approved", () => {
-    ask("Per Provberg", "G9002", true);
-    const tips: Record<string, string> = {
-      "Svara avsändaren":
-        "Ett mejl till den som skickade in. Svaret hamnar i ärendet.",
-      "Fråga uppfödaren (G9002)":
-        "Ett mejl till innehavaren av besättningen du väljer. Svaret hamnar i ärendet.",
-      "Fråga genbanksansvarig":
-        "Ett mejl till genbankens andra genbanksansvariga. Svaret hamnar i ärendet.",
-    };
-    for (const [name, tip] of Object.entries(tips)) {
-      expect(screen.getByRole("button", { name })).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: `Vad gör ${name}?` }),
-      ).toHaveAccessibleDescription(tip);
-    }
+describe("AskBreeder: the buttons", () => {
+  it("keeps an address out of the button and explains both", () => {
+    ask("greta@example.com", "G9002", true);
+    expect(
+      screen.getByRole("button", { name: "Svara avsändaren" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Vad gör Svara?" }),
+    ).toHaveAccessibleDescription(
+      "Ett mejl till den som skickade in. Svaret hamnar i ärendet.",
+    );
+    expect(
+      screen.getByRole("button", { name: "Vad gör Fråga någon annan?" }),
+    ).toHaveAccessibleDescription(/^Ett mejl till en uppfödare eller /);
   });
 });
 
@@ -261,7 +259,7 @@ describe("a drafted question (#617)", () => {
     // starts without an attachment, also one another form had on (Codex 2026-12-19): never turned on by itself
     expect(onFrame).toHaveBeenCalledTimes(1);
     expect(onFrame).toHaveBeenLastCalledWith(false);
-    expect(screen.getByRole("textbox", { name: /Frågan går/ })).toHaveValue(
+    expect(screen.getByRole("textbox", { name: /ett mejl till/ })).toHaveValue(
       "Hej!\n- Farfar: på intyget A, i Stamboken B",
     );
     expect(screen.getByLabelText("Besättning")).toHaveValue("G9001");

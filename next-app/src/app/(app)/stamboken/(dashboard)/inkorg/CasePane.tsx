@@ -7,7 +7,6 @@ import { AccountRef } from "./AccountRef";
 import { ItemControls } from "./ItemControls";
 import { AskForAttachment } from "./[id]/AskForAttachment";
 import {
-  MailThread,
   RabbitLinks,
   MaybeReplies,
   RelatedCase,
@@ -15,6 +14,8 @@ import {
   ForwardedBy,
   skippedFiles,
 } from "./[id]/MailFacts";
+import { AskBreeder } from "./[id]/AskBreeder";
+import { MailThread } from "./[id]/MailThread";
 import { OtherCases } from "./[id]/OtherCases";
 import { CasePhotos } from "./[id]/PhotoViewer";
 import {
@@ -22,6 +23,7 @@ import {
   itemActions,
   kindLabel,
   lacksRole,
+  mayAsk,
   namesSender,
   queueStatus,
   caseSort,
@@ -71,7 +73,7 @@ export function CasePane({
   freeHref: string | null;
   now: number;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const arrivalSubject = item.events.find((e) => e.kind === "inkommen")?.detail
     ?.subject;
   const subject = queueSubject(
@@ -92,8 +94,10 @@ export function CasePane({
     .map((event) => ({ event, files: skippedFiles(event) }))
     .filter(({ files }) => files.length > 0);
   const mentioned = item.mentioned_individuals ?? [];
+  const noRole = lacksRole(user, item.genebank_id, myGenebanks);
+  const asks = !noRole && mayAsk(item, user);
   const canAsk =
-    !lacksRole(user, item.genebank_id, myGenebanks) &&
+    !noRole &&
     itemActions(item, user, myGenebanks).includes("ofullstandig") &&
     Boolean(item.sender || (item.sender_address && item.sender_authenticated));
 
@@ -185,15 +189,37 @@ export function CasePane({
         </section>
       ))}
       <SexCase key={item.id} item={item} />
-      <MailThread item={item} paneT={t} />
-      {item.note_choices && (
-        <WriteNote
-          key={`note-${user.id}-${item.id}`}
-          itemId={item.id}
-          userId={user.id}
-          choices={item.note_choices}
-        />
-      )}
+      <MailThread item={item} userId={user.id} t={t} lang={i18n.language} pane>
+        {(asks || item.note_choices) && (
+          <>
+            {asks && (
+              <AskBreeder
+                key={`ask-${item.id}`}
+                itemId={item.id}
+                replyTo={item.reply_to ?? null}
+                breederHerd={
+                  item.documents.find((d) => d.breeder_herd)?.breeder_herd ??
+                  null
+                }
+                managers={item.can_ask_managers === true}
+                // a part of the photo is framed where the photo is worked on
+                documentId={null}
+                crop={null}
+                turn={null}
+                onFrame={() => {}}
+              />
+            )}
+            {item.note_choices && (
+              <WriteNote
+                key={`note-${user.id}-${item.id}`}
+                itemId={item.id}
+                userId={user.id}
+                choices={item.note_choices}
+              />
+            )}
+          </>
+        )}
+      </MailThread>
       {mentioned.length > 0 && (
         <section className={styles.caseSection}>
           <h3>{t("queueDetail.mentioned")}</h3>

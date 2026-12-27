@@ -38,6 +38,7 @@ import {
   canEditDocuments,
   canSave,
   canSell,
+  mayAsk,
   CERT_FORMAT_LABEL,
   DIGITAL_FORMATS,
   hasSellerBox,
@@ -78,6 +79,7 @@ import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
 import HelpTooltip from "@/components/genetics/HelpTooltip";
 import { AskBreeder } from "./AskBreeder";
+import { MailThread, waitFacts } from "./MailThread";
 import { labelOf } from "./ReconcileTable";
 import {
   EscalatedSaleCard,
@@ -96,7 +98,6 @@ import { CertificateForm } from "./CertificateForm";
 import {
   ItemMails,
   MailFacts,
-  MailThread,
   SenderUnconfirmed,
   ForwardedBy,
 } from "./MailFacts";
@@ -309,7 +310,7 @@ export function WorkView({
   herds: GenebankHerd[];
   people: Person[];
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const mode = useMode();
   const { offerUndo } = useQueueUndo();
   useEffect(() => {
@@ -328,11 +329,7 @@ export function WorkView({
   // No role in the item's genebank: read only (the server refuses the rest anyway).
   const editable = !noRole && canEditDocuments(item, user);
   const saving = !noRole && canSave(item, user);
-  const mayAsk =
-    !noRole &&
-    item.ref_type !== "kon" &&
-    item.state === "tagen" &&
-    item.assigned_to?.id === user.id;
+  const asks = !noRole && mayAsk(item, user);
   const selling = !noRole && canSell(item, user);
   // Köpt kanin: also while the item waits for its requests, for the next certificate (#450).
   const requesting = saving || (editable && !!item.waits_for_sales);
@@ -925,7 +922,43 @@ export function WorkView({
             <SexCase key={item.id} item={item} />
           </div>
         )}
-        <MailThread item={item} />
+        <MailThread item={item} userId={user.id} t={t} lang={i18n.language}>
+          {(asks || item.note_choices) && (
+            <>
+              {asks && (
+                <AskBreeder
+                  // Another document closes the form: its herd was the other document's breeder.
+                  key={doc?.id ?? 0}
+                  itemId={item.id}
+                  replyTo={item.reply_to ?? null}
+                  breederHerd={doc?.breeder_herd ?? null}
+                  managers={item.can_ask_managers === true}
+                  // A part of the photo at an unsaved angle would be cut at the saved one.
+                  documentId={doc && !masking && !unsavedAngle ? doc.id : null}
+                  crop={
+                    crop && doc
+                      ? toApiRects([
+                          rotateRect(crop, (doc.rotation - rotation) / 90),
+                        ])[0]
+                      : null
+                  }
+                  turn={doc && { rotation: doc.rotation, straighten }}
+                  onFrame={(on) =>
+                    setCrop(on ? { x: 0.2, y: 0.2, w: 0.6, h: 0.3 } : null)
+                  }
+                />
+              )}
+              {item.note_choices && (
+                <WriteNote
+                  key={`note-${user.id}-${item.id}`}
+                  itemId={item.id}
+                  userId={user.id}
+                  choices={item.note_choices}
+                />
+              )}
+            </>
+          )}
+        </MailThread>
         {/* Left: documents, the item and its actions */}
         <aside className={`sb-card ${styles.card}`} aria-label="Ärendet">
           {docs.length > 0 && (
@@ -1137,43 +1170,11 @@ export function WorkView({
             letter={item.genebank?.[0]?.toUpperCase()}
           />
 
-          {mayAsk && (
-            <AskBreeder
-              // Another document closes the form: its herd was the other document's breeder.
-              key={doc?.id ?? 0}
-              itemId={item.id}
-              replyTo={item.reply_to ?? null}
-              breederHerd={doc?.breeder_herd ?? null}
-              managers={item.can_ask_managers === true}
-              // A part of the photo at an unsaved angle would be cut at the saved one.
-              documentId={doc && !masking && !unsavedAngle ? doc.id : null}
-              crop={
-                crop && doc
-                  ? toApiRects([
-                      rotateRect(crop, (doc.rotation - rotation) / 90),
-                    ])[0]
-                  : null
-              }
-              turn={doc && { rotation: doc.rotation, straighten }}
-              onFrame={(on) =>
-                setCrop(on ? { x: 0.2, y: 0.2, w: 0.6, h: 0.3 } : null)
-              }
-            />
-          )}
-
           {allActions.includes("tilldela") && (
             <AssignItem item={item} people={people} />
           )}
 
           <QueueUndoStatus />
-          {item.note_choices && (
-            <WriteNote
-              key={`note-${user.id}-${item.id}`}
-              itemId={item.id}
-              userId={user.id}
-              choices={item.note_choices}
-            />
-          )}
           <ItemMails mails={item.mails ?? []} />
           <details className={styles.history}>
             <summary>Historik ({item.events.length})</summary>
@@ -1483,13 +1484,20 @@ export function WorkView({
                   ? "Ärendet är stängt."
                   : item.ref_type && !reportPhoto
                     ? `Ärendet gäller ${item.ref_type} ${item.ref_id ?? ""} och avgörs där, inte i kön.`
-                    : item.assigned_to?.id === user.id
-                      ? item.waits_for_sales
-                        ? "Ärendet väntar på svar på försäljningsbegäran. Köpt kanin skickar en begäran för nästa intyg. Arbeta vidare för att spara."
-                        : "Ärendet väntar. Arbeta vidare för att spara."
-                      : item.assigned_to
-                        ? `${item.assigned_to.name} har ärendet. Ta över det för att spara.`
-                        : "Ta ärendet för att spara."}
+                    : [
+                        // the same as the line at the top of the messages (#758)
+                        waitFacts(item, { t, lang: i18n.language })?.full,
+                        item.waits_for_sales &&
+                          item.assigned_to?.id === user.id &&
+                          "Köpt kanin skickar en begäran för nästa intyg.",
+                        item.assigned_to?.id === user.id
+                          ? "Klicka på Arbeta vidare om du vill spara ändå."
+                          : item.assigned_to
+                            ? `${item.assigned_to.name} har ärendet. Ta över det för att spara.`
+                            : "Ta ärendet för att spara.",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
                 {(!item.ref_type || reportPhoto) && takeButtons.length > 0 && (
                   <div className={styles.row} style={{ marginTop: 8 }}>
                     {takeButtons.map((a) => (
@@ -2056,7 +2064,7 @@ export function WorkView({
               canAsk={requesting}
               canRetract={editable}
               askBreeder={
-                mayAsk
+                asks
                   ? (text, herd, onDone) => (
                       <AskBreeder
                         itemId={item.id}

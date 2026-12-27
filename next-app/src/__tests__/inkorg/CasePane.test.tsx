@@ -134,7 +134,7 @@ describe("CasePane", () => {
     expect(screen.getByText("Här är beviset. Nästa rad.").textContent).toBe(
       letter.message,
     );
-    expect(screen.getByText("En rättelse")).toBeVisible();
+    expect(screen.getByText("Ämne: En rättelse")).toBeVisible();
     expect(screen.getByText("Det ska stå 2026.")).toBeVisible();
     expect(screen.getByText("bevis.png – Filen är för liten.")).toBeVisible();
     expect(screen.getByRole("link", { name: "G9001-2611" })).toHaveAttribute(
@@ -210,8 +210,8 @@ describe("CasePane", () => {
   });
 
   it.each([
-    ["en", "Next case", "Email"],
-    ["de", "Nächster Vorgang", "E-Mail"],
+    ["en", "Next case", /wrote to your team$/],
+    ["de", "Nächster Vorgang", /hat euch geschrieben$/],
   ])(
     "localizes pane labels in %s and preserves the sender's subject and text",
     async (language, next, mail) => {

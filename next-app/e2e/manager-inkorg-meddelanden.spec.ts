@@ -1,0 +1,109 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { test, expect } from "@playwright/test";
+import { TEST_USERS } from "../e2e-shared/auth";
+
+// #758: the handler reads who wrote what to whom, and writes again from the same place while the case waits.
+// For a local run, name the test API in E2E_API_CONTAINER.
+const container = process.env.E2E_API_CONTAINER ?? "test-api";
+test.skip(
+  process.env.GITHUB_ACTIONS !== "true" && !process.env.E2E_API_CONTAINER,
+  "needs the API's container",
+);
+
+/** A member's certificate photo in a case that `user` holds. */
+const heldBy = (user: string): number =>
+  JSON.parse(
+    execFileSync(
+      "docker",
+      ["exec", "-i", container, "python3", "-", JSON.stringify({ user })],
+      {
+        input: readFileSync(new URL("fixtures/salt_intyg.py", import.meta.url)),
+        encoding: "utf8",
+      },
+    )
+      .trim()
+      .split("\n")
+      .at(-1)!, // the app logs to stdout too
+  ).item;
+
+for (const width of [375, 1280])
+  for (const role of ["helper", "manager"] as const)
+    test(`${role} asks twice and writes a note from the messages, at ${width} px`, async ({
+      browser,
+      baseURL,
+    }) => {
+      const item = heldBy(TEST_USERS[role].username);
+      const signedIn = async (who: keyof typeof TEST_USERS) => {
+        const context = await browser.newContext({
+          baseURL,
+          viewport: { width, height: 812 },
+          storageState: { cookies: [], origins: [] },
+        });
+        const login = await context.request.post("/api/login", {
+          data: TEST_USERS[who],
+        });
+        expect(login.ok(), await login.text()).toBeTruthy();
+        return context.newPage();
+      };
+      const page = await signedIn(role);
+      const box = page.getByRole("region", { name: "Meddelanden" });
+      await page.goto(`/stamboken/inkorg?arende=${item}`);
+      await page.waitForLoadState("networkidle"); // a click before the page is hydrated does nothing
+
+      const ask = async (text: string) => {
+        await box.getByRole("button", { name: /^Svara / }).click();
+        await box
+          .getByRole("textbox", { name: /^Det här blir ett mejl till/ })
+          .fill(text);
+        await box.getByRole("button", { name: "Skicka mejlet" }).click();
+        await expect(
+          box.getByRole("article").filter({ hasText: text }),
+        ).toBeVisible();
+      };
+      await ask("Vem köpte du kaninen av?");
+      const wait = box.getByText(/, sedan \d+ [a-z]+$/);
+      await expect(wait).toBeVisible();
+      const waited = await wait.innerText();
+      await ask("Och när?"); // without ending the wait first
+      expect(await wait.innerText()).toBe(waited);
+
+      await box.getByRole("button", { name: "Skriv anteckning" }).click();
+      await box.getByRole("textbox", { name: "Anteckning" }).fill("Ringde.");
+      await box.getByRole("radio", { name: "Ingen särskild person" }).check();
+      await box.getByRole("button", { name: "Spara anteckningen" }).click();
+      await expect(box.getByText("Ringde.")).toBeVisible();
+
+      await page.reload();
+      await expect(
+        box.getByRole("heading", { name: /^Du skrev till / }),
+      ).toHaveCount(2);
+      await expect(
+        box.getByRole("heading", { name: "Du skrev en anteckning" }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+
+      // the whole case says at the form what the line at the top says
+      await page.goto(`/stamboken/inkorg/${item}`);
+      await expect(
+        page.getByText(/^Ärendet väntar på svar från .+ sedan \d+ [a-z]+\./),
+      ).toBeVisible();
+
+      // a colleague who does not have the case writes a note, not a mail
+      const other = await signedIn(role === "helper" ? "manager" : "helper");
+      await other.goto(`/stamboken/inkorg?arende=${item}`);
+      const theirs = other.getByRole("region", { name: "Meddelanden" });
+      await expect(
+        theirs.getByRole("button", { name: "Skriv anteckning" }),
+      ).toBeVisible();
+      await expect(
+        theirs.getByRole("button", { name: /^(Svara|Fråga)/ }),
+      ).toHaveCount(0);
+
+      await page.context().close();
+      await other.context().close();
+    });

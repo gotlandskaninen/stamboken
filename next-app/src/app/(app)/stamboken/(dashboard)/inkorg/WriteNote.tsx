@@ -58,19 +58,17 @@ export function WriteNote({
 
   if (!open)
     return (
-      <p className={styles.noteButton}>
-        <button
-          type="button"
-          className="sb-btn sb-btn-secondary"
-          onClick={() => setOpen(true)}
-        >
-          {t("inboxNote.write")}
-        </button>
-      </p>
+      <button
+        type="button"
+        className="sb-btn sb-btn-secondary"
+        onClick={() => setOpen(true)}
+      >
+        {t("inboxNote.write")}
+      </button>
     );
   return (
     <form
-      className={`${styles.ask} ${styles.noteForm}`}
+      className={styles.ask}
       onSubmit={(e) => {
         e.preventDefault();
         setError("");

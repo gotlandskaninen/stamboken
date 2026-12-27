@@ -302,8 +302,8 @@ describe("WorkView: mail", () => {
         boss,
       ),
     );
-    const mail = screen.getByRole("region", { name: "Meddelande" });
-    expect(within(mail).getByText("Intyg")).toBeVisible();
+    const mail = screen.getByRole("region", { name: "Meddelanden" });
+    expect(within(mail).getByText(/Intyg$/)).toBeVisible();
     expect(within(mail).getByText("Här är intyget.")).toBeVisible();
     expect(within(mail).getByText("Här är kompletteringen.")).toBeVisible();
     const facts = within(

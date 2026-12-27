@@ -337,24 +337,9 @@
     "kind": "Typ",
     "received": "Inkommet",
     "registration": "Visa registrering och historik",
-    "mail": "Mejlet",
-    "reply": "Svar · {{date}}",
-    "replyFrom": "Svar från {{name}} · {{date}}",
-    "question": "Till {{to}} · {{date}}",
     "toSender": "avsändaren",
     "toHolder": "innehavaren",
     "toManagers": "genbanksansvarig",
-    "noAnswer": "inget svar ännu",
-    "mailStatus": {
-      "queued": "väntar i mejlkön",
-      "sending": "skickas",
-      "sent": "skickat",
-      "bounced": "studsade",
-      "failed": "kunde inte skickas",
-      "cancelled": "stoppades",
-      "logged": "loggat, inte skickat",
-      "blocked": "spärrat"
-    },
     "subject": "Ämne",
     "unverified": "Avsändaren är inte bekräftad",
     "noEmail": "Inget mejl skickas till adressen.",
@@ -377,7 +362,67 @@
     "messageToSender": "Meddelande till avsändaren",
     "requestEffect": "När du skickar markeras ärendet som ofullständigt. Avsändaren kan svara på mejlet med bilden.",
     "send": "Skicka",
-    "maybeReply": "Kanske ett svar"
+    "maybeReply": "Kanske ett svar",
+    "messages": "Meddelanden",
+    "noMessages": "Inga meddelanden än.",
+    "toHolderOf": "innehavaren av {{herd}}",
+    "sellerOf": "säljaren ({{herd}})",
+    "message": {
+      "you": "Du",
+      "me": "dig",
+      "someone": "Någon",
+      "arrived": "{{name}} skrev till er",
+      "arrivedUnknown": "Ett meddelande kom",
+      "sent": "{{name}} skrev till {{to}}",
+      "answer": "{{name}} svarade {{to}}",
+      "answerUnknown": "Ett svar kom",
+      "note": "{{name}} skrev en anteckning",
+      "private": "Bara för er som arbetar med inkorgen",
+      "toQuestion": "Svar på frågan {{date}}",
+      "answered": "Besvarat",
+      "noAnswer": "Skickat, inget svar ännu",
+      "noAnswerYet": "Inget svar ännu",
+      "soon": "Skickas snart",
+      "logged": "Loggat, inte skickat",
+      "notSent": "Inte skickat",
+      "why": {
+        "bounced": "Mejlet kom inte fram till adressen.",
+        "failed": "Mejlet gick inte att skicka.",
+        "cancelled": "Mejlet stoppades innan det skickades.",
+        "blocked": "Mejl till adressen är spärrade."
+      }
+    },
+    "wait": {
+      "since": "sedan {{since}}",
+      "notAsked": "Ingen skickad fråga finns i ärendet.",
+      "lost": "Mejlet med frågan kom inte fram, så ingen har fått den.",
+      "notTold": "Inget mejl om det har gått till avsändaren.",
+      "answer": {
+        "badge": "Väntar på svar",
+        "full": "Ärendet väntar på svar från {{who}} sedan {{since}}.",
+        "bare": "Ärendet väntar på svar sedan {{since}}."
+      },
+      "sale": {
+        "badge": "Väntar på svar om försäljningen",
+        "full": "Ärendet väntar på svar på försäljningsbegäran från {{who}} sedan {{since}}.",
+        "bare": "Ärendet väntar på svar på försäljningsbegäran sedan {{since}}."
+      },
+      "parent": {
+        "badge": "Väntar på en förälder",
+        "bare": "Ärendet väntar på att en förälder registreras, sedan {{since}}."
+      },
+      "rest": {
+        "badge": "Väntar på komplettering",
+        "full": "Ärendet väntar på komplettering från {{who}} sedan {{since}}.",
+        "bare": "Ärendet väntar på komplettering sedan {{since}}."
+      },
+      "manager": {
+        "badge": "Väntar på genbanksansvarig",
+        "full": "Ärendet väntar på genbanksansvarig, {{who}}, sedan {{since}}.",
+        "bare": "Ärendet väntar på genbanksansvarig sedan {{since}}."
+      }
+    },
+    "toBreederOf": "uppfödaren, {{herd}}"
   },
   "common": {
     "save": "Spara",
@@ -1655,7 +1700,6 @@
       "avsandaren": "Gäller avsändaren",
       "innehavaren": "Gäller innehavaren av {{herd}}"
     },
-    "heading": "Anteckning · {{date}}",
     "save": "Spara anteckningen",
     "cancel": "Avbryt"
   },
@@ -1897,5 +1941,31 @@
       "download": "Ladda ner annonserna",
       "testHost": "Filen går bara att hämta i riktiga Stamboken."
     }
+  },
+  "ask": {
+    "reply": "Svara {{name}}",
+    "replyHelp": "Vad gör Svara?",
+    "replyTip": "Ett mejl till den som skickade in. Svaret hamnar i ärendet.",
+    "other": "Fråga någon annan",
+    "someone": "Fråga någon",
+    "otherHelp": "Vad gör Fråga någon annan?",
+    "otherTip": "Ett mejl till en uppfödare eller till genbankens andra genbanksansvariga. Du väljer vem. Svaret hamnar i ärendet.",
+    "formReply": "Svara avsändaren",
+    "formOther": "Fråga någon annan",
+    "whom": "Vem vill du fråga?",
+    "to": {
+      "innehavaren": "Uppfödaren eller en annan besättning",
+      "genbanksansvarig": "Genbankens andra genbanksansvariga"
+    },
+    "managers": "genbankens andra genbanksansvariga",
+    "herd": "Besättning",
+    "goesTo": "Det här blir ett mejl till",
+    "comesBack": "Svaret hamnar här i ärendet.",
+    "noHerd": "Skriv besättningen som ska få frågan.",
+    "attach": "Bifoga utsnitt",
+    "frame": "Dra ramen på fotot runt det som frågan gäller.",
+    "frameDiffers": "Dra ramen på fotot runt raderna som skiljer. Säljare och köpare ska inte med.",
+    "send": "Skicka mejlet",
+    "cancel": "Avbryt"
   }
 }

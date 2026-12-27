@@ -886,6 +886,15 @@ export function senderText(item: InboxDetail): string | null {
   );
 }
 
+/** Its handler may write to someone: also one more question while it waits for an answer to one (#758). */
+export const mayAsk = (item: InboxDetail, user: QueueUser) =>
+  item.ref_type !== "kon" &&
+  item.assigned_to?.id === user.id &&
+  (item.state === "tagen" ||
+    (item.state === "vantar_uppfodare" &&
+      !!item.waiting_on &&
+      item.waiting_on.to !== "saljaren"));
+
 /** Time since `from`, in plain words. */
 export function waited(from: string, now = Date.now()): string {
   const hours = (now - Date.parse(from)) / 3_600_000;
