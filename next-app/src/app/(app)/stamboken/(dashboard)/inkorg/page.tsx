@@ -13,6 +13,7 @@ import { CasePane } from "./CasePane";
 import { InboxHeader, QueueBrowser } from "./QueueBrowser";
 import { AssignHerd } from "./QueueControls";
 import {
+  CLOSED_STATES,
   queueHref,
   type InboxDetail,
   manages,
@@ -74,35 +75,46 @@ export default async function InkorgPage({
       </div>
     );
   }
+  // after the list: a refused list must not mark the case's notices read
+  const item = selected
+    ? await fetchApi<InboxDetail>(`/v2/inkorg/${selected}`).catch((error) => {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      })
+    : null;
+  // opening can close a case (a registered sale): read the list again, so that the next row's page is right
+  if (item && CLOSED_STATES.includes(item.state))
+    data = await fetchApi<QueueList>(`/v2/inkorg?${api}`);
   if (!data.mode_counts) {
     for (const key of ["mode", "herd", "order"]) filters.delete(key);
   }
   const query = filters.toString();
-  const next = data.next_untaken?.find((id) => id !== selected);
+  // "Nästa ärende" stays in the list one stands in; only the free one may leave it (#742)
+  const next = data.next_in_list;
   const nextHref = next
-    ? queueHref(
-        query,
-        data.items.some((item) => item.id === next)
-          ? { arende: next }
-          : {
-              mode: "nya",
-              herd: null,
-              order: null,
-              offset: null,
-              bought: null,
-              exact: null,
-              arende: next,
-            },
-      )
+    ? queueHref(query, { arende: next.id, offset: next.offset || null })
     : null;
+  const free = data.next_untaken?.find((id) => id !== selected);
+  const freeHref = !free
+    ? null
+    : free === next?.id
+      ? nextHref // the free one is the next row: keep the tab and its page
+      : queueHref(
+          query,
+          data.items.some((item) => item.id === free)
+            ? { arende: free }
+            : {
+                mode: "nya",
+                herd: null,
+                order: null,
+                offset: null,
+                bought: null,
+                exact: null,
+                arende: free,
+              },
+        );
   const canAssign = Boolean(data.mode_counts) && manages(user, null);
-  const [item, handlers, count] = await Promise.all([
-    selected
-      ? fetchApi<InboxDetail>(`/v2/inkorg/${selected}`).catch((error) => {
-          if (error instanceof ApiError && error.status === 404) return null;
-          throw error;
-        })
-      : null,
+  const [handlers, count] = await Promise.all([
     canAssign ? fetchHandlers() : [],
     selected ? getInboxCount() : null,
   ]);
@@ -155,6 +167,7 @@ export default async function InkorgPage({
             myGenebanks={data.my_genebanks ?? null}
             now={now}
             nextHref={nextHref}
+            freeHref={freeHref}
             backHref={queueHref(query, {})}
           />
         ) : selected !== null ? (

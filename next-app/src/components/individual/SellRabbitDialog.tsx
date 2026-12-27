@@ -72,6 +72,8 @@ interface SellRabbitDialogProps {
   countPhotos?: () => Promise<number>;
   /** The herds the user has rights to: a move between two of them is no sale */
   ownHerds?: string[] | null;
+  /** The rabbit is in a public ad, and leaves it with the sale (#60) */
+  advertised?: boolean;
 }
 
 const herdText = (herd: string, name?: string | null) =>
@@ -118,6 +120,7 @@ function SellRabbitDialogContent({
   memberLookup,
   countPhotos,
   ownHerds,
+  advertised = false,
 }: SellRabbitDialogProps) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -527,6 +530,7 @@ function SellRabbitDialogContent({
           }}
         >
           {t("individual.sell.lockNote")}
+          {advertised && ` ${t("individual.sell.adNote")}`}
         </Box>
       </DialogContent>
       <DialogActions

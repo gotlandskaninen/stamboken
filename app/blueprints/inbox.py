@@ -30,7 +30,7 @@ from extensions import limiter
 from flask import Blueprint, current_app, jsonify, request, send_file
 from flask_login import current_user
 from itsdangerous import BadData, SignatureExpired, URLSafeTimedSerializer
-from peewee import OperationalError, fn
+from peewee import OperationalError, Tuple, fn
 from PIL import Image, ImageOps
 from psycopg2.errors import LockNotAvailable
 from utils.database import (
@@ -449,6 +449,24 @@ def _user_in_body():
     return User.get_or_none(User.id == user_id)
 
 
+def _next_row(query, ordering, after, newest, limit):
+    """
+    #742: the row after item `after` in the filtered list, and the offset of the page that holds it. `after` need not
+    be in the list any more (just taken or closed): the list goes on from where it stood.
+    """
+    received = InboxItem.select(InboxItem.received_at).where(InboxItem.id == after).scalar()
+    if received is None:
+        return None
+    key = Tuple(InboxItem.received_at, InboxItem.id)
+    stood = Tuple(received, after)
+    row = query.where(key < stood if newest else key > stood).order_by(*ordering).first()
+    if row is None:
+        return None
+    first = Tuple(row.received_at, row.id)
+    before = query.where(key > first if newest else key < first).count()
+    return {"id": row.id, "offset": before // limit * limit}
+
+
 # [Next.js] Counts for the four tabs follow the genebank scope, even when the displayed list is filtered.
 @inbox_bp.route("/inkorg", methods=["GET"])
 @json_login_required
@@ -478,6 +496,7 @@ def queue():
     totals = query.select(*(fn.COUNT(InboxItem.id).filter(expr) for expr in modes.values())).tuples().get()
     oldest = (InboxItem.received_at, InboxItem.id)
     untaken = query.select(InboxItem.id).where(modes["nya"]).order_by(*oldest)
+    others = untaken
     if "after" in args:
         after = args.get("after", type=int)
         if after is None or after < 1:
@@ -488,6 +507,8 @@ def queue():
                 (InboxItem.received_at > received) | ((InboxItem.received_at == received) & (InboxItem.id > after))
             )
     next_untaken = list(untaken.limit(1 if "after" in args else 2).scalars())
+    if "after" in args and not next_untaken:  # #742: the free ones are all older: start over
+        next_untaken = list(others.where(InboxItem.id != after).limit(1).scalars())
     if args.get("mine") in ("1", "true"):
         query = query.where(InboxItem.assigned_to == current_user.id)
     if args.get("untaken") in ("1", "true"):
@@ -528,6 +549,8 @@ def queue():
     offset = max(args.get("offset", 0, type=int) or 0, 0)
     ordering = tuple(column.desc() for column in oldest) if order == "newest" else oldest
     items = list(query.order_by(*ordering).limit(limit).offset(offset))
+    after = args.get("after", type=int)
+    next_in_list = _next_row(query, ordering, after, order == "newest", limit) if after else None
     return jsonify(
         {
             "items": inbox.queue_items_json(items, current_user),
@@ -535,6 +558,7 @@ def queue():
             "counts": counts,
             "mode_counts": dict(zip(modes, totals, strict=True)),
             "next_untaken": next_untaken,
+            "next_in_list": next_in_list,
             "interpretation": interpreter.status(),
             "scope": scope,
             "my_genebanks": mine,

@@ -19,7 +19,7 @@ administratör gör du det också. Här står det som bara du gör. Varje del b�
     [rätta en kanins nummer](#rätta-en-kanins-nummer), [rätta historiken](#rätta-besättningshistoriken), [ändringshistorik](#läsa-och-ångra-i-ändringshistoriken),
     [ångra eller rätta som genbanksansvarig eller handläggare](#ångra-eller-rätta-som-genbanksansvarig-eller-handläggare),
     [kullnummer](#numrera-om-kullar-med-registrerade-kaniner), [genetik](#använda-genetiksidan), [inavelsgränser](#ändra-inavelsgränserna-i-provparning),
-    [besättningar](#skapa-och-redigera-besättningar-i-din-genbank), [annonser](#ta-hand-om-en-anmäld-annons), [inkorgen](#arbeta-i-inkorgen)
+    [besättningar](#skapa-och-redigera-besättningar-i-din-genbank), [annonser](#ta-hand-om-en-anmäld-annons), [annonser till Koharen](#hämta-annonser-till-koharen), [inkorgen](#arbeta-i-inkorgen)
   - Skärmarna: [Genetik](#genetik), [Registrera kanin](#registrera-kanin), [Adminpanelen för genbanksansvarig](#adminpanelen-för-genbanksansvarig),
     [Inkorg](#inkorg), [Inkorg – ärende](#inkorg--ärende), [Status för årsrapporten](#status-för-årsrapporten)
 - [Administratör](#administratör)
@@ -383,6 +383,24 @@ genbanksansvarig kan också skapa en ny besättning där med **Ny besättning**;
 kopplas direkt. Rollen ger administratören, se
 [Byta ägare på en besättning](#byta-ägare-på-en-besättning).
 
+### Hämta annonser till Koharen
+
+Annonserna är inte öppna än. Föreningen säger till när de öppnar.
+
+Medlemmar kan kryssa för att deras annons ska vara med i Koharen. Genbanksansvarig för
+vilken ras som helst, och administratören, hämtar dem när ett nummer görs.
+
+1. Öppna **Annonser** i menyn i Stamboken.
+2. Under **Annonser till Koharen** står hur många annonser som ska med.
+3. Klicka **Ladda ner annonserna**. Du får en zip-fil med texten i `annonser.txt` och
+   bilderna som jpg.
+
+Listan görs när du hämtar den. Sålda kaniner och annonser som har gått ut eller tagits bort
+är inte med. I testmiljön går filen inte att hämta.
+
+En medlem utan besättning kan skriva en **sökes-annons** om vad hen söker, för en ras eller
+båda. Bara medlemmar kan svara på den.
+
 ### Ta hand om en anmäld annons
 
 Annonserna är inte öppna än. Föreningen säger till när de öppnar.
@@ -402,6 +420,10 @@ Säljaren får mejlet **Din annons är borttagen** med skälet, och kan svara ti
 adress. Skälet står också under **Mina annonser**. Har föreningen ingen e-postadress till
 säljaren går inget mejl.
 
+En **sökes-annons** tas bort på samma sätt. Skälet går till den som skrev den. Gäller den
+båda raserna går anmälan till båda genbankernas adresser, och vilken genbanksansvarig som
+helst kan ta bort den.
+
 Har du själv rätt till besättningen tas annonsen bort som din egen. Då frågar sidan inte
 efter något skäl, och inget mejl går.
 
@@ -409,7 +431,8 @@ Det här kan du inte:
 
 - skriva, ändra eller förlänga en annons åt någon annan,
 - se eller ta bort ett utkast,
-- ta bort annonser i en annan genbank (administratören kan det),
+- ta bort annonser i en annan genbank (administratören kan det), utom en sökes-annons för
+  båda raserna,
 - hindra säljaren från att göra en ny annons.
 
 ### Arbeta i inkorgen
@@ -942,7 +965,11 @@ genbankshjälpare vid ett anmält köp och en försäljning i årsrapporten. Fin
 Stamboken står det, med knappen **Öppna ärendet**. Den som bara får läsa ärendet, och ett
 stängt ärende, har inte den delen. Sedan knapparna:
 **Börja registrera** (vanliga ärenden), **Ta över från** och ett namn, **Arbeta vidare** (ett väntande köp eller en väntande
-försäljning som är din), **Lägg tillbaka** och **Nästa ärende**. Sedan fotona, mejlet, **Nämnda kaniner** (länkar till kaninerna som mejlet
+försäljning som är din), **Lägg tillbaka**, **Nästa
+ärende** och **Nästa lediga ärende**. **Nästa ärende** går till raden under i listan du har
+framme, med samma flik, sökning och ordning, också över till nästa sida. **Nästa lediga ärende** går
+till det äldsta ärendet efter det öppna som ingen har tagit, börjar om från det äldsta när inget finns
+efter, och byter till **Nya** om det inte syns i listan. Finns inget att gå till är knappen grå. Sedan fotona, mejlet, **Nämnda kaniner** (länkar till kaninerna som mejlet
 nämner) och **Om ärendet** med **Skickat av**, **Typ** och **Inkommet**, och när det finns
 **Gäller kanske** och **Kanske ett svar**. Under dem **Fler ärenden**, hopfälld. Länken **Visa
 registrering och historik** öppnar [Inkorg – ärende](#inkorg--ärende). En administratör

@@ -70,6 +70,7 @@ export function ContactPanel({
   sender,
   canChangeEmail,
   rabbits = 1,
+  kind = "salj",
 }: {
   listingId: number;
   breed: string;
@@ -82,8 +83,13 @@ export function ContactPanel({
   canChangeEmail: boolean;
   /** How many the ad has, for the words. */
   rabbits?: number;
+  kind?: Listing["kind"];
 }) {
   const router = useRouter();
+  const wanted = kind === "sok";
+  const [Other, other] = wanted
+    ? ["Annonsören", "annonsören"]
+    : ["Säljaren", "säljaren"];
   // here, not in the steps: what is written survives every step and refusal
   const [body, setBody] = useState("");
   const [email, setEmail] = useState("");
@@ -255,6 +261,33 @@ export function ContactPanel({
     </>
   );
 
+  // only members answer a wanted ad
+  if (!viewer.may_contact && wanted)
+    return (
+      <section className={`${styles.stack} ${styles.panel}`}>
+        <h2 className={styles.h2}>
+          Bara medlemmar kan svara på den här annonsen.
+        </h2>
+        <Link href="/ansok" className={`sb-btn ${styles.button}`}>
+          Bli medlem
+        </Link>
+        {viewer.signed_in ? (
+          <>
+            <p>Är du redan medlem? Mejla stamboken@gotlandskaninen.se.</p>
+            <p>Ditt konto hör inte till ett aktivt medlemskap.</p>
+          </>
+        ) : (
+          <div className={styles.row}>
+            <p>
+              Redan medlem? Har du inget konto än skapar du ett när du loggar
+              in.
+            </p>
+            {login}
+          </div>
+        )}
+      </section>
+    );
+
   if (!viewer.may_contact) {
     const herds = audience === "besattning";
     const several = rabbits > 1;
@@ -317,7 +350,9 @@ export function ContactPanel({
         >
           Meddelandet är skickat
         </h2>
-        <p>Säljaren svarar till {sent.replyTo}.</p>
+        <p>
+          {Other} svarar till {sent.replyTo}.
+        </p>
       </section>
     );
 
@@ -389,7 +424,7 @@ export function ContactPanel({
   return (
     <section className={`${styles.stack} ${styles.panel}`}>
       <h2 className={styles.h2} id="kontakt-rubrik">
-        Kontakta säljaren
+        Kontakta {other}
       </h2>
       {viewer.can_message ? (
         <form
@@ -421,7 +456,7 @@ export function ContactPanel({
           {sender && (
             <div className={styles.about}>
               <p>
-                <b>Det här ser säljaren om dig</b>
+                <b>Det här ser {other} om dig</b>
               </p>
               {sender.lines.map((line) => (
                 <p key={line}>{line}</p>
@@ -462,7 +497,7 @@ export function ContactPanel({
               // the note is about the register's address, so it is read with the field
               hint={[
                 sender?.note,
-                "Vi mejlar en kod till dig, så att säljaren vet att adressen stämmer.",
+                `Vi mejlar en kod till dig, så att ${other} vet att adressen stämmer.`,
               ]
                 .filter(Boolean)
                 .join(" ")}
@@ -482,25 +517,29 @@ export function ContactPanel({
           </button>
         </form>
       ) : (
-        <p>Säljaren vill bli uppringd.</p>
+        <p>{Other} vill bli uppringd.</p>
       )}
-      <Details listingId={listingId} viewer={viewer} />
-      <p className={styles.muted}>
-        {rabbits > 1
-          ? "Träffa kaninerna innan du betalar. Be att få se intygen."
-          : "Träffa kaninen innan du betalar. Be att få se intyget."}
-      </p>
+      <Details listingId={listingId} viewer={viewer} other={Other} />
+      {!wanted && (
+        <p className={styles.muted}>
+          {rabbits > 1
+            ? "Träffa kaninerna innan du betalar. Be att få se intygen."
+            : "Träffa kaninen innan du betalar. Be att få se intyget."}
+        </p>
+      )}
     </section>
   );
 }
 
 /** In the panel's place when the server did not say who is signed in. */
-export function ContactUnreachable() {
+export function ContactUnreachable({ wanted }: { wanted?: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
     <section className={`${styles.stack} ${styles.panel}`}>
-      <h2 className={styles.h2}>Kontakta säljaren</h2>
+      <h2 className={styles.h2}>
+        Kontakta {wanted ? "annonsören" : "säljaren"}
+      </h2>
       <p>Vi kunde inte visa kontaktformuläret.</p>
       <button
         type="button"
@@ -514,8 +553,16 @@ export function ContactUnreachable() {
   );
 }
 
-/** The seller's phone and e-mail, fetched only on the button: the server counts who asks. */
-function Details({ listingId, viewer }: { listingId: number; viewer: Viewer }) {
+/** The advertiser's phone and e-mail, fetched only on the button: the server counts who asks. */
+function Details({
+  listingId,
+  viewer,
+  other,
+}: {
+  listingId: number;
+  viewer: Viewer;
+  other: string;
+}) {
   const [shown, setShown] = useState<{
     phone: string | null;
     email: string | null;
@@ -532,7 +579,7 @@ function Details({ listingId, viewer }: { listingId: number; viewer: Viewer }) {
     phone && email ? "telefon och e-post" : phone ? "telefonnummer" : "e-post";
   return (
     <div className={`${styles.stack} ${styles.section}`}>
-      <p className={styles.label}>Säljaren visar också</p>
+      <p className={styles.label}>{other} visar också</p>
       {shown ? (
         <div ref={list} tabIndex={-1}>
           {shown.phone && (
@@ -552,7 +599,7 @@ function Details({ listingId, viewer }: { listingId: number; viewer: Viewer }) {
             </p>
           )}
           {!shown.phone && !shown.email && (
-            <p>Säljaren visar inte längre några kontaktuppgifter.</p>
+            <p>{other} visar inte längre några kontaktuppgifter.</p>
           )}
         </div>
       ) : (

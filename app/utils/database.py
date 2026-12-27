@@ -130,7 +130,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # rabbit had, individual_former_number (77) + a buyer who is a member without a herd in the genebank,
 # herd_tracking.buyer_member, and a proof's second rabbit, inbox_document.second_individual (78) + each genebank's
 # limits for the verdict in Provparning, genebank.inbreeding_good_max and inbreeding_check_max (79).
-CURRENT_SCHEMA_VERSION = 83
+CURRENT_SCHEMA_VERSION = 84
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -3106,12 +3106,23 @@ RabbitPhoto.add_index(
 )
 
 
+# a sale ad has a herd and its genebank; a wanted ad no herd, and no genebank when it is for both breeds
+_AD_KIND_CHECK = (
+    "CONSTRAINT ad_kind_check CHECK ("
+    "(kind = 'salj' AND herd_id IS NOT NULL AND genebank_id IS NOT NULL AND title IS NULL) "
+    "OR (kind = 'sok' AND herd_id IS NULL))"
+)
+
+
 class Ad(BaseModel):
     """A rabbit ad (#60). Not in AUDITED_TABLES: its text and contact choices must not stay in audit_log."""
 
     id = AutoField()
-    genebank = ForeignKeyField(Genebank, backref="+")
-    herd = ForeignKeyField(Herd, backref="+")
+    kind = TextField(default="salj", constraints=[SQL("DEFAULT 'salj'")])  # "sok": wanted
+    title = TextField(null=True)  # a wanted ad's; a sale ad's title is its rabbits
+    koharen_at = TimestampTZField(null=True)  # ticked for the member magazine
+    genebank = ForeignKeyField(Genebank, null=True, backref="+")
+    herd = ForeignKeyField(Herd, null=True, backref="+")
     advertiser = ForeignKeyField(Member, on_delete="CASCADE", backref="+")
     created_by = ForeignKeyField(User, null=True, on_delete="SET NULL", backref="+")
     body = TextField(default="")
@@ -3143,6 +3154,7 @@ class Ad(BaseModel):
             SQL("CONSTRAINT ad_ended_check CHECK ((ended_at IS NULL) = (ended_reason IS NULL))"),
             SQL("CONSTRAINT ad_published_check CHECK ((published_at IS NULL) = (expires_at IS NULL))"),
             SQL("CONSTRAINT ad_price_check CHECK (price IS NULL OR price BETWEEN 0 AND 100000)"),
+            SQL(_AD_KIND_CHECK),
         ]
 
 
@@ -6443,6 +6455,21 @@ def migrate_82_to_83():
         ).execute()
 
 
+def migrate_83_to_84():
+    """Wanted ads and the tick for the member magazine (#60): an ad may be without a herd and a genebank."""
+    with DATABASE.atomic():
+        DATABASE.execute_sql(
+            "ALTER TABLE ad ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'salj', "
+            "ADD COLUMN IF NOT EXISTS title TEXT, ADD COLUMN IF NOT EXISTS koharen_at TIMESTAMPTZ, "
+            "ALTER COLUMN herd_id DROP NOT NULL, ALTER COLUMN genebank_id DROP NOT NULL, "
+            "DROP CONSTRAINT IF EXISTS ad_kind_check"
+        )
+        DATABASE.execute_sql(f"ALTER TABLE ad ADD {_AD_KIND_CHECK}")
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=84, comment="ad.kind, title, koharen_at", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -6997,6 +7024,7 @@ MIGRATIONS = {
     (80, 81): migrate_80_to_81,  # rabbit_photo
     (81, 82): migrate_81_to_82,  # ad, ad_rabbit, ad_message
     (82, 83): migrate_82_to_83,  # bunny.color_note
+    (83, 84): migrate_83_to_84,  # ad.kind, title, koharen_at
 }
 
 

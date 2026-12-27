@@ -23,11 +23,17 @@ export function MyListings({
   account,
   host,
   hasHerd,
+  mayWrite = false,
+  koharen = null,
 }: {
   listings: OwnListing[];
   account: number;
   host: Mode;
   hasHerd: boolean;
+  /** An active member may write a wanted ad. */
+  mayWrite?: boolean;
+  /** How many ads are ticked for Koharen; null for who may not fetch them. */
+  koharen?: number | null;
 }) {
   const { t } = useTranslation();
   // the ads are the host's: on the real one they are real also in the testmiljö
@@ -55,6 +61,14 @@ export function MyListings({
         {t("ads.mine.public")}
       </Link>
       {real && <p className={styles.panel}>{t("ads.mine.testHost")}</p>}
+      {mayWrite && (
+        <Link
+          href="/stamboken/annonser/ny?typ=sok"
+          className={`sb-btn ${styles.button} ${styles.clear}`}
+        >
+          {t("ads.mine.writeWanted")}
+        </Link>
+      )}
       {!listings.length && (
         <>
           <p>{t("ads.mine.none")}</p>
@@ -80,6 +94,35 @@ export function MyListings({
           </summary>
           <div className={styles.stack}>{rows(removed)}</div>
         </details>
+      )}
+      {koharen !== null && (
+        <section
+          className={`${styles.stack} ${styles.section}`}
+          aria-labelledby="koharen"
+        >
+          <h2 id="koharen" className={styles.h2}>
+            {t("ads.koharen.title")}
+          </h2>
+          {koharen === 0 ? (
+            <p>{t("ads.koharen.none")}</p>
+          ) : (
+            <>
+              <p>{t("ads.koharen.count", { count: koharen })}</p>
+              {/* the server refuses the file in the testmiljö */}
+              {host === "demo" ? (
+                <p>{t("ads.koharen.testHost")}</p>
+              ) : (
+                <a
+                  href="/api/v2/marknad/koharen/fil"
+                  download
+                  className={`sb-btn sb-btn-secondary ${styles.button} ${styles.clear}`}
+                >
+                  {t("ads.koharen.download")}
+                </a>
+              )}
+            </>
+          )}
+        </section>
       )}
     </div>
   );
@@ -146,7 +189,8 @@ function Row({
     >
       <div>
         <h2 id={`rad-${id}`} className={styles.h2}>
-          {listing.title}
+          {/* a wanted draft is saved before it has one */}
+          {listing.title || t("ads.mine.untitled")}
         </h2>
         <p>
           {t(`ads.mine.state.${state}`, {
@@ -155,7 +199,14 @@ function Row({
         </p>
         {/* "ratt" is about the advertiser's right, which the reader of another's ad still has */}
         {reason && !removed && (mine || reason !== "ratt") && (
-          <p>{t(`ads.mine.reason.${reason}`)}</p>
+          <p>
+            {t(
+              // "ratt" is a wanted ad's membership: it has no herd
+              reason === "ratt" && listing.kind === "sok"
+                ? "ads.mine.reason.medlemskap"
+                : `ads.mine.reason.${reason}`,
+            )}
+          </p>
         )}
         {listing.ended_note && <p>{listing.ended_note}</p>}
         {!mine && <p>{t("ads.mine.by", { name: listing.advertiser_name })}</p>}

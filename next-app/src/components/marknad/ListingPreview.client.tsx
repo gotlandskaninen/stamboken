@@ -15,6 +15,7 @@ export function ListingPreview({
   host,
   published,
   mails,
+  wanted,
   pending,
   refusal,
   onFinish,
@@ -26,6 +27,7 @@ export function ListingPreview({
   published: boolean;
   /** The seller has an e-mail in the register: without one no reminder comes. */
   mails: boolean;
+  wanted: boolean;
   pending: boolean;
   refusal: ReactNode;
   onFinish: () => void;
@@ -89,6 +91,7 @@ export function ListingPreview({
             <div inert>
               <ContactPanel
                 listingId={view.id}
+                kind={wanted ? "sok" : "salj"}
                 breed={view.breed}
                 audience={view.audience}
                 viewer={view.viewer}

@@ -132,3 +132,21 @@ export function getUnderlag(number: string, individualId: number) {
   });
   return fetchApi<Underlag>(`/v2/marknad/underlag?${query}`, { byHost: true });
 }
+
+/** The basis of a wanted ad's form; 403 without an active membership. */
+export const getWantedBasis = () =>
+  fetchApi<Underlag>("/v2/marknad/underlag?typ=sok", { byHost: true });
+
+/** For the button: the server alone knows who is a member. */
+export const mayWriteWanted = () =>
+  getWantedBasis().then(
+    () => true,
+    () => false,
+  );
+
+/** How many ads are ticked for Koharen; null when the account may not fetch them or the server did not say. */
+export const getKoharenCount = () =>
+  fetchApi<{ count: number }>("/v2/marknad/koharen", { byHost: true }).then(
+    ({ count }) => count,
+    () => null,
+  );
