@@ -130,7 +130,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # rabbit had, individual_former_number (77) + a buyer who is a member without a herd in the genebank,
 # herd_tracking.buyer_member, and a proof's second rabbit, inbox_document.second_individual (78) + each genebank's
 # limits for the verdict in Provparning, genebank.inbreeding_good_max and inbreeding_check_max (79).
-CURRENT_SCHEMA_VERSION = 85
+CURRENT_SCHEMA_VERSION = 86
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -3072,6 +3072,9 @@ class IndividualFormerNumber(BaseModel):
         indexes = ((("individual", "tx"), True),)
 
 
+_PHOTO_OWNER_CHECK = "CONSTRAINT rabbit_photo_owner_check CHECK ((individual_id IS NULL) <> (breeding_id IS NULL))"
+
+
 class RabbitPhoto(BaseModel):
     """
     A rabbit's photo (#703); rules in utils/rabbit_photo.py. Not in AUDITED_TABLES: an erased photographer's name
@@ -3079,7 +3082,8 @@ class RabbitPhoto(BaseModel):
     """
 
     id = UUIDField(primary_key=True)
-    individual = ForeignKeyField(Individual, on_delete="CASCADE", backref="+")
+    individual = ForeignKeyField(Individual, null=True, on_delete="CASCADE", backref="+")  # this or `breeding`
+    breeding = ForeignKeyField(Breeding, null=True, on_delete="CASCADE", backref="+")  # a litter's photo
     herd = ForeignKeyField(Herd, backref="+")
     is_first = BooleanField(default=False)
     stored = BooleanField(default=True)  # False: from before #703, only at the public address
@@ -3094,6 +3098,7 @@ class RabbitPhoto(BaseModel):
     class Meta:
         table_name = "rabbit_photo"
         only_save_dirty = True
+        constraints = [SQL(_PHOTO_OWNER_CHECK)]
 
 
 RabbitPhoto.add_index(
@@ -3104,13 +3109,21 @@ RabbitPhoto.add_index(
         where=RabbitPhoto.is_first,
     )
 )
+RabbitPhoto.add_index(
+    RabbitPhoto.index(
+        RabbitPhoto.breeding,
+        name="rabbit_photo_one_first_litter",
+        unique=True,
+        where=RabbitPhoto.is_first,
+    )
+)
 
 
-# a sale ad has a herd and its genebank; a wanted ad no herd, and no genebank when it is for both breeds
+# a sale ad has a herd and its genebank; a wanted ad no herd, no litter, and no genebank when it is for both breeds
 _AD_KIND_CHECK = (
     "CONSTRAINT ad_kind_check CHECK ("
     "(kind = 'salj' AND herd_id IS NOT NULL AND genebank_id IS NOT NULL AND title IS NULL) "
-    "OR (kind = 'sok' AND herd_id IS NULL))"
+    "OR (kind = 'sok' AND herd_id IS NULL AND breeding_id IS NULL))"
 )
 
 
@@ -3123,6 +3136,7 @@ class Ad(BaseModel):
     koharen_at = TimestampTZField(null=True)  # ticked for the member magazine
     genebank = ForeignKeyField(Genebank, null=True, backref="+")
     herd = ForeignKeyField(Herd, null=True, backref="+")
+    breeding = ForeignKeyField(Breeding, null=True, on_delete="CASCADE", backref="+")  # a litter ad's
     advertiser = ForeignKeyField(Member, on_delete="CASCADE", backref="+")
     created_by = ForeignKeyField(User, null=True, on_delete="SET NULL", backref="+")
     body = TextField(default="")
@@ -3169,6 +3183,18 @@ class AdRabbit(BaseModel):
     class Meta:
         table_name = "ad_rabbit"
         indexes = ((("ad", "individual"), True),)
+
+
+class AdKit(BaseModel):
+    """A kit offered by a litter ad. It applies while it is not registered and has no other fate, read on demand."""
+
+    id = AutoField()
+    ad = ForeignKeyField(Ad, on_delete="CASCADE", backref="+")
+    bunny = ForeignKeyField(Bunny, on_delete="CASCADE", backref="+")
+
+    class Meta:
+        table_name = "ad_kit"
+        indexes = ((("ad", "bunny"), True),)
 
 
 class AdMessage(BaseModel):
@@ -3335,6 +3361,7 @@ MODELS = [
     RabbitPhoto,
     Ad,
     AdRabbit,
+    AdKit,
     AdMessage,
 ]
 
@@ -6464,18 +6491,44 @@ def migrate_83_to_84():
             "ALTER COLUMN herd_id DROP NOT NULL, ALTER COLUMN genebank_id DROP NOT NULL, "
             "DROP CONSTRAINT IF EXISTS ad_kind_check"
         )
-        DATABASE.execute_sql(f"ALTER TABLE ad ADD {_AD_KIND_CHECK}")
+        # as it was at 84: breeding_id, which _AD_KIND_CHECK names, comes in 85
+        DATABASE.execute_sql(
+            "ALTER TABLE ad ADD CONSTRAINT ad_kind_check CHECK ("
+            "(kind = 'salj' AND herd_id IS NOT NULL AND genebank_id IS NOT NULL AND title IS NULL) "
+            "OR (kind = 'sok' AND herd_id IS NULL))"
+        )
         SchemaHistory.insert(  # pylint: disable=E1120
             version=84, comment="ad.kind, title, koharen_at", applied=datetime.now()
         ).execute()
 
 
 def migrate_84_to_85():
+    """Litter ads and a litter's photos (#60): ad.breeding_id, ad_kit, rabbit_photo of a rabbit or a litter."""
+    with DATABASE.atomic():
+        references = "INTEGER REFERENCES breeding (breeding_id) ON DELETE CASCADE"
+        DATABASE.execute_sql(
+            f"ALTER TABLE ad ADD COLUMN IF NOT EXISTS breeding_id {references}, DROP CONSTRAINT IF EXISTS ad_kind_check"
+        )
+        DATABASE.execute_sql(f"ALTER TABLE ad ADD {_AD_KIND_CHECK}")
+        DATABASE.execute_sql(
+            f"ALTER TABLE rabbit_photo ADD COLUMN IF NOT EXISTS breeding_id {references}, "
+            "ALTER COLUMN individual_id DROP NOT NULL, DROP CONSTRAINT IF EXISTS rabbit_photo_owner_check"
+        )
+        DATABASE.execute_sql(f"ALTER TABLE rabbit_photo ADD {_PHOTO_OWNER_CHECK}")
+        for model in (Ad, RabbitPhoto):
+            model._schema.create_indexes(safe=True)  # pylint: disable=protected-access
+        DATABASE.create_tables([AdKit], safe=True)
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=85, comment="ad.breeding_id, ad_kit, rabbit_photo.breeding_id", applied=datetime.now()
+        ).execute()
+
+
+def migrate_85_to_86():
     """A sale request may lack its date until the seller gives it (#761)."""
     with DATABASE.atomic():
         DATABASE.execute_sql("ALTER TABLE sale_request ALTER COLUMN sale_date DROP NOT NULL")
         SchemaHistory.insert(  # pylint: disable=E1120
-            version=85, comment="sale_request.sale_date nullable", applied=datetime.now()
+            version=86, comment="sale_request.sale_date nullable", applied=datetime.now()
         ).execute()
 
 
@@ -7034,7 +7087,8 @@ MIGRATIONS = {
     (81, 82): migrate_81_to_82,  # ad, ad_rabbit, ad_message
     (82, 83): migrate_82_to_83,  # bunny.color_note
     (83, 84): migrate_83_to_84,  # ad.kind, title, koharen_at
-    (84, 85): migrate_84_to_85,  # sale_request.sale_date nullable
+    (84, 85): migrate_84_to_85,  # ad.breeding_id, ad_kit, rabbit_photo.breeding_id
+    (85, 86): migrate_85_to_86,  # sale_request.sale_date nullable
 }
 
 

@@ -118,7 +118,7 @@ describe("Mina annonser", () => {
     [
       "in a newer ad",
       { state: "vilar", reason: "annan_annons", extendable: false },
-      "Kaninen finns i en nyare annons.",
+      "Det finns en nyare annons.",
       ["Se", "Ändra", "Ta bort annonsen"],
     ],
     [
@@ -215,11 +215,19 @@ describe("Mina annonser", () => {
 
   it("sends only a member with a herd to the rabbit's page", () => {
     list([]);
-    expect(screen.getByText("Börja på kaninens sida.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Börja på kaninens sida, eller på kullen under Kullar och parningar.",
+      ),
+    ).toBeInTheDocument();
     cleanup();
     list([], { hasHerd: false });
     expect(screen.getByText("Du har inga annonser.")).toBeInTheDocument();
-    expect(screen.queryByText("Börja på kaninens sida.")).toBeNull();
+    expect(
+      screen.queryByText(
+        "Börja på kaninens sida, eller på kullen under Kullar och parningar.",
+      ),
+    ).toBeNull();
     expect(screen.queryByRole("link", { name: "Min besättning" })).toBeNull();
   });
 

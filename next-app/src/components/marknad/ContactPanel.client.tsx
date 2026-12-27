@@ -70,6 +70,7 @@ export function ContactPanel({
   sender,
   canChangeEmail,
   rabbits = 1,
+  litter,
   kind = "salj",
 }: {
   listingId: number;
@@ -83,6 +84,8 @@ export function ContactPanel({
   canChangeEmail: boolean;
   /** How many the ad has, for the words. */
   rabbits?: number;
+  /** A litter's ad: the words are about the kits. */
+  litter?: boolean;
   kind?: Listing["kind"];
 }) {
   const router = useRouter();
@@ -290,7 +293,7 @@ export function ContactPanel({
 
   if (!viewer.may_contact) {
     const herds = audience === "besattning";
-    const several = rabbits > 1;
+    const them = litter ? "ungarna" : rabbits > 1 ? "kaninerna" : "kaninen";
     const inactive = viewer.signed_in && !viewer.is_member && (
       <p>Ditt konto hör inte till ett aktivt medlemskap.</p>
     );
@@ -302,13 +305,12 @@ export function ContactPanel({
         {herds ? (
           <>
             <p>
-              Säljaren vill att {several ? "kaninerna" : "kaninen"} kommer till
-              en besättning som föder upp {breed}er åt genbanken.
+              Säljaren vill att {them} kommer till en besättning som föder upp{" "}
+              {breed}er åt genbanken.
             </p>
             <p>
-              Vill du starta en besättning med{" "}
-              {several ? "kaninerna" : "kaninen"}? Genbanksansvarig kan hjälpa
-              dig att hitta fler.
+              Vill du starta en besättning med {them}? Genbanksansvarig kan
+              hjälpa dig att hitta fler.
             </p>
           </>
         ) : (
@@ -522,9 +524,11 @@ export function ContactPanel({
       <Details listingId={listingId} viewer={viewer} other={Other} />
       {!wanted && (
         <p className={styles.muted}>
-          {rabbits > 1
-            ? "Träffa kaninerna innan du betalar. Be att få se intygen."
-            : "Träffa kaninen innan du betalar. Be att få se intyget."}
+          {litter
+            ? "Träffa ungarna, och gärna mamman, innan du betalar."
+            : rabbits > 1
+              ? "Träffa kaninerna innan du betalar. Be att få se intygen."
+              : "Träffa kaninen innan du betalar. Be att få se intyget."}
         </p>
       )}
     </section>

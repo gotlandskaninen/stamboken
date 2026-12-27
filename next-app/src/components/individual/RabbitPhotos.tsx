@@ -42,8 +42,9 @@ export type RabbitPhotosHandle = {
  * (may_edit, may_tick, may_untick); `mayEdit={false}` shows them read-only all the same.
  */
 export function RabbitPhotos({
-  number,
+  number = "",
   individualId,
+  litterId,
   mayEdit,
   certificate,
   ref,
@@ -53,8 +54,10 @@ export function RabbitPhotos({
   onRead,
   title,
 }: {
-  number: string;
-  individualId: number;
+  /** A rabbit's number and id, or a litter's id: no certificate then, and the photos stay with the litter. */
+  number?: string;
+  individualId?: number;
+  litterId?: number;
   mayEdit: boolean;
   /** Only for someone who may see it; `pdf` for a digital one */
   certificate?: { src: string; pdf?: string };
@@ -107,15 +110,18 @@ export function RabbitPhotos({
   });
   const load = useCallback(async () => {
     const read = ++reads.current;
-    const result = await listPhotos(number, env).catch(lost);
+    const result = await listPhotos(litterId ?? number, env).catch(lost);
     if (read !== reads.current) return; // a later read has the news
     // the number has passed to another rabbit: its photos are not this page's
-    const other = result.ok && result.data.individual_id !== individualId;
+    const other =
+      result.ok &&
+      litterId === undefined &&
+      result.data.individual_id !== individualId;
     if (result.ok) setData(other ? null : result.data);
     setLoadError(
       other ? moved.current : result.ok ? null : failed.current(result),
     );
-  }, [number, individualId, env]);
+  }, [number, individualId, litterId, env]);
   useEffect(() => {
     void load();
   }, [load, version]);
@@ -146,7 +152,11 @@ export function RabbitPhotos({
   const pictures: Picture[] = photos.map((photo, i) => ({
     id: photo.id,
     src: src(photo, "stor"),
-    alt: t("photos.alt", { n: i + 1, total: photos.length, number }),
+    alt: t(litterId === undefined ? "photos.alt" : "photos.litterAlt", {
+      n: i + 1,
+      total: photos.length,
+      number,
+    }),
     photo,
   }));
   const certificatePicture: Picture | undefined = certificate && {
@@ -181,7 +191,7 @@ export function RabbitPhotos({
   const changed = async (done?: string) => {
     if (done) setMessage(done);
     await load();
-    await refreshRabbitPage(number).catch(() => {});
+    if (litterId === undefined) await refreshRabbitPage(number).catch(() => {});
   };
 
   const attempt = async <T,>(call: () => Promise<PhotoResult<T>>) => {
@@ -226,9 +236,20 @@ export function RabbitPhotos({
     // a late answer leaves a viewer that shows another photo alone
     setViewing((shown) => (shown === photo.id ? null : shown));
     setPicked(null); // the large one is the first again
-    void changed(t("photos.madeFirst"));
+    void changed(
+      t(litterId === undefined ? "photos.madeFirst" : "photos.litterMadeFirst"),
+    );
     return null;
   };
+
+  // a litter has no profile
+  const firstWords =
+    litterId === undefined
+      ? { first: t("photos.profile"), makeFirst: t("photos.makeFirst") }
+      : {
+          first: t("photos.litterFirst"),
+          makeFirst: t("photos.litterMakeFirst"),
+        };
 
   const small = (picture: Picture, label: string) => (
     <button
@@ -251,7 +272,7 @@ export function RabbitPhotos({
       ) : (
         picture.photo.first &&
         photos.length > 1 && (
-          <span className={styles.label}>{t("photos.profile")}</span>
+          <span className={styles.label}>{firstWords.first}</span>
         )
       )}
     </button>
@@ -331,7 +352,7 @@ export function RabbitPhotos({
                     ? [
                         t("photos.showSmall", { n: i + 1 }),
                         p.photo.first && photos.length > 1
-                          ? t("photos.profile")
+                          ? firstWords.first
                           : "",
                       ]
                         .filter(Boolean)
@@ -359,11 +380,9 @@ export function RabbitPhotos({
                   setFirstError({ id: photo!.id, text });
                 }}
               >
-                {t(
-                  makingFirst.waiting && !makingFirst.slow
-                    ? "photos.saving"
-                    : "photos.makeFirst",
-                )}
+                {makingFirst.waiting && !makingFirst.slow
+                  ? t("photos.saving")
+                  : firstWords.makeFirst}
               </button>
               {makingFirst.slow && (
                 <p role="alert" className={styles.error}>
@@ -392,7 +411,9 @@ export function RabbitPhotos({
             {t("photos.add")}
           </button>
         ) : (
-          <p>{t("photos.full")}</p>
+          <p>
+            {t(litterId === undefined ? "photos.full" : "photos.litterFull")}
+          </p>
         ))}
       <input
         ref={input}
@@ -417,6 +438,7 @@ export function RabbitPhotos({
       />
       <PhotoViewer
         number={number}
+        firstWords={firstWords}
         pictures={viewable}
         current={viewing}
         mayEdit={edit}
@@ -456,6 +478,7 @@ export function RabbitPhotos({
           key={adding.key}
           number={number}
           individualId={individualId}
+          litterId={litterId}
           files={adding.files}
           leftOut={adding.leftOut}
           onLate={(arrived, error) => {

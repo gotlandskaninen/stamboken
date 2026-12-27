@@ -697,6 +697,7 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
     for field, value in birth.items():
         setattr(mating, field, value)
     mating.save(only=[getattr(Breeding, field) for field in (*birth, "breeding_herd_id", "breed_notes")])
+    da.leave_sellers_photos(mating)
     return mating
 
 
