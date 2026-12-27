@@ -116,6 +116,17 @@
     "hours": "{{count}} Std.",
     "days_one": "1 Tag",
     "days_other": "{{count}} Tage",
+    "age": {
+      "came": "vor {{time}} eingegangen",
+      "since": "seit {{time}}",
+      "waited": "seit {{time}}",
+      "closed": "vor {{time}}"
+    },
+    "news": {
+      "svar": "Antwort vor {{time}} eingegangen",
+      "anteckning": "Neue Notiz vor {{time}}",
+      "kanske_svar": "Vielleicht eine Antwort, vor {{time}} eingegangen"
+    },
     "flags": {
       "blurry": "möglicherweise unscharf",
       "noProof": "Übergabenachweis fehlt",

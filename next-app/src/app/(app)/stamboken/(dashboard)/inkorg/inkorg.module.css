@@ -1209,6 +1209,12 @@
 .waitTime[data-late="true"] {
   font-weight: 600;
 }
+.rowNews {
+  grid-column: 1 / -1;
+}
+.inbox .rowNews .stateBadge {
+  max-width: none;
+}
 .rowFlags {
   grid-column: 1 / -1;
   display: flex;

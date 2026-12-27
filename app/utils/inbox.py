@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from functools import reduce
 from operator import or_
 
-from peewee import fn
+from peewee import JOIN, Value, fn
 from PIL import Image, ImageDraw, ImageFilter, ImageStat
 
 import utils.inbox_interpreter as interpreter
@@ -596,13 +596,76 @@ def state_context(items):
     }
 
 
-def queue_items_json(items):
-    """Extend the worker's list with mail metadata from the events that own and purge the text."""
+def news(items, user):
+    """
+    {item id: {"kind", "at"}} (#743): what came on the user's own open items since they got the item or last opened
+    it: an answer (`svar`; a seller's to a sale request too), a colleague's note (`anteckning`) or a mail that may be
+    an answer (`kanske_svar`), in that order. Only for items they may still work, as item_detail's notes.
+    """
+    own = [
+        i.id
+        for i in items
+        if i.assigned_to_id == user.id and i.state in OPEN_STATES and can_handle(user, i.genebank_id)
+    ]
+    if not own:
+        return {}
+    Mine, Event = InboxItem.alias(), InboxEvent.alias()  # pylint: disable=invalid-name
+    opened = (
+        Event.select(Event.item, fn.MAX(Event.id).alias("last"))
+        .where(Event.item.in_(own), Event.kind == "oppnad", Event.user == user.id)
+        .group_by(Event.item)
+    )
+    unseen = (
+        Mine.id.in_(own)
+        & (InboxEvent.id > fn.COALESCE(opened.c.last, 0))
+        & (Mine.assigned_at.is_null(True) | (InboxEvent.at >= Mine.assigned_at))
+    )
+
+    def said(key):
+        return fn.COALESCE(fn.jsonb_extract_path_text(InboxEvent.detail, key), "")
+
+    others = InboxEvent.user.is_null(True) | (InboxEvent.user != user.id)
+    told = (
+        InboxEvent.kind.in_(("svar", NOTE_EVENT))
+        # the seller's yes or no; nothing was asked when `direct`, nor answered when taken back
+        | ((InboxEvent.kind == SALE_REQUEST_ENDED) & (said("direct") != "true") & (said("state") != "atertagen"))
+    )
+    came = (
+        InboxEvent.select(Mine.id, InboxEvent.kind, fn.MAX(InboxEvent.at))
+        .join(Mine, on=InboxEvent.item == Mine.id)
+        .join(opened, JOIN.LEFT_OUTER, on=opened.c.item_id == Mine.id)
+        .where(unseen, told, others, said("sender_user") != str(user.id))  # their own text, as add_answer
+        .group_by(Mine.id, InboxEvent.kind)
+    )
+    maybe = (
+        InboxEvent.select(Mine.id, Value("kanske_svar"), fn.MAX(InboxEvent.at))
+        .join(InboxItem)
+        .join(Mine, on=said("maybe_item") == Mine.id.cast("text"))
+        .join(opened, JOIN.LEFT_OUTER, on=opened.c.item_id == Mine.id)
+        .where(
+            unseen,
+            InboxEvent.kind == "inkommen",
+            said("maybe_item").in_([str(i) for i in own]),
+            InboxItem.state.in_(OPEN_STATES),
+            queued(),
+        )
+        .group_by(Mine.id)
+    )
+    kinds = {"svar": 0, SALE_REQUEST_ENDED: 0, NOTE_EVENT: 1, "kanske_svar": 2}
+    found = {}
+    for item_id, kind, at in sorted([*came.tuples(), *maybe.tuples()], key=lambda e: (-kinds[e[1]], e[2])):
+        found[item_id] = {"kind": "svar" if kind == SALE_REQUEST_ENDED else kind, "at": _iso(at)}  # the last one wins
+    return found
+
+
+def queue_items_json(items, user):
+    """The worker's list: mail metadata from the events that own and purge the text, and the reader's news."""
     listed = items_json(items)
     context = state_context(items)
+    fresh = news(items, user)
     by_id = {row["id"]: row for row in listed}
     for row, item in zip(listed, items, strict=True):
-        row.update(subject=None, has_skipped=False, **context[item.id])
+        row.update(subject=None, has_skipped=False, news=fresh.get(item.id), **context[item.id])
     if by_id:
         detail = InboxEvent.detail
         skipped = fn.jsonb_extract_path_text(detail, "not_saved", "0").is_null(False) | fn.jsonb_extract_path_text(
@@ -809,7 +872,8 @@ def assign(item, by, to, *, expected=None):
         shown = (expected.get("state", item.state), expected.get("state_changed_at", _iso(item.state_changed_at)))
         if previous is None and shown != (item.state, _iso(item.state_changed_at)):
             raise InboxError(409, refusal)
-    item.assigned_to, item.assigned_at = to, now()
+    if previous != to.id:  # still theirs: what has come since they got it stays news (#743)
+        item.assigned_to, item.assigned_at = to, now()
     if item.state in ("ny", "hos_genbanksansvarig"):
         _set_state(item, "tagen")
     item.save()
@@ -2396,11 +2460,12 @@ _MAIL_CONCERN = ("bounced", "failed", "blocked", "queued", "sending", "logged", 
 def open_item(item, user):
     """
     Who opened which item is logged (it may show a buyer's details), at most once an hour per user and item so
-    that reloading does not fill the history; its notices are read.
+    that reloading does not fill the history, but always when it had news for them: the list then knows it is read
+    (#743). Its notices are read.
     """
     since = now() - OPENED_EVERY
     seen = item.events.where((InboxEvent.kind == "oppnad") & (InboxEvent.user == user.id) & (InboxEvent.at > since))
-    if not seen.exists():
+    if not seen.exists() or news([item], user):
         log_event(item, user, "oppnad")
     Notice.update(read_at=now()).where(
         (Notice.user == user.id) & (Notice.item == item.id) & Notice.read_at.is_null(True)

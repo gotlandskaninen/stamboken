@@ -9,12 +9,15 @@ import {
   within,
 } from "@testing-library/react";
 
-const { fetchApi, replace, push } = vi.hoisted(() => ({
+const { fetchApi, replace, push, refresh } = vi.hoisted(() => ({
   fetchApi: vi.fn(),
   replace: vi.fn(),
   push: vi.fn(),
+  refresh: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace, push, refresh }),
+}));
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   fetchApi,
@@ -197,6 +200,99 @@ describe("Inkorg", () => {
       "har väntat länge",
     ])
       expect(within(item).getByText(flag)).toBeVisible();
+  });
+
+  it("counts from the day the state began, and is late after a week of waiting (#743)", async () => {
+    const day = 86_400_000;
+    const ago = (days: number) =>
+      new Date(Date.now() - days * day - 60_000).toISOString();
+    const at = (
+      id: number,
+      state: string,
+      received: number,
+      since: number,
+    ) => ({
+      ...row,
+      id,
+      state,
+      received_at: ago(received),
+      state_changed_at: ago(since),
+      closed_at: state === "klar" ? ago(since) : null,
+    });
+    const items = [
+      at(21, "ny", 3, 3),
+      at(22, "ny", 8, 8),
+      at(23, "vantar_uppfodare", 20, 2),
+      at(24, "vantar_foralder", 20, 7),
+      at(25, "tagen", 20, 9),
+      { ...at(26, "tagen", 20, 15), stalled: true },
+      at(27, "klar", 20, 4),
+    ];
+    fetchApi.mockResolvedValue({ ...queue, items, total: items.length });
+    await show();
+    for (const [id, text, late] of [
+      [21, "kom för 3 dagar sedan", false],
+      [22, "kom för 8 dagar sedan", true],
+      [23, "i 2 dagar", false],
+      [24, "i 7 dagar", true],
+      [25, "sedan 9 dagar", false],
+      [26, "sedan 15 dagar", true],
+      [27, "för 4 dagar sedan", false],
+    ] as const) {
+      const link = screen.getByRole("link", { name: new RegExp(`#${id}`) });
+      expect(within(link).getByText(text)).toHaveAttribute(
+        "data-late",
+        String(late),
+      );
+      // the words say it too, not only the colour; a stalled item says "står still"
+      expect(!!within(link).queryByText("har väntat länge")).toBe(
+        late && id !== 26,
+      );
+    }
+  });
+
+  it("says what has come on one's own item (#743)", async () => {
+    const at = new Date(Date.now() - 3 * 3_600_000).toISOString();
+    const items = (["svar", "anteckning", "kanske_svar", null] as const).map(
+      (kind, n) => ({ ...row, id: 31 + n, news: kind && { kind, at } }),
+    );
+    fetchApi.mockResolvedValue({ ...queue, items, total: items.length });
+    await show();
+    const link = (id: number) =>
+      screen.getByRole("link", { name: (n) => n.startsWith(`#${id} `) });
+    expect(link(31)).toHaveTextContent("Svar kom för 3 tim sedan");
+    expect(link(32)).toHaveTextContent("Ny anteckning för 3 tim sedan");
+    expect(link(33)).toHaveTextContent("Kanske ett svar, kom för 3 tim sedan");
+    expect(link(34)).not.toHaveTextContent(/svar|anteckning/i);
+  });
+
+  it("reloads the list when the opening read news or changed the state (#743)", async () => {
+    const news = { kind: "anteckning", at: new Date().toISOString() } as const;
+    fetchApi.mockImplementation(async (path: string) =>
+      /inkorg\/\d+$/.test(path)
+        ? {
+            ...row,
+            id: Number(path.split("/").at(-1)),
+            documents: [],
+            events: [],
+          }
+        : {
+            ...queue,
+            items: [
+              { ...row, news },
+              { ...row, id: 15 },
+              { ...row, id: 16, state: "vantar_uppfodare" }, // settled by the opening
+            ],
+          },
+    );
+    await show({ arende: "15" });
+    expect(refresh).not.toHaveBeenCalled();
+    cleanup();
+    for (const [n, arende] of ["14", "16"].entries()) {
+      await show({ arende });
+      expect(refresh).toHaveBeenCalledTimes(n + 1);
+      cleanup();
+    }
   });
 
   it("names the report link in the list and in the selected case", async () => {
