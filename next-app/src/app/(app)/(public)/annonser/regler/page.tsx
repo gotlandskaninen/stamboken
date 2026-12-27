@@ -21,8 +21,8 @@ export default async function RulesPage() {
         Vem får annonsera
       </h2>
       <p>
-        Du som är medlem och har rätt till besättningen: ägare, familjemedlem
-        eller skötare med åtkomst.
+        Annonserna är en medlemsförmån. Du får annonsera om du är medlem och har
+        rätt till besättningen: ägare, familjemedlem eller skötare med åtkomst.
       </p>
 
       <h2 className={`${styles.h2} ${styles.ruleHeading}`}>
