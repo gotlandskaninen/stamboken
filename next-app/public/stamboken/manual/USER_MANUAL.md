@@ -241,7 +241,8 @@ rutan finns kvar när du stänger Tyck till.
 Skickar du inifrån Stamboken eller medlemsregistret får föreningen alltid ditt namn och din
 e-postadress, så att den kan svara dig. De läggs aldrig ut på GitHub. Svaret går till din
 e-postadress i matrikeln. Formuläret visar den efter "Vi mejlar dig på", och **Byt adress** öppnar
-din [profil](#uppdatera-din-profil) i en ny flik. Finns ingen adress i matrikeln går svaret till
+din [profil](#uppdatera-din-profil) i en ny flik. Länken visas inte i testmiljön, där adressen inte
+går att byta. Finns ingen adress i matrikeln går svaret till
 adressen på ditt konto, och har kontot heller ingen kan du skriva en i
 **Din e-postadress (frivillig)**. På den publika
 webbplatsen, inloggningssidorna, intygens kontrollsida och felsidorna frågar formuläret
@@ -1474,6 +1475,8 @@ medlemskapets uppgifter.
 - **Profilbild**: klicka **Ladda upp bild**, välj en bild (gärna minst 128 × 128 pixlar,
   högst 5 MB) och klicka **Spara**. Loggar du in med föreningskontot (Google) kan du i
   stället slå på **Använd Google-profilbild**.
+- **Konto**: under "Vi mejlar dig på" står adressen som mejl från Stamboken går till. **Byt adress**
+  leder till **Kontaktuppgifter**.
 - **Kontaktuppgifter**: fyll i **Telefon**, **E-post**, **Gatuadress**, **Postnummer**
   och **Postort**, klicka **Spara**. Uppgifterna används i medlemsmatrikeln och för
   föreningens utskick. Mejl från Stamboken går till e-postadressen här, också om du
