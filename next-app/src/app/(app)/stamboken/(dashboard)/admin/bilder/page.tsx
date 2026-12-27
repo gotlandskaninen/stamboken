@@ -54,8 +54,8 @@ export default async function BilderPage({
         </h2>
       </div>
       <p className={ds["ad-hint"]}>
-        Här finns bilderna på kaniner som föreningen får använda. Tryck på Ladda
-        ned för att spara en bild.
+        Här finns bilderna på kaniner och kullar som föreningen får använda.
+        Tryck på Ladda ned för att spara en bild.
       </p>
       <p className={ds["ad-hint"]}>
         Bilderna får användas till exempel på hemsidan, i Koharen, i kalendern

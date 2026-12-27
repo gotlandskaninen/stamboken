@@ -1,3 +1,4 @@
+import "@/i18n";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -49,21 +50,58 @@ const ask = (
 
 const send = (text: string) => {
   askBreeder.mockResolvedValue({ ok: true, data: {} });
-  fireEvent.change(screen.getByRole("textbox", { name: /Svaret hamnar här/ }), {
-    target: { value: text },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+  fireEvent.change(
+    screen.getByRole("textbox", {
+      name: /Svaret hamnar här|Din fråga/,
+    }),
+    {
+      target: { value: text },
+    },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Skicka mejlet" }));
 };
 
-describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", () => {
+describe("Svara och Fråga någon annan", () => {
+  it("keeps the text when the connection is lost, and drops an error that no longer holds", async () => {
+    ask(null, "G2", true);
+    fireEvent.click(screen.getByRole("button", { name: "Fråga någon" }));
+    const text = () => screen.getByRole("textbox", { name: /Svaret hamnar/ });
+    fireEvent.change(text(), { target: { value: "Vilken färg?" } });
+    askBreeder.mockRejectedValue(new Error("fetch failed"));
+    fireEvent.click(screen.getByRole("button", { name: "Skicka mejlet" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /^Anslutningen bröts\. Vi vet inte om mejlet gick iväg\./,
+    );
+    expect(text()).toHaveValue("Vilken färg?");
+    // nor does a time-out say whether the server had already sent it
+    askBreeder.mockResolvedValue({
+      ok: false,
+      problem: {
+        status: 408,
+        title: "Timeout",
+        detail: "Servern svarade inte i tid",
+      },
+    });
+    const again = screen.getByRole("button", { name: "Skicka mejlet" });
+    await waitFor(() => expect(again).toBeEnabled());
+    fireEvent.click(again);
+    await waitFor(() => expect(askBreeder).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /^Anslutningen bröts\./,
+    );
+    fireEvent.click(
+      screen.getByRole("radio", { name: "Genbankens andra genbanksansvariga" }),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("replies to the sender and says who gets it before it goes", async () => {
     ask("Test Avsändare", null);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Svara Test Avsändare" }),
+    );
     expect(
-      screen.queryByRole("button", { name: "Fråga genbanksansvarig" }),
-    ).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Svara avsändaren" }));
-    expect(
-      screen.getByRole("textbox", { name: /Mejlet går till/ }),
+      screen.getByRole("textbox", { name: /Det här blir ett mejl till/ }),
     ).toBeVisible();
     expect(screen.getByText("Test Avsändare")).toHaveAttribute(
       "data-tyck-till",
@@ -84,25 +122,26 @@ describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", ()
 
   it("asks the holder of the breeder's herd, which the handler may change", async () => {
     ask(null, "G2");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Fråga uppfödaren (G2)" }),
-    );
-    const herd = screen.getByRole("textbox", { name: "Besättning" });
+    fireEvent.click(screen.getByRole("button", { name: "Fråga någon" }));
+    expect(screen.queryByRole("radio")).toBeNull(); // no managers to choose
+    const herd = screen.getByRole("textbox", {
+      name: "Besättningen som ska få frågan",
+    });
     expect(herd).toHaveValue("G2");
     expect(
       screen.getByRole("textbox", {
-        name: /Frågan går per mejl till innehavaren av G2 ?\./, // jsdom puts a space around the span
+        name: /ett mejl till innehavaren av G2 ?\./, // jsdom puts a space around the span
       }),
     ).toBeVisible();
     fireEvent.change(herd, { target: { value: " m3 " } });
     expect(
       screen.getByRole("textbox", {
-        name: /Frågan går per mejl till innehavaren av M3 ?\./,
+        name: /ett mejl till innehavaren av M3 ?\./,
       }),
     ).toBeVisible();
     // A screen reader's name for the form never repeats the code it no longer asks.
     expect(
-      screen.getByRole("form", { name: "Fråga uppfödaren" }),
+      screen.getByRole("form", { name: "Fråga någon annan" }),
     ).toBeInTheDocument();
     send("Vilken färg?");
     await waitFor(() =>
@@ -119,12 +158,12 @@ describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", ()
 
   it("follows the suggestion until the handler types, so a withdrawn one never goes", () => {
     const { rerender } = ask(null, "G2");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Fråga uppfödaren (G2)" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Fråga någon" }));
     // The document became a yearly form: the API no longer suggests G2.
     rerender(<AskBreeder {...props(null, null)} />);
-    const herd = screen.getByRole("textbox", { name: "Besättning" });
+    const herd = screen.getByRole("textbox", {
+      name: "Besättningen som ska få frågan",
+    });
     expect(herd).toHaveValue("");
     fireEvent.change(herd, { target: { value: "G7" } });
     rerender(<AskBreeder {...props(null, "G2")} />);
@@ -133,16 +172,17 @@ describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", ()
 
   it("lets the handler choose the herd when the breeder cannot be told, and asks the genebank's managers", async () => {
     ask(null, null, true);
-    fireEvent.click(screen.getByRole("button", { name: "Fråga uppfödaren" }));
-    expect(screen.getByRole("textbox", { name: "Besättning" })).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Fråga någon" }));
     expect(
-      screen.getByText(/Skriv besättningen som ska få frågan\./),
-    ).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+      screen.getByRole("textbox", { name: "Besättningen som ska få frågan" }),
+    ).toHaveValue("");
+    expect(screen.getByText("Din fråga")).toBeVisible();
     fireEvent.click(
-      screen.getByRole("button", { name: "Fråga genbanksansvarig" }),
+      screen.getByRole("radio", { name: "Genbankens andra genbanksansvariga" }),
     );
-    expect(screen.queryByRole("textbox", { name: "Besättning" })).toBeNull();
+    expect(
+      screen.queryByRole("textbox", { name: "Besättningen som ska få frågan" }),
+    ).toBeNull();
     send("Godkänns färgen?");
     await waitFor(() =>
       expect(askBreeder).toHaveBeenCalledWith(
@@ -226,23 +266,20 @@ describe("Välj besättning", () => {
   });
 });
 
-describe("AskBreeder: the explanations (#599)", () => {
-  it("explains each mail button in the words the association approved", () => {
-    ask("Per Provberg", "G9002", true);
-    const tips: Record<string, string> = {
-      "Svara avsändaren":
-        "Ett mejl till den som skickade in. Svaret hamnar i ärendet.",
-      "Fråga uppfödaren (G9002)":
-        "Ett mejl till innehavaren av besättningen du väljer. Svaret hamnar i ärendet.",
-      "Fråga genbanksansvarig":
-        "Ett mejl till genbankens andra genbanksansvariga. Svaret hamnar i ärendet.",
-    };
-    for (const [name, tip] of Object.entries(tips)) {
-      expect(screen.getByRole("button", { name })).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: `Vad gör ${name}?` }),
-      ).toHaveAccessibleDescription(tip);
-    }
+describe("AskBreeder: the buttons", () => {
+  it("keeps an address out of the button and explains both", () => {
+    ask("greta@example.com", "G9002", true);
+    expect(
+      screen.getByRole("button", { name: "Svara avsändaren" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Vad gör Svara?" }),
+    ).toHaveAccessibleDescription(
+      "Ett mejl till den som skickade in. Svaret hamnar i ärendet.",
+    );
+    expect(
+      screen.getByRole("button", { name: "Vad gör Fråga någon annan?" }),
+    ).toHaveAccessibleDescription(/^Ett mejl till en uppfödare eller /);
   });
 });
 
@@ -258,13 +295,13 @@ describe("a drafted question (#617)", () => {
         onClose={onClose}
       />,
     );
-    // starts without an attachment, also one another form had on (Codex 2026-12-19): never turned on by itself
-    expect(onFrame).toHaveBeenCalledTimes(1);
-    expect(onFrame).toHaveBeenLastCalledWith(false);
-    expect(screen.getByRole("textbox", { name: /Frågan går/ })).toHaveValue(
+    expect(onFrame).not.toHaveBeenCalled(); // never turned on by itself
+    expect(screen.getByRole("textbox", { name: /ett mejl till/ })).toHaveValue(
       "Hej!\n- Farfar: på intyget A, i Stamboken B",
     );
-    expect(screen.getByLabelText("Besättning")).toHaveValue("G9001");
+    expect(screen.getByLabelText("Besättningen som ska få frågan")).toHaveValue(
+      "G9001",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
     expect(onClose).toHaveBeenCalledTimes(1);
     onFrame.mockClear();
@@ -272,12 +309,27 @@ describe("a drafted question (#617)", () => {
     expect(onFrame).toHaveBeenLastCalledWith(false);
   });
 
+  it("takes its frame off by the latest onFrame when it goes, so the next question does not get it", () => {
+    const [first, latest] = [vi.fn(), vi.fn()];
+    const { rerender, unmount } = render(
+      <AskBreeder {...props("Greta Alm", null)} onFrame={first} />,
+    );
+    rerender(<AskBreeder {...props("Greta Alm", null)} onFrame={latest} />);
+    unmount();
+    expect(first).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
   it("follows the herd it is given", () => {
     const { rerender } = render(
       <AskBreeder {...props(null, "G9001")} draft="Hej!" />,
     );
-    expect(screen.getByLabelText("Besättning")).toHaveValue("G9001");
+    expect(screen.getByLabelText("Besättningen som ska få frågan")).toHaveValue(
+      "G9001",
+    );
     rerender(<AskBreeder {...props(null, "G9002")} draft="Hej!" />);
-    expect(screen.getByLabelText("Besättning")).toHaveValue("G9002");
+    expect(screen.getByLabelText("Besättningen som ska få frågan")).toHaveValue(
+      "G9002",
+    );
   });
 });

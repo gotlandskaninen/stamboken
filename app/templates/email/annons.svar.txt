@@ -15,7 +15,10 @@ Det här vet Stamboken om personen
 {% endfor %}
 Svara på det här mejlet för att skriva till personen. Då ser personen din e-postadress.
 
-{% if not wanted -%}
+{% if litter -%}
+Är ungarna sålda? Ändra i kullistan i Stamboken.
+
+{% elif not wanted -%}
 Är kaninen såld? Registrera försäljningen på kaninens sida i Stamboken, så visas den inte längre i annonsen.
 
 {% endif -%}

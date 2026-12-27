@@ -395,7 +395,8 @@ vilken ras som helst, och administratören, hämtar dem när ett nummer görs.
 3. Klicka **Ladda ner annonserna**. Du får en zip-fil med texten i `annonser.txt` och
    bilderna som jpg.
 
-Listan görs när du hämtar den. Sålda kaniner och annonser som har gått ut eller tagits bort
+För en kull står mor och far, när ungarna föddes och hur många som är till salu, med kön
+och färg. Listan görs när du hämtar den. Sålda kaniner och annonser som har gått ut eller tagits bort
 är inte med. I testmiljön går filen inte att hämta.
 
 En medlem utan besättning kan skriva en **sökes-annons** om vad hen söker, för en ras eller
@@ -405,7 +406,8 @@ båda. Bara medlemmar kan svara på den.
 
 Annonserna är inte öppna än. Föreningen säger till när de öppnar.
 
-Medlemmar annonserar kaniner på gotlandskaninen.se/annonser. Vem som helst kan anmäla en
+Medlemmar annonserar kaniner och kullar på gotlandskaninen.se/annonser. En kull får
+annonseras innan ungarna har intyg; ungarna får intyg innan de säljs. Vem som helst kan anmäla en
 annons. Anmälan kommer som ett mejl till genbankens adress, med ämnet **En annons i
 Stamboken har anmälts**. Där står en länk till annonsen och vad personen har skrivit. Har
 personen lämnat en adress kan du svara på mejlet. Adressen är inte kontrollerad.
@@ -457,7 +459,7 @@ genbanken blir ärendet utan besättning.
 
 Har en medlem mejlat dig direkt kan du vidarebefordra mejlet till föreningens Stamboken-adress.
 Finns medlemmens adress i matrikeln får ärendet medlemmen som avsändare, med medlemmens besättning,
-och under avsändaren står **Vidarebefordrat av** och ditt namn. **Svara avsändaren** mejlar då
+och under avsändaren står **Vidarebefordrat av** och ditt namn. **Svara** mejlar då
 medlemmen. Medlemmen får inget kvitto när du vidarebefordrar, och det du skriver ovanför mejlet
 syns bara i inkorgen. Skicka från en adress som hör till ditt konto eller står på dig i matrikeln.
 Det fungerar när du vidarebefordrar från Gmail, som vanligt eller som bilaga, ett mejl i taget.
@@ -560,7 +562,7 @@ sina egna kaniner blir du alltså avsändare.
      stämmer inte året du skrivit med numret.
 
      Tror du att intyget är fel men vill veta mer, klicka **Intyget kan vara fel: fråga uppfödaren**. Frågan står färdig, med raderna
-     som skiljer; kryssa i **Bifoga utsnitt**, rama in dem på fotot och skicka. Det öppnar inget: när uppfödaren har svarat
+     som skiljer; kryssa i **Skicka med en del av fotot**, rama in dem på fotot och skicka. Det öppnar inget: när uppfödaren har svarat
      väljer du antingen det första alternativet eller rättar kaninen på dess sida så att raden stämmer.
      Ändrar du en rad efter valet låser den igen. Valet sparas i ärendets historik.
    - Skiljer **bara namnet, ögonfärgen, klofärgen eller färgen på buken**, och stämmer intyget,
@@ -727,18 +729,28 @@ sina egna kaniner blir du alltså avsändare.
    ärendets dokument har lagts in på eller sålts genom, med länk, också när ärendet är stängt. Ett ärende utan dokument, till exempel ett meddelande, stänger du som
    handläggare med **Gör ärendet klart** (**Besvarat** för typen Meddelande) när det är besvarat.
 
-Behöver du fråga något, till exempel om en siffra som är svår att läsa, finns tre knappar.
-**Svara avsändaren** mejlar den som skickade in ärendet, också när ärendet saknar besättning.
-**Fråga uppfödaren** mejlar innehavaren av en besättning enligt matrikeln. Besättningen som
-kaninen på intyget kommer från är ifylld, till exempel **Fråga uppfödaren (G1274)**, och du kan
-skriva en annan: hela koden med bokstav, i en genbank där du arbetar. Går uppfödaren inte att
-läsa ut av intyget, eller är det avsändarens egen besättning, skriver du själv besättningen som
-ska få frågan. **Fråga genbanksansvarig** mejlar genbankens andra genbanksansvariga. Formuläret
-visar vem mejlet går till innan du skickar. Skriv frågan och klicka **Skicka**. Med
-**Bifoga utsnitt** lägger sig en streckad ram på fotot; dra ramen runt det frågan gäller, så
-följer den delen av fotot med mejlet. Ärendet väntar på svar tills svaret kommer. Frågorna och
-svaren syns överst i ärendet, med vem frågan gick till, om mejlet har skickats och om svaret har
-kommit. När svaret kommer blir ärendet ditt och taget igen, och du får en notis. Ett svar från
+**Meddelanden.** Allt som har skrivits i ärendet står samlat, överst på ärendets egen sida och under fotona
+bredvid listan. Rubriken säger vem som skrev till vem, till
+exempel **Du skrev till Greta Alm**. Det som har kommit in står till vänster, det ni har skickat till höger och
+anteckningarna på gul bakgrund. Under en fråga står hur det gick: **Skickas snart**, **Skickat, inget svar
+ännu**, **Besvarat** eller **Inte skickat** med skälet. Väntar ärendet står det överst vad det väntar på, vem som
+ska svara och sedan när.
+
+Under det senaste meddelandet finns tre knappar när ärendet är ditt. Den första heter **Svara** och avsändarens
+namn, och mejlar den som skickade in ärendet, också när ärendet saknar besättning. **Fråga någon annan** mejlar en
+uppfödare eller genbankens andra genbanksansvariga. Du väljer vem i formuläret. Besättningen som kaninen på intyget
+kommer från är ifylld, och du kan skriva en annan: hela koden med bokstav, i en genbank där du arbetar. Går
+uppfödaren inte att läsa ut av intyget, eller är det avsändarens egen besättning, skriver du själv besättningen
+som ska få frågan. Den tredje knappen är **Skriv anteckning**, se längre ned.
+
+Formuläret säger vem mejlet går till innan du skickar. Skriv frågan och klicka **Skicka mejlet**. Vill du skicka en
+del av fotot öppnar du ärendets egen sida med **Visa registrering och historik** och kryssar i **Skicka med en del
+av fotot** i formuläret. Då lägger sig en streckad ram på fotot. Klicka **Visa fotot** och dra ramen runt det
+frågan gäller, så följer den delen med mejlet.
+
+Ärendet väntar på svar tills svaret kommer. Du kan skicka en fråga till under tiden. Väntan räknas då
+fortfarande från den första frågan. Väntar ärendet på en försäljning, en förälder eller en komplettering klickar
+du **Arbeta vidare** först. När svaret kommer blir ärendet ditt och taget igen, och du får en notis. Ett svar från
 någon annan, eller från en avsändare som inte gick att bekräfta, blir ett eget ärende med raden
 **Gäller kanske** och en länk till ditt ärende.
 
@@ -884,7 +896,7 @@ för alla som arbetar i ärendets genbank, utan att ta över ärendet, också n�
 Går du till ett annat ärende innan du har sparat ligger texten kvar, och ärendets rad i listan säger **Du har
 en anteckning som inte är sparad**. Är gruppen hopfälld syns inte raden. Stänger du fliken i webbläsaren
 försvinner texten.
-Anteckningen står bland mejlen med gul bakgrund och rubriken **Anteckning** och datumet. Den mejlas
+Anteckningen står bland meddelandena med gul bakgrund, ditt namn och datumet. Den mejlas
 aldrig och syns inte under Mina inskick, och den som bara får läsa ärendet (den andra genbanken) ser den
 inte. Skriv bara det som behövs, så som du kan visa personen, aldrig hälsa, personnummer eller
 omdömen. Anteckningar och skälen i **Varför?** tas bort efter 12 månader. Begär någon att få se sina
@@ -1044,8 +1056,7 @@ mejl skickas då till adressen), **Vidarebefordrat av** när någon som arbetar 
 mejlet vidare, **Gäller kanske** när det kan höra till ett annat ärende, och
 **Sparades inte** med namnen på bilagor som inte är foton eller PDF, är större än 25 MB, har en sida under 200 pixlar
 eller kom efter de tio första bilderna. På ett klart intyg finns **Gör om maskningen** för dem som
-får. **Svara avsändaren**, **Fråga uppfödaren** och **Fråga genbanksansvarig** finns när ärendet är ditt
-och taget, se [Arbeta i inkorgen](#arbeta-i-inkorgen).
+får. **Svara** och **Fråga någon annan** finns bland meddelandena när ärendet är ditt, se [Arbeta i inkorgen](#arbeta-i-inkorgen).
 
 På ett dokument av typen Årsblankett finns **Mata in årsrapporten**, när ärendet är ditt och har en
 besättning. Knappen öppnar blanketten
@@ -1568,9 +1579,9 @@ den som har tillgång till brevlådan. Genbanksansvariga ser bara sin genbanks u
 
 <!-- route: /stamboken/admin/bilder -->
 
-Här finns de bilder på kaniner som föreningen får använda, till exempel på hemsidan, i Koharen, i
-kalendern och i sociala medier. En bild kommer hit när den som laddade upp den har kryssat i
-**Föreningen får använda bilderna** på kaninens sida. Bara administratör och genbanksansvarig ser
+Här finns de bilder på kaniner och kullar som föreningen får använda, till exempel på hemsidan, i
+Koharen, i kalendern och i sociala medier. En bild kommer hit när den som laddade upp den har kryssat i
+**Föreningen får använda bilderna** på kaninens sida eller vid kullen. Bara administratör och genbanksansvarig ser
 sidan, och genbanksansvarig ser bilderna i sin genbank.
 
 - **Ladda ned** sparar bilden på datorn. Varje nedladdning loggas med vem och när. Skriv
@@ -1578,10 +1589,10 @@ sidan, och genbanksansvarig ser bilderna i sin genbank.
 - Står det "Bilden finns bara i mindre format och kan vara för liten för tryck." går den bra på
   hemsidan. Be uppfödaren om en större bild till Koharen och kalendern.
 - **Ta tillbaka tillåtelsen** använder du när någon ber föreningen att sluta använda en bild. Bilden
-  ligger kvar på kaninens sida men försvinner härifrån, och den stora versionen raderas. Bara den som
-  laddade upp bilden kan ge tillåtelsen igen, på kaninens sida.
+  ligger kvar hos kaninen eller kullen men försvinner härifrån, och den stora versionen raderas. Bara den
+  som laddade upp bilden kan ge tillåtelsen igen.
 
-Tar kaninens ägare bort en bild från kaninens sida försvinner den också härifrån. Intyg visas aldrig här.
+Tar ägaren bort en bild från kaninen eller kullen försvinner den också härifrån. Intyg visas aldrig här.
 
 #### System
 
