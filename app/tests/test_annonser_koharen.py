@@ -43,6 +43,13 @@ class TickTest(SokTest):
         self.assertEqual(self.change(ad, status=400, show_email=False)["field"], "koharen")
         self.change(ad, show_email=False, koharen=False)
 
+    def test_the_tick_on_a_sale_ad(self):
+        ad = {"id": self.listing.id}
+        self.assertEqual(self.change(ad, self.owner, 400, koharen=True)["field"], "koharen")
+        changed = self.change(ad, self.owner, koharen=True, show_email=True)
+        self.assertTrue(changed["fields"]["koharen"])
+        self.assertIsNotNone(db.Ad.get_by_id(self.listing.id).koharen_at)
+
     def test_when_it_was_ticked(self):
         ad = self.wanted(show_email=True)
         stamp = lambda: db.Ad.get_by_id(ad["id"]).koharen_at  # noqa: E731
@@ -114,6 +121,7 @@ class FileTest(SokTest):
         large = rp.add(rabbit, self.admin, Image.new("RGB", (2000, 10)), uuid.uuid4(), True, None)
         lost = rp.add(rabbit, self.admin, Image.new("RGB", (8, 8)), uuid.uuid4(), False, None)
         os.remove(rp.path(lost, "stor"))
+        db.Member.update(phone="070-000 00 01").where(db.Member.id == self.buyer_member.id).execute()  # not ticked
         wanted = self.wanted(koharen=True, show_email=True)
         unticked = self.wanted(title="Inte med")
 
