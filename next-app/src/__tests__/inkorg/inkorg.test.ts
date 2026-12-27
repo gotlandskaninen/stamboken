@@ -123,6 +123,16 @@ describe("noticeHref", () => {
     );
   });
 
+  it("sends the notice of the matrikel's address to where it is changed (#748)", () => {
+    expect(
+      noticeHref({
+        kind: "mejladress",
+        item_id: null,
+        individual_number: null,
+      }),
+    ).toBe("/stamboken/profil#kontaktuppgifter");
+  });
+
   it("sends klar notices to Mina inskick", () => {
     expect(
       noticeHref({ kind: "klar", item_id: 7, individual_number: null }),

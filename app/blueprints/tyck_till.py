@@ -20,7 +20,7 @@ from flask import Blueprint, request
 from flask_login import current_user
 from limits import parse as parse_limit
 from utils.database import DB_PROXY, MailMessage, Member
-from utils.mail import enqueue_mail, is_address
+from utils.mail import enqueue_mail, user_address
 
 from .common import EMAIL_RE, problem
 from .inbox import _each_image, _kind, _Refused
@@ -279,15 +279,14 @@ def _create(inskick_id, folder, fields):
     for number, data in enumerate(images):
         (folder / f"bild-{number}.jpg").write_bytes(data)
     reply_to = fields["email"] or None
-    if fields["contact"]:  # the account's address when it can be mailed; a typed one is for an account without
-        account = (current_user.email or "").strip().lower()
-        reply_to = account if is_address(account) else reply_to
+    if fields["contact"]:  # as the mail (mail._tyck_till); a typed address is for an account without one
+        reply_to = user_address(current_user) or reply_to
     sender = ()
     if current_user.is_authenticated:
         sender = [current_user.fullname, current_user.google_name, current_user.username, current_user.email]
-        # Min profil shows the names of the membership register, which the account may lack or spell otherwise.
+        # Min profil shows the membership register's names and address, which the account may lack or spell otherwise.
         for person in Member.select().where(Member.user == current_user.id):
-            sender += [person.first_name, person.last_name, f"{person.first_name} {person.last_name}"]
+            sender += [person.first_name, person.last_name, f"{person.first_name} {person.last_name}", person.email]
     ref = tt.reference(inskick_id)
     saved = {**fields, "images": [f"bild-{n}.jpg" for n in range(len(images))], "reply_to": reply_to}
     (folder / "inskick.json").write_text(json.dumps(saved))

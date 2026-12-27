@@ -16,6 +16,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { ModeProvider } from "@/lib/mode-context";
 import { UserProvider, type UserContext } from "@/lib/user-context";
 
 const send = vi.fn();
@@ -99,13 +100,117 @@ describe("TyckTillDialog", () => {
         "Föreningen får ditt namn och din e-postadress, så att vi kan svara dig. De läggs aldrig ut på GitHub.",
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /Behöver vi svara skriver vi till anna@exempel.se, adressen på ditt konto/,
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Vi mejlar dig på/)).toHaveTextContent(
+      "Vi mejlar dig på anna@exempel.se",
+    );
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Din e-postadress/)).not.toBeInTheDocument();
+  });
+
+  it.each(["anna.konto@exempel.se", ""])(
+    "names the address in the matrikel, not the account's (%s), and changes it in a tab of its own",
+    (email) => {
+      render(
+        <ModeProvider mode="prod">
+          {ui({
+            ...member,
+            email,
+            register_email: "anna@exempel.se",
+            can_change_email: true,
+          })}
+        </ModeProvider>,
+      );
+      expect(screen.getByText(/Vi mejlar dig på/)).toHaveTextContent(
+        "Vi mejlar dig på anna@exempel.se Byt adress",
+      );
+      const change = screen.getByRole("link", { name: "Byt adress" });
+      expect(change).toHaveAttribute(
+        "href",
+        "/stamboken/profil#kontaktuppgifter",
+      );
+      expect(change).toHaveAttribute("target", "_blank"); // what is typed stays
+      expect(screen.queryByLabelText(/Din e-postadress/)).toBeNull();
+    },
+  );
+
+  it("names the new address, and keeps the text, once it is changed in the other tab", async () => {
+    let answer = new Response(null, { status: 401 }); // the change signs the member out
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => answer),
+    );
+    const me = { ...member, register_email: "gammal@exempel.se" };
+    render(
+      <ModeProvider mode="prod">
+        {ui({ ...me, can_change_email: true })}
+      </ModeProvider>,
+    );
+    const text = screen.getByLabelText(/Beskriv med egna ord/);
+    fireEvent.change(text, { target: { value: "Knappen svarar inte" } });
+    const back = () =>
+      act(
+        async () => void document.dispatchEvent(new Event("visibilitychange")),
+      );
+    const line = () => screen.getByText(/Vi mejlar dig på/);
+    await back();
+    expect(line()).toHaveTextContent("gammal@exempel.se");
+    const changed = { ...me, register_email: "ny@exempel.se" };
+    answer = Response.json({ ...changed, id: member.id + 1 });
+    await back();
+    expect(line()).toHaveTextContent("gammal@exempel.se"); // another account's
+    answer = Response.json(changed);
+    await back();
+    expect(line()).toHaveTextContent("ny@exempel.se");
+    answer = Response.json({ ...me, register_email: "nyare@exempel.se" });
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(line()).toHaveTextContent("nyare@exempel.se"); // two windows side by side
+    expect(text).toHaveValue("Knappen svarar inte");
+    vi.unstubAllGlobals();
+  });
+
+  it("drops a slow answer from before the change, and one of the account before", async () => {
+    const answers: ((address: string) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      (_: string, init: RequestInit) =>
+        new Promise((resolve, reject) => {
+          init.signal?.addEventListener("abort", () => reject(new Error()));
+          answers.push((register_email) =>
+            resolve(Response.json({ ...member, register_email })),
+          );
+        }),
+    );
+    const page = (user: UserContext) => (
+      <ModeProvider mode="prod">
+        {ui({ ...user, can_change_email: true })}
+      </ModeProvider>
+    );
+    const { rerender } = render(page(member));
+    const back = () =>
+      act(
+        async () => void document.dispatchEvent(new Event("visibilitychange")),
+      );
+    await back(); // the first was as the form opened
+    await act(async () => answers[1]("ny@exempel.se"));
+    await act(async () => answers[0]("gammal@exempel.se"));
+    const line = () => screen.getByText(/Vi mejlar dig på/);
+    expect(line()).toHaveTextContent("ny@exempel.se");
+    rerender(page({ ...member, id: 2, email: "bo@exempel.se" }));
+    expect(line()).toHaveTextContent("bo@exempel.se");
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["in testmiljön", "demo", true],
+    ["without a person whose address can be changed", "prod", false],
+  ] as const)("has no Byt adress %s", (_, mode, can_change_email) => {
+    render(
+      <ModeProvider mode={mode}>
+        {ui({ ...member, can_change_email })}
+      </ModeProvider>,
+    );
+    expect(screen.getByText(/Vi mejlar dig på/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Byt adress" })).toBeNull();
   });
 
   it("promises no address it does not have, and takes one if the member gives it", async () => {
@@ -173,7 +278,7 @@ describe("TyckTillDialog", () => {
 
   it("promises no answer to an account address the server cannot mail", () => {
     render(ui({ ...member, email: "anna" }));
-    expect(screen.queryByText(/skriver vi till/)).toBeNull();
+    expect(screen.queryByText(/Vi mejlar dig på/)).toBeNull();
     expect(
       screen.getByLabelText("Din e-postadress (frivillig)"),
     ).toBeInTheDocument();
