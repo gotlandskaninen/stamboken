@@ -11,7 +11,8 @@ import {
 import { GmailAlarm } from "./GmailAlarm";
 import { CasePane } from "./CasePane";
 import { QueueBrowser } from "./QueueBrowser";
-import { AssignHerd } from "./QueueControls";
+import { AssignHerd, ChooseAway, GiveAll } from "./QueueControls";
+import type { AssignPreview } from "./actions";
 import {
   CLOSED_STATES,
   queueHref,
@@ -53,6 +54,12 @@ export default async function InkorgPage({
   if (sp.order === "newest") filters.set("order", sp.order);
   if (sp.bought === "1") filters.set("bought", sp.bought);
   if (sp.exact === "1") filters.set("exact", sp.exact);
+  // "Är någon borta?" (#743): what one person has, for those who may give it to someone else
+  const away =
+    !closed && manages(user, null) && /^[1-9]\d*$/.test(sp.ansvarig ?? "")
+      ? Number(sp.ansvarig)
+      : null;
+  if (away !== null) filters.set("ansvarig", String(away));
   if (closed && /^[1-9]\d*$/.test(sp.offset ?? ""))
     filters.set("offset", sp.offset!);
   const selected = /^[1-9]\d*$/.test(sp.arende ?? "")
@@ -67,6 +74,8 @@ export default async function InkorgPage({
   }
   if (selected !== null) api.set("after", String(selected));
   api.delete("visa");
+  api.delete("ansvarig");
+  if (away !== null) api.set("assigned_to", String(away));
   if (closed) api.set("limit", "50");
   else {
     api.set("grouped", "1");
@@ -131,15 +140,19 @@ export default async function InkorgPage({
             offset: null,
             bought: null,
             exact: null,
+            ansvarig: null,
           }),
           arende: free,
           // from the closed cases it may be one for genbanksansvarig: the server then places it
           grupp: data.groups ? "nya" : null,
         });
   const canAssign = Boolean(data.mode_counts) && manages(user, null);
-  const [handlers, count] = await Promise.all([
+  const [handlers, count, theirs] = await Promise.all([
     canAssign ? fetchHandlers() : [],
     selected ? getInboxCount() : null,
+    away !== null
+      ? fetchApi<AssignPreview>(`/v2/inkorg/tilldela?from_user=${away}`)
+      : null,
   ]);
   const listed = data.items.find((i) => i.id === selected);
   const stale = listed && (listed.news || listed.state !== item?.state);
@@ -149,6 +162,7 @@ export default async function InkorgPage({
     handlers,
   );
   const now = requestTime();
+  const gone = pickable.find((person) => person.id === away);
   return (
     <div className={styles.inbox}>
       {count && (
@@ -178,7 +192,27 @@ export default async function InkorgPage({
         }
         assignment={
           canAssign && (
-            <AssignHerd people={pickable} defaultHerd={sp.tilldela} />
+            <>
+              <ChooseAway
+                people={pickable.filter((person) => person.id !== user.id)}
+                chosen={away}
+                query={query}
+              />
+              <AssignHerd people={pickable} defaultHerd={sp.tilldela} />
+            </>
+          )
+        }
+        people={canAssign ? pickable : []}
+        away={
+          gone &&
+          theirs && (
+            <GiveAll
+              key={gone.id}
+              from={gone}
+              people={pickable.filter((person) => person.id !== gone.id)}
+              preview={theirs}
+              listed={data.total}
+            />
           )
         }
       >

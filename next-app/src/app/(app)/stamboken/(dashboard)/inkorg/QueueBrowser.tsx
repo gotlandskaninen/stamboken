@@ -32,10 +32,13 @@ import {
   queueWait,
   uploadTitle,
   type InboxItem,
+  type Person,
   type QueueGroup,
   type QueueList,
 } from "./lib";
 import { formatTime } from "@/lib/inkorg";
+import { AssignItem } from "./QueueControls";
+import { QueueUndoStatus } from "./QueueUndo";
 import styles from "./inkorg.module.css";
 
 const WIDE_LAYOUT = "(min-width: 1100px)";
@@ -261,6 +264,8 @@ export function QueueBrowser({
   now,
   alarms,
   assignment,
+  people,
+  away,
   children,
 }: {
   data: QueueList;
@@ -272,6 +277,10 @@ export function QueueBrowser({
   now: number;
   alarms: ReactNode;
   assignment: ReactNode;
+  /** Whom the reader may give a case to; empty for one who may not. */
+  people: Person[];
+  /** Above one person's cases ("Är någon borta?"). */
+  away: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -283,7 +292,9 @@ export function QueueBrowser({
   // the case may have moved or been closed since: "Nästa ärende" goes on from where it stood
   const openGroup =
     stood ?? data.items.find((item) => item.id === selected)?.group ?? null;
-  const searched = Boolean(params.get("herd") || params.get("bought"));
+  const searched = ["herd", "bought", "ansvarig"].some((key) =>
+    params.get(key),
+  );
   const herd = params.get("herd") || "";
   const [searchText, setSearchText] = useState(herd);
   const offset = Number(params.get("offset")) || 0;
@@ -390,7 +401,7 @@ export function QueueBrowser({
     }
   }
 
-  const row = (item: InboxItem, content: ReactNode) => (
+  const row = (item: InboxItem, content: ReactNode, below?: ReactNode) => (
     <li key={item.id}>
       <Link
         href={queueHref(query, { arende: item.id, grupp: item.group ?? null })}
@@ -402,6 +413,7 @@ export function QueueBrowser({
       >
         {content}
       </Link>
+      {below}
     </li>
   );
   const plainRow = (item: InboxItem) =>
@@ -483,6 +495,19 @@ export function QueueBrowser({
                         groups?.[0].group === group
                       }
                     />,
+                    group === "liggande" &&
+                      selected === null &&
+                      people.length > 0 && (
+                        <div className={styles.rowAssign}>
+                          <AssignItem
+                            item={item}
+                            people={people.filter(
+                              (person) => person.id !== item.assigned_to?.id,
+                            )}
+                            location="list"
+                          />
+                        </div>
+                      ),
                   ),
                 )
               : rows.map(plainRow)}
@@ -511,6 +536,7 @@ export function QueueBrowser({
           herd: null,
           bought: null,
           exact: null,
+          ansvarig: null,
         })}
         className="sb-btn sb-btn-secondary"
         prefetch={false}
@@ -692,6 +718,22 @@ export function QueueBrowser({
                   {t("queue.showAllCases")}
                 </Link>
               </p>
+            )}
+            <QueueUndoStatus location="list" />
+            {params.get("ansvarig") && (
+              <>
+                {away}
+                <p className={styles.listFilter}>
+                  <Link
+                    href={filterHref({ ansvarig: null })}
+                    prefetch={false}
+                    scroll={false}
+                    className="sb-link"
+                  >
+                    {t("queue.showAllCases")}
+                  </Link>
+                </p>
+              </>
             )}
             {groups ? (
               <>

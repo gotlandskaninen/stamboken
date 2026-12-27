@@ -289,6 +289,10 @@
         "name": "Behöver följas upp",
         "why": "Har väntat i en vecka eller mer, eller stått still"
       },
+      "liggande": {
+        "name": "Har blivit liggande hos andra",
+        "why": "Har väntat eller stått still i två veckor"
+      },
       "mina": {
         "name": "Du arbetar med"
       },
@@ -1345,7 +1349,15 @@
     "assignCount_other": "Tilldela {{count}} ärenden",
     "assignedCount_one": "{{count}} ärende gick till {{name}}.",
     "assignedCount_other": "{{count}} ärenden gick till {{name}}.",
-    "assignedItem": "Ärende {{id}} tilldelades {{name}}."
+    "assignedItem": "Ärende {{id}} tilldelades {{name}}.",
+    "awayTitle": "Är någon borta?",
+    "awayWhy": "Välj personen, så ser du ärendena som ligger där. Du kan ge dem till någon annan.",
+    "awayHas_one": "{{name}} har {{count}} öppet ärende",
+    "awayHas_other": "{{name}} har {{count}} öppna ärenden",
+    "awayNone": "{{name}} har inga öppna ärenden",
+    "awayOthers_one": "{{count}} av dem hör till en genbank där du inte kan tilldela ärenden.",
+    "awayOthers_other": "{{count}} av dem hör till en genbank där du inte kan tilldela ärenden.",
+    "giveAll": "Ge alla till"
   },
   "addRabbit": {
     "title": "Registrera kanin",

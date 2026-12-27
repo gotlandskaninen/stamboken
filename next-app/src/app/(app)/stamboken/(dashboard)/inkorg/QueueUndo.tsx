@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 import { undoAssignment } from "./actions";
 import styles from "./inkorg.module.css";
 
-type Location = "item" | "herd";
+type Location = "item" | "herd" | "list";
 type Notice = {
   location: Location;
   message: string;
@@ -134,6 +134,8 @@ export function QueueUndoStatus({
     if (!bar.current?.contains(document.activeElement)) return;
     if (location === "herd")
       bar.current.closest("details")?.querySelector("summary")?.focus();
+    else if (location === "list")
+      bar.current.closest<HTMLElement>("section")?.focus();
     else focusCaseHeading();
   }
 

@@ -736,8 +736,8 @@ def news(items, user):
     return found
 
 
-GROUPS = ("nytt", "beslut", "folj", "mina", "nya", "vantar", "andra")  # the list's order
-NEEDS_YOU = ("nytt", "beslut", "folj")
+GROUPS = ("nytt", "beslut", "folj", "liggande", "mina", "nya", "vantar", "andra")  # the list's order
+NEEDS_YOU = ("nytt", "beslut", "folj", "liggande")
 WAITED_LONG, WAITED_TOO_LONG = timedelta(days=7), timedelta(days=14)  # as inbox_purge's reminders (#407)
 
 
@@ -780,7 +780,7 @@ def queue_groups(items, user, fresh=None):
                 return "folj"
             return "mina" if item.state == "tagen" else "vantar"
         if item.id in managed and (stalled or waited >= (WAITED_TOO_LONG if handler else WAITED_LONG)):
-            return "folj"
+            return "liggande" if handler else "folj"
         if handler is None and not (handed_over or for_manager) and can_handle(user, item.genebank_id):
             return "nya"
         return "andra"
@@ -1036,6 +1036,19 @@ def _assignment(item):
 def herd_items(herd, user):
     if not manages(user, herd.genebank_id):
         raise InboxError(403, "Bara genbanksansvarig för besättningen och admin kan tilldela ärenden.")
+    return _assignable(InboxItem.herd == herd)
+
+
+def items_of(handler_id, user):
+    """ "Är någon borta?" (#743): the open items a handler has, of the genebanks `user` manages."""
+    if not manages(user, None):
+        raise InboxError(403, "Bara genbanksansvarig och admin kan tilldela ärenden.")
+    managed = InboxItem.genebank.is_null(True) | InboxItem.genebank.in_(user.is_manager or [])
+    held = InboxItem.assigned_to == handler_id
+    return _assignable(held if user.is_admin else held & managed)
+
+
+def _assignable(where):
     return (
         InboxItem.select(
             InboxItem.id,
@@ -1046,7 +1059,7 @@ def herd_items(herd, user):
             InboxItem.genebank,
         )
         .where(
-            InboxItem.herd == herd,
+            where,
             InboxItem.state.in_(OPEN_STATES),
             not_held(),
             InboxItem.ref_type.is_null() | InboxItem.ref_type.not_in(tuple(DECIDED_ELSEWHERE)),  # not_a_sex_request

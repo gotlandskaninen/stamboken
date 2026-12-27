@@ -67,6 +67,7 @@ export const QUEUE_GROUPS = [
   "nytt",
   "beslut",
   "folj",
+  "liggande",
   "mina",
   "nya",
   "vantar",
@@ -74,7 +75,13 @@ export const QUEUE_GROUPS = [
 ] as const;
 export type QueueGroup = (typeof QUEUE_GROUPS)[number];
 /** The groups whose rows say what to do; the others tell what there is. */
-export const YOUR_GROUPS: QueueGroup[] = ["nytt", "beslut", "folj", "mina"];
+export const YOUR_GROUPS: QueueGroup[] = [
+  "nytt",
+  "beslut",
+  "folj",
+  "liggande",
+  "mina",
+];
 
 export type AskTarget = "innehavaren" | "avsandaren" | "genbanksansvarig";
 
@@ -823,7 +830,7 @@ export function queueTodo(
     );
   }
   if (item.state === "tagen")
-    return item.group === "folj"
+    return item.group === "folj" || item.group === "liggande"
       ? say("stalled", item.assigned_to?.id === userId ? "goOn" : "chase")
       : say("started", "goOn");
   if (item.state === "vantar_uppfodare") {

@@ -1,11 +1,18 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useMode } from "@/lib/mode-context";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
-import { assignHerd, assignItem, previewHerd } from "./actions";
+import {
+  assignFrom,
+  assignHerd,
+  assignItem,
+  previewHerd,
+  type AssignPreview,
+} from "./actions";
 import { QueueUndoStatus, useQueueUndo } from "./QueueUndo";
-import { shownAssignment, type InboxItem, type Person } from "./lib";
+import { queueHref, shownAssignment, type InboxItem, type Person } from "./lib";
 import styles from "./inkorg.module.css";
 
 function PersonSelect({
@@ -41,12 +48,15 @@ function PersonSelect({
 export function AssignItem({
   item,
   people,
+  location,
 }: {
   item: Pick<
     InboxItem,
     "id" | "assigned_to" | "assigned_at" | "state" | "state_changed_at"
   >;
   people: Person[];
+  /** Where the undo shows: in the case, or above the list. */
+  location?: "list";
 }) {
   const { id } = item;
   const { t } = useTranslation();
@@ -73,6 +83,7 @@ export function AssignItem({
       offerUndo(
         res.data.undo,
         t("queueAssignment.assignedItem", { id, name: person.name }),
+        location,
       );
     });
   };
@@ -92,6 +103,118 @@ export function AssignItem({
       >
         {t("queueAssignment.assign")}
       </button>
+      {error && (
+        <p role="alert" className={styles.error}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** #743 "Är någon borta?": the list then shows what that person has. */
+export function ChooseAway({
+  people,
+  chosen,
+  query,
+}: {
+  people: Person[];
+  chosen: number | null;
+  query: string;
+}) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  return (
+    <div className={styles.away}>
+      <h2>{t("queueAssignment.awayTitle")}</h2>
+      <p>{t("queueAssignment.awayWhy")}</p>
+      <PersonSelect
+        people={people}
+        value={chosen ? String(chosen) : ""}
+        onChange={(value) =>
+          router.push(
+            queueHref(query, {
+              ansvarig: value || null,
+              arende: null,
+              grupp: null,
+              herd: null,
+              bought: null,
+              exact: null,
+              visa: null,
+            }),
+          )
+        }
+        label={t("queueAssignment.awayTitle")}
+      />
+    </div>
+  );
+}
+
+/** Above that person's cases: all of them to someone else, in one step that can be undone. */
+export function GiveAll({
+  from,
+  people,
+  preview,
+  listed,
+}: {
+  from: Person;
+  people: Person[];
+  preview: AssignPreview;
+  /** How many the list shows: also those of a genebank the user only helps in. */
+  listed: number;
+}) {
+  const { t } = useTranslation();
+  const env = useMode();
+  const { offerUndo } = useQueueUndo();
+  const [pending, start] = useTransition();
+  const [to, setTo] = useState("");
+  const [error, setError] = useState("");
+  const person = people.find((p) => p.id === Number(to));
+  const { total } = preview;
+  const give = () => {
+    if (!person) return;
+    start(async () => {
+      const res = await assignFrom(from.id, person.id, preview.revision, env);
+      setError(res.ok ? "" : res.problem.detail);
+      if (res.ok)
+        offerUndo(
+          res.data.undo,
+          t("queueAssignment.assignedCount", {
+            count: res.data.assigned.length,
+            name: person.name,
+          }),
+          "list",
+        );
+    });
+  };
+  return (
+    <div className={styles.giveAll}>
+      <h2>
+        {listed
+          ? t("queueAssignment.awayHas", { count: listed, name: from.name })
+          : t("queueAssignment.awayNone", { name: from.name })}
+      </h2>
+      {total > 0 && (
+        <div className={styles.rowActions}>
+          <PersonSelect
+            people={people}
+            value={to}
+            onChange={setTo}
+            label={t("queueAssignment.giveAll")}
+          />
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary"
+            disabled={pending || !person}
+            onClick={give}
+          >
+            {t("queueAssignment.assignCount", { count: total })}
+          </button>
+        </div>
+      )}
+      {total < listed && (
+        <p>{t("queueAssignment.awayOthers", { count: listed - total })}</p>
+      )}
       {error && (
         <p role="alert" className={styles.error}>
           {error}

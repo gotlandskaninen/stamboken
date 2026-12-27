@@ -289,6 +289,10 @@
         "name": "Needs following up",
         "why": "Has waited a week or more, or stalled"
       },
+      "liggande": {
+        "name": "Left waiting with others",
+        "why": "Has waited or stood still for two weeks"
+      },
       "mina": {
         "name": "You are working on"
       },
@@ -1161,7 +1165,15 @@
     "assignCount_other": "Assign {{count}} cases",
     "assignedCount_one": "{{count}} case assigned to {{name}}.",
     "assignedCount_other": "{{count}} cases assigned to {{name}}.",
-    "assignedItem": "Case {{id}} assigned to {{name}}."
+    "assignedItem": "Case {{id}} assigned to {{name}}.",
+    "awayTitle": "Is someone away?",
+    "awayWhy": "Choose the person to see the cases they have. You can give them to someone else.",
+    "awayHas_one": "{{name}} has {{count}} open case",
+    "awayHas_other": "{{name}} has {{count}} open cases",
+    "awayNone": "{{name}} has no open cases",
+    "awayOthers_one": "{{count}} of them belongs to a genebank where you cannot assign cases.",
+    "awayOthers_other": "{{count}} of them belong to a genebank where you cannot assign cases.",
+    "giveAll": "Give all to"
   },
   "addRabbit": {
     "title": "Register rabbit",

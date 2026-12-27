@@ -460,6 +460,32 @@ class TestTakeAndAssign(InboxTest):
         self.assertEqual([self.reload(i).assigned_to_id for i in (first, second)], [self.manager.id, self.manager.id])
         self.assertEqual(self.reload(third).assigned_to_id, self.helper.id)
 
+    def test_a_manager_gives_away_what_someone_who_is_away_has_in_their_genebank(self):
+        mine, other, free = self.item(), self.item(2), self.item()
+        self.mellerud_helper.add_role("helper", self.genebanks[0].id)
+        away = db.User.get_by_id(self.mellerud_helper.id)
+        for item in (mine, other):
+            inbox.take(item, away, over=False)
+        path = f"/api/v2/inkorg/tilldela?from_user={away.id}"
+        self.login("hjalp")
+        self.assertEqual(self.client.get(path).status_code, 403)
+        refused = self.post("/tilldela", from_user=away.id, user_id=self.helper.id, revision="x")
+        self.assertEqual(refused.status_code, 403)
+        self.login("man")  # manager of Gotland
+        preview = self.client.get(path).get_json()
+        self.assertEqual(preview["total"], 1)
+        for body in ({}, {"from_user": "1"}, {"from_user": True}, {"herd": "G404", "from_user": away.id}):
+            sent = self.post("/tilldela", user_id=self.helper.id, revision=preview["revision"], **body)
+            self.assertEqual(sent.status_code, 400, body)
+        given = self.post("/tilldela", from_user=away.id, user_id=self.helper.id, revision=preview["revision"])
+        self.assertEqual(given.get_json()["assigned"], [mine.id])
+        holders = [self.reload(i).assigned_to_id for i in (mine, other, free)]
+        self.assertEqual(holders, [self.helper.id, away.id, None])
+        self.assertEqual(self.post("/angra", undo=given.get_json()["undo"]).status_code, 200)
+        self.assertEqual(self.reload(mine).assigned_to_id, away.id)
+        self.login("admin")
+        self.assertEqual(self.client.get(path).get_json()["total"], 2)
+
     def test_take_and_take_over(self):
         item = self.item(0)
         self.login("hjalp")
@@ -1106,10 +1132,10 @@ class TestGroups(InboxTest):
         cases = [  # the item, the helper's group, the manager's of the same genebank
             (self.put(), "nya", "nya"),
             (self.put(helper, "tagen"), "mina", "andra"),
-            (self.put(helper, "tagen", 20, stalled=True), "folj", "folj"),
+            (self.put(helper, "tagen", 20, stalled=True), "folj", "liggande"),
             (self.put(helper, "vantar_uppfodare", 6), "vantar", "andra"),
             (self.put(helper, "vantar_uppfodare", 7), "folj", "andra"),
-            (self.put(helper, "ofullstandig", 14), "folj", "folj"),
+            (self.put(helper, "ofullstandig", 14), "folj", "liggande"),
             (self.put(helper, "vantar_foralder", 8), "folj", "andra"),
             (self.put(manager, "vantar_uppfodare", 8), "andra", "folj"),
             (self.put(None, "hos_genbanksansvarig", 1), "andra", "beslut"),
