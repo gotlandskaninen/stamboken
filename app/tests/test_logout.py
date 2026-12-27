@@ -25,16 +25,17 @@ class TestLogout(SessionTest):
         tab.set_cookie(APP.config["SESSION_COOKIE_NAME"], self.cookie(client))
         return tab
 
-    def paused(self, client, meanwhile):
-        """client's GET /api/user waits after its session is read and checked; meanwhile() runs; then it answers."""
+    def paused(self, client, meanwhile, at=(da, "fetch_user_info"), status=200):
+        """client's GET /api/user waits at `at` (by default after its session is read and checked); meanwhile()
+        runs; then it answers."""
         entered, release, responses = threading.Event(), threading.Event(), []
-        real_fetch = da.fetch_user_info
+        real = getattr(*at)
 
-        def gated_fetch(user_id):
+        def gated(*args):
             if not entered.is_set() and threading.current_thread() is thread:
                 entered.set()
                 release.wait(10)
-            return real_fetch(user_id)
+            return real(*args)
 
         def run():
             try:
@@ -43,13 +44,13 @@ class TestLogout(SessionTest):
                 db.DATABASE.close()
 
         thread = threading.Thread(target=run)
-        with mock.patch.object(da, "fetch_user_info", gated_fetch):
+        with mock.patch.object(*at, gated):
             thread.start()
-            self.assertTrue(entered.wait(10), "the request never reached load_user")
+            self.assertTrue(entered.wait(10), "the request never reached the pause")
             meanwhile()
             release.set()
             thread.join(20)
-        self.assertEqual(responses[0].status_code, 200)
+        self.assertEqual(responses[0].status_code, status)
         return responses[0]
 
     def session_cookies(self, response):
@@ -80,6 +81,22 @@ class TestLogout(SessionTest):
         late = self.paused(tab, next_login)
         self.assertEqual(self.session_cookies(late), [])
         self.assertFalse(self.session_redis.exists(old), "the old account's session is back")
+        self.assertTrue(self.signed_in(client))
+
+    def test_a_request_checked_after_the_logout_deletes_no_newer_cookie(self):
+        """It read its session before the logout and is refused after it: its answer must not delete the cookie,
+        which by then may be the next login's."""
+        client = self.login()
+        tab = self.same_browser(client)
+        key = self.session_key(client)
+
+        def next_login():
+            self.logout(client)
+            client.post("/api/login", json={"username": "spec", "password": "pass"})
+
+        late = self.paused(tab, next_login, at=(herdbook, "_session_revoked"), status=401)
+        self.assertEqual(self.session_cookies(late), [])
+        self.assertFalse(self.session_redis.exists(key))
         self.assertTrue(self.signed_in(client))
 
     def written_back(self, client):

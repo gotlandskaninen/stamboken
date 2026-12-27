@@ -49,6 +49,21 @@ function safeReturnTo(returnTo?: string): string {
   return returnTo;
 }
 
+// Flask marks the ended login, so a request still in flight on it sends no cookie back over the next one (#154).
+async function endFlaskSession(value: string) {
+  try {
+    await fetch(`${API_BASE}/api/logout`, {
+      headers: {
+        Cookie: `session=${value}`,
+        ...forwardedFor(await headers()),
+      },
+    });
+  } catch (e) {
+    // Best-effort: Flask session will expire naturally.
+    console.error("Failed to invalidate Flask session:", e);
+  }
+}
+
 export async function loginWithGoogle(credential: string, returnTo?: string) {
   const res = await fetch(`${API_BASE}/api/auth/google`, {
     method: "POST",
@@ -97,6 +112,8 @@ export async function loginWithGoogle(credential: string, returnTo?: string) {
     return { error: "Login failed — session could not be created" };
   }
   const cookieStore = await cookies();
+  const replaced = cookieStore.get("session");
+  if (replaced) await endFlaskSession(replaced.value);
   cookieStore.set("session", sessionValue, cookieOptions);
   cookieStore.set(
     MODE_COOKIE,
@@ -144,6 +161,8 @@ export async function loginWithPassword(
     return { error: "Login failed — session could not be created" };
   }
   const cookieStoreForPw = await cookies();
+  const replaced = cookieStoreForPw.get("session");
+  if (replaced) await endFlaskSession(replaced.value);
   cookieStoreForPw.set("session", sessionValue, cookieOptions);
   cookieStoreForPw.set(
     MODE_COOKIE,
@@ -197,20 +216,8 @@ export async function setMode(target: Mode) {
 export async function logout() {
   const cookieStore = await cookies();
   const session = cookieStore.get("session");
-  if (session) {
-    try {
-      await fetch(`${API_BASE}/api/logout`, {
-        headers: {
-          Cookie: `session=${session.value}`,
-          ...forwardedFor(await headers()),
-        },
-      });
-    } catch (e) {
-      // Best-effort: Flask session will expire naturally.
-      // Browser cookie deletion below is what matters.
-      console.error("Failed to invalidate Flask session:", e);
-    }
-  }
+  // Browser cookie deletion below is what matters.
+  if (session) await endFlaskSession(session.value);
   cookieStore.delete("session");
   // Also clear the sb_mode UX cookie so the next login re-derives it from
   // v2_prod_access — otherwise a promoted user's "prod" survives logout and a

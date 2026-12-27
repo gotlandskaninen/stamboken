@@ -7,7 +7,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
  * https://evil.example/ and hard-navigates there after a successful login.
  */
 
-const { redirectMock, cookieSetMock } = vi.hoisted(() => ({
+const { redirectMock, cookieSetMock, cookieGetMock } = vi.hoisted(() => ({
+  cookieGetMock: vi.fn(
+    (_name: string): { value: string } | undefined => undefined,
+  ),
   redirectMock: vi.fn((url: string): never => {
     throw new Error(`REDIRECT:${url}`);
   }),
@@ -15,7 +18,7 @@ const { redirectMock, cookieSetMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ set: cookieSetMock, get: () => undefined }),
+  cookies: async () => ({ set: cookieSetMock, get: cookieGetMock }),
   headers: async () => ({ get: () => null }),
 }));
 vi.mock("next/navigation", () => ({ redirect: redirectMock }));
@@ -107,5 +110,44 @@ describe.each(Object.entries(LOGINS))("%s return_to", (_name, login) => {
       if (resolved.origin !== SITE) offsite[JSON.stringify(rt)] = resolved.href;
     }
     expect(offsite, "return_to values that leave the site").toEqual({});
+  });
+});
+
+// #154: Flask marks an ended login so that a request still in flight on it cannot
+// bring its cookie back. A new login has to end the one the browser holds.
+describe.each(Object.entries(LOGINS))("%s over a login", (_name, login) => {
+  const flask = (ok: boolean) =>
+    vi.fn(async (_url: string, _init?: RequestInit) => ({
+      ok,
+      status: ok ? 200 : 401,
+      headers: {
+        get: (n: string) =>
+          n.toLowerCase() === "set-cookie" ? "session=new; HttpOnly" : null,
+      },
+      json: async () => ({ id: 1 }),
+    }));
+  const loggedOut = (fetchMock: ReturnType<typeof flask>) =>
+    fetchMock.mock.calls
+      .filter(([url]) => url.endsWith("/api/logout"))
+      .map(([, init]) => (init?.headers as Record<string, string>).Cookie);
+
+  beforeEach(() => {
+    cookieGetMock.mockImplementation((name) =>
+      name === "session" ? { value: "old" } : undefined,
+    );
+  });
+
+  it("ends the old session once the new one is made", async () => {
+    const fetchMock = flask(true);
+    vi.stubGlobal("fetch", fetchMock);
+    await redirectTargetFor(login);
+    expect(loggedOut(fetchMock)).toEqual(["session=old"]);
+  });
+
+  it("keeps the old session when the login fails", async () => {
+    const fetchMock = flask(false);
+    vi.stubGlobal("fetch", fetchMock);
+    await login();
+    expect(loggedOut(fetchMock)).toEqual([]);
   });
 });

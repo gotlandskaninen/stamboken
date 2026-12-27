@@ -925,9 +925,11 @@ def _drop_header_auth_session(response):
 
 @APP.after_request
 def _drop_ended_session(response):
-    # A request that was in flight across a logout or a new login saves nothing and sends no cookie, so it
-    # neither brings the old login back nor replaces the new one's cookie (#154).
-    if "user_id" in session and da.login_ended(session):
+    # A request that was in flight across a logout or a new login saves nothing and sends no cookie, neither a
+    # saved one nor a deletion, so it neither brings the old login back nor touches the new one's cookie (#154).
+    # A session without a user under an ended id is left alone: it can hold a Google login's state.
+    if not g.get("_logging_out") and ("user_id" in session or not session) and da.login_ended(session):
+        APP.config["SESSION_REDIS"].delete(APP.session_interface.key_prefix + session.sid)
         session.clear()
         session.modified = False
     return response
@@ -2139,6 +2141,7 @@ def logout():
     Logs out the current user from the system.
     """
     da.end_login(session)
+    g._logging_out = True  # this request's own answer deletes the cookie
     logout_user()
     # A verification of a new address that already read this session must not finish after the logout.
     login_code.cancel(session.get("login_request"))

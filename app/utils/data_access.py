@@ -5983,18 +5983,18 @@ def account_generation(user_uuid):
     return mark.decode() if mark else None
 
 
-def _ended_key(stamps):
-    sid = getattr(stamps, "sid", None)
+def _ended_key(stamps, sid=None):
+    sid = sid or getattr(stamps, "sid", None)
     return f"logged-out:{hashlib.sha256(sid.encode()).hexdigest()}" if sid else None
 
 
-def end_login(stamps):
+def end_login(stamps, sid=None):
     """
     Marks the session id of a login that is about to be emptied or replaced (#154). Flask-Session writes back every
     session when its request ends, so a request in flight would otherwise bring the login back, under the same id.
-    The mark outlives any session saved under that id.
+    The mark outlives any session saved under that id. `sid`: the id it had before a rotation.
     """
-    if stamps.get("user_id") and (key := _ended_key(stamps)):
+    if stamps.get("user_id") and (key := _ended_key(stamps, sid)):
         session_redis.set(key, 1, ex=current_app.config["PERMANENT_SESSION_LIFETIME"] + timedelta(days=1))
 
 
