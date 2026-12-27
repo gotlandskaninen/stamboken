@@ -278,7 +278,17 @@ bilderna läggs in i manualen står i [docs/manual/README.md](docs/manual/README
 ## Per PR och per release
 
 **Varje PR som ändrar gränssnittet:** specar i samma PR för flödena den ändrar, med varje berörd roll, en roll
-utan behörighet, bredderna i tabellen och kantfallen, och checklistan från `verify-ui` som kommentar på PR:en.
+utan behörighet, bredderna i tabellen och kantfallen, och rapporten nedan som kommentar på PR:en.
+
+**Design:** varje UI-PR kör impeccables detektor på de ändrade sidorna, i 375 och 1280 px. En ny sida och ett
+omgjort flöde får också `/impeccable critique`. Så här når detektorn sidan:
+
+- Utan inloggning: `impeccable detect --viewport 375x812 http://<stackens adress>/<sida>`.
+- Bakom inloggning: starta Chromium med `--remote-debugging-port=<port>`, logga in, öppna sidan och kör
+  `impeccable detect --cdp <port> --target <del av adressen>`. Med bara adressen granskas inloggningssidan i stället.
+- En körning på källfilerna räcker inte: den prövar varken kontrast eller textstorlek.
+
+`cream-palette` är designsystemets bakgrund och inget fynd. Övriga fynd rättas eller får ett skäl i rapporten.
 
 **Före en release:** `main` är grön också i Playwright, `manual-screenshots.yml` har körts på `main`, och
 `docs/legacy-regression-testing.md` är följd.
@@ -288,3 +298,21 @@ utan behörighet, bredderna i tabellen och kantfallen, och checklistan från `ve
 - **Varje UI-PR:** huvudflödet en gång, i 375 och 1280 px. Roller och kantfall prövas av specarna.
 - **En ny sida, ett omgjort flöde och före en release:** hela genomklickningen, med varje berörd roll och varje
   kantfall i båda bredderna.
+
+**Rapporten** har exakt den här formen, avsnitt 9 i `verify-ui`. Alla rader är med. Ett steg som inte är gjort står
+kvar med skälet, på raden **Design** eller **Inte verifierat**.
+
+```
+### Verifiering <PR>, <datum>, <commit>
+CI: <länk till körningen>, skärmdumpar: <artefakt>
+Roller: <roll, roll, roll (utan behörighet)>   Bredder: <1280, 375, …>
+Nya eller ändrade specar: <fil: vad den kontrollerar>
+- [x] <flöde> som <roll>, <bredd>: <prövat av spec | sett i skärmdump | klickat> → <resultat>
+- [x] utan behörighet: <meddelandet som visas>
+- [x] udda data: <läge> → <resultat>
+- [ ] FEL: <vad>, <steg>, <skärmdump> → issue #… / fix i <commit>
+Konsol och nätverk: inga fel | <fel>
+Design: impeccable detect <n fynd>, critique <poäng eller "ej körd: skäl">
+Klickat för hand: <vad och varför det inte kunde vara en spec>
+Inte verifierat: <vad och varför>
+```
