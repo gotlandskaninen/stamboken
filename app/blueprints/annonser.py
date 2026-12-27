@@ -114,6 +114,8 @@ def mine():
 @annonser_bp.route("/underlag", methods=["GET"])  # [Next.js]
 @json_login_required
 def basis():
+    if request.args.get("typ") == "sok":
+        return jsonify(annonser.wanted_basis(_user()))
     number, individual_id = request.args.get("kanin"), request.args.get("id", type=int)
     return jsonify(annonser.draft_basis(_user(), number, individual_id))
 

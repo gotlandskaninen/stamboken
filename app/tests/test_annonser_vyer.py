@@ -91,7 +91,7 @@ class SecretTest(ViewTest):
         view = annonser.public_view(ad)
         self.assertEqual(
             list(view),
-            "id breed title body town region lat lon price audience published_at expires_at rabbits".split(),
+            "id kind breed title body town region lat lon price audience published_at expires_at rabbits".split(),
         )
         self.assertEqual(
             (view["id"], view["breed"], view["title"], view["town"], view["region"], view["price"]),
@@ -382,7 +382,7 @@ class EditTest(ViewTest):
         ad = db.Ad.get_by_id(ad.id)
         view = annonser.edit_view(ad)
         json.dumps(view)
-        self.assertEqual(list(view), ["state", "reason", "updated_at", "expires_at", "fields", "underlag"])
+        self.assertEqual(list(view), ["kind", "state", "reason", "updated_at", "expires_at", "fields", "underlag"])
         self.assertEqual(view["expires_at"], annonser._iso(ad.expires_at))
         self.assertEqual((view["state"], view["updated_at"]), ("publik", ad.updated_at.isoformat()))
         self.assertEqual(
