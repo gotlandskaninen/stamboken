@@ -101,20 +101,26 @@ export function AssignItem({
   };
   return (
     <div className={styles.rowActions}>
+      {location === "list" && (
+        <span aria-hidden="true">{t("queueAssignment.giveTo")}</span>
+      )}
       <PersonSelect
         people={people}
         value={to}
         onChange={setTo}
         label={t("queueAssignment.assignTo", { id })}
       />
-      <button
-        type="button"
-        className="sb-btn sb-btn-secondary"
-        disabled={pending || !person}
-        onClick={assign}
-      >
-        {t("queueAssignment.assign")}
-      </button>
+      {/* in the list only once there is someone to give it to: a grey button on every row says nothing */}
+      {(location !== "list" || person) && (
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary"
+          disabled={pending || !person}
+          onClick={assign}
+        >
+          {t("queueAssignment.assign")}
+        </button>
+      )}
       {error && (
         <p role="alert" className={styles.error}>
           {error}
@@ -136,32 +142,38 @@ export function ChooseAway({
 }) {
   const { t } = useTranslation();
   const router = useRouter();
+  const [pending, start] = useTransition();
+  const [next, setNext] = useState("");
   return (
-    <div className={styles.away}>
+    <div className={styles.away} id="borta">
       <h2>{t("queueAssignment.awayTitle")}</h2>
       <p>{t("queueAssignment.awayWhy")}</p>
       <PersonSelect
         people={people}
-        value={chosen ? String(chosen) : ""}
-        onChange={(value) =>
-          router.push(
-            queueHref(query, {
-              ansvarig: value || null,
-              // from the closed cases to the open ones
-              mode: null,
-              order: null,
-              offset: null,
-              arende: null,
-              grupp: null,
-              herd: null,
-              bought: null,
-              exact: null,
-              visa: null,
-            }),
-          )
-        }
+        value={pending ? next : chosen ? String(chosen) : ""}
+        onChange={(value) => {
+          setNext(value);
+          start(() =>
+            router.push(
+              queueHref(query, {
+                ansvarig: value || null,
+                // from the closed cases to the open ones
+                mode: null,
+                order: null,
+                offset: null,
+                arende: null,
+                grupp: null,
+                herd: null,
+                bought: null,
+                exact: null,
+                visa: null,
+              }),
+            ),
+          );
+        }}
         label={t("queueAssignment.awayTitle")}
       />
+      <p aria-live="polite">{pending && t("queueAssignment.awayLoading")}</p>
     </div>
   );
 }
@@ -221,7 +233,7 @@ export function GiveAll({
           />
           <button
             type="button"
-            className="sb-btn sb-btn-secondary"
+            className="sb-btn"
             disabled={pending || !person}
             onClick={give}
           >

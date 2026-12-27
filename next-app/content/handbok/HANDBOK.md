@@ -985,8 +985,7 @@ till listan** går tillbaka. Den som inte arbetar i kön får "sidan finns inte"
 - **Behöver följas upp**: ärenden du har som har väntat i 7 dagar eller stått still. En
   genbanksansvarig ser också ärenden utan handläggare som har väntat i 7 dagar.
 - **Har blivit liggande hos andra**: för genbanksansvarig och administratör. Kollegors ärenden som har
-  väntat i 14 dagar eller stått still. Välj en person under raden och klicka **Tilldela** för att ge ärendet
-  till någon annan.
+  väntat i 14 dagar eller stått still. Välj en person efter **Ge till** under raden och klicka **Tilldela**.
 - **Du arbetar med**: ärenden du har tagit och kan fortsätta med.
 - **Nya att ta**: ingen har tagit dem än.
 - **Väntar**: dina ärenden som väntar på svar. De kommer tillbaka när svaret har kommit.
@@ -1015,7 +1014,7 @@ Genbanksansvariga och hjälpare ser först bara ärenden i sina egna genbanker o
 och administratörer ser alla. Siffran överst räknar alltid alla ärenden som behöver dig.
 **Vad betyder lägena?** förklarar texterna och färgerna. **Är någon borta?** finns för genbanksansvarig och
 administratör: välj personen, så visar listan de öppna ärenden som ligger där. Välj sedan någon under **Ge alla
-till** och klicka **Tilldela**, eller öppna ett ärende i taget. I den listan finns bara de som kan få alla ärendena. **Visa alla ärenden** går tillbaka. **Ge en hel besättning till en person** finns för
+till** och klicka **Tilldela**, eller öppna ett ärende i taget. I den listan finns bara de som kan få alla ärendena. **Tillbaka till hela inkorgen** visar allt igen. **Ge en hel besättning till en person** finns för
 genbanksansvarig och administratör. Valen ligger i adressen, så en lista går att länka.
 
 **Det valda ärendet** till höger: ämnet,

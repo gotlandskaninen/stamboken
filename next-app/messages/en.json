@@ -210,6 +210,7 @@
     "handler": "Handler {{name}}",
     "onlyPurchases": "Showing reported purchases only. A request the buyer made themselves and that waits for the seller has no case yet.",
     "showAllCases": "Show all cases",
+    "leaveAway": "Back to the whole inbox",
     "cases": {
       "individual": {
         "title": "Compare the certificate with {{number}}",
@@ -1185,12 +1186,14 @@
     "notAssigned": "Case {{id}} was not assigned. {{detail}}",
     "awayTitle": "Is someone away?",
     "awayWhy": "Choose the person to see the cases they have. You can give them to someone else.",
+    "awayLoading": "Fetching the cases…",
     "awayHas_one": "{{name}} has {{count}} open case",
     "awayHas_other": "{{name}} has {{count}} open cases",
     "awayNone": "{{name}} has no open cases",
     "awayOthers_one": "{{count}} of them belongs to a genebank where you cannot assign cases.",
     "awayOthers_other": "{{count}} of them belong to a genebank where you cannot assign cases.",
-    "giveAll": "Give all to"
+    "giveAll": "Give all to",
+    "giveTo": "Give to"
   },
   "addRabbit": {
     "title": "Register rabbit",

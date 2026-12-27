@@ -1,5 +1,6 @@
 """Fixture for manager-inkorg-liggande.spec.ts, run inside the Playwright API: a helper of Gotlandskanin of its own,
-so that no other spec's cases move, with two cases that have waited fifteen days for an answer (#743)."""
+so that no other spec's cases move, with two cases that have waited fifteen days for an answer and one
+they took today (#743)."""
 
 import json
 import os
@@ -45,6 +46,21 @@ def main():
                 item=item, kind="fraga", at=since, user=user, detail={"text": "Vilken färg?", "to": "avsandaren"}
             )
             items.append(item.id)
+        # taken today: not stuck, but it too needs someone while they are away
+        fresh = InboxItem.create(
+            kind="mail",
+            genebank=genebank,
+            sender_address=f"avsandare3-{run}@example.com",
+            message="Hej!",
+            received_at=inbox.now(),
+            state="tagen",
+            state_changed_at=inbox.now(),
+            assigned_to=user,
+            assigned_at=inbox.now(),
+        )
+        InboxEvent.create(
+            item=fresh, kind="inkommen", at=inbox.now(), detail={"documents": 0, "subject": "Färsk fråga"}
+        )
         return {"id": user.id, "name": name, "items": items}
 
 

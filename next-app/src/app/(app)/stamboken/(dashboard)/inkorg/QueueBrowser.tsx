@@ -297,6 +297,7 @@ export function QueueBrowser({
     params.get(key),
   );
   const herd = params.get("herd") || "";
+  const ofOne = Boolean(params.get("ansvarig")); // "Är någon borta?": what one person has
   const [searchText, setSearchText] = useState(herd);
   const offset = Number(params.get("offset")) || 0;
   const input = useRef<HTMLInputElement>(null);
@@ -494,8 +495,9 @@ export function QueueBrowser({
                       unsaved={unsaved.has(item.id)}
                       userId={user.id}
                       now={now}
-                      // one green button on the page: the first thing to do, or the open case's own
+                      // one green button on the page: the first thing to do, the open case's own, or "Ge alla till"
                       first={
+                        !ofOne &&
                         selected === null &&
                         index === 0 &&
                         groups?.[0].group === group
@@ -524,10 +526,13 @@ export function QueueBrowser({
     );
   }
 
-  const some = (names: QueueGroup[], inside: boolean) =>
-    (groups ?? []).filter((g) => names.includes(g.group) === inside);
-  const yourGroups = some(YOUR_GROUPS, true);
-  const otherGroups = some(YOUR_GROUPS, false);
+  // what someone who is away has stands together, also what has not waited long
+  const some = (inside: boolean) =>
+    (groups ?? []).filter(
+      (g) => (ofOne || YOUR_GROUPS.includes(g.group)) === inside,
+    );
+  const yourGroups = some(true);
+  const otherGroups = some(false);
   const needsYou = data.needs_you ?? 0;
   const firstName = user.name?.trim().split(/\s+/)[0];
   const reading = data.interpretation;
@@ -574,7 +579,7 @@ export function QueueBrowser({
             </Link>
           ))}
         {/* what one person has is read from every genebank (#743) */}
-        {data.scope && !params.get("ansvarig") && (
+        {data.scope && !ofOne && (
           <Link
             href={filterHref({
               scope: data.scope === "mina" ? "alla" : "mina",
@@ -695,6 +700,11 @@ export function QueueBrowser({
                   {t(`queue.groups.${group}.name`)} ({count})
                 </Link>
               ))}
+            {people.length > 0 && (
+              <a className="sb-link" href="#borta">
+                {t("queueAssignment.awayTitle")}
+              </a>
+            )}
           </nav>
         )}
       </header>
@@ -727,7 +737,7 @@ export function QueueBrowser({
               </p>
             )}
             <QueueUndoStatus location="list" />
-            {params.get("ansvarig") && (
+            {ofOne && (
               <>
                 {away}
                 <p className={styles.listFilter}>
@@ -737,7 +747,7 @@ export function QueueBrowser({
                     scroll={false}
                     className="sb-link"
                   >
-                    {t("queue.showAllCases")}
+                    {t("queue.leaveAway")}
                   </Link>
                 </p>
               </>
@@ -746,22 +756,24 @@ export function QueueBrowser({
               <>
                 {yourGroups.map(section)}
                 {searched && !groups.length && nothingHere}
-                {!yourGroups.length && !(searched && !groups.length) && (
-                  <div className={`sb-card ${styles.emptyList}`}>
-                    <h2>
-                      {t(
-                        searched
-                          ? "queue.noneFound"
-                          : needsYou
-                            ? "queue.elsewhere"
-                            : "queue.allDone",
+                {!yourGroups.length &&
+                  !ofOne &&
+                  !(searched && !groups.length) && (
+                    <div className={`sb-card ${styles.emptyList}`}>
+                      <h2>
+                        {t(
+                          searched
+                            ? "queue.noneFound"
+                            : needsYou
+                              ? "queue.elsewhere"
+                              : "queue.allDone",
+                        )}
+                      </h2>
+                      {!searched && groups.some((g) => g.group === "nya") && (
+                        <p>{t("queue.spareTime")}</p>
                       )}
-                    </h2>
-                    {!searched && groups.some((g) => g.group === "nya") && (
-                      <p>{t("queue.spareTime")}</p>
-                    )}
-                  </div>
-                )}
+                    </div>
+                  )}
               </>
             ) : (
               <>

@@ -149,6 +149,7 @@
   margin: 0;
 }
 .away {
+  scroll-margin-top: var(--sticky-top);
   display: grid;
   gap: 6px;
   max-width: 320px;

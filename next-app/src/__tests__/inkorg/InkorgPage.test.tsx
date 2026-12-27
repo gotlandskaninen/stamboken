@@ -850,7 +850,7 @@ describe("Inkorg", () => {
         await screen.findByText("2 ärenden gick till Konto 3."),
       ).toBeVisible();
       expect(
-        screen.getByRole("link", { name: "Visa alla ärenden" }),
+        screen.getByRole("link", { name: "Tillbaka till hela inkorgen" }),
       ).toHaveAttribute("href", "/stamboken/inkorg");
       expect(screen.queryByText(/genbanker$/)).toBeNull(); // this list is of every genebank
       cleanup();

@@ -62,12 +62,19 @@ for (const width of [375, 1280]) {
     const person = page.getByRole("combobox", { name: "Är någon borta?" });
     await person.selectOption({ label: name });
     await expect(
-      page.getByRole("heading", { name: `${name} har 2 öppna ärenden` }),
+      page.getByRole("heading", { name: `${name} har 3 öppna ärenden` }),
     ).toBeVisible();
     const stuck = page.getByRole("region", {
       name: "Har blivit liggande hos andra",
     });
     await expect(stuck.locator("a[id^=case-row-]")).toHaveCount(2);
+    // what they took today is in the list too
+    await expect(
+      page
+        .getByRole("region", { name: "Ärendelista" })
+        .getByText("Färsk fråga"),
+    ).toBeVisible();
+    await expect(page.getByText("behöver dig hör till")).toHaveCount(0);
     const axe = await new AxeBuilder({ page })
       .include('section[aria-label="Ärendelista"]')
       .withTags(["wcag2a", "wcag2aa"])
@@ -95,7 +102,7 @@ for (const width of [375, 1280]) {
     await expect(
       page.getByText(`Ärende ${items[0]} är inte tilldelat.`),
     ).toBeVisible();
-    expect(await holders()).toBe(2);
+    expect(await holders()).toBe(3);
     setState(items[0], "vantar_uppfodare");
     await page.reload();
     await page.waitForLoadState("networkidle");
@@ -105,7 +112,7 @@ for (const width of [375, 1280]) {
     await expect(status).toContainText(
       `Ärende ${items[0]} tilldelades ${other}`,
     );
-    expect(await holders()).toBe(1);
+    expect(await holders()).toBe(2);
     await status.getByRole("button", { name: "Ångra" }).click();
     await expect(stuck.locator("a[id^=case-row-]")).toHaveCount(2);
 
@@ -113,16 +120,16 @@ for (const width of [375, 1280]) {
     await page
       .getByRole("combobox", { name: "Ge alla till" })
       .selectOption({ index: 1 });
-    await page.getByRole("button", { name: "Tilldela 2 ärenden" }).click();
+    await page.getByRole("button", { name: "Tilldela 3 ärenden" }).click();
     await expect(
       page.getByRole("heading", { name: `${name} har inga öppna ärenden` }),
     ).toBeVisible();
     expect(await holders()).toBe(0);
     await status.getByRole("button", { name: "Ångra" }).click();
     await expect(
-      page.getByRole("heading", { name: `${name} har 2 öppna ärenden` }),
+      page.getByRole("heading", { name: `${name} har 3 öppna ärenden` }),
     ).toBeVisible();
-    expect(await holders()).toBe(2);
+    expect(await holders()).toBe(3);
     await context.close();
   });
 
