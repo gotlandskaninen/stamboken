@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   access: vi.fn(),
   session: { kind: "ok", user: { v2_prod_access: false } },
 }));
+vi.mock("@/lib/films-server", () => ({ hasReportFilm: async () => false }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => ({ value: mocks.cookie }) }),
   headers: async () => new Headers({ host: "example.test" }),

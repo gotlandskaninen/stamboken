@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import styles from "@/components/marknad/marknad.module.css";
+import { MOVE_WEEKS } from "@/lib/marknad";
 import { listingsStatus } from "@/lib/marknad-server";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +48,14 @@ export default async function RulesPage() {
         Bara kaniner med genbanksintyg får annonseras. En kanin utan intyg kan
         inte säljas till en besättning. Den kan enbart säljas utanför genbanken.
       </p>
+      <p>
+        En kull får annonseras innan ungarna har intyg. Ungarna får intyg innan
+        de säljs.
+      </p>
+      <p>
+        En unge får flytta från mamman tidigast när den är {MOVE_WEEKS} veckor.
+        Föreningen rekommenderar runt 8 veckor.
+      </p>
 
       <h2 className={`${styles.h2} ${styles.ruleHeading}`}>
         Vad du inte får skriva eller visa
@@ -58,7 +67,7 @@ export default async function RulesPage() {
       </p>
       <p>
         Visa inte andras personuppgifter. Lägg därför inte intyget bland
-        kaninens bilder.
+        bilderna.
       </p>
 
       <h2 className={`${styles.h2} ${styles.ruleHeading}`}>
@@ -71,10 +80,10 @@ export default async function RulesPage() {
 
       <h2 className={`${styles.h2} ${styles.ruleHeading}`}>Vad tas bort</h2>
       <p>
-        En kanin som säljs eller dör försvinner ur annonsen. Du kan alltid ta
-        bort din annons. Gäller annonsen kaniner kan också andra med rätt till
-        besättningen ta bort den. En sökes-annons kan andra i familjen inte ta
-        bort.
+        En kanin som säljs eller dör försvinner ur annonsen. En unge försvinner
+        också när den registreras. Du kan alltid ta bort din annons. Gäller
+        annonsen kaniner kan också andra med rätt till besättningen ta bort den.
+        En sökes-annons kan andra i familjen inte ta bort.
       </p>
       <p>
         Genbanksansvarig och föreningens administratör kan ta bort en annons. Då

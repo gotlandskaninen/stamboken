@@ -41,6 +41,8 @@ import {
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import type { BreedingRecord } from "@/app/(app)/stamboken/(dashboard)/min-besattning/min-besattning-ui";
 import styles from "@/app/(app)/stamboken/(dashboard)/min-besattning/min-besattning.module.css";
+import { LitterListing } from "@/components/marknad/LitterListing.client";
+import type { LitterListingState } from "@/lib/marknad";
 import { LitterRoster } from "./LitterRoster";
 import { firstOpenKit, isUndecided } from "@/components/herd/rosterRows";
 import { renumberView, type RenumberFlow } from "./renumberFlow";
@@ -99,6 +101,8 @@ interface BreedingListProps {
   renumberRequest?: { year: number; nonce: number; include?: number } | null;
   /** Where "Tillbaka till …" leads after a renumber: individ:<id> or a path inside Stamboken */
   back?: string | null;
+  /** The public ads of the herd's litters, by breeding id (#60); nothing with the ads off */
+  litterAds?: Record<string, LitterListingState> | null;
 }
 
 /** A picked day as YYYY-MM-DD, in local time. */
@@ -126,6 +130,7 @@ export function BreedingList({
   openId,
   renumberRequest,
   back,
+  litterAds,
 }: BreedingListProps) {
   const { t } = useTranslation();
   const { showSnackbar } = useSnackbar();
@@ -799,6 +804,15 @@ export function BreedingList({
           </div>
         )}
 
+        {!isMatingOnly && litterAds?.[b.id] && (
+          <LitterListing
+            listing={litterAds[b.id]}
+            breedingId={b.id}
+            herd={herdId}
+            expanded={isExpanded}
+          />
+        )}
+
         {isExpanded && (
           <div className={styles["mb-breeding-detail"]}>
             {/* Inline edit form */}
@@ -1046,7 +1060,11 @@ export function BreedingList({
                 explicitly removed in a follow-up. */}
             {canEdit && !isMatingOnly && herdId && isExpanded && (
               <Box onClick={(e) => e.stopPropagation()}>
-                <LitterRoster breeding={b} herdId={herdId} />
+                <LitterRoster
+                  breeding={b}
+                  herdId={herdId}
+                  ads={!!litterAds?.[b.id]}
+                />
               </Box>
             )}
 

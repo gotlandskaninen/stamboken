@@ -282,3 +282,26 @@ describe("BilderPage", () => {
     );
   });
 });
+
+it("a litter's photo has no number, and stays on the litter", () => {
+  render(
+    <PhotoList
+      photos={[
+        {
+          ...photo,
+          number: null,
+          breeding_id: 12,
+          name: "Kull efter Alva och Bertil",
+          color: null,
+        },
+      ]}
+    />,
+  );
+  expect(
+    screen.getByRole("heading", { name: "Kull efter Alva och Bertil" }),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /^Ta tillbaka/ }));
+  expect(screen.getByRole("dialog")).toHaveTextContent(
+    "Bilden ligger kvar på kullen.",
+  );
+});

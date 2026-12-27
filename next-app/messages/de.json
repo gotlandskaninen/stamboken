@@ -1144,6 +1144,7 @@
   "bunnyEdit": {
     "title": "Jungtier bearbeiten",
     "label": "Name/Kennzeichnung",
+    "labelInAd": "In der Anzeige zu sehen, wenn du den Wurf anbietest. Schreibe hier nicht den Namen des Käufers.",
     "sex": "Geschlecht",
     "sexFemale": "Weiblich",
     "sexMale": "Männlich",
@@ -1427,7 +1428,13 @@
     "enlargeNamed": "Bild vergrößern: {{what}}",
     "belongAds": "Alle können die Bilder sehen, wenn das Kaninchen eine Anzeige hat. Den Namen des Fotografen sehen nur angemeldete Mitglieder.",
     "removeQuestionAds": "Bild entfernen? Es verschwindet auch aus der Anzeige. Das lässt sich nicht rückgängig machen.",
-    "certificateNeverAds": "Sie kommt nie in eine Anzeige."
+    "certificateNeverAds": "Sie kommt nie in eine Anzeige.",
+    "litterAlt": "Bild {{n}} von {{total}} des Wurfs",
+    "litterBelong": "Die Bilder gehören zum Wurf und bleiben beim Wurf. Hat der Wurf eine Anzeige, können alle sie sehen. Den Namen des Fotografen sehen nur angemeldete Mitglieder.",
+    "litterFull": "Der Wurf hat acht Bilder. Entferne eines, wenn du ein neues hinzufügen möchtest.",
+    "litterFirst": "Zuerst",
+    "litterMakeFirst": "Zuerst anzeigen",
+    "litterMadeFirst": "Das Bild wird jetzt zuerst angezeigt."
   },
   "otherCases": {
     "title": "Weitere Vorgänge",
@@ -1523,7 +1530,6 @@
       "save": "Änderungen speichern",
       "back": "Ändern",
       "signedOut": "Du bist abgemeldet. Was du geschrieben hast, bleibt erhalten. Melde dich wieder an.",
-      "chooseAudience": "Wähle, an wen du verkaufen möchtest.",
       "contactNoEmail": "Wir haben keine E-Mail-Adresse von dir. Käufer erreichen dich per Telefon, also setze den Haken, um deine Nummer zu zeigen. Du bekommst keine Erinnerung, bevor die Anzeige abläuft.",
       "taken": "Ist schon in einer anderen Anzeige",
       "wanted": "Was suchst du?",
@@ -1568,11 +1574,13 @@
       "reason": {
         "ratt": "Du hast keinen Zugriff mehr auf die Zucht.",
         "atkomst": "Dein Konto hat noch keinen Zugang zum echten Stamboken.",
-        "annan_annons": "Das Kaninchen steht in einer neueren Anzeige.",
+        "annan_annons": "Es gibt eine neuere Anzeige.",
         "utan_intyg": "Das Kaninchen hat keine Bescheinigung. Niemand sonst sieht die Anzeige.",
         "sald": "Das Kaninchen ist verkauft.",
         "borta": "Das Kaninchen ist nicht mehr in der Zucht.",
-        "medlemskap": "Deine Mitgliedschaft ist nicht aktiv. Du kannst die Anzeige nur entfernen."
+        "medlemskap": "Deine Mitgliedschaft ist nicht aktiv. Du kannst die Anzeige nur entfernen.",
+        "kull_slut": "Es stehen keine Jungtiere zum Verkauf. Niemand sonst sieht die Anzeige.",
+        "kull_ofullstandig": "Beim Wurf fehlen Mutter, Vater oder Geburtsdatum. Die Genbankleitung hilft dir, den Wurf zu korrigieren."
       },
       "by": "Läuft auf {{name}}.",
       "see": "Ansehen",
@@ -1583,7 +1591,7 @@
       "failed": "Das hat nicht geklappt. Prüfe deine Internetverbindung und versuche es erneut.",
       "testHost": "Die Anzeigen sind echt, auch wenn du in der Testumgebung bist.",
       "earlier": "Frühere Anzeigen ({{n}})",
-      "start": "Beginne auf der Seite des Kaninchens.",
+      "start": "Beginne auf der Seite des Kaninchens oder beim Wurf unter Würfe und Paarungen.",
       "writeWanted": "Gesuch schreiben",
       "untitled": "Gesuch ohne Titel"
     },
@@ -1600,6 +1608,33 @@
       "none": "Derzeit sind keine Anzeigen für Koharen angekreuzt.",
       "download": "Anzeigen herunterladen",
       "testHost": "Die Datei lässt sich nur im echten Stamboken holen."
+    },
+    "litter": {
+      "advertise": "Wurf inserieren",
+      "needs_mother": "Beim Wurf fehlt die Mutter, er kann nicht inseriert werden. Die Genbankleitung hilft dir, den Wurf zu korrigieren.",
+      "needs_father": "Beim Wurf fehlt der Vater, er kann nicht inseriert werden. Die Genbankleitung hilft dir, den Wurf zu korrigieren.",
+      "needs_parents": "Beim Wurf fehlen Mutter und Vater, er kann nicht inseriert werden. Die Genbankleitung hilft dir, den Wurf zu korrigieren.",
+      "needs_born": "Korrigiere das Geburtsdatum des Wurfs, dann kannst du ihn inserieren.",
+      "rests": "Die Anzeige wird gerade nicht angezeigt.",
+      "back_mother": "Beim Wurf fehlt die Mutter. Die Genbankleitung hilft dir, den Wurf zu korrigieren.",
+      "back_father": "Beim Wurf fehlt der Vater. Die Genbankleitung hilft dir, den Wurf zu korrigieren.",
+      "back_parents": "Beim Wurf fehlen Mutter und Vater. Die Genbankleitung hilft dir, den Wurf zu korrigieren.",
+      "back_born": "Korrigiere das Geburtsdatum des Wurfs, dann wird sie wieder angezeigt.",
+      "soldOut": "Die Jungtiere in der Anzeige stehen nicht mehr zum Verkauf.",
+      "noKits": "Es stehen keine Jungtiere zum Verkauf.",
+      "photos": "Bilder vom Wurf",
+      "which": "Welche Jungtiere stehen zum Verkauf?",
+      "chooseKits": "Wähle mindestens ein Jungtier.",
+      "fromRoster": "Die Jungtiere kommen aus der Wurfliste. Name/Kennzeichnung, Geschlecht und Farbe sind in der Anzeige zu sehen. Gib ihnen gern Spitznamen in der Wurfliste, dann ist leicht zu sagen, um welches es geht. Schreibe dort nicht den Namen des Käufers.",
+      "sexUnknown": "Noch unklar, ob Häsin oder Rammler",
+      "keeping": "Laut Wurfliste behältst du dieses Tier.",
+      "about": "Erzähle von den Jungtieren",
+      "price": "Preis in Kronen je Jungtier (freiwillig)",
+      "certificate": "Die Jungtiere bekommen eine Bescheinigung, bevor sie verkauft werden.",
+      "photosShown": "Alle Bilder vom Wurf werden in der Anzeige gezeigt, für alle. Entferne die, die du nicht zeigen willst. Lege keine Bescheinigungen zu den Bildern, dort können Namen und Adressen anderer stehen.",
+      "koharen": "Die Genbankleitung holt die Anzeigen ab, wenn die nächste Ausgabe entsteht. Dann werden dein Name, deine Bestandsnummer, der Ort und die angekreuzten Kontaktdaten gedruckt. Mutter und Vater, der Geburtstag, die Zahl der Jungtiere sowie Name/Kennzeichnung, Geschlecht und Farbe werden auch gedruckt. Die Bilder, mit dem Namen der fotografierenden Person, sind dabei, wenn der Verein sie verwenden darf.",
+      "size_one": "{{count}} geborenes Jungtier",
+      "size_other": "{{count}} geborene Jungtiere"
     }
   }
 }

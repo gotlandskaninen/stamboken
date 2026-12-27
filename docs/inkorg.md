@@ -318,7 +318,8 @@ skickas.
 "Gör ärendet klart" är låst så länge (#599).
 Listans rader och detaljsvaret har också de fält som lägets märke behöver (#599): `waiting_on`
 (`{"to": "innehavaren" | "avsandaren" | "genbanksansvarig" | "saljaren", "herd": "G9002" | null}` för en post i
-`vantar_uppfodare`, annars `null`; aldrig en adress). Den kommer från den senaste av frågan och försäljningsbegäran.
+`vantar_uppfodare`, annars `null`; aldrig en adress). Den kommer från den senaste av försäljningsbegäran och frågan som började väntan;
+en fråga till under väntan (`further`) ändrar den inte.
 Efter en försäljningsbegäran gäller den senaste begäran som fortfarande väntar: säljarens besättning, eller
 `genbanksansvarig` medan den är eskalerad; ingen väntande begäran ger `null`. `genebank_name` är rasen med gemener
 (gotlandskanin, mellerudskanin; `null` utan genbank), `genebank_managers` namnen på genbankens genbanksansvariga och
@@ -487,15 +488,17 @@ har också `mail`: `{"name": "Test Innehavare", "herd": "G1", "status": "sent"}`
 namn (`null` för en mejlad posts adress, som historiken aldrig visar; flera namn, med kommatecken
 emellan, för en fråga till genbanksansvarig; aldrig den vars mejl stoppades på vägen), besättningen och mejlkönens
 status (`queued`, `sending`, `sent`, `bounced`, `failed`, `cancelled`, `logged`, `blocked`), eller
-`null` när raden i mejlkön saknas. För flera mejl visas den status som mest behöver ses: studsat
-eller misslyckat före köat, och skickat före stoppat (frågan gick, fast ett mejl stoppades). Gränssnittet visar frågorna och svaren i ordning. Vid en fråga står
-"inget svar ännu" tills ett svar med frågans `question` har kommit, eller, för en fråga till
-avsändaren, ett svar helt utan `question` (det hittades bara på ärendenumret) före nästa fråga. En
+`null` när raden i mejlkön saknas. `reached` är läget för de mejl som kan komma fram, eller `null` när inget av dem kan det. För flera mejl visas den status som mest behöver ses: studsat
+eller misslyckat före köat, och skickat före stoppat (frågan gick, fast ett mejl stoppades). Gränssnittet visar frågorna och svaren i ordning. Vid en fråga vars
+mejl har gått står "Skickat, inget svar ännu" tills ett svar med frågans `question` har kommit, eller, för en fråga till
+avsändaren, ett svar helt utan `question` (det hittades bara på ärendenumret) före nästa fråga, eller
+avsändarens egen text (`uploader`) före nästa fråga till avsändaren. En
 `svar` har också `from`: namnet på medlemmen eller kontot som svarade, eller `null`.
 
 `mails` är mejlen Stamboken har skickat om posten (#450): till avsändaren (`"to": "sender"`), och svaret på
 postens försäljningsbegäranden till köparbesättningens huvudmedlem (`"to": "buyer"`). Varje mejl har `kind`,
-`at`, `status` (som ovan) och `sale`, läget för begäran mejlet gäller eller `null`. Mottagaren står aldrig med.
+`at`, `status` (som ovan), `sale`, läget för begäran mejlet gäller eller `null`, och `event`, händelsen vars
+anteckning mejlet innehåller (en ofullständig post) eller `null`. Mottagaren står aldrig med.
 Frågornas mejl syns på sina händelser, och mejlen till säljaren är säljarens. Ett dokument vars försäljningsbegäran är
 besvarad har `sale_ended` (`godkand` eller `avvisad`), och gränssnittet skriver då "Försäljningen registrerad" eller
 "Försäljningen avvisad" i stället för "Avfärdat" när dokumentet är avfärdat (`status` `avfardad`). Har
@@ -1158,7 +1161,9 @@ En post utan genbank: admin eller genbanksansvarig. Högst 600 anrop i minuten p
 Far- och morföräldrarna har inga fält (#445): formuläret skickar det tolkningen läste (`value`,
 annars `read` skrivet som i registret och med genbankens bokstav när den saknas, utom när
 tolkningen är osäker). Det som inte lästes från pappret skickas inte. Nummerfälten visar genbankens
-bokstav när de är tomma; bara bokstaven skickas som tomt.
+bokstav när de är tomma; bara bokstaven skickas som tomt. **Börja numren med G** (eller M) slår av och
+på det (#759): en kryssruta, ikryssad från början, saknas för en post utan genbank (då tas bokstaven ur numret på pappret),
+och ändrar aldrig ett ifyllt nummer. Far- och morföräldrarna påverkas inte av rutan.
 
 Kroppen har formulärets fält och far- och morföräldrarna, som strängar (antalen får vara tal). Alla
 är valfria:
@@ -1377,6 +1382,23 @@ fält som skrevs. Svaret har `written`: `{fält: [före, efter]}`, tomt när ing
 `…/forsaljningsbegaran` tar samma två fält och kontrollerar
 dem mot kaninen som begäran gäller (den som `number` pekar ut, vare sig det är individnummer eller
 intygsnummer), med samma 409; händelsen `forsaljning` får `registry_kept` på samma sätt.
+
+**Vad som läggs till (#762).** För en kanin som finns får varje ögonfärg, klofärg eller bukfärg som
+Stamboken saknar, och som anroparen får skriva, en kontroll med `adds: true`, till exempel "Ögonfärgen
+läggs till: brun.". Samma ord står i `…/provspara`. Formuläret upprepar raderna under "När du sparar"
+också innan allt är besvarat, efter en rad om vad som återstår. För en ny kanin säger `…/provspara`
+allt som formuläret lägger på kaninen, läst från den provsparade kaninen: namn, kön, färg,
+färganteckning, ögonfärg, klofärg, färg på buken och päls.
+
+**Pappret är fel (#763).** `…/spara` och `…/provspara` för `pappersintyg` tar också `paper_wrong`, en
+lista med nycklar ur `registry_kept` där handläggaren har sagt att pappret är fel (annars 400).
+Händelsen `sparad` får `paper_wrong`, `{rad: det pappret säger}`, aldrig Stambokens värde; en rad som inte
+längre skiljer lämnas utanför. Försäljningsbegäran tar inte emot fältet.
+
+`…/avstamning` svarar också med `holder`, den jämförda kaninens nuvarande besättning, och raden
+`birth_date` med `tip` när året i numret ("Numret börjar med 22, så kaninen är född 2022.") inte är det
+inskrivna. Tipset ges bara för ett nummer i formen besättning-ÅÅ, kullnummer och plats, med ett år
+till och med i år, och inte när kaninens kull i Stamboken har ett annat år.
 
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/provspara`
 
@@ -1816,13 +1838,14 @@ allt i registret är oförändrat sedan dess.
 
 ### `POST /api/v2/inkorg/{id}/fraga-besattning`, `…/svara` och `…/fraga-genbanksansvarig`
 
-**Vem:** handläggaren, med posten i läget `tagen`. Ett [byte av kön](#byte-av-kön-på-en-kanin-med-intyg) har ingen
+**Vem:** handläggaren, med posten i läget `tagen` eller när den redan väntar på svar på en fråga (#758). Ett
+[byte av kön](#byte-av-kön-på-en-kanin-med-intyg) har ingen
 handläggare: där får den som avgör det använda `…/svara` medan ärendet är öppet, och läget ändras inte.
 
-`…/fraga-besattning` är "Fråga uppfödaren" och mejlar innehavaren av besättningen som handläggaren
+`…/fraga-besattning` är "Fråga någon annan" med valet uppfödaren och mejlar innehavaren av besättningen som handläggaren
 väljer, i en genbank där handläggaren arbetar.
-`…/svara` är "Svara avsändaren" och mejlar den som skickade in. `…/fraga-genbanksansvarig` är "Fråga
-genbanksansvarig" och mejlar genbankens andra genbanksansvariga. Varje mottagare har en egen adress,
+`…/svara` är "Svara" och mejlar den som skickade in. `…/fraga-genbanksansvarig` är "Fråga någon annan" med
+valet genbanksansvariga och mejlar genbankens andra genbanksansvariga. Varje mottagare har en egen adress,
 så att ett äldre API avvisar en fråga det inte känner till i stället för att mejla någon annan.
 Den gamla `…/fraga`, som mejlade innehavaren av postens besättning, finns inte längre.
 Alla tar samma fält:
@@ -1869,6 +1892,14 @@ mottagaren inte längre är genbanksansvarig för postens genbank, och en fråga
 besättningen har bytt innehavare sedan frågan ställdes. Ett svar till avsändaren går ändå, eftersom det kan vara
 svaret som avslutar posten ("Besvarat"). Posten blir `vantar_uppfodare`.
 
+**En fråga till medan posten väntar (#758).** Frågan sparas med `further: true`, och läget, `state_changed_at` och
+påminnelserna ändras inte: väntan är den första frågans. `waiting_on` är den första frågans mottagare. En fråga till
+genbanksansvarig räknas som deras att besluta om också när den kom senare, och det första svaret på någon av
+frågorna gör posten `tagen`. Ett sent svar på en fråga från en tidigare väntan avslutar inte den nya: det läggs på
+posten och handläggaren får notisen, men läget står kvar. Detsamma gäller varje mejlsvar medan posten väntar på en
+försäljningsbegäran, och ett svar från någon annan än avsändaren medan posten är ofullständig. Väntar posten på en försäljningsbegäran, en förälder eller en komplettering är det 409.
+Har ingen fråga i väntan kommit fram börjar nästa fråga en ny väntan.
+
 Svaret kommer till föreningens brevlåda. Det läggs på posten som händelsen `svar`, med svarets
 foton som nya dokument, bara när Gmail har godkänt avsändarens domän och avsändaren är den som
 fick frågan (också en genbanksansvarig), postens avsändare (uppladdarens
@@ -1883,7 +1914,7 @@ konto, länkens medlem eller den mejlade postens adress) eller besättningens in
 utan `document`, med en rektangel utanför bilden, eller på `…/fraga-besattning` utan `herd` eller med en
 besättning som inte finns; 403 när anroparen inte arbetar i kön, eller inte i genbanken som den valda
 besättningen hör till (`…/fraga-besattning`); 404 när dokumentet inte hör till
-posten; 409 när anroparen inte är handläggare, posten inte är `tagen`, avsändaren inte kan få mejl
+posten; 409 när anroparen inte är handläggare, posten varken är `tagen` eller väntar på svar på en fråga, avsändaren inte kan få mejl
 (`…/svara`), besättningen saknar innehavare med e-post i matrikeln (`…/fraga-besattning`), eller postens genbank
 saknas eller inte har någon annan genbanksansvarig med e-post (`…/fraga-genbanksansvarig`).
 

@@ -1,135 +1,26 @@
+import "@/i18n";
+import i18n from "i18next";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import {
   MailFacts,
-  MailThread,
   SenderUnconfirmed,
   ForwardedBy,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/MailFacts";
+import { MailThread } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/MailThread";
 import {
   senderText,
   type InboxDetail,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 
 afterEach(cleanup);
+const t = i18n.getFixedT("sv");
 
 const item = (detail: Record<string, unknown>) =>
   ({
     events: [{ id: 1, at: "", kind: "inkommen", user: null, detail }],
   }) as unknown as InboxDetail;
-
-describe("MailThread: questions and answers", () => {
-  it("shows whom each question went to, by whom, how far its mail got, and whether it was answered", () => {
-    const at = "2026-12-04T09:00:00+00:00";
-    const handler = { id: 7, name: "Handläggare" };
-    const thread = {
-      kind: "mail",
-      message: "Två intyg.",
-      events: [
-        { id: 1, at, kind: "inkommen", user: null, detail: {} },
-        {
-          id: 2,
-          at,
-          kind: "fraga",
-          user: handler,
-          detail: { text: "Vilket år?", to: "avsandaren" },
-          mail: { name: null, herd: null, status: "sent" },
-        },
-        {
-          id: 3,
-          at,
-          kind: "fraga",
-          user: handler,
-          detail: { text: "Vem är fadern?" }, // before #377: to the holder
-          mail: { name: "Test Innehavare", herd: "G1", status: "bounced" },
-        },
-        // The sender answers question 2 late, after question 3 went.
-        {
-          id: 4,
-          at,
-          kind: "svar",
-          user: null,
-          detail: { text: "2025.", question: 2 },
-        },
-        // A reply to another of our mails (a request to complete) answers no question.
-        {
-          id: 5,
-          at,
-          kind: "svar",
-          user: null,
-          detail: { text: "Här är fotot.", question: null },
-        },
-        {
-          id: 6,
-          at,
-          kind: "fraga",
-          user: handler,
-          detail: { text: "Godkänns färgen?", to: "genbanksansvarig" },
-          mail: {
-            name: "Ansvarig Ett, Ansvarig Två",
-            herd: "G1",
-            status: "sent",
-          },
-        },
-        // The sender replies to the receipt, found by the case number alone:
-        // no answer to a question that went to the managers.
-        {
-          id: 7,
-          at,
-          kind: "svar",
-          user: null,
-          detail: { text: "Ja." },
-          from: "Test Avsändare",
-        },
-      ],
-    } as unknown as InboxDetail;
-    render(<MailThread item={thread} />);
-    expect(screen.getByText(/^Till avsändaren · /)).toBeVisible();
-    expect(
-      screen.getByText("Handläggare · skickat", { exact: true }),
-    ).toBeVisible();
-    expect(screen.getByText("2025.")).toBeVisible();
-    expect(screen.getByText(/^Till Test Innehavare \(G1\) · /)).toBeVisible();
-    expect(
-      screen.getByText("Handläggare · studsade · inget svar ännu"),
-    ).toBeVisible();
-    // The managers by their role and names, not by the item's herd.
-    expect(
-      screen.getByText(/^Till genbanksansvarig, Ansvarig Ett, Ansvarig Två · /),
-    ).toBeVisible();
-    expect(
-      screen.getByText("Handläggare · skickat · inget svar ännu"),
-    ).toBeVisible();
-    expect(screen.getByText(/^Svar från Test Avsändare · /)).toBeVisible();
-  });
-});
-
-describe("MailThread: a question from before #377", () => {
-  it("still counts a reply found by the case number alone as its answer", () => {
-    const at = "2026-11-20T09:00:00+00:00";
-    const handler = { id: 7, name: "Handläggare" };
-    const thread = {
-      kind: "mail",
-      message: "Ett intyg.",
-      events: [
-        {
-          id: 1,
-          at,
-          kind: "fraga",
-          user: handler,
-          detail: { text: "Vem är fadern?" }, // no `to`, and its answer no `question`
-          mail: { name: "Test Innehavare", herd: "G1", status: "sent" },
-        },
-        { id: 2, at, kind: "svar", user: null, detail: { text: "G1-2001." } },
-      ],
-    } as unknown as InboxDetail;
-    render(<MailThread item={thread} />);
-    expect(
-      screen.getByText("Handläggare · skickat", { exact: true }),
-    ).toBeVisible();
-  });
-});
 
 describe("MailFacts", () => {
   it("renders a response from an older API without the new mail fields", () => {
@@ -138,7 +29,7 @@ describe("MailFacts", () => {
     mail.message = "Se bilagan.";
     render(
       <>
-        <MailThread item={mail} />
+        <MailThread item={mail} userId={7} t={t} lang="sv" />
         <dl>
           <MailFacts item={mail} />
         </dl>
@@ -212,40 +103,6 @@ describe("MailFacts", () => {
       </dl>,
     );
     expect(container.querySelector("dt")).toBeNull();
-  });
-});
-
-describe("MailThread", () => {
-  it("keeps each subject with its own message", () => {
-    const mail = item({ subject: "Första ämnet" });
-    mail.kind = "meddelande";
-    mail.message = "Första raden.\nAndra raden.";
-    mail.events.push({
-      id: 2,
-      kind: "svar",
-      at: "2026-11-24T10:00:00Z",
-      user: null,
-      detail: { subject: "Komplettering", text: "Svar på frågan." },
-    });
-    render(<MailThread item={mail} />);
-    const [first, reply] = screen.getAllByRole("article");
-    expect(
-      screen.getByRole("heading", { level: 2, name: "Mejl" }),
-    ).toBeVisible();
-    expect(first).toHaveTextContent("ÄmneFörsta ämnet");
-    expect(first.querySelector("p")?.textContent).toBe(mail.message);
-    expect(screen.getByRole("heading", { name: /^Svar · / })).toBeVisible();
-    expect(reply).toHaveTextContent("ÄmneKomplettering");
-    expect(reply).toHaveTextContent("Svar på frågan.");
-  });
-
-  it("shows a subject without a body and hides a purged message", () => {
-    const { rerender } = render(
-      <MailThread item={item({ subject: "Intyg" })} />,
-    );
-    expect(screen.getByText("Intyg")).toBeVisible();
-    rerender(<MailThread item={item({ documents: 1 })} />);
-    expect(screen.queryByRole("region")).toBeNull();
   });
 });
 

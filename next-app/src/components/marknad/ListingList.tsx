@@ -7,12 +7,15 @@ import {
   distanceKm,
   distanceText,
   findTown,
+  kitsForSale,
+  litterAge,
   priceText,
   SEX,
   type Listing,
   type Town,
   townLabel as label,
 } from "@/lib/marknad";
+import { stockholmToday } from "@/utils/saleRules";
 import { Photo } from "./Gallery";
 import { Verified } from "./Verified";
 import styles from "./marknad.module.css";
@@ -37,12 +40,13 @@ type Place = { name: string; lat: number; lon: number };
 const distance = (from: Place, { lat, lon }: Listing) =>
   lat === null || lon === null ? null : distanceKm(from, { lat, lon });
 
-function summary({ kind, breed, rabbits, town }: Listing) {
+function summary({ kind, breed, rabbits, town, litter }: Listing) {
   const where = town ? ` i ${town}` : "";
   if (kind === "sok") return `${breedText(breed)}${where}`;
   const [first] = rabbits;
-  const what =
-    rabbits.length === 1
+  const what = litter
+    ? kitsForSale(litter.kits.length)
+    : rabbits.length === 1
       ? [SEX[first.sex ?? ""]?.[1], first.color?.toLowerCase()]
           .filter(Boolean)
           .join(", ")
@@ -255,7 +259,8 @@ export function ListingList({
                     adId={listing.id}
                     onTestHost={onTestHost}
                     photo={
-                      listing.rabbits.flatMap((rabbit) => rabbit.photos)[0]
+                      (listing.litter?.photos ??
+                        listing.rabbits.flatMap((rabbit) => rabbit.photos))[0]
                     }
                     alt={`Bild på ${listing.title}`}
                     className={styles.cardPhoto}
@@ -270,9 +275,17 @@ export function ListingList({
                   )}
                   <h2 className={styles.cardTitle}>{listing.title}</h2>
                   <p>{summary(listing)}</p>
+                  {listing.litter?.born && (
+                    <p>
+                      Ålder: {litterAge(listing.litter.born, stockholmToday())}
+                    </p>
+                  )}
                   {listing.price !== null && (
                     <p>
-                      <strong>{priceText(listing.price)}</strong>
+                      <strong>
+                        {priceText(listing.price)}
+                        {listing.litter && !!listing.price && " per unge"}
+                      </strong>
                     </p>
                   )}
                   {km !== null && (

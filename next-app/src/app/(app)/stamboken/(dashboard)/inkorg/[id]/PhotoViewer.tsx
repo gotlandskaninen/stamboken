@@ -56,7 +56,7 @@ const KEYS: Record<string, [number, number]> = {
 
 export type MaskLayer = {
   rects: Rect[];
-  /** An open frame around a part of the photo ("Bifoga utsnitt") instead of black boxes. */
+  /** An open frame around a part of the photo ("Skicka med en del av fotot") instead of black boxes. */
   frame?: boolean;
   /** The index of the rectangle that is the frame around the copy: the photo outside it is left out. */
   frameAt?: number;

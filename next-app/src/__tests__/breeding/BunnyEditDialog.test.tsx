@@ -256,6 +256,25 @@ describe("BunnyEditDialog när färglistan inte går att hämta", () => {
   });
 });
 
+describe("BunnyEditDialog och annonsen (#60)", () => {
+  it.each([true, false])("säger att namnet syns i annonsen: %s", (ads) => {
+    render(
+      <BunnyEditDialog
+        open
+        ads={ads}
+        bunny={roster[0]}
+        roster={roster}
+        onClose={() => {}}
+        onSaved={() => {}}
+        onDeleted={() => {}}
+        herdId="G1"
+        colorOptions={[]}
+      />,
+    );
+    expect(!!screen.queryByText(/^Syns i annonsen/)).toBe(ads);
+  });
+});
+
 describe("BunnyEditDialog skrivet tecken för tecken", () => {
   const field = () =>
     screen.getByRole("combobox", { name: "Färg" }) as HTMLInputElement;

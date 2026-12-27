@@ -13,6 +13,7 @@ export const TEST_USERS = {
   admin: { username: "test-admin", password: "test-admin-pass" },
   manager: { username: "test-gk-manager", password: "test-gk-pass" },
   helper: { username: "test-gk-helper", password: "test-gk-helper-pass" },
+  mkManager: { username: "test-mk-manager", password: "test-mk-pass" },
   member: { username: "test-member", password: "test-member-pass" },
   // owner of another Gotland herd, G1500: a buyer, and to G1274's rabbits someone who may only look
   empty: { username: "test-empty", password: "test-empty-pass" },

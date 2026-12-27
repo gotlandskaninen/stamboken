@@ -13,7 +13,7 @@ from typing import NamedTuple
 from peewee import IntegrityError, fn
 
 import utils.data_access as da
-from utils import number_assets, rabbit_photo
+from utils import annonser, number_assets, rabbit_photo
 from utils.cert_service_v2 import (
     ATTESTER_GONE,
     ATTESTER_NAME_MISSING,
@@ -36,6 +36,7 @@ from utils.database import (
     Individual,
     IndividualCommand,
     IndividualFormerNumber,
+    RabbitPhoto,
     SaleProposal,
     SaleRequest,
     User,
@@ -144,9 +145,10 @@ def release_litter(breeding_id, user):
         return LitterReleased(False, (), (), False, False)
     now = litter_values(litter)
 
-    # a void rabbit that still names the litter (the old unpromote) keeps it, like a row of the kullista
+    # a void rabbit that still names the litter (the old unpromote) keeps it, like a row of the kullista or a photo
     empty = not (
         Bunny.select().where(Bunny.breeding == breeding_id).exists()
+        or RabbitPhoto.select().where(RabbitPhoto.breeding == breeding_id).exists()
         or Individual.select().where(Individual.breeding == breeding_id).exists()
     )
 
@@ -175,6 +177,8 @@ def release_litter(breeding_id, user):
         else:
             kept.append(group[0])
     if update:  # birth_date only as None: a mating that is opened again
+        if "birth_date" in update:
+            annonser.forget_litter(breeding_id)  # a draft without kits is all there can be
         try:
             Breeding.update(**update).where(Breeding.id == breeding_id).execute()
         except IntegrityError as exc:
