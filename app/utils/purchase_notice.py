@@ -157,7 +157,17 @@ def _check_photo_type(doc_type, year):
 
 
 def report_purchase(
-    herd, round_, access, user, *, number, from_herd, date, photo_document_id=None, doc_type=None, photos=(),
+    herd,
+    round_,
+    access,
+    user,
+    *,
+    number,
+    from_herd,
+    date,
+    photo_document_id=None,
+    doc_type=None,
+    photos=(),
     reading=None,
 ) -> InboxItem:
     """
