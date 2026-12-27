@@ -15,6 +15,10 @@ e-mail or an active membership, or a rabbit sold outside the genebank (GX1/MX1).
 buyer's genebank (ref_type KIND, ref_id the request), where its managers approve or reject in the seller's place; the
 request keeps waiting, so the seller may still answer, and every end closes the item. Locks, the queue's order: the
 items, then the rabbit (lock_individual_for_edit), then the request row.
+
+A request the queue's handler makes may lack its date (#761, sale_date null): the seller gives it when approving, or
+says that nobody knows it (date_unknown), which sends the request to genbanksansvarig. No sale is ever registered
+without one, and the date's rules are tried when it is given.
 """
 
 import logging
@@ -72,6 +76,8 @@ DECIDED = "Begäran är redan besvarad."
 MOVED = "Kaninen står inte längre i din besättning. Avvisa begäran."
 MOVED_FROM_SELLER = "Kaninen står inte längre i säljarens besättning. Avvisa begäran."  # to genbanksansvarig
 NO_REASON = "Skriv varför du avvisar begäran."
+NO_DATE = "Säljdatumet är okänt. Skriv datumet när försäljningen gjordes."
+HAS_DATE = "Begäran har ett säljdatum. Rätta det om det är fel, eller avvisa begäran."
 PROPOSED = "Säljaren har redan rapporterat försäljningen. Den väntar hos genbanksansvarig."
 # the seller's proposal names another buyer: never which one (#542)
 PROPOSED_OTHER = "Säljaren har rapporterat en annan försäljning av kaninen, och genbanksansvarig avgör den."
@@ -95,6 +101,11 @@ WHY = {
         "Kaninen har en registrerad händelse på säljdatumet eller senare, till exempel säljarens Finns kvar den "
         "31 december. Rätta historiken på kaninens sida, och godkänn sedan."
     ),
+    # #761
+    "datum_okant": (
+        "Säljaren vet inte säljdatumet. Fråga köparen, eller registrera försäljningen med det datum som går att få "
+        "fram."
+    ),
 }
 REJECTED_TO_MANAGER = "Begäran går nu till genbanksansvarig, som avgör försäljningen."
 LATER_EVENT = (
@@ -115,6 +126,10 @@ def _herd(user, code):
     if herd is None or not user.owns_herd_of(herd):
         raise SaleRequestError(403, "Du har inte åtkomst till besättningen.")
     return herd
+
+
+def _sv(day):
+    return sv_date(day) if day else None
 
 
 def _date(value):
@@ -394,6 +409,7 @@ def create_for_item(
     compared=None,
     registry_kept=None,
     compared_rabbit=None,
+    date_unknown=False,
 ) -> SaleRequest:
     """
     The handler's request from `item`, locked by the caller, for the rabbit `document_id`'s certificate is of: from
@@ -405,6 +421,7 @@ def create_for_item(
     can ask the seller), and the sender hears that it is registered. With `signed`, the handler has seen the seller's
     signature on the certificate: any handler registers it at once and nobody is asked (#734), except from GX1/MX1 or
     after a no. `compared_rabbit` is the id of the rabbit the form compared: its number may have passed to another.
+    With `date_unknown` the seller is asked for the date (#761); a sale registered at once always has one.
     """
     decide = decide or signed
     inbox.require_handler(item, user)
@@ -447,7 +464,7 @@ def create_for_item(
             user,
             herd,
             rabbit,
-            _date(sale_date),
+            None if date_unknown and not decide else _date(sale_date),
             seller_code,
             requested_by=item.sender_user_id,
             item_id=item.id,
@@ -511,11 +528,13 @@ def _create(
                 raise SaleRequestError(403, ONLY_MANAGERS)
             if refused_before(rabbit, seller, herd):
                 raise SaleRequestError(403, REFUSED_BEFORE)
-        later = _registered_since(rabbit.id, sale_date)  # the seller could not approve it (#542)
+        undated = sale_date is None
+        later = not undated and _registered_since(rabbit.id, sale_date)  # the seller could not approve it (#542)
         if later and signed:
             raise SaleRequestError(400, LATER_THAN_SALE, field="sale_date")
         later = later and not decide
-        if error := _sale_refused(rabbit, herd, sale_date, user, later=later):
+        # undated: judged as sold today, the latest date there is, so only one that no date could save is refused
+        if error := _sale_refused(rabbit, herd, sale_date or arsrapport.today(), user, later=later or undated):
             raise SaleRequestError(400, error, field="sale_date")
         proposal = (
             SaleProposal.select()
@@ -524,7 +543,7 @@ def _create(
         )
         if proposal is not None and proposal.to_herd_id == herd.id:
             # the same sale as purchase_notice matches it: within MATCH_DAYS and no 31/12 between the two dates
-            near = (
+            near = undated or (  # the seller has given the date an undated request asks for
                 abs((proposal.sale_date - sale_date).days) <= MATCH_DAYS and proposal.sale_date.year == sale_date.year
             )
             if near:
@@ -1012,7 +1031,10 @@ def _settle_locked(request, user):
         return False
     holder = current_holder_row(request.individual_id)  # None: back in its origin herd, the buyer's
     if request.inbox_item_id is not None:  # sent from a queue item: the item tells its sender, and its handler acts
-        return _sold_to_buyer(request) and _end(request, "godkand", user, herd_tracking_id=holder and holder.id)
+        dated = {"sale_date": holder.herd_tracking_date} if holder and request.sale_date is None else {}
+        return _sold_to_buyer(request) and _end(
+            request, "godkand", user, herd_tracking_id=holder and holder.id, **dated
+        )
     if not _sold_to_buyer(request):
         _decided(request, user, "avvisad", reason=SOLD_ELSEWHERE)
         return True
@@ -1053,6 +1075,8 @@ def approve(user, request_id, sale_date=None, as_manager=False) -> SaleRequest:
         if not rabbit.alive:  # died since the request; record_sale would move it
             raise SaleRequestError(409, "Kaninen är registrerad som död. Avvisa begäran.")
         when = sale_date or request.sale_date
+        if when is None:
+            raise SaleRequestError(400, NO_DATE, field="sale_date")
         later = not manager and _registered_since(rabbit.id, when)
         if error := _sale_refused(rabbit, request.to_herd, when, user, later=later):
             raise SaleRequestError(400, error, field="sale_date")
@@ -1095,6 +1119,23 @@ def _to_manager(request, why, user, seller_date=None):
     for handler in handlers or [m.id for m in inbox.queue_workers(escalation.genebank_id, managers_only=True)]:
         if handler != user.id:
             inbox.notify(handler, "svar", escalation)
+
+
+def date_unknown(user, request_id) -> None:
+    """
+    The seller does not know an undated request's date either (#761): genbanksansvarig finds it out, or decides. It
+    takes the place of an earlier no of theirs, as approving would.
+    """
+    with DB_PROXY.atomic():
+        request = _locked(request_id, user, "from_herd")
+        if not user.owns_herd_of(request.from_herd):  # genbanksansvarig, who has it already
+            raise SaleRequestError(403, ONLY["from_herd"])
+        if _sold_to_buyer(request):  # the list settles it as approved
+            raise SaleRequestError(409, "Kaninen står redan i köparens besättning. Ladda om sidan.")
+        if request.sale_date is not None:
+            raise SaleRequestError(409, HAS_DATE)
+        SaleRequest.update(reason=None).where(SaleRequest.id == request.id).execute()
+        _to_manager(request, "datum_okant", user)
 
 
 def reject(user, request_id, reason, as_manager=False) -> SaleRequest:
@@ -1169,7 +1210,7 @@ def _json(request, side, escalated_ids=frozenset()):
         "id": request.id,
         "number": request.individual.number,
         "name": request.individual.name,
-        "sale_date": request.sale_date.isoformat(),
+        "sale_date": request.sale_date.isoformat() if request.sale_date else None,  # #761
         "state": request.state,
         "reason": request.reason if side == "seller" or request.state == "avvisad" else None,  # #542: the seller's no
         "herd": other.herd,
@@ -1182,10 +1223,13 @@ def report_requests(herd, year):
     """
     ReportView.kopbegaranden (#542): the herd's requests as the buyer dated in the report's year, made in the report or
     in Min besättning, oldest first. Ones the seller sold the ordinary way are settled first. The reason only of a no
-    that ended it: the seller's no waits for genbanksansvarig.
+    that ended it: the seller's no waits for genbanksansvarig. A waiting one without a date (#761) is shown too: it
+    may be of the year, but is counted in none (waiting_counts, arsrapport._waiting_rabbits_by_herd).
     """
+    undated = SaleRequest.sale_date.is_null(True) & (SaleRequest.state == "vantar")
     mine = SaleRequest.select().where(
-        SaleRequest.to_herd == herd.id, SaleRequest.sale_date.between(date(year, 1, 1), date(year, 12, 31))
+        SaleRequest.to_herd == herd.id,
+        SaleRequest.sale_date.between(date(year, 1, 1), date(year, 12, 31)) | undated,
     )
     _settle_sold(mine.where(SaleRequest.state == "vantar"))
     rows = list(mine.order_by(SaleRequest.id))
@@ -1196,7 +1240,7 @@ def report_requests(herd, year):
             "number": request.individual.number,
             "name": request.individual.name,
             "seller": request.from_herd.herd,
-            "date": request.sale_date.isoformat(),
+            "date": request.sale_date.isoformat() if request.sale_date else None,
             "state": request.state,
             "escalated": request.id in ids,
             "reason": request.reason if request.state == "avvisad" else None,
@@ -1253,7 +1297,7 @@ def _request_mail(params):
         "herd": request.from_herd.herd,
         "buyer_herd": request.to_herd.herd,
         "buyer_name": holder_name(request.to_herd) or "",
-        "datum": sv_date(request.sale_date),
+        "datum": _sv(request.sale_date),
     }
 
 
@@ -1289,7 +1333,7 @@ def _answer_mail(params):
         "herd": request.to_herd.herd,
         "approved": request.state == "godkand",
         "reason": request.reason or "",
-        "datum": sv_date(request.sale_date),
+        "datum": _sv(request.sale_date),
         "manager": params.get("manager", False),
         "direct": direct is not None,
         "signed": bool(direct and direct.get("signed")),
@@ -1463,6 +1507,7 @@ def _held_json(item, rabbit, holder, user):
             "herd": waiting.from_herd.herd,
             "escalated": escalation is not None,
             "from_item": own,  # its handler may take it back (retract_for_item)
+            "undated": waiting.sale_date is None,  # #761
             "request": {**_json(waiting, "seller", {waiting.id}), "seller": holder.herd} if answers and own else None,
             "item": escalation.id if answers and not own else None,
         }
@@ -1598,6 +1643,7 @@ def _sent_mail(params):
         "seller_herd": request.from_herd.herd,
         "herd": request.to_herd.herd,
         "account": params.get("account", True),
+        "undated": request.sale_date is None,
         "report": params.get("report", False),  # Anmäl köp in the report (#542), not a certificate sent in
     }
 
@@ -1628,10 +1674,11 @@ def _decided_mail(params):
         "herd": request.from_herd.herd,
         "buyer_herd": request.to_herd.herd,
         "approved": request.state == "godkand",
-        "datum": sv_date(sale.herd_tracking_date if sale else request.sale_date),
+        "datum": _sv(sale.herd_tracking_date if sale else request.sale_date),
         "late": escalation is not None and (escalation.ref_data or {}).get("why") == "frist",
         "rejected": escalation is not None and (escalation.ref_data or {}).get("why") == "avvisad",  # #542
         "later": escalation is not None and (escalation.ref_data or {}).get("why") == "finns_kvar",
+        "unknown": escalation is not None and (escalation.ref_data or {}).get("why") == "datum_okant",  # #761
         "days": ESCALATE_DAYS,
     }
 

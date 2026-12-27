@@ -130,7 +130,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # rabbit had, individual_former_number (77) + a buyer who is a member without a herd in the genebank,
 # herd_tracking.buyer_member, and a proof's second rabbit, inbox_document.second_individual (78) + each genebank's
 # limits for the verdict in Provparning, genebank.inbreeding_good_max and inbreeding_check_max (79).
-CURRENT_SCHEMA_VERSION = 84
+CURRENT_SCHEMA_VERSION = 85
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -3009,7 +3009,7 @@ class SaleRequest(BaseModel):
     individual = ForeignKeyField(Individual, backref="+")
     from_herd = ForeignKeyField(Herd, backref="+")
     to_herd = ForeignKeyField(Herd, backref="+")
-    sale_date = DateField()
+    sale_date = DateField(null=True)  # null: asked from the queue without one, until the seller gives it (#761)
     state = TextField(default="vantar", constraints=[SQL("DEFAULT 'vantar'")])
     requested_by = ForeignKeyField(User, null=True, on_delete="SET NULL", backref="+")
     created_at = TimestampTZField(default=_utcnow)
@@ -6470,6 +6470,15 @@ def migrate_83_to_84():
         ).execute()
 
 
+def migrate_84_to_85():
+    """A sale request may lack its date until the seller gives it (#761)."""
+    with DATABASE.atomic():
+        DATABASE.execute_sql("ALTER TABLE sale_request ALTER COLUMN sale_date DROP NOT NULL")
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=85, comment="sale_request.sale_date nullable", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -7025,6 +7034,7 @@ MIGRATIONS = {
     (81, 82): migrate_81_to_82,  # ad, ad_rabbit, ad_message
     (82, 83): migrate_82_to_83,  # bunny.color_note
     (83, 84): migrate_83_to_84,  # ad.kind, title, koharen_at
+    (84, 85): migrate_84_to_85,  # sale_request.sale_date nullable
 }
 
 

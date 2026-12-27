@@ -2774,6 +2774,15 @@ def _notice_text(notice, number):
         if address is None:  # unlinked from the person since
             return "Mejl från Stamboken går till adressen på ditt konto"
         return f"Mejl från Stamboken går nu till adressen i matrikeln: {address}"
+    if notice.kind == "forsaljning_begard":
+        undated = SaleRequest.select().where(
+            SaleRequest.individual == notice.individual_id,
+            SaleRequest.state == "vantar",
+            SaleRequest.sale_date.is_null(True),
+            SaleRequest.created_at <= notice.created_at,
+        )
+        if undated.exists():  # #761
+            return f"{NOTICE_TEXTS[notice.kind]}. Säljdatumet saknas"
     return NOTICE_TEXTS.get(notice.kind, notice.kind)
 
 
