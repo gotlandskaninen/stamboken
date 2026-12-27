@@ -75,7 +75,7 @@ from utils import number_assets  # isort:skip
 from utils.herd_contact import ContactConflict, ContactForbidden  # isort:skip
 from utils.individual_commands import purge_command_free_text  # isort:skip
 from utils.log_masking import TokenMaskFilter  # isort:skip
-from utils.mail import purge_old_mail, send_pending, trash_sent_copies  # isort:skip
+from utils.mail import purge_old_mail, register_address, send_pending, trash_sent_copies  # isort:skip
 from utils import login_code  # isort:skip
 from utils.matrikel import purge_matrikel_audit_values, purge_previous_addresses  # isort:skip
 from utils import inbox  # isort:skip
@@ -1137,7 +1137,9 @@ def get_user():
     if user is None:
         return jsonify({"status": "error", "message": "Authentication required"}), 401
     # How this session signed in: "google" or "losenord" (None for Basic auth).
-    return jsonify({**user.frontend_data(), "auth_method": session.get("auth_method")})
+    # register_email: where the association mails the account (utils.mail.user_address), None for its own `email`.
+    extra = {"auth_method": session.get("auth_method"), "register_email": register_address(user)}
+    return jsonify({**user.frontend_data(), **extra})
 
 
 @APP.route("/api/active_users", methods=["GET"])

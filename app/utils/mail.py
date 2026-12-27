@@ -252,6 +252,27 @@ def is_address(raw):
     return _normalize(raw) is not None
 
 
+def register_address(user):
+    """
+    The address in the matrikel of the person the account belongs to (at most one, idx_member_user_unique), or None:
+    no person, one who has ended, or nothing there to mail. Whatever the membership's status: the person is still in
+    the matrikel. As it stands now, without login's seven days' wait or its rule of one person per address
+    (report_code.mail_addresses): that guards mail with a personal link, and a family may share its mailbox.
+    """
+    address = Member.select(Member.email).where(Member.user == user.id, Member.end_date.is_null(True)).scalar()
+    return _normalize(address)
+
+
+def user_address(user):
+    """THE address of mail to an account (#748): the matrikel's, else the account's own. None when neither can be."""
+    return register_address(user) or _normalize(user.email)
+
+
+def writes_from(user, sender):
+    """Is `sender`, a mail's normalized address, one the account answers from: the matrikel's or its own?"""
+    return sender is not None and sender in (register_address(user), _normalize(user.email))
+
+
 def _delivery_hash(row, address):
     """A member's bounce flag tracks their current mailbox. A link may have gone to a previous one."""
     if row.recipient_kind == "member":
@@ -861,6 +882,16 @@ def forget_recipient(kind, recipient_id):
     return MailMessage.update(address_hash=None, dedupe_key=None, trash_sent_copy=True).where(rows).execute()
 
 
+def forget_register_address(user_id):
+    """
+    The account is unlinked from its person: its mails went to the person's address (user_address), and an erasure of
+    the person no longer finds them. The queue forgets the address now, and the copies in Sent go to the trash.
+    """
+    MailMessage.update(address_hash=None, trash_sent_copy=True).where(
+        MailMessage.recipient_kind == "user", MailMessage.recipient_id == user_id, MailMessage.status != "queued"
+    ).execute()
+
+
 def purge_old_mail(now):
     """
     Deletes rows older than 13 months; their attempts follow (ON DELETE CASCADE). Where the nightly job trashes the
@@ -997,7 +1028,7 @@ def _member(member_id):
 def _user(user_id):
     u = User.get_or_none(User.id == user_id)
     # Never the username: register_user's first argument is the e-mail address.
-    return Recipient(u.email, u.fullname or f"Konto {u.id}") if u else None
+    return Recipient(user_address(u), u.fullname or f"Konto {u.id}") if u else None
 
 
 @recipient_kind("application")
@@ -1216,7 +1247,7 @@ def _tyck_till(params):
     if data.get("contact") and data.get("user_id"):  # the account's name and address, as of now
         user = User.get_or_none(User.id == data["user_id"])
         if user:  # a typed address counts only for an account without a usable one
-            name, email = user.fullname, _normalize(user.email) or email
+            name, email = user.fullname, user_address(user) or email
     return {
         "repo": repo.split("/")[1],
         "number": params["issue"],

@@ -57,7 +57,7 @@ from utils.individual_commands import litter_birth_herd, lock_individual_for_edi
 from utils.individual_number_v2 import NUMBER_PATTERN, lock_litter, parse_number
 from utils.individual_policy import Role
 from utils.log_masking import mask_tokens
-from utils.mail import MAIL_NO_LONGER_RELEVANT, enqueue_mail, forget_recipient, is_address, mail_kind
+from utils.mail import MAIL_NO_LONGER_RELEVANT, enqueue_mail, forget_recipient, is_address, mail_kind, user_address
 from utils.registration_post import posts_of
 
 OPEN_STATES = ("ny", "tagen", "vantar_uppfodare", "vantar_foralder", "hos_genbanksansvarig", "ofullstandig")
@@ -1279,11 +1279,11 @@ def sender_recipient(item):
 def reply_recipient(item):
     """sender_recipient for "Svara avsändaren", but None when the account or member it names has no address."""
     recipient = sender_recipient(item)
-    if recipient is not None and recipient[0] != "inbox_sender":
-        model = User if recipient[0] == "user" else Member
-        if not is_address(model.select(model.email).where(model.id == recipient[1]).scalar()):
-            return None
-    return recipient
+    if recipient is None or recipient[0] == "inbox_sender":
+        return recipient
+    if recipient[0] == "user":
+        return recipient if user_address(User.get_by_id(recipient[1])) else None
+    return recipient if is_address(Member.get_by_id(recipient[1]).email) else None
 
 
 def reply_to(item):
@@ -2797,7 +2797,7 @@ def comment(item, user, text, limit):
 def receipt(item, images):
     """inlasning.kvitto for an upload in the app, to its sender, unless they turned mail off or have no address."""
     user = User.get_or_none(User.id == item.sender_user_id)
-    if user is not None and is_address(user.email) and mail_enabled(user):
+    if user is not None and user_address(user) and mail_enabled(user):
         mail_sender(
             item,
             "inlasning.kvitto",
@@ -2945,7 +2945,7 @@ def herd_named(text, genebank_id):
 def other_managers(item, user):
     """ "Fråga genbanksansvarig": the managers of the item's genebank with an address, but `user`; none without one."""
     managers = queue_workers(item.genebank_id, managers_only=True) if item.genebank_id else []
-    return [manager for manager in managers if manager.id != user.id and is_address(manager.email)]
+    return [manager for manager in managers if manager.id != user.id and user_address(manager)]
 
 
 def breeder_herd(item, document):

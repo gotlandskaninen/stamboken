@@ -1798,8 +1798,8 @@ Frågan sparas som händelsen `fraga`, och mejlet `inlasning.fraga` köas:
 
 - **`…/svara`:** till samma mottagare som postens andra mejl (se [Mejl](#mejl)): uppladdarens
   konto, länkens medlem för foton från årsrapportens länk, eller adressen en mejlad post kom från,
-  men bara när Gmail har godkänt den (`sender_authenticated`). Kontot eller medlemmen måste ha en
-  giltig e-postadress. Det krävs ingen besättning.
+  men bara när Gmail har godkänt den (`sender_authenticated`). Mottagaren måste ha en
+  giltig e-postadress: ett konto den i matrikeln eller sin egen ([mejl.md](mejl.md#mejl-till-ett-konto)). Det krävs ingen besättning.
   Ämnesraden är "Om ditt inskick till Stamboken (ärende 12)". Detaljsvaret visar mottagaren i
   `reply_to` (kontots eller medlemmens namn, eller adressen), och `null` när ingen kan få mejlet.
 - **`…/fraga-besattning`:** till innehavaren av `herd` enligt matrikeln (medlemskapets huvudmedlem). API:t
@@ -1825,8 +1825,8 @@ svaret som avslutar posten ("Besvarat"). Posten blir `vantar_uppfodare`.
 
 Svaret kommer till föreningens brevlåda. Det läggs på posten som händelsen `svar`, med svarets
 foton som nya dokument, bara när Gmail har godkänt avsändarens domän och avsändaren är den som
-fick frågan (också en genbanksansvarig, med sitt kontos adress), postens avsändare (uppladdarens
-konto, länkens medlem eller den mejlade postens adress) eller besättningens innehavare. Väntade posten på svaret
+fick frågan (också en genbanksansvarig), postens avsändare (uppladdarens
+konto, länkens medlem eller den mejlade postens adress) eller besättningens innehavare. Ett konto känns igen både på sin adress i matrikeln och på kontots. Väntade posten på svaret
 (`vantar_uppfodare`) eller var den `ofullstandig` blir den `tagen` igen, och handläggaren får notisen
 `svar`. Mejlen om en ofullständig post ber avsändaren svara med det som saknas. Annars blir svaret en egen post med `maybe_item` (se
 [Mejlade poster](#mejlade-poster)).
@@ -2217,7 +2217,7 @@ och `text`. `fraga` är ett mejl från "Svara avsändaren" (`…/svara`) eller a
 markerades ofullständig, och `svar` är uppladdarens svar.
 
 - Ett svar är uppladdarens bara när mejlläsaren märkte det med `uploader` när det kom in. Svaret
-  ska komma från kontots adress och svara på ett mejl som vi skickade till uppladdaren, till exempel
+  ska komma från uppladdarens adress i matrikeln eller från kontots, och svara på ett mejl som vi skickade till uppladdaren, till exempel
   från "Svara avsändaren", mejlet om ofullständig post eller påminnelsen. Svaret sparas då som
   uppladdarens (`sender_user`), också när en medlem har samma adress, så att den medlemmens radering
   inte tar det. Också en länks medlem och en mejlad posts avsändare får `uploader` när de svarar på vårt

@@ -20,7 +20,7 @@ from flask import Blueprint, request
 from flask_login import current_user
 from limits import parse as parse_limit
 from utils.database import DB_PROXY, MailMessage, Member
-from utils.mail import enqueue_mail, is_address
+from utils.mail import enqueue_mail, user_address
 
 from .common import EMAIL_RE, problem
 from .inbox import _each_image, _kind, _Refused
@@ -279,9 +279,8 @@ def _create(inskick_id, folder, fields):
     for number, data in enumerate(images):
         (folder / f"bild-{number}.jpg").write_bytes(data)
     reply_to = fields["email"] or None
-    if fields["contact"]:  # the account's address when it can be mailed; a typed one is for an account without
-        account = (current_user.email or "").strip().lower()
-        reply_to = account if is_address(account) else reply_to
+    if fields["contact"]:  # as the mail (mail._tyck_till); a typed address is for an account without one
+        reply_to = user_address(current_user) or reply_to
     sender = ()
     if current_user.is_authenticated:
         sender = [current_user.fullname, current_user.google_name, current_user.username, current_user.email]
