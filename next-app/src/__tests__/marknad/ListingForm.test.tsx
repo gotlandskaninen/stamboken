@@ -541,6 +541,25 @@ describe("Back and old text", () => {
     ).toBeNull();
   });
 
+  it("text typed after a save whose answer never came is found on the draft", () => {
+    const start = "marknad:5:prod:kanin1";
+    const left = JSON.stringify({ body: "Skrivet efteråt." });
+    sessionStorage.setItem(start, left);
+    form({ ad: published() });
+    expect(text().value).toBe(fields().body);
+    cleanup();
+    form({ ad: draft() });
+    expect(text().value).toBe("Skrivet efteråt.");
+    expect(
+      screen.getByText("Du har ändringar som inte är sparade."),
+    ).toBeInTheDocument();
+    expect(kept(start)).toBeNull();
+    press("Ta bort ändringarna");
+    cleanup();
+    form({ ad: draft() });
+    expect(text().value).toBe(fields().body);
+  });
+
   it("kept text on a draft is announced and can be thrown away", () => {
     const old = draft().updated_at;
     sessionStorage.setItem(

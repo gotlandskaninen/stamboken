@@ -217,6 +217,18 @@ export function ListingForm({
       router.refresh();
       return;
     }
+    // typed after a save whose answer never came: still kept under what the draft was started from
+    if (ad?.state === "utkast" && !recallDraft(key)) {
+      const starts = litter
+        ? [{ kull: litter.id }]
+        : initial.individuals.map((kanin) => ({ kanin }));
+      for (const from of starts.map((of) => draftKey(account, host, of))) {
+        const left = recallDraft<Kept>(from);
+        if (!left) continue;
+        keepDraft(key, left);
+        forgetDraft(from);
+      }
+    }
     const recalled = recallDraft<Kept>(key);
     if (!recalled) return;
     const { base, ...kept } = recalled;

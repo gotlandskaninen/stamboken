@@ -18,7 +18,7 @@ import utils.rabbit_photo as rabbit_photo
 from blueprints.bunny_v2 import promote_bunny
 from herdbook import APP, limiter
 from PIL import Image
-from utils import mail, registration_undo
+from utils import mail, matrikel, registration_undo
 
 from tests.annonser_fixtures import AdTest
 from tests.concurrency import in_thread, run_all
@@ -246,6 +246,15 @@ class TestPublishing(LitterTest):
         db.Breeding.update(breeding_herd_id=self.herds[1]).where(db.Breeding.id == self.litter.id).execute()
         self.assertFalse(annonser.is_live(self.fresh(ad)))
         self.refused(403, lambda: self.change(ad, body="Ny"))
+
+    def test_a_draft_of_the_litters_former_herd_is_not_gone_on_with(self):
+        keeper = self.keeper_with_grant(self.herd)
+        matrikel.create_grant(db.Member.get(db.Member.user == keeper), self.herds[1], None, self.admin)
+        draft = self.draft(user=keeper)
+        self.assertEqual(annonser.litter_basis(keeper, self.litter.id)["draft"], draft.id)
+        self.assertIsNone(annonser.litter_basis(self.owner, self.litter.id)["draft"])  # another's
+        db.Breeding.update(breeding_herd_id=self.herds[1]).where(db.Breeding.id == self.litter.id).execute()
+        self.assertIsNone(annonser.litter_basis(keeper, self.litter.id)["draft"])
 
     def test_the_form(self):
         basis = annonser.litter_basis(self.owner, self.litter.id)

@@ -1458,15 +1458,20 @@ def _litter_form(litter):
     }
 
 
+def _own_draft(member, herd, of):
+    """The id of the seller's draft of the rabbit or litter where it is now: one of a former herd cannot be opened."""
+    drafts = Ad.select(Ad.id).where(
+        of, Ad.herd == herd, Ad.advertiser == member.id, Ad.published_at.is_null(True), Ad.ended_at.is_null(True)
+    )
+    return drafts.order_by(Ad.updated_at.desc()).scalar()
+
+
 def litter_basis(user, breeding_id):
     """The form of a litter's ad: form_basis with the litter in place of the herd's rabbits."""
     litter, member = _litter_of(user, breeding_id)
     if _litter_taken(Ad(breeding=litter)):  # before anything is written, not at the preview
         raise AdError(409, LITTER_TAKEN)
-    own = Ad.select(Ad.id).where(
-        Ad.breeding == litter.id, Ad.advertiser == member.id, Ad.published_at.is_null(True), Ad.ended_at.is_null(True)
-    )
-    draft = own.order_by(Ad.updated_at.desc()).scalar()
+    draft = _own_draft(member, litter.breeding_herd_id, Ad.breeding == litter.id)
     return {"rabbits": [], "litter": _litter_form(litter), "draft": draft, **_contact_basis(member)}
 
 
@@ -1531,8 +1536,8 @@ def draft_basis(user, number, individual_id):
         raise AdError(404, "Du kan bara välja levande kaniner som finns i din besättning.")
     if rabbit.number != number:
         raise AdError(409, RABBIT_RENUMBERED)
-    shown = on_rabbit(user, rabbit)
-    return {**form_basis(user, herd), "draft": shown["id"] if shown and shown["state"] == "utkast" else None}
+    of = Ad.id.in_(AdRabbit.select(AdRabbit.ad).where(AdRabbit.individual == rabbit.id))
+    return {**form_basis(user, herd), "draft": _own_draft(advertiser_for(user, herd), herd, of)}
 
 
 def _rest_reason(ad):
