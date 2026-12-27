@@ -155,18 +155,30 @@ for (const width of [375, 1280]) {
         await page
           .getByRole("button", { name: "Intyget är fel, Stamboken stämmer" })
           .click();
-        await page
-          .getByRole("button", {
-            name: "Skriv till den som har kaninen att pappret behöver rättas",
-          })
-          .click();
-        await expect(
-          page.getByRole("textbox", { name: /Frågan går per mejl/ }),
-        ).toHaveValue(
+        const tell = page.getByRole("button", {
+          name: "Skriv till den som har kaninen att pappret behöver rättas",
+        });
+        const letter = page.getByRole("textbox", {
+          name: /Det här blir ett mejl till innehavaren av G1274/,
+        });
+        await tell.click();
+        await expect(field(page, "Besättningen som ska få frågan")).toHaveValue(
+          "G1274",
+        );
+        await expect(letter).toHaveValue(
           /behöver rättas[\s\S]*Födelsedatum: på intyget 2019-06-10/,
         );
         await noSideScroll(page);
+        // a changed choice takes the letter with it
+        await page.getByRole("button", { name: "Ändra", exact: true }).click();
+        await expect(letter).toHaveCount(0);
+        await page
+          .getByRole("button", { name: "Intyget är fel, Stamboken stämmer" })
+          .click();
+        await tell.click();
+        await expect(letter).toBeVisible();
         await page.getByRole("button", { name: "Avbryt" }).click();
+        await expect(letter).toHaveCount(0);
         // only the certificate: the eye colour is left out, so that the next run starts the same
         await field(page, "Ögonfärg").fill("");
         const save = page.getByRole("button", { name: "Spara och nästa" });
