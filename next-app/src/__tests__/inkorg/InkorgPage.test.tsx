@@ -38,6 +38,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/ItemControls", () => ({
   ItemControls: () => null,
 }));
 
+import { ApiError } from "@/lib/api";
 import InkorgPage from "@/app/(app)/stamboken/(dashboard)/inkorg/page";
 
 const row = {
@@ -349,6 +350,40 @@ describe("Inkorg", () => {
     await show({ arende: "17" });
     for (const name of ["Nästa ärende", "Nästa lediga ärende"])
       expect(screen.getByRole("button", { name })).toBeDisabled();
+  });
+
+  it("asks for no case when the list is refused: opening it would mark its notices read", async () => {
+    fetchApi.mockImplementation(async () => {
+      throw new ApiError({
+        status: 400,
+        title: "Bad Request",
+        detail: "Okänd scope.",
+      });
+    });
+    await show({ arende: "17", scope: "okand" });
+    expect(fetchApi.mock.calls.map(([path]) => path)).not.toContain(
+      "/v2/inkorg/17",
+    );
+  });
+
+  it("reads the list again when opening the case closed it, so the next page is right", async () => {
+    let lists = 0;
+    fetchApi.mockImplementation(async (path: string) =>
+      path === "/v2/inkorg/17"
+        ? { ...row, id: 17, state: "klar", documents: [], events: [] }
+        : {
+            ...queue,
+            next_in_list: { id: 18, offset: ++lists === 1 ? 50 : 0 },
+            next_untaken: [18],
+          },
+    );
+    await show({ arende: "17", offset: "50" });
+    // the free case is the next row: both keep the tab and its new page
+    for (const name of ["Nästa ärende", "Nästa lediga ärende"])
+      expect(screen.getByRole("link", { name })).toHaveAttribute(
+        "href",
+        "/stamboken/inkorg?arende=18",
+      );
   });
 
   it.each([
