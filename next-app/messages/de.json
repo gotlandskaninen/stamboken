@@ -1410,7 +1410,7 @@
       "more": "Weitere Kaninchen hinzufügen",
       "done": "Fertig",
       "photosOf": "Bilder von {{name}}",
-      "uploadCertificate": "Lade ein Foto der Bescheinigung hoch, damit die Anzeige das Zeichen Verifiziert bekommen kann",
+      "uploadCertificate": "Lade auf der Seite des Kaninchens ein Foto der Bescheinigung hoch, damit die Anzeige das Zeichen Verifiziert bekommen kann",
       "photosDirect": "Änderungen an den Bildern gelten sofort.",
       "photosShown": "Alle Bilder des Kaninchens erscheinen in der Anzeige, für jeden sichtbar. Entferne die, die du nicht zeigen willst. Lege die Bescheinigung nicht zu den Bildern: Darauf können Namen und Adressen anderer stehen.",
       "about": "Erzähle über {{name}}",
@@ -1423,7 +1423,7 @@
       "audience": "An wen möchtest du verkaufen?",
       "audienceHint": "Jeder kann die Anzeige im Web lesen, egal was du wählst. Du wählst, wer dich kontaktieren darf.",
       "valuable": "{{name}} ist wertvoll für die Zucht. Verkaufe möglichst an eine andere Zucht.",
-      "noCertificate": "{{name}} hat keine Bescheinigung und kann nicht inseriert werden. Erstelle die Bescheinigung auf der Seite des Kaninchens.",
+      "noCertificate": "{{name}} hat keine Bescheinigung und kann nicht inseriert werden. Klicke auf der Seite des Kaninchens auf Digitales Zertifikat ausstellen. Fehlt der Knopf, hilft dir die Genbankleitung.",
       "lacksCertificate": "Hat keine Bescheinigung",
       "to": {
         "besattning": "Genbankzuchten",
@@ -1483,6 +1483,7 @@
         "ratt": "Du hast keinen Zugriff mehr auf die Zucht.",
         "atkomst": "Dein Konto hat noch keinen Zugang zum echten Stamboken.",
         "annan_annons": "Das Kaninchen steht in einer neueren Anzeige.",
+        "utan_intyg": "Das Kaninchen hat keine Bescheinigung. Niemand sonst sieht die Anzeige.",
         "sald": "Das Kaninchen ist verkauft.",
         "borta": "Das Kaninchen ist nicht mehr in der Zucht."
       },

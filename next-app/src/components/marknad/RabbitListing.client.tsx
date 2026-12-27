@@ -69,7 +69,7 @@ export function RabbitListing({
     );
   if (state === "utan_intyg")
     return (
-      <div className={styles.onRabbit}>
+      <div className={`${styles.onRabbit} ${styles.after}`}>
         <p>{t("ads.rabbit.noCertificate")}</p>
       </div>
     );
