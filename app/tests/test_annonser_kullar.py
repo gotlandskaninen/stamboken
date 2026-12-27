@@ -1,0 +1,372 @@
+"""
+Litter ads (#60): a litter's kits for sale before they have certificates. Synthetic data only.
+
+isort:skip_file
+"""
+
+import uuid
+from datetime import date, timedelta
+from unittest import mock
+
+import utils.annonser as annonser
+import utils.data_access as da
+import utils.database as db
+import utils.rabbit_photo as rabbit_photo
+from blueprints.bunny_v2 import promote_bunny
+from herdbook import APP, limiter
+from PIL import Image
+from utils import mail, registration_undo
+
+from tests.annonser_fixtures import AdTest
+from tests.concurrency import in_thread, run_all
+from tests.test_bunny_v2_api import paper_number_for
+
+BORN = date(2026, 2, 1)
+
+
+class LitterTest(AdTest):
+    """self.owner is G1's main member; `litter` is Alva's and Bertil's, with a kit of every fate."""
+
+    def setUp(self):
+        super().setUp()
+        self.herd = self.herds[0]
+        self.main = self.seller()
+        self.main.phone = "070-000 00 00"
+        self.main.save()
+        self.mother, self.father = self.rabbits(self.herd, 2)
+        for parent, name in ((self.mother, "Alva"), (self.father, "Bertil")):
+            parent.name = name
+            parent.save()
+        self.litter = self.new_litter()
+        self.first = self.kit(observed_sex="female", observed_color="bleighe", label="Lilla", color_note="hemlig")
+        self.second = self.kit(observed_sex="male", notes="hemlig")
+        self.kept = self.kit(fate="kept_unregistered")
+        self.gone = [self.kit(fate=fate) for fate in ("sold_unregistered", "culled", "died")]
+
+    def new_litter(self, born=BORN, **fields):
+        fields = {"mother": self.mother, "father": self.father, "litter_size": 7, **fields}
+        return db.Breeding.create(breeding_herd_id=self.herd, birth_date=born, **fields)
+
+    def kit(self, litter=None, **fields):
+        litter = litter or self.litter
+        slot = db.Bunny.select().where(db.Bunny.breeding == litter).count() + 1
+        return db.Bunny.create(breeding=litter, slot_order=slot, **fields)
+
+    def draft(self, *kits, litter=None, user=None, **fields):
+        kits = [k.id for k in kits or (self.first, self.second)]
+        body = {"litter": (litter or self.litter).id, "kits": kits, "town": "Visby", "region": "Gotland"}
+        return annonser.save_draft(user or self.owner, {**body, "audience": "alla", **fields})
+
+    def publish(self, ad, user=None):
+        return annonser.publish(user or self.owner, ad, self.fresh(ad).updated_at)
+
+    def published(self, *kits, **fields):
+        return self.publish(self.draft(*kits, **fields))
+
+    def change(self, ad, **fields):
+        return annonser.update(self.owner, ad, fields, self.fresh(ad).updated_at)
+
+    def fresh(self, ad):
+        return db.Ad.get_by_id(ad.id)
+
+    def kits(self, ad):
+        return [k.id for k in annonser.applying_kits(self.fresh(ad))]
+
+    def buyer(self):
+        """An account that is the main member of G2."""
+        user = self.user("kopare")
+        self.link(self.main_member(self.herds[1], email="g2@example.invalid"), user)
+        return user
+
+    def refused(self, status, call, *args, field=None, detail=None):
+        with self.assertRaises(annonser.AdError) as caught:
+            call(*args)
+        self.assertEqual(caught.exception.status, status, caught.exception.detail)
+        if field:
+            self.assertEqual(caught.exception.field, field, caught.exception.detail)
+        if detail:
+            self.assertEqual(caught.exception.detail, detail)
+
+
+class TestPublishing(LitterTest):
+    def test_the_view(self):
+        ad = self.published(self.first, self.second, price=400)
+        self.assertEqual((ad.breeding_id, ad.herd_id, ad.genebank_id), (self.litter.id, self.herd.id, 1))
+        view = annonser.public_view(ad)
+        self.assertEqual((view["title"], view["rabbits"], view["kind"]), ("Kull efter Alva och Bertil", [], "salj"))
+        parent = {"name": "Alva", "color": None, "photo": None}
+        self.assertEqual(
+            view["litter"],
+            {
+                "born": "2026-02-01",
+                "size": 7,
+                "kits": [{"sex": "female", "color": "bleighe"}, {"sex": "male", "color": None}],
+                "mother": parent,
+                "father": {**parent, "name": "Bertil"},
+                "photos": [],
+            },
+        )
+        self.assertEqual(annonser.member_view(ad)["litter"]["mother"]["number"], self.mother.number)
+        self.change(ad, show_number=True)
+        self.assertEqual(annonser.public_view(self.fresh(ad))["litter"]["father"]["number"], self.father.number)
+        db.Breeding.update(litter_size=None).where(db.Breeding.id == self.litter.id).execute()
+        self.assertNotIn("size", annonser.public_view(self.fresh(ad))["litter"])
+
+    def test_a_parent_without_a_name(self):
+        ad = self.published()
+        db.Individual.update(name=None).where(db.Individual.id == self.father.id).execute()
+        self.assertEqual(annonser.public_view(self.fresh(ad))["title"], "Kull född 1 februari 2026")
+        self.assertEqual(annonser.member_view(self.fresh(ad))["title"], f"Kull efter Alva och {self.father.number}")
+        self.assertEqual(
+            annonser.own_title_of(self.fresh(ad)),
+            f"Kull efter {self.mother.number} Alva och {self.father.number}, född 2026-02-01",
+        )
+
+    def test_which_kits(self):
+        other = self.new_litter(born=date(2026, 3, 1))
+        foreign = self.kit(other)
+        for bad in (*self.gone, foreign):
+            with self.subTest(fate=bad.fate, litter=bad.breeding_id):
+                self.refused(400, self.draft, self.first, bad, field="kits")
+        ad = self.published(self.first, self.kept)
+        self.refused(400, lambda: self.change(ad, kits=[foreign.id]), field="kits")
+        self.assertEqual(self.kits(ad), [self.first.id, self.kept.id])
+        self.refused(409, lambda: self.change(ad, kits=[]), field="kits", detail="Välj minst en unge.")
+        kit = self.kit()
+        draft = self.draft(kit)
+        db.Bunny.update(fate="died").where(db.Bunny.id == kit.id).execute()
+        self.refused(409, self.publish, draft, field="kits", detail="Välj minst en unge.")
+
+    def test_both_kinds_or_another_litter(self):
+        both = {"litter": self.litter.id, "individuals": [self.mother.id]}
+        self.refused(400, annonser.save_draft, self.owner, both)
+        self.refused(400, annonser.save_draft, self.owner, {"kits": [self.first.id]}, field="litter")
+        self.refused(400, annonser.save_draft, self.owner, {"kind": "sok", "litter": self.litter.id, "breed": "bada"})
+        ad = self.draft()
+        other = self.new_litter(born=date(2026, 3, 1))
+        self.refused(400, lambda: self.change(ad, litter=other.id), field="litter")
+        self.refused(400, lambda: self.change(ad, individuals=[self.mother.id]), field="individuals")
+        self.change(ad, litter=self.litter.id, body="Ny")  # as the form sends it back
+        rabbit = annonser.save_draft(self.owner, {"individuals": [self.mother.id]})
+        self.refused(400, lambda: self.change(rabbit, litter=self.litter.id), field="litter")
+        self.refused(400, lambda: self.change(rabbit, kits=[self.first.id]), field="kits")
+
+    def test_what_publishing_needs(self):
+        for values, detail in (
+            ({"father": None}, "Far saknas. Lägg till far på kullen först."),
+            ({"mother": None}, "Mor saknas. Lägg till mor på kullen först."),
+            ({"birth_date": None}, "Kullen saknar födelsedatum. Lägg till det på kullen först."),
+            (
+                {"birth_date": date.today() + timedelta(days=1)},
+                "Kullens födelsedatum ligger framåt i tiden. Rätta det på kullen först.",
+            ),
+        ):
+            with self.subTest(values=repr(values)):
+                published = self.published()
+                draft = self.draft()
+                db.Breeding.update(**values).where(db.Breeding.id == self.litter.id).execute()
+                self.refused(400, self.publish, draft, detail=detail)
+                self.refused(400, lambda: self.change(published, body="Ny"), detail=detail)
+                self.refused(400, annonser.extend, published, detail=detail)
+                self.assertFalse(annonser.is_live(self.fresh(published)))  # the parents are always in the ad
+                reset = db.Breeding.update(mother=self.mother, father=self.father, birth_date=BORN)
+                reset.where(db.Breeding.id == self.litter.id).execute()
+                annonser.end(self.owner, published)
+        self.refused(400, self.publish, self.draft(body="ring 070-174 06 05"), field="body")
+
+    def test_one_ad_for_a_litter(self):
+        first, second = self.draft(self.first), self.draft(self.second)
+        self.publish(first)
+        self.refused(409, self.publish, second, detail="Kullen finns redan i en annan annons.")
+        db.Bunny.update(fate="died").where(db.Bunny.id == self.first.id).execute()
+        self.assertFalse(annonser.is_live(self.fresh(first)))
+        self.refused(409, self.publish, second)  # a resting ad comes back with its kits
+        annonser.end(self.owner, first)
+        self.publish(second)
+
+    def test_two_publications_at_once(self):
+        ads = [self.draft(self.first), self.draft(self.second)]
+        results = {}
+        threads = [in_thread(results, n, lambda ad=ad: self.publish(ad).id) for n, ad in enumerate(ads)]
+        self.assertTrue(run_all(*threads))
+        self.assertEqual(sum("finns redan" in str(r) for r in results.values()), 1, results)
+        self.assertEqual(db.Ad.select().where(db.Ad.published_at.is_null(False)).count(), 1)
+
+    def test_the_right_is_the_litters_herd(self):
+        keeper = self.keeper_with_grant(self.herd)
+        self.publish(self.draft(user=keeper), user=keeper)
+        stranger = self.buyer()
+        self.refused(404, lambda: self.draft(user=stranger), detail="Kullen finns inte.")
+        self.refused(404, annonser.litter_basis, stranger, self.litter.id, detail="Kullen finns inte.")
+        self.refused(404, annonser.litter_basis, self.owner, 999999, detail="Kullen finns inte.")
+        db.HerdAccessGrant.delete().execute()
+        self.refused(404, lambda: self.draft(user=keeper))
+
+    def test_a_litter_that_moved_herd(self):
+        ad = self.published()
+        db.Breeding.update(breeding_herd_id=self.herds[1]).where(db.Breeding.id == self.litter.id).execute()
+        self.assertFalse(annonser.is_live(self.fresh(ad)))
+        self.refused(403, lambda: self.change(ad, body="Ny"))
+
+    def test_the_form(self):
+        basis = annonser.litter_basis(self.owner, self.litter.id)
+        self.assertEqual((basis["rabbits"], basis["phone"]), ([], "070-000 00 00"))
+        litter = basis["litter"]
+        self.assertEqual((litter["id"], litter["born"], litter["size"]), (self.litter.id, "2026-02-01", 7))
+        self.assertEqual((litter["mother"], litter["father"]), ("Alva", "Bertil"))
+        self.assertEqual(
+            litter["kits"][0],
+            {
+                "id": self.first.id,
+                "sex": "female",
+                "color": "bleighe",
+                "fate": "undecided",
+                "selectable": True,
+                "preselected": True,
+            },
+        )
+        flags = [(k["selectable"], k["preselected"]) for k in litter["kits"][1:]]
+        self.assertEqual(flags, [(True, True), (True, False), (False, False), (False, False), (False, False)])
+        ad = self.published()
+        db.Bunny.update(fate="died").where(db.Bunny.id == self.second.id).execute()
+        form = annonser.edit_view(self.fresh(ad))
+        self.assertEqual((form["fields"]["litter"], form["fields"]["kits"]), (self.litter.id, [self.first.id]))
+        self.assertNotIn("individuals", form["fields"])
+        self.assertEqual(form["underlag"]["litter"]["id"], self.litter.id)
+        self.change(ad, kits=[self.first.id])
+        db.Bunny.update(fate="undecided").where(db.Bunny.id == self.second.id).execute()
+        self.assertEqual(self.kits(ad), [self.first.id, self.second.id])  # a row the form never showed stays
+
+
+class TestOverTime(LitterTest):
+    def register(self, bunny):
+        rabbit, _, _ = promote_bunny(
+            bunny.id,
+            user=self.owner,
+            user_id=self.owner.uuid,
+            certificate_type="paper",
+            paper_certificate="PAP-1",
+            paper_number=paper_number_for(bunny.id),
+            sex="female",
+            color="bleighe",
+        )
+        return rabbit
+
+    def test_a_registered_kit_leaves_and_comes_back(self):
+        db.Breeding.update(litter_number=1, litter_size6w=7).where(db.Breeding.id == self.litter.id).execute()
+        ad = self.published(self.first, self.second)
+        rabbit = self.register(self.first)
+        self.assertEqual(self.kits(ad), [self.second.id])
+        registration_undo.undo_registration(self.owner, rabbit.id, shown_number=rabbit.number)
+        self.assertEqual(sorted(self.kits(ad)), [self.first.id, self.second.id])
+
+    def test_all_sold(self):
+        ad = self.published()
+        db.Bunny.update(fate="sold_unregistered").execute()
+        self.assertFalse(annonser.is_live(self.fresh(ad)))
+        self.assertEqual(annonser.state(self.fresh(ad)), "vilar")
+        row = annonser.own_ads(self.owner)[0]
+        self.assertEqual((row["state"], row["reason"], row["extendable"]), ("vilar", "kull_slut", False))
+        self.assertEqual(annonser.edit_view(self.fresh(ad))["reason"], "kull_slut")
+        self.assertEqual(annonser.live_ads(), [])
+
+    def test_a_renumbered_litter(self):
+        ad = self.published()
+        db.Breeding.update(litter_number=7).where(db.Breeding.id == self.litter.id).execute()
+        db.Individual.update(number="G1-2699").where(db.Individual.id == self.mother.id).execute()
+        self.assertEqual(self.kits(ad), [self.first.id, self.second.id])
+        self.assertEqual(annonser.member_view(self.fresh(ad))["litter"]["mother"]["number"], "G1-2699")
+
+    def test_a_removed_litter_takes_the_ad(self):
+        litter = db.Breeding.create(breeding_herd_id=self.herd, birth_date=BORN)
+        kit = self.kit(litter)
+        ad = self.draft(kit, litter=litter)
+        message = db.AdMessage.create(ad=ad, kind="svar", body="Hej")
+        mail.enqueue_mail("annons.svar", "ad_message_seller", message.id, {"message_id": message.id})
+        photo = db.RabbitPhoto.create(id=uuid.uuid4(), breeding=litter, herd=self.herd)
+        result = da.delete_breeding(litter.id, self.owner.uuid)
+        self.assertEqual(result["status"], "success", result)
+        self.assertIsNone(db.Ad.get_or_none(db.Ad.id == ad.id))
+        self.assertIsNone(db.RabbitPhoto.get_or_none(db.RabbitPhoto.id == photo.id))
+        waiting = db.MailMessage.select().where(db.MailMessage.recipient_kind == "ad_message_seller")
+        self.assertEqual([m.status for m in waiting], ["cancelled"])
+
+    def test_on_the_litter_page(self):
+        missing = self.new_litter(born=date(2026, 3, 1), father=None)
+        unborn = db.Breeding.create(breeding_herd_id=self.herd, breed_date=date(2026, 6, 1))
+        listed = annonser.on_litters(self.owner, self.herd.id)
+        self.assertEqual(listed[str(self.litter.id)]["state"], "kan")
+        self.assertNotIn("saknar", listed[str(self.litter.id)])
+        self.assertEqual(
+            (listed[str(missing.id)]["state"], listed[str(missing.id)]["saknar"]), ("saknar", ["father", "kits"])
+        )
+        self.assertEqual(listed[str(unborn.id)]["saknar"], ["mother", "father", "born", "kits"])
+        ad = self.draft()
+        entry = annonser.on_litters(self.owner, self.herd.id)[str(self.litter.id)]
+        self.assertEqual((entry["state"], entry["id"], entry["mine"]), ("utkast", ad.id, True))
+        self.publish(ad)
+        entry = annonser.on_litters(self.owner, self.herd.id)[str(self.litter.id)]
+        self.assertEqual((entry["state"], entry["expires_at"]), ("publik", self.fresh(ad).expires_at.isoformat()))
+        self.assertEqual(annonser.on_litters(self.buyer(), self.herd.id), {})
+        self.assertEqual(annonser.on_litters(self.owner, 999999), {})
+
+
+class TestPictures(LitterTest):
+    def add(self, **owner):
+        image = Image.new("RGB", (64, 48), "red")
+        if "litter" in owner:
+            return rabbit_photo.add_litter(owner["litter"].id, self.owner, image, uuid.uuid4(), False, None)
+        return rabbit_photo.add(owner["rabbit"], self.owner, image, uuid.uuid4(), False, None)
+
+    def test_whose_pictures(self):
+        mine = self.add(litter=self.litter)
+        other = self.new_litter(born=date(2026, 3, 1))
+        theirs = self.add(litter=other)
+        first, second = self.add(rabbit=self.mother), self.add(rabbit=self.mother)
+        ad = self.published()
+        self.assertEqual(annonser.public_view(ad)["litter"]["photos"], [{"id": str(mine.id), "photographer": None}])
+        self.assertEqual(annonser.public_view(ad)["litter"]["mother"]["photo"]["id"], str(first.id))
+        stranger = None
+        for photo, seen in ((mine, True), (first, True), (second, False), (theirs, False)):
+            with self.subTest(photo=repr(photo.id)):
+                self.assertIs(annonser.picture(stranger, ad.id, photo.id, "stor") is not None, seen)
+        db.Bunny.update(fate="died").execute()  # resting
+        self.assertIsNone(annonser.picture(stranger, ad.id, mine.id, "stor"))
+        self.assertIsNotNone(annonser.picture(self.owner, ad.id, mine.id, "stor"))
+
+    def test_a_litters_picture_is_not_a_rabbit_ads(self):
+        # a rabbit without a litter has no mother or father: nothing may match the photo's missing rabbit
+        lone = db.Individual.create(origin_herd=self.herd, number="G1-2698", certificate="C-1")
+        photo = self.add(litter=self.litter)
+        ad = self.ad(individuals=[lone, self.mother])
+        for user in (None, self.owner):
+            self.assertIsNone(annonser.picture(user, ad.id, photo.id, "stor"))
+
+
+class TestRoutes(LitterTest):
+    def setUp(self):
+        APP.config["TESTING"] = True  # nosemgrep
+        super().setUp()
+        limiter.reset()
+        patcher = mock.patch.object(annonser.settings.annonser, "enabled", True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def login(self, user):
+        client = APP.test_client(use_cookies=True)
+        resp = client.post("/api/login", json={"username": user.email, "password": "pass"})
+        self.assertEqual(resp.status_code, 200)
+        return client
+
+    def test_create_basis_and_page(self):
+        client = self.login(self.owner)
+        basis = client.get(f"/api/v2/marknad/underlag?kull={self.litter.id}")
+        self.assertEqual((basis.status_code, basis.json["litter"]["id"]), (200, self.litter.id), basis.data)
+        self.assertEqual(client.get("/api/v2/marknad/underlag?kull=x").status_code, 404)
+        body = {"konto": f"konto-{self.owner.id}", "litter": self.litter.id, "kits": [self.first.id]}
+        made = client.post("/api/v2/marknad", json=body)
+        self.assertEqual((made.status_code, made.json["fields"]["kits"]), (201, [self.first.id]), made.data)
+        page = client.get(f"/api/v2/marknad/kullar?besattning={self.herd.id}")
+        self.assertEqual(page.json[str(self.litter.id)]["state"], "utkast", page.data)
+        self.assertEqual(client.get("/api/v2/marknad/kullar").json, {})
+        self.assertEqual(APP.test_client().get("/api/v2/marknad/kullar").status_code, 401)

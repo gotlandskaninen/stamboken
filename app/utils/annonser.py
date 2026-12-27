@@ -2,8 +2,9 @@
 The public rabbit ads (#60): who may advertise, how long an ad lives, publishing, changing and ending it.
 
 Whether an ad applies (the right is left, its rabbits still live in its herd) is computed when it is read: a sale
-writes nothing here. Lock order: the ads' rows by id, then the rabbits in one sorted ``lock_individuals`` call, then
-membership and user, then the mail rows by id.
+writes nothing here. Lock order: a litter ad's litter row first (#60: a registration or an undo holds it before it
+locks rabbits, and a removed litter holds it while its ads follow), then the ads' rows by id, then the rabbits in one
+sorted ``lock_individuals`` call, then membership and user, then the mail rows by id.
 """
 
 import io
@@ -32,10 +33,12 @@ from utils.database import (  # isort: skip
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
     Ad,
+    AdKit,
     AdMessage,
     AdRabbit,
     AuditLog,
     Breeding,
+    Bunny,
     Genebank,
     Herd,
     HerdAccessGrant,
@@ -75,7 +78,15 @@ _SOLD_IN_PRINT = {
 }
 BOTH_BREEDS = "bada"  # a wanted ad's genebank is then NULL
 # a wanted ad has no rabbits, price or audience of its own; a sale ad's title and breed come from its rabbits
-_NOT_FOR = {"sok": ("individuals", "price", "audience", "show_number"), "salj": ("title", "breed")}
+_NOT_FOR = {"sok": ("individuals", "litter", "kits", "price", "audience", "show_number"), "salj": ("title", "breed")}
+FOR_SALE_FATES = ("undecided", "kept_unregistered")
+NO_LITTER = "Kullen finns inte."
+NO_KITS = "Välj minst en unge."
+# the lists a caller sends: of rabbits, or of a litter's kits
+_CHOICES = {
+    "individuals": ("Välj kaniner i listan.", "Välj högst 20 kaniner i en annons.", "Samma kanin är vald två gånger."),
+    "kits": ("Välj ungar i listan.", "Välj högst 20 ungar i en annons.", "Samma unge är vald två gånger."),
+}
 AUDIENCES = ("besattning", "medlem", "alla")
 TICKS = ("show_phone", "show_email", "show_number")
 
@@ -130,6 +141,8 @@ def member_has_right(member, herd):
 def has_right(ad):
     """Whether the advertiser may still have the ad. A wanted ad needs only the membership."""
     if ad.kind != "sok":
+        if ad.breeding_id and ad.breeding.breeding_herd_id_id != ad.herd_id:  # the right is the litter's herd's
+            return False
         return member_has_right(ad.advertiser, ad.herd)
     return (
         Member.select()
@@ -290,9 +303,65 @@ def applying(ad, now=None):
     return [r for r in _rabbits(ids) if r.id not in newer and _sellable(r, ad.herd_id)]
 
 
+def _for_sale(bunny):
+    return bunny.individual_id is None and bunny.fate in FOR_SALE_FATES
+
+
+def _litter_kits(breeding_id):
+    return list(Bunny.select().where(Bunny.breeding == breeding_id).order_by(Bunny.slot_order, Bunny.id))
+
+
+def _listed_kits(ad):
+    """The ids of the litter ad's rows, also of kits that do not apply now, in the litter's order."""
+    ids = {row.bunny_id for row in AdKit.select(AdKit.bunny).where(AdKit.ad == ad.id)}
+    return [b.id for b in _litter_kits(ad.breeding_id) if b.id in ids]
+
+
+def _offered(ad):
+    """The listed kits that are for sale."""
+    ids = set(_listed_kits(ad))
+    return [b for b in _litter_kits(ad.breeding_id) if b.id in ids and _for_sale(b)]
+
+
+def _other_litter_ads(ad, now):
+    """The other ads of the litter, published with the right left. A resting one counts: its kits can come back."""
+    query = Ad.select().where(
+        Ad.breeding == ad.breeding_id,
+        Ad.id != ad.id,
+        Ad.published_at.is_null(False),
+        Ad.ended_at.is_null(True),
+        Ad.expires_at > now,
+    )
+    return [other for other in query if _published_with_right(other, now)]
+
+
+def applying_kits(ad, now=None):
+    """The litter ad's kits that apply now. None when a newer ad has taken the litter."""
+    if ad.published_at:
+        mine = (ad.published_at, ad.id)
+        if any((other.published_at, other.id) > mine for other in _other_litter_ads(ad, now or _now())):
+            return []
+    return _offered(ad)
+
+
+def _born(litter):
+    return bool(litter.birth_date and litter.birth_date <= date.today())
+
+
+def _complete(litter):
+    """Born, with mother and father: a litter ad always names both (Jonas 2026-12-27)."""
+    return bool(_born(litter) and litter.mother and litter.father)
+
+
 def is_live(ad, now=None):
     now = now or _now()
-    return _published_with_right(ad, now) and (ad.kind == "sok" or bool(applying(ad, now)))
+    if not _published_with_right(ad, now):
+        return False
+    if ad.kind == "sok":
+        return True
+    if ad.breeding_id:
+        return _complete(ad.breeding) and bool(applying_kits(ad, now))
+    return bool(applying(ad, now))
 
 
 def live_or_error(ad_id):
@@ -330,14 +399,21 @@ def _clean(fields):
     if not isinstance(fields, dict):
         raise _bad(None, "Formuläret kunde inte läsas. Ladda om sidan och försök igen.")
     values, ids = {}, None
-    if "individuals" in fields:
-        ids = fields["individuals"]
+    litter = fields.get("litter")
+    if "individuals" in fields and (litter is not None or "kits" in fields):
+        raise _bad("litter", "Välj antingen en kull eller kaniner, inte båda.")
+    if litter is not None and not (type(litter) is int and 0 < litter < 2**31):
+        raise _bad("litter", "Välj en kull.")
+    for name, (not_a_list, too_many, twice) in _CHOICES.items():
+        if name not in fields:
+            continue
+        ids = fields[name]
         if not isinstance(ids, list) or not all(type(i) is int and 0 < i < 2**31 for i in ids):
-            raise _bad("individuals", "Välj kaniner i listan.")
+            raise _bad(name, not_a_list)
         if len(ids) > MAX_RABBITS:
-            raise _bad("individuals", "Välj högst 20 kaniner i en annons.")
+            raise _bad(name, too_many)
         if len(set(ids)) != len(ids):
-            raise _bad("individuals", "Samma kanin är vald två gånger.")
+            raise _bad(name, twice)
     if "body" in fields:
         body = fields["body"]
         if not _storable(body):
@@ -397,9 +473,12 @@ def _merge(ad, fields):
     values, ids = _clean(fields)
     if fields.get("kind", ad.kind) != ad.kind:
         raise _bad("kind", "Det går inte att ändra vad för slags annons det är. Gör en ny annons.")
-    other = next((name for name in _NOT_FOR[ad.kind] if name in fields), None)
+    not_for = (*_NOT_FOR[ad.kind], "individuals" if ad.breeding_id else "kits")
+    other = next((name for name in not_for if name in fields), None)
     if other:
         raise _bad(other, "Fältet hör inte till den här sortens annons.")
+    if "litter" in fields and fields["litter"] != ad.breeding_id:
+        raise _bad("litter", "Det går inte att byta kull. Gör en ny annons.")
     if "title" in fields:
         values["title"] = _title_text(fields["title"])
     if "breed" in fields:
@@ -410,9 +489,11 @@ def _merge(ad, fields):
         values["koharen_at"] = (ad.koharen_at or _now()) if fields["koharen"] else None
     if "town" in fields or "region" in fields:
         values.update(_town(fields.get("town", ad.town), fields.get("region", ad.town_region)))
-    listed = _listed(ad) if ad.id else []
+    listed = (_listed_kits(ad) if ad.breeding_id else _listed(ad)) if ad.id else []
     if ids is None:
         return values, listed
+    if ad.breeding_id:
+        return values, _merge_kits(ad, listed, ids)
     added = [i for i in ids if i not in listed]
     rabbits = _rabbits(added)
     # one text for every reason, so that no answer says which rabbits there are
@@ -421,6 +502,14 @@ def _merge(ad, fields):
     # A row the seller cannot see (sold, dead) stays, so that an undone sale gives the rabbit back.
     hidden = [r.id for r in _rabbits(listed) if r.id not in ids and not _holds(r, ad.herd_id)]
     return values, ids + hidden
+
+
+def _merge_kits(ad, listed, ids):
+    kits = {b.id: b for b in _litter_kits(ad.breeding_id)}
+    if not all(i in kits and _for_sale(kits[i]) for i in ids if i not in listed):
+        raise _bad("kits", "Du kan bara välja ungar i kullen som är till salu.")
+    # as for rabbits: a row the seller cannot see (registered, gone) stays, so that an undo gives the kit back
+    return ids + [i for i in listed if i not in ids and not _for_sale(kits[i])]
 
 
 def _taken(ad, ids):
@@ -448,6 +537,8 @@ def validate(ad, fields):
         wrong = check_text(merged["title"])
         if wrong:
             raise _bad("title", wrong)
+    elif ad.breeding_id:
+        _validate_litter(ad, ids)
     else:
         _validate_rabbits(ad, ids)
     problem = check_text(merged["body"])
@@ -468,6 +559,22 @@ def validate(ad, fields):
         phone = merged["show_phone"] and (member.phone or "").strip()
         if not phone and not (merged["show_email"] and member_address(member, _now())):
             raise _bad("koharen", KOHAREN_CONTACT)
+
+
+def _validate_litter(ad, ids):
+    litter = ad.breeding
+    if not litter.birth_date:
+        raise _bad("litter", "Kullen saknar födelsedatum. Lägg till det på kullen först.")
+    if not _born(litter):
+        raise _bad("litter", "Kullens födelsedatum ligger framåt i tiden. Rätta det på kullen först.")
+    if not litter.mother:
+        raise _bad("litter", "Mor saknas. Lägg till mor på kullen först.")
+    if not litter.father:
+        raise _bad("litter", "Far saknas. Lägg till far på kullen först.")
+    if not any(b.id in ids and _for_sale(b) for b in _litter_kits(litter.id)):
+        raise AdError(409, NO_KITS, "kits")
+    if _other_litter_ads(ad, _now()):
+        raise AdError(409, "Kullen finns redan i en annan annons.", "litter")
 
 
 def _validate_rabbits(ad, ids):
@@ -492,7 +599,11 @@ def _store(ad, values, ids=None):
         ad.contact_consent_at = now
     ad.updated_at = now
     ad.save()
-    if ids is not None:
+    if ids is not None and ad.breeding_id:
+        AdKit.delete().where(AdKit.ad == ad.id).execute()
+        for bunny_id in ids:
+            AdKit.create(ad=ad, bunny=bunny_id)
+    elif ids is not None:
         AdRabbit.delete().where(AdRabbit.ad == ad.id).execute()
         for position, individual_id in enumerate(ids):
             AdRabbit.create(ad=ad, individual=individual_id, position=position)
@@ -512,15 +623,20 @@ def _log(ad, user, action, fields):
 
 def _locked(ad_id, check, ids=()):
     """
-    The one way to a write: the ad's row locked and read again, `check` on it, then its rabbits and `ids` locked.
-    Call inside a transaction, and read the rabbits only after.
+    The one way to a write: a litter ad's litter locked, then the ad's row locked and read again, `check` on it, then
+    its rabbits and `ids` locked. Call inside a transaction, and read the rabbits and kits only after.
     """
     DB_PROXY.execute_sql("SET LOCAL lock_timeout = '2s'")
     try:
+        litter = Ad.select(Ad.breeding).where(Ad.id == ad_id).scalar()  # it never changes
+        if litter:
+            Breeding.select(Breeding.id).where(Breeding.id == litter).for_update().first()
         ad = Ad.select().where(Ad.id == ad_id).for_update().first()
         if ad is None:
             raise AdError(404, "Annonsen finns inte längre.")
         check(ad)
+        if ad.breeding_id:
+            return ad
         # of the caller's rabbits only the herd's: the others are refused anyway, and are not this caller's to lock
         own = [r.id for r in _in_herd(ad.herd_id).where(Individual.id.in_(list(ids)))] if ids and ad.herd_id else []
         lock_individuals([*_listed(ad), *own])
@@ -589,6 +705,10 @@ def save_draft(user, fields):
         return _save_wanted(user, fields)
     if kind != "salj":
         raise _bad("kind", "Välj om du säljer eller söker.")
+    if fields.get("litter") is not None:
+        return _save_litter(user, fields)
+    if "kits" in fields:
+        raise _bad("litter", "Välj en kull.")
     if not ids:
         raise _bad("individuals", "Välj minst en kanin.")
     with DB_PROXY.atomic():
@@ -599,6 +719,25 @@ def save_draft(user, fields):
         if member is None:
             raise _bad("individuals", "Du kan bara välja levande kaniner som finns i din besättning.")
         ad = Ad(genebank=herd.genebank_id, herd=herd, advertiser=member, created_by=user.id)
+        _store(ad, *_merge(ad, fields))
+    return ad
+
+
+def _litter_of(user, breeding_id):
+    """(litter, the person row that gives `user` the right to it). One answer, so that none says which there are."""
+    litter = Breeding.get_or_none(Breeding.id == breeding_id) if breeding_id else None
+    member = advertiser_for(user, litter.breeding_herd_id) if litter else None
+    if member is None:
+        raise AdError(404, NO_LITTER)
+    return litter, member
+
+
+def _save_litter(user, fields):
+    with DB_PROXY.atomic():
+        lock_account(user)
+        litter, member = _litter_of(user, fields["litter"])
+        herd = litter.breeding_herd_id
+        ad = Ad(genebank=herd.genebank_id, herd=herd, advertiser=member, created_by=user.id, breeding=litter)
         _store(ad, *_merge(ad, fields))
     return ad
 
@@ -876,7 +1015,7 @@ def breed_of(genebank):
 
 
 # The views are built key by key, never by removing from a fuller object: a new column must not leak by default.
-def _parent(individual, member):
+def _parent(individual, member, show_number=False):
     if individual is None:
         return None
     photos = rabbit_photo.photos(individual)
@@ -885,7 +1024,7 @@ def _parent(individual, member):
         "color": _color(individual),
         "photo": _photo(photos[0], member) if photos else None,
     }
-    if member:
+    if member or show_number:
         shown["number"] = individual.number
     return shown
 
@@ -910,6 +1049,27 @@ def _rabbit(individual, member, show_number):
         digital = individual.digital_certificate
         shown["certificate_number"] = str(digital) if digital is not None else individual.certificate or None
         shown["birth_date"] = _iso(born)
+    return shown
+
+
+def _kit(bunny):
+    """What a reader sees of a kit: never its label, note or colour note."""
+    sex = bunny.observed_sex if bunny.observed_sex in SEX_LABEL else None
+    return {"sex": sex, "color": _public_text(bunny.observed_color)}
+
+
+def _litter(ad, member):
+    """A litter has no number of its own: `show_number` shows its parents'."""
+    litter = ad.breeding
+    shown = {
+        "born": _iso(litter.birth_date),
+        "kits": [_kit(b) for b in applying_kits(ad)],
+        "mother": _parent(litter.mother, member, ad.show_number),
+        "father": _parent(litter.father, member, ad.show_number),
+        "photos": [_photo(p, member) for p in rabbit_photo.litter_photos(litter.id)],
+    }
+    if litter.litter_size is not None:
+        shown["size"] = litter.litter_size
     return shown
 
 
@@ -941,6 +1101,8 @@ def litter_title(litter, member):
 
 
 def title_of(ad):
+    if ad.breeding_id:
+        return litter_title(ad.breeding, False)
     return (ad.title or "") if ad.kind == "sok" else _title(_named(ad))
 
 
@@ -948,6 +1110,13 @@ def own_title_of(ad):
     """For the seller's side only: with the numbers, as two rabbits without names are otherwise not told apart."""
     if ad.kind == "sok":
         return title_of(ad)
+    if ad.breeding_id:
+        litter = ad.breeding
+        parents = [f"{p.number} {p.name}" if p.name else p.number for p in (litter.mother, litter.father) if p]
+        born = f"född {litter.birth_date.isoformat()}" if litter.birth_date else ""
+        return ", ".join(
+            filter(None, (" ".join(filter(None, ("Kull", parents and f"efter {_joined(parents)}"))), born))
+        )
     return _joined([f"{r.number} {r.name}" if r.name else r.number for r in _named(ad)])
 
 
@@ -957,11 +1126,15 @@ def _breed(ad):
 
 def _view(ad, member):
     rabbits = applying(ad)
+    if ad.kind == "sok":
+        title = title_of(ad)
+    else:
+        title = litter_title(ad.breeding, member) if ad.breeding_id else _title(rabbits)
     return {
         "id": ad.id,
         "kind": ad.kind,
         "breed": _breed(ad),
-        "title": title_of(ad) if ad.kind == "sok" else _title(rabbits),
+        "title": title,
         "body": ad.body,
         "town": ad.town,
         "region": ad.town_region,
@@ -972,6 +1145,7 @@ def _view(ad, member):
         "published_at": _iso(ad.published_at),
         "expires_at": _iso(ad.expires_at),
         "rabbits": [_rabbit(r, member, ad.show_number) for r in rabbits],
+        **({"litter": _litter(ad, member)} if ad.breeding_id else {}),
     }
 
 
@@ -1060,6 +1234,10 @@ def _ad_photo(user, ad_id, photo_id):
     if ad is None or ad.kind == "sok" or photo is None or (settings.service.demo_instance and not photo.stored):
         return None  # the demo's public photos are production's, found by numbers that may differ
     sellers = _is_sellers(user, ad)
+    if ad.breeding_id:
+        return photo if _litter_picture(ad, photo, sellers) else None
+    if photo.individual_id is None:  # a litter's: `== None` below would match a rabbit without mother or father
+        return None
     # out early: the checks below cost queries per rabbit, on a route anyone may call
     if not _concerns(photo.individual_id, _in_herd(ad.herd_id).select(Individual.id) if sellers else _listed(ad)):
         return None
@@ -1077,6 +1255,19 @@ def _ad_photo(user, ad_id, photo_id):
             if parent and parent.id == photo.individual_id and rabbit_photo.photos(parent)[:1] == [photo]:
                 return photo
     return None
+
+
+def _litter_picture(ad, photo, sellers):
+    """The litter's photos and each parent's first, for a live ad and for its seller."""
+    if not (sellers or is_live(ad)):
+        return False
+    if photo.breeding_id:
+        return photo.breeding_id == ad.breeding_id
+    litter = ad.breeding
+    return any(
+        parent and parent.id == photo.individual_id and rabbit_photo.photos(parent)[:1] == [photo]
+        for parent in (litter.mother, litter.father)
+    )
 
 
 def picture(user, ad_id, photo_id, size):
@@ -1199,6 +1390,72 @@ def wanted_basis(user):
     return {"rabbits": [], **_contact_basis(_require_member(user))}
 
 
+def _litter_form(litter):
+    kits = [
+        {
+            "id": b.id,
+            "sex": b.observed_sex,
+            "color": b.observed_color,
+            "fate": b.fate,
+            "selectable": _for_sale(b),
+            "preselected": _for_sale(b) and b.fate == "undecided",
+        }
+        for b in _litter_kits(litter.id)
+    ]
+    parents = [p and (p.name or p.number) for p in (litter.mother, litter.father)]
+    return {
+        "id": litter.id,
+        "born": _iso(litter.birth_date),
+        "size": litter.litter_size,
+        "mother": parents[0],
+        "father": parents[1],
+        "kits": kits,
+    }
+
+
+def litter_basis(user, breeding_id):
+    """The form of a litter's ad: form_basis with the litter in place of the herd's rabbits."""
+    litter, member = _litter_of(user, breeding_id)
+    return {"rabbits": [], "litter": _litter_form(litter), **_contact_basis(member)}
+
+
+def _lacking(litter, for_sale):
+    """What the litter needs before it can be advertised."""
+    missing = {"mother": litter.mother, "father": litter.father, "born": _born(litter), "kits": for_sale}
+    return [name for name, there in missing.items() if not there]
+
+
+def on_litters(user, herd_id):
+    """The `ad` field of each litter of the herd, by litter id; empty for who has nothing to do with the herd."""
+    herd = Herd.get_or_none(Herd.id == herd_id) if herd_id else None
+    if herd is None:
+        return {}
+    litters = list(Breeding.select().where(Breeding.breeding_herd_id == herd.id))
+    if advertiser_for(user, herd) is None:
+        return {str(b.id): _rabbit_state("ej_kopplad") for b in litters} if user.owns_herd_of(herd) else {}
+    now = _now()
+    ads = {}
+    where = [Ad.herd == herd.id, Ad.breeding.is_null(False), Ad.ended_at.is_null(True)]
+    for ad in Ad.select().where(*where).order_by(Ad.updated_at.desc()):
+        ads.setdefault(ad.breeding_id, []).append(ad)
+    kits = Bunny.select(Bunny.breeding).where(
+        Bunny.breeding.in_([b.id for b in litters]), Bunny.individual.is_null(True), Bunny.fate.in_(FOR_SALE_FATES)
+    )
+    for_sale = {b.breeding_id for b in kits}
+    listed = {}
+    for litter in litters:
+        mine = ads.get(litter.id, [])
+        entry = next((_rabbit_state("publik", user, a) for a in mine if is_live(a, now)), None)
+        if entry is None:
+            draft = next((a for a in mine if not a.published_at and a.advertiser.user_id == user.id), None)
+            lacking = _lacking(litter, litter.id in for_sale)
+            entry = _rabbit_state("utkast", user, draft) if draft else _rabbit_state("saknar" if lacking else "kan")
+            if lacking:
+                entry["saknar"] = lacking
+        listed[str(litter.id)] = entry
+    return listed
+
+
 def state(ad):
     """ "utkast", "publik", "vilar" (published, but does not apply now), "utgangen", "borttagen" or "nekad"."""
     if ad.ended_at:
@@ -1226,6 +1483,10 @@ def _rest_reason(ad):
     """Why a published ad does not apply: "ratt", "annan_annons", "utan_intyg", "sald" or "borta"."""
     if not has_right(ad):
         return "ratt"
+    if ad.breeding_id:
+        if not _offered(ad):
+            return "kull_slut"
+        return "annan_annons" if _complete(ad.breeding) else "kull_ofullstandig"
     rabbits = _rabbits(_listed(ad))
     if any(_sellable(r, ad.herd_id) for r in rabbits):
         return "annan_annons"
@@ -1234,7 +1495,15 @@ def _rest_reason(ad):
     return "sald" if any(r.alive and not r.voided for r in rabbits) else "borta"
 
 
-def _rabbits_allow_extension(ad):
+def _has_for_sale(ad):
+    if ad.breeding_id:
+        return bool(_offered(ad))
+    return any(_sellable(r, ad.herd_id) for r in _rabbits(_listed(ad)))
+
+
+def _allows_extension(ad):
+    if ad.breeding_id:
+        return bool(_offered(ad)) and _complete(ad.breeding) and not _other_litter_ads(ad, _now())
     ids = [r.id for r in _rabbits(_listed(ad)) if _sellable(r, ad.herd_id)]
     return bool(ids) and not _taken(ad, ids)
 
@@ -1243,14 +1512,14 @@ def _summary(user, ad, closed):
     """A row of "mina"."""
     current, seller, wanted = state(ad), ad.advertiser, ad.kind == "sok"
     reason = None
-    extendable = current in ("publik", "vilar", "utgangen") and (wanted or _rabbits_allow_extension(ad))
+    extendable = current in ("publik", "vilar", "utgangen") and (wanted or _allows_extension(ad))
     if ad.ended_at is None and closed:
         reason = "atkomst"
     elif current == "vilar":
         reason = _rest_reason(ad)
     elif current in ("utkast", "utgangen") and not has_right(ad):
         reason = "ratt"
-    elif current == "utgangen" and not wanted and not any(_sellable(r, ad.herd_id) for r in _rabbits(_listed(ad))):
+    elif current == "utgangen" and not wanted and not _has_for_sale(ad):
         reason = _rest_reason(ad)
     return {
         "id": ad.id,
@@ -1321,6 +1590,18 @@ def edit_view(ad):
     if ad.kind == "sok":
         fields = {"kind": ad.kind, "title": ad.title, "breed": _breed(ad), **place, **ticks}
         underlag = wanted_basis(ad.advertiser.user)
+    elif ad.breeding_id:
+        fields = {
+            "litter": ad.breeding_id,
+            "kits": [b.id for b in _offered(ad)],
+            **place,
+            "price": ad.price,
+            "audience": ad.audience,
+            **ticks,
+            "show_number": ad.show_number,
+        }
+        contact = _contact_basis(advertiser_for(ad.advertiser.user, ad.herd))
+        underlag = {"rabbits": [], "litter": _litter_form(ad.breeding), **contact}
     else:
         fields = {
             "individuals": [r.id for r in _rabbits(_listed(ad)) if _holds(r, ad.herd_id)],

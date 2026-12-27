@@ -147,8 +147,16 @@ def mine():
 def basis():
     if request.args.get("typ") == "sok":
         return jsonify(annonser.wanted_basis(_user()))
+    if "kull" in request.args:
+        return jsonify(annonser.litter_basis(_user(), request.args.get("kull", type=int)))
     number, individual_id = request.args.get("kanin"), request.args.get("id", type=int)
     return jsonify(annonser.draft_basis(_user(), number, individual_id))
+
+
+@annonser_bp.route("/kullar", methods=["GET"])  # [Next.js]
+@json_login_required
+def litters():
+    return jsonify(annonser.on_litters(_user(), request.args.get("besattning", type=int)))
 
 
 @annonser_bp.route("/<int:ad_id>", methods=["GET"])  # [Next.js]
