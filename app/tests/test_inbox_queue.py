@@ -5,6 +5,7 @@ isort:skip_file
 
 import threading  # noqa: E402
 from datetime import date, timedelta  # noqa: E402
+from functools import partial  # noqa: E402
 from unittest import mock  # noqa: E402
 
 import utils.database as db  # noqa: E402
@@ -259,7 +260,7 @@ class TestVisibility(InboxTest):
         a, b, c = self.item(), self.item(), self.item()
         db.InboxItem.update(received_at=a.received_at).where(db.InboxItem.id == b.id).execute()
         self.login("hjalp")
-        for selected, expected in [(a, [b.id]), (b, [c.id]), (c, [])]:
+        for selected, expected in [(a, [b.id]), (b, [c.id]), (c, [a.id])]:  # the last one starts over (#742)
             response = self.client.get(f"/api/v2/inkorg?after={selected.id}&mode=mina&order=newest")
             self.assertEqual(response.get_json()["next_untaken"], expected)
 
@@ -956,6 +957,130 @@ class TestStateContext(InboxTest):
         self.assertEqual(self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["member_name"], "Eva Exempel")
 
 
+class TestNews(InboxTest):
+    """#743: the list says what has come on the reader's own items since they last had them open."""
+
+    def setUp(self):
+        super().setUp()
+        self.item_ = self.item()
+        inbox.take(self.item_, self.helper, over=False)
+
+    def shown(self, name="hjalp", item=None):
+        self.login(name)
+        rows = {r["id"]: r for r in self.client.get("/api/v2/inkorg?scope=alla&state=alla").get_json()["items"]}
+        found = rows[(item or self.item_).id]["news"]
+        return found and found["kind"]
+
+    def open(self, name="hjalp"):
+        self.login(name)
+        self.assertEqual(self.client.get(f"/api/v2/inkorg/{self.item_.id}").status_code, 200)
+
+    def note(self, name="man", text="Ringde."):
+        self.login(name)
+        self.assertEqual(self.post(f"/{self.item_.id}/anteckning", text=text, about="ingen").status_code, 200)
+
+    def answer(self, **detail):
+        inbox.add_answer(self.reload(self.item_), {"text": "Modern är G1.", "documents": [], **detail})
+
+    def test_an_answer_is_news_until_the_handler_opens_the_item(self):
+        self.assertIsNone(self.shown())
+        self.answer()
+        self.assertEqual(self.shown(), "svar")
+        self.assertIsNone(self.shown("man"))  # someone else's item: no news of the reader's
+        self.open("man")
+        self.assertEqual(self.shown(), "svar")  # a colleague's opening reads nothing for the handler
+        self.open()
+        self.assertIsNone(self.shown())
+
+    def test_news_within_the_hour_of_an_opening_is_read_by_the_next_one(self):
+        # the opening is otherwise logged once an hour, and the second one would leave the answer unread
+        self.open()
+        self.note()
+        self.assertEqual(self.shown(), "anteckning")
+        self.open()
+        self.assertIsNone(self.shown())
+        opened = db.InboxEvent.select().where((db.InboxEvent.item == self.item_.id) & (db.InboxEvent.kind == "oppnad"))
+        self.assertEqual(opened.count(), 2)
+        self.open()
+        self.assertEqual(opened.count(), 2)  # nothing new: a reload still logs nothing
+
+    def test_ones_own_note_and_own_text_are_no_news(self):
+        self.note("hjalp")
+        self.assertIsNone(self.shown())
+        self.answer(sender_user=self.helper.id)
+        self.assertIsNone(self.shown())
+
+    def test_only_an_opening_reads_news(self):
+        self.open()
+        self.answer()
+        inbox.log_event(self.reload(self.item_), self.helper, "original_visat", document=1)  # a photo in an old tab
+        self.assertEqual(self.shown(), "svar")
+
+    def test_giving_the_item_away_and_undoing_it_reads_nothing(self):
+        inbox.assign(self.reload(self.item_), self.manager, self.manager)
+        self.answer()
+        change = partial(inbox.assign, by=self.manager, to=self.helper)
+        receipt = inbox.record_assignment(self.reload(self.item_), change)
+        self.assertIsNone(self.shown("man"))
+        inbox.undo_assignments([receipt], self.manager)
+        self.assertEqual(self.shown("man"), "svar")
+
+    def test_an_item_given_to_its_handler_again_keeps_its_news(self):
+        self.answer()
+        inbox.assign(self.reload(self.item_), self.manager, self.helper)
+        self.assertEqual(self.shown(), "svar")
+
+    def test_the_seller_s_answer_is_news_but_not_a_request_taken_back_or_never_sent(self):
+        for detail, kind in (
+            ({"state": "atertagen"}, None),
+            ({"state": "godkand", "direct": True}, None),
+            ({"state": "avvisad"}, "svar"),
+        ):
+            with self.subTest(detail):
+                inbox.log_event(self.reload(self.item_), None, "forsaljning_slut", request=1, **detail)
+                self.assertEqual(self.shown(), kind)
+
+    def test_a_handler_who_no_longer_works_the_genebank_gets_none(self):
+        self.note()
+        inbox.assign(self.reload(self.item_), self.manager, self.helper)
+        self.assertEqual(self.shown(), "anteckning")
+        with mock.patch.object(inbox, "can_handle", return_value=False):
+            self.assertIsNone(self.shown())
+
+    def test_the_notice_page_reads_no_news(self):
+        self.answer()
+        self.login("hjalp")
+        self.assertEqual(self.post("/notiser/las", all=True).status_code, 200)
+        self.assertEqual(self.shown(), "svar")
+
+    def test_an_answer_goes_before_a_later_note(self):
+        self.answer()
+        self.note()
+        self.assertEqual(self.shown(), "svar")
+
+    def test_what_was_there_when_the_item_was_assigned_is_no_news(self):
+        self.note()
+        inbox.assign(self.reload(self.item_), self.manager, self.admin)
+        self.assertIsNone(self.shown("admin"))
+        self.answer()
+        self.assertEqual(self.shown("admin"), "svar")
+        self.assertIsNone(self.shown())
+
+    def test_a_mail_that_may_be_an_answer_is_news_while_it_is_open(self):
+        mail_ = self.item()
+        inbox.log_event(mail_, None, "inkommen", maybe_item=self.item_.id)
+        self.assertEqual(self.shown(), "kanske_svar")
+        db.InboxItem.update(state="skrap").where(db.InboxItem.id == mail_.id).execute()
+        self.assertIsNone(self.shown())
+
+    def test_a_closed_or_released_item_has_none(self):
+        self.answer()
+        db.InboxItem.update(state="klar").where(db.InboxItem.id == self.item_.id).execute()
+        self.assertIsNone(self.shown())
+        db.InboxItem.update(state="ny", assigned_to=None).where(db.InboxItem.id == self.item_.id).execute()
+        self.assertIsNone(self.shown())
+
+
 class TestHandover(InboxTest):
     """#740: "Ta över" keeps a wait. #741: "Tilldela" never overwrites what the manager did not see."""
 
@@ -1162,3 +1287,54 @@ class TestHandover(InboxTest):
         self.assertEqual(refused.status_code, 409)
         self.assertEqual(self.reload(item).state, "ofullstandig")
         self.assertEqual(self.post(f"/{item.id}/ta", **self.expected(item)).get_json()["state"], "tagen")
+
+
+class TestNextInList(InboxTest):
+    """#742: "Nästa ärende" is the next row of the list one stands in, with its tab, filter and order."""
+
+    def next(self, after, **params):
+        query = "&".join(f"{key}={value}" for key, value in {"after": after.id, **params}.items())
+        response = self.client.get(f"/api/v2/inkorg?{query}")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        return response.get_json()["next_in_list"]
+
+    def test_follows_the_tab_the_filter_and_the_order_across_pages(self):
+        a, b, c, d = self.item(), self.item(), self.item(1), self.item()
+        for name, user in (("hjalp", self.helper), ("man", self.manager), ("admin", self.admin)):
+            with self.subTest(by=name):
+                db.InboxItem.update(assigned_to=user, state="tagen").where(db.InboxItem.id.in_([a.id, d.id])).execute()
+                self.login(name)
+                self.assertEqual(self.next(a, mode="mina"), {"id": d.id, "offset": 0})
+                self.assertEqual(self.next(a, mode="oppna", limit=2), {"id": b.id, "offset": 0})
+                self.assertEqual(self.next(b, mode="oppna", limit=2), {"id": c.id, "offset": 2})
+                self.assertEqual(self.next(b, mode="oppna", herd="G1"), {"id": d.id, "offset": 0})
+                self.assertEqual(self.next(b, mode="oppna", herd_prefix="G1", limit=2), {"id": d.id, "offset": 2})
+                self.assertEqual(self.next(d, mode="oppna", order="newest"), {"id": c.id, "offset": 0})
+                self.assertIsNone(self.next(a, mode="oppna", order="newest"))
+                self.assertIsNone(self.next(d, mode="oppna"))  # the last row of the last page
+                self.assertIsNone(self.next(a, mode="klara"))  # an empty list
+
+    def test_goes_on_from_an_item_that_just_left_the_list(self):
+        a, b, c = self.item(), self.item(), self.item()
+        self.login("hjalp")
+        self.post(f"/{b.id}/ta")
+        self.assertEqual(self.next(b, mode="nya", limit=1), {"id": c.id, "offset": 1})
+        self.post(f"/{b.id}/lage", state="skrap")
+        self.assertEqual(self.next(b, mode="oppna"), {"id": c.id, "offset": 0})
+        self.assertEqual(self.next(a, mode="nya"), {"id": c.id, "offset": 0})
+
+    def test_the_tie_on_received_at_goes_by_id(self):
+        a, b = self.item(), self.item()
+        db.InboxItem.update(received_at=a.received_at).where(db.InboxItem.id == b.id).execute()
+        self.login("hjalp")
+        self.assertEqual(self.next(a)["id"], b.id)
+        self.assertEqual(self.next(b, order="newest")["id"], a.id)
+
+    def test_nothing_without_a_known_item_and_nothing_to_an_account_without_the_queue(self):
+        a = self.item()
+        self.login("hjalp")
+        self.assertIsNone(self.client.get("/api/v2/inkorg").get_json()["next_in_list"])
+        self.assertIsNone(self.client.get(f"/api/v2/inkorg?after={a.id + 999}").get_json()["next_in_list"])
+        for name in ("owner", "spec"):
+            self.login(name)
+            self.assertEqual(self.client.get(f"/api/v2/inkorg?after={a.id}").status_code, 403)

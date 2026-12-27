@@ -697,6 +697,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.detail()
         self.assertEqual((db.SaleRequest.get_by_id(request_id).state, self.state()), ("godkand", "tagen"))
         self.assertIn((self.helper.id, None), self.notices("svar"))  # the copy is left: its handler hears (#602)
+        self.assertEqual(inbox.news([self.reload(self.queue_item)], self.helper), {})  # and saw it: they opened it
         self.copied()
         self.assertEqual(self.state(), "klar")
 

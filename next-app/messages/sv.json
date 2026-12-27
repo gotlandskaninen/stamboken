@@ -116,6 +116,17 @@
     "hours": "{{count}} tim",
     "days_one": "1 dag",
     "days_other": "{{count}} dagar",
+    "age": {
+      "came": "kom för {{time}} sedan",
+      "since": "sedan {{time}}",
+      "waited": "i {{time}}",
+      "closed": "för {{time}} sedan"
+    },
+    "news": {
+      "svar": "Svar kom för {{time}} sedan",
+      "anteckning": "Ny anteckning för {{time}} sedan",
+      "kanske_svar": "Kanske ett svar, kom för {{time}} sedan"
+    },
     "flags": {
       "blurry": "kan vara oskarp",
       "noProof": "bevis saknas",
@@ -258,6 +269,7 @@
     "herd": "Besättning {{herd}}",
     "elapsed": "Inkom för {{age}} sedan",
     "next": "Nästa ärende",
+    "nextFree": "Nästa lediga ärende",
     "skipped": "Sparades inte",
     "skippedReply": "Sparades inte i svaret {{date}}",
     "mentioned": "Nämnda kaniner",

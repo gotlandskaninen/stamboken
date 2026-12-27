@@ -252,6 +252,11 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 - Kölistan visar ämnet från det ursprungliga mejlet i `subject`, eller `null` när ämnet saknas.
   För matchad mejlavsändare finns medlemmens namn i `member_name`. Listan visar kontots eller medlemmens
   namn och annars ”okänd avsändare”. Avsändaradressen finns i detaljsvaret.
+- `news` (#743, i kölistans rader, också i svaren från `ta`, `ta-over`, `slapp` och `tilldela`): vad som har
+  kommit på läsarens eget öppna ärende sedan hen fick det eller senast öppnade det: `{"kind": "svar" | "anteckning" | "kanske_svar", "at": …}`,
+  annars `null`. Ett svar går före en anteckning, och den före ett mejl som kanske är ett svar (`maybe_item`).
+  Säljarens svar på en försäljningsbegäran (`forsaljning_slut`) räknas som `svar`. Egna texter räknas inte. Att läsa notiserna ändrar inget, bara att öppna ärendet: `oppnad` loggas högst en
+  gång i timmen per konto och post, men alltid när det fanns något nytt.
 - `missing_proof`: en försäljning har registrerats utan försäljningsbevis ("bevis saknas").
 - `stalled`: "står still". Nattjobbet sätter den på en post som varit `tagen` i 14 dagar utan någon
   händelse (att öppna posten eller visa originalet räknas inte), och tar bort den när något har hänt.
@@ -500,7 +505,7 @@ dokument går inte att öppna igen.
 | `kind` | `detail` |
 |---|---|
 | `inkommen` | `{"documents": 2}`; för ett mejl också `not_saved` (namnen på bilagor som inte sparades) och `maybe_item` (posten ett svar som inte fick läggas på den kanske gäller), när de finns, och `forwarded: true` när händelsens `user` vidarebefordrade mejlet (#601) |
-| `oppnad` | `null`; någon i kön öppnade posten (högst en gång i timmen per person och post) |
+| `oppnad` | `null`; någon i kön öppnade posten (högst en gång i timmen per person och post, men alltid när det fanns `news`) |
 | `tagen` | `null` |
 | `slappt` | `null` (Lades tillbaka) |
 | `angrad` | `{"event": 18}` (id för händelsen som ångrades) |
@@ -685,7 +690,7 @@ Kölistan, äldst först (`received_at`). Ett foto från årsrapporten eller dia
 | `mode=<vy>` | `nya` (öppna utan handläggare), `mina` (mina öppna), `oppna` (alla öppna) eller `klara` (alla stängda) |
 | `order=<ordning>` | `oldest` (standard) eller `newest`, efter mottagningstid och därefter id |
 | `herd_prefix=<prefix>` | besättningsnummer som börjar med prefixet, oavsett inmatningens skiftläge |
-| `after=<id>` | utgångspunkt för `next_untaken`, oberoende av listans sidindelning |
+| `after=<id>` | utgångspunkt för `next_untaken` (oberoende av listans sidindelning) och `next_in_list` (i listan som filtren ger) |
 | `mine=1` | poster där anroparen är handläggare |
 | `untaken=1` | poster utan handläggare |
 | `assigned_to=<user id>` | en viss handläggares poster |
@@ -704,6 +709,7 @@ Kölistan, äldst först (`received_at`). Ett foto från årsrapporten eller dia
   "items": [ { "id": 12, "subject": "Intyg", "…": "övriga listfält" } ],
   "mode_counts": {"nya": 9, "mina": 3, "oppna": 17, "klara": 2},
   "next_untaken": [12, 15],
+  "next_in_list": {"id": 14, "offset": 50},
   "total": 17,
   "counts": {"ny": 9, "tagen": 6, "klar": 2},
   "interpretation": {"interpreter": "gemma", "waiting": 3, "last_done_at": "2026-11-14T08:01:02+00:00", "alarm": false},
@@ -719,7 +725,11 @@ i kön kan öppna och läsa varje post, och reglerna för att skriva är desamma
 med alla filter. `mode_counts` räknar varje vy inom vald `scope` före övriga filter.
 `next_untaken` innehåller upp till två av områdets äldsta otagna ärenden. Med `after` innehåller
 fältet endast det första otagna ärendet efter det angivna i ordningen mottagningstid och id,
-eller en tom lista vid slutet. Om id:t saknas i databasen börjar sökningen från början.
+eller, om inget finns efter det, det äldsta otagna bortsett från det angivna. Om id:t saknas i databasen börjar sökningen från början.
+`next_in_list` (#742) är raden efter `after` i listan med samma vy, filter och ordning, och `offset`
+för sidan där den står. `after` behöver inte längre vara med i listan (nyss taget eller stängt):
+listan går vidare från där det stod. `null` utan `after`, på sista raden, i en tom lista och när id:t
+saknas i databasen.
 `counts` är antalet per läge efter sakfiltren men före `mode` och `state`, så att
 flikar per läge kan visa sina antal. Ett läge utan poster saknas i `counts`.
 `interpretation` är tolkningens läge, oberoende av filtren: `interpreter` (`av` när den är
@@ -742,7 +752,7 @@ arbeta i postens genbank (se [Ta, ta över och tilldela](#ta-ta-över-och-tillde
 
 Posten i detaljform med dokument och historik. Öppnandet loggas som händelsen `oppnad` (vem och
 när), högst en gång i timmen per person och post så att en omladdning inte fyller historiken. Ett
-öppnande efter en timme loggas igen. Anroparens notiser om posten blir lästa varje gång.
+öppnande efter en timme loggas igen, liksom ett där det fanns något nytt för personen (`news`). Anroparens notiser om posten blir lästa varje gång.
 
 ## Ta, ta över och tilldela
 

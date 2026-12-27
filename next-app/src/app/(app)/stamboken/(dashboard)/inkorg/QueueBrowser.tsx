@@ -17,6 +17,7 @@ import {
   kindLabel,
   queueHref,
   namesSender,
+  queueSince,
   queueStatus,
   queueSubject,
   queueWait,
@@ -75,14 +76,13 @@ function QueueRow({
   now: number;
 }) {
   const { t } = useTranslation();
-  const end = item.closed_at ? Date.parse(item.closed_at) : now;
-  const age = (end - Date.parse(item.received_at)) / 86_400_000;
+  const since = queueSince(item, now, t);
   const flags = [
     item.maybe_blurry && "blurry",
     item.missing_proof && "noProof",
     item.stalled && "stalled",
     item.has_skipped && "skipped",
-    !item.closed_at && !item.stalled && age > 2 && "longWait",
+    since.late && !item.stalled && "longWait",
   ].filter((flag): flag is string => typeof flag === "string");
   const kind = t(`queue.kinds.${item.kind}`, {
     defaultValue: kindLabel(item.kind),
@@ -127,10 +127,19 @@ function QueueRow({
         >
           {queueStatus(item, userId, t)}
         </span>
-        <span className={styles.waitTime} data-late={age > 1}>
-          {queueWait(item.received_at, end, t)}
+        <span className={styles.waitTime} data-late={since.late}>
+          {since.text}
         </span>
       </div>
+      {item.news && (
+        <div className={styles.rowNews}>
+          <span className={`sb-badge ${styles.stateBadge}`} data-state="ny">
+            {t(`queue.news.${item.news.kind}`, {
+              time: queueWait(item.news.at, now, t),
+            })}
+          </span>
+        </div>
+      )}
       {flags.length > 0 && (
         <div className={styles.rowFlags}>
           {flags.map((flag) => (

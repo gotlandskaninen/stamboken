@@ -1209,6 +1209,12 @@
 .waitTime[data-late="true"] {
   font-weight: 600;
 }
+.rowNews {
+  grid-column: 1 / -1;
+}
+.inbox .rowNews .stateBadge {
+  max-width: none;
+}
 .rowFlags {
   grid-column: 1 / -1;
   display: flex;
@@ -1318,6 +1324,13 @@
 }
 .caseActions > :last-child {
   margin-left: auto;
+}
+
+.caseSteps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 .casePane h3 {
   margin: 0 0 var(--sb-s-2);
