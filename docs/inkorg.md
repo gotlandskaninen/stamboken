@@ -492,7 +492,7 @@ avsändaren, ett svar helt utan `question` (det hittades bara på ärendenumret)
 postens försäljningsbegäranden till köparbesättningens huvudmedlem (`"to": "buyer"`). Varje mejl har `kind`,
 `at`, `status` (som ovan) och `sale`, läget för begäran mejlet gäller eller `null`. Mottagaren står aldrig med.
 Frågornas mejl syns på sina händelser, och mejlen till säljaren är säljarens. Ett dokument vars försäljningsbegäran är
-besvarad har `sale_ended` (`godkand` eller `avvisad`), och gränssnittet skriver då "Försäljningen godkänd" eller
+besvarad har `sale_ended` (`godkand` eller `avvisad`), och gränssnittet skriver då "Försäljningen registrerad" eller
 "Försäljningen avvisad" i stället för "Avfärdat" när dokumentet är avfärdat (`status` `avfardad`). Har
 handläggaren öppnat eller avfärdat dokumentet för hand sedan ett avslag faller `sale_ended` bort. Ett godkänt
 dokument går inte att öppna igen.
@@ -1978,11 +1978,30 @@ genbanksansvarig för postens besättning (annars 403) och att säljaren inte ka
 under låset (annars 409). Ingen ny post skapas i kön. Försäljningen registreras som när genbanksansvarig
 godkänner i säljarens ställe, och svaret är 201 med `"state": "godkand"`. Händelsen `forsaljning` får
 `"direct": true`, och historiken säger att försäljningen registrerades direkt. Avsändaren får
-`forsaljning.svar` och inte `forsaljning.skickad`. Vid direktregistrering säger `forsaljning.svar` att
+`forsaljning.svar` och inte `forsaljning.skickad`. Vid genbanksansvarigs direktregistrering säger `forsaljning.svar` att
 genbanksansvarig har registrerat försäljningen, inte godkänt den (#479). Säljaren i genbanken får `forsaljning.avgjord` om
 huvudmedlemmen har e-post. Säljarens huvudmedlem får också notisen `forsaljning_registrerad` om hen har ett konto, med eller utan
 e-post, när medlemskapet är aktivt (Jonas 2026-12-07). Försäljningen spåras till
 intyget som andra skrivningar genom posten ("inlagd från foto av"), så posten gallras inte bort.
+
+Med `"signed": true` anger handläggaren att säljaren har undertecknat försäljningen på intyget (#734, Jonas
+2026-12-27). Då registreras försäljningen direkt fast säljaren går att nå, och alla som handlägger posten får göra
+det, också en genbankshjälpare. Det ersätter regeln i #450 att en nåbar säljare alltid får frågan. Utan `signed`
+är svaret 409 som förut. Undantagen:
+
+- Kaninen står i GX1 eller MX1: reglerna för `decide` gäller, så en genbankshjälpare får 403.
+- Intyget är digitalt eller det nya tomma intyget (`cert_format` `v1_pdf`, `digitalt_v2`, `intyg_b`), som saknar
+  ruta för säljarens underskrift: 409. Är formatet inte angivet godtas uppgiften.
+- Kaninen har en händelse från säljaren på säljdatumet eller senare, till exempel Finns kvar den 31 december: 400
+  för fältet `sale_date`. En försäljningsbegäran går i stället till genbanksansvarig.
+- En begäran eller en försäljning från årsrapporten väntar redan för kaninen: 409. Handläggaren drar tillbaka
+  postens egen begäran först. Köparens egen begäran från Min besättning besvaras av säljaren eller genbanksansvarig.
+
+Händelsen `forsaljning` får `"direct": true` och `"signed": true`, och historiken skriver att handläggaren angav
+underskriften. `forsaljning.svar` till avsändaren och `forsaljning.avgjord` till säljarens huvudmedlem säger att
+säljaren har undertecknat försäljningen på intyget, inte att genbanksansvarig har registrerat eller godkänt den.
+Ett intyg som redan är sparat, med maskningen bekräftad eller inte, registreras på samma sätt: en gjord kopia
+ligger kvar och posten blir klar.
 
 När begäran tar slut får posten händelsen `forsaljning_slut` (`{"request": 5, "state": "avvisad", "note": "…"}`),
 också när den inte längre väntar, så att Ångra inte lägger tillbaka en väntan som är över. Ett svar gör
@@ -1997,7 +2016,8 @@ posten klar. Ett digitalt intyg får ingen kopia och blir klart som förut, ocks
 intygsnumret på fotot eller numret handläggaren sökte med är ett digitalt intygs (händelsen `forsaljning` sparar det
 sökta numret som `searched`). Är originalet raderat görs ingen kopia, och dokumentet blir klart. Händelsen får `document`, också när
 dokumentet redan var avfärdat. Vid en direkt registrering har händelsen `"direct": true` och anteckningen
-"Genbanksansvarig registrerade försäljningen direkt.", eftersom ingen begäran skickades (Jonas 2026-12-08). Ett sparat
+"Genbanksansvarig registrerade försäljningen direkt.", eftersom ingen begäran skickades (Jonas 2026-12-08), eller
+"Försäljningen registrerades utan fråga till säljaren." när säljaren har undertecknat på intyget (#734). Ett sparat
 intyg vars kopia inte är gjord behåller sitt steg. En post som väntar på sina begäranden fortsätter vänta så
 länge någon av dem väntar (#450). Annars flyttas posten bara medan den väntar på sina begäranden, alltså när
 ingen senare fråga har skickats, eller när handläggaren har den (`tagen`) och inget dokument återstår. Ingen av
@@ -2235,11 +2255,11 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `vantat_14` | Ett ärende har väntat i 14 dagar | genbanksansvariga i postens genbank (#407) |
 | `kopare_borttagen` | En köpare har tagit bort sina uppgifter | genbanksansvariga i försäljningens genbank, med kaninens nummer i `individual_number` och utan `item_id`; se [Raderingslänken](mejl.md#raderingslänken) |
 | `forsaljning_begard` | En köpare ber dig godkänna en försäljning | kontot för huvudmedlemmen i besättningen som har kaninen (#374), med kaninens nummer och utan `item_id`; länkar till Min besättning |
-| `forsaljning_godkand` | Försäljningen är godkänd | köparen som skickade begäran, med kaninens nummer, när säljaren eller genbanksansvarig har godkänt; länkar till kaninen |
+| `forsaljning_godkand` | Försäljningen är registrerad | köparen som skickade begäran, eller avsändaren av ärendet, med kaninens nummer, när försäljningen är godkänd eller registrerad direkt; länkar till kaninen |
 | `forsaljning_avvisad` | Försäljningen är inte godkänd | köparen som skickade begäran, med kaninens nummer; länkar till Min besättning, där skälet står |
 | `forsaljning_skickad` | Försäljningsbegäran är skickad | uppladdaren av ett ärende som handläggaren skapat en försäljningsbegäran från; länkar till Min besättning |
 | `forsaljning_atertagen` | Försäljningen behöver inte godkännas | kontot för säljarbesättningens huvudmedlem i stället för `forsaljning_begard`, när köparen eller postens handläggare drar tillbaka begäran (Jonas 2026-12-09); med kaninens nummer, länkar till Min besättning |
-| `forsaljning_registrerad` | Genbanksansvarig har registrerat att en kanin från din besättning är såld | kontot för säljarbesättningens huvudmedlem när genbanksansvarig har godkänt försäljningen, direkt från en post eller i säljarens ställe, också utan e-postadress (Jonas 2026-12-07); med kaninens nummer, länkar till kaninen |
+| `forsaljning_registrerad` | En kanin från din besättning är registrerad som såld | kontot för säljarbesättningens huvudmedlem när försäljningen har registrerats direkt från en post eller genbanksansvarig har godkänt den i säljarens ställe, också utan e-postadress (Jonas 2026-12-07); med kaninens nummer, länkar till kaninen |
 | `kull_kan_slutforas` | Köpet av {nummer} är godkänt. Nu kan du slutföra kullen efter {namn}. | #584: kontot för köparbesättningens huvudmedlem och kontona som sparade kullarna, om de har tillgång till besättningen och inte redan fått den sedan kullen sparades, när honan som en kull i rapporten väntade på kommer in i besättningen på eller före kullens födelsedag; aldrig i sammandraget; länkar till Årsrapport |
 | `kull_registreras` | Köpet av {nummer} är godkänt. Registrera kullen efter {namn} under Kullar och parningar. Kullen räknas inte i årsrapporten. | samma, när kullens runda har stängt; länkar till Kullar och parningar |
 
