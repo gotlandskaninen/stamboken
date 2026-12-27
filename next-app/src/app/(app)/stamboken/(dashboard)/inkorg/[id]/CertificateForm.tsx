@@ -302,41 +302,23 @@ function NewCertificateForm({
     setVersion((v) => v + 1);
     setForm((f) => ({ ...f, [key]: value }));
   };
-  const [pickedLetter, setPickedLetter] = useState("");
-  // the genebank's, else what the paper's number says
-  const shownLetter =
-    pickedLetter ||
-    genebankLetter ||
-    (form.paper_number.match(/^\s*([GM])/i)?.[1].toUpperCase() ?? "");
+  // #759: the genebank's letter before the numbers, on until switched off; without a genebank what the paper's says.
+  // Only shown: a number already filled in is never rewritten.
+  const [letterOff, setLetterOff] = useState(false);
+  const paperLetter =
+    form.paper_number.match(/^\s*([GM])/i)?.[1].toUpperCase() ?? "";
+  const shownLetter = letterOff ? "" : genebankLetter || paperLetter;
   // no fields (#445): compared as the reading has them; a bare number in the genebank the table looks in, which is
   // the rabbit's own number's before the item's
   const comparedLetter =
-    pickedLetter ||
-    ((form.individual || form.paper_number)
+    (form.individual || form.paper_number)
       .match(/^\s*([GM])/i)?.[1]
       .toUpperCase() ??
-      shownLetter);
+    (genebankLetter || paperLetter);
   const grandparents = useMemo(
     () => initialGrandparents(latest, comparedLetter),
     [latest, comparedLetter],
   );
-  // one choice for every number field of the document, also those filled in
-  const setLetter = (letter: string) => {
-    setPickedLetter(letter);
-    setVersion((v) => v + 1);
-    setForm((f) => ({
-      ...f,
-      ...Object.fromEntries(
-        // in Köpt kanin the rabbit's own number is the sale's, not the handler's to change
-        NUMBER_FIELDS.filter((k) => !(buying && k === "individual")).map(
-          (k) => [
-            k,
-            f[k as keyof CertForm].replace(/^\s*[GM]?(?=\s*\d)/i, letter),
-          ],
-        ),
-      ),
-    }));
-  };
   const fill = (p: Proposal, from: "reading" | "transcription" = "reading") => {
     setFilledFrom(from);
     setVersion((v) => v + 1);
@@ -776,10 +758,8 @@ function NewCertificateForm({
             set(key, value);
           }}
           letter={shownLetter}
-          onLetter={(value) => {
-            setChoice(true);
-            setLetter(value);
-          }}
+          genebankLetter={genebankLetter}
+          onLetter={(on) => setLetterOff(!on)}
           proposal={latest}
           answer={shown}
           waiting={!shown && !failed}
@@ -866,10 +846,8 @@ function NewCertificateForm({
               values={{ ...form, ...grandparents }}
               onChange={set}
               letter={shownLetter}
-              onLetter={(value) => {
-                setTouched(true);
-                setLetter(value);
-              }}
+              genebankLetter={genebankLetter}
+              onLetter={(on) => setLetterOff(!on)}
               proposal={latest}
               answer={shown}
               waiting={!shown && !failed}

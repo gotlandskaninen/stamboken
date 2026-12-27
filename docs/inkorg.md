@@ -1122,7 +1122,9 @@ En post utan genbank: admin eller genbanksansvarig. Högst 600 anrop i minuten p
 Far- och morföräldrarna har inga fält (#445): formuläret skickar det tolkningen läste (`value`,
 annars `read` skrivet som i registret och med genbankens bokstav när den saknas, utom när
 tolkningen är osäker). Det som inte lästes från pappret skickas inte. Nummerfälten visar genbankens
-bokstav när de är tomma; bara bokstaven skickas som tomt.
+bokstav när de är tomma; bara bokstaven skickas som tomt. **Börja numren med G** (eller M) slår av och
+på det (#759): på från början, saknas för en post utan genbank (då tas bokstaven ur numret på pappret),
+och ändrar aldrig ett ifyllt nummer. Far- och morföräldrarna påverkas inte av knappen.
 
 Kroppen har formulärets fält och far- och morföräldrarna, som strängar (antalen får vara tal). Alla
 är valfria:

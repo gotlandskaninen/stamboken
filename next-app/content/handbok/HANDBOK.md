@@ -510,10 +510,12 @@ sina egna kaniner blir du alltså avsändare.
    **Mormor**. Far- och morföräldrarna skriver du inte av:
    de har inget fält. Stamboken jämför det tolkningen läste med vad registret har via mor och far,
    och de sparas inte.
-   - **Bokstaven i numren:** fälten för individnummer, mor och far börjar med genbankens bokstav
-     (**G** eller **M**), så du skriver bara resten (1274-2512). Byt med knapparna **G gotlandskanin**
-     och **M mellerudskanin** ovanför tabellen; valet gäller alla nummerfält. Ett nummer som du
-     skriver eller klistrar in med bokstav står kvar som det är, tills du väljer den andra bokstaven. Bara bokstaven räknas som tomt.
+   - **Bokstaven i numren:** fälten för individnummer, mor och far börjar med bokstaven för
+     ärendets genbank, så du skriver bara resten (1274-2512). Vill du skriva hela numret själv
+     klickar du av **Börja numren med G** (eller **M**) ovanför tabellen. Ett nummer som redan är
+     ifyllt ändras inte, och ett nummer som du skriver eller klistrar in med bokstav står kvar som
+     det är. Bara bokstaven räknas som tomt. Har ärendet ingen genbank finns ingen knapp: då
+     kommer bokstaven från numret på pappret, eller så skriver du den.
    - **Välj mor och far:** skriv numret som förut, eller sök på nummer eller namn i fältet och välj
      i listan. Mor visar bara honor och Far bara hanar, och bara kaniner du får se. Samma sökning
      finns vid **Individnummer i Stamboken**.

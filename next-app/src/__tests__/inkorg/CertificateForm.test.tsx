@@ -2626,14 +2626,6 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
     ).toBeInTheDocument();
   });
 
-  it("in Köpt kanin keeps the sale's rabbit when the letter changes", async () => {
-    await buying();
-    fireEvent.click(screen.getByRole("button", { name: "M mellerudskanin" }));
-    expect(screen.getByLabelText("Individnummer i Stamboken")).toHaveValue(
-      "G9002-2501",
-    );
-  });
-
   it("in Köpt kanin compares the rabbit the request is for, which cannot be typed over", async () => {
     vi.mocked(createSaleRequest).mockResolvedValue({
       ok: true,
@@ -2793,11 +2785,45 @@ describe("CertificateForm: Samma som Stamboken and the genebank's letter (#706, 
       );
   });
 
-  it("a number typed with no letter gets the one chosen", async () => {
+  const letterButton = () =>
+    screen.queryByRole("button", { name: /^Börja numren med/ });
+
+  it("#759: an item without a genebank has no button, and takes the letter off the paper's number", async () => {
     await opened();
-    type("Mor", "1274-2401"); // no letter known yet: left as typed
-    fireEvent.click(screen.getByRole("button", { name: "G gotlandskanin" }));
-    expect(input("Mor")).toHaveValue("G1274-2401");
+    expect(letterButton()).toBeNull();
+    expect(input("Mor")).toHaveValue("");
+    type("Individnummer på pappret", "M1274-2512");
+    expect(input("Mor")).toHaveValue("M");
+  });
+
+  it("#759: with the button off the grandparents are still compared in the genebank", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    render(
+      <CertificateForm
+        itemId={12}
+        doc={doc({
+          proposal: {
+            fields: {
+              farfar: { value: null, source: "avviker", read: "9003 2012" },
+            },
+            checks: [],
+          } as never,
+        })}
+        colors={["viltgrå"]}
+        genebankLetter="M"
+        canSave
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+      />,
+    );
+    fireEvent.click(letterButton()!);
+    await wait(250);
+    expect(reconcileDocument).toHaveBeenLastCalledWith(
+      12,
+      31,
+      expect.objectContaining({ farfar: "M9003-2012" }),
+      "prod",
+    );
   });
 
   it("compares a bare grandparent in the rabbit's genebank, and quotes what was read", async () => {
@@ -2871,21 +2897,36 @@ describe("CertificateForm: Samma som Stamboken and the genebank's letter (#706, 
     expect(input("Individnummer på pappret")).toHaveValue("M1274-2512");
     type("Individnummer på pappret", "1274-2513");
     expect(input("Individnummer på pappret")).toHaveValue("M1274-2513");
-    type("Mor", "1274-2401");
-    fireEvent.click(screen.getByRole("button", { name: "G gotlandskanin" }));
-    expect(input("Mor")).toHaveValue("G1274-2401");
-    expect(input("Individnummer på pappret")).toHaveValue("G1274-2513");
-    expect(input("Far")).toHaveValue("G");
-    type("Mor", "M"); // only a letter
-    fireEvent.blur(input("Mor"));
-    expect(input("Mor")).toHaveValue("G");
-    fireEvent.click(screen.getByRole("button", { name: "M mellerudskanin" }));
-    await wait(250);
-    expect(reconcileDocument).toHaveBeenLastCalledWith(
-      12,
-      31,
-      expect.objectContaining({ mother: "", father: "", individual: "" }),
-      "prod",
-    );
   });
+
+  it.each([
+    ["G", "M"],
+    ["M", "G"],
+  ])(
+    "#759: the button (%s) takes away and brings back only the lone letter",
+    async (letter, other) => {
+      await opened({ genebankLetter: letter });
+      const button = letterButton()!;
+      expect(button).toHaveTextContent(`Börja numren med ${letter}`);
+      expect(button).toHaveAttribute("aria-pressed", "true");
+      expect(
+        screen.queryByRole("button", { name: /(gotlands|melleruds)kanin$/ }),
+      ).toBeNull();
+      type("Mor", `${other}1274-2401`); // the other genebank's stays (#600)
+      type("Individnummer på pappret", "1274-2512");
+      fireEvent.click(button);
+      expect(button).toHaveAttribute("aria-pressed", "false");
+      expect(input("Far")).toHaveValue("");
+      expect(input("Individnummer i Stamboken")).toHaveValue("");
+      expect(input("Mor")).toHaveValue(`${other}1274-2401`);
+      expect(input("Individnummer på pappret")).toHaveValue(
+        `${letter}1274-2512`,
+      );
+      type("Far", "1274-2402"); // off: the whole number is the handler's
+      expect(input("Far")).toHaveValue("1274-2402");
+      fireEvent.click(button);
+      expect(input("Far")).toHaveValue("1274-2402");
+      expect(input("Individnummer i Stamboken")).toHaveValue(letter);
+    },
+  );
 });
