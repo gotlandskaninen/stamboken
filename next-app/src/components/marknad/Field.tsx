@@ -5,6 +5,7 @@ import styles from "./marknad.module.css";
 export function Field({
   id,
   label,
+  tip,
   hint,
   error,
   over,
@@ -14,6 +15,8 @@ export function Field({
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "onChange"> & {
   id: string;
   label: string;
+  /** What to write; the hint is about how much. */
+  tip?: string;
   hint?: string;
   error?: string;
   /** The text is past its limit, which the hint counts. */
@@ -31,6 +34,11 @@ export function Field({
       <label className={styles.label} htmlFor={id}>
         {label}
       </label>
+      {tip && (
+        <p id={`${id}-tip`} className={styles.muted}>
+          {tip}
+        </p>
+      )}
       {hint && (
         <p id={`${id}-hint`} className={over ? styles.error : styles.muted}>
           {hint}
@@ -44,7 +52,7 @@ export function Field({
         {...(multiline && { rows: 5 })}
         aria-invalid={error || over ? true : undefined}
         aria-describedby={
-          [hint && `${id}-hint`, error && `${id}-error`]
+          [tip && `${id}-tip`, hint && `${id}-hint`, error && `${id}-error`]
             .filter(Boolean)
             .join(" ") || undefined
         }

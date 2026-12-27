@@ -38,12 +38,16 @@ export default async function RulesPage() {
       </p>
 
       <h2 className={`${styles.h2} ${styles.ruleHeading}`}>
-        Vad du inte får skriva
+        Vad du inte får skriva eller visa
       </h2>
       <p>
         Skriv inte telefonnummer, e-postadress, individnummer eller
         besättningsnummer i texten. Vill du visa telefon eller e-post kryssar du
         för det i stället.
+      </p>
+      <p>
+        Visa inte andras personuppgifter. Lägg därför inte intyget bland
+        kaninens bilder.
       </p>
 
       <h2 className={`${styles.h2} ${styles.ruleHeading}`}>

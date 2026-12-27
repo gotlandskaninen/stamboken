@@ -1110,10 +1110,11 @@ annonsen på webben, också de som inte är medlemmar.
    annons klickar du **Lägg till fler kaniner**, kryssar i dem och klickar **Klar**. En kanin
    som redan är med i en annan annons är grå, med texten **Finns redan i en annan annons**.
 3. **Bilder.** Alla kaninens bilder visas i annonsen, för vem som helst. Ta bort dem du
-   inte vill visa. Ändringar av bilderna gäller direkt, redan innan du har sparat
-   annonsen. Se [Lägg till bilder på en kanin](#lägg-till-bilder-på-en-kanin).
-4. Berätta om kaninen, högst 2 000 tecken. Skriv inte telefonnummer, e-post, individnummer
-   eller besättningsnummer i texten. Klistrar du in en längre text blir räknaren röd, och
+   inte vill visa. Lägg inte intyget bland bilderna, för där kan andras namn och adresser
+   stå. Ändringar av bilderna gäller direkt, redan innan du har sparat annonsen. Se [Lägg till bilder på en kanin](#lägg-till-bilder-på-en-kanin).
+4. Berätta om kaninen, högst 2 000 tecken. Skriv gärna hur stor kullen var och vilka
+   egenskaper föräldrarna har. Skriv inte telefonnummer, e-post, individnummer eller
+   besättningsnummer i texten. Klistrar du in en längre text blir räknaren röd, och
    du får korta texten.
 5. Välj **Ort**, eller skriv orten eller postnumret. Bara orten visas, aldrig din adress. Skriv **Pris i kronor (om du vill)**.
    Priset 0 betyder att kaninen skänks.

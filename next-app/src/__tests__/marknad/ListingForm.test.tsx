@@ -238,6 +238,14 @@ describe("what is written is kept", () => {
     },
   );
 
+  it("says beside the text what a breeder wants to know", () => {
+    form();
+    const tip = screen.getByText(/hur stor kullen var/);
+    expect(text().getAttribute("aria-describedby")?.split(" ")).toContain(
+      tip.id,
+    );
+  });
+
   it("counts the text", () => {
     form();
     write("a".repeat(1850));
