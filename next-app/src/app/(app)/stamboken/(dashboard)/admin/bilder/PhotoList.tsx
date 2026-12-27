@@ -9,7 +9,9 @@ import { withdrawPermission } from "./actions";
 
 export type Photo = {
   id: string;
-  number: string;
+  /** Null for a litter's photo, which has `breeding_id` and the litter's title as `name`. */
+  number: string | null;
+  breeding_id?: number | null;
   name: string | null;
   color: string | null;
   photographer: string | null;
@@ -147,8 +149,8 @@ export function PhotoList({ photos }: { photos: Photo[] }) {
         onClose={close}
       >
         <DialogContentText sx={{ mt: 2 }}>
-          Bilden ligger kvar på kaninens sida. Det som redan är tryckt finns
-          kvar.
+          Bilden ligger kvar på {target?.breeding_id ? "kullen" : "kaninens sida"}
+          . Det som redan är tryckt finns kvar.
         </DialogContentText>
         {error && (
           <DialogContentText role="alert" color="error" sx={{ mt: 2 }}>
