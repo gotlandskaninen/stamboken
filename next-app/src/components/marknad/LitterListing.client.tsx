@@ -29,10 +29,13 @@ function lacking(saknar: LitterListingState["saknar"] = []) {
 export function LitterListing({
   listing,
   breedingId,
+  herd,
   expanded,
 }: {
   listing: LitterListingState;
   breedingId: number;
+  /** The herd shown, where the form's Avbryt leads back to. */
+  herd?: string;
   /** The litter's card is open: what a closed one leaves out, to stay short on a phone. */
   expanded: boolean;
 }) {
@@ -56,7 +59,7 @@ export function LitterListing({
   else if (state === "kan")
     body = (
       <Link
-        href={`/stamboken/annonser/ny?kull=${breedingId}`}
+        href={`/stamboken/annonser/ny?kull=${breedingId}${herd ? `&herd=${encodeURIComponent(herd)}` : ""}`}
         className={BUTTON}
       >
         {t("ads.litter.advertise")}
@@ -103,11 +106,14 @@ export function LitterListing({
             {noKits ? (
               <p>{t("ads.litter.noKits")}</p>
             ) : (
-              need && <p>{t(`ads.litter.back_${need}`)}</p>
+              <p>
+                {t(need ? `ads.litter.back_${need}` : "ads.litter.soldOut")}
+              </p>
             )}
           </>
         )}
-        {(mine || state === "publik") && (
+        {/* resting with nothing lacking: the page would say "0 ungar till salu" */}
+        {(state === "publik" || (mine && !noKits && need)) && (
           <Link href={`/annonser/${id}`} className={BUTTON}>
             {t("ads.rabbit.see")}
           </Link>

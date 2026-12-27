@@ -142,6 +142,7 @@ export function ListingForm({
   rabbitId,
   wanted: newWanted,
   ad,
+  backHerd,
 }: {
   account: number;
   /** The database of the host, where the ads are. */
@@ -149,6 +150,8 @@ export function ListingForm({
   underlag: Underlag;
   /** For a new sale ad: the rabbit it was started from. */
   rabbitId?: number;
+  /** For a litter's new ad: the herd it was started from. */
+  backHerd?: string;
   /** A new wanted ad. */
   wanted?: boolean;
   ad?: { id: number } & Pick<EditView, "state" | "updated_at" | "fields">;
@@ -964,7 +967,7 @@ export function ListingForm({
             saved
               ? "/stamboken/annonser"
               : litter
-                ? `/stamboken/min-besattning?tab=breeding&breeding=${litter.id}`
+                ? `/stamboken/min-besattning?tab=breeding&breeding=${litter.id}${backHerd ? `&herd=${encodeURIComponent(backHerd)}` : ""}`
                 : chosen[0]
                   ? rabbitPage(chosen[0])
                   : "/stamboken/annonser"

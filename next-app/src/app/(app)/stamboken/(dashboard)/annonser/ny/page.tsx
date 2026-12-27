@@ -27,10 +27,11 @@ export default async function NewListingPage({
     kanin?: string;
     id?: string;
     kull?: string;
+    herd?: string;
     typ?: string;
   }>;
 }) {
-  const { kanin, id, kull, typ } = await searchParams;
+  const { kanin, id, kull, herd, typ } = await searchParams;
   const wanted = typ === "sok";
   const litter = !wanted && /^\d+$/.test(kull ?? "") ? Number(kull) : null;
   if (
@@ -73,7 +74,9 @@ export default async function NewListingPage({
             underlag={basis}
             {...(wanted
               ? { wanted }
-              : litter === null && { rabbitId: Number(id) })}
+              : litter === null
+                ? { rabbitId: Number(id) }
+                : { backHerd: herd })}
           />
         )}
       </HostGate>

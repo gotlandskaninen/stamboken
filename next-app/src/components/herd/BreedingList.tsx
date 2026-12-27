@@ -808,6 +808,7 @@ export function BreedingList({
           <LitterListing
             listing={litterAds[b.id]}
             breedingId={b.id}
+            herd={herdId}
             expanded={isExpanded}
           />
         )}

@@ -1701,6 +1701,7 @@
       "back_father": "Add the father to the litter, then it is shown again.",
       "back_parents": "Add the mother and father to the litter, then it is shown again.",
       "back_born": "Correct the litter's birth date, then it is shown again.",
+      "soldOut": "The kits in the ad are no longer for sale.",
       "noKits": "There are no kits for sale.",
       "photos": "Photos of the litter",
       "which": "Which kits are for sale?",

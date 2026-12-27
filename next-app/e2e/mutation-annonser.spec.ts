@@ -914,6 +914,23 @@ for (const width of WIDTHS) {
       });
       await check(seller);
       await shot(seller, "kull-kort-annonserad");
+      // the saved ad opens with its own ticks
+      await seller.goto(list);
+      await card.getByRole("link", { name: "Ändra annonsen" }).click();
+      await expect(heading(seller, "Ändra annonsen")).toBeVisible({
+        timeout: 60_000,
+      });
+      await hydrated(preview);
+      await expect(kits.first()).not.toBeChecked();
+      await expect(kits.nth(1)).toBeChecked();
+      await kits.first().check();
+      await check(seller);
+      await preview.click();
+      await seller.getByRole("button", { name: "Spara ändringarna" }).click();
+      await expect(
+        seller.getByText("3 ungar till salu", { exact: true }),
+      ).toBeVisible({ timeout: 60_000 });
+
       // the keeper of the herd reads whose ad it is, and may not change it
       const keeper = await as(browser, "keeper", width);
       await keeper.goto(`${list}&herd=${HERD}`);
@@ -937,7 +954,7 @@ for (const width of WIDTHS) {
       const outsider = await as(browser, null, width);
       await outsider.goto("/annonser");
       const listed = outsider.locator(`a[href="/annonser/${id}"]`);
-      await expect(listed).toContainText("2 ungar till salu");
+      await expect(listed).toContainText("3 ungar till salu");
       await expect(listed).toContainText("8 veckor");
       await expect(listed).toContainText("300 kr per unge");
       await check(outsider);

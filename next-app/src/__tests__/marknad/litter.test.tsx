@@ -204,6 +204,24 @@ describe("the litter's card in Kullar och parningar", () => {
     expect(screen.getByText(why)).toBeInTheDocument();
   });
 
+  it("says why when the kits in the ad are gone but the litter has others", () => {
+    card({
+      state: "vilar",
+      id: 9,
+      mine: true,
+      expires_at: "2027-03-01T10:00:00+00:00",
+    });
+    expect(
+      screen.getByText("Ungarna i annonsen är inte till salu längre."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Se annonsen" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Ändra annonsen" }),
+    ).toBeInTheDocument();
+  });
+
   it("says that the account is not linked, and offers nothing", () => {
     card({ state: "ej_kopplad" });
     expect(screen.getByText(/inte kopplat/)).toBeInTheDocument();
@@ -385,6 +403,48 @@ describe("the form of a litter's ad", () => {
       screen.getByRole("group", { name: "Vilka ungar är till salu?" })
         .parentElement,
     ).toHaveTextContent("Far saknas.");
+  });
+
+  it("goes back to the litter's card in the same herd", () => {
+    form(litterUnderlag(), { backHerd: "G9002" });
+    expect(screen.getByRole("link", { name: "Avbryt" })).toHaveAttribute(
+      "href",
+      "/stamboken/min-besattning?tab=breeding&breeding=12&herd=G9002",
+    );
+  });
+
+  it("opens a saved ad with its own ticks, and sends them back", async () => {
+    actions.previewListing.mockResolvedValue({ ok: true, ...preview() });
+    actions.updateListing.mockResolvedValue({
+      ok: true,
+      updated_at: "y",
+    });
+    form(litterUnderlag([formKit(3), formKit(4), formKit(5)]), {
+      ad: {
+        id: 9,
+        state: "publik",
+        updated_at: "x",
+        fields: {
+          litter: 12,
+          kits: [4],
+          body: "Tama.",
+          town: "Visby",
+          region: "Gotland",
+          price: 300,
+          audience: "medlem",
+          show_phone: false,
+          show_email: false,
+          koharen: false,
+        },
+      },
+    });
+    expect(kits().map((box) => box.checked)).toEqual([false, true, false]);
+    fireEvent.click(kits()[0]);
+    await see();
+    expect(actions.previewListing).toHaveBeenCalledWith(
+      9,
+      expect.objectContaining({ litter: 12, kits: [4, 3], price: 300 }),
+    );
   });
 
   it("keeps its own draft, apart from the rabbit with the same id", () => {
