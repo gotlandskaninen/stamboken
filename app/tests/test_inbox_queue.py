@@ -475,6 +475,7 @@ class TestTakeAndAssign(InboxTest):
         self.login("man")  # manager of Gotland
         preview = self.client.get(path).get_json()
         self.assertEqual(preview["total"], 1)
+        self.assertEqual(preview["items"], [mine.id])
         self.assertIn(self.helper.id, preview["can_take"])
         self.assertEqual(self.client.get(f"{path}&herd=G1").status_code, 400)
         for body in ({}, {"from_user": "1"}, {"from_user": True}, {"herd": "G1", "from_user": away.id}):
@@ -1180,6 +1181,7 @@ class TestGroups(InboxTest):
             (self.put(None, "vantar_uppfodare", 9), "nya", "folj"),  # as the reminder after 7 days
             (self.put(self.mellerud_helper, "tagen"), "nya", "nya"),  # one who has no role here any more
             (self.put(self.mellerud_helper, "vantar_uppfodare", 9), "nya", "folj"),
+            (self.put(self.mellerud_helper, "tagen", 20, stalled=True), "nya", "folj"),
             (self.put(helper, "vantar_uppfodare", 1, stalled=True), "vantar", "andra"),  # the flag goes at night
             (self.put(helper, "tagen", 2, stalled=True), "mina", "andra"),
             (self.put(herd=2), "andra", "andra"),  # the other genebank's

@@ -573,7 +573,8 @@ export function QueueBrowser({
               {t("queue.toOpen")}
             </Link>
           ))}
-        {data.scope && (
+        {/* what one person has is read from every genebank (#743) */}
+        {data.scope && !params.get("ansvarig") && (
           <Link
             href={filterHref({
               scope: data.scope === "mina" ? "alla" : "mina",

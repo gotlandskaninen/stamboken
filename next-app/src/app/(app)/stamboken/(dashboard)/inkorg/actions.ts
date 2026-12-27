@@ -34,6 +34,7 @@ export type AssignPreview = {
   total: number;
   assignees: { id: number; name: string; count: number }[];
   revision: string;
+  items: number[];
   /** Those who may have every one of them (#743). */
   can_take: number[];
 };

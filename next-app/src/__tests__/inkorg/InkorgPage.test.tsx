@@ -774,6 +774,18 @@ describe("Inkorg", () => {
         state: late.state,
         state_changed_at: late.state_changed_at,
       });
+      // refused as an answer has come: said outside the row, which leaves the group
+      actions.assignItem.mockResolvedValue({
+        ok: false,
+        problem: { status: 409, title: "", detail: "Titta på det igen." },
+      });
+      fireEvent.change(to, { target: { value: "3" } });
+      fireEvent.click(rows.getByRole("button", { name: "Tilldela" }));
+      await waitFor(() =>
+        expect(screen.getByRole("status")).toHaveTextContent(
+          "Ärende 32 är inte tilldelat. Titta på det igen.",
+        ),
+      );
       cleanup();
       await show({ arende: "32", grupp: "liggande" }); // beside an open case there is no room
       expect(screen.queryByRole("button", { name: "Tilldela" })).toBeNull();
@@ -781,6 +793,7 @@ describe("Inkorg", () => {
 
     it("shows what someone who is away has, and gives it all to another", async () => {
       const theirs = { state: "tagen", assigned_to: stina };
+      let theirIds = [31, 32];
       const list = grouped(
         [item(31, "andra", theirs), item(32, "andra", theirs)],
         {},
@@ -788,7 +801,13 @@ describe("Inkorg", () => {
       );
       fetchApi.mockImplementation(async (path: string) =>
         path.includes("/tilldela")
-          ? { total: 2, assignees: [], revision: "r1", can_take: [3, 90] }
+          ? {
+              total: 2,
+              assignees: [],
+              revision: "r1",
+              items: theirIds,
+              can_take: [3, 90],
+            }
           : list,
       );
       actions.assignFrom.mockResolvedValue({
@@ -833,6 +852,24 @@ describe("Inkorg", () => {
       expect(
         screen.getByRole("link", { name: "Visa alla ärenden" }),
       ).toHaveAttribute("href", "/stamboken/inkorg");
+      expect(screen.queryByText(/genbanker$/)).toBeNull(); // this list is of every genebank
+      cleanup();
+      theirIds = [31, 40]; // 40 is not in the list: never given away unseen
+      await show({ ansvarig: "90" });
+      fireEvent.change(screen.getByRole("combobox", { name: "Ge alla till" }), {
+        target: { value: "3" },
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Tilldela 2 ärenden" }),
+      );
+      await waitFor(() =>
+        expect(actions.assignFrom).toHaveBeenLastCalledWith(
+          90,
+          3,
+          "changed",
+          "prod",
+        ),
+      );
     });
 
     it("asks who is away only of one who may assign", async () => {

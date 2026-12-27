@@ -817,7 +817,7 @@ def preview_assignment():
     if not inbox.manages(current_user, None):
         return problem(403, "Åtkomst nekad", "Bara genbanksansvarig och admin kan tilldela ärenden.")
     number, handler = request.args.get("herd", "").strip().upper(), request.args.get("from_user", type=int)
-    if bool(number) == bool(handler):
+    if (number and handler) or not (number or handler):
         return problem(400, "Bad Request", "Ange antingen besättningsnummer eller from_user.")
     herd = Herd.get_or_none(Herd.herd == number) if number else None
     try:

@@ -76,7 +76,19 @@ export function AssignItem({
         state_changed_at: item.state_changed_at,
       });
       if (!res.ok) {
-        if (res.problem.status === 409) setTo("");
+        if (res.problem.status === 409) {
+          setTo("");
+          // the list is read again, and the row may be gone with what it says
+          if (location === "list")
+            return offerUndo(
+              null,
+              t("queueAssignment.notAssigned", {
+                id,
+                detail: res.problem.detail,
+              }),
+              location,
+            );
+        }
         return setError(res.problem.detail);
       }
       setError("");

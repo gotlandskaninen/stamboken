@@ -93,10 +93,11 @@ export default async function InkorgPage({
   }
 
   // before the list: what changes in between is refused, not given away unseen
-  const theirs =
+  const preview = async () =>
     away !== null
-      ? await fetchApi<AssignPreview>(`/v2/inkorg/tilldela?from_user=${away}`)
+      ? fetchApi<AssignPreview>(`/v2/inkorg/tilldela?from_user=${away}`)
       : null;
+  let theirs = await preview();
   let data: QueueList;
   try {
     data = await fetchApi<QueueList>(`/v2/inkorg?${api}`);
@@ -118,8 +119,14 @@ export default async function InkorgPage({
       })
     : null;
   // opening can close a case (a registered sale): read the list again, so that the next row's page is right
-  if (item && CLOSED_STATES.includes(item.state))
+  if (item && CLOSED_STATES.includes(item.state)) {
+    theirs = await preview();
     data = await fetchApi<QueueList>(`/v2/inkorg?${api}`);
+  }
+  // one given away and back between the two reads: the list must show each of them
+  const rows = new Set(data.items.map((i) => i.id));
+  if (theirs && !theirs.items.every((id) => rows.has(id)))
+    theirs = { ...theirs, revision: "changed" }; // refused, and the page is read again
   if (!data.mode_counts) {
     for (const key of ["mode", "herd", "order"]) filters.delete(key);
   }

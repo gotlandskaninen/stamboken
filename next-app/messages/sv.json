@@ -1366,6 +1366,7 @@
     "assignedCount_one": "{{count}} ärende gick till {{name}}.",
     "assignedCount_other": "{{count}} ärenden gick till {{name}}.",
     "assignedItem": "Ärende {{id}} tilldelades {{name}}.",
+    "notAssigned": "Ärende {{id}} är inte tilldelat. {{detail}}",
     "awayTitle": "Är någon borta?",
     "awayWhy": "Välj personen, så ser du ärendena som ligger där. Du kan ge dem till någon annan.",
     "awayHas_one": "{{name}} har {{count}} öppet ärende",

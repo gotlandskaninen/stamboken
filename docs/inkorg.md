@@ -858,8 +858,8 @@ förklaring i `warning`.
 ```
 
 `assigned_to` och `assigned_at` är tilldelningen som sidan visade, båda `null` för ett ärende utan
-handläggare (#741). `state` och `state_changed_at` är det visade läget och sedan när, och jämförs bara för ett ärende utan
-handläggare, som annars ser likadant ut före ett övertagande och efter Lämna till. Har något av det ändrats svarar Flask **409** med vem som har ärendet nu. Utan fälten
+handläggare (#741). `state` och `state_changed_at` är det visade läget och sedan när. Har tilldelningen ändrats svarar Flask **409** med
+vem som har ärendet nu. Har bara läget ändrats, till exempel för att ett svar har kommit, ber 409 läsaren titta på ärendet igen. Utan fälten
 (en gammal öppen flik) görs ingen kontroll.
 
 **Vem:** genbanksansvarig för postens genbank, eller admin (en post utan genbank: alla

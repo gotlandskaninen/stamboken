@@ -1182,6 +1182,7 @@
     "assignedCount_one": "{{count}} case assigned to {{name}}.",
     "assignedCount_other": "{{count}} cases assigned to {{name}}.",
     "assignedItem": "Case {{id}} assigned to {{name}}.",
+    "notAssigned": "Case {{id}} was not assigned. {{detail}}",
     "awayTitle": "Is someone away?",
     "awayWhy": "Choose the person to see the cases they have. You can give them to someone else.",
     "awayHas_one": "{{name}} has {{count}} open case",

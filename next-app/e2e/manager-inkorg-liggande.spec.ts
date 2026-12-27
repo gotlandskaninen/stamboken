@@ -12,6 +12,17 @@ test.skip(
   "needs the API's container",
 );
 
+/** An answer ends the case's wait while the page is open. */
+const setState = (id: number, state: "tagen" | "vantar_uppfodare") =>
+  execFileSync("docker", ["exec", "-i", container, "python3", "-"], {
+    input: `
+import datetime, utils.database as db
+db.DATABASE.connect(reuse_if_open=True)
+since = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=${state === "tagen" ? 0 : 15})
+db.InboxItem.update(state="${state}", state_changed_at=since).where(db.InboxItem.id == ${id}).execute()
+`,
+  });
+
 const away = (): { id: number; name: string; items: number[] } =>
   JSON.parse(
     execFileSync("docker", ["exec", "-i", container, "python3", "-"], {
@@ -73,6 +84,21 @@ for (const width of [375, 1280]) {
       name: `Tilldela ärende ${items[0]} till`,
     });
     const other = await to.locator("option").nth(1).textContent();
+    // an answer has come: refused, and it says so although the row has left the group
+    setState(items[0], "tagen");
+    await to.selectOption({ index: 1 });
+    await stuck.getByRole("button", { name: "Tilldela" }).first().click();
+    await expect(
+      page.getByText(`Ärende ${items[0]} är inte tilldelat.`),
+    ).toBeVisible();
+    await expect(stuck.locator("a[id^=case-row-]")).toHaveCount(1);
+    await expect(
+      page.getByText(`Ärende ${items[0]} är inte tilldelat.`),
+    ).toBeVisible();
+    expect(await holders()).toBe(2);
+    setState(items[0], "vantar_uppfodare");
+    await page.reload();
+    await page.waitForLoadState("networkidle");
     await to.selectOption({ index: 1 });
     await stuck.getByRole("button", { name: "Tilldela" }).first().click();
     const status = page.getByRole("status").filter({ hasText: "Ångra" });

@@ -786,7 +786,7 @@ def queue_groups(items, user, fresh=None):
             if stalled or waited >= WAITED_LONG:
                 return "folj"
             return "mina" if item.state == "tagen" else "vantar"
-        if item.id in managed and handler is None and waited >= WAITED_LONG:
+        if item.id in managed and handler is None and (stalled or waited >= WAITED_LONG):
             return "folj"
         # one just given it has not left it lying
         if item.id in managed and handler and (stalled or (waited and at - since >= WAITED_TOO_LONG)):
@@ -1097,6 +1097,7 @@ def assignment_preview(items):
     names = person_names(counts)
     return {
         "total": len(items),
+        "items": [item.id for item in items],
         "assignees": [{**_person(uid, names), "count": count} for uid, count in counts.items()],
         "revision": assignment_revision(items),
     }
