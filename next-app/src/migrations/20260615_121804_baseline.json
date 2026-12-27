@@ -429,8 +429,12 @@
           "name": "pages_blocks_rich_text_parent_id_fk",
           "tableFrom": "pages_blocks_rich_text",
           "tableTo": "pages",
-          "columnsFrom": ["_parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "_parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -563,8 +567,12 @@
           "name": "pages_blocks_image_image_id_media_id_fk",
           "tableFrom": "pages_blocks_image",
           "tableTo": "media",
-          "columnsFrom": ["image_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "image_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -572,8 +580,12 @@
           "name": "pages_blocks_image_parent_id_fk",
           "tableFrom": "pages_blocks_image",
           "tableTo": "pages",
-          "columnsFrom": ["_parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "_parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -671,8 +683,12 @@
           "name": "pages_blocks_gallery_images_image_id_media_id_fk",
           "tableFrom": "pages_blocks_gallery_images",
           "tableTo": "media",
-          "columnsFrom": ["image_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "image_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -680,8 +696,12 @@
           "name": "pages_blocks_gallery_images_parent_id_fk",
           "tableFrom": "pages_blocks_gallery_images",
           "tableTo": "pages_blocks_gallery",
-          "columnsFrom": ["_parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "_parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -779,8 +799,12 @@
           "name": "pages_blocks_gallery_parent_id_fk",
           "tableFrom": "pages_blocks_gallery",
           "tableTo": "pages",
-          "columnsFrom": ["_parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "_parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -878,8 +902,12 @@
           "name": "pages_blocks_columns_columns_image_id_media_id_fk",
           "tableFrom": "pages_blocks_columns_columns",
           "tableTo": "media",
-          "columnsFrom": ["image_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "image_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -887,8 +915,12 @@
           "name": "pages_blocks_columns_columns_parent_id_fk",
           "tableFrom": "pages_blocks_columns_columns",
           "tableTo": "pages_blocks_columns",
-          "columnsFrom": ["_parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "_parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -994,8 +1026,12 @@
           "name": "pages_blocks_columns_parent_id_fk",
           "tableFrom": "pages_blocks_columns",
           "tableTo": "pages",
-          "columnsFrom": ["_parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "_parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1101,8 +1137,12 @@
           "name": "pages_blocks_divider_parent_id_fk",
           "tableFrom": "pages_blocks_divider",
           "tableTo": "pages",
-          "columnsFrom": ["_parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "_parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1206,8 +1246,12 @@
           "name": "pages_blocks_embed_parent_id_fk",
           "tableFrom": "pages_blocks_embed",
           "tableTo": "pages",
-          "columnsFrom": ["_parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "_parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1369,8 +1413,12 @@
           "name": "pages_featured_image_id_media_id_fk",
           "tableFrom": "pages",
           "tableTo": "media",
-          "columnsFrom": ["featured_image_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "featured_image_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1480,8 +1528,12 @@
           "name": "_pages_v_blocks_rich_text_parent_id_fk",
           "tableFrom": "_pages_v_blocks_rich_text",
           "tableTo": "_pages_v",
-          "columnsFrom": ["_parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "_parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1620,8 +1672,12 @@
           "name": "_pages_v_blocks_image_image_id_media_id_fk",
           "tableFrom": "_pages_v_blocks_image",
           "tableTo": "media",
-          "columnsFrom": ["image_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "image_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -1629,8 +1685,12 @@
           "name": "_pages_v_blocks_image_parent_id_fk",
           "tableFrom": "_pages_v_blocks_image",
           "tableTo": "_pages_v",
-          "columnsFrom": ["_parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "_parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1734,8 +1794,12 @@
           "name": "_pages_v_blocks_gallery_images_image_id_media_id_fk",
           "tableFrom": "_pages_v_blocks_gallery_images",
           "tableTo": "media",
-          "columnsFrom": ["image_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "image_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -1743,8 +1807,12 @@
           "name": "_pages_v_blocks_gallery_images_parent_id_fk",
           "tableFrom": "_pages_v_blocks_gallery_images",
           "tableTo": "_pages_v_blocks_gallery",
-          "columnsFrom": ["_parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "_parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1848,8 +1916,12 @@
           "name": "_pages_v_blocks_gallery_parent_id_fk",
           "tableFrom": "_pages_v_blocks_gallery",
           "tableTo": "_pages_v",
-          "columnsFrom": ["_parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "_parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1953,8 +2025,12 @@
           "name": "_pages_v_blocks_columns_columns_image_id_media_id_fk",
           "tableFrom": "_pages_v_blocks_columns_columns",
           "tableTo": "media",
-          "columnsFrom": ["image_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "image_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -1962,8 +2038,12 @@
           "name": "_pages_v_blocks_columns_columns_parent_id_fk",
           "tableFrom": "_pages_v_blocks_columns_columns",
           "tableTo": "_pages_v_blocks_columns",
-          "columnsFrom": ["_parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "_parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2075,8 +2155,12 @@
           "name": "_pages_v_blocks_columns_parent_id_fk",
           "tableFrom": "_pages_v_blocks_columns",
           "tableTo": "_pages_v",
-          "columnsFrom": ["_parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "_parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2188,8 +2272,12 @@
           "name": "_pages_v_blocks_divider_parent_id_fk",
           "tableFrom": "_pages_v_blocks_divider",
           "tableTo": "_pages_v",
-          "columnsFrom": ["_parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "_parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2299,8 +2387,12 @@
           "name": "_pages_v_blocks_embed_parent_id_fk",
           "tableFrom": "_pages_v_blocks_embed",
           "tableTo": "_pages_v",
-          "columnsFrom": ["_parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "_parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2567,8 +2659,12 @@
           "name": "_pages_v_parent_id_pages_id_fk",
           "tableFrom": "_pages_v",
           "tableTo": "pages",
-          "columnsFrom": ["parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -2576,8 +2672,12 @@
           "name": "_pages_v_version_featured_image_id_media_id_fk",
           "tableFrom": "_pages_v",
           "tableTo": "media",
-          "columnsFrom": ["version_featured_image_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "version_featured_image_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -2753,8 +2853,12 @@
           "name": "navigation_page_id_pages_id_fk",
           "tableFrom": "navigation",
           "tableTo": "pages",
-          "columnsFrom": ["page_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "page_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -2762,8 +2866,12 @@
           "name": "navigation_image_id_media_id_fk",
           "tableFrom": "navigation",
           "tableTo": "media",
-          "columnsFrom": ["image_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "image_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -2771,8 +2879,12 @@
           "name": "navigation_parent_id_navigation_id_fk",
           "tableFrom": "navigation",
           "tableTo": "navigation",
-          "columnsFrom": ["parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -3080,8 +3192,12 @@
           "name": "payload_locked_documents_rels_parent_fk",
           "tableFrom": "payload_locked_documents_rels",
           "tableTo": "payload_locked_documents",
-          "columnsFrom": ["parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3089,8 +3205,12 @@
           "name": "payload_locked_documents_rels_users_fk",
           "tableFrom": "payload_locked_documents_rels",
           "tableTo": "users",
-          "columnsFrom": ["users_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "users_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3098,8 +3218,12 @@
           "name": "payload_locked_documents_rels_media_fk",
           "tableFrom": "payload_locked_documents_rels",
           "tableTo": "media",
-          "columnsFrom": ["media_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "media_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3107,8 +3231,12 @@
           "name": "payload_locked_documents_rels_pages_fk",
           "tableFrom": "payload_locked_documents_rels",
           "tableTo": "pages",
-          "columnsFrom": ["pages_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "pages_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3116,8 +3244,12 @@
           "name": "payload_locked_documents_rels_navigation_fk",
           "tableFrom": "payload_locked_documents_rels",
           "tableTo": "navigation",
-          "columnsFrom": ["navigation_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "navigation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3321,8 +3453,12 @@
           "name": "payload_preferences_rels_parent_fk",
           "tableFrom": "payload_preferences_rels",
           "tableTo": "payload_preferences",
-          "columnsFrom": ["parent_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3330,8 +3466,12 @@
           "name": "payload_preferences_rels_users_fk",
           "tableFrom": "payload_preferences_rels",
           "tableTo": "users",
-          "columnsFrom": ["users_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "users_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3423,52 +3563,88 @@
     "public.enum_users_role": {
       "name": "enum_users_role",
       "schema": "public",
-      "values": ["admin", "editor"]
+      "values": [
+        "admin",
+        "editor"
+      ]
     },
     "public.enum_pages_blocks_image_size": {
       "name": "enum_pages_blocks_image_size",
       "schema": "public",
-      "values": ["small", "medium", "full"]
+      "values": [
+        "small",
+        "medium",
+        "full"
+      ]
     },
     "public.enum_pages_blocks_columns_layout": {
       "name": "enum_pages_blocks_columns_layout",
       "schema": "public",
-      "values": ["2-equal", "3-equal", "1-2", "2-1"]
+      "values": [
+        "2-equal",
+        "3-equal",
+        "1-2",
+        "2-1"
+      ]
     },
     "public.enum_pages_blocks_divider_style": {
       "name": "enum_pages_blocks_divider_style",
       "schema": "public",
-      "values": ["line", "space"]
+      "values": [
+        "line",
+        "space"
+      ]
     },
     "public.enum_pages_status": {
       "name": "enum_pages_status",
       "schema": "public",
-      "values": ["draft", "published"]
+      "values": [
+        "draft",
+        "published"
+      ]
     },
     "public.enum__pages_v_blocks_image_size": {
       "name": "enum__pages_v_blocks_image_size",
       "schema": "public",
-      "values": ["small", "medium", "full"]
+      "values": [
+        "small",
+        "medium",
+        "full"
+      ]
     },
     "public.enum__pages_v_blocks_columns_layout": {
       "name": "enum__pages_v_blocks_columns_layout",
       "schema": "public",
-      "values": ["2-equal", "3-equal", "1-2", "2-1"]
+      "values": [
+        "2-equal",
+        "3-equal",
+        "1-2",
+        "2-1"
+      ]
     },
     "public.enum__pages_v_blocks_divider_style": {
       "name": "enum__pages_v_blocks_divider_style",
       "schema": "public",
-      "values": ["line", "space"]
+      "values": [
+        "line",
+        "space"
+      ]
     },
     "public.enum__pages_v_version_status": {
       "name": "enum__pages_v_version_status",
       "schema": "public",
-      "values": ["draft", "published"]
+      "values": [
+        "draft",
+        "published"
+      ]
     },
     "public.enum_navigation_link_target": {
       "name": "enum_navigation_link_target",
       "schema": "public",
-      "values": ["_self", "_blank"]
+      "values": [
+        "_self",
+        "_blank"
+      ]
     }
   },
   "schemas": {},

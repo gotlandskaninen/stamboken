@@ -139,11 +139,11 @@ Organisationens namn står som rubrik på medlemskapets sida.
 
 Statusarna:
 
-| Status      | Betyder                                                                                       |
-| ----------- | --------------------------------------------------------------------------------------------- |
-| Aktiv       | Medlem.                                                                                       |
-| Inaktiv     | Inte medlem. Status Inaktiv avslutar inte personerna; det gör **Avsluta medlemskap**.         |
-| Väntar      | Inlagt men ännu inte aktivt.                                                                  |
+| Status | Betyder |
+|---|---|
+| Aktiv | Medlem. |
+| Inaktiv | Inte medlem. Status Inaktiv avslutar inte personerna; det gör **Avsluta medlemskap**. |
+| Väntar | Inlagt men ännu inte aktivt. |
 | Friexemplar | Får Koharen utan att vara medlem, till exempel tidningsutbyten. Räknas inte i medlemsantalen. |
 
 ### Lägga in ett medlemskap utan ansökan
@@ -354,11 +354,11 @@ medlemskapet. Med **Ny besättning** skapar du en ny och kopplar den direkt.
 Knapparna finns under **Besättningar** överst på medlemskapets sida. Medlemskapet måste
 ha en huvudmedlem, annars kopplas eller skapas ingen besättning.
 
-| Roll                  | Koppla besättning  | Ny besättning      |
-| --------------------- | ------------------ | ------------------ |
-| Administratör         | alla genbanker     | alla genbanker     |
-| Matrikeladministratör | alla genbanker     | nej                |
-| Genbanksansvarig      | den egna genbanken | den egna genbanken |
+| Roll | Koppla besättning | Ny besättning |
+| --- | --- | --- |
+| Administratör | alla genbanker | alla genbanker |
+| Matrikeladministratör | alla genbanker | nej |
+| Genbanksansvarig | den egna genbanken | den egna genbanken |
 
 1. Klicka **Koppla besättning** och välj **Genbank**. Får du bara använda en genbank
    väljs den åt dig.
