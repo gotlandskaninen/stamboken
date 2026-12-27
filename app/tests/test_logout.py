@@ -172,3 +172,8 @@ class TestLogout(SessionTest):
                 login_account.start_pending(person, row, 0)
         self.session_redis.set(key, stored, ex=60)
         self.assertFalse(self.signed_in(tab))
+
+    def test_an_anonymous_request_does_not_ask_the_store_about_logouts(self):
+        """A public submission must not turn into a 500 after it was saved, because this check failed."""
+        with mock.patch.object(da, "login_ended", side_effect=RuntimeError("redis down")):
+            self.assertEqual(APP.test_client().get("/api/user").status_code, 401)

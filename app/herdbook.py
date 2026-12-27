@@ -928,7 +928,8 @@ def _drop_ended_session(response):
     # A request that was in flight across a logout or a new login saves nothing and sends no cookie, neither a
     # saved one nor a deletion, so it neither brings the old login back nor touches the new one's cookie (#154).
     # A session without a user under an ended id is left alone: it can hold a Google login's state.
-    if not g.get("_logging_out") and ("user_id" in session or not session) and da.login_ended(session):
+    cleared = not session and session.modified
+    if not g.get("_logging_out") and ("user_id" in session or cleared) and da.login_ended(session):
         APP.config["SESSION_REDIS"].delete(APP.session_interface.key_prefix + session.sid)
         session.clear()
         session.modified = False

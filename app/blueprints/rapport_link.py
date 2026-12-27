@@ -104,8 +104,12 @@ def open_link():
         return _answer(_invalid())
     # As login: a new session id, so a sid planted before the exchange gets nothing. user_id stays. The rotation comes
     # first: if it fails, the grant is never made, so it cannot be saved under the old id.
-    if login_ended(session):  # logged out while this request ran: the new id must not carry the login on
+    # Logged out, or rotated by another tab's exchange, while this request ran (#154): neither carry the login on
+    # nor send a cookie over the newer one. The page offers "Försök igen", which sends the browser's current one.
+    if login_ended(session):
         session.clear()
+        session.modified = False
+        return _answer(problem(409, "Försök igen", "Det gick inte att öppna länken. Försök igen."))
     old_sid = session.sid
     had_codes = "rapport" in session
     session.setdefault("rapport", [])  # regenerate() skips an empty session, e.g. one the revocation check just cleared

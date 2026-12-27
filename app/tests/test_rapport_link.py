@@ -245,8 +245,30 @@ class RapportLinkTest(ArsrapportTest):
             return real(token)
 
         with mock.patch.object(report_code, "resolve", resolve_after_logout):
-            self.assertEqual(self.exchange().status_code, 200)
+            self.assertEqual(self.exchange().status_code, 409)
         self.assertEqual(self.client.get("/api/user").status_code, 401)
+
+    def test_two_tabs_opening_links_keep_the_login(self):
+        """#154: the second exchange read the session before the first one rotated it. It must not answer with a
+        session of its own, which would replace the first one's cookie."""
+        self.login("owner")
+        name = APP.config["SESSION_COOKIE_NAME"]
+        tab = APP.test_client(use_cookies=True)
+        tab.set_cookie(name, self.client.get_cookie(name).value)
+        real = report_code.resolve
+        first = []
+
+        def resolve_after_the_other_tab(token):
+            if not first:
+                first.append(None)
+                first[0] = self.exchange(client=tab)
+            return real(token)
+
+        with mock.patch.object(report_code, "resolve", resolve_after_the_other_tab):
+            second = self.exchange()
+        self.assertEqual((first[0].status_code, second.status_code), (200, 409))
+        self.assertEqual(second.headers.getlist("Set-Cookie"), [])
+        self.assertEqual(tab.get("/api/user").status_code, 200)
 
     def test_the_old_id_of_an_exchange_is_ended(self):
         """#154: a request in flight on it would else save the login again under the old id."""
