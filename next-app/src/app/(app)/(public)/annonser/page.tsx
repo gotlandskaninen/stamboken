@@ -45,7 +45,7 @@ export default async function ListingsPage() {
         Regler för annonser
       </Link>
       {account === null && (
-        <section className={`${styles.stack} ${styles.panel}`}>
+        <section className={`${styles.stack} ${styles.panel} ${styles.one}`}>
           <h2 className={styles.h2}>Vill du också annonsera här?</h2>
           <p>
             Annonserna är en medlemsförmån. Bli medlem och starta en besättning,
