@@ -153,38 +153,6 @@ export function RelatedCase({
   ) : null;
 }
 
-/** #406: the replies that could not be put on this case: read them before asking again. */
-export function MaybeReplies({
-  item,
-  paneT,
-  newTab,
-}: MailProps & { newTab?: boolean }) {
-  const replies = item.maybe_replies ?? [];
-  if (!replies.length) return null;
-  return (
-    <>
-      <dt>{paneT?.("queueDetail.maybeReply") ?? "Kanske ett svar"}</dt>
-      <dd>
-        {replies.map((r) => (
-          <div key={r.id}>
-            <Link
-              prefetch={false}
-              href={`/stamboken/inkorg/${r.id}`}
-              {...(newTab && { target: "_blank", rel: "noopener" })}
-            >
-              {paneT?.("queueDetail.caseNumber", { id: r.id }) ??
-                `Ärende ${r.id}`}
-            </Link>
-            {` · ${stateLabel(r.state, paneT)}`}
-            {r.unverified &&
-              ` · ${paneT?.("queueDetail.unverified") ?? "Avsändaren är inte bekräftad"}`}
-          </div>
-        ))}
-      </dd>
-    </>
-  );
-}
-
 export function MailFacts({ item }: { item: InboxDetail }) {
   const mentioned = item.mentioned_individuals ?? [];
   const notSaved = item.events.flatMap(skippedFiles);
@@ -199,7 +167,6 @@ export function MailFacts({ item }: { item: InboxDetail }) {
         </>
       )}
       <RelatedCase item={item} newTab />
-      <MaybeReplies item={item} newTab />
       {notSaved.length > 0 && (
         <>
           <dt>Sparades inte</dt>

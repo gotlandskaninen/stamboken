@@ -754,8 +754,8 @@ du **Arbeta vidare** först. När svaret kommer blir ärendet ditt och taget ige
 någon annan, eller från en avsändare som inte gick att bekräfta, blir ett eget ärende med raden
 **Det här kan vara ett svar i** och en länk till ditt ärende.
 
-**Flytta ett svar till rätt ärende.** I ärendet med svaret ser du vem som skrev, från vilken adress och vad det
-andra ärendet väntar på. Hör de ihop klickar du **Flytta svaret till ärende** med numret. Texten och fotona följer med,
+**Flytta ett svar till rätt ärende.** I ärendet med svaret ser du vem som skrev, från vilken adress, och vad det
+andra ärendet väntar på: frågan och vem den gick till. Hör de ihop klickar du **Flytta svaret till ärende** med numret. Texten och fotona följer med,
 ärendet med svaret stängs och det andra ärendet öppnas. Där står svaret bland meddelandena med **Flyttat från
 ärende**, och med **Okänd adress** om adressen inte finns i matrikeln. Blev det fel klickar du **Ångra flytten**
 under svaret. Det går så länge inget foto i svaret är sparat, avfärdat eller väntar på en
@@ -890,7 +890,7 @@ utan foton och text. Ett nytt svar börjar om tiden.
 annan i samma besättning, visar ärendet **Fler ärenden** med antalet öppna och stängda. Öppna
 raden för att se varje ärendes läge, vem som har det och om det gäller samma person, samma
 e-postadress (som flera kan dela) eller samma besättning. Har ett ärende fått ett svar som inte
-kunde läggas på det står **Kanske ett svar** med en länk. Länkarna öppnas i en ny flik. Ett mejl
+kunde läggas på det står **Kanske ett svar** med en länk överst bland meddelandena. Ett mejl
 vars avsändare inte är bekräftad kopplas inte ihop med andra ärenden. Gamla mejl gallras, så
 listan visar bara det som finns kvar. Är du genbanksansvarig leder **Tilldela alla öppna ärenden i
 besättningen** till inkorgen med besättningen ifylld; välj person under **Till** och klicka på
@@ -1028,9 +1028,8 @@ försäljning som är din), **Lägg tillbaka**, **Nästa
 ärende** och **Nästa lediga ärende**. **Nästa ärende** går till raden under i listan du har
 framme, också över till nästa grupp och till ärenden som ligger under **Visa alla**. **Nästa lediga
 ärende** går till det äldsta ärendet i **Nya att ta** efter det öppna, och börjar om från det äldsta
-när inget finns efter. Syns det inte i listan lämnar du sökningen. Finns inget att gå till är knappen grå. Sedan fotona, mejlet, **Nämnda kaniner** (länkar till kaninerna som mejlet
-nämner) och **Om ärendet** med **Skickat av**, **Typ** och **Inkommet**, och när det finns
-**Kanske ett svar**. Under dem **Fler ärenden**, hopfälld. Länken **Visa
+när inget finns efter. Syns det inte i listan lämnar du sökningen. Finns inget att gå till är knappen grå. Sedan fotona och mejlet (mejlet först när det kan vara ett svar i ett annat ärende), **Nämnda kaniner** (länkar till kaninerna som mejlet
+nämner) och **Om ärendet** med **Skickat av**, **Typ** och **Inkommet**. Under dem **Fler ärenden**, hopfälld. Länken **Visa
 registrering och historik** öppnar [Inkorg – ärende](#inkorg--ärende). En administratör
 kan klicka på kontonamnen och kommer då till kontot i adminpanelen.
 
@@ -1047,7 +1046,7 @@ Se [Arbeta i inkorgen](#arbeta-i-inkorgen).
 
 Tre kolumner på en dator, under varandra på en telefon. Till vänster dokumenten med sin
 status (Att lägga in, Väntar på förälder, Inlagt, maskning kvar, Klart eller Avfärdat),
-ärendets läge, handläggare, avsändare och meddelande, **Kanske ett svar** och de hopfällda
+ärendets läge, handläggare, avsändare och meddelande, de hopfällda
 **Fler ärenden** och **Kaniner i Stamboken**, knapparna som ärendets läge och din
 roll tillåter, och **Historik**, som är hopfälld tills du öppnar den. I mitten fotot med
 verktygen, varningar som "kan vara oskarp" och "samma bild i ärende 12", och **Typ**,

@@ -393,7 +393,13 @@ export type MaybeReply = { id: number; state: ItemState; unverified: boolean };
 export interface InboxDetail extends Omit<InboxItem, "documents"> {
   maybe_replies?: MaybeReply[];
   /** #412: the case this mail may be an answer in, and why it cannot move there when it cannot. */
-  answer_to?: (InboxItem & { refusal: string | null }) | null;
+  answer_to?:
+    | (InboxItem & {
+        refusal: string | null;
+        /** The question it waits for, and the address it went to when that was its sender's. */
+        asked?: { text: string | null; address: string | null };
+      })
+    | null;
   other_cases?: OtherCases | null;
   message: string | null;
   mentioned_individuals?: string[];

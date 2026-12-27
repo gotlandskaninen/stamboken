@@ -47,12 +47,21 @@ for (const width of [375, 1280])
       const page = await context.newPage();
       const box = page.getByRole("region", { name: "Meddelanden" });
 
+      await page.goto(`/stamboken/inkorg/${waiting}`);
+      await expect(
+        box.getByRole("link", { name: `ärende ${answer}` }),
+      ).toBeVisible();
       await page.goto(`/stamboken/inkorg?arende=${answer}`);
       const offer = box.getByRole("region", {
         name: "Kanske ett svar i ett annat ärende",
       });
       await expect(offer.getByText("Okänd adress")).toBeVisible();
       await expect(offer.getByText(/^Väntar på svar/)).toBeVisible();
+      await expect(offer.getByText("Vilken färg har kaninen?")).toBeVisible();
+      const top = async (part: typeof offer) => (await part.boundingBox())!.y;
+      expect(await top(offer)).toBeLessThan(
+        await top(page.getByRole("heading", { name: "Foton" })),
+      );
       await page.waitForLoadState("networkidle"); // a click before the page is hydrated does nothing
       await offer
         .getByRole("button", { name: `Flytta svaret till ärende ${waiting}` })

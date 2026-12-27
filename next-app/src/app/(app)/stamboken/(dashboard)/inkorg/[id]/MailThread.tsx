@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { formatDay, formatDayTime } from "@/lib/inkorg";
 import {
   answerMovedTo,
+  stateLabel,
   senderText,
   type InboxDetail,
   type InboxEvent,
@@ -129,6 +130,7 @@ type Message = {
   badge?: { tone: "done" | "waits" | "lost"; text: string; why?: string };
   /** An answer moved in from a case of its own (#412), whose text is still there to move back. */
   moved?: boolean;
+  movedFrom?: number;
 };
 
 function messagesOf(
@@ -249,7 +251,6 @@ function messagesOf(
           asked && questions.length > 1
             ? say("toQuestion", { date: formatDay(asked.at, lang) })
             : null,
-          moved ? say("movedFrom", { id: e.detail?.moved_from }) : null,
           moved && e.detail?.unknown_sender
             ? t("queueDetail.move.unknown")
             : null,
@@ -257,6 +258,7 @@ function messagesOf(
           moved && e.detail?.forwarded ? t("queueDetail.forwarded") : null,
         ],
         moved: moved && typeof e.detail?.text === "string",
+        movedFrom: e.detail?.moved_from as number | undefined,
         subject: e.detail?.subject,
         text: e.detail?.text,
       };
@@ -314,6 +316,24 @@ function messagesOf(
   ];
 }
 
+/** #406: the replies that could not be put on this case, beside what it waits for: read them before asking again. */
+function MaybeReplies({ item, t }: { item: InboxDetail; t: TFunction }) {
+  return item.maybe_replies?.map((r) => (
+    <p key={r.id}>
+      <strong>{t("queueDetail.maybeReply")}:</strong>{" "}
+      <Link
+        prefetch={false}
+        href={`/stamboken/inkorg/${r.id}`}
+        className="sb-link"
+      >
+        {t("queueDetail.move.case", { id: r.id })}
+      </Link>
+      {` · ${stateLabel(r.state, t)}`}
+      {r.unverified && ` · ${t("queueDetail.unverified")}`}
+    </p>
+  ));
+}
+
 /**
  * Who has written what to whom, and what the case waits for (#758); `children`, the buttons to write more, stand under
  * the last message.
@@ -335,7 +355,9 @@ export function MailThread({
   const messages = messagesOf(item, userId, { t, lang });
   const wait = waitFacts(item, { t, lang });
   const movedTo = answerMovedTo(item);
-  if (!messages.length && !wait && !children && movedTo === null) return null;
+  const replies = item.maybe_replies?.length ? item.maybe_replies : null;
+  if (!messages.length && !wait && !children && !replies && movedTo === null)
+    return null;
   const Heading = pane ? "h3" : "h2";
   return (
     <section
@@ -358,6 +380,7 @@ export function MailThread({
           </span>
         </p>
       )}
+      <MaybeReplies item={item} t={t} />
       {messages.map((m) => {
         const Icon = ICON[m.way];
         return (
@@ -367,6 +390,19 @@ export function MailThread({
               {m.title}
             </Heading>
             <p className={styles.messageAbout}>
+              {m.movedFrom !== undefined && (
+                <>
+                  {t("queueDetail.move.movedFrom")}{" "}
+                  <Link
+                    prefetch={false}
+                    href={`/stamboken/inkorg/${m.movedFrom}`}
+                    className="sb-link"
+                  >
+                    {t("queueDetail.move.case", { id: m.movedFrom })}
+                  </Link>
+                  {" · "}
+                </>
+              )}
               {[...m.about, m.at && formatDayTime(m.at, lang)]
                 .filter(Boolean)
                 .join(" · ")}
@@ -405,6 +441,7 @@ export function MailThread({
           >
             {t("queueDetail.move.case", { id: movedTo })}
           </Link>
+          . {t("queueDetail.move.undoThere")}
         </p>
       )}
       {!messages.length && movedTo === null && (

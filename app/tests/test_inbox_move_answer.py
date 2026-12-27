@@ -71,6 +71,10 @@ class TestMoveAnswer(GmailTest):
         offered = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["answer_to"]
         self.assertEqual((offered["id"], offered["refusal"]), (self.target.id, None))
         self.assertEqual(offered["waiting_on"]["to"], "avsandaren")
+        question = self.target.events.where(db.InboxEvent.kind == "fraga").get()
+        address = self.reload(self.target).sender_address
+        self.assertTrue(address)
+        self.assertEqual(offered["asked"], {"text": question.detail["text"], "address": address})
         response = self.move(item)
         self.assertEqual((response.status_code, response.get_json()["id"]), (200, self.target.id))
         answer = self.moved().detail

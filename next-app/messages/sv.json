@@ -395,8 +395,7 @@
       "partly": "Mejlet till en av dem kom inte fram.",
       "rest": "Om det som saknas",
       "wasSent": "Skickat",
-      "part": "Med en del av fotot",
-      "movedFrom": "Flyttat från ärende {{id}}"
+      "part": "Med en del av fotot"
     },
     "wait": {
       "since": "sedan {{since}}",
@@ -469,7 +468,11 @@
       "what": "Texten och fotona följer med, och det här ärendet stängs. Du kan ångra flytten i det andra ärendet.",
       "undo": "Ångra flytten",
       "unsure": "Anslutningen bröts. Ladda om sidan och se om svaret är flyttat.",
-      "moved": "Svaret är flyttat till"
+      "moved": "Svaret är flyttat till",
+      "askedAddress": "Frågan gick till",
+      "question": "Frågan var",
+      "movedFrom": "Flyttat från",
+      "undoThere": "Där kan du ångra flytten."
     }
   },
   "common": {

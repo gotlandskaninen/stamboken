@@ -95,6 +95,18 @@ export function MoveAnswer({
             since: formatDay(target.state_changed_at, i18n.language),
           })}
         </dd>
+        {target.asked?.address && (
+          <>
+            <dt>{t("queueDetail.move.askedAddress")}</dt>
+            <dd data-tyck-till="dolj">{target.asked.address}</dd>
+          </>
+        )}
+        {target.asked?.text && (
+          <>
+            <dt>{t("queueDetail.move.question")}</dt>
+            <dd data-tyck-till="dolj">{target.asked.text}</dd>
+          </>
+        )}
       </dl>
       {target.refusal ? (
         <p className={styles.muted}>{target.refusal}</p>

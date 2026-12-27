@@ -76,9 +76,16 @@ def offer(item, user):
     target = maybe_about(item)
     if target is None or not inbox.can_handle(user, target.genebank_id):
         return None
+    context = inbox.state_context([target])[target.id]
+    (question, *_) = inbox.waited_for([target.id]).get(target.id) or [None]
+    asked = (question.detail or {}) if question and target.state == "vantar_uppfodare" else {}
     return {
         **inbox.items_json([target])[0],
-        **inbox.state_context([target])[target.id],
+        **context,
+        "asked": {
+            "text": asked.get("text"),
+            "address": target.sender_address if asked.get("to") == "avsandaren" else None,
+        },
         "refusal": refusal(item, target, user),
     }
 

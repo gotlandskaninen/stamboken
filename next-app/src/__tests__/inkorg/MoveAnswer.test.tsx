@@ -69,6 +69,7 @@ describe("MoveAnswer (#412)", () => {
     expect(
       screen.getByText(/^Väntar på svar från Greta Alm, sedan 3 december/),
     ).toHaveAttribute("data-tyck-till", "dolj");
+    expect(screen.queryByText("Frågan gick till")).toBeNull();
     fireEvent.click(
       screen.getByRole("button", { name: "Flytta svaret till ärende 1" }),
     );
@@ -76,6 +77,13 @@ describe("MoveAnswer (#412)", () => {
       expect(push).toHaveBeenCalledWith("/stamboken/inkorg/1"),
     );
     expect(actions.moveAnswer).toHaveBeenCalledWith(5, 1, "prod");
+  });
+
+  it("shows the address asked and the question, to compare with the answer", () => {
+    const asked = { text: "Vilken färg?", address: "vera@example.com" };
+    show(answer({}, { asked }));
+    for (const text of [asked.text, asked.address])
+      expect(screen.getByText(text)).toHaveAttribute("data-tyck-till", "dolj");
   });
 
   it("says why it cannot move instead of a button, and nothing when there is no other case", () => {
@@ -160,6 +168,9 @@ describe("a moved answer among the messages (#412)", () => {
     expect(article).toHaveTextContent(
       /Flyttat från ärende 5 · Okänd adress · 4 december/,
     );
+    expect(
+      within(article).getByRole("link", { name: "ärende 5" }),
+    ).toHaveAttribute("href", "/stamboken/inkorg/5");
     expect(article).not.toHaveTextContent("Greta");
     expect(screen.getByText("Besvarat")).toBeVisible();
     fireEvent.click(
@@ -194,10 +205,28 @@ describe("a moved answer among the messages (#412)", () => {
       "href",
       "/stamboken/inkorg/12",
     );
+    expect(screen.getByText(/Där kan du ångra flytten\.$/)).toBeVisible();
     expect(screen.queryByText("Inga meddelanden än.")).toBeNull();
     cleanup();
     thread(emptied(null));
     expect(screen.queryByText(/^Svaret är flyttat till/)).toBeNull();
+  });
+
+  it("links every mail that may be the answer beside what the case waits for (#406)", () => {
+    thread({
+      ...moved(),
+      events: [],
+      maybe_replies: [
+        { id: 57, state: "ny", unverified: true },
+        { id: 58, state: "klar", unverified: false },
+      ],
+    });
+    const link = screen.getByRole("link", { name: "ärende 57" });
+    expect(link).toHaveAttribute("href", "/stamboken/inkorg/57");
+    expect(link.parentElement).toHaveTextContent(
+      "Kanske ett svar: ärende 57 · Ny · Avsändaren är inte bekräftad",
+    );
+    expect(screen.getByRole("link", { name: "ärende 58" })).toBeVisible();
   });
 
   it("names a member, but not one whose mail was not confirmed", () => {

@@ -301,7 +301,8 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 genbanken, men inte ett svar som har flyttats in i posten; `unverified` när Gmail inte godkände avsändaren.
 
 `answer_to` (#412) är posten som ett mejl kanske är ett svar på (`maybe_item`), i listform med `refusal`: skälet till att
-svaret inte kan flyttas dit, eller `null`. `null` i stället för posten när det inte finns någon, när mejlets post är stängd
+svaret inte kan flyttas dit, eller `null`, och `asked`: `{"text", "address"}`, frågan som posten väntar på svar på och
+adressen den gick till när det var postens avsändare, annars `null`. `null` i stället för posten när det inte finns någon, när mejlets post är stängd
 och för den som inte arbetar i båda posternas genbank.
 
 `other_cases` (#404, "Fler ärenden") är samma avsändares och besättnings andra poster, eller `null`
