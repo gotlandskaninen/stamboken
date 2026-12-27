@@ -615,3 +615,160 @@ test("skötaren med tillgång till besättningen erbjuds att annonsera, när kan
   await expect(advertise).toHaveCount(0);
   await check(keeper);
 });
+
+/** The wanted ads a spec run has made: the member without a herd has no rabbit to reset by. */
+async function endWanted(page: Page) {
+  const { ads } = await (await page.request.get("/api/v2/marknad/mina")).json();
+  for (const ad of ads)
+    if (ad.kind === "sok" && ad.state !== "borttagen") {
+      const ended = await page.request.post(
+        `/api/v2/marknad/${ad.id}/avsluta`,
+        { data: {} },
+      );
+      expect(ended.ok(), await ended.text()).toBeTruthy();
+    }
+}
+
+/** Screenshots for a look by hand; nothing without the variable. */
+async function shot(page: Page, name: string) {
+  const dir = process.env.E2E_SHOTS;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/${name}-${page.viewportSize()!.width}.png`,
+      fullPage: true,
+    });
+}
+
+const koharenCount = async (page: Page) =>
+  (await (await page.request.get("/api/v2/marknad/koharen")).json())
+    .count as number;
+
+for (const width of WIDTHS) {
+  test(`en medlem utan besättning skriver vad hen söker, och bara en medlem kan svara vid ${width} px`, async ({
+    browser,
+  }) => {
+    const writer = await as(browser, "newcomer", width);
+    const manager = await as(browser, "manager", width);
+    await endWanted(writer);
+    try {
+      const before = await koharenCount(manager);
+      await writer.goto("/annonser");
+      const write = writer.getByRole("link", { name: "Skriv en sökes-annons" });
+      await expect(write).toBeVisible({ timeout: 60_000 });
+      await shot(writer, "lista-medlem");
+      await writer.goto("/stamboken/annonser");
+      await expect(write).toBeVisible({ timeout: 60_000 });
+      await write.click();
+
+      // 80 characters, one of them a long word, as the title may be
+      const title = `Hona till min besättning ${randomUUID().slice(0, 8)} avelsdjursbesättningsönskemål`;
+      const preview = writer.getByRole("button", { name: "Förhandsgranska" });
+      await hydrated(preview);
+      // the server's refusals, each at its field
+      await preview.click();
+      await expect(writer.locator("#falt-breed-error")).toHaveText(
+        "Välj en ras.",
+      );
+      await writer.getByRole("radio", { name: "Båda raserna" }).check();
+      await writer.getByLabel("Vad söker du?").fill(title);
+      await writer.getByLabel("Berätta mer").fill("Gärna viltgrå.");
+      await writer.getByLabel("Ort", { exact: true }).fill("Visby, Gotland");
+      await writer.keyboard.press("Escape");
+      await writer.getByRole("checkbox", { name: /Koharen/ }).check();
+      // a draft left and reopened
+      await writer.reload();
+      await expect(writer.getByLabel("Vad söker du?")).toHaveValue(title);
+      await hydrated(preview);
+      await preview.click();
+      await expect(writer.locator("#falt-koharen-error")).toHaveText(
+        "Koharens läsare behöver ditt telefonnummer eller din e-post. Kryssa för något av dem.",
+      );
+      await shot(writer, "formular-nekat");
+      await writer.getByRole("checkbox", { name: /Min e-post/ }).check();
+      await preview.click();
+      await expect(writer.getByText(`Sökes i Visby`)).toBeVisible();
+      await check(writer);
+      await shot(writer, "forhandsgranskning");
+      await writer.getByRole("button", { name: "Publicera" }).click();
+      await expect(heading(writer, title)).toBeVisible({ timeout: 60_000 });
+      const id = Number(writer.url().split("/").at(-1));
+      await check(writer);
+
+      const outsider = await as(browser, null, width);
+      await outsider.goto(`/annonser/${id}`);
+      await expect(
+        outsider.getByRole("heading", {
+          name: "Bara medlemmar kan svara på den här annonsen.",
+        }),
+      ).toBeVisible();
+      await expect(contact(outsider)).toHaveCount(0);
+      await check(outsider);
+      await shot(outsider, "annons-utomstaende");
+      await outsider.goto("/annonser");
+      const kind = outsider.getByRole("group", { name: "Säljes eller sökes" });
+      await hydrated(kind.getByRole("button", { name: "Sökes" }));
+      await kind.getByRole("button", { name: "Sökes" }).click();
+      await outsider
+        .getByRole("group", { name: "Ras" })
+        .getByRole("button", { name: "Mellerudskanin" })
+        .click();
+      await expect(
+        outsider.getByRole("heading", { level: 2, name: title }),
+      ).toBeVisible();
+      await check(outsider);
+      await shot(outsider, "lista-utan-konto");
+
+      const member = await as(browser, "member", width);
+      await member.goto(`/annonser/${id}`);
+      const send = member.getByRole("button", { name: "Skicka" });
+      await hydrated(send);
+      await shot(member, "annons-medlem");
+      await member.getByLabel("Meddelande").fill("Jag har en hona.");
+      await send.click();
+      await expect(
+        member.getByRole("heading", { name: "Meddelandet är skickat" }),
+      ).toBeVisible();
+
+      await expect.poll(() => koharenCount(manager)).toBe(before + 1);
+      await manager.goto("/stamboken/annonser");
+      await expect(
+        manager.getByRole("link", { name: "Ladda ner annonserna" }),
+      ).toBeVisible({ timeout: 60_000 });
+      await check(manager);
+      await shot(manager, "koharen-genbanksansvarig");
+      const file = await manager.request.get("/api/v2/marknad/koharen/fil");
+      expect(file.status()).toBe(200);
+      expect(file.headers()["content-type"]).toBe("application/zip");
+
+      await member.goto("/stamboken/annonser");
+      await expect(
+        member.getByRole("heading", { level: 1, name: "Mina annonser" }),
+      ).toBeVisible({ timeout: 60_000 });
+      await expect(member.getByText("Annonser till Koharen")).toHaveCount(0);
+      await writer.goto("/stamboken/annonser");
+      await expect(writer.getByRole("heading", { name: title })).toBeVisible();
+      await check(writer);
+      await shot(writer, "mina-annonser");
+    } finally {
+      await endWanted(writer);
+    }
+  });
+}
+
+test("ett konto utan medlemskap får ingen knapp för sökes-annons och nekas på adressen", async ({
+  browser,
+}) => {
+  const owner = await as(browser, "owner", PHONE);
+  await owner.goto("/annonser");
+  await expect(
+    owner.getByRole("heading", { level: 1, name: "Annonser" }),
+  ).toBeVisible();
+  const write = owner.getByRole("link", { name: "Skriv en sökes-annons" });
+  await expect(write).toHaveCount(0);
+  await owner.goto("/stamboken/annonser/ny?typ=sok");
+  await expect(
+    owner.getByText("Bara medlemmar kan skriva en annons."),
+  ).toBeVisible({ timeout: 60_000 });
+  await check(owner);
+  await shot(owner, "nekad-utan-medlemskap");
+});
