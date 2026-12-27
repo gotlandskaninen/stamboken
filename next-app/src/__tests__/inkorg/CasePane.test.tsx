@@ -126,6 +126,40 @@ describe("CasePane", () => {
     sessionStorage.clear();
   });
 
+  it("fills in the breeder only when every photo names the same one (#758)", () => {
+    const herds = (found: string[], more: Partial<InboxDetail> = {}) => {
+      view({
+        state: "tagen",
+        ...more,
+        assigned_to: { id: user.id, name: "Handläggare" },
+        documents: found.map((breeder_herd, i) => ({
+          ...(letter.documents as object[])[0],
+          id: i + 1,
+          doc_type: "intyg",
+          status: "ny",
+          breeder_herd,
+        })) as InboxDetail["documents"],
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Fråga någon( annan)?$/ }),
+      );
+      const value = screen.getByRole<HTMLInputElement>("textbox", {
+        name: "Besättningen som ska få frågan",
+      }).value;
+      cleanup();
+      return value;
+    };
+    expect(herds(["G2", "G2"])).toBe("G2");
+    expect(herds(["G1", "G2"])).toBe("");
+    // to remind the one already asked, without writing the herd again
+    const waits = (herd: string): Partial<InboxDetail> => ({
+      state: "vantar_uppfodare",
+      waiting_on: { to: "innehavaren", herd },
+    });
+    expect(herds([], waits("G9002"))).toBe("G9002");
+    expect(herds(["G2"], waits("G9002"))).toBe("G2");
+  });
+
   it("keeps the subject, full mail thread, skipped files and accessible rabbits together", () => {
     view();
     expect(
@@ -134,7 +168,7 @@ describe("CasePane", () => {
     expect(screen.getByText("Här är beviset. Nästa rad.").textContent).toBe(
       letter.message,
     );
-    expect(screen.getByText("En rättelse")).toBeVisible();
+    expect(screen.getByText("Ämne: En rättelse")).toBeVisible();
     expect(screen.getByText("Det ska stå 2026.")).toBeVisible();
     expect(screen.getByText("bevis.png – Filen är för liten.")).toBeVisible();
     expect(screen.getByRole("link", { name: "G9001-2611" })).toHaveAttribute(
@@ -210,8 +244,8 @@ describe("CasePane", () => {
   });
 
   it.each([
-    ["en", "Next case", "Email"],
-    ["de", "Nächster Vorgang", "E-Mail"],
+    ["en", "Next case", /wrote to your team$/],
+    ["de", "Nächster Vorgang", /skrev till er$/],
   ])(
     "localizes pane labels in %s and preserves the sender's subject and text",
     async (language, next, mail) => {

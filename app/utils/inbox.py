@@ -559,23 +559,67 @@ def _asked_sex(items):
     return {item.id: {**item.ref_data, "number": numbers.get(item.ref_id)} for item in asked}
 
 
+def waited_for(item_ids):
+    """
+    {item id: the details of what an item in vantar_uppfodare waits for}, the first first: the question that began
+    the wait and those sent since (`further`, #758), or None for a sale request, which waits for the seller. A direct
+    sale waits for no one.
+    """
+    if not item_ids:
+        return {}
+    waits = {}
+    events = InboxEvent.select(
+        InboxEvent.id, InboxEvent.item, InboxEvent.kind, InboxEvent.detail, InboxEvent.user
+    ).where(InboxEvent.item.in_(item_ids), InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT)))
+    for event in events.order_by(InboxEvent.id):
+        detail = event.detail or {}
+        if event.kind != "fraga":
+            if not detail.get("direct"):
+                waits[event.item_id] = None
+        elif detail.get("further") and waits.get(event.item_id):
+            waits[event.item_id].append(event)
+        else:
+            waits[event.item_id] = [event]
+    return waits
+
+
+def waits_for_answer(item):
+    return item.state == "vantar_uppfodare" and bool(waited_for([item.id]).get(item.id))
+
+
+def someone_has_the_question(item):
+    """A question the item waits for may have arrived: none did when every mail of the wait bounced or was stopped."""
+    sent = questions_sent(item)
+    asked = waited_for([item.id]).get(item.id) or ()
+    return any(question.id not in sent or sent[question.id]["reached"] for question in asked)
+
+
+def _late(item, detail):
+    """An answer to something else than what the item waits for now, which is still to come (#758)."""
+    question = detail.get("question")
+    if item.state == "ofullstandig":  # waits for the sender: someone else's answer to a question brings nothing of it
+        return question is not None and not detail.get("uploader")
+    waits = waited_for([item.id])
+    if item.id not in waits:
+        return False
+    asked = waits[item.id]  # None: a sale request, which no mail answers
+    return asked is None or (question is not None and question not in [event.id for event in asked])
+
+
 def state_context(items):
     """
-    {item id: what the state's label names} (#599): `waiting_on`, whom the latest question went to for an item that
-    waits for an answer (never an address), and the item's genebank's `genebank_name` and `genebank_managers` (names).
+    {item id: what the state's label names} (#599): `waiting_on`, whom the question went to that an item in
+    vantar_uppfodare has waited for the longest (never an address), and the item's genebank's `genebank_name` and
+    `genebank_managers` (names).
     """
     waiting = [i.id for i in items if i.state == "vantar_uppfodare"]
     asked = {}
-    if waiting:  # the latest question or sale request (as waits_for_sales); a question from before #377 has no "to"
-        events = InboxEvent.select(InboxEvent.item, InboxEvent.kind, InboxEvent.detail).where(
-            InboxEvent.item.in_(waiting), InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT))
-        )
-        for event in events.order_by(InboxEvent.id):
-            detail = event.detail or {}
-            if event.kind == "fraga":
-                asked[event.item_id] = {"to": detail.get("to", "innehavaren"), "herd": detail.get("herd")}
-            elif not detail.get("direct"):  # a sale registered at once waits for no one
-                asked[event.item_id] = "saljaren"
+    if waiting:
+        for item_id, questions in waited_for(waiting).items():
+            first = questions and (questions[0].detail or {})  # one from before #377 has no "to"
+            asked[item_id] = (
+                {"to": first.get("to", "innehavaren"), "herd": first.get("herd")} if questions else "saljaren"
+            )
         sales = [i for i, to in asked.items() if to == "saljaren"]
         # the latest request still waiting, at genbanksansvarig while it is escalated (Codex 2026-12-20)
         requests = (
@@ -704,17 +748,13 @@ def queue_groups(items, user, fresh=None):
     """
     fresh, at = news(items, user) if fresh is None else fresh, now()
     managed = {i.id for i in items if manages(user, i.genebank_id)}
-    asked = {}  # the latest question or sale request: a question to genbanksansvarig waits for the user
-    events = InboxEvent.select(InboxEvent.item, InboxEvent.kind, InboxEvent.detail, InboxEvent.user).where(
-        InboxEvent.item.in_([i.id for i in items if i.id in managed and i.state == "vantar_uppfodare"]),
-        InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT)),
-    )
-    for event in events.order_by(InboxEvent.id):
-        detail = event.detail or {}
-        if event.kind == "fraga" or not detail.get("direct"):  # an escalated request is an item of its own
-            asked[event.item_id] = (
-                event.kind == "fraga" and detail.get("to") == "genbanksansvarig" and event.user_id != user.id
-            )
+    # a question to genbanksansvarig waits for the user; an escalated sale request is an item of its own
+    asked = {
+        item_id: any((q.detail or {}).get("to") == "genbanksansvarig" and q.user_id != user.id for q in questions or ())
+        for item_id, questions in waited_for(
+            [i.id for i in items if i.id in managed and i.state == "vantar_uppfodare"]
+        ).items()
+    }
     asks_member = _unanswered_sex(items)
     handlers = {u.id: u for u in User.select().where(User.id.in_({i.assigned_to_id for i in items} - {None}))}
 
@@ -2483,6 +2523,7 @@ def item_mails(item):
             "status": row.status,
             "to": "sender" if row.ref_type == "inbox_item" else "buyer",
             "sale": states.get((row.params or {}).get("request_id")),
+            "event": (row.params or {}).get("event_id"),  # the event whose note it carries, for an incomplete item
         }
         for row in MailMessage.select().where(about).order_by(MailMessage.id)
     ]
@@ -2510,7 +2551,8 @@ def questions_sent(item):
     """
     The mail of each question on the item (inlasning.fraga), by its `fraga` event: whom it went to, as names (none
     for a mailed item's address, which the history never shows) and the herd, and the mail queue's status. A question
-    to the genebank's managers is one mail each: their names, and the status that most needs seeing.
+    to the genebank's managers is one mail each: their names, the status that most needs seeing, and that of the
+    copies that may arrive (`reached`), None when no one can have it.
     """
     rows = list(
         MailMessage.select()
@@ -2538,6 +2580,9 @@ def questions_sent(item):
             "name": ", ".join(filter(None, [n for n, status in mail["names"] if status != "cancelled"])) or None,
             "herd": mail["herd"],
             "status": min(mail["statuses"], key=lambda s: _MAIL_CONCERN.index(s) if s in _MAIL_CONCERN else 0),
+            "reached": min(
+                (s for s in mail["statuses"] if s in _MAY_ARRIVE), key=_MAY_ARRIVE[::-1].index, default=None
+            ),
         }
         for event_id, mail in sent.items()
     }
@@ -2545,6 +2590,7 @@ def questions_sent(item):
 
 # The mail queue's statuses, the one most in need of seeing first (questions_sent).
 _MAIL_CONCERN = ("bounced", "failed", "blocked", "queued", "sending", "logged", "sent", "cancelled")
+_MAY_ARRIVE = ("queued", "sending", "logged", "sent")
 
 
 def open_item(item, user):
@@ -2714,17 +2760,10 @@ def _sender_exchange(items):
 
 def _waiting_for_sender(items):
     """
-    The items that wait for their sender: marked incomplete, or the last question went to the sender and no sale
-    request was made after it (that waits for the seller).
+    The items that wait for their sender: marked incomplete, or a question they wait for went to the sender.
     """
-    asking = [item.id for item in items if item.state == "vantar_uppfodare"]
-    last = (
-        InboxEvent.select(InboxEvent.item, InboxEvent.detail)
-        .where(InboxEvent.item.in_(asking) & InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT)))
-        .distinct(InboxEvent.item)
-        .order_by(InboxEvent.item, InboxEvent.at.desc(), InboxEvent.id.desc())
-    )
-    waiting = {event.item_id for event in last if (event.detail or {}).get("to") == "avsandaren"} if asking else set()
+    waits = waited_for([item.id for item in items if item.state == "vantar_uppfodare"])
+    waiting = {i for i, asked in waits.items() if any((q.detail or {}).get("to") == "avsandaren" for q in asked or ())}
     return waiting | {item.id for item in items if item.state == "ofullstandig"} | _unanswered_sex(items)
 
 
@@ -2926,6 +2965,7 @@ def add_answer(item, detail):
     if (
         item.state in ("vantar_uppfodare", "ofullstandig")
         and not detail.get("forwarder")
+        and not _late(item, detail)
         and (not detail.get("uploader") or item.id in _waiting_for_sender([item]))
     ):
         _set_state(item, "tagen")

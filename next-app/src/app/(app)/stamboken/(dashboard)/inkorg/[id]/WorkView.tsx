@@ -38,6 +38,7 @@ import {
   canEditDocuments,
   canSave,
   canSell,
+  mayAsk,
   CERT_FORMAT_LABEL,
   DIGITAL_FORMATS,
   hasSellerBox,
@@ -78,6 +79,7 @@ import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
 import HelpTooltip from "@/components/genetics/HelpTooltip";
 import { AskBreeder } from "./AskBreeder";
+import { MailThread, waitFacts } from "./MailThread";
 import { labelOf } from "./ReconcileTable";
 import {
   EscalatedSaleCard,
@@ -96,7 +98,6 @@ import { CertificateForm } from "./CertificateForm";
 import {
   ItemMails,
   MailFacts,
-  MailThread,
   SenderUnconfirmed,
   ForwardedBy,
 } from "./MailFacts";
@@ -311,7 +312,7 @@ export function WorkView({
   herds: GenebankHerd[];
   people: Person[];
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const mode = useMode();
   const { offerUndo } = useQueueUndo();
   useEffect(() => {
@@ -330,11 +331,15 @@ export function WorkView({
   // No role in the item's genebank: read only (the server refuses the rest anyway).
   const editable = !noRole && canEditDocuments(item, user);
   const saving = !noRole && canSave(item, user);
-  const mayAsk =
-    !noRole &&
-    item.ref_type !== "kon" &&
-    item.state === "tagen" &&
-    item.assigned_to?.id === user.id;
+  const asks = !noRole && mayAsk(item, user);
+  const wait = waitFacts(item, { t, lang: i18n.language });
+  const backRef = useRef<HTMLButtonElement>(null);
+  const frameFor = (form: typeof cropFor) => (on: boolean) => {
+    if (on) {
+      setCropFor(form);
+      setCrop({ x: 0.2, y: 0.2, w: 0.6, h: 0.3 });
+    } else if (cropFor === form) setCrop(null); // the other form's frame is not this one's to take off
+  };
   const selling = !noRole && canSell(item, user);
   // Köpt kanin: also while the item waits for its requests, for the next certificate (#450).
   const requesting = saving || (editable && !!item.waits_for_sales);
@@ -476,8 +481,10 @@ export function WorkView({
     doc ? initialFrame(doc) : null,
   );
   const [selectedRect, setSelectedRect] = useState<number | null>(null);
-  // "Bifoga utsnitt": the frame on the photo, in the view's rotation.
+  // "Skicka med en del av fotot": the frame on the photo, in the view's rotation.
   const [crop, setCrop] = useState<Rect | null>(null);
+  // Which question the frame on the photo goes with: two forms may be open, and only one of them asked for it.
+  const [cropFor, setCropFor] = useState<"messages" | "differs">("messages");
   // "Räta upp": unsaved until the handler saves it, and carried into the masking step, which stores it.
   // Reset when the document or the handler changes, as the rotation is.
   const [straighten, setStraighten] = useState(doc?.straighten ?? 0);
@@ -927,7 +934,44 @@ export function WorkView({
             <SexCase key={item.id} item={item} />
           </div>
         )}
-        <MailThread item={item} />
+        <MailThread item={item} userId={user.id} t={t} lang={i18n.language}>
+          {(asks || item.note_choices) && (
+            <>
+              {asks && (
+                <AskBreeder
+                  // Another document closes the form: its herd was the other document's breeder.
+                  key={doc?.id ?? 0}
+                  itemId={item.id}
+                  replyTo={item.reply_to ?? null}
+                  breederHerd={
+                    doc?.breeder_herd ?? item.waiting_on?.herd ?? null
+                  }
+                  managers={item.can_ask_managers === true}
+                  // A part of the photo at an unsaved angle would be cut at the saved one.
+                  documentId={doc && !masking && !unsavedAngle ? doc.id : null}
+                  crop={
+                    crop && doc && cropFor === "messages"
+                      ? toApiRects([
+                          rotateRect(crop, (doc.rotation - rotation) / 90),
+                        ])[0]
+                      : null
+                  }
+                  turn={doc && { rotation: doc.rotation, straighten }}
+                  onFrame={frameFor("messages")}
+                  onShowPhoto={() => backRef.current?.focus()}
+                />
+              )}
+              {item.note_choices && (
+                <WriteNote
+                  key={`note-${user.id}-${item.id}`}
+                  itemId={item.id}
+                  userId={user.id}
+                  choices={item.note_choices}
+                />
+              )}
+            </>
+          )}
+        </MailThread>
         {/* Left: documents, the item and its actions */}
         <aside className={`sb-card ${styles.card}`} aria-label="Ärendet">
           {docs.length > 0 && (
@@ -1139,43 +1183,11 @@ export function WorkView({
             letter={item.genebank?.[0]?.toUpperCase()}
           />
 
-          {mayAsk && (
-            <AskBreeder
-              // Another document closes the form: its herd was the other document's breeder.
-              key={doc?.id ?? 0}
-              itemId={item.id}
-              replyTo={item.reply_to ?? null}
-              breederHerd={doc?.breeder_herd ?? null}
-              managers={item.can_ask_managers === true}
-              // A part of the photo at an unsaved angle would be cut at the saved one.
-              documentId={doc && !masking && !unsavedAngle ? doc.id : null}
-              crop={
-                crop && doc
-                  ? toApiRects([
-                      rotateRect(crop, (doc.rotation - rotation) / 90),
-                    ])[0]
-                  : null
-              }
-              turn={doc && { rotation: doc.rotation, straighten }}
-              onFrame={(on) =>
-                setCrop(on ? { x: 0.2, y: 0.2, w: 0.6, h: 0.3 } : null)
-              }
-            />
-          )}
-
           {allActions.includes("tilldela") && (
             <AssignItem item={item} people={people} />
           )}
 
           <QueueUndoStatus />
-          {item.note_choices && (
-            <WriteNote
-              key={`note-${user.id}-${item.id}`}
-              itemId={item.id}
-              userId={user.id}
-              choices={item.note_choices}
-            />
-          )}
           <ItemMails mails={item.mails ?? []} />
           <details className={styles.history}>
             <summary>Historik ({item.events.length})</summary>
@@ -1210,6 +1222,24 @@ export function WorkView({
           )}
           {doc && (
             <>
+              {crop && cropFor === "messages" && (
+                <p className={styles.note}>
+                  {t("queueDetail.ask.frame")}{" "}
+                  <button
+                    ref={backRef}
+                    type="button"
+                    className="sb-btn sb-btn-secondary sb-btn-sm"
+                    onClick={() =>
+                      document
+                        .getElementById(`ask-${item.id}`)
+                        ?.querySelector("textarea")
+                        ?.focus()
+                    }
+                  >
+                    {t("queueDetail.ask.backToForm")}
+                  </button>
+                </p>
+              )}
               <PhotoViewer
                 key={doc.id}
                 src={`${apiBase}/v2/inkorg/${item.id}/dokument/${doc.id}/original`}
@@ -1485,13 +1515,21 @@ export function WorkView({
                   ? "Ärendet är stängt."
                   : item.ref_type && !reportPhoto
                     ? `Ärendet gäller ${item.ref_type} ${item.ref_id ?? ""} och avgörs där, inte i kön.`
-                    : item.assigned_to?.id === user.id
-                      ? item.waits_for_sales
-                        ? "Ärendet väntar på svar på försäljningsbegäran. Köpt kanin skickar en begäran för nästa intyg. Arbeta vidare för att spara."
-                        : "Ärendet väntar. Arbeta vidare för att spara."
-                      : item.assigned_to
-                        ? `${item.assigned_to.name} har ärendet. Ta över det för att spara.`
-                        : "Ta ärendet för att spara."}
+                    : null}
+                {!CLOSED_STATES.includes(item.state) &&
+                  (!item.ref_type || reportPhoto) && (
+                    <>
+                      {wait && (
+                        // the same as the line at the top of the messages (#758); it may name the sender
+                        <span data-tyck-till="dolj">{wait.full} </span>
+                      )}
+                      {item.assigned_to?.id === user.id
+                        ? `${item.waits_for_sales ? "Köpt kanin skickar en begäran för nästa intyg. " : ""}Klicka på Arbeta vidare om du vill spara ändå.`
+                        : item.assigned_to
+                          ? `${item.assigned_to.name} har ärendet. Ta över det för att spara.`
+                          : "Ta ärendet för att spara."}
+                    </>
+                  )}
                 {(!item.ref_type || reportPhoto) && takeButtons.length > 0 && (
                   <div className={styles.row} style={{ marginTop: 8 }}>
                     {takeButtons.map((a) => (
@@ -2058,7 +2096,7 @@ export function WorkView({
               canAsk={requesting}
               canRetract={editable}
               askBreeder={
-                mayAsk
+                asks
                   ? (text, herd, onDone) => (
                       <AskBreeder
                         itemId={item.id}
@@ -2068,7 +2106,7 @@ export function WorkView({
                         managers={item.can_ask_managers === true}
                         documentId={!masking && !unsavedAngle ? doc.id : null}
                         crop={
-                          crop
+                          crop && cropFor === "differs"
                             ? toApiRects([
                                 rotateRect(
                                   crop,
@@ -2078,11 +2116,7 @@ export function WorkView({
                             : null
                         }
                         turn={{ rotation: doc.rotation, straighten }}
-                        onFrame={(on) =>
-                          setCrop(
-                            on ? { x: 0.2, y: 0.2, w: 0.6, h: 0.3 } : null,
-                          )
-                        }
+                        onFrame={frameFor("differs")}
                         draft={text}
                         onClose={onDone}
                       />

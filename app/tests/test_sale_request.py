@@ -1202,7 +1202,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
             [(m["kind"], m["to"], m["sale"]) for m in mails],
             [("forsaljning.skickad", "sender", "godkand"), ("forsaljning.svar", "buyer", "godkand")],
         )  # not the seller's request
-        self.assertEqual(set(mails[0]), {"kind", "at", "status", "to", "sale"})  # never to whom
+        self.assertEqual(set(mails[0]), {"kind", "at", "status", "to", "sale", "event"})  # never to whom
         [document] = self.detail()["documents"]
         self.assertEqual(document["status"], "sparad")  # the copy is left (#602)
         self.copied()
