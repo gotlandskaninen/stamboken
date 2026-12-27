@@ -2,6 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { fetchApi } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
+import { MANUAL_PATH } from "@/lib/constants";
+import { REPORT_FILM_ANCHOR } from "@/lib/films";
+import { hasReportFilm } from "@/lib/films-server";
 import { getInboxCount } from "@/lib/inkorg-server";
 import { Masthead } from "@/components/shell/Masthead";
 import {
@@ -36,6 +39,8 @@ export default async function ArsrapportIndex() {
     (await getInboxCount()
       .then((c) => c.works_in_queue)
       .catch(() => false));
+
+  const film = await hasReportFilm();
 
   return (
     <>
@@ -79,6 +84,13 @@ export default async function ArsrapportIndex() {
               </li>
             ))}
           </ul>
+        )}
+        {film && (
+          <p className={styles.herdLine}>
+            <a href={MANUAL_PATH + REPORT_FILM_ANCHOR}>
+              Se filmen: så gör du årsrapporten
+            </a>
+          </p>
         )}
       </div>
     </>
