@@ -5,6 +5,7 @@ isort:skip_file
 """
 
 import os
+import uuid
 from datetime import datetime, timezone
 
 import peewee
@@ -15,7 +16,8 @@ import utils.database as db  # noqa: E402
 
 from tests.database_test import DatabaseTest, IsolatedSchemaTest, rewind_migrations  # noqa: E402
 
-TABLES = ("ad", "ad_rabbit", "ad_message")
+AD_TABLES = ("ad", "ad_rabbit", "ad_message", "ad_kit")
+TABLES = (*AD_TABLES, "rabbit_photo")  # whose schema the migrations must give as init() does
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 
@@ -42,13 +44,13 @@ def schema():
 class TestUpgrade(IsolatedSchemaTest):
     def test_migration_creates_the_tables(self):
         new = schema()
-        db.DATABASE.execute_sql("DROP TABLE IF EXISTS ad_message, ad_rabbit, ad")
+        db.DATABASE.execute_sql("DROP TABLE IF EXISTS ad_message, ad_kit, ad_rabbit, ad")
         rewind_migrations(82)
-        self.assertFalse(set(TABLES) & set(db.DATABASE.get_tables()))
+        self.assertFalse(set(AD_TABLES) & set(db.DATABASE.get_tables()))
 
         db.check_migrations()
 
-        self.assertLessEqual(set(TABLES), set(db.DATABASE.get_tables()))
+        self.assertLessEqual(set(AD_TABLES), set(db.DATABASE.get_tables()))
         self.assertEqual(schema(), new)
         rewind_migrations(82)
         db.check_migrations()  # the tables are already there
@@ -79,7 +81,7 @@ class TestUpgrade(IsolatedSchemaTest):
         new = schema()
         ad = make_ad(self)
         db.DATABASE.execute_sql(  # the table as it was at 83
-            "ALTER TABLE ad DROP CONSTRAINT ad_kind_check, DROP COLUMN kind, DROP COLUMN title, "
+            "ALTER TABLE ad DROP CONSTRAINT ad_kind_check, DROP COLUMN breeding_id, DROP COLUMN kind, DROP COLUMN title, "
             "DROP COLUMN koharen_at, ALTER COLUMN herd_id SET NOT NULL, ALTER COLUMN genebank_id SET NOT NULL"
         )
         rewind_migrations(83)
@@ -105,6 +107,58 @@ class TestUpgrade(IsolatedSchemaTest):
                 with db.DATABASE.atomic():
                     db.Ad.update(values).where(db.Ad.id == ad.id).execute()
         db.Ad.update(kind="sok", herd=None, genebank=None, title="Hona").where(db.Ad.id == ad.id).execute()
+
+
+class TestUpgradeToLitters(IsolatedSchemaTest):
+    def test_migration_to_litter_ads_keeps_the_ads_and_photos(self):
+        new = schema()
+        ad = make_ad(self)
+        rabbit = db.Individual.create(origin_herd=self.herds[0], number="G1-2499")
+        photo = db.RabbitPhoto.create(id=uuid.uuid4(), individual=rabbit, herd=self.herds[0], is_first=True)
+        db.DATABASE.execute_sql("DROP TABLE ad_kit")  # the tables as they were at 84
+        db.DATABASE.execute_sql(
+            "ALTER TABLE rabbit_photo DROP CONSTRAINT rabbit_photo_owner_check, DROP COLUMN breeding_id, "
+            "ALTER COLUMN individual_id SET NOT NULL"
+        )
+        db.DATABASE.execute_sql("ALTER TABLE ad DROP CONSTRAINT ad_kind_check, DROP COLUMN breeding_id")
+        db.DATABASE.execute_sql(
+            "ALTER TABLE ad ADD CONSTRAINT ad_kind_check CHECK ((kind = 'salj' AND herd_id IS NOT NULL AND "
+            "genebank_id IS NOT NULL AND title IS NULL) OR (kind = 'sok' AND herd_id IS NULL))"
+        )
+        rewind_migrations(85)
+
+        db.check_migrations()
+
+        self.assertEqual(schema(), new)
+        self.assertEqual(db.Ad.get_by_id(ad.id).breeding_id, None)
+        kept = db.RabbitPhoto.get_by_id(photo.id)
+        self.assertEqual((kept.individual_id, kept.breeding_id, kept.is_first), (rabbit.id, None, True))
+        rewind_migrations(85)
+        db.check_migrations()  # already there
+        self.assertEqual(schema(), new)
+
+        litter = db.Breeding.create(breeding_herd_id=self.herds[0])
+        first = db.RabbitPhoto.create(id=uuid.uuid4(), breeding=litter, herd=self.herds[0], is_first=True)
+        bad = [
+            lambda: db.RabbitPhoto.create(id=uuid.uuid4(), herd=self.herds[0]),  # no owner
+            lambda: db.RabbitPhoto.update(individual=rabbit).where(db.RabbitPhoto.id == first.id).execute(),
+            lambda: db.RabbitPhoto.create(id=uuid.uuid4(), breeding=litter, herd=self.herds[0], is_first=True),
+            lambda: db.Ad.update(kind="sok", herd=None, genebank=None, breeding=litter).execute(),
+        ]
+        for number, change in enumerate(bad):
+            with self.subTest(number=number), self.assertRaises(peewee.IntegrityError):
+                with db.DATABASE.atomic():
+                    change()
+
+        db.Ad.update(breeding=litter).execute()
+        bunny = db.Bunny.create(breeding=litter, slot_order=1)
+        db.AdKit.create(ad=ad, bunny=bunny)
+        with self.assertRaises(peewee.IntegrityError), db.DATABASE.atomic():
+            db.AdKit.create(ad=ad, bunny=bunny)
+        bunny.delete_instance()
+        self.assertEqual(db.AdKit.select().count(), 0)
+        db.Breeding.delete_by_id(litter.id)
+        self.assertEqual((db.Ad.select().count(), db.RabbitPhoto.select().count()), (0, 1))
 
 
 class TestAdTables(DatabaseTest):

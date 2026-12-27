@@ -110,9 +110,11 @@ INSERT INTO pending_litter VALUES (1);
 CREATE TABLE ad (id int PRIMARY KEY);
 CREATE TABLE ad_rabbit (id int PRIMARY KEY, ad_id int REFERENCES ad);
 CREATE TABLE ad_message (id int PRIMARY KEY, ad_id int REFERENCES ad);
+CREATE TABLE ad_kit (id int PRIMARY KEY, ad_id int REFERENCES ad);
 INSERT INTO ad VALUES (1);
 INSERT INTO ad_rabbit VALUES (1, 1);
 INSERT INTO ad_message VALUES (1, 1);
+INSERT INTO ad_kit VALUES (1, 1);
 CREATE TABLE report_access_code (id serial PRIMARY KEY, revoked_at timestamptz);
 ALTER TABLE yearly_report_submission ADD COLUMN access_code_id int REFERENCES report_access_code;
 CREATE TABLE yearly_report_round_genebank (id int PRIMARY KEY, sent_at timestamptz);
@@ -164,7 +166,7 @@ check "the sale proposals come over without rows" 0 "$(sql -d dst -c 'SELECT cou
 check "the buyers' requests (#374) come over without rows" 0 "$(sql -d dst -c 'SELECT count(*) FROM sale_request')"
 check "pending litters come over without rows" 0 "$(sql -d dst -c 'SELECT count(*) FROM pending_litter')"
 check "the rabbit ads (#60) come over without rows" "0|0|0" \
-  "$(sql -d dst -c 'SELECT (SELECT count(*) FROM ad), (SELECT count(*) FROM ad_rabbit), (SELECT count(*) FROM ad_message)')"
+  "$(sql -d dst -c 'SELECT (SELECT count(*) FROM ad), (SELECT count(*) FROM ad_rabbit), (SELECT count(*) FROM ad_message), (SELECT count(*) FROM ad_kit)')"
 
 check "the report links are revoked, and the rows stay for the submissions" "2|0|1" \
   "$(sql -d dst -c 'SELECT count(*), count(*) FILTER (WHERE revoked_at IS NULL), (SELECT count(access_code_id) FROM yearly_report_submission) FROM report_access_code')"
