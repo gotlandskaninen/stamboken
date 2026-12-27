@@ -1170,6 +1170,7 @@ export function WorkView({
             <WriteNote
               key={`note-${item.id}`}
               itemId={item.id}
+              userId={user.id}
               choices={item.note_choices}
             />
           )}

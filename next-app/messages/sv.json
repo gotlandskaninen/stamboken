@@ -119,7 +119,8 @@
       "noProof": "bevis saknas",
       "stalled": "står still",
       "skipped": "bilden sparades inte",
-      "longWait": "har väntat länge"
+      "longWait": "har väntat länge",
+      "unsaved": "Du har en anteckning som inte är sparad"
     },
     "states": {
       "ny": "Ny",

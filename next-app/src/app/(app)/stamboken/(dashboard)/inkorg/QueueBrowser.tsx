@@ -10,6 +10,8 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { noteKey, recallDraft } from "@/components/marknad/draft";
+import { useMode } from "@/lib/mode-context";
 import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import EventOutlinedIcon from "@mui/icons-material/EventOutlined";
 import MailOutlinedIcon from "@mui/icons-material/MailOutlined";
@@ -101,11 +103,13 @@ function Flags({ flags }: { flags: string[] }) {
 /** A case of the reader's: what it asks for, and the button that opens it (#743). The whole row is the link. */
 function TodoRow({
   item,
+  unsaved,
   userId,
   now,
   first,
 }: {
   item: InboxItem;
+  unsaved: boolean;
   userId: number;
   now: number;
   first: boolean;
@@ -119,6 +123,7 @@ function TodoRow({
       (flag !== "longWait" || item.group === "beslut") &&
       (flag !== "stalled" || item.group === "nytt"),
   );
+  if (unsaved) flags.push("unsaved");
   const handler =
     item.assigned_to && item.assigned_to.id !== userId
       ? item.assigned_to.name
@@ -167,10 +172,12 @@ function TodoRow({
 
 function QueueRow({
   item,
+  unsaved,
   userId,
   now,
 }: {
   item: InboxItem;
+  unsaved: boolean;
   userId: number;
   now: number;
 }) {
@@ -238,7 +245,9 @@ function QueueRow({
           {since.text}
         </span>
       </div>
-      <Flags flags={rowFlags(item, since.late)} />
+      <Flags
+        flags={[...rowFlags(item, since.late), ...(unsaved ? ["unsaved"] : [])]}
+      />
     </>
   );
 }
@@ -281,6 +290,20 @@ export function QueueBrowser({
   const input = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pane = useRef<HTMLElement>(null);
+  const mode = useMode();
+  const [unsaved, setUnsaved] = useState(new Set<number>());
+  useEffect(() => {
+    // the drafts exist only in the browser
+    setUnsaved(
+      new Set(
+        data.items
+          .map((item) => item.id)
+          .filter(
+            (id) => id !== selected && recallDraft(noteKey(user.id, mode, id)),
+          ),
+      ),
+    );
+  }, [data.items, selected, user.id, mode]);
   const list = useRef<HTMLElement>(null);
   // where the page stood when the case was opened from the list; null: it was not
   const scrolled = useRef<number | null>(null);
@@ -382,7 +405,15 @@ export function QueueBrowser({
     </li>
   );
   const plainRow = (item: InboxItem) =>
-    row(item, <QueueRow item={item} userId={user.id} now={now} />);
+    row(
+      item,
+      <QueueRow
+        item={item}
+        unsaved={unsaved.has(item.id)}
+        userId={user.id}
+        now={now}
+      />,
+    );
 
   function section({ group, count, shown }: NonNullable<typeof groups>[0]) {
     const yours = YOUR_GROUPS.includes(group);
@@ -442,6 +473,7 @@ export function QueueBrowser({
                     item,
                     <TodoRow
                       item={item}
+                      unsaved={unsaved.has(item.id)}
                       userId={user.id}
                       now={now}
                       // one green button on the page: the first thing to do, or the open case's own

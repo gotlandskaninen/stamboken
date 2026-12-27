@@ -119,7 +119,8 @@
       "noProof": "missing proof of transfer",
       "stalled": "stalled",
       "skipped": "image was not saved",
-      "longWait": "long wait"
+      "longWait": "long wait",
+      "unsaved": "You have a note that is not saved"
     },
     "states": {
       "ny": "New",
