@@ -708,9 +708,9 @@ class TestTheYearTheNumberCarries(ReconcileTest):
         self.assertNotIn("holder", self.answer(mode="pappersintyg", individual="G9001-2412"))
 
     def test_no_tip_against_the_rabbits_own_litter(self):
-        self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), [("G9001-2212", "female", "Elsa")])
-        rabbit = {"mode": "pappersintyg", "individual": "G9001-2212"}  # born 2024 in Stamboken, its number says 22
-        self.assertIsNone(self.tip("G9001-2212", "2020-05-10", **rabbit))
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), [("G9001-2277", "female", "Elsa")])
+        rabbit = {"mode": "pappersintyg", "individual": "G9001-2277"}  # born 2024 in Stamboken, its number says 22
+        self.assertIsNone(self.tip("G9001-2277", "2020-05-10", **rabbit))
         self.assertEqual(self.answer(**rabbit)["holder"], "G9001")
 
 
@@ -806,6 +806,7 @@ class TestWhatTheUserMayRead(ReconcileTest):
             "paper_certificate": ("skiljer", "används redan", "används redan"),
         }
         expected_rows = rows_of(NEW_ROWS, **(seen | changed))
+        expected_rows["birth_date"]["tip"] = "Numret börjar med 23, så kaninen är född 2023."  # G9003-2311 typed
         links = {key: row.pop("link") for key, row in answer["rows"].items() if "link" in row}
         self.assertNotIn(self.father.number, links.values())
         self.assertEqual(answer["rows"], expected_rows)

@@ -1201,6 +1201,7 @@ def _register_new(body, user, grant, item):
     if missing := _missing_from_paper(body):
         raise inbox.InboxError(400, missing)
     form = {key: body[key] for key in REGISTRATION_FIELDS if key in body}
+    form.update(inbox_reconcile.paper_texts(form))  # #762: stored and listed without the spaces typed around them
     form["certificate_type"] = "paper"
     try:
         inbox.check_kit_litter(item, form)
