@@ -1980,7 +1980,7 @@ Under listan:
   finns ditt svar på kaninens rad.
   Kullen syns också i den inskickade rapporten. Tryck på **Ändra** för att slutföra den.
   Blev något fel i en kull som väntar, ta bort den med **Ta bort** och lägg till den igen.
-  När köpet är godkänt får du ett mejl och en notis om att kullen kan slutföras. Det gäller
+  När köpet är registrerat får du ett mejl och en notis om att kullen kan slutföras. Det gäller
   både när säljaren och när genbanksansvarig godkänner köpet. Kullen registreras inte av sig själv.
   När raden visar **Kan slutföras** klickar du på **Slutför kullen**. Mor, far,
   födelsedatum och antal är ifyllda. Kontrollera antalen och klicka på **Spara kullen**.

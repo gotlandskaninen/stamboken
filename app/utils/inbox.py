@@ -120,8 +120,8 @@ NOTICE_TEXTS = {
 # #584, the buyer's: the doe a litter in a report waited for came (arsrapport.queue_kop_besked). Never in the digest:
 # the main member has a mail of its own, and the account that saved the litter has only the notice.
 LITTER_NOTICES = {
-    "kull_kan_slutforas": "Köpet av {number} är godkänt. Nu kan du slutföra kullen efter {name}.",
-    "kull_registreras": "Köpet av {number} är godkänt. Registrera kullen efter {name} under Kullar och parningar. "
+    "kull_kan_slutforas": "Köpet av {number} är registrerat. Nu kan du slutföra kullen efter {name}.",
+    "kull_registreras": "Köpet av {number} är registrerat. Registrera kullen efter {name} under Kullar och parningar. "
     "Kullen räknas inte i årsrapporten.",
 }
 SALE_REQUEST_EVENT = "forsaljning"  # the item's event when its handler made a sale request (utils/sale_request.py)

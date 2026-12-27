@@ -532,11 +532,11 @@ class TestPendingLitters(ReportRequestTest):
         self.assertEqual(self.mails("forsaljning.svar"), [])
         [(_, subject, body)] = self.mails(KULL)
         self.assertEqual(subject, f"{self.a.number} är registrerad i din besättning")
-        self.assertIn(f"Köpet av {self.a.number} är godkänt. Hon står i G9001 från 14 maj 2025.", body)
+        self.assertIn(f"Köpet av {self.a.number} är registrerat. Hon står i G9001 från 14 maj 2025.", body)
         self.assertIn(
             "Nu kan du slutföra kullen efter Kanel. Öppna årsrapporten för 2025 och tryck Slutför kullen.", body
         )
-        text = f"Köpet av {self.a.number} är godkänt. Nu kan du slutföra kullen efter Kanel."
+        text = f"Köpet av {self.a.number} är registrerat. Nu kan du slutföra kullen efter Kanel."
         self.assertEqual(self.litter_notices(), [("kull_kan_slutforas", text)])
 
     def test_seller_approval_tells_the_buyer_the_litter_can_be_finished(self):
@@ -703,7 +703,7 @@ class TestPendingLitters(ReportRequestTest):
         self.assertIn(closed, body)
         self.assertNotIn("Slutför", body)
         text = (
-            f"Köpet av {self.a.number} är godkänt. Registrera kullen efter Kanel under Kullar och parningar. "
+            f"Köpet av {self.a.number} är registrerat. Registrera kullen efter Kanel under Kullar och parningar. "
             "Kullen räknas inte i årsrapporten."
         )
         self.assertEqual(self.litter_notices(), [("kull_registreras", text)])
