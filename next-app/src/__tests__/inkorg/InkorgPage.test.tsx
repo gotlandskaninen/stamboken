@@ -33,6 +33,7 @@ vi.mock("@/lib/inkorg-server", () => ({
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/GmailAlarm", () => ({
   GmailAlarm: () => null,
 }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/QueueControls", () => ({
   AssignHerd: () => null,
 }));
@@ -815,6 +816,31 @@ describe("Inkorg", () => {
         screen.getByText("Det som behöver dig hör till en annan genbank"),
       ).toBeVisible();
       expect(screen.queryByText("Inget väntar på dig")).toBeNull();
+    });
+
+    it("says which case has a note that is not saved, but not of the open one", async () => {
+      for (const id of [31, 32])
+        sessionStorage.setItem(`inkorg:3:prod:${id}`, '{"text":"Ringde"}');
+      const list = grouped([
+        item(31, "folj"),
+        item(32, "nya"),
+        item(33, "nya"),
+      ]);
+      fetchApi.mockImplementation(async (path: string) =>
+        path === "/v2/inkorg/31"
+          ? { ...row, id: 31, documents: [], events: [] }
+          : list,
+      );
+      const unsaved = () =>
+        [31, 32, 33].filter((id) =>
+          link(id).textContent?.includes("en anteckning som inte är sparad"),
+        );
+      await show();
+      expect(unsaved()).toEqual([31, 32]);
+      cleanup();
+      await show({ arende: "31" });
+      expect(unsaved()).toEqual([32]);
+      sessionStorage.clear();
     });
 
     it("goes on from where the open case stood, also when it has moved or closed", async () => {

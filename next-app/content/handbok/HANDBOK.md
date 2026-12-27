@@ -861,6 +861,9 @@ knappen.
 **Skriv anteckning** i ärendet, skriver vad som sades, väljer vem anteckningen gäller (avsändaren,
 besättningens innehavare eller ingen särskild person) och klickar **Spara anteckningen**. Det går
 för alla som arbetar i ärendets genbank, utan att ta över ärendet, också när det är stängt.
+Går du till ett annat ärende innan du har sparat ligger texten kvar, och ärendets rad i listan säger **Du har
+en anteckning som inte är sparad**. Är gruppen hopfälld syns inte raden. Stänger du fliken i webbläsaren
+försvinner texten.
 Anteckningen står bland mejlen med gul bakgrund och rubriken **Anteckning** och datumet. Den mejlas
 aldrig och syns inte under Mina inskick, och den som bara får läsa ärendet (den andra genbanken) ser den
 inte. Skriv bara det som behövs, så som du kan visa personen, aldrig hälsa, personnummer eller

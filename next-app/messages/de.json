@@ -119,7 +119,8 @@
       "noProof": "Übergabenachweis fehlt",
       "stalled": "ohne Fortschritt",
       "skipped": "Bild wurde nicht gespeichert",
-      "longWait": "lange Wartezeit"
+      "longWait": "lange Wartezeit",
+      "unsaved": "Du hast eine Notiz, die nicht gespeichert ist"
     },
     "states": {
       "ny": "Neu",
