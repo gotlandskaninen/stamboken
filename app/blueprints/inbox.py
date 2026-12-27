@@ -467,6 +467,58 @@ def _next_row(query, ordering, after, newest, limit):
     return {"id": row.id, "offset": before // limit * limit}
 
 
+GROUP_SHOWS = 5  # rows of a group before "Visa alla"; what waits or is a colleague's shows none
+
+
+def _grouped(query, args, newest):
+    """
+    #743 `grouped=1`: the open items in `query` by what they ask of the reader, each group with its first rows. The
+    row `after` (the open case) is always among them, and stays under `group` "nytt" while it is open: opening it
+    read its news. `next_in_list` goes on from the group it stood in, also when it is closed or moved since.
+    """
+    after, stood = args.get("after", type=int), args.get("group")
+    every = list(InboxItem.select().where(inbox.queued(), InboxItem.state.in_(inbox.OPEN_STATES)))
+    group_of = inbox.queue_groups(every, current_user)
+    listed = set(query.where(InboxItem.state.in_(inbox.OPEN_STATES)).select(InboxItem.id).scalars())
+    if stood == "nytt" and any(i.id == after and i.assigned_to_id == current_user.id for i in every):
+        group_of[after] = "nytt"
+    needs_you = sum(g in inbox.NEEDS_YOU for g in group_of.values())
+    if stood not in inbox.GROUPS:
+        stood = group_of.get(after)
+
+    def place(item, group):
+        return (
+            inbox.GROUPS.index(group),
+            (-1 if newest else 1) * item.received_at.timestamp(),
+            item.id * (-1 if newest else 1),
+        )
+
+    items = sorted((i for i in every if i.id in listed), key=lambda i: place(i, group_of[i.id]))
+    next_in_list = None
+    if after and stood and (opened := InboxItem.get_or_none(InboxItem.id == after)):
+        rest = (i for i in items if i.id != after and place(i, group_of[i.id]) > place(opened, stood))
+        if row := next(rest, None):
+            next_in_list = {"id": row.id, "group": group_of[row.id]}
+    whole = set(args.get("show", "").split(","))
+    if any(args.get(name) for name in ("herd", "herd_prefix", "bought")):  # a search hides none of what it found
+        whole = set(inbox.GROUPS)
+    groups, shown = [], []
+    for name in inbox.GROUPS:
+        rows = [i for i in items if group_of[i.id] == name]
+        first = 0 if name in ("vantar", "andra") else GROUP_SHOWS
+        some = rows if name in whole or after in {i.id for i in rows[first:]} else rows[:first]
+        if rows:
+            groups.append({"group": name, "count": len(rows), "shown": len(some)})
+            shown += some
+    return {
+        "items": [{**row, "group": group_of[row["id"]]} for row in inbox.queue_items_json(shown, current_user)],
+        "groups": groups,
+        "needs_you": needs_you,
+        "total": len(items),
+        "next_in_list": next_in_list,
+    }
+
+
 # [Next.js] Counts for the four tabs follow the genebank scope, even when the displayed list is filtered.
 @inbox_bp.route("/inkorg", methods=["GET"])
 @json_login_required
@@ -537,6 +589,15 @@ def queue():
         )
     if args.get("paper_entry") == "1":
         query = query.where(inbox.paper_entry_filter(current_user.id))
+    common = {
+        "mode_counts": dict(zip(modes, totals, strict=True)),
+        "next_untaken": next_untaken,
+        "interpretation": interpreter.status(),
+        "scope": scope,
+        "my_genebanks": mine,
+    }
+    if args.get("grouped") == "1":
+        return jsonify({**_grouped(query, args, order == "newest"), **common})
     counts = dict(query.select(InboxItem.state, fn.COUNT(InboxItem.id)).group_by(InboxItem.state).tuples())
     if mode:
         query = query.where(modes[mode])
@@ -556,12 +617,8 @@ def queue():
             "items": inbox.queue_items_json(items, current_user),
             "total": query.count(),
             "counts": counts,
-            "mode_counts": dict(zip(modes, totals, strict=True)),
-            "next_untaken": next_untaken,
             "next_in_list": next_in_list,
-            "interpretation": interpreter.status(),
-            "scope": scope,
-            "my_genebanks": mine,
+            **common,
         }
     )
 

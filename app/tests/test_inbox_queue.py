@@ -1081,6 +1081,118 @@ class TestNews(InboxTest):
         self.assertIsNone(self.shown())
 
 
+class TestGroups(InboxTest):
+    """#743 `grouped=1`: every open item in one group, by what it asks of the reader."""
+
+    def put(self, handler=None, state="ny", days=0, herd=0, **fields):
+        item = self.item(herd)
+        since = inbox.now() - timedelta(days=days)
+        db.InboxItem.update(
+            assigned_to=handler, assigned_at=handler and since, state=state, state_changed_at=since, **fields
+        ).where(db.InboxItem.id == item.id).execute()
+        return self.reload(item)
+
+    def listed(self, name="hjalp", **query):
+        self.login(name)
+        resp = self.client.get("/api/v2/inkorg", query_string={"grouped": 1, "scope": "alla", **query})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        return resp.get_json()
+
+    def groups(self, name="hjalp", **query):
+        return {row["id"]: row["group"] for row in self.listed(name, show=",".join(inbox.GROUPS), **query)["items"]}
+
+    def test_each_item_stands_where_it_asks_something_of_the_reader(self):
+        helper, manager = self.helper, self.manager
+        cases = [  # the item, the helper's group, the manager's of the same genebank
+            (self.put(), "nya", "nya"),
+            (self.put(helper, "tagen"), "mina", "andra"),
+            (self.put(helper, "tagen", 20, stalled=True), "folj", "folj"),
+            (self.put(helper, "vantar_uppfodare", 6), "vantar", "andra"),
+            (self.put(helper, "vantar_uppfodare", 7), "folj", "andra"),
+            (self.put(helper, "ofullstandig", 14), "folj", "folj"),
+            (self.put(helper, "vantar_foralder", 8), "folj", "andra"),
+            (self.put(manager, "vantar_uppfodare", 8), "andra", "folj"),
+            (self.put(None, "hos_genbanksansvarig", 1), "andra", "beslut"),
+            (self.put(kind="kontroll", ref_type="kon", ref_data={}), "andra", "beslut"),
+            (self.put(kind="kontroll", ref_type="forsaljningsbegaran"), "andra", "beslut"),
+            (self.put(None, "vantar_uppfodare", 9), "nya", "nya"),  # its handler's account is gone
+            (self.put(herd=2), "andra", "andra"),  # the other genebank's
+            (self.put(genebank=None), "nya", "nya"),
+        ]
+        for name, column in (("hjalp", 1), ("man", 2)):
+            found = self.groups(name)
+            for n, case in enumerate(cases):
+                with self.subTest(name, n=n):
+                    self.assertEqual(found[case[0].id], case[column])
+
+    def test_a_question_to_genbanksansvarig_waits_for_them_but_an_escalated_sale_is_its_own_item(self):
+        asked, answered, sale = [self.put(self.helper, "vantar_uppfodare", 1) for _ in range(3)]
+        inbox.log_event(asked, self.helper, "fraga", to="genbanksansvarig")
+        inbox.log_event(answered, self.helper, "fraga", to="genbanksansvarig")
+        inbox.log_event(answered, self.helper, "fraga", to="avsandaren")
+        inbox.log_event(sale, self.helper, "fraga", to="genbanksansvarig")
+        inbox.log_event(sale, self.helper, "forsaljning", request=1)
+        found = self.groups("man")
+        self.assertEqual([found[i.id] for i in (asked, answered, sale)], ["beslut", "andra", "andra"])
+        self.assertEqual({self.groups()[i.id] for i in (asked, answered, sale)}, {"vantar"})
+
+    def test_the_counts_add_up_for_every_role_whatever_the_state(self):
+        for state in inbox.OPEN_STATES:
+            for handler in (None, self.helper, self.manager, self.mellerud_helper):
+                for herd in (0, 2):
+                    self.put(handler, state, 8, herd)
+        for name in ("hjalp", "mhjalp", "man", "admin"):
+            for scope in ("mina", "alla"):
+                with self.subTest(name, scope=scope):
+                    body = self.listed(name, scope=scope, show=",".join(inbox.GROUPS))
+                    self.assertEqual(sum(g["count"] for g in body["groups"]), body["mode_counts"]["oppna"])
+                    self.assertEqual(len({r["id"] for r in body["items"]}), body["total"])
+                    self.assertEqual(
+                        [g["group"] for g in body["groups"]],
+                        sorted((g["group"] for g in body["groups"]), key=inbox.GROUPS.index),
+                    )
+
+    def test_a_group_shows_five_and_what_waits_none_until_asked_for(self):
+        new = [self.put() for _ in range(7)]
+        waits = self.put(self.helper, "vantar_foralder", 1)
+        late = self.put(self.helper, "vantar_uppfodare", 9)
+        body = self.listed()
+        self.assertEqual([r["id"] for r in body["items"]], [late.id, *(i.id for i in new[:5])])
+        self.assertEqual(
+            body["groups"],
+            [
+                {"group": "folj", "count": 1, "shown": 1},
+                {"group": "nya", "count": 7, "shown": 5},
+                {"group": "vantar", "count": 1, "shown": 0},
+            ],
+        )
+        self.assertEqual((body["total"], body["needs_you"]), (9, 1))
+        for query in ({"show": "nya,vantar"}, {"herd": "G1"}, {"herd_prefix": "g"}):
+            self.assertEqual(len(self.listed(**query)["items"]), 9, query)
+        self.assertEqual(len(self.listed(after=new[6].id)["items"]), 8)  # the open case's row is never hidden
+        self.assertIn(waits.id, [r["id"] for r in self.listed(after=waits.id)["items"]])
+        found = self.listed(herd="G2")
+        self.assertEqual((found["total"], found["needs_you"]), (0, 1))  # a search does not change what needs one
+
+    def test_the_open_item_keeps_its_place_and_the_next_one_follows_it(self):
+        read, second, late = [self.put(self.helper, "tagen") for _ in range(3)]
+        for item in (read, second):
+            inbox.log_event(item, self.manager, "anteckning", anteckning="Ringde.")
+        db.InboxItem.update(state="vantar_uppfodare", state_changed_at=inbox.now() - timedelta(days=9)).where(
+            db.InboxItem.id == late.id
+        ).execute()
+        self.assertEqual(self.groups(), {read.id: "nytt", second.id: "nytt", late.id: "folj"})
+        self.client.get(f"/api/v2/inkorg/{read.id}")  # opened: its news is read
+        self.assertEqual(self.groups()[read.id], "mina")
+        body = self.listed(after=read.id, group="nytt")
+        self.assertEqual((body["items"][0]["id"], body["items"][0]["group"]), (read.id, "nytt"))
+        self.assertEqual(body["next_in_list"], {"id": second.id, "group": "nytt"})
+        db.InboxItem.update(state="klar").where(db.InboxItem.id == read.id).execute()  # done: the list goes on
+        self.assertEqual(self.listed(after=read.id, group="nytt")["next_in_list"], {"id": second.id, "group": "nytt"})
+        self.assertEqual(self.listed(after=second.id)["next_in_list"], {"id": late.id, "group": "folj"})
+        self.assertIsNone(self.listed(after=late.id, group="folj")["next_in_list"])
+
+
 class TestHandover(InboxTest):
     """#740: "Ta över" keeps a wait. #741: "Tilldela" never overwrites what the manager did not see."""
 

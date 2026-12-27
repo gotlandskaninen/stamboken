@@ -658,6 +658,51 @@ def news(items, user):
     return found
 
 
+GROUPS = ("nytt", "beslut", "folj", "mina", "nya", "vantar", "andra")  # the list's order
+NEEDS_YOU = ("nytt", "beslut", "folj")
+WAITED_LONG, WAITED_TOO_LONG = timedelta(days=7), timedelta(days=14)  # as inbox_purge's reminders (#407)
+
+
+def queue_groups(items, user):
+    """
+    {item id: its group} (#743) for open items: what each asks of the user, the first that fits, so that an item
+    stands in one place. The list and every count of what "behöver dig" read it here.
+    """
+    fresh, at = news(items, user), now()
+    others = [i for i in items if i.assigned_to_id != user.id and manages(user, i.genebank_id)]
+    asked = {}  # the latest question or sale request: a question to genbanksansvarig waits for the user
+    events = InboxEvent.select(InboxEvent.item, InboxEvent.kind, InboxEvent.detail).where(
+        InboxEvent.item.in_([i.id for i in others if i.state == "vantar_uppfodare"]),
+        InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT)),
+    )
+    for event in events.order_by(InboxEvent.id):
+        detail = event.detail or {}
+        if event.kind == "fraga" or not detail.get("direct"):  # an escalated request is an item of its own
+            asked[event.item_id] = event.kind == "fraga" and detail.get("to") == "genbanksansvarig"
+    managed = {i.id for i in others}
+
+    def group(item):
+        mine = item.assigned_to_id == user.id
+        waited = at - item.state_changed_at if item.state not in ("ny", "tagen") else timedelta(0)
+        if item.id in fresh:
+            return "nytt"
+        decided = item.state == "hos_genbanksansvarig" or item.ref_type in DECIDED_ELSEWHERE
+        if item.id in managed and (decided or asked.get(item.id)):
+            return "beslut"
+        if mine and (item.stalled or waited >= WAITED_LONG):
+            return "folj"
+        if item.id in managed and item.assigned_to_id and (item.stalled or waited >= WAITED_TOO_LONG):
+            return "folj"
+        if mine:
+            return "mina" if item.state == "tagen" else "vantar"
+        # without a handler: a new one, or one whose handler's account is gone
+        if item.assigned_to_id is None and not decided and can_handle(user, item.genebank_id):
+            return "nya"
+        return "andra"
+
+    return {item.id: group(item) for item in items}
+
+
 def queue_items_json(items, user):
     """The worker's list: mail metadata from the events that own and purge the text, and the reader's news."""
     listed = items_json(items)
