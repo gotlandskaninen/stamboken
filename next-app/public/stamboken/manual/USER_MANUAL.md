@@ -1184,7 +1184,9 @@ först till den riktiga stamboken; annonsen har en knapp för det.
 
 Annonserna är inte öppna än. Föreningen säger till när de öppnar.
 
-Du kan annonsera en kull innan ungarna har intyg. Ungarna får intyg innan de säljs. Samma
+Du kan annonsera en kull innan ungarna har intyg. Ungarna får intyg innan de säljs. En unge får
+flytta från mamman tidigast när den är 6 veckor, och föreningen rekommenderar runt 8 veckor. Är
+ungarna yngre än 6 veckor står det i annonsen från vilken dag de kan flytta. Samma
 personer får annonsera kullen som en kanin, se [Annonsera en kanin](#annonsera-en-kanin).
 Kullen behöver mor, far, födelsedatum och minst en unge till salu i kullistan.
 

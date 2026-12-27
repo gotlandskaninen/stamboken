@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import styles from "@/components/marknad/marknad.module.css";
+import { MOVE_WEEKS } from "@/lib/marknad";
 import { listingsStatus } from "@/lib/marknad-server";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +51,10 @@ export default async function RulesPage() {
       <p>
         En kull får annonseras innan ungarna har intyg. Ungarna får intyg innan
         de säljs.
+      </p>
+      <p>
+        En unge får flytta från mamman tidigast när den är {MOVE_WEEKS} veckor.
+        Föreningen rekommenderar runt 8 veckor.
       </p>
 
       <h2 className={`${styles.h2} ${styles.ruleHeading}`}>

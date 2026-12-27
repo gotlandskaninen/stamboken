@@ -560,6 +560,18 @@ describe("what a reader gets of a litter's ad", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ["2026-12-13", true], // 41 days old
+    ["2026-12-14", false],
+  ])("on %s, says when the kits may move: %s", (today, says) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today}T12:00:00Z`) });
+    view();
+    vi.useRealTimers();
+    const text =
+      "Ungarna kan flytta tidigast 14 december 2026, när de är 6 veckor.";
+    expect(!!screen.queryByText(text)).toBe(says);
+  });
+
   it("says one kit, and leaves out an unknown litter size", () => {
     view(
       litterAd({

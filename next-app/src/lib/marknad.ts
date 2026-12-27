@@ -149,12 +149,24 @@ export function ageText(born: string, today: Date): string {
   return parts.join(" och ") || "mindre än 1 månad";
 }
 
+const DAY = 86_400_000;
+const daysOld = (born: string, today: Date) =>
+  (Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) -
+    Date.parse(born)) /
+  DAY;
+
+/** The age at which kits may leave their mother (SJVFS 2019:24, 2 kap. 11 §). The manual says it too. */
+export const MOVE_WEEKS = 6;
+
+/** The day the kits may leave their mother; null once it has come. */
+export const mayMoveFrom = (born: string, today: Date) =>
+  daysOld(born, today) < MOVE_WEEKS * 7
+    ? new Date(Date.parse(born) + MOVE_WEEKS * 7 * DAY).toISOString()
+    : null;
+
 /** A litter's age from its birth date: weeks while they are young, then as `ageText`. */
 export function litterAge(born: string, today: Date): string {
-  const days =
-    (Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) -
-      Date.parse(born)) /
-    86_400_000;
+  const days = daysOld(born, today);
   if (days >= 16 * 7) return ageText(born.slice(0, 7), today);
   const weeks = Math.floor(days / 7);
   if (weeks < 1) return "mindre än 1 vecka";

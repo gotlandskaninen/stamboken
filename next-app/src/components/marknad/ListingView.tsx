@@ -5,6 +5,8 @@ import {
   dayText,
   kitsForSale,
   litterAge,
+  mayMoveFrom,
+  MOVE_WEEKS,
   priceText,
   SEX,
   type Listing,
@@ -87,6 +89,7 @@ function Litter({
 }) {
   const { born, size, kits } = litter;
   const count = kits.length;
+  const from = born && mayMoveFrom(born, stockholmToday());
   const facts = [
     born && `Född ${dayText(born)}, ${litterAge(born, stockholmToday())}.`,
     size !== undefined &&
@@ -122,6 +125,12 @@ function Litter({
             </li>
           ))}
         </ul>
+        {from && (
+          <p>
+            Ungarna kan flytta tidigast {dayText(from)}, när de är {MOVE_WEEKS}{" "}
+            veckor.
+          </p>
+        )}
         <p>Ungarna får intyg innan de säljs.</p>
       </div>
       <div className={styles.section}>

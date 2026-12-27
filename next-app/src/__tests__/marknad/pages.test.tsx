@@ -162,6 +162,13 @@ describe("the public pages", () => {
     expect(await generateMetadata(params("7"))).toEqual({ title: "Annons" });
   });
 
+  it("the rules say when a kit may leave its mother", async () => {
+    render(await RulesPage());
+    expect(
+      screen.getByText(/tidigast när den är 6 veckor.*runt 8 veckor/),
+    ).toBeTruthy();
+  });
+
   it("offers to try again when the ads cannot be fetched", () => {
     const retry = vi.fn();
     render(<ErrorPage error={new Error("x")} retry={retry} />);
