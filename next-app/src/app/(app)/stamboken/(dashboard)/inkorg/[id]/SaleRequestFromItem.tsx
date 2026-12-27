@@ -290,7 +290,7 @@ export function SaleRequestFromItem({
         date,
         env,
         !!found.decides,
-        extra,
+        { ...extra, compared_rabbit: found.id }, // the one the answer was about
         asksSigned && signed === true,
       );
       if (!res.ok) {
@@ -300,7 +300,7 @@ export function SaleRequestFromItem({
         if (res.problem.status !== 409) return;
         const again = await findSaleRabbit(itemId, found.number, env);
         if (again.ok) {
-          if (again.data.herd !== found.herd) setSigned(null); // another seller's signature
+          setSigned(null); // the answer was about how it was before
           return setFound(again.data);
         }
         if (![404, 409].includes(again.problem.status)) return; // the lookup failed: the form and its reason stay

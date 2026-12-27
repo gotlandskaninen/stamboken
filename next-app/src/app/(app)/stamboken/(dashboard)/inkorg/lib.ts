@@ -135,6 +135,8 @@ export interface EscalatedSale extends SaleRequest {
 }
 
 export interface HeldElsewhere {
+  /** The rabbit itself: its number may pass to another. */
+  id: number;
   number: string;
   name: string | null;
   /** The herd holding it now: the seller a request goes to. */

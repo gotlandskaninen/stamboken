@@ -496,11 +496,13 @@ export function WorkView({
       ? item.registered
       : null;
   const maskStep = masking && !toCompare;
-  const sold = doc?.sale_ended === "godkand" && (
-    <p>
-      <strong>Försäljningen är registrerad.</strong>
-    </p>
-  );
+  // undone since: the rabbit lacks its sale again
+  const sold = doc?.sale_ended === "godkand" &&
+    !item.sale_missing?.rabbits.some((r) => r.document === doc.id) && (
+      <p>
+        <strong>Försäljningen är registrerad.</strong>
+      </p>
+    );
   // The format the masking card names: the stored one until the card changes it, then sent with the copy
   const [formatChoice, setFormatChoice] = useState<string | null | undefined>(
     undefined,

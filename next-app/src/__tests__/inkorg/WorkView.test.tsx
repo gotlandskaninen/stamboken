@@ -2046,6 +2046,7 @@ describe("WorkView: a sale request at genbanksansvarig (#374)", () => {
 describe("WorkView: a saved certificate of a rabbit in another herd (#374)", () => {
   it("offers no sale card for a colleague's item (#701)", () => {
     const held = {
+      id: 7,
       number: "G9002-2501",
       name: "Kanel",
       herd: "G9002",
@@ -2072,6 +2073,7 @@ describe("WorkView: a saved certificate of a rabbit in another herd (#374)", () 
 
   it("still asks for the sale beside masking and once done", () => {
     const held = {
+      id: 7,
       number: "G9002-2501",
       name: "Kanel",
       herd: "G9002",
@@ -2100,6 +2102,7 @@ describe("WorkView: a saved certificate of a rabbit in another herd (#374)", () 
 
   it("asks whether the seller signed a saved paper, its masking confirmed or not (Jonas 2026-12-27)", () => {
     const held = {
+      id: 7,
       number: "G9002-2501",
       name: "Kanel",
       herd: "G9002",
@@ -2131,6 +2134,12 @@ describe("WorkView: a saved certificate of a rabbit in another herd (#374)", () 
       expect(screen.queryByText("Visar intyget en försäljning?")).toBeNull();
       cleanup();
     }
+    // undone since: the item asks for the sale again
+    const sold = doc({ status: "klar", sale_ended: "godkand" });
+    const rabbits = [{ document: sold.id, number: "G2-2501", herd: "G2" }];
+    const sale_missing = { ...rabbits[0], rabbits };
+    render(view(item({ documents: [sold], sale_missing })));
+    expect(screen.queryByText("Försäljningen är registrerad.")).toBeNull();
   });
 
   it("offers Köpt kanin only where the item may ask for a sale", () => {

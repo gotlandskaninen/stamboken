@@ -52,6 +52,7 @@ from utils.database import (
     latest_ht_per_individual,
 )
 from utils.herd_tracking import HerdTrackingError, HerdTrackingInvalid, reject_contact_details
+from utils.inbox_purge import _current_sale
 from utils.individual_commands import lock_individual_for_edit, record_sale
 from utils.individual_number_v2 import digital_holder
 from utils.mail import MAIL_KINDS, MAIL_NO_LONGER_RELEVANT, enqueue_mail, is_address, mail_kind
@@ -429,8 +430,8 @@ def create_for_item(
         raise SaleRequestError(409, SAVED_ON.format(number=document.individual.number), field="number")
     if signed and compared_rabbit is not None and compared_rabbit != rabbit.id:
         raise SaleRequestError(409, OTHER_RABBIT, field="number")
-    # a format not set, and no copy made of it as a paper: the numbers tell, as in _copy_follows
-    if signed and document.cert_format is None and document.public_path is None:
+    # one saved on the rabbit is a paper; else the numbers tell while no format is set, as in _copy_follows
+    if signed and document.cert_format is None and document.individual_id is None:
         if _digital_photo(document, rabbit, number):
             raise SaleRequestError(409, DIGITAL_PAPER)
     sent = _waiting_from(item, document)  # one request per certificate: its answer closes the document
@@ -508,7 +509,7 @@ def _create(
         if decide and not inbox.manages(user, herd.genebank_id):
             if not signed or why == "utanfor":
                 raise SaleRequestError(403, ONLY_MANAGERS)
-            if _refused_before(rabbit, seller, herd):
+            if refused_before(rabbit, seller, herd):
                 raise SaleRequestError(403, REFUSED_BEFORE)
         later = _registered_since(rabbit.id, sale_date)  # the seller could not approve it (#542)
         if later and signed:
@@ -562,7 +563,7 @@ def _create(
     return request
 
 
-def _refused_before(rabbit, seller, herd):
+def refused_before(rabbit, seller, herd):
     """The seller, or genbanksansvarig, has said no (`reason`) to this sale, also to a request taken back since."""
     return (
         SaleRequest.select()
@@ -571,7 +572,7 @@ def _refused_before(rabbit, seller, herd):
             SaleRequest.from_herd == seller.id,
             SaleRequest.to_herd == herd.id,
             SaleRequest.state != "godkand",
-            SaleRequest.reason.is_null(False),
+            SaleRequest.reason != SOLD_ELSEWHERE,  # null, nobody has said no, is neither
         )
         .exists()
     )
@@ -869,12 +870,15 @@ def _normal_number(text):
 def _copy_follows(item, document, request, sent, state):
     """
     An approved sale from a paper certificate on an open item, its original kept: its copy goes on the rabbit. A
-    digital one's never does: marked so, or _digital_photo. A closed item has no handler to make it.
+    digital one's never does: marked so, or, with no format set, by _digital_photo. A closed item has no handler to
+    make it.
     """
     if state != "godkand" or item.state not in inbox.OPEN_STATES or document.doc_type != "intyg":
         return False
     if document.original_path is None or document.cert_format in inbox.DIGITAL_FORMATS:
         return False
+    if document.cert_format is not None:  # the handler has named a paper
+        return True
     return not _digital_photo(document, request.individual, (sent.detail or {}).get("searched"))
 
 
@@ -1263,12 +1267,6 @@ def _withdrawn_mail(params):
     }
 
 
-def _transfer_undone(request):
-    """The request's transfer was undone or corrected before its mail went: every recipient's mail gives way."""
-    moved = HerdTracking.get_or_none(HerdTracking.id == request.herd_tracking_id)
-    return moved is not None and moved.voided_at is not None
-
-
 @mail_kind("forsaljning.svar", priority=1, category="T")
 def _answer_mail(params):
     """To the buyer herd's main member once the seller has answered: approved, or rejected with the reason."""
@@ -1277,7 +1275,9 @@ def _answer_mail(params):
         return None
     if _report_tells(params.get("herd_tracking_id")):  # the main member's: #540's mail tells them instead
         return None
-    if _transfer_undone(request):
+    # the request's own: only the main member's mail carries it, but every recipient's gives way
+    moved = HerdTracking.get_or_none(HerdTracking.id == request.herd_tracking_id)
+    if moved is not None and moved.voided_at is not None:  # the transfer undone or corrected before the mail went
         return None
     direct = _direct(request)
     return {
@@ -1464,6 +1464,7 @@ def _held_json(item, rabbit, holder, user):
             "item": escalation.id if answers and not own else None,
         }
     return {
+        "id": rabbit.id,  # its number may pass to another: sent back as compared_rabbit
         "number": rabbit.number,
         "name": rabbit.name,
         "herd": holder.herd,
@@ -1611,7 +1612,11 @@ def _reminder_mail(params):
 def _decided_mail(params):
     """To the seller herd's main member: genbanksansvarig answered in their place, or the sale they signed is in."""
     request = SaleRequest.get_or_none(SaleRequest.id == params["request_id"])
-    if request is None or request.state not in ("godkand", "avvisad") or _transfer_undone(request):
+    if request is None or request.state not in ("godkand", "avvisad"):
+        return None
+    moved = HerdTracking.get_or_none(HerdTracking.id == request.herd_tracking_id)
+    sale = _current_sale(moved)  # corrected before the mail went: as it is now
+    if moved is not None and sale is None:  # undone
         return None
     escalation = _escalations(request).first()
     return {
@@ -1620,7 +1625,7 @@ def _decided_mail(params):
         "herd": request.from_herd.herd,
         "buyer_herd": request.to_herd.herd,
         "approved": request.state == "godkand",
-        "datum": sv_date(request.sale_date),
+        "datum": sv_date(sale.herd_tracking_date if sale else request.sale_date),
         "late": escalation is not None and (escalation.ref_data or {}).get("why") == "frist",
         "rejected": escalation is not None and (escalation.ref_data or {}).get("why") == "avvisad",  # #542
         "later": escalation is not None and (escalation.ref_data or {}).get("why") == "finns_kvar",

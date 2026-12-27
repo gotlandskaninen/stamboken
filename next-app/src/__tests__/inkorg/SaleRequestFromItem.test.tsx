@@ -45,6 +45,7 @@ afterEach(() => {
 });
 
 const held = (over: Partial<HeldElsewhere> = {}): HeldElsewhere => ({
+  id: 7,
   number: "G2-2501",
   name: "Kanel",
   herd: "G9002",
@@ -107,7 +108,7 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
         "2026-06-01",
         "prod",
         false,
-        undefined,
+        { compared_rabbit: 7 },
         false,
       ),
     );
@@ -540,7 +541,7 @@ describe("SaleRequestFromItem, the seller signed on the certificate (#734)", () 
           "2026-06-01",
           "prod",
           false,
-          undefined,
+          { compared_rabbit: 7 },
           signed,
         ),
       );
@@ -574,14 +575,14 @@ describe("SaleRequestFromItem, the seller signed on the certificate (#734)", () 
     expect(screen.getByRole("radio", { name: YES })).not.toBeChecked();
   });
 
-  it("forgets the answer when the rabbit has moved to another seller", async () => {
+  it("forgets the answer when the registry has changed", async () => {
     createSaleRequest.mockResolvedValue({
       ok: false,
       problem: { status: 409, title: "Conflict", detail: "Har flyttat." },
     });
     findSaleRabbit.mockResolvedValue({
       ok: true,
-      data: held({ herd: "G9003" }),
+      data: held({ id: 8 }), // a sibling has the number now
     });
     showPaper();
     setDate();
@@ -591,7 +592,7 @@ describe("SaleRequestFromItem, the seller signed on the certificate (#734)", () 
     );
     expect(await screen.findByText("Har flyttat.")).toBeInTheDocument();
     expect(
-      await screen.findByText("G2-2501 Kanel står i besättning G9003."),
+      await screen.findByText("G2-2501 Kanel står i besättning G9002."),
     ).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: YES })).not.toBeChecked();
   });
@@ -757,7 +758,7 @@ describe("SaleRequestFromItem, genbanksansvarig on the item (#450)", () => {
         "2026-06-01",
         "prod",
         true,
-        undefined,
+        { compared_rabbit: 7 },
         false,
       ),
     );

@@ -1906,7 +1906,7 @@ på samma post `sex_change` med `number`, `before` och `after`.
 Ett intyg på en kanin som redan står i Stamboken hos en annan besättning än postens behöver en
 försäljning. `GET /api/v2/inkorg/{id}` ger då dokumentet `held_elsewhere`, bara för den som arbetar
 postens genbank:
-`{"number": "G2-2501", "name": "Kanel", "herd": "G2", "decides": false, "waiting": null}`.
+`{"id": 812, "number": "G2-2501", "name": "Kanel", "herd": "G2", "decides": false, "waiting": null}`.
 Bara ett intyg som inte är avfärdat har det. Kaninen är dokumentets egen, eller den tolkningen läste: först
 individnumret, också där tolkningen var osäker och med mellanslag i stället för bindestreck ("M1173 2511"),
 sedan intygsnumret, pappersintygets eller det digitala. Båda slås upp i postens genbank. Har handläggaren
@@ -1994,8 +1994,8 @@ det, också en genbankshjälpare. Det ersätter regeln i #450 att en nåbar säl
   ruta för säljarens underskrift: 409. Är formatet inte angivet godtas uppgiften.
 - Formatet är inte angivet, men numren på fotot är ett digitalt intygs: 409, tills handläggaren har valt formatet.
 - Säljaren eller genbanksansvarig har sagt nej till en begäran om samma försäljning, också en som är tillbakadragen:
-  403 för en genbankshjälpare. Genbanksansvarig får registrera.
-- `compared_rabbit` (kaninens id som formuläret jämförde) är en annan kanin än den som har numret nu: 409.
+  403 för en genbankshjälpare, också med `…/overlat` från intyget. Genbanksansvarig får registrera.
+- `compared_rabbit` (kaninens `id` i `held_elsewhere` när handläggaren svarade) är en annan kanin än den som har numret nu: 409.
 - Kaninen har en händelse från säljaren på säljdatumet eller senare, till exempel Finns kvar den 31 december: 400
   för fältet `sale_date`. En försäljningsbegäran går i stället till genbanksansvarig.
 - En begäran eller en försäljning från årsrapporten väntar redan för kaninen: 409. Handläggaren drar tillbaka

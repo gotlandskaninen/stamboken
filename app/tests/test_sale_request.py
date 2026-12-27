@@ -491,7 +491,8 @@ class TestSaleRequestFromItem(SaleRequestCase):
 
     def test_the_item_shows_the_rabbit_held_elsewhere(self):
         [document] = self.detail()["documents"]
-        expected = {"number": self.rabbit.number, "name": "Kanel", "herd": "G2", "decides": False, "waiting": None}
+        expected = {"id": self.rabbit.id, "number": self.rabbit.number, "name": "Kanel", "herd": "G2"}
+        expected |= {"decides": False, "waiting": None}
         self.assertEqual(document["held_elsewhere"], expected)
         ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 1))
         self.assertIsNone(self.detail()["documents"][0]["held_elsewhere"])  # the sender's own herd holds it
@@ -525,7 +526,8 @@ class TestSaleRequestFromItem(SaleRequestCase):
         db.Individual.update(digital_certificate=100533).where(db.Individual.id == self.rabbit.id).execute()
         self.assertEqual(self.find(self.rabbit.number).status_code, 409)  # take the item first
         self.take()
-        expected = {"number": self.rabbit.number, "name": "Kanel", "herd": "G2", "decides": False, "waiting": None}
+        expected = {"id": self.rabbit.id, "number": self.rabbit.number, "name": "Kanel", "herd": "G2"}
+        expected |= {"decides": False, "waiting": None}
         for query in (self.rabbit.number, self.rabbit.number.replace("-", " ").lower(), " 100533 "):
             with self.subTest(query):
                 response = self.find(query)
@@ -572,7 +574,8 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(self.from_item().status_code, 201)
         third = db.Herd.create(genebank=self.gotland, herd="G4", herd_name="Fyra")
         ht_row("TRANSFER", herd=third, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
-        expected = {"number": self.rabbit.number, "name": "Kanel", "herd": "G4", "decides": False, "waiting": None}
+        expected = {"id": self.rabbit.id, "number": self.rabbit.number, "name": "Kanel", "herd": "G4"}
+        expected |= {"decides": False, "waiting": None}
         self.assertEqual(self.detail()["documents"][0]["held_elsewhere"], expected)
         db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()
         (other,) = self.rabbits(self.seller_herd, 1, born=date(2025, 5, 2))
@@ -1495,6 +1498,13 @@ class TestSaleRequestFromItem(SaleRequestCase):
         url = f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran/{request_id}/dra-tillbaka"
         self.assertEqual(self.client.post(url).status_code, 200)
         self.refused_signed(403, sale_request.REFUSED_BEFORE)
+        # nor by "Visar intyget en försäljning?" on the certificate once saved
+        db.InboxDocument.update(individual=self.rabbit.id).where(db.InboxDocument.id == self.document_id).execute()
+        sold = self.client.post(
+            f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}/overlat",
+            json={"individual": self.rabbit.number, "herd": "G1", "date": "2026-06-01"},
+        )
+        self.assertEqual((sold.status_code, sold.get_json()["detail"]), (403, sale_request.REFUSED_BEFORE))
         self.assertEqual(self.holder(), "G2")
         inbox.take(self.reload(self.queue_item), self.manager, over=True)
         response = self.from_item(user=self.manager, signed=True)  # who decides after a no
@@ -1506,6 +1516,38 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.refused_signed(409, sale_request.DIGITAL_PAPER)
         db.InboxDocument.update(cert_format="handskrivet").where(db.InboxDocument.id == self.document_id).execute()
         self.assertEqual(self.from_item(signed=True).status_code, 201)
+        document = db.InboxDocument.get_by_id(self.document_id)  # the paper goes on the rabbit, its copy left to make
+        self.assertEqual((document.individual_id, document.done_at, self.state()), (self.rabbit.id, None, "tagen"))
+
+    def test_a_certificate_saved_on_a_rabbit_with_a_digital_one_is_a_paper(self):
+        db.Individual.update(digital_certificate=100533).where(db.Individual.id == self.rabbit.id).execute()
+        self.saved_signed()
+
+    def test_a_request_ended_by_a_sale_elsewhere_is_nobodys_no(self):
+        db.SaleRequest.create(
+            individual=self.rabbit.id,
+            from_herd=self.seller_herd.id,
+            to_herd=self.buyer_herd.id,
+            sale_date=date(2026, 6, 1),
+            state="avvisad",
+            reason=sale_request.SOLD_ELSEWHERE,
+        )
+        self.assertEqual(self.signed_by(self.helper).status_code, 201)
+
+    def test_the_seller_is_told_of_a_signed_sale_corrected_before_the_mail_went(self):
+        self.assertEqual(self.signed_by(self.helper).status_code, 201)
+        row = db.HerdTracking.get_by_id(db.SaleRequest.get().herd_tracking_id)
+        self.void(db.HerdTracking.id == row.id)
+        voided = db.HerdTracking.get_by_id(row.id)
+        ht_row(
+            "CORRECTION",
+            herd=self.buyer_herd,
+            individual=self.rabbit,
+            herd_tracking_date=date(2026, 5, 20),
+            operation_id=voided.voided_operation_id,
+        )
+        [(_, _, text)] = self.mails("forsaljning.avgjord")
+        self.assertIn("Säljdatum: 20 maj 2026.", text)
 
     def test_a_number_that_passed_to_another_rabbit_sells_neither(self):
         self.take()
