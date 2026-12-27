@@ -509,7 +509,7 @@ class TestPrint(LitterTest):
         text = archive.read("annonser.txt").decode("utf-8-sig").replace("\r\n", "\n")
         self.assertIn(
             "Kull efter Alva och Bertil, född 2026-02-01. 7 ungar föddes, 3 är till salu: "
-            "unge 1, hona, bleighe; unge 2, hane, stgröhn; unge 3, oklart om hona eller hane.",
+            "unge 1, hona, bleighe; unge 2, hane, stgröhn; unge 3, okänt kön.",
             text,
         )
         self.assertIn("Pris: 400 kr per unge.", text)

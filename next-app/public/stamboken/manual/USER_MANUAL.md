@@ -1193,7 +1193,7 @@ Kullen behöver mor, far, födelsedatum och minst en unge till salu i kullistan.
    mor, far eller födelsedatum står det när du fäller ut kortet. Finns det ingen unge till salu i
    kullistan visas ingen knapp. Lägg då till ungarna i kullistan.
 2. **Vilka ungar är till salu?** Varje unge i kullistan har en ruta med sitt nummer i listan
-   (**Unge 1**, **Unge 2**), kön och färg. Står det **Oklart om hona eller hane** väljer du
+   (**Unge 1**, **Unge 2**), kön och färg. Står det **Okänt kön** väljer du
    Hona eller Hane i kullistan när du vet. En unge som enligt kullistan ska bli kvar hos dig
    är inte förkryssad.
 3. **Bilder på kullen.** Alla bilder visas i annonsen, för vem som helst. Lägg inte intyg

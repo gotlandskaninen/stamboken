@@ -1728,7 +1728,7 @@ def _printed_litter(ad):
                 None,
                 (
                     f"unge {k['position']}",
-                    SEX_LABEL.get(k["sex"], "oklart om hona eller hane").lower(),
+                    SEX_LABEL.get(k["sex"], "okänt kön").lower(),
                     (k["color"] or "").lower(),
                 ),
             )

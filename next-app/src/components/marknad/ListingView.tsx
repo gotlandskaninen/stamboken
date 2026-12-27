@@ -111,9 +111,7 @@ function Litter({
               <b>Unge {position}</b>
               <span>
                 {[
-                  sex
-                    ? capitalized(SEX[sex]?.[1] ?? sex)
-                    : "Oklart om hona eller hane",
+                  sex ? capitalized(SEX[sex]?.[1] ?? sex) : "Okänt kön",
                   color?.toLowerCase(),
                 ]
                   .filter(Boolean)
