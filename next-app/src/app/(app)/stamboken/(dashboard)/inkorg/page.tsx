@@ -106,6 +106,8 @@ export default async function InkorgPage({
     canAssign ? fetchHandlers() : [],
     selected ? getInboxCount() : null,
   ]);
+  const listed = data.items.find((i) => i.id === selected);
+  const stale = listed && (listed.news || listed.state !== item?.state);
   const pickable = people(
     { id: user.id, name: user.fullname || `Konto ${user.id}` },
     data.items,
@@ -117,11 +119,8 @@ export default async function InkorgPage({
       {count && (
         <RefreshBadge
           key={selected}
-          // the list was read before the opening was: its mark goes too, also from Back (#743)
-          unread={
-            count.unread +
-            (data.items.some((i) => i.id === selected && i.news) ? 1 : 0)
-          }
+          // the list was read before the opening, which reads the news and may settle a sale (#743)
+          unread={count.unread + (stale ? 1 : 0)}
         />
       )}
       <InboxHeader reading={data.interpretation} />

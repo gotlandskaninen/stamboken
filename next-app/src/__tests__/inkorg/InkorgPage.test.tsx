@@ -265,7 +265,7 @@ describe("Inkorg", () => {
     expect(link(34)).not.toHaveTextContent(/svar|anteckning/i);
   });
 
-  it("reloads the list once the opened case's news is read (#743)", async () => {
+  it("reloads the list when the opening read news or changed the state (#743)", async () => {
     const news = { kind: "anteckning", at: new Date().toISOString() } as const;
     fetchApi.mockImplementation(async (path: string) =>
       /inkorg\/\d+$/.test(path)
@@ -280,14 +280,18 @@ describe("Inkorg", () => {
             items: [
               { ...row, news },
               { ...row, id: 15 },
+              { ...row, id: 16, state: "vantar_uppfodare" }, // settled by the opening
             ],
           },
     );
     await show({ arende: "15" });
     expect(refresh).not.toHaveBeenCalled();
     cleanup();
-    await show({ arende: "14" });
-    expect(refresh).toHaveBeenCalledOnce();
+    for (const [n, arende] of ["14", "16"].entries()) {
+      await show({ arende });
+      expect(refresh).toHaveBeenCalledTimes(n + 1);
+      cleanup();
+    }
   });
 
   it("names the report link in the list and in the selected case", async () => {
