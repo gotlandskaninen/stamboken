@@ -592,3 +592,73 @@ it("prefills a registered kit even when the draft has answers for other waiting 
   ).toBe(true);
   expect((screen.getByLabelText("Vikt") as HTMLInputElement).value).toBe("2,8");
 });
+
+// #756: the kit's certificate written off, with what the litter already says filled in
+it.each([
+  ["none", {}, false],
+  ["part", { Färg: "Blå" }, true],
+  [
+    "all",
+    { Färg: "Blå", Ögonfärg: "Brun", Klofärg: "Mörk", "Färg på buken": "Vit" },
+    true,
+  ],
+])(
+  "sends a kit certificate with its transcription: %s",
+  async (_, typed, any) => {
+    const sendKit = vi.fn(() => ok({ id: 8, vantande_kullar: [] }));
+    vi.mocked(uploadPhoto).mockResolvedValue({
+      ok: true,
+      data: { item_id: 17, document_id: 23 },
+    });
+    URL.createObjectURL = vi.fn(() => "blob:kit");
+    URL.revokeObjectURL = vi.fn();
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ vantande_kullar: [rows[0]] })}
+        actions={{ ...actions, sendKit }}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /^Lämna en unges intyg, kullen född/,
+      }),
+    );
+    const dialog = within(
+      screen.getByRole("dialog", { name: "Lämna en unges intyg" }),
+    );
+    fireEvent.change(dialog.getByLabelText("Ungens nummer"), {
+      target: { value: "G9001-2611" },
+    });
+    fireEvent.click(dialog.getByRole("radio", { name: "Finns kvar" }));
+    expect(
+      dialog.queryByRole("button", { name: "Skriv av intyget" }),
+    ).toBeNull();
+    fireEvent.change(dialog.getByLabelText(/Välj foto Foto av intyget/), {
+      target: {
+        files: [new File(["kit"], "intyg.jpg", { type: "image/jpeg" })],
+      },
+    });
+    await dialog.findByText("Fotot är uppladdat.");
+    fireEvent.click(dialog.getByRole("button", { name: "Skriv av intyget" }));
+    expect(dialog.getAllByDisplayValue("G9001-2611")).toHaveLength(2);
+    expect(dialog.getByDisplayValue("2026-05-14")).toBeTruthy();
+    expect(dialog.getByDisplayValue("4")).toBeTruthy();
+    expect(dialog.getByDisplayValue(father.number)).toBeTruthy();
+    for (const [label, value] of Object.entries(typed))
+      fireEvent.change(dialog.getByLabelText(label), { target: { value } });
+    fireEvent.click(dialog.getByRole("button", { name: "Skicka intyget" }));
+    await waitFor(() => expect(sendKit).toHaveBeenCalled());
+    const body = (sendKit.mock.calls[0] as unknown[])[3] as {
+      transcription?: Record<string, unknown>;
+    };
+    if (!any) return expect(body.transcription).toBeUndefined();
+    expect(body.transcription).toMatchObject({
+      genbanksnr: "G9001-2611",
+      fodelsedatum: "2026-05-14",
+      fodda_i_kullen: "4",
+      far: { genbanksnr: father.number },
+      farg: "Blå",
+    });
+  },
+);

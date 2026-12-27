@@ -250,6 +250,9 @@ export function enteredKeys(
     kon: "sex",
     namn: "name",
     farg: "color",
+    ogonfarg: "eye_color",
+    klofarg: "claw_color",
+    bukfarg: "belly_color",
     fodda_i_kullen: "litter_size",
     levande_efter_6_veckor: "litter_size6w",
     far: "father",
@@ -1135,6 +1138,23 @@ export function initialGrandparents(
     farmor: value("farmor"),
   };
 }
+
+/** #756: the sender's grandparents, in the shape initialGrandparents reads a proposal. */
+export const writtenGrandparents = (
+  raw: Record<string, unknown> | null | undefined,
+): Proposal => ({
+  fields: Object.fromEntries(
+    (["morfar", "mormor", "farfar", "farmor"] as const).map((key) => [
+      key,
+      {
+        value: null,
+        source: "läst",
+        read: (raw?.[key] as Record<string, string>)?.genbanksnr,
+      },
+    ]),
+  ),
+  checks: [],
+});
 
 // The reconciliation table (docs/inkorg.md, "Avstämning"): each row beside the
 // registry, recomputed from what the handler typed, and the checks in words.

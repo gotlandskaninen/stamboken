@@ -21,6 +21,7 @@ from collections import Counter
 import utils.arsrapport as arsrapport
 import utils.inbox as inbox
 import utils.inbox_interpreter as interpreter
+import utils.inbox_transcription as transcription
 from utils.arsrapport import ArsrapportError
 from utils.database import (
     DB_PROXY,
@@ -340,11 +341,15 @@ def send_photos(herd, round_, access, user, *, number, from_herd, date, document
             "date": date.isoformat(),
             "receipt": {"staged": held, "request": request},
         }
-        return send_staged_photos(herd, access, user, types, photos, data, found=found)
+        readings = {d["id"]: d.get("transcription") for d in documents}
+        return send_staged_photos(herd, access, user, types, photos, data, found=found, readings=readings)
 
 
-def send_staged_photos(herd, access, user, types, photos, ref_data, *, state="ny", found=None):
-    """Move this session's staged documents to a report upload, under the caller's report lock."""
+def send_staged_photos(herd, access, user, types, photos, ref_data, *, state="ny", found=None, readings=None):
+    """
+    Move this session's staged documents to a report upload, under the caller's report lock. `readings` is what
+    the sender wrote off a certificate, {document id: fields} (#756); a proof has none.
+    """
     by_link = access.code is not None
     if found is None:
         found = list(InboxDocument.select().where(InboxDocument.id.in_(sorted(types))))
@@ -373,10 +378,14 @@ def send_staged_photos(herd, access, user, types, photos, ref_data, *, state="ny
         state=state,
     )
     # read as any upload's certificate: a reading claimed before the move drops (attempts), one made before it goes
-    read = dict.fromkeys(("interpretation", "proposal", "interpreter", "interpreted_at"))
+    cleared = dict.fromkeys(("interpretation", "proposal", "interpreter", "interpreted_at"))
     for document_id, doc_type in types.items():
+        read = dict(cleared)
         quality = InboxDocument.select(InboxDocument.quality).where(InboxDocument.id == document_id).scalar()
         status = interpreter.initial_status(quality) if doc_type == "intyg" else "av"
+        written = transcription.lenient((readings or {}).get(document_id)) if doc_type == "intyg" else None
+        if written:
+            read |= {"transcription": written, "transcription_proposal": transcription.propose(written, item)}
         moved = InboxDocument.update(item=item.id, doc_type=doc_type, interpretation_status=status, attempts=0, **read)
         moved.where(InboxDocument.id == document_id).execute()
     InboxItem.delete().where(InboxItem.id.in_(held)).execute()  # the photos' own items, empty now

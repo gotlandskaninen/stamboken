@@ -1,6 +1,7 @@
 // Shapes of /api/v2/arsrapport/* and the form's own logic. Kept free of React
 // and of server actions so the paper page (Task 14) and the status view
 // (Task 15) can reuse it.
+import type { Reading } from "../inskick/ny/TranscriptionFields";
 import type { SaleBuyer } from "@/components/individual/BuyerFields";
 import { newOperationId } from "@/lib/herdTracking";
 import { NO_PROOF_REASONS, type NoProofReason } from "@/lib/noProofReason";
@@ -149,7 +150,11 @@ export interface PurchasePhotosBody {
   number: string;
   from_herd: string;
   date: string;
-  documents: { id: number; doc_type: "bevis" | "intyg" }[];
+  documents: {
+    id: number;
+    doc_type: "bevis" | "intyg";
+    transcription?: Reading; // #756: the certificate as the sender wrote it off
+  }[];
 }
 
 // "Ärenden hos genbanksansvarig" (S8): one queue item that concerns the report.
@@ -199,6 +204,7 @@ export interface KitCertificate {
   buyer_herd: string | null;
   sold_on?: string;
   document_id: number;
+  transcription?: Reading;
 }
 
 export interface PendingLitter {

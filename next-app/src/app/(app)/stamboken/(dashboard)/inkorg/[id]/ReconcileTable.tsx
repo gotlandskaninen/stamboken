@@ -294,6 +294,7 @@ export function ReconcileTable({
   fixed = [],
   letter = "",
   onLetter,
+  showGrandparents = false,
 }: {
   mode: SaveMode;
   values: CertForm & Grandparents;
@@ -311,6 +312,8 @@ export function ReconcileTable({
   /** The genebank's letter the empty number fields show; "" while unknown. */
   letter?: string;
   onLetter?: (letter: string) => void;
+  /** #756: from the sender's transcription, which the reading column does not have. */
+  showGrandparents?: boolean;
 }) {
   const id = useId();
 
@@ -544,7 +547,9 @@ export function ReconcileTable({
                         onChange(key, "");
                     }}
                   >
-                    {gp ? null : field(key, label)}
+                    {gp
+                      ? (showGrandparents && values[key]) || null
+                      : field(key, label)}
                     {(take !== null || same !== null || spelled !== null) && (
                       <div className={styles.rowButtons}>
                         {take !== null && (

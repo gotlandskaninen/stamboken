@@ -335,8 +335,19 @@ class TestTranscription(InboxTest):
 
     def test_only_known_fields_are_kept(self):
         self.login("owner")
-        self.upload(transcription=json.dumps({"0": {"namn": "Lotta", "hemlig": "x", "farfar": {"namn": "Y"}}}))
+        self.upload(transcription=json.dumps({"0": {"namn": "Lotta", "hemlig": "x", "farfar": {"hemlig": "Y"}}}))
         self.assertEqual(db.InboxDocument.get().transcription, {"namn": "Lotta"})
+
+    def test_the_colours_and_grandparents_are_kept_and_the_colours_proposed(self):
+        written = {"ogonfarg": "Brun", "klofarg": "Mörk", "bukfarg": "Vit", "farfar": {"namn": "Y"}}
+        self.login("owner")
+        self.upload(transcription=json.dumps({"0": written}))
+        document = db.InboxDocument.get()
+        self.assertEqual(document.transcription, written)
+        fields = document.transcription_proposal["fields"]
+        self.assertEqual(
+            [fields[key]["value"] for key in ("eye_color", "claw_color", "belly_color")], ["Brun", "Mörk", "Vit"]
+        )
 
     def test_a_note_is_kept_beside_the_fields_and_alone_gives_no_proposal(self):
         note = "Farfar står fel på intyget, det ska vara G1274-2401.\nResten stämmer."

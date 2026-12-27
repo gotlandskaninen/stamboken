@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import styles from "../inskick.module.css";
 
 // What the sender read off one certificate, in the keys of the interpreter's reading
@@ -8,23 +8,39 @@ import styles from "../inskick.module.css";
 export type Reading = {
   [key: string]: string | Record<string, string> | undefined;
   far?: Record<string, string>;
+  farfar?: Record<string, string>;
+  farmor?: Record<string, string>;
   mor?: Record<string, string>;
+  morfar?: Record<string, string>;
+  mormor?: Record<string, string>;
   /** What the sender says is wrong and what is right; never filled into the form. */
   anteckning?: string;
 };
 
-// The individual number goes whole in genbanksnr: the proposal splits "G1274-2512" (inbox_proposal._parse_number).
-// The counts take the number keyboard.
+// The fields in the paper's order (#730). The individual number goes whole in genbanksnr: the proposal splits
+// "G1274-2512" (inbox_proposal._parse_number). The counts take the number keyboard.
 const OWN: [string, string, "numeric"?][] = [
   ["genbanksnr", "Individnummer"],
   ["intygsnummer", "Intygsnummer"],
-  ["fodelsedatum", "Födelsedatum"],
-  ["kon", "Kön"],
   ["namn", "Namn"],
+  ["kon", "Kön"],
+  ["fodelsedatum", "Födelsedatum"],
   ["farg", "Färg"],
+  ["ogonfarg", "Ögonfärg"],
+  ["klofarg", "Klofärg"],
+  ["bukfarg", "Färg på buken"],
   ["fodda_i_kullen", "Födda i kullen", "numeric"],
   ["levande_efter_6_veckor", "Levande efter 6 veckor", "numeric"],
 ];
+const ANCESTORS = [
+  ["far", "Far"],
+  ["farfar", "Farfar"],
+  ["farmor", "Farmor"],
+  ["mor", "Mor"],
+  ["morfar", "Morfar"],
+  ["mormor", "Mormor"],
+] as const;
+type Ancestor = (typeof ANCESTORS)[number][0];
 const PARENT: [string, string][] = [
   ["genbanksnr", "Individnummer"],
   ["namn", "Namn"],
@@ -38,20 +54,36 @@ export function cleanReading(r: Reading | undefined): Reading | null {
     const v = r[key];
     if (typeof v === "string" && v.trim()) out[key] = v.trim();
   }
-  for (const parent of ["far", "mor"] as const) {
+  for (const [who] of ANCESTORS) {
     const sub: Record<string, string> = {};
     for (const [key] of PARENT) {
-      const v = r[parent]?.[key];
+      const v = r[who]?.[key];
       if (v?.trim()) sub[key] = v.trim();
     }
-    if (Object.keys(sub).length) out[parent] = sub;
+    if (Object.keys(sub).length) out[who] = sub;
   }
   return Object.keys(out).length ? out : null;
 }
 
+// What is typed over what Stamboken already knows.
+function filled(prefill: Reading | undefined, value: Reading | undefined) {
+  const out: Reading = { ...prefill, ...value };
+  for (const [who] of ANCESTORS)
+    if (prefill?.[who]) out[who] = { ...prefill[who], ...value?.[who] };
+  return out;
+}
+
+/** What to send: nothing until the sender has typed something, however much is filled in already. */
+export function writtenReading(
+  value: Reading | undefined,
+  prefill?: Reading,
+): Reading | null {
+  return value ? cleanReading(filled(prefill, value)) : null;
+}
+
 /**
- * "Skriv av intyget (frivilligt)": closed to begin with, one per picture. Nothing is required, and a
- * submission without it is sent as before.
+ * "Skriv av intyget" (#756): one per picture, closed to begin with. Nothing is required, and a submission without
+ * it is sent as before.
  */
 export function TranscriptionFields({
   label,
@@ -59,17 +91,21 @@ export function TranscriptionFields({
   value,
   onChange,
   disabled,
+  prefill,
 }: {
   label: string;
   pdf: boolean;
   value: Reading | undefined;
   onChange: (next: Reading) => void;
   disabled: boolean;
+  prefill?: Reading;
 }) {
   const id = useId();
+  const [open, setOpen] = useState(false);
+  const shown = filled(prefill, value);
   const set = (key: string, text: string) =>
     onChange({ ...value, [key]: text });
-  const setParent = (parent: "far" | "mor", key: string, text: string) =>
+  const setParent = (parent: Ancestor, key: string, text: string) =>
     onChange({ ...value, [parent]: { ...value?.[parent], [key]: text } });
   const input = (
     name: string,
@@ -93,66 +129,78 @@ export function TranscriptionFields({
     </label>
   );
   return (
-    <details className={styles.read}>
-      <summary>
-        Skriv av eller kommentera intyget (frivilligt)
-        {cleanReading(value) && (
-          <span className={styles.readDone}> · ifyllt</span>
-        )}
-      </summary>
-      <div className={styles.readField}>
-        <label className="sb-label" htmlFor={`${id}-note`}>
-          Stämmer något inte?
-        </label>
-        <span className={styles.help} id={`${id}-hint`}>
-          Skriv vad som är fel och vad som är rätt, på intyget eller i
-          Stamboken. Till exempel: Farfar står fel på intyget, det ska vara
-          G1274-2401.
-        </span>
-        <textarea
-          className="sb-input"
-          id={`${id}-note`}
-          name="anteckning"
-          rows={3}
-          maxLength={500}
-          aria-describedby={`${id}-hint`}
-          value={value?.anteckning ?? ""}
-          disabled={disabled}
-          onChange={(e) => set("anteckning", e.target.value)}
-        />
-      </div>
-      <p className={styles.help}>
-        Skriv det du ser på intyget, till exempel individnummer G1274-2512. Du
-        kan hoppa över fält: den som lägger in kaninen jämför med bilden.
-        {pdf && " Har PDF:en flera intyg gäller avskriften det första."}
+    <div className={styles.read}>
+      <p>
+        Hjälp oss: skriv av allt som står på intyget. Då behöver vi bara jämföra
+        med fotot, och kaninen kommer in i Stamboken fortare.
       </p>
-      <div
-        className={styles.readGrid}
-        role="group"
-        aria-label={`Avskrift av ${label}`}
+      <button
+        type="button"
+        className="sb-btn sb-btn-secondary"
+        aria-expanded={open}
+        aria-controls={`${id}-fields`}
+        onClick={() => setOpen(!open)}
       >
-        {OWN.map(([key, caption, mode]) =>
-          input(
-            `${key}`,
-            caption,
-            value?.[key] as string | undefined,
-            (t) => set(key, t),
-            mode,
-          ),
-        )}
+        Skriv av intyget
+      </button>
+      {writtenReading(value, prefill) && (
+        <span className={styles.readDone}> · ifyllt</span>
+      )}
+      <p className={styles.help}>Det går bra att skicka bara fotot.</p>
+      <div id={`${id}-fields`} hidden={!open}>
+        <p className={styles.help}>
+          Skriv det du ser på intyget, uppifrån och ner. Du kan hoppa över fält.
+          {pdf && " Har PDF:en flera intyg gäller avskriften det första."}
+        </p>
+        <div
+          className={styles.readGrid}
+          role="group"
+          aria-label={`Avskrift av ${label}`}
+        >
+          {OWN.map(([key, caption, mode]) =>
+            input(
+              key,
+              caption,
+              shown[key] as string | undefined,
+              (t) => set(key, t),
+              mode,
+            ),
+          )}
+        </div>
+        {ANCESTORS.map(([who, legend]) => (
+          <fieldset key={who} className={styles.readParent}>
+            <legend>{legend}</legend>
+            <div className={styles.readGrid}>
+              {PARENT.map(([key, caption]) =>
+                input(`${who}-${key}`, caption, shown[who]?.[key], (t) =>
+                  setParent(who, key, t),
+                ),
+              )}
+            </div>
+          </fieldset>
+        ))}
+        <div className={`${styles.readField} ${styles.readNote}`}>
+          <label className="sb-label" htmlFor={`${id}-note`}>
+            Stämmer något inte?
+          </label>
+          <span className={styles.help} id={`${id}-hint`}>
+            Skriv vad som är fel och vad som är rätt, på intyget eller i
+            Stamboken. Till exempel: Farfar står fel på intyget, det ska vara
+            G1274-2401.
+          </span>
+          <textarea
+            className="sb-input"
+            id={`${id}-note`}
+            name="anteckning"
+            rows={3}
+            maxLength={500}
+            aria-describedby={`${id}-hint`}
+            value={value?.anteckning ?? ""}
+            disabled={disabled}
+            onChange={(e) => set("anteckning", e.target.value)}
+          />
+        </div>
       </div>
-      {(["far", "mor"] as const).map((parent) => (
-        <fieldset key={parent} className={styles.readParent}>
-          <legend>{parent === "far" ? "Far" : "Mor"}</legend>
-          <div className={styles.readGrid}>
-            {PARENT.map(([key, caption]) =>
-              input(`${parent}-${key}`, caption, value?.[parent]?.[key], (t) =>
-                setParent(parent, key, t),
-              ),
-            )}
-          </div>
-        </fieldset>
-      ))}
-    </details>
+    </div>
   );
 }

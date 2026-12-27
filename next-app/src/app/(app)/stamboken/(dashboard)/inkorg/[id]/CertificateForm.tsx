@@ -37,6 +37,7 @@ import {
   initialCertForm,
   PAPER_TEXTS,
   initialGrandparents,
+  writtenGrandparents,
   initialSaveMode,
   numberCheckOf,
   normalNumber,
@@ -317,8 +318,14 @@ function NewCertificateForm({
       .toUpperCase() ??
       shownLetter);
   const grandparents = useMemo(
-    () => initialGrandparents(latest, comparedLetter),
-    [latest, comparedLetter],
+    () =>
+      initialGrandparents(
+        filledFrom === "transcription"
+          ? writtenGrandparents(doc.transcription)
+          : latest,
+        comparedLetter,
+      ),
+    [latest, comparedLetter, filledFrom, doc.transcription],
   );
   // one choice for every number field of the document, also those filled in
   const setLetter = (letter: string) => {
@@ -769,6 +776,7 @@ function NewCertificateForm({
           />
         )}
         <ReconcileTable
+          showGrandparents={filledFrom === "transcription"}
           mode="pappersintyg"
           values={{ ...form, ...grandparents }}
           onChange={(key, value) => {
@@ -862,6 +870,7 @@ function NewCertificateForm({
         table={(errors) => (
           <>
             <ReconcileTable
+              showGrandparents={filledFrom === "transcription"}
               mode={mode}
               values={{ ...form, ...grandparents }}
               onChange={set}

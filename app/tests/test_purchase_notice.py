@@ -30,7 +30,7 @@ from herdbook import APP, limiter
 from utils.arsrapport import Access, ArsrapportError
 from utils.report_code import CodeActor
 
-from tests.arsrapport_fixtures import ArsrapportTest
+from tests.arsrapport_fixtures import TRANSCRIPTIONS, ArsrapportTest
 from tests.concurrency import WAIT, in_thread, lock_waiter, run_all, until
 from tests.database_test import _USE_POSTGRES
 from tests.ht_helpers import ht_row
@@ -805,6 +805,35 @@ class PurchaseNoticeTest(ArsrapportTest):
         detail = {"via": "länk G9001/2025", "access_code_id": self.code.id, "documents": 1}
         self.assertEqual((event.user_id, event.detail), (None, detail))
         self.assertIn(self.helper.id, self.heard(item))
+
+    # #756: the certificate written off in the dialog goes with its photo
+
+    def assert_transcriptions_kept(self):
+        for index, (case, (sent, kept)) in enumerate(TRANSCRIPTIONS.items()):
+            with self.subTest(case):
+                cert, proof = self.upload(purpose="inskick"), self.upload(purpose="inskick")
+                documents = [
+                    {"id": cert["document_id"], "doc_type": "intyg", "transcription": sent},
+                    {"id": proof["document_id"], "doc_type": "bevis", "transcription": {"namn": "Bevis"}},
+                ]
+                body = {"number": f"G9002-2509{index}", "from_herd": "G9002", "date": "2025-05-14"}
+                url = "/api/v2/arsrapport/besattning/G9001/2025/kop/inskick"
+                response = self.client.post(url, json={**body, "documents": documents})
+                self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+                stored = db.InboxDocument.get_by_id(cert["document_id"])
+                self.assertEqual(stored.transcription, kept)
+                fields = (stored.transcription_proposal or {}).get("fields", {})
+                for key, field in (("ogonfarg", "eye_color"), ("klofarg", "claw_color"), ("bukfarg", "belly_color")):
+                    self.assertEqual(fields.get(field, {}).get("value"), (kept or {}).get(key))
+                self.assertIsNone(db.InboxDocument.get_by_id(proof["document_id"]).transcription)
+
+    def test_an_accounts_transcription_goes_with_its_photo(self):
+        self.login("owner")
+        self.assert_transcriptions_kept()
+
+    def test_a_links_transcription_goes_with_its_photo(self):
+        self.open_link(self.code)
+        self.assert_transcriptions_kept()
 
     # #543: the cases the report makes get the receipt an upload in the app gets (inlasning.kvitto)
 

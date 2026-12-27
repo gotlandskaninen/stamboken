@@ -35,6 +35,11 @@ import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import { PhotoThumb } from "@/components/register/PhotoThumb";
 import { MAX_BYTES, MISSING_RABBIT } from "./AddRabbit";
 import { prepare } from "../inskick/ny/prepare";
+import {
+  TranscriptionFields,
+  writtenReading,
+  type Reading,
+} from "../inskick/ny/TranscriptionFields";
 import { useLeaveWarning } from "./useLeaveWarning";
 import { reportError } from "./reportError";
 import styles from "./arsrapport.module.css";
@@ -259,6 +264,28 @@ function Body({
   const [photos, setPhotos] = React.useState<Photo[]>([EMPTY, EMPTY]); // the certificate's and the proof's
   const setPhotoAt = (i: number) => (p: Photo) =>
     setPhotos((all) => all.map((old, k) => (k === i ? p : old)));
+  // #756: what is written off each photo, when it shows a certificate; a new photo keeps it
+  const [reads, setReads] = React.useState<(Reading | undefined)[]>([]);
+  const prefill = { genbanksnr: number.trim().toUpperCase() };
+  const transcription = (i: number) =>
+    (photos[i].status === "klar" &&
+      (!allowBevis || photos[i].docType === "intyg") && (
+        <TranscriptionFields
+          label={`foto ${i + 1}`}
+          pdf={photos[i].file?.type === "application/pdf"}
+          value={reads[i]}
+          prefill={prefill}
+          disabled={busy}
+          onChange={(next) =>
+            setReads((all) => {
+              const out = [...all];
+              out[i] = next;
+              return out;
+            })
+          }
+        />
+      )) ||
+    null;
   const today = todayStockholm();
   const last = `${year}-12-31` < today ? `${year}-12-31` : today;
   const allowBevis = year >= BEVIS_FROM_YEAR;
@@ -355,10 +382,18 @@ function Body({
       if (missing) {
         const res = await sendPhotos({
           ...fields,
-          documents: uploaded.map((p) => ({
-            id: p.document_id!,
-            doc_type: p.docType!,
-          })),
+          documents: photos.flatMap((p, i) => {
+            if (p.status !== "klar") return [];
+            const written =
+              p.docType === "intyg" && writtenReading(reads[i], prefill);
+            return [
+              {
+                id: p.document_id!,
+                doc_type: p.docType!,
+                ...(written ? { transcription: written } : {}),
+              },
+            ];
+          }),
         });
         if (res.ok) {
           setSent(PHOTOS_SENT_TEXT);
@@ -561,6 +596,7 @@ function Body({
                   photo={photos[0]}
                   onChange={setPhotoAt(0)}
                 />
+                {transcription(0)}
                 {/* the second once the first is uploaded, and while it holds a photo */}
                 {(photos[0].status === "klar" ||
                   photos[1].status !== "tom") && (
@@ -574,6 +610,7 @@ function Body({
                     onChange={setPhotoAt(1)}
                   />
                 )}
+                {transcription(1)}
               </>
             ) : cannotAsk !== null ? (
               <PhotoField

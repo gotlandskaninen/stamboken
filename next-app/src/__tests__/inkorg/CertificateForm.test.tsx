@@ -2889,3 +2889,31 @@ describe("CertificateForm: Samma som Stamboken and the genebank's letter (#706, 
     );
   });
 });
+
+it("fills the three colours and the grandparents from the transcription (#756)", async () => {
+  show(
+    doc({
+      proposal: null,
+      interpretation_status: "vantar",
+      transcription: {
+        ogonfarg: "Brun",
+        klofarg: "Mörk",
+        bukfarg: "Vit",
+        farfar: { genbanksnr: "G9001-2401" },
+      },
+      transcription_proposal: {
+        fields: {
+          eye_color: { value: "Brun", source: "läst" },
+          claw_color: { value: "Mörk", source: "läst" },
+          belly_color: { value: "Vit", source: "läst" },
+        },
+        checks: [],
+      },
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+  expect(input("Ögonfärg")).toHaveValue("Brun");
+  expect(input("Klofärg")).toHaveValue("Mörk");
+  expect(input("Färg på buken")).toHaveValue("Vit");
+  expect(await screen.findByText("G9001-2401")).toBeTruthy();
+});

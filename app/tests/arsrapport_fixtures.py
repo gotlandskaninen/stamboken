@@ -225,3 +225,23 @@ class ArsrapportTest(InboxTest):
             {"bodyfat": b.bodyfat, "date": b.bodyfat_date.isoformat()} for b in db.Bodyfat.filter(individual=rabbit)
         ]
         return SetMeasurements(bodyfat=[*stored, {"bodyfat": effect.value[0], "date": when}])
+
+
+# #756: what a sender may write off a certificate, per case: (sent, kept)
+EVERYTHING = {
+    **{key: "1" for key in ("genbanksnr", "intygsnummer", "fodelsedatum", "kon", "namn", "farg")},
+    "ogonfarg": "Brun",
+    "klofarg": "Mörk",
+    "bukfarg": "Vit",
+    "fodda_i_kullen": "5",
+    "levande_efter_6_veckor": "4",
+    **{who: {"genbanksnr": "G9002-2401"} for who in ("far", "mor", "farfar", "farmor", "morfar", "mormor")},
+    "anteckning": "Farfar står fel.",
+}
+TRANSCRIPTIONS = {
+    "none": (None, None),
+    "part": ({"namn": "Lotta", "bukfarg": "Vit"}, {"namn": "Lotta", "bukfarg": "Vit"}),
+    "all": (EVERYTHING, EVERYTHING),
+    "one bad field": ({"namn": "x" * 61, "klofarg": 5, "ogonfarg": "Brun", "far": "Olle"}, {"ogonfarg": "Brun"}),
+    "not an object": ("Lotta", None),
+}
