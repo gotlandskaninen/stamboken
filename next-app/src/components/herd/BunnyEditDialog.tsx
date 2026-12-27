@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useTransition } from "react";
+import React, { useEffect, useRef, useState, useTransition } from "react";
 import {
   Alert,
   Box,
@@ -23,12 +23,15 @@ import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
 import { kitName, swapRows } from "@/components/herd/rosterRows";
 import AuditTimeline from "@/components/audit/AuditTimeline";
+import { ColorPicker, optionLabel } from "@/components/herd/ColorPicker";
+import { useBackStep } from "@/hooks/useBackStep";
 import type { AuditLogResponse } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types";
 import {
   patchBunny,
   deleteBunny,
   getAuditHistory,
   reorderRoster,
+  type ColorOption,
   type RosterBunny,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
@@ -45,6 +48,10 @@ interface BunnyEditDialogProps {
   /** The litter's rows and the Nr of the first one, for "Byt nummer med" */
   roster?: RosterBunny[];
   firstPosition?: number;
+  /** The litter's herd and its genebank's colour list */
+  herdId: string;
+  colorOptions: ColorOption[];
+  colorsLoading?: boolean;
 }
 
 const FATES = [
@@ -65,6 +72,9 @@ export function BunnyEditDialog({
   onDeleted,
   roster = [],
   firstPosition = 1,
+  herdId,
+  colorOptions,
+  colorsLoading,
 }: BunnyEditDialogProps) {
   const { t } = useTranslation();
   const env = useMode();
@@ -75,6 +85,9 @@ export function BunnyEditDialog({
   const [observedColor, setObservedColor] = useState(
     bunny.observed_color || "",
   );
+  const [colorNote, setColorNote] = useState(bunny.color_note || "");
+  // What is typed in the colour field; null when it shows the chosen colour
+  const [colorText, setColorText] = useState<string | null>(null);
   const [notes, setNotes] = useState(bunny.notes || "");
   const [fate, setFate] = useState<string>(bunny.fate);
   // The id of the row to swap numbers with ("" none)
@@ -95,6 +108,8 @@ export function BunnyEditDialog({
     setLabel(bunny.label || "");
     setObservedSex(bunny.observed_sex || "");
     setObservedColor(bunny.observed_color || "");
+    setColorNote(bunny.color_note || "");
+    setColorText(null);
     setNotes(bunny.notes || "");
     setFate(bunny.fate);
     setSwapWith("");
@@ -106,22 +121,65 @@ export function BunnyEditDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bunny.id]);
 
+  // The colour guide or card, while one is open over the form
+  const colorOpen = useRef<(() => void) | null>(null);
+  // Back on a phone: from the colour guide or a question to the form, from the form out (as Registrera kanin)
+  const leave = useBackStep(() => {
+    if (isPending) return true;
+    if (confirmOpen) setConfirmOpen(false);
+    else if (colorOpen.current) colorOpen.current();
+    else {
+      onClose();
+      return false;
+    }
+    return true;
+  });
+  const handleClose = () => {
+    leave();
+    onClose();
+  };
+  const saved = (savedFate: RosterBunny["fate"]) => {
+    leave();
+    onSaved(savedFate);
+  };
+
   const handleSave = () => {
     setError(null);
+    // Typed text is a whole name, the stored text, or nothing: anything else would be dropped unsaid. Not when
+    // the list failed to load: the field is then plain text, which the server checks.
+    let color = observedColor;
+    const typed = colorText?.trim().toLowerCase();
+    if (typed != null && (colorsLoading || colorOptions.length > 0)) {
+      const match =
+        colorOptions.find((c) =>
+          [c.name, optionLabel(c)].some((s) => s.toLowerCase() === typed),
+        )?.name ??
+        [bunny.observed_color].find((s) => s?.toLowerCase() === typed);
+      if (typed && !match) {
+        setError(t("bunnyEdit.errorColor"));
+        return;
+      }
+      color = match ?? "";
+    }
     startTransition(async () => {
       const result = await patchBunny(
         bunny.id,
         {
           label: label || null,
           observed_sex: observedSex || null,
-          observed_color: observedColor || null,
+          observed_color: color || null,
+          color_note: colorNote || null,
           notes: notes || null,
           fate: fate as RosterBunny["fate"],
         },
         env,
       );
       if (!result.success) {
-        setError(t("bunnyEdit.errorSave"));
+        setError(
+          result.errorTitle === "unknown_color"
+            ? result.error
+            : t("bunnyEdit.errorSave"),
+        );
       } else if (swapWith) {
         // Registered rows stay where they are: the server pins them
         const swapped = swapRows(roster, bunny.id, Number(swapWith));
@@ -131,14 +189,14 @@ export function BunnyEditDialog({
           env,
           roster.filter((b) => b.individual).map((b) => b.id),
         );
-        if (res.success) onSaved(bunny.fate);
+        if (res.success) saved(bunny.fate);
         else if (res.errorTitle === "roster_changed") {
           setSwapWith(""); // the kit meant may be registered by now
           setError(res.error);
           onRosterChanged?.();
         } else setError(t("litterRoster.errorReorder"));
       } else {
-        onSaved(fate as RosterBunny["fate"]);
+        saved(fate as RosterBunny["fate"]);
       }
     });
   };
@@ -157,6 +215,7 @@ export function BunnyEditDialog({
       const result = await deleteBunny(bunny.id, env);
       setConfirmOpen(false);
       if (result.success) {
+        leave();
         onDeleted(bunny);
       } else {
         setError(t("bunnyEdit.errorDelete"));
@@ -165,7 +224,7 @@ export function BunnyEditDialog({
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
+    <Dialog open={open} onClose={handleClose} maxWidth="xs" fullWidth>
       <DialogTitle>
         {t("bunnyEdit.title")}
         {bunny.provisional_number ? ` — ${bunny.provisional_number}` : ""}
@@ -208,15 +267,31 @@ export function BunnyEditDialog({
             <MenuItem value="female">{t("bunnyEdit.sexFemale")}</MenuItem>
             <MenuItem value="male">{t("bunnyEdit.sexMale")}</MenuItem>
           </TextField>
-          <TextField
+          <ColorPicker
+            options={colorOptions}
+            loading={colorsLoading}
+            value={observedColor}
+            onChange={(name) => {
+              setObservedColor(name);
+              setColorText(null);
+            }}
+            typed={colorText}
+            onTyped={setColorText}
+            genebank={
+              herdId.startsWith("M") ? "Mellerudskanin" : "Gotlandskanin"
+            }
             label={t("bunnyEdit.color")}
+            clearable
+            onDialogOpen={(close) => {
+              colorOpen.current = close;
+            }}
+          />
+          <TextField
+            label={t("bunnyEdit.colorNote")}
             size="small"
             fullWidth
-            value={observedColor}
-            onChange={(e) => setObservedColor(e.target.value)}
-            slotProps={{
-              htmlInput: { maxLength: 60 },
-            }}
+            value={colorNote}
+            onChange={(e) => setColorNote(e.target.value)}
           />
           <TextField
             label={t("bunnyEdit.notes")}
@@ -304,7 +379,7 @@ export function BunnyEditDialog({
         >
           <Button
             variant="outlined"
-            onClick={onClose}
+            onClick={handleClose}
             disabled={isPending}
             sx={{ minHeight: 44 }}
           >

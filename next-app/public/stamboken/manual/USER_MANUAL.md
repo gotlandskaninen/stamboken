@@ -501,8 +501,14 @@ att flytta.
   kullen uppgift om antal födda finns i stället fältet **Antal** och knappen **+ Lägg
   till ungar**. Högst nio ungar kan registreras per kull.
 - **Fylla i uppgifter**: klicka pennan **Redigera ungens uppgifter**. I dialogen
-  **Redigera unge** finns **Namn/märkning**, **Kön** (Okänt, Hona, Hane),
-  **Färg (observerad)**, **Anteckningar** och **Öde**. Klicka **Spara**.
+  **Redigera unge** finns **Namn/märkning**, **Kön** (Okänt, Hona, Hane), **Färg**,
+  **Färganteckning**, **Anteckningar** och **Öde**. Klicka **Spara**.
+- **Färg i kullistan**: välj ur genbankens färglista, på samma sätt som när du
+  registrerar. **Visa färgen** och, för gotlandskanin, **Hjälp mig välja** öppnar
+  Färgatlasen. Är du osäker kan du lämna fältet tomt, och krysset i fältet tar bort en
+  vald färg. Egna ord, till exempel "ljus, med fläck i nacken", skriver du i
+  **Färganteckning**. Raden visar färgens nummer och namn och anteckningen. När du
+  registrerar ungen är **Färg** och **Färganteckning** redan ifyllda från raden.
 - **Markera öde**: öppna pennan och välj **Öde** i dialogen **Redigera unge**. Valen är
   **Obestämd**, **Behålls oreg.**, **Såld utan intyg** (såld som sällskapsdjur utan
   intyg, kan inte registreras senare), **Slaktad** och **Död**. Ungar med Slaktad eller
@@ -512,7 +518,7 @@ att flytta.
   registreras inte, och dess nummer står överstruket med "används inte". Det blir då
   ett hål i numreringen, och det går bra.
 - **Ändra ordning**: dra i handtaget ⋮⋮. En unge som flyttas till en annan rad byter
-  individnummer. Har ungen redan uppgifter (namn, kön, färg eller anteckning) frågar
+  individnummer. Har ungen redan uppgifter (namn, kön, färg, färganteckning eller anteckning) frågar
   Stamboken **Individnumret ändras** och visar vilka nummer som byts. Klicka **Ja,
   flytta** eller **Nej, behåll ordningen**. Registrerade ungar står kvar där de är.
 - **Byt nummer med**: öppna pennan och välj en annan oregistrerad unge i **Byt nummer

@@ -48,6 +48,7 @@
   "bunny": [
     "breeding_id",
     "bunny_id",
+    "color_note",
     "created_at",
     "fate",
     "individual_id",

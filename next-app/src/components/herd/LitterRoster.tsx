@@ -31,11 +31,14 @@ import {
   DropResult,
 } from "@hello-pangea/dnd";
 import { useTranslation } from "react-i18next";
+import { colorsFor, optionLabel } from "@/components/herd/ColorPicker";
 import { useMode } from "@/lib/mode-context";
 import dynamic from "next/dynamic";
 import {
   getLitterRoster,
   addBunnies,
+  getColors,
+  type ColorOption,
   patchBunny,
   reorderRoster,
   type RosterBunny,
@@ -113,6 +116,17 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   // retyped (see the addCount TextField); falls back to 1 on blur/submit.
   const [addCount, setAddCount] = useState<number | "">(1);
   const [isPending, startTransition] = useTransition();
+  // The genebank's colour list; null while loading, empty if it cannot be loaded
+  const [colors, setColors] = useState<ColorOption[] | null>(null);
+  useEffect(() => {
+    getColors()
+      .then((all) => setColors(colorsFor(all, undefined, herdId)))
+      .catch(() => setColors([]));
+  }, [herdId]);
+  const colorLabel = (name: string) => {
+    const color = colors?.find((c) => c.name === name);
+    return color ? optionLabel(color) : name;
+  };
   const [promoteBunnyId, setPromoteBunnyId] = useState<number | null>(null);
   const [editBunnyId, setEditBunnyId] = useState<number | null>(null);
   // A just-deleted bunny, kept around so "Ångra" can recreate it in place
@@ -365,11 +379,13 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
         label?: string;
         observed_sex?: string;
         observed_color?: string;
+        color_note?: string;
         notes?: string;
       } = {};
       if (bunny.label) fields.label = bunny.label;
       if (bunny.observed_sex) fields.observed_sex = bunny.observed_sex;
       if (bunny.observed_color) fields.observed_color = bunny.observed_color;
+      if (bunny.color_note) fields.color_note = bunny.color_note;
       if (bunny.notes) fields.notes = bunny.notes;
 
       const res = await addBunnies(breeding.id, env, 1, fields);
@@ -842,7 +858,13 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                                     <MbSex sex={bunny.observed_sex} />
                                     {bunny.observed_color && (
                                       <span className="sb-meta">
-                                        {bunny.observed_color}
+                                        {colorLabel(bunny.observed_color)}
+                                      </span>
+                                    )}
+                                    {bunny.color_note && (
+                                      <span className="sb-meta">
+                                        {bunny.observed_color && "· "}
+                                        {bunny.color_note}
                                       </span>
                                     )}
                                     {bunny.notes && (
@@ -983,6 +1005,9 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
           bunny={activeEditBunny}
           roster={roster}
           firstPosition={unlistedRows.length + 1}
+          herdId={herdId}
+          colorOptions={colors ?? []}
+          colorsLoading={colors === null}
           onClose={() => {
             setEditBunnyId(null);
             // A manager may have reverted changes from the history section

@@ -130,7 +130,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # rabbit had, individual_former_number (77) + a buyer who is a member without a herd in the genebank,
 # herd_tracking.buyer_member, and a proof's second rabbit, inbox_document.second_individual (78) + each genebank's
 # limits for the verdict in Provparning, genebank.inbreeding_good_max and inbreeding_check_max (79).
-CURRENT_SCHEMA_VERSION = 82
+CURRENT_SCHEMA_VERSION = 83
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -1310,7 +1310,8 @@ class Bunny(BaseModel):
     slot_order = IntegerField()
     label = CharField(40, null=True)
     observed_sex = CharField(15, null=True)
-    observed_color = CharField(60, null=True)
+    observed_color = CharField(60, null=True)  # a name on the genebank's colour list
+    color_note = TextField(null=True)
     fate = CharField(20, default="undecided")
     individual = ForeignKeyField(Individual, null=True, unique=True, backref="bunny")
     notes = TextField(null=True)
@@ -1324,7 +1325,7 @@ class Bunny(BaseModel):
     def as_dict(self):
         """
         Returns roster fields.  Linked bunnies include individual.short_info();
-        unlinked bunnies include observed_sex and observed_color instead.
+        unlinked bunnies include observed_sex, observed_color and color_note instead.
         """
         base = {
             "id": self.id,
@@ -1338,7 +1339,12 @@ class Bunny(BaseModel):
         }
         if self.individual_id is not None:
             return {**base, "individual": self.individual.short_info()}
-        return {**base, "observed_sex": self.observed_sex, "observed_color": self.observed_color}
+        return {
+            **base,
+            "observed_sex": self.observed_sex,
+            "observed_color": self.observed_color,
+            "color_note": self.color_note,
+        }
 
     class Meta:  # pylint: disable=too-few-public-methods
         """Enforce fate='registered' ⟺ individual link is set."""
@@ -6407,6 +6413,36 @@ def migrate_81_to_82():
         ).execute()
 
 
+def migrate_82_to_83():
+    """bunny.color_note (#735). The roster's colour was free text: a name on the list of the litter's genebank stays
+    the colour, as the list spells it, and any other text moves to the note. Registered rows too: an undone
+    registration shows its row again."""
+    with DATABASE.atomic():
+        if "color_note" not in {c.name for c in DATABASE.get_columns("bunny")}:
+            DATABASE.execute_sql('ALTER TABLE "bunny" ADD COLUMN "color_note" TEXT')
+        names = {}
+        for genebank_id, name in DATABASE.execute_sql("SELECT genebank_id, name FROM color").fetchall():
+            names[genebank_id, name.strip().casefold()] = name
+        rows = DATABASE.execute_sql(
+            "SELECT bunny.bunny_id, herd.genebank_id, bunny.observed_color FROM bunny "
+            "JOIN breeding ON breeding.breeding_id = bunny.breeding_id "
+            "LEFT JOIN herd ON herd.herd_id = breeding.breeding_herd_id "
+            "WHERE bunny.observed_color IS NOT NULL"
+        ).fetchall()
+        for bunny_id, genebank_id, text in rows:
+            name = names.get((genebank_id, text.strip().casefold()))
+            note = None if name or not text.strip() else text
+            if name != text:
+                DATABASE.execute_sql(
+                    "UPDATE bunny SET observed_color = %s, color_note = NULLIF(concat_ws(' ', color_note, %s::text), '') "
+                    "WHERE bunny_id = %s",
+                    (name, note, bunny_id),
+                )
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=83, comment="bunny.color_note", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -6960,6 +6996,7 @@ MIGRATIONS = {
     (79, 80): migrate_79_to_80,  # inbox_item.reminded_at
     (80, 81): migrate_80_to_81,  # rabbit_photo
     (81, 82): migrate_81_to_82,  # ad, ad_rabbit, ad_message
+    (82, 83): migrate_82_to_83,  # bunny.color_note
 }
 
 

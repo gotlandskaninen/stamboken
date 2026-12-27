@@ -27,6 +27,12 @@ interface ColorPickerProps {
   genebank: string;
   label?: string;
   required?: boolean;
+  /** The colour may be left out, and taken away again */
+  clearable?: boolean;
+  /** With onTyped: the caller keeps what is typed (null: the field shows the colour). It stays on screen when the
+   *  field is left, and the caller decides at save what it means. */
+  typed?: string | null;
+  onTyped?: (text: string) => void;
   /** Gets a function that closes the colour guide or card while one is open, null when none is: Back steps back
    *  to the form (useBackStep). */
   onDialogOpen?: (close: (() => void) | null) => void;
@@ -47,7 +53,7 @@ export function colorsFor(
   return all[key] ?? [];
 }
 
-const optionLabel = (c: ColorOption) =>
+export const optionLabel = (c: ColorOption) =>
   c.id != null ? `${c.id} ${c.name}` : c.name;
 
 // Search the comment too (synonyms such as havanna, hargrå, tricolor).
@@ -64,6 +70,9 @@ export function ColorPicker({
   genebank,
   label = "Färg",
   required,
+  clearable,
+  typed,
+  onTyped,
   onDialogOpen,
 }: ColorPickerProps) {
   const [showColor, setShowColor] = useState(false);
@@ -121,16 +130,24 @@ export function ColorPicker({
       <Autocomplete
         options={shown}
         value={selected as ColorOption}
-        disableClearable
+        disableClearable={!clearable}
+        clearText="Ta bort färgen"
+        {...(onTyped && {
+          inputValue: typed ?? (selected ? optionLabel(selected) : ""),
+          // MUI's own resets (blur, a new value) are not typing
+          onInputChange: (_: unknown, text: string, reason: string) => {
+            if (reason === "input") onTyped(text);
+          },
+        })}
         loading={loading}
         filterOptions={filter}
         onChange={(_, v) => {
           setPaminnelser([]);
-          onChange(v.name);
+          onChange(v?.name ?? "");
         }}
         getOptionLabel={optionLabel}
         isOptionEqualToValue={(a, b) =>
-          a.name === b.name && (a.id == null || b.id == null || a.id === b.id)
+          a.name === b?.name && (a.id == null || b.id == null || a.id === b.id)
         }
         size="small"
         fullWidth

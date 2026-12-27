@@ -1375,3 +1375,79 @@ describe("RegisterRabbitDialog with a roster row", () => {
     expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBeNull();
   }, 20000);
 });
+
+describe("RegisterRabbitDialog takes the row's colour note", () => {
+  const register = async (typed?: string) => {
+    promoteBunny.mockResolvedValue({ success: false, error: "x" });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        bunny={{
+          id: 9,
+          breeding_id: 4,
+          slot_order: 1,
+          observed_sex: "female",
+          observed_color: "Viltgrå",
+          color_note: "lite ljus",
+          label: null,
+          notes: null,
+          fate: "undecided",
+          provisional_number: "G1-2511",
+          individual: null,
+        }}
+        breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
+        herdId="G1"
+      />,
+    );
+    const note = screen.getByRole("textbox", {
+      name: "Färganteckning",
+    }) as HTMLInputElement;
+    expect(note.value).toBe("lite ljus");
+    if (typed !== undefined)
+      fireEvent.change(note, { target: { value: typed } });
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(1));
+    return promoteBunny.mock.calls[0][1];
+  };
+
+  it("filled in from the row", async () => {
+    expect(await register()).toMatchObject({
+      color: "Viltgrå",
+      color_note: "lite ljus",
+    });
+  }, 20000);
+
+  it('sends "" when it is taken away, so the server does not take the row\'s', async () => {
+    expect((await register("")).color_note).toBe("");
+  }, 20000);
+});
+
+describe("RegisterRabbitDialog from a row without a note", () => {
+  it('sends "", so a note written meanwhile does not follow unseen', async () => {
+    promoteBunny.mockResolvedValue({ success: false, error: "x" });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        bunny={{
+          id: 9,
+          breeding_id: 4,
+          slot_order: 1,
+          observed_sex: "female",
+          observed_color: "Viltgrå",
+          label: null,
+          notes: null,
+          fate: "undecided",
+          provisional_number: "G1-2511",
+          individual: null,
+        }}
+        breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(1));
+    expect(promoteBunny.mock.calls[0][1].color_note).toBe("");
+  }, 20000);
+});

@@ -828,7 +828,12 @@ def _known_key(key, herd, in_litter, call, actor, may, bunny_id=None):
     same = same and (sex is None or found.sex == sex)
     same = same and (color is None or (found.color is not None and found.color.name == color))
     # every other particular the call sends: an empty one is empty on the rabbit too (None and "" alike)
-    same = same and all((getattr(found, field) or None) == (value or None) for field, value in traits.items())
+    # a note left out with a named row came from the row, as sex and colour do
+    same = same and all(
+        (getattr(found, field) or None) == (value or None)
+        for field, value in traits.items()
+        if not (field == "color_note" and value is None and bunny_id is not None)
+    )
     other_kit = False
     if same and bunny_id is not None:  # never another kit's rabbit as the answer for this row
         row = Bunny.get_or_none(Bunny.id == bunny_id)
@@ -1188,6 +1193,8 @@ def register_rabbit(
             if bunny_id is not None:
                 sex = sex if sex is not None else row.observed_sex
                 color = color if color is not None else row.observed_color
+                if not correcting:  # "" is a note taken away in the dialog; a correction has its own values
+                    color_note = (row.color_note if color_note is None else color_note) or None
             if sex not in ("male", "female"):
                 raise RosterActionError(422, "sex_required", "Välj kön: hona eller hane.", field="sex")
             if not color:

@@ -822,6 +822,7 @@ export interface RosterBunny {
   slot_order: number;
   observed_sex: string | null;
   observed_color: string | null;
+  color_note?: string | null;
   label: string | null;
   notes: string | null;
   fate:
@@ -868,6 +869,7 @@ export async function addBunnies(
   fields?: {
     observed_sex?: string;
     observed_color?: string;
+    color_note?: string;
     label?: string;
     notes?: string;
   },
@@ -963,6 +965,7 @@ export async function patchBunny(
   fields: {
     observed_sex?: string | null;
     observed_color?: string | null;
+    color_note?: string | null;
     label?: string | null;
     notes?: string | null;
     slot_order?: number;
@@ -974,7 +977,7 @@ export async function patchBunny(
       | "died";
   },
   env: Mode,
-): Promise<ActionResult<Record<string, unknown>>> {
+): Promise<ActionResult<Record<string, unknown>> & { errorTitle?: string }> {
   try {
     const result = await fetchApi<Record<string, unknown>>(
       `/v2/bunny/${bunnyId}`,
@@ -988,7 +991,7 @@ export async function patchBunny(
     return { success: true, data: result };
   } catch (e) {
     if (e instanceof ApiError) {
-      return { success: false, error: e.detail };
+      return { success: false, error: e.detail, errorTitle: e.title };
     }
     return { success: false, error: "unexpected_error" };
   }
