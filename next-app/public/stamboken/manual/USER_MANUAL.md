@@ -168,7 +168,6 @@ alltid Alla kaniner.
 
 Till höger finns:
 
-- **SV / EN** – byter språk.
 - Klockan **Notiser** – meddelanden från systemet medan du arbetar, till exempel
   bekräftelser och fel.
 - Knappen med ditt namn (på skärmar smalare än 1440 pixlar bara dina initialer) –

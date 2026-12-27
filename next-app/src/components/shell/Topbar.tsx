@@ -15,7 +15,6 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import { TopbarNav } from "./TopbarNav";
 import { MobileMenu } from "./MobileMenu";
-import { LanguageToggle } from "./LanguageToggle";
 import { NotificationBell } from "./NotificationBell";
 import { AvatarMenu } from "./AvatarMenu";
 import { AdminMenu } from "./AdminMenu";
@@ -100,7 +99,6 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
           </span>
         </div>
         <div className={styles.right}>
-          <LanguageToggle />
           <NotificationBell />
           <span className={styles.wideOnly}>
             <AvatarMenu unread={inbox.unread} />
