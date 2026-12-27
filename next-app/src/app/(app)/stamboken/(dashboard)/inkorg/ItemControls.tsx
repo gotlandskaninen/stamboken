@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { releaseItem, takeItem } from "./actions";
+import { releaseItem, resumeItem, takeItem } from "./actions";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "./QueueUndo";
 import {
   caseSort,
@@ -54,20 +54,23 @@ export function ItemControls({
   )
     return null;
 
-  function change(action: "take" | "over" | "release") {
+  function change(action: "take" | "resume" | "over" | "release") {
     setError("");
     start(async () => {
       const res =
         action === "release"
           ? await releaseItem(item.id, env)
-          : await takeItem(
-              item.id,
-              env,
-              action === "over" ? shownAssignment(item) : undefined,
-            );
+          : action === "resume"
+            ? await resumeItem(item.id, env, shownAssignment(item))
+            : await takeItem(
+                item.id,
+                env,
+                action === "over" ? shownAssignment(item) : undefined,
+              );
       if (!res.ok) return setError(res.problem.detail);
       const message = {
         take: "taken",
+        resume: "taken",
         over: "takenOver",
         release: "released",
       };
@@ -89,6 +92,17 @@ export function ItemControls({
             <Link className="sb-btn" href={href} prefetch={false}>
               {label}
             </Link>
+          )}
+          {/* a case with a step of its own has no other way to end a wait here (#740) */}
+          {sort && !compare && actions.includes("arbeta_vidare") && (
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary"
+              disabled={pending}
+              onClick={() => change("resume")}
+            >
+              {t("queueAssignment.resume")}
+            </button>
           )}
           {item.state === "tagen" && (
             <button

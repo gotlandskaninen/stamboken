@@ -80,8 +80,14 @@ describe("the queue's server actions", () => {
   });
 
   it("send user_id and duplicate_of as numbers", async () => {
-    await assignItem(12, 7, "prod");
-    expect(body(0)).toEqual({ user_id: 7 });
+    const shown = {
+      assigned_to: null,
+      assigned_at: null,
+      state: "ny" as const,
+      state_changed_at: "2026-11-14T07:00:00+00:00",
+    };
+    await assignItem(12, 7, "prod", shown);
+    expect(body(0)).toEqual({ user_id: 7, ...shown });
     await changeState(12, "dubblett", "prod", { duplicate_of: 9 });
     expect(body(1)).toEqual({ state: "dubblett", duplicate_of: 9 });
     expect(
