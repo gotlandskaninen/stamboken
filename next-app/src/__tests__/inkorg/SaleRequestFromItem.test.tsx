@@ -1012,6 +1012,9 @@ describe("EscalatedSaleCard (#374 step 3)", () => {
     ] as const) {
       render(<EscalatedSaleCard sale={sale(over)} />);
       expect(screen.getByText(text)).toBeInTheDocument();
+      const decided = text === "Begäran är avgjord."; // no one's task, and no longer the buyer's date (#761)
+      expect(!screen.queryByText(/har inte svarat/)).toBe(decided);
+      expect(!screen.queryByText(/Köparen anger/)).toBe(decided);
       expect(
         screen.queryByRole("button", { name: "Svara i säljarens ställe" }),
       ).not.toBeInTheDocument();

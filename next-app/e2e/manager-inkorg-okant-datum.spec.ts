@@ -193,7 +193,7 @@ for (const width of [375, 1280]) {
     await open(seller, "/stamboken/notiser");
     await expect(
       seller.getByText(
-        /En köpare ber dig godkänna en försäljning\. Säljdatumet saknas/,
+        /En köpare ber dig godkänna en försäljning\. Säljdatumet är okänt/,
       ),
     ).toBeVisible();
     const dialog = await answer(seller, sale.rabbit, info);

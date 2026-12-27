@@ -1678,7 +1678,9 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertNotIn("None", text)
         [(_, _, text)] = self.mails("forsaljning.skickad")
         self.assertIn("Säljdatumet är okänt.", text)
-        self.assertEqual(self.notice_text(self.seller), "En köpare ber dig godkänna en försäljning. Säljdatumet saknas")
+        self.assertEqual(
+            self.notice_text(self.seller), "En köpare ber dig godkänna en försäljning. Säljdatumet är okänt"
+        )
         self.assertTrue(self.detail()["documents"][0]["held_elsewhere"]["waiting"]["undated"])
         self.assertIsNone(self.listed("sent", "G1", self.owner)["sale_date"])
         self.assertIsNone(self.listed("to_answer", "G2", self.seller)["sale_date"])
@@ -1735,7 +1737,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         response = self.answer(request_id, "datum-okant")
         self.assertEqual((response.status_code, response.get_json()["escalated"]), (200, True), response.get_json())
         row = self.listed("to_answer", "G2", self.seller)
-        self.assertEqual((row["escalated"], row["reason"]), (True, None))
+        self.assertEqual((row["escalated"], row["reason"], row["answered"]), (True, None, True))
         item = db.InboxItem.get(db.InboxItem.ref_id == request_id, db.InboxItem.ref_type == sale_request.KIND)
         told = db.Notice.select().count()
         self.assertEqual(self.answer(request_id, "datum-okant").status_code, 200)  # a second click
@@ -1858,7 +1860,9 @@ class TestSaleRequestFromItem(SaleRequestCase):
         holder = self.user("ny_innehavare", ("owner", third.id))
         inbox.notify(holder, "forsaljning_begard", None, individual=self.rabbit)
         self.assertEqual(self.notice_text(holder), "En köpare ber dig godkänna en försäljning")
-        self.assertEqual(self.notice_text(self.seller), "En köpare ber dig godkänna en försäljning. Säljdatumet saknas")
+        self.assertEqual(
+            self.notice_text(self.seller), "En köpare ber dig godkänna en försäljning. Säljdatumet är okänt"
+        )
         holder.add_role("owner", self.seller_herd.id)  # both herds are theirs: the notice's own request counts
         db.SaleRequest.create(
             individual=self.rabbit, from_herd=third, to_herd=self.buyer_herd, sale_date=date(2026, 6, 1)
@@ -1886,6 +1890,8 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertNotIn("None", text)
         sale_request.run_deadlines(created + ESCALATED)
         self.assertTrue(sale_request.escalated(db.SaleRequest.get_by_id(request_id)))
+        row = self.listed("to_answer", "G2", self.seller)
+        self.assertEqual((row["escalated"], row["answered"]), (True, False))
         self.assertEqual(self.answer(request_id, "datum-okant").status_code, 200)  # the seller may still say so
         item = db.InboxItem.get(db.InboxItem.ref_id == request_id, db.InboxItem.ref_type == sale_request.KIND)
         self.assertEqual(item.ref_data["why"], "datum_okant")

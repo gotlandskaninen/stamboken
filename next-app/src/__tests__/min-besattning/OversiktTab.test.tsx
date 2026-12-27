@@ -383,8 +383,8 @@ describe("OversiktTab försäljning som köparen begär (#374)", () => {
     expect(sale.approveSaleRequest).not.toHaveBeenCalled();
   });
 
-  it("offers no way out of a date the buyer has given, or after a no (#761)", () => {
-    const refused = { ...request, sale_date: null, reason: "Inte såld." };
+  it("offers no way out of a date the buyer has given, or once answered (#761)", () => {
+    const refused = { ...request, sale_date: null, answered: true };
     for (const row of [request, refused]) {
       renderWith({ to_answer: [row], sent: [] });
       fireEvent.click(screen.getByRole("button", { name: /ber dig godkänna/ }));

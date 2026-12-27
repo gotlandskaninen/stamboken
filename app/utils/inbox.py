@@ -2844,7 +2844,7 @@ def _notice_text(notice, number):
             .first()
         )
         if asked is not None and asked.state == "vantar" and asked.sale_date is None:  # #761
-            return f"{NOTICE_TEXTS[notice.kind]}. Säljdatumet saknas"
+            return f"{NOTICE_TEXTS[notice.kind]}. Säljdatumet är okänt"
     return NOTICE_TEXTS.get(notice.kind, notice.kind)
 
 

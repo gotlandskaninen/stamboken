@@ -2162,7 +2162,7 @@ när genbanksansvarig har svarat (inte för GX1/MX1, som saknar huvudmedlem). Oc
 är köpare får svara (Jonas 2026-12-05). Den som svarade står som `decided_by` på begäran, som `actor` på
 försäljningens kommando (`TransferIndividual`) och på postens händelser. En stängd post gallras som ett meddelande, 13 månader efter stängningen.
 
-Min besättnings lista ger `escalated` på varje rad. Köparen ser "hos genbanksansvarig" och säljaren att
+Min besättnings lista ger `escalated` på varje rad. Säljarens rader har också `answered`: begäran ligger där för att säljaren har svarat (nej, ett datum som Finns kvar stoppade, eller att datumet är okänt), och då visas inte **Jag vet inte datumet** igen (#761). Köparen ser "hos genbanksansvarig" och säljaren att
 frågan ligger där men att hen fortfarande kan svara.
 
 ## Mejlade poster

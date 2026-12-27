@@ -200,12 +200,10 @@ export function SaleRequestFromItem({
             ? "Försäljningsbegäran ligger hos genbanksansvarig, som svarar i säljarens ställe."
             : `En försäljningsbegäran till ${herd} väntar på svar.`}
           {found.waiting.undated && " Säljdatumet är okänt."}
-          {found.waiting.undated &&
-            retractable &&
-            !escalated &&
-            " Får du veta datumet kan du dra tillbaka begäran och skicka en ny med datumet."}
           {retractable &&
-            " Har den skickats av misstag kan du dra tillbaka den och skicka en ny."}
+            (found.waiting.undated && !escalated
+              ? " Får du veta datumet, eller har den skickats av misstag, kan du dra tillbaka den och skicka en ny."
+              : " Har den skickats av misstag kan du dra tillbaka den och skicka en ny.")}
           {retractable &&
             asksSigned &&
             !escalated &&
@@ -522,16 +520,16 @@ export function EscalatedSaleCard({ sale }: { sale: EscalatedSale }) {
         <BuyerHerd {...sale} /> har köpt {rabbit} av {sale.seller} och ber om
         att försäljningen registreras.{" "}
         {sale.sale_date
-          ? `Köparen anger att den gjordes ${fmtDate(sale.sale_date)}.`
+          ? sale.state === "godkand" // its date is then the one the sale was registered with
+            ? `Försäljningen gjordes ${fmtDate(sale.sale_date)}.`
+            : `Köparen anger att den gjordes ${fmtDate(sale.sale_date)}.`
           : !sale.seller_date && "Säljdatumet är okänt."}
       </p>
-      {sale.why && (
+      {sale.state === "vantar" && sale.why && (
         <p className={styles.muted}>
           {sale.why}
-          {sale.state === "vantar" && sale.reason
-            ? ` Säljarens skäl: ${sale.reason}`
-            : ""}
-          {sale.state === "vantar" && sale.seller_date
+          {sale.reason ? ` Säljarens skäl: ${sale.reason}` : ""}
+          {sale.seller_date
             ? ` Säljaren angav säljdatum ${fmtDate(sale.seller_date)}.`
             : ""}
         </p>

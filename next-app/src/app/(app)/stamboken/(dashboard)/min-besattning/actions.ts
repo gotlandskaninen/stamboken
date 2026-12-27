@@ -1143,6 +1143,8 @@ export interface SaleRequest {
   created_at: string;
   /** It waits for genbanksansvarig, who may answer in the seller's place (#374) */
   escalated: boolean;
+  /** To the seller: it is there because of an answer of theirs (#761) */
+  answered?: boolean;
 }
 
 export interface SaleRequests {

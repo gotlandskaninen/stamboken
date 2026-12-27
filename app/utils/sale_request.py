@@ -79,6 +79,7 @@ MOVED_FROM_SELLER = "Kaninen står inte längre i säljarens besättning. Avvisa
 NO_REASON = "Skriv varför du avvisar begäran."
 NO_DATE = "Säljdatumet är okänt. Skriv datumet när försäljningen gjordes."
 HAS_DATE = "Begäran har ett säljdatum. Rätta det om det är fel, eller avvisa begäran."
+ANSWERS = ("avvisad", "finns_kvar", "datum_okant")  # why it is at genbanksansvarig: the seller's own answer
 ANSWERED = "Du har redan svarat på begäran, och genbanksansvarig avgör den nu."
 DEAD = "Kaninen är registrerad som död. Avvisa begäran."
 PROPOSED = "Säljaren har redan rapporterat försäljningen. Den väntar hos genbanksansvarig."
@@ -1157,10 +1158,11 @@ def date_unknown(user, request_id) -> None:
             raise SaleRequestError(409, DEAD)
         escalation = _escalations(request).where(InboxItem.state.in_(inbox.OPEN_STATES)).first()
         why = (escalation.ref_data or {}).get("why") if escalation else None
-        if why in ("avvisad", "finns_kvar"):
+        if why == "datum_okant":
+            return
+        if why in ANSWERS:
             raise SaleRequestError(409, ANSWERED)
-        if why != "datum_okant":
-            _to_manager(request, "datum_okant", user)
+        _to_manager(request, "datum_okant", user)
 
 
 def reject(user, request_id, reason, as_manager=False) -> SaleRequest:
@@ -1300,12 +1302,17 @@ def listing(user, herd_code):
         (SaleRequest.state == "vantar")
         | ((SaleRequest.state.in_(("godkand", "avvisad"))) & (SaleRequest.decided_at >= since)),
     )
-    open_items = InboxItem.select(InboxItem.ref_id).where(
-        InboxItem.ref_type == KIND, InboxItem.state.in_(inbox.OPEN_STATES)
+    open_items = InboxItem.select(InboxItem.ref_id, InboxItem.ref_data).where(
+        InboxItem.ref_type == KIND,
+        InboxItem.state.in_(inbox.OPEN_STATES),
+        InboxItem.ref_id.in_(SaleRequest.select(SaleRequest.id).where(waiting)),
     )
-    ids = {r.id for r in SaleRequest.select(SaleRequest.id).where(waiting, SaleRequest.id.in_(open_items))}
+    ids = {item.ref_id: (item.ref_data or {}).get("why") for item in open_items}
     return {
-        "to_answer": [_json(r, "seller", ids) for r in to_answer.order_by(SaleRequest.id)],
+        "to_answer": [
+            {**_json(r, "seller", ids), "answered": ids.get(r.id) in ANSWERS}  # #761
+            for r in to_answer.order_by(SaleRequest.id)
+        ],
         "sent": [_json(r, "buyer", ids) for r in sent.order_by(SaleRequest.id)],
     }
 

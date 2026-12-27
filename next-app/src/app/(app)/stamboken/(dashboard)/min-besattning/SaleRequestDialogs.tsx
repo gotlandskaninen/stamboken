@@ -227,41 +227,42 @@ export function AnswerSaleDialog({
             margin="dense"
           />
         ) : (
-          <>
-            <SaleDatePicker
-              value={date}
-              onChange={setDate}
-              helperText={
-                request.sale_date
-                  ? "Köparen har angett datumet. Rätta det om det är fel."
-                  : request.seller_date
-                    ? "Säljaren har angett datumet. Rätta det om det är fel."
-                    : seller
-                      ? "Datumet är okänt. Skriv det datum som går att få fram."
-                      : "Datumet är okänt. Skriv dagen då du sålde kaninen."
-              }
-            />
-            {!request.sale_date && !request.reason && !seller && (
-              <>
-                <p>
-                  Vet du inte datumet? Då går begäran till genbanksansvarig, som
-                  avgör försäljningen.
-                </p>
-                <Button
-                  variant="outlined"
-                  disabled={pending}
-                  onClick={() => answer(() => saleDateUnknown(request.id, env))}
-                >
-                  Jag vet inte datumet
-                </Button>
-              </>
-            )}
-          </>
+          <SaleDatePicker
+            value={date}
+            onChange={(value) => {
+              setDate(value);
+              setError(null);
+            }}
+            helperText={
+              request.sale_date
+                ? "Köparen har angett datumet. Rätta det om det är fel."
+                : request.seller_date
+                  ? "Säljaren har angett datumet. Rätta det om det är fel."
+                  : seller
+                    ? "Datumet är okänt. Skriv det datum som går att få fram."
+                    : "Datumet är okänt. Skriv dagen då du sålde kaninen."
+            }
+          />
         )}
         {error && (
           <Alert severity="error" sx={{ mt: 1 }}>
             {error}
           </Alert>
+        )}
+        {!rejecting && !request.sale_date && !request.answered && !seller && (
+          <>
+            <p>
+              Vet du inte datumet? Då går begäran till genbanksansvarig, som
+              avgör försäljningen.
+            </p>
+            <Button
+              variant="outlined"
+              disabled={pending}
+              onClick={() => answer(() => saleDateUnknown(request.id, env))}
+            >
+              Jag vet inte datumet
+            </Button>
+          </>
         )}
       </DialogContent>
       <DialogActions>
