@@ -854,6 +854,10 @@ class PurchaseNoticeTest(ArsrapportTest):
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         stored = db.InboxDocument.get_by_id(uploaded["document_id"])
         self.assertEqual(stored.transcription, {"namn": "Lotta", "ogonfarg": "Brun"})
+        # sent again after a lost answer, with a correction
+        body["transcription"] = {"namn": "Lotten"}
+        self.assertEqual(self.client.post("/api/v2/arsrapport/besattning/G9001/2025/kop", json=body).status_code, 200)
+        self.assertEqual(db.InboxDocument.get_by_id(stored.id).transcription, {"namn": "Lotten"})
 
     def test_an_accounts_notice_keeps_what_was_written_off_the_certificate(self):
         self.login("owner")

@@ -1212,7 +1212,8 @@ export function WorkView({
           )}
           {/* #756: a notice has no form, so what the member wrote off the certificate is read here */}
           {purchase && doc?.transcription && (
-            <dl aria-label="Avskriften">
+            <dl aria-label="Avskriften" data-tyck-till="dolj">
+              <dt>Avskriften, som medlemmen skrev den</dt>
               {writtenRows(doc.transcription as Reading).map(
                 ([label, value]) => (
                   <div key={label}>

@@ -432,9 +432,13 @@ function Body({
         setTried(false); // the photos are asked for, not yet missing
         if (photo.status === "klar") {
           // the photo already uploaded is sent with the others, with what it shows, not left held
-          setPhotos((all) => {
-            const free = all.findIndex((p) => p.status === "tom");
-            return all.map((p, k) => (k === free ? photo : p));
+          const slot = photos.findIndex((p) => p.status === "tom");
+          setPhotos((all) => all.map((p, k) => (k === slot ? photo : p)));
+          // what was written off it follows it
+          setReads((all) => {
+            const out = [...all];
+            out[slot] = all[2];
+            return out;
           });
           setPhoto(EMPTY);
         }

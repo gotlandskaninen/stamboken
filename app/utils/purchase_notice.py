@@ -218,7 +218,12 @@ def report_purchase(
         if photo_document_id is not None:
             document = InboxDocument.get_or_none(InboxDocument.id == photo_document_id)
             if item is not None and document is not None and document.item_id == item.id:
-                return item  # the photo is already this notice's: the same request again
+                # the same request again: what was written or corrected before it, while no one has taken the notice
+                written = transcription.lenient(reading) if doc_type == "intyg" else None
+                if InboxItem.select().where(InboxItem.id == item.id).for_update().get().state == "ny":
+                    mine = (InboxDocument.id == document.id) & InboxDocument.original_path.is_null(False)
+                    InboxDocument.update(transcription=written).where(mine).execute()
+                return item
             photo, item = _locked_photo(herd, document, photos, item)
         elif item is not None:
             return item
