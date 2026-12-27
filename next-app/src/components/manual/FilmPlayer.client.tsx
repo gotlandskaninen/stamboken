@@ -51,8 +51,15 @@ export function FilmPlayer({
         sx={{
           display: "block",
           width: "100%",
-          ...(film.staende ? standing : lying),
-          "@media (min-width:900px)": film.liggande ? lying : standing,
+          // Once a file is chosen the box keeps its shape, also when the phone is turned.
+          ...(file
+            ? file === film.liggande
+              ? lying
+              : standing
+            : {
+                ...(film.staende ? standing : lying),
+                "@media (min-width:900px)": film.liggande ? lying : standing,
+              }),
           border: "1px solid var(--sb-line)",
           borderRadius: "6px",
           bgcolor: "paper.2",

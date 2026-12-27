@@ -7,7 +7,10 @@ export const filmNameError = (film: unknown) =>
   `Skriv ett av namnen: ${FILM_NAMES.join(", ")}.`;
 
 export const filmFormatError = (film: unknown, format: unknown) =>
-  !film || !!format || "Välj filmens format.";
+  !film ||
+  format === "staende" ||
+  format === "liggande" ||
+  "Välj filmens format.";
 
 /**
  * Payload deletes the old file before it validates the fields, so a refused
@@ -24,6 +27,15 @@ export const checkFilmBeforeFileSwap: CollectionBeforeOperationHook = async ({
     id?: number | string;
     data?: Record<string, unknown>;
   };
+  // A bulk change would remove every matching post's file without the check below.
+  if (operation === "update" && !id)
+    throw new ValidationError(
+      {
+        collection: "media",
+        errors: [{ path: "file", message: "Byt en fil i taget." }],
+      },
+      req.t,
+    );
   const saved = id
     ? await req.payload.findByID({ collection: "media", id, depth: 0, req })
     : undefined;
@@ -34,6 +46,7 @@ export const checkFilmBeforeFileSwap: CollectionBeforeOperationHook = async ({
   const check = (path: string, result: true | string) => {
     if (result !== true) errors.push({ path, message: result });
   };
+  check("alt", !!data.alt || "Skriv en alt-text.");
   check("film", filmNameError(data.film));
   check("filmFormat", filmFormatError(data.film, data.filmFormat));
   // On the name's field: the form has no field for the file, and would hide the message.
