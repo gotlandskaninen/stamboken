@@ -258,6 +258,7 @@
     "herd": "Herd {{herd}}",
     "elapsed": "Received {{age}} ago",
     "next": "Next case",
+    "nextFree": "Next unassigned case",
     "skipped": "Not saved",
     "skippedReply": "Not saved from the reply on {{date}}",
     "mentioned": "Rabbits mentioned",

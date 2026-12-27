@@ -449,6 +449,8 @@ export interface QueueList {
   total: number;
   counts: Partial<Record<ItemState, number>>;
   next_untaken?: number[];
+  /** With `after`: the next row of the filtered list and its page's offset (#742). */
+  next_in_list?: { id: number; offset: number } | null;
   mode_counts?: Record<QueueMode, number>;
   interpretation?: InterpretationSummary;
   /** The scope the server applied, and the genebanks the user manages or helps in. */

@@ -258,6 +258,7 @@
     "herd": "Besättning {{herd}}",
     "elapsed": "Inkom för {{age}} sedan",
     "next": "Nästa ärende",
+    "nextFree": "Nästa lediga ärende",
     "skipped": "Sparades inte",
     "skippedReply": "Sparades inte i svaret {{date}}",
     "mentioned": "Nämnda kaniner",

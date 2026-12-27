@@ -91,6 +91,7 @@ function view(
         myGenebanks={[1]}
         backHref="/stamboken/inkorg?herd=G9001"
         nextHref={nextHref}
+        freeHref={null}
         now={now}
       />
     </ModeProvider>,
@@ -159,6 +160,7 @@ describe("CasePane", () => {
           myGenebanks={[1]}
           backHref="/stamboken/inkorg"
           nextHref={null}
+          freeHref={null}
           now={now}
         />
       </ModeProvider>,

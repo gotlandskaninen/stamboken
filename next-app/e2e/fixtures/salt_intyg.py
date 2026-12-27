@@ -121,7 +121,8 @@ def main(arg):
                     else {}
                 ),
             ).where(InboxDocument.id == document.id).execute()
-        inbox.take(inbox.lock_item(item.id), User.get(User.username == arg["user"]), over=False)
+        if arg["user"]:
+            inbox.take(inbox.lock_item(item.id), User.get(User.username == arg["user"]), over=False)
         return {
             "item": item.id,
             "documents": [d.id for d in documents],

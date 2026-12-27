@@ -685,7 +685,7 @@ Kölistan, äldst först (`received_at`). Ett foto från årsrapporten eller dia
 | `mode=<vy>` | `nya` (öppna utan handläggare), `mina` (mina öppna), `oppna` (alla öppna) eller `klara` (alla stängda) |
 | `order=<ordning>` | `oldest` (standard) eller `newest`, efter mottagningstid och därefter id |
 | `herd_prefix=<prefix>` | besättningsnummer som börjar med prefixet, oavsett inmatningens skiftläge |
-| `after=<id>` | utgångspunkt för `next_untaken`, oberoende av listans sidindelning |
+| `after=<id>` | utgångspunkt för `next_untaken` (oberoende av listans sidindelning) och `next_in_list` (i listan som filtren ger) |
 | `mine=1` | poster där anroparen är handläggare |
 | `untaken=1` | poster utan handläggare |
 | `assigned_to=<user id>` | en viss handläggares poster |
@@ -704,6 +704,7 @@ Kölistan, äldst först (`received_at`). Ett foto från årsrapporten eller dia
   "items": [ { "id": 12, "subject": "Intyg", "…": "övriga listfält" } ],
   "mode_counts": {"nya": 9, "mina": 3, "oppna": 17, "klara": 2},
   "next_untaken": [12, 15],
+  "next_in_list": {"id": 14, "offset": 50},
   "total": 17,
   "counts": {"ny": 9, "tagen": 6, "klar": 2},
   "interpretation": {"interpreter": "gemma", "waiting": 3, "last_done_at": "2026-11-14T08:01:02+00:00", "alarm": false},
@@ -719,7 +720,11 @@ i kön kan öppna och läsa varje post, och reglerna för att skriva är desamma
 med alla filter. `mode_counts` räknar varje vy inom vald `scope` före övriga filter.
 `next_untaken` innehåller upp till två av områdets äldsta otagna ärenden. Med `after` innehåller
 fältet endast det första otagna ärendet efter det angivna i ordningen mottagningstid och id,
-eller en tom lista vid slutet. Om id:t saknas i databasen börjar sökningen från början.
+eller, om inget finns efter det, det äldsta otagna bortsett från det angivna. Om id:t saknas i databasen börjar sökningen från början.
+`next_in_list` (#742) är raden efter `after` i listan med samma vy, filter och ordning, och `offset`
+för sidan där den står. `after` behöver inte längre vara med i listan (nyss taget eller stängt):
+listan går vidare från där det stod. `null` utan `after`, på sista raden, i en tom lista och när id:t
+saknas i databasen.
 `counts` är antalet per läge efter sakfiltren men före `mode` och `state`, så att
 flikar per läge kan visa sina antal. Ett läge utan poster saknas i `counts`.
 `interpretation` är tolkningens läge, oberoende av filtren: `interpreter` (`av` när den är
