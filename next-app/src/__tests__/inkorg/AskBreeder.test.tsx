@@ -25,6 +25,7 @@ import { ChooseHerd } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/Choose
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  sessionStorage.clear();
 });
 
 const props = (
@@ -93,6 +94,49 @@ describe("Svara och Fråga någon annan", () => {
       screen.getByRole("radio", { name: "Genbankens andra genbanksansvariga" }),
     );
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps what is typed and whom it is to, until it is sent or cancelled (#773)", async () => {
+    const open = (breeder: string | null, replyTo: string | null = "Greta") =>
+      render(<AskBreeder {...props(replyTo, breeder, true)} userId={3} />);
+    const text = () => screen.getByRole("textbox", { name: /Svaret hamnar/ });
+    const type = (value: string) =>
+      fireEvent.change(text(), { target: { value } });
+    open("G2");
+    fireEvent.click(screen.getByRole("button", { name: "Fråga någon annan" }));
+    type("Vilken färg?");
+    cleanup();
+    open("G7"); // another document's breeder: the text was for G2
+    expect(text()).toHaveValue("Vilken färg?");
+    expect(text()).not.toHaveFocus();
+    expect(screen.getByRole("textbox", { name: /^Besättningen/ })).toHaveValue(
+      "G2",
+    );
+    fireEvent.click(screen.getByRole("radio", { name: /andra genbanks/ }));
+    cleanup();
+    open("G7");
+    expect(screen.getByRole("radio", { name: /andra genbanks/ })).toBeChecked();
+
+    askBreeder.mockResolvedValue({ ok: false, problem: { detail: "Nej." } });
+    fireEvent.click(screen.getByRole("button", { name: "Skicka mejlet" }));
+    expect(sessionStorage).toHaveLength(0); // one who comes back now finds nothing to send again
+    await screen.findByText("Nej.");
+    expect(sessionStorage).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(sessionStorage).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Svara Greta" }));
+    type("Hej!");
+    cleanup();
+    open("G7", null); // the sender can no longer be written to: never to someone else by itself
+    expect(screen.getByRole("textbox", { name: /^Besättningen/ })).toHaveValue(
+      "",
+    );
+    askBreeder.mockResolvedValue({ ok: true, data: {} });
+    fireEvent.click(screen.getByRole("radio", { name: /andra genbanks/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Skicka mejlet" }));
+    await screen.findByRole("button", { name: /^Fråga/ });
+    expect(sessionStorage).toHaveLength(0);
   });
 
   it("replies to the sender and says who gets it before it goes", async () => {

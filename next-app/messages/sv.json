@@ -120,7 +120,7 @@
       "stalled": "står still",
       "skipped": "bilden sparades inte",
       "longWait": "har väntat länge",
-      "unsaved": "Du har en anteckning som inte är sparad"
+      "unsaved": "Du har skrivit något som inte är sparat eller skickat"
     },
     "states": {
       "ny": "Ny",

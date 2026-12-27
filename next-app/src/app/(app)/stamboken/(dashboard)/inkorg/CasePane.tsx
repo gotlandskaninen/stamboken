@@ -114,6 +114,7 @@ export function CasePane({
             <AskBreeder
               key={`ask-${item.id}`}
               itemId={item.id}
+              userId={user.id}
               replyTo={item.reply_to ?? null}
               breederHerd={
                 (breeders.length === 1 ? breeders[0] : null) ??

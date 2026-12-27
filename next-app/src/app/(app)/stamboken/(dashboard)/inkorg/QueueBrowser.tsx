@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { noteKey, recallDraft } from "@/components/marknad/draft";
+import { askKey, noteKey, recallDraft } from "@/components/marknad/draft";
 import { useMode } from "@/lib/mode-context";
 import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import EventOutlinedIcon from "@mui/icons-material/EventOutlined";
@@ -299,7 +299,10 @@ export function QueueBrowser({
         data.items
           .map((item) => item.id)
           .filter(
-            (id) => id !== selected && recallDraft(noteKey(user.id, mode, id)),
+            (id) =>
+              id !== selected &&
+              (recallDraft(noteKey(user.id, mode, id)) ??
+                recallDraft(askKey(user.id, mode, id))),
           ),
       ),
     );

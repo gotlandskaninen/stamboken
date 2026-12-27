@@ -958,9 +958,10 @@ export function WorkView({
               />
               {asks && (
                 <AskBreeder
-                  // Another document closes the form: its herd was the other document's breeder.
+                  // Another document closes a form with nothing typed: its herd was the other document's breeder.
                   key={doc?.id ?? 0}
                   itemId={item.id}
+                  userId={user.id}
                   replyTo={item.reply_to ?? null}
                   breederHerd={
                     doc?.breeder_herd ?? item.waiting_on?.herd ?? null

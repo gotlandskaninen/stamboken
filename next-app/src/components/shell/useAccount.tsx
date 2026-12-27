@@ -8,6 +8,7 @@ import { useUser } from "@/lib/user-context";
 import { isMemberAdmin } from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
 import { usePendingMemberApplicationCountQuery } from "@/redux/api/memberApplicationsEndpoints";
 import { WIDE_NAV } from "./nav-items";
+import { forgetInboxDrafts } from "@/components/marknad/draft";
 
 /** Name, initials and picture shown for the signed-in user in both menus. */
 export function useAccount() {
@@ -46,8 +47,10 @@ export function useSignOut() {
       keepalive: true, // goes through also if NewVersion reloads the page meanwhile
     }).catch(() => null);
     // Only the route's own answer: mid-deploy a proxy may send a page with 200.
-    if (res?.status === 204) window.location.href = "/";
-    else showSnackbar(t("auth.signOutFailed"), "error", 15_000);
+    if (res?.status === 204) {
+      forgetInboxDrafts();
+      window.location.href = "/";
+    } else showSnackbar(t("auth.signOutFailed"), "error", 15_000);
   };
 }
 

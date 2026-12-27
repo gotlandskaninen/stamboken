@@ -18,6 +18,18 @@ export const draftKey = (
 export const noteKey = (account: number, host: Mode, item: number) =>
   `inkorg:${account}:${host}:${item}`;
 
+/** A question or an answer to be mailed about a case in the inbox (#773). */
+export const askKey = (account: number, host: Mode, item: number) =>
+  `inkorg:${account}:${host}:${item}:mejl`;
+
+/** What is typed in the inbox is about other people: it goes when one signs out. */
+export function forgetInboxDrafts() {
+  try {
+    for (const key of Object.keys(sessionStorage))
+      if (key.startsWith("inkorg:")) sessionStorage.removeItem(key);
+  } catch {}
+}
+
 // storage may be switched off or full: then nothing is kept
 export function forgetDraft(key: string) {
   try {

@@ -818,9 +818,9 @@ describe("Inkorg", () => {
       expect(screen.queryByText("Inget väntar på dig")).toBeNull();
     });
 
-    it("says which case has a note that is not saved, but not of the open one", async () => {
-      for (const id of [31, 32])
-        sessionStorage.setItem(`inkorg:3:prod:${id}`, '{"text":"Ringde"}');
+    it("says which case has a note or a mail that is not saved or sent, but not of the open one", async () => {
+      for (const key of ["31", "32:mejl"])
+        sessionStorage.setItem(`inkorg:3:prod:${key}`, '{"text":"Ringde"}');
       const list = grouped([
         item(31, "folj"),
         item(32, "nya"),
@@ -833,7 +833,9 @@ describe("Inkorg", () => {
       );
       const unsaved = () =>
         [31, 32, 33].filter((id) =>
-          link(id).textContent?.includes("en anteckning som inte är sparad"),
+          link(id).textContent?.includes(
+            "skrivit något som inte är sparat eller skickat",
+          ),
         );
       await show();
       expect(unsaved()).toEqual([31, 32]);

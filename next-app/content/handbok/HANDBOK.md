@@ -744,7 +744,8 @@ kommer från är ifylld, och du kan skriva en annan: hela koden med bokstav, i e
 uppfödaren inte att läsa ut av intyget, eller är det avsändarens egen besättning, skriver du själv besättningen
 som ska få frågan. Den tredje knappen är **Skriv anteckning**, se längre ned.
 
-Formuläret säger vem mejlet går till innan du skickar. Skriv frågan och klicka **Skicka mejlet**. Vill du skicka en
+Formuläret säger vem mejlet går till innan du skickar. Skriv frågan och klicka **Skicka mejlet**. Texten och vem
+den ska till ligger kvar om du går till ett annat ärende, tills du skickar, avbryter eller loggar ut. Vill du skicka en
 del av fotot öppnar du ärendets egen sida med **Visa registrering och historik** och kryssar i **Skicka med en del
 av fotot** i formuläret. Då lägger sig en streckad ram på fotot. Klicka **Visa fotot** och dra ramen runt det
 frågan gäller, så följer den delen med mejlet.
@@ -902,8 +903,8 @@ knappen.
 besättningens innehavare eller ingen särskild person) och klickar **Spara anteckningen**. Det går
 för alla som arbetar i ärendets genbank, utan att ta över ärendet, också när det är stängt.
 Går du till ett annat ärende innan du har sparat ligger texten kvar, och ärendets rad i listan säger **Du har
-en anteckning som inte är sparad**. Är gruppen hopfälld syns inte raden. Stänger du fliken i webbläsaren
-försvinner texten.
+skrivit något som inte är sparat eller skickat**. Är gruppen hopfälld syns inte raden. Stänger du fliken i webbläsaren
+eller loggar ut försvinner texten.
 Anteckningen står bland meddelandena med gul bakgrund, ditt namn och datumet. Den mejlas
 aldrig och syns inte under Mina inskick, och den som bara får läsa ärendet (den andra genbanken) ser den
 inte. Skriv bara det som behövs, så som du kan visa personen, aldrig hälsa, personnummer eller
