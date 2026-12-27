@@ -1270,6 +1270,8 @@ export type ReconciledRow = {
   existing?: string;
   /** A number not in the registry: those one character off, to pick from. */
   near?: NearRabbit[];
+  /** #763: the birth date row, when the typed year is not the one the number carries. */
+  tip?: string;
   /** #701: the name row of a rabbit in Stamboken: whether this handler may change its name. */
   may_change?: boolean;
   /** That rabbit's id, sent back with a change of its name. */
@@ -1277,7 +1279,10 @@ export type ReconciledRow = {
 };
 export type Reconciliation = {
   rows: Partial<Record<RowKey, ReconciledRow>>;
-  checks: Proposal["checks"];
+  /** `adds` (#762): a value the save adds to the rabbit, repeated under "När du sparar". */
+  checks: (Proposal["checks"][number] & { adds?: boolean })[];
+  /** #763: the herd that has the compared rabbit. */
+  holder?: string;
 };
 /**
  * What Spara would write, from the save itself run and rolled back

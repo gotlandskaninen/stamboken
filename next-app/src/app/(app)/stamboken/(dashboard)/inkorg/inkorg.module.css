@@ -440,6 +440,18 @@
   width: 20px;
   height: 20px;
 }
+/* as "Förstärk blyerts" in the toolbar */
+.letter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  min-height: 44px;
+}
+.letter input {
+  width: 20px;
+  height: 20px;
+}
 .viewport {
   height: 60vh;
   min-height: 320px;
@@ -665,6 +677,10 @@
   --bg: var(--sb-skog);
   --fg: #fff;
   --bd: var(--sb-skog);
+}
+/* without this .sb-btn-secondary:hover leaves white text on paper */
+.segment button[aria-pressed="true"]:hover {
+  background: var(--sb-skog-deep);
 }
 .submitRow {
   display: flex;
@@ -1611,6 +1627,10 @@
   padding: 0;
 }
 .caseSkipped .muted {
+  color: var(--sb-ink-2);
+}
+/* ink-3 is 4.3:1 on the warning yellow */
+.note .muted {
   color: var(--sb-ink-2);
 }
 .inbox .error {

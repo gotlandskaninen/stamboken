@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -59,7 +60,7 @@ import {
   NUMBER_FIELDS,
   ReconcileTable,
 } from "./ReconcileTable";
-import { isWritable, SkiljerBox } from "./SkiljerBox";
+import { isWritable, listed, SkiljerBox, THE } from "./SkiljerBox";
 import { SaleRequestFromItem } from "./SaleRequestFromItem";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 
@@ -302,41 +303,23 @@ function NewCertificateForm({
     setVersion((v) => v + 1);
     setForm((f) => ({ ...f, [key]: value }));
   };
-  const [pickedLetter, setPickedLetter] = useState("");
-  // the genebank's, else what the paper's number says
-  const shownLetter =
-    pickedLetter ||
-    genebankLetter ||
-    (form.paper_number.match(/^\s*([GM])/i)?.[1].toUpperCase() ?? "");
+  // #759: the genebank's letter before the numbers, on until switched off; without a genebank what the paper's says.
+  // Only shown: a number already filled in is never rewritten.
+  const [letterOff, setLetterOff] = useState(false);
+  const paperLetter =
+    form.paper_number.match(/^\s*([GM])/i)?.[1].toUpperCase() ?? "";
+  const shownLetter = letterOff ? "" : genebankLetter || paperLetter;
   // no fields (#445): compared as the reading has them; a bare number in the genebank the table looks in, which is
   // the rabbit's own number's before the item's
   const comparedLetter =
-    pickedLetter ||
-    ((form.individual || form.paper_number)
+    (form.individual || form.paper_number)
       .match(/^\s*([GM])/i)?.[1]
       .toUpperCase() ??
-      shownLetter);
+    (genebankLetter || paperLetter);
   const grandparents = useMemo(
     () => initialGrandparents(latest, comparedLetter),
     [latest, comparedLetter],
   );
-  // one choice for every number field of the document, also those filled in
-  const setLetter = (letter: string) => {
-    setPickedLetter(letter);
-    setVersion((v) => v + 1);
-    setForm((f) => ({
-      ...f,
-      ...Object.fromEntries(
-        // in Köpt kanin the rabbit's own number is the sale's, not the handler's to change
-        NUMBER_FIELDS.filter((k) => !(buying && k === "individual")).map(
-          (k) => [
-            k,
-            f[k as keyof CertForm].replace(/^\s*[GM]?(?=\s*\d)/i, letter),
-          ],
-        ),
-      ),
-    }));
-  };
   const fill = (p: Proposal, from: "reading" | "transcription" = "reading") => {
     setFilledFrom(from);
     setVersion((v) => v + 1);
@@ -398,6 +381,8 @@ function NewCertificateForm({
   const waiting = effective === "pappersintyg" && !shown;
   // The rows where the paper differs from the registry: a choice kept holds only for the two values it was made for.
   const [kept, setKept] = useState<string[]>([]);
+  // #763: those of them where the handler said the paper is wrong, not the photo read wrong
+  const [wrong, setWrong] = useState<string[]>([]);
   // the rabbit the open question is about: another one compared closes it (Codex 2026-12-19)
   const [asking, setAsking] = useState<string | null>(null);
   const differs =
@@ -416,6 +401,8 @@ function NewCertificateForm({
   const writes = effective === "pappersintyg" && !buying;
   const keptNow = differs.filter((r) => kept.includes(r.id));
   const pending = differs.filter((r) => !kept.includes(r.id));
+  // not in Köpt kanin: the sale request records no such choice
+  const wrongNow = writes ? keptNow.filter((r) => wrong.includes(r.id)) : [];
   // the rows carry the same rabbit and right: the rabbit page's
   const nameRow = last?.rows.name;
   const owner = last?.rows[pending[0]?.key ?? "name"];
@@ -449,14 +436,20 @@ function NewCertificateForm({
   const changedKeys = JSON.stringify(changed);
   // The rows kept, with the registry value seen: a value changed since is refused by the API.
   // A free text kept stays kept after another has cleared it: the API then refuses, and the typed text is not
-  // written over the handler's "Stamboken is right" (#729).
-  const held = PAPER_TEXTS.filter(
-    (key) => !differs.some((r) => r.key === key),
-  ).flatMap((key) => {
-    const prefix = `${form.individual.trim()}|${key}|${form[key].trim()}|`;
-    const id = kept.findLast((k) => k.startsWith(prefix));
-    return id ? [[key, id.slice(prefix.length)]] : [];
-  });
+  // written over the handler's "Stamboken is right" (#729). A count likewise while the registry has none: one made
+  // preliminary since must not be confirmed from the paper the handler set aside. A count that now agrees is let go.
+  const held = ([...PAPER_TEXTS, "litter_size", "litter_size6w"] as const)
+    .filter(
+      (key) =>
+        !differs.some((r) => r.key === key) &&
+        ((PAPER_TEXTS as readonly string[]).includes(key) ||
+          last?.rows[key]?.registry == null),
+    )
+    .flatMap((key) => {
+      const prefix = `${form.individual.trim()}|${key}|${form[key].trim()}|`;
+      const id = kept.findLast((k) => k.startsWith(prefix));
+      return id ? [[key, id.slice(prefix.length)]] : [];
+    });
   const keptRows = Object.fromEntries([
     ...held,
     ...keptNow.map((r) => [r.key, r.raw]),
@@ -478,6 +471,9 @@ function NewCertificateForm({
             DATA_ROWS.map((key) => [key, (values[key] ?? "").trim()]),
           ),
           registry_kept: keptRows,
+          ...(wrongNow.length
+            ? { paper_wrong: wrongNow.map((r) => r.key) }
+            : {}),
           // the free texts are filled in on this rabbit only (#729)
           compared_rabbit:
             first?.number === comparedNumber
@@ -506,6 +502,23 @@ function NewCertificateForm({
   // as the compared rabbit's herd: the breeder is the holder of the herd in its number
   const comparedHerd = (normalNumber(form.individual) ?? "").split("-")[0];
   const breederHerd = /^[A-Z]+\d+$/.test(comparedHerd) ? comparedHerd : null;
+  const fixDraft = `Hej! Pappersintyget för ${form.individual.trim()} har fel uppgifter och behöver rättas:\n${wrongNow
+    .map(
+      // no right value to give where Stamboken has none; a number only when it names a rabbit (not voided)
+      (r) => {
+        const right = NUMBER_FIELDS.includes(r.key) || GRANDPARENTS.has(r.key);
+        const known = right ? !!last?.rows[r.key]?.link : r.raw !== "";
+        return `- ${r.label}: ${onPaper(r.key)} ${r.typed}${known ? `, rätt är ${r.registry}` : ""}`;
+      },
+    )
+    .join("\n")}`;
+  // the letter is for this rabbit, holder and rows: another of any closes it
+  const telling = [
+    "rätta",
+    form.individual.trim(),
+    last?.holder,
+    ...wrongNow.map((r) => r.id),
+  ].join("|");
   const blockedBy = locked.length
     ? `Vad som gäller för ${locked.map((r) => r.label.toLowerCase()).join(" och ")}`
     : null;
@@ -589,6 +602,7 @@ function NewCertificateForm({
     buying,
     keptKeys, // skiljerBody reads these two
     changedKeys,
+    wrongNow.length,
     form,
     grandparents,
     latest,
@@ -599,6 +613,21 @@ function NewCertificateForm({
     saleDate,
   ]);
   const trial = answer?.version === version ? answer.trial : undefined;
+  // #762: before everything is answered the trial cannot be run (…/provspara refuses): "När du sparar" then says
+  // what is left, and what the table already knows is added.
+  const adds =
+    shown?.checks.filter((c) => c.adds).map((c) => c.text) ?? ([] as string[]);
+  const left = locked.length
+    ? `Svara först på vad som gäller för ${listed(locked.map((r) => THE[r.key] ?? r.label.toLowerCase()))}.`
+    : lacking.length
+      ? `Fyll först i: ${lacking.map((l) => l.toLowerCase()).join(", ")}.`
+      : null;
+  const early =
+    canSave && !complete && effective === "pappersintyg" && !waiting && left
+      ? locked.length || adds.length
+        ? [left, ...adds]
+        : null
+      : null;
 
   const header = (
     <>
@@ -746,15 +775,37 @@ function NewCertificateForm({
         setAsking(null); // the question is for rows still to decide
       }}
       onUndo={() => {
-        setKept((k) => k.filter((id) => !keptNow.some((r) => r.id === id)));
+        const undone = (id: string) => keptNow.some((r) => r.id === id);
+        setKept((k) => k.filter((id) => !undone(id)));
+        setWrong((k) => k.filter((id) => !undone(id)));
+        setAsking(null);
       }}
+      wrong={wrongNow}
+      onWrong={
+        writes
+          ? () => {
+              setKept((k) => [...k, ...locked.map((r) => r.id)]);
+              setWrong((k) => [...k, ...locked.map((r) => r.id)]);
+              setChangeId(null);
+              setAsking(null);
+              dropTrial();
+            }
+          : undefined
+      }
+      // only to the herd the API says has the rabbit, never a guess from the number
+      onTell={
+        askBreeder && shown?.holder ? () => setAsking(telling) : undefined
+      }
+      telling={asking === telling}
     />
   );
   // the question to the breeder is a form: beside the one with Spara, not in it
   const askForm =
     asking === form.individual.trim() && locked.length > 0
       ? askBreeder?.(draft, breederHerd, () => setAsking(null))
-      : null;
+      : asking === telling && wrongNow.length > 0
+        ? askBreeder?.(fixDraft, last?.holder ?? null, () => setAsking(null))
+        : null;
   const saleRead = String(
     readOf("individual") ?? readOf("paper_certificate") ?? "",
   );
@@ -776,10 +827,8 @@ function NewCertificateForm({
             set(key, value);
           }}
           letter={shownLetter}
-          onLetter={(value) => {
-            setChoice(true);
-            setLetter(value);
-          }}
+          genebankLetter={genebankLetter}
+          onLetter={(on) => setLetterOff(!on)}
           proposal={latest}
           answer={shown}
           waiting={!shown && !failed}
@@ -789,7 +838,7 @@ function NewCertificateForm({
           fixed={["individual"]}
         />
         {skiljer}
-        {askForm}
+        <Fragment key={asking}>{askForm}</Fragment>
         <SaleRequestFromItem
           blocked={blockedBy}
           waiting={waiting}
@@ -866,10 +915,8 @@ function NewCertificateForm({
               values={{ ...form, ...grandparents }}
               onChange={set}
               letter={shownLetter}
-              onLetter={(value) => {
-                setTouched(true);
-                setLetter(value);
-              }}
+              genebankLetter={genebankLetter}
+              onLetter={(on) => setLetterOff(!on)}
               proposal={latest}
               answer={shown}
               waiting={!shown && !failed}
@@ -948,6 +995,20 @@ function NewCertificateForm({
               />
             )}
             {skiljer}
+            {early && (
+              <section
+                className={styles.plan}
+                aria-label="När du sparar"
+                data-state="unknown"
+              >
+                <h3>När du sparar</h3>
+                <ul>
+                  {early.map((line, i) => (
+                    <li key={`${i}-${line}`}>{line}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
             {complete && trial !== undefined && (
               <section
                 className={styles.plan}
@@ -1012,7 +1073,8 @@ function NewCertificateForm({
           </>
         }
       />
-      {askForm}
+      {/* a new letter for another choice: AskBreeder reads its draft once */}
+      <Fragment key={asking}>{askForm}</Fragment>
     </>
   );
 }
