@@ -369,6 +369,9 @@ class TestMirror(PhotoTest):
         self.assertEqual(self.shown(), RED)
 
     def test_nightly_repairs_a_failed_mirror(self):
+        # a litter's photo has no rabbit: a NULL among the rabbits with photos
+        litter = db.Breeding.create(breeding_herd_id=db.Herd.get(), birth_date=NOW.date())
+        db.RabbitPhoto.create(id=uuid.uuid4(), breeding=litter, herd=db.Herd.get())
         with mock.patch.object(rp, "sync_mirror", side_effect=OSError("disk")):
             photo = self.add(RED)  # committed all the same
         self.assertIsNone(self.shown())

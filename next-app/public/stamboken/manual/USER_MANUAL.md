@@ -24,7 +24,7 @@ en egen handbok inne i Stamboken, se [Handböcker](#handböcker).
     [kanin utan kull](#lägga-till-en-kanin-utan-registrerad-kull), [pappersintygets nummer](#när-pappret-och-stamboken-har-olika-individnummer),
     [kullnummer](#när-kullnumren-inte-stämmer), [bilder](#lägg-till-bilder-på-en-kanin), [pappersintyget för en kanin](#ladda-upp-pappersintyget-för-en-kanin-i-stamboken), [ladda upp intyg](#ladda-upp-intyg),
     [ändra uppgifter](#ändra-en-kanins-uppgifter), [död](#rapportera-en-kanin-som-död), [gamla kaniner](#se-över-gamla-kaniner),
-    [annonsera](#annonsera-en-kanin), [skriv vad du söker](#skriv-vad-du-söker),
+    [annonsera](#annonsera-en-kanin), [annonsera en kull](#annonsera-en-kull), [skriv vad du söker](#skriv-vad-du-söker),
     [annonser i Koharen](#ta-med-annonsen-i-koharen), [köpa genom en annons](#köpa-en-kanin-genom-en-annons),
     [sälja](#sälja-eller-flytta-en-kanin), [begära en köpt kanin](#begära-en-kanin-du-har-köpt), [provpara](#provpara),
     [besättningsuppgifter](#uppdatera-besättningsuppgifter), [profil](#uppdatera-din-profil),
@@ -874,6 +874,11 @@ inte att ångra. Bilden försvinner också ur kaninens annons.
 
 **I en annons** kan alla se bilderna. Fotografens namn ser bara inloggade medlemmar. Intyget kommer aldrig med.
 
+**Bilder på en kull** kan du lägga till när annonserna har öppnat. Du gör på samma sätt. Öppna **Min besättning**, fliken **Kullar
+och parningar**, och fäll ut kullens kort. Rubriken är **Bilder på kullen**. En kull kan ha
+högst åtta bilder. Bilderna hör till kullen och stannar där, också när en unge registreras.
+Har kullen en annons kan alla se dem. Fotografens namn ser bara inloggade medlemmar.
+
 **När kaninen säljs** ligger alla bilder kvar på kaninens sida.
 
 - **Till en besättning i föreningen:** den nya ägaren tar över bilderna och kan ta bort dem och välja profilbild.
@@ -1175,6 +1180,47 @@ annan ser annonsen.** Samma sak gäller en kanin som har dött eller inte längr
 intyg. Är du i testmiljön byter du
 först till den riktiga stamboken; annonsen har en knapp för det.
 
+### Annonsera en kull
+
+Annonserna är inte öppna än. Föreningen säger till när de öppnar.
+
+Du kan annonsera en kull innan ungarna har intyg. Ungarna får intyg innan de säljs. En unge får
+flytta från mamman tidigast när den är 6 veckor, och föreningen rekommenderar runt 8 veckor. Är
+ungarna yngre än 6 veckor står det i annonsen från vilken dag de kan flytta. Samma
+personer får annonsera kullen som en kanin, se [Annonsera en kanin](#annonsera-en-kanin).
+Kullen behöver mor, far, födelsedatum och minst en unge till salu i kullistan.
+
+1. Öppna **Min besättning** och fliken **Kullar och parningar**. På kullens kort klickar du
+   **Annonsera kullen**. Har du ett utkast heter knappen **Fortsätt på annonsen**. Saknas
+   mor, far eller födelsedatum står det när du fäller ut kortet. Finns det ingen unge till salu i
+   kullistan visas ingen knapp. Lägg då till ungarna i kullistan.
+2. **Vilka ungar är till salu?** Varje unge i kullistan har en ruta med sitt nummer i listan
+   (**Unge 1**, **Unge 2**), kön och färg. Står det **Oklart om hona eller hane** väljer du
+   Hona eller Hane i kullistan när du vet. En unge som enligt kullistan ska bli kvar hos dig
+   är inte förkryssad.
+3. **Bilder på kullen.** Alla bilder visas i annonsen, för vem som helst. Lägg inte intyg
+   bland dem.
+4. **Berätta om ungarna**, välj **Ort** och skriv **Pris i kronor per unge (om du vill)**.
+5. **Vem vill du sälja till?** och dina kontaktuppgifter väljer du som för en kanin. Visa
+   individnumret kan du inte välja: bara medlemmar ser föräldrarnas nummer.
+6. Klicka **Förhandsgranska** och sedan **Publicera**.
+
+Annonsen visar kullens bilder, hur gamla ungarna är, hur många som är till salu, och mor och
+far. För varje unge står nummer, namn/märkning, kön och färg ur kullistan. Ge gärna ungarna
+smeknamn i **Namn/märkning**, så vet du och köparen vilken det gäller. Skriv inte köparens
+namn där. Ett namn med telefonnummer, e-post eller individnummer visas inte. En unge som
+registreras, säljs eller dör försvinner ur annonsen.
+Finns ingen unge kvar visas annonsen inte, och under **Mina annonser** står **Det finns inga
+ungar till salu. Ingen annan ser annonsen.** Tas mor, far eller födelsedatum bort från
+kullen visas annonsen inte förrän uppgiften finns igen. Raderar du kullen tas annonsen och
+bilderna bort.
+
+Du ändrar, förlänger och tar bort annonsen som en annons för en kanin. Knapparna finns också
+på kullens kort.
+
+Kryssar du **Ta med annonsen i Koharen också** trycks mor och far, när ungarna föddes, hur
+många de var och deras kön och färg, utöver det som trycks för en kanin du säljer.
+
 ### Skriv vad du söker
 
 Annonserna är inte öppna än. Föreningen säger till när de öppnar.
@@ -1233,7 +1279,8 @@ Du kan skicka högst tre meddelanden om samma annons. Vill säljaren visa telefo
 e-post finns en knapp, till exempel **Visa telefonnummer**. Säljer säljaren bara till
 medlemmar eller besättningar står det i stället för formuläret.
 
-Träffa kaninen innan du betalar, och be att få se intyget. Är något fel med annonsen
+Träffa kaninen innan du betalar, och be att få se intyget. Gäller annonsen en kull: träffa
+ungarna, och gärna mamman, innan du betalar. Ungarna får intyg innan de säljs. Är något fel med annonsen
 klickar du **Anmäl annonsen**. Genbanksansvarig läser anmälan.
 
 ### Sälja eller flytta en kanin
@@ -2305,11 +2352,19 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Skriv vad som är fel. | Anmäl annonsen | Skriv i fältet **Vad är fel?**. |
 | Koden gäller inte längre. Skicka meddelandet igen. | Kontakta säljaren | Skicka meddelandet igen. Du får en ny kod. |
 | Annonsen har ingen kanin som kan säljas. Välj en kanin. | Annons | Kaninen är såld eller död. Välj en annan. |
+| Du kan bara välja ungar i kullen som är till salu. | Annonsera kullen | En unge har registrerats, sålts eller dött. Se över kryssen. Texten du har skrivit finns kvar. |
+| Välj minst en unge. | Annonsera kullen | Kryssa i minst en unge. |
+| Mor saknas. … / Far saknas. … | Annonsera kullen | Hör av dig till genbanksansvarig. Har kullen inga registrerade kaniner kan du också ta bort den och registrera den igen. Skriv först av kullistan. |
+| Kullen saknar födelsedatum. … / Kullens födelsedatum ligger framåt i tiden. … | Annonsera kullen | Rätta datumet på kullen. |
+| Kullen finns redan i en annan annons. | Annonsera kullen | Du eller en annan i besättningen har redan annonserat kullen. Se kullens kort eller **Mina annonser**. |
+| Det går inte att byta kull. Gör en ny annons. | Annons | Börja om på den andra kullens kort. |
+| Kullen finns inte. | Annons, bilder | Kullen är borttagen, eller du har inte rätt till besättningen. |
+| Kullen har redan åtta bilder. | Bilder på kullen | Ta bort en bild först. |
 | Du kan bara välja levande kaniner som finns i din besättning. | Annons | Kontrollera att kaninen lever och står i din besättning. |
 | Du har inte längre rätt till besättningen. Du kan bara ta bort annonsen. | Annons | Ta bort annonsen, eller be besättningens ägare om åtkomst. |
 | Numret gäller en annan kanin sedan sidan laddades. Ladda om sidan. | Annons | Ladda om sidan. |
 | Annonsen har ändrats sedan du öppnade den. Ladda om sidan och försök igen. | Annons | Ladda om sidan. |
-| Annonsen eller kaninen ändras av någon annan just nu. Försök igen om en stund. | Annons | Vänta en stund och försök igen. |
+| Annonsen ändras av någon annan just nu. Försök igen om en stund. | Annons | Vänta en stund och försök igen. |
 | Ett mejl om annonsen skickas just nu. Försök igen om en stund. | Ta bort annons | Vänta en stund och försök igen. |
 | Annonsen är borttagen. Gör en ny annons. | Annons | Börja om på kaninens sida. |
 | Koden stämmer inte. Läs i mejlet och försök igen. | Kontakta säljaren | Skriv de åtta siffrorna ur det senaste mejlet. |

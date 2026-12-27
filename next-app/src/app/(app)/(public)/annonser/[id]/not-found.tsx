@@ -12,8 +12,8 @@ export default async function ListingNotFound() {
       </h1>
       {enabled && (
         <p>
-          Kaninen kan vara såld, eller så har annonsen tagits bort eller gått
-          ut.
+          Den kan ha tagits bort eller gått ut, eller så är det som såldes redan
+          sålt.
         </p>
       )}
       <p>

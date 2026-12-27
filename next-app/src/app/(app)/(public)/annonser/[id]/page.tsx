@@ -42,7 +42,8 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   if (id === null) return unknown;
   try {
     const ad = await getListing(id, { anonymous: true });
-    const photo = ad.rabbits.flatMap((rabbit) => rabbit.photos)[0];
+    const photo = (ad.litter?.photos ??
+      ad.rabbits.flatMap((rabbit) => rabbit.photos))[0];
     // whole characters: half an emoji is not one
     const description = Array.from(ad.body).slice(0, 160).join("") || undefined;
     return {
@@ -67,6 +68,10 @@ function stateLine({ state, reason, expires_at }: EditView) {
   if (state === "utgangen") return "Annonsen har gått ut. Ingen annan ser den.";
   if (state === "publik") return `Publicerad till ${dayText(expires_at!)}.`;
   if (reason === "sald") return "Såld. Ingen annan ser annonsen.";
+  if (reason === "kull_slut")
+    return "Det finns inga ungar till salu. Ingen annan ser annonsen.";
+  if (reason === "kull_ofullstandig")
+    return "Kullen saknar mor, far eller födelsedatum. Ingen annan ser annonsen.";
   return reason === "utan_intyg"
     ? "Kaninen saknar intyg. Ingen annan ser annonsen."
     : "Annonsen visas inte just nu.";
@@ -100,7 +105,7 @@ export default async function ListingPage(props: Props) {
       : null;
   // the sale dialog of each rabbit in the ad; none for a draft, or without the right to the herd
   const listed =
-    view && view.fields.kind !== "sok" ? view.fields.individuals : [];
+    view && "individuals" in view.fields ? view.fields.individuals : [];
   const sales = view
     ? view.underlag.rabbits.filter((r) => listed.includes(r.id))
     : [];
@@ -164,6 +169,7 @@ export default async function ListingPage(props: Props) {
                 // (who may not write is not asked for: no guest's step or address stays on the screen)
                 key={`${viewer.can_message ? accountKey(user) : "stängd"}:${id}`}
                 rabbits={ad.rabbits.length}
+                litter={!!ad.litter}
                 kind={ad.kind}
                 listingId={id}
                 breed={ad.breed}

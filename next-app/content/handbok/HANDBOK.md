@@ -395,7 +395,8 @@ vilken ras som helst, och administratören, hämtar dem när ett nummer görs.
 3. Klicka **Ladda ner annonserna**. Du får en zip-fil med texten i `annonser.txt` och
    bilderna som jpg.
 
-Listan görs när du hämtar den. Sålda kaniner och annonser som har gått ut eller tagits bort
+För en kull står mor och far, när ungarna föddes och hur många som är till salu, med kön
+och färg. Listan görs när du hämtar den. Sålda kaniner och annonser som har gått ut eller tagits bort
 är inte med. I testmiljön går filen inte att hämta.
 
 En medlem utan besättning kan skriva en **sökes-annons** om vad hen söker, för en ras eller
@@ -405,7 +406,8 @@ båda. Bara medlemmar kan svara på den.
 
 Annonserna är inte öppna än. Föreningen säger till när de öppnar.
 
-Medlemmar annonserar kaniner på gotlandskaninen.se/annonser. Vem som helst kan anmäla en
+Medlemmar annonserar kaniner och kullar på gotlandskaninen.se/annonser. En kull får
+annonseras innan ungarna har intyg; ungarna får intyg innan de säljs. Vem som helst kan anmäla en
 annons. Anmälan kommer som ett mejl till genbankens adress, med ämnet **En annons i
 Stamboken har anmälts**. Där står en länk till annonsen och vad personen har skrivit. Har
 personen lämnat en adress kan du svara på mejlet. Adressen är inte kontrollerad.
@@ -1548,9 +1550,9 @@ den som har tillgång till brevlådan. Genbanksansvariga ser bara sin genbanks u
 
 <!-- route: /stamboken/admin/bilder -->
 
-Här finns de bilder på kaniner som föreningen får använda, till exempel på hemsidan, i Koharen, i
-kalendern och i sociala medier. En bild kommer hit när den som laddade upp den har kryssat i
-**Föreningen får använda bilderna** på kaninens sida. Bara administratör och genbanksansvarig ser
+Här finns de bilder på kaniner och kullar som föreningen får använda, till exempel på hemsidan, i
+Koharen, i kalendern och i sociala medier. En bild kommer hit när den som laddade upp den har kryssat i
+**Föreningen får använda bilderna** på kaninens sida eller vid kullen. Bara administratör och genbanksansvarig ser
 sidan, och genbanksansvarig ser bilderna i sin genbank.
 
 - **Ladda ned** sparar bilden på datorn. Varje nedladdning loggas med vem och när. Skriv
@@ -1558,10 +1560,10 @@ sidan, och genbanksansvarig ser bilderna i sin genbank.
 - Står det "Bilden finns bara i mindre format och kan vara för liten för tryck." går den bra på
   hemsidan. Be uppfödaren om en större bild till Koharen och kalendern.
 - **Ta tillbaka tillåtelsen** använder du när någon ber föreningen att sluta använda en bild. Bilden
-  ligger kvar på kaninens sida men försvinner härifrån, och den stora versionen raderas. Bara den som
-  laddade upp bilden kan ge tillåtelsen igen, på kaninens sida.
+  ligger kvar hos kaninen eller kullen men försvinner härifrån, och den stora versionen raderas. Bara den
+  som laddade upp bilden kan ge tillåtelsen igen.
 
-Tar kaninens ägare bort en bild från kaninens sida försvinner den också härifrån. Intyg visas aldrig här.
+Tar ägaren bort en bild från kaninen eller kullen försvinner den också härifrån. Intyg visas aldrig här.
 
 #### System
 

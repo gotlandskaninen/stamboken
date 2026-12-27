@@ -7,6 +7,7 @@ import styles from "@/components/marknad/marknad.module.css";
 import { ApiError } from "@/lib/api";
 import {
   getAccount,
+  getLitterUnderlag,
   getOwnListings,
   getUnderlag,
   getWantedBasis,
@@ -18,16 +19,23 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Skriv annonsen" };
 
-/** ?kanin=<number>&id=<individual_id>, from the rabbit's page; ?typ=sok for a wanted ad. */
+/** ?kanin=<number>&id=<individual_id>, from the rabbit's page; ?kull=<id>, from a litter; ?typ=sok for a wanted ad. */
 export default async function NewListingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ kanin?: string; id?: string; typ?: string }>;
+  searchParams: Promise<{
+    kanin?: string;
+    id?: string;
+    kull?: string;
+    herd?: string;
+    typ?: string;
+  }>;
 }) {
-  const { kanin, id, typ } = await searchParams;
+  const { kanin, id, kull, herd, typ } = await searchParams;
   const wanted = typ === "sok";
+  const litter = !wanted && /^\d+$/.test(kull ?? "") ? Number(kull) : null;
   if (
-    (!wanted && (!kanin || !/^\d+$/.test(id ?? ""))) ||
+    (!wanted && litter === null && (!kanin || !/^\d+$/.test(id ?? ""))) ||
     !(await listingsStatus())
   )
     notFound();
@@ -40,15 +48,21 @@ export default async function NewListingPage({
   const host = isTestHost(await headers()) ? "demo" : "prod";
   const [account, basis] = await Promise.all([
     getAccount(),
-    (wanted ? getWantedBasis() : getUnderlag(kanin!, Number(id))).catch(
-      (error) => {
-        // not the seller's rabbit, or its number has passed to another
-        if (error instanceof ApiError && [403, 404, 409].includes(error.status))
-          return error.detail;
-        throw error;
-      },
-    ),
+    (wanted
+      ? getWantedBasis()
+      : litter !== null
+        ? getLitterUnderlag(litter)
+        : getUnderlag(kanin!, Number(id))
+    ).catch((error) => {
+      // not the seller's rabbit or litter, or the rabbit's number has passed to another
+      if (error instanceof ApiError && [403, 404, 409].includes(error.status))
+        return error.detail;
+      throw error;
+    }),
   ]);
+  // Back from the preview leads to a page that still offers a new ad: what was written is in the draft
+  if (typeof basis !== "string" && basis.draft)
+    redirect(`/stamboken/annonser/${basis.draft}`);
   return (
     <div className={styles.page}>
       <HostGate host={host}>
@@ -56,12 +70,16 @@ export default async function NewListingPage({
           <Refused detail={basis} />
         ) : (
           <ListingForm
-            key={`${account!.id}:${host}:${wanted ? "sok" : id}`}
+            key={`${account!.id}:${host}:${wanted ? "sok" : litter !== null ? `kull${litter}` : id}`}
             // the layout has sent a signed-out reader to sign in
             account={account!.id}
             host={host}
             underlag={basis}
-            {...(wanted ? { wanted } : { rabbitId: Number(id) })}
+            {...(wanted
+              ? { wanted }
+              : litter === null
+                ? { rabbitId: Number(id) }
+                : { backHerd: herd })}
           />
         )}
       </HostGate>
