@@ -59,6 +59,7 @@ for (const width of [375, 1280])
       await expect(page).toHaveURL(new RegExp(`/stamboken/inkorg/${item}$`));
       const undo = page.getByRole("button", { name: "Ångra", exact: true });
       await expect(undo).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
       expect(await assigned()).not.toBe(before);
 
       await undo.click();
@@ -87,6 +88,9 @@ test("a member without the inbox can't take a case over", async ({
   expect(login.ok(), await login.text()).toBeTruthy();
   const page = await context.newPage();
   await page.goto(`/stamboken/inkorg?arende=${item}`);
+  await expect(
+    page.getByRole("heading", { name: "Sidan kunde inte hittas" }),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: /^Ta över/ })).toHaveCount(0);
   const refused = await context.request.post(`/api/v2/inkorg/${item}/ta-over`);
   expect(refused.status()).toBe(403);
