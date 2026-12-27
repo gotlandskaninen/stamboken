@@ -196,6 +196,7 @@ export function GiveAll({
       </h2>
       {total > 0 && (
         <div className={styles.rowActions}>
+          <span aria-hidden="true">{t("queueAssignment.giveAll")}</span>
           <PersonSelect
             people={people}
             value={to}

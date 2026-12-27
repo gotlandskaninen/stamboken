@@ -141,6 +141,9 @@
   display: grid;
   gap: 8px;
 }
+.giveAll + .listFilter {
+  margin: 12px 0 28px;
+}
 .giveAll > *,
 .away > * {
   margin: 0;
