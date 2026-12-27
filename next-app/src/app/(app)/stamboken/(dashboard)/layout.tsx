@@ -1,8 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { fetchApi } from "@/lib/api";
 import { hasProdAccess, requireDashboardSession } from "@/lib/auth";
-import { NO_INBOX } from "@/lib/inkorg";
-import { getInboxCount } from "@/lib/inkorg-server";
+import { getMenuCount } from "@/lib/inkorg-server";
 import { listingsEnabled } from "@/lib/marknad-server";
 import { UserProvider } from "@/lib/user-context";
 import { buildId } from "@/lib/buildId";
@@ -46,8 +45,7 @@ export default async function DashboardLayout({
   // for those who issue certificates, the hint's only readers; unknown leaves the hint hidden.
   const issues = user.is_admin || user.is_manager || user.is_owner;
   const [inbox, checkPage, access, listings] = await Promise.all([
-    // The menu must render even when the notice count is unavailable.
-    getInboxCount().catch(() => NO_INBOX),
+    getMenuCount(),
     issues
       ? fetchApi<{ show: boolean | null }>("/v2/certificates/check-page-name", {
           forceProd: true,

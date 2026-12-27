@@ -185,7 +185,7 @@ utanför den och med **✕**.
 
 Har du olästa notiser står antalet på knappen med ditt namn, vid **Notiser** i
 kontomenyn och på menyknappen på mobilen. Arbetar du med inläsningen står vid **Inkorg** hur
-många ärenden som behöver dig, och då är det den siffran som står på menyknappen på mobilen.
+många ärenden som behöver dig. Är det något visar menyknappen på mobilen den siffran i stället.
 
 #### Visa runt
 

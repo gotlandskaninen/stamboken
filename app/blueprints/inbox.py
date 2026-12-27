@@ -1063,18 +1063,19 @@ def notices():
     return jsonify({"notices": rows, "unread": inbox.unread_count(current_user)})
 
 
-# [Next.js] The menu's counters, and whether to show the queue at all.
+# [Next.js] The menu's counter, and whether to show the queue at all.
 @inbox_bp.route("/inkorg/notiser/antal", methods=["GET"])
 @json_login_required
 def notice_count():
-    works = inbox.works_in_queue(current_user)
-    return jsonify(
-        {
-            "unread": inbox.unread_count(current_user),
-            "works_in_queue": works,
-            "needs_you": inbox.needs_you(inbox.queue_groups(inbox.open_items(), current_user)) if works else 0,
-        }
-    )
+    return jsonify({"unread": inbox.unread_count(current_user), "works_in_queue": inbox.works_in_queue(current_user)})
+
+
+# [Next.js] The number at Inkorg in the menu (#743), as at the top of the list. Its own route: refused as the queue is.
+@inbox_bp.route("/inkorg/behover-dig", methods=["GET"])
+@json_login_required
+@_queue_worker
+def needs_you_count():
+    return jsonify({"needs_you": inbox.needs_you(inbox.queue_groups(inbox.open_items(), current_user))})
 
 
 @inbox_bp.route("/inkorg/notiser/las", methods=["POST"])

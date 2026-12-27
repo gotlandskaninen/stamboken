@@ -5,9 +5,11 @@ import { requireUser } from "@/lib/auth";
 import {
   fetchHandlers,
   getInboxCount,
+  getNeedsYou,
   requireQueueWorker,
 } from "@/lib/inkorg-server";
 import { NO_INBOX } from "@/lib/inkorg";
+import { NeedsYou } from "@/components/shell/NeedsYou";
 import { RefreshBadge } from "@/components/shell/RefreshBadge";
 import { CaseMasthead } from "./CaseMasthead";
 import type { ColorOption } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
@@ -45,7 +47,7 @@ export default async function InkorgItemPage({
     if (e instanceof ApiError && e.status === 404) notFound();
     throw e;
   }
-  const [colors, genebanks, herds, handlers, myGenebanks, rounds] =
+  const [colors, genebanks, herds, handlers, myGenebanks, rounds, needsYou] =
     await Promise.all([
       fetchApi<Record<string, ColorOption[]>>("/colors").catch(() => null),
       fetchApi<{ genebanks: { id: number; name: string }[] }>("/genebanks")
@@ -67,6 +69,7 @@ export default async function InkorgItemPage({
       fetchApi<{ rounds: RoundRow[] }>("/v2/arsrapport/rundor")
         .then((r) => r.rounds)
         .catch(() => null),
+      getNeedsYou(), // after the opening, which reads the item's news
     ]);
   // The colour list of the item's genebank, not of its herd: it may have none.
   const colorNames = colorNamesFor(
@@ -91,6 +94,7 @@ export default async function InkorgItemPage({
   return (
     <>
       <RefreshBadge unread={unread} />
+      <NeedsYou count={needsYou} />
       <CaseMasthead
         item={item}
         meta={`${item.herd ?? "Okänd besättning"} · ${STATE_LABEL[item.state] ?? item.state}`}

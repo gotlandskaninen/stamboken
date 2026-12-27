@@ -1,14 +1,29 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { fetchApi } from "./api";
-import type { InboxCount } from "./inkorg";
+import { NO_INBOX, type InboxCount, type MenuCount } from "./inkorg";
 import type { GenebankHerd } from "@/utils/saleRules";
 import type { Person } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 
-/** The menu's counter and whether the user works in the queue; one call per request, shared by layout and pages. */
+/** The unread notices and whether the user works in the queue; one call per request, shared by layout and pages. */
 export const getInboxCount = cache(() =>
   fetchApi<InboxCount>("/v2/inkorg/notiser/antal"),
 );
+
+/** How many cases need the user now; not cached, as opening one changes it. null when it cannot be read. */
+export const getNeedsYou = () =>
+  fetchApi<{ needs_you: number }>("/v2/inkorg/behover-dig")
+    .then((r) => r.needs_you)
+    .catch(() => null);
+
+/** The menu's numbers. It must render also when they are unavailable. */
+export async function getMenuCount(): Promise<MenuCount> {
+  const count = await getInboxCount().catch(() => NO_INBOX);
+  return {
+    ...count,
+    needs_you: count.works_in_queue ? ((await getNeedsYou()) ?? 0) : 0,
+  };
+}
 
 /** The Inkorg pages are for the queue's workers; 404 for everyone else, as the admin pages do (no enumeration). */
 export async function requireQueueWorker(): Promise<void> {

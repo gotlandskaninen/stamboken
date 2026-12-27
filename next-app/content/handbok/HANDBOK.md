@@ -969,8 +969,8 @@ bara för administratör.
 <!-- route: /stamboken/inkorg -->
 
 Överst står hur många ärenden som behöver dig, och **Sök besättning**. Samma siffra står vid **Inkorg**
-i menyn. På telefon står den på menyknappen. Under det ligger de
-öppna ärendena i grupper efter vad de kräver av dig. När du öppnar ett ärende visas det till höger och
+i menyn. På telefon står den på menyknappen, och när inget ärende behöver dig står antalet olästa
+notiser där. Under sökrutan ligger de öppna ärendena i grupper efter vad de kräver av dig. När du öppnar ett ärende visas det till höger och
 listan ligger kvar till vänster. På en mindre skärm ser du listan eller ärendet, och **Tillbaka
 till listan** går tillbaka. Den som inte arbetar i kön får "sidan finns inte".
 

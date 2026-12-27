@@ -327,8 +327,7 @@ class TestVisibility(InboxTest):
         item = self.item(0)
         self.login("hjalp")
         self.assertEqual(
-            self.client.get("/api/v2/inkorg/notiser/antal").get_json(),
-            {"unread": 1, "works_in_queue": True, "needs_you": 0},
+            self.client.get("/api/v2/inkorg/notiser/antal").get_json(), {"unread": 1, "works_in_queue": True}
         )
         detail = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()
         self.assertEqual([e["kind"] for e in detail["events"]], ["inkommen", "oppnad"])
@@ -1297,11 +1296,12 @@ class TestGroups(InboxTest):
 
         def menu(name):
             self.login(name)
-            return self.client.get("/api/v2/inkorg/notiser/antal").get_json()["needs_you"]
+            return self.client.get("/api/v2/inkorg/behover-dig").get_json().get("needs_you")
 
         self.assertEqual((menu("hjalp"), self.listed()["needs_you"]), (2, 2))
         self.assertEqual((menu("man"), self.listed("man")["needs_you"]), (1, 1))  # what a helper has left lying
-        self.assertEqual(menu("owner"), 0)
+        self.login("owner")
+        self.assertEqual(self.client.get("/api/v2/inkorg/behover-dig").status_code, 403)
         self.login("hjalp")
         self.client.get(f"/api/v2/inkorg/{read.id}")  # opened: read, also while it keeps its place in the list
         body = self.listed(after=read.id, group="nytt")

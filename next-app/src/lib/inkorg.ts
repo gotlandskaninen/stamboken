@@ -72,6 +72,9 @@ export interface Notice {
 export interface InboxCount {
   unread: number;
   works_in_queue: boolean;
+}
+
+export interface MenuCount extends InboxCount {
   /** The queue's cases that need the user, as at the top of the Inkorg (#743); 0 for one who does not work there. */
   needs_you: number;
 }
@@ -106,7 +109,7 @@ export const formatDayTime = (iso: string, lang = "sv") =>
     minute: "2-digit",
   })}`;
 
-export const NO_INBOX: InboxCount = {
+export const NO_INBOX: MenuCount = {
   unread: 0,
   works_in_queue: false,
   needs_you: 0,

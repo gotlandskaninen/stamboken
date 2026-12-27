@@ -2,6 +2,7 @@ import { cache } from "react";
 import Link from "next/link";
 import { ApiError, fetchApi } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
+import { NeedsYou } from "@/components/shell/NeedsYou";
 import { RefreshBadge } from "@/components/shell/RefreshBadge";
 import {
   fetchHandlers,
@@ -182,6 +183,7 @@ export default async function InkorgPage({
   const gone = pickable.find((person) => person.id === away);
   return (
     <div className={styles.inbox}>
+      <NeedsYou count={data.needs_you} />
       {count && (
         <RefreshBadge
           key={selected}

@@ -1,7 +1,6 @@
 import { cookies, headers } from "next/headers";
 import { hasProdAccess, requireUser } from "@/lib/auth";
-import { getInboxCount } from "@/lib/inkorg-server";
-import { NO_INBOX } from "@/lib/inkorg";
+import { getMenuCount } from "@/lib/inkorg-server";
 import { listingsEnabled } from "@/lib/marknad-server";
 import { UserProvider } from "@/lib/user-context";
 import { buildId } from "@/lib/buildId";
@@ -18,7 +17,7 @@ export default async function MedlemLayout({
   const user = await requireUser();
   // Administrera's Registrera kanin and the Inkorg link follow works_in_queue, as on /stamboken.
   const [inbox, access, listings] = await Promise.all([
-    getInboxCount().catch(() => NO_INBOX),
+    getMenuCount(),
     hasProdAccess(user),
     listingsEnabled(),
   ]);

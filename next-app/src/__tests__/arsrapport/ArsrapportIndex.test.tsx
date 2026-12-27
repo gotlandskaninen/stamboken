@@ -23,7 +23,6 @@ async function showEmptyPage(herds: string[] | null, worksInQueue: boolean) {
   vi.mocked(getInboxCount).mockResolvedValue({
     unread: 0,
     works_in_queue: worksInQueue,
-    needs_you: 0,
   });
   render(await ArsrapportIndex());
 }

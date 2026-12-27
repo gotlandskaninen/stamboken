@@ -2431,8 +2431,12 @@ Parametrar: `unread=1` bara olästa; `limit` (1–200, standard 50) och `offset`
 
 ### `GET /api/v2/inkorg/notiser/antal`
 
-För siffrorna i menyn: `{"unread": 3, "works_in_queue": true, "needs_you": 2}`. `needs_you` står vid Inkorg och är
-samma tal som i den grupperade listan (#743), 0 för den som inte arbetar i kön. `unread` står vid Notiser.
+För räknaren vid Notiser i menyn: `{"unread": 3, "works_in_queue": true}`.
+
+### `GET /api/v2/inkorg/behover-dig`
+
+För siffran vid Inkorg i menyn (#743): `{"needs_you": 2}`, samma tal som i den grupperade listan. 403 som för kön.
+Menyn läser den när appen laddas, och inkorgens sidor ger den sedan det tal de själva har läst.
 
 ### `POST /api/v2/inkorg/notiser/las`
 

@@ -30,10 +30,10 @@ import {
 import { badgeLabel, genebanksFor, WIDE_NAV, mayFetchForms } from "./nav-items";
 import { TyckTillDialog } from "@/components/tyck-till/TyckTillDialog.client";
 import { SbIcon } from "./SbIcon";
-import { NO_INBOX, type InboxCount } from "@/lib/inkorg";
+import { NO_INBOX, type MenuCount } from "@/lib/inkorg";
 import styles from "./topbar.module.css";
 
-export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
+export function Topbar({ inbox = NO_INBOX }: { inbox?: MenuCount }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [tyckTillOpen, setTyckTillOpen] = useState(false);
   const pathname = usePathname();
