@@ -42,7 +42,7 @@ export function AssignItem({
   item,
   people,
 }: {
-  item: Pick<InboxItem, "id" | "assigned_to" | "assigned_at">;
+  item: Pick<InboxItem, "id" | "assigned_to" | "assigned_at" | "state">;
   people: Person[];
 }) {
   const { id } = item;
@@ -57,7 +57,10 @@ export function AssignItem({
     if (!person) return;
     start(async () => {
       // what the page shows: a newer assignment is refused, not overwritten (#741)
-      const res = await assignItem(id, person.id, env, shownAssignment(item));
+      const res = await assignItem(id, person.id, env, {
+        ...shownAssignment(item),
+        state: item.state,
+      });
       if (!res.ok) {
         if (res.problem.status === 409) setTo("");
         return setError(res.problem.detail);

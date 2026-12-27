@@ -759,7 +759,7 @@ Med `{"paper_entry": true}` kontrolleras listans blankettfilter igen under poste
 ### `POST /api/v2/inkorg/{id}/ta-over`
 
 "Ta över": som `…/ta`, men också när någon annan har posten. Den som hade posten får notisen
-`overtagen`. Från en annan handläggare behåller posten läge och starttid (`state_changed_at`), så en
+`overtagen`. Har anroparen redan ärendet ändras inget. Från en annan handläggare behåller posten läge och starttid (`state_changed_at`), så en
 väntan och dess påminnelser fortsätter hos den nya handläggaren (#740). Hennes eller hans `…/ta`
 ("Arbeta vidare") gör den `tagen`. En post i `hos_genbanksansvarig` har ingen handläggare, så den som
 tar den gör den `tagen`. **409** när posten är stängd.
@@ -790,18 +790,19 @@ förklaring i `warning`.
 ### `POST /api/v2/inkorg/{id}/tilldela`
 
 ```json
-{"user_id": 7, "assigned_to": 5, "assigned_at": "2026-11-14T08:01:02.123456+00:00"}
+{"user_id": 7, "assigned_to": 5, "assigned_at": "2026-11-14T08:01:02.123456+00:00", "state": "tagen"}
 ```
 
 `assigned_to` och `assigned_at` är tilldelningen som sidan visade, båda `null` för ett ärende utan
-handläggare (#741). Har den ändrats svarar Flask **409** med vem som har ärendet nu. Utan fälten
+handläggare (#741). `state` är det visade läget och jämförs bara för ett ärende utan handläggare, som
+annars ser likadant ut före ett övertagande och efter Lämna till. Har något av det ändrats svarar Flask **409** med vem som har ärendet nu. Utan fälten
 (en gammal öppen flik) görs ingen kontroll.
 
 **Vem:** genbanksansvarig för postens genbank, eller admin (en post utan genbank: alla
 genbanksansvariga). Mottagaren måste vara aktiv och admin, eller genbanksansvarig eller hjälpare
 i postens genbank. `ny` och `hos_genbanksansvarig` blir `tagen`; en väntande post behåller sitt
 läge och får bara en ny handläggare. Mottagaren får notisen `tilldelad`, utom när hen tilldelar
-sig själv. Den som blir av med posten får notisen `flyttad`, utom när hen själv flyttar den. Det
+sig själv. Den som blir av med posten får notisen `omfordelad`, utom när hen själv flyttar den. Det
 gäller också en hel besättning.
 
 **Fel:** 400 utan giltigt `user_id`, med bara ett av `assigned_to` och `assigned_at`, eller när
@@ -2266,6 +2267,7 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `star_still` | En post har stått still i 14 dagar | genbanksansvariga i postens genbank (alla genbanksansvariga och admin när genbanken är okänd) |
 | `vantat_7` | Ett ärende har väntat i 7 dagar | handläggaren; genbanksansvariga i postens genbank när posten saknar handläggare (#407) |
 | `vantat_14` | Ett ärende har väntat i 14 dagar | genbanksansvariga i postens genbank (#407) |
+| `omfordelad` | Ett ärende har flyttats från dig till någon annan | den som blir av med ärendet när någon annan tilldelar det (#741) |
 | `kopare_borttagen` | En köpare har tagit bort sina uppgifter | genbanksansvariga i försäljningens genbank, med kaninens nummer i `individual_number` och utan `item_id`; se [Raderingslänken](mejl.md#raderingslänken) |
 | `forsaljning_begard` | En köpare ber dig godkänna en försäljning | kontot för huvudmedlemmen i besättningen som har kaninen (#374), med kaninens nummer och utan `item_id`; länkar till Min besättning |
 | `forsaljning_godkand` | Försäljningen är registrerad | köparen som skickade begäran, eller avsändaren av ärendet, med kaninens nummer, när försäljningen är godkänd eller registrerad direkt; länkar till kaninen |

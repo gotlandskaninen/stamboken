@@ -799,7 +799,7 @@ vad som saknas), **Lämna till** genbanksansvarig för rasen (för en korrigerin
 **Dubblett** och **Skräp** finns rutan **Varför? (frivilligt)**. Det du skriver där står i
 ärendets **Historik**, så att nästa som tar ärendet slipper läsa in sig från början. **Arbeta vidare** tar
 upp ett väntande ärende igen. Tar du över eller får du ett ärende som väntar fortsätter väntan,
-och påminnelserna går till dig. Klicka **Arbeta vidare** först när du vill arbeta med det. I ärendet
+och de påminnelser som återstår går till dig. Klicka **Arbeta vidare** först när du vill arbeta med det. I ärendet
 bredvid listan lämnar **Lägg tillbaka** ett
 ärende du har tagit, så att någon annan kan ta det. Genbanksansvarig och administratör kan också **Öppna igen** ett
 stängt ärende och tilldela ärenden:
@@ -938,8 +938,8 @@ genbanksansvarig registrerar, godkänner eller avgör finns ingen knapp; så är
 genbankshjälpare vid ett anmält köp och en försäljning i årsrapporten. Finns kaninen inte längre i
 Stamboken står det, med knappen **Öppna ärendet**. Den som bara får läsa ärendet, och ett
 stängt ärende, har inte den delen. Sedan knapparna:
-**Börja registrera** (vanliga ärenden), **Ta över från** och ett namn, **Lägg tillbaka** och **Nästa
-ärende**. Sedan fotona, mejlet, **Nämnda kaniner** (länkar till kaninerna som mejlet
+**Börja registrera** (vanliga ärenden), **Ta över från** och ett namn, **Arbeta vidare** (ett väntande köp eller en väntande
+försäljning som är din), **Lägg tillbaka** och **Nästa ärende**. Sedan fotona, mejlet, **Nämnda kaniner** (länkar till kaninerna som mejlet
 nämner) och **Om ärendet** med **Skickat av**, **Typ** och **Inkommet**, och när det finns
 **Gäller kanske** och **Kanske ett svar**. Under dem **Fler ärenden**, hopfälld. Länken **Visa
 registrering och historik** öppnar [Inkorg – ärende](#inkorg--ärende). En administratör

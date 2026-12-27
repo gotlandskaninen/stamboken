@@ -102,7 +102,7 @@ NOTICE_TEXTS = {
     "ny_post": "Ny post i inläsningskön",
     "tilldelad": "En post har tilldelats dig",
     "overtagen": "Någon har tagit över din post",
-    "flyttad": "Ett ärende har flyttats från dig till någon annan",  # #741: assigned away by someone else
+    "omfordelad": "Ett ärende har flyttats från dig till någon annan",  # #741: assigned away by someone else
     "lamnad": "En post har lämnats till genbanksansvarig",
     "foralder_inlagd": "Föräldern är inlagd, och posten väntar inte längre",
     "klar": "Ditt inskick är klart",
@@ -770,7 +770,7 @@ def take(item, user, *, over, expected=None, paper_entry=False):
     previous = item.assigned_to_id
     if expected is not None:
         _require_shown(item, expected, "Tilldelningen har ändrats. Kontrollera vem som har ärendet innan du tar över.")
-    if previous == user.id and item.state == "tagen":
+    if previous == user.id and (over or item.state == "tagen"):  # a repeated "Ta över" is no "Arbeta vidare"
         return
     if previous not in (None, user.id) and not over:
         name = person_names([previous])[previous]
@@ -801,7 +801,11 @@ def assign(item, by, to, *, expected=None):
     previous = item.assigned_to_id
     if expected is not None:
         holder = f"{person_names([previous])[previous]} har" if previous is not None else "Ingen har"
-        _require_shown(item, expected, f"Tilldelningen har ändrats: {holder} ärendet nu. Välj igen.")
+        refusal = f"Tilldelningen har ändrats: {holder} ärendet nu. Välj igen."
+        _require_shown(item, expected, refusal)
+        # without a handler the assignment reads the same before a take and after "Lämna till": the state tells
+        if previous is None and expected.get("state", item.state) != item.state:
+            raise InboxError(409, refusal)
     item.assigned_to, item.assigned_at = to, now()
     if item.state in ("ny", "hos_genbanksansvarig"):
         _set_state(item, "tagen")
@@ -809,7 +813,7 @@ def assign(item, by, to, *, expected=None):
     event = log_event(item, by, "tilldelad", to_user=to.id, from_user=previous)
     notices = [notify(to, "tilldelad", item)] if to.id != by.id else []
     if previous not in (None, to.id, by.id):
-        notices.append(notify(previous, "flyttad", item))
+        notices.append(notify(previous, "omfordelad", item))
     return event, *notices
 
 
@@ -946,7 +950,8 @@ def undo_assignments(receipts, user):
         item.assigned_at = datetime.fromisoformat(before["assigned_at"]) if before["assigned_at"] else None
         item.state, item.state_changed_at = before["state"], datetime.fromisoformat(before["state_changed_at"])
         item.save(only=[InboxItem.assigned_to, InboxItem.assigned_at, InboxItem.state, InboxItem.state_changed_at])
-        Notice.delete().where(Notice.id.in_(receipt.get("notices", [])), Notice.item == item.id).execute()
+        notices = receipt.get("notices") or [receipt.get("notice")]  # "notice": a receipt from before #741
+        Notice.delete().where(Notice.id.in_(notices), Notice.item == item.id).execute()
         log_event(item, user, "angrad", event=event.id)
         result["restored"].append(item.id)
     return result

@@ -133,6 +133,10 @@ for (const width of [375, 1280])
     await select.selectOption(String(managerId));
     await page.getByRole("button", { name: "Tilldela", exact: true }).click();
     await expect.poll(handler).toBe(managerId);
+    // the admin's unread notice would narrow the top bar that mobilmeny.spec.ts measures
+    await admin.request.post("/api/v2/inkorg/notiser/las", {
+      data: { all: true },
+    });
     await context.close();
     await admin.close();
   });

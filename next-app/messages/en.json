@@ -982,6 +982,7 @@
     }
   },
   "queueAssignment": {
+    "resume": "Resume work",
     "takeIt": "I'll take it",
     "register": "Start registration",
     "takeOver": "Take over from {{name}}",

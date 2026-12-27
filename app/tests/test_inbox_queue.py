@@ -1090,17 +1090,17 @@ class TestHandover(InboxTest):
         item = self.held("tagen")
         self.login("man")
         token = self.post(f"/{item.id}/tilldela", user_id=self.second.id).get_json()["undo"]
-        self.assertEqual((self.told("flyttad"), self.told("tilldelad")), ([self.helper.id], [self.second.id]))
+        self.assertEqual((self.told("omfordelad"), self.told("tilldelad")), ([self.helper.id], [self.second.id]))
         self.assertEqual(self.post("/angra", undo=token).status_code, 200)
-        self.assertEqual(db.Notice.select().where(db.Notice.kind.in_(("flyttad", "tilldelad"))).count(), 0)
+        self.assertEqual(db.Notice.select().where(db.Notice.kind.in_(("omfordelad", "tilldelad"))).count(), 0)
 
         self.post(f"/{item.id}/tilldela", user_id=self.helper.id)  # to the one who has it
-        self.assertEqual(self.told("flyttad"), [])
+        self.assertEqual(self.told("omfordelad"), [])
         inbox.assign(self.reload(item), self.manager, self.manager)  # the manager takes it from the helper
-        self.assertEqual(self.told("flyttad"), [self.helper.id])
+        self.assertEqual(self.told("omfordelad"), [self.helper.id])
         db.Notice.delete().execute()
         self.post(f"/{item.id}/tilldela", user_id=self.second.id)  # and moves their own on
-        self.assertEqual(self.told("flyttad"), [])
+        self.assertEqual(self.told("omfordelad"), [])
 
     def test_a_whole_herd_tells_each_who_loses_an_item(self):
         first, second = self.item(), self.item()
@@ -1109,7 +1109,27 @@ class TestHandover(InboxTest):
         self.login("man")
         revision = self.client.get("/api/v2/inkorg/tilldela?herd=G1").get_json()["revision"]
         token = self.post("/tilldela", herd="G1", user_id=self.second.id, revision=revision).get_json()["undo"]
-        lost = db.Notice.select().where(db.Notice.kind == "flyttad")
+        lost = db.Notice.select().where(db.Notice.kind == "omfordelad")
         self.assertEqual([(n.user_id, n.item_id) for n in lost], [(self.helper.id, first.id)])
         self.assertEqual(self.post("/angra", undo=token).status_code, 200)
-        self.assertEqual(db.Notice.select().where(db.Notice.kind.in_(("flyttad", "tilldelad"))).count(), 0)
+        self.assertEqual(db.Notice.select().where(db.Notice.kind.in_(("omfordelad", "tilldelad"))).count(), 0)
+
+    def test_an_old_page_does_not_end_an_escalation_nobody_saw(self):
+        item = self.item()
+        self.login("man")
+        shown = {**self.expected(item), "state": "ny"}  # nobody has it, before and after
+        inbox.take(self.reload(item), self.helper, over=False)
+        inbox.change_state(self.reload(item), self.helper, "hos_genbanksansvarig")
+        stale = self.post(f"/{item.id}/tilldela", user_id=self.second.id, **shown)
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(self.reload(item).state, "hos_genbanksansvarig")
+        fresh = {**shown, "state": "hos_genbanksansvarig"}
+        self.assertEqual(self.post(f"/{item.id}/tilldela", user_id=self.second.id, **fresh).status_code, 200)
+
+    def test_a_second_take_over_by_the_same_one_leaves_the_wait(self):
+        item = self.held("ofullstandig", days=3)
+        self.login("hjalp2")
+        self.post(f"/{item.id}/ta-over")
+        again = self.post(f"/{item.id}/ta-over").get_json()
+        self.assertEqual((again["state"], again["undo"]), ("ofullstandig", None))
+        self.assertEqual(self.reload(item).state_changed_at, item.state_changed_at)

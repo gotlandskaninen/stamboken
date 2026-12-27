@@ -11,6 +11,7 @@ import {
   DIGITAL_FORMATS,
   UNMASKED_FORMATS,
   normalNumber,
+  type ItemState,
 } from "./lib";
 import type {
   InboxDocument,
@@ -135,7 +136,7 @@ export async function assignItem(
   id: number,
   userId: number,
   env: Mode,
-  expected: ReturnType<typeof shownAssignment>,
+  expected: ReturnType<typeof shownAssignment> & { state: ItemState },
 ) {
   if (!isId(id) || !isId(userId)) return refused("Välj en person.");
   return call<AssignmentResult>(id, `/${id}/tilldela`, "POST", env, {

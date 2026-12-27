@@ -8,7 +8,6 @@ import { useState, useTransition } from "react";
 import { releaseItem, takeItem } from "./actions";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "./QueueUndo";
 import {
-  ACTION_LABEL,
   caseSort,
   itemActions,
   lacksRole,
@@ -99,7 +98,7 @@ export function ItemControls({
               disabled={pending}
               onClick={() => change("take")}
             >
-              {ACTION_LABEL.arbeta_vidare}
+              {t("queueAssignment.resume")}
             </button>
           )}
           {item.state === "tagen" && (

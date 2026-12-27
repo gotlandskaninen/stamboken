@@ -330,6 +330,7 @@ describe("Tilldela för ett ärende (#741)", () => {
         <AssignItem
           item={{
             id: 12,
+            state: "tagen",
             assigned_to: other,
             assigned_at: "2026-11-14T08:00:00+00:00",
           }}
@@ -345,6 +346,7 @@ describe("Tilldela för ett ärende (#741)", () => {
     expect(actions.assignItem).toHaveBeenCalledWith(12, 3, "prod", {
       assigned_to: 7,
       assigned_at: "2026-11-14T08:00:00+00:00",
+      state: "tagen",
     });
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Handläggare B har ärendet nu.",

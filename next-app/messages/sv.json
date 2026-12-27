@@ -1166,6 +1166,7 @@
     }
   },
   "queueAssignment": {
+    "resume": "Arbeta vidare",
     "takeIt": "Jag tar den",
     "register": "Börja registrera",
     "takeOver": "Ta över från {{name}}",
