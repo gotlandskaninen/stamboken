@@ -1,12 +1,16 @@
 """
-Several photos per rabbit (#703).
+Several photos per rabbit (#703), and per litter (#60).
 
 A row's JPEGs live under PRIVATE_UPLOAD_FOLDER/foton/<id>_{liten,stor,original}.jpg. The photo shown first is also
 mirrored to the old public address, ``kaniner/{number}.jpg`` (+ ``_thumb.jpg``), by ``sync_mirror`` after the commit.
 A row with ``stored`` false (from before #703) has no private files yet: the public ones are its only copy.
 
 The rabbit shows all its photos, whoever holds it: the ``is_first`` row first (else the oldest), then oldest first.
-Lock order: the rabbit's row, then its number.
+A litter's photo has `breeding` in place of `individual`: always `stored`, never public, seen and changed by the
+litter's herd.
+
+Lock order: the rabbit's row, then its number. A litter's photos take only the litter's row (FOR NO KEY UPDATE, which
+a registration or an undo waits for), and nothing after it that another writer holds.
 """
 
 import contextlib
@@ -27,7 +31,7 @@ import utils.settings as settings
 from utils.inbox import jpeg_bytes, private_path
 from utils.number_assets import PHOTO_SUFFIXES, kaniner_path, lock_number
 
-from utils.database import DB_PROXY, Individual, RabbitPhoto, SchemaHistory  # isort: skip
+from utils.database import DB_PROXY, Breeding, Individual, RabbitPhoto, SchemaHistory  # isort: skip
 import utils.database as database  # isort: skip
 
 logger = logging.getLogger(__name__)
@@ -54,6 +58,22 @@ def photos(individual):
     rows = [row for row in _rows(individual.id) if not _gone(row, individual.number)]
     first = _first(rows)
     return sorted(rows, key=lambda row: row != first)
+
+
+def litter_photos(breeding_id):
+    """The litter's photos, the first one first."""
+    rows = _litter_rows(breeding_id)
+    first = _first(rows)
+    return sorted(rows, key=lambda row: row != first)
+
+
+def may_change_litter(user, litter):
+    """Only the litter's herd: admins and the genebank's managers read."""
+    return user.owns_herd_of(litter.breeding_herd_id)
+
+
+def sees_litter(user, litter):
+    return may_change_litter(user, litter) or _staff_of(user, litter.breeding_herd_id)
 
 
 def path(photo, size):
@@ -107,20 +127,41 @@ def add(individual, user, image, photo_id, allowed, photographer):
         if photo is None:
             if len(rows) >= MAX_PHOTOS:
                 raise PhotoError(409, "Kaninen har redan åtta bilder.")
-            photo = RabbitPhoto(
-                id=photo_id,
-                individual=ind.id,
-                herd=herd_id,
-                is_first=not rows,
-                uploaded_by=user.id,
-                photographer=photographer,
-                large=bool(allowed) and max(image.size) > SIDE,  # else no more than "stor"
-                **(_allowance(user) if allowed else {}),
-            )
-            _write_sizes(photo, image)
-            photo.save(force_insert=True)
+            owner = {"individual": ind.id, "herd": herd_id, "is_first": not rows}
+            photo = _create(photo_id, user, image, allowed, photographer, **owner)
             _set_has_photo(ind)
     _mirror(individual.id)
+    return photo
+
+
+def add_litter(breeding_id, user, image, photo_id, allowed, photographer):
+    """`add` for a litter."""
+    photo_id = uuid.uuid5(uuid.UUID(str(photo_id)), f"{user.id}:kull:{breeding_id}")
+    photographer = _photographer(photographer)
+    image = _upright(image)
+    with DB_PROXY.atomic():
+        litter, rows = _locked_litter(breeding_id)
+        require_may_change_litter(user, litter)
+        photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo_id)
+        if photo is None:
+            if len(rows) >= MAX_PHOTOS:
+                raise PhotoError(409, "Kullen har redan åtta bilder.")
+            owner = {"breeding": litter.id, "herd": litter.breeding_herd_id_id, "is_first": not rows}
+            photo = _create(photo_id, user, image, allowed, photographer, **owner)
+    return photo
+
+
+def _create(photo_id, user, image, allowed, photographer, **owner):
+    photo = RabbitPhoto(
+        id=photo_id,
+        uploaded_by=user.id,
+        photographer=photographer,
+        large=bool(allowed) and max(image.size) > SIDE,  # else no more than "stor"
+        **owner,
+        **(_allowance(user) if allowed else {}),
+    )
+    _write_sizes(photo, image)
+    photo.save(force_insert=True)
     return photo
 
 
@@ -157,13 +198,17 @@ def change(photo, user, *, allowed=None, photographer=None, first=None):
     """Ticks or unticks the association's use, sets the photographer and/or makes the photo the first one."""
     if photographer is not None:
         photographer = _photographer(photographer) or ""
+    litter_id = photo.breeding_id
     with DB_PROXY.atomic():
-        ind, _, rows = _locked(photo.individual_id)
+        if litter_id:
+            litter, rows = _locked_litter(litter_id)
+        else:
+            ind, _, rows = _locked(photo.individual_id)
         photo = _among(rows, photo)
         # taking the tick back is as easy as giving it, also when the uploader no longer holds the rabbit
         own_untick = allowed is False and photographer is None and not first and ticker(photo) == user.id
         if not own_untick:
-            require_may_change(user, ind)
+            require_may_change_litter(user, litter) if litter_id else require_may_change(user, ind)
         if allowed or photographer is not None:
             # only who uploaded it speaks for the photographer; a photo without an uploader, its herd
             if not speaks_for(photo, user):
@@ -186,17 +231,28 @@ def change(photo, user, *, allowed=None, photographer=None, first=None):
         photo.save()
         shown = _first(rows)
         if first and photo != shown:
-            _copy_private(shown, ind)
+            if not litter_id:
+                _copy_private(shown, ind)
             _make_first(photo)
-            _set_has_photo(ind)
+            if not litter_id:
+                _set_has_photo(ind)
     if allowed is False:
         _remove_files(photo.id, ("original",))
-    _mirror(photo.individual_id)
+    if not litter_id:
+        _mirror(photo.individual_id)
     return photo
 
 
 def remove(photo, user):
     """Removes the photo and its files, also a ticked one and another's."""
+    if photo.breeding_id:
+        with DB_PROXY.atomic():
+            litter, rows = _locked_litter(photo.breeding_id)
+            photo = _among(rows, photo)
+            require_may_change_litter(user, litter)
+            photo.delete_instance()
+        _remove_files(photo.id)
+        return
     with DB_PROXY.atomic():
         ind, _, rows = _locked(photo.individual_id)
         photo = _among(rows, photo)
@@ -300,7 +356,8 @@ def nightly(now):
     kept = 0
     kept_ids = []
     since = _new_code_since()
-    with_rows = {r.individual_id for r in RabbitPhoto.select(RabbitPhoto.individual).distinct()}
+    of_rabbits = RabbitPhoto.individual.is_null(False)  # a litter's photos have no public files
+    with_rows = {r.individual_id for r in RabbitPhoto.select(RabbitPhoto.individual).where(of_rabbits).distinct()}
     for individual_id in sorted(with_rows | _left_public()):
         try:
             older = _sync(individual_id, since)
@@ -330,6 +387,19 @@ def erase_user(user_id):
 def _rows(individual_id):
     query = RabbitPhoto.select().where(RabbitPhoto.individual == individual_id)
     return list(query.order_by(RabbitPhoto.created_at, RabbitPhoto.id))
+
+
+def _litter_rows(breeding_id):
+    query = RabbitPhoto.select().where(RabbitPhoto.breeding == breeding_id)
+    return list(query.order_by(RabbitPhoto.created_at, RabbitPhoto.id))
+
+
+def _locked_litter(breeding_id):
+    """(litter, photo rows), read under the litter's row lock."""
+    litter = Breeding.select().where(Breeding.id == breeding_id).for_update("FOR NO KEY UPDATE").first()
+    if litter is None:
+        raise PhotoError(404, "Kullen finns inte.")
+    return litter, _litter_rows(breeding_id)
 
 
 def _first(rows):
@@ -369,9 +439,17 @@ def require_may_change(user, ind):
         raise _forbidden()
 
 
+def require_may_change_litter(user, litter):
+    if not may_change_litter(user, litter):
+        raise PhotoError(403, "Du har inte behörighet att ändra bilderna på den här kullen.")
+
+
 def is_staff(user, ind):
     """An admin, or a manager of the genebank of the herd that holds the rabbit."""
-    herd = ind.current_herd  # None for an old row without one: held nowhere known, nobody's to read
+    return _staff_of(user, ind.current_herd)  # None for an old row without one: held nowhere known, nobody's to read
+
+
+def _staff_of(user, herd):
     return bool(herd and (user.is_admin or herd.genebank_id in (user.is_manager or [])))
 
 
@@ -389,7 +467,12 @@ def _photographer(value):
 
 
 def _make_first(photo):
-    RabbitPhoto.update(is_first=False).where(RabbitPhoto.individual == photo.individual_id).execute()
+    # never `== None`, which peewee turns into IS NULL: every litter's photos
+    if photo.breeding_id:
+        same_owner = RabbitPhoto.breeding == photo.breeding_id
+    else:
+        same_owner = RabbitPhoto.individual == photo.individual_id
+    RabbitPhoto.update(is_first=False).where(same_owner).execute()
     RabbitPhoto.update(is_first=True).where(RabbitPhoto.id == photo.id).execute()
     photo.is_first = True
 

@@ -18,6 +18,7 @@ from psycopg2.errors import DeadlockDetected, LockNotAvailable
 
 import utils.settings as settings
 from utils import genetics_service, mail, orter, rabbit_photo
+from utils.buyer_mail import sv_date
 from utils.certificate_lifecycle import CertState
 from utils.genetics import MAX_RABBIT_AGE_DAYS
 from utils.herd_tracking import HerdTrackingInvalid, reject_contact_details
@@ -929,6 +930,16 @@ def _joined(parts):
 def _named(ad):
     """The rabbits that apply, else those listed: a sold or dead one must still say which ad it is."""
     return applying(ad) or _rabbits(_listed(ad))
+
+
+def litter_title(litter, member):
+    """ "Kull efter Alva och Bertil"; a parent without a name that may be shown gives its number, to members only."""
+    named = [
+        p and (_public_text(p.name) or (p.number if member else None)) for p in (litter.mother, litter.father)
+    ]
+    if all(named):
+        return f"Kull efter {_joined(named)}"
+    return f"Kull född {sv_date(litter.birth_date)}" if litter.birth_date else "Kull"
 
 
 def title_of(ad):
