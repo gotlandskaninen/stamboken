@@ -4,14 +4,21 @@ import type { ReactNode } from "react";
 import { Box } from "@mui/material";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { filmInHref, type Films } from "@/lib/films";
 import { headingSlugger } from "@/lib/headingSlug";
+import { FilmPlayer } from "./FilmPlayer.client";
 
 // Renders a Markdown guide (the public manual, the matrikel guide): headings
 // with GitHub-style anchors, screenshots with reserved space, and the guide's
 // parts in a side menu on wide screens.
 
 type Size = { width: number; height: number } | null;
-type HastNode = { type: string; value?: string; children?: HastNode[] };
+type HastNode = {
+  type: string;
+  value?: string;
+  properties?: { href?: unknown };
+  children?: HastNode[];
+};
 
 function textOf(node: HastNode | undefined): string {
   if (!node) return "";
@@ -59,6 +66,7 @@ function parts(markdown: string) {
 function components(
   imageUrl: string,
   imageSizes: Map<string, Size>,
+  films: Films,
 ): Components {
   const slug = headingSlugger();
   const heading =
@@ -91,6 +99,17 @@ function components(
           decoding="async"
         />
       );
+    },
+    // A paragraph that is only a link to a film becomes the player, or nothing
+    // while the film is not in the media library.
+    p: ({ node, children }) => {
+      const [only, ...rest] = (node as HastNode | undefined)?.children ?? [];
+      const name = rest.length ? null : filmInHref(only?.properties?.href);
+      if (!name) return <p>{children}</p>;
+      const film = films[name];
+      return film ? (
+        <FilmPlayer id={`film-${name}`} title={textOf(only)} film={film} />
+      ) : null;
     },
     // The manual links to the site with its full address so the link also
     // works on GitHub; here it stays on whichever host serves the page.
@@ -126,6 +145,7 @@ export async function ManualArticle({
   imageDir,
   imageUrl,
   partsLabel,
+  films = {},
 }: {
   markdown: string;
   /** Directory on disk the screenshots are read from (for their sizes). */
@@ -134,6 +154,8 @@ export async function ManualArticle({
   imageUrl: string;
   /** Heading of the side menu, e.g. "Manualens delar". */
   partsLabel: string;
+  /** The films the guide can show, from the media library. */
+  films?: Films;
 }) {
   const names = [...markdown.matchAll(/!\[[^\]]*\]\(([^)]+\.png)\)/g)].map(
     (m) => m[1],
@@ -258,7 +280,7 @@ export async function ManualArticle({
       >
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
-          components={components(imageUrl, imageSizes)}
+          components={components(imageUrl, imageSizes, films)}
           // Route markers for the coverage gate are HTML comments.
           skipHtml
         >

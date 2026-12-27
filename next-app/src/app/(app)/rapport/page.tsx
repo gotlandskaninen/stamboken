@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isTestHost } from "@/lib/mode";
+import { hasReportFilm } from "@/lib/films-server";
 import { codeLoginEnabled } from "@/lib/code-login-enabled";
 import { buildId } from "@/lib/buildId";
 import { NewVersion } from "@/components/shell/NewVersion.client";
@@ -113,6 +114,7 @@ export default async function RapportPage({
   const testHost = isTestHost(await headers());
   // Off in the testmiljö (fråga 9), and codeLoginEnabled asks production.
   const accountOffer = !testHost && (await codeLoginEnabled());
+  const film = await hasReportFilm();
   return (
     <LinkGate>
       {/* Only beside the form: elsewhere under /rapport the link's token may still be in memory, and a reload drops it. */}
@@ -124,6 +126,7 @@ export default async function RapportPage({
           loginTip={(entry.login_tip && !testHost) || undefined}
           env="prod"
           accountOffer={accountOffer}
+          film={film}
           view={report.data}
           actions={{
             ...actions,

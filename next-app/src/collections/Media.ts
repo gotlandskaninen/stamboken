@@ -1,5 +1,6 @@
 import type { CollectionConfig } from "payload";
 import { isEditorOrAdmin } from "../access/isEditorOrAdmin";
+import { FILM_NAMES } from "../lib/films";
 import {
   revalidatePagesAfterMediaChange,
   revalidatePagesAfterMediaDelete,
@@ -24,6 +25,7 @@ export const Media: CollectionConfig = {
       "image/webp",
       "image/svg+xml",
       "application/pdf",
+      "video/mp4",
     ],
     staticDir: "/app/uppladdningar/cms",
     imageSizes: [
@@ -47,6 +49,52 @@ export const Media: CollectionConfig = {
         description:
           "Visas under bilden i sidhuvudet och i brödtexten. Ange ras (gotlandskanin eller mellerudskanin) och gärna teckning.",
       },
+    },
+    {
+      type: "collapsible",
+      label: "Film i manualen",
+      admin: {
+        initCollapsed: true,
+        description:
+          "Bara för en film (mp4) som ska visas i manualen. Byt en film genom att öppna den här och ladda upp en ny fil. Den nya visas direkt.",
+      },
+      fields: [
+        {
+          name: "film",
+          type: "text",
+          label: "Filmens namn",
+          index: true,
+          admin: { description: `Ett av namnen: ${FILM_NAMES.join(", ")}.` },
+          validate: (value: string | null | undefined) =>
+            !value ||
+            (FILM_NAMES as readonly string[]).includes(value) ||
+            `Skriv ett av namnen: ${FILM_NAMES.join(", ")}.`,
+        },
+        {
+          name: "filmFormat",
+          type: "select",
+          label: "Format",
+          options: [
+            { label: "Stående (9:16), visas på mobil", value: "staende" },
+            { label: "Liggande (16:9), visas på dator", value: "liggande" },
+          ],
+          validate: (
+            value: unknown,
+            { siblingData }: { siblingData: { film?: string | null } },
+          ) => !siblingData?.film || !!value || "Välj filmens format.",
+        },
+        {
+          name: "filmStill",
+          type: "upload",
+          relationTo: "media",
+          label: "Stillbild",
+          filterOptions: { mimeType: { contains: "image" } },
+          admin: {
+            description:
+              "Bilden som visas innan någon trycker på spela, i samma format som filmen.",
+          },
+        },
+      ],
     },
   ],
 };
