@@ -1302,6 +1302,12 @@ def answer_elsewhere(item):
     )
 
 
+def came_as(items):
+    """#412: the closed items whose mails lie as answers in `items` (ids or a query of them), as a query of ids."""
+    moved = InboxEvent.select(InboxEvent.item).where(InboxEvent.kind == "svar_flyttat")
+    return InboxItem.select(InboxItem.id).where(InboxItem.duplicate_of.in_(items), InboxItem.id.in_(moved))
+
+
 def release_sender(item, *, force=False):
     """
     A closed item keeps a mail sender's address only while a mail to it is on its way (inlasning.klar needs

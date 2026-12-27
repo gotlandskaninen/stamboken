@@ -396,8 +396,7 @@
       "rest": "Om det som saknas",
       "wasSent": "Skickat",
       "part": "Med en del av fotot",
-      "movedFrom": "Flyttat från ärende {{id}}",
-      "cameIn": "Kom in {{date}}"
+      "movedFrom": "Flyttat från ärende {{id}}"
     },
     "wait": {
       "since": "sedan {{since}}",
@@ -469,7 +468,8 @@
       "button": "Flytta svaret till ärende {{id}}",
       "what": "Texten och fotona följer med, och det här ärendet stängs. Du kan ångra flytten i det andra ärendet.",
       "undo": "Ångra flytten",
-      "unsure": "Anslutningen bröts. Ladda om sidan och se om svaret är flyttat."
+      "unsure": "Anslutningen bröts. Ladda om sidan och se om svaret är flyttat.",
+      "moved": "Svaret är flyttat till"
     }
   },
   "common": {

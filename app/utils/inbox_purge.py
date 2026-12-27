@@ -421,14 +421,16 @@ def purge_held(now):
 def purge_messages(now):
     """
     A closed mail, message, purchase notice (#543), sex request (#368) or sale request (#374) without documents
-    13 months after it closed.
+    13 months after it closed. One whose mail was moved into another item (#412) stays while that one has a photo's
+    original: by it an erasure finds whose the photo is, once the answer has lost its sender with its text.
     """
     no_documents = InboxItem.id.not_in(InboxDocument.select(InboxDocument.item))
     closed = InboxItem.state.in_(inbox.CLOSED_STATES) & (InboxItem.closed_at < now - inbox.months(MESSAGE_MONTHS))
     kinds = InboxItem.kind.in_(("meddelande", "mail")) | InboxItem.ref_type.in_(
         (*inbox.DECIDED_ELSEWHERE, "kopanmalan")  # a notice's receipt invites a text answer (#543)
     )
-    return _delete_items(kinds & closed & no_documents)
+    photos = InboxDocument.select(InboxDocument.item).where(InboxDocument.original_path.is_null(False))
+    return _delete_items(kinds & closed & no_documents & InboxItem.id.not_in(inbox.came_as(photos)))
 
 
 def purge_sex_reasons(now):
@@ -669,8 +671,11 @@ def erase_user_from_inbox(user_id):
 def _erase_sent(sent, replies, user_id):
     """The items matching `sent` and the reply events matching `replies`; returns the paths of the deleted files."""
     ids = [item_id for (item_id,) in InboxItem.select(InboxItem.id).where(sent).tuples()]
-    # An answer moved into another item (#412) lies there with its photos, which are the sender's all the same.
+    # An answer moved into another item (#412) lies there with its photos, which are the sender's all the same. Every
+    # item locked before anything on them changes, in the queue's order.
     events, photos = moved_answers(replies, ids)
+    lies_in = InboxEvent.select(InboxEvent.item).where(InboxEvent.id.in_(events))
+    _lock(InboxItem.select(InboxItem.id).where(InboxItem.id.in_(ids) | InboxItem.id.in_(lies_in)))
     _clear_event_text(InboxEvent.id.in_(events))
     paths = _null_originals(InboxDocument.id.in_(photos)) if photos else []
     _clear_event_text((InboxEvent.kind == "svar") & replies)
@@ -758,7 +763,9 @@ def erase_buyer_from_inbox(herd_tracking_id, whole_items=False, leaving=()):
     if whole_items:
         items = InboxDocument.select(InboxDocument.item).where(shown)
         buyer = sale.holder_contact
-        senders = InboxItem.select().where(InboxItem.id.in_(items), InboxItem.sender_address.is_null(False))
+        # also the item the proof's mail came in as, before it was moved here (#412)
+        came_in = InboxItem.id.in_(items) | InboxItem.id.in_(inbox.came_as(items))
+        senders = InboxItem.select().where(came_in, InboxItem.sender_address.is_null(False))
         for item in senders:
             sender = item.sender_address.strip().lower()
             if buyer.email:

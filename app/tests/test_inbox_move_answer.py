@@ -168,15 +168,31 @@ class TestMoveAnswer(GmailTest):
                 self.assertTrue(db.InboxItem.select().where(db.InboxItem.id == self.target.id).exists())
 
     def test_it_is_purged_with_the_item_it_lies_in_not_with_the_one_it_came_in_as(self):
-        item = self.reply(photo())
+        item = self.reply()
         self.move(item)
         event = self.moved()
         later = inbox.now() + timedelta(days=31 * 14)
         purge.purge_messages(later)
         self.assertFalse(db.InboxItem.select().where(db.InboxItem.id == item.id).exists())
         self.assertIn("text", db.InboxEvent.get_by_id(event.id).detail)
-        self.assertTrue(db.InboxDocument.select().where(db.InboxDocument.id == event.detail["documents"][0]).exists())
         self.assertEqual(self.undo(event).status_code, 409)
+
+    def test_the_sender_of_a_kept_photo_is_found_by_an_erasure_after_the_purges(self):
+        member = self.holder(self.herds[1])
+        item = self.reply(photo())
+        self.set(item, member=member)
+        self.move(item)
+        (document,) = self.moved().detail["documents"]
+        db.InboxDocument.update(doc_type="annat").where(db.InboxDocument.id == document).execute()
+        later = inbox.now() + timedelta(days=31 * 14)
+        purge.purge_originals(later)
+        purge.purge_messages(later)
+        self.assertNotIn("sender_member", self.moved().detail)
+        path = db.InboxDocument.get_by_id(document).original_path
+        self.assertIsNotNone(path)
+        self.assertIn(path, purge.erase_person_from_inbox(member))
+        purge.purge_messages(later)  # with the photo gone it goes as any other
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.id == item.id).exists())
 
     def set(self, item, **values):
         db.InboxItem.update(**values).where(db.InboxItem.id == item.id).execute()
@@ -212,7 +228,8 @@ class TestMoveAnswer(GmailTest):
     def test_a_photo_moved_while_it_is_read_is_read_again_in_its_new_item(self):
         item = self.reply(photo())
         document = item.documents.get()
-        db.InboxDocument.update(interpretation_status="vantar", doc_type="intyg").where(
+        # the first try failed, so this is the last one
+        db.InboxDocument.update(interpretation_status="vantar", doc_type="intyg", attempts=1).where(
             db.InboxDocument.item == item.id
         ).execute()
         read = []
@@ -429,3 +446,117 @@ class TestMoveAnswer(GmailTest):
         ).execute()
         self.assertEqual(self.undo(self.moved()).status_code, 200)
         self.assertEqual((self.state(self.target), mails.get().status), ("ofullstandig", "queued"))
+
+    def test_a_late_reply_to_an_earlier_question_does_not_answer_the_new_one(self):
+        first = self.asked()
+        self.set(self.target, state="tagen")
+        sent = db.MailMessage(
+            kind="inlasning.fraga",
+            recipient_kind="inbox_sender",
+            recipient_id=self.target.id,
+            params={"event_id": first.id, "item_id": self.target.id},
+            ref_type="inbox_item",
+            ref_id=self.target.id,
+        )
+        self.asked()
+        with mock.patch.object(inbox_gmail, "_our_mail_about_an_item", return_value=sent):
+            item = self.reply()
+        self.assertEqual(self.move(item).status_code, 200)
+        self.assertEqual(self.moved().detail["question"], first.id)
+        self.assertEqual(self.state(self.target), "vantar_uppfodare")
+
+    def test_two_moves_undone_in_either_order_restore_the_wait(self):
+        for order in ((0, 1), (1, 0)):
+            with self.subTest(order=order):
+                self.asked()
+                before = self.reload(self.target)
+                events = []
+                for _ in range(2):
+                    self.assertEqual(self.move(self.reply()).status_code, 200)
+                    events.append(self.moved())
+                self.assertEqual(self.state(self.target), "tagen")
+                for n in order:
+                    self.assertEqual(self.undo(events[n]).status_code, 200)
+                after = self.reload(self.target)
+                self.assertEqual((after.state, after.state_changed_at), (before.state, before.state_changed_at))
+
+    def test_an_undone_move_takes_back_a_mail_that_came_in_between(self):
+        first = self.reply()
+        self.move(first)
+        self.fake.deliver(message(sender=OTHER, auth="", subject=f"Re: Fråga (ärende {first.id})", body="En sak till."))
+        self.read()
+        later = self.items()[-1]
+        self.assertEqual(move_answer.maybe_about(later).id, self.target.id)
+        self.undo(self.moved())
+        self.assertEqual(move_answer.maybe_about(later).id, first.id)
+        self.assertEqual([r["id"] for r in inbox.maybe_replies(self.reload(first))], [later.id])
+
+    def test_a_question_sent_after_an_undone_move_goes_without_its_photo(self):
+        self.move(self.reply(photo()))
+        answer = self.moved()
+        (document,) = answer.detail["documents"]
+        crop = {"x": 0, "y": 0, "w": 0.5, "h": 0.5}
+        question = self.asked(document=document, crop=crop, rotation=0)
+        params = {"event_id": question.id, "item_id": self.target.id}
+        self.assertTrue(inbox_gmail._question_mail(params)["crop"])
+        self.assertEqual(self.undo(answer).status_code, 200)
+        mail = inbox_gmail._question_mail(params)
+        self.assertEqual((mail["crop"], mail["attachments"]), (False, []))
+
+    def test_an_undone_move_takes_its_own_notice_back(self):
+        self.asked()
+        notices = db.Notice.select().where(db.Notice.kind == "svar", db.Notice.item == self.target.id)
+        inbox.notify(self.manager, "svar", self.target)  # of an answer before it
+        before = [notice.id for notice in notices]
+        self.move(self.reply())
+        event = self.moved()
+        inbox.notify(self.manager, "svar", self.target)  # and one after it
+        ids = sorted(notice.id for notice in notices.clone())
+        self.undo(event)
+        self.assertEqual(sorted(notice.id for notice in notices.clone()), [before[0], ids[-1]])
+
+    def test_a_mail_read_before_the_marks_of_its_sender_gets_them_at_the_move(self):
+        member = self.holder(self.herds[1], first_name="Vera")
+        item = self.reply()
+        self.set(item, member=member)
+        arrival = item.events.where(db.InboxEvent.kind == "inkommen").get()
+        arrival.detail = {k: v for k, v in arrival.detail.items() if k not in ("colleague", "shared_address")}
+        arrival.save()
+        with mock.patch.object(inbox, "own_address", return_value=False):
+            self.move(item)
+        detail = self.moved().detail
+        self.assertEqual((detail["colleague"], detail["shared_address"]), (False, True))
+
+    def test_a_forwarded_mail_still_says_so(self):
+        item = self.reply()
+        arrival = item.events.where(db.InboxEvent.kind == "inkommen").get()
+        arrival.detail = {**arrival.detail, "forwarded": True}
+        arrival.save()
+        self.move(item)
+        self.assertTrue(self.moved().detail["forwarded"])
+
+    def test_an_erasure_locks_the_item_before_the_answer_in_it(self):
+        member = self.holder(self.herds[1])
+        item = self.reply(photo())
+        self.set(item, member=member)
+        self.move(item)
+        answer, results = self.moved(), []
+
+        def erase():
+            try:
+                with db.DATABASE.atomic():
+                    results.append(purge.erase_person_from_inbox(member))
+            except Exception as exc:  # pylint: disable=broad-except
+                results.append(exc)
+            finally:
+                db.DATABASE.close()
+
+        erasure = threading.Thread(target=erase)
+        with db.DATABASE.atomic():  # as …/radera-original: the item, then its events
+            inbox.lock_item(self.target.id)
+            erasure.start()
+            erasure.join(timeout=1.5)
+            self.assertTrue(erasure.is_alive(), "the erasure did not wait for the item")
+            db.InboxEvent.select().where(db.InboxEvent.id == answer.id).for_update("FOR UPDATE NOWAIT").get()
+        erasure.join(timeout=15)
+        self.assertEqual(len(results[0]), 1)

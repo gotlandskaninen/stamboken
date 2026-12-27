@@ -896,6 +896,10 @@ export function senderText(item: InboxDetail): string | null {
   );
 }
 
+/** #412: the case where this one's mail now lies as an answer, or null. */
+export const answerMovedTo = (item: InboxDetail) =>
+  item.events.some((e) => e.kind === "svar_flyttat") ? item.duplicate_of : null;
+
 /** Its handler may write to someone: also one more question while it waits for an answer to one (#758). */
 export const mayAsk = (item: InboxDetail, user: QueueUser) =>
   item.ref_type !== "kon" &&

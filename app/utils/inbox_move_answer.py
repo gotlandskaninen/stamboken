@@ -11,13 +11,13 @@ from datetime import datetime
 from peewee import fn
 
 from utils import inbox
-from utils.database import InboxDocument, InboxEvent, InboxItem, Member, User
+from utils.database import InboxDocument, InboxEvent, InboxItem, Member, Notice, User
 
 SAVED = "Ett foto i svaret är redan sparat eller avfärdat, eller väntar på en försäljning. Svaret kan inte flyttas."
 CHANGED = "Ärendena har ändrats. Ladda om sidan."
 # What the arrival says of the mail's text, moved with it, and of who wrote it, copied: both as for any answer.
 TEXT_KEYS = ("subject", "not_saved", "not_saved_reasons")
-SENDER_KEYS = ("colleague", "shared_address")
+SENDER_KEYS = ("colleague", "shared_address", "forwarded")
 
 
 def _arrival(item):
@@ -83,6 +83,11 @@ def offer(item, user):
     }
 
 
+def _give(document_ids, item):
+    """The photos to the item; one being read is read anew there, with all its tries (inbox_interpreter._locked)."""
+    InboxDocument.update(item=item, attempts=0).where(InboxDocument.id.in_(document_ids)).execute()
+
+
 def _lock_both(item_id, target_id):
     """
     Both items, locked in the order of their ids, as every other lock of several. The mail's sender first, as an
@@ -95,6 +100,29 @@ def _lock_both(item_id, target_id):
     if member_id != (locked[item_id].member_id,):
         raise inbox.InboxError(409, CHANGED)
     return locked[item_id], locked[target_id]
+
+
+def _question(target, arrived, item):
+    """
+    The question of the target the mail answers: the one it was a reply to (`maybe_question`), or else the only one
+    the target waits for, asked before the mail came.
+    """
+    known = arrived.get("maybe_question")
+    if known and target.events.where(InboxEvent.id == known, InboxEvent.kind == "fraga").exists():
+        return known
+    asked = inbox.waited_for([target.id]).get(target.id) or [] if target.state == "vantar_uppfodare" else []
+    asked = [event.id for event in asked if event.at <= item.received_at]
+    return asked[0] if len(asked) == 1 else None
+
+
+def _sender_marks(item, arrived):
+    """What the arrival says of who wrote it; worked out for a mail read before the reader noted it (#701, #404)."""
+    marks = {key: arrived[key] for key in SENDER_KEYS if key in arrived}
+    if "colleague" not in arrived:
+        marks["colleague"] = inbox.is_colleague(item)
+        if item.member is not None and not inbox.own_address(item.member):
+            marks["shared_address"] = True
+    return marks
 
 
 def move(item_id, target_id, user):
@@ -110,14 +138,12 @@ def move(item_id, target_id, user):
     arrival = _arrival(item)
     arrived = arrival.detail
     documents = [document.id for document in item.documents.order_by(InboxDocument.id)]
-    # The question it answers, when the item waits for one alone and that was asked before the mail came.
-    asked = inbox.waited_for([target.id]).get(target.id) or [] if target.state == "vantar_uppfodare" else []
-    asked = [event for event in asked if event.at <= item.received_at]
     detail = {
         "text": item.message or "",
         "documents": documents,
-        **{key: arrived[key] for key in (*TEXT_KEYS, *SENDER_KEYS) if key in arrived},
-        "question": asked[0].id if len(asked) == 1 else None,
+        **{key: arrived[key] for key in TEXT_KEYS if key in arrived},
+        **_sender_marks(item, arrived),
+        "question": _question(target, arrived, item),
         "received_at": inbox._iso(item.received_at),  # pylint: disable=protected-access
         "moved_from": item.id,
         "moved_by": user.id,
@@ -131,7 +157,7 @@ def move(item_id, target_id, user):
             "target": [target.state, inbox._iso(target.state_changed_at)],  # pylint: disable=protected-access
         },
     }
-    InboxDocument.update(item=target).where(InboxDocument.id.in_(documents)).execute()
+    _give(documents, target)
     if (item.genebank_id, item.herd_id) != (target.genebank_id, target.herd_id):
         inbox.rebuild_proposals(target, documents)
     inbox.add_answer(target, detail)
@@ -172,14 +198,21 @@ def undo(target_id, event_id, user):
             409,
             "Ett foto i svaret är sparat eller avfärdat, eller väntar på en försäljning. Flytten kan inte ångras.",
         )
-    latest = target.events.where(InboxEvent.kind.not_in(inbox.QUIET_EVENTS)).order_by(InboxEvent.id.desc()).first()
+    # another move undone since changed nothing here
+    quiet = (*inbox.QUIET_EVENTS, "flytt_angrad")
+    later = target.events.where(InboxEvent.id > event.id, InboxEvent.kind.not_in(quiet)).order_by(InboxEvent.id).first()
     state, since = detail["before"]["target"]
-    if latest.id == event.id and target.state != state:  # it ended the wait, and nothing else has happened since
+    if later is not None and "before" in (
+        later.detail or {}
+    ):  # an answer moved in after it now has the wait to restore
+        later.detail = {**later.detail, "before": {**later.detail["before"], "target": [state, since]}}
+        later.save(only=[InboxEvent.detail])
+    elif later is None and target.state != state:  # it ended the wait, and nothing else has happened since
         if state == "ofullstandig":
             inbox._restore_attachment_request(target)  # pylint: disable=protected-access
         target.state, target.state_changed_at = state, datetime.fromisoformat(since)
         target.save(only=[InboxItem.state, InboxItem.state_changed_at])
-    InboxDocument.update(item=item).where(InboxDocument.id.in_(detail["documents"])).execute()
+    _give(detail["documents"], item)
     if (item.genebank_id, item.herd_id) != (target.genebank_id, target.herd_id):
         inbox.rebuild_proposals(item, detail["documents"])
     if (
@@ -200,6 +233,15 @@ def undo(target_id, event_id, user):
     arrival = _arrival(item)
     arrival.detail = {**arrival.detail, **{key: detail[key] for key in TEXT_KEYS if key in detail}}
     arrival.save(only=[InboxEvent.detail])
+    # a mail about this one that came in between was put to the target (inbox_gmail)
+    put_there = fn.jsonb_extract_path_text(InboxEvent.detail, "maybe_moved") == str(item.id)
+    for came in InboxEvent.select().where(InboxEvent.kind == "inkommen", put_there):
+        came.detail = {**came.detail, "maybe_item": item.id}
+        came.save(only=[InboxEvent.detail])
+    told = Notice.select(fn.MIN(Notice.id)).where(
+        Notice.item == target.id, Notice.kind == "svar", Notice.created_at >= event.at
+    )  # each one's first since the move is of the move
+    Notice.delete().where(Notice.id.in_(told.group_by(Notice.user)), Notice.read_at.is_null()).execute()
     event.delete_instance()  # the text belongs to the other item again
     inbox.log_event(target, user, "flytt_angrad", other_item=item.id)
     inbox.log_event(item, user, "flytt_angrad", other_item=target.id)

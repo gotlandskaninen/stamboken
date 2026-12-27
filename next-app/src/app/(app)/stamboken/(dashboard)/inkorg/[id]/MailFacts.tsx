@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { TFunction } from "i18next";
 import { formatTime } from "@/lib/inkorg";
 import {
+  answerMovedTo,
   stateLabel,
   type InboxDetail,
   type InboxEvent,
@@ -133,7 +134,9 @@ export function RelatedCase({
   const maybe = item.events.find((e) => e.kind === "inkommen")?.detail
     ?.maybe_item;
   // the messages say it, with the button that moves the answer there (#412)
-  return typeof maybe === "number" && !item.answer_to ? (
+  return typeof maybe === "number" &&
+    !item.answer_to &&
+    answerMovedTo(item) === null ? (
     <>
       <dt>{paneT?.("queueDetail.related") ?? "Gäller kanske"}</dt>
       <dd>

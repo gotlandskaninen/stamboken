@@ -243,6 +243,8 @@ def buyer_items(rows, lock=False):
     since). With `lock`, they are locked in the queue's own order (it locks its item, then the rabbit): call
     before lock_individuals.
     """
+    from utils.inbox import came_as  # pylint: disable=import-outside-toplevel  # it imports us
+
     rows = list(rows)
     if (
         not HerdTracking.select()
@@ -262,7 +264,9 @@ def buyer_items(rows, lock=False):
         | InboxDocument.second_herd_tracking_id.in_(sales)
         | InboxDocument.id.in_(traced)
     )
-    query = InboxItem.select(InboxItem.id).where(InboxItem.id.in_(documents)).order_by(InboxItem.id)
+    # and the items their mails came in as (#412), which may hold the buyer's address
+    mails = InboxItem.id.in_(came_as(documents))
+    query = InboxItem.select(InboxItem.id).where(InboxItem.id.in_(documents) | mails).order_by(InboxItem.id)
     return {item_id for (item_id,) in (query.for_update() if lock else query).tuples()}
 
 

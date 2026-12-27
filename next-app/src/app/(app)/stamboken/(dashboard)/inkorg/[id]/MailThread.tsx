@@ -2,9 +2,15 @@ import CallReceivedOutlined from "@mui/icons-material/CallReceivedOutlined";
 import SendOutlined from "@mui/icons-material/SendOutlined";
 import StickyNote2Outlined from "@mui/icons-material/StickyNote2Outlined";
 import type { TFunction } from "i18next";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatDay, formatDayTime } from "@/lib/inkorg";
-import { senderText, type InboxDetail, type InboxEvent } from "../lib";
+import {
+  answerMovedTo,
+  senderText,
+  type InboxDetail,
+  type InboxEvent,
+} from "../lib";
 import { UndoMove } from "../MoveAnswer";
 import styles from "../inkorg.module.css";
 
@@ -230,7 +236,11 @@ function messagesOf(
           : to
             ? say("answer", { name, to })
             : say("arrived", { name }),
-        at: e.at,
+        // moved in: when it was written, not when it was moved
+        at:
+          typeof e.detail?.received_at === "string"
+            ? e.detail.received_at
+            : e.at,
         about: [
           !moved && asked && (e.from || askedName(item, asked))
             ? capital(askedRole(item, asked, t))
@@ -244,9 +254,7 @@ function messagesOf(
             ? t("queueDetail.move.unknown")
             : null,
           moved && e.detail?.unverified ? t("queueDetail.unverified") : null,
-          typeof e.detail?.received_at === "string"
-            ? say("cameIn", { date: formatDay(e.detail.received_at, lang) })
-            : null,
+          moved && e.detail?.forwarded ? t("queueDetail.forwarded") : null,
         ],
         moved: moved && typeof e.detail?.text === "string",
         subject: e.detail?.subject,
@@ -326,6 +334,7 @@ export function MailThread({
 } & Reader) {
   const messages = messagesOf(item, userId, { t, lang });
   const wait = waitFacts(item, { t, lang });
+  const movedTo = answerMovedTo(item);
   if (!messages.length && !wait && !children) return null;
   const Heading = pane ? "h3" : "h2";
   return (
@@ -386,7 +395,19 @@ export function MailThread({
           </article>
         );
       })}
-      {!messages.length && (
+      {movedTo !== null && (
+        <p>
+          {t("queueDetail.move.moved")}{" "}
+          <Link
+            prefetch={false}
+            href={`/stamboken/inkorg/${movedTo}`}
+            className="sb-link"
+          >
+            {t("queueDetail.move.case", { id: movedTo })}
+          </Link>
+        </p>
+      )}
+      {!messages.length && movedTo === null && (
         <p className={styles.muted}>{t("queueDetail.noMessages")}</p>
       )}
       {children && <div className={styles.messageActions}>{children}</div>}

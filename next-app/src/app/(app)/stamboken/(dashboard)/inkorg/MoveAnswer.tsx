@@ -63,6 +63,7 @@ export function MoveAnswer({
           href={`/stamboken/inkorg/${target.id}`}
           target="_blank"
           rel="noopener"
+          className="sb-link"
         >
           {t("queueDetail.move.case", { id: target.id })}
         </Link>

@@ -396,8 +396,7 @@
       "rest": "About what is missing",
       "wasSent": "Sent",
       "part": "With a part of the photo",
-      "movedFrom": "Moved from case {{id}}",
-      "cameIn": "Came in {{date}}"
+      "movedFrom": "Moved from case {{id}}"
     },
     "wait": {
       "since": "since {{since}}",
@@ -469,7 +468,8 @@
       "button": "Move the answer to case {{id}}",
       "what": "The text and the photos go along, and this case closes. You can undo the move in the other case.",
       "undo": "Undo the move",
-      "unsure": "The connection was lost. Reload the page and see whether the answer was moved."
+      "unsure": "The connection was lost. Reload the page and see whether the answer was moved.",
+      "moved": "The answer has been moved to"
     }
   },
   "common": {

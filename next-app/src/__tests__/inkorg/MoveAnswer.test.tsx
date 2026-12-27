@@ -158,7 +158,7 @@ describe("a moved answer among the messages (#412)", () => {
       .getByRole("heading", { name: "Ett svar kom" })
       .closest("article")!;
     expect(article).toHaveTextContent(
-      /Flyttat från ärende 5 · Okänd adress · Kom in 4 december/,
+      /Flyttat från ärende 5 · Okänd adress · 4 december/,
     );
     expect(article).not.toHaveTextContent("Greta");
     expect(screen.getByText("Besvarat")).toBeVisible();
@@ -169,6 +169,35 @@ describe("a moved answer among the messages (#412)", () => {
       expect(push).toHaveBeenCalledWith("/stamboken/inkorg/5"),
     );
     expect(actions.undoMovedAnswer).toHaveBeenCalledWith(1, 4, "prod");
+  });
+
+  it("says that a colleague forwarded it", () => {
+    thread(moved({ forwarded: true }));
+    expect(screen.getByText(/ · Vidarebefordrat · /)).toBeVisible();
+  });
+
+  it("says in the emptied case where the answer went, until it is moved back", () => {
+    const emptied = (duplicate_of: number | null) =>
+      ({
+        ...moved(),
+        id: 5,
+        state: "dubblett",
+        duplicate_of,
+        events: [
+          { id: 1, kind: "inkommen", detail: { maybe_item: 12 } },
+          { id: 2, kind: "svar_flyttat", detail: { to_item: 12 } },
+        ],
+      }) as unknown as InboxDetail;
+    thread(emptied(12));
+    expect(screen.getByText(/^Svaret är flyttat till/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "ärende 12" })).toHaveAttribute(
+      "href",
+      "/stamboken/inkorg/12",
+    );
+    expect(screen.queryByText("Inga meddelanden än.")).toBeNull();
+    cleanup();
+    thread(emptied(null));
+    expect(screen.queryByText(/^Svaret är flyttat till/)).toBeNull();
   });
 
   it("names a member, but not one whose mail was not confirmed", () => {

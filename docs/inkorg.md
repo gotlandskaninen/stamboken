@@ -511,7 +511,7 @@ dokument går inte att öppna igen.
 
 | `kind` | `detail` |
 |---|---|
-| `inkommen` | `{"documents": 2}`; för ett mejl också `not_saved` (namnen på bilagor som inte sparades) och `maybe_item` (posten ett svar som inte fick läggas på den kanske gäller), när de finns, och `forwarded: true` när händelsens `user` vidarebefordrade mejlet (#601) |
+| `inkommen` | `{"documents": 2}`; för ett mejl också `not_saved` (namnen på bilagor som inte sparades) och `maybe_item` (posten ett svar som inte fick läggas på den kanske gäller), `maybe_question` (frågan mejlet svarade på) och `maybe_moved` (posten mejlet svarade på, när dess eget mejl redan låg som svar i `maybe_item`), när de finns, och `forwarded: true` när händelsens `user` vidarebefordrade mejlet (#601) |
 | `oppnad` | `null`; någon i kön öppnade posten (högst en gång i timmen per person och post, men alltid när det fanns `news`) |
 | `tagen` | `null` |
 | `slappt` | `null` (Lades tillbaka) |
@@ -2238,18 +2238,21 @@ Kopplingen kan bygga på bara ärendenumret i ämnesraden, så gränssnittet vis
   försäljningsbegäran hos genbanksansvarig. Ett mejl med foton går inte in i någon post med `ref_type`: där går de inte
   att spara.
 - Svaret räknas som vilket svar som helst: det avslutar väntan, och handläggaren får notisen `svar`. Ett mejl som kom
-  före frågorna eller begäran som posten väntar på avslutar inte väntan.
+  före frågorna eller begäran som posten väntar på avslutar inte väntan, och inte heller ett svar på en äldre fråga.
 - `detail` har utöver det vanliga `moved_from`, `moved_by`, `received_at` (när mejlet kom), `before` (lägena före flytten),
   `unknown_sender` när adressen inte finns i matrikeln och `unverified` när Gmail inte godkände den. Adressen står aldrig
-  där. `colleague` och `shared_address` följer med från mejlets `inkommen`; med `shared_address` visas inget namn.
+  där. `colleague`, `shared_address` och `forwarded` följer med från mejlets `inkommen`; med `shared_address` visas inget
+  namn.
   `uploader` sätts aldrig, så svaret visas inte i Mina inskick för den andra postens avsändare.
 - Texten, ämnet och namnen på det som inte sparades flyttas, de kopieras inte: de gallras med posten de ligger i. När
-  avsändaren raderas försvinner texten och fotona också där, även om avsändaren blev känd först efter flytten. En flytt
-  väntar på en radering som pågår.
+  avsändaren raderas försvinner texten och fotona också där, även om avsändaren blev känd först efter flytten. Raderas
+  köparen i en försäljning från ett flyttat foto försvinner adressen också från mejlets post. En flytt väntar på en
+  radering som pågår. Mejlets post gallras först när posten 12 inte har något original kvar, så att en radering hittar
+  vems fotot är.
 - Ett foto som tolkas medan det flyttas tolkas om i den nya posten.
 - `angra-flytt` går så länge inget foto är sparat, avfärdat eller väntar på en försäljning, texten finns och mejlets post
-  inte är gallrad. Väntan kommer tillbaka om inget annat har hänt sedan dess. Kan den tidigare handläggaren inte längre
-  få mejlets post blir den `ny`. Den behåller sin adress i 30 dagar efter flytten, och öppnas bara med `angra-flytt`.
+  inte är gallrad. Väntan kommer tillbaka om inget annat än andra flyttar har hänt sedan dess. Kan den tidigare
+  handläggaren inte längre få mejlets post blir den `ny`. Den behåller sin adress i 30 dagar efter flytten, och öppnas bara med `angra-flytt`.
 
 **Svar 200:** posten där svaret nu ligger, i listform.
 
@@ -2652,7 +2655,7 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
 | Händelsen `anteckning`, och `varfor` ("Varför?") i en `lage` | 12 månader efter att den skrevs (`purge_notes`). Övrig textgallring efter ålder rör dem inte |
 | Händelsen `oppnad` | 13 månader efter händelsen |
 | Förklaringen (`message`) i ett avgjort byte av kön, och texten i dess frågor, svar och avslag | 12 månader efter stängningen (`purge_sex_reasons`) |
-| En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor, ett avgjort byte av kön (med allt som hör till) och en avslutad försäljningsbegäran hos genbanksansvarig | 13 månader efter stängningen |
+| En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor, ett avgjort byte av kön (med allt som hör till) och en avslutad försäljningsbegäran hos genbanksansvarig | 13 månader efter stängningen; en post vars mejl har flyttats till en annan post (#412) tidigast när den posten inte har något original kvar |
 | En post i läget `skrap` | 30 dagar efter stängningen |
 | Ett foto från årsrapporten som hålls för ett köp eller en kanin (`ref_data` `syfte`) och inte har skickats, blivit en anmälans eller bundits till en kanin | ett dygn efter att det kom in, med sin fil, om inget har sparats från det i kön |
 | En post i läget `ofullstandig` | 12 månader efter postens gallringsstart; mejl när den markeras och efter 11 månader (se [Mejl](#mejl)) |
