@@ -4,10 +4,10 @@ export const inboxItemsForHerd = (page: Page, herd: string) =>
   page
     .getByRole("region", { name: "Ärendelista", exact: true })
     .getByRole("link")
-    .filter({ has: page.getByText(herd, { exact: true }) });
+    .filter({ hasText: herd }); // also in "1 foto från M9006"
 
 export async function takePaperForm(page: Page, herd: string) {
-  await page.goto(`/stamboken/inkorg?mode=oppna&herd=${herd}`);
+  await page.goto(`/stamboken/inkorg?herd=${herd}`);
   // M9006 has two forms. Open the first one still waiting in the queue.
   await inboxItemsForHerd(page, herd).first().click();
   await page

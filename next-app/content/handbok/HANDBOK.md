@@ -861,6 +861,9 @@ knappen.
 **Skriv anteckning** i ärendet, skriver vad som sades, väljer vem anteckningen gäller (avsändaren,
 besättningens innehavare eller ingen särskild person) och klickar **Spara anteckningen**. Det går
 för alla som arbetar i ärendets genbank, utan att ta över ärendet, också när det är stängt.
+Går du till ett annat ärende innan du har sparat ligger texten kvar, och ärendets rad i listan säger **Du har
+en anteckning som inte är sparad**. Är gruppen hopfälld syns inte raden. Stänger du fliken i webbläsaren
+försvinner texten.
 Anteckningen står bland mejlen med gul bakgrund och rubriken **Anteckning** och datumet. Den mejlas
 aldrig och syns inte under Mina inskick, och den som bara får läsa ärendet (den andra genbanken) ser den
 inte. Skriv bara det som behövs, så som du kan visa personen, aldrig hälsa, personnummer eller
@@ -923,36 +926,53 @@ bara för administratör.
 
 <!-- route: /stamboken/inkorg -->
 
-På en bred skärm har sidan tre delar: lägena, listan och det valda ärendet. På en mindre
-skärm ser du listan eller ärendet, och **Tillbaka till listan** går tillbaka. Den som inte
-arbetar i kön får "sidan finns inte".
+Överst står hur många ärenden som behöver dig, och **Sök besättning**. Under det ligger de
+öppna ärendena i grupper efter vad de kräver av dig. När du öppnar ett ärende visas det till höger och
+listan ligger kvar till vänster. På en mindre skärm ser du listan eller ärendet, och **Tillbaka
+till listan** går tillbaka. Den som inte arbetar i kön får "sidan finns inte".
 
-**Lägena** till vänster, med antal: **Nya** (ingen har tagit ärendet), **Mina** (ärenden
-du har tagit, också de som väntar på svar), **Alla öppna** (allt som inte är klart) och
-**Klara**. **Vad betyder lägena?** förklarar dem. Utan val visas **Alla öppna**. Där
-finns också **Ge en hel besättning till en person** för genbanksansvarig och
-administratör.
+**Grupperna.** Varje ärende står bara på ett ställe, och en tom grupp visas inte:
 
-**Listan** i mitten. Överst väljer du **Mina genbanker** (ärenden i genbanker där du är
-genbanksansvarig eller hjälpare, och ärenden utan genbank) eller **Alla**. Utan val visas
-**Mina genbanker** för genbanksansvariga och hjälpare och **Alla** för administratörer.
-Sedan **Sök besättning**, **Ordning** (**Äldst först** eller **Nyast först**) och antalet
-ärenden. Valen ligger i adressen, så en lista går att länka. Varje rad visar numret och
-ämnet, avsändaren, besättningen, typen och antalet foton. För ärenden från Stamboken är ämnet
-vad ärendet gäller och vilken kanin, och typen står inte en gång till. Har kaninen tagits bort
-saknas numret. Till höger står läget (till exempel
-**Ny**, **Pågår (du)**, **Väntar på svar från G9002** eller **Hos Per Provberg · gotlandskanin**)
-och hur länge läget har varat: ett nytt ärende räknas från dagen det kom, ett som väntar från dagen
-väntan började. I dina egna ärenden visar ett blått märke att något har kommit sedan du senast hade ärendet
-öppet: "Svar kom", "Ny anteckning" från en kollega, eller "Kanske ett svar" för ett mejl som kan höra dit.
-Märket försvinner när du öppnar ärendet. Färgen säger vem som ska göra något härnäst: blå när ärendet
-är nytt eller pågår, gul när vi väntar på avsändaren, uppfödaren eller en förälder, lila för
-genbanksansvarig, grön för klart och grå streckad för dubblett och skräp. **Vad betyder lägena?** förklarar texterna och färgerna. Märkena
-"kan vara oskarp", "bevis saknas", "står still", "bilden sparades inte" och "har väntat
-länge" (7 dagar eller mer) visar vad som behöver ses över. Upp- och nedpil flyttar markeringen, och Enter
-öppnar ärendet. Listan visar 50 ärenden i taget; **Nästa** och **Föregående** bläddrar. Är listan tom står det "Inga ärenden här." med länken **Visa alla öppna**.
+- **Nytt till dig**: i ett ärende du har har det kommit ett svar, en kollega har skrivit en
+  anteckning, eller så kan ett mejl vara svaret du väntar på. När du har öppnat ärendet räknas det som läst.
+  Det står kvar i gruppen tills du går vidare.
+- **Du ska besluta**: för genbanksansvarig och administratör. Ärenden som har lämnats till
+  genbanksansvarig, frågor från en kollega, och det bara genbanksansvarig kan göra: ändra kön, godkänna
+  en försäljning och registrera ett anmält köp. Har en genbanksansvarig tagit ärendet står det inte kvar hos
+  de andra. En ändring av kön ligger under **Väntar** medan medlemmen har en fråga att svara på.
+- **Behöver följas upp**: ärenden du har som har väntat i 7 dagar eller stått still. En
+  genbanksansvarig ser också kollegors ärenden som har väntat i 14 dagar eller stått still, och
+  ärenden utan handläggare som har väntat i 7 dagar.
+- **Du arbetar med**: ärenden du har tagit och kan fortsätta med.
+- **Nya att ta**: ingen har tagit dem än.
+- **Väntar**: dina ärenden som väntar på svar. De kommer tillbaka när svaret har kommit.
+- **Andra har hand om**: resten, så att du kan se vem som har vad.
 
-**Det valda ärendet** till höger ("Välj ett ärende i listan." tills du väljer): ämnet,
+De tre första grupperna är de som behöver dig. I dem och i **Du arbetar med** säger varje rad vad som
+har hänt, och knappen vad du gör: **Läs**, **Jämför**, **Öppna**, **Följ upp** eller **Fortsätt**. Du kan
+klicka var som helst på raden. Under står ärendets nummer, vad det gäller och vem som skickade det, eller
+hos vem det ligger. I de andra grupperna står ämnet först, och till höger läget (till exempel **Pågår
+(namn)** eller **Väntar på svar från G9002**) och hur länge läget har varat. Ett foto utan rubrik heter
+till exempel "2 foton från G9002".
+
+En grupp visar de fem äldsta ärendena. **Visa alla** visar resten. **Väntar** och **Andra har hand
+om** är hopfällda, och **Visa** fäller ut dem. Söker du på en besättning visas allt som hittas. På en
+telefon, och när ett ärende är öppet, finns länkar överst till **Du arbetar med**, **Nya att ta** och
+**Väntar**. Upp- och nedpil flyttar markeringen, och Enter öppnar ärendet.
+
+Färgen säger vem som ska göra något härnäst: blå när ärendet är nytt eller pågår, gul när vi väntar
+på avsändaren, uppfödaren eller en förälder, lila för genbanksansvarig, grön för klart och grå streckad
+för dubblett och skräp. Märkena "kan vara oskarp", "bevis saknas", "står still", "bilden sparades inte"
+och "har väntat länge" (7 dagar eller mer) visar vad som behöver ses över.
+
+**Under grupperna** finns **Klara**, med de stängda ärendena i en egen lista (**Äldst först** eller
+**Nyast först**, 50 i taget), och **Visa alla genbanker** eller **Visa bara mina genbanker**.
+Genbanksansvariga och hjälpare ser först bara ärenden i sina egna genbanker och ärenden utan genbank,
+och administratörer ser alla. Siffran överst räknar alltid alla ärenden som behöver dig.
+**Vad betyder lägena?** förklarar texterna och färgerna. **Ge en hel besättning till en person** finns för
+genbanksansvarig och administratör. Valen ligger i adressen, så en lista går att länka.
+
+**Det valda ärendet** till höger: ämnet,
 läget, vem som har det, besättningen och hur länge sedan det kom in. För ett öppet ärende från
 Stamboken står sedan vad som har hänt och vad som ska göras. Det finns en enda grön knapp, den
 för nästa steg: **Börja jämföra** (foto av intyget, du tar då ärendet; har någon annan det står det
@@ -967,16 +987,16 @@ stängt ärende, har inte den delen. Sedan knapparna:
 **Börja registrera** (vanliga ärenden), **Ta över från** och ett namn, **Arbeta vidare** (ett väntande köp eller en väntande
 försäljning som är din), **Lägg tillbaka**, **Nästa
 ärende** och **Nästa lediga ärende**. **Nästa ärende** går till raden under i listan du har
-framme, med samma flik, sökning och ordning, också över till nästa sida. **Nästa lediga ärende** går
-till det äldsta ärendet efter det öppna som ingen har tagit, börjar om från det äldsta när inget finns
-efter, och byter till **Nya** om det inte syns i listan. Finns inget att gå till är knappen grå. Sedan fotona, mejlet, **Nämnda kaniner** (länkar till kaninerna som mejlet
+framme, också över till nästa grupp och till ärenden som ligger under **Visa alla**. **Nästa lediga
+ärende** går till det äldsta ärendet i **Nya att ta** efter det öppna, och börjar om från det äldsta
+när inget finns efter. Syns det inte i listan lämnar du sökningen. Finns inget att gå till är knappen grå. Sedan fotona, mejlet, **Nämnda kaniner** (länkar till kaninerna som mejlet
 nämner) och **Om ärendet** med **Skickat av**, **Typ** och **Inkommet**, och när det finns
 **Gäller kanske** och **Kanske ett svar**. Under dem **Fler ärenden**, hopfälld. Länken **Visa
 registrering och historik** öppnar [Inkorg – ärende](#inkorg--ärende). En administratör
 kan klicka på kontonamnen och kommer då till kontot i adminpanelen.
 
-När bildtolkningen är på står det överst hur många foton som väntar på tolkning och när
-den senaste blev klar, och en röd ruta visas om tre foton i rad inte gick att tolka. Har
+När bildtolkningen är på står det under grupperna hur många foton som väntar på tolkning och när
+den senaste blev klar. Överst visas en röd ruta om tre foton i rad inte gick att tolka. Har
 mejlen till inkorgen inte lästs in på länge visas också en röd rad, till exempel "Mejlen
 har inte lästs in sedan" och en tid. Finns olästa mejl i skräpposten i föreningens brevlåda står
 det också. Är ett inskick bland dem, markera det som Inte skräppost i Gmail, så läses det in.

@@ -56,8 +56,8 @@ SEX_REASON_MONTHS = 12  # the free text of a sex request after it closed (#682),
 NOTE_MONTHS = 12  # an internal note and a "Varför?", from when it was written (#402, #403)
 # #407: a waiting item reminds its handler after a week, and the genebank's managers too after two.
 WAITING_STATES = ("vantar_uppfodare", "ofullstandig", "hos_genbanksansvarig")
-REMIND_WAITING_AFTER = timedelta(days=7)
-ESCALATE_WAITING_AFTER = timedelta(days=14)
+REMIND_WAITING_AFTER = inbox.WAITED_LONG
+ESCALATE_WAITING_AFTER = inbox.WAITED_TOO_LONG
 JUNK_AFTER = timedelta(days=30)
 GMAIL_PROCESSED_AFTER = timedelta(days=60)
 CHANGE_REQUEST_AFTER = timedelta(days=30)  # the mail queue's limit (spec 6)
