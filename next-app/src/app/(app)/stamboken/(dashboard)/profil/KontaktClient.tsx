@@ -194,7 +194,7 @@ export function KontaktClient({
           </div>
           {addressReadOnly && (
             <p className={styles.note} style={{ margin: 0 }}>
-              Adressen gäller hela hushållet och ändras av huvudmedlemmen.
+              Postadressen gäller hela hushållet och ändras av huvudmedlemmen.
             </p>
           )}
           <div className={styles.field}>

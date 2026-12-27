@@ -1482,7 +1482,7 @@ medlemskapets uppgifter.
   E-postadressen går att byta men inte att ta bort, och den byts i riktiga stamboken, inte i
   testmiljön. Har gatuadressen, postnumret eller
   postorten ändrats sedan du öppnade sidan sparas ingenting. Ladda då om sidan och ändra igen.
-  Familjemedlemmar och skötare ändrar sin egen telefon och e-post på samma sätt. Adressen
+  Familjemedlemmar och skötare ändrar sin egen telefon och e-post på samma sätt. Postadressen
   gäller hela hushållet och ändras av huvudmedlemmen.
 - **Publicering i Koharen**: svara **Ja** eller **Nej** på om besättningen får stå med i
   Koharens lista över aktiva besättningar. Svarar du **Ja** står namn och besättningsnummer

@@ -133,7 +133,7 @@ test.describe("/stamboken/profil", () => {
     }
     await expect(
       kontakt.getByText(
-        "Adressen gäller hela hushållet och ändras av huvudmedlemmen.",
+        "Postadressen gäller hela hushållet och ändras av huvudmedlemmen.",
       ),
     ).toBeVisible();
     await expect(kontakt.getByLabel("E-post")).toBeEnabled();
