@@ -308,7 +308,7 @@ omgjort flöde får också `/impeccable critique`. Detektorn är `~/.claude/skil
 fel. Är detektorn eller critique inte körd står skälet på raden **Design**. Allt annat som inte är gjort står med
 skälet på **Inte verifierat**.
 
-```
+```markdown
 ### Verifiering <PR>, <datum>, <commit>
 CI: <länk till körningen>, skärmdumpar: <artefakt>
 Roller: <roll, roll, roll (utan behörighet)>   Bredder: <1280, 375, …>
