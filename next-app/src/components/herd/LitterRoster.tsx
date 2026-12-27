@@ -863,6 +863,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                                     )}
                                     {bunny.color_note && (
                                       <span className="sb-meta">
+                                        {bunny.observed_color && "· "}
                                         {bunny.color_note}
                                       </span>
                                     )}

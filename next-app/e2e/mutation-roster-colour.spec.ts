@@ -96,7 +96,7 @@ for (const width of [375, 1280]) {
     await page.reload({ waitUntil: "domcontentloaded" });
     card = await openLitter(page, "G1274");
     await expect(card.getByText(/^\d+ Viltgrå$/)).toBeVisible();
-    await expect(card.getByText("lite ljus i nacken")).toBeVisible();
+    await expect(card.getByText("· lite ljus i nacken")).toBeVisible();
     await info.attach(`kullista-${width}`, {
       body: await card.screenshot(),
       contentType: "image/png",

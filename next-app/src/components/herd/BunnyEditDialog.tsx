@@ -266,7 +266,6 @@ export function BunnyEditDialog({
             label={t("bunnyEdit.colorNote")}
             size="small"
             fullWidth
-            multiline
             value={colorNote}
             onChange={(e) => setColorNote(e.target.value)}
           />

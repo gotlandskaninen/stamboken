@@ -1742,7 +1742,7 @@ describe("LitterRoster färg", () => {
   it("shows the colour's number and name, and the note", async () => {
     show();
     expect(await screen.findByText("22 Viltgrå")).toBeTruthy();
-    expect(screen.getByText("lite ljus")).toBeTruthy();
+    expect(screen.getByText("· lite ljus")).toBeTruthy();
   });
 
   it("puts colour and note back when a deleted kit is restored", async () => {
