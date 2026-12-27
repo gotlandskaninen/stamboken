@@ -48,7 +48,7 @@ export default async function InkorgPage({
   const isGroup = (name?: string): name is QueueGroup =>
     QUEUE_GROUPS.includes(name as QueueGroup);
   const whole = (sp.visa ?? "").split(",").filter(isGroup);
-  if (whole.length && !closed) filters.set("visa", whole.join(","));
+  if (whole.length) filters.set("visa", whole.join(","));
   if (sp.herd?.trim()) filters.set("herd", sp.herd.trim().toUpperCase());
   if (sp.order === "newest") filters.set("order", sp.order);
   if (sp.bought === "1") filters.set("bought", sp.bought);
@@ -66,10 +66,10 @@ export default async function InkorgPage({
     api.delete("herd");
   }
   if (selected !== null) api.set("after", String(selected));
+  api.delete("visa");
   if (closed) api.set("limit", "50");
   else {
     api.set("grouped", "1");
-    api.delete("visa");
     if (whole.length) api.set("show", whole.join(","));
     // the group the open case stood in: it stays there, and "Nästa ärende" goes on from it
     if (isGroup(sp.grupp)) api.set("group", sp.grupp);
@@ -109,6 +109,12 @@ export default async function InkorgPage({
         arende: next.id,
         offset: next.offset || null,
         grupp: next.group ?? null,
+        // a row past the group's first ones: keep it in the list when going back to it
+        ...(next.group &&
+          !whole.includes(next.group) &&
+          !data.items.some((item) => item.id === next.id) && {
+            visa: [...whole, next.group].join(","),
+          }),
       })
     : null;
   const free = data.next_untaken?.find((id) => id !== selected);
@@ -127,7 +133,8 @@ export default async function InkorgPage({
             exact: null,
           }),
           arende: free,
-          grupp: "nya",
+          // from the closed cases it may be one for genbanksansvarig: the server then places it
+          grupp: data.groups ? "nya" : null,
         });
   const canAssign = Boolean(data.mode_counts) && manages(user, null);
   const [handlers, count] = await Promise.all([
@@ -155,6 +162,7 @@ export default async function InkorgPage({
         data={data}
         query={query}
         selected={selected}
+        stood={isGroup(sp.grupp) ? sp.grupp : null}
         user={{ id: user.id, name: user.fullname }}
         now={now}
         alarms={

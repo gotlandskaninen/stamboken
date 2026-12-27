@@ -62,6 +62,16 @@ for (const width of [375, 1280])
       await expect(page).not.toHaveURL(/herd=/);
       await expect(page.getByText("Inga ärenden här.")).toBeHidden();
 
+      // back from a case: the list stands where it stood (on a wide screen it never left)
+      if (width === 375) {
+        await page.goto("/stamboken/inkorg?scope=alla");
+        await page.waitForLoadState("networkidle");
+        await page.locator("a[id^=case-row-]").first().click();
+        await page.getByRole("link", { name: "Tillbaka till listan" }).click();
+        await expect(page).not.toHaveURL(/arende=/);
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+      }
+
       await page.getByRole("link", { name: /^Klara \(\d+\)$/ }).click();
       await expect(
         page.getByRole("heading", { name: "Klara", exact: true }),

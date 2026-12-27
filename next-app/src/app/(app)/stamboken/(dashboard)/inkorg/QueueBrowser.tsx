@@ -18,6 +18,7 @@ import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import {
   YOUR_GROUPS,
   accountOrLink,
+  handlerSent,
   caseSort,
   kindLabel,
   queueHref,
@@ -110,12 +111,13 @@ function TodoRow({
   first: boolean;
 }) {
   const { t } = useTranslation();
-  const todo = queueTodo(item, now, t);
+  const todo = queueTodo(item, userId, now, t);
   const { late } = queueSince(item, now, t);
-  // the sentence says it: a case to follow up has waited, or stands still
+  // the sentence says it of a case to follow up, and the line under it of one with news
   const flags = rowFlags(item, late).filter(
     (flag) =>
-      flag !== "longWait" && (flag !== "stalled" || item.group === "nytt"),
+      (flag !== "longWait" || item.group === "beslut") &&
+      (flag !== "stalled" || item.group === "nytt"),
   );
   const handler =
     item.assigned_to && item.assigned_to.id !== userId
@@ -138,7 +140,9 @@ function TodoRow({
           </span>{" "}
           ·{" "}
           {handler ? (
-            t("queue.with", { name: handler })
+            <span data-tyck-till={handlerSent(item) ? "dolj" : undefined}>
+              {t("queue.with", { name: handler })}
+            </span>
           ) : (
             <span data-tyck-till="dolj">
               {senderOf(item) || t("queue.unknownSender")}
@@ -210,7 +214,12 @@ function QueueRow({
               )}
             </>
           )}
-          {handler && <> · {t("queue.with", { name: handler })}</>}
+          {handler && (
+            <span data-tyck-till={handlerSent(item) ? "dolj" : undefined}>
+              {" "}
+              · {t("queue.with", { name: handler })}
+            </span>
+          )}
         </div>
       </div>
       <div className={styles.rowSide}>
@@ -238,6 +247,7 @@ export function QueueBrowser({
   data,
   query,
   selected,
+  stood,
   user,
   now,
   alarms,
@@ -247,6 +257,8 @@ export function QueueBrowser({
   data: QueueList;
   query: string;
   selected: number | null;
+  /** The group the open case stood in when it was opened. */
+  stood: QueueGroup | null;
   user: { id: number; name?: string | null };
   now: number;
   alarms: ReactNode;
@@ -259,8 +271,9 @@ export function QueueBrowser({
   const modeCounts = data.mode_counts;
   const groups = data.groups;
   const whole = params.get("visa")?.split(",") ?? [];
+  // the case may have moved or been closed since: "Nästa ärende" goes on from where it stood
   const openGroup =
-    data.items.find((item) => item.id === selected)?.group ?? null;
+    stood ?? data.items.find((item) => item.id === selected)?.group ?? null;
   const searched = Boolean(params.get("herd") || params.get("bought"));
   const herd = params.get("herd") || "";
   const [searchText, setSearchText] = useState(herd);
@@ -268,6 +281,9 @@ export function QueueBrowser({
   const input = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pane = useRef<HTMLElement>(null);
+  const list = useRef<HTMLElement>(null);
+  // where the page stood when the case was opened from the list; null: it was not
+  const scrolled = useRef<number | null>(null);
   const previous = useRef<{ selected: number | null; query: string } | null>(
     null,
   );
@@ -275,6 +291,7 @@ export function QueueBrowser({
     const last = previous.current;
     previous.current = { selected, query };
     if (last?.selected === selected) return;
+    if (last?.selected && selected !== null) scrolled.current = null; // "Nästa ärende"
     if (selected !== null && pane.current) {
       pane.current.scrollTop = 0;
       if (!window.matchMedia(WIDE_LAYOUT).matches) {
@@ -287,7 +304,12 @@ export function QueueBrowser({
           ?.scrollIntoView?.({ block: "nearest" });
       }
     } else if (last?.selected && last.query === query) {
-      document.getElementById(`case-row-${last.selected}`)?.focus();
+      // the row is gone when the case was closed: then the list, where the arrows still work
+      (
+        document.getElementById(`case-row-${last.selected}`) ?? list.current
+      )?.focus({ preventScroll: scrolled.current !== null });
+      // the row may have moved, once read: the list stands where it stood all the same
+      if (scrolled.current !== null) window.scrollTo?.(0, scrolled.current);
     }
   }, [selected, query]);
   useEffect(() => {
@@ -336,7 +358,7 @@ export function QueueBrowser({
       ),
     );
     const index = links.indexOf(event.target as HTMLAnchorElement);
-    if (index < 0) return;
+    if (index < 0 && event.target !== event.currentTarget) return;
     event.preventDefault();
     const next = links[index + (event.key === "ArrowDown" ? 1 : -1)];
     if (next) {
@@ -451,7 +473,13 @@ export function QueueBrowser({
     <div className={`sb-card ${styles.emptyList}`}>
       <p>{t("queue.empty")}</p>
       <Link
-        href={filterHref({ mode: null, herd: null, bought: null, exact: null })}
+        href={filterHref({
+          mode: null,
+          order: null,
+          herd: null,
+          bought: null,
+          exact: null,
+        })}
         className="sb-btn sb-btn-secondary"
         prefetch={false}
       >
@@ -466,7 +494,7 @@ export function QueueBrowser({
         {modeCounts &&
           (groups ? (
             <Link
-              href={filterHref({ mode: "klara", visa: null })}
+              href={filterHref({ mode: "klara" })}
               prefetch={false}
               className="sb-link"
             >
@@ -474,7 +502,7 @@ export function QueueBrowser({
             </Link>
           ) : (
             <Link
-              href={filterHref({ mode: null })}
+              href={filterHref({ mode: null, order: null })}
               prefetch={false}
               className="sb-link"
             >
@@ -543,6 +571,7 @@ export function QueueBrowser({
       onClickCapture={(e) => {
         if (e.target instanceof Element && e.target.closest("a"))
           cancelSearch();
+        if (selected === null) scrolled.current = window.scrollY;
       }}
     >
       <header className={styles.inboxHeader}>
@@ -611,6 +640,8 @@ export function QueueBrowser({
         data-grouped={Boolean(groups)}
       >
         <section
+          ref={list}
+          tabIndex={-1}
           className={styles.queueList}
           aria-label={t("queue.listLabel")}
           onKeyDown={arrow}
@@ -637,7 +668,13 @@ export function QueueBrowser({
                 {!yourGroups.length && !(searched && !groups.length) && (
                   <div className={`sb-card ${styles.emptyList}`}>
                     <h2>
-                      {t(searched ? "queue.noneOfHerd" : "queue.allDone")}
+                      {t(
+                        searched
+                          ? "queue.noneFound"
+                          : needsYou
+                            ? "queue.elsewhere"
+                            : "queue.allDone",
+                      )}
                     </h2>
                     {!searched && groups.some((g) => g.group === "nya") && (
                       <p>{t("queue.spareTime")}</p>

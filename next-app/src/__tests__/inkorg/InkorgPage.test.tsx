@@ -405,10 +405,7 @@ describe("Inkorg", () => {
     );
     expect(
       screen.getByRole("link", { name: "Nästa lediga ärende" }),
-    ).toHaveAttribute(
-      "href",
-      "/stamboken/inkorg?scope=alla&arende=25&grupp=nya",
-    );
+    ).toHaveAttribute("href", "/stamboken/inkorg?scope=alla&arende=25");
     expect(
       screen
         .getByRole("link", { name: "Tillbaka till listan" })
@@ -613,7 +610,7 @@ describe("Inkorg", () => {
           assigned_to: stina,
           waiting_on: { to: "genbanksansvarig", herd: null },
         },
-        "Stina Test har frågat dig",
+        "Du har fått en fråga från en kollega", // not the handler's name: she may have taken it over
         "Öppna",
       ],
       [
@@ -641,7 +638,16 @@ describe("Inkorg", () => {
       [
         "folj",
         { state: "vantar_uppfodare", waiting_on: null },
-        "Avsändaren har inte svarat på 9 dagar",
+        "Inget svar på 9 dagar",
+        "Följ upp",
+      ],
+      [
+        "folj",
+        {
+          state: "vantar_uppfodare",
+          waiting_on: { to: "genbanksansvarig", herd: null },
+        },
+        "Genbanksansvarig har inte svarat än", // escalated: they have not had it for 9 days
         "Följ upp",
       ],
       [
@@ -659,7 +665,17 @@ describe("Inkorg", () => {
       ["folj", { state: "vantar_kull" }, "Har väntat i 9 dagar", "Följ upp"],
       [
         "folj",
-        { state: "tagen", stalled: true },
+        { state: "tagen", stalled: true, assigned_to: stina },
+        "Ärendet har stått still",
+        "Följ upp",
+      ],
+      [
+        "folj",
+        {
+          state: "tagen",
+          stalled: true,
+          assigned_to: { id: 3, name: "Konto 3" },
+        },
         "Ärendet har stått still",
         "Fortsätt",
       ],
@@ -783,13 +799,56 @@ describe("Inkorg", () => {
         within(group("Andra har hand om")).getAllByRole("link"),
       ).toHaveLength(1);
       expect(
-        screen.getByText("Inga ärenden från den besättningen behöver dig"),
+        screen.getByText("Inget av det som hittades behöver dig"),
       ).toBeVisible();
       cleanup();
       fetchApi.mockResolvedValue(grouped([]));
       await show({ herd: "G12" });
       expect(screen.getByText("Inga ärenden här.")).toBeVisible();
       expect(screen.queryByText(/behöver dig$/)).toBeNull();
+    });
+
+    it("does not say that nothing waits when it is in another genebank", async () => {
+      fetchApi.mockResolvedValue({ ...grouped([]), needs_you: 3 });
+      await show();
+      expect(
+        screen.getByText("Det som behöver dig hör till en annan genbank"),
+      ).toBeVisible();
+      expect(screen.queryByText("Inget väntar på dig")).toBeNull();
+    });
+
+    it("goes on from where the open case stood, also when it has moved or closed", async () => {
+      const list = grouped([item(31, "nya")], { nya: 9 });
+      fetchApi.mockImplementation(async (path: string) =>
+        path === "/v2/inkorg/17"
+          ? { ...row, id: 17, documents: [], events: [] }
+          : list,
+      );
+      await show({ arende: "17", grupp: "beslut" });
+      expect(
+        screen.getByRole("link", { name: /^Visa alla 9/ }),
+      ).toHaveAttribute(
+        "href",
+        expect.stringContaining("arende=17&grupp=beslut"),
+      );
+    });
+
+    it("leaves the order of the closed cases there, and keeps the unfolded groups", async () => {
+      fetchApi.mockResolvedValue({ ...queue, items: [] });
+      await show({ mode: "klara", order: "newest", visa: "nya" });
+      expect(
+        screen.getByRole("link", { name: /Tillbaka till öppna ärenden/ }),
+      ).toHaveAttribute("href", "/stamboken/inkorg?visa=nya");
+    });
+
+    it("hides the handler from a Tyck till report when they sent the case", async () => {
+      const sent = { assigned_to: stina, sender: stina };
+      fetchApi.mockResolvedValue(
+        grouped([item(31, "folj", sent), item(32, "andra", sent)]),
+      );
+      await show({ visa: "andra" });
+      for (const name of screen.getAllByText(/Stina Test/))
+        expect(name.closest('[data-tyck-till="dolj"]')).not.toBeNull();
     });
 
     it("says when nothing waits, and offers a new case only when there is one", async () => {
@@ -825,7 +884,8 @@ describe("Inkorg", () => {
         screen.getByRole("link", { name: "Nästa ärende" }),
       ).toHaveAttribute(
         "href",
-        "/stamboken/inkorg?visa=nya&herd=G12&arende=18&grupp=mina",
+        // the next row was folded away: its group is unfolded, so that it is there to go back to
+        "/stamboken/inkorg?visa=nya%2Cmina&herd=G12&arende=18&grupp=mina",
       );
       expect(
         screen.getByRole("link", { name: "Nästa lediga ärende" }),

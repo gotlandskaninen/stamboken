@@ -747,9 +747,15 @@ export function queueStatus(item: StateFacts, userId: number, t: TFunction) {
   return t(`queue.states.${item.state}`);
 }
 
+/** One who sent the item works it too: their name as handler is the sender's. */
+export const handlerSent = (
+  item: Pick<InboxItem, "assigned_to"> & Partial<Pick<InboxItem, "sender">>,
+) => Boolean(item.sender) && item.sender?.id === item.assigned_to?.id;
+
 /** The label names the sender: hidden from a Tyck till report (docs/tyck-till.md), as the sender's name is. */
 export const namesSender = (item: StateFacts) =>
-  item.state === "vantar_uppfodare" && item.waiting_on?.to === "avsandaren";
+  (item.state === "vantar_uppfodare" && item.waiting_on?.to === "avsandaren") ||
+  (item.state === "tagen" && handlerSent(item));
 
 /** The button that hands the item to genbanksansvarig, naming who gets it. */
 export function handoverLabel(item: StateFacts, t: TFunction) {
@@ -776,7 +782,12 @@ export function queueWait(from: string, now: number, t: TFunction) {
 }
 
 /** #743: what a row of the reader's groups asks for, and the word on its button. `named`: it names the sender. */
-export function queueTodo(item: InboxItem, now: number, t: TFunction) {
+export function queueTodo(
+  item: InboxItem,
+  userId: number,
+  now: number,
+  t: TFunction,
+) {
   const time = queueWait(item.state_changed_at, now, t);
   const say = (key: string, action: string, who?: string | null) => ({
     text: t(`queue.todo.${key}`, {
@@ -797,14 +808,23 @@ export function queueTodo(item: InboxItem, now: number, t: TFunction) {
     if (item.sex_change) return say("sex", "open");
     if (item.ref_type === "kopanmalan") return say("bought", "open");
     if (item.ref_type === "sale_proposal") return say("sold", "open");
-    return item.waiting_on?.to === "genbanksansvarig" && item.assigned_to
-      ? say("asked", "open", item.assigned_to.name)
-      : say("decide", "open");
+    // who asked is in the case: the handler may have changed since
+    return say(
+      item.waiting_on?.to === "genbanksansvarig" ? "asked" : "decide",
+      "open",
+    );
   }
   if (item.state === "tagen")
-    return say(item.group === "folj" ? "stalled" : "started", "goOn");
-  if (item.state === "vantar_uppfodare")
-    return say("unanswered", "chase", askedWho(item, t));
+    return item.group === "folj"
+      ? say("stalled", item.assigned_to?.id === userId ? "goOn" : "chase")
+      : say("started", "goOn");
+  if (item.state === "vantar_uppfodare") {
+    // an escalated sale waits for them only since the escalation, not since the state began
+    if (item.waiting_on?.to === "genbanksansvarig")
+      return say("managerSilent", "chase");
+    const who = askedWho(item, t);
+    return who ? say("unanswered", "chase", who) : say("noAnswer", "chase");
+  }
   if (item.state === "ofullstandig")
     return say("incomplete", "chase", accountOrLink(item) ?? item.member_name);
   return say(item.state === "vantar_foralder" ? "parent" : "waited", "chase");

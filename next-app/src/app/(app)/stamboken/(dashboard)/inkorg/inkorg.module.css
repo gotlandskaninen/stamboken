@@ -1170,14 +1170,6 @@
   margin: 0;
   min-width: 0;
 }
-@container (min-width: 470px) {
-  .listToolbar {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-  .scopeNav {
-    grid-column: auto;
-  }
-}
 .listMeta {
   display: flex;
   justify-content: space-between;

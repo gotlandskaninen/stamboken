@@ -935,7 +935,8 @@ till listan** går tillbaka. Den som inte arbetar i kön får "sidan finns inte"
   Det står kvar i gruppen tills du går vidare.
 - **Du ska besluta**: för genbanksansvarig och administratör. Ärenden som har lämnats till
   genbanksansvarig, frågor från en kollega, och det bara genbanksansvarig kan göra: ändra kön, godkänna
-  en försäljning och registrera ett anmält köp.
+  en försäljning och registrera ett anmält köp. Har en genbanksansvarig tagit ärendet står det inte kvar hos
+  de andra. En ändring av kön ligger under **Väntar** medan medlemmen har en fråga att svara på.
 - **Behöver följas upp**: ärenden du har som har väntat i 7 dagar eller stått still. En
   genbanksansvarig ser också kollegors ärenden som har väntat i 14 dagar eller stått still, och
   ärenden utan handläggare som har väntat i 7 dagar.
@@ -984,7 +985,7 @@ stängt ärende, har inte den delen. Sedan knapparna:
 försäljning som är din), **Lägg tillbaka**, **Nästa
 ärende** och **Nästa lediga ärende**. **Nästa ärende** går till raden under i listan du har
 framme, också över till nästa grupp och till ärenden som ligger under **Visa alla**. **Nästa lediga
-ärende** går till det äldsta ärendet efter det öppna som ingen har tagit, och börjar om från det äldsta
+ärende** går till det äldsta ärendet i **Nya att ta** efter det öppna, och börjar om från det äldsta
 när inget finns efter. Syns det inte i listan lämnar du sökningen. Finns inget att gå till är knappen grå. Sedan fotona, mejlet, **Nämnda kaniner** (länkar till kaninerna som mejlet
 nämner) och **Om ärendet** med **Skickat av**, **Typ** och **Inkommet**, och när det finns
 **Gäller kanske** och **Kanske ett svar**. Under dem **Fler ärenden**, hopfälld. Länken **Visa

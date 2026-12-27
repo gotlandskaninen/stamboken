@@ -256,7 +256,7 @@
       "kanske_svar": "An email may be the answer you are waiting for",
       "seen": "You have read what was new",
       "sex": "Someone wants to change a rabbit's sex",
-      "asked": "{{who}} has asked you",
+      "asked": "A colleague has a question for you",
       "decide": "Waiting for your decision",
       "stalled": "The case has stalled",
       "started": "You have started on the case",
@@ -271,7 +271,9 @@
       "goOn": "Continue",
       "chase": "Follow up",
       "bought": "A purchase has been reported",
-      "sold": "A sale is to be approved"
+      "sold": "A sale is to be approved",
+      "managerSilent": "The gene bank manager has not answered yet",
+      "noAnswer": "No answer for {{time}}"
     },
     "groups": {
       "nytt": {
@@ -312,12 +314,13 @@
     "needsYou_other": "{{count}} cases need you.",
     "needsNone": "Nothing needs you right now.",
     "jumpLabel": "Go to a group",
-    "noneOfHerd": "No cases from that herd need you",
     "allDone": "Nothing is waiting for you",
     "spareTime": "If you have time to spare you can take a new case.",
     "with": "with {{name}}",
     "photosFrom_one": "1 photo from {{herd}}",
-    "photosFrom_other": "{{count}} photos from {{herd}}"
+    "photosFrom_other": "{{count}} photos from {{herd}}",
+    "noneFound": "Nothing that was found needs you",
+    "elsewhere": "What needs you belongs to another gene bank"
   },
   "queueDetail": {
     "back": "Back to list",
@@ -523,16 +526,16 @@
   "individual": {
     "offspring": {
       "title": "Litters and offspring",
-      "counts": "Litters: {{litters}} · Offspring in Stamboken: {{offspring}}",
+      "counts": "Litters:\u00a0{{litters}} · Offspring in Stamboken:\u00a0{{offspring}}",
       "show": "Show offspring",
       "hide": "Hide offspring",
-      "born_one": "Born in the litter: {{born}}",
-      "born_other": "Born in the litters: {{born}}",
-      "bornPartly": "Born in {{known}} of {{litters}} litters: {{born}}",
-      "summary": "Active: {{active}} · Inactive: {{inactive}} · Dead or missing: {{dead}} · Outside the genebank: {{outside}}",
+      "born_one": "Born in the litter:\u00a0{{born}}",
+      "born_other": "Born in the litters:\u00a0{{born}}",
+      "bornPartly": "Born in {{known}} of {{litters}} litters:\u00a0{{born}}",
+      "summary": "Active:\u00a0{{active}} · Inactive:\u00a0{{inactive}} · Dead or missing:\u00a0{{dead}} · Outside the genebank:\u00a0{{outside}}",
       "litter": "Litter born {{date}}",
       "litterUndated": "Litter without a birth date",
-      "littersNotListed": "Litters with no offspring in the list: {{litters}}",
+      "littersNotListed": "Litters with no offspring in the list:\u00a0{{litters}}",
       "with": "with {{parent}}",
       "herd": "herd {{herd}}",
       "unnamed": "Unnamed",
@@ -1021,7 +1024,7 @@
     "certificateErrorRetry": "The rabbit is registered, but the certificate could not be created. See or create the certificate on the rabbit's page.",
     "unusedNote": "not used",
     "unusedTooltip": "The individual number is not used, because the kit is not registered. It leaves a gap in the numbering, and that is fine.",
-    "numbersHelp": "The individual number belongs to the row and ends with the row's number: row 4 gets …⁠4. If you move a kit to another row, it changes individual number. Once the kit is registered, the number is fixed.",
+    "numbersHelp": "The individual number belongs to the row and ends with the row's number: row 4 gets\u00a0…⁠4. If you move a kit to another row, it changes individual number. Once the kit is registered, the number is fixed.",
     "kitName": "Kit {{position}}",
     "kitFemale": "doe",
     "kitMale": "buck",

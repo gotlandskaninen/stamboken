@@ -256,7 +256,7 @@
       "kanske_svar": "Ett mejl kan vara svaret du väntar på",
       "seen": "Du har läst det som var nytt",
       "sex": "Någon vill ändra kön på en kanin",
-      "asked": "{{who}} har frågat dig",
+      "asked": "Du har fått en fråga från en kollega",
       "decide": "Väntar på ditt beslut",
       "stalled": "Ärendet har stått still",
       "started": "Du har börjat med ärendet",
@@ -271,7 +271,9 @@
       "goOn": "Fortsätt",
       "chase": "Följ upp",
       "bought": "Ett köp har anmälts",
-      "sold": "En försäljning ska godkännas"
+      "sold": "En försäljning ska godkännas",
+      "managerSilent": "Genbanksansvarig har inte svarat än",
+      "noAnswer": "Inget svar på {{time}}"
     },
     "groups": {
       "nytt": {
@@ -312,12 +314,13 @@
     "needsYou_other": "{{count}} ärenden behöver dig.",
     "needsNone": "Inget behöver dig just nu.",
     "jumpLabel": "Gå till en grupp",
-    "noneOfHerd": "Inga ärenden från den besättningen behöver dig",
     "allDone": "Inget väntar på dig",
     "spareTime": "Har du tid över kan du ta ett nytt ärende.",
     "with": "ligger hos {{name}}",
     "photosFrom_one": "1 foto från {{herd}}",
-    "photosFrom_other": "{{count}} foton från {{herd}}"
+    "photosFrom_other": "{{count}} foton från {{herd}}",
+    "noneFound": "Inget av det som hittades behöver dig",
+    "elsewhere": "Det som behöver dig hör till en annan genbank"
   },
   "queueDetail": {
     "back": "Tillbaka till listan",
@@ -523,16 +526,16 @@
   "individual": {
     "offspring": {
       "title": "Kullar och avkommor",
-      "counts": "Kullar: {{litters}} · Avkommor i Stamboken: {{offspring}}",
+      "counts": "Kullar:\u00a0{{litters}} · Avkommor i Stamboken:\u00a0{{offspring}}",
       "show": "Visa avkommorna",
       "hide": "Dölj avkommorna",
-      "born_one": "Födda i kullen: {{born}}",
-      "born_other": "Födda i kullarna: {{born}}",
-      "bornPartly": "Födda i {{known}} av {{litters}} kullar: {{born}}",
-      "summary": "Aktiva: {{active}} · Inaktiva: {{inactive}} · Döda eller försvunna: {{dead}} · Utanför genbanken: {{outside}}",
+      "born_one": "Födda i kullen:\u00a0{{born}}",
+      "born_other": "Födda i kullarna:\u00a0{{born}}",
+      "bornPartly": "Födda i {{known}} av {{litters}} kullar:\u00a0{{born}}",
+      "summary": "Aktiva:\u00a0{{active}} · Inaktiva:\u00a0{{inactive}} · Döda eller försvunna:\u00a0{{dead}} · Utanför genbanken:\u00a0{{outside}}",
       "litter": "Kull född {{date}}",
       "litterUndated": "Kull utan födelsedatum",
-      "littersNotListed": "Kullar utan avkommor i listan: {{litters}}",
+      "littersNotListed": "Kullar utan avkommor i listan:\u00a0{{litters}}",
       "with": "med {{parent}}",
       "herd": "besättning {{herd}}",
       "unnamed": "Namnlös",
@@ -1205,7 +1208,7 @@
     "certificateErrorRetry": "Kaninen är registrerad, men intyget kunde inte skapas. Se eller skapa intyget på kaninens sida.",
     "unusedNote": "används inte",
     "unusedTooltip": "Individnumret används inte, eftersom ungen inte registreras. Det blir ett hål i numreringen, och det går bra.",
-    "numbersHelp": "Individnumret hör till raden och slutar med radens nummer: rad 4 får …⁠4. Flyttar du ungen till en annan rad byter den individnummer. När ungen är registrerad ligger numret fast.",
+    "numbersHelp": "Individnumret hör till raden och slutar med radens nummer: rad 4 får\u00a0…⁠4. Flyttar du ungen till en annan rad byter den individnummer. När ungen är registrerad ligger numret fast.",
     "kitName": "Unge {{position}}",
     "kitFemale": "hona",
     "kitMale": "hane",
