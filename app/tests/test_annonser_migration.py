@@ -1,5 +1,5 @@
 """
-The tables behind the rabbit ads (#60): migration 81 -> 82 and what a deleted rabbit takes with it.
+The tables behind the rabbit ads (#60): migrations 81 -> 82 and 83 -> 84, and what a deleted rabbit takes with it.
 
 isort:skip_file
 """
@@ -30,7 +30,7 @@ def schema():
     return [
         db.DATABASE.execute_sql(sql, (list(TABLES),)).fetchall()
         for sql in (
-            "SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns "
+            "SELECT table_name, column_name, data_type, is_nullable, column_default FROM information_schema.columns "
             "WHERE table_name = ANY(%s) ORDER BY 1, 2",
             "SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint "
             "WHERE conrelid::regclass::text = ANY(%s) ORDER BY 1",
@@ -74,6 +74,37 @@ class TestUpgrade(IsolatedSchemaTest):
         db.Ad.update(
             audience="alla", price=100000, published_at=NOW, expires_at=NOW, ended_at=NOW, ended_reason="borttagen"
         ).execute()
+
+    def test_migration_to_wanted_ads_keeps_the_ads(self):
+        new = schema()
+        ad = make_ad(self)
+        db.DATABASE.execute_sql(  # the table as it was at 83
+            "ALTER TABLE ad DROP CONSTRAINT ad_kind_check, DROP COLUMN kind, DROP COLUMN title, "
+            "DROP COLUMN koharen_at, ALTER COLUMN herd_id SET NOT NULL, ALTER COLUMN genebank_id SET NOT NULL"
+        )
+        rewind_migrations(83)
+
+        db.check_migrations()
+
+        self.assertEqual(schema(), new)
+        kept = db.Ad.get_by_id(ad.id)
+        self.assertEqual((kept.kind, kept.title, kept.koharen_at, kept.herd_id), ("salj", None, None, ad.herd_id))
+        rewind_migrations(83)
+        db.check_migrations()  # already there
+        self.assertEqual(schema(), new)
+
+        bad = [
+            {"kind": "annat"},
+            {"herd": None},
+            {"genebank": None},
+            {"title": "Hona"},
+            {"kind": "sok"},  # still has its herd
+        ]
+        for values in bad:
+            with self.subTest(values=repr(values)), self.assertRaises(peewee.IntegrityError):
+                with db.DATABASE.atomic():
+                    db.Ad.update(values).where(db.Ad.id == ad.id).execute()
+        db.Ad.update(kind="sok", herd=None, genebank=None, title="Hona").where(db.Ad.id == ad.id).execute()
 
 
 class TestAdTables(DatabaseTest):
