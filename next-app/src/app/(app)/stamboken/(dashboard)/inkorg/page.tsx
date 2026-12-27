@@ -114,7 +114,16 @@ export default async function InkorgPage({
   const now = requestTime();
   return (
     <div className={styles.inbox}>
-      {count && <RefreshBadge key={selected} unread={count.unread} />}
+      {count && (
+        <RefreshBadge
+          key={selected}
+          // the list was read before the opening was: its mark goes too, also from Back (#743)
+          unread={
+            count.unread +
+            (data.items.some((i) => i.id === selected && i.news) ? 1 : 0)
+          }
+        />
+      )}
       <InboxHeader reading={data.interpretation} />
       <GmailAlarm />
       {data.interpretation?.alarm && (

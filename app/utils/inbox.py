@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from functools import reduce
 from operator import or_
 
-from peewee import fn
+from peewee import JOIN, Value, fn
 from PIL import Image, ImageDraw, ImageFilter, ImageStat
 
 import utils.inbox_interpreter as interpreter
@@ -598,38 +598,63 @@ def state_context(items):
 
 def news(items, user):
     """
-    {item id: {"kind", "at"}} (#743): what came on the user's own open items since they got the item or last did
-    something on it, opening it included: an answer (`svar`), a colleague's note (`anteckning`) or a mail that may be
-    an answer (`kanske_svar`), in that order.
+    {item id: {"kind", "at"}} (#743): what came on the user's own open items since they got the item or last opened
+    it: an answer (`svar`; a seller's to a sale request too), a colleague's note (`anteckning`) or a mail that may be
+    an answer (`kanske_svar`), in that order. Only for items they may still work, as item_detail's notes.
     """
-    own = {str(i.id): i for i in items if i.assigned_to_id == user.id and i.state in OPEN_STATES}
+    own = [
+        i.id
+        for i in items
+        if i.assigned_to_id == user.id and i.state in OPEN_STATES and can_handle(user, i.genebank_id)
+    ]
     if not own:
         return {}
-    last = dict(
-        InboxEvent.select(InboxEvent.item, fn.MAX(InboxEvent.id))
-        .where(InboxEvent.item.in_(list(own.values())), InboxEvent.user == user.id)
-        .group_by(InboxEvent.item)
-        .tuples()
+    Mine, Event = InboxItem.alias(), InboxEvent.alias()  # pylint: disable=invalid-name
+    opened = (
+        Event.select(Event.item, fn.MAX(Event.id).alias("last"))
+        .where(Event.item.in_(own), Event.kind == "oppnad", Event.user == user.id)
+        .group_by(Event.item)
     )
+    unseen = (
+        Mine.id.in_(own)
+        & (InboxEvent.id > fn.COALESCE(opened.c.last, 0))
+        & (Mine.assigned_at.is_null(True) | (InboxEvent.at >= Mine.assigned_at))
+    )
+
+    def said(key):
+        return fn.COALESCE(fn.jsonb_extract_path_text(InboxEvent.detail, key), "")
+
     others = InboxEvent.user.is_null(True) | (InboxEvent.user != user.id)
-    maybe = fn.jsonb_extract_path_text(InboxEvent.detail, "maybe_item")
-    came = InboxEvent.select(InboxEvent.id, InboxEvent.item, InboxEvent.at, InboxEvent.kind, InboxEvent.detail)
-    came = came.join(InboxItem).where(
-        (InboxEvent.item.in_(list(own.values())) & InboxEvent.kind.in_(("svar", NOTE_EVENT)) & others)
-        | ((InboxEvent.kind == "inkommen") & maybe.in_(list(own)) & InboxItem.state.in_(OPEN_STATES) & queued())
+    told = (
+        InboxEvent.kind.in_(("svar", NOTE_EVENT))
+        # the seller's yes or no; nothing was asked when `direct`, nor answered when taken back
+        | ((InboxEvent.kind == SALE_REQUEST_ENDED) & (said("direct") != "true") & (said("state") != "atertagen"))
     )
-    kinds = ("svar", NOTE_EVENT, "kanske_svar")
+    came = (
+        InboxEvent.select(Mine.id, InboxEvent.kind, fn.MAX(InboxEvent.at))
+        .join(Mine, on=InboxEvent.item == Mine.id)
+        .join(opened, JOIN.LEFT_OUTER, on=opened.c.item_id == Mine.id)
+        .where(unseen, told, others, said("sender_user") != str(user.id))  # their own text, as add_answer
+        .group_by(Mine.id, InboxEvent.kind)
+    )
+    maybe = (
+        InboxEvent.select(Mine.id, Value("kanske_svar"), fn.MAX(InboxEvent.at))
+        .join(InboxItem)
+        .join(Mine, on=said("maybe_item") == Mine.id.cast("text"))
+        .join(opened, JOIN.LEFT_OUTER, on=opened.c.item_id == Mine.id)
+        .where(
+            unseen,
+            InboxEvent.kind == "inkommen",
+            said("maybe_item").in_([str(i) for i in own]),
+            InboxItem.state.in_(OPEN_STATES),
+            queued(),
+        )
+        .group_by(Mine.id)
+    )
+    kinds = {"svar": 0, SALE_REQUEST_ENDED: 0, NOTE_EVENT: 1, "kanske_svar": 2}
     found = {}
-    for event in came.order_by(InboxEvent.id):
-        detail = event.detail or {}
-        kind = "kanske_svar" if event.kind == "inkommen" else event.kind
-        item = own[str(detail["maybe_item"] if kind == "kanske_svar" else event.item_id)]
-        if event.id < last.get(item.id, 0) or (item.assigned_at and event.at < item.assigned_at):
-            continue
-        if kind == "svar" and detail.get("sender_user") == user.id:  # their own text, as add_answer
-            continue
-        if item.id not in found or kinds.index(kind) <= kinds.index(found[item.id]["kind"]):
-            found[item.id] = {"kind": kind, "at": _iso(event.at)}
+    for item_id, kind, at in sorted([*came.tuples(), *maybe.tuples()], key=lambda e: (-kinds[e[1]], e[2])):
+        found[item_id] = {"kind": "svar" if kind == SALE_REQUEST_ENDED else kind, "at": _iso(at)}  # the last one wins
     return found
 
 
@@ -847,7 +872,8 @@ def assign(item, by, to, *, expected=None):
         shown = (expected.get("state", item.state), expected.get("state_changed_at", _iso(item.state_changed_at)))
         if previous is None and shown != (item.state, _iso(item.state_changed_at)):
             raise InboxError(409, refusal)
-    item.assigned_to, item.assigned_at = to, now()
+    if previous != to.id:  # still theirs: what has come since they got it stays news (#743)
+        item.assigned_to, item.assigned_at = to, now()
     if item.state in ("ny", "hos_genbanksansvarig"):
         _set_state(item, "tagen")
     item.save()

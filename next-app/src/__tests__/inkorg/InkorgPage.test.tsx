@@ -9,12 +9,15 @@ import {
   within,
 } from "@testing-library/react";
 
-const { fetchApi, replace, push } = vi.hoisted(() => ({
+const { fetchApi, replace, push, refresh } = vi.hoisted(() => ({
   fetchApi: vi.fn(),
   replace: vi.fn(),
   push: vi.fn(),
+  refresh: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace, push, refresh }),
+}));
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   fetchApi,
@@ -255,11 +258,36 @@ describe("Inkorg", () => {
     fetchApi.mockResolvedValue({ ...queue, items, total: items.length });
     await show();
     const link = (id: number) =>
-      screen.getByRole("link", { name: new RegExp(`#${id}`) });
+      screen.getByRole("link", { name: (n) => n.startsWith(`#${id} `) });
     expect(link(31)).toHaveTextContent("Svar kom för 3 tim sedan");
     expect(link(32)).toHaveTextContent("Ny anteckning för 3 tim sedan");
     expect(link(33)).toHaveTextContent("Kanske ett svar, kom för 3 tim sedan");
     expect(link(34)).not.toHaveTextContent(/svar|anteckning/i);
+  });
+
+  it("reloads the list once the opened case's news is read (#743)", async () => {
+    const news = { kind: "anteckning", at: new Date().toISOString() } as const;
+    fetchApi.mockImplementation(async (path: string) =>
+      /inkorg\/\d+$/.test(path)
+        ? {
+            ...row,
+            id: Number(path.split("/").at(-1)),
+            documents: [],
+            events: [],
+          }
+        : {
+            ...queue,
+            items: [
+              { ...row, news },
+              { ...row, id: 15 },
+            ],
+          },
+    );
+    await show({ arende: "15" });
+    expect(refresh).not.toHaveBeenCalled();
+    cleanup();
+    await show({ arende: "14" });
+    expect(refresh).toHaveBeenCalledOnce();
   });
 
   it("names the report link in the list and in the selected case", async () => {

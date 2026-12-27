@@ -252,10 +252,10 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 - Kölistan visar ämnet från det ursprungliga mejlet i `subject`, eller `null` när ämnet saknas.
   För matchad mejlavsändare finns medlemmens namn i `member_name`. Listan visar kontots eller medlemmens
   namn och annars ”okänd avsändare”. Avsändaradressen finns i detaljsvaret.
-- `news` (#743, bara i kölistan): vad som har kommit på läsarens eget öppna ärende sedan hen fick det eller
-  senast gjorde något där, till exempel öppnade det: `{"kind": "svar" | "anteckning" | "kanske_svar", "at": …}`,
+- `news` (#743, i kölistans rader, också i svaren från `ta`, `ta-over`, `slapp` och `tilldela`): vad som har
+  kommit på läsarens eget öppna ärende sedan hen fick det eller senast öppnade det: `{"kind": "svar" | "anteckning" | "kanske_svar", "at": …}`,
   annars `null`. Ett svar går före en anteckning, och den före ett mejl som kanske är ett svar (`maybe_item`).
-  Egna texter räknas inte. Att läsa notiserna ändrar inget, bara att öppna ärendet: `oppnad` loggas högst en
+  Säljarens svar på en försäljningsbegäran (`forsaljning_slut`) räknas som `svar`. Egna texter räknas inte. Att läsa notiserna ändrar inget, bara att öppna ärendet: `oppnad` loggas högst en
   gång i timmen per konto och post, men alltid när det fanns något nytt.
 - `missing_proof`: en försäljning har registrerats utan försäljningsbevis ("bevis saknas").
 - `stalled`: "står still". Nattjobbet sätter den på en post som varit `tagen` i 14 dagar utan någon
@@ -505,7 +505,7 @@ dokument går inte att öppna igen.
 | `kind` | `detail` |
 |---|---|
 | `inkommen` | `{"documents": 2}`; för ett mejl också `not_saved` (namnen på bilagor som inte sparades) och `maybe_item` (posten ett svar som inte fick läggas på den kanske gäller), när de finns, och `forwarded: true` när händelsens `user` vidarebefordrade mejlet (#601) |
-| `oppnad` | `null`; någon i kön öppnade posten (högst en gång i timmen per person och post) |
+| `oppnad` | `null`; någon i kön öppnade posten (högst en gång i timmen per person och post, men alltid när det fanns `news`) |
 | `tagen` | `null` |
 | `slappt` | `null` (Lades tillbaka) |
 | `angrad` | `{"event": 18}` (id för händelsen som ångrades) |
@@ -747,7 +747,7 @@ arbeta i postens genbank (se [Ta, ta över och tilldela](#ta-ta-över-och-tillde
 
 Posten i detaljform med dokument och historik. Öppnandet loggas som händelsen `oppnad` (vem och
 när), högst en gång i timmen per person och post så att en omladdning inte fyller historiken. Ett
-öppnande efter en timme loggas igen. Anroparens notiser om posten blir lästa varje gång.
+öppnande efter en timme loggas igen, liksom ett där det fanns något nytt för personen (`news`). Anroparens notiser om posten blir lästa varje gång.
 
 ## Ta, ta över och tilldela
 

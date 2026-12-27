@@ -568,11 +568,11 @@ def item_detail(item_id):
                 # locked before the opening's event, whose FK takes KEY SHARE: two first openings would then both
                 # wait for the other's to close it; held through the closing
                 item = inbox.lock_item(item.id)
-            inbox.open_item(item, current_user)
             if notice:  # a sent upload (S7) is closed by the report view or its worker, not under the worker's hands
                 purchase_notice.close_registered([item])  # a purchase notice whose transfer is registered closes itself
             if selling:  # #374: a sale the seller registered the ordinary way answers the item's request, or escalation
                 sale_request.settle_item(item)
+            inbox.open_item(item, current_user)  # last: the answer settled just now is shown, so it is read (#743)
     except inbox.InboxError as exc:  # the purge took it meanwhile
         return problem(exc.status, exc.title, exc.detail)
     return _locked(item.id, _shown)

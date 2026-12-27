@@ -83,6 +83,12 @@ for (const width of [375, 1280])
       await page.waitForLoadState("networkidle"); // a click before the page is hydrated does nothing
       await row.click();
       await expect(page.getByText("Ringde. Nytt foto kommer.")).toBeVisible();
+      if (width === 1280)
+        await expect(row).not.toContainText("Ny anteckning"); // beside the open case
+      else await page.waitForLoadState("networkidle");
+      await page.goBack();
+      await expect(row).toBeVisible();
+      await expect(row).not.toContainText("Ny anteckning");
       await page.goto(list);
       await expect(row).toBeVisible();
       await expect(row).not.toContainText("Ny anteckning");

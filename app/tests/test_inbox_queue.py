@@ -5,6 +5,7 @@ isort:skip_file
 
 import threading  # noqa: E402
 from datetime import date, timedelta  # noqa: E402
+from functools import partial  # noqa: E402
 from unittest import mock  # noqa: E402
 
 import utils.database as db  # noqa: E402
@@ -1008,6 +1009,43 @@ class TestNews(InboxTest):
         self.assertIsNone(self.shown())
         self.answer(sender_user=self.helper.id)
         self.assertIsNone(self.shown())
+
+    def test_only_an_opening_reads_news(self):
+        self.open()
+        self.answer()
+        inbox.log_event(self.reload(self.item_), self.helper, "original_visat", document=1)  # a photo in an old tab
+        self.assertEqual(self.shown(), "svar")
+
+    def test_giving_the_item_away_and_undoing_it_reads_nothing(self):
+        inbox.assign(self.reload(self.item_), self.manager, self.manager)
+        self.answer()
+        change = partial(inbox.assign, by=self.manager, to=self.helper)
+        receipt = inbox.record_assignment(self.reload(self.item_), change)
+        self.assertIsNone(self.shown("man"))
+        inbox.undo_assignments([receipt], self.manager)
+        self.assertEqual(self.shown("man"), "svar")
+
+    def test_an_item_given_to_its_handler_again_keeps_its_news(self):
+        self.answer()
+        inbox.assign(self.reload(self.item_), self.manager, self.helper)
+        self.assertEqual(self.shown(), "svar")
+
+    def test_the_seller_s_answer_is_news_but_not_a_request_taken_back_or_never_sent(self):
+        for detail, kind in (
+            ({"state": "atertagen"}, None),
+            ({"state": "godkand", "direct": True}, None),
+            ({"state": "avvisad"}, "svar"),
+        ):
+            with self.subTest(detail):
+                inbox.log_event(self.reload(self.item_), None, "forsaljning_slut", request=1, **detail)
+                self.assertEqual(self.shown(), kind)
+
+    def test_a_handler_who_no_longer_works_the_genebank_gets_none(self):
+        self.note()
+        inbox.assign(self.reload(self.item_), self.manager, self.helper)
+        self.assertEqual(self.shown(), "anteckning")
+        with mock.patch.object(inbox, "can_handle", return_value=False):
+            self.assertIsNone(self.shown())
 
     def test_the_notice_page_reads_no_news(self):
         self.answer()

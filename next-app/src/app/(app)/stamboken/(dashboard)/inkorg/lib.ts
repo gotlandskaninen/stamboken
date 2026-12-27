@@ -726,10 +726,11 @@ export function handoverLabel(item: StateFacts, t: TFunction) {
 
 export function queueWait(from: string, now: number, t: TFunction) {
   const minutes = Math.max(0, (now - Date.parse(from)) / 60_000);
-  if (minutes < 60) return t("queue.minutes", { count: Math.floor(minutes) });
+  if (minutes < 60)
+    return t("queue.minutes", { count: Math.max(1, Math.floor(minutes)) });
   if (minutes < 1440)
     return t("queue.hours", { count: Math.round(minutes / 60) });
-  return t("queue.days", { count: Math.round(minutes / 1440) });
+  return t("queue.days", { count: Math.floor(minutes / 1440) });
 }
 
 const WAITED_LONG = 7 * 86_400_000; // as the first reminder (app/utils/inbox_purge.py REMIND_WAITING_AFTER)
