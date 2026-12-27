@@ -112,6 +112,23 @@ class TestBuyerTakesOverMating(LitterTest):
         self.assertTrue(logged)
         self.assertFalse([row for row in logged if SELLERS_NOTE in row])
 
+    def test_a_refused_birth_keeps_the_sellers_photos(self):
+        """The chosen litter number was taken meanwhile: the mating is still the seller's, and so are its photos."""
+        db.RabbitPhoto.create(id=uuid.uuid4(), breeding=self.mating, herd=self.g1)
+        self.login(self.other_owner.email)
+        body = {"date": str(BORN), "litter_size": 5, "parents": {"mother": "G1-2411", "father": "G2-2412"}}
+
+        def birth():
+            return self.client.post(f"/api/v2/breeding/{self.mating.id}/birth", json={**body, "litter_number": 1})
+
+        with mock.patch.object(da, "chosen_number_fits", return_value=False):
+            refused = birth()
+        self.assertEqual((refused.status_code, refused.get_json()["detail"]), (409, da.CHOSEN_NUMBER_TAKEN))
+        self.untouched()
+        self.assertEqual(db.RabbitPhoto.select().count(), 1)
+        self.assertEqual(birth().status_code, 200)
+        self.assertEqual(db.RabbitPhoto.select().count(), 0)
+
     def test_the_reports_add_litter_by_link(self):
         patcher = mock.patch.multiple(settings.mail, link_secret="test-link-secret", link_hosts=[])
         patcher.start()

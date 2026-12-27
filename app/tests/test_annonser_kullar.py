@@ -124,6 +124,17 @@ class TestPublishing(LitterTest):
             f"Kull efter {self.mother.number} Alva och {self.father.number}, född 2026-02-01",
         )
 
+    def test_what_the_kits_show(self):
+        """An old free text an undone change put back is no colour, and the order tells nothing of the roster."""
+        db.Bunny.update(observed_color="Svart, reserverad för Ada").where(db.Bunny.id == self.first.id).execute()
+        ad = self.published(self.first, self.second)
+        shown = [{"sex": "female", "color": None}, {"sex": "male", "color": None}]
+        self.assertEqual(annonser.public_view(ad)["litter"]["kits"], shown)
+        self.assertIn("hona; hane.", annonser._printed_litter(self.fresh(ad)))
+        for bunny, slot in ((self.first, 99), (self.second, 1), (self.first, 2)):
+            db.Bunny.update(slot_order=slot).where(db.Bunny.id == bunny.id).execute()
+        self.assertEqual(annonser.public_view(self.fresh(ad))["litter"]["kits"], shown)
+
     def test_which_kits(self):
         other = self.new_litter(born=date(2026, 3, 1))
         foreign = self.kit(other)
@@ -155,8 +166,8 @@ class TestPublishing(LitterTest):
 
     def test_what_publishing_needs(self):
         for values, detail in (
-            ({"father": None}, "Far saknas. Lägg till far på kullen först."),
-            ({"mother": None}, "Mor saknas. Lägg till mor på kullen först."),
+            ({"father": None}, "Far saknas. Genbanksansvarig hjälper dig att rätta kullen."),
+            ({"mother": None}, "Mor saknas. Genbanksansvarig hjälper dig att rätta kullen."),
             ({"birth_date": None}, "Kullen saknar födelsedatum. Lägg till det på kullen först."),
             (
                 {"birth_date": date.today() + timedelta(days=1)},
@@ -183,7 +194,10 @@ class TestPublishing(LitterTest):
         db.Bunny.update(fate="died").where(db.Bunny.id == self.first.id).execute()
         self.assertFalse(annonser.is_live(self.fresh(first)))
         self.refused(409, self.publish, second)  # a resting ad comes back with its kits
+        # said before the form is filled in
+        self.refused(409, annonser.litter_basis, self.owner, self.litter.id, detail=annonser.LITTER_TAKEN)
         annonser.end(self.owner, first)
+        annonser.litter_basis(self.owner, self.litter.id)
         self.publish(second)
 
     def test_two_publications_at_once(self):
@@ -203,6 +217,26 @@ class TestPublishing(LitterTest):
         self.refused(404, annonser.litter_basis, self.owner, 999999, detail="Kullen finns inte.")
         db.HerdAccessGrant.delete().execute()
         self.refused(404, lambda: self.draft(user=keeper))
+
+    def test_a_renewed_grant_does_not_stop_the_newer_ad(self):
+        keeper = self.keeper_with_grant(self.herd)
+        theirs = self.publish(self.draft(user=keeper), user=keeper)
+        db.HerdAccessGrant.update(valid_until=date.today() - timedelta(days=1)).execute()
+        mine = self.published()
+        db.HerdAccessGrant.update(valid_until=date.today() + timedelta(days=30)).execute()
+        self.assertEqual((self.kits(theirs), self.kits(mine)), ([], [self.first.id, self.second.id]))
+        self.change(mine, body="Ny")
+        annonser.extend(mine)
+        self.refused(409, annonser.extend, theirs)
+        rows = {row["id"]: row["extendable"] for row in annonser.own_ads(self.owner)}
+        self.assertEqual(rows, {mine.id: True, theirs.id: False})
+
+    def test_a_former_member_does_not_get_the_parents_numbers(self):
+        ad = self.published()
+        self.assertIn(self.mother.number, annonser.own_ads(self.owner)[0]["title"])
+        db.Membership.update(membership_status="inactive").where(db.Membership.id == self.main.membership_id).execute()
+        self.assertFalse(annonser.has_right(self.fresh(ad)))
+        self.assertEqual(annonser.own_ads(self.owner)[0]["title"], "Kull efter Alva och Bertil")
 
     def test_a_litter_that_moved_herd(self):
         ad = self.published()
@@ -244,7 +278,7 @@ class TestPublishing(LitterTest):
         # a rabbit registered beside the roster is listed before it there
         (beside,) = self.rabbits(self.herd, 1)
         db.Individual.update(breeding=self.litter).where(db.Individual.id == beside.id).execute()
-        self.assertEqual(annonser.litter_basis(self.owner, self.litter.id)["litter"]["kits"][0]["position"], 2)
+        self.assertEqual(annonser.edit_view(self.fresh(ad))["underlag"]["litter"]["kits"][0]["position"], 2)
 
 
 class TestOverTime(LitterTest):

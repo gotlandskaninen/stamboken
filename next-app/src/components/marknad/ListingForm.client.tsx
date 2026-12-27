@@ -321,10 +321,11 @@ export function ListingForm({
         };
   };
 
-  function refuseSave(answer: Refusal) {
+  function refuseSave(answer: Refusal, current = saved) {
     setRefused(answer);
-    // a kit was registered or died while the form was open: the list is read again, what is written stays
-    if (answer.field === "kits") router.refresh();
+    // a kit was registered or died while the form was open: the list is read again, what is written stays. Not once
+    // this page has made the draft: its address is then the draft's, and that page would take the refusal away
+    if (answer.field === "kits" && (ad || !current)) router.refresh();
   }
 
   function act(action: () => Promise<void>) {
@@ -347,6 +348,13 @@ export function ListingForm({
           status: 0,
           field: "audience",
           error: t("ads.form.chooseAudience"),
+        });
+      if (litter && !kits.length)
+        return setRefused({
+          ok: false,
+          status: 0,
+          field: "kits",
+          error: t("ads.litter.chooseKits"),
         });
       const fields = toFields();
       // a preselection is not stored as the seller's choice; publishing stores it
@@ -385,7 +393,7 @@ export function ListingForm({
         if (ad) router.refresh();
       }
       const answer = await previewListing(current.id, fields);
-      if (!answer.ok) return refuseSave(answer);
+      if (!answer.ok) return refuseSave(answer, current);
       setPreview({ answers: answer, fields, values });
     });
 

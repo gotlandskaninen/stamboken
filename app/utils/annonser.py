@@ -39,6 +39,7 @@ from utils.database import (  # isort: skip
     AuditLog,
     Breeding,
     Bunny,
+    Color,
     Genebank,
     Herd,
     HerdAccessGrant,
@@ -82,6 +83,7 @@ _NOT_FOR = {"sok": ("individuals", "litter", "kits", "price", "audience", "show_
 FOR_SALE_FATES = ("undecided", "kept_unregistered")
 NO_LITTER = "Kullen finns inte."
 NO_KITS = "Välj minst en unge."
+LITTER_TAKEN = "Kullen finns redan i en annan annons."
 # the lists a caller sends: of rabbits, or of a litter's kits
 _CHOICES = {
     "individuals": ("Välj kaniner i listan.", "Välj högst 20 kaniner i en annons.", "Samma kanin är vald två gånger."),
@@ -343,13 +345,15 @@ def _other_litter_ads(ad, now):
     return [other for other in query if _published_with_right(other, now)]
 
 
-def applying_kits(ad, now=None):
+def _litter_taken(ad):
+    """The litter is another's: a newer ad's, or any published one's while `ad` is a draft."""
+    others = _other_litter_ads(ad, _now())
+    return any(not ad.published_at or (o.published_at, o.id) > (ad.published_at, ad.id) for o in others)
+
+
+def applying_kits(ad):
     """The litter ad's kits that apply now: no kits when a newer ad has taken the litter."""
-    if ad.published_at:
-        mine = (ad.published_at, ad.id)
-        if any((other.published_at, other.id) > mine for other in _other_litter_ads(ad, now or _now())):
-            return []
-    return _offered(ad)
+    return [] if ad.published_at and _litter_taken(ad) else _offered(ad)
 
 
 def _born(litter):
@@ -368,7 +372,7 @@ def is_live(ad, now=None):
     if ad.kind == "sok":
         return True
     if ad.breeding_id:
-        return _complete(ad.breeding) and bool(applying_kits(ad, now))
+        return _complete(ad.breeding) and bool(applying_kits(ad))
     return bool(applying(ad, now))
 
 
@@ -576,13 +580,13 @@ def _validate_litter(ad, ids):
     if not _born(litter):
         raise _bad("litter", "Kullens födelsedatum ligger framåt i tiden. Rätta det på kullen först.")
     if not litter.mother:
-        raise _bad("litter", "Mor saknas. Lägg till mor på kullen först.")
+        raise _bad("litter", "Mor saknas. Genbanksansvarig hjälper dig att rätta kullen.")
     if not litter.father:
-        raise _bad("litter", "Far saknas. Lägg till far på kullen först.")
+        raise _bad("litter", "Far saknas. Genbanksansvarig hjälper dig att rätta kullen.")
     if not any(b.id in ids and _for_sale(b) for b in _litter_kits(litter.id)):
         raise AdError(409, NO_KITS, "kits")
-    if _other_litter_ads(ad, _now()):
-        raise AdError(409, "Kullen finns redan i en annan annons.", "litter")
+    if _litter_taken(ad):
+        raise AdError(409, LITTER_TAKEN, "litter")
 
 
 def _validate_rabbits(ad, ids):
@@ -1074,17 +1078,27 @@ def _rabbit(individual, member, show_number):
     return shown
 
 
-def _kit(bunny):
-    """What a reader sees of a kit: never its label, note or colour note."""
-    sex = bunny.observed_sex if bunny.observed_sex in SEX_LABEL else None
-    return {"sex": sex, "color": _public_text(bunny.observed_color)}
+def _kits(ad):
+    """
+    What a reader sees of the kits, does first: never a label or a note, nor the place in the roster. A colour is one
+    on the genebank's list: an undone change can put an old free text in the row.
+    """
+    colours = {c.name for c in Color.select(Color.name).where(Color.genebank == ad.genebank_id)}
+    shown = [
+        {
+            "sex": b.observed_sex if b.observed_sex in SEX_LABEL else None,
+            "color": b.observed_color if b.observed_color in colours else None,
+        }
+        for b in applying_kits(ad)
+    ]
+    return sorted(shown, key=lambda kit: (kit["sex"] or "~", kit["color"] or "~"))
 
 
 def _litter(ad, member):
     litter = ad.breeding
     shown = {
         "born": _iso(litter.birth_date),
-        "kits": [_kit(b) for b in applying_kits(ad)],
+        "kits": _kits(ad),
         "mother": _parent(litter.mother, member),
         "father": _parent(litter.father, member),
         "photos": [_photo(p, member) for p in rabbit_photo.litter_photos(litter.id)],
@@ -1133,6 +1147,8 @@ def own_title_of(ad):
         return title_of(ad)
     if ad.breeding_id:
         litter = ad.breeding
+        if not has_right(ad):  # the parents' numbers are for members
+            return litter_title(litter, False)
         parents = [f"{p.number} {p.name}" if p.name else p.number for p in (litter.mother, litter.father) if p]
         born = f"född {litter.birth_date.isoformat()}" if litter.birth_date else ""
         return ", ".join(
@@ -1443,6 +1459,8 @@ def _litter_form(litter):
 def litter_basis(user, breeding_id):
     """The form of a litter's ad: form_basis with the litter in place of the herd's rabbits."""
     litter, member = _litter_of(user, breeding_id)
+    if _litter_taken(Ad(breeding=litter)):  # before anything is written, not at the preview
+        raise AdError(409, LITTER_TAKEN)
     return {"rabbits": [], "litter": _litter_form(litter), **_contact_basis(member)}
 
 
@@ -1534,7 +1552,7 @@ def _has_for_sale(ad):
 
 def _allows_extension(ad):
     if ad.breeding_id:
-        return bool(_offered(ad)) and _complete(ad.breeding) and not _other_litter_ads(ad, _now())
+        return bool(_offered(ad)) and _complete(ad.breeding) and not _litter_taken(ad)
     ids = [r.id for r in _rabbits(_listed(ad)) if _sellable(r, ad.herd_id)]
     return bool(ids) and not _taken(ad, ids)
 
@@ -1681,7 +1699,7 @@ def _printed_rabbit(individual):
 
 
 def _printed_litter(ad):
-    litter, kits = ad.breeding, [_kit(b) for b in applying_kits(ad)]
+    litter, kits = ad.breeding, _kits(ad)
     born = f"född {litter.birth_date.isoformat()}"
     size = litter.litter_size
     said = f"{size} {'unge föddes' if size == 1 else 'ungar föddes'}, " if size is not None else ""

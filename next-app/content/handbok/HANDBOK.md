@@ -1530,9 +1530,9 @@ den som har tillgång till brevlådan. Genbanksansvariga ser bara sin genbanks u
 
 <!-- route: /stamboken/admin/bilder -->
 
-Här finns de bilder på kaniner som föreningen får använda, till exempel på hemsidan, i Koharen, i
-kalendern och i sociala medier. En bild kommer hit när den som laddade upp den har kryssat i
-**Föreningen får använda bilderna** på kaninens sida. Bara administratör och genbanksansvarig ser
+Här finns de bilder på kaniner och kullar som föreningen får använda, till exempel på hemsidan, i
+Koharen, i kalendern och i sociala medier. En bild kommer hit när den som laddade upp den har kryssat i
+**Föreningen får använda bilderna** på kaninens sida eller vid kullen. Bara administratör och genbanksansvarig ser
 sidan, och genbanksansvarig ser bilderna i sin genbank.
 
 - **Ladda ned** sparar bilden på datorn. Varje nedladdning loggas med vem och när. Skriv
@@ -1540,10 +1540,10 @@ sidan, och genbanksansvarig ser bilderna i sin genbank.
 - Står det "Bilden finns bara i mindre format och kan vara för liten för tryck." går den bra på
   hemsidan. Be uppfödaren om en större bild till Koharen och kalendern.
 - **Ta tillbaka tillåtelsen** använder du när någon ber föreningen att sluta använda en bild. Bilden
-  ligger kvar på kaninens sida men försvinner härifrån, och den stora versionen raderas. Bara den som
-  laddade upp bilden kan ge tillåtelsen igen, på kaninens sida.
+  ligger kvar hos kaninen eller kullen men försvinner härifrån, och den stora versionen raderas. Bara den
+  som laddade upp bilden kan ge tillåtelsen igen.
 
-Tar kaninens ägare bort en bild från kaninens sida försvinner den också härifrån. Intyg visas aldrig här.
+Tar ägaren bort en bild från kaninen eller kullen försvinner den också härifrån. Intyg visas aldrig här.
 
 #### System
 

@@ -9,11 +9,13 @@ import io
 import os
 import uuid
 from datetime import date, datetime, timedelta, timezone
+from unittest import mock
 
 import utils.database as db
 import utils.rabbit_photo as rp
 
-from tests.test_rabbit_photo import BLUE, GREEN, RED
+from tests.concurrency import in_thread, join_started, lock_waiter, until
+from tests.test_rabbit_photo import BLUE, GREEN, RED, image
 from tests.test_rabbit_photo_api import ApiTest, jpeg
 
 
@@ -130,6 +132,20 @@ class TestLitterPhotos(LitterPhotoTest):
         self.assertEqual(client.patch(self.url(photo), json={"allowed": False}).status_code, 204)
         self.assertIsNone(db.RabbitPhoto.get_by_id(photo.id).allowed_at)
 
+    def test_the_association_gives_the_permission_back(self):
+        """Admin → Bilder, when someone asks the association to stop: the tick only, and never back on."""
+        photo = self.added(allowed="true", photographer="Ada Test")
+        manager = self.client(self._user("ansvarig", "manager", self.genebanks[0].id))
+        other = self.client(self._user("annan", "manager", self.genebanks[1].id))
+        self.assertEqual(other.patch(self.url(photo), json={"allowed": False}).status_code, 404)
+        for body in ({"allowed": False, "first": True}, {"photographer": "Bo"}, {"allowed": True}):
+            self.assertEqual(manager.patch(self.url(photo), json=body).status_code, 403, body)
+        self.assertEqual(manager.delete(self.url(photo)).status_code, 403)
+        self.assertEqual(manager.patch(self.url(photo), json={"allowed": False}).status_code, 200)
+        kept = db.RabbitPhoto.get_by_id(photo.id)
+        self.assertEqual((kept.allowed_at, kept.photographer), (None, "Ada Test"))
+        self.assertEqual(manager.patch(self.url(photo), json={"allowed": True}).status_code, 403)
+
     def test_the_ticked_ones_are_the_associations(self):
         rabbits = self.add(BLUE, allowed=True)
         photo = self.added(allowed="true", photographer="Ada Test")
@@ -165,6 +181,38 @@ class TestLitterPhotos(LitterPhotoTest):
         kept.delete_instance()  # as the cascade of a removed litter
         rp.nightly(later)
         self.assertFalse(os.path.exists(stale))
+
+    def test_an_erasure_and_an_upload_at_once(self):
+        """The erasure waits for the upload and then clears its photo; after it, nothing more is saved."""
+
+        def erase():
+            with db.DB_PROXY.atomic():
+                db.User.update(is_active=False).where(db.User.id == self.owner.id).execute()
+                db.User.select().where(db.User.id == self.owner.id).for_update().first()
+                rp.erase_user(self.owner.id)
+
+        write, results, waited = rp._write_sizes, {}, []
+        other = in_thread(results, "erase", erase)
+
+        def slow(photo, image):
+            write(photo, image)
+            other.start()
+            waited.append(until(lock_waiter))
+
+        def upload():
+            return rp.add_litter(self.litter.id, self.owner, image(RED), uuid.uuid4(), True, "Ada Test")
+
+        with mock.patch.object(rp, "_write_sizes", slow):
+            photo = upload()
+        join_started(other)
+        self.assertEqual((waited, results), ([True], {"erase": None}))
+        photo = db.RabbitPhoto.get_by_id(photo.id)
+        self.assertEqual((photo.uploaded_by_id, photo.photographer, photo.allowed_at), (None, None, None))
+        for late in (upload, lambda: rp.change(photo, self.owner, allowed=True)):
+            with self.assertRaises(rp.PhotoError) as caught:
+                late()
+            self.assertEqual(caught.exception.status, 409, caught.exception.detail)
+        self.assertEqual(db.RabbitPhoto.select().count(), 1)
 
 
 class TestGoneLitter(LitterPhotoTest):

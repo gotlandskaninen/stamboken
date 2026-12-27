@@ -31,7 +31,7 @@ import utils.settings as settings
 from utils.inbox import jpeg_bytes, private_path
 from utils.number_assets import PHOTO_SUFFIXES, kaniner_path, lock_number
 
-from utils.database import DB_PROXY, Breeding, Individual, RabbitPhoto, SchemaHistory  # isort: skip
+from utils.database import DB_PROXY, Breeding, Individual, RabbitPhoto, SchemaHistory, User  # isort: skip
 import utils.database as database  # isort: skip
 
 logger = logging.getLogger(__name__)
@@ -151,7 +151,15 @@ def add_litter(breeding_id, user, image, photo_id, allowed, photographer):
     return photo
 
 
+def _require_account(user):
+    """The account, shared: an erasure waits for the write, or came first. After the rabbit's or the litter's lock."""
+    query = User.select(User.id).where(User.id == user.id, User.is_active == True)  # noqa: E712
+    if query.for_update("FOR KEY SHARE").first() is None:
+        raise PhotoError(409, "Kontot är avslutat. Ladda om sidan.")
+
+
 def _create(photo_id, user, image, allowed, photographer, **owner):
+    _require_account(user)
     photo = RabbitPhoto(
         id=photo_id,
         uploaded_by=user.id,
@@ -206,13 +214,16 @@ def change(photo, user, *, allowed=None, photographer=None, first=None):
             ind, _, rows = _locked(photo.individual_id)
         photo = _among(rows, photo)
         # taking the tick back is as easy as giving it, also when the uploader no longer holds the rabbit
-        own_untick = allowed is False and photographer is None and not first and ticker(photo) == user.id
-        if not own_untick:
+        # and the association may always say no to a photo it was given
+        untick = allowed is False and photographer is None and not first
+        staff = litter_id and _staff_of(user, litter.breeding_herd_id)
+        if not (untick and (staff or ticker(photo) == user.id)):
             require_may_change_litter(user, litter) if litter_id else require_may_change(user, ind)
         if allowed or photographer is not None:
             # only who uploaded it speaks for the photographer; a photo without an uploader, its herd
             if not speaks_for(photo, user):
                 raise PhotoError(403, "Bara den som laddade upp bilden kan kryssa i rutan och ange fotograf.")
+            _require_account(user)
         if photographer and not photo.uploaded_by_id:
             # without an uploader the name is erased with the account that ticked, so it comes only with its tick
             ticks = allowed is not False and (photo.allowed_by_id == user.id or (allowed and not photo.allowed_at))

@@ -870,10 +870,10 @@ inte att ångra. Bilden försvinner också ur kaninens annons.
 
 **I en annons** kan alla se bilderna. Fotografens namn ser bara inloggade medlemmar. Intyget kommer aldrig med.
 
-**Bilder på en kull** lägger du till på samma sätt. Öppna **Min besättning**, fliken **Kullar
+**Bilder på en kull** kan du lägga till när annonserna har öppnat. Du gör på samma sätt. Öppna **Min besättning**, fliken **Kullar
 och parningar**, och fäll ut kullens kort. Rubriken är **Bilder på kullen**. En kull kan ha
 högst åtta bilder. Bilderna hör till kullen och stannar där, också när en unge registreras.
-Har kullen en annons kan alla se dem.
+Har kullen en annons kan alla se dem. Fotografens namn ser bara inloggade medlemmar.
 
 **När kaninen säljs** ligger alla bilder kvar på kaninens sida.
 
@@ -1186,8 +1186,8 @@ Kullen behöver mor, far, födelsedatum och minst en unge till salu i kullistan.
 
 1. Öppna **Min besättning** och fliken **Kullar och parningar**. På kullens kort klickar du
    **Annonsera kullen**. Har du ett utkast heter knappen **Fortsätt på annonsen**. Saknas
-   något står det när du fäller ut kortet, till exempel **Lägg till far på kullen, så kan du
-   annonsera den.**
+   mor, far eller födelsedatum står det när du fäller ut kortet. Finns det ingen unge till salu i
+   kullistan visas ingen knapp. Lägg då till ungarna i kullistan.
 2. **Vilka ungar är till salu?** Varje unge i kullistan har en ruta med kön och färg. Står
    det **Kön inte klart än** ändrar du det i kullistan när du vet. En unge som enligt
    kullistan ska bli kvar hos dig är inte förkryssad.
@@ -2331,7 +2331,7 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Annonsen har ingen kanin som kan säljas. Välj en kanin. | Annons | Kaninen är såld eller död. Välj en annan. |
 | Du kan bara välja ungar i kullen som är till salu. | Annonsera kullen | En unge har registrerats, sålts eller dött. Se över kryssen. Texten du har skrivit finns kvar. |
 | Välj minst en unge. | Annonsera kullen | Kryssa i minst en unge. |
-| Mor saknas. Lägg till mor på kullen först. / Far saknas. Lägg till far på kullen först. | Annonsera kullen | Öppna **Kullar och parningar**, klicka **Redigera** på kullen och fyll i föräldern. |
+| Mor saknas. … / Far saknas. … | Annonsera kullen | Hör av dig till genbanksansvarig. Har kullen inga registrerade kaniner kan du också ta bort den och registrera den igen. Skriv först av kullistan. |
 | Kullen saknar födelsedatum. … / Kullens födelsedatum ligger framåt i tiden. … | Annonsera kullen | Rätta datumet på kullen. |
 | Kullen finns redan i en annan annons. | Annonsera kullen | En annan i besättningen har annonserat kullen. Se kullens kort. |
 | Det går inte att byta kull. Gör en ny annons. | Annons | Börja om på den andra kullens kort. |

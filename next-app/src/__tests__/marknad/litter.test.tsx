@@ -155,12 +155,9 @@ describe("the litter's card in Kullar och parningar", () => {
   });
 
   it.each([
-    [["father"], "Lägg till far på kullen, så kan du annonsera den."],
-    [["mother"], "Lägg till mor på kullen, så kan du annonsera den."],
-    [
-      ["mother", "father"],
-      "Lägg till mor och far på kullen, så kan du annonsera den.",
-    ],
+    [["father"], /^Kullen saknar far och kan inte annonseras/],
+    [["mother"], /^Kullen saknar mor och kan inte annonseras/],
+    [["mother", "father"], /^Kullen saknar mor och far och kan inte/],
     [["born"], "Rätta kullens födelsedatum, så kan du annonsera den."],
   ])("says what a litter without %s needs", (saknar, text) => {
     card({ state: "saknar", saknar: saknar as never });
@@ -168,13 +165,29 @@ describe("the litter's card in Kullar och parningar", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it.each([["a closed card", { saknar: ["father"] as never }, false]])(
-    "says nothing on %s",
-    (_, over, expanded) => {
-      const { container } = card({ state: "saknar", ...over }, expanded);
-      expect(container).toHaveTextContent("");
-    },
-  );
+  it("says nothing on a closed card", () => {
+    const lacks = { state: "saknar", saknar: ["father"] } as never;
+    expect(card(lacks, false).container).toHaveTextContent("");
+  });
+
+  it("says what a draft lacks", () => {
+    card({ state: "utkast", id: 9, mine: true, saknar: ["father"] as never });
+    expect(screen.getByText(/^Kullen saknar far/)).toBeInTheDocument();
+  });
+
+  it("leads back to the herd it was opened from", () => {
+    wrap(
+      <LitterListing
+        listing={state({})}
+        breedingId={12}
+        herd="G1274"
+        expanded={false}
+      />,
+    );
+    expect(
+      screen.getByRole("link", { name: "Annonsera kullen" }),
+    ).toHaveAttribute("href", "/stamboken/annonser/ny?kull=12&herd=G1274");
+  });
 
   it.each([
     ["a litter with nothing to sell", ["kits"]],
@@ -184,13 +197,17 @@ describe("the litter's card in Kullar och parningar", () => {
     expect(
       await screen.findByRole("button", { name: "Lägg till bilder" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/så kan du annonsera/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Kullen saknar/)).not.toBeInTheDocument();
   });
 
   it.each([
-    ["kits", "Det finns inga ungar till salu."],
-    ["father", "Lägg till far på kullen, så visas den igen."],
-  ])("says why an ad rests without %s", (lacking, why) => {
+    ["kits", "Det finns inga ungar till salu.", 0],
+    [
+      "father",
+      "Kullen saknar far. Genbanksansvarig hjälper dig att rätta kullen.",
+      1,
+    ],
+  ])("says why an ad rests without %s", (lacking, why, links) => {
     card({
       state: "vilar",
       id: 9,
@@ -202,6 +219,10 @@ describe("the litter's card in Kullar och parningar", () => {
       screen.getByText("Annonsen visas inte just nu."),
     ).toBeInTheDocument();
     expect(screen.getByText(why)).toBeInTheDocument();
+    // without kits its page would say "0 ungar till salu"
+    expect(screen.queryAllByRole("link", { name: "Se annonsen" })).toHaveLength(
+      links,
+    );
   });
 
   it("says why when the kits in the ad are gone but the litter has others", () => {
@@ -262,7 +283,7 @@ describe("a litter's photos", () => {
     });
     expect(
       screen.getByText(
-        "Bilderna hör till kullen och stannar på kullen. Har kullen en annons kan alla se dem.",
+        "Bilderna hör till kullen och stannar på kullen. Har kullen en annons kan alla se dem. Fotografens namn ser bara inloggade medlemmar.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/nya ägaren/)).not.toBeInTheDocument();
@@ -280,7 +301,7 @@ describe("a litter's photos", () => {
     served({ photos: [{ id: "p1", first: true }, { id: "p2" }] });
     shown();
     fireEvent.click(
-      await screen.findByRole("button", { name: /^Visa bild 1.*Visas först$/ }),
+      await screen.findByRole("button", { name: /^Visa bild 1.*Först$/ }),
     );
     fireEvent.click(screen.getByRole("button", { name: /^Visa bild 2/ }));
     expect(
@@ -405,12 +426,39 @@ describe("the form of a litter's ad", () => {
     expect(actions.createListing.mock.calls[1][1].kits).toEqual([3]);
   });
 
+  it("asks for a kit before anything is saved", async () => {
+    ok();
+    form(litterUnderlag([formKit(3, { preselected: false })]));
+    await see();
+    expect(screen.getByRole("alert")).toHaveTextContent("Välj minst en unge.");
+    expect(actions.createListing).not.toHaveBeenCalled();
+    fireEvent.click(kits()[0]);
+    await see();
+    expect(actions.createListing.mock.calls[0][1].kits).toEqual([3]);
+  });
+
+  it("keeps the refusal on the page when the draft was just made", async () => {
+    ok();
+    actions.previewListing.mockResolvedValue({
+      ok: false,
+      status: 409,
+      field: "kits",
+      error: "Välj minst en unge.",
+    });
+    form();
+    await see();
+    expect(window.location.pathname).toBe("/stamboken/annonser/9");
+    expect(screen.getByRole("alert")).toHaveTextContent("Välj minst en unge.");
+    // the address is the draft's now: a refresh would open its page, without the text
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it("says at the kits that the litter lacks a father", async () => {
     actions.createListing.mockResolvedValue({
       ok: false,
       status: 400,
       field: "litter",
-      error: "Far saknas. Lägg till far på kullen först.",
+      error: "Far saknas. Genbanksansvarig hjälper dig att rätta kullen.",
     });
     form();
     await see();
@@ -612,7 +660,7 @@ describe("Mina annonser", () => {
     ["kull_slut", "Det finns inga ungar till salu. Ingen annan ser annonsen."],
     [
       "kull_ofullstandig",
-      "Kullen saknar mor, far eller födelsedatum. Lägg till det på kullen, så visas annonsen igen.",
+      "Kullen saknar mor, far eller födelsedatum. Genbanksansvarig hjälper dig att rätta kullen.",
     ],
   ])("says why a litter's ad rests: %s", async (reason, text) => {
     row(reason as OwnListing["reason"]);

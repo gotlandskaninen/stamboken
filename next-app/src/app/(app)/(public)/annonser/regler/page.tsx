@@ -62,7 +62,7 @@ export default async function RulesPage() {
       </p>
       <p>
         Visa inte andras personuppgifter. Lägg därför inte intyget bland
-        kaninens bilder.
+        bilderna.
       </p>
 
       <h2 className={`${styles.h2} ${styles.ruleHeading}`}>

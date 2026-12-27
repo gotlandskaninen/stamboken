@@ -803,8 +803,8 @@ async function removeLitters(seller: Page) {
     await seller.request.get(`/api/breeding/${HERD}`)
   ).json();
   for (const litter of breedings) {
-    if (litter.mother !== LITTER.mother || litter.birth_date < "2026-09-01")
-      continue;
+    if (litter.mother !== LITTER.mother || !(litter.birth_date > "2026-09-01"))
+      continue; // an open mating has no date
     const { roster } = await (
       await seller.request.get(`/api/v2/breeding/${litter.id}/roster`)
     ).json();

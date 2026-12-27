@@ -3779,15 +3779,21 @@ MATED_BEFORE_SALE = "Parad i besättning {herd} före flytten. Kontakta den bes�
 def take_over_mating(mating, herd):
     """
     Set the open mating's herd to the one that bought the doe, as its birth is registered there (#355). The seller's
-    notes and litter number stay behind, in the audit log, and the seller's photos of the litter are removed. Not
-    saved; nothing changes for a mating already in `herd`.
+    notes and litter number stay behind, in the audit log. Not saved; nothing changes for a mating already in `herd`.
+    Call leave_sellers_photos once it is saved.
     """
     if mating.breeding_herd_id_id == herd.id:
         return
-    RabbitPhoto.delete().where(RabbitPhoto.breeding == mating.id).execute()
     mating.breed_notes = MATED_BEFORE_SALE.format(herd=mating.breeding_herd_id.herd)
     mating.breeding_herd_id = herd
     mating.litter_number = None
+
+
+def leave_sellers_photos(litter):
+    """Photos of a mating taken over stay behind too (#60): only once it is saved, as a refusal keeps them."""
+    RabbitPhoto.delete().where(
+        RabbitPhoto.breeding == litter.id, RabbitPhoto.herd != litter.breeding_herd_id_id
+    ).execute()
 
 
 def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
@@ -4060,6 +4066,7 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
             breeding.litter_number = assigned_litter_number
             breeding.save(only=birth_columns)
             litter_conflicts = litter_conflicts or [{"reason": "litter_number_taken"}]
+        leave_sellers_photos(breeding)
 
         # Seed the roster with one row per kit born so the list matches the
         # reported litter size; only when the litter has no rows yet, so a

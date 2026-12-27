@@ -202,6 +202,12 @@ class TestReleaseTheLitter(ReleaseTest):
     def test_a_row_of_the_kullista_added_since_keeps_the_litter(self):
         self._kept_after(lambda litter: db.Bunny.create(breeding=litter, slot_order=1))
 
+    def test_a_photo_added_since_keeps_the_litter_and_the_photo(self):
+        self._kept_after(
+            lambda litter: db.RabbitPhoto.create(id=uuid.uuid4(), breeding=litter, herd=litter.breeding_herd_id)
+        )
+        self.assertEqual(db.RabbitPhoto.select().count(), 1)
+
     def test_a_note_written_between_two_registrations_keeps_the_litter_and_the_note(self):
         first = self._register(**self._body())
         litter = first.breeding
@@ -215,12 +221,17 @@ class TestReleaseTheLitter(ReleaseTest):
         mating = self._mating(date(2025, 4, 5))
         before = self._values(mating)
         rabbit = self._register(**self._body())
+        membership = db.Membership.create(membership_status="active")
+        advertiser = db.Member.create(membership=membership, first_name="Ada", last_name="Test")
+        herd = db.Herd.get_by_id(mating.breeding_herd_id_id)
+        db.Ad.create(breeding=mating, herd=herd, genebank=herd.genebank_id, advertiser=advertiser)
         self.assertEqual(rabbit.breeding_id, mating.id)
         self.assertEqual(self._values(mating)["litter_number"], 1)
         released = self._release(rabbit)
         self.assertFalse(released.deleted)
         self.assertEqual(self._values(mating), before)
         self.assertFalse(released.birth_kept)
+        self.assertFalse(db.Ad.select().exists())  # a draft is about the litter that was
 
     def test_a_birth_note_written_since_keeps_the_birth_of_a_mating(self):
         mating = self._mating(date(2025, 4, 5))
