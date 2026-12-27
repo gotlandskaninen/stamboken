@@ -400,7 +400,8 @@ function NewCertificateForm({
   const writes = effective === "pappersintyg" && !buying;
   const keptNow = differs.filter((r) => kept.includes(r.id));
   const pending = differs.filter((r) => !kept.includes(r.id));
-  const wrongNow = keptNow.filter((r) => wrong.includes(r.id));
+  // not in Köpt kanin: the sale request records no such choice
+  const wrongNow = writes ? keptNow.filter((r) => wrong.includes(r.id)) : [];
   // the rows carry the same rabbit and right: the rabbit page's
   const nameRow = last?.rows.name;
   const owner = last?.rows[pending[0]?.key ?? "name"];
@@ -434,14 +435,15 @@ function NewCertificateForm({
   const changedKeys = JSON.stringify(changed);
   // The rows kept, with the registry value seen: a value changed since is refused by the API.
   // A free text kept stays kept after another has cleared it: the API then refuses, and the typed text is not
-  // written over the handler's "Stamboken is right" (#729).
-  const held = PAPER_TEXTS.filter(
-    (key) => !differs.some((r) => r.key === key),
-  ).flatMap((key) => {
-    const prefix = `${form.individual.trim()}|${key}|${form[key].trim()}|`;
-    const id = kept.findLast((k) => k.startsWith(prefix));
-    return id ? [[key, id.slice(prefix.length)]] : [];
-  });
+  // written over the handler's "Stamboken is right" (#729). A count likewise: one made preliminary since must not be
+  // confirmed from the paper the handler set aside.
+  const held = ([...PAPER_TEXTS, "litter_size", "litter_size6w"] as const)
+    .filter((key) => !differs.some((r) => r.key === key))
+    .flatMap((key) => {
+      const prefix = `${form.individual.trim()}|${key}|${form[key].trim()}|`;
+      const id = kept.findLast((k) => k.startsWith(prefix));
+      return id ? [[key, id.slice(prefix.length)]] : [];
+    });
   const keptRows = Object.fromEntries([
     ...held,
     ...keptNow.map((r) => [r.key, r.raw]),
@@ -463,7 +465,7 @@ function NewCertificateForm({
             DATA_ROWS.map((key) => [key, (values[key] ?? "").trim()]),
           ),
           registry_kept: keptRows,
-          ...(writes && wrongNow.length
+          ...(wrongNow.length
             ? { paper_wrong: wrongNow.map((r) => r.key) }
             : {}),
           // the free texts are filled in on this rabbit only (#729)
@@ -500,7 +502,6 @@ function NewCertificateForm({
         `- ${r.label}: ${onPaper(r.key)} ${r.typed}, rätt är ${r.registry}`,
     )
     .join("\n")}`;
-  const holderHerd = last?.holder ?? breederHerd;
   const telling = `rätta|${form.individual.trim()}`;
   const blockedBy = locked.length
     ? `Vad som gäller för ${locked.map((r) => r.label.toLowerCase()).join(" och ")}`
@@ -774,7 +775,8 @@ function NewCertificateForm({
             }
           : undefined
       }
-      onTell={askBreeder ? () => setAsking(telling) : undefined}
+      // only to the herd the API says has the rabbit, never a guess from the number
+      onTell={askBreeder && last?.holder ? () => setAsking(telling) : undefined}
       telling={asking === telling}
     />
   );
@@ -783,7 +785,7 @@ function NewCertificateForm({
     asking === form.individual.trim() && locked.length > 0
       ? askBreeder?.(draft, breederHerd, () => setAsking(null))
       : asking === telling && wrongNow.length > 0
-        ? askBreeder?.(fixDraft, holderHerd, () => setAsking(null))
+        ? askBreeder?.(fixDraft, last?.holder ?? null, () => setAsking(null))
         : null;
   const saleRead = String(
     readOf("individual") ?? readOf("paper_certificate") ?? "",

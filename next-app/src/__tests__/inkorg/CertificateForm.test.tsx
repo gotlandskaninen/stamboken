@@ -2388,6 +2388,57 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       expect(screen.queryByRole("button", { name: WRONG })).toBeNull();
     });
 
+    it("offers no mail when Stamboken has not said who has the rabbit", async () => {
+      await shownWith({ askBreeder: ask });
+      fireEvent.click(screen.getByRole("button", { name: WRONG }));
+      expect(screen.queryByRole("button", { name: TELL })).toBeNull();
+    });
+
+    it("keeps a count the handler let stand though the registry's has become preliminary", async () => {
+      await choose();
+      vi.mocked(reconcileDocument).mockResolvedValue({
+        rows: { litter_size: { registry: null, status: "ingen" } },
+        checks: [],
+      });
+      type("Intygsnummer", "P-1");
+      type("Individnummer på pappret", "G9001-2411");
+      await wait(250);
+      await wait(250);
+      expect(vi.mocked(trySave).mock.lastCall?.[2]).toMatchObject({
+        registry_kept: { litter_size: "5" },
+      });
+    });
+
+    it("drops the paper-is-wrong choice in Köpt kanin, where it is not recorded", async () => {
+      // the same rabbit in both views: its certificate, not yet asked for
+      const held = {
+        id: 7,
+        number: "G9001-2411",
+        name: "Kanel",
+        herd: "G9001",
+        waiting: null,
+      };
+      await shownWith({
+        doc: doc({ proposal: FOUND, held_elsewhere: held }),
+        buyer: "G9002",
+      });
+      const tab = (name: string) =>
+        fireEvent.click(screen.getByRole("button", { name }));
+      tab("Pappersintyg på en kanin som finns");
+      type("Individnummer i Stamboken", "G9001-2411");
+      await wait(250);
+      tab(WRONG);
+      expect(screen.getByText(/intyget är fel/)).toBeInTheDocument();
+      tab("Köpt kanin");
+      await wait(250);
+      expect(screen.getByLabelText("Individnummer i Stamboken")).toHaveValue(
+        "G9001-2411",
+      );
+      expect(screen.getByText(/Stamboken gäller\./)).toBeInTheDocument();
+      expect(screen.queryByText(/intyget är fel/)).toBeNull();
+      expect(screen.queryByRole("button", { name: TELL })).toBeNull();
+    });
+
     it("shows the number's year under the birth date", async () => {
       const TIP = "Numret börjar med 22, så kaninen är född 2022.";
       vi.mocked(reconcileDocument).mockResolvedValue({

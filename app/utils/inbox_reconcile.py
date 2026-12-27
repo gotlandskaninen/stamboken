@@ -495,7 +495,7 @@ def reconcile(item, document, body, user):
             rows[key].update(may_change=may, rabbit=rabbit.id)
             if typed[key] and theirs is None:
                 rows[key]["note"] = EMPTY_HERE if may else f"{EMPTY_HERE}, och du får inte ändra"
-                if may:
+                if may and not marked:  # a marked digital certificate is refused whole
                     checks.append({**_check(True, added(key, typed[key])), "adds": True})
     for key in ("litter_size", "litter_size6w"):
         theirs = getattr(litter, key) if litter else None

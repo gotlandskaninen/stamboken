@@ -100,6 +100,12 @@ class TestExistingRabbit(PaperTextsTest):
             [f"Klofärgen läggs till: {TEXTS['claw_color']}.", f"Färgen på buken läggs till: {TEXTS['belly_color']}."],
         )
 
+    def test_nothing_is_promised_for_a_document_that_cannot_be_saved(self):
+        db.InboxDocument.update(cert_format="digitalt_v2").where(db.InboxDocument.id == self.document.id).execute()
+        body = {"mode": "pappersintyg", "individual": NUMBER, **TEXTS}
+        checks = self.reconcile(body=body).get_json()["checks"]
+        self.assertFalse([c for c in checks if c.get("adds")])
+
     def test_the_rabbit_that_has_the_certificate_already(self):
         self.has(certificate="620801")
         self.ok(self.save(TEXTS))
