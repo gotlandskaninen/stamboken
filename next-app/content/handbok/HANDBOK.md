@@ -395,7 +395,8 @@ vilken ras som helst, och administratören, hämtar dem när ett nummer görs.
 3. Klicka **Ladda ner annonserna**. Du får en zip-fil med texten i `annonser.txt` och
    bilderna som jpg.
 
-Listan görs när du hämtar den. Sålda kaniner och annonser som har gått ut eller tagits bort
+För en kull står mor och far, när ungarna föddes och hur många som är till salu, med kön
+och färg. Listan görs när du hämtar den. Sålda kaniner och annonser som har gått ut eller tagits bort
 är inte med. I testmiljön går filen inte att hämta.
 
 En medlem utan besättning kan skriva en **sökes-annons** om vad hen söker, för en ras eller
@@ -405,7 +406,8 @@ båda. Bara medlemmar kan svara på den.
 
 Annonserna är inte öppna än. Föreningen säger till när de öppnar.
 
-Medlemmar annonserar kaniner på gotlandskaninen.se/annonser. Vem som helst kan anmäla en
+Medlemmar annonserar kaniner och kullar på gotlandskaninen.se/annonser. En kull får
+annonseras innan ungarna har intyg; ungarna får intyg innan de säljs. Vem som helst kan anmäla en
 annons. Anmälan kommer som ett mejl till genbankens adress, med ämnet **En annons i
 Stamboken har anmälts**. Där står en länk till annonsen och vad personen har skrivit. Har
 personen lämnat en adress kan du svara på mejlet. Adressen är inte kontrollerad.
