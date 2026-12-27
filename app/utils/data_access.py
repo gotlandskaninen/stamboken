@@ -45,6 +45,7 @@ from utils.database import HerdTracking  # isort: skip
 from utils.database import Individual, IndividualFormerNumber  # isort: skip
 from utils.database import Member, Membership  # isort: skip
 from utils.database import PendingLitter  # isort: skip
+from utils.database import RabbitPhoto  # isort: skip
 from utils.database import User  # isort: skip
 from utils.database import Weight  # isort: skip
 from utils.database import next_individual_number  # isort: skip
@@ -3659,6 +3660,11 @@ def delete_empty_litter(breeding, user_id, *, only_open=False, keep_roster=False
                 kan ej ta bort! prova att uppdatera sidan.",
         }
 
+    from utils import annonser  # pylint: disable=import-outside-toplevel  # it imports this module
+
+    # A reopened mating has no kits either; and the cascade would leave the ads' mails in the queue. Before the roster:
+    # an erasure locks the ad first, and deletes its kits' rows after.
+    annonser.forget_litter(breeding.id)
     # Unpromoted roster rows go with the litter: legacy cannot see them, v2 confirmed their count (roster).
     bunny_count = Bunny.delete().where(Bunny.breeding == breeding).execute()
     if bunny_count:
@@ -3774,12 +3780,20 @@ def take_over_mating(mating, herd):
     """
     Set the open mating's herd to the one that bought the doe, as its birth is registered there (#355). The seller's
     notes and litter number stay behind, in the audit log. Not saved; nothing changes for a mating already in `herd`.
+    Call leave_sellers_photos once it is saved.
     """
     if mating.breeding_herd_id_id == herd.id:
         return
     mating.breed_notes = MATED_BEFORE_SALE.format(herd=mating.breeding_herd_id.herd)
     mating.breeding_herd_id = herd
     mating.litter_number = None
+
+
+def leave_sellers_photos(litter):
+    """Photos of a mating taken over stay behind too (#60): only once it is saved, as a refusal keeps them."""
+    RabbitPhoto.delete().where(
+        RabbitPhoto.breeding == litter.id, RabbitPhoto.herd != litter.breeding_herd_id_id
+    ).execute()
 
 
 def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
@@ -4052,6 +4066,7 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
             breeding.litter_number = assigned_litter_number
             breeding.save(only=birth_columns)
             litter_conflicts = litter_conflicts or [{"reason": "litter_number_taken"}]
+        leave_sellers_photos(breeding)
 
         # Seed the roster with one row per kit born so the list matches the
         # reported litter size; only when the litter has no rows yet, so a

@@ -271,22 +271,129 @@
   border: 1px solid var(--sb-line);
   border-radius: var(--sb-r-3);
 }
-/* #403: an internal note, apart from what was sent and received */
-.caseMail article.note,
-.mailThread article.note {
+/* #758: what came in to the left, what we sent to the right, a note across: by shape, icon and words, not colour alone */
+.waitLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--sb-line);
+}
+.thread .waitLine {
+  margin: 0;
+  max-width: none;
+  font-size: 16px;
+}
+.thread article {
+  box-sizing: border-box;
+  width: min(88%, 35rem);
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--sb-line);
+  border-radius: 12px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+.thread article[data-way="out"] {
+  margin-left: auto;
+  background: var(--sb-info-soft);
+  border-color: transparent;
+}
+.thread article[data-way="note"] {
+  width: 100%;
   background: var(--sb-warning-soft);
-  border-left: 4px solid var(--sb-warning);
-  border-radius: var(--sb-r-3);
-  padding: 12px 14px;
+  border: 1px dashed var(--sb-warning);
 }
-.noteButton {
-  margin: 16px 0 0;
+.thread .messageTitle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font: 600 16px/1.4 var(--sb-body);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--sb-ink);
 }
-.noteForm {
+.messageTitle svg {
+  box-sizing: border-box;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  border-radius: 50%;
+  background: var(--sb-paper-2);
+  color: var(--sb-ink-2);
+}
+.thread article[data-way="out"] .messageTitle svg,
+.thread article[data-way="note"] .messageTitle svg {
+  background: rgb(255 255 255 / 0.55);
+}
+.thread .messageAbout {
+  font-family: var(--sb-body);
+  letter-spacing: 0;
+}
+.thread article p {
+  margin: 4px 0 0;
+  max-width: 62ch;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--sb-ink-2);
+}
+.thread article .messageText {
+  margin-top: 8px;
+  font-size: 16px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  color: var(--sb-ink);
+}
+.thread article .messageState {
+  margin-top: 10px;
+}
+.thread [data-tone] {
+  font: 600 13px/1.3 var(--sb-body);
+  letter-spacing: 0;
+  text-transform: none;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--sb-r-full);
+  color: color-mix(in srgb, var(--sb-warning) 50%, var(--sb-ink));
+  background: var(--sb-warning-soft);
+}
+.thread [data-tone="done"] {
+  color: color-mix(in srgb, var(--sb-success) 60%, var(--sb-ink));
+  background: var(--sb-success-soft);
+}
+.thread [data-tone="lost"] {
+  color: color-mix(in srgb, var(--sb-danger) 70%, var(--sb-ink));
+  background: var(--sb-danger-soft);
+}
+.messageActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
   margin-top: 16px;
 }
-.noteForm textarea {
+.messageActions form {
+  flex: 1 1 100%;
+}
+.ask textarea {
   width: 100%;
+}
+.goesTo {
+  font-size: 16px;
+  line-height: 1.4;
+}
+.thread .muted {
+  font-size: 14px;
+}
+/* a part of the messages' card, not a card in it */
+.thread .ask {
+  width: 100%;
+  padding: 14px 0 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
 }
 .noteAbout {
   border: 0;
@@ -298,6 +405,7 @@
   gap: 8px;
   align-items: center;
   min-height: 44px;
+  padding-block: 4px;
 }
 .history summary {
   cursor: pointer;
@@ -1027,6 +1135,15 @@
 .inbox a:global(.sb-btn-secondary):hover,
 .undoBar button:hover {
   background: var(--sb-skog-soft);
+}
+.inbox :global(.sb-btn-ghost) {
+  --bg: transparent;
+  --bd: transparent;
+  --fg: var(--sb-ink);
+}
+.inbox :global(.sb-btn-ghost):enabled:hover {
+  background: var(--sb-paper-2);
+  border-color: transparent;
 }
 .inbox :global(.sb-btn):disabled {
   --bg: var(--sb-paper-2);

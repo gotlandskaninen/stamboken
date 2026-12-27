@@ -598,6 +598,12 @@ class SellerTest(ApiTest):
         draft = self.draft(self.client, self.rabbit)
         state = self.rabbit_page(self.client)
         self.assertEqual((state["state"], state["id"], state["mine"]), ("utkast", draft["id"], True))
+        self.assertEqual(self.ok(self.underlag(self.client))["draft"], draft["id"])
+        keeper = self.keeper_with_grant(self.herd)
+        theirs = self.ad(user=keeper, individuals=[self.rabbit])
+        self.assertEqual(self.rabbit_page(self.client)["id"], theirs.id)
+        self.assertEqual(self.ok(self.underlag(self.client))["draft"], draft["id"])  # also behind another's ad
+        annonser.end(keeper, theirs)
         self.ok(self.client.post(f"{BASE}/{draft['id']}/publicera", json={"seen_updated_at": draft["updated_at"]}))
         state = self.rabbit_page(self.client)
         self.assertEqual((state["state"], state["id"]), ("publik", draft["id"]))

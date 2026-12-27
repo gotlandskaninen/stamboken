@@ -355,7 +355,13 @@ export interface InboxEvent {
   user: Person | null;
   detail: Record<string, unknown> | null;
   /** A question's (`fraga`) mail: the recipient's name (never an address), the herd, the mail queue's status. */
-  mail?: { name: string | null; herd: string | null; status: string } | null;
+  mail?: {
+    name: string | null;
+    herd: string | null;
+    status: string;
+    /** The status of the copies that may arrive, although `status` says that another did not. */
+    reached?: string | null;
+  } | null;
   /** An answer's (`svar`) sender, by name, when it is a member or an account; null otherwise. */
   from?: string | null;
 }
@@ -569,6 +575,8 @@ export interface ItemMail {
   to: "sender" | "buyer";
   /** The state of the sale request the mail is about, if any. */
   sale: string | null;
+  /** The event whose note the mail carries (an incomplete item). */
+  event?: number | null;
 }
 
 export const DOC_TYPE_LABEL: Record<DocType, string> = {
@@ -888,6 +896,16 @@ export function senderText(item: InboxDetail): string | null {
     item.sender_address
   );
 }
+
+/** Its handler may write to someone: also one more question while it waits for an answer to one (#758). */
+export const mayAsk = (item: InboxDetail, user: QueueUser) =>
+  item.ref_type !== "kon" &&
+  item.assigned_to?.id === user.id &&
+  (item.state === "tagen" ||
+    (item.state === "vantar_uppfodare" &&
+      !item.waits_for_sales &&
+      !!item.waiting_on &&
+      item.waiting_on.to !== "saljaren"));
 
 /** Time since `from`, in plain words. */
 export function waited(from: string, now = Date.now()): string {

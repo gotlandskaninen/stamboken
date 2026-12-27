@@ -82,6 +82,28 @@ export const formatTime = (iso: string) =>
 export const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString("sv-SE", STHLM);
 
+const LOCALE: Record<string, string> = { en: "en-GB", de: "de-DE" };
+/** "21 december", with the year when it is another one than now. */
+export const formatDay = (iso: string, lang = "sv") => {
+  const at = new Date(iso);
+  const year = (d: Date) => d.toLocaleDateString("sv-SE", STHLM).slice(0, 4);
+  return at.toLocaleDateString(LOCALE[lang] ?? "sv-SE", {
+    ...STHLM,
+    day: "numeric",
+    month: "long",
+    ...(year(at) !== year(new Date()) && { year: "numeric" }),
+  });
+};
+/** "21 december kl. 11:20" */
+export const formatDayTime = (iso: string, lang = "sv") =>
+  `${formatDay(iso, lang)}${lang === "sv" ? " kl. " : ", "}${new Date(
+    iso,
+  ).toLocaleTimeString(LOCALE[lang] ?? "sv-SE", {
+    ...STHLM,
+    hour: "2-digit",
+    minute: "2-digit",
+  })}`;
+
 export const NO_INBOX: InboxCount = { unread: 0, works_in_queue: false };
 
 export const STATUS_TEXT: Record<InskickStatus, string> = {

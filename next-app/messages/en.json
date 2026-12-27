@@ -337,24 +337,9 @@
     "kind": "Type",
     "received": "Received",
     "registration": "View registration and history",
-    "mail": "Email",
-    "reply": "Reply · {{date}}",
-    "replyFrom": "Reply from {{name}} · {{date}}",
-    "question": "To {{to}} · {{date}}",
     "toSender": "the sender",
     "toHolder": "the holder",
     "toManagers": "the genebank managers",
-    "noAnswer": "no reply yet",
-    "mailStatus": {
-      "queued": "waiting in the mail queue",
-      "sending": "sending",
-      "sent": "sent",
-      "bounced": "bounced",
-      "failed": "could not be sent",
-      "cancelled": "stopped",
-      "logged": "logged, not sent",
-      "blocked": "blocked"
-    },
     "subject": "Subject",
     "unverified": "Unverified sender",
     "noEmail": "No email is sent to this address.",
@@ -377,7 +362,102 @@
     "messageToSender": "Message to sender",
     "requestEffect": "Sending marks the case as incomplete. The sender can attach the image in a reply.",
     "send": "Send",
-    "maybeReply": "Possibly a reply"
+    "maybeReply": "Possibly a reply",
+    "messages": "Messages",
+    "noMessages": "No messages yet.",
+    "toHolderOf": "the holder of {{herd}}",
+    "sellerOf": "the seller ({{herd}})",
+    "message": {
+      "you": "You",
+      "me": "you",
+      "someone": "Someone",
+      "arrived": "{{name}} wrote to your team",
+      "arrivedUnknown": "A message came in",
+      "sent": "{{name}} wrote to {{to}}",
+      "answer": "{{name}} answered {{to}}",
+      "answerUnknown": "An answer came in",
+      "note": "{{name}} wrote a note",
+      "private": "Only for those who work with the inbox",
+      "toQuestion": "Answer to the question of {{date}}",
+      "answered": "Answered",
+      "noAnswer": "Sent, no answer yet",
+      "noAnswerYet": "No answer yet",
+      "soon": "Will be sent soon",
+      "logged": "Logged, not sent",
+      "notSent": "Not sent",
+      "why": {
+        "bounced": "The mail did not reach the address.",
+        "failed": "The mail could not be sent.",
+        "cancelled": "The mail was stopped before it was sent.",
+        "blocked": "Mail to the address is blocked.",
+        "nobody": "No mail can go to the sender."
+      },
+      "partly": "The mail to one of them did not arrive.",
+      "rest": "About what is missing",
+      "wasSent": "Sent",
+      "part": "With a part of the photo"
+    },
+    "wait": {
+      "since": "since {{since}}",
+      "notAsked": "The case has no question that was sent.",
+      "lost": "The mail with the question did not arrive, so nobody has it.",
+      "notTold": "No mail about it has gone to the sender.",
+      "answer": {
+        "badge": "Waiting for an answer",
+        "full": "The case has waited for an answer from {{who}} since {{since}}.",
+        "bare": "The case has waited for an answer since {{since}}."
+      },
+      "sale": {
+        "badge": "Waiting for an answer about the sale",
+        "full": "The case has waited for {{who}} to answer the sale request since {{since}}.",
+        "bare": "The case has waited for an answer to the sale request since {{since}}."
+      },
+      "parent": {
+        "badge": "Waiting for a parent",
+        "bare": "The case has waited for a parent to be registered since {{since}}."
+      },
+      "rest": {
+        "badge": "Waiting for what is missing",
+        "full": "The case has waited for {{who}} to send what is missing since {{since}}.",
+        "bare": "The case has waited for what is missing since {{since}}."
+      },
+      "manager": {
+        "badge": "Waiting for the gene bank manager",
+        "full": "The case has waited for the gene bank manager, {{who}}, since {{since}}.",
+        "bare": "The case has waited for the gene bank manager since {{since}}."
+      },
+      "sinceFirst": "Since {{since}}"
+    },
+    "toBreederOf": "the breeder, {{herd}}",
+    "ask": {
+      "reply": "Reply to {{name}}",
+      "replyHelp": "What does Reply do?",
+      "replyTip": "A mail to the person who sent this in. The answer comes to the case.",
+      "other": "Ask someone else",
+      "someone": "Ask someone",
+      "otherHelp": "What does Ask someone else do?",
+      "otherTip": "A mail to a breeder or to the gene bank's other managers. You choose. The answer comes to the case.",
+      "formReply": "Reply to the sender",
+      "formOther": "Ask someone else",
+      "whom": "Whom do you want to ask?",
+      "to": {
+        "innehavaren": "The breeder or another herd",
+        "genbanksansvarig": "The gene bank's other managers"
+      },
+      "managers": "the gene bank's other managers",
+      "herd": "The herd that should get the question",
+      "goesTo": "This will be a mail to",
+      "comesBack": "The answer comes here, to the case.",
+      "attach": "Send part of the photo along",
+      "frame": "Drag the frame on the photo around what the question is about.",
+      "frameDiffers": "Drag the frame on the photo around the lines that differ. Leave out the seller and the buyer.",
+      "send": "Send the mail",
+      "cancel": "Cancel",
+      "question": "Your question",
+      "unsure": "The connection was lost. We do not know whether the mail was sent. Open the case in a new tab and look at the messages before you send again.",
+      "showPhoto": "Show the photo",
+      "backToForm": "Back to the question"
+    }
   },
   "common": {
     "save": "Save",
@@ -1298,6 +1378,7 @@
   "bunnyEdit": {
     "title": "Edit kit",
     "label": "Name/marking",
+    "labelInAd": "Shown in the ad if you advertise the litter. Do not write the buyer's name here.",
     "sex": "Sex",
     "sexFemale": "Female",
     "sexMale": "Male",
@@ -1513,7 +1594,6 @@
       "avsandaren": "About the sender",
       "innehavaren": "About the holder of {{herd}}"
     },
-    "heading": "Note · {{date}}",
     "save": "Save the note",
     "cancel": "Cancel"
   },
@@ -1581,7 +1661,13 @@
     "enlargeNamed": "Enlarge the photo: {{what}}",
     "belongAds": "Everyone can see the photos when the rabbit has an ad. Only signed-in members see the photographer's name.",
     "removeQuestionAds": "Remove the photo? It also disappears from the ad. This cannot be undone.",
-    "certificateNeverAds": "It is never included in an ad."
+    "certificateNeverAds": "It is never included in an ad.",
+    "litterAlt": "Photo {{n}} of {{total}} of the litter",
+    "litterBelong": "The photos belong to the litter and stay with the litter. When the litter has an ad, everyone can see them. Only signed-in members see the photographer's name.",
+    "litterFull": "The litter has eight photos. Remove one if you want to add a new one.",
+    "litterFirst": "First",
+    "litterMakeFirst": "Show first",
+    "litterMadeFirst": "The photo is now shown first."
   },
   "otherCases": {
     "title": "More cases",
@@ -1677,7 +1763,6 @@
       "save": "Save changes",
       "back": "Change",
       "signedOut": "You are signed out. What you have written is kept. Sign in again.",
-      "chooseAudience": "Choose who you want to sell to.",
       "contactNoEmail": "We have no e-mail address for you. Buyers reach you by phone, so tick to show your number. You get no reminder before the ad expires.",
       "taken": "Already in another ad",
       "wanted": "What are you looking for?",
@@ -1722,11 +1807,13 @@
       "reason": {
         "ratt": "You no longer have access to the herd.",
         "atkomst": "Your account does not have access to the real Stamboken yet.",
-        "annan_annons": "The rabbit is in a newer ad.",
+        "annan_annons": "There is a newer ad.",
         "utan_intyg": "The rabbit has no certificate. No one else sees the ad.",
         "sald": "The rabbit is sold.",
         "borta": "The rabbit is no longer in the herd.",
-        "medlemskap": "Your membership is not active. You can only remove the ad."
+        "medlemskap": "Your membership is not active. You can only remove the ad.",
+        "kull_slut": "There are no kits for sale. No one else sees the ad.",
+        "kull_ofullstandig": "The litter lacks a mother, father or birth date. The gene bank manager helps you correct the litter."
       },
       "by": "In the name of {{name}}.",
       "see": "See",
@@ -1737,7 +1824,7 @@
       "failed": "It did not work. Check that you are online and try again.",
       "testHost": "The ads are real, also when you are in the test environment.",
       "earlier": "Earlier ads ({{n}})",
-      "start": "Start on the rabbit's page.",
+      "start": "Start on the rabbit's page, or on the litter under Litters and matings.",
       "writeWanted": "Write a wanted ad",
       "untitled": "Wanted ad without a title"
     },
@@ -1754,6 +1841,33 @@
       "none": "No ads are ticked for Koharen right now.",
       "download": "Download the ads",
       "testHost": "The file can only be fetched in the real Stamboken."
+    },
+    "litter": {
+      "advertise": "Advertise the litter",
+      "needs_mother": "The litter lacks a mother and cannot be advertised. The gene bank manager helps you correct the litter.",
+      "needs_father": "The litter lacks a father and cannot be advertised. The gene bank manager helps you correct the litter.",
+      "needs_parents": "The litter lacks a mother and father and cannot be advertised. The gene bank manager helps you correct the litter.",
+      "needs_born": "Correct the litter's birth date, then you can advertise it.",
+      "rests": "The ad is not shown right now.",
+      "back_mother": "The litter lacks a mother. The gene bank manager helps you correct the litter.",
+      "back_father": "The litter lacks a father. The gene bank manager helps you correct the litter.",
+      "back_parents": "The litter lacks a mother and father. The gene bank manager helps you correct the litter.",
+      "back_born": "Correct the litter's birth date, then it is shown again.",
+      "soldOut": "The kits in the ad are no longer for sale.",
+      "noKits": "There are no kits for sale.",
+      "photos": "Photos of the litter",
+      "which": "Which kits are for sale?",
+      "chooseKits": "Choose at least one kit.",
+      "fromRoster": "The kits come from the litter list. Their name/marking, sex and colour are shown in the ad. Feel free to give them nicknames in the litter list, so that it is easy to say which one it is about. Do not write the buyer's name there.",
+      "sexUnknown": "Not yet known if doe or buck",
+      "keeping": "According to the litter list you are keeping this one.",
+      "about": "Tell about the kits",
+      "price": "Price in kronor per kit (optional)",
+      "certificate": "The kits get certificates before they are sold.",
+      "photosShown": "All photos of the litter are shown in the ad, to anyone. Remove any you do not want to show. Do not put certificates among the photos, as they may carry other people's names and addresses.",
+      "koharen": "The gene bank manager collects the ads when the next issue is made. Your name, your herd number, the town and the contact details you have ticked are then printed. Mother and father, when the kits were born, how many they were and their name/marking, sex and colour are printed too. The photos, with the photographer's name, are included if the association may use them.",
+      "size_one": "{{count}} kit born",
+      "size_other": "{{count}} kits born"
     }
   }
 }

@@ -527,6 +527,7 @@ def _reply_mail(params):
     return {
         "title": title_of(ad),
         "wanted": ad.kind == "sok",
+        "litter": ad.breeding_id is not None,
         "message": _quoted_lines(message.body),
         "lines": sender_lines(message),
         "reply_to": message.sender_email,
@@ -658,6 +659,7 @@ def _reminder_mail(params):
     return {
         "title": own_title_of(ad),
         "wanted": ad.kind == "sok",
+        "litter": ad.breeding_id is not None,
         "date": sv_date(ad.expires_at.astimezone(ZoneInfo("Europe/Stockholm")).date()),
         "token": mail.link_token(link_purpose(ad, address), ad.id),
     }

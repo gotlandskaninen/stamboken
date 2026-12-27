@@ -15,7 +15,9 @@ export type Photo = {
 };
 
 export type Photos = {
-  individual_id: number;
+  /** A rabbit's list has this, a litter's `breeding_id`. */
+  individual_id?: number;
+  breeding_id?: number;
   photos: Photo[];
   may_edit: boolean;
   max: number;
@@ -36,17 +38,20 @@ async function call<T>(run: () => Promise<T>): Promise<PhotoResult<T>> {
   }
 }
 
-const list = (number: string) =>
-  `/v2/individual/${encodeURIComponent(number)}/foton`;
+// a text is a rabbit's number, a number is a litter's id
+const list = (of: string | number) =>
+  typeof of === "number"
+    ? `/v2/kull/${of}/foton`
+    : `/v2/individual/${encodeURIComponent(of)}/foton`;
 const one = (id: string) => `/v2/foton/${encodeURIComponent(id)}`;
 
-export async function listPhotos(number: string, env: Mode) {
-  return call(() => fetchApi<Photos>(list(number), { expectedMode: env }));
+export async function listPhotos(of: string | number, env: Mode) {
+  return call(() => fetchApi<Photos>(list(of), { expectedMode: env }));
 }
 
-export async function addPhoto(number: string, data: FormData, env: Mode) {
+export async function addPhoto(of: string | number, data: FormData, env: Mode) {
   return call(() =>
-    fetchApi<Photo>(list(number), {
+    fetchApi<Photo>(list(of), {
       method: "POST",
       body: data,
       timeout: 60000, // a ticked photo is large, and the server cuts three sizes of it

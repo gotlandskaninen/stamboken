@@ -541,6 +541,25 @@ describe("Back and old text", () => {
     ).toBeNull();
   });
 
+  it("text typed after a save whose answer never came is found on the draft", () => {
+    const start = "marknad:5:prod:kanin1";
+    const left = JSON.stringify({ body: "Skrivet efteråt." });
+    sessionStorage.setItem(start, left);
+    form({ ad: published() });
+    expect(text().value).toBe(fields().body);
+    cleanup();
+    form({ ad: draft() });
+    expect(text().value).toBe("Skrivet efteråt.");
+    expect(
+      screen.getByText("Du har ändringar som inte är sparade."),
+    ).toBeInTheDocument();
+    expect(kept(start)).toBeNull();
+    press("Ta bort ändringarna");
+    cleanup();
+    form({ ad: draft() });
+    expect(text().value).toBe(fields().body);
+  });
+
   it("kept text on a draft is announced and can be thrown away", () => {
     const old = draft().updated_at;
     sessionStorage.setItem(
@@ -865,17 +884,14 @@ describe("the final round", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("a stored draft without an audience has none chosen, and is not previewed", async () => {
+  it("a stored draft without an audience is preselected as a new ad", async () => {
     form({ ad: draft({ fields: fields({ audience: null }) }) });
-    for (const option of screen.getAllByRole("radio"))
-      expect(option).not.toBeChecked();
+    expect(all()).toBeChecked();
     press("Förhandsgranska");
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Välj vem du vill sälja till.",
-    );
-    expect(actions.updateListing).not.toHaveBeenCalled();
-    fireEvent.click(all());
-    expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(actions.previewListing).toHaveBeenCalled());
+    // still not stored as the seller's choice
+    expect(actions.updateListing.mock.calls[0][1].audience).toBeNull();
+    expect(actions.previewListing.mock.calls[0][1].audience).toBe("alla");
   });
 
   it.each(["Testby, Testlän", "621 55", "testby"])(

@@ -2,7 +2,10 @@
 A rabbit's photos (#703): list, add, change, remove and serve them, the ones the association may use, and the
 digital certificate as a picture.
 
-The rules are utils/rabbit_photo.py's. Who sees the photos: whoever sees the rabbit, as for its paper certificate.
+A litter's photos (#60) are under /kull/<breeding_id>; /foton/<id> serves both.
+
+The rules are utils/rabbit_photo.py's. Who sees the photos: whoever sees the rabbit, as for its paper certificate; a
+litter's, its herd and the genebank's managers and admins.
 """
 
 import io
@@ -12,6 +15,7 @@ import uuid
 from zoneinfo import ZoneInfo
 
 import pypdfium2
+import utils.annonser as annonser
 import utils.data_access as da
 import utils.rabbit_photo as rp
 import utils.settings as settings
@@ -22,6 +26,7 @@ from peewee import JOIN, Case
 from utils.cert_acess import filename_part
 from utils.database import (
     DB_PROXY,
+    Breeding,
     Color,
     Herd,
     Individual,
@@ -93,23 +98,48 @@ def _no_photo():
     return problem(404, "Not Found", "Bilden finns inte.")
 
 
+def _litter(breeding_id):
+    """The litter, if the user may see its photos, else None."""
+    litter = Breeding.get_or_none(Breeding.id == breeding_id)
+    return litter if litter and rp.sees_litter(current_user, litter) else None
+
+
+def _no_litter():
+    return problem(404, "Not Found", "Kullen finns inte.")
+
+
 def _sees(photo):
-    """The photo's rabbit, if the user sees it."""
+    """The photo's rabbit or litter, if the user sees it."""
+    if photo.breeding_id:
+        return _litter(photo.breeding_id)
     return _rabbit(Individual.get_by_id(photo.individual_id).number)
 
 
 def _association_reads(photo):
-    """A ticked photo is the association's to see: the rabbit's genebank managers and admins."""
+    """A ticked photo is the association's to see: the rabbit's or litter's genebank managers and admins."""
     if not photo.allowed_at:
         return False
+    if photo.breeding_id:
+        herd = Breeding.get_by_id(photo.breeding_id).breeding_herd_id
+        return current_user.is_admin or herd.genebank_id in (current_user.is_manager or [])
     individual = Individual.get_or_none((Individual.id == photo.individual_id) & not_voided())
     return individual is not None and rp.is_staff(current_user, individual)
 
 
+def _may_edit_litter(litter):
+    return not settings.service.demo_instance and rp.may_change_litter(current_user, litter)
+
+
 def _listed(individual, photos):
+    return _rows(photos, rp.photos(individual), _may_edit(individual))
+
+
+def _listed_litter(litter, photos):
+    return _rows(photos, rp.litter_photos(litter.id), _may_edit_litter(litter))
+
+
+def _rows(photos, shown, may_edit):
     """The photos as the page gets them; the flags say what `change` and `remove` will let this user do."""
-    shown = rp.photos(individual)
-    may_edit = _may_edit(individual)
     demo = settings.service.demo_instance
     return [
         {
@@ -153,6 +183,50 @@ def add_photo(number):
         return _no_rabbit()
     rp.require_may_change(current_user, individual)  # before an image is decoded; asked again under the lock
 
+    def add(image, photo_id, allowed, photographer):
+        return rp.add(individual, current_user, image, photo_id, allowed, photographer)
+
+    moved = "Numret hör nu till en annan kanin. Ladda om sidan."
+    return _upload("individual_id", individual.id, moved, add, lambda added: _listed(individual, added))
+
+
+@rabbit_photos_bp.route("/kull/<int:breeding_id>/foton", methods=["GET"])  # [Next.js]
+@json_login_required
+def list_litter_photos(breeding_id):
+    litter = _litter(breeding_id)
+    if litter is None:
+        return _no_litter()
+    return jsonify(
+        {
+            "breeding_id": litter.id,
+            "photos": _listed_litter(litter, rp.litter_photos(litter.id)),
+            "may_edit": _may_edit_litter(litter),
+            "max": rp.MAX_PHOTOS,
+        }
+    )
+
+
+@rabbit_photos_bp.route("/kull/<int:breeding_id>/foton", methods=["POST"])  # [Next.js]
+@json_login_required
+@limiter.limit("200 per hour", key_func=lambda: str(current_user.id))
+def add_litter_photo(breeding_id):
+    request.max_content_length = MAX_FILE_REQUEST
+    if settings.service.demo_instance:
+        return problem(403, "Forbidden", PHOTOS_NOT_IN_DEMO)
+    litter = _litter(breeding_id)
+    if litter is None:
+        return _no_litter()
+    rp.require_may_change_litter(current_user, litter)
+
+    def add(image, photo_id, allowed, photographer):
+        return rp.add_litter(litter.id, current_user, image, photo_id, allowed, photographer)
+
+    other = "Bilden hör till en annan kull. Ladda om sidan."
+    return _upload("breeding_id", litter.id, other, add, lambda added: _listed_litter(litter, added))
+
+
+def _upload(owner_field, owner_id, other_owner, add, listed):
+    """The upload's form, checked, and `add` called with its one picture."""
     file = request.files.get("file")
     if file is None:
         return problem(400, "Bad Request", "Ingen fil bifogad.")
@@ -163,25 +237,24 @@ def add_photo(number):
     allowed = request.form.get("allowed", "false")
     if allowed not in ("true", "false"):
         return problem(400, "Bad Request", "Fältet 'allowed' måste vara true eller false.")
-    shown_id = request.form.get("individual_id")
+    shown_id = request.form.get(owner_field)
     if not shown_id:
-        return problem(400, "Bad Request", "Fältet 'individual_id' saknas.")
-    if shown_id != str(individual.id):
-        return problem(409, "Conflict", "Numret hör nu till en annan kanin. Ladda om sidan.")
+        return problem(400, "Bad Request", f"Fältet '{owner_field}' saknas.")
+    if shown_id != str(owner_id):
+        return problem(409, "Conflict", other_owner)
 
     if _kind(file) not in ("jpeg", "png", "webp", "heic"):  # _each_image would take a PDF too
         return problem(415, "Unsupported Media Type", "Otillåten filtyp. Bara JPEG, PNG, WebP och HEIC.")
     added = []
 
-    def add(image):
-        photographer = request.form.get("photographer")
-        added.append(rp.add(individual, current_user, image, photo_id, allowed == "true", photographer))
+    def keep(image):
+        added.append(add(image, photo_id, allowed == "true", request.form.get("photographer")))
 
     try:
-        _each_image(file, 1, add)
+        _each_image(file, 1, keep)
     except _Refused as refused:
         return refused.response
-    return jsonify(_listed(individual, added)[0]), 201
+    return jsonify(listed(added)[0]), 201
 
 
 @rabbit_photos_bp.route("/foton/<uuid:photo_id>", methods=["PATCH"])  # [Next.js]
@@ -212,7 +285,8 @@ def change_photo(photo_id):
         raise
     if seen is None:
         return "", 204  # nothing about a rabbit or photo the caller cannot see
-    return jsonify(_listed(seen, [photo])[0])
+    listed = _listed_litter if photo.breeding_id else _listed
+    return jsonify(listed(seen, [photo])[0])
 
 
 @rabbit_photos_bp.route("/foton/<uuid:photo_id>", methods=["DELETE"])  # [Next.js]
@@ -259,13 +333,33 @@ def allowed_photos():
     holder = latest_ht_per_individual(distinct_on=True).alias("holder")
     query = (
         RabbitPhoto.select(RabbitPhoto, Individual.number, Individual.name, Color.name.alias("color"))
-        .join(Individual, on=(RabbitPhoto.individual == Individual.id), attr="rabbit")
+        .join(Individual, JOIN.LEFT_OUTER, on=(RabbitPhoto.individual == Individual.id), attr="rabbit")
         .join(Color, JOIN.LEFT_OUTER, on=(Individual.color == Color.id))
         .switch(Individual)
         .join(holder, JOIN.LEFT_OUTER, on=(Individual.id == holder.c.i_id))
-        # no row: the origin herd holds it; a row without a herd: held nowhere known, as is_staff says
-        .join(Herd, on=(Herd.id == Case(None, [(holder.c.i_id.is_null(), Individual.origin_herd_id)], holder.c.herd)))
-        .where(RabbitPhoto.allowed_at.is_null(False), not_voided(), Herd.genebank == genebank_id)
+        .switch(RabbitPhoto)
+        .join(Breeding, JOIN.LEFT_OUTER, on=(RabbitPhoto.breeding == Breeding.id), attr="litter")
+        # a litter's herd; for a rabbit without a tracking row its origin herd; a row without a herd: held nowhere
+        # known, as is_staff says
+        .join(
+            Herd,
+            on=(
+                Herd.id
+                == Case(
+                    None,
+                    [
+                        (RabbitPhoto.breeding.is_null(False), Breeding.breeding_herd_id),
+                        (holder.c.i_id.is_null(), Individual.origin_herd_id),
+                    ],
+                    holder.c.herd,
+                )
+            ),
+        )
+        .where(
+            RabbitPhoto.allowed_at.is_null(False),
+            RabbitPhoto.breeding.is_null(False) | not_voided(),
+            Herd.genebank == genebank_id,
+        )
         .order_by(RabbitPhoto.created_at.desc(), RabbitPhoto.id)
     )
     page = min(max(request.args.get("sida", 1, type=int), 1), 10**9)  # or the offset overflows bigint
@@ -278,10 +372,18 @@ def allowed_photos():
             "photographer": row["photographer"],
             "date": row["created_at"].astimezone(ZoneInfo("Europe/Stockholm")).date().isoformat(),
             "large": row["large"],
+            **_litter_row(row["breeding"]),
         }
         for row in query.paginate(page, PER_PAGE).dicts()
     ]
     return jsonify({"photos": photos, "total": query.count(), "per_page": PER_PAGE})
+
+
+def _litter_row(breeding_id):
+    """What a litter's photo says in the association's list in place of a rabbit."""
+    if not breeding_id:
+        return {}
+    return {"breeding_id": breeding_id, "name": annonser.litter_title(Breeding.get_by_id(breeding_id), True)}
 
 
 @rabbit_photos_bp.route("/foton/<uuid:photo_id>/original", methods=["GET"])  # [Next.js]
@@ -293,12 +395,16 @@ def download_photo(photo_id):
     # The cookie too, as the priorities export: a saved link while the user believes they are in the testmiljö.
     if test_environment() or request.cookies.get("sb_mode") == "demo":
         return problem(403, "Inte i testmiljön", DEMO_EXPORT_REFUSED)
-    rabbit = Individual.get_by_id(photo.individual_id)
-    filename = "-".join(filter(None, map(filename_part, (rabbit.name, rabbit.number)))) + ".jpg"
+    if photo.breeding_id:
+        filename = f"kull-{photo.breeding_id}.jpg"
+    else:
+        rabbit = Individual.get_by_id(photo.individual_id)
+        filename = "-".join(filter(None, map(filename_part, (rabbit.name, rabbit.number)))) + ".jpg"
     # An old photo is read at the public address, which shows whichever photo is first: read the row again and open
     # the file under the rabbit's lock
     with DB_PROXY.atomic():
-        lock_individuals([photo.individual_id])
+        if photo.individual_id:  # a litter's file has one address
+            lock_individuals([photo.individual_id])
         photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo_id)
         if photo is None or not _association_reads(photo):
             return _no_photo()

@@ -337,24 +337,9 @@
     "kind": "Typ",
     "received": "Inkommet",
     "registration": "Visa registrering och historik",
-    "mail": "Mejlet",
-    "reply": "Svar · {{date}}",
-    "replyFrom": "Svar från {{name}} · {{date}}",
-    "question": "Till {{to}} · {{date}}",
     "toSender": "avsändaren",
     "toHolder": "innehavaren",
     "toManagers": "genbanksansvarig",
-    "noAnswer": "inget svar ännu",
-    "mailStatus": {
-      "queued": "väntar i mejlkön",
-      "sending": "skickas",
-      "sent": "skickat",
-      "bounced": "studsade",
-      "failed": "kunde inte skickas",
-      "cancelled": "stoppades",
-      "logged": "loggat, inte skickat",
-      "blocked": "spärrat"
-    },
     "subject": "Ämne",
     "unverified": "Avsändaren är inte bekräftad",
     "noEmail": "Inget mejl skickas till adressen.",
@@ -377,7 +362,102 @@
     "messageToSender": "Meddelande till avsändaren",
     "requestEffect": "När du skickar markeras ärendet som ofullständigt. Avsändaren kan svara på mejlet med bilden.",
     "send": "Skicka",
-    "maybeReply": "Kanske ett svar"
+    "maybeReply": "Kanske ett svar",
+    "messages": "Meddelanden",
+    "noMessages": "Inga meddelanden än.",
+    "toHolderOf": "innehavaren av {{herd}}",
+    "sellerOf": "säljaren ({{herd}})",
+    "message": {
+      "you": "Du",
+      "me": "dig",
+      "someone": "Någon",
+      "arrived": "{{name}} skrev till er",
+      "arrivedUnknown": "Ett meddelande kom",
+      "sent": "{{name}} skrev till {{to}}",
+      "answer": "{{name}} svarade {{to}}",
+      "answerUnknown": "Ett svar kom",
+      "note": "{{name}} skrev en anteckning",
+      "private": "Bara för er som arbetar med inkorgen",
+      "toQuestion": "Svar på frågan {{date}}",
+      "answered": "Besvarat",
+      "noAnswer": "Skickat, inget svar ännu",
+      "noAnswerYet": "Inget svar ännu",
+      "soon": "Skickas snart",
+      "logged": "Loggat, inte skickat",
+      "notSent": "Inte skickat",
+      "why": {
+        "bounced": "Mejlet kom inte fram till adressen.",
+        "failed": "Mejlet gick inte att skicka.",
+        "cancelled": "Mejlet stoppades innan det skickades.",
+        "blocked": "Mejl till adressen är spärrade.",
+        "nobody": "Inget mejl kan gå till avsändaren."
+      },
+      "partly": "Mejlet till en av dem kom inte fram.",
+      "rest": "Om det som saknas",
+      "wasSent": "Skickat",
+      "part": "Med en del av fotot"
+    },
+    "wait": {
+      "since": "sedan {{since}}",
+      "notAsked": "Ingen skickad fråga finns i ärendet.",
+      "lost": "Mejlet med frågan kom inte fram, så ingen har fått den.",
+      "notTold": "Avsändaren har inte fått något mejl om det.",
+      "answer": {
+        "badge": "Väntar på svar",
+        "full": "Ärendet väntar på svar från {{who}} sedan {{since}}.",
+        "bare": "Ärendet väntar på svar sedan {{since}}."
+      },
+      "sale": {
+        "badge": "Väntar på svar om försäljningen",
+        "full": "Ärendet väntar på svar på försäljningsbegäran från {{who}} sedan {{since}}.",
+        "bare": "Ärendet väntar på svar på försäljningsbegäran sedan {{since}}."
+      },
+      "parent": {
+        "badge": "Väntar på en förälder",
+        "bare": "Ärendet väntar på att en förälder registreras, sedan {{since}}."
+      },
+      "rest": {
+        "badge": "Väntar på komplettering",
+        "full": "Ärendet väntar på komplettering från {{who}} sedan {{since}}.",
+        "bare": "Ärendet väntar på komplettering sedan {{since}}."
+      },
+      "manager": {
+        "badge": "Väntar på genbanksansvarig",
+        "full": "Ärendet väntar på genbanksansvarig, {{who}}, sedan {{since}}.",
+        "bare": "Ärendet väntar på genbanksansvarig sedan {{since}}."
+      },
+      "sinceFirst": "Sedan {{since}}"
+    },
+    "toBreederOf": "uppfödaren, {{herd}}",
+    "ask": {
+      "reply": "Svara {{name}}",
+      "replyHelp": "Vad gör Svara?",
+      "replyTip": "Ett mejl till den som skickade in. Svaret hamnar i ärendet.",
+      "other": "Fråga någon annan",
+      "someone": "Fråga någon",
+      "otherHelp": "Vad gör Fråga någon annan?",
+      "otherTip": "Ett mejl till en uppfödare eller till genbankens andra genbanksansvariga. Du väljer vem. Svaret hamnar i ärendet.",
+      "formReply": "Svara avsändaren",
+      "formOther": "Fråga någon annan",
+      "whom": "Vem vill du fråga?",
+      "to": {
+        "innehavaren": "Uppfödaren eller en annan besättning",
+        "genbanksansvarig": "Genbankens andra genbanksansvariga"
+      },
+      "managers": "genbankens andra genbanksansvariga",
+      "herd": "Besättningen som ska få frågan",
+      "goesTo": "Det här blir ett mejl till",
+      "comesBack": "Svaret hamnar här i ärendet.",
+      "attach": "Skicka med en del av fotot",
+      "frame": "Dra ramen på fotot runt det som frågan gäller.",
+      "frameDiffers": "Dra ramen på fotot runt raderna som skiljer. Säljare och köpare ska inte med.",
+      "send": "Skicka mejlet",
+      "cancel": "Avbryt",
+      "question": "Din fråga",
+      "unsure": "Anslutningen bröts. Vi vet inte om mejlet gick iväg. Öppna ärendet i en ny flik och titta bland meddelandena innan du skickar igen.",
+      "showPhoto": "Visa fotot",
+      "backToForm": "Tillbaka till frågan"
+    }
   },
   "common": {
     "save": "Spara",
@@ -1440,6 +1520,7 @@
   "bunnyEdit": {
     "title": "Redigera unge",
     "label": "Namn/märkning",
+    "labelInAd": "Syns i annonsen om du annonserar kullen. Skriv inte köparens namn här.",
     "sex": "Kön",
     "sexFemale": "Hona",
     "sexMale": "Hane",
@@ -1655,7 +1736,6 @@
       "avsandaren": "Gäller avsändaren",
       "innehavaren": "Gäller innehavaren av {{herd}}"
     },
-    "heading": "Anteckning · {{date}}",
     "save": "Spara anteckningen",
     "cancel": "Avbryt"
   },
@@ -1723,7 +1803,13 @@
     "enlargeNamed": "Förstora bilden: {{what}}",
     "belongAds": "Alla kan se bilderna när kaninen har en annons. Fotografens namn ser bara inloggade medlemmar.",
     "removeQuestionAds": "Ta bort bilden? Den försvinner också ur annonsen. Det går inte att ångra.",
-    "certificateNeverAds": "Det kommer aldrig med i en annons."
+    "certificateNeverAds": "Det kommer aldrig med i en annons.",
+    "litterAlt": "Bild {{n}} av {{total}} på kullen",
+    "litterBelong": "Bilderna hör till kullen och stannar på kullen. Har kullen en annons kan alla se dem. Fotografens namn ser bara inloggade medlemmar.",
+    "litterFull": "Kullen har åtta bilder. Ta bort en om du vill lägga till en ny.",
+    "litterFirst": "Först",
+    "litterMakeFirst": "Visa först",
+    "litterMadeFirst": "Bilden visas nu först."
   },
   "otherCases": {
     "title": "Fler ärenden",
@@ -1819,7 +1905,6 @@
       "save": "Spara ändringarna",
       "back": "Ändra",
       "signedOut": "Du är utloggad. Det du har skrivit finns kvar. Logga in igen.",
-      "chooseAudience": "Välj vem du vill sälja till.",
       "contactNoEmail": "Vi har ingen e-postadress till dig. Köpare når dig på telefonnumret, så kryssa för att visa det. Du får ingen påminnelse innan annonsen går ut.",
       "taken": "Finns redan i en annan annons",
       "wanted": "Vad söker du?",
@@ -1864,11 +1949,13 @@
       "reason": {
         "ratt": "Du har inte längre tillgång till besättningen.",
         "atkomst": "Ditt konto har inte tillgång till riktiga Stamboken än.",
-        "annan_annons": "Kaninen finns i en nyare annons.",
+        "annan_annons": "Det finns en nyare annons.",
         "utan_intyg": "Kaninen saknar intyg. Ingen annan ser annonsen.",
         "sald": "Kaninen är såld.",
         "borta": "Kaninen finns inte längre i besättningen.",
-        "medlemskap": "Ditt medlemskap är inte aktivt. Du kan bara ta bort annonsen."
+        "medlemskap": "Ditt medlemskap är inte aktivt. Du kan bara ta bort annonsen.",
+        "kull_slut": "Det finns inga ungar till salu. Ingen annan ser annonsen.",
+        "kull_ofullstandig": "Kullen saknar mor, far eller födelsedatum. Genbanksansvarig hjälper dig att rätta kullen."
       },
       "by": "Står på {{name}}.",
       "see": "Se",
@@ -1879,7 +1966,7 @@
       "failed": "Det gick inte. Kontrollera att du har internet och försök igen.",
       "testHost": "Annonserna är riktiga, också när du är i testmiljön.",
       "earlier": "Tidigare annonser ({{n}})",
-      "start": "Börja på kaninens sida.",
+      "start": "Börja på kaninens sida, eller på kullen under Kullar och parningar.",
       "writeWanted": "Skriv en sökes-annons",
       "untitled": "Sökes-annons utan rubrik"
     },
@@ -1896,6 +1983,33 @@
       "none": "Inga annonser är kryssade för Koharen just nu.",
       "download": "Ladda ner annonserna",
       "testHost": "Filen går bara att hämta i riktiga Stamboken."
+    },
+    "litter": {
+      "advertise": "Annonsera kullen",
+      "needs_mother": "Kullen saknar mor och kan inte annonseras. Genbanksansvarig hjälper dig att rätta kullen.",
+      "needs_father": "Kullen saknar far och kan inte annonseras. Genbanksansvarig hjälper dig att rätta kullen.",
+      "needs_parents": "Kullen saknar mor och far och kan inte annonseras. Genbanksansvarig hjälper dig att rätta kullen.",
+      "needs_born": "Rätta kullens födelsedatum, så kan du annonsera den.",
+      "rests": "Annonsen visas inte just nu.",
+      "back_mother": "Kullen saknar mor. Genbanksansvarig hjälper dig att rätta kullen.",
+      "back_father": "Kullen saknar far. Genbanksansvarig hjälper dig att rätta kullen.",
+      "back_parents": "Kullen saknar mor och far. Genbanksansvarig hjälper dig att rätta kullen.",
+      "back_born": "Rätta kullens födelsedatum, så visas den igen.",
+      "soldOut": "Ungarna i annonsen är inte till salu längre.",
+      "noKits": "Det finns inga ungar till salu.",
+      "photos": "Bilder på kullen",
+      "which": "Vilka ungar är till salu?",
+      "chooseKits": "Välj minst en unge.",
+      "fromRoster": "Ungarna kommer från kullistan. Deras namn/märkning, kön och färg syns i annonsen. Ge dem gärna smeknamn i kullistan, så är det lätt att säga vilken det gäller. Skriv inte köparens namn där.",
+      "sexUnknown": "Oklart om hona eller hane",
+      "keeping": "Enligt kullistan ska du behålla den.",
+      "about": "Berätta om ungarna",
+      "price": "Pris i kronor per unge (om du vill)",
+      "certificate": "Ungarna får intyg innan de säljs.",
+      "photosShown": "Alla bilder på kullen visas i annonsen, för vem som helst. Ta bort den du inte vill visa. Lägg inte intyg bland bilderna, för där kan andras namn och adresser stå.",
+      "koharen": "Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Mor och far, när ungarna föddes, hur många de var och ungarnas namn/märkning, kön och färg trycks också. Bilderna, med fotografens namn, är med om föreningen får använda dem.",
+      "size_one": "{{count}} född unge",
+      "size_other": "{{count}} födda ungar"
     }
   }
 }
