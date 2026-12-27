@@ -1,7 +1,23 @@
 "use client";
 
 import { GRANDPARENTS, type Differing } from "./ReconcileTable";
+import type { RowKey } from "../lib";
 import styles from "../inkorg.module.css";
+
+/** The rows the certificate's save may write on the rabbit (#701, #729), as a sentence names them. */
+const THE: Partial<Record<RowKey, string>> = {
+  name: "namnet",
+  eye_color: "ögonfärgen",
+  claw_color: "klofärgen",
+  belly_color: "färgen på buken",
+};
+export const isWritable = (key: RowKey) => key in THE;
+
+const listed = (words: string[]) =>
+  words.length > 1
+    ? `${words.slice(0, -1).join(", ")} och ${words[words.length - 1]}`
+    : words[0];
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 /**
  * #617: a row of the table where the paper differs from the registry needs the handler's word before the
@@ -16,10 +32,14 @@ export function SkiljerBox({
   onAsk,
   onKeep,
   onUndo,
-  rename,
-  renaming,
-  onRename,
-  onUndoRename,
+  change,
+  changing,
+  onChange,
+  onUndoChange,
+  newName,
+  naming,
+  onName,
+  onUndoName,
 }: {
   locked: Differing[];
   kept: Differing[];
@@ -30,28 +50,20 @@ export function SkiljerBox({
   onAsk: () => void;
   onKeep: () => void;
   onUndo: () => void;
-  /**
-   * #701: the paper's name, when it may replace Stamboken's (`registry`, "" for none). `may` false: it differs, but
-   * this handler may not change it.
-   */
-  rename: { typed: string; registry: string; may: boolean } | null;
-  renaming: boolean;
-  onRename: () => void;
-  onUndoRename: () => void;
+  /** #701, #729: the paper's values may replace Stamboken's. `may` false: not for this handler. */
+  change: { rows: Differing[]; may: boolean } | null;
+  changing: boolean;
+  onChange: () => void;
+  onUndoChange: () => void;
+  /** The paper's name, for a rabbit Stamboken has none of. */
+  newName: string | null;
+  naming: boolean;
+  onName: () => void;
+  onUndoName: () => void;
 }) {
-  if (!locked.length && !kept.length && !rename?.may) return null;
-  const nameless = rename && !rename.registry;
-  const renameButton = rename?.may && !renaming && (
-    <button
-      type="button"
-      className="sb-btn sb-btn-secondary sb-btn-sm"
-      onClick={onRename}
-    >
-      {nameless
-        ? `Lägg in namnet ${rename.typed} i Stamboken`
-        : `Intyget stämmer: ändra namnet i Stamboken till ${rename.typed}`}
-    </button>
-  );
+  if (!locked.length && !kept.length && !changing && !newName) return null;
+  const words = change?.rows.map((r) => THE[r.key]!) ?? [];
+  const onlyName = change?.rows.length === 1 && change.rows[0].key === "name";
   return (
     <section className={styles.note} aria-label="Skiljer från Stamboken">
       {locked.length > 0 && (
@@ -68,14 +80,23 @@ export function SkiljerBox({
             ))}
           </ul>
           <p>Vad gäller?</p>
-          {rename && !rename.may && (
+          {change && !change.may && (
             <p>
-              Du får inte ändra namnet. Stämmer intyget, lämna ärendet till
-              genbanksansvarig.
+              Du får inte ändra {listed(words)}. Stämmer intyget, lämna ärendet
+              till genbanksansvarig.
             </p>
           )}
           <div className={styles.row}>
-            {renameButton}
+            {change?.may && (
+              <button
+                type="button"
+                className="sb-btn sb-btn-secondary sb-btn-sm"
+                onClick={onChange}
+              >
+                Intyget stämmer: ändra {listed(words)} i Stamboken
+                {change.rows.length === 1 && ` till ${change.rows[0].typed}`}
+              </button>
+            )}
             <button
               type="button"
               className="sb-btn sb-btn-secondary sb-btn-sm"
@@ -96,23 +117,46 @@ export function SkiljerBox({
           </div>
         </>
       )}
-      {nameless && !renaming && rename.may && (
+      {newName && !naming && (
         <>
           <p>Stamboken har inget namn på kaninen.</p>
-          <div className={styles.row}>{renameButton}</div>
+          <div className={styles.row}>
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              onClick={onName}
+            >
+              Lägg in namnet {newName} i Stamboken
+            </button>
+          </div>
         </>
       )}
-      {renaming && rename && (
+      {naming && (
         <p>
-          Namnet{" "}
-          {rename.registry ? `ändras från ${rename.registry} till` : "blir"}{" "}
-          {rename.typed} när du sparar.{" "}
+          Namnet blir {newName} när du sparar.{" "}
           <button
             type="button"
             className="sb-btn sb-btn-secondary sb-btn-sm"
-            onClick={onUndoRename}
+            onClick={onUndoName}
           >
             Ändra inte namnet
+          </button>
+        </p>
+      )}
+      {changing && change && (
+        <p>
+          {change.rows.map((r) => (
+            <span key={r.key}>
+              {capital(THE[r.key]!)} ändras från {r.registry} till {r.typed} när
+              du sparar.{" "}
+            </span>
+          ))}
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary sb-btn-sm"
+            onClick={onUndoChange}
+          >
+            {onlyName ? "Ändra inte namnet" : "Ändra inte i Stamboken"}
           </button>
         </p>
       )}

@@ -458,6 +458,38 @@ describe("the draft in the browser", () => {
     expect(input(/^Namn/)).toHaveValue("Kanel");
   });
 
+  it("a draft from before the colour fields can still be saved (#729)", async () => {
+    const form = {
+      ...initialCertForm(null),
+      paper_number: "G9001-2511",
+      paper_certificate: "P-2511",
+      birth_date: "2025-05-10",
+      mother: "G9001-2411",
+      father: "G9001-2412",
+      sex: "female",
+    };
+    const { eye_color, claw_color, belly_color, ...older } = form;
+    void [eye_color, claw_color, belly_color];
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        saved_at: Date.now(),
+        drafts: [{ id: 1, form: older, where: null }],
+      }),
+    );
+    upload.mockResolvedValue(uploaded(7));
+    register.mockResolvedValue({
+      ok: false,
+      status: 400,
+      detail: "Nej",
+    } as never);
+    await opened();
+    choosePhoto();
+    await screen.findByText("Fotot är uppladdat.");
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(register).toHaveBeenCalled());
+  });
+
   it("moves a matching older draft once and discards it under its own number", async () => {
     const saved_at = Date.now() - 86400000;
     localStorage.setItem(

@@ -1018,6 +1018,10 @@ export type CertForm = {
   sex: "" | "female" | "male";
   birth_date: string;
   color: string;
+  /** #729: optional free text, not read by the interpreter. */
+  eye_color: string;
+  claw_color: string;
+  belly_color: string;
   litter_size: string;
   litter_size6w: string;
   mother: string;
@@ -1035,6 +1039,9 @@ const EMPTY_FORM: CertForm = {
   sex: "",
   birth_date: "",
   color: "",
+  eye_color: "",
+  claw_color: "",
+  belly_color: "",
   litter_size: "",
   litter_size6w: "",
   mother: "",
@@ -1235,6 +1242,9 @@ export type NumberResolution = {
   choice: "use_stamboken_number";
 };
 
+/** #729: optional free text on a genebank certificate: a row each in the table, never required. */
+export const PAPER_TEXTS = ["eye_color", "claw_color", "belly_color"] as const;
+
 /** The body of POST …/spara. Empty optional fields are left out. */
 export function buildSavePayload(
   mode: SaveMode,
@@ -1267,6 +1277,8 @@ export function buildSavePayload(
   if (form.name.trim()) payload.name = form.name.trim();
   if (form.sex) payload.sex = form.sex;
   if (form.color.trim()) payload.color = form.color.trim();
+  for (const key of PAPER_TEXTS)
+    if (form[key].trim()) payload[key] = form[key].trim();
   if (born !== undefined) payload.litter_size = born;
   if (alive !== undefined) payload.litter_size6w = alive;
   if (resolution) payload.resolution = resolution;

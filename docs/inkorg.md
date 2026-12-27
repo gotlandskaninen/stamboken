@@ -1280,8 +1280,9 @@ inte hör till den; 429 vid för många anrop.
 ### Rader som skiljer från registret (#617)
 
 Vid `action: "pappersintyg"` tar `…/spara` två valfria fält: `compared`, de avskrivna raderna (`name`, `sex`,
-`birth_date`, `color`, `litter_size`, `litter_size6w`, `father`, `farfar`, `farmor`, `mother`, `morfar`,
-`mormor`, alla som text), och `registry_kept`, ett objekt `{rad: registrets värde}` för de rader där
+`birth_date`, `color`, `eye_color`, `claw_color`, `belly_color`, `litter_size`, `litter_size6w`, `father`,
+`farfar`, `farmor`, `mother`, `morfar`, `mormor`, alla som text), och `registry_kept`, ett objekt
+`{rad: registrets värde}` för de rader där
 handläggaren valde att Stamboken gäller, med det värde i `registry` som avstämningen visade henne. Ett okänt
 nyckelnamn, ett `registry_kept` som inte är ett objekt eller ett värde av fel typ ger 400. Finns `compared`
 räknas samma rader som i `…/avstamning` om, och varje rad med status `skiljer` som inte står i `registry_kept`
@@ -1294,14 +1295,24 @@ vid sparandet. Saknas `compared` beter sig anropet som förut (ADR-0006). Hände
 för; nyckeln finns bara när listan inte är tom.
 
 **Namnet efter pappret (#701).** `…/spara` och `…/provspara` tar också `registry_changed`:
-`{"name": "<namnet handläggaren såg, \"\" för inget>", "rabbit": <id ur avstämningens rad name>}`. Då byter sparandet kaninens namn till `compared.name`
-(1–50 tecken, annars 400) med kommandot `EditDescription`, i samma transaktion som intyget, och raden `name`
-behöver inte stå i `registry_kept`. Vem som får är samma regel som på kaninens sida (`User.can_edit`), inte
-handläggarens rätt genom posten: en genbankshjälpare utan egen rätt får 403 och inget sparas. Är namnet i
-Stamboken ett annat än det sedda blir det 409. `…/avstamning` ger `may_change` på raden `name` för en kanin som
-finns. Har numret gått till en annan kanin sedan dess blir det 409, och en rad i
-både `registry_kept` och `registry_changed` 400. Händelsen `sparad` får `name_to` (namnet före står bara i
-kaninens historik: hela kön läser händelsen, också den andra genbankens). `…/forsaljningsbegaran` byter aldrig namn.
+`{"rabbit": <id ur avstämningens rad>, "name": "<värdet handläggaren såg, \"\" för inget>"}`, och på samma
+sätt `eye_color`, `claw_color` och `belly_color`; minst ett av fälten. Då byter sparandet värdet till det i
+`compared` (namnet 1–50 tecken, annars 400) med kommandot `EditDescription`, i samma transaktion som intyget,
+och raden behöver inte stå i `registry_kept`. Vem som får är samma regel som på kaninens sida
+(`User.can_edit`), inte handläggarens rätt genom posten: en genbankshjälpare utan egen rätt får 403 och inget
+sparas. Är värdet i Stamboken ett annat än det sedda blir det 409. `…/avstamning` ger `may_change` och
+`rabbit` på raderna för en kanin som finns. Har numret gått till en annan kanin sedan dess blir det 409, och
+en rad i både `registry_kept` och `registry_changed` 400. Händelsen `sparad` får `name_to` (namnet före står
+bara i kaninens historik: hela kön läser händelsen, också den andra genbankens). `…/forsaljningsbegaran`
+ändrar aldrig något på kaninen.
+
+**Ögonfärg, klofärg och färg på buken (#729).** Fritext: stora bokstäver och mellanslag är ingen skillnad.
+Har Stamboken inget värde skriver `…/spara` det i `compared` på kaninen utan att `registry_changed` behövs,
+med samma kommando och behörighet. `compared_rabbit` (id ur radens `rabbit`) måste då vara den kanin som numret
+pekar ut, annars 409. Ett värde i `registry_kept` läses om när kaninen är låst (409 om det har ändrats); den som inte får ändra kaninen sparar intyget, och fältet lämnas tomt.
+Ett tomt fält i `compared` tar aldrig bort något. Har någon annan fyllt i ett annat värde sedan avstämningen
+blir det 409. Högst 100 tecken (400). Händelsen `sparad` får `texts_written`, en lista med nycklarna till de
+fält som skrevs. Svaret har `written`: `{fält: [före, efter]}`, tomt när inget skrevs.
 
 `…/forsaljningsbegaran` tar samma två fält och kontrollerar
 dem mot kaninen som begäran gäller (den som `number` pekar ut, vare sig det är individnummer eller
@@ -1404,7 +1415,8 @@ Vad på intyget som hör till vilket fält:
 
 Valfria fält i övrigt: `breeding_id` (en känd kull, i stället för `mother`, `father` och
 `birth_date`), `breed_date` (parningsdatum; standard 31 dagar före födseln), `position` (platsen i
-kullen), `color_note`, `eye_color`, `claw_color`, `belly_color`, `hair_notes`, `rex` (boolean, standard false) och `resolution`.
+kullen), `color_note`, `eye_color`, `claw_color`, `belly_color` (de tre sista har fält i formuläret, #729; tolkningen
+läser dem inte), `hair_notes`, `rex` (boolean, standard false) och `resolution`.
 
 Kullen skapas i moderns besättning, och kaninen föds där. Kaninen måste vara minst 42 dagar.
 

@@ -46,7 +46,9 @@ from utils.inbox_proposal import (
     _Registry,
     _sex,
 )
+from utils.individual_commands import roles_for, state_for
 from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, digital_holder, parse_number
+from utils.individual_policy import allowed
 
 MATCH, DIFFERS, UNSURE, NOTHING = "stammer", "skiljer", "osaker", "ingen"
 # A row's `note`: what its status was checked against, for the status column (Jonas 2026-11-30: "stämmer med vad
@@ -82,6 +84,9 @@ ROWS = (
     "sex",
     "birth_date",
     "color",
+    "eye_color",
+    "claw_color",
+    "belly_color",
     "litter_size",
     "litter_size6w",
     "father",
@@ -98,6 +103,9 @@ LABELS = {
     "sex": "Kön",
     "birth_date": "Födelsedatum",
     "color": "Färg",
+    "eye_color": "Ögonfärg",
+    "claw_color": "Klofärg",
+    "belly_color": "Färg på buken",
     "litter_size": "Antal födda",
     "litter_size6w": "Levande efter 6 veckor",
     "father": "Far",
@@ -107,6 +115,11 @@ LABELS = {
     "morfar": "Morfar",
     "mormor": "Mormor",
 }
+# #729: optional free text on a genebank certificate, not read by the interpreter.
+PAPER_TEXTS = ("eye_color", "claw_color", "belly_color")
+EMPTY_HERE = "tomt i Stamboken"
+# The fields the save may write, as a sentence names them.
+THE = {"name": "namnet", "eye_color": "ögonfärgen", "claw_color": "klofärgen", "belly_color": "färgen på buken"}
 _RABBITS = ("individual", "mother", "father", "morfar", "mormor", "farfar", "farmor")
 # Each grandparent: the parent it is a parent of, and which of that parent's parents it is.
 _GRANDPARENTS = {
@@ -131,6 +144,27 @@ def _typed(body, key):
     if isinstance(value, bool) or not isinstance(value, (str, int)):
         return ""
     return str(value).strip()[:MAX_TYPED]
+
+
+def same_text(a, b):
+    """Free text off a paper: capitals and spacing are no difference."""
+    return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
+
+
+def paper_text(rabbit, key):
+    """A rabbit's free text as compared and as sent back: trimmed, "" for none."""
+    return (getattr(rabbit, key) or "").strip()
+
+
+def may_edit(user, rabbit):
+    """The rabbit page's command and rule (#368), asked as the write asks it: by herd id, not by herd code."""
+    return user.can_edit(rabbit.id) and allowed("EditDescription", roles_for(user, rabbit), state_for(rabbit))
+
+
+def check_length(key, value):
+    """A free text the save would write on the rabbit."""
+    if key in PAPER_TEXTS and len(value) > MAX_TYPED:
+        raise InboxError(400, f"Skriv {LABELS[key].lower()} med högst {MAX_TYPED} tecken.")
 
 
 def _number(text):
@@ -204,6 +238,8 @@ def reconcile(item, document, body, user):
     existing = body.get("mode") == "pappersintyg"
     order = ("individual", *ROWS) if existing else ROWS
     typed = {key: _typed(body, key) for key in ("individual", *ROWS)}
+    # compared whole, as stored: they are only compared, and a stored text may be longer than what is looked at
+    typed.update({key: str(body.get(key) or "").strip() for key in PAPER_TEXTS})
     if not existing:
         typed["individual"] = ""
     numbers = {key: _number(typed[key]) for key in ("paper_number", *_RABBITS)}
@@ -403,7 +439,7 @@ def reconcile(item, document, body, user):
     theirs = (rabbit.name or None) if rabbit else None
     rows["name"] = valued(compare("name", theirs, lambda a, b: a.casefold() == b.casefold()), theirs)
     if existing and rabbit:  # #701: the rabbit page's rule for Namn (#368); the save asks again
-        rows["name"]["may_change"] = user.can_edit(rabbit.id)
+        rows["name"]["may_change"] = may_edit(user, rabbit)
         rows["name"]["rabbit"] = rabbit.id  # a renumbering meanwhile must not move the choice to another rabbit
     theirs = _sex(rabbit.sex) if rabbit else None
     rows["sex"] = valued(compare("sex", theirs, lambda text, theirs: _typed_sex(text) == theirs), theirs)
@@ -434,6 +470,14 @@ def reconcile(item, document, body, user):
             }
     else:
         rows["color"] = empty("color", None)
+    for key in PAPER_TEXTS:
+        theirs = (paper_text(rabbit, key) or None) if rabbit else None
+        rows[key] = valued(compare(key, theirs, same_text), theirs)
+        if existing and rabbit:  # the rabbit page's rule, as for the name; the save asks again
+            may = may_edit(user, rabbit)
+            rows[key].update(may_change=may, rabbit=rabbit.id)
+            if typed[key] and theirs is None:
+                rows[key]["note"] = EMPTY_HERE if may else f"{EMPTY_HERE}, och du får inte ändra"
     for key in ("litter_size", "litter_size6w"):
         theirs = getattr(litter, key) if litter else None
         if key == "litter_size6w" and litter and litter.litter_size6w_preliminary:
@@ -750,20 +794,30 @@ def differing(item, document, compared, number, user):
 NAME_LENGTH = 50  # the column's
 
 
-def name_change(compared, changed):
+def registry_change(compared, changed):
     """
-    (the registry's name the handler saw, the name typed, the rabbit's id) for "change the name in Stamboken" (#701),
-    None without it. `changed` is {"name": the name seen, "" for none, "rabbit": the id …/avstamning gave}. Raises
-    InboxError 400 for another shape or no name typed.
+    (the rabbit's id, {field: (the registry's value the handler saw, the value typed)}) for "change it in Stamboken"
+    (#701, #729), None without it. `changed` is {"rabbit": the id …/avstamning gave, and per field the value seen,
+    "" for none}. Raises InboxError 400 for another shape or no value typed.
     """
     if changed is None:
         return None
-    new = compared.get("name") if isinstance(compared, dict) else None
-    ok = isinstance(changed, dict) and set(changed) == {"name", "rabbit"} and isinstance(changed["name"], str)
-    ok = ok and type(changed["rabbit"]) is int  # pylint: disable=unidiomatic-typecheck  # True is an int too
-    if not ok or not isinstance(new, str) or not new.strip() or len(new.strip()) > NAME_LENGTH:
+    seen = {k: v for k, v in changed.items() if k != "rabbit"} if isinstance(changed, dict) else {}
+    ok = bool(seen) and set(seen) <= {"name", *PAPER_TEXTS} and all(isinstance(v, str) for v in seen.values())
+    ok = ok and type(changed.get("rabbit")) is int  # pylint: disable=unidiomatic-typecheck  # True is an int too
+    typed = compared if isinstance(compared, dict) else {}
+    new = {k: typed[k].strip() for k in seen if isinstance(typed.get(k), str)} if ok else {}
+    if "name" in seen and not 0 < len(new.get("name", "")) <= NAME_LENGTH:
         raise InboxError(400, f"Skriv namnet som står på pappret, högst {NAME_LENGTH} tecken.")
-    return changed["name"], new.strip(), changed["rabbit"]
+    if not ok or set(new) != set(seen) or not all(new.values()):
+        raise InboxError(400, "Skriv det som står på pappret i fältet som ska ändras.")
+    return changed["rabbit"], {k: (seen[k], new[k]) for k in seen}
+
+
+def paper_texts(compared):
+    """The optional free texts typed (#729), trimmed, the empty ones left out."""
+    typed = compared if isinstance(compared, dict) else {}
+    return {k: typed[k].strip() for k in PAPER_TEXTS if isinstance(typed.get(k), str) and typed[k].strip()}
 
 
 def _names(keys):

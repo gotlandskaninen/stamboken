@@ -157,7 +157,10 @@ function eventText(e: InboxEvent): string {
     Array.isArray(d.registry_kept) && d.registry_kept.length
       ? `. Stamboken gäller för ${(d.registry_kept as string[]).map((k) => labelOf(k as RowKey).toLowerCase()).join(" och ")}`
       : "";
-  // #701: the certificate's save changed the rabbit's name
+  // #729: what the certificate's save wrote beside the certificate, the name (#701) apart
+  const texts = Array.isArray(d.texts_written)
+    ? `. Skrivet på kaninen från intyget: ${(d.texts_written as string[]).map((k) => labelOf(k as RowKey).toLowerCase()).join(", ")}`
+    : "";
   const renamed = d.name_to ? `. Namnet ändrades till ${d.name_to}` : "";
   const label = EVENT_LABEL[e.kind] ?? e.kind;
   if (e.kind === "lage")
@@ -165,7 +168,7 @@ function eventText(e: InboxEvent): string {
   if (e.kind === "sparad")
     // attested (#463): the breeder ticked in the registration dialog that the data matches the paper; from the
     // rabbit's page (#532, "pappersintyg") the member ticked that the registry's rows match it
-    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}${renamed}`;
+    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}${renamed}${texts}`;
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
   if (e.kind === "besattning") return `${label}: ${d.herd}`;
   if (e.kind === "flyttad")

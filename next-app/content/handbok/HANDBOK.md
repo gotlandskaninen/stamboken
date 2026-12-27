@@ -506,6 +506,12 @@ sina egna kaniner blir du alltså avsändare.
      Saknas bara antal födda fyller du i det på kullen. Har kaninen en
      platshållare från det gamla registret i stället för intyg (SAKNAS-… eller FOUNDER-…) står **intyg saknas**, och
      ett ledigt intygsnummer ersätter platshållaren.
+   - **Ögonfärg**, **Klofärg** och **Färg på buken** står efter **Färg**, i samma ordning som på
+     intyget. Fälten är frivilliga, tolkningen läser dem inte och du skriver av dem från fotot.
+     För en ny kanin sparas det du skriver. För en kanin som finns står **tomt i Stamboken** när
+     uppgiften saknas där, och då sparas den med intyget; får du inte ändra kaninen står det, och
+     fältet lämnas tomt. Ett tomt fält tar aldrig bort något. Stora bokstäver och mellanslag är
+     ingen skillnad.
 
      Skiljer en rad från Stamboken låser Spara. Under tabellen står vad som
      skiljer, till exempel "Antal födda skiljer: intyget visar 6, Stamboken har 5." (för en far- eller
@@ -516,13 +522,15 @@ sina egna kaniner blir du alltså avsändare.
      som skiljer; kryssa i **Bifoga utsnitt**, rama in dem på fotot och skicka. Det öppnar inget: när uppfödaren har svarat
      väljer du antingen det första alternativet eller rättar kaninen på dess sida så att raden stämmer.
      Ändrar du en rad efter valet låser den igen. Valet sparas i ärendets historik.
-   - Skiljer **bara namnet**, och stämmer intyget, klicka **Intyget stämmer: ändra namnet i
+   - Skiljer **bara namnet, ögonfärgen, klofärgen eller färgen på buken**, och stämmer intyget,
+     klicka **Intyget stämmer: ändra … i Stamboken**. Skiljer flera av dem ändras alla. Ändringen
+     görs när du sparar, i samma steg som intyget. För namnet: knappen heter **Intyget stämmer: ändra namnet i
      Stamboken till …**. Namnet ändras när du sparar, i samma steg som intyget, och **När du
      sparar** visar namnet före och efter. Det är det namn du själv har skrivit av som sparas, så
      jämför det med fotot. **Ändra inte namnet** tar valet tillbaka. Har kaninen inget namn i
      Stamboken heter knappen **Lägg in namnet … i Stamboken**. Samma personer får ändra namnet här
      som på kaninens sida. Får du inte, står det under **Vad gäller?**: lämna då ärendet till
-     genbanksansvarig. Namnbytet syns i kaninens ändringshistorik och i ärendets historik.
+     genbanksansvarig. Ändringen syns i kaninens ändringshistorik och i ärendets historik.
 
    Kaninen söks i den genbank som bokstaven i dess nummer anger, också när ärendet ligger i den
    andra genbanken. Arbetar du i båda jämförs kaninen som vanligt, och en kontroll säger att du

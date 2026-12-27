@@ -3,11 +3,13 @@
 import { useCallback, useId, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  PAPER_TEXTS,
   takeRead,
   withLetter,
   type CertForm,
   type Grandparents,
   type Proposal,
+  type ReconciledRow,
   type Reconciliation,
   type RowKey,
   type RowStatus,
@@ -27,6 +29,9 @@ const ROWS: [RowKey, string][] = [
   ["sex", "Kön"],
   ["birth_date", "Födelsedatum"],
   ["color", "Färg"],
+  ["eye_color", "Ögonfärg"],
+  ["claw_color", "Klofärg"],
+  ["belly_color", "Färg på buken"],
   ["litter_size", "Antal födda"],
   ["litter_size6w", "Levande efter 6 veckor"],
   ["father", "Far"],
@@ -164,6 +169,11 @@ const LEGEND =
   "har använts förut, passar inte kullen, hör till en annan genbank eller ser inte ut som ett intygsnummer. " +
   "Gul: tolkningen läste något här, men du har inte skrivit av det. " +
   "Grå: registret har inget att jämföra med.";
+/** #729: an optional row with nothing to say: neither counted nor given a status. */
+const quiet = (key: RowKey, row: ReconciledRow | undefined) =>
+  (PAPER_TEXTS as readonly string[]).includes(key) &&
+  row?.status === "ingen" &&
+  !row.note;
 const SEX: Record<string, string> = {
   female: "Hona",
   male: "Hane",
@@ -181,8 +191,8 @@ export function summaryText(answer: Reconciliation, mode: SaveMode) {
     ingen: 0,
   };
   for (const [key] of rowKeys(mode)) {
-    const status = answer.rows[key]?.status;
-    if (status) n[status]++;
+    const row = answer.rows[key];
+    if (row && !quiet(key, row)) n[row.status]++;
   }
   return [
     `${n.stammer} i ordning`,
@@ -385,7 +395,13 @@ export function ReconcileTable({
             : undefined
         }
         maxLength={
-          key === "paper_certificate" ? 20 : key === "name" ? 50 : undefined
+          key === "paper_certificate"
+            ? 20
+            : key === "name"
+              ? 50
+              : (PAPER_TEXTS as readonly string[]).includes(key)
+                ? 100
+                : undefined
         }
         autoComplete="off"
         spellCheck={false}
@@ -490,6 +506,13 @@ export function ReconcileTable({
                   key={key}
                   className={styles.reconcileRow}
                   data-grandparent={gp}
+                  // #729: an optional row with nothing beside the field takes no more room than the field
+                  data-bare={
+                    ((PAPER_TEXTS as readonly string[]).includes(key) &&
+                      !read &&
+                      row?.registry == null) ||
+                    undefined
+                  }
                   data-missing={lacks(mode, key, values, colors) || undefined}
                 >
                   <th scope="row">
@@ -576,7 +599,7 @@ export function ReconcileTable({
                     )}
                   </td>
                   <td className={styles.reconcileStatus}>
-                    {row && (
+                    {row && !quiet(key, row) && (
                       <span className={styles.chip} data-status={row.status}>
                         {row.note ?? WORD[row.status]}
                       </span>
