@@ -3663,6 +3663,10 @@ def delete_empty_litter(breeding, user_id, *, only_open=False, keep_roster=False
     bunny_count = Bunny.delete().where(Bunny.breeding == breeding).execute()
     if bunny_count:
         logger.info(f"User:{user_id} deleted {bunny_count} bunny roster rows with breeding {breeding.id}")
+    from utils import annonser  # pylint: disable=import-outside-toplevel  # it imports this module
+
+    # a reopened mating has no kits either; and the cascade would leave the ads' mails in the queue
+    annonser.forget_litter(breeding.id)
     if mating == "keep" and breeding.breed_date:
         Breeding.update(
             birth_date=None,
@@ -3674,11 +3678,6 @@ def delete_empty_litter(breeding, user_id, *, only_open=False, keep_roster=False
             updated_at=datetime.now(),
         ).where(Breeding.id == breeding.id).execute()
     else:
-        from utils import annonser  # pylint: disable=import-outside-toplevel  # it imports this module
-
-        # the cascade takes the litter's ads, but their messages' mails only go this way
-        of_litter = annonser.Ad.select(annonser.Ad.id).where(annonser.Ad.breeding == breeding.id)
-        annonser.delete_messages(annonser.AdMessage.ad.in_(of_litter))
         Breeding.delete().where(Breeding.id == breeding.id).execute()
         logger.info(f"User:{user_id} deleted empty breeding: {breeding.id}")
     return {"status": "success"}

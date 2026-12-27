@@ -81,8 +81,8 @@ class TestUpgrade(IsolatedSchemaTest):
         new = schema()
         ad = make_ad(self)
         db.DATABASE.execute_sql(  # the table as it was at 83
-            "ALTER TABLE ad DROP CONSTRAINT ad_kind_check, DROP COLUMN breeding_id, DROP COLUMN kind, DROP COLUMN title, "
-            "DROP COLUMN koharen_at, ALTER COLUMN herd_id SET NOT NULL, ALTER COLUMN genebank_id SET NOT NULL"
+            "ALTER TABLE ad DROP CONSTRAINT ad_kind_check, DROP COLUMN breeding_id, DROP COLUMN kind, "
+            "DROP COLUMN title, DROP COLUMN koharen_at, ALTER COLUMN herd_id SET NOT NULL, ALTER COLUMN genebank_id SET NOT NULL"
         )
         rewind_migrations(83)
 

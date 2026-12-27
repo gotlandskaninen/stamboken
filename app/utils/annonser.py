@@ -837,6 +837,17 @@ def delete_messages(where):
     return len(ids)
 
 
+def forget_litter(breeding_id):
+    """
+    The litter or its birth is removed: its ads with their messages, and its photos' rows (the nightly job takes the
+    files). Call with the litter's row locked.
+    """
+    ads = [a.id for a in Ad.select(Ad.id).where(Ad.breeding == breeding_id).order_by(Ad.id).for_update()]
+    delete_messages(AdMessage.ad.in_(ads))
+    Ad.delete().where(Ad.id.in_(ads)).execute()
+    RabbitPhoto.delete().where(RabbitPhoto.breeding == breeding_id).execute()
+
+
 def lock_ads(member_ids, user_ids=()):
     """
     Locks, by id, the rows of the ads that erasing these persons and accounts touches: their own and those they have
@@ -1421,12 +1432,13 @@ def litter_basis(user, breeding_id):
 
 def _lacking(litter, for_sale):
     """What the litter needs before it can be advertised."""
-    missing = {"mother": litter.mother, "father": litter.father, "born": _born(litter), "kits": for_sale}
+    missing = {"mother": litter.mother_id, "father": litter.father_id, "born": _born(litter), "kits": for_sale}
     return [name for name, there in missing.items() if not there]
 
 
 def on_litters(user, herd_id):
-    """The `ad` field of each litter of the herd, by litter id; empty for who has nothing to do with the herd."""
+    """The `ad` field of each litter of the herd, by litter id; empty for who has nothing to do with the herd.
+    "vilar": a published ad that does not apply now, which still keeps the litter from another."""
     herd = Herd.get_or_none(Herd.id == herd_id) if herd_id else None
     if herd is None:
         return {}
@@ -1446,7 +1458,13 @@ def on_litters(user, herd_id):
     for litter in litters:
         mine = ads.get(litter.id, [])
         entry = next((_rabbit_state("publik", user, a) for a in mine if is_live(a, now)), None)
-        if entry is None:
+        resting = next((a for a in mine if _published_with_right(a, now)), None) if entry is None else None
+        if resting:
+            entry = _rabbit_state("vilar", user, resting)
+            lacking = _lacking(litter, litter.id in for_sale)
+            if lacking:
+                entry["saknar"] = lacking
+        elif entry is None:
             draft = next((a for a in mine if not a.published_at and a.advertiser.user_id == user.id), None)
             lacking = _lacking(litter, litter.id in for_sale)
             entry = _rabbit_state("utkast", user, draft) if draft else _rabbit_state("saknar" if lacking else "kan")
@@ -1600,8 +1618,7 @@ def edit_view(ad):
             **ticks,
             "show_number": ad.show_number,
         }
-        contact = _contact_basis(advertiser_for(ad.advertiser.user, ad.herd))
-        underlag = {"rabbits": [], "litter": _litter_form(ad.breeding), **contact}
+        underlag = {"rabbits": [], "litter": _litter_form(ad.breeding), **_contact_basis(ad.advertiser)}
     else:
         fields = {
             "individuals": [r.id for r in _rabbits(_listed(ad)) if _holds(r, ad.herd_id)],

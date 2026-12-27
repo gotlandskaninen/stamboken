@@ -165,7 +165,7 @@ check "the change requests come over without rows" 0 "$(sql -d dst -c 'SELECT co
 check "the sale proposals come over without rows" 0 "$(sql -d dst -c 'SELECT count(*) FROM sale_proposal')"
 check "the buyers' requests (#374) come over without rows" 0 "$(sql -d dst -c 'SELECT count(*) FROM sale_request')"
 check "pending litters come over without rows" 0 "$(sql -d dst -c 'SELECT count(*) FROM pending_litter')"
-check "the rabbit ads (#60) come over without rows" "0|0|0" \
+check "the rabbit ads (#60) come over without rows" "0|0|0|0" \
   "$(sql -d dst -c 'SELECT (SELECT count(*) FROM ad), (SELECT count(*) FROM ad_rabbit), (SELECT count(*) FROM ad_message), (SELECT count(*) FROM ad_kit)')"
 
 check "the report links are revoked, and the rows stay for the submissions" "2|0|1" \

@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from unittest import mock
 
 import utils.annonser as annonser
+import utils.annonser_kontakt as kontakt
 import utils.data_access as da
 import utils.database as db
 import utils.rabbit_photo as rabbit_photo
@@ -293,6 +294,22 @@ class TestOverTime(LitterTest):
         waiting = db.MailMessage.select().where(db.MailMessage.recipient_kind == "ad_message_seller")
         self.assertEqual([m.status for m in waiting], ["cancelled"])
 
+    def test_a_reopened_mating_loses_the_ad_and_the_photos(self):
+        litter = db.Breeding.create(breeding_herd_id=self.herd, birth_date=BORN, breed_date=date(2026, 1, 1))
+        ad = self.draft(self.kit(litter), litter=litter)
+        db.RabbitPhoto.create(id=uuid.uuid4(), breeding=litter, herd=self.herd)
+        result = da.delete_breeding(litter.id, self.owner.uuid, mating="keep")
+        self.assertEqual(result["status"], "success", result)
+        self.assertIsNone(db.Breeding.get_by_id(litter.id).birth_date)
+        self.assertIsNone(db.Ad.get_or_none(db.Ad.id == ad.id))
+        self.assertEqual(db.RabbitPhoto.select().count(), 0)
+
+    def test_the_page_shows_a_resting_ad(self):
+        ad = self.published(self.first)
+        db.Bunny.update(fate="died").where(db.Bunny.id == self.first.id).execute()
+        entry = annonser.on_litters(self.owner, self.herd.id)[str(self.litter.id)]
+        self.assertEqual((entry["state"], entry["id"]), ("vilar", ad.id))
+
     def test_on_the_litter_page(self):
         missing = self.new_litter(born=date(2026, 3, 1), father=None)
         unborn = db.Breeding.create(breeding_herd_id=self.herd, breed_date=date(2026, 6, 1))
@@ -405,3 +422,44 @@ class TestPrint(LitterTest):
                     body = str(mail.render(kind, {"base_url": "", **mail.MAIL_KINDS[kind].build(params)}))
                     self.assertIn("Är ungarna sålda? Ändra i kullistan i Stamboken.", body)
                     self.assertNotIn("Är kaninen såld?", body)
+
+
+class TestAsForARabbit(LitterTest):
+    def setUp(self):
+        super().setUp()
+        settings = annonser.settings
+        for patcher in (
+            mock.patch.object(settings.annonser, "enabled", True),
+            mock.patch.multiple(settings.mail, mode="live", link_secret="x" * 32, allowlist=[]),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def token(self, ad):
+        ad = self.fresh(ad)
+        address = annonser.member_address(ad.advertiser, ad.published_at)
+        return mail.link_token(kontakt.link_purpose(ad, address), ad.id)
+
+    def test_preview_messages_and_the_link(self):
+        ad = self.published()
+        previews = annonser.preview(self.owner, ad, {})
+        self.assertEqual({len(view["litter"]["kits"]) for view in previews.values()}, {2})
+        buyer = self.buyer()
+        with APP.test_request_context():  # the limits count by address
+            kontakt.reply(ad, buyer, "Hej", None, None)
+            kontakt.report(ad, buyer, "Stämmer inte", None)
+        self.assertEqual(db.AdMessage.select().count(), 2)
+        self.assertGreater(kontakt.link_extend(self.token(ad)), ad.expires_at)
+        kontakt.link_end(self.token(ad))
+        self.assertEqual(annonser.state(self.fresh(ad)), "borttagen")
+
+    def test_removed_by_the_association_purged_and_erased(self):
+        ad = self.published()
+        annonser.end(self.manager, ad, "Skälet")
+        self.assertEqual(annonser.state(self.fresh(ad)), "nekad")
+        kontakt.purge(ad.published_at + timedelta(days=2000))
+        self.assertEqual((db.Ad.select().count(), db.AdKit.select().count()), (0, 0))
+        self.published()
+        with db.DB_PROXY.atomic():
+            annonser.erase_member(self.main.id)
+        self.assertEqual((db.Ad.select().count(), db.AdKit.select().count()), (0, 0))
