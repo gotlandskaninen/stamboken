@@ -52,6 +52,7 @@ from utils.database import (
     latest_ht_per_individual,
 )
 from utils.herd_tracking import HerdTrackingError, HerdTrackingInvalid, reject_contact_details
+from utils.inbox_purge import _current_sale
 from utils.individual_commands import lock_individual_for_edit, record_sale
 from utils.individual_number_v2 import digital_holder
 from utils.mail import MAIL_KINDS, MAIL_NO_LONGER_RELEVANT, enqueue_mail, is_address, mail_kind
@@ -308,6 +309,20 @@ SAVED_ON = "Intyget är sparat på {number}. Begäran gäller den kaninen."
 NOT_WAITING_FOR_SALES = "Posten väntar på ett svar. Arbeta vidare med den för att skicka en begäran."
 ONLY_MANAGERS = "Bara genbanksansvarig registrerar försäljningen direkt."
 ASKABLE = "Säljaren kan få frågan. Skicka en försäljningsbegäran i stället."
+NO_SELLER_BOX = "Intyget har ingen ruta för säljarens underskrift. Skicka en försäljningsbegäran i stället."
+DIGITAL_PAPER = (
+    "Fotot ser ut att vara av ett digitalt intyg, som inte har någon ruta för säljarens underskrift. Är det ett äldre "
+    "pappersintyg, välj det i Format under fotot. Annars skicka en försäljningsbegäran."
+)
+OTHER_RABBIT = "Numret har gått till en annan kanin sedan du öppnade ärendet. Ladda om sidan."
+REFUSED_BEFORE = (
+    "Säljaren eller genbanksansvarig har sagt nej till försäljningen, så bara genbanksansvarig registrerar den direkt. "
+    "Skicka en försäljningsbegäran i stället."
+)
+LATER_THAN_SALE = (  # as LATER_EVENT, to the queue's handler who registers at once
+    "Kaninen har en registrerad händelse på säljdatumet eller senare, till exempel säljarens Finns kvar den "
+    "31 december. Skicka en försäljningsbegäran i stället, så avgör genbanksansvarig försäljningen."
+)
 NOT_IN_GENEBANK = "Ingen kanin i genbanken har det individnumret eller intygsnumret. Kontrollera numret mot fotot."
 NUMBER_PARTS = re.compile(r"([A-Z]+\d+)[\s.\-–]+(\d+)")
 DIGITAL_NUMBER = re.compile(r"[1-9][0-9]{0,8}")  # an integer column; "0100533" is a paper number
@@ -367,7 +382,18 @@ def find_for_item(user, item, query):
 
 
 def create_for_item(
-    user, item, document_id, number, sale_date, seller_code, buyer_code, decide=False, compared=None, registry_kept=None
+    user,
+    item,
+    document_id,
+    number,
+    sale_date,
+    seller_code,
+    buyer_code,
+    decide=False,
+    signed=False,
+    compared=None,
+    registry_kept=None,
+    compared_rabbit=None,
 ) -> SaleRequest:
     """
     The handler's request from `item`, locked by the caller, for the rabbit `document_id`'s certificate is of: from
@@ -376,15 +402,16 @@ def create_for_item(
     The item's sender is the one who asked, and hears that the request is sent; the item waits for the seller, and its
     handler may ask for its other certificates meanwhile (#450).
     With `decide`, genbanksansvarig registers the sale at once, when the request would come to them (#450: nobody
-    can ask the seller), and the sender hears that it is registered.
+    can ask the seller), and the sender hears that it is registered. With `signed`, the handler has seen the seller's
+    signature on the certificate: any handler registers it at once and nobody is asked (#734), except from GX1/MX1 or
+    after a no. `compared_rabbit` is the id of the rabbit the form compared: its number may have passed to another.
     """
+    decide = decide or signed
     inbox.require_handler(item, user)
     if item.state != "tagen" and not waits_for_sales(item):
         raise SaleRequestError(409, NOT_WAITING_FOR_SALES)
     if item.herd_id is None:
         raise SaleRequestError(400, CHOOSE_BUYER, field="herd")
-    if decide and not inbox.manages(user, item.herd.genebank_id):  # as decides_for_seller: the buyer's genebank
-        raise SaleRequestError(403, ONLY_MANAGERS)
     if not isinstance(document_id, int) or not isinstance(number, str):
         raise SaleRequestError(400, "Ange dokumentet och kaninen.", field="document")
     if not isinstance(buyer_code, str):
@@ -394,11 +421,19 @@ def create_for_item(
     document = inbox.document_of(item, document_id)
     if not _askable(item, document):
         raise SaleRequestError(409, NOT_HELD)
+    if signed and document.cert_format in (*inbox.DIGITAL_FORMATS, *inbox.WHOLE_COPY_FORMATS):
+        raise SaleRequestError(409, NO_SELLER_BOX)
     rabbit, herd = _rabbit_by(number, item.genebank_id), item.herd  # the one the handler found, read or typed
     if rabbit is None:
         raise SaleRequestError(404, NOT_IN_GENEBANK, field="number")
     if document.individual_id is not None and rabbit.id != document.individual_id:  # the certificate and its copy
         raise SaleRequestError(409, SAVED_ON.format(number=document.individual.number), field="number")
+    if signed and compared_rabbit is not None and compared_rabbit != rabbit.id:
+        raise SaleRequestError(409, OTHER_RABBIT, field="number")
+    # one saved on the rabbit is a paper; else the numbers tell while no format is set, as in _copy_follows
+    if signed and document.cert_format is None and document.individual_id is None:
+        if _digital_photo(document, rabbit, number):
+            raise SaleRequestError(409, DIGITAL_PAPER)
     sent = _waiting_from(item, document)  # one request per certificate: its answer closes the document
     if sent is not None and (sent.individual_id, sent.to_herd_id) != (rabbit.id, herd.id):
         raise SaleRequestError(409, SENT_ALREADY)  # the same rabbit and buyer: _create's older requests give way
@@ -417,6 +452,7 @@ def create_for_item(
             requested_by=item.sender_user_id,
             item_id=item.id,
             decide=decide,
+            signed=signed,
         )
     except SaleRequestError as exc:
         exc.detail = HANDLER_TEXTS.get(exc.detail, exc.detail)
@@ -426,8 +462,10 @@ def create_for_item(
         sent["registry_kept"] = kept
     sent["searched"] = number.strip()  # as typed or read: a digital certificate's number gets no copy (_copy_follows)
     if decide:  # _ended finds the document by the event, and closes the item when nothing is left
-        inbox.log_event(item, user, SENT, **sent, direct=True)
-        _register(request, user, request.sale_date, manager=True, grant=inbox.InboxGrant(item, user, document))
+        inbox.log_event(item, user, SENT, **sent, direct=True, **({"signed": True} if signed else {}))
+        # also while the item waits for its other requests, which InboxGrant alone refuses a helper
+        grant = inbox.InboxGrant(item, user, document, state=item.state)
+        _register(request, user, request.sale_date, manager=True, grant=grant)
         return SaleRequest.get_by_id(request.id)  # _end updated the row, not this instance
     inbox.log_event(item, user, SENT, **sent)
     if item.state != "vantar_uppfodare":
@@ -446,7 +484,9 @@ def create_for_item(
     return request
 
 
-def _create(user, herd, rabbit, sale_date, seller_code, *, requested_by, item_id=None, decide=False) -> SaleRequest:
+def _create(
+    user, herd, rabbit, sale_date, seller_code, *, requested_by, item_id=None, decide=False, signed=False
+) -> SaleRequest:
     if not isinstance(seller_code, str):
         raise SaleRequestError(400, "Ange säljarens besättning.", field="seller")
     with DB_PROXY.atomic():
@@ -463,9 +503,18 @@ def _create(user, herd, rabbit, sale_date, seller_code, *, requested_by, item_id
             raise SaleRequestError(409, OTHER_SELLER, field="number")
         member = inbox.herd_holder(seller.id)
         why = _unreachable(seller, member)
-        if decide and why is None:  # again under the lock: the seller is asked, not passed over
+        if decide and why is None and not signed:  # under the lock: the seller is asked, not passed over
             raise SaleRequestError(409, ASKABLE, field="number")
-        later = not decide and _registered_since(rabbit.id, sale_date)  # the seller could not approve it (#542)
+        # as decides_for_seller: the buyer's genebank. A signature is the herd's in the genebank, never GX1/MX1's.
+        if decide and not inbox.manages(user, herd.genebank_id):
+            if not signed or why == "utanfor":
+                raise SaleRequestError(403, ONLY_MANAGERS)
+            if refused_before(rabbit, seller, herd):
+                raise SaleRequestError(403, REFUSED_BEFORE)
+        later = _registered_since(rabbit.id, sale_date)  # the seller could not approve it (#542)
+        if later and signed:
+            raise SaleRequestError(400, LATER_THAN_SALE, field="sale_date")
+        later = later and not decide
         if error := _sale_refused(rabbit, herd, sale_date, user, later=later):
             raise SaleRequestError(400, error, field="sale_date")
         proposal = (
@@ -512,6 +561,21 @@ def _create(user, herd, rabbit, sale_date, seller_code, *, requested_by, item_id
                 inbox.notify(member.user_id, "forsaljning_begard", None, individual=rabbit.id, mailed=True)
             _mail("forsaljning.begaran", member, request, user)
     return request
+
+
+def refused_before(rabbit, seller, herd):
+    """The seller, or genbanksansvarig, has said no (`reason`) to this sale, also to a request taken back since."""
+    return (
+        SaleRequest.select()
+        .where(
+            SaleRequest.individual == rabbit.id,
+            SaleRequest.from_herd == seller.id,
+            SaleRequest.to_herd == herd.id,
+            SaleRequest.state != "godkand",
+            SaleRequest.reason != SOLD_ELSEWHERE,  # null, nobody has said no, is neither
+        )
+        .exists()
+    )
 
 
 def _active(herd):
@@ -639,6 +703,7 @@ ENDED = {
     "atertagen": "Begäran är tillbakadragen.",
 }
 DIRECT = "Genbanksansvarig registrerade försäljningen direkt."  # the item's history: no request was sent (#450)
+SIGNED = "Försäljningen registrerades utan fråga till säljaren."  # the event before it tells of the signature (#734)
 ENDED_BY_MANAGER = {
     "godkand": "Genbanksansvarig har godkänt försäljningen.",
     "avvisad": "Genbanksansvarig har avvisat försäljningen.",
@@ -724,7 +789,8 @@ def _ended(request, state, user, told, note):
     sent = item.events.where(InboxEvent.kind == SENT, InboxEvent.detail.contains({"request": request.id})).first()
     document = item.documents.where(InboxDocument.id == (sent.detail or {}).get("document")).first() if sent else None
     direct = sent is not None and bool((sent.detail or {}).get("direct"))  # nothing was asked (Jonas 2026-12-08)
-    note = DIRECT if direct else note
+    if direct:
+        note = SIGNED if sent.detail.get("signed") else DIRECT
     done = {"direct": True} if direct else {}
     if state != "atertagen" and document:  # one dismissed meanwhile too: the answer is its (sold_through_request)
         if (
@@ -804,21 +870,30 @@ def _normal_number(text):
 def _copy_follows(item, document, request, sent, state):
     """
     An approved sale from a paper certificate on an open item, its original kept: its copy goes on the rabbit. A
-    digital one's never does: marked so, read or searched by a digital certificate's number, or of a rabbit with a
-    digital certificate unless the paper read is its paper one. A closed item has no handler to make it.
+    digital one's never does: marked so, or, with no format set, by _digital_photo. A closed item has no handler to
+    make it.
     """
     if state != "godkand" or item.state not in inbox.OPEN_STATES or document.doc_type != "intyg":
         return False
     if document.original_path is None or document.cert_format in inbox.DIGITAL_FORMATS:
         return False
-    read = _read(document, "paper_certificate")
-    if any(digital_holder(n) is not None for n in (read, (sent.detail or {}).get("searched")) if isinstance(n, str)):
-        return False
-    rabbit = request.individual
-    if rabbit.digital_certificate is None:
+    if document.cert_format is not None:  # the handler has named a paper
         return True
+    return not _digital_photo(document, request.individual, (sent.detail or {}).get("searched"))
+
+
+def _digital_photo(document, rabbit, searched):
+    """
+    By its numbers the photo is of a digital certificate: read or searched by a digital certificate's number, or of a
+    rabbit with a digital certificate unless the paper read is its paper one.
+    """
+    read = _read(document, "paper_certificate")
+    if any(digital_holder(n) is not None for n in (read, searched) if isinstance(n, str)):
+        return True
+    if rabbit.digital_certificate is None:
+        return False
     paper = re.sub(r"\s", "", rabbit.certificate or "").upper()
-    return bool(paper) and isinstance(read, str) and re.sub(r"\s", "", read).upper() == paper
+    return not (paper and isinstance(read, str) and re.sub(r"\s", "", read).upper() == paper)
 
 
 def _member_account(member_id):
@@ -1204,15 +1279,7 @@ def _answer_mail(params):
     moved = HerdTracking.get_or_none(HerdTracking.id == request.herd_tracking_id)
     if moved is not None and moved.voided_at is not None:  # the transfer undone or corrected before the mail went
         return None
-    direct = (  # #479: genbanksansvarig registered it from the item, nothing was asked
-        InboxEvent.select()
-        .where(
-            InboxEvent.item == request.inbox_item_id,
-            InboxEvent.kind == SENT,
-            InboxEvent.detail.contains({"request": request.id, "direct": True}),
-        )
-        .exists()
-    )
+    direct = _direct(request)
     return {
         "number": request.individual.number,
         "seller_herd": request.from_herd.herd,
@@ -1221,8 +1288,22 @@ def _answer_mail(params):
         "reason": request.reason or "",
         "datum": sv_date(request.sale_date),
         "manager": params.get("manager", False),
-        "direct": direct,
+        "direct": direct is not None,
+        "signed": bool(direct and direct.get("signed")),
     }
+
+
+def _direct(request):
+    """The event of a sale registered from its item at once (#479, #734), nothing asked: its detail, else None."""
+    return (
+        InboxEvent.select(InboxEvent.detail)
+        .where(
+            InboxEvent.item == request.inbox_item_id,
+            InboxEvent.kind == SENT,
+            InboxEvent.detail.contains({"request": request.id, "direct": True}),
+        )
+        .scalar()
+    )
 
 
 def _waiting_on(item):
@@ -1383,6 +1464,7 @@ def _held_json(item, rabbit, holder, user):
             "item": escalation.id if answers and not own else None,
         }
     return {
+        "id": rabbit.id,  # its number may pass to another: sent back as compared_rabbit
         "number": rabbit.number,
         "name": rabbit.name,
         "herd": holder.herd,
@@ -1528,17 +1610,22 @@ def _reminder_mail(params):
 
 @mail_kind("forsaljning.avgjord", priority=1, category="T")
 def _decided_mail(params):
-    """To the seller herd's main member: genbanksansvarig answered in their place."""
+    """To the seller herd's main member: genbanksansvarig answered in their place, or the sale they signed is in."""
     request = SaleRequest.get_or_none(SaleRequest.id == params["request_id"])
     if request is None or request.state not in ("godkand", "avvisad"):
         return None
+    moved = HerdTracking.get_or_none(HerdTracking.id == request.herd_tracking_id)
+    sale = _current_sale(moved)  # corrected before the mail went: as it is now
+    if moved is not None and sale is None:  # undone
+        return None
     escalation = _escalations(request).first()
     return {
+        "signed": bool((_direct(request) or {}).get("signed")),
         "number": request.individual.number,
         "herd": request.from_herd.herd,
         "buyer_herd": request.to_herd.herd,
         "approved": request.state == "godkand",
-        "datum": sv_date(request.sale_date),
+        "datum": sv_date(sale.herd_tracking_date if sale else request.sale_date),
         "late": escalation is not None and (escalation.ref_data or {}).get("why") == "frist",
         "rejected": escalation is not None and (escalation.ref_data or {}).get("why") == "avvisad",  # #542
         "later": escalation is not None and (escalation.ref_data or {}).get("why") == "finns_kvar",

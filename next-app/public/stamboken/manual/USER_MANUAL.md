@@ -1345,9 +1345,11 @@ raden säger att du har avvisat den. Har du svarat **Finns kvar** för kaninen d
 godkänner. En familjemedlem eller skötare med åtkomst svarar på samma sätt. Har begäran gått
 till genbanksansvarig säger raden det, men du kan fortfarande svara.
 
-Har du skickat ett intyg på en kanin som står i en annan besättning, kan genbanksansvarig skicka
-samma fråga åt dig. Du får då ett mejl om att frågan är skickad, och begäran syns i rutan
-**Köpta kaniner**.
+Har du skickat ett intyg på en kanin som står i en annan besättning, kan den som handlägger
+intyget skicka samma fråga åt dig. Du får då ett mejl om att frågan är skickad, och begäran syns i
+rutan **Köpta kaniner**. Har säljaren redan undertecknat försäljningen på intyget kan den
+registreras direkt. Då får du ett mejl om att kaninen är registrerad i din besättning, och säljaren
+får besked utan att behöva svara.
 
 ### Provpara
 
@@ -1978,7 +1980,7 @@ Under listan:
   finns ditt svar på kaninens rad.
   Kullen syns också i den inskickade rapporten. Tryck på **Ändra** för att slutföra den.
   Blev något fel i en kull som väntar, ta bort den med **Ta bort** och lägg till den igen.
-  När köpet är godkänt får du ett mejl och en notis om att kullen kan slutföras. Det gäller
+  När köpet är registrerat får du ett mejl och en notis om att kullen kan slutföras. Det gäller
   både när säljaren och när genbanksansvarig godkänner köpet. Kullen registreras inte av sig själv.
   När raden visar **Kan slutföras** klickar du på **Slutför kullen**. Mor, far,
   födelsedatum och antal är ifyllda. Kontrollera antalen och klicka på **Spara kullen**.

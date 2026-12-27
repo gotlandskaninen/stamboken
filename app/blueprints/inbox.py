@@ -1904,6 +1904,10 @@ def transfer(item_id, document_id):
                 raise inbox.InboxError(409, inbox.SOLD_THROUGH)
             if inbox.waiting_buyer(document) not in (None, Herd.get(Herd.herd == herd).id):  # its own: it settles
                 raise inbox.InboxError(409, inbox.WAITING_ELSEWHERE)
+            if document.doc_type == "intyg" and not inbox.manages(user, item.genebank_id):  # as in Köpt kanin (#734)
+                buyer_herd = Herd.get(Herd.herd == herd)
+                if any(sale_request.refused_before(r, r.current_herd, buyer_herd) for r in rabbits if r.current_herd):
+                    raise inbox.InboxError(403, sale_request.REFUSED_BEFORE)
             grant = inbox.InboxGrant(item, user, document)
             removed = False
             for place, individual in enumerate(rabbits):

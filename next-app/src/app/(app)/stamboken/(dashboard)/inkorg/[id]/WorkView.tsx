@@ -39,6 +39,7 @@ import {
   canSell,
   CERT_FORMAT_LABEL,
   DIGITAL_FORMATS,
+  hasSellerBox,
   UNMASKED_FORMATS,
   checksPass,
   CLOSED_STATES,
@@ -176,8 +177,8 @@ function eventText(e: InboxEvent): string {
       ? `${label} till ${d.to}, eftersom kaninens nummer på intyget börjar med ${d.letter}`
       : `${label}${d.from ? ` från ${d.from}` : ""} till ${d.to}`;
   if (e.kind === "forsaljning")
-    return d.direct // genbanksansvarig registered it at once (#450): nothing was sent
-      ? `Försäljning registrerad direkt från ${d.seller}: ${d.number}${kept}`
+    return d.direct // registered at once (#450, #734): nothing was sent
+      ? `Försäljning registrerad direkt från ${d.seller}: ${d.number}${d.signed ? ". Handläggaren angav att säljaren har undertecknat försäljningen på intyget" : ""}${kept}`
       : `${label} till ${d.seller}: ${d.number}${kept}`;
   if (e.kind === "forsaljning_slut")
     return d.direct && d.note // registered at once: no request was sent to end (Jonas 2026-12-08)
@@ -495,6 +496,13 @@ export function WorkView({
       ? item.registered
       : null;
   const maskStep = masking && !toCompare;
+  // undone since: the rabbit lacks its sale again
+  const sold = doc?.sale_ended === "godkand" &&
+    !item.sale_missing?.rabbits.some((r) => r.document === doc.id) && (
+      <p>
+        <strong>Försäljningen är registrerad.</strong>
+      </p>
+    );
   // The format the masking card names: the stored one until the card changes it, then sent with the copy
   const [formatChoice, setFormatChoice] = useState<string | null | undefined>(
     undefined,
@@ -1633,6 +1641,7 @@ export function WorkView({
               >
                 {docStatusLabel(doc)}
               </OutcomeHeading>
+              {doc.status === "klar" && sold}
               {doc.individual && (
                 <p>
                   <Link
@@ -1715,6 +1724,7 @@ export function WorkView({
                       ? "Kopian på kaninen"
                       : "Dölj säljare och köpare"}
                 </OutcomeHeading>
+                {sold}
                 {digital ? (
                   <p className={styles.muted}>
                     {doc.individual} är sparad. Ett digitalt intyg finns redan i
@@ -2014,7 +2024,7 @@ export function WorkView({
                   </p>
                 )}
               </div>
-              {doc.status === "sparad" && (
+              {doc.status === "sparad" && doc.sale_ended !== "godkand" && (
                 <details className={styles.history}>
                   <summary>Visar intyget en försäljning?</summary>
                   <SalePanel
@@ -2155,6 +2165,9 @@ export function WorkView({
                   buyer={item.herd ?? null}
                   canAsk={requesting}
                   canRetract={editable}
+                  signable={
+                    hasSellerBox(doc.cert_format) && hasSellerBox(format)
+                  }
                   search={false}
                 />
               </div>

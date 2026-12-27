@@ -1604,6 +1604,7 @@ describe("CertificateForm's mandatory rows", () => {
 
 describe("CertificateForm: Köpt kanin (#374, Jonas 2026-12-06)", () => {
   const held = {
+    id: 7,
     number: "G9002-2501",
     name: "Kanel",
     herd: "G9002",
@@ -2489,6 +2490,7 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       doc: doc({
         proposal: FOUND,
         held_elsewhere: {
+          id: 7,
           number: "G9002-2501",
           name: "Kanel",
           herd: "G9002",
@@ -2520,6 +2522,7 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
   });
 
   const held = {
+    id: 7,
     number: "G9002-2501",
     name: "Kanel",
     herd: "G9002",
@@ -2658,7 +2661,10 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       },
     );
     fireEvent.click(
-      screen.getByRole("button", { name: "Skicka försäljningsbegäran" }),
+      screen.getByRole("radio", { name: "Ja, registrera försäljningen nu" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Registrera försäljningen" }),
     );
     await wait(0);
     const args = vi.mocked(createSaleRequest).mock.lastCall!;
@@ -2666,7 +2672,9 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
     expect(args[8]).toEqual({
       compared: expect.objectContaining({ litter_size: "6" }),
       registry_kept: { litter_size: "5" },
+      compared_rabbit: 7,
     });
+    expect(args[9]).toBe(true); // the seller has signed (#734)
     expect(vi.mocked(reconcileDocument).mock.lastCall![2]).toEqual(
       expect.objectContaining({ individual: "G9002-2501" }), // the same rabbit that was compared
     );
@@ -2695,6 +2703,11 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
     );
     await wait(250);
     const before = vi.mocked(reconcileDocument).mock.calls.length;
+    fireEvent.click(
+      screen.getByRole("radio", {
+        name: "Nej eller osäkert, fråga säljaren först",
+      }),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "Skicka försäljningsbegäran" }),
     );

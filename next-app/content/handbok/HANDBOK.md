@@ -704,9 +704,28 @@ står till exempel "G9002-2512 Kanel står i besättning G9002." Har Stamboken i
 skriver du individnumret eller intygsnumret från fotot och klickar **Sök**. Har du redan sparat
 intyget visas samma ruta, **Köpt kanin**, under maskningen. När ärendet är ditt och
 taget visas samma tabell som för **Pappersintyg på en kanin som finns**. Skiljer en rad från
-Stamboken gäller samma ruta, **Vad gäller?**, och **Skicka försäljningsbegäran** väntar tills du har
-valt. Fyll sedan i **Säljdatum** och klicka **Skicka försäljningsbegäran**. Datumet kan du skriva
-eller klistra in som ÅÅÅÅ-MM-DD. Besättningen som har kaninen får samma fråga som när en köpare själv begär kaninen, se
+Stamboken gäller samma ruta, **Vad gäller?**, och knappen väntar tills du har valt.
+
+Titta sedan på fotot och svara på frågan om säljaren har undertecknat försäljningen på intyget.
+Frågan nämner besättningen som har kaninen i dag och besättningen som köper. Det är den
+försäljningen underskriften ska gälla, inte en äldre försäljning på samma intyg.
+
+- **Ja, registrera försäljningen nu.** Fyll i **Säljdatum** med datumet som står på intyget och
+  klicka **Registrera försäljningen**. Kaninen flyttas direkt. Säljaren får veta att försäljningen
+  är registrerad men behöver inte svara, och avsändaren får ett mejl. Du får göra det också som
+  genbankshjälpare, och historiken visar att du angav underskriften.
+- **Nej eller osäkert, fråga säljaren först.** Fyll i **Säljdatum** och klicka **Skicka
+  försäljningsbegäran**. Välj det när rutan på intyget är tom eller går dåligt att läsa.
+
+Frågan visas inte för ett digitalt intyg eller för det nya pappersintyget, som inte har någon ruta
+för säljarens underskrift, och inte för en kanin i GX1/MX1. Har säljaren redan svarat att kaninen
+fanns kvar efter säljdatumet går det inte att registrera direkt: skicka en försäljningsbegäran, så
+avgör genbanksansvarig. Har säljaren eller genbanksansvarig sagt nej till försäljningen kan bara
+genbanksansvarig registrera den direkt. Väntar redan en begäran som ärendet har skickat, klickar
+du **Dra tillbaka begäran** först.
+
+Datumet kan du skriva eller klistra in som ÅÅÅÅ-MM-DD. När du skickar en försäljningsbegäran får
+besättningen som har kaninen samma fråga som när en köpare själv begär kaninen, se
 [Begära en kanin du har köpt](https://gotlandskaninen.se/stamboken-online/manual#begära-en-kanin-du-har-köpt), och avsändaren får ett mejl om att
 frågan är skickad. Ärendet väntar på svar. Säger säljaren nej går begäran till genbanksansvarig,
 som avgör den. Avvisar genbanksansvarig den stängs ärendet. Godkänns den,
@@ -721,13 +740,13 @@ försäljningen**, och försäljningen registreras direkt utan något nytt ären
 ett mejl om att kaninen är registrerad. Väntar ärendet på svar och har fler intyg, skickar du
 begäran för nästa intyg på samma sätt, utan **Arbeta vidare**. Ärendet väntar tills alla begäranden
 är besvarade. Under ärendet listar **Mejl från Stamboken** vad avsändaren och köparen har fått.
-Ett intyg vars begäran är besvarad har statusen **Försäljningen godkänd** eller **Försäljningen
+Ett intyg vars begäran är besvarad har statusen **Försäljningen registrerad** eller **Försäljningen
 avvisad**, och ett godkänt intyg kan inte öppnas igen. Ett godkänt pappersintyg i ett öppet ärende
 står i stället som **Inlagt, maskning kvar** tills kopian är gjord. Ligger en begäran som ärendet har skickat hos
 genbanksansvarig, och är du genbanksansvarig, svarar du direkt i ärendet med **Svara i säljarens
 ställe**. Har köparen själv begärt kaninen leder **Öppna begäran** till det ärendet. Har ärendet
 skickat en begäran av misstag, till exempel om fel kanin, klickar du **Dra tillbaka begäran**.
-Säljaren får då veta att hen inte behöver göra något. Sedan kan du skicka en ny eller stänga ärendet. Säljaren får en notis i Stamboken när genbanksansvarig har
+Säljaren får då veta att hen inte behöver göra något. Sedan kan du skicka en ny eller stänga ärendet. Säljaren får en notis i Stamboken när du eller genbanksansvarig har
 registrerat försäljningen. Är alla
 dokument klara men ärendet fortfarande öppet, klickar du **Gör ärendet klart**. Väntar en försäljningsbegäran
 från ärendet går det inte, och inte heller **Skräp** eller **Dubblett**. Ärendet stängs själv när

@@ -76,7 +76,9 @@ export function OutcomeHeading({
  * approve the sale to `buyer`, the item's herd. The item waits for the answer.
  * When nobody can be asked and the handler is genbanksansvarig (`decides`), the
  * sale is registered at once, and a request waiting at genbanksansvarig is
- * answered here (#450).
+ * answered here (#450). An older paper may carry the seller's signature
+ * (`signable`): the handler says whether it does, and a signed sale is registered
+ * at once too (#734).
  */
 export function SaleRequestFromItem({
   itemId,
@@ -86,6 +88,7 @@ export function SaleRequestFromItem({
   buyer,
   canAsk,
   canRetract = canAsk,
+  signable = false,
   search: searchable = true,
   blocked = null,
   waiting = false,
@@ -102,6 +105,8 @@ export function SaleRequestFromItem({
   canAsk: boolean;
   /** The item's handler, who may take back its waiting request also while it waits for something else. */
   canRetract?: boolean;
+  /** The certificate may have a box the seller signed the sale in (hasSellerBox). */
+  signable?: boolean;
   /** False for a saved certificate: it asks for the rabbit it was saved on. */
   search?: boolean;
   /** #617: why sending waits (a row of the table to decide), shown by the button. */
@@ -118,6 +123,7 @@ export function SaleRequestFromItem({
   const env = useMode();
   const router = useRouter();
   const queryId = useId();
+  const signedId = useId();
   const [query, setQuery] = useState(held?.number ?? read);
   const [found, setFound] = useState<HeldElsewhere | null>(held);
   const foundNumber = found?.number ?? null;
@@ -126,6 +132,10 @@ export function SaleRequestFromItem({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [foundNumber]);
   const [date, setDate] = useState("");
+  const [signed, setSigned] = useState<boolean | null>(null); // null: not answered yet
+  const asksSigned =
+    signable && !!found && !found.decides && !isOutsideGenebankHerd(found.herd);
+  const registers = !!found?.decides || (asksSigned && signed === true);
   const [error, setError] = useState<string | null>(null);
   const [answering, setAnswering] = useState(false);
   const [pending, start] = useTransition();
@@ -187,6 +197,10 @@ export function SaleRequestFromItem({
             : `En försäljningsbegäran till ${herd} väntar på svar.`}
           {retractable &&
             " Har den skickats av misstag kan du dra tillbaka den och skicka en ny."}
+          {retractable &&
+            asksSigned &&
+            !escalated &&
+            " Har säljaren undertecknat försäljningen på intyget, dra tillbaka begäran och registrera försäljningen direkt."}
         </p>
         {item && (
           <Link
@@ -253,6 +267,7 @@ export function SaleRequestFromItem({
 
   const search = () => {
     if (pending || !query.trim()) return; // Enter too
+    setSigned(null); // the answer was about the rabbit shown before
     start(async () => {
       setError(null);
       setStatus(null);
@@ -275,7 +290,8 @@ export function SaleRequestFromItem({
         date,
         env,
         !!found.decides,
-        extra,
+        { ...extra, compared_rabbit: found.id }, // the one the answer was about
+        asksSigned && signed === true,
       );
       if (!res.ok) {
         setError(res.problem.detail);
@@ -283,7 +299,10 @@ export function SaleRequestFromItem({
         // The register changed meanwhile (the seller can be asked now, the rabbit moved): show it as it is.
         if (res.problem.status !== 409) return;
         const again = await findSaleRabbit(itemId, found.number, env);
-        if (again.ok) return setFound(again.data);
+        if (again.ok) {
+          setSigned(null); // the answer was about how it was before
+          return setFound(again.data);
+        }
         if (![404, 409].includes(again.problem.status)) return; // the lookup failed: the form and its reason stay
         setFound(null); // no longer to be asked for: its reason instead
         setError(again.problem.detail);
@@ -312,7 +331,8 @@ export function SaleRequestFromItem({
       tabIndex={-1}
       onSubmit={(e) => {
         e.preventDefault();
-        if (found && !blocked && !waiting) send();
+        if (found && !blocked && !waiting && !(asksSigned && signed === null))
+          send();
         else search();
       }}
     >
@@ -351,8 +371,52 @@ export function SaleRequestFromItem({
       {where}
       {found && (
         <>
-          <SaleDatePicker value={date} onChange={setDate} />
-          {found.decides ? (
+          {asksSigned && (
+            <fieldset className={styles.noteAbout} disabled={pending}>
+              <legend>
+                Har säljaren, {found.herd}, undertecknat försäljningen till{" "}
+                {buyer} på intyget?
+              </legend>
+              {(
+                [
+                  [true, "Ja, registrera försäljningen nu"],
+                  [false, "Nej eller osäkert, fråga säljaren först"],
+                ] as const
+              ).map(([value, label]) => (
+                <label key={label}>
+                  <input
+                    type="radio"
+                    name={signedId}
+                    checked={signed === value}
+                    onChange={() => {
+                      setSigned(value);
+                      setError(null);
+                    }}
+                  />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <SaleDatePicker
+            value={date}
+            onChange={(value) => {
+              setDate(value);
+              setError(null);
+            }}
+          />
+          {asksSigned && signed === null ? (
+            <p className={styles.muted}>
+              Svara först på frågan om underskriften. Titta efter säljarens
+              namnteckning på fotot.
+            </p>
+          ) : asksSigned && signed ? (
+            <p className={styles.muted}>
+              Skriv datumet som står på intyget. Kaninen flyttas till {buyer}{" "}
+              direkt, och säljaren får ingen fråga. Avsändaren får veta att
+              försäljningen är registrerad.
+            </p>
+          ) : found.decides ? (
             <p className={styles.muted}>
               {isOutsideGenebankHerd(found.herd)
                 ? "Ingen säljare kan få frågan"
@@ -373,9 +437,15 @@ export function SaleRequestFromItem({
           <button
             type="submit"
             className="sb-btn"
-            disabled={pending || !date || !!blocked || waiting}
+            disabled={
+              pending ||
+              !date ||
+              !!blocked ||
+              waiting ||
+              (asksSigned && signed === null)
+            }
           >
-            {found.decides
+            {registers
               ? "Registrera försäljningen"
               : "Skicka försäljningsbegäran"}
           </button>

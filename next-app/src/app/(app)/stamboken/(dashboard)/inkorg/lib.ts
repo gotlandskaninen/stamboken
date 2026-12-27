@@ -135,6 +135,8 @@ export interface EscalatedSale extends SaleRequest {
 }
 
 export interface HeldElsewhere {
+  /** The rabbit itself: its number may pass to another. */
+  id: number;
   number: string;
   name: string | null;
   /** The herd holding it now: the seller a request goes to. */
@@ -529,7 +531,7 @@ export function docStatusLabel(
 ): string {
   if (d.status === "avfardad" && d.sale_ended)
     return d.sale_ended === "godkand"
-      ? "Försäljningen godkänd"
+      ? "Försäljningen registrerad"
       : "Försäljningen avvisad";
   return DOC_STATUS_LABEL[d.status] ?? d.status;
 }
@@ -562,6 +564,10 @@ export const UNMASKED_FORMATS = ["intyg_b"];
  * (#446) nor copied onto the rabbit, but dismissed (Jonas 2026-12-08). The API's DIGITAL_FORMATS decides.
  */
 export const DIGITAL_FORMATS = ["digitalt_v2", "v1_pdf"];
+
+/** An older paper has a box where the seller signs the sale (#734); a format not set may be one. */
+export const hasSellerBox = (format: string | null | undefined): boolean =>
+  ![...UNMASKED_FORMATS, ...DIGITAL_FORMATS].includes(format ?? "");
 
 export const CERT_FORMAT_LABEL: Record<string, string> = {
   handskrivet: "Handskrivet (grönt)",

@@ -44,7 +44,8 @@ export async function findSaleRabbit(
  * herd the item showed holding `rabbit`, the one `document`'s certificate is of, to
  * sell it to `buyer`, the item's herd as the form showed it. The item then
  * waits for the seller's answer. With `decide`, genbanksansvarig registers the
- * sale at once instead, when nobody can be asked (#450).
+ * sale at once instead, when nobody can be asked (#450); with `signed`, any
+ * handler does, who has seen the seller's signature on the certificate (#734).
  */
 export async function createSaleRequest(
   id: number,
@@ -57,6 +58,7 @@ export async function createSaleRequest(
   decide = false,
   /** #617: `compared` and `registry_kept`, the table's rows the handler let the registry stand for. */
   extra: Record<string, unknown> = {},
+  signed = false,
 ): Promise<ActionResult<{ id: number; state: string }>> {
   try {
     const data = await fetchApi<{ id: number; state: string }>(
@@ -71,6 +73,7 @@ export async function createSaleRequest(
           buyer,
           sale_date: saleDate,
           decide,
+          signed,
           ...extra,
         }),
       },

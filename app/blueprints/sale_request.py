@@ -124,7 +124,7 @@ def find_for_item(item_id):
 
 # [Next.js] "Skapa försäljningsbegäran" (#374 step 2): the item's handler asks the herd holding the rabbit its
 # certificate is of to sell it to the item's herd; the item waits for the answer. With "decide", genbanksansvarig
-# registers the sale at once when nobody can be asked (#450).
+# registers the sale at once when nobody can be asked (#450); with "signed", any handler does (#734).
 @sale_request_bp.route("/inkorg/<int:item_id>/forsaljningsbegaran", methods=["POST"])
 @json_login_required
 @_queue_worker
@@ -142,6 +142,8 @@ def create_from_item(item_id):
             body.get("seller"),
             body.get("buyer"),
             decide=body.get("decide") is True,
+            signed=body.get("signed") is True,
+            compared_rabbit=body.get("compared_rabbit"),
             compared=body.get("compared"),
             registry_kept=body.get("registry_kept"),
         )
