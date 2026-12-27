@@ -7,7 +7,7 @@ export const inboxItemsForHerd = (page: Page, herd: string) =>
     .filter({ has: page.getByText(herd, { exact: true }) });
 
 export async function takePaperForm(page: Page, herd: string) {
-  await page.goto(`/stamboken/inkorg?mode=oppna&herd=${herd}`);
+  await page.goto(`/stamboken/inkorg?herd=${herd}`);
   // M9006 has two forms. Open the first one still waiting in the queue.
   await inboxItemsForHerd(page, herd).first().click();
   await page

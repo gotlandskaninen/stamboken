@@ -10,7 +10,7 @@ import {
 } from "@/lib/inkorg-server";
 import { GmailAlarm } from "./GmailAlarm";
 import { CasePane } from "./CasePane";
-import { InboxHeader, QueueBrowser } from "./QueueBrowser";
+import { QueueBrowser } from "./QueueBrowser";
 import { AssignHerd } from "./QueueControls";
 import {
   CLOSED_STATES,
@@ -18,8 +18,8 @@ import {
   type InboxDetail,
   manages,
   people,
-  QUEUE_MODES,
-  type QueueMode,
+  QUEUE_GROUPS,
+  type QueueGroup,
   type QueueList,
 } from "./lib";
 import styles from "./inkorg.module.css";
@@ -42,13 +42,19 @@ export default async function InkorgPage({
   );
   const filters = new URLSearchParams();
   if (sp.scope) filters.set("scope", sp.scope);
-  if (QUEUE_MODES.includes(sp.mode as QueueMode) && sp.mode !== "oppna")
-    filters.set("mode", sp.mode!);
+  // the open cases stand in groups (#743): an old link to a tab shows them all
+  const closed = sp.mode === "klara";
+  if (closed) filters.set("mode", sp.mode!);
+  const isGroup = (name?: string): name is QueueGroup =>
+    QUEUE_GROUPS.includes(name as QueueGroup);
+  const whole = (sp.visa ?? "").split(",").filter(isGroup);
+  if (whole.length && !closed) filters.set("visa", whole.join(","));
   if (sp.herd?.trim()) filters.set("herd", sp.herd.trim().toUpperCase());
   if (sp.order === "newest") filters.set("order", sp.order);
   if (sp.bought === "1") filters.set("bought", sp.bought);
   if (sp.exact === "1") filters.set("exact", sp.exact);
-  if (/^[1-9]\d*$/.test(sp.offset ?? "")) filters.set("offset", sp.offset!);
+  if (closed && /^[1-9]\d*$/.test(sp.offset ?? ""))
+    filters.set("offset", sp.offset!);
   const selected = /^[1-9]\d*$/.test(sp.arende ?? "")
     ? Number(sp.arende)
     : null;
@@ -60,7 +66,14 @@ export default async function InkorgPage({
     api.delete("herd");
   }
   if (selected !== null) api.set("after", String(selected));
-  api.set("limit", "50");
+  if (closed) api.set("limit", "50");
+  else {
+    api.set("grouped", "1");
+    api.delete("visa");
+    if (whole.length) api.set("show", whole.join(","));
+    // the group the open case stood in: it stays there, and "Nästa ärende" goes on from it
+    if (isGroup(sp.grupp)) api.set("group", sp.grupp);
+  }
 
   let data: QueueList;
   try {
@@ -92,27 +105,30 @@ export default async function InkorgPage({
   // "Nästa ärende" stays in the list one stands in; only the free one may leave it (#742)
   const next = data.next_in_list;
   const nextHref = next
-    ? queueHref(query, { arende: next.id, offset: next.offset || null })
+    ? queueHref(query, {
+        arende: next.id,
+        offset: next.offset || null,
+        grupp: next.group ?? null,
+      })
     : null;
   const free = data.next_untaken?.find((id) => id !== selected);
   const freeHref = !free
     ? null
     : free === next?.id
-      ? nextHref // the free one is the next row: keep the tab and its page
-      : queueHref(
-          query,
-          data.items.some((item) => item.id === free)
-            ? { arende: free }
-            : {
-                mode: "nya",
-                herd: null,
-                order: null,
-                offset: null,
-                bought: null,
-                exact: null,
-                arende: free,
-              },
-        );
+      ? nextHref // the free one is the next row
+      : queueHref(query, {
+          // a search that does not have it, or the closed cases, are left
+          ...(!data.items.some((item) => item.id === free) && {
+            mode: null,
+            herd: null,
+            order: null,
+            offset: null,
+            bought: null,
+            exact: null,
+          }),
+          arende: free,
+          grupp: "nya",
+        });
   const canAssign = Boolean(data.mode_counts) && manages(user, null);
   const [handlers, count] = await Promise.all([
     canAssign ? fetchHandlers() : [],
@@ -135,20 +151,23 @@ export default async function InkorgPage({
           unread={count.unread + (stale ? 1 : 0)}
         />
       )}
-      <InboxHeader reading={data.interpretation} />
-      <GmailAlarm />
-      {data.interpretation?.alarm && (
-        <p role="alert" className={styles.error}>
-          Tre foton i rad gick inte att tolka. Kontrollera att bildtolkningen är
-          igång.
-        </p>
-      )}
       <QueueBrowser
         data={data}
         query={query}
         selected={selected}
-        userId={user.id}
+        user={{ id: user.id, name: user.fullname }}
         now={now}
+        alarms={
+          <>
+            <GmailAlarm />
+            {data.interpretation?.alarm && (
+              <p role="alert" className={styles.error}>
+                Tre foton i rad gick inte att tolka. Kontrollera att
+                bildtolkningen är igång.
+              </p>
+            )}
+          </>
+        }
         assignment={
           canAssign && (
             <AssignHerd people={pickable} defaultHerd={sp.tilldela} />
