@@ -30,7 +30,6 @@ export function WriteNote({
   const mode = useMode();
   const key = noteKey(userId, mode, itemId);
   const [open, setOpen] = useState(false);
-  const [recalled, setRecalled] = useState(false);
   const [text, setText] = useState("");
   const [about, setAbout] = useState("");
   const [error, setError] = useState("");
@@ -41,7 +40,6 @@ export function WriteNote({
     /* eslint-disable react-hooks/set-state-in-effect -- the draft exists only in the browser */
     setText(kept.text);
     setAbout(kept.about ?? "");
-    setRecalled(true);
     setOpen(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [key]);
@@ -52,8 +50,6 @@ export function WriteNote({
     else forgetDraft(key);
   };
   const close = () => {
-    forgetDraft(key);
-    setRecalled(false);
     setOpen(false);
     setText("");
     setAbout("");
@@ -79,10 +75,16 @@ export function WriteNote({
         e.preventDefault();
         setError("");
         start(async () => {
+          // One who leaves the case and comes back before the answer does not find it there to send again, and may
+          // have begun a new note, which the answer leaves alone.
+          forgetDraft(key);
           const res = await addNote(itemId, text, about, mode);
           // the form stays on an error, with what was typed
           if (res.ok) close();
-          else setError(res.problem.detail);
+          else {
+            if (!recallDraft(key)) keepDraft(key, { text, about });
+            setError(res.problem.detail);
+          }
         });
       }}
     >
@@ -96,14 +98,15 @@ export function WriteNote({
           onChange={(e) => keep(e.target.value, about)}
           aria-describedby={`note-hint-${itemId}`}
           data-tyck-till="dolj"
+          readOnly={pending}
           required
-          autoFocus={!recalled} // opening a case does not take one to an old draft
+          autoFocus={!text} // opening a case does not take one to an old draft
         />
       </label>
       <p id={`note-hint-${itemId}`} className={styles.muted}>
         {t("inboxNote.hint")} {t("inboxNote.private")}
       </p>
-      <fieldset className={styles.noteAbout}>
+      <fieldset className={styles.noteAbout} disabled={pending}>
         <legend>{t("inboxNote.about")}</legend>
         {choices.map((c) => (
           <label key={c.about}>
@@ -135,7 +138,10 @@ export function WriteNote({
         <button
           type="button"
           className="sb-btn sb-btn-secondary"
-          onClick={close}
+          onClick={() => {
+            forgetDraft(key);
+            close();
+          }}
         >
           {t("inboxNote.cancel")}
         </button>
