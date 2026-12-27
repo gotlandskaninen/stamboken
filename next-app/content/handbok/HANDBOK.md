@@ -736,7 +736,8 @@ någon annan, eller från en avsändare som inte gick att bekräfta, blir ett eg
 andra ärendet väntar på. Hör de ihop klickar du **Flytta svaret till ärende** med numret. Texten och fotona följer med,
 ärendet med svaret stängs och det andra ärendet öppnas. Där står svaret bland meddelandena med **Flyttat från
 ärende**, och med **Okänd adress** om adressen inte finns i matrikeln. Blev det fel klickar du **Ångra flytten**
-under svaret. Det går så länge inget foto i svaret är sparat eller avfärdat.
+under svaret. Det går så länge inget foto i svaret är sparat, avfärdat eller väntar på en
+försäljning. Bara ett ärende som är nytt eller taget går att flytta.
 
 **Köpt kanin.** Gäller intyget en kanin som redan står i Stamboken hos en annan besättning än
 ärendets, behöver avsändaren en försäljning. Välj då **Köpt kanin** under **Det intyget visar**,

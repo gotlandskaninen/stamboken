@@ -2233,16 +2233,23 @@ Mejlets text och foton flyttas till posten 12 som en händelse `svar`, och mejle
 Kopplingen kan bygga på bara ärendenumret i ämnesraden, så gränssnittet visar vem som skrev bredvid vem posten väntar på.
 
 - Bara till postens egen `maybe_item`, i samma genbank eller från en post utan genbank, och bara när båda är öppna.
-- 409 när ett foto i mejlet är sparat eller avfärdat, när mejlets post har fått egna svar och när posten 12 är en
-  könsändring eller en försäljningsbegäran hos genbanksansvarig.
-- Svaret räknas som vilket svar som helst: det avslutar väntan, och handläggaren får notisen `svar`.
+- 409 när ett foto i mejlet är sparat eller avfärdat eller väntar på en försäljning, när mejlets post har fått egna svar
+  eller själv väntar på något (bara `ny` och `tagen` går att flytta), och när posten 12 är en könsändring eller en
+  försäljningsbegäran hos genbanksansvarig. Ett mejl med foton går inte in i någon post med `ref_type`: där går de inte
+  att spara.
+- Svaret räknas som vilket svar som helst: det avslutar väntan, och handläggaren får notisen `svar`. Ett mejl som kom
+  före frågorna eller begäran som posten väntar på avslutar inte väntan.
 - `detail` har utöver det vanliga `moved_from`, `moved_by`, `received_at` (när mejlet kom), `before` (lägena före flytten),
   `unknown_sender` när adressen inte finns i matrikeln och `unverified` när Gmail inte godkände den. Adressen står aldrig
-  där. `uploader` sätts aldrig, så svaret visas inte i Mina inskick för den andra postens avsändare.
-- Texten flyttas, den kopieras inte: den gallras med posten den ligger i. När avsändaren raderas försvinner texten och
-  fotona också där, även om avsändaren blev känd först efter flytten.
-- `angra-flytt` går så länge inget foto är sparat eller avfärdat, texten finns och mejlets post inte är gallrad. Väntan
-  kommer tillbaka om inget annat har hänt sedan dess. Mejlets post behåller sin adress i 30 dagar efter flytten.
+  där. `colleague` och `shared_address` följer med från mejlets `inkommen`; med `shared_address` visas inget namn.
+  `uploader` sätts aldrig, så svaret visas inte i Mina inskick för den andra postens avsändare.
+- Texten, ämnet och namnen på det som inte sparades flyttas, de kopieras inte: de gallras med posten de ligger i. När
+  avsändaren raderas försvinner texten och fotona också där, även om avsändaren blev känd först efter flytten. En flytt
+  väntar på en radering som pågår.
+- Ett foto som tolkas medan det flyttas tolkas om i den nya posten.
+- `angra-flytt` går så länge inget foto är sparat, avfärdat eller väntar på en försäljning, texten finns och mejlets post
+  inte är gallrad. Väntan kommer tillbaka om inget annat har hänt sedan dess. Kan den tidigare handläggaren inte längre
+  få mejlets post blir den `ny`. Den behåller sin adress i 30 dagar efter flytten, och öppnas bara med `angra-flytt`.
 
 **Svar 200:** posten där svaret nu ligger, i listform.
 

@@ -226,9 +226,12 @@ def _older_than(items, when):
 def purge_originals(now):
     """Originals of certificates and proofs some months after their item's retention start, and its text with them."""
     eligible = InboxItem.select().where(InboxItem.id.in_(_purgeable()))
-    old = _older_than(eligible, now - inbox.months(settings.inbox.original_months))
+    limit = now - inbox.months(settings.inbox.original_months)
+    old = _older_than(eligible, limit)
     with DB_PROXY.atomic():
         ids = _lock(InboxItem.select(InboxItem.id).where(InboxItem.id.in_(old)))
+        # read again under the locks: an answer that came meanwhile starts the months anew
+        ids = _older_than(InboxItem.select().where(InboxItem.id.in_(ids)), limit)
         old = _purgeable().where(InboxItem.id.in_(ids))
         paths = _null_originals(InboxDocument.item.in_(old) & InboxDocument.doc_type.in_(ORIGINAL_TYPES))
         has_documents = InboxItem.id.in_(InboxDocument.select(InboxDocument.item))

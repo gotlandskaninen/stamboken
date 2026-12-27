@@ -405,6 +405,8 @@ def read_message(gmail_id, raw, received_at=None):
                 _processed(gmail_id, "reply", replied)
             else:
                 maybe = replied.id if replied is not None else None
+                if maybe and inbox.answer_elsewhere(replied):  # #412: the case goes on where that mail was moved
+                    maybe = replied.duplicate_of_id
                 verified = authenticated(msg, sender)
                 forwarder = None
                 # #698: a colleague's mail passed on is the forwarder's own

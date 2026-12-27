@@ -1,10 +1,17 @@
 """An answer that came in as an item of its own moves into the item it answers, and back (#412)."""
 
-from datetime import timedelta
+import threading
+from datetime import date, timedelta
+from unittest import mock
 
 import utils.database as db
 import utils.inbox as inbox
+import utils.inbox_gmail as inbox_gmail
+import utils.inbox_interpreter as interpreter
+import utils.inbox_move_answer as move_answer
 import utils.inbox_purge as purge
+import utils.sale_request as sale_request
+import utils.settings as settings
 
 from tests.inbox_fixtures import encoded, photo
 from tests.test_inbox_gmail import GmailTest, message
@@ -170,3 +177,255 @@ class TestMoveAnswer(GmailTest):
         self.assertIn("text", db.InboxEvent.get_by_id(event.id).detail)
         self.assertTrue(db.InboxDocument.select().where(db.InboxDocument.id == event.detail["documents"][0]).exists())
         self.assertEqual(self.undo(event).status_code, 409)
+
+    def set(self, item, **values):
+        db.InboxItem.update(**values).where(db.InboxItem.id == item.id).execute()
+
+    def test_the_address_stays_for_an_undo_until_the_sweep_after_30_days(self):
+        item = self.reply()
+        self.move(item)
+        inbox_gmail.release_senders()
+        self.assertEqual(self.reload(item).sender_address, OTHER)
+        self.assertEqual(self.undo(self.moved()).status_code, 200)
+        self.assertEqual(self.reload(item).sender_address, OTHER)
+        self.move(item)
+        inbox_gmail.release_senders(inbox.now() + timedelta(days=31))
+        self.assertIsNone(self.reload(item).sender_address)
+
+    def test_no_undo_while_a_sale_request_from_the_photo_waits(self):
+        self.move(self.reply(photo()))
+        event = self.moved()
+        (document,) = event.detail["documents"]
+        request = db.SaleRequest.create(
+            individual=db.Individual.select().first(),
+            from_herd=self.herds[1],
+            to_herd=self.herds[0],
+            sale_date=date(2026, 6, 1),
+            inbox_item_id=self.target.id,
+        )
+        inbox.log_event(self.target, self.helper, inbox.SALE_REQUEST_EVENT, request=request.id, document=document)
+        self.assertEqual(self.undo(event).status_code, 409)
+        self.assertEqual(db.InboxDocument.get_by_id(document).item_id, self.target.id)
+        db.SaleRequest.update(state="atertagen").where(db.SaleRequest.id == request.id).execute()
+        self.assertEqual(self.undo(event).status_code, 200)
+
+    def test_a_photo_moved_while_it_is_read_is_read_again_in_its_new_item(self):
+        item = self.reply(photo())
+        document = item.documents.get()
+        db.InboxDocument.update(interpretation_status="vantar", doc_type="intyg").where(
+            db.InboxDocument.item == item.id
+        ).execute()
+        read = []
+
+        def model(_image, _schema):
+            if not read:
+                self.assertEqual(self.move(item).status_code, 200)
+            read.append(1)
+            return {"genbanksnr": "G1", "namn": "Kulla"}
+
+        with (
+            mock.patch.object(settings.interpretation, "interpreter", "gemma"),
+            mock.patch.dict(interpreter.INTERPRETERS, {"gemma": model}),
+        ):
+            interpreter.interpret_next()
+            self.assertEqual(db.InboxDocument.get_by_id(document.id).interpretation_status, "vantar")
+            with mock.patch.object(interpreter, "build_proposal", wraps=interpreter.build_proposal) as built:
+                interpreter.interpret_next()
+        self.assertEqual(built.call_args.args[1:3], (self.herds[0].genebank_id, self.herds[0].id))
+        self.assertEqual(db.InboxDocument.get_by_id(document.id).interpretation_status, "klar")
+
+    def test_a_mail_from_before_the_question_does_not_end_its_wait(self):
+        for state in ("vantar_uppfodare", "ofullstandig"):
+            with self.subTest(state=state):
+                item = self.reply()
+                self.set(item, received_at=inbox.now() - timedelta(days=9))
+                self.asked()
+                self.set(self.target, state=state)
+                before = self.reload(self.target)
+                self.assertEqual(self.move(item).status_code, 200)
+                after = self.reload(self.target)
+                self.assertEqual((after.state, after.state_changed_at), (state, before.state_changed_at))
+                self.assertIsNone(self.moved().detail["question"])
+                self.set(self.target, state="tagen")
+
+    def test_a_move_waits_for_an_erasure_of_the_sender(self):
+        member = self.holder(self.herds[1])
+        item = self.reply(photo())
+        self.set(item, member=member)
+        user, results = db.User.get_by_id(self.helper.id), []
+        locked, release = threading.Event(), threading.Event()
+
+        def run(work):
+            try:
+                with db.DATABASE.atomic():
+                    results.append(work())
+            except Exception as exc:  # pylint: disable=broad-except
+                results.append(exc)
+            finally:
+                db.DATABASE.close()
+
+        def erase():
+            db.Member.select().where(db.Member.id == member.id).for_update().get()  # as matrikel.anonymize_person
+            locked.set()
+            assert release.wait(timeout=10)
+            return purge.erase_person_from_inbox(member)
+
+        erasure = threading.Thread(target=run, args=(erase,))
+        erasure.start()
+        self.assertTrue(locked.wait(timeout=10))
+        move = threading.Thread(target=run, args=(lambda: move_answer.move(item.id, self.target.id, user),))
+        move.start()
+        move.join(timeout=1.5)
+        self.assertTrue(move.is_alive(), "the move did not wait for the erasure")
+        release.set()
+        erasure.join(timeout=15)
+        move.join(timeout=15)
+        self.assertEqual((len(results[0]), results[1].status), (1, 404))
+        self.assertFalse(self.target.events.where(db.InboxEvent.kind == "svar").exists())
+        self.assertFalse(db.InboxDocument.select().where(db.InboxDocument.original_path.in_(results[0])).exists())
+
+    def test_the_purge_leaves_an_answer_that_came_after_it_chose_the_old_items(self):
+        item = self.reply(photo())
+        db.InboxDocument.update(doc_type="intyg").where(db.InboxDocument.item == item.id).execute()
+        self.set(self.target, received_at=inbox.now() - timedelta(days=31 * 60))
+        lock, moved = purge._lock, []
+
+        def late(items):
+            if not moved:
+                moved.append(move_answer.move(item.id, self.target.id, db.User.get_by_id(self.helper.id)).id)
+            return lock(items)
+
+        with mock.patch.object(purge, "_lock", side_effect=late):
+            purge.purge_originals(inbox.now())
+        self.assertEqual(moved, [self.target.id])
+        answer = self.moved().detail
+        self.assertIn("text", answer)
+        self.assertIsNotNone(db.InboxDocument.get_by_id(answer["documents"][0]).original_path)
+
+    def test_the_subject_and_file_names_move_with_the_text(self):
+        item = self.reply()
+        arrival = item.events.where(db.InboxEvent.kind == "inkommen").get()
+        arrival.detail = {**arrival.detail, "not_saved": ["brev.docx"]}
+        arrival.save()
+        before = arrival.detail
+        self.assertIn("subject", before)
+        self.move(item)
+        left = db.InboxEvent.get_by_id(arrival.id).detail
+        self.assertFalse({"subject", "not_saved"} & left.keys())
+        self.assertEqual(left["maybe_item"], self.target.id)
+        answer = self.moved()
+        self.assertEqual((answer.detail["subject"], answer.detail["not_saved"]), (before["subject"], ["brev.docx"]))
+        self.undo(answer)
+        self.assertEqual(db.InboxEvent.get_by_id(arrival.id).detail, before)
+
+    def test_a_members_photo_is_not_the_colleagues_whose_item_it_moves_into(self):
+        own = self.target.events.where(db.InboxEvent.kind == "inkommen").get()
+        own.detail = {**own.detail, "colleague": True}
+        own.save()
+        item = self.reply(photo())
+        document = item.documents.get().id
+        self.move(item)
+        self.assertNotIn(document, sale_request.from_colleague(self.reload(self.target)))
+
+    def test_an_answer_from_a_shared_address_names_no_one(self):
+        member = self.holder(self.herds[1], first_name="Vera")
+        for shared, name in ((False, "Vera Innehavare"), (True, None)):
+            with self.subTest(shared=shared):
+                item = self.reply()
+                self.set(item, member=member)
+                arrival = item.events.where(db.InboxEvent.kind == "inkommen").get()
+                arrival.detail = {**arrival.detail, **({"shared_address": True} if shared else {})}
+                arrival.save()
+                self.move(item)
+                event = self.moved()
+                self.assertEqual(inbox.reply_names([event])[event.id], name)
+                self.assertEqual(event.detail["sender_member"], member.id)  # an erasure finds it all the same
+
+    def test_mina_inskick_does_not_count_the_moved_photo(self):
+        self.set(self.target, sender_user=self.owner)
+        (before,) = inbox.my_uploads(self.owner)
+        self.move(self.reply(photo()))
+        (after,) = inbox.my_uploads(self.owner)
+        self.assertEqual(after["documents"], before["documents"])
+
+    def test_no_photo_moves_where_none_can_be_saved(self):
+        self.set(self.target, ref_type="kopanmalan")
+        self.assertEqual(self.move(self.reply(photo())).status_code, 409)
+        self.assertEqual(self.move(self.reply()).status_code, 200)
+
+    def test_an_item_that_waits_for_something_itself_does_not_move(self):
+        item = self.reply()
+        for state in ("vantar_uppfodare", "ofullstandig", "vantar_foralder", "hos_genbanksansvarig"):
+            with self.subTest(state=state):
+                self.set(item, state=state)
+                self.assertEqual(self.move(item).status_code, 409)
+
+    def test_a_later_mail_about_the_moved_one_is_about_the_item_it_lies_in(self):
+        first, second = self.reply(), self.reply()
+        arrival = second.events.where(db.InboxEvent.kind == "inkommen").get()
+        arrival.detail = {**arrival.detail, "maybe_item": first.id}
+        arrival.save()
+        self.move(first)
+        self.assertEqual(self.move(second).status_code, 200)
+        self.fake.deliver(message(sender=OTHER, auth="", subject=f"Re: Fråga (ärende {first.id})", body="En sak till."))
+        self.read()
+        third = self.items()[-1].events.where(db.InboxEvent.kind == "inkommen").get()
+        self.assertEqual(third.detail["maybe_item"], self.target.id)
+
+    def test_a_duplicate_closed_by_hand_still_stands_as_maybe_an_answer(self):
+        by_hand, moved = self.reply(), self.reply()
+        self.set(by_hand, state="dubblett", closed_at=inbox.now(), duplicate_of=self.target)
+        self.move(moved)
+        self.assertEqual([r["id"] for r in inbox.maybe_replies(self.reload(self.target))], [by_hand.id])
+
+    def test_the_emptied_item_opens_again_only_by_the_undo(self):
+        item = self.reply()
+        self.move(item)
+        self.login("man")
+        response = self.client.post(f"/api/v2/inkorg/{item.id}/lage", json={"state": "tagen"})
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("Ångra flytten", response.get_json()["detail"])
+        self.assertEqual(self.undo(self.moved()).status_code, 200)
+
+    def test_an_undo_wakes_an_item_that_waited_for_the_moved_photos_parent(self):
+        self.move(self.reply(photo()))
+        event = self.moved()
+        db.InboxDocument.update(waiting_for=["G9-2511"]).where(
+            db.InboxDocument.id.in_(event.detail["documents"])
+        ).execute()
+        self.set(self.target, state="vantar_foralder")
+        inbox.log_event(self.target, self.helper, "lage", to="vantar_foralder")
+        self.assertEqual(self.undo(event).status_code, 200)
+        self.assertEqual(self.state(self.target), "tagen")
+
+    def test_an_undo_gives_the_item_back_only_to_a_handler_who_may_have_it(self):
+        since = inbox.now() - timedelta(days=2)
+        for leaves in (False, True):
+            with self.subTest(leaves=leaves):
+                item = self.reply()
+                self.set(item, state="tagen", assigned_to=self.helper, assigned_at=since)
+                self.move(item)
+                self.login("man")
+                may = mock.patch.object(inbox, "can_handle", side_effect=lambda user, _: user.id != self.helper.id)
+                if leaves:
+                    may.start()
+                    self.addCleanup(may.stop)
+                self.assertEqual(self.undo(self.moved()).status_code, 200)
+                back = self.reload(item)
+                expected = ("ny", None, None) if leaves else ("tagen", self.helper.id, since)
+                self.assertEqual((back.state, back.assigned_to_id, back.assigned_at), expected)
+                self.login("hjalp")
+
+    def test_an_undo_queues_the_cancelled_request_for_what_is_missing_again(self):
+        self.login("hjalp")
+        self.post(f"/{self.target.id}/ta")
+        response = self.post(f"/{self.target.id}/lage", state="ofullstandig", note="Bilden saknas.")
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        mails = db.MailMessage.select().where(db.MailMessage.kind == "inlasning.ofullstandig")
+        self.move(self.reply())
+        self.assertEqual(self.state(self.target), "tagen")
+        db.MailMessage.update(status="cancelled", last_error=inbox.MAIL_NO_LONGER_RELEVANT).where(
+            db.MailMessage.id == mails.get().id
+        ).execute()
+        self.assertEqual(self.undo(self.moved()).status_code, 200)
+        self.assertEqual((self.state(self.target), mails.get().status), ("ofullstandig", "queued"))
