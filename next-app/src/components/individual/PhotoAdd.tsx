@@ -55,13 +55,15 @@ const SHRINK_LIMIT = 60_000;
 export function PhotoAdd({
   number,
   individualId,
+  litterId,
   files,
   leftOut,
   onClose,
   onLate,
 }: {
   number: string;
-  individualId: number;
+  individualId?: number;
+  litterId?: number;
   files: File[];
   /** Names of the files there was no place for */
   leftOut: string[];
@@ -126,11 +128,12 @@ export function PhotoAdd({
     const data = new FormData();
     data.set("file", blob, item.name);
     data.set("id", item.id);
-    data.set("individual_id", String(individualId));
+    if (litterId === undefined) data.set("individual_id", String(individualId));
+    else data.set("breeding_id", String(litterId));
     data.set("allowed", String(allowed));
     data.set("photographer", photographer.trim());
     const answered = onTheWay.start();
-    const result = await addPhoto(number, data, env).catch(lost);
+    const result = await addPhoto(litterId ?? number, data, env).catch(lost);
     answered();
     return result.ok ? null : result;
   };
@@ -270,8 +273,14 @@ export function PhotoAdd({
             </button>
           )}
           <p className={styles.small}>
-            {t("photos.belong")}
-            {listings && ` ${t("photos.belongAds")}`}
+            {litterId === undefined ? (
+              <>
+                {t("photos.belong")}
+                {listings && ` ${t("photos.belongAds")}`}
+              </>
+            ) : (
+              t("photos.litterBelong")
+            )}
           </p>
           {/* Fixed from the first try: a retry of a photo that arrived would not change it */}
           <Consent checked={allowed} disabled={started} onChange={setAllowed} />

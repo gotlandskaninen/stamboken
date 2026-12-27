@@ -1746,6 +1746,7 @@ class RegisterLitter(PolicyCommand):
                 setattr(mating, field, value)
             columns = (*birth, "litter_number", "breeding_herd_id", "breed_notes")
             mating.save(only=[getattr(Breeding, field) for field in columns])
+            data_access.leave_sellers_photos(mating)
             breeding = mating
         after = {"breeding": breeding.id, "birth_date": self.birth_date.isoformat()}
         ctx.record(type(self).__name__, None, {**after, "litter_size": self.litter_size, "preliminary": preliminary})

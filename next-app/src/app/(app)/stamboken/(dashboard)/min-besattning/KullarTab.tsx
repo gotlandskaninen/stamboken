@@ -10,6 +10,7 @@ import {
 import { MatingRegistrationForm } from "@/components/herd/MatingRegistrationForm";
 import { BreedingList } from "@/components/herd/BreedingList";
 import type { DeleteBreedingOptions } from "./actions";
+import type { LitterListingState } from "@/lib/marknad";
 import { useUser } from "@/lib/user-context";
 import styles from "./min-besattning.module.css";
 
@@ -32,6 +33,8 @@ export interface KullarTabProps {
   back?: string | null;
   /** Said after a litter was saved under a number that does not follow the birth order (#518) */
   litterNote?: string | null;
+  /** The public ads of the herd's litters (#60); null with the ads off */
+  litterAds?: Record<string, LitterListingState> | null;
   onDismissLitterNote?: () => void;
   onShowLitterForm: (v: boolean) => void;
   onShowMatingForm: (v: boolean) => void;
@@ -87,6 +90,7 @@ export default function KullarTab({
   renumberRequest,
   back,
   litterNote,
+  litterAds,
   onDismissLitterNote,
   onShowLitterForm,
   onShowMatingForm,
@@ -198,6 +202,7 @@ export default function KullarTab({
         openId={openBreedingId}
         renumberRequest={renumberRequest}
         back={back}
+        litterAds={litterAds}
         onDelete={onDeleteBreeding}
         isDeletingId={deletingBreedingId}
         onRegisterFirst={() => onShowMatingForm(true)}

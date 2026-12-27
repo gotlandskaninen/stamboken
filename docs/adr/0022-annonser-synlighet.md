@@ -32,7 +32,9 @@ Regler för dagligt arbete (`utils/annonser.py`, `utils/annonser_kontakt.py`):
    säljs till. Säljaren kan visa den annonserade kaninens individnummer för alla.
    I filen till Koharen, med de annonser som har krysset för tidningen, står
    individnumret, födelsedatumet och föräldrarnas nummer också. En bild är med
-   bara om föreningen får använda den.
+   bara om föreningen får använda den. **I en kullannons** ser alla när ungarna
+   är födda, för köparen behöver veta hur gamla de är. Föräldrarnas nummer ser
+   bara samma läsare som ovan, och säljaren kan inte visa dem för alla.
 2. **Målgruppen** (`alla`, `medlem`, `besattning`) avgör vem som får kontakta
    säljaren, aldrig vem som får läsa. Genbanksansvarig för rasen och
    administratören får alltid kontakta.
@@ -70,3 +72,4 @@ Regler för dagligt arbete (`utils/annonser.py`, `utils/annonser_kontakt.py`):
 | Datum | Författare | Förändring |
 |-------|------------|------------|
 | 2026-12-26 | Jonas | Skapad |
+| 2026-12-27 | Jonas | Kullannonser i regel 1 |
