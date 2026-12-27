@@ -1,11 +1,16 @@
-{% block subject %}Genbanksansvarig har {% if approved %}registrerat{% else %}avvisat{% endif %} försäljningen av {{ number }}{% endblock %}
+{% block subject %}{% if signed %}Försäljningen av {{ number }} är registrerad{% else %}Genbanksansvarig har {% if approved %}registrerat{% else %}avvisat{% endif %} försäljningen av {{ number }}{% endif %}{% endblock %}
 
 {% block body %}
 Hej!
 
-{{ buyer_herd }} bad om att få {{ number }} registrerad i sin besättning. {% if late %}Du svarade inte inom {{ days }} dagar, så begäran gick till genbanksansvarig.{% elif rejected %}Du avvisade begäran, så den gick till genbanksansvarig.{% elif later %}Du hade redan svarat att kaninen fanns kvar hos dig efter säljdatumet, så begäran gick till genbanksansvarig.{% else %}Du kunde inte få frågan i Stamboken, så begäran gick till genbanksansvarig.{% endif %}
+{% if signed %}{{ number }} är registrerad som såld från {{ herd }} till {{ buyer_herd }}. Försäljningsdatum: {{ datum }}.
+
+Föreningen har fått kaninens intyg, och där har säljaren undertecknat försäljningen. Därför får du ingen fråga om att godkänna den, och du behöver inte göra något.
+
+Stämmer det inte? Svara på det här mejlet.
+{% else %}{{ buyer_herd }} bad om att få {{ number }} registrerad i sin besättning. {% if late %}Du svarade inte inom {{ days }} dagar, så begäran gick till genbanksansvarig.{% elif rejected %}Du avvisade begäran, så den gick till genbanksansvarig.{% elif later %}Du hade redan svarat att kaninen fanns kvar hos dig efter säljdatumet, så begäran gick till genbanksansvarig.{% else %}Du kunde inte få frågan i Stamboken, så begäran gick till genbanksansvarig.{% endif %}
 
 {% if approved %}Genbanksansvarig har registrerat försäljningen från {{ herd }} till {{ buyer_herd }}. Försäljningsdatum: {{ datum }}.{% else %}Genbanksansvarig har avvisat begäran.{% endif %}
 
 Har du frågor? Svara på det här mejlet.
-{% endblock %}
+{% endif %}{% endblock %}

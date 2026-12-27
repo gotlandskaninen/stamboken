@@ -111,10 +111,10 @@ NOTICE_TEXTS = {
     "vantat_14": "Ett ärende har väntat i 14 dagar",
     "kopare_borttagen": "En köpare har tagit bort sina uppgifter",
     "forsaljning_begard": "En köpare ber dig godkänna en försäljning",
-    "forsaljning_godkand": "Försäljningen är godkänd",  # by the seller, or genbanksansvarig in their place (#374)
+    "forsaljning_godkand": "Försäljningen är registrerad",  # approved (#374), or registered with nobody asked (#734)
     "forsaljning_avvisad": "Försäljningen är inte godkänd",
     "forsaljning_skickad": "Försäljningsbegäran är skickad",
-    "forsaljning_registrerad": "Genbanksansvarig har registrerat att en kanin från din besättning är såld",
+    "forsaljning_registrerad": "En kanin från din besättning är registrerad som såld",
     "forsaljning_atertagen": "Försäljningen behöver inte godkännas",  # the request is taken back (Jonas 2026-12-09)
 }
 # #584, the buyer's: the doe a litter in a report waited for came (arsrapport.queue_kop_besked). Never in the digest:
@@ -2798,11 +2798,12 @@ class InboxGrant:
     feature's row (ref_type: decided there; a report photo is the queue's own), nor for a rabbit outside the
     genebanks the user helps in or in GX1/MX1. Managers and admins write with their own roles; for them the grant
     only leaves the trace.
+    `state`: the item's state when the caller has let another one through (a sale while the item waits for its others).
     The caller locks the item first (lock order: item, litters, rabbits); `allows` re-reads it under that lock.
     """
 
-    def __init__(self, item, user, document=None):
-        self.item_id, self.user_id = item.id, user.id
+    def __init__(self, item, user, document=None, state="tagen"):
+        self.item_id, self.user_id, self.state = item.id, user.id, state
         self.document_id = document.id if document is not None else None
         self.traced = 0  # the writes traced: none means the save changed nothing
 
@@ -2811,7 +2812,7 @@ class InboxGrant:
         item = lock_item(self.item_id)
         return (
             user.id == self.user_id
-            and item.state == "tagen"
+            and item.state == self.state
             and item.assigned_to_id == user.id
             and (
                 item.ref_type is None or (report_photo(item) and item.ref_id is not None)

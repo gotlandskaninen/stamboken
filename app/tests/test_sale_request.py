@@ -1382,6 +1382,202 @@ class TestSaleRequestFromItem(SaleRequestCase):
         event = db.InboxEvent.get(db.InboxEvent.kind == sale_request.SENT, db.InboxEvent.item == self.queue_item.id)
         self.assertEqual(event.detail["registry_kept"], ["name"])
 
+    # #734: the seller signed the sale on the paper certificate, so any handler registers it and nobody is asked.
+
+    def signed_by(self, user, **extra):
+        inbox.take(self.reload(self.queue_item), user, over=False)
+        return self.from_item(user=user, signed=True, **extra)
+
+    def refused_signed(self, status, detail, **extra):
+        response = self.from_item(signed=True, **extra)
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (status, detail))
+        self.assertEqual(db.SaleRequest.select().where(db.SaleRequest.state == "godkand").count(), 0)
+
+    def test_a_signed_sale_is_registered_without_asking_the_seller(self):
+        for name in ("helper", "manager"):
+            with self.subTest(name):
+                user = getattr(self, name)
+                response = self.signed_by(user)
+                self.assertEqual(response.status_code, 201, response.get_json())
+                self.assertEqual(response.get_json()["state"], "godkand")
+                self.assertEqual(self.holder(), "G1")
+                request = db.SaleRequest.get_by_id(response.get_json()["id"])
+                self.assertEqual((request.decided_by_id, request.sale_date), (user.id, date(2026, 6, 1)))
+                self.assertEqual((self.mails("forsaljning.begaran"), self.notices("forsaljning_begard")), ([], []))
+                # what the handler said is in the history
+                events = {e.kind: e.detail for e in self.reload(self.queue_item).events}
+                self.assertEqual((events["forsaljning"]["direct"], events["forsaljning"]["signed"]), (True, True))
+                self.assertEqual(events["forsaljning_slut"]["note"], sale_request.SIGNED)
+                # the photo is the rabbit's and its copy is left; the paper is the proof, so none is missing
+                item = self.reload(self.queue_item)
+                document = db.InboxDocument.get_by_id(self.document_id)
+                self.assertEqual((item.state, item.missing_proof), ("tagen", False))
+                self.assertEqual((document.individual_id, document.done_at), (self.rabbit.id, None))
+                self.copied()
+                self.assertEqual(self.state(), "klar")
+                self.assertEqual(self.mails("inlasning.klar"), [])  # the sale's own mail told the sender
+                self.tearDown()
+                self.setUp()
+
+    def test_a_signed_sale_names_nobody_who_did_not_register_it(self):
+        self.assertEqual(self.signed_by(self.helper).status_code, 201)
+        [(_, subject, text)] = self.mails("forsaljning.svar")
+        self.assertEqual(subject, f"{self.rabbit.number} är registrerad i din besättning")
+        self.assertIn("Säljaren har undertecknat försäljningen på intyget, och nu är den registrerad.", text)
+        [(row, subject, seller)] = self.mails("forsaljning.avgjord")
+        self.assertEqual((row.recipient_kind, row.herd_id), ("member", self.seller_herd.id))
+        self.assertEqual(subject, f"Försäljningen av {self.rabbit.number} är registrerad")
+        self.assertIn("är registrerad som såld från G2 till G1. Försäljningsdatum: 1 juni 2026.", seller)
+        for mail_text in (text, seller):
+            self.assertNotIn("enbanksansvarig", mail_text)
+            self.assertNotIn("godkänt", mail_text)
+        self.assertNotIn("kunde inte få frågan", seller)
+        told = {self.seller: "En kanin från din besättning är registrerad som såld", self.owner: None}
+        told[self.owner] = "Försäljningen är registrerad"
+        for user, notice in told.items():
+            self.as_(user)
+            notices = self.client.get("/api/v2/inkorg/notiser").get_json()["notices"]
+            self.assertEqual([n["text"] for n in notices], [notice])
+
+    def test_a_reachable_seller_is_asked_unless_the_signature_is_given(self):
+        for user in (self.helper, self.manager):
+            with self.subTest(user.username):
+                inbox.take(self.reload(self.queue_item), user, over=True)
+                for signed in ({}, {"signed": False}, {"signed": "ja"}):
+                    response = self.from_item(user=user, decide=True, **signed)
+                    self.assertEqual(
+                        (response.status_code, response.get_json()["detail"]), (409, sale_request.ASKABLE)
+                    )
+        self.assertFalse(db.SaleRequest.select().exists())
+
+    def test_a_signed_sale_from_a_seller_who_cannot_be_asked(self):
+        db.Member.update(email=None).where(db.Member.membership == self.seller_herd.membership_id).execute()
+        self.take()
+        self.assertEqual(self.from_item(decide=True).status_code, 403)  # unsigned: genbanksansvarig's, as before
+        response = self.from_item(signed=True)
+        self.assertEqual((response.status_code, self.holder()), (201, "G1"), response.get_json())
+
+    def test_a_rabbit_outside_the_genebank_follows_the_old_rules(self):
+        self.outside()
+        self.take()
+        self.refused_signed(403, sale_request.ONLY_MANAGERS, seller="GX1")
+        inbox.release(self.reload(self.queue_item), self.helper)
+        inbox.take(self.reload(self.queue_item), self.manager, over=False)
+        self.assertEqual(self.from_item(seller="GX1", user=self.manager, decide=True).status_code, 201)
+
+    def saved_signed(self, **copy):
+        """The certificate saved as "Pappersintyg på en kanin som finns", the rabbit still with the seller."""
+        self.take()
+        db.InboxDocument.update(individual=self.rabbit.id, **copy).where(
+            db.InboxDocument.id == self.document_id
+        ).execute()
+        self.assertEqual(self.from_item(decide=True).status_code, 409)
+        response = self.from_item(signed=True)
+        self.assertEqual((response.status_code, self.holder()), (201, "G1"), response.get_json())
+        document = db.InboxDocument.get_by_id(self.document_id)
+        self.assertEqual((document.individual_id, document.public_path), (self.rabbit.id, copy.get("public_path")))
+
+    def test_a_saved_certificate_whose_copy_is_made_registers_the_signed_sale(self):
+        # Jonas 2026-12-27: with the masking confirmed only "Skicka försäljningsbegäran" was left
+        self.saved_signed(done_at=inbox.now(), public_path="inkorg/kopia/test.jpg")
+        self.assertEqual(self.state(), "klar")  # the sale was all that was left
+
+    def test_a_saved_certificate_whose_copy_is_left_registers_the_signed_sale(self):
+        self.saved_signed()
+        self.assertEqual(self.state(), "tagen")
+        self.copied()
+        self.assertEqual(self.state(), "klar")
+
+    def test_only_the_items_handler_registers_a_signed_sale(self):
+        self.take()
+        for user, status in ((self.owner, 403), (self.seller, 403), (self.manager, 409)):
+            with self.subTest(user.username):
+                self.assertEqual(self.from_item(user=user, signed=True).status_code, status)
+        self.assertEqual(self.holder(), "G2")
+
+    def test_a_certificate_without_the_sellers_box_takes_no_signature(self):
+        self.take()
+        for cert_format in ("digitalt_v2", "v1_pdf", "intyg_b"):
+            with self.subTest(cert_format):
+                db.InboxDocument.update(cert_format=cert_format).where(
+                    db.InboxDocument.id == self.document_id
+                ).execute()
+                self.refused_signed(409, sale_request.NO_SELLER_BOX)
+        self.assertEqual(self.from_item().status_code, 201)  # the seller is asked, as before
+
+    def test_a_signed_date_the_register_cannot_take(self):
+        self.take()
+        for name, sale_date, text in (
+            ("before the birth", "2025-04-01", "tidigast 43 dagar efter födseln"),
+            ("in the future", "2099-01-01", "framtiden"),
+        ):
+            with self.subTest(name):
+                response = self.from_item(signed=True, sale_date=sale_date)
+                self.assertEqual((response.status_code, response.get_json()["field"]), (400, "sale_date"))
+                self.assertIn(text, response.get_json()["detail"])
+        # an old paper: the seller has since said the rabbit was still there
+        ht_row("ATTESTATION", herd=self.seller_herd, individual=self.rabbit, herd_tracking_date=date(2025, 12, 31))
+        self.refused_signed(400, sale_request.LATER_THAN_SALE, sale_date="2025-09-01")
+        response = self.from_item(sale_date="2025-09-01")  # what the text says to do
+        self.assertEqual((response.status_code, response.get_json()["escalated"]), (201, True))
+
+    def test_a_request_already_waiting_stands_in_the_way(self):
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        self.refused_signed(409, sale_request.WAITING)
+        url = f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran/{request_id}/dra-tillbaka"
+        self.assertEqual(self.client.post(url).status_code, 200)
+        asked = self.ask()  # the buyer's own, from Min besättning
+        self.assertEqual(asked.status_code, 201)
+        self.refused_signed(409, sale_request.WAITING)
+        self.as_(self.owner)
+        self.assertEqual(self.client.post(f"{URL}/{asked.get_json()['id']}/dra-tillbaka").status_code, 200)
+        response = self.from_item(signed=True)
+        self.assertEqual((response.status_code, self.holder()), (201, "G1"), response.get_json())
+
+    def test_a_signed_sale_the_seller_has_reported_waits_for_genbanksansvarig(self):
+        self.round()
+        report = self.reported(self.seller_herd)
+        db.SaleProposal.create(
+            report=report,
+            submission=db.YearlyReportSubmission.get(db.YearlyReportSubmission.report == report),
+            individual=self.rabbit,
+            to_herd=self.buyer_herd,
+            sale_date=date(2025, 12, 10),
+        )
+        self.take()
+        self.refused_signed(409, sale_request.HANDLER_TEXTS[sale_request.PROPOSED], sale_date="2025-12-10")
+        self.assertEqual(self.holder(), "G2")
+
+    def test_a_signed_sale_of_a_rabbit_that_moved_meanwhile(self):
+        db.Herd.create(genebank=self.gotland, herd="G3", herd_name="Tredje")
+        self.take()
+        third = db.Herd.get(db.Herd.herd == "G3")
+        ht_row("TRANSFER", herd=third, individual=self.rabbit, herd_tracking_date=date(2026, 5, 1))
+        self.refused_signed(409, sale_request.HANDLER_TEXTS[sale_request.OTHER_SELLER])
+        self.assertEqual(self.holder(), "G3")
+
+    def test_a_differing_row_waits_for_the_handler_also_when_signed(self):
+        self.take()
+        self.assertEqual(self.from_item(signed=True, compared={"name": "Annat"}, registry_kept={}).status_code, 409)
+        self.assertEqual(self.holder(), "G2")
+        response = self.from_item(signed=True, compared={"name": "Annat"}, registry_kept={"name": "Kanel"})
+        self.assertEqual(response.status_code, 201, response.get_json())
+        event = db.InboxEvent.get(db.InboxEvent.kind == sale_request.SENT)
+        self.assertEqual((event.detail["registry_kept"], event.detail["signed"]), (["name"], True))
+
+    def test_a_helper_registers_a_signed_certificate_while_the_item_waits_for_another(self):
+        other, second = self.second_document()
+        self.take()
+        first = self.from_item()
+        self.assertEqual((first.status_code, self.state()), (201, "vantar_uppfodare"))
+        response = self.from_item(document=second.id, number=other.number, signed=True)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(db.Individual.get_by_id(other.id).current_herd.herd, "G1")
+        self.assertEqual((self.holder(), self.state()), ("G2", "vantar_uppfodare"))  # the first still waits
+        self.assertEqual(self.answer(first.get_json()["id"], "godkann").status_code, 200)
+        self.assertEqual((self.holder(), self.state()), ("G1", "tagen"))  # both copies are left to make
+
 
 class TestEscalation(SaleRequestCase):
     """#374 step 3: a request the seller cannot or does not answer goes to genbanksansvarig, who answers instead."""
