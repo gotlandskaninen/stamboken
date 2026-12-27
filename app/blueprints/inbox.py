@@ -435,7 +435,9 @@ def _undo_token(receipts):
 def _then_assignment(change):
     def action(item):
         receipt = inbox.record_assignment(item, change)
-        return jsonify({**inbox.queue_items_json([item])[0], "undo": _undo_token([receipt] if receipt else [])})
+        return jsonify(
+            {**inbox.queue_items_json([item], current_user)[0], "undo": _undo_token([receipt] if receipt else [])}
+        )
 
     return action
 
@@ -551,7 +553,7 @@ def queue():
     next_in_list = _next_row(query, ordering, after, order == "newest", limit) if after else None
     return jsonify(
         {
-            "items": inbox.queue_items_json(items),
+            "items": inbox.queue_items_json(items, current_user),
             "total": query.count(),
             "counts": counts,
             "mode_counts": dict(zip(modes, totals, strict=True)),
@@ -590,11 +592,11 @@ def item_detail(item_id):
                 # locked before the opening's event, whose FK takes KEY SHARE: two first openings would then both
                 # wait for the other's to close it; held through the closing
                 item = inbox.lock_item(item.id)
-            inbox.open_item(item, current_user)
             if notice:  # a sent upload (S7) is closed by the report view or its worker, not under the worker's hands
                 purchase_notice.close_registered([item])  # a purchase notice whose transfer is registered closes itself
             if selling:  # #374: a sale the seller registered the ordinary way answers the item's request, or escalation
                 sale_request.settle_item(item)
+            inbox.open_item(item, current_user)  # last: the answer settled just now is shown, so it is read (#743)
     except inbox.InboxError as exc:  # the purge took it meanwhile
         return problem(exc.status, exc.title, exc.detail)
     return _locked(item.id, _shown)

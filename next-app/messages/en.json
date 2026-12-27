@@ -116,6 +116,17 @@
     "hours": "{{count}} h",
     "days_one": "1 day",
     "days_other": "{{count}} days",
+    "age": {
+      "came": "came {{time}} ago",
+      "since": "for {{time}}",
+      "waited": "for {{time}}",
+      "closed": "{{time}} ago"
+    },
+    "news": {
+      "svar": "Answer came {{time}} ago",
+      "anteckning": "New note {{time}} ago",
+      "kanske_svar": "Maybe an answer, came {{time}} ago"
+    },
     "flags": {
       "blurry": "may be blurry",
       "noProof": "missing proof of transfer",
