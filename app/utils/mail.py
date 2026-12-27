@@ -899,11 +899,9 @@ def forget_register_address(user_id):
     being built or sent right now loses its claim, as in forget_recipient, and is built again for the account's address.
     """
     own = (MailMessage.recipient_kind == "user") & (MailMessage.recipient_id == user_id)
-    # a queued one too, if it has been out: retried after a bounce
-    out = (
-        (MailMessage.status != "queued") | MailMessage.address_hash.is_null(False) | MailMessage.sent_at.is_null(False)
-    )
-    MailMessage.update(address_hash=None, trash_sent_copy=True).where(own & out).execute()
+    # Every row: a queued one may have been out (a bounce, a lost receipt), and the update's lock keeps the sender from
+    # taking it before the unlink is committed (_claim skips a locked row).
+    MailMessage.update(address_hash=None, trash_sent_copy=True).where(own).execute()
     MailMessage.update(status="queued", claim_token=None, claimed_at=None, next_attempt_at=_utcnow()).where(
         own & (MailMessage.status == "sending")
     ).execute()

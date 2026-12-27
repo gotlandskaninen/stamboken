@@ -1,6 +1,7 @@
 """Mail to an account goes to its person's address in the matrikel, not to the account's own (#748)."""
 
 import json
+import threading
 import uuid
 from datetime import date, timedelta
 from types import SimpleNamespace
@@ -110,7 +111,6 @@ class TestUserAddress(MailTest):
                 if unlinked:
                     unlink_member_user(person.id, actor=self.admin)
                     self.assertEqual(self.row(waiting).status, "queued")  # still the account's, to its own address
-                    self.assertFalse(self.row(waiting).trash_sent_copy)
                 anonymize_person(db.Member.get_by_id(person.id), self.admin)
                 row = self.row(row.id)
                 self.assertEqual((row.address_hash, row.trash_sent_copy), (None, True))
@@ -144,6 +144,34 @@ class TestUserAddress(MailTest):
                 mail.send_pending(mail._utcnow() + timedelta(minutes=1))
                 row = self.row(row.id)
                 self.assertEqual((row.status, row.address_hash), ("sent", mail.address_hash(ACCOUNT)))
+
+    def test_the_sender_takes_no_mail_while_an_unlink_is_uncommitted(self):
+        person = link(self.owner)
+        row_id = mail.enqueue_mail("ansokan.ny", "user", self.owner.id, {"application_id": self.application().id})
+        relay = self.relay()
+
+        def send():
+            try:
+                mail.send_pending(self.now)
+            finally:
+                db.DB_PROXY.close()
+
+        with db.DB_PROXY.atomic():
+            unlink_member_user(person.id, actor=self.admin)
+            sender = threading.Thread(target=send)
+            sender.start()
+            sender.join(timeout=10)
+            self.assertFalse(sender.is_alive())
+        self.assertEqual((relay.sent, self.row(row_id).status), ([], "queued"))
+        mail.send_pending(self.now)
+        self.assertEqual([to for _, _, to in relay.sent], [[ACCOUNT]])
+
+    def test_an_unlink_forgets_a_mail_the_relay_may_have_taken_without_saying_so(self):
+        person = link(self.owner)
+        row_id = mail.enqueue_mail("ansokan.ny", "user", self.owner.id, {"application_id": self.application().id})
+        db.MailMessage.update(attempts=1).where(db.MailMessage.id == row_id).execute()  # as _failed leaves it
+        unlink_member_user(person.id, actor=self.admin)
+        self.assertTrue(self.row(row_id).trash_sent_copy)
 
     def test_an_unlink_forgets_a_bounced_mail_that_waits_to_go_again(self):
         person = link(self.owner)
@@ -239,6 +267,9 @@ class TestInbox(GmailTest):
         )
         self.reply(row, SENDER)
         self.assertEqual([a["uploader"] for a in self.answers(item)], [True])
+        db.MemberPreviousAddress.update(login_until=now - timedelta(days=1)).execute()  # kept, but counts no more
+        self.reply(row, SENDER)
+        self.assertEqual(len(self.answers(item)), 1)
 
     def test_the_address_of_a_person_who_ended_is_not_the_accounts(self):
         person = link(self.owner, address=SENDER)
