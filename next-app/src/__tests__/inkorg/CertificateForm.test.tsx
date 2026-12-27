@@ -2945,3 +2945,20 @@ it("keeps the reading's grandparent where the sender wrote none, and names whose
     ).toContain("G9001-2302"),
   );
 });
+
+it("shows a written number the register does not confirm, which the fill leaves empty (#756)", () => {
+  show(
+    doc({
+      proposal: null,
+      interpretation_status: "vantar",
+      transcription: { far: { genbanksnr: "G9001-2412" } },
+      transcription_proposal: {
+        fields: {
+          father: { value: null, source: "osäker", read: "G9001-2412" },
+        },
+        checks: [],
+      },
+    }),
+  );
+  expect(screen.getByText(/avsändaren skrev: Far G9001-2412\./)).toBeTruthy();
+});

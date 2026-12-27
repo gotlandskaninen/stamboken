@@ -86,6 +86,14 @@ const asMatched = (payload: Record<string, unknown>) =>
  * the lines say only whether the two are the same. The handler compares with the photo either way. Her note on what
  * is wrong and what is right is shown as she wrote it, also when she transcribed nothing.
  */
+// Rows a fill leaves empty when the register cannot confirm them: what the sender wrote there is shown instead
+const UNFILLED = [
+  ["paper_number", "Individnummer"],
+  ["father", "Far"],
+  ["mother", "Mor"],
+  ["color", "Färg"],
+] as const;
+
 function TranscriptionNote({
   proposal,
   note,
@@ -101,6 +109,10 @@ function TranscriptionNote({
   grandparents: boolean;
 }) {
   const compared = proposal && compareTranscription(proposal, reading);
+  const unfilled = UNFILLED.filter(([key]) => {
+    const field = proposal?.fields[key];
+    return field && field.value == null && field.read;
+  });
   const fill = (
     <button
       type="button"
@@ -127,6 +139,18 @@ function TranscriptionNote({
         </blockquote>
       )}
       {proposal && note && <p>{fill}</p>}
+      {unfilled.length > 0 && (
+        <p>
+          Fylls inte i eftersom registret inte bekräftar det, men avsändaren
+          skrev:{" "}
+          {unfilled
+            .map(
+              ([key, label]) => `${label} ${proposal?.fields[key]?.read ?? ""}`,
+            )
+            .join(", ")}
+          .
+        </p>
+      )}
       {compared?.same && !grandparents && (
         <p>Samma i avskriften och bildtolkningen.</p>
       )}
