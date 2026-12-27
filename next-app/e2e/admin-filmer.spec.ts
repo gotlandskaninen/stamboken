@@ -26,6 +26,9 @@ const FIXTURE = path.join(
   "arsrapport-lankar.json",
 );
 
+// The player gets its file once the page has hydrated, which a busy dev server can take its time over.
+const HYDRATED = { timeout: 45_000 };
+
 // Enough of each file for the CMS to know its type; nothing here is played.
 const mp4 = (name: string) => ({
   name: `${name}.mp4`,
@@ -171,7 +174,7 @@ test("with one format, then both, and a changed file", async ({
     await checkReportPages(browser, 1);
     for (const width of [375, 1280]) {
       const m = await manual(browser, width);
-      await expect(m.video).toHaveAttribute("src", standing.url);
+      await expect(m.video).toHaveAttribute("src", standing.url, HYDRATED);
       await expect(m.video).toHaveAttribute("poster", still.url);
       await expect(m.page.locator(`#film-${NAME}`)).toHaveCSS(
         "scroll-margin-top",
@@ -190,12 +193,12 @@ test("with one format, then both, and a changed file", async ({
 
   await test.step("a computer gets the lying one and only its still", async () => {
     const m = await manual(browser, 1280);
-    await expect(m.video).toHaveAttribute("src", lying.url);
+    await expect(m.video).toHaveAttribute("src", lying.url, HYDRATED);
     await m.page.waitForLoadState("networkidle");
     expect(m.stills.map((u) => new URL(u).pathname)).toEqual([wide.url]);
     // Turning or resizing never swaps the file under the viewer.
     await m.page.setViewportSize({ width: 375, height: 812 });
-    await expect(m.video).toHaveAttribute("src", lying.url);
+    await expect(m.video).toHaveAttribute("src", lying.url, HYDRATED);
     await m.context.close();
   });
 
@@ -237,7 +240,7 @@ test("with one format, then both, and a changed file", async ({
       mp4("e2e-ny"),
     );
     const m = await manual(browser, 375);
-    await expect(m.video).toHaveAttribute("src", changed.url);
+    await expect(m.video).toHaveAttribute("src", changed.url, HYDRATED);
     expect(await fetched(request, standing.url)).toBe(200);
     await removeFilms(request);
     await m.page.reload();
