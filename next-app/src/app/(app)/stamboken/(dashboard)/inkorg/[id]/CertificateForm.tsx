@@ -504,12 +504,21 @@ function NewCertificateForm({
   const breederHerd = /^[A-Z]+\d+$/.test(comparedHerd) ? comparedHerd : null;
   const fixDraft = `Hej! Pappersintyget för ${form.individual.trim()} har fel uppgifter och behöver rättas:\n${wrongNow
     .map(
-      // no right value to give where Stamboken has none, or not the rabbit typed
-      (r) =>
-        `- ${r.label}: ${onPaper(r.key)} ${r.typed}${["", "finns inte"].includes(r.raw) ? "" : `, rätt är ${r.registry}`}`,
+      // no right value to give where Stamboken has none; a number only when it names a rabbit (not voided)
+      (r) => {
+        const right = NUMBER_FIELDS.includes(r.key) || GRANDPARENTS.has(r.key);
+        const known = right ? !!last?.rows[r.key]?.link : r.raw !== "";
+        return `- ${r.label}: ${onPaper(r.key)} ${r.typed}${known ? `, rätt är ${r.registry}` : ""}`;
+      },
     )
     .join("\n")}`;
-  const telling = `rätta|${form.individual.trim()}`;
+  // the letter is for this rabbit, holder and rows: another of any closes it
+  const telling = [
+    "rätta",
+    form.individual.trim(),
+    last?.holder,
+    ...wrongNow.map((r) => r.id),
+  ].join("|");
   const blockedBy = locked.length
     ? `Vad som gäller för ${locked.map((r) => r.label.toLowerCase()).join(" och ")}`
     : null;
@@ -784,7 +793,9 @@ function NewCertificateForm({
           : undefined
       }
       // only to the herd the API says has the rabbit, never a guess from the number
-      onTell={askBreeder && last?.holder ? () => setAsking(telling) : undefined}
+      onTell={
+        askBreeder && shown?.holder ? () => setAsking(telling) : undefined
+      }
       telling={asking === telling}
     />
   );

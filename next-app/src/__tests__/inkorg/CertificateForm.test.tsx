@@ -2519,6 +2519,63 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       ).toBeInTheDocument();
     });
 
+    it("never offers the mail to the holder of the rabbit compared before", async () => {
+      await choose();
+      vi.mocked(reconcileDocument).mockImplementation(
+        () => new Promise(() => undefined),
+      );
+      type("Individnummer i Stamboken", "G9001-2499");
+      await wait(250);
+      // the rows are still the last rabbit's answer: choosing again must not reach its holder
+      fireEvent.click(screen.getByRole("button", { name: WRONG }));
+      expect(screen.queryByRole("button", { name: TELL })).toBeNull();
+      expect(screen.queryByTestId("ask")).toBeNull();
+    });
+
+    it("closes the letter when one of the rows it names is no longer wrong", async () => {
+      vi.mocked(trySave).mockResolvedValue({ plan: [], refused: false });
+      await shownWith({ askBreeder: ask });
+      vi.mocked(reconcileDocument).mockImplementation(async (...args) => {
+        const typed = args[2] as Record<string, string>;
+        return {
+          rows: {
+            ...(await answerFor(args[0], args[1], typed)).rows,
+            name: {
+              registry: "Elsa",
+              status: typed.name === "Elsa" ? "stammer" : "skiljer",
+            },
+          },
+          checks: [],
+          holder: "G9005",
+        };
+      });
+      type("Namn", "Elsie");
+      await wait(250);
+      fireEvent.click(screen.getByRole("button", { name: WRONG }));
+      fireEvent.click(screen.getByRole("button", { name: TELL }));
+      const box = () => screen.queryByTestId("ask") as HTMLTextAreaElement;
+      expect(box().value).toContain("Namn");
+      type("Namn", "Elsa");
+      await wait(250);
+      expect(box()).toBeNull();
+    });
+
+    it("names no number as right that Stamboken does not link to", async () => {
+      await choose();
+      vi.mocked(reconcileDocument).mockResolvedValue({
+        rows: { farfar: { registry: "G9003-1111", status: "skiljer" } }, // voided: no link
+        checks: [],
+        holder: "G9005",
+      });
+      type("Namn", "Ny");
+      await wait(250);
+      fireEvent.click(screen.getByRole("button", { name: WRONG }));
+      fireEvent.click(screen.getByRole("button", { name: TELL }));
+      const box = screen.getByTestId("ask") as HTMLTextAreaElement;
+      expect(box.value).toContain("- Farfar:");
+      expect(box.value).not.toContain("rätt är G9003-1111");
+    });
+
     it("shows the number's year under the birth date", async () => {
       const TIP = "Numret börjar med 22, så kaninen är född 2022.";
       vi.mocked(reconcileDocument).mockResolvedValue({
