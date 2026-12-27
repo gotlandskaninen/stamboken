@@ -1655,7 +1655,7 @@
       "reason": {
         "ratt": "You no longer have access to the herd.",
         "atkomst": "Your account does not have access to the real Stamboken yet.",
-        "annan_annons": "The rabbit is in a newer ad.",
+        "annan_annons": "There is a newer ad.",
         "utan_intyg": "The rabbit has no certificate. No one else sees the ad.",
         "sald": "The rabbit is sold.",
         "borta": "The rabbit is no longer in the herd.",
@@ -1672,7 +1672,7 @@
       "failed": "It did not work. Check that you are online and try again.",
       "testHost": "The ads are real, also when you are in the test environment.",
       "earlier": "Earlier ads ({{n}})",
-      "start": "Start on the rabbit's page.",
+      "start": "Start on the rabbit's page, or on the litter under Litters and matings.",
       "writeWanted": "Write a wanted ad",
       "untitled": "Wanted ad without a title"
     },

@@ -34,6 +34,7 @@ import {
 import type { Mode } from "@/lib/mode";
 import { draftKey, forgetDraft, keepDraft, recallDraft } from "./draft";
 import { Field } from "./Field";
+import { capitalized } from "./Parents";
 import { ListingPreview } from "./ListingPreview.client";
 import styles from "./marknad.module.css";
 import { SignedOut } from "./SignedOut.client";
@@ -48,6 +49,8 @@ const BREEDS: WantedBreed[] = ["gotlandskanin", "mellerudskanin", "bada"];
 /** The fields with a place of their own for the server's error; any other is said by the button. */
 const PLACES = [
   "individuals",
+  "kits",
+  "litter",
   "body",
   "town",
   "price",
@@ -63,6 +66,8 @@ interface Values {
   breed: WantedBreed | "";
   koharen: boolean;
   individuals: number[];
+  /** The ticked kits of a litter's ad. */
+  kits: number[];
   body: string;
   town: string;
   region: string;
@@ -89,6 +94,7 @@ const EMPTY: Values = {
   breed: "",
   koharen: false,
   individuals: [],
+  kits: [],
   body: "",
   town: "",
   region: "",
@@ -109,10 +115,14 @@ const valuesOf = (fields: ListingFields): Values => ({
   ...(fields.kind === "sok"
     ? { title: fields.title ?? "", breed: fields.breed }
     : {
-        individuals: fields.individuals,
+        ...("litter" in fields
+          ? { kits: fields.kits }
+          : {
+              individuals: fields.individuals,
+              show_number: fields.show_number,
+            }),
         price: fields.price === null ? "" : String(fields.price),
         audience: fields.audience,
-        show_number: fields.show_number,
       }),
 });
 
@@ -148,12 +158,16 @@ export function ListingForm({
   const router = useRouter();
   const wanted = ad ? ad.fields.kind === "sok" : !!newWanted;
   const known = new Set(underlag.rabbits.map((rabbit) => rabbit.id));
+  const litter = underlag.litter;
+  // one registered, sold or dead since it was ticked is neither shown nor sent
+  const forSale = litter?.kits.filter((kit) => kit.selectable) ?? [];
   const [initial] = useState<Values>(() =>
     ad
       ? valuesOf(ad.fields)
       : {
           ...EMPTY,
           individuals: rabbitId === undefined ? [] : [rabbitId],
+          kits: forSale.filter((kit) => kit.preselected).map((kit) => kit.id),
           town: underlag.town ?? "",
           region: underlag.region ?? "",
         },
@@ -181,7 +195,13 @@ export function ListingForm({
   const key = draftKey(
     account,
     host,
-    saved ? { ad: saved.id } : wanted ? { wanted: true } : { kanin: rabbitId! },
+    saved
+      ? { ad: saved.id }
+      : wanted
+        ? { wanted: true }
+        : litter
+          ? { kull: litter.id }
+          : { kanin: rabbitId! },
   );
 
   // Only change() writes, so what is kept is never written over by the form as it was read
@@ -201,6 +221,7 @@ export function ListingForm({
       ...initial,
       ...kept,
       individuals: individuals?.length ? individuals : initial.individuals,
+      kits: kept.kits ?? initial.kits,
     };
     latest.current = next;
     setValues(next);
@@ -261,6 +282,8 @@ export function ListingForm({
         : "alla"
       : values.audience;
 
+  const kits = values.kits.filter((id) => forSale.some((k) => k.id === id));
+
   const toFields = (): ListingFields => {
     // written and not picked: the county comes from the list
     const found = values.region ? null : findTown(towns, values.town);
@@ -281,14 +304,25 @@ export function ListingForm({
         title: values.title,
         breed: values.breed,
       };
-    return {
+    const sale = {
       ...shared,
-      individuals: chosen.map((rabbit) => rabbit.id),
       price: !price ? null : /^\d+$/.test(price) ? Number(price) : values.price,
       audience,
-      show_number: values.show_number,
     };
+    return litter
+      ? { ...sale, litter: litter.id, kits }
+      : {
+          ...sale,
+          individuals: chosen.map((rabbit) => rabbit.id),
+          show_number: values.show_number,
+        };
   };
+
+  function refuseSave(answer: Refusal) {
+    setRefused(answer);
+    // a kit was registered or died while the form was open: the list is read again, what is written stays
+    if (answer.field === "kits") router.refresh();
+  }
 
   function act(action: () => Promise<void>) {
     setRefused(null);
@@ -320,7 +354,7 @@ export function ListingForm({
       let current = saved;
       if (!current) {
         const answer = await createListing(`konto-${account}`, draft);
-        if (!answer.ok) return setRefused(answer);
+        if (!answer.ok) return refuseSave(answer);
         current = {
           id: answer.id,
           state: answer.state,
@@ -340,7 +374,7 @@ export function ListingForm({
           draft,
           current.updatedAt,
         );
-        if (!answer.ok) return setRefused(answer);
+        if (!answer.ok) return refuseSave(answer);
         current = { ...current, updatedAt: answer.updated_at };
         setSaved(current);
         settle(values, current.id, current.updatedAt);
@@ -348,7 +382,7 @@ export function ListingForm({
         if (ad) router.refresh();
       }
       const answer = await previewListing(current.id, fields);
-      if (!answer.ok) return setRefused(answer);
+      if (!answer.ok) return refuseSave(answer);
       setPreview({ answers: answer, fields, values });
     });
 
@@ -370,7 +404,7 @@ export function ListingForm({
           (await isPublished(id, fields))
         )
           return done();
-        setRefused(answer);
+        refuseSave(answer);
       };
       if (published || (!wanted && sent.audience === undefined)) {
         const answer = await updateListing(id, fields, updatedAt);
@@ -508,7 +542,84 @@ export function ListingForm({
         </>
       )}
 
-      {!wanted && (
+      {litter && (
+        <>
+          <section className={`${styles.stack} ${styles.panel}`}>
+            <h2 className={styles.eyebrow}>{t("ads.form.fromStamboken")}</h2>
+            <p>
+              {[
+                litter.born &&
+                  t("ads.form.born", { date: dayText(litter.born, locale) }),
+                litter.size !== null &&
+                  t("ads.litter.size", { count: litter.size }),
+              ]
+                .filter(Boolean)
+                .join(", ")}
+            </p>
+            <p>
+              {t("ads.form.parents", {
+                mother: litter.mother ?? t("ads.form.unknown"),
+                father: litter.father ?? t("ads.form.unknown"),
+              })}
+            </p>
+            <fieldset
+              id="falt-kits"
+              tabIndex={-1}
+              aria-describedby={described("kits")}
+              className={styles.fieldset}
+            >
+              <legend className={styles.label}>{t("ads.litter.which")}</legend>
+              <p>{t("ads.litter.fromRoster")}</p>
+              {forSale.map((kit) => (
+                <label key={kit.id} className={styles.pick}>
+                  <input
+                    type="checkbox"
+                    checked={kits.includes(kit.id)}
+                    onChange={() =>
+                      change({
+                        kits: kits.includes(kit.id)
+                          ? kits.filter((other) => other !== kit.id)
+                          : [...kits, kit.id],
+                      })
+                    }
+                  />
+                  <span>
+                    <b>
+                      {[
+                        kit.sex
+                          ? capitalized(SEX[kit.sex]?.[1] ?? kit.sex)
+                          : t("ads.litter.sexUnknown"),
+                        kit.color?.toLowerCase(),
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </b>
+                    {kit.fate === "kept_unregistered" && (
+                      <span>{t("ads.litter.keeping")}</span>
+                    )}
+                  </span>
+                </label>
+              ))}
+              {!forSale.length && <p>{t("ads.litter.noKits")}</p>}
+              {alert(errorOf("kits"), "falt-kits-error")}
+            </fieldset>
+            <div id="falt-litter" tabIndex={-1}>
+              {alert(errorOf("litter"))}
+            </div>
+          </section>
+          <section className={styles.stack}>
+            <RabbitPhotos
+              litterId={litter.id}
+              mayEdit
+              title={t("ads.litter.photos")}
+            />
+            <p>{t("ads.form.photosDirect")}</p>
+            <p>{t("ads.litter.photosShown")}</p>
+          </section>
+        </>
+      )}
+
+      {!wanted && !litter && (
         <section
           id="falt-individuals"
           tabIndex={-1}
@@ -622,7 +733,7 @@ export function ListingForm({
         </section>
       )}
 
-      {!wanted && (
+      {!wanted && !litter && (
         <section className={styles.stack}>
           {chosen.map((rabbit) => (
             <div key={rabbit.id}>
@@ -649,14 +760,16 @@ export function ListingForm({
         label={
           wanted
             ? t("ads.form.more_text")
-            : chosen.length === 1
-              ? t("ads.form.about", { name: nameOf(chosen[0]) })
-              : t("ads.form.aboutMany")
+            : litter
+              ? t("ads.litter.about")
+              : chosen.length === 1
+                ? t("ads.form.about", { name: nameOf(chosen[0]) })
+                : t("ads.form.aboutMany")
         }
         multiline
         // a pasted text is kept whole: the count says it, the server refuses it
         over={values.body.length > MAX_BODY}
-        tip={wanted ? undefined : t("ads.form.aboutTip")}
+        tip={wanted || litter ? undefined : t("ads.form.aboutTip")}
         hint={t("ads.form.count", { count: count })}
         value={values.body}
         onText={(body) => change({ body })}
@@ -713,7 +826,7 @@ export function ListingForm({
         <>
           <Field
             id="falt-price"
-            label={t("ads.form.price")}
+            label={t(litter ? "ads.litter.price" : "ads.form.price")}
             inputMode="numeric"
             value={values.price}
             onText={(price) => change({ price })}
@@ -749,24 +862,27 @@ export function ListingForm({
             ))}
             {alert(errorOf("audience"), "falt-audience-error")}
           </fieldset>
+          {litter && <p>{t("ads.litter.certificate")}</p>}
 
-          <fieldset className={styles.fieldset}>
-            <legend className={styles.label}>{t("ads.form.number")}</legend>
-            <p>{t("ads.form.numberHint")}</p>
-            <label className={styles.pick}>
-              <input
-                type="checkbox"
-                checked={values.show_number}
-                onChange={(event) =>
-                  change({ show_number: event.target.checked })
-                }
-              />
-              <span>
-                <b>{t("ads.form.showNumber")}</b>
-                <span>{t("ads.form.showNumberWhat")}</span>
-              </span>
-            </label>
-          </fieldset>
+          {!litter && (
+            <fieldset className={styles.fieldset}>
+              <legend className={styles.label}>{t("ads.form.number")}</legend>
+              <p>{t("ads.form.numberHint")}</p>
+              <label className={styles.pick}>
+                <input
+                  type="checkbox"
+                  checked={values.show_number}
+                  onChange={(event) =>
+                    change({ show_number: event.target.checked })
+                  }
+                />
+                <span>
+                  <b>{t("ads.form.showNumber")}</b>
+                  <span>{t("ads.form.showNumberWhat")}</span>
+                </span>
+              </label>
+            </fieldset>
+          )}
         </>
       )}
 
@@ -819,7 +935,13 @@ export function ListingForm({
           <span>
             <b>{t("ads.form.koharen")}</b>
             <span>
-              {t(wanted ? "ads.form.koharenWanted" : "ads.form.koharenSale")}
+              {t(
+                wanted
+                  ? "ads.form.koharenWanted"
+                  : litter
+                    ? "ads.litter.koharen"
+                    : "ads.form.koharenSale",
+              )}
             </span>
           </span>
         </label>
@@ -837,7 +959,13 @@ export function ListingForm({
         </button>
         <Link
           href={
-            !saved && chosen[0] ? rabbitPage(chosen[0]) : "/stamboken/annonser"
+            saved
+              ? "/stamboken/annonser"
+              : litter
+                ? "/stamboken/min-besattning?tab=kullar"
+                : chosen[0]
+                  ? rabbitPage(chosen[0])
+                  : "/stamboken/annonser"
           }
           className={`sb-btn sb-btn-ghost ${styles.button}`}
         >

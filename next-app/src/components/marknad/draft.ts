@@ -4,15 +4,15 @@ import type { Mode } from "@/lib/mode";
 // database, so that it is back after a new sign-in and another account never gets it.
 
 /**
- * `ad`: an ad's id; `kanin`: a rabbit's, before there is an ad; neither: a new wanted ad. The two series of ids
- * overlap.
+ * `ad`: an ad's id; `kanin` and `kull`: a rabbit's and a litter's, before there is an ad; neither: a new wanted ad.
+ * The series of ids overlap.
  */
 export const draftKey = (
   account: number,
   host: Mode,
-  of: { ad: number } | { kanin: number } | { wanted: true },
+  of: { ad: number } | { kanin: number } | { kull: number } | { wanted: true },
 ) =>
-  `marknad:${account}:${host}:${"ad" in of ? of.ad : "kanin" in of ? `kanin${of.kanin}` : "sok"}`;
+  `marknad:${account}:${host}:${"ad" in of ? of.ad : "kanin" in of ? `kanin${of.kanin}` : "kull" in of ? `kull${of.kull}` : "sok"}`;
 
 // storage may be switched off or full: then nothing is kept
 export function forgetDraft(key: string) {

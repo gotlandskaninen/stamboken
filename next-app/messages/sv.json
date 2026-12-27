@@ -1797,7 +1797,7 @@
       "reason": {
         "ratt": "Du har inte längre tillgång till besättningen.",
         "atkomst": "Ditt konto har inte tillgång till riktiga Stamboken än.",
-        "annan_annons": "Kaninen finns i en nyare annons.",
+        "annan_annons": "Det finns en nyare annons.",
         "utan_intyg": "Kaninen saknar intyg. Ingen annan ser annonsen.",
         "sald": "Kaninen är såld.",
         "borta": "Kaninen finns inte längre i besättningen.",
@@ -1814,7 +1814,7 @@
       "failed": "Det gick inte. Kontrollera att du har internet och försök igen.",
       "testHost": "Annonserna är riktiga, också när du är i testmiljön.",
       "earlier": "Tidigare annonser ({{n}})",
-      "start": "Börja på kaninens sida.",
+      "start": "Börja på kaninens sida, eller på kullen under Kullar och parningar.",
       "writeWanted": "Skriv en sökes-annons",
       "untitled": "Sökes-annons utan rubrik"
     },
@@ -1853,7 +1853,7 @@
       "price": "Pris i kronor per unge (om du vill)",
       "certificate": "Ungarna får intyg innan de säljs.",
       "photosShown": "Alla bilder på kullen visas i annonsen, för vem som helst. Ta bort den du inte vill visa. Lägg inte intyg bland bilderna, för där kan andras namn och adresser stå.",
-      "koharen": "Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Mor och far, när ungarna föddes, hur många de var och kön och färg trycks också. Bilderna, med fotografens namn, är med om föreningen får använda dem.",
+      "koharen": "Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Mor och far, när ungarna föddes, hur många de var och ungarnas kön och färg trycks också. Bilderna, med fotografens namn, är med om föreningen får använda dem.",
       "size_one": "{{count}} född unge",
       "size_other": "{{count}} födda ungar"
     }

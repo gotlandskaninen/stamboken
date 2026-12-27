@@ -32,6 +32,7 @@ import OversiktTab from "./OversiktTab";
 import VisitorOverview from "./VisitorOverview";
 import KaninerTab from "./KaninerTab";
 import KullarTab from "./KullarTab";
+import type { LitterListingState } from "@/lib/marknad";
 import SlakttradTab from "./SlakttradTab";
 import styles from "./min-besattning.module.css";
 
@@ -42,6 +43,7 @@ interface MinBesattningContentProps {
   initialTab: string | null;
   reportTodo?: MyReport | null;
   saleRequests?: SaleRequests | null;
+  litterAds?: Record<string, LitterListingState> | null;
   herdFetchFailed?: boolean;
 }
 
@@ -52,6 +54,7 @@ export default function MinBesattningContent({
   initialTab,
   reportTodo,
   saleRequests,
+  litterAds,
   herdFetchFailed = false,
 }: MinBesattningContentProps) {
   const router = useRouter();
@@ -710,6 +713,7 @@ export default function MinBesattningContent({
         <TabPanel value={shownTab} index="breeding">
           <KullarTab
             breedings={breedingList}
+            litterAds={litterAds}
             userHerdId={userHerdId}
             genebankId={genebankId}
             openBreedingId={Number(searchParams.get("breeding")) || null}

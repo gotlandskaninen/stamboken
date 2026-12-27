@@ -1,7 +1,9 @@
 import type {
+  FormKit,
   FormRabbit,
   Listing,
   ListingFields,
+  ListingLitter,
   ListingRabbit,
   Preview,
   Underlag,
@@ -140,3 +142,49 @@ export const wantedFields = (
   koharen: false,
   ...over,
 });
+
+export const litter = (over: Partial<ListingLitter> = {}): ListingLitter => ({
+  born: "2026-11-02",
+  size: 7,
+  kits: [
+    { sex: "female", color: "viltgrå" },
+    { sex: null, color: null },
+  ],
+  mother: { name: "Alva", color: null, photo: null },
+  father: { name: "Bertil", color: null, photo: null },
+  photos: [{ id: "l1", photographer: null }],
+  ...over,
+});
+
+/** An ad of a litter as its reader gets it: no rabbits. */
+export const litterAd = (over: Partial<Listing> = {}): Listing =>
+  listing({
+    title: "Kull efter Alva och Bertil",
+    rabbits: [],
+    litter: litter(),
+    price: 400,
+    ...over,
+  });
+
+export const formKit = (id: number, over: Partial<FormKit> = {}): FormKit => ({
+  id,
+  sex: "female",
+  color: "viltgrå",
+  fate: "undecided",
+  selectable: true,
+  preselected: true,
+  ...over,
+});
+
+export const litterUnderlag = (kits: FormKit[] = [formKit(3), formKit(4)]) =>
+  underlag({
+    rabbits: [],
+    litter: {
+      id: 12,
+      born: "2026-11-02",
+      size: 7,
+      mother: "Alva",
+      father: "Bertil",
+      kits,
+    },
+  });

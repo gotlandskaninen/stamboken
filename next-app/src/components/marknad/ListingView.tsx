@@ -2,9 +2,13 @@ import type { ReactNode } from "react";
 import {
   ageText,
   breedText,
+  dayText,
+  kitsForSale,
+  litterAge,
   priceText,
   SEX,
   type Listing,
+  type ListingLitter,
   type ListingRabbit,
 } from "@/lib/marknad";
 import { stockholmToday } from "@/utils/saleRules";
@@ -68,6 +72,70 @@ function birth(rabbit: ListingRabbit) {
   return `Född ${rabbit.birth_date ? "" : "i "}${date}, ${ageText(rabbit.born_month, stockholmToday())}.`;
 }
 
+function Litter({
+  litter,
+  breed,
+  adId,
+  onTestHost,
+  unseen,
+}: {
+  litter: ListingLitter;
+  breed: string;
+  adId: number;
+  onTestHost: boolean;
+  unseen?: string;
+}) {
+  const { born, size, kits } = litter;
+  const count = kits.length;
+  const facts = [
+    born && `Född ${dayText(born)}, ${litterAge(born, stockholmToday())}.`,
+    size !== undefined &&
+      `${size} ${size === 1 ? "unge föddes" : "ungar föddes"}, ${count} är till salu.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <section className={styles.stack}>
+      {facts && <p>{facts}</p>}
+      <div className={styles.tags}>
+        <span className={styles.tag}>{kitsForSale(count)}</span>
+        <span className={styles.tag}>{breed}</span>
+      </div>
+      <div className={styles.section}>
+        <h2 id="ungar" className={styles.h2}>
+          Ungar till salu
+        </h2>
+        <ul aria-labelledby="ungar" className={styles.kits}>
+          {kits.map((kit, i) => (
+            <li key={i}>
+              {kit.sex && <span aria-hidden="true">{SEX[kit.sex]?.[0]}</span>}
+              {[
+                kit.sex
+                  ? capitalized(SEX[kit.sex]?.[1] ?? kit.sex)
+                  : "Kön inte klart än",
+                kit.color?.toLowerCase(),
+              ]
+                .filter(Boolean)
+                .join(", ")}
+            </li>
+          ))}
+        </ul>
+        <p>Ungarna får intyg innan de säljs.</p>
+      </div>
+      <div className={styles.section}>
+        <h2 className={styles.h2}>Mor och far</h2>
+        <Parents
+          adId={adId}
+          onTestHost={onTestHost}
+          mother={litter.mother}
+          father={litter.father}
+          unseen={unseen}
+        />
+      </div>
+    </section>
+  );
+}
+
 /** An ad as its reader sees it; also the advertiser's preview, where a draft may have nothing filled in. */
 export function ListingView({
   listing,
@@ -87,16 +155,23 @@ export function ListingView({
   const wanted = listing.kind === "sok";
   const several = listing.rabbits.length > 1;
   const Sub = several ? "h3" : "h2";
-  const photos = listing.rabbits.flatMap((rabbit) =>
-    rabbit.photos.map((photo) => ({
-      ...photo,
-      alt: rabbit.name
-        ? [rabbit.name, rabbit.color?.toLowerCase(), SEX[rabbit.sex ?? ""]?.[1]]
-            .filter(Boolean)
-            .join(", ")
-        : headingOf(rabbit),
-    })),
-  );
+  const { litter } = listing;
+  const photos = litter
+    ? litter.photos.map((photo) => ({ ...photo, alt: listing.title }))
+    : listing.rabbits.flatMap((rabbit) =>
+        rabbit.photos.map((photo) => ({
+          ...photo,
+          alt: rabbit.name
+            ? [
+                rabbit.name,
+                rabbit.color?.toLowerCase(),
+                SEX[rabbit.sex ?? ""]?.[1],
+              ]
+                .filter(Boolean)
+                .join(", ")
+            : headingOf(rabbit),
+        })),
+      );
   return (
     <div className={`${styles.view} ${contact ? styles.two : styles.one}`}>
       <div className={styles.stack}>
@@ -113,7 +188,7 @@ export function ListingView({
             {!!listing.price && (
               // "KR" is not how it is written
               <span className={styles.asWritten}>
-                {` · ${priceText(listing.price)}`}
+                {` · ${priceText(listing.price)}${litter ? " per unge" : ""}`}
               </span>
             )}
           </p>
@@ -125,6 +200,15 @@ export function ListingView({
           </div>
         )}
         {listing.body && <p className={styles.text}>{listing.body}</p>}
+        {litter && (
+          <Litter
+            litter={litter}
+            breed={listing.breed}
+            adId={listing.id}
+            onTestHost={onTestHost}
+            unseen={unseen}
+          />
+        )}
         {listing.rabbits.map((rabbit, i) => {
           const sex = SEX[rabbit.sex ?? ""];
           const facts = [

@@ -34,6 +34,23 @@ export interface ListingRabbit {
   birth_date?: string | null;
 }
 
+export interface ListingKit {
+  sex: string | null;
+  color: string | null;
+}
+
+/** A litter in an ad: no rabbits, and `born` is a date for every reader. */
+export interface ListingLitter {
+  born: string | null;
+  /** Left out when unknown. */
+  size?: number;
+  /** Those for sale. */
+  kits: ListingKit[];
+  mother: ListingParent | null;
+  father: ListingParent | null;
+  photos: ListingPhoto[];
+}
+
 /** An ad in the list. The nulls and an empty `rabbits` also occur in the advertiser's own draft. */
 export interface Listing {
   id: number;
@@ -51,6 +68,8 @@ export interface Listing {
   published_at: string | null;
   expires_at: string | null;
   rabbits: ListingRabbit[];
+  /** Only on a litter's ad. */
+  litter?: ListingLitter;
 }
 
 /** What the reader may do with an ad; only the single ad has it. */
@@ -126,6 +145,21 @@ export function ageText(born: string, today: Date): string {
   return parts.join(" och ") || "mindre än 1 månad";
 }
 
+/** A litter's age from its birth date: weeks while they are young, then as `ageText`. */
+export function litterAge(born: string, today: Date): string {
+  const days =
+    (Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) -
+      Date.parse(born)) /
+    86_400_000;
+  if (days >= 16 * 7) return ageText(born.slice(0, 7), today);
+  const weeks = Math.floor(days / 7);
+  if (weeks < 1) return "mindre än 1 vecka";
+  return weeks === 1 ? "1 vecka" : `${weeks} veckor`;
+}
+
+export const kitsForSale = (count: number) =>
+  `${count} ${count === 1 ? "unge" : "ungar"} till salu`;
+
 /** A photo's address in the browser: the test host's API is under /api-test. */
 export function imageUrl(
   id: number,
@@ -177,6 +211,25 @@ export interface Underlag {
   region: string | null;
   phone: string | null;
   email: string | null;
+  /** In place of the rabbits, for a litter's ad. */
+  litter?: FormLitter;
+}
+
+export interface FormKit extends ListingKit {
+  id: number;
+  fate: string;
+  /** False for a registered kit and for one that is sold or dead. */
+  selectable: boolean;
+  preselected: boolean;
+}
+
+export interface FormLitter {
+  id: number;
+  born: string | null;
+  size: number | null;
+  mother: string | null;
+  father: string | null;
+  kits: FormKit[];
 }
 
 export type WantedBreed = "gotlandskanin" | "mellerudskanin" | "bada";
@@ -185,7 +238,8 @@ export const breedText = (breed: string) =>
   breed === "bada" ? "gotlandskanin och mellerudskanin" : breed;
 
 /** What POST and PATCH take, and GET /<id>/redigera gives back. The server refuses the other kind's fields. */
-export type ListingFields = SharedFields & (SaleFields | WantedFields);
+export type ListingFields = SharedFields &
+  (SaleFields | LitterFields | WantedFields);
 
 interface SharedFields {
   body: string;
@@ -203,6 +257,12 @@ interface SaleFields {
   price: number | string | null;
   audience: Listing["audience"];
   show_number: boolean;
+}
+
+/** A litter's ad: no rabbits, and no tick for numbers (only members see the parents'). */
+interface LitterFields extends Pick<SaleFields, "kind" | "price" | "audience"> {
+  litter: number;
+  kits: number[];
 }
 
 interface WantedFields {
@@ -250,6 +310,8 @@ export interface OwnListing {
     | "utan_intyg"
     | "sald"
     | "borta"
+    | "kull_slut"
+    | "kull_ofullstandig"
     | null;
   /** False when the server would refuse to extend it for its rabbits. */
   extendable: boolean;
@@ -265,6 +327,12 @@ export interface RabbitListingState {
   expires_at: string | null;
   mine: boolean;
   advertiser_name: string | null;
+}
+
+/** A litter's `ad` in GET /v2/marknad/kullar. "vilar": published, but does not apply now. */
+export interface LitterListingState extends Omit<RabbitListingState, "state"> {
+  state: "kan" | "saknar" | "utkast" | "publik" | "vilar" | "ej_kopplad";
+  saknar?: ("mother" | "father" | "born" | "kits")[];
 }
 
 /** A moment from the server as the day it is in Sweden: "5 januari 2027". */

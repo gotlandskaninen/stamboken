@@ -551,6 +551,40 @@
   margin: 0;
 }
 
+/* the kits of a litter's ad */
+.kits {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.kits li {
+  display: flex;
+  gap: 8px;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+}
+
+/* a litter's card in Kullar och parningar: the ad's row, then the photos */
+.onLitter {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+  cursor: default;
+}
+
+.onLitter > .onRabbit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.onLitter:empty {
+  display: none;
+}
+
 /* "Tidigare annonser": a heading that opens, as large as a button */
 .earlier {
   min-height: 44px;
