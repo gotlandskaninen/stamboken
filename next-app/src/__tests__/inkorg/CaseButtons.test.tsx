@@ -1,18 +1,28 @@
 import "@testing-library/jest-dom/vitest";
 import "@/i18n";
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ModeProvider } from "@/lib/mode-context";
 import { QueueUndoProvider } from "@/app/(app)/stamboken/(dashboard)/inkorg/QueueUndo";
 import { ItemControls } from "@/app/(app)/stamboken/(dashboard)/inkorg/ItemControls";
 
+const push = vi.hoisted(() => vi.fn());
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => ({
-  takeItem: vi.fn(),
+  takeItem: vi.fn(async () => ({ ok: true, data: { undo: "over" } })),
   releaseItem: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  push.mockClear();
+});
 
 const me = { id: 1, is_manager: [1], is_admin: false };
 const other = { id: 9, name: "Konto Nio" };
@@ -68,6 +78,18 @@ describe("the buttons of a case (#697)", () => {
     cleanup();
     view({ ref_type, rabbit_number: number, ...mine });
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["individual", 1], // its step opens the case
+    ["kopanmalan", 0], // its step has its own button in the list
+    ["sale_proposal", 0],
+  ])("%s taken over opens %i time", async (ref_type, times) => {
+    view({ ref_type, state: "tagen", assigned_to: other });
+    await act(async () => {
+      fireEvent.click(button("Ta över från Konto"));
+    });
+    expect(push).toHaveBeenCalledTimes(times);
   });
 
   it("an upload is unchanged", () => {
