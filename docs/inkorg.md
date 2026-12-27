@@ -409,6 +409,11 @@ dokumentet. Andra poster har inte nyckeln.
   `misslyckad` (två försök gick fel, eller svaret kapades; handläggaren skriver av fälten själv) eller `for_litet`
   (fotots kortsida är under 1000 pixlar, `MIN_READ_SIDE`, så det tolkas inte av sig självt;
   "Tolka igen" tolkar det ändå).
+- `turned_since_reading`: `true` när fotot har vridits eller rätats upp efter att det tolkades och
+  "Tolka igen" går att använda (#726), annars `false`: tolkningen är på, `interpretation_status` är
+  `klar`, och `rotation` eller `straighten` är inte de fotot tolkades med (tolkningen sparar dem).
+  En tolkning från före #726 saknar dem: då räknas varje vridning som loggats efter den, också en som
+  vridits tillbaka. Om dokumentet är sparat eller vem som har posten avgör gränssnittet.
 - `proposal`: `null`, eller förslaget från tolkningen när `interpretation_status` är `klar`:
 
   ```json
@@ -429,6 +434,7 @@ dokumentet. Andra poster har inte nyckeln.
 
   Nycklarna i `fields` är fälten i `…/spara` (se [Spara det intyget visar](#spara-det-intyget-visar)),
   `individual` när kaninen redan finns i Stamboken, och `farfar`, `farmor`, `morfar` och `mormor`.
+  Arbetsvyn visar dem som på intyget: far, farfar, farmor, mor, morfar, mormor (#728).
   Ett fält som tolkningen inte såg saknas. `source` säger varifrån värdet kommer: `läst` (läst på
   intyget; ett nummer är dessutom bekräftat av registret, medan namn, kön, färg, intygsnummer och, för
   en kull som inte finns i Stamboken, födelsedatum och antal bara är lästa och giltiga), `härlett`
@@ -1274,8 +1280,8 @@ inte hör till den; 429 vid för många anrop.
 ### Rader som skiljer från registret (#617)
 
 Vid `action: "pappersintyg"` tar `…/spara` två valfria fält: `compared`, de avskrivna raderna (`name`, `sex`,
-`birth_date`, `color`, `litter_size`, `litter_size6w`, `mother`, `morfar`, `mormor`, `father`, `farfar`,
-`farmor`, alla som text), och `registry_kept`, ett objekt `{rad: registrets värde}` för de rader där
+`birth_date`, `color`, `litter_size`, `litter_size6w`, `father`, `farfar`, `farmor`, `mother`, `morfar`,
+`mormor`, alla som text), och `registry_kept`, ett objekt `{rad: registrets värde}` för de rader där
 handläggaren valde att Stamboken gäller, med det värde i `registry` som avstämningen visade henne. Ett okänt
 nyckelnamn, ett `registry_kept` som inte är ett objekt eller ett värde av fel typ ger 400. Finns `compared`
 räknas samma rader som i `…/avstamning` om, och varje rad med status `skiljer` som inte står i `registry_kept`
@@ -1312,7 +1318,7 @@ byggs om.
 {
   "plan": [
     "Kaninen registreras som G1-2512 med pappersintyg 1234.",
-    "En ny kull skapas, kull 1 år 2025 i G1: mor G1-1911, far G2-1711, född 2025-05-10. Parningsdatum blir 2025-04-09.",
+    "En ny kull skapas, kull 1 år 2025 i G1: far G2-1711, mor G1-1911, född 2025-05-10. Parningsdatum blir 2025-04-09.",
     "Kullen har sedan 5 födda och 4 levande efter 6 veckor.",
     "Efter Spara visas fotot igen: dölj säljare och köpare och bekräfta maskningen, så läggs en kopia av intyget på kaninens sida. Visar intyget en försäljning registrerar du den också där."
   ],

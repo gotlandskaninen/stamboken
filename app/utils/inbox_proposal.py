@@ -346,8 +346,8 @@ def _branch(registry, raw, struck, role, fields, checks):
 
 
 def _litter_line(litter):
-    parts = [f"född {litter.birth_date}", f"mor {litter.mother.number if litter.mother else 'okänd'}"]
-    parts.append(f"far {litter.father.number if litter.father else 'okänd'}")
+    parts = [f"född {litter.birth_date}", f"far {litter.father.number if litter.father else 'okänd'}"]
+    parts.append(f"mor {litter.mother.number if litter.mother else 'okänd'}")
     if litter.litter_size is not None:
         parts.append(f"{litter.litter_size} födda")
     return _check(None, f"Kull i Stamboken: {', '.join(parts)}.")
@@ -797,7 +797,7 @@ def _proposal(registry, raw, struck, herd_id, registered):
         fields["birth_date"] = _field(READ, birth.isoformat(), read=birth_text)
 
     parents, found = {}, {}
-    for role in ("mother", "father"):
+    for role in ("father", "mother"):
         parents[role], found[role] = _branch(registry, raw, struck, role, fields, checks)
     litter = None
     if parents["mother"] and parents["father"]:

@@ -29,25 +29,25 @@ const ROWS: [RowKey, string][] = [
   ["color", "Färg"],
   ["litter_size", "Antal födda"],
   ["litter_size6w", "Levande efter 6 veckor"],
-  ["mother", "Mor"],
-  ["morfar", "Morfar"],
-  ["mormor", "Mormor"],
   ["father", "Far"],
   ["farfar", "Farfar"],
   ["farmor", "Farmor"],
+  ["mother", "Mor"],
+  ["morfar", "Morfar"],
+  ["mormor", "Mormor"],
 ];
 export const GRANDPARENTS = new Set<RowKey>([
-  "morfar",
-  "mormor",
   "farfar",
   "farmor",
+  "morfar",
+  "mormor",
 ]);
 /** The fields that hold an individual number: they start with the genebank's letter (#445). */
 export const NUMBER_FIELDS: RowKey[] = [
   "individual",
   "paper_number",
-  "mother",
   "father",
+  "mother",
 ];
 const LETTERS = [
   ["G", "gotlandskanin"],
@@ -65,8 +65,8 @@ const REQUIRED: Record<SaveMode, RowKey[]> = {
     "color",
     "litter_size",
     "litter_size6w",
-    "mother",
     "father",
+    "mother",
   ],
 };
 const whole = (s: string) => (/^\d+$/.test(s.trim()) ? Number(s) : 0);

@@ -230,7 +230,7 @@ class TestPedigree(ProposalTest):
         proposal = self.propose(reading(mormor=ancestor("G9001", "2211")))
         self.assertEqual(self.source(proposal, "mother"), ("osäker", None))
         self.assertIn(
-            "Kull i Stamboken: född 2025-05-10, mor G9001-2211, far G9003-2311, 5 födda.", self.texts(proposal)
+            "Kull i Stamboken: född 2025-05-10, far G9003-2311, mor G9001-2211, 5 födda.", self.texts(proposal)
         )
 
     def test_a_misread_box_near_the_parent_is_caught_and_the_other_box_still_counts(self):

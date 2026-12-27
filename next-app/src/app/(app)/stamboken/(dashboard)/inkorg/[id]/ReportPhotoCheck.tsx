@@ -16,13 +16,13 @@ const ROWS: [keyof CertForm, string][] = [
   ["sex", "Kön"],
   ["birth_date", "Födelsedatum"],
   ["color", "Färg"],
-  ["mother", "Mor"],
   ["father", "Far"],
+  ["mother", "Mor"],
   ["litter_size", "Antal födda"],
   ["litter_size6w", "Levande i kullen efter 6 veckor"],
 ];
 const SEX: Record<string, string> = { female: "Hona", male: "Hane" };
-const NUMBERS: (keyof CertForm)[] = ["paper_number", "mother", "father"]; // never broken at the hyphen
+const NUMBERS: (keyof CertForm)[] = ["paper_number", "father", "mother"]; // never broken at the hyphen
 // A value as the table shows it, an individual number in one piece.
 const cell = (key: keyof CertForm, value: unknown) =>
   NUMBERS.includes(key) ? (
@@ -187,7 +187,7 @@ export function ReportPhotoCheck({
             >
               Rättat
             </button>
-            {doc.interpretation_status !== "av" && (
+            {onReinterpret && doc.interpretation_status !== "av" && (
               <button
                 type="button"
                 className="sb-btn sb-btn-secondary"
