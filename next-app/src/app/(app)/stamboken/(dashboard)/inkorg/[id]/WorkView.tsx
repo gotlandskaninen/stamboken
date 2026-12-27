@@ -39,6 +39,7 @@ import {
   canSell,
   CERT_FORMAT_LABEL,
   DIGITAL_FORMATS,
+  hasSellerBox,
   UNMASKED_FORMATS,
   checksPass,
   CLOSED_STATES,
@@ -176,8 +177,8 @@ function eventText(e: InboxEvent): string {
       ? `${label} till ${d.to}, eftersom kaninens nummer på intyget börjar med ${d.letter}`
       : `${label}${d.from ? ` från ${d.from}` : ""} till ${d.to}`;
   if (e.kind === "forsaljning")
-    return d.direct // genbanksansvarig registered it at once (#450): nothing was sent
-      ? `Försäljning registrerad direkt från ${d.seller}: ${d.number}${kept}`
+    return d.direct // registered at once (#450, #734): nothing was sent
+      ? `Försäljning registrerad direkt från ${d.seller}: ${d.number}${d.signed ? ". Handläggaren angav att säljaren har undertecknat försäljningen på intyget" : ""}${kept}`
       : `${label} till ${d.seller}: ${d.number}${kept}`;
   if (e.kind === "forsaljning_slut")
     return d.direct && d.note // registered at once: no request was sent to end (Jonas 2026-12-08)
@@ -2155,6 +2156,7 @@ export function WorkView({
                   buyer={item.herd ?? null}
                   canAsk={requesting}
                   canRetract={editable}
+                  signable={hasSellerBox(doc.cert_format)}
                   search={false}
                 />
               </div>

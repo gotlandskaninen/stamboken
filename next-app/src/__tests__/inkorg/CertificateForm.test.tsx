@@ -2658,7 +2658,10 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       },
     );
     fireEvent.click(
-      screen.getByRole("button", { name: "Skicka försäljningsbegäran" }),
+      screen.getByRole("radio", { name: "Ja, registrera försäljningen nu" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Registrera försäljningen" }),
     );
     await wait(0);
     const args = vi.mocked(createSaleRequest).mock.lastCall!;
@@ -2667,6 +2670,7 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       compared: expect.objectContaining({ litter_size: "6" }),
       registry_kept: { litter_size: "5" },
     });
+    expect(args[9]).toBe(true); // the seller has signed (#734)
     expect(vi.mocked(reconcileDocument).mock.lastCall![2]).toEqual(
       expect.objectContaining({ individual: "G9002-2501" }), // the same rabbit that was compared
     );
@@ -2695,6 +2699,11 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
     );
     await wait(250);
     const before = vi.mocked(reconcileDocument).mock.calls.length;
+    fireEvent.click(
+      screen.getByRole("radio", {
+        name: "Nej eller osäkert, fråga säljaren först",
+      }),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "Skicka försäljningsbegäran" }),
     );

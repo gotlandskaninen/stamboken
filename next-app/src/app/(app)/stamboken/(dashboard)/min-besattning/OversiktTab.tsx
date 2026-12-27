@@ -388,7 +388,7 @@ export default function OversiktTab({
                       ? "hos genbanksansvarig, som avgör försäljningen."
                       : "väntar på svar från säljaren."
                     : r.state === "godkand"
-                      ? "godkänd, kaninen står i din besättning."
+                      ? "registrerad, kaninen står i din besättning."
                       : `avvisad. Skäl: ${r.reason}`}
                 </p>
                 {r.state === "vantar" && (

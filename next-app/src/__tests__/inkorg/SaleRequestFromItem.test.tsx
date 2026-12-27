@@ -108,6 +108,7 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
         "prod",
         false,
         undefined,
+        false,
       ),
     );
     expect(
@@ -403,12 +404,12 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
     cleanup(); // the refresh shows the document done
     render(
       <OutcomeHeading itemId={12} documentId={31}>
-        Försäljningen godkänd
+        Försäljningen registrerad
       </OutcomeHeading>,
     );
     await waitFor(() =>
       expect(
-        screen.getByRole("heading", { name: "Försäljningen godkänd" }),
+        screen.getByRole("heading", { name: "Försäljningen registrerad" }),
       ).toHaveFocus(),
     );
   });
@@ -421,7 +422,7 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
     const page = (box: boolean) => (
       <>
         <OutcomeHeading itemId={12} documentId={31}>
-          Försäljningen godkänd
+          Försäljningen registrerad
         </OutcomeHeading>
         {box && (
           <SaleRequestFromItem
@@ -445,7 +446,7 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
     );
     expect(await screen.findByRole("status")).toBeInTheDocument();
     const heading = screen.getByRole("heading", {
-      name: "Försäljningen godkänd",
+      name: "Försäljningen registrerad",
     });
     expect(heading).not.toHaveFocus(); // the box has it while it is there
     rerender(page(false)); // the refresh: the certificate is done, its box gone
@@ -489,6 +490,123 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
       expect(screen.getByText(text)).toBeInTheDocument();
       cleanup();
     }
+  });
+});
+
+describe("SaleRequestFromItem, the seller signed on the certificate (#734)", () => {
+  const YES = "Ja, registrera försäljningen nu";
+  const NO = "Nej eller osäkert, fråga säljaren först";
+  const showPaper = (over: Partial<HeldElsewhere> = {}, signable = true) =>
+    render(
+      <SaleRequestFromItem
+        itemId={12}
+        documentId={31}
+        held={held(over)}
+        read=""
+        buyer="G9001"
+        canAsk
+        signable={signable}
+      />,
+    );
+  const setDate = () =>
+    fireEvent.change(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+      { target: { value: "2026-06-01" } },
+    );
+
+  it.each([
+    [YES, "Registrera försäljningen", true, "godkand"],
+    [NO, "Skicka försäljningsbegäran", false, "vantar"],
+  ])(
+    "waits for an answer, and %s gives the button %s",
+    async (answer, button, signed, state) => {
+      createSaleRequest.mockResolvedValue({ ok: true, data: { id: 5, state } });
+      showPaper();
+      setDate();
+      for (const name of [YES, NO])
+        expect(screen.getByRole("radio", { name })).not.toBeChecked();
+      expect(
+        screen.getByRole("button", { name: /försäljning(en|sbegäran)$/ }),
+      ).toBeDisabled();
+      fireEvent.click(screen.getByRole("radio", { name: answer }));
+      fireEvent.click(await screen.findByRole("button", { name: button }));
+      await waitFor(() =>
+        expect(createSaleRequest).toHaveBeenCalledWith(
+          12,
+          31,
+          "G2-2501",
+          "G9002",
+          "G9001",
+          "2026-06-01",
+          "prod",
+          false,
+          undefined,
+          signed,
+        ),
+      );
+    },
+  );
+
+  it.each([
+    ["a certificate without the seller's box", {}, false],
+    ["a rabbit outside the genebank", { herd: "GX1" }, true],
+    ["a seller genbanksansvarig answers for", { decides: true }, true],
+  ])("asks nothing about %s", (_, over, signable) => {
+    showPaper(over, signable);
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+
+  it("forgets the answer when another rabbit is looked up", async () => {
+    findSaleRabbit.mockResolvedValue({
+      ok: true,
+      data: held({ number: "G3-2501", herd: "G9003" }),
+    });
+    showPaper();
+    fireEvent.click(screen.getByRole("radio", { name: YES }));
+    fireEvent.change(
+      screen.getByLabelText("Individnummer eller intygsnummer"),
+      { target: { value: "G3-2501" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Sök" }));
+    expect(
+      await screen.findByText("G3-2501 Kanel står i besättning G9003."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: YES })).not.toBeChecked();
+  });
+
+  it("forgets the answer when the rabbit has moved to another seller", async () => {
+    createSaleRequest.mockResolvedValue({
+      ok: false,
+      problem: { status: 409, title: "Conflict", detail: "Har flyttat." },
+    });
+    findSaleRabbit.mockResolvedValue({
+      ok: true,
+      data: held({ herd: "G9003" }),
+    });
+    showPaper();
+    setDate();
+    fireEvent.click(screen.getByRole("radio", { name: YES }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Registrera försäljningen" }),
+    );
+    expect(await screen.findByText("Har flyttat.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("G2-2501 Kanel står i besättning G9003."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: YES })).not.toBeChecked();
+  });
+
+  it("tells how to register it when the item's request already waits", () => {
+    const waiting = { id: 5, herd: "G9002", from_item: true };
+    showPaper({ waiting });
+    expect(
+      screen.getByText(/dra tillbaka begäran och registrera försäljningen/),
+    ).toBeInTheDocument();
+    cleanup();
+    showPaper({ waiting }, false);
+    expect(
+      screen.queryByText(/dra tillbaka begäran och registrera/),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -616,6 +734,7 @@ describe("SaleRequestFromItem, genbanksansvarig on the item (#450)", () => {
         "prod",
         true,
         undefined,
+        false,
       ),
     );
     expect(refresh).toHaveBeenCalled();

@@ -33,6 +33,7 @@ import {
   compareTranscription,
   enteredKeys,
   DIGITAL_FORMATS,
+  hasSellerBox,
   initialCertForm,
   PAPER_TEXTS,
   initialGrandparents,
@@ -809,6 +810,7 @@ function NewCertificateForm({
           buyer={buyer}
           canAsk={canAsk}
           canRetract={canRetract}
+          signable={hasSellerBox(doc.cert_format)}
         />
         <div className={styles.row}>
           <button

@@ -2098,6 +2098,31 @@ describe("WorkView: a saved certificate of a rabbit in another herd (#374)", () 
     expect(screen.queryByRole("heading", { name: "Köpt kanin" })).toBeNull();
   });
 
+  it("asks whether the seller signed a saved paper, its masking confirmed or not (Jonas 2026-12-27)", () => {
+    const held = {
+      number: "G9002-2501",
+      name: "Kanel",
+      herd: "G9002",
+      waiting: null,
+    };
+    for (const [cert_format, asked] of [
+      [null, true],
+      ["intyg_b", false], // no box for the seller
+      ["digitalt_v2", false],
+      ["v1_pdf", false],
+    ] as const)
+      for (const status of ["sparad", "klar"] as const) {
+        const saved = doc({ status, held_elsewhere: held, cert_format });
+        render(view(item({ documents: [saved] })));
+        expect(
+          !!screen.queryByRole("group", {
+            name: "Har säljaren undertecknat försäljningen på intyget?",
+          }),
+        ).toBe(asked);
+        cleanup();
+      }
+  });
+
   it("offers Köpt kanin only where the item may ask for a sale", () => {
     const canBuy = () =>
       (certificateForm.mock.lastCall?.[0] as { canBuy?: boolean }).canBuy;
@@ -2146,9 +2171,9 @@ describe("WorkView: the item's sale requests (#450)", () => {
         }),
       ),
     );
-    expect(screen.getAllByText("Försäljningen godkänd").length).toBeGreaterThan(
-      0,
-    );
+    expect(
+      screen.getAllByText("Försäljningen registrerad").length,
+    ).toBeGreaterThan(0);
     expect(screen.queryByText("Avfärdat")).toBeNull();
     const mails = screen.getByRole("region", { name: "Mejl från Stamboken" });
     expect(
@@ -2333,6 +2358,27 @@ describe("WorkView: a purchase notice (4a Task 5)", () => {
     expect(
       screen.queryByText(/Försäljningsbegäran avslutad: Genbanksansvarig/),
     ).toBeNull();
+  });
+
+  it("says in the history that the handler saw the seller's signature (#734)", () => {
+    const event = {
+      id: 1,
+      at: "2026-12-27T10:00:00Z",
+      kind: "forsaljning",
+      user: null,
+      detail: {
+        direct: true,
+        signed: true,
+        seller: "G2",
+        number: "G2-2501",
+      },
+    };
+    render(view(item({ events: [event] }), boss));
+    expect(
+      screen.getByText(
+        /direkt från G2: G2-2501\. Handläggaren angav att säljaren har undertecknat försäljningen på intyget/,
+      ),
+    ).toBeTruthy();
   });
 
   it("names the link that sent it in the history", () => {
