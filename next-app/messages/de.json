@@ -193,6 +193,7 @@
     "herd": "Bestand {{herd}}",
     "elapsed": "Zeit seit Eingang: {{age}}",
     "next": "Nächster Vorgang",
+    "nextFree": "Nächster freier Vorgang",
     "skipped": "Nicht gespeichert",
     "skippedReply": "Aus der Antwort vom {{date}} nicht gespeichert",
     "mentioned": "Erwähnte Kaninchen",
@@ -533,6 +534,7 @@
       "buyerNote": "Gib dem Käufer den Übertragungsnachweis. Darauf stehen die Informationen des Vereins für den Käufer.",
       "acknowledge": "Ich habe die Informationen gelesen und möchte das Kaninchen aus meiner Herde entfernen.",
       "lockNote": "Nach dem Umzug kannst du das Kaninchen nicht mehr bearbeiten oder digitale Zertifikate dafür ausstellen und aktualisieren.",
+      "adNote": "Das Kaninchen wird auch aus der Anzeige entfernt.",
       "confirmButton": "Umzug bestätigen",
       "moved": "{{name}} wurde nach {{herd}} verschoben.",
       "movedOutside": "{{name}} ist außerhalb der Genbank verkauft.",
@@ -1453,7 +1455,20 @@
       "signedOut": "Du bist abgemeldet. Was du geschrieben hast, bleibt erhalten. Melde dich wieder an.",
       "chooseAudience": "Wähle, an wen du verkaufen möchtest.",
       "contactNoEmail": "Wir haben keine E-Mail-Adresse von dir. Käufer erreichen dich per Telefon, also setze den Haken, um deine Nummer zu zeigen. Du bekommst keine Erinnerung, bevor die Anzeige abläuft.",
-      "taken": "Ist schon in einer anderen Anzeige"
+      "taken": "Ist schon in einer anderen Anzeige",
+      "wanted": "Was suchst du?",
+      "more_text": "Erzähl mehr",
+      "breed": "Rasse",
+      "breeds": {
+        "gotlandskanin": "Gotlandkaninchen",
+        "mellerudskanin": "Mellerudkaninchen",
+        "bada": "Beide Rassen"
+      },
+      "contactWanted": "Mitglieder schreiben dir über Stamboken",
+      "contactNoEmailWanted": "Wir haben keine E-Mail-Adresse von dir. Mitglieder erreichen dich telefonisch, also setze den Haken, um die Nummer zu zeigen. Du bekommst keine Erinnerung, bevor die Anzeige ausläuft.",
+      "koharen": "Die Anzeige auch in Koharen aufnehmen",
+      "koharenSale": "Die Genbankverantwortlichen holen die Anzeigen, wenn die nächste Ausgabe entsteht. Dann werden dein Name, deine Bestandsnummer, der Ort und die angekreuzten Kontaktdaten gedruckt. Auch die Nummer, das Geburtsdatum und die Eltern des Kaninchens werden gedruckt. Die Bilder, mit dem Namen des Fotografen, sind dabei, wenn der Verein sie verwenden darf.",
+      "koharenWanted": "Die Genbankverantwortlichen holen die Anzeigen, wenn die nächste Ausgabe entsteht. Dann werden dein Name, der Ort und die angekreuzten Kontaktdaten gedruckt."
     },
     "preview": {
       "title": "So sieht die Anzeige aus",
@@ -1486,7 +1501,8 @@
         "annan_annons": "Das Kaninchen steht in einer neueren Anzeige.",
         "utan_intyg": "Das Kaninchen hat keine Bescheinigung. Niemand sonst sieht die Anzeige.",
         "sald": "Das Kaninchen ist verkauft.",
-        "borta": "Das Kaninchen ist nicht mehr in der Zucht."
+        "borta": "Das Kaninchen ist nicht mehr in der Zucht.",
+        "medlemskap": "Deine Mitgliedschaft ist nicht aktiv. Du kannst die Anzeige nur entfernen."
       },
       "by": "Läuft auf {{name}}.",
       "see": "Ansehen",
@@ -1497,13 +1513,23 @@
       "failed": "Das hat nicht geklappt. Prüfe deine Internetverbindung und versuche es erneut.",
       "testHost": "Die Anzeigen sind echt, auch wenn du in der Testumgebung bist.",
       "earlier": "Frühere Anzeigen ({{n}})",
-      "start": "Beginne auf der Seite des Kaninchens."
+      "start": "Beginne auf der Seite des Kaninchens.",
+      "writeWanted": "Gesuch schreiben",
+      "untitled": "Gesuch ohne Titel"
     },
     "gate": {
       "title": "Anzeigen werden im echten Stamboken geschrieben.",
       "switch": "Du bist in der Testumgebung. Wechsle zum echten Stamboken.",
       "noAccess": "Du bist in der Testumgebung, und dein Konto hat keinen Zugang zum echten Stamboken. Schreib an stamboken@gotlandskaninen.se.",
       "back": "Zu Meine Anzeigen"
+    },
+    "koharen": {
+      "title": "Anzeigen für Koharen",
+      "count_one": "{{count}} Anzeige kommt in Koharen.",
+      "count_other": "{{count}} Anzeigen kommen in Koharen.",
+      "none": "Derzeit sind keine Anzeigen für Koharen angekreuzt.",
+      "download": "Anzeigen herunterladen",
+      "testHost": "Die Datei lässt sich nur im echten Stamboken holen."
     }
   }
 }

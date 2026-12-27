@@ -258,6 +258,7 @@
     "herd": "Besättning {{herd}}",
     "elapsed": "Inkom för {{age}} sedan",
     "next": "Nästa ärende",
+    "nextFree": "Nästa lediga ärende",
     "skipped": "Sparades inte",
     "skippedReply": "Sparades inte i svaret {{date}}",
     "mentioned": "Nämnda kaniner",
@@ -770,6 +771,7 @@
       "buyerReason_framgar_inte": "Framgår inte av underlaget",
       "acknowledge": "Jag har tagit del av informationen och vill ta bort kaninen från min besättning.",
       "lockNote": "Efter försäljningen kan du inte längre ändra uppgifterna om kaninen eller utfärda och uppdatera digitala intyg för den.",
+      "adNote": "Kaninen tas också bort ur annonsen.",
       "confirmButton": "Bekräfta försäljning",
       "moved": "{{name}} är såld till {{herd}}.",
       "movedOutside": "{{name}} är såld utanför genbanken.",
@@ -1749,7 +1751,20 @@
       "signedOut": "Du är utloggad. Det du har skrivit finns kvar. Logga in igen.",
       "chooseAudience": "Välj vem du vill sälja till.",
       "contactNoEmail": "Vi har ingen e-postadress till dig. Köpare når dig på telefonnumret, så kryssa för att visa det. Du får ingen påminnelse innan annonsen går ut.",
-      "taken": "Finns redan i en annan annons"
+      "taken": "Finns redan i en annan annons",
+      "wanted": "Vad söker du?",
+      "more_text": "Berätta mer",
+      "breed": "Ras",
+      "breeds": {
+        "gotlandskanin": "Gotlandskanin",
+        "mellerudskanin": "Mellerudskanin",
+        "bada": "Båda raserna"
+      },
+      "contactWanted": "Medlemmar skriver till dig genom Stamboken",
+      "contactNoEmailWanted": "Vi har ingen e-postadress till dig. Medlemmar når dig på telefonnumret, så kryssa för att visa det. Du får ingen påminnelse innan annonsen går ut.",
+      "koharen": "Ta med annonsen i Koharen också",
+      "koharenSale": "Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Kaninens nummer, födelsedatum och föräldrar trycks också. Bilderna, med fotografens namn, är med om föreningen får använda dem.",
+      "koharenWanted": "Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, orten och de kontaktuppgifter du har kryssat för."
     },
     "preview": {
       "title": "Så här ser annonsen ut",
@@ -1782,7 +1797,8 @@
         "annan_annons": "Kaninen finns i en nyare annons.",
         "utan_intyg": "Kaninen saknar intyg. Ingen annan ser annonsen.",
         "sald": "Kaninen är såld.",
-        "borta": "Kaninen finns inte längre i besättningen."
+        "borta": "Kaninen finns inte längre i besättningen.",
+        "medlemskap": "Ditt medlemskap är inte aktivt. Du kan bara ta bort annonsen."
       },
       "by": "Står på {{name}}.",
       "see": "Se",
@@ -1793,13 +1809,23 @@
       "failed": "Det gick inte. Kontrollera att du har internet och försök igen.",
       "testHost": "Annonserna är riktiga, också när du är i testmiljön.",
       "earlier": "Tidigare annonser ({{n}})",
-      "start": "Börja på kaninens sida."
+      "start": "Börja på kaninens sida.",
+      "writeWanted": "Skriv en sökes-annons",
+      "untitled": "Sökes-annons utan rubrik"
     },
     "gate": {
       "title": "Annonser skrivs i den riktiga stamboken.",
       "switch": "Du är i testmiljön. Byt till den riktiga stamboken.",
       "noAccess": "Du är i testmiljön, och ditt konto har inte tillgång till den riktiga stamboken. Mejla stamboken@gotlandskaninen.se.",
       "back": "Till Mina annonser"
+    },
+    "koharen": {
+      "title": "Annonser till Koharen",
+      "count_one": "{{count}} annons ska med i Koharen.",
+      "count_other": "{{count}} annonser ska med i Koharen.",
+      "none": "Inga annonser är kryssade för Koharen just nu.",
+      "download": "Ladda ner annonserna",
+      "testHost": "Filen går bara att hämta i riktiga Stamboken."
     }
   }
 }

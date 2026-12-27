@@ -296,7 +296,8 @@ och parametern är bara `message_id` (`ad_message.id`), som också är mottagare
 - Med `ANNONSER` av blir köade `annons.kod` och `annons.svar` `cancelled`. Anmälningar och mejlet om att
   föreningen tagit bort en annons går ändå.
 - `annons.anmalan` (`ad_message_manager`) går till genbankens adress (`settings.annonser.contacts`), med
-  `Reply-To` bara när anmälaren har lämnat en adress.
+  `Reply-To` bara när anmälaren har lämnat en adress. Gäller en sökes-annons båda raserna går ett mejl till
+  vardera genbankens adress (`ad_message_manager_2` är den andra).
 
 Två mejl går till annonsören själv (mottagartypen `member`, kategori `T`, parametern `ad_id`), alltid till
 `member_address` som inloggningsadress, aldrig rakt till `Member.email`:
@@ -306,7 +307,7 @@ Två mejl går till annonsören själv (mottagartypen `member`, kategori `T`, pa
   /api/v2/marknad/lank/visa|forlang|avsluta`, koden i kroppen). Syftet binder den till slutdatumet och
   adressen; den slutar gälla när annonsen är borttagen och 30 dagar efter slutdatumet. Jobb dagligen 08:05.
 - `annons.borttagen` (prioritet 1): föreningen har tagit bort annonsen; skälet står i mejlet. `Reply-To` är
-  genbankens adress.
+  genbankens adress, eller båda genbankernas för en sökes-annons om båda raserna.
 
 `annons.paminnelse` blir `cancelled` om annonsen har förlängts, tagits bort eller slutat visas, med `ANNONSER`
 av, eller utan användbar adress. `annons.borttagen` går bara för en annons som föreningen har tagit bort.
@@ -333,7 +334,7 @@ inläsningskön, [inkorg-gmail.md](inkorg-gmail.md)), `buyer_contact`
 kod går till, ingen när koden är använd, ogiltig eller för gammal),
 `member_previous_address` (en tidigare adress) och `tyck_till`
 (funktionsadressen för Tyck till, alltid samma) och `ad_message_code`,
-`ad_message_seller` och `ad_message_manager` ([annonser](#mejltyper-om-annonser)). En ny sort registreras med
+`ad_message_seller`, `ad_message_manager` och `ad_message_manager_2` ([annonser](#mejltyper-om-annonser)). En ny sort registreras med
 `@recipient_kind("<namn>")` och en funktion som tar id:t och returnerar
 `Recipient(address, label)` eller `None`. `label` är det statusvyn visar, ett
 namn, aldrig adressen. Saknas mottagaren, adressen eller

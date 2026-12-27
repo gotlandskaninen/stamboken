@@ -22,7 +22,6 @@ from peewee import fn
 
 from utils import login_code, mail, settings
 from utils.annonser import (
-    NO_RIGHT,
     OTHER_ACCOUNT,
     TOO_MANY,
     AdError,
@@ -38,12 +37,13 @@ from utils.annonser import (
     delete_messages,
     extend,
     extension_refused,
+    has_right,
     is_live,
     live_or_error,
     lock_account,
     may_contact,
     member_address,
-    member_has_right,
+    no_right,
     own_title_of,
     title_of,
 )
@@ -69,6 +69,8 @@ PER_AD = 3  # messages an ad and sender
 SENT_AGAIN = timedelta(minutes=10)
 GONE = "Annonsen går inte längre att svara på."
 SELLER_CALLS = "Säljaren tar bara emot samtal."
+ADVERTISER_CALLS = "Annonsören tar bara emot samtal."
+MEMBERS_ONLY = "Bara medlemmar kan svara på den här annonsen."
 # one plain address: no list, no name, no comment, no line break, nothing that reads differently than it is
 _ADDRESS = re.compile(r"[a-z0-9.!#$%&*+/^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+")
 _SOLD_TO = {
@@ -142,12 +144,12 @@ def _require_codes():
 
 def _require_buyer(user, ad, status):
     if not may_contact(user, ad):
-        raise AdError(status, _SOLD_TO.get(ad.audience, GONE))
+        raise AdError(status, MEMBERS_ONLY if ad.kind == "sok" else _SOLD_TO.get(ad.audience, GONE))
 
 
 def _require_seller_address(ad):
     if member_address(ad.advertiser, _now()) is None:
-        raise AdError(409, SELLER_CALLS)
+        raise AdError(409, ADVERTISER_CALLS if ad.kind == "sok" else SELLER_CALLS)
 
 
 def _require_room(ad, user, address):
@@ -298,6 +300,8 @@ def report(ad, user, body, email):
             confirmed_at=_now(),
         )
         _queue("annons.anmalan", "ad_message_manager", message, "annons-anmalan")
+        if ad.genebank_id is None:  # both breeds: the other breed's address too
+            _queue("annons.anmalan", "ad_message_manager_2", message, "annons-anmalan2")
     return message
 
 
@@ -491,8 +495,18 @@ def _seller_recipient(message_id):
 @mail.recipient_kind("ad_message_manager")
 def _manager_recipient(message_id):
     message = AdMessage.get_or_none(AdMessage.id == message_id)
-    address = settings.annonser.contacts.get(message.ad.genebank_id) if message else None
+    contacts = settings.annonser.contacts
+    address = contacts.get(message.ad.genebank_id or min(contacts)) if message else None
     return mail.Recipient(address, "Genbanksansvarig") if address else None
+
+
+@mail.recipient_kind("ad_message_manager_2")
+def _second_manager_recipient(message_id):
+    message = AdMessage.get_or_none(AdMessage.id == message_id)
+    if message is None or message.ad.genebank_id is not None:
+        return None
+    contacts = settings.annonser.contacts
+    return mail.Recipient(contacts[max(contacts)], "Genbanksansvarig")
 
 
 @mail.mail_kind("annons.kod", priority=1, category="T")
@@ -512,6 +526,7 @@ def _reply_mail(params):
     ad = message.ad
     return {
         "title": title_of(ad),
+        "wanted": ad.kind == "sok",
         "message": _quoted_lines(message.body),
         "lines": sender_lines(message),
         "reply_to": message.sender_email,
@@ -621,8 +636,8 @@ def link_view(token):
 
 def link_extend(token):
     with _linked(token) as ad:
-        if not member_has_right(ad.advertiser, ad.herd):
-            raise AdError(403, NO_RIGHT)
+        if not has_right(ad):
+            raise AdError(403, no_right(ad))
         return extend(ad).expires_at
 
 
@@ -642,6 +657,7 @@ def _reminder_mail(params):
         return None
     return {
         "title": own_title_of(ad),
+        "wanted": ad.kind == "sok",
         "date": sv_date(ad.expires_at.astimezone(ZoneInfo("Europe/Stockholm")).date()),
         "token": mail.link_token(link_purpose(ad, address), ad.id),
     }

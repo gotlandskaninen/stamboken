@@ -24,7 +24,8 @@ en egen handbok inne i Stamboken, se [Handböcker](#handböcker).
     [kanin utan kull](#lägga-till-en-kanin-utan-registrerad-kull), [pappersintygets nummer](#när-pappret-och-stamboken-har-olika-individnummer),
     [kullnummer](#när-kullnumren-inte-stämmer), [bilder](#lägg-till-bilder-på-en-kanin), [pappersintyget för en kanin](#ladda-upp-pappersintyget-för-en-kanin-i-stamboken), [ladda upp intyg](#ladda-upp-intyg),
     [ändra uppgifter](#ändra-en-kanins-uppgifter), [död](#rapportera-en-kanin-som-död), [gamla kaniner](#se-över-gamla-kaniner),
-    [annonsera](#annonsera-en-kanin), [köpa genom en annons](#köpa-en-kanin-genom-en-annons),
+    [annonsera](#annonsera-en-kanin), [skriv vad du söker](#skriv-vad-du-söker),
+    [annonser i Koharen](#ta-med-annonsen-i-koharen), [köpa genom en annons](#köpa-en-kanin-genom-en-annons),
     [sälja](#sälja-eller-flytta-en-kanin), [begära en köpt kanin](#begära-en-kanin-du-har-köpt), [provpara](#provpara),
     [besättningsuppgifter](#uppdatera-besättningsuppgifter), [profil](#uppdatera-din-profil),
     [familjemedlem eller skötare](#lägg-till-en-familjemedlem-eller-skötare)
@@ -1172,13 +1173,47 @@ annan ser annonsen.** Samma sak gäller en kanin som har dött eller inte längr
 intyg. Är du i testmiljön byter du
 först till den riktiga stamboken; annonsen har en knapp för det.
 
+### Skriv vad du söker
+
+Annonserna är inte öppna än. Föreningen säger till när de öppnar.
+
+Söker du en kanin kan du skriva en sökes-annons. Det kan alla medlemmar, också utan
+besättning. Alla kan läsa annonsen. Bara medlemmar kan svara på den.
+
+1. Klicka **Annonser** i menyn i Stamboken och sedan **Skriv en sökes-annons**. Knappen
+   finns också på gotlandskaninen.se/annonser när du är inloggad.
+2. Skriv en rubrik under **Vad söker du?**, högst 80 tecken.
+3. Välj **Ras**: gotlandskanin, mellerudskanin eller båda raserna.
+4. Skriv under **Berätta mer**. Skriv inte telefonnummer eller e-post i texten.
+5. Välj **Ort** och kryssa för det du vill visa: telefonnummer eller e-post.
+6. Klicka **Förhandsgranska** och sedan **Publicera**.
+
+Har du ett utkast kvar öppnas det när du klickar **Skriv en sökes-annons**. Du ändrar, förlänger och tar bort sökes-annonsen som andra annonser. Den visas så länge
+ditt medlemskap är aktivt.
+
+### Ta med annonsen i Koharen
+
+Under kontaktuppgifterna finns **Ta med annonsen i Koharen också**. Kryssa i det om
+annonsen ska tryckas i tidningen Koharen. Du måste då visa ditt telefonnummer eller din
+e-post, för den som läser tidningen kan inte skriva till dig genom Stamboken.
+Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, orten och de
+kontaktuppgifter du har kryssat för. För en kanin du säljer trycks också besättningsnumret
+och kaninens nummer, födelsedatum och föräldrar. Bilderna, med fotografens namn, är med om
+föreningen får använda dem. Det kryssar du för vid bilderna. Tar du bort krysset eller annonsen innan dess kommer den inte med. Det som
+redan är tryckt går inte att ta tillbaka.
+
 ### Köpa en kanin genom en annons
 
 Annonserna är inte öppna än. Föreningen säger till när de öppnar.
 
 Annonserna finns på gotlandskaninen.se/annonser. Klicka **Annonser** i menyn på hemsidan.
-Du behöver inget konto för att läsa dem. Längst ned finns **Bli medlem** för den som också
-vill annonsera. Den visas bara när du inte är inloggad.
+Du behöver inget konto för att läsa dem. Du kan välja **Alla**, **Säljes** eller **Sökes**,
+och ras. Längst ned finns **Vill du också annonsera här?** med **Bli medlem** och **Logga
+in**. Rutan visas bara när du inte är inloggad. Redan medlem? Har du inget konto än skapar
+du ett när du loggar in.
+
+En sökes-annons kan bara medlemmar svara på. Under **Kontakta annonsören** skriver du ditt
+meddelande, som i stegen nedan.
 
 1. Öppna annonsen. Under **Kontakta säljaren** skriver du ett **Meddelande**.
 2. Är du inloggad medlem ser du vad säljaren får veta om dig. Klicka **Skicka**.
@@ -1203,8 +1238,8 @@ klickar du **Anmäl annonsen**. Genbanksansvarig läser anmälan.
 
 När en kanin byter besättning registrerar säljaren försäljningen. Kaninen försvinner
 från din besättning och dyker upp hos köparen. Efter försäljningen kan du inte längre
-ändra kaninens uppgifter eller utfärda intyg för den. Samma väg används när kaninen
-flyttar utan att säljas.
+ändra kaninens uppgifter eller utfärda intyg för den. Har kaninen en annons tas den bort
+ur annonsen. Samma väg används när kaninen flyttar utan att säljas.
 
 1. Öppna kaninens sida, klicka **Sälj eller flytta**.
    Dialogen **Sälj Namn** öppnas.
@@ -1759,7 +1794,7 @@ inte hittas".
 <!-- route: /stamboken/annonser -->
 
 Du öppnar sidan med **Annonser** i menyn. Här står dina annonser och andras annonser för
-dina besättningar. Vid varje annons står läget, till exempel **Publicerad till** och ett
+dina besättningar. Här finns också **Skriv en sökes-annons**. Vid varje annons står läget, till exempel **Publicerad till** och ett
 datum, **Utkast, inte publicerad** eller **Gick ut**. Har föreningen tagit bort annonsen
 står det **Borttagen av föreningen** och skälet. Knapparna **Se**, **Ändra**, **Förläng 90
 dagar** och **Ta bort annonsen** visas när du får använda dem. Annonser som du eller någon

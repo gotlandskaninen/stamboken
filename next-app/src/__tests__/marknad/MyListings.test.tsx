@@ -42,6 +42,7 @@ vi.mock("next/navigation", () => ({
 
 const row = (over: Partial<OwnListing> = {}): OwnListing => ({
   id: 7,
+  kind: "salj",
   title: "G9001-2601 Greta",
   ended_note: null,
   state: "publik",

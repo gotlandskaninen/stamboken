@@ -11,7 +11,10 @@ export default async function ListingNotFound() {
         {enabled ? "Annonsen finns inte längre" : "Sidan kunde inte hittas"}
       </h1>
       {enabled && (
-        <p>Kaninen kan vara såld, eller så har annonsen tagits bort.</p>
+        <p>
+          Kaninen kan vara såld, eller så har annonsen tagits bort eller gått
+          ut.
+        </p>
       )}
       <p>
         <Link href={enabled ? "/annonser" : "/"} className="sb-btn">

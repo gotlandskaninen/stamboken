@@ -20,6 +20,7 @@ import {
   type EditView,
   findTown,
   type FormRabbit,
+  type Listing,
   type ListingFields,
   type ListingState,
   NOT_SENT,
@@ -28,6 +29,7 @@ import {
   type Town,
   townLabel,
   type Underlag,
+  type WantedBreed,
 } from "@/lib/marknad";
 import type { Mode } from "@/lib/mode";
 import { draftKey, forgetDraft, keepDraft, recallDraft } from "./draft";
@@ -37,11 +39,12 @@ import styles from "./marknad.module.css";
 import { SignedOut } from "./SignedOut.client";
 
 type Refusal = Extract<Answer, { ok: false }>;
-type Audience = NonNullable<ListingFields["audience"]>;
+type Audience = NonNullable<Listing["audience"]>;
 
 const MAX_BODY = 2000;
 const AUDIENCES: Audience[] = ["besattning", "medlem", "alla"];
 const TICKS = ["show_phone", "show_email"] as const;
+const BREEDS: WantedBreed[] = ["gotlandskanin", "mellerudskanin", "bada"];
 /** The fields with a place of their own for the server's error; any other is said by the button. */
 const PLACES = [
   "individuals",
@@ -50,9 +53,15 @@ const PLACES = [
   "price",
   "audience",
   "show_phone",
+  "title",
+  "breed",
+  "koharen",
 ];
 
 interface Values {
+  title: string;
+  breed: WantedBreed | "";
+  koharen: boolean;
   individuals: number[];
   body: string;
   town: string;
@@ -75,16 +84,36 @@ interface Saved {
   updatedAt: string;
 }
 
+const EMPTY: Values = {
+  title: "",
+  breed: "",
+  koharen: false,
+  individuals: [],
+  body: "",
+  town: "",
+  region: "",
+  price: "",
+  show_phone: false,
+  show_email: false,
+  show_number: false,
+};
+
 const valuesOf = (fields: ListingFields): Values => ({
-  individuals: fields.individuals,
+  ...EMPTY,
   body: fields.body,
   town: fields.town ?? "",
   region: fields.region ?? "",
-  price: fields.price === null ? "" : String(fields.price),
-  audience: fields.audience,
   show_phone: fields.show_phone,
   show_email: fields.show_email,
-  show_number: fields.show_number,
+  koharen: fields.koharen,
+  ...(fields.kind === "sok"
+    ? { title: fields.title ?? "", breed: fields.breed }
+    : {
+        individuals: fields.individuals,
+        price: fields.price === null ? "" : String(fields.price),
+        audience: fields.audience,
+        show_number: fields.show_number,
+      }),
 });
 
 const filterTowns = createFilterOptions<Town>({
@@ -95,38 +124,38 @@ const filterTowns = createFilterOptions<Town>({
 const joinCode = (text: string) =>
   /^[\d\s]+$/.test(text) ? text.replace(/\s/g, "") : text;
 
-/** The seller's form, its preview, and publishing (#60). What is refused and what each reader sees is the server's. */
+/** The advertiser's form, its preview, and publishing (#60). What is refused and what each reader sees is the server's. */
 export function ListingForm({
   account,
   host,
   underlag,
   rabbitId,
+  wanted: newWanted,
   ad,
 }: {
   account: number;
   /** The database of the host, where the ads are. */
   host: Mode;
   underlag: Underlag;
-  /** For a new ad: the rabbit it was started from. */
+  /** For a new sale ad: the rabbit it was started from. */
   rabbitId?: number;
+  /** A new wanted ad. */
+  wanted?: boolean;
   ad?: { id: number } & Pick<EditView, "state" | "updated_at" | "fields">;
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language === "sv" ? "sv-SE" : i18n.language;
   const router = useRouter();
+  const wanted = ad ? ad.fields.kind === "sok" : !!newWanted;
   const known = new Set(underlag.rabbits.map((rabbit) => rabbit.id));
   const [initial] = useState<Values>(() =>
     ad
       ? valuesOf(ad.fields)
       : {
+          ...EMPTY,
           individuals: rabbitId === undefined ? [] : [rabbitId],
-          body: "",
           town: underlag.town ?? "",
           region: underlag.region ?? "",
-          price: "",
-          show_phone: false,
-          show_email: false,
-          show_number: false,
         },
   );
   const [values, setValues] = useState(initial);
@@ -152,7 +181,7 @@ export function ListingForm({
   const key = draftKey(
     account,
     host,
-    saved ? { ad: saved.id } : { kanin: rabbitId! },
+    saved ? { ad: saved.id } : wanted ? { wanted: true } : { kanin: rabbitId! },
   );
 
   // Only change() writes, so what is kept is never written over by the form as it was read
@@ -237,15 +266,26 @@ export function ListingForm({
     const found = values.region ? null : findTown(towns, values.town);
     const picked = typeof found === "string" ? null : found;
     const price = values.price.replace(/\s/g, "");
-    return {
-      individuals: chosen.map((rabbit) => rabbit.id),
+    const shared = {
       body: values.body,
       town: picked?.[0] ?? values.town.trim(),
       region: picked?.[1] ?? values.region,
-      price: !price ? null : /^\d+$/.test(price) ? Number(price) : values.price,
-      audience,
       show_phone: values.show_phone,
       show_email: values.show_email,
+      koharen: values.koharen,
+    };
+    if (wanted)
+      return {
+        ...shared,
+        kind: "sok",
+        title: values.title,
+        breed: values.breed,
+      };
+    return {
+      ...shared,
+      individuals: chosen.map((rabbit) => rabbit.id),
+      price: !price ? null : /^\d+$/.test(price) ? Number(price) : values.price,
+      audience,
       show_number: values.show_number,
     };
   };
@@ -264,7 +304,7 @@ export function ListingForm({
 
   const see = () =>
     act(async () => {
-      if (audience === null)
+      if (!wanted && audience === null)
         return setRefused({
           ok: false,
           status: 0,
@@ -273,10 +313,10 @@ export function ListingForm({
         });
       const fields = toFields();
       // a preselection is not stored as the seller's choice; publishing stores it
-      const draft = {
-        ...fields,
-        audience: values.audience === undefined ? null : fields.audience,
-      };
+      const draft =
+        fields.kind !== "sok" && values.audience === undefined
+          ? { ...fields, audience: null }
+          : fields;
       let current = saved;
       if (!current) {
         const answer = await createListing(`konto-${account}`, draft);
@@ -332,7 +372,7 @@ export function ListingForm({
           return done();
         setRefused(answer);
       };
-      if (published || sent.audience === undefined) {
+      if (published || (!wanted && sent.audience === undefined)) {
         const answer = await updateListing(id, fields, updatedAt);
         if (!answer.ok) return refuse(answer);
         updatedAt = answer.updated_at;
@@ -389,6 +429,7 @@ export function ListingForm({
         host={host}
         published={published}
         mails={!!underlag.email}
+        wanted={wanted}
         pending={pending}
         refusal={byButton}
         onFinish={finish}
@@ -435,148 +476,187 @@ export function ListingForm({
         </div>
       )}
 
-      <section
-        id="falt-individuals"
-        tabIndex={-1}
-        aria-labelledby="falt-individuals-heading"
-        aria-describedby={described("individuals")}
-        className={`${styles.stack} ${styles.panel}`}
-      >
-        <h2 id="falt-individuals-heading" className={styles.eyebrow}>
-          {t("ads.form.fromStamboken")}
-        </h2>
-        {chosen.map((rabbit) => (
-          <div key={rabbit.id}>
-            <p>
-              {rabbit.name && <b>{rabbit.name} </b>}
-              <span className={styles.number}>{rabbit.number}</span>
-            </p>
-            <p>
-              {[
-                rabbit.breed,
-                SEX[rabbit.sex ?? ""]?.[1],
-                rabbit.color?.toLowerCase(),
-                rabbit.born &&
-                  t("ads.form.born", {
-                    date: dayText(rabbit.born, locale),
-                  }),
-              ]
-                .filter(Boolean)
-                .join(", ")}
-            </p>
-            <p>
-              {t("ads.form.parents", {
-                mother: rabbit.mother ?? t("ads.form.unknown"),
-                father: rabbit.father ?? t("ads.form.unknown"),
-              })}
-            </p>
-            {!rabbit.certificate && (
-              <Link href={rabbitPage(rabbit)} className={styles.link}>
-                {t("ads.form.noCertificate", { name: nameOf(rabbit) })}
-              </Link>
-            )}
-            {chosen.length > 1 && (
-              <button
-                type="button"
-                className={`sb-btn sb-btn-ghost ${styles.button} ${styles.clear}`}
-                onClick={() => {
-                  toggle(rabbit.id);
-                  // the button goes with the rabbit
-                  document.getElementById("falt-individuals")?.focus();
-                }}
-              >
-                {t("ads.form.takeOut", { name: nameOf(rabbit) })}
-              </button>
-            )}
-          </div>
-        ))}
-        {alert(errorOf("individuals"), "falt-individuals-error")}
-        {adding && (
-          <fieldset className={styles.fieldset}>
-            <legend className={styles.label}>{t("ads.form.choose")}</legend>
-            <p>{t("ads.form.sameAd")}</p>
-            {underlag.rabbits.map((rabbit) => {
-              const checked = values.individuals.includes(rabbit.id);
-              // one already in this ad can still be unticked
-              const off = (rabbit.taken || !rabbit.certificate) && !checked;
-              return (
-                <label
-                  key={rabbit.id}
-                  className={`${styles.pick} ${off ? styles.off : ""}`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    disabled={
-                      off || (chosen.length === 1 && chosen[0].id === rabbit.id)
-                    }
-                    onChange={() => toggle(rabbit.id)}
-                  />
-                  <span>
-                    <b>{nameOf(rabbit)}</b>
-                    <span>
-                      {[
-                        SEX[rabbit.sex ?? ""]?.[1],
-                        rabbit.color?.toLowerCase(),
-                        // without a name the number is the heading already
-                        rabbit.name && rabbit.number,
-                      ]
-                        .filter(Boolean)
-                        .join(", ")}
-                    </span>
-                    {rabbit.taken && <span>{t("ads.form.taken")}</span>}
-                    {!rabbit.certificate && (
-                      <span>{t("ads.form.lacksCertificate")}</span>
-                    )}
-                  </span>
-                </label>
-              );
-            })}
-          </fieldset>
-        )}
-        {underlag.rabbits.length > 1 && (
-          <button
-            type="button"
-            aria-expanded={adding}
-            className={`sb-btn sb-btn-secondary ${styles.button} ${styles.clear}`}
-            onClick={() => setAdding(!adding)}
+      {wanted && (
+        <>
+          <Field
+            id="falt-title"
+            label={t("ads.form.wanted")}
+            value={values.title}
+            onText={(title) => change({ title })}
+            error={errorOf("title")}
+          />
+          <fieldset
+            id="falt-breed"
+            tabIndex={-1}
+            aria-describedby={described("breed")}
+            className={styles.fieldset}
           >
-            {t(adding ? "ads.form.done" : "ads.form.more")}
-          </button>
-        )}
-      </section>
+            <legend className={styles.label}>{t("ads.form.breed")}</legend>
+            {BREEDS.map((option) => (
+              <label key={option} className={styles.pick}>
+                <input
+                  type="radio"
+                  name="breed"
+                  checked={values.breed === option}
+                  onChange={() => change({ breed: option })}
+                />
+                <b>{t(`ads.form.breeds.${option}`)}</b>
+              </label>
+            ))}
+            {alert(errorOf("breed"), "falt-breed-error")}
+          </fieldset>
+        </>
+      )}
 
-      <section className={styles.stack}>
-        {chosen.map((rabbit) => (
-          <div key={rabbit.id}>
-            <RabbitPhotos
-              number={rabbit.number}
-              individualId={rabbit.id}
-              mayEdit
-              title={t("ads.form.photosOf", { name: nameOf(rabbit) })}
-            />
-            {rabbit.certificate === "papper" && !rabbit.badge && (
-              <Link href={rabbitPage(rabbit)} className={styles.link}>
-                {t("ads.form.uploadCertificate")}
-              </Link>
-            )}
-          </div>
-        ))}
-        <p>{t("ads.form.photosDirect")}</p>
-        <p>{t("ads.form.photosShown")}</p>
-      </section>
+      {!wanted && (
+        <section
+          id="falt-individuals"
+          tabIndex={-1}
+          aria-labelledby="falt-individuals-heading"
+          aria-describedby={described("individuals")}
+          className={`${styles.stack} ${styles.panel}`}
+        >
+          <h2 id="falt-individuals-heading" className={styles.eyebrow}>
+            {t("ads.form.fromStamboken")}
+          </h2>
+          {chosen.map((rabbit) => (
+            <div key={rabbit.id}>
+              <p>
+                {rabbit.name && <b>{rabbit.name} </b>}
+                <span className={styles.number}>{rabbit.number}</span>
+              </p>
+              <p>
+                {[
+                  rabbit.breed,
+                  SEX[rabbit.sex ?? ""]?.[1],
+                  rabbit.color?.toLowerCase(),
+                  rabbit.born &&
+                    t("ads.form.born", {
+                      date: dayText(rabbit.born, locale),
+                    }),
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </p>
+              <p>
+                {t("ads.form.parents", {
+                  mother: rabbit.mother ?? t("ads.form.unknown"),
+                  father: rabbit.father ?? t("ads.form.unknown"),
+                })}
+              </p>
+              {!rabbit.certificate && (
+                <Link href={rabbitPage(rabbit)} className={styles.link}>
+                  {t("ads.form.noCertificate", { name: nameOf(rabbit) })}
+                </Link>
+              )}
+              {chosen.length > 1 && (
+                <button
+                  type="button"
+                  className={`sb-btn sb-btn-ghost ${styles.button} ${styles.clear}`}
+                  onClick={() => {
+                    toggle(rabbit.id);
+                    // the button goes with the rabbit
+                    document.getElementById("falt-individuals")?.focus();
+                  }}
+                >
+                  {t("ads.form.takeOut", { name: nameOf(rabbit) })}
+                </button>
+              )}
+            </div>
+          ))}
+          {alert(errorOf("individuals"), "falt-individuals-error")}
+          {adding && (
+            <fieldset className={styles.fieldset}>
+              <legend className={styles.label}>{t("ads.form.choose")}</legend>
+              <p>{t("ads.form.sameAd")}</p>
+              {underlag.rabbits.map((rabbit) => {
+                const checked = values.individuals.includes(rabbit.id);
+                // one already in this ad can still be unticked
+                const off = (rabbit.taken || !rabbit.certificate) && !checked;
+                return (
+                  <label
+                    key={rabbit.id}
+                    className={`${styles.pick} ${off ? styles.off : ""}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={
+                        off ||
+                        (chosen.length === 1 && chosen[0].id === rabbit.id)
+                      }
+                      onChange={() => toggle(rabbit.id)}
+                    />
+                    <span>
+                      <b>{nameOf(rabbit)}</b>
+                      <span>
+                        {[
+                          SEX[rabbit.sex ?? ""]?.[1],
+                          rabbit.color?.toLowerCase(),
+                          // without a name the number is the heading already
+                          rabbit.name && rabbit.number,
+                        ]
+                          .filter(Boolean)
+                          .join(", ")}
+                      </span>
+                      {rabbit.taken && <span>{t("ads.form.taken")}</span>}
+                      {!rabbit.certificate && (
+                        <span>{t("ads.form.lacksCertificate")}</span>
+                      )}
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
+          )}
+          {underlag.rabbits.length > 1 && (
+            <button
+              type="button"
+              aria-expanded={adding}
+              className={`sb-btn sb-btn-secondary ${styles.button} ${styles.clear}`}
+              onClick={() => setAdding(!adding)}
+            >
+              {t(adding ? "ads.form.done" : "ads.form.more")}
+            </button>
+          )}
+        </section>
+      )}
+
+      {!wanted && (
+        <section className={styles.stack}>
+          {chosen.map((rabbit) => (
+            <div key={rabbit.id}>
+              <RabbitPhotos
+                number={rabbit.number}
+                individualId={rabbit.id}
+                mayEdit
+                title={t("ads.form.photosOf", { name: nameOf(rabbit) })}
+              />
+              {rabbit.certificate === "papper" && !rabbit.badge && (
+                <Link href={rabbitPage(rabbit)} className={styles.link}>
+                  {t("ads.form.uploadCertificate")}
+                </Link>
+              )}
+            </div>
+          ))}
+          <p>{t("ads.form.photosDirect")}</p>
+          <p>{t("ads.form.photosShown")}</p>
+        </section>
+      )}
 
       <Field
         id="falt-body"
         label={
-          chosen.length === 1
-            ? t("ads.form.about", { name: nameOf(chosen[0]) })
-            : t("ads.form.aboutMany")
+          wanted
+            ? t("ads.form.more_text")
+            : chosen.length === 1
+              ? t("ads.form.about", { name: nameOf(chosen[0]) })
+              : t("ads.form.aboutMany")
         }
         multiline
         // a pasted text is kept whole: the count says it, the server refuses it
         over={values.body.length > MAX_BODY}
-        tip={t("ads.form.aboutTip")}
+        tip={wanted ? undefined : t("ads.form.aboutTip")}
         hint={t("ads.form.count", { count: count })}
         value={values.body}
         onText={(body) => change({ body })}
@@ -629,66 +709,78 @@ export function ListingForm({
         )}
       />
 
-      <Field
-        id="falt-price"
-        label={t("ads.form.price")}
-        inputMode="numeric"
-        value={values.price}
-        onText={(price) => change({ price })}
-        error={errorOf("price")}
-      />
-
-      <fieldset
-        id="falt-audience"
-        tabIndex={-1}
-        aria-describedby={described("audience")}
-        className={styles.fieldset}
-      >
-        <legend className={styles.label}>{t("ads.form.audience")}</legend>
-        <p>{t("ads.form.audienceHint")}</p>
-        {valuable && (
-          <p className={styles.panel}>
-            {t("ads.form.valuable", { name: nameOf(valuable) })}
-          </p>
-        )}
-        {AUDIENCES.map((option) => (
-          <label key={option} className={styles.pick}>
-            <input
-              type="radio"
-              name="audience"
-              checked={audience === option}
-              onChange={() => change({ audience: option })}
-            />
-            <span>
-              <b>{t(`ads.form.to.${option}`)}</b>
-              <span>{t(`ads.form.who.${option}`)}</span>
-            </span>
-          </label>
-        ))}
-        {alert(errorOf("audience"), "falt-audience-error")}
-      </fieldset>
-
-      <fieldset className={styles.fieldset}>
-        <legend className={styles.label}>{t("ads.form.number")}</legend>
-        <p>{t("ads.form.numberHint")}</p>
-        <label className={styles.pick}>
-          <input
-            type="checkbox"
-            checked={values.show_number}
-            onChange={(event) => change({ show_number: event.target.checked })}
+      {!wanted && (
+        <>
+          <Field
+            id="falt-price"
+            label={t("ads.form.price")}
+            inputMode="numeric"
+            value={values.price}
+            onText={(price) => change({ price })}
+            error={errorOf("price")}
           />
-          <span>
-            <b>{t("ads.form.showNumber")}</b>
-            <span>{t("ads.form.showNumberWhat")}</span>
-          </span>
-        </label>
-      </fieldset>
+
+          <fieldset
+            id="falt-audience"
+            tabIndex={-1}
+            aria-describedby={described("audience")}
+            className={styles.fieldset}
+          >
+            <legend className={styles.label}>{t("ads.form.audience")}</legend>
+            <p>{t("ads.form.audienceHint")}</p>
+            {valuable && (
+              <p className={styles.panel}>
+                {t("ads.form.valuable", { name: nameOf(valuable) })}
+              </p>
+            )}
+            {AUDIENCES.map((option) => (
+              <label key={option} className={styles.pick}>
+                <input
+                  type="radio"
+                  name="audience"
+                  checked={audience === option}
+                  onChange={() => change({ audience: option })}
+                />
+                <span>
+                  <b>{t(`ads.form.to.${option}`)}</b>
+                  <span>{t(`ads.form.who.${option}`)}</span>
+                </span>
+              </label>
+            ))}
+            {alert(errorOf("audience"), "falt-audience-error")}
+          </fieldset>
+
+          <fieldset className={styles.fieldset}>
+            <legend className={styles.label}>{t("ads.form.number")}</legend>
+            <p>{t("ads.form.numberHint")}</p>
+            <label className={styles.pick}>
+              <input
+                type="checkbox"
+                checked={values.show_number}
+                onChange={(event) =>
+                  change({ show_number: event.target.checked })
+                }
+              />
+              <span>
+                <b>{t("ads.form.showNumber")}</b>
+                <span>{t("ads.form.showNumberWhat")}</span>
+              </span>
+            </label>
+          </fieldset>
+        </>
+      )}
 
       <fieldset className={styles.fieldset}>
-        <legend className={styles.label}>{t("ads.form.contact")}</legend>
+        <legend className={styles.label}>
+          {t(wanted ? "ads.form.contactWanted" : "ads.form.contact")}
+        </legend>
         <p>
           {t(
-            underlag.email ? "ads.form.contactHint" : "ads.form.contactNoEmail",
+            underlag.email
+              ? "ads.form.contactHint"
+              : wanted
+                ? "ads.form.contactNoEmailWanted"
+                : "ads.form.contactNoEmail",
           )}
         </p>
         {TICKS.map((tick) => {
@@ -714,6 +806,25 @@ export function ListingForm({
         })}
         {alert(errorOf("show_phone"), "falt-show_phone-error")}
       </fieldset>
+
+      <div>
+        <label className={styles.pick}>
+          <input
+            id="falt-koharen"
+            type="checkbox"
+            aria-describedby={described("koharen")}
+            checked={values.koharen}
+            onChange={(event) => change({ koharen: event.target.checked })}
+          />
+          <span>
+            <b>{t("ads.form.koharen")}</b>
+            <span>
+              {t(wanted ? "ads.form.koharenWanted" : "ads.form.koharenSale")}
+            </span>
+          </span>
+        </label>
+        {alert(errorOf("koharen"), "falt-koharen-error")}
+      </div>
 
       {byButton}
       <div className={styles.row}>

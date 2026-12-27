@@ -60,6 +60,7 @@ export function AdUntilRemoved({ children }: { children: ReactNode }) {
 export function RemoveListing({
   listingId,
   removesAs,
+  wanted,
   children,
   text = SWEDISH,
   onRemoved,
@@ -67,6 +68,8 @@ export function RemoveListing({
 }: {
   listingId: number;
   removesAs: NonNullable<Viewer["removes_as"]>;
+  /** A wanted ad has no seller. */
+  wanted?: boolean;
   /** The owner's banner around the button: gone with the ad. */
   children?: ReactNode;
   /** For the pages that are read in other languages. */
@@ -134,7 +137,7 @@ export function RemoveListing({
           id="motivering"
           label="Varför tas annonsen bort?"
           multiline
-          hint="Säljaren får motiveringen i ett mejl."
+          hint={`${wanted ? "Annonsören" : "Säljaren"} får motiveringen i ett mejl.`}
           value={note}
           onText={setNote}
           error={noteShown ? refused.error : undefined}
