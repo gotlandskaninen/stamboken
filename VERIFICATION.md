@@ -281,17 +281,22 @@ bilderna läggs in i manualen står i [docs/manual/README.md](docs/manual/README
 utan behörighet, bredderna i tabellen och kantfallen, och rapporten nedan som kommentar på PR:en.
 
 **Design:** varje UI-PR kör impeccables detektor på de ändrade sidorna, i 375 och 1280 px. En ny sida och ett
-omgjort flöde får också `/impeccable critique`. Så här når detektorn sidan:
+omgjort flöde får också `/impeccable critique`. Detektorn är `~/.claude/skills/impeccable/scripts/impeccable`, nedan
+`impeccable`. Så här når den sidan:
 
-- Utan inloggning: `impeccable detect --viewport 375x812 http://<stackens adress>/<sida>`.
-- Bakom inloggning: starta Chromium med `--remote-debugging-port=<port>`, logga in, öppna sidan och kör
-  `impeccable detect --cdp <port> --target <del av adressen>`. Med bara adressen granskas inloggningssidan i stället.
-- En körning på källfilerna räcker inte: den prövar varken kontrast eller textstorlek.
+- **Utan inloggning:** `impeccable detect --viewport 375x812 http://<ämne>.localhost:3000/<sida>`, och en gång till
+  med `--viewport 1280x900`.
+- **Bakom inloggning:** lägg till `"launchOptions":{"args":["--remote-debugging-port=<port>"]}` under `browser` i
+  `telefon.json` och `dator.json` ([Köra lokalt](#köra-lokalt)). Öppna sidan inloggad med `playwright-cli` och kör
+  `impeccable detect --cdp <port> --target <del av adressen>`, en gång per fil. Fönstrets bredd gäller, för
+  `--viewport` går inte ihop med `--cdp`. Med bara adressen granskas inloggningssidan i stället.
+- **En körning på källfilerna räcker inte:** den prövar varken kontrast eller textstorlek.
 
-`cream-palette` är designsystemets bakgrund och inget fynd. Övriga fynd rättas eller får ett skäl i rapporten.
+`cream-palette` är designsystemets bakgrund: räkna inte med den. Övriga fynd rättas, eller står med skälet på raden
+**Design** i rapporten.
 
 **Före en release:** `main` är grön också i Playwright, `manual-screenshots.yml` har körts på `main`, och
-`docs/legacy-regression-testing.md` är följd.
+`docs/legacy-regression-testing.md` är följd. Releasens nya och omgjorda sidor har fått `/impeccable critique`.
 
 **Klicka för hand:**
 
@@ -299,8 +304,9 @@ omgjort flöde får också `/impeccable critique`. Så här når detektorn sidan
 - **En ny sida, ett omgjort flöde och före en release:** hela genomklickningen, med varje berörd roll och varje
   kantfall i båda bredderna.
 
-**Rapporten** har exakt den här formen, avsnitt 9 i `verify-ui`. Alla rader är med. Ett steg som inte är gjort står
-kvar med skälet, på raden **Design** eller **Inte verifierat**.
+**Rapporten** har exakt den här formen, avsnitt 9 i `verify-ui`. Alla rader är med, men `FEL` bara när det finns ett
+fel. Är detektorn eller critique inte körd står skälet på raden **Design**. Allt annat som inte är gjort står med
+skälet på **Inte verifierat**.
 
 ```
 ### Verifiering <PR>, <datum>, <commit>
