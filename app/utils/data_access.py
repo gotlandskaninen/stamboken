@@ -45,6 +45,7 @@ from utils.database import HerdTracking  # isort: skip
 from utils.database import Individual, IndividualFormerNumber  # isort: skip
 from utils.database import Member, Membership  # isort: skip
 from utils.database import PendingLitter  # isort: skip
+from utils.database import RabbitPhoto  # isort: skip
 from utils.database import User  # isort: skip
 from utils.database import Weight  # isort: skip
 from utils.database import next_individual_number  # isort: skip
@@ -3659,14 +3660,15 @@ def delete_empty_litter(breeding, user_id, *, only_open=False, keep_roster=False
                 kan ej ta bort! prova att uppdatera sidan.",
         }
 
+    from utils import annonser  # pylint: disable=import-outside-toplevel  # it imports this module
+
+    # A reopened mating has no kits either; and the cascade would leave the ads' mails in the queue. Before the roster:
+    # an erasure locks the ad first, and deletes its kits' rows after.
+    annonser.forget_litter(breeding.id)
     # Unpromoted roster rows go with the litter: legacy cannot see them, v2 confirmed their count (roster).
     bunny_count = Bunny.delete().where(Bunny.breeding == breeding).execute()
     if bunny_count:
         logger.info(f"User:{user_id} deleted {bunny_count} bunny roster rows with breeding {breeding.id}")
-    from utils import annonser  # pylint: disable=import-outside-toplevel  # it imports this module
-
-    # a reopened mating has no kits either; and the cascade would leave the ads' mails in the queue
-    annonser.forget_litter(breeding.id)
     if mating == "keep" and breeding.breed_date:
         Breeding.update(
             birth_date=None,
@@ -3777,10 +3779,12 @@ MATED_BEFORE_SALE = "Parad i besättning {herd} före flytten. Kontakta den bes�
 def take_over_mating(mating, herd):
     """
     Set the open mating's herd to the one that bought the doe, as its birth is registered there (#355). The seller's
-    notes and litter number stay behind, in the audit log. Not saved; nothing changes for a mating already in `herd`.
+    notes and litter number stay behind, in the audit log, and the seller's photos of the litter are removed. Not
+    saved; nothing changes for a mating already in `herd`.
     """
     if mating.breeding_herd_id_id == herd.id:
         return
+    RabbitPhoto.delete().where(RabbitPhoto.breeding == mating.id).execute()
     mating.breed_notes = MATED_BEFORE_SALE.format(herd=mating.breeding_herd_id.herd)
     mating.breeding_herd_id = herd
     mating.litter_number = None

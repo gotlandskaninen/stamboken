@@ -99,7 +99,9 @@ class TestBuyerTakesOverMating(LitterTest):
     # The ways in
 
     def test_the_reports_add_litter(self):
+        db.RabbitPhoto.create(id=uuid.uuid4(), breeding=self.mating, herd=self.g1)
         self.assertEqual(self.buyer_adds().id, self.mating.id)
+        self.assertEqual(db.RabbitPhoto.select().count(), 0)  # the seller's, as the notes
         self.taken_over(None)
         # The seller's note stays in the audit log only, not in the command log
         audit = db.AuditLog.select().where(

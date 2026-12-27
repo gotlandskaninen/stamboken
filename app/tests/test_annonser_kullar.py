@@ -293,6 +293,53 @@ class TestOverTime(LitterTest):
         waiting = db.MailMessage.select().where(db.MailMessage.recipient_kind == "ad_message_seller")
         self.assertEqual([m.status for m in waiting], ["cancelled"])
 
+    def test_a_removed_litter_locks_the_ad_before_the_kits(self):
+        """An erasure takes the ad and then its kits' rows; the other way round the two would wait for each other."""
+        litter = db.Breeding.create(breeding_herd_id=self.herd, birth_date=BORN)
+        ad = self.draft(self.kit(litter), litter=litter)
+        mail.enqueue_mail("annons.paminnelse", "member", self.main.id, {"ad_id": ad.id}, ref=("ad", ad.id))
+        kits_left = []
+        forget = annonser.forget_litter
+
+        def watched(breeding_id):
+            kits_left.append(db.AdKit.select().where(db.AdKit.ad == ad.id).count())
+            forget(breeding_id)
+
+        with mock.patch.object(annonser, "forget_litter", side_effect=watched):
+            self.assertEqual(da.delete_breeding(litter.id, self.owner.uuid)["status"], "success")
+        self.assertEqual(kits_left, [1])
+        # the copy of the ad's own mail goes as in the nightly purge
+        self.assertEqual([m.trash_sent_copy for m in db.MailMessage.select()], [True])
+
+    def test_a_kit_removed_while_the_draft_is_saved(self):
+        """The litter is locked before its kits are read, so a removal in another tab waits."""
+        waited = []
+        litter_of = annonser._litter_of
+
+        def watched(user, breeding_id):
+            found = {}
+            other = in_thread(found, "lock", lambda: self._lock_now(breeding_id))
+            self.assertTrue(run_all(other))
+            waited.append("could not obtain lock" in str(found["lock"]))
+            return litter_of(user, breeding_id)
+
+        with mock.patch.object(annonser, "_litter_of", side_effect=watched):
+            self.draft()
+        self.assertEqual(waited, [True])
+
+    @staticmethod
+    def _lock_now(breeding_id):
+        with db.DB_PROXY.atomic():
+            row = db.Breeding.select(db.Breeding.id).where(db.Breeding.id == breeding_id)
+            return row.for_update("FOR UPDATE NOWAIT").scalar()
+
+    def test_an_expired_ad_says_that_a_parent_is_missing(self):
+        ad = self.published()
+        db.Breeding.update(father=None).where(db.Breeding.id == self.litter.id).execute()
+        db.Ad.update(expires_at=ad.published_at - timedelta(days=1)).where(db.Ad.id == ad.id).execute()
+        row = annonser.own_ads(self.owner)[0]
+        self.assertEqual((row["state"], row["reason"], row["extendable"]), ("utgangen", "kull_ofullstandig", False))
+
     def test_a_reopened_mating_loses_the_ad_and_the_photos(self):
         litter = db.Breeding.create(breeding_herd_id=self.herd, birth_date=BORN, breed_date=date(2026, 1, 1))
         ad = self.draft(self.kit(litter), litter=litter)
