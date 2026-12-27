@@ -1939,11 +1939,18 @@ besättning säger sidan det. Se [Ladda upp intyg](#ladda-upp-intyg).
 
 Dina besättningars årsrapporter, också från rundor som har stängt, med **Inskickad** eller
 **Inte inskickad** och sista dag. Finns bara en rapport, och har du ingen roll i en genbank,
-kommer du direkt till den. Finns ingen rapport säger sidan det.
+kommer du direkt till den. Finns ingen rapport säger sidan det. Länken **Se filmen: så gör du
+årsrapporten** leder till filmerna i avsnittet nedan. Den finns också överst i rapporten.
 
 #### Årsrapport för en besättning
 
 <!-- route: /stamboken/arsrapport/[herd]/[year] -->
+
+[Film: Förbered årsrapporten](https://gotlandskaninen.se/stamboken-online/manual#film-forbered-arsrapporten)
+
+[Film: Så gör du årsrapporten](https://gotlandskaninen.se/stamboken-online/manual#film-sa-gor-du-arsrapporten)
+
+[Film: Köpt kanin och kull på papper](https://gotlandskaninen.se/stamboken-online/manual#film-kopt-kanin-och-kull)
 
 Rapporten för ett avelsår. Dina kaniner står redan i listan; för varje kanin väljer du
 **Finns kvar** (med vikt, eller **Ej vägd** och en orsak, till exempel **Har ingen våg**, och om du
