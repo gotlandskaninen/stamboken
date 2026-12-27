@@ -701,6 +701,7 @@ Kölistan, äldst först (`received_at`). Ett foto från årsrapporten eller dia
 | `bought=1` | anmälda köp, för årsrapportens länk "Köp anmält" (#258): `ref_type` `kopanmalan` eller `forsaljningsbegaran`, ärenden som en väntande försäljningsbegäran skickats från, och uppladdningar med skickade foton av en kanin som saknas |
 | `paper_entry=1` | ärenden med besättning och en oavslutad årsblankett, utan annan ärendekoppling, som är nya och otilldelade eller i läget `tagen` hos anroparen |
 | `limit`, `offset` | sidindelning; `limit` 1–200, standard 50 |
+| `grouped=1`, `show`, `group` | de öppna posterna i grupper, se nedan |
 
 **Svar 200:**
 
@@ -736,6 +737,41 @@ flikar per läge kan visa sina antal. Ett läge utan poster saknas i `counts`.
 avstängd), `waiting` (intyg i kö), `last_done_at` (när det senaste förslaget blev klart) och
 `alarm`, som är `true` när de tre senast tolkade dokumenten alla misslyckades (till exempel när
 tolkningen inte är igång eller har slut på minne). Se [Tolkning](#tolkning).
+
+**Grupperad lista (#743):** med `grouped=1` får svaret de öppna posterna delade efter vad de kräver av anroparen.
+`mode`, `state`, `limit` och `offset` gäller då inte, och `counts` saknas. Varje post står i exakt en grupp, den
+första som passar (`queue_groups` i `app/utils/inbox.py`):
+
+| Grupp | Poster |
+|---|---|
+| `nytt` | anroparens, med `news` |
+| `beslut` | för genbanksansvarig och admin: i läget `hos_genbanksansvarig`, en fråga till genbanksansvarig som någon annan har ställt, och det bara de kan avgöra (byte av kön, försäljningsbegäran, försäljning i årsrapporten och anmält köp) tills någon av dem har tagit det |
+| `folj` | anroparens som väntat i 7 dagar eller står still. För genbanksansvarig och admin också andras som väntat i 14 dagar eller står still, och de utan handläggare som väntat i 7 dagar |
+| `mina` | anroparens i läget `tagen` |
+| `nya` | utan handläggare i en genbank där anroparen arbetar, utom det som står i `beslut` för genbanksansvarig |
+| `vantar` | anroparens övriga, och för genbanksansvarig och admin byte av kön medan medlemmen har en obesvarad fråga |
+| `andra` | resten |
+
+```json
+{
+  "items": [ { "id": 12, "group": "nytt", "…": "övriga listfält" } ],
+  "groups": [ {"group": "nytt", "count": 1, "shown": 1}, {"group": "vantar", "count": 4, "shown": 0} ],
+  "needs_you": 1,
+  "total": 5,
+  "next_in_list": {"id": 14, "group": "vantar"}
+}
+```
+
+En handläggare som inte längre får arbeta i postens genbank räknas inte som handläggare.
+
+`mode_counts`, `interpretation`, `scope` och `my_genebanks` är som ovan, och `next_untaken` är de äldsta i `nya`. `groups` har bara grupper
+med poster, i listans ordning, och `items` följer den. En grupp visar sina fem första poster, `vantar` och `andra`
+ingen. `show=<grupp>[,<grupp>…]` visar hela grupper, och en sökning (`herd`, `herd_prefix`, `bought`) visar alla.
+Gruppen där `after` står visas hel om posten annars inte syns. `needs_you` räknar `nytt`, `beslut` och `folj` i hela
+kön, oberoende av `scope` och filter.
+
+`after` är den öppna posten och `group` gruppen den stod i när den öppnades. `next_in_list` går vidare därifrån, också
+när posten har stängts eller bytt grupp. En post som stod i `nytt` står kvar där medan den är öppen, fast den är läst.
 
 **Fel:** 400 för ett okänt läge, en okänd `scope` eller ett id som inte är ett heltal.
 
