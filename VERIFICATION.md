@@ -29,7 +29,7 @@ Besättningarna gäller den seedade stacken.
 | `test-empty` | uppfödare i G1500, som saknar kaniner |
 | `test-member` | huvudmedlem, G1274 genom medlemskapet |
 | `test-family` | familjemedlem i samma medlemskap, utan egen tillgång till besättningen |
-| `test-keeper` | skötare med tillgång till G1274 |
+| `test-keeper` | skötare med tillgång till G1274; har en annan e-postadress i matrikeln än på kontot |
 | `test-buyer`, `test-newcomer` | medlem med besättningen G9960; medlem utan besättning |
 
 Rollen matrikeladministratör har inget testkonto. Ge den i adminpanelen på din egen stack när den

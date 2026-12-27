@@ -472,12 +472,12 @@ GROUP_SHOWS = 5  # rows of a group before "Visa alla"; what waits or is a collea
 
 
 @snapshot_read()
-def _grouped(query, args, newest, searched):
+def _grouped(query, scoped, args, newest, searched):
     """
     #743 `grouped=1`: the open items in `query` by what they ask of the reader, each group with its first rows. The
     row `after` (the open case) is always among them, and stays under `group` "nytt" while it is open: opening it
     read its news. `next_in_list` goes on from the group it stood in, also when it is closed or moved since. A list
-    that is `searched` hides none of what it found.
+    that is `searched` hides none of what it found. `next_untaken` is the oldest in "nya" of the items in `scoped`.
     """
     after, stood = args.get("after", type=int), args.get("group")
     every = list(InboxItem.select().where(inbox.queued(), InboxItem.state.in_(inbox.OPEN_STATES)))
@@ -500,9 +500,17 @@ def _grouped(query, args, newest, searched):
             item.id * (-1 if newest else 1),
         )
 
+    in_scope = set(scoped.where(InboxItem.state.in_(inbox.OPEN_STATES)).select(InboxItem.id).scalars())
+    free = sorted(
+        (i for i in every if i.id != after and i.id in in_scope and group_of[i.id] == "nya"),
+        key=lambda i: (i.received_at, i.id),
+    )
     items = sorted((i for i in every if i.id in listed), key=lambda i: place(i, group_of[i.id]))
     next_in_list = None
-    if after and stood and (opened := InboxItem.get_or_none(InboxItem.id == after)):
+    opened = InboxItem.get_or_none(InboxItem.id == after) if after else None
+    if opened:  # the free ones after it, and from the oldest again when there is none
+        free = [i for i in free if (i.received_at, i.id) > (opened.received_at, opened.id)] or free
+    if opened and stood:
         rest = (i for i in items if i.id != after and place(i, group_of[i.id]) > place(opened, stood))
         if row := next(rest, None):
             next_in_list = {"id": row.id, "group": group_of[row.id]}
@@ -521,6 +529,7 @@ def _grouped(query, args, newest, searched):
         "needs_you": needs_you,
         "total": len(items),
         "next_in_list": next_in_list,
+        "next_untaken": [i.id for i in free[: 1 if after else 2]],
     }
 
 
@@ -538,7 +547,7 @@ def queue():
     query = InboxItem.select().where(inbox.queued())
     if scope == "mina":  # a narrower view only: anyone in the queue may still open any item
         query = query.where(InboxItem.genebank.in_(mine) | InboxItem.genebank.is_null(True))
-    open_item = InboxItem.state.in_(inbox.OPEN_STATES)
+    scoped, open_item = query, InboxItem.state.in_(inbox.OPEN_STATES)
     modes = {
         "nya": open_item & InboxItem.assigned_to.is_null(True),
         "mina": open_item & (InboxItem.assigned_to == current_user.id),
@@ -603,7 +612,7 @@ def queue():
     }
     if args.get("grouped") == "1":
         searched = bool(args.get("herd") or prefix or args.get("bought") == "1")
-        return jsonify({**_grouped(query, args, order == "newest", searched), **common})
+        return jsonify({**common, **_grouped(query, scoped, args, order == "newest", searched)})
     counts = dict(query.select(InboxItem.state, fn.COUNT(InboxItem.id)).group_by(InboxItem.state).tuples())
     if mode:
         query = query.where(modes[mode])

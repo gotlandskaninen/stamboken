@@ -3,9 +3,29 @@ import { loginInline } from "../e2e-shared/auth";
 
 const MEMBER = { username: "test-member", password: "test-member-pass" };
 const FAMILY = { username: "test-family", password: "test-family-pass" };
+const KEEPER = { username: "test-keeper", password: "test-keeper-pass" };
 const ADMIN = { username: "test-admin", password: "test-admin-pass" };
 
 test.describe("/stamboken/profil", () => {
+  // #748: the account has another address than the matrikel, where the mail goes.
+  for (const width of [375, 1280])
+    test(`${width} px: Konto says where the mail goes and leads to the field that changes it`, async ({
+      page,
+      context,
+    }) => {
+      await page.setViewportSize({ width, height: 812 });
+      await loginInline(page, context, KEEPER);
+      await page.goto("/stamboken/profil");
+      await expect(
+        page.getByText("Vi mejlar dig på test-keeper-matrikel@example.org"),
+      ).toBeVisible();
+      await page.getByRole("link", { name: "Byt adress" }).click();
+      await expect(page).toHaveURL(/#kontaktuppgifter$/);
+      const field = page.getByLabel("E-post", { exact: true });
+      await expect(field).toBeInViewport();
+      await expect(field).toHaveValue("test-keeper-matrikel@example.org");
+    });
+
   test("shows all five cards for a huvudmedlem and round-trips contact incl. postnummer", async ({
     page,
     context,
@@ -113,7 +133,7 @@ test.describe("/stamboken/profil", () => {
     }
     await expect(
       kontakt.getByText(
-        "Adressen gäller hela hushållet och ändras av huvudmedlemmen.",
+        "Postadressen gäller hela hushållet och ändras av huvudmedlemmen.",
       ),
     ).toBeVisible();
     await expect(kontakt.getByLabel("E-post")).toBeEnabled();

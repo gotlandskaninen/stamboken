@@ -82,7 +82,7 @@ describe("KontaktClient", () => {
     expect((screen.getByLabelText("Postort") as HTMLInputElement).value).toBe(
       "Visby",
     );
-    expect(screen.queryByText(/Adressen gäller hela hushållet/)).toBeNull();
+    expect(screen.queryByText(/Postadressen gäller hela hushållet/)).toBeNull();
     expect(
       screen.getByText(
         /Vad som trycks i Koharen styr du under Publicering i Koharen/,
@@ -496,7 +496,7 @@ describe("KontaktClient", () => {
     renderIt(true);
     expect(
       screen.getByText(
-        "Adressen gäller hela hushållet och ändras av huvudmedlemmen.",
+        "Postadressen gäller hela hushållet och ändras av huvudmedlemmen.",
       ),
     ).toBeDefined();
     // Koharen is the main member's choice too.

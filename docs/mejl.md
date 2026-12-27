@@ -34,6 +34,28 @@ with DB_PROXY.atomic():
 - `not_before` fördröjer ett mejl. `herd` och `genebank` används för filtren i
   statusvyn, och `genebank` styr vilka genbanksansvariga som ser raden.
 
+## Mejl till ett konto
+
+Mottagartypen `user` är ett konto, men mejlet går till adressen i matrikeln (Jonas 2026-12-06, #748).
+Kontots egen adress är ofta en gammal föreningsadress från Google-inloggningen. `user_address(user)` i
+`app/utils/mail.py` är den enda regeln, också för kod som frågar om ett konto kan få mejl eller vart svaret går:
+
+1. adressen hos personen som kontot är kopplat till, om personen inte är avslutad och fältet är en
+   giltig adress. Medlemskapets status spelar ingen roll, och en skötare eller familjemedlem får mejlet
+   till sin egen adress, aldrig huvudmedlemmens;
+2. annars kontots adress (rollkonto utan person, tom eller ogiltig adress i matrikeln).
+
+En ny adress gäller genast, också under inloggningens sju dagars väntan, och får delas av flera i en familj.
+Så gör mottagartypen `member` redan. De reglerna skyddar mejl med en personlig länk, som har en egen
+`login_address` och aldrig går till ett konto. Lägg därför aldrig en personlig länk i ett mejl till `user`.
+`writes_from(user, sender)` känner igen ett svar från båda adresserna, och från en tidigare adress i
+matrikeln så länge den gäller för inloggning. Kopplas kontot bort från personen
+glömmer kön var kontots mejl gick (`forget_register_address`), eftersom en senare radering av personen
+inte hittar raderna.
+
+När regeln infördes fick de aktiva medlemmar vars konto har en annan adress än matrikeln en notis i Stamboken,
+en enda gång (`tell_of_register_address`, se [inkorg.md](inkorg.md#notiser)).
+
 ## Vad en rad får innehålla
 
 En rad i kön har mallens namn, parametrar och var mottagaren finns
@@ -522,7 +544,7 @@ dagar. Jobbet finns bara med `INLASNING_GMAIL=on` ([inkorg-gmail.md](inkorg-gmai
 
 - **När kön glömmer en mottagare** (`forget_recipient`) tas kopiorna av alla mejl till
   mottagaren bort natten efter. Det gäller köpare som raderas eller vars adress gallras,
-  personer som anonymiseras, den som mejlat inläsningen när posten släpper adressen,
+  personer som anonymiseras, ett konto som kopplas bort från sin person, den som mejlat inläsningen när posten släpper adressen,
   kodmejl när koden gallras efter ett dygn, ansökningar som gallras efter tolv månader och
   den gamla adressen i en ändring från årsrapporten när ändringens värden gallras eller
   personen anonymiseras. Raderna

@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { Switch } from "@mui/material";
+import { MailAddressLine } from "@/components/MailAddressLine";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { useMode } from "@/lib/mode-context";
@@ -193,6 +194,9 @@ export function KontoCard({ user }: { user: UserContext }) {
             </div>
           )}
         </dl>
+        <p className={styles.note} style={{ margin: "14px 0" }}>
+          <MailAddressLine user={user} />
+        </p>
         <Link href="/kontoregler">{t("codeLogin.rules")}</Link>
         {user.google_email && (
           <p className={styles.hint}>

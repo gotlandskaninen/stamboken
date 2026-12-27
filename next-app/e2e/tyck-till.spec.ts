@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { loginAndSaveState } from "../e2e-shared/auth";
 
 // Tyck till (docs/tyck-till.md). The API runs with TYCK_TILL_GITHUB=logg, a
 // fake GitHub that always succeeds. Runs as the owner from the project's
@@ -303,6 +304,57 @@ test.describe("Tyck till, inloggad", () => {
       /^https:\/\/github\.com\/gotlandskaninen\/stamboken\/issues\/\d+$/,
     );
   });
+});
+
+// #748: the association answers to the address in the matrikel, else to the account's.
+test.describe("Tyck till, adressen vi svarar till", () => {
+  test.use({ storageState: LOGGED_OUT });
+  const KEEPER = "test-keeper-matrikel@example.org"; // the account has another one
+  for (const [role, address, changes] of [
+    ["keeper", KEEPER, true],
+    ["member", "test-member@test.local", true],
+    ["manager", "test-gk-mgr@test.local", false], // no person in the matrikel
+  ] as const)
+    for (const width of [375, 1280])
+      test(`${role}, ${width} px: the form and the receipt name the same address`, async ({
+        page,
+        context,
+      }, info) => {
+        await page.setViewportSize({ width, height: 740 });
+        await loginAndSaveState(
+          page,
+          context,
+          role,
+          info.outputPath("state.json"),
+        );
+        await page.goto("/stamboken/profil");
+        await page
+          .getByRole("contentinfo")
+          .getByRole("button", { name: "Tyck till" })
+          .click();
+        const line = dialog(page).getByText(`Vi mejlar dig på ${address}`);
+        await expect(line).toBeVisible();
+        const change = dialog(page).getByRole("link", { name: "Byt adress" });
+        await expect(change).toHaveCount(changes ? 1 : 0);
+        await noHorizontalScroll(page);
+        if (changes) {
+          const opened = context.waitForEvent("page");
+          await change.click();
+          const tab = await opened;
+          await expect(tab.getByLabel("E-post", { exact: true })).toHaveValue(
+            address,
+          );
+          await tab.close();
+        }
+        if (width === 1280) return; // an account may send five an hour
+        await fillIn(page, "Något fungerar inte");
+        await dialog(page).getByRole("button", { name: "Skicka" }).click();
+        await expect(
+          dialog(page).getByText(
+            `Behöver vi svara skriver vi till ${address}.`,
+          ),
+        ).toBeVisible();
+      });
 });
 
 // The preview's width over its height, from the JPEG itself.
