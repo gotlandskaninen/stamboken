@@ -42,7 +42,10 @@ export function AssignItem({
   item,
   people,
 }: {
-  item: Pick<InboxItem, "id" | "assigned_to" | "assigned_at" | "state">;
+  item: Pick<
+    InboxItem,
+    "id" | "assigned_to" | "assigned_at" | "state" | "state_changed_at"
+  >;
   people: Person[];
 }) {
   const { id } = item;
@@ -60,6 +63,7 @@ export function AssignItem({
       const res = await assignItem(id, person.id, env, {
         ...shownAssignment(item),
         state: item.state,
+        state_changed_at: item.state_changed_at,
       });
       if (!res.ok) {
         if (res.problem.status === 409) setTo("");

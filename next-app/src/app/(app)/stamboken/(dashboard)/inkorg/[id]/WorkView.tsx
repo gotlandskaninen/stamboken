@@ -14,6 +14,7 @@ import {
   findPaper,
   reinterpretDocument,
   removeCopy,
+  resumeItem,
   takeItem,
   updateDocument,
   undoDocument,
@@ -676,11 +677,13 @@ export function WorkView({
       case "ta_over":
         return run(
           () =>
-            takeItem(
-              id,
-              mode,
-              action === "ta_over" ? shownAssignment(item) : undefined,
-            ),
+            action === "arbeta_vidare"
+              ? resumeItem(id, mode, shownAssignment(item))
+              : takeItem(
+                  id,
+                  mode,
+                  action === "ta_over" ? shownAssignment(item) : undefined,
+                ),
           ({ undo }) => {
             focusCaseHeading();
             offerUndo(

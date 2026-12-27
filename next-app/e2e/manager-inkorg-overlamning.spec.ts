@@ -73,10 +73,14 @@ for (const width of [375, 1280])
       const page = await context.newPage();
       await page.goto(`/stamboken/inkorg?arende=${item}`);
       await page.waitForLoadState("networkidle"); // a click before hydration does nothing
-      await page.getByRole("button", { name: /^Ta över från / }).click();
-      await expect(
-        page.getByRole("button", { name: "Ångra", exact: true }),
-      ).toBeVisible();
+      // a click before hydration is lost: click until it takes
+      const takeOver = page.getByRole("button", { name: /^Ta över från / });
+      await expect(async () => {
+        if (await takeOver.count()) await takeOver.click();
+        await expect(
+          page.getByRole("button", { name: "Ångra", exact: true }),
+        ).toBeVisible({ timeout: 3000 });
+      }).toPass();
       const taken = await shown();
       expect([taken.state, taken.state_changed_at]).toEqual([
         "ofullstandig",
@@ -85,11 +89,15 @@ for (const width of [375, 1280])
 
       await page.goto(`/stamboken/inkorg/${item}`);
       await page.waitForLoadState("networkidle");
-      await page
+      const resume = page
         .getByRole("complementary", { name: "Ärendet" })
-        .getByRole("button", { name: "Arbeta vidare" })
-        .click();
-      await expect.poll(async () => (await shown()).state).toBe("tagen");
+        .getByRole("button", { name: "Arbeta vidare" });
+      await expect(async () => {
+        if (await resume.count()) await resume.click();
+        await expect
+          .poll(async () => (await shown()).state, { timeout: 3000 })
+          .toBe("tagen");
+      }).toPass();
       await context.close();
     });
 

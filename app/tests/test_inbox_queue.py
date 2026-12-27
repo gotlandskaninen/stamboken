@@ -1133,3 +1133,32 @@ class TestHandover(InboxTest):
         again = self.post(f"/{item.id}/ta-over").get_json()
         self.assertEqual((again["state"], again["undo"]), ("ofullstandig", None))
         self.assertEqual(self.reload(item).state_changed_at, item.state_changed_at)
+
+    def test_an_old_page_does_not_end_a_newer_escalation(self):
+        item = self.item()
+        inbox.take(item, self.helper, over=False)
+        inbox.change_state(item, self.helper, "hos_genbanksansvarig")
+        self.login("man")
+        path = f"/{item.id}/tilldela"
+
+        def shown():
+            now = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()
+            return {**self.expected(item), "state": now["state"], "state_changed_at": now["state_changed_at"]}
+
+        old = shown()
+        inbox.assign(self.reload(item), self.manager, self.helper)
+        inbox.change_state(self.reload(item), self.helper, "hos_genbanksansvarig")
+        self.assertEqual(self.post(path, user_id=self.second.id, **old).status_code, 409)
+        self.assertEqual(self.reload(item).state, "hos_genbanksansvarig")
+        self.assertEqual(self.post(path, user_id=self.second.id, **shown()).status_code, 200)
+
+    def test_arbeta_vidare_from_an_old_page_leaves_a_newer_wait(self):
+        item = self.held("ofullstandig")
+        self.login("hjalp")
+        old = self.expected(item)
+        inbox.assign(self.reload(item), self.manager, self.manager)
+        inbox.assign(self.reload(item), self.manager, self.helper)  # back with the same one, a newer assignment
+        refused = self.post(f"/{item.id}/ta", **old)
+        self.assertEqual(refused.status_code, 409)
+        self.assertEqual(self.reload(item).state, "ofullstandig")
+        self.assertEqual(self.post(f"/{item.id}/ta", **self.expected(item)).get_json()["state"], "tagen")

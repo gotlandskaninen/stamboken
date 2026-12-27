@@ -633,7 +633,10 @@ def rabbit_sales(item_id, number):
 @json_login_required
 @_queue_worker
 def take(item_id):
-    change = partial(inbox.take, user=current_user, over=False, paper_entry=_body().get("paper_entry") is True)
+    body = _body()
+    expected = body if {"assigned_to", "assigned_at"} & body.keys() else None  # "Arbeta vidare" sends it
+    paper_entry = body.get("paper_entry") is True
+    change = partial(inbox.take, user=current_user, over=False, expected=expected, paper_entry=paper_entry)
     return _locked(item_id, _then_assignment(change))
 
 

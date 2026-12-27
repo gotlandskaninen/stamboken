@@ -769,7 +769,8 @@ def take(item, user, *, over, expected=None, paper_entry=False):
         raise InboxError(409, "Posten är stängd.")
     previous = item.assigned_to_id
     if expected is not None:
-        _require_shown(item, expected, "Tilldelningen har ändrats. Kontrollera vem som har ärendet innan du tar över.")
+        step = "du tar över" if over else "du arbetar vidare"
+        _require_shown(item, expected, f"Tilldelningen har ändrats. Kontrollera vem som har ärendet innan {step}.")
     if previous == user.id and (over or item.state == "tagen"):  # a repeated "Ta över" is no "Arbeta vidare"
         return
     if previous not in (None, user.id) and not over:
@@ -803,8 +804,10 @@ def assign(item, by, to, *, expected=None):
         holder = f"{person_names([previous])[previous]} har" if previous is not None else "Ingen har"
         refusal = f"Tilldelningen har ändrats: {holder} ärendet nu. Välj igen."
         _require_shown(item, expected, refusal)
-        # without a handler the assignment reads the same before a take and after "Lämna till": the state tells
-        if previous is None and expected.get("state", item.state) != item.state:
+        # without a handler the assignment reads the same before a take and after "Lämna till": the state and
+        # since when tell
+        shown = (expected.get("state", item.state), expected.get("state_changed_at", _iso(item.state_changed_at)))
+        if previous is None and shown != (item.state, _iso(item.state_changed_at)):
             raise InboxError(409, refusal)
     item.assigned_to, item.assigned_at = to, now()
     if item.state in ("ny", "hos_genbanksansvarig"):

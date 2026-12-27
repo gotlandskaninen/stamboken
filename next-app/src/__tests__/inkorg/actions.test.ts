@@ -84,6 +84,7 @@ describe("the queue's server actions", () => {
       assigned_to: null,
       assigned_at: null,
       state: "ny" as const,
+      state_changed_at: "2026-11-14T07:00:00+00:00",
     };
     await assignItem(12, 7, "prod", shown);
     expect(body(0)).toEqual({ user_id: 7, ...shown });

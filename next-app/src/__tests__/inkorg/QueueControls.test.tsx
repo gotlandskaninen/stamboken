@@ -15,6 +15,7 @@ const actions = vi.hoisted(() => ({
   assignItem: vi.fn(),
   takeItem: vi.fn(),
   releaseItem: vi.fn(),
+  resumeItem: vi.fn(),
   undoAssignment: vi.fn(),
 }));
 const push = vi.hoisted(() => vi.fn());
@@ -331,6 +332,7 @@ describe("Tilldela för ett ärende (#741)", () => {
           item={{
             id: 12,
             state: "tagen",
+            state_changed_at: "2026-11-14T07:00:00+00:00",
             assigned_to: other,
             assigned_at: "2026-11-14T08:00:00+00:00",
           }}
@@ -347,6 +349,7 @@ describe("Tilldela för ett ärende (#741)", () => {
       assigned_to: 7,
       assigned_at: "2026-11-14T08:00:00+00:00",
       state: "tagen",
+      state_changed_at: "2026-11-14T07:00:00+00:00",
     });
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Handläggare B har ärendet nu.",

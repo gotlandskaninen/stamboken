@@ -756,6 +756,10 @@ läget `tagen` händer ingenting. **409** när någon annan har posten
 (`"<namn> har posten. Ta över den för att arbeta med den."`) eller posten är stängd.
 Med `{"paper_entry": true}` kontrolleras listans blankettfilter igen under postens lås. Om posten har lämnat urvalet blir svaret **409**.
 
+"Arbeta vidare" skickar `assigned_to` och `assigned_at` som sidan visade till `…/ta`. Har
+tilldelningen ändrats svarar Flask **409**, så att en gammal sida inte avslutar en nyare väntan. Utan
+fälten görs ingen kontroll.
+
 ### `POST /api/v2/inkorg/{id}/ta-over`
 
 "Ta över": som `…/ta`, men också när någon annan har posten. Den som hade posten får notisen
@@ -790,12 +794,12 @@ förklaring i `warning`.
 ### `POST /api/v2/inkorg/{id}/tilldela`
 
 ```json
-{"user_id": 7, "assigned_to": 5, "assigned_at": "2026-11-14T08:01:02.123456+00:00", "state": "tagen"}
+{"user_id": 7, "assigned_to": 5, "assigned_at": "2026-11-14T08:01:02.123456+00:00", "state": "tagen", "state_changed_at": "2026-11-14T08:01:02.123456+00:00"}
 ```
 
 `assigned_to` och `assigned_at` är tilldelningen som sidan visade, båda `null` för ett ärende utan
-handläggare (#741). `state` är det visade läget och jämförs bara för ett ärende utan handläggare, som
-annars ser likadant ut före ett övertagande och efter Lämna till. Har något av det ändrats svarar Flask **409** med vem som har ärendet nu. Utan fälten
+handläggare (#741). `state` och `state_changed_at` är det visade läget och sedan när, och jämförs bara för ett ärende utan
+handläggare, som annars ser likadant ut före ett övertagande och efter Lämna till. Har något av det ändrats svarar Flask **409** med vem som har ärendet nu. Utan fälten
 (en gammal öppen flik) görs ingen kontroll.
 
 **Vem:** genbanksansvarig för postens genbank, eller admin (en post utan genbank: alla
