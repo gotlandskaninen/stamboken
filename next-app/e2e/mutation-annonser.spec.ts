@@ -905,7 +905,9 @@ for (const width of WIDTHS) {
       // Back leaves the form: what was written is there when the litter is advertised again
       await seller.goBack();
       await card
-        .getByRole("link", { name: /^(Annonsera kullen|Fortsätt på annonsen)$/ })
+        .getByRole("link", {
+          name: /^(Annonsera kullen|Fortsätt på annonsen)$/,
+        })
         .click();
       await expect(seller.getByLabel("Berätta om ungarna")).toHaveValue(
         "Nyfikna och tama.",
