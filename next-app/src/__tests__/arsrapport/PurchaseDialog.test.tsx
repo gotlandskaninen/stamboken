@@ -800,6 +800,45 @@ describe("PurchaseDialog, Skriv av intyget", () => {
     },
   );
 
+  it("sends a note alone, without what Stamboken filled in", async () => {
+    const sendPhotos = await photos("Intyg");
+    fireEvent.click(screen.getByRole("button", { name: "Skriv av intyget" }));
+    fill("Stämmer något inte?", "Far står fel.");
+    expect((await sent(sendPhotos)).transcription).toEqual({
+      anteckning: "Far står fel.",
+    });
+  });
+
+  it("sends nothing when a field is typed and erased", async () => {
+    const sendPhotos = await photos("Intyg");
+    fireEvent.click(screen.getByRole("button", { name: "Skriv av intyget" }));
+    fill("Ögonfärg", "Brun");
+    fill("Ögonfärg", "");
+    expect((await sent(sendPhotos)).transcription).toBeUndefined();
+  });
+
+  it("shows what a new photo takes over, and lets the number follow the dialog's", async () => {
+    const sendPhotos = await photos("Intyg");
+    fireEvent.click(screen.getByRole("button", { name: "Skriv av intyget" }));
+    fill("Ögonfärg", "Brun");
+    fireEvent.change(
+      screen.getByLabelText("Individnummer", { selector: "[name=genbanksnr]" }),
+      { target: { value: "G9002-2599" } },
+    );
+    fill("Kaninens nummer", "G9002-2502");
+    next();
+    fireEvent.change(await screen.findByLabelText(/Byt foto Foto 1/), {
+      target: { files: [new File(["y"], "b.jpg", { type: "image/jpeg" })] },
+    });
+    await screen.findByText("Fotot är uppladdat.");
+    fireEvent.click(screen.getByRole("radio", { name: "Intyg" }));
+    expect(screen.getByLabelText("Ögonfärg").closest("[hidden]")).toBeNull();
+    expect((await sent(sendPhotos)).transcription).toEqual({
+      genbanksnr: "G9002-2502",
+      ogonfarg: "Brun",
+    });
+  });
+
   it("offers nothing for a försäljningsbevis", async () => {
     const sendPhotos = await photos("Försäljningsbevis");
     expect(

@@ -317,16 +317,23 @@ function NewCertificateForm({
       .match(/^\s*([GM])/i)?.[1]
       .toUpperCase() ??
       shownLetter);
-  const grandparents = useMemo(
-    () =>
-      initialGrandparents(
-        filledFrom === "transcription"
-          ? writtenGrandparents(doc.transcription)
-          : latest,
-        comparedLetter,
-      ),
-    [latest, comparedLetter, filledFrom, doc.transcription],
-  );
+  // #756: the sender's, after a fill from the transcription; a box she left empty keeps the reading's
+  const { grandparents, written } = useMemo(() => {
+    const read = initialGrandparents(latest, comparedLetter);
+    const own =
+      filledFrom === "transcription"
+        ? initialGrandparents(
+            writtenGrandparents(doc.transcription),
+            comparedLetter,
+          )
+        : null;
+    const merged = { ...read };
+    for (const key of Object.keys(read) as (keyof typeof read)[])
+      if (own?.[key]) merged[key] = own[key];
+    return { grandparents: merged, written: own };
+  }, [latest, comparedLetter, filledFrom, doc.transcription]);
+  const isWritten = (key: RowKey) =>
+    !!written?.[key as keyof typeof grandparents];
   // one choice for every number field of the document, also those filled in
   const setLetter = (letter: string) => {
     setPickedLetter(letter);
@@ -411,7 +418,7 @@ function NewCertificateForm({
     effective === "pappersintyg"
       ? differingRows(last, { ...form, ...grandparents }).map((r) =>
           // what the reading saw, not the number it was compared as
-          GRANDPARENTS.has(r.key)
+          GRANDPARENTS.has(r.key) && !isWritten(r.key)
             ? { ...r, typed: latest?.fields[r.key]?.read ?? r.typed }
             : r,
         )
@@ -501,7 +508,11 @@ function NewCertificateForm({
         }
       : {};
   const onPaper = (key: RowKey) =>
-    GRANDPARENTS.has(key) ? "tolkningen av fotot läste" : "på intyget";
+    !GRANDPARENTS.has(key)
+      ? "på intyget"
+      : isWritten(key)
+        ? "i avskriften står"
+        : "tolkningen av fotot läste";
   const draft = `Hej! Vi lägger in pappersintyget för ${form.individual.trim()} i Stamboken. Intyget och Stamboken skiljer sig åt:\n${differs
     .map(
       (r) =>
@@ -776,7 +787,7 @@ function NewCertificateForm({
           />
         )}
         <ReconcileTable
-          showGrandparents={filledFrom === "transcription"}
+          written={written}
           mode="pappersintyg"
           values={{ ...form, ...grandparents }}
           onChange={(key, value) => {
@@ -870,7 +881,7 @@ function NewCertificateForm({
         table={(errors) => (
           <>
             <ReconcileTable
-              showGrandparents={filledFrom === "transcription"}
+              written={written}
               mode={mode}
               values={{ ...form, ...grandparents }}
               onChange={set}

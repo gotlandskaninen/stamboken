@@ -73,12 +73,25 @@ function filled(prefill: Reading | undefined, value: Reading | undefined) {
   return out;
 }
 
-/** What to send: nothing until the sender has typed something, however much is filled in already. */
+/** The reading without its number, which follows the dialog's when that is changed. */
+export const withoutNumber = (r: Reading | undefined): Reading | undefined => {
+  if (r?.genbanksnr === undefined) return r;
+  const rest = { ...r };
+  delete rest.genbanksnr;
+  return rest;
+};
+
+/**
+ * What to send. What Stamboken filled in goes only with a field the sender wrote herself: a note alone is not her
+ * reading of the paper, and nothing typed is nothing sent.
+ */
 export function writtenReading(
   value: Reading | undefined,
   prefill?: Reading,
 ): Reading | null {
-  return value ? cleanReading(filled(prefill, value)) : null;
+  const own = cleanReading(value);
+  if (!own || Object.keys(own).every((key) => key === "anteckning")) return own;
+  return cleanReading(filled(prefill, value));
 }
 
 /**
@@ -101,7 +114,8 @@ export function TranscriptionFields({
   prefill?: Reading;
 }) {
   const id = useId();
-  const [open, setOpen] = useState(false);
+  // open when it holds text already, as after "Byt foto": what follows a new photo is seen, not hidden
+  const [open, setOpen] = useState(() => !!writtenReading(value));
   const shown = filled(prefill, value);
   const set = (key: string, text: string) =>
     onChange({ ...value, [key]: text });

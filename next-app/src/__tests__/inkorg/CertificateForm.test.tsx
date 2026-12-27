@@ -2917,3 +2917,29 @@ it("fills the three colours and the grandparents from the transcription (#756)",
   expect(input("Färg på buken")).toHaveValue("Vit");
   expect(await screen.findByText("G9001-2401")).toBeTruthy();
 });
+
+it("keeps the reading's grandparent where the sender wrote none, and names whose the other is (#756)", async () => {
+  const api = show(
+    doc({
+      individual: "G9001-2512",
+      proposal: {
+        fields: {
+          individual: { value: "G9001-2512", source: "läst" },
+          farfar: { value: "G9001-2301", source: "läst", read: "G9001-2301" },
+          mormor: { value: "G9001-2302", source: "läst", read: "G9001-2302" },
+        },
+        checks: [],
+      },
+      transcription: { farfar: { genbanksnr: "G9001-2401" } },
+      transcription_proposal: { fields: {}, checks: [] },
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+  expect(await screen.findByText("G9001-2401")).toBeTruthy();
+  expect(api).toBeTruthy();
+  await waitFor(() =>
+    expect(
+      JSON.stringify(vi.mocked(reconcileDocument).mock.calls.at(-1)),
+    ).toContain("G9001-2302"),
+  );
+});

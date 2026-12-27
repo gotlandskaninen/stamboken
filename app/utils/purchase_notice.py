@@ -318,6 +318,7 @@ def send_photos(herd, round_, access, user, *, number, from_herd, date, document
         raise ArsrapportError(409, f"{number} finns i Stamboken. Anmäl köpet i stället.", field="number")
     seller = _seller(herd, year, from_herd, date)
     types = _photo_list(documents, year)
+    readings = {d["id"]: d.get("transcription") for d in documents}
     by_link = access.code is not None
     canonical = [*actor_key(user), herd.id, year, number, seller, date.isoformat(), sorted(types.items())]
     request = hashlib.sha256(json.dumps(canonical).encode()).hexdigest()
@@ -334,6 +335,11 @@ def send_photos(herd, round_, access, user, *, number, from_herd, date, document
             receipt = item.ref_data.get("receipt") if item is not None and sent(item) else None
             # its receipt: this actor, herd, year and payload, from photos this session uploaded (photos keeps them)
             if receipt and receipt["request"] == request and set(receipt["staged"]) <= set(photos):
+                for document_id, doc_type in types.items():  # written or corrected before the retry (#756)
+                    written = dict.fromkeys(("transcription", "transcription_proposal"))  # removed: gone
+                    written |= _written(item, doc_type, readings.get(document_id))
+                    mine = (InboxDocument.id == document_id) & (InboxDocument.item == item.id)
+                    InboxDocument.update(**written).where(mine).execute()
                 return item
         data = {
             "number": number,
@@ -341,8 +347,15 @@ def send_photos(herd, round_, access, user, *, number, from_herd, date, document
             "date": date.isoformat(),
             "receipt": {"staged": held, "request": request},
         }
-        readings = {d["id"]: d.get("transcription") for d in documents}
         return send_staged_photos(herd, access, user, types, photos, data, found=found, readings=readings)
+
+
+def _written(item, doc_type, reading):
+    """The columns for what the sender wrote off a certificate (#756), or {} for a proof or nothing kept."""
+    written = transcription.lenient(reading) if doc_type == "intyg" else None
+    if not written:
+        return {}
+    return {"transcription": written, "transcription_proposal": transcription.propose(written, item)}
 
 
 def send_staged_photos(herd, access, user, types, photos, ref_data, *, state="ny", found=None, readings=None):
@@ -383,9 +396,7 @@ def send_staged_photos(herd, access, user, types, photos, ref_data, *, state="ny
         read = dict(cleared)
         quality = InboxDocument.select(InboxDocument.quality).where(InboxDocument.id == document_id).scalar()
         status = interpreter.initial_status(quality) if doc_type == "intyg" else "av"
-        written = transcription.lenient((readings or {}).get(document_id)) if doc_type == "intyg" else None
-        if written:
-            read |= {"transcription": written, "transcription_proposal": transcription.propose(written, item)}
+        read |= _written(item, doc_type, (readings or {}).get(document_id))
         moved = InboxDocument.update(item=item.id, doc_type=doc_type, interpretation_status=status, attempts=0, **read)
         moved.where(InboxDocument.id == document_id).execute()
     InboxItem.delete().where(InboxItem.id.in_(held)).execute()  # the photos' own items, empty now

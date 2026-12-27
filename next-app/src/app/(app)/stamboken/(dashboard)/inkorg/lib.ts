@@ -221,7 +221,7 @@ export type InterpretationSummary = {
 export const shownProposal = (doc: InboxDocument): Proposal | null =>
   doc.interpretation_status === "klar" ? doc.proposal : null;
 
-const COMPARED: [keyof CertForm, string][] = [
+const COMPARED: [RowKey, string][] = [
   ["paper_number", "Individnummer"],
   ["paper_certificate", "Intygsnummer"],
   ["name", "Namn"],
@@ -232,6 +232,10 @@ const COMPARED: [keyof CertForm, string][] = [
   ["litter_size6w", "Levande efter 6 veckor"],
   ["father", "Far"],
   ["mother", "Mor"],
+  ["farfar", "Farfar"],
+  ["farmor", "Farmor"],
+  ["morfar", "Morfar"],
+  ["mormor", "Mormor"],
 ];
 
 /**
@@ -1149,7 +1153,10 @@ export const writtenGrandparents = (
       {
         value: null,
         source: "läst",
-        read: (raw?.[key] as Record<string, string>)?.genbanksnr,
+        read: ["genbanksnr", "ar_kull_individ"]
+          .map((part) => (raw?.[key] as Record<string, string>)?.[part])
+          .filter(Boolean)
+          .join(" "),
       },
     ]),
   ),

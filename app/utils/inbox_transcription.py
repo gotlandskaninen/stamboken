@@ -49,10 +49,15 @@ def lenient(value):
         return None
     kept = {}
     for key, text in value.items():
-        try:
-            kept |= clean({key: text}) or {}
-        except TranscriptionError:
-            pass
+        # an ancestor's number and name each on their own: one bad field loses no other
+        nested = key in ANCESTORS and isinstance(text, dict)
+        for part in [{sub: one} for sub, one in text.items()] if nested else [text]:
+            try:
+                got = clean({key: part}) or {}
+            except TranscriptionError:
+                continue
+            kept[key] = {**kept.get(key, {}), **got[key]} if nested and got else got.get(key, kept.get(key))
+    kept = {key: text for key, text in kept.items() if text}
     return kept or None
 
 

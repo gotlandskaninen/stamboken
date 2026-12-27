@@ -923,6 +923,14 @@ class TestPurchaseItemLitters(ReportRequestTest):
         self.login("owner")
         self.assert_kit_transcriptions_kept()
 
+    def test_a_waiting_kits_proposal_is_built_again_as_it_is_released(self):
+        item = self.send_kit(self.pending(), f"{self.h.herd}-2501", transcription={"namn": "Lotta"})
+        self.assertEqual(item.state, inbox.WAITING_FOR_LITTER)
+        db.InboxDocument.update(transcription_proposal=None).execute()
+        with db.DB_PROXY.atomic():
+            inbox._wake_kit(item)  # pylint: disable=protected-access
+        self.assertEqual(item.documents.get().transcription_proposal["fields"]["name"]["value"], "Lotta")
+
     def test_a_links_transcription_goes_with_a_kits_certificate(self):
         self.assert_kit_transcriptions_kept()
 

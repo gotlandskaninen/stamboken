@@ -244,4 +244,5 @@ TRANSCRIPTIONS = {
     "all": (EVERYTHING, EVERYTHING),
     "one bad field": ({"namn": "x" * 61, "klofarg": 5, "ogonfarg": "Brun", "far": "Olle"}, {"ogonfarg": "Brun"}),
     "not an object": ("Lotta", None),
+    "one bad field of an ancestor": ({"far": {"genbanksnr": "G9002-2401", "namn": 5}}, {"far": {"genbanksnr": "G9002-2401"}}),
 }

@@ -18,6 +18,7 @@ import { PhotoField, type Photo, type Upload } from "./PurchaseDialog";
 import { reportError } from "./reportError";
 import {
   TranscriptionFields,
+  withoutNumber,
   writtenReading,
   type Reading,
 } from "../inskick/ny/TranscriptionFields";
@@ -102,7 +103,8 @@ export function KitDialog({
       open
       fullWidth
       maxWidth="xs"
-      onClose={sending ? undefined : onClose}
+      // a stray tap must not lose what was written off (#756); Avbryt still closes
+      onClose={sending || reading ? undefined : onClose}
       aria-labelledby="kit-title"
     >
       <DialogTitle id="kit-title">Lämna en unges intyg</DialogTitle>
@@ -113,7 +115,10 @@ export function KitDialog({
             className={styles.field}
             style={WIDE}
             value={number}
-            onChange={(e) => setNumber(e.target.value)}
+            onChange={(e) => {
+              setNumber(e.target.value);
+              setReading(withoutNumber);
+            }}
             required
           />
         </label>

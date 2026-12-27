@@ -3682,6 +3682,7 @@ def kit_ready(pending):
 def _wake_kit(item):
     _set_state(item, "ny")
     item.save()
+    _rebuild_proposals(item)  # the mother and litter it waited for are in the register now (#756)
     log_event(item, None, "lage", **{"from": WAITING_FOR_LITTER, "to": "ny"})
     _notify_workers(item, None)
 

@@ -37,6 +37,7 @@ import { MAX_BYTES, MISSING_RABBIT } from "./AddRabbit";
 import { prepare } from "../inskick/ny/prepare";
 import {
   TranscriptionFields,
+  withoutNumber,
   writtenReading,
   type Reading,
 } from "../inskick/ny/TranscriptionFields";
@@ -262,10 +263,10 @@ function Body({
   const [sent, setSent] = React.useState<string | null>(null); // what was sent, in words
   const [photo, setPhoto] = React.useState<Photo>(EMPTY); // the notice's
   const [photos, setPhotos] = React.useState<Photo[]>([EMPTY, EMPTY]); // the certificate's and the proof's
-  const setPhotoAt = (i: number) => (p: Photo) =>
-    setPhotos((all) => all.map((old, k) => (k === i ? p : old)));
   // #756: what is written off each photo, when it shows a certificate; a new photo keeps it
   const [reads, setReads] = React.useState<(Reading | undefined)[]>([]);
+  const setPhotoAt = (i: number) => (p: Photo) =>
+    setPhotos((all) => all.map((old, k) => (k === i ? p : old)));
   const prefill = { genbanksnr: number.trim().toUpperCase() };
   const transcription = (i: number) =>
     (photos[i].status === "klar" &&
@@ -303,6 +304,7 @@ function Body({
     setMissing(false);
     setFound(null);
     setCannotAsk(null);
+    setReads((all) => all.map(withoutNumber));
   };
   const validNumber = INDIVIDUAL_NUMBER_PATTERN.test(number.trim());
   const problem =

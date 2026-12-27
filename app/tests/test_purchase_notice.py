@@ -827,6 +827,17 @@ class PurchaseNoticeTest(ArsrapportTest):
                     self.assertEqual(fields.get(field, {}).get("value"), (kept or {}).get(key))
                 self.assertIsNone(db.InboxDocument.get_by_id(proof["document_id"]).transcription)
 
+    def test_a_retry_keeps_what_was_written_since(self):
+        self.login("owner")
+        uploaded = self.upload(purpose="inskick")
+        body = {"number": "G9002-25099", "from_herd": "G9002", "date": "2025-05-14"}
+        url = "/api/v2/arsrapport/besattning/G9001/2025/kop/inskick"
+        document = {"id": uploaded["document_id"], "doc_type": "intyg"}
+        first = self.client.post(url, json={**body, "documents": [document]})
+        again = self.client.post(url, json={**body, "documents": [{**document, "transcription": {"namn": "Lotta"}}]})
+        self.assertEqual((again.status_code, again.get_json()["id"]), (200, first.get_json()["id"]))
+        self.assertEqual(db.InboxDocument.get_by_id(uploaded["document_id"]).transcription, {"namn": "Lotta"})
+
     def test_an_accounts_transcription_goes_with_its_photo(self):
         self.login("owner")
         self.assert_transcriptions_kept()
