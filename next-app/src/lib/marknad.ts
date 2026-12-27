@@ -37,6 +37,8 @@ export interface ListingRabbit {
 export interface ListingKit {
   /** Its number in the litter's roster: "Unge 2". */
   position: number;
+  /** Its name or marking there; none when it holds a number or a contact detail. */
+  label: string | null;
   sex: string | null;
   color: string | null;
 }
@@ -221,8 +223,6 @@ export interface Underlag {
 
 export interface FormKit extends ListingKit {
   id: number;
-  /** Its name in the roster, for the seller alone. */
-  label: string | null;
   fate: string;
   /** False for a registered kit and for one that is sold or dead. */
   selectable: boolean;

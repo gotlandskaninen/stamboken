@@ -1090,14 +1090,16 @@ def _places(litter):
 
 def _kits(ad):
     """
-    What a reader sees of the kits: the place in the roster ("Unge 2"), so that buyer and seller mean the same one, and
-    never a label or a note. A colour is one on the genebank's list: an undone change can put an old free text in it.
+    What a reader sees of the kits: the place and the name in the roster ("Unge 2, Lilla"), so that buyer and seller
+    mean the same one, and never a note. A colour is one on the genebank's list: an undone change can put an old free
+    text in the row.
     """
     places = _places(ad.breeding)
     colours = {c.name for c in Color.select(Color.name).where(Color.genebank == ad.genebank_id)}
     return [
         {
             "position": places[b.id],
+            "label": _public_text(b.label),
             "sex": b.observed_sex if b.observed_sex in SEX_LABEL else None,
             "color": b.observed_color if b.observed_color in colours else None,
         }
@@ -1728,7 +1730,8 @@ def _printed_litter(ad):
                 None,
                 (
                     f"unge {k['position']}",
-                    SEX_LABEL.get(k["sex"], "okänt kön").lower(),
+                    k["label"],
+                    SEX_LABEL.get(k["sex"], "oklart om hona eller hane").lower(),
                     (k["color"] or "").lower(),
                 ),
             )

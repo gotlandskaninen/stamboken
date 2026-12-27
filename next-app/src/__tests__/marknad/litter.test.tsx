@@ -360,8 +360,10 @@ describe("the form of a litter's ad", () => {
       ]),
     );
     expect(kits().map((box) => box.checked)).toEqual([true, true, false]);
-    expect(screen.getByText("Okänt kön")).toBeInTheDocument();
-    expect(screen.getByText(/Unge 2 kallar vi Sotis/)).toBeInTheDocument();
+    expect(screen.getByText("Oklart om hona eller hane")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Skriv inte köparens namn där/),
+    ).toBeInTheDocument();
     // the roster's place and name, to tell kits that are alike from each other
     expect(kits()[1]).toHaveAccessibleName(/^Unge 4, Lilla/);
     expect(screen.getByText(/^Född 2 november 2026/)).toBeInTheDocument();
@@ -377,7 +379,9 @@ describe("the form of a litter's ad", () => {
     expect(
       screen.queryByText("Visa individnumret för alla"),
     ).not.toBeInTheDocument();
-    expect(screen.getByText(/ungarnas kön och färg/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/ungarnas namn\/märkning, kön och färg/),
+    ).toBeInTheDocument();
     await see();
     const sent = actions.createListing.mock.calls[0][1];
     expect(sent).toMatchObject({ litter: 12, kits: [3, 4] });
@@ -542,7 +546,10 @@ describe("what a reader gets of a litter's ad", () => {
       within(list)
         .getAllByRole("listitem")
         .map((li) => li.textContent),
-    ).toEqual(["Unge 1Hona, viltgrå", "Unge 3Okänt kön"]);
+    ).toEqual([
+      "Unge 1, BusenHona, viltgrå",
+      "Unge 3Oklart om hona eller hane",
+    ]);
     expect(screen.getByText("Alva")).toBeInTheDocument();
     expect(screen.getByText("Bertil")).toBeInTheDocument();
     expect(
@@ -558,7 +565,14 @@ describe("what a reader gets of a litter's ad", () => {
       litterAd({
         litter: litter({
           size: undefined,
-          kits: [{ position: 9, sex: "male", color: "mycket mörk viltgrå" }],
+          kits: [
+            {
+              position: 9,
+              label: null,
+              sex: "male",
+              color: "mycket mörk viltgrå",
+            },
+          ],
           father: null,
         }),
       }),

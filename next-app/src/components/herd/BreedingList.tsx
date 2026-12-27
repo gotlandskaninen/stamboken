@@ -1060,7 +1060,11 @@ export function BreedingList({
                 explicitly removed in a follow-up. */}
             {canEdit && !isMatingOnly && herdId && isExpanded && (
               <Box onClick={(e) => e.stopPropagation()}>
-                <LitterRoster breeding={b} herdId={herdId} />
+                <LitterRoster
+                  breeding={b}
+                  herdId={herdId}
+                  ads={!!litterAds?.[b.id]}
+                />
               </Box>
             )}
 

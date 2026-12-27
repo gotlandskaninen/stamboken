@@ -1440,6 +1440,7 @@
   "bunnyEdit": {
     "title": "Redigera unge",
     "label": "Namn/märkning",
+    "labelInAd": "Syns i annonsen om du annonserar kullen. Skriv inte köparens namn här.",
     "sex": "Kön",
     "sexFemale": "Hona",
     "sexMale": "Hane",
@@ -1920,15 +1921,14 @@
       "photos": "Bilder på kullen",
       "which": "Vilka ungar är till salu?",
       "chooseKits": "Välj minst en unge.",
-      "fromRoster": "Ungarna kommer från kullistan. Stämmer inte kön eller färg ändrar du det där.",
-      "sexUnknown": "Okänt kön",
+      "fromRoster": "Ungarna kommer från kullistan. Deras namn/märkning, kön och färg syns i annonsen. Ge dem gärna smeknamn i kullistan, så är det lätt att säga vilken det gäller. Skriv inte köparens namn där.",
+      "sexUnknown": "Oklart om hona eller hane",
       "keeping": "Enligt kullistan ska du behålla den.",
       "about": "Berätta om ungarna",
-      "aboutTip": "Ge gärna ungarna smeknamn här, till exempel: Unge 2 kallar vi Sotis. Då är det lätt för köparen att säga vilken det gäller.",
       "price": "Pris i kronor per unge (om du vill)",
       "certificate": "Ungarna får intyg innan de säljs.",
       "photosShown": "Alla bilder på kullen visas i annonsen, för vem som helst. Ta bort den du inte vill visa. Lägg inte intyg bland bilderna, för där kan andras namn och adresser stå.",
-      "koharen": "Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Mor och far, när ungarna föddes, hur många de var och ungarnas kön och färg trycks också. Bilderna, med fotografens namn, är med om föreningen får använda dem.",
+      "koharen": "Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Mor och far, när ungarna föddes, hur många de var och ungarnas namn/märkning, kön och färg trycks också. Bilderna, med fotografens namn, är med om föreningen får använda dem.",
       "size_one": "{{count}} född unge",
       "size_other": "{{count}} födda ungar"
     }

@@ -147,8 +147,8 @@ export const litter = (over: Partial<ListingLitter> = {}): ListingLitter => ({
   born: "2026-11-02",
   size: 7,
   kits: [
-    { position: 1, sex: "female", color: "viltgrå" },
-    { position: 3, sex: null, color: null },
+    { position: 1, label: "Busen", sex: "female", color: "viltgrå" },
+    { position: 3, label: null, sex: null, color: null },
   ],
   mother: { name: "Alva", color: null, photo: null },
   father: { name: "Bertil", color: null, photo: null },

@@ -106,12 +106,14 @@ function Litter({
           Ungar till salu
         </h2>
         <ul aria-labelledby="ungar" className={styles.kits}>
-          {kits.map(({ position, sex, color }) => (
+          {kits.map(({ position, label, sex, color }) => (
             <li key={position}>
-              <b>Unge {position}</b>
+              <b>{[`Unge ${position}`, label].filter(Boolean).join(", ")}</b>
               <span>
                 {[
-                  sex ? capitalized(SEX[sex]?.[1] ?? sex) : "Okänt kön",
+                  sex
+                    ? capitalized(SEX[sex]?.[1] ?? sex)
+                    : "Oklart om hona eller hane",
                   color?.toLowerCase(),
                 ]
                   .filter(Boolean)

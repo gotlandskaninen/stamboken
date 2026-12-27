@@ -1144,6 +1144,7 @@
   "bunnyEdit": {
     "title": "Jungtier bearbeiten",
     "label": "Name/Kennzeichnung",
+    "labelInAd": "In der Anzeige zu sehen, wenn du den Wurf anbietest. Schreibe hier nicht den Namen des Käufers.",
     "sex": "Geschlecht",
     "sexFemale": "Weiblich",
     "sexMale": "Männlich",
@@ -1624,15 +1625,14 @@
       "photos": "Bilder vom Wurf",
       "which": "Welche Jungtiere stehen zum Verkauf?",
       "chooseKits": "Wähle mindestens ein Jungtier.",
-      "fromRoster": "Die Jungtiere kommen aus der Wurfliste. Stimmen Geschlecht oder Farbe nicht, ändere sie dort.",
-      "sexUnknown": "Geschlecht unbekannt",
+      "fromRoster": "Die Jungtiere kommen aus der Wurfliste. Name/Kennzeichnung, Geschlecht und Farbe sind in der Anzeige zu sehen. Gib ihnen gern Spitznamen in der Wurfliste, dann ist leicht zu sagen, um welches es geht. Schreibe dort nicht den Namen des Käufers.",
+      "sexUnknown": "Noch unklar, ob Häsin oder Rammler",
       "keeping": "Laut Wurfliste behältst du dieses Tier.",
       "about": "Erzähle von den Jungtieren",
-      "aboutTip": "Gib den Jungtieren hier gern Spitznamen, zum Beispiel: Jungtier 2 nennen wir Rußi. Dann kann der Käufer leicht sagen, um welches es geht.",
       "price": "Preis in Kronen je Jungtier (freiwillig)",
       "certificate": "Die Jungtiere bekommen eine Bescheinigung, bevor sie verkauft werden.",
       "photosShown": "Alle Bilder vom Wurf werden in der Anzeige gezeigt, für alle. Entferne die, die du nicht zeigen willst. Lege keine Bescheinigungen zu den Bildern, dort können Namen und Adressen anderer stehen.",
-      "koharen": "Die Genbankleitung holt die Anzeigen ab, wenn die nächste Ausgabe entsteht. Dann werden dein Name, deine Bestandsnummer, der Ort und die angekreuzten Kontaktdaten gedruckt. Mutter und Vater, der Geburtstag, die Zahl der Jungtiere sowie Geschlecht und Farbe werden auch gedruckt. Die Bilder, mit dem Namen der fotografierenden Person, sind dabei, wenn der Verein sie verwenden darf.",
+      "koharen": "Die Genbankleitung holt die Anzeigen ab, wenn die nächste Ausgabe entsteht. Dann werden dein Name, deine Bestandsnummer, der Ort und die angekreuzten Kontaktdaten gedruckt. Mutter und Vater, der Geburtstag, die Zahl der Jungtiere sowie Name/Kennzeichnung, Geschlecht und Farbe werden auch gedruckt. Die Bilder, mit dem Namen der fotografierenden Person, sind dabei, wenn der Verein sie verwenden darf.",
       "size_one": "{{count}} geborenes Jungtier",
       "size_other": "{{count}} geborene Jungtiere"
     }

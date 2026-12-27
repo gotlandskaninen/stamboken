@@ -1193,18 +1193,21 @@ Kullen behöver mor, far, födelsedatum och minst en unge till salu i kullistan.
    mor, far eller födelsedatum står det när du fäller ut kortet. Finns det ingen unge till salu i
    kullistan visas ingen knapp. Lägg då till ungarna i kullistan.
 2. **Vilka ungar är till salu?** Varje unge i kullistan har en ruta med sitt nummer i listan
-   (**Unge 1**, **Unge 2**), kön och färg. Står det **Okänt kön** väljer du
+   (**Unge 1**, **Unge 2**), kön och färg. Står det **Oklart om hona eller hane** väljer du
    Hona eller Hane i kullistan när du vet. En unge som enligt kullistan ska bli kvar hos dig
    är inte förkryssad.
 3. **Bilder på kullen.** Alla bilder visas i annonsen, för vem som helst. Lägg inte intyg
    bland dem.
-4. **Berätta om ungarna**. Ge dem gärna smeknamn i texten. Välj **Ort** och skriv **Pris i kronor per unge (om du vill)**.
+4. **Berätta om ungarna**, välj **Ort** och skriv **Pris i kronor per unge (om du vill)**.
 5. **Vem vill du sälja till?** och dina kontaktuppgifter väljer du som för en kanin. Visa
    individnumret kan du inte välja: bara medlemmar ser föräldrarnas nummer.
 6. Klicka **Förhandsgranska** och sedan **Publicera**.
 
-Annonsen visar kullens bilder, hur gamla ungarna är, hur många som är till salu, varje unges
-nummer i kullistan, kön och färg, och mor och far. Namn och märkning ur kullistan visas inte. En unge som registreras, säljs eller dör försvinner ur annonsen.
+Annonsen visar kullens bilder, hur gamla ungarna är, hur många som är till salu, och mor och
+far. För varje unge står nummer, namn/märkning, kön och färg ur kullistan. Ge gärna ungarna
+smeknamn i **Namn/märkning**, så vet du och köparen vilken det gäller. Skriv inte köparens
+namn där. Ett namn med telefonnummer, e-post eller individnummer visas inte. En unge som
+registreras, säljs eller dör försvinner ur annonsen.
 Finns ingen unge kvar visas annonsen inte, och under **Mina annonser** står **Det finns inga
 ungar till salu. Ingen annan ser annonsen.** Tas mor, far eller födelsedatum bort från
 kullen visas annonsen inte förrän uppgiften finns igen. Raderar du kullen tas annonsen och

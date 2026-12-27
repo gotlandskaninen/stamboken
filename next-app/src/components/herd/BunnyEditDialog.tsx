@@ -52,6 +52,8 @@ interface BunnyEditDialogProps {
   herdId: string;
   colorOptions: ColorOption[];
   colorsLoading?: boolean;
+  /** The name is shown in the litter's ad: say so */
+  ads?: boolean;
 }
 
 const FATES = [
@@ -72,6 +74,7 @@ export function BunnyEditDialog({
   onDeleted,
   roster = [],
   firstPosition = 1,
+  ads,
   herdId,
   colorOptions,
   colorsLoading,
@@ -251,6 +254,7 @@ export function BunnyEditDialog({
             fullWidth
             value={label}
             onChange={(e) => setLabel(e.target.value)}
+            helperText={ads ? t("bunnyEdit.labelInAd") : undefined}
             slotProps={{
               htmlInput: { maxLength: 40 },
             }}

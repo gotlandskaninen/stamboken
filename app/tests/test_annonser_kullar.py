@@ -104,8 +104,8 @@ class TestPublishing(LitterTest):
                 "born": "2026-02-01",
                 "size": 7,
                 "kits": [
-                    {"position": 1, "sex": "female", "color": "bleighe"},
-                    {"position": 2, "sex": "male", "color": None},
+                    {"position": 1, "label": "Lilla", "sex": "female", "color": "bleighe"},
+                    {"position": 2, "label": None, "sex": "male", "color": None},
                 ],
                 "mother": parent,
                 "father": {**parent, "name": "Bertil"},
@@ -131,10 +131,14 @@ class TestPublishing(LitterTest):
         """An old free text an undone change put back is no colour; a kit has the number it has in the roster."""
         db.Bunny.update(observed_color="Svart, reserverad för Ada").where(db.Bunny.id == self.first.id).execute()
         ad = self.published(self.first, self.second)
-        first, second = {"sex": "female", "color": None}, {"sex": "male", "color": None}
+        first = {"label": "Lilla", "sex": "female", "color": None}
+        second = {"label": None, "sex": "male", "color": None}
         kits = lambda: annonser.public_view(self.fresh(ad))["litter"]["kits"]  # noqa: E731
         self.assertEqual(kits(), [{"position": 1, **first}, {"position": 2, **second}])
-        self.assertIn("unge 1, hona; unge 2, hane.", annonser._printed_litter(self.fresh(ad)))
+        self.assertIn("unge 1, Lilla, hona; unge 2, hane.", annonser._printed_litter(self.fresh(ad)))
+        for label in ("Ring 070-174 06 05", "ada@example.invalid", "1274-2612"):
+            db.Bunny.update(label=label).where(db.Bunny.id == self.first.id).execute()
+            self.assertIsNone(kits()[0]["label"], label)
         self.change(ad, kits=[self.second.id])
         self.assertEqual(kits(), [{"position": 2, **second}])  # the others keep theirs when one is sold
         form = annonser.edit_view(self.fresh(ad))["underlag"]["litter"]["kits"]
@@ -509,7 +513,7 @@ class TestPrint(LitterTest):
         text = archive.read("annonser.txt").decode("utf-8-sig").replace("\r\n", "\n")
         self.assertIn(
             "Kull efter Alva och Bertil, född 2026-02-01. 7 ungar föddes, 3 är till salu: "
-            "unge 1, hona, bleighe; unge 2, hane, stgröhn; unge 3, okänt kön.",
+            "unge 1, Lilla, hona, bleighe; unge 2, hane, stgröhn; unge 3, oklart om hona eller hane.",
             text,
         )
         self.assertIn("Pris: 400 kr per unge.", text)

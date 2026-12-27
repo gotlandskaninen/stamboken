@@ -1298,6 +1298,7 @@
   "bunnyEdit": {
     "title": "Edit kit",
     "label": "Name/marking",
+    "labelInAd": "Shown in the ad if you advertise the litter. Do not write the buyer's name here.",
     "sex": "Sex",
     "sexFemale": "Female",
     "sexMale": "Male",
@@ -1778,15 +1779,14 @@
       "photos": "Photos of the litter",
       "which": "Which kits are for sale?",
       "chooseKits": "Choose at least one kit.",
-      "fromRoster": "The kits come from the litter list. If a sex or colour is wrong, change it there.",
-      "sexUnknown": "Unknown sex",
+      "fromRoster": "The kits come from the litter list. Their name/marking, sex and colour are shown in the ad. Feel free to give them nicknames in the litter list, so that it is easy to say which one it is about. Do not write the buyer's name there.",
+      "sexUnknown": "Not yet known if doe or buck",
       "keeping": "According to the litter list you are keeping this one.",
       "about": "Tell about the kits",
-      "aboutTip": "Feel free to give the kits nicknames here, for example: We call kit 2 Sooty. Then it is easy for the buyer to say which one it is about.",
       "price": "Price in kronor per kit (optional)",
       "certificate": "The kits get certificates before they are sold.",
       "photosShown": "All photos of the litter are shown in the ad, to anyone. Remove any you do not want to show. Do not put certificates among the photos, as they may carry other people's names and addresses.",
-      "koharen": "The gene bank manager collects the ads when the next issue is made. Your name, your herd number, the town and the contact details you have ticked are then printed. Mother and father, when the kits were born, how many they were and their sex and colour are printed too. The photos, with the photographer's name, are included if the association may use them.",
+      "koharen": "The gene bank manager collects the ads when the next issue is made. Your name, your herd number, the town and the contact details you have ticked are then printed. Mother and father, when the kits were born, how many they were and their name/marking, sex and colour are printed too. The photos, with the photographer's name, are included if the association may use them.",
       "size_one": "{{count}} kit born",
       "size_other": "{{count}} kits born"
     }
