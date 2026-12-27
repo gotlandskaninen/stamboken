@@ -34,6 +34,8 @@ export type AssignPreview = {
   total: number;
   assignees: { id: number; name: string; count: number }[];
   revision: string;
+  /** Those who may have every one of them (#743). */
+  can_take: number[];
 };
 
 const LIST = "/stamboken/inkorg";

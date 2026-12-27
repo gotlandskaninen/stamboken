@@ -786,8 +786,11 @@ def queue_groups(items, user, fresh=None):
             if stalled or waited >= WAITED_LONG:
                 return "folj"
             return "mina" if item.state == "tagen" else "vantar"
-        if item.id in managed and (stalled or waited >= (WAITED_TOO_LONG if handler else WAITED_LONG)):
-            return "liggande" if handler else "folj"
+        if item.id in managed and handler is None and waited >= WAITED_LONG:
+            return "folj"
+        # one just given it has not left it lying
+        if item.id in managed and handler and (stalled or (waited and at - since >= WAITED_TOO_LONG)):
+            return "liggande"
         if handler is None and not (handed_over or for_manager) and can_handle(user, item.genebank_id):
             return "nya"
         return "andra"
@@ -1007,7 +1010,9 @@ def assign(item, by, to, *, expected=None):
         # without a handler the assignment reads the same before a take and after "Lämna till": the state and
         # since when tell
         shown = (expected.get("state", item.state), expected.get("state_changed_at", _iso(item.state_changed_at)))
-        if previous is None and shown != (item.state, _iso(item.state_changed_at)):
+        if shown != (item.state, _iso(item.state_changed_at)):
+            if previous is not None:  # an answer has come: whoever gives it away should see that first
+                refusal = "Ärendet har ändrats sedan sidan visades. Titta på det igen."
             raise InboxError(409, refusal)
     if previous != to.id:  # still theirs: what has come since they got it stays news (#743)
         item.assigned_to, item.assigned_at = to, now()
@@ -1079,6 +1084,12 @@ def assignment_revision(items):
     """The preview covers the open items and their assignments in id order, independent of the chosen recipient."""
     data = [(item.id, _assignment(item)) for item in items]
     return hashlib.sha256(json.dumps(data).encode()).hexdigest()
+
+
+def can_take(items):
+    """The ids of those who may have every one of `items` (#743)."""
+    genebanks = {item.genebank_id for item in items}
+    return [w.id for w in queue_workers(None) if all(can_handle(w, genebank_id) for genebank_id in genebanks)]
 
 
 def assignment_preview(items):

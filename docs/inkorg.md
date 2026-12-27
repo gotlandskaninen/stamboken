@@ -760,7 +760,7 @@ första som passar (`queue_groups` i `app/utils/inbox.py`):
 | `nytt` | anroparens, med `news` |
 | `beslut` | för genbanksansvarig och admin: i läget `hos_genbanksansvarig`, en fråga till genbanksansvarig som någon annan har ställt, och det bara de kan avgöra (byte av kön, försäljningsbegäran, försäljning i årsrapporten och anmält köp) tills någon av dem har tagit det |
 | `folj` | anroparens som väntat i 7 dagar eller står still. För genbanksansvarig och admin också de utan handläggare som väntat i 7 dagar |
-| `liggande` | för genbanksansvarig och admin: andras som väntat i 14 dagar eller står still |
+| `liggande` | för genbanksansvarig och admin: andras som väntat i 14 dagar eller står still, räknat tidigast från att handläggaren fick posten |
 | `mina` | anroparens i läget `tagen` |
 | `nya` | utan handläggare i en genbank där anroparen arbetar, utom det som står i `beslut` för genbanksansvarig |
 | `vantar` | anroparens övriga, och för genbanksansvarig och admin byte av kön medan medlemmen har en obesvarad fråga |
@@ -879,7 +879,7 @@ Ange besättningsnummer i `herd`. Förhandsvisningen innehåller antalet öppna 
 nuvarande handläggare i `assignees` (id, namn och antal) och en `revision` för tilldelningen.
 
 Med `from_user` i stället för `herd` gäller den i stället alla öppna ärenden som personen har i genbanker där anroparen
-är ansvarig ("Är någon borta?", #743), för en admin i alla.
+är ansvarig ("Är någon borta?", #743), för en admin i alla. Båda ger 400. `can_take` är id för dem som kan få alla.
 
 ### `POST /api/v2/inkorg/tilldela`
 

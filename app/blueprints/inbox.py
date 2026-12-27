@@ -817,17 +817,17 @@ def preview_assignment():
     if not inbox.manages(current_user, None):
         return problem(403, "Åtkomst nekad", "Bara genbanksansvarig och admin kan tilldela ärenden.")
     number, handler = request.args.get("herd", "").strip().upper(), request.args.get("from_user", type=int)
-    if not number and not handler:
-        return problem(400, "Bad Request", "Ange besättningsnummer eller from_user.")
+    if bool(number) == bool(handler):
+        return problem(400, "Bad Request", "Ange antingen besättningsnummer eller from_user.")
     herd = Herd.get_or_none(Herd.herd == number) if number else None
     try:
-        if handler and not number:
+        if handler:
             items = list(inbox.items_of(handler, current_user))
         else:
             items = list(inbox.herd_items(herd, current_user)) if herd else []
     except inbox.InboxError as exc:
         return problem(exc.status, exc.title, exc.detail)
-    return jsonify(inbox.assignment_preview(items))
+    return jsonify({**inbox.assignment_preview(items), "can_take": inbox.can_take(items)})
 
 
 # [Next.js] Every open item of a herd, or of a handler who is away (#743), to one handler.
@@ -839,8 +839,8 @@ def assign_herd():
     number, handler = body.get("herd"), body.get("from_user")
     to = _user_in_body()
     herd = Herd.get_or_none(Herd.herd == number.strip().upper()) if isinstance(number, str) else None
-    if to is None or (herd is None and (number is not None or type(handler) is not int)):
-        return problem(400, "Bad Request", "Ange herd (besättningsnummer) eller from_user, och user_id.")
+    if to is None or (herd is None if handler is None else number is not None or type(handler) is not int):
+        return problem(400, "Bad Request", "Ange antingen herd (besättningsnummer) eller from_user, och user_id.")
     try:
         with DB_PROXY.atomic():
             query = inbox.herd_items(herd, current_user) if herd else inbox.items_of(handler, current_user)
@@ -849,7 +849,7 @@ def assign_herd():
                 raise inbox.InboxError(400, "Ange revision från förhandsvisningen.")
             items = list(query.for_update())
             if revision != inbox.assignment_revision(items):
-                raise inbox.InboxError(409, "Ärendena har ändrats. Kontrollera förhandsvisningen och försök igen.")
+                raise inbox.InboxError(409, "Ärendena har ändrats. Titta på dem igen innan du tilldelar.")
             change = partial(inbox.assign, by=current_user, to=to)
             receipts = [inbox.record_assignment(item, change) for item in items]
     except inbox.InboxError as exc:

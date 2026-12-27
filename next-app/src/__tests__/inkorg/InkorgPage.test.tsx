@@ -788,7 +788,7 @@ describe("Inkorg", () => {
       );
       fetchApi.mockImplementation(async (path: string) =>
         path.includes("/tilldela")
-          ? { total: 2, assignees: [], revision: "r1" }
+          ? { total: 2, assignees: [], revision: "r1", can_take: [3, 90] }
           : list,
       );
       actions.assignFrom.mockResolvedValue({
@@ -797,8 +797,8 @@ describe("Inkorg", () => {
       });
       await show({ ansvarig: "90" });
       expect(fetchApi.mock.calls.map(([path]) => path)).toEqual([
-        "/v2/inkorg?assigned_to=90&grouped=1",
-        "/v2/inkorg/tilldela?from_user=90",
+        "/v2/inkorg/tilldela?from_user=90", // first: what changes after it is refused
+        "/v2/inkorg?assigned_to=90&scope=alla&grouped=1",
       ]);
       expect(
         screen.getByRole("heading", { name: "Stina Test har 3 öppna ärenden" }),
@@ -809,6 +809,12 @@ describe("Inkorg", () => {
       expect(all).toBeDisabled();
       const to = screen.getByRole("combobox", { name: "Ge alla till" });
       expect(within(to).queryByText("Stina Test")).toBeNull();
+      // one who cannot have them all is not offered
+      expect(
+        within(to)
+          .getAllByRole("option")
+          .map((o) => o.getAttribute("value")),
+      ).toEqual(["", "3"]);
       fireEvent.change(to, { target: { value: "3" } });
       fireEvent.click(all);
       expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -838,6 +844,26 @@ describe("Inkorg", () => {
       expect(push).toHaveBeenCalledWith(
         "/stamboken/inkorg?scope=alla&ansvarig=90",
       );
+      cleanup();
+      // from the closed cases to that person's open ones
+      fetchApi.mockResolvedValue(queue);
+      await show({ mode: "klara", order: "newest", offset: "50" });
+      fireEvent.change(
+        screen.getByRole("combobox", { name: "Är någon borta?" }),
+        { target: { value: "90" } },
+      );
+      expect(push).toHaveBeenLastCalledWith("/stamboken/inkorg?ansvarig=90");
+      cleanup();
+      // a search shows only some of theirs: "Ge alla till" would give away more than one sees
+      fetchApi.mockClear();
+      fetchApi.mockResolvedValue(grouped([item(31, "nya")]));
+      await show({ ansvarig: "90", herd: "G12" });
+      expect(fetchApi.mock.calls).toEqual([
+        ["/v2/inkorg?herd_prefix=G12&grouped=1"],
+      ]);
+      expect(
+        screen.queryByRole("combobox", { name: "Ge alla till" }),
+      ).toBeNull();
       cleanup();
       role.is_manager = [];
       fetchApi.mockClear();

@@ -135,6 +135,10 @@ export function ChooseAway({
           router.push(
             queueHref(query, {
               ansvarig: value || null,
+              // from the closed cases to the open ones
+              mode: null,
+              order: null,
+              offset: null,
               arende: null,
               grupp: null,
               herd: null,

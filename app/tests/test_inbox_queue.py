@@ -475,7 +475,9 @@ class TestTakeAndAssign(InboxTest):
         self.login("man")  # manager of Gotland
         preview = self.client.get(path).get_json()
         self.assertEqual(preview["total"], 1)
-        for body in ({}, {"from_user": "1"}, {"from_user": True}, {"herd": "G404", "from_user": away.id}):
+        self.assertIn(self.helper.id, preview["can_take"])
+        self.assertEqual(self.client.get(f"{path}&herd=G1").status_code, 400)
+        for body in ({}, {"from_user": "1"}, {"from_user": True}, {"herd": "G1", "from_user": away.id}):
             sent = self.post("/tilldela", user_id=self.helper.id, revision=preview["revision"], **body)
             self.assertEqual(sent.status_code, 400, body)
         given = self.post("/tilldela", from_user=away.id, user_id=self.helper.id, revision=preview["revision"])
@@ -485,7 +487,10 @@ class TestTakeAndAssign(InboxTest):
         self.assertEqual(self.post("/angra", undo=given.get_json()["undo"]).status_code, 200)
         self.assertEqual(self.reload(mine).assigned_to_id, away.id)
         self.login("admin")
-        self.assertEqual(self.client.get(path).get_json()["total"], 2)
+        both = self.client.get(path).get_json()
+        self.assertEqual(both["total"], 2)
+        self.assertNotIn(self.helper.id, both["can_take"])  # works in the one genebank only
+        self.assertIn(away.id, both["can_take"])
 
     def test_take_and_take_over(self):
         item = self.item(0)
@@ -1130,6 +1135,29 @@ class TestGroups(InboxTest):
 
     def groups(self, name="hjalp", **query):
         return {row["id"]: row["group"] for row in self.listed(name, show=",".join(inbox.GROUPS), **query)["items"]}
+
+    def test_a_waiting_item_given_to_another_has_not_been_left_lying(self):
+        item = self.put(self.helper, "ofullstandig", 15)
+        self.assertEqual(self.groups("man")[item.id], "liggande")
+        shown = {
+            "assigned_to": self.helper.id,
+            "assigned_at": inbox._iso(item.assigned_at),
+            "state": item.state,
+            "state_changed_at": inbox._iso(item.state_changed_at),
+        }
+        db.InboxItem.update(state="tagen", state_changed_at=inbox.now()).where(db.InboxItem.id == item.id).execute()
+        refused = self.post(f"/{item.id}/tilldela", user_id=self.manager.id, **shown)  # an answer has come meanwhile
+        self.assertEqual(refused.status_code, 409)
+        self.assertIn("Titta på det igen", refused.get_json()["detail"])
+        self.assertEqual(self.reload(item).assigned_to_id, self.helper.id)
+        db.InboxItem.update(state=item.state, state_changed_at=item.state_changed_at).where(
+            db.InboxItem.id == item.id
+        ).execute()
+        other = db.User.get_by_id(self.mellerud_helper.id)
+        other.add_role("helper", self.genebanks[0].id)
+        self.assertEqual(self.post(f"/{item.id}/tilldela", user_id=other.id, **shown).status_code, 200)
+        self.assertEqual(self.reload(item).state_changed_at, item.state_changed_at)  # it waits as before (#740)
+        self.assertEqual(self.groups("man")[item.id], "andra")
 
     def test_each_item_stands_where_it_asks_something_of_the_reader(self):
         helper, manager = self.helper, self.manager

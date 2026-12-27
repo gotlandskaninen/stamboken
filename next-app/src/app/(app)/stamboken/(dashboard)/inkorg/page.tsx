@@ -54,9 +54,14 @@ export default async function InkorgPage({
   if (sp.order === "newest") filters.set("order", sp.order);
   if (sp.bought === "1") filters.set("bought", sp.bought);
   if (sp.exact === "1") filters.set("exact", sp.exact);
-  // "Är någon borta?" (#743): what one person has, for those who may give it to someone else
+  // "Är någon borta?" (#743): what one person has, for those who may give it to someone else. A search leaves it:
+  // "Ge alla till" stands above all it gives away.
   const away =
-    !closed && manages(user, null) && /^[1-9]\d*$/.test(sp.ansvarig ?? "")
+    !closed &&
+    !filters.has("herd") &&
+    !filters.has("bought") &&
+    manages(user, null) &&
+    /^[1-9]\d*$/.test(sp.ansvarig ?? "")
       ? Number(sp.ansvarig)
       : null;
   if (away !== null) filters.set("ansvarig", String(away));
@@ -75,7 +80,10 @@ export default async function InkorgPage({
   if (selected !== null) api.set("after", String(selected));
   api.delete("visa");
   api.delete("ansvarig");
-  if (away !== null) api.set("assigned_to", String(away));
+  if (away !== null) {
+    api.set("assigned_to", String(away));
+    api.set("scope", "alla");
+  }
   if (closed) api.set("limit", "50");
   else {
     api.set("grouped", "1");
@@ -84,6 +92,11 @@ export default async function InkorgPage({
     if (isGroup(sp.grupp)) api.set("group", sp.grupp);
   }
 
+  // before the list: what changes in between is refused, not given away unseen
+  const theirs =
+    away !== null
+      ? await fetchApi<AssignPreview>(`/v2/inkorg/tilldela?from_user=${away}`)
+      : null;
   let data: QueueList;
   try {
     data = await fetchApi<QueueList>(`/v2/inkorg?${api}`);
@@ -147,12 +160,9 @@ export default async function InkorgPage({
           grupp: data.groups ? "nya" : null,
         });
   const canAssign = Boolean(data.mode_counts) && manages(user, null);
-  const [handlers, count, theirs] = await Promise.all([
+  const [handlers, count] = await Promise.all([
     canAssign ? fetchHandlers() : [],
     selected ? getInboxCount() : null,
-    away !== null
-      ? fetchApi<AssignPreview>(`/v2/inkorg/tilldela?from_user=${away}`)
-      : null,
   ]);
   const listed = data.items.find((i) => i.id === selected);
   const stale = listed && (listed.news || listed.state !== item?.state);
@@ -209,7 +219,10 @@ export default async function InkorgPage({
             <GiveAll
               key={gone.id}
               from={gone}
-              people={pickable.filter((person) => person.id !== gone.id)}
+              people={pickable.filter(
+                (person) =>
+                  person.id !== gone.id && theirs.can_take.includes(person.id),
+              )}
               preview={theirs}
               listed={data.total}
             />

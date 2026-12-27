@@ -1015,7 +1015,7 @@ Genbanksansvariga och hjälpare ser först bara ärenden i sina egna genbanker o
 och administratörer ser alla. Siffran överst räknar alltid alla ärenden som behöver dig.
 **Vad betyder lägena?** förklarar texterna och färgerna. **Är någon borta?** finns för genbanksansvarig och
 administratör: välj personen, så visar listan de öppna ärenden som ligger där. Välj sedan någon under **Ge alla
-till** och klicka **Tilldela**, eller öppna ett ärende i taget. **Visa alla ärenden** går tillbaka. **Ge en hel besättning till en person** finns för
+till** och klicka **Tilldela**, eller öppna ett ärende i taget. I den listan finns bara de som kan få alla ärendena. **Visa alla ärenden** går tillbaka. **Ge en hel besättning till en person** finns för
 genbanksansvarig och administratör. Valen ligger i adressen, så en lista går att länka.
 
 **Det valda ärendet** till höger: ämnet,
