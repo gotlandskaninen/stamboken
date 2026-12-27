@@ -633,7 +633,10 @@ def rabbit_sales(item_id, number):
 @json_login_required
 @_queue_worker
 def take(item_id):
-    change = partial(inbox.take, user=current_user, over=False, paper_entry=_body().get("paper_entry") is True)
+    body = _body()
+    expected = body if {"assigned_to", "assigned_at"} & body.keys() else None  # "Arbeta vidare" sends it
+    paper_entry = body.get("paper_entry") is True
+    change = partial(inbox.take, user=current_user, over=False, expected=expected, paper_entry=paper_entry)
     return _locked(item_id, _then_assignment(change))
 
 
@@ -677,7 +680,9 @@ def assign(item_id):
     to = _user_in_body()
     if to is None:
         return problem(400, "Bad Request", "Ange user_id för den som ska få posten.")
-    return _locked(item_id, _then_assignment(lambda item: inbox.assign(item, current_user, to)))
+    body = _body()  # an old tab sends no assignment to compare
+    expected = body if {"assigned_to", "assigned_at"} & body.keys() else None
+    return _locked(item_id, _then_assignment(lambda item: inbox.assign(item, current_user, to, expected=expected)))
 
 
 @inbox_bp.route("/inkorg/tilldela", methods=["GET"])

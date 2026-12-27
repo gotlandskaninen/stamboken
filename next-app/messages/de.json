@@ -874,6 +874,7 @@
     }
   },
   "queueAssignment": {
+    "resume": "Weiterbearbeiten",
     "takeIt": "Ich übernehme ihn",
     "register": "Erfassung beginnen",
     "takeOver": "Von {{name}} übernehmen",
