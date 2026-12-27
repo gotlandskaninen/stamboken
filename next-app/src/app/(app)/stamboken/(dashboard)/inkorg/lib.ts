@@ -87,6 +87,8 @@ export interface InboxDocument {
   frame_suggestion: Rect | null;
   waiting_for: string[] | null;
   interpretation_status: InterpretationStatus;
+  /** Turned or straightened after it was read, and "Tolka igen" can be used (#726). */
+  turned_since_reading?: boolean;
   proposal: Proposal | null;
   /** What the sender read off the certificate herself (#463), and the proposal built from it as the reading's is. */
   transcription?: Record<string, unknown> | null;
@@ -224,8 +226,8 @@ const COMPARED: [keyof CertForm, string][] = [
   ["color", "Färg"],
   ["litter_size", "Födda i kullen"],
   ["litter_size6w", "Levande efter 6 veckor"],
-  ["mother", "Mor"],
   ["father", "Far"],
+  ["mother", "Mor"],
 ];
 
 /**
@@ -1512,8 +1514,8 @@ export const stateLabel = (state: ItemState, t?: TFunction) =>
 const ROLES = {
   individual: "Kaninen",
   paper_number: "Kaninen",
-  mother: "Mor",
   father: "Far",
+  mother: "Mor",
 };
 
 /**

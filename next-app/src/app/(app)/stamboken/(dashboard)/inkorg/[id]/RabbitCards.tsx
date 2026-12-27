@@ -24,8 +24,8 @@ function Card({ rabbit, label }: { rabbit: CardRabbit; label?: string }) {
         ? "digitalt"
         : (rabbit.certificate ?? "saknas"),
     ],
-    ["Mor", parent(rabbit.mother)],
     ["Far", parent(rabbit.father)],
+    ["Mor", parent(rabbit.mother)],
   ];
   return (
     <div className={styles.rabbitCard}>

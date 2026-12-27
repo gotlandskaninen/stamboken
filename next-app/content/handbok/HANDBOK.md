@@ -456,7 +456,7 @@ sina egna kaniner blir du alltså avsändare.
    vardera hållet, eller klickar **Hitta pappret**: då räknar Stamboken ut hur mycket fotot
    lutar och sätter vinkeln. Ingenting ändras förrän du klickar **Spara vinkeln**; kopian,
    tolkningen och utsnittet till uppfödaren görs av fotot med den sparade vinkeln. Klicka
-   **Tolka igen** efteråt om fotot ska läsas om. **Nollställ** sätter vinkeln till 0.
+   **Tolka igen** efteråt om fotot ska läsas om (se nedan). **Nollställ** sätter vinkeln till 0.
    Zoom, **Kontrast** och **Förstärk blyerts** ändrar bara hur fotot visas. Med musens
    rullhjul zoomar du in och ut där pekaren står, och på en pekskärm zoomar du med två
    fingrar. Ange **Typ**
@@ -479,8 +479,9 @@ sina egna kaniner blir du alltså avsändare.
    - grå: **inget att jämföra**.
 
    Frågetecknet ovanför tabellen förklarar färgerna. Statusen räknas om medan du skriver, och
-   överst står hur många rader som är i ordning, är osäkra, avviker eller är utan jämförelse. Under **Mor**
-   står **Morfar** och **Mormor**, under **Far** **Farfar** och **Farmor**. Dem skriver du inte av:
+   överst står hur många rader som är i ordning, är osäkra, avviker eller är utan jämförelse. Raderna står
+   som på intyget: **Far** med **Farfar** och **Farmor** under, sedan **Mor** med **Morfar** och
+   **Mormor**. Far- och morföräldrarna skriver du inte av:
    de har inget fält. Stamboken jämför det tolkningen läste med vad registret har via mor och far,
    och de sparas inte.
    - **Bokstaven i numren:** fälten för individnummer, mor och far börjar med genbankens bokstav
@@ -557,7 +558,7 @@ sina egna kaniner blir du alltså avsändare.
    Rader med stjärna (*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
    själv, individnumret och intygsnumret på pappret, kön (**Hona** eller **Hane**),
    födelsedatum, färg ur genbankens lista, antal födda, antal levande efter 6 veckor (högst antal
-   födda), mor och far. Pappersintyg på en kanin som finns behöver de tre numren överst. Går
+   födda), far och mor. Pappersintyg på en kanin som finns behöver de tre numren överst. Går
    intyget inte att läsa letar du fram uppgifterna innan kaninen sparas: **Spara och nästa** går
    inte att klicka förrän allt obligatoriskt är ifyllt, och under knappen står "Kvar att fylla i"
    med det som fattas. För en ny kanin kan du spara fast en rad skiljer sig från registret, men
@@ -592,7 +593,10 @@ sina egna kaniner blir du alltså avsändare.
    bekräftar är ifyllt. Rader där tolkningen var osäker, eller där det lästa avviker från
    registret, är tomma med det som lästes under **Inläst från fotot**: skriv av dem från fotot. Jämför alltid
    varje rad med fotot innan du sparar; inget sparas förrän du klickar **Spara och nästa**. Har du
-   vridit fotot rätt efteråt klickar du **Tolka igen**, så läses det igen några minuter senare.
+   vridit eller rätat upp fotot efter att det tolkades står det **Fotot är vridet efter tolkningen**
+   vid fotot, med **Tolka igen** bredvid. Klickar du där tas den förra tolkningen bort och fotot läses
+   igen några minuter senare. Det du har fyllt i men inte sparat kan försvinna. Inget
+   tolkas om förrän du klickar.
    Ett foto som är för litet (under 1000 bildpunkter på kortsidan) tolkas inte av sig självt:
    be uppfödaren om ett större foto, skriv av fälten, eller klicka **Tolka igen** för att tolka det
    ändå.

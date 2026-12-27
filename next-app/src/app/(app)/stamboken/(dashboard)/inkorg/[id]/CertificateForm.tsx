@@ -68,7 +68,7 @@ const RECOMPUTE_MS = 250; // after the last keystroke
 // The table looks the registry up through …/avstamning, not number by number.
 const noLookup: Lookup = async () => undefined;
 // The numbers as the table matched them ("g9001 2411" is G9001-2411), so what stämmer is what Spara sends.
-const NUMBERS = ["individual", "paper_number", "mother", "father"];
+const NUMBERS = ["individual", "paper_number", "father", "mother"];
 const asMatched = (payload: Record<string, unknown>) =>
   Object.fromEntries(
     Object.entries(payload).map(([key, value]) => [
@@ -904,6 +904,7 @@ function NewCertificateForm({
                   onChange={(date) => {
                     setVersion((v) => v + 1);
                     setSaleDate(date);
+                    setTouched(true); // a later reading must not put another rabbit beside the date (#726)
                   }}
                 />
                 {readSaleDate && readSaleDate !== saleDate ? (
@@ -913,6 +914,7 @@ function NewCertificateForm({
                     onClick={() => {
                       setVersion((v) => v + 1);
                       setSaleDate(readSaleDate);
+                      setTouched(true);
                     }}
                   >
                     Använd datumet på fotot: {readSaleDate}

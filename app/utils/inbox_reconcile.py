@@ -89,12 +89,12 @@ ROWS = (
     "belly_color",
     "litter_size",
     "litter_size6w",
-    "mother",
-    "morfar",
-    "mormor",
     "father",
     "farfar",
     "farmor",
+    "mother",
+    "morfar",
+    "mormor",
 )
 # The rows a handler weighs against the registry (#617): numbers have their own flows. Labels as the table shows them.
 DATA_ROWS = tuple(key for key in ROWS if key not in ("paper_number", "paper_certificate"))
@@ -108,12 +108,12 @@ LABELS = {
     "belly_color": "Färg på buken",
     "litter_size": "Antal födda",
     "litter_size6w": "Levande efter 6 veckor",
-    "mother": "Mor",
-    "morfar": "Morfar",
-    "mormor": "Mormor",
     "father": "Far",
     "farfar": "Farfar",
     "farmor": "Farmor",
+    "mother": "Mor",
+    "morfar": "Morfar",
+    "mormor": "Mormor",
 }
 # #729: optional free text on a genebank certificate, not read by the interpreter.
 PAPER_TEXTS = ("eye_color", "claw_color", "belly_color")
@@ -123,10 +123,10 @@ THE = {"name": "namnet", "eye_color": "ögonfärgen", "claw_color": "klofärgen"
 _RABBITS = ("individual", "mother", "father", "morfar", "mormor", "farfar", "farmor")
 # Each grandparent: the parent it is a parent of, and which of that parent's parents it is.
 _GRANDPARENTS = {
-    "morfar": ("mother", "father"),
-    "mormor": ("mother", "mother"),
     "farfar": ("father", "father"),
     "farmor": ("father", "mother"),
+    "morfar": ("mother", "father"),
+    "mormor": ("mother", "mother"),
 }
 _LABELS = {
     "mother": "Mor",
@@ -391,7 +391,7 @@ def reconcile(item, document, body, user):
             rows[role] = rabbit_row(role, parents[role])
     else:
         problems = []
-        for role in ("mother", "father"):
+        for role in ("father", "mother"):
             label, typed_rabbit = _LABELS[role], found[role]
             rows[role] = rabbit_row(role, typed_rabbit, looked_up=True)
             if not typed[role]:
@@ -424,7 +424,7 @@ def reconcile(item, document, body, user):
             checks.append(_check(False, f"{_LABELS[gp]} har samma nummer som {_LABELS[same].lower()}."))
     # The rabbit's birth: as typed, else (a rabbit in Stamboken) its litter's.
     born = birth or (litter.birth_date if litter is not None else None)
-    for role in ("mother", "father"):
+    for role in ("father", "mother"):
         if rows[role]["status"] == MATCH:  # the grandparent rows were compared through this parent
             checks.extend(
                 _why_grandparents(registry, view, user, role, parents[role], typed, numbers, found, grand, rows, born)
@@ -668,7 +668,7 @@ def _litters(view, fit):
         if view.litter(other) is None:
             continue
         parts = [f"född {other.birth_date}"]
-        for role, word in (("mother", "mor"), ("father", "far")):
+        for role, word in (("father", "far"), ("mother", "mor")):
             parent = getattr(other, role)
             parts.append(f"{word} {parent.number if view.sees(parent) else HIDDEN}")
         if other.litter_size is not None:

@@ -1661,8 +1661,8 @@ def _written(body, result, before, grant, user, item, document):
         rest = f"{compared_only}, färg, kull och föräldrar jämförs bara. De ändras inte på kaninen."
         return [*lines, rest, AFTER_SAVE]
     litter = Breeding.get_by_id(rabbit.breeding_id)
-    mother, father = (view.number(parent) for parent in (litter.mother, litter.father))
-    parents = f"mor {mother}, far {father}, född {litter.birth_date}"
+    father, mother = (view.number(parent) for parent in (litter.father, litter.mother))
+    parents = f"far {father}, mor {mother}, född {litter.birth_date}"
     herd = litter.breeding_herd_id.herd
     named = (
         f"kull {litter.litter_number} år {litter.birth_date:%Y} i {herd}"

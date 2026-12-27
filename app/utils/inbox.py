@@ -1916,6 +1916,33 @@ def _proposal_shown(document, user, proposal):
     return {"fields": seen, "checks": []}
 
 
+def turned_since_reading(documents):
+    """
+    The ids of the documents turned or straightened after their reading, where "Tolka igen" would read them anew
+    (#726). A reading from before #726 says nothing of its angle: then any turn logged after it counts, also one
+    turned back.
+    """
+    if not interpreter.enabled():
+        return set()
+    read = [d for d in documents if d.interpretation_status == "klar" and d.interpretation is not None]
+    turned = {
+        d.id
+        for d in read
+        if d.interpretation.get(interpreter.READ_TURN, [d.rotation, d.straighten]) != [d.rotation, d.straighten]
+    }
+    old = {d.id: d for d in read if interpreter.READ_TURN not in d.interpretation}
+    if old:
+        events = InboxEvent.select(InboxEvent.at, InboxEvent.detail).where(
+            InboxEvent.item.in_({d.item_id for d in old.values()}) & (InboxEvent.kind == "dokument")
+        )
+        for event in events:
+            document = old.get((event.detail or {}).get("document"))
+            if document and event.at > document.interpreted_at:
+                if {"rotation", "straighten"} & set(event.detail.get("fields", ())):
+                    turned.add(document.id)
+    return turned
+
+
 def documents_json(documents, report=False, user=None):
     """The documents as the API answers them; with `user`, the proposal as that user may see it (_proposal_shown)."""
     rabbits = {}
@@ -1944,6 +1971,7 @@ def documents_json(documents, report=False, user=None):
     corrections = _paper_corrections(item_ids) if individual_ids else {}
     checked = report_checks(item_ids) if report and documents else {}
     dismissed = dismissed_documents({d.item_id for d in documents}) if report and documents else set()
+    turned = turned_since_reading(documents)
     return [
         {
             "id": d.id,
@@ -1966,6 +1994,7 @@ def documents_json(documents, report=False, user=None):
             ),
             "waiting_for": d.waiting_for,
             "interpretation_status": d.interpretation_status,
+            "turned_since_reading": d.id in turned,
             "proposal": _proposal_shown(d, user, d.proposal),
             "transcription": d.transcription,
             # the register's part of it only for those who work the genebank: it says which rabbits exist

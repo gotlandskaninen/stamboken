@@ -152,12 +152,12 @@ const ALL_ROWS = [
   "Färg på buken",
   "Antal födda",
   "Levande efter 6 veckor",
-  "Mor",
-  "Morfar",
-  "Mormor",
   "Far",
   "Farfar",
   "Farmor",
+  "Mor",
+  "Morfar",
+  "Mormor",
 ];
 
 // by the row's header: a grandparent has no field to find it by
@@ -251,6 +251,13 @@ describe("CertificateForm with the image reading's proposal", () => {
     expect(rowOf("Farfar")).toHaveAttribute("data-grandparent", "true");
     expect(rowOf("Födelsedatum")).toHaveTextContent("10/5");
     expect(rowOf("Intygsnummer")).toHaveTextContent("–");
+  });
+
+  it("tabs from Far to Mor, as on the certificate (#728)", () => {
+    show(doc());
+    const fields = Array.from(document.querySelectorAll("input, select"));
+    const after = fields.slice(fields.indexOf(input("Far")) + 1);
+    expect(after).toContain(input("Mor")); // no grandparent has a field
   });
 
   it("lists the checks of what is typed, with the note to compare with the photo", async () => {
@@ -828,6 +835,26 @@ describe("CertificateForm sells a bought new rabbit in the same save", () => {
     expect(saleDate()).toHaveValue("2025-07-15");
   });
 
+  it("keeps the rabbit beside a typed sale date when the photo is read again (#726)", () => {
+    const { rerender } = render(buyerForm(doc(), "G1"));
+    fireEvent.change(saleDate(), { target: { value: "2025-08-01" } });
+    rerender(
+      buyerForm(doc({ interpretation_status: "vantar", proposal: null }), "G1"),
+    );
+    const other = {
+      ...PROPOSAL,
+      fields: {
+        ...PROPOSAL.fields,
+        paper_number: { value: "G9001-2512", source: "läst" as const },
+      },
+    };
+    rerender(buyerForm(doc({ proposal: other }), "G1"));
+    expect(input("Individnummer på pappret")).toHaveValue("G9001-2511");
+    expect(
+      screen.getByRole("button", { name: "Fyll i det inlästa" }),
+    ).toBeInTheDocument();
+  });
+
   it("without a date on the photo, says to ask the breeder and the sender", () => {
     render(buyerForm(doc(), "G1"));
     expect(
@@ -1393,7 +1420,7 @@ describe("CertificateForm's mandatory rows", () => {
     show(doc({ proposal: null, interpretation_status: "misslyckad" }));
     expect(spara()).toBeDisabled();
     expect(left()).toBe(
-      "Kvar att fylla i: individnummer på pappret, intygsnummer, kön, födelsedatum, färg, antal födda, levande efter 6 veckor, mor, far.",
+      "Kvar att fylla i: individnummer på pappret, intygsnummer, kön, födelsedatum, färg, antal födda, levande efter 6 veckor, far, mor.",
     );
     for (const [label, value] of FILLED) type(label, value);
     expect(spara()).toBeEnabled();

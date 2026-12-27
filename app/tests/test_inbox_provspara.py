@@ -14,7 +14,7 @@ from psycopg2.errors import LockNotAvailable
 
 from tests.test_inbox_reconcile import TYPED, ReconcileTest
 
-PARENTS = "mor G9001-2211, far G9003-2311, född 2025-05-10"
+PARENTS = "far G9003-2311, mor G9001-2211, född 2025-05-10"
 SAME = "Namn, kön, färg, kull och föräldrar jämförs bara. De ändras inte på kaninen."
 # No reading here: the number is the handler's (#602).
 HAND_TYPED = "Numret G9001-2511 är inskrivet för hand. Kontrollera det mot intyget."
@@ -177,7 +177,7 @@ class TestTheTrialSaysWhatSparaWrites(TrialTest):
         )
         trial = self.trial(self.body(breeding_id=litter.id))  # never the 500 of a missing parent
         self.assertFalse(trial["refused"], trial)
-        self.assertIn("mor okänd, far okänd", trial["plan"][2])
+        self.assertIn("far okänd, mor okänd", trial["plan"][2])
 
     def test_a_number_the_litter_does_not_give_opens_the_dialog(self):
         self.litter("G9001", "G9004-2112", "G9004-2011", date(2025, 3, 1), [])  # kull 1, born before (#490)

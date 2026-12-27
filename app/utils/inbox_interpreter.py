@@ -33,6 +33,7 @@ TIMEOUT = 900  # seconds: a model on CPU takes minutes per photo, and longer whi
 MAX_SIDE = 2000  # pixels, the longest side of the photo the interpreter gets
 MAX_STRING = 200  # characters of a string the model answers where the schema gives it no maxLength (the sale's)
 _BACKGROUND_SCALE = 4  # the paper's background is estimated on a copy this many times smaller
+READ_TURN = "lasvinkel"  # in a document's interpretation: the [rotation, straighten] the photo was read at (#726)
 
 
 def _text(key):
@@ -391,7 +392,8 @@ def interpret_next():
         report_photo = item.kind == "kontroll" and item.ref_type == "individual"
         registered = document.individual if report_photo else None
         proposal = build_proposal(raw, item.genebank_id, item.herd_id, registered)
-        _finish(document, "klar", interpretation=raw, proposal=proposal)
+        read = {**raw, READ_TURN: [document.rotation, document.straighten]}  # the claim's: unchanged, checked above
+        _finish(document, "klar", interpretation=read, proposal=proposal)
         read_at = document.interpreted_at
         from utils.inbox import follow_rabbit  # pylint: disable=import-outside-toplevel  # it imports us
 
