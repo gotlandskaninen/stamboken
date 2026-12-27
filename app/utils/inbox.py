@@ -1880,9 +1880,13 @@ PAPER_WRONG = "Intyget är markerat som fel, så det kan inte märkas som kontro
 
 
 def wrong_papers(item_ids):
-    """The ids of the documents whose latest save said that the paper is wrong (#763): never marked as checked."""
+    """
+    The ids of the documents whose certificate was last saved as wrong (#763): never marked as checked. A sale or a
+    proof from the photo is a "sparad" too, and says nothing of the paper.
+    """
     saves = InboxEvent.select(InboxEvent.detail).where(InboxEvent.item.in_(item_ids), InboxEvent.kind == "sparad")
-    latest = {e.detail["document"]: e.detail for e in saves.order_by(InboxEvent.id) if "document" in (e.detail or {})}
+    details = [e.detail for e in saves.order_by(InboxEvent.id) if "document" in (e.detail or {})]
+    latest = {d["document"]: d for d in details if d.get("action") not in ("overlatelse", "bevis")}
     return {document for document, detail in latest.items() if detail.get("paper_wrong")}
 
 

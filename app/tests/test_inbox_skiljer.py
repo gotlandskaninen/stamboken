@@ -57,11 +57,15 @@ class TestSave(ReconcileTest):
         rects = [{"x": 0, "y": 0.5, "w": 1, "h": 0.5}]
         for wrong, status in ((["farfar"], 409), ([], 200)):  # saved again without it, the latest save counts
             with self.subTest(wrong=wrong):
-                fresh = db.InboxDocument.update(individual=None, done_at=None)
+                fresh = db.InboxDocument.update(individual=None, done_at=None, herd_tracking_id=None)
                 fresh.where(db.InboxDocument.id == self.document.id).execute()
                 saved = self.save(compared=WRONG, registry_kept=KEPT, paper_wrong=wrong)
                 self.assertEqual(saved.status_code, 200, saved.get_json())
                 self.assertIs(saved.get_json()["document"]["paper_wrong"], bool(wrong))
+                # the sale is registered before the masking, and says nothing of the paper
+                document = db.InboxDocument.get_by_id(self.document.id)
+                row = db.HerdTracking.select().order_by(db.HerdTracking.id.desc()).first()
+                inbox.transferred(inbox.lock_item(self.queue_item.id), document, self.manager, document.individual, row)
                 path = f"/{self.queue_item.id}/dokument/{self.document.id}/maskning"
                 with mock.patch.object(inbox, "make_copy"):  # the photo has no file here
                     resp = self.post(path, rotation=0, mask_rects=rects, matches_registry=True)
