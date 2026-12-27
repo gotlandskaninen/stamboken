@@ -840,9 +840,21 @@ describe("SaleRequestFromItem, genbanksansvarig on the item (#450)", () => {
     show(
       held({
         herd: "GX1",
-        waiting: { id: 7, herd: "GX1", escalated: true, request },
+        waiting: {
+          id: 7,
+          herd: "GX1",
+          escalated: true,
+          request: {
+            ...request,
+            why: "Säljaren har avvisat den.",
+            reason: "Inte såld.",
+          },
+        },
       }),
     );
+    expect(
+      screen.getByText("Säljaren har avvisat den. Säljarens skäl: Inte såld."),
+    ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: "Svara i säljarens ställe" }),
     );

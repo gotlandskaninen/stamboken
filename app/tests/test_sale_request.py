@@ -1725,6 +1725,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         inbox.take(self.reload(self.queue_item), self.manager, over=True)
         waiting = self.detail(self.manager)["documents"][0]["held_elsewhere"]["waiting"]
         self.assertEqual((waiting["undated"], waiting["request"]["seller_date"]), (False, "2025-10-01"))
+        self.assertEqual(waiting["request"]["why"], sale_request.WHY["finns_kvar"])
 
     def test_a_seller_who_does_not_know_the_date_leaves_it_to_genbanksansvarig(self):
         request_id = self.undated()
@@ -1844,6 +1845,29 @@ class TestSaleRequestFromItem(SaleRequestCase):
         row = self.listed("sent", "G1", self.owner)
         self.assertEqual((row["id"], row["state"], row["sale_date"]), (request_id, "godkand", "2025-10-01"))
 
+    def test_a_corrected_history_settles_an_undated_request_with_its_date(self):
+        for herd, day in ((self.buyer_herd, date(2025, 8, 1)), (self.seller_herd, date(2025, 9, 1))):
+            ht_row("TRANSFER", herd=herd, individual=self.rabbit, herd_tracking_date=day)  # an earlier purchase
+        request_id = self.undated()
+        ht_row("CORRECTION", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2025, 10, 1))
+        row = self.listed("sent", "G1", self.owner)
+        self.assertEqual((row["id"], row["state"], row["sale_date"]), (request_id, "godkand", "2025-10-01"))
+
+    def test_a_new_holders_notice_is_not_of_the_former_holders_undated_request(self):
+        self.undated()
+        third = self.herds[2]
+        ht_row("TRANSFER", herd=third, individual=self.rabbit, herd_tracking_date=date(2026, 5, 20))
+        holder = self.user("ny_innehavare", ("owner", third.id))
+        inbox.notify(holder, "forsaljning_begard", None, individual=self.rabbit)
+        self.assertEqual(self.notice_text(holder), "En köpare ber dig godkänna en försäljning")
+        self.assertEqual(self.notice_text(self.seller), "En köpare ber dig godkänna en försäljning. Säljdatumet saknas")
+        holder.add_role("owner", self.seller_herd.id)  # both herds are theirs: the notice's own request counts
+        db.SaleRequest.create(
+            individual=self.rabbit, from_herd=third, to_herd=self.buyer_herd, sale_date=date(2026, 6, 1)
+        )
+        inbox.notify(holder, "forsaljning_begard", None, individual=self.rabbit)
+        self.assertEqual(self.notice_text(holder), "En köpare ber dig godkänna en försäljning")
+
     def test_an_undated_request_is_taken_back_and_sent_with_a_date(self):
         request_id = self.undated()
         self.as_(self.helper)
@@ -1863,6 +1887,9 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertNotIn("None", text)
         sale_request.run_deadlines(created + ESCALATED)
         self.assertTrue(sale_request.escalated(db.SaleRequest.get_by_id(request_id)))
+        self.assertEqual(self.answer(request_id, "datum-okant").status_code, 200)  # the seller may still say so
+        item = db.InboxItem.get(db.InboxItem.ref_id == request_id, db.InboxItem.ref_type == sale_request.KIND)
+        self.assertEqual(item.ref_data["why"], "datum_okant")
 
 
 class TestEscalation(SaleRequestCase):

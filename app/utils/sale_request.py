@@ -1041,7 +1041,7 @@ def _settle_locked(request, user):
                 .where(
                     HerdTracking.individual == request.individual_id,
                     HerdTracking.herd == request.to_herd_id,
-                    HerdTracking.kind == "TRANSFER",
+                    HerdTracking.kind.in_(("TRANSFER", "CORRECTION")),
                     ht_not_voided(),
                 )
                 .order_by(*ht_order_desc())
@@ -1527,7 +1527,8 @@ def _held_json(item, rabbit, holder, user):
         escalation = _escalations(waiting).where(InboxItem.state.in_(inbox.OPEN_STATES)).first()  # as escalated()
         own = waiting.inbox_item_id == item.id  # an answer here ends its document; another's is answered there
         answers = escalation is not None and manager
-        seller_date = (escalation.ref_data or {}).get("seller_date") if escalation else None
+        why = (escalation.ref_data or {}) if escalation else {}
+        seller_date = why.get("seller_date")
         waiting = {
             "id": waiting.id,
             "herd": waiting.from_herd.herd,
@@ -1535,7 +1536,12 @@ def _held_json(item, rabbit, holder, user):
             "from_item": own,  # its handler may take it back (retract_for_item)
             "undated": waiting.sale_date is None and seller_date is None,  # #761
             "request": (
-                {**_json(waiting, "seller", {waiting.id}), "seller": holder.herd, "seller_date": seller_date}
+                {
+                    **_json(waiting, "seller", {waiting.id}),
+                    "seller": holder.herd,
+                    "why": WHY.get(why.get("why")),
+                    "seller_date": seller_date,
+                }
                 if answers and own
                 else None
             ),

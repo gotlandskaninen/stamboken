@@ -286,6 +286,10 @@ for (const width of [375, 1280]) {
 
     // the case the request was sent from answers it too
     await open(manager, `/stamboken/inkorg/${sale.item}`);
+    await expect(
+      manager.getByText(/Säljarens skäl: Inte såld\./),
+    ).toBeVisible();
+    await shot(manager, info, "4-genbanksansvarig-ser-skalet");
     await manager
       .getByRole("button", { name: "Svara i säljarens ställe" })
       .click();
@@ -296,7 +300,7 @@ for (const width of [375, 1280]) {
     await expect(
       buyer.getByText(/avvisad\. Skäl: Kaninen är inte såld\./),
     ).toBeVisible();
-    await shot(buyer, info, "4-koparen-laser-skalet");
+    await shot(buyer, info, "5-koparen-laser-skalet");
     expect(await holder(manager, sale.rabbit)).toBe(sale.seller);
   });
 }

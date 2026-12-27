@@ -2775,14 +2775,17 @@ def _notice_text(notice, number):
             return "Mejl från Stamboken går till adressen på ditt konto"
         return f"Mejl från Stamboken går nu till adressen i matrikeln: {address}"
     if notice.kind == "forsaljning_begard":
-        undated = SaleRequest.select().where(
-            SaleRequest.individual == notice.individual_id,
-            SaleRequest.from_herd.in_(list(notice.user.effective_herd_ids())),  # not a former holder's
-            SaleRequest.state == "vantar",
-            SaleRequest.sale_date.is_null(True),
-            SaleRequest.created_at <= notice.created_at,
+        asked = (  # the request _sale_request_herds links to
+            SaleRequest.select()
+            .where(
+                SaleRequest.individual == notice.individual_id,
+                SaleRequest.from_herd.in_(list(notice.user.effective_herd_ids())),
+                SaleRequest.created_at <= notice.created_at,
+            )
+            .order_by(SaleRequest.id.desc())
+            .first()
         )
-        if undated.exists():  # #761
+        if asked is not None and asked.state == "vantar" and asked.sale_date is None:  # #761
             return f"{NOTICE_TEXTS[notice.kind]}. Säljdatumet saknas"
     return NOTICE_TEXTS.get(notice.kind, notice.kind)
 

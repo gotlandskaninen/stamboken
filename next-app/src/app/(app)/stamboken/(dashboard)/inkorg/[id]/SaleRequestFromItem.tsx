@@ -211,6 +211,12 @@ export function SaleRequestFromItem({
             !escalated &&
             " Har säljaren undertecknat försäljningen på intyget, dra tillbaka begäran och registrera försäljningen direkt."}
         </p>
+        {request?.why && (
+          <p className={styles.muted}>
+            {request.why}
+            {request.reason && ` Säljarens skäl: ${request.reason}`}
+          </p>
+        )}
         {item && (
           <Link
             className="sb-btn sb-btn-sm"
