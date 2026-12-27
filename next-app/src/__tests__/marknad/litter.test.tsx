@@ -309,6 +309,7 @@ describe("the form of a litter's ad", () => {
     );
     expect(kits().map((box) => box.checked)).toEqual([true, true, false]);
     expect(screen.getByText("Kön inte klart än")).toBeInTheDocument();
+    expect(screen.getByText(/^Född 2 november 2026/)).toBeInTheDocument();
     expect(
       screen.getByText("Enligt kullistan ska du behålla den."),
     ).toBeInTheDocument();

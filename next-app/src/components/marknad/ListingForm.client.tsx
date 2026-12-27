@@ -549,7 +549,9 @@ export function ListingForm({
             <p>
               {[
                 litter.born &&
-                  t("ads.form.born", { date: dayText(litter.born, locale) }),
+                  capitalized(
+                    t("ads.form.born", { date: dayText(litter.born, locale) }),
+                  ),
                 litter.size !== null &&
                   t("ads.litter.size", { count: litter.size }),
               ]
@@ -962,7 +964,7 @@ export function ListingForm({
             saved
               ? "/stamboken/annonser"
               : litter
-                ? "/stamboken/min-besattning?tab=kullar"
+                ? `/stamboken/min-besattning?tab=breeding&breeding=${litter.id}`
                 : chosen[0]
                   ? rabbitPage(chosen[0])
                   : "/stamboken/annonser"

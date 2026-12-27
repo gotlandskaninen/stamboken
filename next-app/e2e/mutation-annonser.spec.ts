@@ -788,3 +788,182 @@ test("ett konto utan medlemskap får ingen knapp för sökes-annons och nekas p�
   await check(owner);
   await shot(owner, "nekad-utan-medlemskap");
 });
+
+// a litter of its own, born on a day no other spec uses; removing it takes its ads and photos with it
+const LITTER = {
+  breeding_herd: HERD,
+  mother: "G1274-2112",
+  father: "G1274-2111",
+};
+const born = () =>
+  new Date(Date.now() - 56 * 86_400_000).toISOString().slice(0, 10);
+
+async function removeLitters(seller: Page) {
+  const { breedings } = await (
+    await seller.request.get(`/api/breeding/${HERD}`)
+  ).json();
+  for (const litter of breedings) {
+    if (litter.mother !== LITTER.mother || litter.birth_date < "2026-09-01")
+      continue;
+    const { roster } = await (
+      await seller.request.get(`/api/v2/breeding/${litter.id}/roster`)
+    ).json();
+    const removed = await seller.request.delete(
+      `/api/v2/breeding/${litter.id}?roster=${roster.length}&mating=delete`,
+    );
+    expect(removed.status(), await removed.text()).toBe(204);
+  }
+}
+
+async function addLitter(seller: Page) {
+  const post = async (path: string, data: object) => {
+    const answer = await seller.request.post(`/api/v2/breeding${path}`, {
+      data,
+    });
+    expect(answer.ok(), await answer.text()).toBeTruthy();
+    return answer.json();
+  };
+  const mated = new Date(Date.parse(born()) - 31 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const { id } = await post("", { ...LITTER, date: mated });
+  await post(`/${id}/birth`, {
+    date: born(),
+    litter_size: 3,
+    litter_size6w: 3,
+  });
+  return id as number;
+}
+
+for (const width of WIDTHS) {
+  test(`säljaren annonserar en kull från Kullar och parningar, och en utomstående läser vid ${width} px`, async ({
+    browser,
+  }) => {
+    const seller = await as(browser, "member", width);
+    await removeLitters(seller);
+    try {
+      const litter = await addLitter(seller);
+      const list = `/stamboken/min-besattning?tab=breeding&breeding=${litter}`;
+      const card = seller.locator(`#breeding-${litter}`);
+      await seller.goto(list);
+      const advertise = card.getByRole("link", { name: "Annonsera kullen" });
+      await expect(advertise).toBeVisible({ timeout: 90_000 });
+      await hydrated(card.getByRole("button", { name: "Detaljer" }));
+
+      // a photo of the litter, on its card; the card stays open through the dialog
+      const chooser = seller.waitForEvent("filechooser");
+      await card.getByRole("button", { name: "Lägg till bilder" }).click();
+      const buffer = await sharp({
+        create: {
+          width: 800,
+          height: 600,
+          channels: 3,
+          background: "#7a9e7e",
+        },
+      })
+        .jpeg()
+        .toBuffer();
+      await (
+        await chooser
+      ).setFiles({ name: "kull.jpg", mimeType: "image/jpeg", buffer });
+      const dialog = seller.getByRole("dialog");
+      await expect(dialog).toContainText("Bilderna hör till kullen");
+      await check(seller);
+      await shot(seller, "kull-bild-dialog");
+      await dialog.getByRole("button", { name: "Ladda upp" }).click();
+      await expect(card.getByAltText("Bild 1 av 1 på kullen")).toBeVisible({
+        timeout: 60_000,
+      });
+      await check(seller);
+      await shot(seller, "kull-kort");
+
+      await advertise.click();
+      await expect(heading(seller, "Skriv annonsen")).toBeVisible({
+        timeout: 60_000,
+      });
+      const preview = seller.getByRole("button", { name: "Förhandsgranska" });
+      await hydrated(preview);
+      const kits = seller
+        .getByRole("group", { name: "Vilka ungar är till salu?" })
+        .getByRole("checkbox");
+      await expect(kits).toHaveCount(3);
+      await kits.first().uncheck();
+      await seller.getByLabel("Berätta om ungarna").fill("Nyfikna och tama.");
+      await seller.getByRole("combobox", { name: "Ort" }).fill("Visby");
+      await seller.getByRole("option", { name: "Visby, Gotland" }).click();
+      await seller
+        .getByLabel("Pris i kronor per unge (om du vill)")
+        .fill("300");
+      await check(seller);
+      await shot(seller, "kull-formular");
+      await preview.click();
+      await expect(heading(seller, "Så här ser annonsen ut")).toBeVisible({
+        timeout: 60_000,
+      });
+      await check(seller);
+      await shot(seller, "kull-forhandsgranskning");
+      await seller.getByRole("button", { name: "Publicera" }).click();
+      await expect(seller.getByText("Det här är din annons.")).toBeVisible({
+        timeout: 60_000,
+      });
+      const id = Number(new URL(seller.url()).pathname.split("/").at(-1));
+
+      await seller.goto(list);
+      await expect(card.getByText(/^Annonserad till /)).toBeVisible({
+        timeout: 60_000,
+      });
+      await check(seller);
+      await shot(seller, "kull-kort-annonserad");
+      // the keeper of the herd reads whose ad it is, and may not change it
+      const keeper = await as(browser, "keeper", width);
+      await keeper.goto(`${list}&herd=${HERD}`);
+      const theirs = keeper.locator(`#breeding-${litter}`);
+      await expect(theirs.getByText(/^Annonsen står på /)).toBeVisible({
+        timeout: 90_000,
+      });
+      await expect(
+        theirs.getByRole("link", { name: "Ändra annonsen" }),
+      ).toHaveCount(0);
+      await check(keeper);
+      await shot(keeper, "kull-kort-skotare");
+
+      await seller.goto("/stamboken/annonser");
+      await expect(
+        seller.getByRole("heading", { name: /^Kull efter G1274-2112 / }),
+      ).toBeVisible({ timeout: 60_000 });
+      await check(seller);
+      await shot(seller, "kull-mina-annonser");
+
+      const outsider = await as(browser, null, width);
+      await outsider.goto("/annonser");
+      const listed = outsider.locator(`a[href="/annonser/${id}"]`);
+      await expect(listed).toContainText("2 ungar till salu");
+      await expect(listed).toContainText("8 veckor");
+      await expect(listed).toContainText("300 kr per unge");
+      await check(outsider);
+      await shot(outsider, "kull-listan");
+      await listed.click();
+      await expect(
+        outsider.getByRole("list", { name: "Ungar till salu" }),
+      ).toBeVisible();
+      await expect(
+        outsider.getByText(
+          "Träffa ungarna, och gärna mamman, innan du betalar.",
+        ),
+      ).toBeVisible();
+      // the parents' numbers are for members only
+      await expect(outsider.getByText(HERD)).toHaveCount(0);
+      await check(outsider);
+      await shot(outsider, "kull-annons");
+
+      // another member has no right to the litter
+      const stranger = await as(browser, "newcomer", width);
+      await stranger.goto(`/stamboken/annonser/ny?kull=${litter}`);
+      await expect(stranger.getByText("Kullen finns inte.")).toBeVisible({
+        timeout: 60_000,
+      });
+    } finally {
+      await removeLitters(seller);
+    }
+  });
+}
