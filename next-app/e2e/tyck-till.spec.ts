@@ -310,10 +310,10 @@ test.describe("Tyck till, inloggad", () => {
 test.describe("Tyck till, adressen vi svarar till", () => {
   test.use({ storageState: LOGGED_OUT });
   const KEEPER = "test-keeper-matrikel@example.org"; // the account has another one
-  for (const [role, address, where] of [
-    ["keeper", KEEPER, "din e-postadress i matrikeln"],
-    ["member", "test-member@test.local", "din e-postadress i matrikeln"],
-    ["manager", "test-gk-mgr@test.local", "adressen på ditt konto"],
+  for (const [role, address, changes] of [
+    ["keeper", KEEPER, true],
+    ["member", "test-member@test.local", true],
+    ["manager", "test-gk-mgr@test.local", false], // no person in the matrikel
   ] as const)
     for (const width of [375, 1280])
       test(`${role}, ${width} px: the form and the receipt name the same address`, async ({
@@ -332,10 +332,20 @@ test.describe("Tyck till, adressen vi svarar till", () => {
           .getByRole("contentinfo")
           .getByRole("button", { name: "Tyck till" })
           .click();
-        await expect(
-          dialog(page).getByText(`skriver vi till ${address}, ${where}`),
-        ).toBeVisible();
+        const line = dialog(page).getByText(`Vi mejlar dig på ${address}`);
+        await expect(line).toBeVisible();
+        const change = dialog(page).getByRole("link", { name: "Byt adress" });
+        await expect(change).toHaveCount(changes ? 1 : 0);
         await noHorizontalScroll(page);
+        if (changes) {
+          const opened = context.waitForEvent("page");
+          await change.click();
+          const tab = await opened;
+          await expect(tab.getByLabel("E-post", { exact: true })).toHaveValue(
+            address,
+          );
+          await tab.close();
+        }
         if (width === 1280) return; // an account may send five an hour
         await fillIn(page, "Något fungerar inte");
         await dialog(page).getByRole("button", { name: "Skicka" }).click();

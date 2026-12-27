@@ -110,7 +110,10 @@ och bilderna som bilagor. Raden `Från:` har avsändarens namn och e-postadress,
 och `Reply-To` är adressen. Med `kontakt` tas kontots namn och adressen från
 matrikeln när mejlet byggs, eller kontots adress om matrikeln ingen har
 (`user_address`, se [mejl.md](mejl.md#mejl-till-ett-konto)). `reply_to` i svaret är samma
-adress, och formuläret visar den ur `register_email` i `GET /api/user`. Formuläret i Stamboken och medlemsregistret skickar det alltid och
+adress, och formuläret visar den ur `register_email` i `GET /api/user`: "Vi mejlar dig på …" med länken
+**Byt adress** till Min profil, i en ny flik så att det man har skrivit står kvar. Länken visas bara när
+adressen går att byta där (`can_change_email`, inte utan person och inte för ett friexemplar) och aldrig
+i testmiljön. Konto-kortet i Min profil har samma rad (`MailAddressLine`). Formuläret i Stamboken och medlemsregistret skickar det alltid och
 visar det i en text i stället för ett val. Finns ingen användbar adress i matrikeln eller på kontot
 kan man skriva en, frivilligt. En
 sida som öppnades före ändringen och har det gamla krysset tomt skickar inte

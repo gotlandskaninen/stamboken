@@ -95,6 +95,10 @@
   flex-wrap: wrap;
 }
 
+/* Below the sticky top bar when a link leads here. */
+.linkTarget {
+  scroll-margin-top: 80px;
+}
 .kv {
   margin: 0;
   display: flex;

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
+import { MailAddressLine, mailAddress } from "@/components/MailAddressLine";
 import { useOptionalUser } from "@/lib/user-context";
 import { useOptionalMode } from "@/lib/mode-context";
 import { readModeCookieClient } from "@/lib/mode";
@@ -50,9 +51,6 @@ type Errors = Partial<
 >;
 type Done = Extract<TyckTillResult, { ok: true }>;
 
-// As mail.py's _ADDRESS: an account address the server cannot mail is treated as none.
-const MAILABLE = /^[^@\s<>,;"']+@[^@\s<>,;"']+$/;
-
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function Icon({ d, children }: { d?: string; children?: React.ReactNode }) {
@@ -79,10 +77,7 @@ function Sheet({
   const user = useOptionalUser();
   const tabMode = useOptionalMode();
   const loggedIn = user !== null;
-  // As the server's user_address (mail.py): the matrikel's address before the account's own.
-  const address =
-    user?.register_email ||
-    (user && MAILABLE.test(user.email.trim()) ? user.email.trim() : "");
+  const address = user ? mailAddress(user) : "";
   // The account the draft was begun as: the server refuses it from another, signed in from another tab.
   const [ownerId] = useState(user?.id);
   const dlgRef = useRef<HTMLDialogElement>(null);
@@ -874,10 +869,8 @@ function Sheet({
                           : "Föreningen får din e-postadress, så att vi kan svara dig. Den läggs aldrig ut på GitHub."}
                       </p>
                       <p className={styles.hint}>
-                        Behöver vi svara skriver vi till {address},{" "}
-                        {user.register_email
-                          ? "din e-postadress i matrikeln. Du ändrar den under Profil."
-                          : "adressen på ditt konto."}
+                        {/* A tab of its own: what is typed here stays. */}
+                        <MailAddressLine user={user} newTab />
                       </p>
                     </>
                   ) : (

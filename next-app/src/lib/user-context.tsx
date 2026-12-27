@@ -25,6 +25,8 @@ export interface UserContext {
   listings?: Mode;
   /** Where the association mails the account: its person's address in the matrikel. null: `email`, the account's own. */
   register_email?: string | null;
+  /** Min profil takes a new address from the account's person: not without a person, nor for a friexemplar. */
+  can_change_email?: boolean;
 }
 
 const UserCtx = createContext<UserContext | null>(null);

@@ -240,9 +240,10 @@ rutan finns kvar när du stänger Tyck till.
 
 Skickar du inifrån Stamboken eller medlemsregistret får föreningen alltid ditt namn och din
 e-postadress, så att den kan svara dig. De läggs aldrig ut på GitHub. Svaret går till din
-e-postadress i matrikeln, som du ändrar under [Profil](#uppdatera-din-profil). Finns ingen
-adress där går det till adressen på ditt konto, och har kontot heller ingen
-kan du skriva en i **Din e-postadress (frivillig)**. På den publika
+e-postadress i matrikeln. Formuläret visar den efter "Vi mejlar dig på", och **Byt adress** öppnar
+din [profil](#uppdatera-din-profil) i en ny flik. Finns ingen adress i matrikeln går svaret till
+adressen på ditt konto, och har kontot heller ingen kan du skriva en i
+**Din e-postadress (frivillig)**. På den publika
 webbplatsen, inloggningssidorna, intygens kontrollsida och felsidorna frågar formuläret
 efter din e-postadress, också när du är inloggad.
 
@@ -2172,6 +2173,8 @@ på den. Vart den leder beror på vad den gäller:
 - en notis om köparens e-postadress leder till
   [Kontrollera köparens e-postadress](#kontrollera-köparens-e-postadress);
 - en notis om att ditt inskick är klart leder till **Mina inskick**;
+- en notis om att mejl från Stamboken nu går till adressen i matrikeln leder till
+  **Kontaktuppgifter** under **Profil**, där du kan byta den;
 - en notis om att en kull kan slutföras leder till **Årsrapport**, och efter rundan till
   **Kullar och parningar**;
 - övriga notiser leder till ärendet i inkorgen.

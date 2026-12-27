@@ -157,7 +157,7 @@ export function KontaktClient({
     });
 
   return (
-    <section className="sb-card">
+    <section id="kontaktuppgifter" className={`sb-card ${styles.linkTarget}`}>
       <div className={styles.cardHead}>
         <h3 className={`sb-h6 ${styles.cardTitle}`}>Kontaktuppgifter</h3>
       </div>
