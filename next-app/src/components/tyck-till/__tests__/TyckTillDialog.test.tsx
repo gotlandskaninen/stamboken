@@ -153,9 +153,6 @@ describe("TyckTillDialog", () => {
       );
     const line = () => screen.getByText(/Vi mejlar dig på/);
     await back();
-    expect(fetch).not.toHaveBeenCalled(); // only after Byt adress
-    fireEvent.click(screen.getByRole("link", { name: "Byt adress" }));
-    await back();
     expect(line()).toHaveTextContent("gammal@exempel.se");
     const changed = { ...me, register_email: "ny@exempel.se" };
     answer = Response.json({ ...changed, id: member.id + 1 });
@@ -164,6 +161,9 @@ describe("TyckTillDialog", () => {
     answer = Response.json(changed);
     await back();
     expect(line()).toHaveTextContent("ny@exempel.se");
+    answer = Response.json({ ...me, register_email: "nyare@exempel.se" });
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(line()).toHaveTextContent("nyare@exempel.se"); // two windows side by side
     expect(text).toHaveValue("Knappen svarar inte");
     vi.unstubAllGlobals();
   });
@@ -186,13 +186,11 @@ describe("TyckTillDialog", () => {
       </ModeProvider>
     );
     const { rerender } = render(page(member));
-    fireEvent.click(screen.getByRole("link", { name: "Byt adress" }));
     const back = () =>
       act(
         async () => void document.dispatchEvent(new Event("visibilitychange")),
       );
-    await back();
-    await back();
+    await back(); // the first was as the form opened
     await act(async () => answers[1]("ny@exempel.se"));
     await act(async () => answers[0]("gammal@exempel.se"));
     const line = () => screen.getByText(/Vi mejlar dig på/);

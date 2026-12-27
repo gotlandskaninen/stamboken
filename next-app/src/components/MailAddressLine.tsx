@@ -24,11 +24,12 @@ export function MailAddressLine({
   newTab?: boolean;
 }) {
   const mode = useOptionalMode();
-  const [changing, setChanging] = useState(false);
   const [reread, setReread] = useState<UserContext | null>(null);
-  // Back from the other tab: the address may be another. Signed out by the change, the old one stays until login.
+  const canChange = user.can_change_email && mode === "prod";
+  // The address may have been changed in the other tab since the page was read. Signed out by the change, the old
+  // one stays until login.
   useEffect(() => {
-    if (!changing) return;
+    if (!newTab || !canChange) return;
     let latest: AbortController | undefined; // a slow answer from before the change must not come last
     const read = async () => {
       if (document.visibilityState !== "visible") return;
@@ -41,29 +42,28 @@ export function MailAddressLine({
         // No answer: the receipt names the address used.
       }
     };
+    read();
     document.addEventListener("visibilitychange", read);
+    window.addEventListener("focus", read); // two windows side by side are both visible all along
     return () => {
       latest?.abort();
       document.removeEventListener("visibilitychange", read);
+      window.removeEventListener("focus", read);
     };
-  }, [changing]);
+  }, [newTab, canChange]);
   const address = mailAddress(reread?.id === user.id ? reread : user);
   if (!address) return null;
   return (
     <>
       Vi mejlar dig på{" "}
       <strong style={{ overflowWrap: "anywhere" }}>{address}</strong>
-      {user.can_change_email && mode === "prod" && (
+      {canChange && (
         <>
           {" "}
           <Link
             href={EMAIL_CHANGE_HREF}
             className="sb-link"
-            {...(newTab && {
-              target: "_blank",
-              rel: "noopener",
-              onClick: () => setChanging(true),
-            })}
+            {...(newTab && { target: "_blank", rel: "noopener" })}
           >
             Byt adress
           </Link>
