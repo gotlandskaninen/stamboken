@@ -381,6 +381,20 @@
 .ask textarea {
   width: 100%;
 }
+.goesTo {
+  font-size: 16px;
+  line-height: 1.4;
+}
+.thread .muted {
+  font-size: 14px;
+}
+/* a part of the messages' card, not a card in it */
+.thread .ask {
+  width: 100%;
+  padding: 14px 0 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
 .noteAbout {
   border: 0;
   margin: 0;
@@ -391,6 +405,7 @@
   gap: 8px;
   align-items: center;
   min-height: 44px;
+  padding-block: 4px;
 }
 .history summary {
   cursor: pointer;
@@ -1120,6 +1135,15 @@
 .inbox a:global(.sb-btn-secondary):hover,
 .undoBar button:hover {
   background: var(--sb-skog-soft);
+}
+.inbox :global(.sb-btn-ghost) {
+  --bg: transparent;
+  --bd: transparent;
+  --fg: var(--sb-ink);
+}
+.inbox :global(.sb-btn-ghost):enabled:hover {
+  background: var(--sb-paper-2);
+  border-color: transparent;
 }
 .inbox :global(.sb-btn):disabled {
   --bg: var(--sb-paper-2);

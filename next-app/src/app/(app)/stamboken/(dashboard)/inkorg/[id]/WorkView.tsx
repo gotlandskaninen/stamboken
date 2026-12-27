@@ -479,7 +479,7 @@ export function WorkView({
     doc ? initialFrame(doc) : null,
   );
   const [selectedRect, setSelectedRect] = useState<number | null>(null);
-  // "Bifoga utsnitt": the frame on the photo, in the view's rotation.
+  // "Skicka med en del av fotot": the frame on the photo, in the view's rotation.
   const [crop, setCrop] = useState<Rect | null>(null);
   // Which question the frame on the photo goes with: two forms may be open, and only one of them asked for it.
   const [cropFor, setCropFor] = useState<"messages" | "differs">("messages");
@@ -941,7 +941,9 @@ export function WorkView({
                   key={doc?.id ?? 0}
                   itemId={item.id}
                   replyTo={item.reply_to ?? null}
-                  breederHerd={doc?.breeder_herd ?? null}
+                  breederHerd={
+                    doc?.breeder_herd ?? item.waiting_on?.herd ?? null
+                  }
                   managers={item.can_ask_managers === true}
                   // A part of the photo at an unsaved angle would be cut at the saved one.
                   documentId={doc && !masking && !unsavedAngle ? doc.id : null}

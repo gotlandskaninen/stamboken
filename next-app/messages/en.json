@@ -448,7 +448,7 @@
       "herd": "The herd that should get the question",
       "goesTo": "This will be a mail to",
       "comesBack": "The answer comes here, to the case.",
-      "attach": "Attach part of the photo",
+      "attach": "Send part of the photo along",
       "frame": "Drag the frame on the photo around what the question is about.",
       "frameDiffers": "Drag the frame on the photo around the lines that differ. Leave out the seller and the buyer.",
       "send": "Send the mail",
