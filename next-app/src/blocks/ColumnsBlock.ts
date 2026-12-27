@@ -1,4 +1,5 @@
 import type { Block } from "payload";
+import { IMAGE_ONLY } from "../lib/films";
 
 export const ColumnsBlock: Block = {
   slug: "columns",
@@ -31,6 +32,7 @@ export const ColumnsBlock: Block = {
           name: "image",
           type: "upload",
           relationTo: "media",
+          filterOptions: IMAGE_ONLY,
           label: "Bild",
         },
       ],

@@ -1,6 +1,11 @@
 import type { CollectionConfig } from "payload";
 import { isEditorOrAdmin } from "../access/isEditorOrAdmin";
-import { FILM_NAMES } from "../lib/films";
+import { FILM_NAMES, IMAGE_ONLY } from "../lib/films";
+import {
+  checkFilmBeforeFileSwap,
+  filmFormatError,
+  filmNameError,
+} from "../hooks/checkFilm";
 import {
   revalidatePagesAfterMediaChange,
   revalidatePagesAfterMediaDelete,
@@ -9,6 +14,7 @@ import {
 export const Media: CollectionConfig = {
   slug: "media",
   hooks: {
+    beforeOperation: [checkFilmBeforeFileSwap],
     afterChange: [revalidatePagesAfterMediaChange],
     afterDelete: [revalidatePagesAfterMediaDelete],
   },
@@ -65,10 +71,7 @@ export const Media: CollectionConfig = {
           label: "Filmens namn",
           index: true,
           admin: { description: `Ett av namnen: ${FILM_NAMES.join(", ")}.` },
-          validate: (value: string | null | undefined) =>
-            !value ||
-            (FILM_NAMES as readonly string[]).includes(value) ||
-            `Skriv ett av namnen: ${FILM_NAMES.join(", ")}.`,
+          validate: (value: string | null | undefined) => filmNameError(value),
         },
         {
           name: "filmFormat",
@@ -81,14 +84,14 @@ export const Media: CollectionConfig = {
           validate: (
             value: unknown,
             { siblingData }: { siblingData: { film?: string | null } },
-          ) => !siblingData?.film || !!value || "Välj filmens format.",
+          ) => filmFormatError(siblingData?.film, value),
         },
         {
           name: "filmStill",
           type: "upload",
           relationTo: "media",
           label: "Stillbild",
-          filterOptions: { mimeType: { contains: "image" } },
+          filterOptions: IMAGE_ONLY,
           admin: {
             description:
               "Bilden som visas innan någon trycker på spela, i samma format som filmen.",

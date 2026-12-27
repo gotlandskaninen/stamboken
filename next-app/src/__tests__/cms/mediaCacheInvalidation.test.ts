@@ -41,7 +41,6 @@ vi.mock("payload", () => ({
 }));
 
 import { getPublishedPage } from "@/lib/payload-queries";
-import "@/lib/films-server"; // registers the films' cache entry
 import { Media } from "@/collections/Media";
 
 const media = { id: 3, url: "/cms-api/media/file/new.jpg", alt: "Ny" };
@@ -61,7 +60,6 @@ describe("Media changes revalidate cached CMS reads", () => {
     const tags = h.entries.flatMap((e) => e.tags);
     expect(tags).toContain("navigation");
     expect(tags).toContain("page-om-oss");
-    expect(tags).toContain("films");
   });
 
   it.each([

@@ -131,8 +131,8 @@ release. I manualen är en film en länk som står ensam i ett stycke:
 ```
 
 Hemsidan visar en spelare i stället för länken, med länktexten som rubrik. På GitHub leder
-länken till spelaren. Finns filmen inte i mediebiblioteket visas ingenting, och länken på
-sidan Årsrapport visas inte heller.
+länken till spelaren. Finns filmen inte i mediebiblioteket visar hemsidan ingenting där, och
+länken på sidan Årsrapport visas inte heller.
 
 **Lägg in en film:** öppna `/admin` → Media och ladda upp stillbilden (png eller jpg) och
 filmen (mp4, högst 25 MB). Öppna **Film i manualen** på filmen och fyll i filmens namn,
@@ -140,7 +140,8 @@ formatet och stillbilden. Gör det en gång för det stående formatet (mobil) o
 det liggande (dator). Finns bara ett format visas det överallt.
 
 **Byt en film:** öppna den i Media, ladda upp den nya filen och spara. Uppgifterna under
-**Film i manualen** står kvar, och den nya filmen visas direkt.
+**Film i manualen** står kvar, och den nya filmen visas direkt. En post med filmens namn tar
+bara emot en ny mp4-fil.
 
 **En ny film:** lägg till namnet i `FILM_NAMES` i `next-app/src/lib/films.ts` och länken i
 manualen.

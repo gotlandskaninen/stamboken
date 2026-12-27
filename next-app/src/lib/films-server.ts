@@ -1,43 +1,46 @@
-import { unstable_cache } from "next/cache";
 import { getPayload } from "payload";
 import config from "@payload-config";
 import { REPORT_FILM, type Films } from "./films";
 
-const loadFilms = unstable_cache(
-  async (): Promise<Films> => {
-    const payload = await getPayload({ config });
-    const { docs } = await payload.find({
-      collection: "media",
-      where: { film: { exists: true }, mimeType: { equals: "video/mp4" } },
-      sort: "-updatedAt",
-      depth: 1, // the still's url
-      pagination: false,
-    });
-    const films: Films = {};
-    for (const { film, filmFormat, filmStill, url } of docs) {
-      if (!film || !filmFormat || !url) continue;
-      const formats = (films[film] ??= {});
-      // Two files for the same place: the one saved last is shown.
-      formats[filmFormat] ??= {
-        url,
-        poster:
-          (filmStill && typeof filmStill === "object" && filmStill.url) ||
-          undefined,
-      };
-    }
-    return films;
-  },
-  ["films"],
-  // Expired by every change in the media library (hooks/revalidateCache.ts).
-  { tags: ["films"] },
-);
+// Read at every page view, never cached: a read in flight while a file is replaced could cache the deleted url.
+async function loadFilms(): Promise<Films> {
+  const payload = await getPayload({ config });
+  const { docs } = await payload.find({
+    collection: "media",
+    where: { film: { exists: true }, mimeType: { equals: "video/mp4" } },
+    sort: "-updatedAt",
+    depth: 1, // the still's url
+    pagination: false,
+  });
+  const films: Films = {};
+  for (const { film, filmFormat, filmStill, url } of docs) {
+    if (!film || !filmFormat || !url) continue;
+    const formats = (films[film] ??= {});
+    // Two files for the same place: the one saved last is shown.
+    formats[filmFormat] ??= {
+      url,
+      poster:
+        (filmStill && typeof filmStill === "object" && filmStill.url) ||
+        undefined,
+    };
+  }
+  return films;
+}
 
-/** The films in the media library; none when the CMS does not answer (never cached). */
+/** The films in the media library; none when the CMS fails or is slow, so the page never waits for a film. */
 export async function getFilms(): Promise<Films> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await loadFilms();
+    return await Promise.race([
+      loadFilms(),
+      new Promise<Films>((resolve) => {
+        timer = setTimeout(resolve, 2000, {});
+      }),
+    ]);
   } catch {
     return {};
+  } finally {
+    clearTimeout(timer);
   }
 }
 

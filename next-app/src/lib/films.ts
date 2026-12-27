@@ -29,3 +29,6 @@ export function filmInHref(href: unknown): string | null {
     )?.[1] ?? null
   );
 }
+
+/** The upload fields that show their file as an image: the library also takes mp4 and pdf. */
+export const IMAGE_ONLY = { mimeType: { contains: "image" } };

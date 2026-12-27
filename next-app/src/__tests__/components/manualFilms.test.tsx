@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { ManualArticle } from "@/components/manual/ManualArticle";
 import { FILM_NAMES, type Films } from "@/lib/films";
 
@@ -54,10 +54,9 @@ describe("films in the manual", () => {
     expect(screen.queryByRole("link", { name: /^Film/ })).toBeNull();
   });
 
-  it("keeps a started film when the phone is turned", async () => {
+  it("keeps the file when the phone is turned", async () => {
     screenWidth(375);
     const { again } = await show(FILM, BOTH);
-    fireEvent.play(video());
     screenWidth(932);
     again();
     expect(video().getAttribute("src")).toBe("/s.mp4");
@@ -71,10 +70,13 @@ describe("films in the manual", () => {
     expect(video().getAttribute("src")).toBe("/s.mp4");
   });
 
-  it("shows neither player nor link for a missing film", async () => {
+  it("leaves only the anchor for a missing film", async () => {
     screenWidth(1280);
     const { container } = await show(FILM);
     expect(container.querySelector("video, figure")).toBeNull();
+    expect(
+      container.querySelector("#film-sa-gor-du-arsrapporten"),
+    ).toBeTruthy();
     expect(screen.queryByText(/^Film/)).toBeNull();
     expect(screen.getByText("Texten står kvar.")).toBeTruthy();
   });

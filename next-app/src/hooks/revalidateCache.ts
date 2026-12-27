@@ -56,10 +56,9 @@ export const revalidatePageAfterDelete: CollectionAfterDeleteHook = ({
   return doc;
 };
 
-// Cached pages embed their Media docs (hero, inline images), the cached
-// navigation embeds the dropdown image url and the manual's films are Media, so
-// a changed alt-text, caption or replaced file must invalidate every page, the
-// navigation and the films, not one slug.
+// Cached pages embed their Media docs (hero, inline images) and the cached
+// navigation embeds the dropdown image url, so a changed alt-text, caption or
+// replaced file must invalidate every page and the navigation, not one slug.
 // Expire immediately ("default" is stale-while-revalidate): Payload deletes the
 // replaced file, so the first read after the change must not see its old url.
 const EXPIRE_NOW = { expire: 0 };
@@ -69,7 +68,6 @@ export const revalidatePagesAfterMediaChange: CollectionAfterChangeHook = ({
 }) => {
   safeRevalidateTag("pages", EXPIRE_NOW);
   safeRevalidateTag("navigation", EXPIRE_NOW);
-  safeRevalidateTag("films", EXPIRE_NOW);
   return doc;
 };
 
@@ -78,7 +76,6 @@ export const revalidatePagesAfterMediaDelete: CollectionAfterDeleteHook = ({
 }) => {
   safeRevalidateTag("pages", EXPIRE_NOW);
   safeRevalidateTag("navigation", EXPIRE_NOW);
-  safeRevalidateTag("films", EXPIRE_NOW);
   return doc;
 };
 

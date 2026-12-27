@@ -100,8 +100,8 @@ function components(
         />
       );
     },
-    // A paragraph that is only a link to a film becomes the player, or nothing
-    // while the film is not in the media library.
+    // A paragraph that is only a link to a film becomes the player. While the
+    // film is not in the media library only its anchor is left, for the links.
     p: ({ node, children }) => {
       const [only, ...rest] = (node as HastNode | undefined)?.children ?? [];
       const name = rest.length ? null : filmInHref(only?.properties?.href);
@@ -109,7 +109,9 @@ function components(
       const film = films[name];
       return film ? (
         <FilmPlayer id={`film-${name}`} title={textOf(only)} film={film} />
-      ) : null;
+      ) : (
+        <div id={`film-${name}`} />
+      );
     },
     // The manual links to the site with its full address so the link also
     // works on GitHub; here it stays on whichever host serves the page.
@@ -190,10 +192,8 @@ export async function ManualArticle({
           textWrap: "pretty",
           overflowWrap: "anywhere",
           "& > :first-child": { mt: 0 },
-          "& h2, & h3, & h4": {
-            scrollMarginTop: "96px",
-            textWrap: "balance",
-          },
+          "& h2, & h3, & h4, & [id^='film-']": { scrollMarginTop: "96px" },
+          "& h2, & h3, & h4": { textWrap: "balance" },
           "& h2": {
             mt: { xs: 12, md: 16 },
             mb: 5,
