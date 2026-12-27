@@ -56,8 +56,9 @@ async function save(
     _payload: JSON.stringify(data),
     ...(file ? { file } : {}),
   };
+  // The dev server drops a connection now and then. maxRetries repeats on ECONNRESET only; a PATCH may run twice.
   return id
-    ? request.patch(`${BASE}/cms-api/media/${id}`, { multipart })
+    ? request.patch(`${BASE}/cms-api/media/${id}`, { multipart, maxRetries: 2 })
     : request.post(`${BASE}/cms-api/media`, { multipart });
 }
 
