@@ -73,7 +73,7 @@ interface Values {
   region: string;
   price: string;
   /** undefined: not chosen, so the preselection holds. null: the seller has to choose. */
-  audience?: Audience | null;
+  audience?: Audience;
   show_phone: boolean;
   show_email: boolean;
   show_number: boolean;
@@ -122,7 +122,8 @@ const valuesOf = (fields: ListingFields): Values => ({
               show_number: fields.show_number,
             }),
         price: fields.price === null ? "" : String(fields.price),
-        audience: fields.audience,
+        // none stored: the seller has not chosen, and the form preselects as for a new ad
+        audience: fields.audience ?? undefined,
       }),
 });
 
@@ -342,13 +343,6 @@ export function ListingForm({
 
   const see = () =>
     act(async () => {
-      if (!wanted && audience === null)
-        return setRefused({
-          ok: false,
-          status: 0,
-          field: "audience",
-          error: t("ads.form.chooseAudience"),
-        });
       if (litter && !kits.length)
         return setRefused({
           ok: false,

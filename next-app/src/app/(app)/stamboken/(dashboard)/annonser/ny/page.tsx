@@ -60,6 +60,9 @@ export default async function NewListingPage({
       throw error;
     }),
   ]);
+  // Back from the preview leads to a page that still offers a new ad: what was written is in the draft
+  if (typeof basis !== "string" && basis.draft)
+    redirect(`/stamboken/annonser/${basis.draft}`);
   return (
     <div className={styles.page}>
       <HostGate host={host}>

@@ -44,6 +44,9 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NOT_FOUND");
   },
+  redirect: (path: string) => {
+    throw new Error(`REDIRECT ${path}`);
+  },
   useRouter: () => ({ refresh }),
 }));
 
@@ -492,6 +495,20 @@ describe("the seller's pages", () => {
     expect(calls).toHaveLength(2);
     for (const [, options] of calls) expect(options?.byHost).toBe(true);
   });
+
+  it.each([{ kanin: "G9001-2601", id: "1" }, { kull: "12" }])(
+    "goes on with the draft there is, from %o",
+    async (from) => {
+      const before = api.getMockImplementation()!;
+      api.mockImplementation((async (path: string) =>
+        /underlag/.test(path)
+          ? underlag({ draft: 9 })
+          : before(path)) as typeof fetchApi);
+      await expect(
+        NewPage({ searchParams: Promise.resolve(from) }),
+      ).rejects.toThrow("REDIRECT /stamboken/annonser/9");
+    },
+  );
 
   it("mounts the form anew for another account, which gets nothing of what the first one wrote", async () => {
     const before = api.getMockImplementation()!;

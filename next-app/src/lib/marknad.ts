@@ -213,6 +213,8 @@ export interface Underlag {
   email: string | null;
   /** In place of the rabbits, for a litter's ad. */
   litter?: FormLitter;
+  /** For a new ad: the seller's draft of the same rabbit or litter, to go on with. */
+  draft?: number | null;
 }
 
 export interface FormKit extends ListingKit {

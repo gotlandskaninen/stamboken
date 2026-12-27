@@ -865,17 +865,14 @@ describe("the final round", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("a stored draft without an audience has none chosen, and is not previewed", async () => {
+  it("a stored draft without an audience is preselected as a new ad", async () => {
     form({ ad: draft({ fields: fields({ audience: null }) }) });
-    for (const option of screen.getAllByRole("radio"))
-      expect(option).not.toBeChecked();
+    expect(all()).toBeChecked();
     press("Förhandsgranska");
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Välj vem du vill sälja till.",
-    );
-    expect(actions.updateListing).not.toHaveBeenCalled();
-    fireEvent.click(all());
-    expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(actions.previewListing).toHaveBeenCalled());
+    // still not stored as the seller's choice
+    expect(actions.updateListing.mock.calls[0][1].audience).toBeNull();
+    expect(actions.previewListing.mock.calls[0][1].audience).toBe("alla");
   });
 
   it.each(["Testby, Testlän", "621 55", "testby"])(

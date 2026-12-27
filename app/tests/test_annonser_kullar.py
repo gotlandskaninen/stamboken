@@ -121,7 +121,7 @@ class TestPublishing(LitterTest):
         self.assertEqual(annonser.member_view(self.fresh(ad))["title"], f"Kull efter Alva och {self.father.number}")
         self.assertEqual(
             annonser.own_title_of(self.fresh(ad)),
-            f"Kull efter {self.mother.number} Alva och {self.father.number}, född 2026-02-01",
+            f"Kull efter {self.mother.number} Alva och {self.father.number}, född 1 februari 2026",
         )
 
     def test_what_the_kits_show(self):
@@ -145,6 +145,7 @@ class TestPublishing(LitterTest):
         self.refused(400, lambda: self.change(ad, kits=[foreign.id]), field="kits")
         self.assertEqual(self.kits(ad), [self.first.id, self.kept.id])
         self.refused(409, lambda: self.change(ad, kits=[]), field="kits", detail="Välj minst en unge.")
+        annonser.end(self.owner, ad)
         kit = self.kit()
         draft = self.draft(kit)
         db.Bunny.update(fate="died").where(db.Bunny.id == kit.id).execute()
@@ -175,8 +176,8 @@ class TestPublishing(LitterTest):
             ),
         ):
             with self.subTest(values=repr(values)):
-                published = self.published()
                 draft = self.draft()
+                published = self.published()
                 db.Breeding.update(**values).where(db.Breeding.id == self.litter.id).execute()
                 self.refused(400, self.publish, draft, detail=detail)
                 self.refused(400, lambda ad=published: self.change(ad, body="Ny"), detail=detail)
@@ -197,8 +198,10 @@ class TestPublishing(LitterTest):
         # said before the form is filled in
         self.refused(409, annonser.litter_basis, self.owner, self.litter.id, detail=annonser.LITTER_TAKEN)
         annonser.end(self.owner, first)
-        annonser.litter_basis(self.owner, self.litter.id)
+        # what was written is gone on with, not begun again
+        self.assertEqual(annonser.litter_basis(self.owner, self.litter.id)["draft"], second.id)
         self.publish(second)
+        self.refused(409, lambda: self.draft(self.second), field="litter", detail=annonser.LITTER_TAKEN)
 
     def test_two_publications_at_once(self):
         ads = [self.draft(self.first), self.draft(self.second)]
@@ -247,6 +250,7 @@ class TestPublishing(LitterTest):
     def test_the_form(self):
         basis = annonser.litter_basis(self.owner, self.litter.id)
         self.assertEqual((basis["rabbits"], basis["phone"]), ([], "070-000 00 00"))
+        self.assertIsNone(basis["draft"])
         litter = basis["litter"]
         self.assertEqual((litter["id"], litter["born"], litter["size"]), (self.litter.id, "2026-02-01", 7))
         self.assertEqual((litter["mother"], litter["father"]), ("Alva", "Bertil"))

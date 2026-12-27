@@ -750,6 +750,8 @@ def _save_litter(user, fields):
         Breeding.select(Breeding.id).where(Breeding.id == fields["litter"]).for_update().first()
         lock_account(user)
         litter, member = _litter_of(user, fields["litter"])
+        if _litter_taken(Ad(breeding=litter)):  # published in another tab: no draft that can never be
+            raise AdError(409, LITTER_TAKEN, "litter")
         herd = litter.breeding_herd_id
         ad = Ad(genebank=herd.genebank_id, herd=herd, advertiser=member, created_by=user.id, breeding=litter)
         _store(ad, *_merge(ad, fields))
@@ -1150,7 +1152,7 @@ def own_title_of(ad):
         if not has_right(ad):  # the parents' numbers are for members
             return litter_title(litter, False)
         parents = [f"{p.number} {p.name}" if p.name else p.number for p in (litter.mother, litter.father) if p]
-        born = f"född {litter.birth_date.isoformat()}" if litter.birth_date else ""
+        born = f"född {sv_date(litter.birth_date)}" if litter.birth_date else ""
         return ", ".join(
             filter(None, (" ".join(filter(None, ("Kull", parents and f"efter {_joined(parents)}"))), born))
         )
@@ -1461,7 +1463,11 @@ def litter_basis(user, breeding_id):
     litter, member = _litter_of(user, breeding_id)
     if _litter_taken(Ad(breeding=litter)):  # before anything is written, not at the preview
         raise AdError(409, LITTER_TAKEN)
-    return {"rabbits": [], "litter": _litter_form(litter), **_contact_basis(member)}
+    own = Ad.select(Ad.id).where(
+        Ad.breeding == litter.id, Ad.advertiser == member.id, Ad.published_at.is_null(True), Ad.ended_at.is_null(True)
+    )
+    draft = own.order_by(Ad.updated_at.desc()).scalar()
+    return {"rabbits": [], "litter": _litter_form(litter), "draft": draft, **_contact_basis(member)}
 
 
 def _lacking(litter, for_sale):
@@ -1525,7 +1531,8 @@ def draft_basis(user, number, individual_id):
         raise AdError(404, "Du kan bara välja levande kaniner som finns i din besättning.")
     if rabbit.number != number:
         raise AdError(409, RABBIT_RENUMBERED)
-    return form_basis(user, herd)
+    shown = on_rabbit(user, rabbit)
+    return {**form_basis(user, herd), "draft": shown["id"] if shown and shown["state"] == "utkast" else None}
 
 
 def _rest_reason(ad):

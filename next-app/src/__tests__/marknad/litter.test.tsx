@@ -643,7 +643,8 @@ describe("Mina annonser", () => {
           {
             id: 9,
             kind: "salj",
-            title: "Kull efter G1-24001 Alva och G1-24002, född 2026-11-02",
+            title:
+              "Kull efter G1-24001 Alva och G1-24002, född 2 november 2026",
             ended_note: null,
             state: "vilar",
             reason,

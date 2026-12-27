@@ -2342,7 +2342,7 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Välj minst en unge. | Annonsera kullen | Kryssa i minst en unge. |
 | Mor saknas. … / Far saknas. … | Annonsera kullen | Hör av dig till genbanksansvarig. Har kullen inga registrerade kaniner kan du också ta bort den och registrera den igen. Skriv först av kullistan. |
 | Kullen saknar födelsedatum. … / Kullens födelsedatum ligger framåt i tiden. … | Annonsera kullen | Rätta datumet på kullen. |
-| Kullen finns redan i en annan annons. | Annonsera kullen | En annan i besättningen har annonserat kullen. Se kullens kort. |
+| Kullen finns redan i en annan annons. | Annonsera kullen | Du eller en annan i besättningen har redan annonserat kullen. Se kullens kort eller **Mina annonser**. |
 | Det går inte att byta kull. Gör en ny annons. | Annons | Börja om på den andra kullens kort. |
 | Kullen finns inte. | Annons, bilder | Kullen är borttagen, eller du har inte rätt till besättningen. |
 | Kullen har redan åtta bilder. | Bilder på kullen | Ta bort en bild först. |

@@ -902,6 +902,21 @@ for (const width of WIDTHS) {
       });
       await check(seller);
       await shot(seller, "kull-forhandsgranskning");
+      // Back leaves the form: what was written is there when the litter is advertised again
+      await seller.goBack();
+      await card
+        .getByRole("link", { name: /^(Annonsera kullen|Fortsätt på annonsen)$/ })
+        .click();
+      await expect(seller.getByLabel("Berätta om ungarna")).toHaveValue(
+        "Nyfikna och tama.",
+        { timeout: 60_000 },
+      );
+      await hydrated(preview);
+      await expect(kits.first()).not.toBeChecked();
+      await preview.click();
+      await expect(heading(seller, "Så här ser annonsen ut")).toBeVisible({
+        timeout: 60_000,
+      });
       await seller.getByRole("button", { name: "Publicera" }).click();
       await expect(seller.getByText("Det här är din annons.")).toBeVisible({
         timeout: 60_000,

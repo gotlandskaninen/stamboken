@@ -598,6 +598,7 @@ class SellerTest(ApiTest):
         draft = self.draft(self.client, self.rabbit)
         state = self.rabbit_page(self.client)
         self.assertEqual((state["state"], state["id"], state["mine"]), ("utkast", draft["id"], True))
+        self.assertEqual(self.ok(self.underlag(self.client))["draft"], draft["id"])
         self.ok(self.client.post(f"{BASE}/{draft['id']}/publicera", json={"seen_updated_at": draft["updated_at"]}))
         state = self.rabbit_page(self.client)
         self.assertEqual((state["state"], state["id"]), ("publik", draft["id"]))
