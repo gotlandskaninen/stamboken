@@ -207,10 +207,11 @@ for (const width of [375, 1280]) {
       await as(TEST_USERS.admin);
       for (const item of items) {
         await page.request.post(`/api/v2/inkorg/${item}/ta-over`, RESET);
-        await page.request.post(`/api/v2/inkorg/${item}/lage`, {
+        const closed = await page.request.post(`/api/v2/inkorg/${item}/lage`, {
           ...RESET,
           data: { state: "skrap" },
         });
+        expect(closed.ok(), await closed.text()).toBeTruthy();
       }
       const read = await page.request.post("/api/v2/inkorg/notiser/las", {
         ...RESET,
