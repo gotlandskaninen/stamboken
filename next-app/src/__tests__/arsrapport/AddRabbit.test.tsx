@@ -480,14 +480,13 @@ describe("the draft in the browser", () => {
     upload.mockResolvedValue(uploaded(7));
     register.mockResolvedValue({
       ok: false,
-      status: 400,
-      detail: "Nej",
-    } as never);
+      problem: { status: 400, title: "Fel", detail: "Nej" },
+    });
     await opened();
     choosePhoto();
     await screen.findByText("Fotot är uppladdat.");
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
-    await waitFor(() => expect(register).toHaveBeenCalled());
+    await screen.findByText(/Nej/);
   });
 
   it("moves a matching older draft once and discards it under its own number", async () => {
