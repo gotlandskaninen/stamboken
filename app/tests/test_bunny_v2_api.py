@@ -318,7 +318,7 @@ class TestBunnyPatch(DatabaseTest):
     def test_patch_owner_can_patch_own_herd(self):
         bunny = self._make_bunny()
         self._login("owner", "pass")
-        resp = self.client.patch(f"/api/v2/bunny/{bunny.id}", json={"observed_color": "svart"})
+        resp = self.client.patch(f"/api/v2/bunny/{bunny.id}", json={"observed_color": "bleighe"})
         self.assertEqual(resp.status_code, 200)
 
     def test_patch_viewer_gets_403(self):

@@ -1188,6 +1188,8 @@ def register_rabbit(
             if bunny_id is not None:
                 sex = sex if sex is not None else row.observed_sex
                 color = color if color is not None else row.observed_color
+                if not correcting:  # "" is a note taken away in the dialog; a correction has its own values
+                    color_note = (row.color_note if color_note is None else color_note) or None
             if sex not in ("male", "female"):
                 raise RosterActionError(422, "sex_required", "Välj kön: hona eller hane.", field="sex")
             if not color:

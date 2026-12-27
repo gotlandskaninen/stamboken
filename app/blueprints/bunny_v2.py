@@ -15,6 +15,7 @@ from utils.database import (
     DATABASE,
     Breeding,
     Bunny,
+    Color,
     DigitalCertificateV2,
     Individual,
     User,
@@ -47,8 +48,8 @@ bunny_v2_bp = Blueprint("bunny_v2", __name__, url_prefix="/api")
 ROSTER_CHANGED = "Kullistan har ändrats sedan du öppnade den. Kontrollera ordningen och försök igen."
 
 _VALID_FATES = {"undecided", "kept_unregistered", "sold_unregistered", "culled", "died"}
-_PATCHABLE_FIELDS = {"observed_sex", "observed_color", "label", "notes", "fate"}
-_ADD_FIELDS = {"observed_sex", "observed_color", "label", "notes"}
+_PATCHABLE_FIELDS = {"observed_sex", "observed_color", "color_note", "label", "notes", "fate"}
+_ADD_FIELDS = {"observed_sex", "observed_color", "color_note", "label", "notes"}
 _PROMOTE_STRING_FIELDS = {
     "paper_certificate",
     "sex",
@@ -79,6 +80,23 @@ MAX_ADD_COUNT = 20
 # ---------------------------------------------------------------------------
 
 
+UNKNOWN_ROSTER_COLOR = (
+    "Färgen finns inte i genbankens färglista. Ladda om sidan, välj färgen ur listan och skriv resten i "
+    "Färganteckning."
+)
+
+
+def _listed_colour(breeding, fields):
+    """A roster row's colour is one on the genebank's list, or none (#735)."""
+    if "observed_color" not in fields:
+        return
+    name = fields["observed_color"] or None
+    genebank = breeding.breeding_herd_id.genebank_id
+    if name and not Color.select().where((Color.name == name) & (Color.genebank == genebank)).exists():
+        raise RosterActionError(422, "unknown_color", UNKNOWN_ROSTER_COLOR, field="observed_color")
+    fields["observed_color"] = name
+
+
 def add_bunnies(breeding, count=1, **fields) -> list:
     """Add `count` new bunnies to a litter, starting after the current max slot_order.
 
@@ -90,6 +108,7 @@ def add_bunnies(breeding, count=1, **fields) -> list:
         locked = Breeding.select().where(Breeding.id == breeding.id).for_update().get()
         if locked.birth_date is None:
             raise RosterActionError(409, "no_birth", "Parningen har ingen registrerad födsel. Ladda om sidan.")
+        _listed_colour(locked, filtered)
         # Cap the roster at the reported litter size ("born"); rosters created
         # before litter_size was set (or legacy data without it) stay uncapped.
         if locked.litter_size is not None:
@@ -170,7 +189,7 @@ def patch_bunny(bunny, **fields) -> None:
     """
     with DATABASE.atomic():
         try:
-            Breeding.select().where(Breeding.id == bunny.breeding_id).for_update().get()
+            breeding = Breeding.select().where(Breeding.id == bunny.breeding_id).for_update().get()
             bunny = Bunny.get_by_id(bunny.id)
         except DoesNotExist as exc:
             raise RosterActionError(404, "Not Found", f"Bunny {bunny.id} not found") from exc
@@ -185,6 +204,7 @@ def patch_bunny(bunny, **fields) -> None:
             if k == "fate" and v not in _VALID_FATES:
                 raise ValueError(f"Invalid fate: {v!r}. Allowed: {sorted(_VALID_FATES)}")
             updates[k] = v
+        _listed_colour(breeding, updates)
         if updates:
             for k, v in updates.items():
                 setattr(bunny, k, v)
