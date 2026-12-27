@@ -157,7 +157,8 @@ def _check_photo_type(doc_type, year):
 
 
 def report_purchase(
-    herd, round_, access, user, *, number, from_herd, date, photo_document_id=None, doc_type=None, photos=()
+    herd, round_, access, user, *, number, from_herd, date, photo_document_id=None, doc_type=None, photos=(),
+    reading=None,
 ) -> InboxItem:
     """
     The notice that `herd` bought the rabbit `number` from the herd `from_herd` ("utanfor": the genebank's GX1 or
@@ -234,7 +235,11 @@ def report_purchase(
             # not read by the model: the queue saves nothing from a notice, a reading claimed before the move drops, and
             # one made before it goes
             read = dict.fromkeys(("interpretation", "proposal", "interpreter", "interpreted_at"))
-            moved = InboxDocument.update(item=item.id, doc_type=doc_type, interpretation_status="av", **read)
+            # #756: what the sender wrote off the certificate, to be read: a notice has no form to propose it to
+            written = transcription.lenient(reading) if doc_type == "intyg" else None
+            moved = InboxDocument.update(
+                item=item.id, doc_type=doc_type, interpretation_status="av", transcription=written, **read
+            )
             moved.where(InboxDocument.id == photo_document_id).execute()
             InboxItem.delete().where(InboxItem.id == photo.id).execute()  # the photo's own item, empty now
             detail["documents"] = 1

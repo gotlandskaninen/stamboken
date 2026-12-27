@@ -81,6 +81,20 @@ export const withoutNumber = (r: Reading | undefined): Reading | undefined => {
   return rest;
 };
 
+/** What the sender wrote, as [label, text] in the paper's order, for someone to read. */
+export function writtenRows(r: Reading): [string, string][] {
+  const own = OWN.map(([key, label]) => [label, r[key]]);
+  const kin = ANCESTORS.flatMap(([who, legend]) =>
+    PARENT.map(([key, label]) => [
+      `${legend}, ${label.toLowerCase()}`,
+      r[who]?.[key],
+    ]),
+  );
+  return [...own, ...kin, ["Anteckning", r.anteckning]].filter(
+    (row): row is [string, string] => typeof row[1] === "string" && !!row[1],
+  );
+}
+
 /**
  * What to send. What Stamboken filled in goes only with a field the sender wrote herself: a note alone is not her
  * reading of the paper, and nothing typed is nothing sent.

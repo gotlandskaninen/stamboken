@@ -277,6 +277,8 @@ Ett intygsfoto i `documents` (`…/kop/inskick`) och i `…/kull/vantande/<id>/u
 `transcription`, ett objekt med samma nycklar som uppladdningens fält `transcription`
 (docs/inkorg.md). Ett fält som inte går att spara tas bort utan att anropet avvisas. Ett
 försäljningsbevis får ingen avskrift. Den sparas, visas och gallras som uppladdningens.
+Också en köpanmälan (`…/kop`) tar `transcription` för ett intyg. Den har inget formulär att fylla i,
+så inkorgen visar det skrivna som en lista vid fotot.
 
 ### Köpt kanin som Stamboken saknar (S7)
 

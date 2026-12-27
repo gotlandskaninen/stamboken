@@ -77,6 +77,10 @@ import { AccountRef } from "../AccountRef";
 import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
 import HelpTooltip from "@/components/genetics/HelpTooltip";
+import {
+  writtenRows,
+  type Reading,
+} from "../../inskick/ny/TranscriptionFields";
 import { AskBreeder } from "./AskBreeder";
 import { labelOf } from "./ReconcileTable";
 import {
@@ -1205,6 +1209,19 @@ export function WorkView({
               data={purchaseData}
               mayAct={!noRole && manages(user, item.genebank_id)}
             />
+          )}
+          {/* #756: a notice has no form, so what the member wrote off the certificate is read here */}
+          {purchase && doc?.transcription && (
+            <dl aria-label="Avskriften">
+              {writtenRows(doc.transcription as Reading).map(
+                ([label, value]) => (
+                  <div key={label}>
+                    <dt className="sb-label">{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ),
+              )}
+            </dl>
           )}
           {doc && (
             <>

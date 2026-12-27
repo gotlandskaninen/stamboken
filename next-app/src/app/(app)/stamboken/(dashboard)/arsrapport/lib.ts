@@ -76,6 +76,7 @@ export interface PurchaseBody {
   date: string;
   document_id?: number; // a photo this session uploaded through …/foto, and what it shows
   doc_type?: "bevis" | "intyg";
+  transcription?: Reading; // #756: what the sender wrote off the certificate
 }
 
 export interface PurchaseNotice {

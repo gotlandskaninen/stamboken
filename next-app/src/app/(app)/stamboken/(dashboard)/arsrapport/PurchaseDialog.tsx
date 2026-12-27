@@ -268,24 +268,24 @@ function Body({
   const setPhotoAt = (i: number) => (p: Photo) =>
     setPhotos((all) => all.map((old, k) => (k === i ? p : old)));
   const prefill = { genbanksnr: number.trim().toUpperCase() };
-  const transcription = (i: number) =>
-    (photos[i].status === "klar" &&
-      (!allowBevis || photos[i].docType === "intyg") && (
-        <TranscriptionFields
-          label={`foto ${i + 1}`}
-          pdf={photos[i].file?.type === "application/pdf"}
-          value={reads[i]}
-          prefill={prefill}
-          disabled={busy}
-          onChange={(next) =>
-            setReads((all) => {
-              const out = [...all];
-              out[i] = next;
-              return out;
-            })
-          }
-        />
-      )) ||
+  // reads[0] and [1] are the two photos of a rabbit Stamboken lacks, reads[2] the notice's
+  const transcription = (i: number, shown: Photo, label: string) =>
+    (shown.status === "klar" && (!allowBevis || shown.docType === "intyg") && (
+      <TranscriptionFields
+        label={label}
+        pdf={shown.file?.type === "application/pdf"}
+        value={reads[i]}
+        prefill={prefill}
+        disabled={busy}
+        onChange={(next) =>
+          setReads((all) => {
+            const out = [...all];
+            out[i] = next;
+            return out;
+          })
+        }
+      />
+    )) ||
     null;
   const today = todayStockholm();
   const last = `${year}-12-31` < today ? `${year}-12-31` : today;
@@ -412,10 +412,16 @@ function Body({
         else setRefused(reportError("Fotona", "skickas", res.problem));
         return;
       }
+      const written =
+        photo.docType === "intyg" && writtenReading(reads[2], prefill);
       const res = await send({
         ...fields,
         ...(photo.status === "klar" && photo.docType
-          ? { document_id: photo.document_id, doc_type: photo.docType }
+          ? {
+              document_id: photo.document_id,
+              doc_type: photo.docType,
+              ...(written ? { transcription: written } : {}),
+            }
           : {}),
       });
       if (res.ok) {
@@ -598,7 +604,7 @@ function Body({
                   photo={photos[0]}
                   onChange={setPhotoAt(0)}
                 />
-                {transcription(0)}
+                {transcription(0, photos[0], "foto 1")}
                 {/* the second once the first is uploaded, and while it holds a photo */}
                 {(photos[0].status === "klar" ||
                   photos[1].status !== "tom") && (
@@ -612,22 +618,25 @@ function Body({
                     onChange={setPhotoAt(1)}
                   />
                 )}
-                {transcription(1)}
+                {transcription(1, photos[1], "foto 2")}
               </>
             ) : cannotAsk !== null ? (
-              <PhotoField
-                label={
-                  allowBevis
-                    ? "Foto av försäljningsbeviset eller intyget (om du har)"
-                    : "Foto av intyget (om du har)"
-                }
-                typeLabel={allowBevis ? "Vad visar fotot?" : undefined}
-                purpose="kop"
-                upload={upload}
-                disabled={busy}
-                photo={photo}
-                onChange={setPhoto}
-              />
+              <>
+                <PhotoField
+                  label={
+                    allowBevis
+                      ? "Foto av försäljningsbeviset eller intyget (om du har)"
+                      : "Foto av intyget (om du har)"
+                  }
+                  typeLabel={allowBevis ? "Vad visar fotot?" : undefined}
+                  purpose="kop"
+                  upload={upload}
+                  disabled={busy}
+                  photo={photo}
+                  onChange={setPhoto}
+                />
+                {transcription(2, photo, "fotot")}
+              </>
             ) : null}
             {((tried && problem) || refused) && (
               <p className={styles.errorText} role="alert">

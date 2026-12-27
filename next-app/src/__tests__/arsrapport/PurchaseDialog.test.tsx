@@ -433,6 +433,9 @@ describe("PurchaseDialog", () => {
     );
     expect(send).not.toHaveBeenCalled();
     fireEvent.click(screen.getByLabelText("Intyg"));
+    // #756: a certificate can be written off with the notice too
+    fireEvent.click(screen.getByRole("button", { name: "Skriv av intyget" }));
+    fill("Ögonfärg", "Brun");
     click();
     await waitFor(() =>
       expect(send).toHaveBeenCalledWith({
@@ -441,6 +444,7 @@ describe("PurchaseDialog", () => {
         date: "2027-05-14",
         document_id: 31,
         doc_type: "intyg",
+        transcription: { genbanksnr: "G9002-2501", ogonfarg: "Brun" },
       }),
     );
   });

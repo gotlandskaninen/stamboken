@@ -485,8 +485,14 @@ describe("the draft in the browser", () => {
     await opened();
     choosePhoto();
     await screen.findByText("Fotot är uppladdat.");
+    fireEvent.change(screen.getByLabelText("Ögonfärg"), {
+      target: { value: "Brun" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     await screen.findByText(/Nej/);
+    expect(JSON.stringify(register.mock.calls[0])).toContain(
+      '"eye_color":"Brun"',
+    );
   });
 
   it("moves a matching older draft once and discards it under its own number", async () => {

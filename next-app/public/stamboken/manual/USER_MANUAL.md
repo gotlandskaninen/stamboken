@@ -958,6 +958,8 @@ När du har lagt till ett foto av ett intyg kan du skriva av det. Då behöver d
 kaninen bara jämföra med fotot, och kaninen kommer in i Stamboken fortare. Knappen
 **Skriv av intyget** finns på sidan **Ladda upp intyg** och i årsrapporten, i **Lägg till en
 kanin som saknas** och **Lämna en unges intyg**. Den visas inte för ett försäljningsbevis.
+Registrerar du kaninen själv från intyget fyller du i ögonfärg, klofärg och färg på buken i
+registreringen, och de sparas på kaninen.
 
 Fälten står i samma ordning som på intyget: individnummer, intygsnummer, namn, kön,
 födelsedatum, färg, ögonfärg, klofärg, färg på buken, antal ungar, och sedan far, farfar,
@@ -2027,7 +2029,8 @@ Under listan:
     [Skriv av intyget](#skriv-av-intyget)). Ange **Säljarens besättning** (**Besättning i genbanken**
     eller **Utanför genbanken**) och **Säljdatum**. Klicka **Skicka till genbanksansvarig**.
   - Är kaninen registrerad som död, saknar den intyg eller har säljaren rapporterat en annan
-    försäljning av den kan du också skicka en anmälan till genbanksansvarig.
+    försäljning av den kan du också skicka en anmälan till genbanksansvarig. Visar fotot intyget
+    kan du skriva av det under **Skriv av intyget**.
 - Under **Väntande kaniner** ser du kaniner du har köpt som ännu inte står i din besättning.
   Du kan välja **Finns kvar** eller **Död** redan nu eller skicka årsrapporten utan att svara för dem.
   När kaninen kommer in i besättningen fylls ditt sparade svar i på kaninens rad, där du kan granska det innan du skickar rapporten.

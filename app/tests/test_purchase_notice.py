@@ -845,6 +845,24 @@ class PurchaseNoticeTest(ArsrapportTest):
         self.client.post(url, json={**body, "documents": [{**document, "transcription": {"namn": "Lotta"}}]})
         self.assertIsNone(db.InboxDocument.get_by_id(uploaded["document_id"]).transcription)
 
+    def assert_a_notice_keeps_the_transcription(self):
+        uploaded = self.upload(purpose="kop")
+        body = {"number": self.a.number, "from_herd": "G9002", "date": "2025-05-14"}
+        body |= {"document_id": uploaded["document_id"], "doc_type": "intyg"}
+        body["transcription"] = {"namn": "Lotta", "ogonfarg": "Brun", "farg": "x" * 61}
+        response = self.client.post("/api/v2/arsrapport/besattning/G9001/2025/kop", json=body)
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        stored = db.InboxDocument.get_by_id(uploaded["document_id"])
+        self.assertEqual(stored.transcription, {"namn": "Lotta", "ogonfarg": "Brun"})
+
+    def test_an_accounts_notice_keeps_what_was_written_off_the_certificate(self):
+        self.login("owner")
+        self.assert_a_notice_keeps_the_transcription()
+
+    def test_a_links_notice_keeps_what_was_written_off_the_certificate(self):
+        self.open_link(self.code)
+        self.assert_a_notice_keeps_the_transcription()
+
     def test_an_accounts_transcription_goes_with_its_photo(self):
         self.round(2027)
         self.at(date(2028, 1, 10))
