@@ -53,6 +53,8 @@ export interface InboxItem {
   documents_done: number;
   /** #599: whom the latest question went to, while the item waits for the answer (never an address). */
   waiting_on?: { to: AskTarget | "saljaren"; herd: string | null } | null;
+  /** The item waits for its sale requests: its handler may ask for the next certificate meanwhile (#450). */
+  waits_for_sales?: boolean;
   /** The item's genebank in lower case, and its managers' names (the label "Hos … · gotlandskanin"). */
   genebank_name?: string | null;
   genebank_managers?: string[];
@@ -134,6 +136,8 @@ export interface InboxDocument {
   /** The copy was checked against the registry (the rabbit's badge), or null. */
   verified_at?: string | null;
   seen_correction?: number;
+  /** #763: the handler said that the certificate is wrong and Stamboken right: never marked as checked. */
+  paper_wrong?: boolean;
   /** A report photo's latest check ("Stämmer"/"Rättat"), or null; the masking follows it. Absent on other items. */
   checked?: "stammer" | "rattat" | null;
   /** The genebank of the rabbit the document is saved on: where its copy is redone or removed. */
@@ -399,6 +403,14 @@ export type MaybeReply = { id: number; state: ItemState; unverified: boolean };
 
 export interface InboxDetail extends Omit<InboxItem, "documents"> {
   maybe_replies?: MaybeReply[];
+  /** #412: the case this mail may be an answer in, and why it cannot move there when it cannot. */
+  answer_to?:
+    | (InboxItem & {
+        refusal: string | null;
+        /** The question it waits for, and the address it went to when that was its sender's. */
+        asked?: { text: string | null; address: string | null };
+      })
+    | null;
   other_cases?: OtherCases | null;
   message: string | null;
   mentioned_individuals?: string[];
@@ -422,8 +434,6 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   events: InboxEvent[];
   /** What Stamboken mailed about the item (#450): to its sender, and its requests' answers to the buyer. */
   mails?: ItemMail[];
-  /** The item waits for its sale requests: its handler may ask for the next certificate meanwhile (#450). */
-  waits_for_sales?: boolean;
   /** #602: a bought rabbit of the item's certificates without its sale to the item's herd: the item waits for it. */
   sale_missing?: {
     document: number;
@@ -901,8 +911,18 @@ export function senderText(item: InboxDetail): string | null {
   );
 }
 
+/** #412: the case where this one's mail now lies as an answer, or null. */
+export const answerMovedTo = (item: InboxDetail) =>
+  item.events.some((e) => e.kind === "svar_flyttat") ? item.duplicate_of : null;
+
 /** Its handler may write to someone: also one more question while it waits for an answer to one (#758). */
-export const mayAsk = (item: InboxDetail, user: QueueUser) =>
+export const mayAsk = (
+  item: Pick<
+    InboxItem,
+    "ref_type" | "assigned_to" | "state" | "waiting_on" | "waits_for_sales"
+  >,
+  user: Pick<QueueUser, "id">,
+) =>
   item.ref_type !== "kon" &&
   item.assigned_to?.id === user.id &&
   (item.state === "tagen" ||
@@ -1277,6 +1297,8 @@ export type ReconciledRow = {
   existing?: string;
   /** A number not in the registry: those one character off, to pick from. */
   near?: NearRabbit[];
+  /** #763: the birth date row, when the typed year is not the one the number carries. */
+  tip?: string;
   /** #701: the name row of a rabbit in Stamboken: whether this handler may change its name. */
   may_change?: boolean;
   /** That rabbit's id, sent back with a change of its name. */
@@ -1284,7 +1306,10 @@ export type ReconciledRow = {
 };
 export type Reconciliation = {
   rows: Partial<Record<RowKey, ReconciledRow>>;
-  checks: Proposal["checks"];
+  /** `adds` (#762): a value the save adds to the rabbit, repeated under "När du sparar". */
+  checks: (Proposal["checks"][number] & { adds?: boolean })[];
+  /** #763: the herd that has the compared rabbit. */
+  holder?: string;
 };
 /**
  * What Spara would write, from the save itself run and rolled back

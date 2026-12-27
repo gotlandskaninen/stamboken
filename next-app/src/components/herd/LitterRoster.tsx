@@ -96,9 +96,11 @@ interface LitterRosterProps {
     individuals?: unknown[] | null;
   };
   herdId: string;
+  /** The litter may be advertised, with the kits' names (#60) */
+  ads?: boolean;
 }
 
-export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
+export function LitterRoster({ breeding, herdId, ads }: LitterRosterProps) {
   const { t } = useTranslation();
   const env = useMode();
   const [roster, setRoster] = useState<RosterBunny[]>([]);
@@ -1006,6 +1008,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
           roster={roster}
           firstPosition={unlistedRows.length + 1}
           herdId={herdId}
+          ads={ads}
           colorOptions={colors ?? []}
           colorsLoading={colors === null}
           onClose={() => {

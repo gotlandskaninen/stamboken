@@ -33,6 +33,8 @@ export type PhotoChange = {
 
 interface Props {
   number: string;
+  /** What the photo shown first is called, and the button that makes another one first */
+  firstWords: { first: string; makeFirst: string };
   pictures: Picture[];
   /** The one shown; null closes the dialog */
   current: string | null;
@@ -236,6 +238,7 @@ export function PhotoViewer(props: Props) {
 
 /** What can be done with one picture; mounted anew for each, so nothing typed or failed follows along. */
 function Sheet({
+  firstWords,
   picture,
   mayEdit,
   single,
@@ -447,7 +450,7 @@ function Sheet({
           ) : (
             <div className={styles.row}>
               {photo.first && !single && (
-                <span className={styles.profile}>{t("photos.profile")}</span>
+                <span className={styles.profile}>{firstWords.first}</span>
               )}
               {mayEdit && !photo.first && (
                 <button
@@ -459,7 +462,7 @@ function Sheet({
                     saved(() => run(() => onChange(photo, { first: true })))
                   }
                 >
-                  {t("photos.makeFirst")}
+                  {firstWords.makeFirst}
                 </button>
               )}
               {mayEdit && (

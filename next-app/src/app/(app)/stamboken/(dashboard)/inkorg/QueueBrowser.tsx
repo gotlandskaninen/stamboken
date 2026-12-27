@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { noteKey, recallDraft } from "@/components/marknad/draft";
+import { askKey, noteKey, recallDraft } from "@/components/marknad/draft";
 import { useMode } from "@/lib/mode-context";
 import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import EventOutlinedIcon from "@mui/icons-material/EventOutlined";
@@ -35,6 +35,7 @@ import {
   type Person,
   type QueueGroup,
   type QueueList,
+  mayAsk,
 } from "./lib";
 import { formatTime } from "@/lib/inkorg";
 import { AssignItem } from "./QueueControls";
@@ -308,13 +309,18 @@ export function QueueBrowser({
     setUnsaved(
       new Set(
         data.items
-          .map((item) => item.id)
           .filter(
-            (id) => id !== selected && recallDraft(noteKey(user.id, mode, id)),
-          ),
+            (item) =>
+              item.id !== selected &&
+              (recallDraft(noteKey(user.id, mode, item.id)) ??
+                // a mail only while its form is there to go back to
+                (mayAsk(item, user) &&
+                  recallDraft(askKey(user.id, mode, item.id)))),
+          )
+          .map((item) => item.id),
       ),
     );
-  }, [data.items, selected, user.id, mode]);
+  }, [data.items, selected, user, mode]);
   const list = useRef<HTMLElement>(null);
   // where the page stood when the case was opened from the list; null: it was not
   const scrolled = useRef<number | null>(null);

@@ -127,9 +127,10 @@ describe("CasePane", () => {
   });
 
   it("fills in the breeder only when every photo names the same one (#758)", () => {
-    const herds = (...found: string[]) => {
+    const herds = (found: string[], more: Partial<InboxDetail> = {}) => {
       view({
         state: "tagen",
+        ...more,
         assigned_to: { id: user.id, name: "Handläggare" },
         documents: found.map((breeder_herd, i) => ({
           ...(letter.documents as object[])[0],
@@ -148,8 +149,15 @@ describe("CasePane", () => {
       cleanup();
       return value;
     };
-    expect(herds("G2", "G2")).toBe("G2");
-    expect(herds("G1", "G2")).toBe("");
+    expect(herds(["G2", "G2"])).toBe("G2");
+    expect(herds(["G1", "G2"])).toBe("");
+    // to remind the one already asked, without writing the herd again
+    const waits = (herd: string): Partial<InboxDetail> => ({
+      state: "vantar_uppfodare",
+      waiting_on: { to: "innehavaren", herd },
+    });
+    expect(herds([], waits("G9002"))).toBe("G9002");
+    expect(herds(["G2"], waits("G9002"))).toBe("G2");
   });
 
   it("keeps the subject, full mail thread, skipped files and accessible rabbits together", () => {

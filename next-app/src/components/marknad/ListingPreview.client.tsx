@@ -96,6 +96,7 @@ export function ListingPreview({
                 audience={view.audience}
                 viewer={view.viewer}
                 rabbits={view.rabbits.length}
+                litter={!!view.litter}
                 account="forhandsvisning"
                 sender={null}
                 canChangeEmail={false}

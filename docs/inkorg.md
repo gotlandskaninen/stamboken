@@ -298,7 +298,12 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 
 `maybe_replies` (#406) är de poster som kom in som ett möjligt svar på den här (`maybe_item`):
 `[{"id": 57, "state": "ny", "unverified": true}]`, också stängda och flyttade till den andra
-genbanken; `unverified` när Gmail inte godkände avsändaren.
+genbanken, men inte ett svar som har flyttats in i posten; `unverified` när Gmail inte godkände avsändaren.
+
+`answer_to` (#412) är posten som ett mejl kanske är ett svar på (`maybe_item`), i listform med `refusal`: skälet till att
+svaret inte kan flyttas dit, eller `null`, och `asked`: `{"text", "address"}`, frågan som posten väntar på svar på och
+adressen den gick till när det var postens avsändare, annars `null`. `null` i stället för posten när det inte finns någon, när mejlets post är stängd
+och för den som inte arbetar i båda posternas genbank.
 
 `other_cases` (#404, "Fler ärenden") är samma avsändares och besättnings andra poster, eller `null`
 när det inte finns några: `{"open": [rad], "open_total": 12, "closed": [rad], "closed_total": 1, "herd_open": 1}` med
@@ -321,7 +326,8 @@ Listans rader och detaljsvaret har också de fält som lägets märke behöver (
 `vantar_uppfodare`, annars `null`; aldrig en adress). Den kommer från den senaste av försäljningsbegäran och frågan som började väntan;
 en fråga till under väntan (`further`) ändrar den inte.
 Efter en försäljningsbegäran gäller den senaste begäran som fortfarande väntar: säljarens besättning, eller
-`genbanksansvarig` medan den är eskalerad; ingen väntande begäran ger `null`. `genebank_name` är rasen med gemener
+`genbanksansvarig` medan den är eskalerad; ingen väntande begäran ger `null`. `waits_for_sales` är sant medan
+posten väntar på sina försäljningsbegäranden och inte på ett mejl. `genebank_name` är rasen med gemener
 (gotlandskanin, mellerudskanin; `null` utan genbank), `genebank_managers` namnen på genbankens genbanksansvariga och
 `member_name` medlemmen som en länk eller ett matchat mejl namnger. Märkena är "Pågår (namn)",
 "Väntar på svar från …" och "Hos namn · ras".
@@ -472,6 +478,8 @@ dokumentet. Andra poster har inte nyckeln.
 - `has_original`: originalet finns. `false` när det är gallrat eller raderat på begäran (se
   [Gallring](#gallring)); `…/original` svarar då 404.
 - `has_copy`: kopian finns.
+- `paper_wrong`: den senaste sparningen sa att intyget är fel och Stamboken stämmer (#763).
+  En försäljning eller ett bevis från samma foto ändrar det inte (#775).
 - `verified_at`: när handläggaren bekräftade kopian med "stämmer med registret"
   (`matches_registry` i [Maskning](#maskning-och-kopian-på-kaninen)), annars `null`. Dokumentet
   sparar också intygsnumret och individnumret det sparades med (`saved_certificate`, `saved_number`,
@@ -507,7 +515,7 @@ dokument går inte att öppna igen.
 
 | `kind` | `detail` |
 |---|---|
-| `inkommen` | `{"documents": 2}`; för ett mejl också `not_saved` (namnen på bilagor som inte sparades) och `maybe_item` (posten ett svar som inte fick läggas på den kanske gäller), när de finns, och `forwarded: true` när händelsens `user` vidarebefordrade mejlet (#601) |
+| `inkommen` | `{"documents": 2}`; för ett mejl också `not_saved` (namnen på bilagor som inte sparades) och `maybe_item` (posten ett svar som inte fick läggas på den kanske gäller), `maybe_question` (frågan mejlet svarade på) och `maybe_moved` (posten mejlet svarade på, när dess eget mejl redan låg som svar i `maybe_item`), när de finns, och `forwarded: true` när händelsens `user` vidarebefordrade mejlet (#601) |
 | `oppnad` | `null`; någon i kön öppnade posten (högst en gång i timmen per person och post, men alltid när det fanns `news`) |
 | `tagen` | `null` |
 | `slappt` | `null` (Lades tillbaka) |
@@ -523,6 +531,8 @@ dokument går inte att öppna igen.
 | `foralder_inlagd` | `{"individual": "G1-2431"}`; en kanin som posten väntade på är inlagd |
 | `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "herd": "G1", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` (`…/svara`), `innehavaren` (`…/fraga-besattning`) eller `genbanksansvarig` (`…/fraga-genbanksansvarig`), `herd` är besättningen vars innehavare fick frågan (bara med `innehavaren`), och de fyra sista finns bara med utsnitt. En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
 | `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40, "sender_user": 7, "uploader": true}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` bara när svarets In-Reply-To pekar på ett av våra mejl om posten: händelsen `fraga` som mejlet ställde, eller `null` när mejlet inte var en fråga. `sender_member` eller `sender_user` är den som svaret sparas under för radering, och `uploader` att det är uppladdarens svar på vårt mejl till hen eller på hens eget mejl som blev posten (se [Mina inskick](#mina-inskick)) |
+| `svar_flyttat` | `{"to_item": 12}`; mejlets text och foton flyttades till en annan post som ett svar (`…/flytta-svar`) |
+| `flytt_angrad` | `{"other_item": 12}`; flytten ångrades, på båda posterna (`…/angra-flytt`) |
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
 | `registrering_angrad`, `kanin_rattad` | `{"individual": 42}` anger kaninens id. Händelsen visas i registreringens ärende och på berörda fotoposter. En tidigare kontroll upphör att gälla. |
@@ -1167,7 +1177,9 @@ En post utan genbank: admin eller genbanksansvarig. Högst 600 anrop i minuten p
 Far- och morföräldrarna har inga fält (#445): formuläret skickar det tolkningen läste (`value`,
 annars `read` skrivet som i registret och med genbankens bokstav när den saknas, utom när
 tolkningen är osäker). Det som inte lästes från pappret skickas inte. Nummerfälten visar genbankens
-bokstav när de är tomma; bara bokstaven skickas som tomt.
+bokstav när de är tomma; bara bokstaven skickas som tomt. **Börja numren med G** (eller M) slår av och
+på det (#759): en kryssruta, ikryssad från början, saknas för en post utan genbank (då tas bokstaven ur numret på pappret),
+och ändrar aldrig ett ifyllt nummer. Far- och morföräldrarna påverkas inte av rutan.
 
 Kroppen har formulärets fält och far- och morföräldrarna, som strängar (antalen får vara tal). Alla
 är valfria:
@@ -1386,6 +1398,23 @@ fält som skrevs. Svaret har `written`: `{fält: [före, efter]}`, tomt när ing
 `…/forsaljningsbegaran` tar samma två fält och kontrollerar
 dem mot kaninen som begäran gäller (den som `number` pekar ut, vare sig det är individnummer eller
 intygsnummer), med samma 409; händelsen `forsaljning` får `registry_kept` på samma sätt.
+
+**Vad som läggs till (#762).** För en kanin som finns får varje ögonfärg, klofärg eller bukfärg som
+Stamboken saknar, och som anroparen får skriva, en kontroll med `adds: true`, till exempel "Ögonfärgen
+läggs till: brun.". Samma ord står i `…/provspara`. Formuläret upprepar raderna under "När du sparar"
+också innan allt är besvarat, efter en rad om vad som återstår. För en ny kanin säger `…/provspara`
+allt som formuläret lägger på kaninen, läst från den provsparade kaninen: namn, kön, färg,
+färganteckning, ögonfärg, klofärg, färg på buken och päls.
+
+**Pappret är fel (#763).** `…/spara` och `…/provspara` för `pappersintyg` tar också `paper_wrong`, en
+lista med nycklar ur `registry_kept` där handläggaren har sagt att pappret är fel (annars 400).
+Händelsen `sparad` får `paper_wrong`, `{rad: det pappret säger}`, aldrig Stambokens värde; en rad som inte
+längre skiljer lämnas utanför. Försäljningsbegäran tar inte emot fältet.
+
+`…/avstamning` svarar också med `holder`, den jämförda kaninens nuvarande besättning, och raden
+`birth_date` med `tip` när året i numret ("Numret börjar med 22, så kaninen är född 2022.") inte är det
+inskrivna. Tipset ges bara för ett nummer i formen besättning-ÅÅ, kullnummer och plats, med ett år
+till och med i år, och inte när kaninens kull i Stamboken har ett annat år.
 
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/provspara`
 
@@ -1745,7 +1774,7 @@ maskas men inte märkas kontrollerat.
 | `no_personal_data` | `true` krävs när `mask_rects` är en tom lista och `copy_frame` saknas eller täcker hela fotot (minst 99 %), utom för det nya intyget (`intyg_b`): intyget visar ingen säljare eller köpare |
 | `cert_format` | valfritt: intygets format, som sparas tillsammans med kopian. Utelämnat: formatet som står på dokumentet. Det är formatet som avgör om kopian får vara hela fotot utan `no_personal_data`. Ett digitalt format (`digitalt_v2`, `v1_pdf`), angivet eller sparat, ger 409 och ingen kopia; en kopia som redan finns står kvar |
 | `seen_cert_format` | valfritt: formatet som vyn visade som sparat. Står ett annat format på dokumentet nu svarar anropet 409 och ingen kopia görs, så att en flik som laddades före en rättelse inte ersätter den rättade kopian |
-| `matches_registry` | `true` när handläggaren har jämfört intyget med registret och de stämmer. Ger kaninen märkningen "Intyget kontrollerat" (se nedan). Handläggaren kryssar i det själv varje gång, också när kopian görs om. Gränssnittet visar "Förslag: stämmer" när tolkningen läste kaninens eget nummer och intygsnumret (båda `läst`) och ingen kontroll gick emot, men handläggaren avgör (Jonas 2026-11-26). Utelämnat eller `false`: ingen märkning. Kaninen måste ha kvar det intygsnummer och individnummer som fotot sparades med (`saved_certificate`, `saved_number`), annars 409: kontrollen gäller det intyg handläggaren jämförde |
+| `matches_registry` | `true` när handläggaren har jämfört intyget med registret och de stämmer. Ger kaninen märkningen "Intyget kontrollerat" (se nedan). Handläggaren kryssar i det själv varje gång, också när kopian görs om. Gränssnittet visar "Förslag: stämmer" när tolkningen läste kaninens eget nummer och intygsnumret (båda `läst`) och ingen kontroll gick emot, men handläggaren avgör (Jonas 2026-11-26). Utelämnat eller `false`: ingen märkning. Kaninen måste ha kvar det intygsnummer och individnummer som fotot sparades med (`saved_certificate`, `saved_number`), annars 409: kontrollen gäller det intyg handläggaren jämförde. 409 också när dokumentets senaste `sparad` har `paper_wrong` (#775) |
 
 Vridningen, vinkeln, rektanglarna och ramen sparas på dokumentet i samma transaktion som kopian görs, också
 en ram som saknas: en kopia som görs om utan ram är hela fotot. Det som redan står på dokumentet
@@ -2220,7 +2249,41 @@ svar eller är `ofullstandig` fortsätter vänta.
 
 Ett mejl som ser ut som ett svar men inte får läggas på posten (avsändaren är inte godkänd, är
 någon annan, eller posten är stängd) blir en ny post med `maybe_item` i händelsen `inkommen`.
-Gränssnittet visar "Gäller kanske ärende 12". Handläggaren avgör.
+Gränssnittet visar "Det här kan vara ett svar i ärende 12". Handläggaren avgör.
+
+### `POST /api/v2/inkorg/{id}/flytta-svar` och `…/angra-flytt`
+
+**Vem:** den som arbetar i båda posternas genbank. Har någon annan mejlets post nekas flytten (409).
+
+**Begäran:** `flytta-svar` på mejlets post: `{"to": 12}`. `angra-flytt` på posten som svaret ligger i: `{"event": 40}`,
+händelsen `svar`.
+
+Mejlets text och foton flyttas till posten 12 som en händelse `svar`, och mejlets post stängs som `dubblett` av den (#412).
+Kopplingen kan bygga på bara ärendenumret i ämnesraden, så gränssnittet visar vem som skrev bredvid vem posten väntar på.
+
+- Bara till postens egen `maybe_item`, i samma genbank eller från en post utan genbank, och bara när båda är öppna.
+- 409 när ett foto i mejlet är sparat eller avfärdat eller väntar på en försäljning, när mejlets post har fått egna svar
+  eller själv väntar på något (bara `ny` och `tagen` går att flytta), och när posten 12 är en könsändring eller en
+  försäljningsbegäran hos genbanksansvarig. Ett mejl med foton går inte in i någon post med `ref_type`: där går de inte
+  att spara.
+- Svaret räknas som vilket svar som helst: det avslutar väntan, och handläggaren får notisen `svar`. Ett mejl som kom
+  före frågorna eller begäran som posten väntar på avslutar inte väntan, och inte heller ett svar på en äldre fråga.
+- `detail` har utöver det vanliga `moved_from`, `moved_by`, `received_at` (när mejlet kom), `before` (lägena före flytten),
+  `unknown_sender` när adressen inte finns i matrikeln och `unverified` när Gmail inte godkände den. Adressen står aldrig
+  där. `colleague`, `shared_address` och `forwarded` följer med från mejlets `inkommen`; med `shared_address` visas inget
+  namn.
+  `uploader` sätts aldrig, så svaret visas inte i Mina inskick för den andra postens avsändare.
+- Texten, ämnet och namnen på det som inte sparades flyttas, de kopieras inte: de gallras med posten de ligger i. När
+  avsändaren raderas försvinner texten och fotona också där, även om avsändaren blev känd först efter flytten. Raderas
+  köparen i en försäljning från ett flyttat foto försvinner adressen också från mejlets post. En flytt väntar på en
+  radering som pågår. Mejlets post gallras först när posten 12 inte har något original kvar, så att en radering hittar
+  vems fotot är.
+- Ett foto som tolkas medan det flyttas tolkas om i den nya posten.
+- `angra-flytt` går så länge inget foto är sparat, avfärdat eller väntar på en försäljning, texten finns och mejlets post
+  inte är gallrad. Väntan kommer tillbaka om inget annat än andra flyttar har hänt sedan dess. Kan den tidigare
+  handläggaren inte längre få mejlets post blir den `ny`. Den behåller sin adress i 30 dagar efter flytten, och öppnas bara med `angra-flytt`.
+
+**Svar 200:** posten där svaret nu ligger, i listform.
 
 ### `GET /api/v2/inkorg/status`
 
@@ -2621,7 +2684,7 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
 | Händelsen `anteckning`, och `varfor` ("Varför?") i en `lage` | 12 månader efter att den skrevs (`purge_notes`). Övrig textgallring efter ålder rör dem inte |
 | Händelsen `oppnad` | 13 månader efter händelsen |
 | Förklaringen (`message`) i ett avgjort byte av kön, och texten i dess frågor, svar och avslag | 12 månader efter stängningen (`purge_sex_reasons`) |
-| En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor, ett avgjort byte av kön (med allt som hör till) och en avslutad försäljningsbegäran hos genbanksansvarig | 13 månader efter stängningen |
+| En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor, ett avgjort byte av kön (med allt som hör till) och en avslutad försäljningsbegäran hos genbanksansvarig | 13 månader efter stängningen; en post vars mejl har flyttats till en annan post (#412) tidigast när den posten inte har något original kvar |
 | En post i läget `skrap` | 30 dagar efter stängningen |
 | Ett foto från årsrapporten som hålls för ett köp eller en kanin (`ref_data` `syfte`) och inte har skickats, blivit en anmälans eller bundits till en kanin | ett dygn efter att det kom in, med sin fil, om inget har sparats från det i kön |
 | En post i läget `ofullstandig` | 12 månader efter postens gallringsstart; mejl när den markeras och efter 11 månader (se [Mejl](#mejl)) |

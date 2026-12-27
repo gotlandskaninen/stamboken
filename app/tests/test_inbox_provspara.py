@@ -21,6 +21,14 @@ HAND_TYPED = "Numret G9001-2511 är inskrivet för hand. Kontrollera det mot int
 KEPT = (db.Individual, db.Breeding, db.HerdTracking, db.InboxOperation, db.InboxEvent, db.AuditLog)
 
 
+ON_RABBIT = [
+    f"Namnet läggs till: {TYPED['name']}.",
+    "Könet läggs till: hona.",
+    f"Färgen läggs till: {TYPED['color']}.",
+    "Pälsen läggs till: normal.",
+]
+
+
 class TrialTest(ReconcileTest):
     def setUp(self):
         super().setUp()
@@ -109,6 +117,7 @@ class TestTheTrialSaysWhatSparaWrites(TrialTest):
                 "refused": False,
                 "plan": [
                     "Kaninen registreras som G9001-2511 med pappersintyg 50501.",
+                    *ON_RABBIT,
                     HAND_TYPED,
                     f"En ny kull skapas, kull 1 år 2025 i G9001: {PARENTS}. Parningsdatum blir 2025-04-09.",
                     "Kullen har sedan 5 födda och 4 levande efter 6 veckor.",
@@ -120,17 +129,32 @@ class TestTheTrialSaysWhatSparaWrites(TrialTest):
         self.assertEqual(saved.status_code, 201, saved.get_json())
         rabbit = db.Individual.get(db.Individual.number == "G9001-2511")
         litter = db.Breeding.get_by_id(rabbit.breeding_id)
+        self.assertEqual((rabbit.name, rabbit.color.name, rabbit.sex), (TYPED["name"], TYPED["color"], "female"))
         self.assertEqual(
             (litter.litter_number, litter.breeding_herd_id.herd, litter.breed_date, litter.litter_size),
             (1, "G9001", date(2025, 4, 9), 5),
         )
+
+    def test_the_colours_off_the_paper_are_listed_as_saved(self):
+        texts = {"eye_color": " brun ", "claw_color": "brun", "belly_color": "vit"}
+        plan = self.trial(self.body(**texts))["plan"]
+        for line in (
+            "Ögonfärgen läggs till: brun.",
+            "Klofärgen läggs till: brun.",
+            "Färgen på buken läggs till: vit.",
+        ):
+            self.assertIn(line, plan)
+        saved = self.call("spara", self.body(**texts))
+        self.assertEqual(saved.status_code, 201, saved.get_json())
+        rabbit = db.Individual.get(db.Individual.number == "G9001-2511")
+        self.assertEqual((rabbit.eye_color, rabbit.claw_color, rabbit.belly_color), ("brun", "brun", "vit"))
 
     def test_an_existing_litter_and_its_unconfirmed_count(self):
         litter = self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)[0]
         db.Breeding.update(litter_size6w_preliminary=True).where(db.Breeding.id == litter.id).execute()
         trial = self.trial(self.body())
         self.assertEqual(
-            trial["plan"][2:4],
+            trial["plan"][6:8],
             [
                 f"Kaninen läggs i kull 1 år 2025 i G9001: {PARENTS}. Ingen ny kull skapas.",
                 "Kullen har sedan 5 födda och 4 levande efter 6 veckor.",
@@ -177,7 +201,7 @@ class TestTheTrialSaysWhatSparaWrites(TrialTest):
         )
         trial = self.trial(self.body(breeding_id=litter.id))  # never the 500 of a missing parent
         self.assertFalse(trial["refused"], trial)
-        self.assertIn("far okänd, mor okänd", trial["plan"][2])
+        self.assertIn("far okänd, mor okänd", trial["plan"][6])
 
     def test_a_number_the_litter_does_not_give_opens_the_dialog(self):
         self.litter("G9001", "G9004-2112", "G9004-2011", date(2025, 3, 1), [])  # kull 1, born before (#490)

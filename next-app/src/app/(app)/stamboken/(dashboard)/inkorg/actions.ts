@@ -264,6 +264,25 @@ export async function moveItem(id: number, genebank: number, env: Mode) {
   });
 }
 
+/** #412: the mail's text and photos become an answer in the case `to`, and its own case closes. */
+export async function moveAnswer(id: number, to: number, env: Mode) {
+  if (!isId(id) || !isId(to)) return refused("Okänt ärende.");
+  const res = await call<InboxItem>(id, `/${id}/flytta-svar`, "POST", env, {
+    to,
+  });
+  if (res.ok) revalidatePath(`${LIST}/${to}`);
+  return res;
+}
+
+export async function undoMovedAnswer(id: number, event: number, env: Mode) {
+  if (!isId(id) || !isId(event)) return refused("Okänt svar.");
+  const res = await call<InboxItem>(id, `/${id}/angra-flytt`, "POST", env, {
+    event,
+  });
+  if (res.ok) revalidatePath(`${LIST}/${res.data.id}`);
+  return res;
+}
+
 export async function updateDocument(
   id: number,
   doc: number,

@@ -3,26 +3,45 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import HelpTooltip from "@/components/genetics/HelpTooltip";
+import {
+  askKey,
+  forgetDraft,
+  keepDraft,
+  recallDraft,
+} from "@/components/marknad/draft";
 import { useMode } from "@/lib/mode-context";
 import type { Rect } from "../lib";
 import { askBreeder, type AskTo } from "./ask";
 import styles from "../inkorg.module.css";
 
+type Kept = {
+  text: string;
+  to?: AskTo;
+  herd: string;
+  /** The genebank whose managers it is to. */
+  genebank?: number | null;
+  /** Whom it may have gone to: the connection was lost while it was sent. */
+  unsure?: string | null;
+};
+
 /**
  * **Svara**, to the item's sender (`replyTo`, who the API says gets it, null when nobody can), and **Fråga någon
  * annan**: the holder of a herd the handler chooses (filled in with `breederHerd`, the shown document's breeder_herd,
- * when it can be told) or the genebank's other managers (`managers`, when there are any). They get a mail and answer
- * by replying. The form says who gets it before it goes. With "Bifoga utsnitt" a frame lies on the photo (the caller
+ * when it can be told, or else the herd already asked) or the genebank's other managers (`managers`, when there are any). They get a mail and answer
+ * by replying. The form says who gets it before it goes. With "Skicka med en del av fotot" a frame lies on the photo (the caller
  * draws it with the photo's rectangle editor) and its part of the photo goes along. `crop` is the frame in the
  * document's saved rotation, as the API takes it, and `turn` that rotation and the straighten it was drawn in.
  * With `draft` (#617) the form starts open to the breeder with the text filled in; `onClose` is told when it
- * is closed, by Avbryt or a sent question.
+ * is closed, by Avbryt or a sent question. With `userId` what is typed stays in the tab, with whom it is to, until it
+ * is sent or cancelled or one signs out (#773); the frame on the photo does not.
  */
 export function AskBreeder({
   itemId,
+  userId,
   replyTo,
   breederHerd,
   managers,
+  genebank,
   documentId,
   crop,
   turn,
@@ -32,9 +51,11 @@ export function AskBreeder({
   onClose,
 }: {
   itemId: number;
+  userId?: number;
   replyTo: string | null;
   breederHerd: string | null;
   managers: boolean;
+  genebank?: number | null;
   documentId: number | null;
   crop: Rect | null;
   turn: { rotation: number; straighten: number } | null;
@@ -48,6 +69,7 @@ export function AskBreeder({
   const env = useMode();
   const [to, setTo] = useState<AskTo | null>(draft ? "innehavaren" : null);
   const [text, setText] = useState(draft ?? "");
+  const [recalled, setRecalled] = useState(false); // opening a case does not take one to an old draft
   const choose = (next: AskTo | null) => {
     setTo(next);
     setError(null); // what was wrong with the other one
@@ -55,7 +77,41 @@ export function AskBreeder({
   // null: the field shows the suggestion, and follows it while the handler has not typed.
   const [herd, setHerd] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [unsure, setUnsure] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const shown = herd ?? breederHerd ?? "";
+  const key = userId === undefined ? null : askKey(userId, env, itemId);
+  useEffect(() => {
+    const kept = key && recallDraft<Kept>(key);
+    if (!kept || !kept.text || !kept.to) return;
+    // one who can no longer be written to: the handler chooses the herd anew
+    const gone =
+      (kept.to === "avsandaren" && !replyTo) ||
+      (kept.to === "genbanksansvarig" &&
+        (!managers || kept.genebank !== genebank));
+    /* eslint-disable react-hooks/set-state-in-effect -- the draft exists only in the browser */
+    setText(kept.text);
+    setHerd(gone ? "" : (kept.herd ?? ""));
+    setTo(gone ? "innehavaren" : kept.to);
+    setRecalled(true);
+    setUnsure(kept.unsure ?? null);
+    /* eslint-enable react-hooks/set-state-in-effect */
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once: what is typed since stands
+  }, [key]);
+  // kept with the herd it shows, which may be another document's suggestion when one comes back
+  const keep = (next: Partial<Kept>) => {
+    if (!key) return;
+    const now = {
+      text,
+      to: to ?? undefined,
+      herd: shown,
+      genebank,
+      unsure,
+      ...next,
+    };
+    if (now.text.trim()) keepDraft(key, now);
+    else forgetDraft(key);
+  };
 
   // A form that goes (a choice made, the lock gone, the item no longer to ask about) takes its frame off the photo:
   // the next question may be to someone else. The latest onFrame knows whose the frame is.
@@ -67,13 +123,20 @@ export function AskBreeder({
   const close = () => {
     setTo(null);
     setText("");
+    setRecalled(false);
     setError(null);
+    setUnsure(null);
     onFrame(false);
     onClose?.();
   };
 
-  const shown = herd ?? breederHerd ?? "";
   const chosen = shown.trim().toUpperCase();
+  const target =
+    to === "innehavaren"
+      ? chosen
+      : to === "genbanksansvarig"
+        ? `${to}:${genebank}`
+        : to;
   // the address of one without a name stays out of the button; the form shows it
   const sender =
     replyTo && !replyTo.includes("@") ? replyTo : t("queueDetail.toSender");
@@ -131,7 +194,10 @@ export function AskBreeder({
       )}
       onSubmit={(e) => {
         e.preventDefault();
+        setError(null);
         start(async () => {
+          // as WriteNote: one who comes back before the answer does not find it there to send again
+          if (key) forgetDraft(key);
           const part =
             crop && turn && documentId !== null
               ? { document: documentId, crop, ...turn }
@@ -145,8 +211,11 @@ export function AskBreeder({
             to,
             to === "innehavaren" ? chosen : null,
           ).catch(() => null);
-          if (!res || (!res.ok && [408, 502, 504].includes(res.problem.status)))
-            return setError(t("queueDetail.ask.unsure"));
+          const lost =
+            !res || (!res.ok && [408, 502, 504].includes(res.problem.status));
+          if (!res?.ok && key && !recallDraft(key))
+            keep(lost ? { unsure: target } : {});
+          if (!res || lost) return setUnsure(target);
           if (res.ok) close();
           else setError(res.problem.detail);
         });
@@ -161,8 +230,11 @@ export function AskBreeder({
                 type="radio"
                 name={`ask-${itemId}`}
                 checked={to === choice}
-                autoFocus={!breederHerd && to === choice}
-                onChange={() => choose(choice)}
+                autoFocus={!recalled && !breederHerd && to === choice}
+                onChange={() => {
+                  choose(choice);
+                  keep({ to: choice });
+                }}
               />
               {t(`queueDetail.ask.to.${choice}`)}
             </label>
@@ -177,17 +249,19 @@ export function AskBreeder({
             value={shown}
             onChange={(e) => {
               setHerd(e.target.value);
+              keep({ herd: e.target.value });
               setError(null);
             }}
+            readOnly={pending}
             maxLength={20}
             required
-            autoFocus={!breederHerd && !managers}
+            autoFocus={!recalled && !breederHerd && !managers}
           />
         </label>
       )}
       <label className="sb-label">
         {goesTo ? (
-          <span>
+          <span className={styles.goesTo}>
             {t("queueDetail.ask.goesTo")}{" "}
             <span data-tyck-till="dolj">{goesTo}</span>.{" "}
             {t("queueDetail.ask.comesBack")}
@@ -198,11 +272,17 @@ export function AskBreeder({
         <textarea
           className="sb-input"
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            setHerd(shown); // a new suggestion does not change whom a begun text is to
+            if (!e.target.value.trim()) setUnsure(null); // the next is another mail
+            keep({ text: e.target.value });
+          }}
+          readOnly={pending}
           rows={4}
           maxLength={2000}
           required
-          autoFocus={to === "avsandaren" || !!breederHerd}
+          autoFocus={!recalled && (to === "avsandaren" || !!breederHerd)}
         />
       </label>
       {documentId !== null && (
@@ -229,10 +309,16 @@ export function AskBreeder({
           )}
         </p>
       )}
-      {error && (
-        <p role="alert" className={styles.error}>
-          {error}
-        </p>
+      {[
+        error,
+        unsure !== null && unsure === target && t("queueDetail.ask.unsure"),
+      ].map(
+        (text) =>
+          text && (
+            <p key={text} role="alert" className={styles.error}>
+              {text}
+            </p>
+          ),
       )}
       <div className={styles.row}>
         <button
@@ -244,8 +330,12 @@ export function AskBreeder({
         </button>
         <button
           type="button"
-          className="sb-btn sb-btn-secondary"
-          onClick={close}
+          className="sb-btn sb-btn-ghost"
+          disabled={pending}
+          onClick={() => {
+            if (key) forgetDraft(key);
+            close();
+          }}
         >
           {t("queueDetail.ask.cancel")}
         </button>

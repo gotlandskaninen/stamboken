@@ -106,6 +106,7 @@ import { RabbitCards } from "./RabbitCards";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
 import { WriteNote } from "../WriteNote";
+import { MoveAnswer } from "../MoveAnswer";
 import { OneMoreRabbit, SalePanel } from "./SalePanel";
 import { readsMatrikel } from "@/components/individual/BuyerFields";
 import styles from "../inkorg.module.css";
@@ -137,6 +138,8 @@ const EVENT_LABEL: Record<string, string> = {
   kon_avslagen: "Kön inte godkänt",
   besattning: "Besättning vald",
   flyttad: "Flyttat",
+  svar_flyttat: "Svaret flyttat", // #412
+  flytt_angrad: "Flytten av svaret ångrad",
   forsaljning: "Försäljningsbegäran skickad",
   forsaljning_slut: "Försäljningsbegäran avslutad",
   saljaren_svarade: "Säljaren svarade", // #542: a no, or a later event, sends it here
@@ -157,10 +160,19 @@ function withoutSaleText(
 function eventText(e: InboxEvent): string {
   const d = (e.detail ?? {}) as Record<string, string>;
   // #617: the handler let the registry stand for these rows of the table
+  // #763: and on some said the paper is wrong: which, and what it says there
+  const wrong = (e.detail?.paper_wrong ?? {}) as Record<string, string>;
+  const stands = (
+    Array.isArray(d.registry_kept) ? (d.registry_kept as string[]) : []
+  ).filter((k) => !(k in wrong));
+  const said = Object.entries(wrong).map(
+    ([k, v]) =>
+      `${labelOf(k as RowKey).toLowerCase()} (där står ${k === "sex" ? (v === "female" ? "hona" : "hane") : v})`,
+  );
   const kept =
-    Array.isArray(d.registry_kept) && d.registry_kept.length
-      ? `. Stamboken gäller för ${(d.registry_kept as string[]).map((k) => labelOf(k as RowKey).toLowerCase()).join(" och ")}`
-      : "";
+    (stands.length
+      ? `. Stamboken gäller för ${stands.map((k) => labelOf(k as RowKey).toLowerCase()).join(" och ")}`
+      : "") + (said.length ? `. Intyget är fel: ${said.join(", ")}` : "");
   // #729: what the certificate's save wrote beside the certificate, the name (#701) apart
   const texts = Array.isArray(d.texts_written)
     ? `. Skrivet på kaninen från intyget: ${(d.texts_written as string[]).map((k) => labelOf(k as RowKey).toLowerCase()).join(", ")}`
@@ -179,6 +191,10 @@ function eventText(e: InboxEvent): string {
     return d.letter // by the rabbit's number on the certificates, when it came (#506)
       ? `${label} till ${d.to}, eftersom kaninens nummer på intyget börjar med ${d.letter}`
       : `${label}${d.from ? ` från ${d.from}` : ""} till ${d.to}`;
+  if (e.kind === "svar_flyttat") return `${label} till ärende ${d.to_item}`;
+  if (e.kind === "flytt_angrad") return `${label} (ärende ${d.other_item})`;
+  if (e.kind === "svar" && d.moved_from)
+    return `${label}, flyttat från ärende ${d.moved_from}`;
   if (e.kind === "forsaljning")
     return d.direct // registered at once (#450, #734): nothing was sent
       ? `Försäljning registrerad direkt från ${d.seller}: ${d.number}${d.signed ? ". Handläggaren angav att säljaren har undertecknat försäljningen på intyget" : ""}${kept}`
@@ -449,7 +465,7 @@ export function WorkView({
   // "Stämmer med registret": the handler's own tick, every time; the reading only proposes it.
   const [matchedCorrection, setMatchedCorrection] = useState<number | null>();
   const shownCorrection = doc?.seen_correction ?? null;
-  const matches = matchedCorrection === shownCorrection;
+  const matches = !doc?.paper_wrong && matchedCorrection === shownCorrection;
   // Nothing saved from it yet: its type can change and it can be dismissed.
   const fresh = doc?.status === "ny" || doc?.status === "vantar_foralder";
   // A purchase notice's photo is looked at and dismissed only: never read, so no type, format or Tolka igen.
@@ -479,7 +495,7 @@ export function WorkView({
     doc ? initialFrame(doc) : null,
   );
   const [selectedRect, setSelectedRect] = useState<number | null>(null);
-  // "Bifoga utsnitt": the frame on the photo, in the view's rotation.
+  // "Skicka med en del av fotot": the frame on the photo, in the view's rotation.
   const [crop, setCrop] = useState<Rect | null>(null);
   // Which question the frame on the photo goes with: two forms may be open, and only one of them asked for it.
   const [cropFor, setCropFor] = useState<"messages" | "differs">("messages");
@@ -933,16 +949,25 @@ export function WorkView({
           </div>
         )}
         <MailThread item={item} userId={user.id} t={t} lang={i18n.language}>
-          {(asks || item.note_choices) && (
+          {(asks || item.note_choices || item.answer_to) && (
             <>
+              <MoveAnswer
+                key={`move-${item.id}`}
+                item={item}
+                userId={user.id}
+              />
               {asks && (
                 <AskBreeder
-                  // Another document closes the form: its herd was the other document's breeder.
-                  key={doc?.id ?? 0}
+                  // the managers are another genebank's after a move: the form looks at its draft again
+                  key={`ask-${item.genebank_id}`}
                   itemId={item.id}
+                  userId={user.id}
                   replyTo={item.reply_to ?? null}
-                  breederHerd={doc?.breeder_herd ?? null}
+                  breederHerd={
+                    doc?.breeder_herd ?? item.waiting_on?.herd ?? null
+                  }
                   managers={item.can_ask_managers === true}
+                  genebank={item.genebank_id}
                   // A part of the photo at an unsaved angle would be cut at the saved one.
                   documentId={doc && !masking && !unsavedAngle ? doc.id : null}
                   crop={
@@ -1902,23 +1927,36 @@ export function WorkView({
                               Fotot visar inga säljar- eller köparuppgifter
                             </label>
                           )}
-                        <label className={styles.row}>
-                          <input
-                            type="checkbox"
-                            checked={matches}
-                            onChange={(e) =>
-                              setMatchedCorrection(
-                                e.target.checked ? shownCorrection : undefined,
-                              )
-                            }
-                          />
-                          Jag har jämfört intyget med registret och de stämmer
-                        </label>
-                        {checksPass(doc) && (
+                        {doc.paper_wrong ? (
                           <p className={styles.muted}>
-                            Förslag: stämmer. Tolkningen hittade{" "}
-                            {doc.individual} och alla kontroller gick igenom.
+                            Intyget är markerat som fel, så det kan inte märkas
+                            som kontrollerat.
                           </p>
+                        ) : (
+                          <>
+                            <label className={styles.row}>
+                              <input
+                                type="checkbox"
+                                checked={matches}
+                                onChange={(e) =>
+                                  setMatchedCorrection(
+                                    e.target.checked
+                                      ? shownCorrection
+                                      : undefined,
+                                  )
+                                }
+                              />
+                              Jag har jämfört intyget med registret och de
+                              stämmer
+                            </label>
+                            {checksPass(doc) && (
+                              <p className={styles.muted}>
+                                Förslag: stämmer. Tolkningen hittade{" "}
+                                {doc.individual} och alla kontroller gick
+                                igenom.
+                              </p>
+                            )}
+                          </>
                         )}
                       </>
                     )}

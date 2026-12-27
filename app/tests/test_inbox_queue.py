@@ -12,6 +12,7 @@ import utils.database as db  # noqa: E402
 import utils.inbox as inbox  # noqa: E402
 import utils.inbox_purge as inbox_purge  # noqa: E402
 import utils.mail as mail  # noqa: E402
+import utils.sale_request as sale_request  # noqa: E402
 
 from tests.ht_helpers import ht_row  # noqa: E402
 from tests.inbox_fixtures import APP, InboxTest  # noqa: E402
@@ -968,6 +969,9 @@ class TestStateContext(InboxTest):
             db.InboxItem.id == escalation.id
         ).execute()
         self.assertEqual(waiting_on(), {"to": "genbanksansvarig", "herd": None})
+        # still a sale and no mail (#773), as the case itself says
+        self.assertIs(inbox.state_context([self.reload(item)])[item.id]["waits_for_sales"], True)
+        self.assertIs(sale_request.waits_for_sales(self.reload(item)), True)
         db.SaleRequest.update(state="avvisad").where(db.SaleRequest.id == older.id).execute()
         self.assertIsNone(waiting_on())
 

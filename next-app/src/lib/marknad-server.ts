@@ -5,6 +5,7 @@ import {
   type Answer,
   type EditView,
   type Listing,
+  type LitterListingState,
   NOT_SENT,
   type OwnListing,
   type Sender,
@@ -65,6 +66,18 @@ export const siteListingsEnabled = cache(async () => {
     () => keep(known.get(testHost)?.on ?? false, 10),
   );
 });
+
+export const getLitterUnderlag = (breedingId: number) =>
+  fetchApi<Underlag>(`/v2/marknad/underlag?kull=${Number(breedingId)}`, {
+    byHost: true,
+  });
+
+/** The `ad` field of each litter of the herd, by breeding id. */
+export const getLitterAds = (herdId: number) =>
+  fetchApi<Record<string, LitterListingState>>(
+    `/v2/marknad/kullar?besattning=${Number(herdId)}`,
+    { byHost: true },
+  );
 
 /** Who is signed in of the host's database, where the ads are; null for nobody. */
 export function getAccount(): Promise<UserContext | null> {

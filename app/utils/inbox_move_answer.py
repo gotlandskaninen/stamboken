@@ -1,0 +1,270 @@
+"""
+A mail that came in as an item of its own ("Gäller kanske") moved into the item it answers (#412), and back.
+
+The answer becomes a `svar` event there, as if the Gmail reader had put it there, with its text and its photos; the
+item it came in as closes as a duplicate. Only the case number in the subject may have joined the two, so the handler
+is shown who wrote and whom the other item waits for, and decides.
+"""
+
+from datetime import datetime
+
+from peewee import fn
+
+from utils import inbox
+from utils.database import InboxDocument, InboxEvent, InboxItem, Member, Notice, User
+
+SAVED = "Ett foto i svaret är redan sparat eller avfärdat, eller väntar på en försäljning. Svaret kan inte flyttas."
+CHANGED = "Ärendena har ändrats. Ladda om sidan."
+# What the arrival says of the mail's text, moved with it, and of who wrote it, copied: both as for any answer.
+TEXT_KEYS = ("subject", "not_saved", "not_saved_reasons")
+SENDER_KEYS = ("colleague", "shared_address", "forwarded")
+
+
+def _arrival(item):
+    return item.events.where(InboxEvent.kind == "inkommen").order_by(InboxEvent.id).first()
+
+
+def maybe_about(item):
+    """The item this one came in as maybe a reply to (`maybe_item`), or None."""
+    arrived = _arrival(item)
+    found = (arrived.detail or {}).get("maybe_item") if arrived else None
+    about = InboxItem.get_or_none(InboxItem.id == found) if found else None
+    return about.duplicate_of if about is not None and inbox.answer_elsewhere(about) else about
+
+
+def _touched(document_ids):
+    """Something is saved from one of the documents, or it is dismissed, or a sale request from it waits."""
+    documents = InboxDocument.id.in_(document_ids)
+    if any(inbox.waiting_buyer(document) for document in InboxDocument.select().where(documents)):
+        return True
+    return (
+        InboxDocument.select().where(documents, InboxDocument.done_at.is_null(False)).exists()
+        or inbox.saved_items().where(documents).exists()
+    )
+
+
+def refusal(item, target, user):
+    """Why the user may not move the answer `item` into `target`, or None."""
+    if not (inbox.can_handle(user, item.genebank_id) and inbox.can_handle(user, target.genebank_id)):
+        return "Du arbetar inte i genbanken som ärendena hör till."
+    if item.genebank_id not in (None, target.genebank_id):
+        return "Ärendena hör till olika genbanker."
+    if item.state in inbox.CLOSED_STATES or target.state in inbox.CLOSED_STATES:
+        return "Båda ärendena måste vara öppna."
+    if item.kind not in inbox.MAILED or item.ref_type is not None or item.ref_data:
+        return "Bara ett mejl kan flyttas in som svar."
+    if target.ref_type in inbox.DECIDED_ELSEWHERE:  # its page shows no such answer, and works no photo
+        return "Svar kan inte flyttas in i ett sådant ärende."
+    if target.ref_type is not None and item.documents.exists():  # inbox.require_saving: nothing could be saved there
+        return "Foton kan inte flyttas in i ett sådant ärende."
+    if item.state not in ("ny", "tagen"):  # it waits for something of its own, which would find it closed
+        return "Ärendet med svaret väntar på något. Ta det eller arbeta vidare med det först."
+    if item.assigned_to_id not in (None, user.id):
+        name = inbox.person_names([item.assigned_to_id])[item.assigned_to_id]
+        return f"{name} har ärendet och kan flytta svaret."
+    if item.events.where(InboxEvent.kind == "svar").exists():
+        return "Det har kommit svar i ärendet, så det kan inte flyttas som ett svar."
+    if _touched([document.id for document in item.documents]):
+        return SAVED
+    return None
+
+
+def offer(item, user):
+    """What the item's page shows before the move: the other item, whom it waits for, and why not when not."""
+    if item.state in inbox.CLOSED_STATES or not inbox.can_handle(user, item.genebank_id):
+        return None
+    target = maybe_about(item)
+    if target is None or not inbox.can_handle(user, target.genebank_id):
+        return None
+    context = inbox.state_context([target])[target.id]
+    (question, *_) = inbox.waited_for([target.id]).get(target.id) or [None]
+    asked = (question.detail or {}) if question and target.state == "vantar_uppfodare" else {}
+    return {
+        **inbox.items_json([target])[0],
+        **context,
+        "asked": {
+            "text": asked.get("text"),
+            "address": target.sender_address if asked.get("to") == "avsandaren" else None,
+        },
+        "refusal": refusal(item, target, user),
+    }
+
+
+def _give(document_ids, item):
+    """The photos to the item; one being read is read anew there, with all its tries (inbox_interpreter._locked)."""
+    InboxDocument.update(item=item, attempts=0).where(InboxDocument.id.in_(document_ids)).execute()
+
+
+def _lock_both(item_id, target_id):
+    """
+    Both items, locked in the order of their ids, as every other lock of several. The mail's sender first, as an
+    erasure does: it would otherwise look for the text in the one item while it goes to the other.
+    """
+    member_id = InboxItem.select(InboxItem.member).where(InboxItem.id == item_id).tuples().first()
+    if member_id and member_id[0]:
+        Member.select(Member.id).where(Member.id == member_id[0]).for_update("FOR SHARE").first()
+    locked = {each: inbox.lock_item(each) for each in sorted({item_id, target_id})}
+    if member_id != (locked[item_id].member_id,):
+        raise inbox.InboxError(409, CHANGED)
+    return locked[item_id], locked[target_id]
+
+
+def _question(target, arrived, item):
+    """
+    The question of the target the mail answers: the one it was a reply to (`maybe_question`), or else the only one
+    the target waits for, asked before the mail came.
+    """
+    known = arrived.get("maybe_question")
+    if known and target.events.where(InboxEvent.id == known, InboxEvent.kind == "fraga").exists():
+        return known
+    asked = inbox.waited_for([target.id]).get(target.id) or [] if target.state == "vantar_uppfodare" else []
+    asked = [event.id for event in asked if event.at <= item.received_at]
+    return asked[0] if len(asked) == 1 else None
+
+
+def _sender_marks(item, arrived):
+    """What the arrival says of who wrote it; worked out for a mail read before the reader noted it (#701, #404)."""
+    marks = {key: arrived[key] for key in SENDER_KEYS if key in arrived}
+    if "colleague" not in arrived:
+        marks["colleague"] = inbox.is_colleague(item)
+        if item.member is not None and not inbox.own_address(item.member):
+            marks["shared_address"] = True
+    return marks
+
+
+def move(item_id, target_id, user):
+    """POST …/flytta-svar: returns the item the answer now lies in."""
+    if type(target_id) is not int or target_id == item_id:
+        raise inbox.InboxError(400, "Ange ärendet som svaret hör till.")
+    item, target = _lock_both(item_id, target_id)
+    about = maybe_about(item)
+    if about is None or about.id != target.id:
+        raise inbox.InboxError(409, "Svaret kan bara flyttas till ärendet det kanske gäller.")
+    if why := refusal(item, target, user):
+        raise inbox.InboxError(409, why)
+    arrival = _arrival(item)
+    arrived = arrival.detail
+    documents = [document.id for document in item.documents.order_by(InboxDocument.id)]
+    detail = {
+        "text": item.message or "",
+        "documents": documents,
+        **{key: arrived[key] for key in TEXT_KEYS if key in arrived},
+        **_sender_marks(item, arrived),
+        "question": _question(target, arrived, item),
+        "received_at": inbox._iso(item.received_at),  # pylint: disable=protected-access
+        "moved_from": item.id,
+        "moved_by": user.id,
+        # Never `uploader`: it is not the other item's sender who wrote it, as far as anyone has checked, so
+        # Mina inskick does not show it to them. By the member an erasure finds it.
+        **({"sender_member": item.member_id} if item.member_id else {"unknown_sender": True}),
+        **({"unverified": True} if item.sender_authenticated is False else {}),
+        "before": {
+            "item": [item.state, inbox._iso(item.state_changed_at)],  # pylint: disable=protected-access
+            "handler": [item.assigned_to_id, inbox._iso(item.assigned_at)] if item.assigned_to_id else None,  # pylint: disable=protected-access
+            "target": [target.state, inbox._iso(target.state_changed_at)],  # pylint: disable=protected-access
+        },
+    }
+    _give(documents, target)
+    if (item.genebank_id, item.herd_id) != (target.genebank_id, target.herd_id):
+        inbox.rebuild_proposals(target, documents)
+    inbox.add_answer(target, detail)
+    # The text moved, it is not copied: what purges or erases the other item's text takes all there is of it.
+    arrival.detail = {key: value for key, value in arrived.items() if key not in TEXT_KEYS}
+    arrival.save(only=[InboxEvent.detail])
+    item.message = None
+    item.duplicate_of = target
+    item.assigned_to, item.assigned_at = user, inbox.now()
+    # The address stays until the sweep 30 days after closing (release_senders), so that an undone move can be answered.
+    inbox._set_state(item, "dubblett")  # pylint: disable=protected-access
+    item.save()
+    inbox.log_event(item, user, "svar_flyttat", to_item=target.id)
+    return target
+
+
+def undo(target_id, event_id, user):
+    """POST …/angra-flytt: the answer goes back to the item it came in as, which opens again; returns that item."""
+    if type(event_id) is not int:
+        raise inbox.InboxError(400, "Ange svaret som ska flyttas tillbaka.")
+    event = InboxEvent.get_or_none(InboxEvent.id == event_id, InboxEvent.item == target_id, InboxEvent.kind == "svar")
+    moved_from = (event.detail or {}).get("moved_from") if event else None
+    if moved_from is None:
+        raise inbox.InboxError(404, "Svaret finns inte i ärendet.")
+    if not InboxItem.select().where(InboxItem.id == moved_from).exists():  # purged 13 months after it closed
+        raise inbox.InboxError(409, "Ärendet som svaret kom som är gallrat. Det går inte längre att ångra flytten.")
+    item, target = _lock_both(moved_from, target_id)
+    event = InboxEvent.get_or_none(InboxEvent.id == event_id)  # as it is under the lock
+    if event is None or item.state != "dubblett" or item.duplicate_of_id != target.id:
+        raise inbox.InboxError(409, "Ärendena har ändrats. Det går inte längre att ångra flytten.")
+    for each in (item, target):
+        inbox.require_worker_of(each, user)
+    detail = event.detail
+    if "text" not in detail:  # purged or erased
+        raise inbox.InboxError(409, "Svarets text är raderad. Det går inte längre att ångra flytten.")
+    if _touched(detail["documents"]):
+        raise inbox.InboxError(
+            409,
+            "Ett foto i svaret är sparat eller avfärdat, eller väntar på en försäljning. Flytten kan inte ångras.",
+        )
+    # another move undone since changed nothing here
+    quiet = (*inbox.QUIET_EVENTS, "flytt_angrad")
+    later = target.events.where(InboxEvent.id > event.id, InboxEvent.kind.not_in(quiet)).order_by(InboxEvent.id).first()
+    state, since = detail["before"]["target"]
+    if later is not None and "before" in (
+        later.detail or {}
+    ):  # an answer moved in after it now has the wait to restore
+        later.detail = {**later.detail, "before": {**later.detail["before"], "target": [state, since]}}
+        later.save(only=[InboxEvent.detail])
+    elif later is None and target.state != state:  # it ended the wait, and nothing else has happened since
+        if state == "ofullstandig":
+            inbox._restore_attachment_request(target)  # pylint: disable=protected-access
+        target.state, target.state_changed_at = state, datetime.fromisoformat(since)
+        target.save(only=[InboxItem.state, InboxItem.state_changed_at])
+    _give(detail["documents"], item)
+    if (item.genebank_id, item.herd_id) != (target.genebank_id, target.herd_id):
+        inbox.rebuild_proposals(item, detail["documents"])
+    if (
+        target.state == "vantar_foralder"
+        and not target.documents.where(InboxDocument.waiting_for.is_null(False)).exists()
+    ):
+        inbox._set_state(target, "tagen")  # pylint: disable=protected-access  # the photo it waited for is gone
+        target.save()
+    state, since = detail["before"]["item"]
+    handler, assigned_at = detail["before"]["handler"] or (None, None)
+    previous = User.get_or_none(User.id == handler) if handler else None
+    if previous is None or not inbox.can_handle(previous, item.genebank_id):  # gone since, or without the role
+        state, previous, assigned_at = "ny", None, None
+    item.message, item.duplicate_of, item.closed_at = detail["text"] or None, None, None
+    item.state, item.state_changed_at = state, datetime.fromisoformat(since)
+    item.assigned_to, item.assigned_at = previous, datetime.fromisoformat(assigned_at) if assigned_at else None
+    item.save()
+    arrival = _arrival(item)
+    arrival.detail = {**arrival.detail, **{key: detail[key] for key in TEXT_KEYS if key in detail}}
+    arrival.save(only=[InboxEvent.detail])
+    # a mail about this one that came in between was put to the target (inbox_gmail)
+    put_there = fn.jsonb_extract_path_text(InboxEvent.detail, "maybe_moved") == str(item.id)
+    for came in InboxEvent.select().where(InboxEvent.kind == "inkommen", put_there):
+        came.detail = {**came.detail, "maybe_item": item.id}
+        came.save(only=[InboxEvent.detail])
+    told = Notice.select(fn.MIN(Notice.id)).where(
+        Notice.item == target.id, Notice.kind == "svar", Notice.created_at >= event.at
+    )  # each one's first since the move is of the move
+    Notice.delete().where(Notice.id.in_(told.group_by(Notice.user)), Notice.read_at.is_null()).execute()
+    event.delete_instance()  # the text belongs to the other item again
+    inbox.log_event(target, user, "flytt_angrad", other_item=item.id)
+    inbox.log_event(item, user, "flytt_angrad", other_item=target.id)
+    return item
+
+
+def moved_answers(replies, item_ids):
+    """
+    The moved answers of an erased person (inbox_purge._erase_sent): those marked with them (`replies`), and those
+    that came in as one of the items `item_ids`, whose sender may have become known after the move.
+    """
+    came_from = fn.jsonb_extract_path_text(InboxEvent.detail, "moved_from")
+    events = InboxEvent.select(InboxEvent.id, InboxEvent.detail).where(
+        InboxEvent.kind == "svar",
+        came_from.is_null(False),
+        replies | came_from.in_([str(item_id) for item_id in item_ids] or [""]),
+    )
+    found = [(event.id, event.detail.get("documents", [])) for event in events]
+    return [event_id for event_id, _ in found], [document for _, documents in found for document in documents]
