@@ -596,13 +596,51 @@ def state_context(items):
     }
 
 
-def queue_items_json(items):
-    """Extend the worker's list with mail metadata from the events that own and purge the text."""
+def news(items, user):
+    """
+    {item id: {"kind", "at"}} (#743): what came on the user's own open items since they got the item or last did
+    something on it, opening it included: an answer (`svar`), a colleague's note (`anteckning`) or a mail that may be
+    an answer (`kanske_svar`), in that order.
+    """
+    own = {str(i.id): i for i in items if i.assigned_to_id == user.id and i.state in OPEN_STATES}
+    if not own:
+        return {}
+    last = dict(
+        InboxEvent.select(InboxEvent.item, fn.MAX(InboxEvent.id))
+        .where(InboxEvent.item.in_(list(own.values())), InboxEvent.user == user.id)
+        .group_by(InboxEvent.item)
+        .tuples()
+    )
+    others = InboxEvent.user.is_null(True) | (InboxEvent.user != user.id)
+    maybe = fn.jsonb_extract_path_text(InboxEvent.detail, "maybe_item")
+    came = InboxEvent.select(InboxEvent.id, InboxEvent.item, InboxEvent.at, InboxEvent.kind, InboxEvent.detail)
+    came = came.join(InboxItem).where(
+        (InboxEvent.item.in_(list(own.values())) & InboxEvent.kind.in_(("svar", NOTE_EVENT)) & others)
+        | ((InboxEvent.kind == "inkommen") & maybe.in_(list(own)) & InboxItem.state.in_(OPEN_STATES) & queued())
+    )
+    kinds = ("svar", NOTE_EVENT, "kanske_svar")
+    found = {}
+    for event in came.order_by(InboxEvent.id):
+        detail = event.detail or {}
+        kind = "kanske_svar" if event.kind == "inkommen" else event.kind
+        item = own[str(detail["maybe_item"] if kind == "kanske_svar" else event.item_id)]
+        if event.id < last.get(item.id, 0) or (item.assigned_at and event.at < item.assigned_at):
+            continue
+        if kind == "svar" and detail.get("sender_user") == user.id:  # their own text, as add_answer
+            continue
+        if item.id not in found or kinds.index(kind) <= kinds.index(found[item.id]["kind"]):
+            found[item.id] = {"kind": kind, "at": _iso(event.at)}
+    return found
+
+
+def queue_items_json(items, user):
+    """The worker's list: mail metadata from the events that own and purge the text, and the reader's news."""
     listed = items_json(items)
     context = state_context(items)
+    fresh = news(items, user)
     by_id = {row["id"]: row for row in listed}
     for row, item in zip(listed, items, strict=True):
-        row.update(subject=None, has_skipped=False, **context[item.id])
+        row.update(subject=None, has_skipped=False, news=fresh.get(item.id), **context[item.id])
     if by_id:
         detail = InboxEvent.detail
         skipped = fn.jsonb_extract_path_text(detail, "not_saved", "0").is_null(False) | fn.jsonb_extract_path_text(
@@ -2396,11 +2434,12 @@ _MAIL_CONCERN = ("bounced", "failed", "blocked", "queued", "sending", "logged", 
 def open_item(item, user):
     """
     Who opened which item is logged (it may show a buyer's details), at most once an hour per user and item so
-    that reloading does not fill the history; its notices are read.
+    that reloading does not fill the history, but always when it had news for them: the list then knows it is read
+    (#743). Its notices are read.
     """
     since = now() - OPENED_EVERY
     seen = item.events.where((InboxEvent.kind == "oppnad") & (InboxEvent.user == user.id) & (InboxEvent.at > since))
-    if not seen.exists():
+    if not seen.exists() or news([item], user):
         log_event(item, user, "oppnad")
     Notice.update(read_at=now()).where(
         (Notice.user == user.id) & (Notice.item == item.id) & Notice.read_at.is_null(True)

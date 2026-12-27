@@ -56,6 +56,8 @@ export interface InboxItem {
   /** The item's genebank in lower case, and its managers' names (the label "Hos … · gotlandskanin"). */
   genebank_name?: string | null;
   genebank_managers?: string[];
+  /** #743: what came on the reader's own item since they last had it open; in the list only. */
+  news?: { kind: "svar" | "anteckning" | "kanske_svar"; at: string } | null;
 }
 
 export type AskTarget = "innehavaren" | "avsandaren" | "genbanksansvarig";
@@ -728,6 +730,31 @@ export function queueWait(from: string, now: number, t: TFunction) {
   if (minutes < 1440)
     return t("queue.hours", { count: Math.round(minutes / 60) });
   return t("queue.days", { count: Math.round(minutes / 1440) });
+}
+
+const WAITED_LONG = 7 * 86_400_000; // as the first reminder (app/utils/inbox_purge.py REMIND_WAITING_AFTER)
+
+/**
+ * #743: how long the row's state has lasted: a new item since it came, any other since it got there. `late` when it
+ * has waited a week for someone; an item being worked on is late only when it stands still.
+ */
+export function queueSince(item: InboxItem, now: number, t: TFunction) {
+  const from =
+    item.closed_at ??
+    (item.state === "ny" ? item.received_at : item.state_changed_at);
+  const time = queueWait(from, now, t);
+  const key = item.closed_at
+    ? "closed"
+    : item.state === "ny"
+      ? "came"
+      : item.state === "tagen"
+        ? "since"
+        : "waited";
+  const late =
+    !item.closed_at &&
+    (item.stalled ||
+      (item.state !== "tagen" && now - Date.parse(from) >= WAITED_LONG));
+  return { text: t(`queue.age.${key}`, { time }), late };
 }
 
 // Who sent an item with an account; the report's photo through a member's personal link has none, so the

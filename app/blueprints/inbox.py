@@ -435,7 +435,9 @@ def _undo_token(receipts):
 def _then_assignment(change):
     def action(item):
         receipt = inbox.record_assignment(item, change)
-        return jsonify({**inbox.queue_items_json([item])[0], "undo": _undo_token([receipt] if receipt else [])})
+        return jsonify(
+            {**inbox.queue_items_json([item], current_user)[0], "undo": _undo_token([receipt] if receipt else [])}
+        )
 
     return action
 
@@ -528,7 +530,7 @@ def queue():
     items = list(query.order_by(*ordering).limit(limit).offset(offset))
     return jsonify(
         {
-            "items": inbox.queue_items_json(items),
+            "items": inbox.queue_items_json(items, current_user),
             "total": query.count(),
             "counts": counts,
             "mode_counts": dict(zip(modes, totals, strict=True)),

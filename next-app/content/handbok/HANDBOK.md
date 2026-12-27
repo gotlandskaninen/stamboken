@@ -919,11 +919,14 @@ Sedan **Sök besättning**, **Ordning** (**Äldst först** eller **Nyast först*
 vad ärendet gäller och vilken kanin, och typen står inte en gång till. Har kaninen tagits bort
 saknas numret. Till höger står läget (till exempel
 **Ny**, **Pågår (du)**, **Väntar på svar från G9002** eller **Hos Per Provberg · gotlandskanin**)
-och hur länge ärendet har väntat. Färgen säger vem som ska göra något härnäst: blå när ärendet
+och hur länge läget har varat: ett nytt ärende räknas från dagen det kom, ett som väntar från dagen
+väntan började. I dina egna ärenden visar ett blått märke att något har kommit sedan du senast hade ärendet
+öppet: "Svar kom", "Ny anteckning" från en kollega, eller "Kanske ett svar" för ett mejl som kan höra dit.
+Märket försvinner när du öppnar ärendet. Färgen säger vem som ska göra något härnäst: blå när ärendet
 är nytt eller pågår, gul när vi väntar på avsändaren, uppfödaren eller en förälder, lila för
 genbanksansvarig, grön för klart och grå streckad för dubblett och skräp. **Vad betyder lägena?** förklarar texterna och färgerna. Märkena
 "kan vara oskarp", "bevis saknas", "står still", "bilden sparades inte" och "har väntat
-länge" visar vad som behöver ses över. Upp- och nedpil flyttar markeringen, och Enter
+länge" (7 dagar eller mer) visar vad som behöver ses över. Upp- och nedpil flyttar markeringen, och Enter
 öppnar ärendet. Listan visar 50 ärenden i taget; **Nästa** och **Föregående** bläddrar. Är listan tom står det "Inga ärenden här." med länken **Visa alla öppna**.
 
 **Det valda ärendet** till höger ("Välj ett ärende i listan." tills du väljer): ämnet,

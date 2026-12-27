@@ -198,6 +198,70 @@ describe("Inkorg", () => {
       expect(within(item).getByText(flag)).toBeVisible();
   });
 
+  it("counts from the day the state began, and is late after a week of waiting (#743)", async () => {
+    const day = 86_400_000;
+    const ago = (days: number) =>
+      new Date(Date.now() - days * day - 60_000).toISOString();
+    const at = (
+      id: number,
+      state: string,
+      received: number,
+      since: number,
+    ) => ({
+      ...row,
+      id,
+      state,
+      received_at: ago(received),
+      state_changed_at: ago(since),
+      closed_at: state === "klar" ? ago(since) : null,
+    });
+    const items = [
+      at(21, "ny", 3, 3),
+      at(22, "ny", 8, 8),
+      at(23, "vantar_uppfodare", 20, 2),
+      at(24, "vantar_foralder", 20, 7),
+      at(25, "tagen", 20, 9),
+      { ...at(26, "tagen", 20, 15), stalled: true },
+      at(27, "klar", 20, 4),
+    ];
+    fetchApi.mockResolvedValue({ ...queue, items, total: items.length });
+    await show();
+    for (const [id, text, late] of [
+      [21, "kom för 3 dagar sedan", false],
+      [22, "kom för 8 dagar sedan", true],
+      [23, "i 2 dagar", false],
+      [24, "i 7 dagar", true],
+      [25, "sedan 9 dagar", false],
+      [26, "sedan 15 dagar", true],
+      [27, "för 4 dagar sedan", false],
+    ] as const) {
+      const link = screen.getByRole("link", { name: new RegExp(`#${id}`) });
+      expect(within(link).getByText(text)).toHaveAttribute(
+        "data-late",
+        String(late),
+      );
+      // the words say it too, not only the colour; a stalled item says "står still"
+      expect(!!within(link).queryByText("har väntat länge")).toBe(
+        late && id !== 26,
+      );
+    }
+  });
+
+  it("says what has come on one's own item (#743)", async () => {
+    const at = new Date(Date.now() - 3 * 3_600_000).toISOString();
+    const items = (["svar", "anteckning", "kanske_svar", null] as const).map(
+      (kind, n) => ({ ...row, id: 31 + n, news: kind && { kind, at } }),
+    );
+    fetchApi.mockResolvedValue({ ...queue, items, total: items.length });
+    await show();
+    const link = (id: number) =>
+      screen.getByRole("link", { name: new RegExp(`#${id}`) });
+    expect(link(31)).toHaveTextContent("Svar kom för 3 tim sedan");
+    expect(link(32)).toHaveTextContent("Ny anteckning för 3 tim sedan");
+    expect(link(33)).toHaveTextContent("Kanske ett svar, kom för 3 tim sedan");
+    expect(link(34)).not.toHaveTextContent(/svar|anteckning/i);
+  });
+
   it("names the report link in the list and in the selected case", async () => {
     const photo = {
       ...row,

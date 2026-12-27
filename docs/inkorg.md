@@ -252,6 +252,11 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 - Kölistan visar ämnet från det ursprungliga mejlet i `subject`, eller `null` när ämnet saknas.
   För matchad mejlavsändare finns medlemmens namn i `member_name`. Listan visar kontots eller medlemmens
   namn och annars ”okänd avsändare”. Avsändaradressen finns i detaljsvaret.
+- `news` (#743, bara i kölistan): vad som har kommit på läsarens eget öppna ärende sedan hen fick det eller
+  senast gjorde något där, till exempel öppnade det: `{"kind": "svar" | "anteckning" | "kanske_svar", "at": …}`,
+  annars `null`. Ett svar går före en anteckning, och den före ett mejl som kanske är ett svar (`maybe_item`).
+  Egna texter räknas inte. Att läsa notiserna ändrar inget, bara att öppna ärendet: `oppnad` loggas högst en
+  gång i timmen per konto och post, men alltid när det fanns något nytt.
 - `missing_proof`: en försäljning har registrerats utan försäljningsbevis ("bevis saknas").
 - `stalled`: "står still". Nattjobbet sätter den på en post som varit `tagen` i 14 dagar utan någon
   händelse (att öppna posten eller visa originalet räknas inte), och tar bort den när något har hänt.
