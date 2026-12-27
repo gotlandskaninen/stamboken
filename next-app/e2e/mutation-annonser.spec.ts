@@ -620,7 +620,7 @@ test("skötaren med tillgång till besättningen erbjuds att annonsera, när kan
 async function endWanted(page: Page) {
   const { ads } = await (await page.request.get("/api/v2/marknad/mina")).json();
   for (const ad of ads)
-    if (ad.kind === "sok" && ad.state !== "borttagen") {
+    if (ad.kind === "sok" && !["borttagen", "nekad"].includes(ad.state)) {
       const ended = await page.request.post(
         `/api/v2/marknad/${ad.id}/avsluta`,
         { data: {} },
@@ -658,10 +658,19 @@ for (const width of WIDTHS) {
       await shot(writer, "lista-medlem");
       await writer.goto("/stamboken/annonser");
       await expect(write).toBeVisible({ timeout: 60_000 });
+      if (width === 1280)
+        await expect(
+          writer.getByRole("link", { name: "Annonser", exact: true }).first(),
+        ).toBeVisible();
       await write.click();
 
       // 80 characters, one of them a long word, as the title may be
-      const title = `Hona till min besättning ${randomUUID().slice(0, 8)} avelsdjursbesättningsönskemål`;
+      const title =
+        `Hona till min besättning ${randomUUID().slice(0, 8)} avelsdjursbesättningsönskemål`.padEnd(
+          80,
+          "önskemål",
+        );
+      expect(title).toHaveLength(80);
       const preview = writer.getByRole("button", { name: "Förhandsgranska" });
       await hydrated(preview);
       // the server's refusals, each at its field
@@ -728,6 +737,13 @@ for (const width of WIDTHS) {
       await expect(
         member.getByRole("heading", { name: "Meddelandet är skickat" }),
       ).toBeVisible();
+
+      const reply = await mailText({
+        from: "test-member@test.local",
+        kind: "annons.svar",
+      });
+      expect(reply).toContain(title);
+      expect(reply).not.toMatch(/säljar|köpar|kanin(en)? såld/i);
 
       await expect.poll(() => koharenCount(manager)).toBe(before + 1);
       await manager.goto("/stamboken/annonser");

@@ -770,6 +770,7 @@
       "buyerReason_framgar_inte": "Framgår inte av underlaget",
       "acknowledge": "Jag har tagit del av informationen och vill ta bort kaninen från min besättning.",
       "lockNote": "Efter försäljningen kan du inte längre ändra uppgifterna om kaninen eller utfärda och uppdatera digitala intyg för den.",
+      "adNote": "Kaninen tas också bort ur annonsen.",
       "confirmButton": "Bekräfta försäljning",
       "moved": "{{name}} är såld till {{herd}}.",
       "movedOutside": "{{name}} är såld utanför genbanken.",
@@ -1761,7 +1762,7 @@
       "contactWanted": "Medlemmar skriver till dig genom Stamboken",
       "contactNoEmailWanted": "Vi har ingen e-postadress till dig. Medlemmar når dig på telefonnumret, så kryssa för att visa det. Du får ingen påminnelse innan annonsen går ut.",
       "koharen": "Ta med annonsen i Koharen också",
-      "koharenSale": "Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten, bilderna och de kontaktuppgifter du har kryssat för.",
+      "koharenSale": "Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Kaninens nummer, födelsedatum och föräldrar trycks också. Bilderna, med fotografens namn, är med om föreningen får använda dem.",
       "koharenWanted": "Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, orten och de kontaktuppgifter du har kryssat för."
     },
     "preview": {
@@ -1808,7 +1809,8 @@
       "testHost": "Annonserna är riktiga, också när du är i testmiljön.",
       "earlier": "Tidigare annonser ({{n}})",
       "start": "Börja på kaninens sida.",
-      "writeWanted": "Skriv en sökes-annons"
+      "writeWanted": "Skriv en sökes-annons",
+      "untitled": "Sökes-annons utan rubrik"
     },
     "gate": {
       "title": "Annonser skrivs i den riktiga stamboken.",

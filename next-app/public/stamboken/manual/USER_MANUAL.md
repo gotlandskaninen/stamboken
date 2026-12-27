@@ -1186,7 +1186,7 @@ besättning. Alla kan läsa annonsen. Bara medlemmar kan svara på den.
 5. Välj **Ort** och kryssa för det du vill visa: telefonnummer eller e-post.
 6. Klicka **Förhandsgranska** och sedan **Publicera**.
 
-Du ändrar, förlänger och tar bort sökes-annonsen som andra annonser. Den visas så länge
+Har du ett utkast kvar öppnas det när du klickar **Skriv en sökes-annons**. Du ändrar, förlänger och tar bort sökes-annonsen som andra annonser. Den visas så länge
 ditt medlemskap är aktivt.
 
 ### Ta med annonsen i Koharen
@@ -1196,7 +1196,8 @@ annonsen ska tryckas i tidningen Koharen. Du måste då visa ditt telefonnummer 
 e-post, för den som läser tidningen kan inte skriva till dig genom Stamboken.
 Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, orten och de
 kontaktuppgifter du har kryssat för. För en kanin du säljer trycks också besättningsnumret
-och bilderna. Tar du bort krysset eller annonsen innan dess kommer den inte med. Det som
+och kaninens nummer, födelsedatum och föräldrar. Bilderna, med fotografens namn, är med om
+föreningen får använda dem. Det kryssar du för vid bilderna. Tar du bort krysset eller annonsen innan dess kommer den inte med. Det som
 redan är tryckt går inte att ta tillbaka.
 
 ### Köpa en kanin genom en annons
@@ -1235,8 +1236,8 @@ klickar du **Anmäl annonsen**. Genbanksansvarig läser anmälan.
 
 När en kanin byter besättning registrerar säljaren försäljningen. Kaninen försvinner
 från din besättning och dyker upp hos köparen. Efter försäljningen kan du inte längre
-ändra kaninens uppgifter eller utfärda intyg för den. Samma väg används när kaninen
-flyttar utan att säljas.
+ändra kaninens uppgifter eller utfärda intyg för den. Har kaninen en annons tas den bort
+ur annonsen. Samma väg används när kaninen flyttar utan att säljas.
 
 1. Öppna kaninens sida, klicka **Sälj eller flytta**.
    Dialogen **Sälj Namn** öppnas.

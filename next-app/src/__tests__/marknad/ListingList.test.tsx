@@ -232,7 +232,9 @@ describe("ListingList", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mellerudskanin" }));
     expect(screen.getByText("1 annons").getAttribute("role")).toBe("status");
     const breeds = screen.getByRole("group", { name: "Ras" });
-    fireEvent.click(within(breeds).getByRole("button", { name: "Alla" }));
+    fireEvent.click(
+      within(breeds).getByRole("button", { name: "Båda raserna" }),
+    );
     expect(screen.getByText("3 annonser")).toBeTruthy();
   });
 

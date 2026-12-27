@@ -117,9 +117,9 @@ class FileTest(SokTest):
 
     def test_the_file(self):
         rabbit = self.sale()
-        small = rp.add(rabbit, self.admin, Image.new("RGB", (8, 8)), uuid.uuid4(), False, "Anna Test")
+        small = rp.add(rabbit, self.admin, Image.new("RGB", (8, 8)), uuid.uuid4(), True, "Anna Test")
         large = rp.add(rabbit, self.admin, Image.new("RGB", (2000, 10)), uuid.uuid4(), True, None)
-        lost = rp.add(rabbit, self.admin, Image.new("RGB", (8, 8)), uuid.uuid4(), False, None)
+        lost = rp.add(rabbit, self.admin, Image.new("RGB", (8, 8)), uuid.uuid4(), True, None)
         os.remove(rp.path(lost, "stor"))
         db.Member.update(phone="070-000 00 01").where(db.Member.id == self.buyer_member.id).execute()  # not ticked
         wanted = self.wanted(koharen=True, show_email=True)
@@ -160,9 +160,9 @@ Annonsen gäller till {until(wanted["id"])}.
 """,
         )
         self.assertNotIn("Inte med", files["annonser.txt"].decode("utf-8-sig"))
-        (row,) = db.AuditLog.select().where(db.AuditLog.record_id.startswith("export-koharen"))
+        (row,) = db.AuditLog.select().where(db.AuditLog.record_id.startswith("export-koharen-annonser-"))
         self.assertEqual((row.table_name, row.operation), ("ad", "READ"))
-        self.assertEqual(row.new_data, {"action": "koharen", "ads": [self.listing.id, wanted["id"]]})
+        self.assertEqual(row.new_data, {"action": "koharen-annonser", "ads": [self.listing.id, wanted["id"]]})
         self.assertNotIn(unticked["id"], row.new_data["ads"])
 
     def test_the_order(self):
@@ -188,6 +188,33 @@ Annonsen gäller till {until(wanted["id"])}.
         self.assertEqual(files, {"annonser.txt": b"\xef\xbb\xbf"})
         self.assertEqual(db.AuditLog.select().where(db.AuditLog.record_id.startswith("export-koharen")).count(), 1)
 
+    def test_only_photos_the_association_may_use(self):
+        rabbit = self.sale()
+        rp.add(rabbit, self.owner, Image.new("RGB", (8, 8)), uuid.uuid4(), False, "Eva Test")
+        taken_back = rp.add(rabbit, self.owner, Image.new("RGB", (8, 8)), uuid.uuid4(), True, "Ulf Test")
+        self.assertEqual(len(self.unzip(self.download())), 2)
+        rp.change(taken_back, self.owner, allowed=False)
+        files = self.unzip(self.download())
+        self.assertEqual(list(files), ["annonser.txt"])
+        self.assertNotIn("Bilder", files["annonser.txt"].decode("utf-8-sig"))
+
+    def test_an_ad_whose_contact_is_gone_waits(self):
+        self.sale()
+        self.assertEqual(self.count(), 1)
+        db.Member.update(phone=" ").where(db.Member.id == self.advertiser.id).execute()
+        self.assertEqual(self.count(), 0)
+        self.assertEqual(list(self.unzip(self.download())), ["annonser.txt"])
+        db.Member.update(phone="070-000 00 00").where(db.Member.id == self.advertiser.id).execute()
+        self.assertEqual(self.count(), 1)
+
+    def test_an_organisation_is_named(self):
+        self.wanted(koharen=True, show_email=True)
+        db.Membership.update(organization_name="Testgården").where(
+            db.Membership.id == self.buyer_member.membership_id
+        ).execute()
+        db.Member.update(first_name="", last_name="").where(db.Member.id == self.buyer_member.id).execute()
+        self.assertIn("Kontakt: Testgården.", self.unzip(self.download())["annonser.txt"].decode("utf-8-sig"))
+
     def test_a_photo_from_before_the_private_files(self):
         rabbit = self.sale()
         public = rp._public(rabbit.number)[0]
@@ -195,6 +222,8 @@ Annonsen gäller till {until(wanted["id"])}.
         exif = Image.Exif()
         exif[0x010E] = "hemlig"
         Image.new("RGB", (8, 8)).save(public, "JPEG", exif=exif)
-        db.RabbitPhoto.create(id=uuid.uuid4(), individual=rabbit, herd=self.herds[0], stored=False)
+        db.RabbitPhoto.create(
+            id=uuid.uuid4(), individual=rabbit, herd=self.herds[0], stored=False, allowed_at=datetime.now(timezone.utc)
+        )
         picture = self.unzip(self.download())[f"annons-{self.listing.id}-1.jpg"]
         self.assertNotIn(b"hemlig", picture)

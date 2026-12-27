@@ -198,7 +198,9 @@ def _in_audience(audience, signed_in, member, breeder):
 
 
 def may_contact(user, ad):
-    """Whether `user` (None: not signed in) is among those the seller sells to."""
+    """Whether `user` (None: not signed in) is among those the seller sells to. A wanted ad is for members alone."""
+    if ad.kind == "sok":
+        return active_member(user) is not None
     return _in_audience(
         ad.audience,
         user is not None,
@@ -210,6 +212,12 @@ def may_contact(user, ad):
 def member_address(member, now):
     """Where mail to a seller or buyer goes: the matrikel's address the queue can send to, never User.email."""
     return next((a for a in mail_addresses(member, now) if mail.is_address(a)), None)
+
+
+def _printed_contact(member, show_phone, show_email, now):
+    """(phone, e-mail) as Koharen prints them; None for one that is not ticked or not there."""
+    phone = (member.phone or "").strip() if show_phone else None
+    return phone or None, member_address(member, now) if show_email else None
 
 
 def advertiser_address(params):
@@ -556,8 +564,7 @@ def validate(ad, fields):
             "Numret måste finnas i dina medlemsuppgifter.",
         )
     if merged.get("koharen_at"):  # who reads it on paper cannot use the form
-        phone = merged["show_phone"] and (member.phone or "").strip()
-        if not phone and not (merged["show_email"] and member_address(member, _now())):
+        if not any(_printed_contact(member, merged["show_phone"], merged["show_email"], _now())):
             raise _bad("koharen", KOHAREN_CONTACT)
 
 
@@ -1548,7 +1555,7 @@ def _summary(user, ad, closed):
         "reason": reason,
         "extendable": extendable,  # as far as the rabbits go: the right is `reason`'s, the rest `extend` says
         "expires_at": _iso(ad.expires_at),
-        "advertiser_name": _name(seller),
+        "advertiser_name": seller.display_name,
         "mine": seller.user_id == user.id,
     }
 
@@ -1563,17 +1570,13 @@ def own_ads(user, closed=False):
         return [_summary(user, ad, closed) for ad in query.order_by(Ad.updated_at.desc(), Ad.id.desc())]
 
 
-def _name(member):
-    return f"{member.first_name} {member.last_name}".strip()
-
-
 def _rabbit_state(state_, user=None, ad=None):
     return {
         "state": state_,
         "id": ad.id if ad else None,
         "expires_at": _iso(ad.expires_at) if ad else None,
         "mine": bool(ad and ad.advertiser.user_id == user.id),
-        "advertiser_name": _name(ad.advertiser) if ad else None,
+        "advertiser_name": ad.advertiser.display_name if ad else None,
     }
 
 
@@ -1644,12 +1647,19 @@ def edit_view(ad):
 
 
 def koharen_ads(now=None):
-    """The public ads ticked for Koharen: sales, then wanted, the breeds apart, the newest first."""
+    """
+    The public ads ticked for Koharen: sales, then wanted, the breeds apart, the newest first. An ad whose contact
+    details are gone since the tick is left out: nobody could answer it.
+    """
     now = now or _now()
     where = [Ad.published_at.is_null(False), Ad.ended_at.is_null(True), Ad.expires_at > now]
     newest = Ad.select().where(*where, Ad.koharen_at.is_null(False)).order_by(Ad.published_at.desc(), Ad.id.desc())
     breeds = ("gotlandskanin", "mellerudskanin", BOTH_BREEDS)
-    live = [ad for ad in newest if is_live(ad, now)]
+    live = [
+        ad
+        for ad in newest
+        if is_live(ad, now) and any(_printed_contact(ad.advertiser, ad.show_phone, ad.show_email, now))
+    ]
     return sorted(live, key=lambda ad: (ad.kind == "sok", breeds.index(_breed(ad))))
 
 
@@ -1699,17 +1709,19 @@ def _printed(ad):
     if ad.breeding_id:
         place.append("Ungarna får intyg innan de säljs.")
     lines.append(" ".join(place))
-    contact = [f"Kontakt: {', '.join(filter(None, (_name(seller), None if wanted else ad.herd.herd)))}."]
-    phone = (seller.phone or "").strip() if ad.show_phone else ""
+    contact = [f"Kontakt: {', '.join(filter(None, (seller.display_name, None if wanted else ad.herd.herd)))}."]
+    phone, email = _printed_contact(seller, ad.show_phone, ad.show_email, _now())
     if phone:
         contact.append(f"Telefon: {phone}.")
-    email = member_address(seller, _now()) if ad.show_email else None
     if email:
         contact.append(f"E-post: {email.strip().lower()}.")
     lines.append(" ".join(contact))
-    photos = [photo for rabbit in rabbits for photo in rabbit_photo.photos(rabbit)]
-    if ad.breeding_id:  # only those the seller has ticked for the association
-        photos = [photo for photo in rabbit_photo.litter_photos(ad.breeding_id) if photo.allowed_at]
+    if ad.breeding_id:
+        photos = rabbit_photo.litter_photos(ad.breeding_id)
+    else:
+        photos = [photo for rabbit in rabbits for photo in rabbit_photo.photos(rabbit)]
+    # the tick on the photo, "Föreningen får använda bilderna", is what allows it in Koharen
+    photos = [photo for photo in photos if photo.allowed_at]
     ends = ad.expires_at.astimezone(ZoneInfo("Europe/Stockholm")).date()
     return ad.id, lines, photos, f"Annonsen gäller till {ends.isoformat()}."
 

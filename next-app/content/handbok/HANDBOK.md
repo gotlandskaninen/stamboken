@@ -420,6 +420,10 @@ Säljaren får mejlet **Din annons är borttagen** med skälet, och kan svara ti
 adress. Skälet står också under **Mina annonser**. Har föreningen ingen e-postadress till
 säljaren går inget mejl.
 
+En **sökes-annons** tas bort på samma sätt. Skälet går till den som skrev den. Gäller den
+båda raserna går anmälan till båda genbankernas adresser, och vilken genbanksansvarig som
+helst kan ta bort den.
+
 Har du själv rätt till besättningen tas annonsen bort som din egen. Då frågar sidan inte
 efter något skäl, och inget mejl går.
 
@@ -427,7 +431,8 @@ Det här kan du inte:
 
 - skriva, ändra eller förlänga en annons åt någon annan,
 - se eller ta bort ett utkast,
-- ta bort annonser i en annan genbank (administratören kan det),
+- ta bort annonser i en annan genbank (administratören kan det), utom en sökes-annons för
+  båda raserna,
 - hindra säljaren från att göra en ny annons.
 
 ### Arbeta i inkorgen

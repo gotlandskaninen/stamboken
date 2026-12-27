@@ -18,7 +18,7 @@ import { Verified } from "./Verified";
 import styles from "./marknad.module.css";
 
 const BREEDS = [
-  ["", "Alla"],
+  ["", "Båda raserna"],
   ["gotlandskanin", "Gotlandskanin"],
   ["mellerudskanin", "Mellerudskanin"],
 ];

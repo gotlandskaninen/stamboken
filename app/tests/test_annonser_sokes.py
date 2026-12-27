@@ -183,11 +183,14 @@ class RightsSokTest(SokTest):
 
 class ContactSokTest(SokTest):
     def test_only_members_reply(self):
-        ad = db.Ad.get_by_id(self.wanted()["id"])
+        ad = db.Ad.get_by_id(self.wanted(show_email=True)["id"])
         nobody = self.user("utanmedlem")
-        for user in (None, nobody):
+        for user in (None, nobody, self.manager, self.admin):  # the staff here are no members
             with self.subTest(user=user and user.username):
-                self.assertEqual(self.call(user, "GET", str(ad.id))["title"], WANTED["title"])
+                view = self.call(user, "GET", str(ad.id))
+                self.assertEqual((view["title"], view["viewer"]["may_contact"]), (WANTED["title"], False))
+                if user:
+                    self.call(user, "POST", f"{ad.id}/kontaktuppgifter", 403)
                 self.assertEqual(self.reply(ad, user, status=403, email=OUTSIDER)["detail"], MEMBERS_ONLY)
         self.send_all()
         self.reply(ad, self.owner)

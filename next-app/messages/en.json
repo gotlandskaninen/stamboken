@@ -632,6 +632,7 @@
       "buyerReason_framgar_inte": "The document does not say",
       "acknowledge": "I have read the information and want to remove the rabbit from my herd.",
       "lockNote": "After the move you can no longer edit the rabbit or issue and update digital certificates for it.",
+      "adNote": "The rabbit is also removed from the ad.",
       "confirmButton": "Confirm move",
       "moved": "{{name}} has been moved to {{herd}}.",
       "movedOutside": "{{name}} is sold outside the genebank.",
@@ -1619,7 +1620,7 @@
       "contactWanted": "Members write to you through Stamboken",
       "contactNoEmailWanted": "We have no e-mail address for you. Members reach you by phone, so tick to show your number. You will get no reminder before the ad ends.",
       "koharen": "Include the ad in Koharen too",
-      "koharenSale": "The genebank manager fetches the ads when the next issue is made. Your name, herd number, town, the pictures and the contact details you have ticked are then printed.",
+      "koharenSale": "The genebank manager fetches the ads when the next issue is made. Your name, herd number, town and the contact details you have ticked are then printed. So are the rabbit's number, birth date and parents. The photos, with the photographer's name, are included if the association may use them.",
       "koharenWanted": "The genebank manager fetches the ads when the next issue is made. Your name, town and the contact details you have ticked are then printed."
     },
     "preview": {
@@ -1666,7 +1667,8 @@
       "testHost": "The ads are real, also when you are in the test environment.",
       "earlier": "Earlier ads ({{n}})",
       "start": "Start on the rabbit's page.",
-      "writeWanted": "Write a wanted ad"
+      "writeWanted": "Write a wanted ad",
+      "untitled": "Wanted ad without a title"
     },
     "gate": {
       "title": "Ads are written in the real stamboken.",

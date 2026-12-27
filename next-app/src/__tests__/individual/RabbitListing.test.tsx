@@ -226,6 +226,27 @@ describe("the rabbit's page", () => {
     expect(header(listing({ state: "ej_kopplad" }))).toBe(header());
   });
 
+  it.each([
+    ["publik", true],
+    ["utkast", false],
+    ["kan", false],
+  ] as const)(
+    "the sale says that the rabbit leaves its ad (%s)",
+    (state, said) => {
+      user.value = on;
+      render(ui({ ...saga, ad: listing({ state, id: 7, mine: true }) }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Sälj eller flytta" }),
+      );
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        /Efter försäljningen kan du inte längre/,
+      );
+      expect(!!screen.queryByText(/Kaninen tas också bort ur annonsen\./)).toBe(
+        said,
+      );
+    },
+  );
+
   it("a draft is continued", () => {
     user.value = on;
     render(

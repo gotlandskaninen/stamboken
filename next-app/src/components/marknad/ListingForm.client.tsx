@@ -107,7 +107,7 @@ const valuesOf = (fields: ListingFields): Values => ({
   show_email: fields.show_email,
   koharen: fields.koharen,
   ...(fields.kind === "sok"
-    ? { title: fields.title, breed: fields.breed }
+    ? { title: fields.title ?? "", breed: fields.breed }
     : {
         individuals: fields.individuals,
         price: fields.price === null ? "" : String(fields.price),
