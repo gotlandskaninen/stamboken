@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const actions = vi.hoisted(() => ({
   previewHerd: vi.fn(),
   assignHerd: vi.fn(),
+  assignItem: vi.fn(),
   takeItem: vi.fn(),
   releaseItem: vi.fn(),
   undoAssignment: vi.fn(),
@@ -22,7 +23,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => actions);
 
 import { ItemControls } from "@/app/(app)/stamboken/(dashboard)/inkorg/ItemControls";
-import { AssignHerd } from "@/app/(app)/stamboken/(dashboard)/inkorg/QueueControls";
+import {
+  AssignHerd,
+  AssignItem,
+} from "@/app/(app)/stamboken/(dashboard)/inkorg/QueueControls";
 import {
   QueueUndoProvider,
   QueueUndoStatus,
@@ -295,6 +299,41 @@ describe("tilldelning av en besättning", () => {
     expect(
       screen.getByText("Besättningen har inga öppna ärenden."),
     ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Tilldela" })).toBeDisabled();
+  });
+});
+
+describe("Tilldela för ett ärende (#741)", () => {
+  it("sends the assignment on the page, and asks again when it has changed", async () => {
+    actions.assignItem.mockResolvedValue({
+      ok: false,
+      problem: { status: 409, detail: "Handläggare B har ärendet nu." },
+    });
+    render(
+      <QueueUndoProvider>
+        <AssignItem
+          item={{
+            id: 12,
+            assigned_to: other,
+            assigned_at: "2026-11-14T08:00:00+00:00",
+          }}
+          people={[me, other]}
+        />
+      </QueueUndoProvider>,
+    );
+    const select = screen.getByRole("combobox");
+    fireEvent.change(select, { target: { value: "3" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Tilldela" }));
+    });
+    expect(actions.assignItem).toHaveBeenCalledWith(12, 3, "prod", {
+      assigned_to: 7,
+      assigned_at: "2026-11-14T08:00:00+00:00",
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Handläggare B har ärendet nu.",
+    );
+    expect(select).toHaveValue("");
     expect(screen.getByRole("button", { name: "Tilldela" })).toBeDisabled();
   });
 });

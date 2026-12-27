@@ -70,6 +70,22 @@ describe("the buttons of a case (#697)", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
+  it.each(["vantar_uppfodare", "vantar_foralder", "ofullstandig"])(
+    "my waiting case with a step of its own (%s) offers Arbeta vidare (#740)",
+    (state) => {
+      view({ ref_type: "kopanmalan", ...mine, state });
+      expect(filled(button("Arbeta vidare"))).toBe(false);
+    },
+  );
+
+  it("Arbeta vidare is neither on a case in work nor on another's", () => {
+    view({ ref_type: "kopanmalan", ...mine });
+    expect(screen.queryByText("Arbeta vidare")).not.toBeInTheDocument();
+    cleanup();
+    view({ ref_type: "kopanmalan", state: "ofullstandig", assigned_to: other });
+    expect(screen.queryByText("Arbeta vidare")).not.toBeInTheDocument();
+  });
+
   it("an upload is unchanged", () => {
     view({ ref_type: null });
     expect(filled(button("Börja registrera"))).toBe(true);

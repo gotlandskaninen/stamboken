@@ -1158,7 +1158,7 @@ export function WorkView({
           )}
 
           {allActions.includes("tilldela") && (
-            <AssignItem id={item.id} people={people} />
+            <AssignItem item={item} people={people} />
           )}
 
           <QueueUndoStatus />

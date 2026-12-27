@@ -5,7 +5,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import { assignHerd, assignItem, previewHerd } from "./actions";
 import { QueueUndoStatus, useQueueUndo } from "./QueueUndo";
-import type { Person } from "./lib";
+import { shownAssignment, type InboxItem, type Person } from "./lib";
 import styles from "./inkorg.module.css";
 
 function PersonSelect({
@@ -38,7 +38,14 @@ function PersonSelect({
   );
 }
 
-export function AssignItem({ id, people }: { id: number; people: Person[] }) {
+export function AssignItem({
+  item,
+  people,
+}: {
+  item: Pick<InboxItem, "id" | "assigned_to" | "assigned_at">;
+  people: Person[];
+}) {
+  const { id } = item;
   const { t } = useTranslation();
   const env = useMode();
   const { offerUndo } = useQueueUndo();
@@ -49,8 +56,12 @@ export function AssignItem({ id, people }: { id: number; people: Person[] }) {
   const assign = () => {
     if (!person) return;
     start(async () => {
-      const res = await assignItem(id, person.id, env);
-      if (!res.ok) return setError(res.problem.detail);
+      // what the page shows: a newer assignment is refused, not overwritten (#741)
+      const res = await assignItem(id, person.id, env, shownAssignment(item));
+      if (!res.ok) {
+        if (res.problem.status === 409) setTo("");
+        return setError(res.problem.detail);
+      }
       setError("");
       offerUndo(
         res.data.undo,

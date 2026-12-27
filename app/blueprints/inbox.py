@@ -677,7 +677,9 @@ def assign(item_id):
     to = _user_in_body()
     if to is None:
         return problem(400, "Bad Request", "Ange user_id för den som ska få posten.")
-    return _locked(item_id, _then_assignment(lambda item: inbox.assign(item, current_user, to)))
+    body = _body()  # an old tab sends no assignment to compare
+    expected = body if {"assigned_to", "assigned_at"} & body.keys() else None
+    return _locked(item_id, _then_assignment(lambda item: inbox.assign(item, current_user, to, expected=expected)))
 
 
 @inbox_bp.route("/inkorg/tilldela", methods=["GET"])

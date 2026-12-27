@@ -131,10 +131,16 @@ export async function releaseItem(id: number, env: Mode) {
   return call<AssignmentResult>(id, `/${id}/slapp`, "POST", env);
 }
 
-export async function assignItem(id: number, userId: number, env: Mode) {
+export async function assignItem(
+  id: number,
+  userId: number,
+  env: Mode,
+  expected: ReturnType<typeof shownAssignment>,
+) {
   if (!isId(id) || !isId(userId)) return refused("Välj en person.");
   return call<AssignmentResult>(id, `/${id}/tilldela`, "POST", env, {
     user_id: userId,
+    ...expected,
   });
 }
 

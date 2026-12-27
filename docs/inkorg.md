@@ -143,7 +143,7 @@ begärdes genom ett dokument som inte är sparat som någon kanin, till exempel 
 | `ny` | posten kommer in | – | – |
 | `ny` | Lägg tillbaka (`…/slapp`) tar bort handläggaren | `tagen` | handläggaren |
 | föregående läge | Ångra (`…/angra`) återställer också handläggare och tidsstämplar | läget direkt efter åtgärden | den som gjorde åtgärden |
-| `tagen` | `…/ta`, `…/ta-over` | alla öppna lägen | den som arbetar i postens genbank, admin; vem som helst i kön när posten saknar genbank |
+| `tagen` | `…/ta`, `…/ta-over` (`ta-over` från en annan handläggare behåller läget, se [Ta, ta över och tilldela](#ta-ta-över-och-tilldela)) | alla öppna lägen | den som arbetar i postens genbank, admin; vem som helst i kön när posten saknar genbank |
 | `tagen` | `…/tilldela` | `ny`, `hos_genbanksansvarig`, `tagen` (de väntande lägena behåller sitt läge och byter bara handläggare) | genbanksansvarig för postens genbank, admin |
 | `tagen` | `…/lage` | `vantar_foralder`, `ofullstandig` | handläggaren |
 | `tagen` | `…/lage` (öppna igen) | `klar`, `dubblett`, `skrap` | genbanksansvarig för postens genbank, admin; den som öppnar blir handläggare |
@@ -759,7 +759,10 @@ Med `{"paper_entry": true}` kontrolleras listans blankettfilter igen under poste
 ### `POST /api/v2/inkorg/{id}/ta-over`
 
 "Ta över": som `…/ta`, men också när någon annan har posten. Den som hade posten får notisen
-`overtagen`. Posten blir `tagen` också om den väntade. **409** när posten är stängd.
+`overtagen`. Från en annan handläggare behåller posten läge och starttid (`state_changed_at`), så en
+väntan och dess påminnelser fortsätter hos den nya handläggaren (#740). Hennes eller hans `…/ta`
+("Arbeta vidare") gör den `tagen`. En post i `hos_genbanksansvarig` har ingen handläggare, så den som
+tar den gör den `tagen`. **409** när posten är stängd.
 
 ### `PUT /api/v2/inkorg/{id}/ta-over`
 
@@ -779,25 +782,31 @@ Skicka `{"undo": "<token>"}` inom fem minuter. Svaret innehåller de återställ
 åtgärdens notis. Endast den som gjorde ändringen kan ångra den. Ett senare öppnande eller en
 originalvisning påverkar inte Ångra. En senare ändring av ärendet ger **409**.
 
-Om ett övertagande ångras tillbaka till `ofullstandig` kan den aktuella bilagebegäran och
-påminnelsen köas om när lägesbytet makulerat dem. Ett pågående utskick ger **409** och kan
+Om en ändring ångras tillbaka till `ofullstandig` (till exempel "Arbeta vidare") kan den aktuella
+bilagebegäran och påminnelsen köas om när lägesbytet makulerat dem. Ett pågående utskick ger **409** och kan
 försökas igen. Har mejlet makulerats av annat skäl återställs ärendet och svaret innehåller en
 förklaring i `warning`.
 
 ### `POST /api/v2/inkorg/{id}/tilldela`
 
 ```json
-{"user_id": 7}
+{"user_id": 7, "assigned_to": 5, "assigned_at": "2026-11-14T08:01:02.123456+00:00"}
 ```
+
+`assigned_to` och `assigned_at` är tilldelningen som sidan visade, båda `null` för ett ärende utan
+handläggare (#741). Har den ändrats svarar Flask **409** med vem som har ärendet nu. Utan fälten
+(en gammal öppen flik) görs ingen kontroll.
 
 **Vem:** genbanksansvarig för postens genbank, eller admin (en post utan genbank: alla
 genbanksansvariga). Mottagaren måste vara aktiv och admin, eller genbanksansvarig eller hjälpare
 i postens genbank. `ny` och `hos_genbanksansvarig` blir `tagen`; en väntande post behåller sitt
 läge och får bara en ny handläggare. Mottagaren får notisen `tilldelad`, utom när hen tilldelar
-sig själv.
+sig själv. Den som blir av med posten får notisen `flyttad`, utom när hen själv flyttar den. Det
+gäller också en hel besättning.
 
-**Fel:** 400 utan giltigt `user_id` eller när mottagaren inte kan få posten, 403 utan rätt att
-tilldela, 409 när posten är stängd.
+**Fel:** 400 utan giltigt `user_id`, med bara ett av `assigned_to` och `assigned_at`, eller när
+mottagaren inte kan få posten, 403 utan rätt att tilldela, 409 när posten är stängd eller
+tilldelningen har ändrats.
 
 ### `GET /api/v2/inkorg/tilldela`
 

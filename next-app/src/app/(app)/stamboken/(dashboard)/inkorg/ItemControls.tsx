@@ -8,6 +8,7 @@ import { useState, useTransition } from "react";
 import { releaseItem, takeItem } from "./actions";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "./QueueUndo";
 import {
+  ACTION_LABEL,
   caseSort,
   itemActions,
   lacksRole,
@@ -89,6 +90,17 @@ export function ItemControls({
             <Link className="sb-btn" href={href} prefetch={false}>
               {label}
             </Link>
+          )}
+          {/* a case with a step of its own has no other way to end a wait here (#740) */}
+          {sort && !compare && actions.includes("arbeta_vidare") && (
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary"
+              disabled={pending}
+              onClick={() => change("take")}
+            >
+              {ACTION_LABEL.arbeta_vidare}
+            </button>
           )}
           {item.state === "tagen" && (
             <button
