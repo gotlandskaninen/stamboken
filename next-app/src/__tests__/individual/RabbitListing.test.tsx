@@ -301,6 +301,15 @@ describe("the rabbit's page", () => {
     expect(screen.queryByRole("link", { name: "Ändra annonsen" })).toBeNull();
   });
 
+  it("a rabbit without a certificate says what it needs, instead of the button", () => {
+    user.value = on;
+    render(ui({ ...saga, ad: listing({ state: "utan_intyg" }) }));
+    expect(
+      screen.getByText("Kaninen behöver ett intyg innan du kan annonsera den."),
+    ).toBeInTheDocument();
+    expect(advertise()).toBeNull();
+  });
+
   it("ej_kopplad says how to get connected", () => {
     user.value = on;
     render(ui({ ...saga, ad: listing({ state: "ej_kopplad" }) }));

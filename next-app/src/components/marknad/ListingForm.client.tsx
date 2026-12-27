@@ -224,16 +224,13 @@ export function ListingForm({
     .map((id) => underlag.rabbits.find((rabbit) => rabbit.id === id))
     .filter((rabbit): rabbit is FormRabbit => !!rabbit);
   const nameOf = (rabbit: FormRabbit) => rabbit.name || rabbit.number;
-  const uncertified = chosen.find((rabbit) => !rabbit.certificate);
   const valuable = chosen.find((rabbit) => rabbit.valuable);
   const audience =
     values.audience === undefined
-      ? valuable && !uncertified
+      ? valuable
         ? "besattning"
         : "alla"
-      : values.audience === "besattning" && uncertified
-        ? null
-        : values.audience;
+      : values.audience;
 
   const toFields = (): ListingFields => {
     // written and not picked: the county comes from the list
@@ -473,6 +470,11 @@ export function ListingForm({
                 father: rabbit.father ?? t("ads.form.unknown"),
               })}
             </p>
+            {!rabbit.certificate && (
+              <Link href={rabbitPage(rabbit)} className={styles.link}>
+                {t("ads.form.noCertificate", { name: nameOf(rabbit) })}
+              </Link>
+            )}
             {chosen.length > 1 && (
               <button
                 type="button"
@@ -496,7 +498,7 @@ export function ListingForm({
             {underlag.rabbits.map((rabbit) => {
               const checked = values.individuals.includes(rabbit.id);
               // one already in this ad can still be unticked
-              const off = rabbit.taken && !checked;
+              const off = (rabbit.taken || !rabbit.certificate) && !checked;
               return (
                 <label
                   key={rabbit.id}
@@ -523,6 +525,9 @@ export function ListingForm({
                         .join(", ")}
                     </span>
                     {rabbit.taken && <span>{t("ads.form.taken")}</span>}
+                    {!rabbit.certificate && (
+                      <span>{t("ads.form.lacksCertificate")}</span>
+                    )}
                   </span>
                 </label>
               );
@@ -646,33 +651,20 @@ export function ListingForm({
             {t("ads.form.valuable", { name: nameOf(valuable) })}
           </p>
         )}
-        {AUDIENCES.map((option) => {
-          const off = option === "besattning" && !!uncertified;
-          return (
-            <label
-              key={option}
-              className={`${styles.pick} ${off ? styles.off : ""}`}
-            >
-              <input
-                type="radio"
-                name="audience"
-                disabled={off}
-                checked={audience === option}
-                onChange={() => change({ audience: option })}
-              />
-              <span>
-                <b>{t(`ads.form.to.${option}`)}</b>
-                <span>
-                  {off
-                    ? t("ads.form.noCertificate", {
-                        name: nameOf(uncertified),
-                      })
-                    : t(`ads.form.who.${option}`)}
-                </span>
-              </span>
-            </label>
-          );
-        })}
+        {AUDIENCES.map((option) => (
+          <label key={option} className={styles.pick}>
+            <input
+              type="radio"
+              name="audience"
+              checked={audience === option}
+              onChange={() => change({ audience: option })}
+            />
+            <span>
+              <b>{t(`ads.form.to.${option}`)}</b>
+              <span>{t(`ads.form.who.${option}`)}</span>
+            </span>
+          </label>
+        ))}
         {alert(errorOf("audience"), "falt-audience-error")}
       </fieldset>
 

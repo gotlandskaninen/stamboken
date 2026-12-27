@@ -371,6 +371,10 @@ def validate(ad, fields):
     rabbits = [r for r in _rabbits(ids) if _holds(r, ad.herd_id)]
     if not rabbits:
         raise AdError(409, NO_RABBIT, "individuals")
+    lacking = next((r for r in rabbits if not _certificate(r)), None)
+    if lacking:
+        name = lacking.name or lacking.number
+        raise _bad("individuals", f"{name} saknar intyg. Bara kaniner med intyg får annonseras.")
     _require_free(ad, [r.id for r in rabbits])
     problem = check_text(merged["body"])
     if problem:
@@ -379,8 +383,6 @@ def validate(ad, fields):
         raise _bad("town", "Välj en ort.")
     if not merged.get("audience"):
         raise _bad("audience", "Välj vem du vill sälja till.")
-    if merged["audience"] == "besattning" and not all(_certificate(r) for r in rabbits):
-        raise _bad("audience", "En kanin utan intyg kan inte säljas till en besättning. Välj Medlemmar eller Alla.")
     member = Member.get_by_id(ad.advertiser_id)
     if member_address(member, _now()) is None and not (merged["show_phone"] and (member.phone or "").strip()):
         raise _bad(
@@ -1160,7 +1162,7 @@ def on_rabbit(user, rabbit):
     for ad in ads:
         if not ad.published_at and ad.advertiser.user_id == user.id:
             return _rabbit_state("utkast", user, ad)
-    return _rabbit_state("kan")
+    return _rabbit_state("kan" if _certificate(rabbit) else "utan_intyg")
 
 
 def edit_view(ad):

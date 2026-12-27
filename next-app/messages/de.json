@@ -1377,6 +1377,7 @@
   "ads": {
     "rabbit": {
       "advertise": "{{name}} inserieren",
+      "noCertificate": "Das Kaninchen braucht eine Bescheinigung, bevor du es inserieren kannst.",
       "continue": "Anzeige weiter bearbeiten",
       "until": "Inseriert bis {{date}}",
       "see": "Anzeige ansehen",
@@ -1422,7 +1423,8 @@
       "audience": "An wen möchtest du verkaufen?",
       "audienceHint": "Jeder kann die Anzeige im Web lesen, egal was du wählst. Du wählst, wer dich kontaktieren darf.",
       "valuable": "{{name}} ist wertvoll für die Zucht. Verkaufe möglichst an eine andere Zucht.",
-      "noCertificate": "{{name}} hat keine Bescheinigung und kann deshalb nicht an eine andere Zucht verkauft werden. Erstelle zuerst die Bescheinigung.",
+      "noCertificate": "{{name}} hat keine Bescheinigung und kann nicht inseriert werden. Erstelle die Bescheinigung auf der Seite des Kaninchens.",
+      "lacksCertificate": "Hat keine Bescheinigung",
       "to": {
         "besattning": "Genbankzuchten",
         "medlem": "Mitglieder",

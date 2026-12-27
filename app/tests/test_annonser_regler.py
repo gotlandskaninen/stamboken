@@ -294,17 +294,25 @@ class PublishTest(WritingTest):
                 self.refused(status, lambda fields=fields: self.change(published, **fields), field=field)
                 self.assertEqual(self.fresh(published).__data__, before)
 
-    def test_without_certificate_not_to_herds(self):
+    def test_a_rabbit_without_a_certificate_is_not_advertised(self):
         db.Individual.update(certificate=None).where(db.Individual.id == self.second.id).execute()
         ad = self.published(audience="medlem")
         rows = self.rows(ad)
         both = [self.rabbit.id, self.second.id]
-        self.refused(400, lambda: self.change(ad, individuals=both, audience="besattning"), field="audience")
-        self.assertEqual(self.rows(ad), rows)
-        self.change(ad, individuals=both, audience="medlem")
-        draft = self.draft(self.rabbits(self.herd, 1)[0], audience="besattning")
-        db.Individual.update(certificate=None).where(db.Individual.id == self.rows(draft)[0]).execute()
-        self.refused(400, self.publish, draft, field="audience")
+        for audience in ("besattning", "medlem", "alla"):
+            with self.subTest(audience=audience):
+                self.refused(
+                    400,
+                    lambda audience=audience: self.change(ad, individuals=both, audience=audience),
+                    field="individuals",
+                )
+                self.assertEqual(self.rows(ad), rows)
+                draft = self.draft(self.second, audience=audience)
+                self.refused(400, self.publish, draft, field="individuals")
+                self.assertIsNone(self.fresh(draft).published_at)
+        db.Individual.update(digital_certificate=100077).where(db.Individual.id == self.second.id).execute()
+        self.change(ad, individuals=both)
+        self.assertEqual(len(self.rows(ad)), 2)
 
     def test_without_an_address_the_phone_must_show(self):
         db.Member.update(email=None).where(db.Member.id == self.main.id).execute()

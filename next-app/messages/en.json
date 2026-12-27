@@ -1531,6 +1531,7 @@
   "ads": {
     "rabbit": {
       "advertise": "Advertise {{name}}",
+      "noCertificate": "The rabbit needs a certificate before you can advertise it.",
       "continue": "Continue the ad",
       "until": "Advertised until {{date}}",
       "see": "See the ad",
@@ -1576,7 +1577,8 @@
       "audience": "Who do you want to sell to?",
       "audienceHint": "Anyone can read the ad on the web, whatever you choose. You choose who may contact you.",
       "valuable": "{{name}} is valuable for breeding. Preferably sell to another herd.",
-      "noCertificate": "{{name}} has no certificate and so cannot be sold to another herd. Create the certificate first.",
+      "noCertificate": "{{name}} has no certificate and cannot be advertised. Create the certificate on the rabbit's page.",
+      "lacksCertificate": "Has no certificate",
       "to": {
         "besattning": "Genebank herds",
         "medlem": "Members",

@@ -231,7 +231,7 @@ export interface OwnListing {
 
 /** The `ad` field of the rabbit's page. */
 export interface RabbitListingState {
-  state: "kan" | "utkast" | "publik" | "ej_kopplad";
+  state: "kan" | "utan_intyg" | "utkast" | "publik" | "ej_kopplad";
   id: number | null;
   expires_at: string | null;
   mine: boolean;

@@ -33,8 +33,8 @@ export default async function RulesPage() {
         Stamboken. En kanin kan bara finnas i en annons åt gången.
       </p>
       <p>
-        En kanin utan intyg kan inte säljas till en besättning. Den kan enbart
-        säljas utanför genbanken.
+        Bara kaniner med genbanksintyg får annonseras. En kanin utan intyg kan
+        inte säljas till en besättning. Den kan enbart säljas utanför genbanken.
       </p>
 
       <h2 className={`${styles.h2} ${styles.ruleHeading}`}>

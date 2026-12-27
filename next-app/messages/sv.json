@@ -1673,6 +1673,7 @@
   "ads": {
     "rabbit": {
       "advertise": "Annonsera {{name}}",
+      "noCertificate": "Kaninen behöver ett intyg innan du kan annonsera den.",
       "continue": "Fortsätt på annonsen",
       "until": "Annonserad till {{date}}",
       "see": "Se annonsen",
@@ -1718,7 +1719,8 @@
       "audience": "Vem vill du sälja till?",
       "audienceHint": "Alla kan läsa annonsen på webben, vad du än väljer. Du väljer vem som får kontakta dig.",
       "valuable": "{{name}} är värdefull för aveln. Sälj helst till en annan besättning.",
-      "noCertificate": "{{name}} saknar intyg och kan därför inte säljas till en annan besättning. Skapa intyget först.",
+      "noCertificate": "{{name}} saknar intyg och kan inte annonseras. Skapa intyget på kaninens sida.",
+      "lacksCertificate": "Saknar intyg",
       "to": {
         "besattning": "Genbanksbesättningar",
         "medlem": "Medlemmar",

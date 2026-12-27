@@ -602,6 +602,8 @@ class SellerTest(ApiTest):
         self.assertEqual((state["state"], state["id"]), ("publik", draft["id"]))
         self.assertEqual(state["expires_at"], db.Ad.get_by_id(draft["id"]).expires_at.isoformat())
         self.assertEqual(self.rabbit_page(self.client, self.second)["state"], "kan")
+        db.Individual.update(certificate=None).where(db.Individual.id == self.second.id).execute()
+        self.assertEqual(self.rabbit_page(self.client, self.second), {"state": "utan_intyg", **nothing})
         self.assertIsNone(self.rabbit_page(self.as_user(self.user("granne", ("viewer", self.herd.genebank_id)))))
         self.assertEqual(self.anonymous.get(f"/api/v2/individual/{self.rabbit.number}").status_code, 401)
         with mock.patch.object(settings.annonser, "enabled", False):

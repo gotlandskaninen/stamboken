@@ -157,21 +157,58 @@ describe("who the seller sells to", () => {
     expect(all().checked).toBe(true);
   });
 
-  it("greys out herds for a rabbit without a certificate, with the reason", () => {
+  it("a rabbit without a certificate cannot be added, and one in the ad says what to do", () => {
+    const two = (greta: object) =>
+      underlag({
+        rabbits: [
+          formRabbit(greta),
+          formRabbit({
+            id: 2,
+            number: "G9001-2602",
+            name: "Bertil",
+            certificate: null,
+            badge: null,
+          }),
+        ],
+      });
+    const notice = () =>
+      screen.queryByRole("link", {
+        name: "Greta saknar intyg och kan inte annonseras. Skapa intyget på kaninens sida.",
+      });
+    form({ underlag: two({}) });
+    expect(notice()).toBeNull();
+    press("Lägg till fler kaniner");
+    const bertil = screen.getByRole("checkbox", {
+      name: /^Bertil.*Saknar intyg/,
+    });
+    expect(bertil).toBeDisabled();
+    expect(bertil.closest("label")!.className).toMatch(/off/);
+    cleanup();
+    form({ underlag: two({ certificate: null, badge: null }) });
+    expect(notice()?.getAttribute("href")).toBe(
+      "/stamboken/individ/G9001-2601",
+    );
+  });
+
+  it("a rabbit that lost its certificate can be taken out of the ad", () => {
     form({
       underlag: underlag({
         rabbits: [
-          formRabbit({ certificate: null, badge: null, valuable: true }),
+          formRabbit(),
+          formRabbit({
+            id: 2,
+            number: "G9001-2602",
+            name: "Bertil",
+            certificate: null,
+          }),
         ],
       }),
+      ad: draft({ fields: fields({ individuals: [1, 2] }) }),
     });
-    expect(herds().disabled).toBe(true);
-    expect(all().checked).toBe(true);
-    expect(
-      screen.getByText(
-        /Greta saknar intyg och kan därför inte säljas till en annan besättning\. Skapa intyget först\./,
-      ),
-    ).toBeTruthy();
+    press("Lägg till fler kaniner");
+    expect(screen.getByRole("checkbox", { name: /^Bertil/ })).toBeEnabled();
+    press("Ta bort Bertil ur annonsen");
+    expect(screen.queryByText(/Bertil saknar intyg och/)).toBeNull();
   });
 
   it("the number tick is off, and the explanation names the herd", () => {
@@ -701,7 +738,7 @@ describe("what the browser and the review found", () => {
     expect(document.activeElement).toBe(heading());
   });
 
-  it("taking a rabbit out leaves focus on the ones left, and a greyed choice is marked", () => {
+  it("taking a rabbit out leaves focus on the ones left", () => {
     const two = underlag({
       rabbits: [
         formRabbit(),
@@ -709,7 +746,6 @@ describe("what the browser and the review found", () => {
           id: 2,
           number: "G9001-2602",
           name: "Bertil",
-          certificate: null,
         }),
       ],
     });
@@ -717,8 +753,6 @@ describe("what the browser and the review found", () => {
       underlag: two,
       ad: draft({ fields: fields({ individuals: [1, 2] }) }),
     });
-    expect(herds().closest("label")!.className).toMatch(/off/);
-    expect(all().closest("label")!.className).not.toMatch(/off/);
     press("Ta bort Bertil ur annonsen");
     expect(document.activeElement).toBe(
       screen.getByRole("region", { name: "Det här hämtas från Stamboken" }),
@@ -730,26 +764,6 @@ describe("rules that hold", () => {
   const preview_ = () =>
     screen.findByRole("heading", { name: "Så här ser annonsen ut" });
   const input = (name: string) => screen.getByRole("textbox", { name });
-
-  it("a chosen Genbanksbesättningar is dropped when a rabbit without a certificate is added", () => {
-    const two = underlag({
-      rabbits: [
-        formRabbit(),
-        formRabbit({
-          id: 2,
-          number: "G9001-2602",
-          name: "Bertil",
-          certificate: null,
-        }),
-      ],
-    });
-    form({ underlag: two });
-    fireEvent.click(herds());
-    press("Lägg till fler kaniner");
-    fireEvent.click(screen.getByRole("checkbox", { name: /^Bertil/ }));
-    for (const radio_ of screen.getAllByRole("radio"))
-      expect(radio_).not.toBeChecked();
-  });
 
   it("Publicera is disabled while pending, and the preview's heading has focus", async () => {
     // answered at the end: React holds every later transition while one is open
