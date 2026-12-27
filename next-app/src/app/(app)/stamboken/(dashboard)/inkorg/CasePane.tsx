@@ -18,6 +18,7 @@ import {
 import { OtherCases } from "./[id]/OtherCases";
 import { CasePhotos } from "./[id]/PhotoViewer";
 import {
+  handlerSent,
   itemActions,
   kindLabel,
   lacksRole,
@@ -79,6 +80,8 @@ export function CasePane({
       sex_change: item.sex_change,
       ref_type: item.ref_type,
       rabbit_number: item.rabbit_number,
+      herd: item.herd,
+      documents: item.documents,
       subject:
         item.subject?.trim() ||
         (typeof arrivalSubject === "string" ? arrivalSubject : null),
@@ -129,7 +132,7 @@ export function CasePane({
         </span>
         {item.assigned_to ? (
           // Always a span: the "·" separators (.caseStatus span + span) count spans only.
-          <span>
+          <span data-tyck-till={handlerSent(item) ? "dolj" : undefined}>
             {user.is_admin ? (
               <Link
                 href={`/stamboken/admin/anvandare/${item.assigned_to.id}`}
@@ -185,8 +188,9 @@ export function CasePane({
       <MailThread item={item} paneT={t} />
       {item.note_choices && (
         <WriteNote
-          key={`note-${item.id}`}
+          key={`note-${user.id}-${item.id}`}
           itemId={item.id}
+          userId={user.id}
           choices={item.note_choices}
         />
       )}

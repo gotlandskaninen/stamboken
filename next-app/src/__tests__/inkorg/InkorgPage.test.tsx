@@ -33,6 +33,7 @@ vi.mock("@/lib/inkorg-server", () => ({
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/GmailAlarm", () => ({
   GmailAlarm: () => null,
 }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/QueueControls", () => ({
   AssignHerd: () => null,
 }));
@@ -141,29 +142,31 @@ describe("Inkorg", () => {
     );
     await show({ arende: "14" });
     expect(screen.getByRole("link", { name: /#14 Mejl/ })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Mina genbanker" })).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Visa alla genbanker" }),
+    ).toBeVisible();
     expect(screen.queryByRole("link", { name: /^Klara/ })).toBeNull();
     expect(screen.getByRole("searchbox")).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Ordning" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Nästa ärende" })).toBeDisabled();
   });
 
-  it("shows the scoped totals, initial scope and oldest-first ordering", async () => {
-    await show();
-    expect(fetchApi.mock.calls[0][0]).not.toContain("scope=");
+  it("shows the closed cases in a list of their own, oldest first", async () => {
+    await show({ mode: "klara", offset: "50" });
+    const query = new URL(fetchApi.mock.calls[0][0], "https://example.org")
+      .searchParams;
+    expect(Object.fromEntries(query)).toEqual({
+      mode: "klara",
+      offset: "50",
+      limit: "50",
+    });
+    expect(screen.getByRole("heading", { name: "Klara" })).toBeVisible();
     expect(
-      screen.getByRole("link", { name: "Mina genbanker" }),
-    ).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Alla" })).toHaveAttribute(
-      "href",
-      "/stamboken/inkorg?scope=alla",
-    );
-    const tools = screen.getByRole("complementary", { name: "Inkorgsverktyg" });
+      screen.getByRole("link", { name: "Tillbaka till öppna ärenden" }),
+    ).toHaveAttribute("href", "/stamboken/inkorg");
     expect(
-      within(tools).getByRole("navigation", { name: "Lägen" }),
-    ).toBeVisible();
-    expect(screen.getByRole("link", { name: "Mina 5" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Klara 40" })).toBeVisible();
+      screen.getByRole("link", { name: "Visa alla genbanker" }),
+    ).toHaveAttribute("href", "/stamboken/inkorg?mode=klara&scope=alla");
     expect(screen.getByRole("combobox", { name: "Ordning" })).toHaveValue(
       "oldest",
     );
@@ -251,21 +254,6 @@ describe("Inkorg", () => {
     }
   });
 
-  it("says what has come on one's own item (#743)", async () => {
-    const at = new Date(Date.now() - 3 * 3_600_000).toISOString();
-    const items = (["svar", "anteckning", "kanske_svar", null] as const).map(
-      (kind, n) => ({ ...row, id: 31 + n, news: kind && { kind, at } }),
-    );
-    fetchApi.mockResolvedValue({ ...queue, items, total: items.length });
-    await show();
-    const link = (id: number) =>
-      screen.getByRole("link", { name: (n) => n.startsWith(`#${id} `) });
-    expect(link(31)).toHaveTextContent("Svar kom för 3 tim sedan");
-    expect(link(32)).toHaveTextContent("Ny anteckning för 3 tim sedan");
-    expect(link(33)).toHaveTextContent("Kanske ett svar, kom för 3 tim sedan");
-    expect(link(34)).not.toHaveTextContent(/svar|anteckning/i);
-  });
-
   it("reloads the list when the opening read news or changed the state (#743)", async () => {
     const news = { kind: "anteckning", at: new Date().toISOString() } as const;
     fetchApi.mockImplementation(async (path: string) =>
@@ -333,7 +321,7 @@ describe("Inkorg", () => {
     expect(replace).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
     expect(fetchApi).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/Upp- och nedpil.*Enter/)).toBeVisible();
+    expect(screen.getByText(/Upp- och nedpil.*Enter/)).toBeInTheDocument();
   });
 
   it("keeps the narrow list open through two arrow presses", async () => {
@@ -366,11 +354,11 @@ describe("Inkorg", () => {
 
   it("resets an empty filtered list and keeps its scope", async () => {
     fetchApi.mockResolvedValue({ ...queue, items: [], total: 0 });
-    await show({ mode: "mina", scope: "alla", herd: "M44", order: "newest" });
+    await show({ mode: "klara", scope: "alla", herd: "M44", order: "newest" });
     const query = new URL(fetchApi.mock.calls[0][0], "https://example.org")
       .searchParams;
     expect(Object.fromEntries(query)).toMatchObject({
-      mode: "mina",
+      mode: "klara",
       scope: "alla",
       herd_prefix: "M44",
       order: "newest",
@@ -378,7 +366,7 @@ describe("Inkorg", () => {
     expect(screen.getByText("Inga ärenden här.")).toBeVisible();
     const reset = screen.getByRole("link", { name: "Visa alla öppna" });
     expect(reset.getAttribute("href")).toContain("scope=alla");
-    expect(reset.getAttribute("href")).not.toMatch(/herd|mode=mina/);
+    expect(reset.getAttribute("href")).not.toMatch(/herd|mode/);
   });
 
   it("loads a bookmarked case even outside the current page, and finds the next free case in scope", async () => {
@@ -404,7 +392,7 @@ describe("Inkorg", () => {
     await show({
       arende: "17",
       scope: "alla",
-      mode: "mina",
+      mode: "klara",
       herd: "G12",
       offset: "50",
     });
@@ -414,14 +402,11 @@ describe("Inkorg", () => {
     // the next row, on its page, with the tab and the filter kept (#742)
     expect(screen.getByRole("link", { name: "Nästa ärende" })).toHaveAttribute(
       "href",
-      "/stamboken/inkorg?scope=alla&mode=mina&herd=G12&offset=100&arende=18",
+      "/stamboken/inkorg?scope=alla&mode=klara&herd=G12&offset=100&arende=18",
     );
     expect(
       screen.getByRole("link", { name: "Nästa lediga ärende" }),
-    ).toHaveAttribute(
-      "href",
-      "/stamboken/inkorg?scope=alla&mode=nya&arende=25",
-    );
+    ).toHaveAttribute("href", "/stamboken/inkorg?scope=alla&arende=25");
     expect(
       screen
         .getByRole("link", { name: "Tillbaka till listan" })
@@ -436,10 +421,10 @@ describe("Inkorg", () => {
         ? { ...row, id: 17, documents: [], events: [] }
         : { ...queue, next_in_list: next, next_untaken: [] },
     );
-    await show({ arende: "17", order: "newest", offset: "50" });
+    await show({ arende: "17", mode: "klara", order: "newest", offset: "50" });
     expect(screen.getByRole("link", { name: "Nästa ärende" })).toHaveAttribute(
       "href",
-      "/stamboken/inkorg?order=newest&arende=18",
+      "/stamboken/inkorg?mode=klara&order=newest&arende=18",
     );
     cleanup();
     next = null;
@@ -473,22 +458,23 @@ describe("Inkorg", () => {
             next_untaken: [18],
           },
     );
-    await show({ arende: "17", offset: "50" });
+    await show({ arende: "17", mode: "klara", offset: "50" });
     // the free case is the next row: both keep the tab and its new page
     for (const name of ["Nästa ärende", "Nästa lediga ärende"])
       expect(screen.getByRole("link", { name })).toHaveAttribute(
         "href",
-        "/stamboken/inkorg?arende=18",
+        "/stamboken/inkorg?mode=klara&arende=18",
       );
   });
 
   it.each([
-    ["Mina 5", "mode", "mina"],
-    ["Alla", "scope", "alla"],
+    ["Klara (40)", "mode", "klara"],
+    ["Visa alla genbanker", "scope", "alla"],
   ])(
     "carries the pending herd search when switching to %s",
     async (name, key, value) => {
       vi.useFakeTimers();
+      fetchApi.mockResolvedValue({ ...queue, groups: [] });
       await show({ offset: "50", herd: "M44" });
       const input = screen.getByRole("searchbox");
       fireEvent.change(input, { target: { value: " g12 " } });
@@ -537,6 +523,419 @@ describe("Inkorg", () => {
     vi.advanceTimersByTime(350);
     expect(replace).toHaveBeenLastCalledWith("/stamboken/inkorg?herd=G12", {
       scroll: false,
+    });
+  });
+
+  describe("in groups (#743)", () => {
+    const ago = (days: number) =>
+      new Date(Date.now() - days * 86_400_000 - 60_000).toISOString();
+    const stina = { id: 90, name: "Stina Test" };
+    const me = { id: 7, name: "Jag Själv" };
+    const item = (id: number, group: string, changes = {}) => ({
+      ...row,
+      id,
+      group,
+      maybe_blurry: false,
+      has_skipped: false,
+      ...changes,
+    });
+    const grouped = (
+      items: ReturnType<typeof item>[],
+      counts: Record<string, number> = {},
+      more = {},
+    ) => {
+      const names = [
+        ...new Set([...items.map((i) => i.group), ...Object.keys(counts)]),
+      ];
+      return {
+        ...queue,
+        items,
+        needs_you: 0,
+        groups: names.map((group) => {
+          const shown = items.filter((i) => i.group === group).length;
+          return { group, count: counts[group] ?? shown, shown };
+        }),
+        ...more,
+      };
+    };
+    const group = (name: string) => screen.getByRole("region", { name });
+    const link = (id: number) =>
+      document.getElementById(`case-row-${id}`) as HTMLElement;
+
+    it("asks for the groups, also from an old link to a tab", async () => {
+      fetchApi.mockResolvedValue(grouped([]));
+      await show({
+        mode: "mina",
+        offset: "50",
+        visa: "vantar,fel",
+        grupp: "x",
+      });
+      const query = new URL(fetchApi.mock.calls[0][0], "https://example.org")
+        .searchParams;
+      expect(Object.fromEntries(query)).toEqual({
+        grouped: "1",
+        show: "vantar",
+      });
+    });
+
+    it.each([
+      [
+        "nytt",
+        { news: { kind: "svar", at: ago(0) } },
+        "Ett svar har kommit",
+        "Läs",
+      ],
+      [
+        "nytt",
+        { news: { kind: "anteckning", at: ago(0) } },
+        "En kollega har skrivit en anteckning",
+        "Läs",
+      ],
+      [
+        "nytt",
+        { news: { kind: "kanske_svar", at: ago(0) } },
+        "Ett mejl kan vara svaret du väntar på",
+        "Jämför",
+      ],
+      ["nytt", { news: null }, "Du har läst det som var nytt", "Öppna"],
+      [
+        "beslut",
+        { state: "hos_genbanksansvarig" },
+        "Väntar på ditt beslut",
+        "Öppna",
+      ],
+      [
+        "beslut",
+        {
+          state: "vantar_uppfodare",
+          assigned_to: stina,
+          waiting_on: { to: "genbanksansvarig", herd: null },
+        },
+        "Du har fått en fråga från en kollega", // not the handler's name: she may have taken it over
+        "Öppna",
+      ],
+      [
+        "beslut",
+        { sex_change: { number: "G1-2501", before: "male", after: "female" } },
+        "Någon vill ändra kön på en kanin",
+        "Öppna",
+      ],
+      ["beslut", { ref_type: "kopanmalan" }, "Ett köp har anmälts", "Öppna"],
+      [
+        "beslut",
+        { ref_type: "sale_proposal" },
+        "En försäljning ska godkännas",
+        "Öppna",
+      ],
+      [
+        "folj",
+        {
+          state: "vantar_uppfodare",
+          waiting_on: { to: "innehavaren", herd: "G9" },
+        },
+        "G9 har inte svarat på 9 dagar",
+        "Följ upp",
+      ],
+      [
+        "folj",
+        { state: "vantar_uppfodare", waiting_on: null },
+        "Inget svar på 9 dagar",
+        "Följ upp",
+      ],
+      [
+        "folj",
+        {
+          state: "vantar_uppfodare",
+          waiting_on: { to: "genbanksansvarig", herd: null },
+        },
+        "Genbanksansvarig har inte svarat än", // escalated: they have not had it for 9 days
+        "Följ upp",
+      ],
+      [
+        "folj",
+        { state: "ofullstandig", sender: { id: 5, name: "Anna Test" } },
+        "Anna Test har inte skickat det som saknas på 9 dagar",
+        "Följ upp",
+      ],
+      [
+        "folj",
+        { state: "vantar_foralder" },
+        "Föräldern har saknats i 9 dagar",
+        "Följ upp",
+      ],
+      ["folj", { state: "vantar_kull" }, "Har väntat i 9 dagar", "Följ upp"],
+      [
+        "folj",
+        { state: "tagen", stalled: true, assigned_to: stina },
+        "Ärendet har stått still",
+        "Följ upp",
+      ],
+      [
+        "folj",
+        {
+          state: "tagen",
+          stalled: true,
+          assigned_to: { id: 3, name: "Konto 3" },
+        },
+        "Ärendet har stått still",
+        "Fortsätt",
+      ],
+      [
+        "mina",
+        { state: "tagen", assigned_to: me },
+        "Du har börjat med ärendet",
+        "Fortsätt",
+      ],
+    ])(
+      "says what a case in %s asks for: %j",
+      async (name, changes, text, action) => {
+        fetchApi.mockResolvedValue(
+          grouped([item(31, name, { state_changed_at: ago(9), ...changes })]),
+        );
+        await show();
+        expect(link(31)).toHaveTextContent(text);
+        expect(within(link(31)).getByText(action)).toBeVisible();
+        expect(link(31)).toHaveTextContent("#31");
+        expect(link(31)).toHaveAttribute(
+          "href",
+          `/stamboken/inkorg?arende=31&grupp=${name}`,
+        );
+      },
+    );
+
+    it("keeps the warning on new mail for a case that has waited long, and says who has a colleague's", async () => {
+      const news = { kind: "svar", at: ago(0) };
+      const waits = { state: "vantar_uppfodare", state_changed_at: ago(9) };
+      fetchApi.mockResolvedValue(
+        grouped([
+          item(31, "nytt", { ...waits, news }),
+          item(32, "folj", { ...waits, assigned_to: stina }),
+          item(33, "andra", { ...waits, assigned_to: stina }),
+          item(34, "andra", { state: "tagen", assigned_to: stina }),
+        ]),
+      );
+      await show();
+      expect(link(31)).toHaveTextContent("Har väntat i 9 dagar");
+      for (const id of [32, 33])
+        expect(link(id)).toHaveTextContent("ligger hos Stina Test");
+      expect(link(34)).toHaveTextContent("Pågår (Stina Test)");
+      expect(link(34)).not.toHaveTextContent("ligger hos");
+    });
+
+    it("names an upload by its photos, once", async () => {
+      fetchApi.mockResolvedValue(
+        grouped([
+          item(31, "nya", { kind: "upload", subject: null, documents: 2 }),
+          item(32, "nya", { kind: "upload", subject: null, documents: 0 }),
+        ]),
+      );
+      await show();
+      expect(link(31)).toHaveTextContent("2 foton från G12");
+      expect(link(31).textContent!.match(/foton/g)).toHaveLength(1);
+      expect(link(31)).not.toHaveTextContent(/uppladdning/i);
+      expect(link(32)).toHaveTextContent("Uppladdning");
+    });
+
+    it("greets with the number that needs you, and one green button: none beside an open case", async () => {
+      const list = grouped(
+        [
+          item(31, "folj"),
+          item(32, "folj"),
+          item(33, "mina", { state: "tagen", assigned_to: me }),
+          item(34, "nya"),
+        ],
+        {},
+        { needs_you: 2 },
+      );
+      fetchApi.mockImplementation(async (path: string) =>
+        /inkorg\/\d+$/.test(path)
+          ? { ...row, id: 31, documents: [], events: [] }
+          : list,
+      );
+      const { container } = await show();
+      expect(screen.getByText(/2 ärenden behöver dig\./)).toBeVisible();
+      const green = () => container.querySelectorAll('[data-first="true"]');
+      expect(green()).toHaveLength(1);
+      expect(link(31)).toContainElement(green()[0] as HTMLElement);
+      cleanup();
+      const open = await show({ arende: "31", grupp: "folj" });
+      expect(
+        open.container.querySelectorAll('[data-first="true"]'),
+      ).toHaveLength(0);
+      expect(link(31)).toHaveAttribute("aria-current", "true");
+      expect(fetchApi.mock.calls.at(-1)?.[0] ?? "").not.toContain("limit");
+    });
+
+    it("unfolds and folds a group, and keeps the open case and the other groups", async () => {
+      const items = [item(31, "nya"), item(32, "vantar"), item(33, "vantar")];
+      fetchApi.mockResolvedValue(grouped(items, { nya: 7, andra: 3 }));
+      await show({ visa: "vantar" });
+      const toggle = (name: string, text: RegExp) =>
+        within(group(name)).getByRole("link", { name: text });
+      expect(toggle("Nya att ta", /^Visa alla 7/)).toHaveAttribute(
+        "href",
+        "/stamboken/inkorg?visa=vantar%2Cnya",
+      );
+      expect(toggle("Väntar", /^Dölj/)).toHaveAttribute(
+        "href",
+        "/stamboken/inkorg",
+      );
+      expect(toggle("Väntar", /^Dölj/)).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      expect(toggle("Andra har hand om", /^Visa/)).toHaveAttribute(
+        "href",
+        "/stamboken/inkorg?visa=vantar%2Candra",
+      );
+      expect(
+        screen.getByRole("link", { name: "Nya att ta (7)" }),
+      ).toHaveAttribute("href", "/stamboken/inkorg?visa=vantar#grupp-nya");
+    });
+
+    it("shows all a search found without a way to fold it", async () => {
+      fetchApi.mockResolvedValue(grouped([item(31, "andra")]));
+      await show({ herd: "G12" });
+      expect(
+        within(group("Andra har hand om")).getAllByRole("link"),
+      ).toHaveLength(1);
+      expect(
+        screen.getByText("Inget av det som hittades behöver dig"),
+      ).toBeVisible();
+      cleanup();
+      fetchApi.mockResolvedValue(grouped([]));
+      await show({ herd: "G12" });
+      expect(screen.getByText("Inga ärenden här.")).toBeVisible();
+      expect(screen.queryByText(/behöver dig$/)).toBeNull();
+    });
+
+    it("does not say that nothing waits when it is in another genebank", async () => {
+      fetchApi.mockResolvedValue({ ...grouped([]), needs_you: 3 });
+      await show();
+      expect(
+        screen.getByText("Det som behöver dig hör till en annan genbank"),
+      ).toBeVisible();
+      expect(screen.queryByText("Inget väntar på dig")).toBeNull();
+    });
+
+    it("says which case has a note that is not saved, but not of the open one", async () => {
+      for (const id of [31, 32])
+        sessionStorage.setItem(`inkorg:3:prod:${id}`, '{"text":"Ringde"}');
+      const list = grouped([
+        item(31, "folj"),
+        item(32, "nya"),
+        item(33, "nya"),
+      ]);
+      fetchApi.mockImplementation(async (path: string) =>
+        path === "/v2/inkorg/31"
+          ? { ...row, id: 31, documents: [], events: [] }
+          : list,
+      );
+      const unsaved = () =>
+        [31, 32, 33].filter((id) =>
+          link(id).textContent?.includes("en anteckning som inte är sparad"),
+        );
+      await show();
+      expect(unsaved()).toEqual([31, 32]);
+      cleanup();
+      await show({ arende: "31" });
+      expect(unsaved()).toEqual([32]);
+      sessionStorage.clear();
+    });
+
+    it("goes on from where the open case stood, also when it has moved or closed", async () => {
+      const list = grouped([item(31, "nya")], { nya: 9 });
+      fetchApi.mockImplementation(async (path: string) =>
+        path === "/v2/inkorg/17"
+          ? { ...row, id: 17, documents: [], events: [] }
+          : list,
+      );
+      await show({ arende: "17", grupp: "beslut" });
+      expect(
+        screen.getByRole("link", { name: /^Visa alla 9/ }),
+      ).toHaveAttribute(
+        "href",
+        expect.stringContaining("arende=17&grupp=beslut"),
+      );
+    });
+
+    it("leaves the order of the closed cases there, and keeps the unfolded groups", async () => {
+      fetchApi.mockResolvedValue({ ...queue, items: [] });
+      await show({ mode: "klara", order: "newest", visa: "nya" });
+      expect(
+        screen.getByRole("link", { name: /Tillbaka till öppna ärenden/ }),
+      ).toHaveAttribute("href", "/stamboken/inkorg?visa=nya");
+    });
+
+    it("hides the handler from a Tyck till report when they sent the case", async () => {
+      const sent = { assigned_to: stina, sender: stina };
+      fetchApi.mockResolvedValue(
+        grouped([item(31, "folj", sent), item(32, "andra", sent)]),
+      );
+      await show({ visa: "andra" });
+      for (const name of screen.getAllByText(/Stina Test/))
+        expect(name.closest('[data-tyck-till="dolj"]')).not.toBeNull();
+    });
+
+    it("says when nothing waits, and offers a new case only when there is one", async () => {
+      fetchApi.mockResolvedValue(grouped([item(31, "nya")]));
+      await show();
+      expect(screen.getByText("Inget väntar på dig")).toBeVisible();
+      expect(screen.getByText(/kan du ta ett nytt ärende/)).toBeVisible();
+      expect(screen.getByText(/Inget behöver dig just nu/)).toBeVisible();
+      cleanup();
+      fetchApi.mockResolvedValue(grouped([]));
+      await show();
+      expect(screen.getByText("Inget väntar på dig")).toBeVisible();
+      expect(screen.queryByText(/kan du ta ett nytt ärende/)).toBeNull();
+    });
+
+    it("goes to the next case with its group, and to a free one the search lacks without the search", async () => {
+      const list = grouped(
+        [item(17, "folj")],
+        {},
+        {
+          next_in_list: { id: 18, group: "mina" },
+          next_untaken: [25],
+        },
+      );
+      fetchApi.mockImplementation(async (path: string) =>
+        path === "/v2/inkorg/17"
+          ? { ...row, id: 17, documents: [], events: [] }
+          : list,
+      );
+      await show({ arende: "17", grupp: "nytt", herd: "G12", visa: "nya" });
+      expect(fetchApi.mock.calls[0][0]).toMatch(/group=nytt/);
+      expect(
+        screen.getByRole("link", { name: "Nästa ärende" }),
+      ).toHaveAttribute(
+        "href",
+        // the next row was folded away: its group is unfolded, so that it is there to go back to
+        "/stamboken/inkorg?visa=nya%2Cmina&herd=G12&arende=18&grupp=mina",
+      );
+      expect(
+        screen.getByRole("link", { name: "Nästa lediga ärende" }),
+      ).toHaveAttribute(
+        "href",
+        "/stamboken/inkorg?visa=nya&arende=25&grupp=nya",
+      );
+      expect(
+        screen.getByRole("link", { name: "Tillbaka till listan" }),
+      ).toHaveAttribute("href", "/stamboken/inkorg?visa=nya&herd=G12");
+    });
+
+    it("moves with the arrows from one group to the next", async () => {
+      fetchApi.mockResolvedValue(
+        grouped([item(31, "folj"), item(32, "nya"), item(33, "nya")], {
+          folj: 9,
+        }),
+      );
+      await show();
+      link(31).focus();
+      fireEvent.keyDown(link(31), { key: "ArrowDown" });
+      expect(link(32)).toHaveFocus(); // not "Visa alla 9"
+      fireEvent.keyDown(link(32), { key: "ArrowUp" });
+      expect(link(31)).toHaveFocus();
     });
   });
 });
