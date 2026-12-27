@@ -1645,7 +1645,10 @@ def maybe_replies(item):
         InboxEvent.kind == "inkommen",
         fn.jsonb_extract_path_text(InboxEvent.detail, "maybe_item") == str(item.id),
     )
-    replies = InboxItem.select().where(queued(), InboxItem.id.in_(about)).order_by(InboxItem.id)
+    # one moved in here (#412) is among the messages
+    moved = InboxItem.duplicate_of == item.id
+    replies = InboxItem.select().where(queued(), InboxItem.id.in_(about), InboxItem.duplicate_of.is_null() | ~moved)
+    replies = replies.order_by(InboxItem.id)
     return [{"id": r.id, "state": r.state, "unverified": r.sender_authenticated is False} for r in replies]
 
 

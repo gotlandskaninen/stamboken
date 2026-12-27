@@ -132,7 +132,8 @@ export function RelatedCase({
 }: MailProps & { newTab?: boolean }) {
   const maybe = item.events.find((e) => e.kind === "inkommen")?.detail
     ?.maybe_item;
-  return typeof maybe === "number" ? (
+  // the messages say it, with the button that moves the answer there (#412)
+  return typeof maybe === "number" && !item.answer_to ? (
     <>
       <dt>{paneT?.("queueDetail.related") ?? "Gäller kanske"}</dt>
       <dd>

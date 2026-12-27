@@ -730,7 +730,13 @@ delen med mejlet.
 fortfarande från den första frågan. Väntar ärendet på en försäljning, en förälder eller en komplettering klickar
 du **Arbeta vidare** först. När svaret kommer blir ärendet ditt och taget igen, och du får en notis. Ett svar från
 någon annan, eller från en avsändare som inte gick att bekräfta, blir ett eget ärende med raden
-**Gäller kanske** och en länk till ditt ärende.
+**Det här kan vara ett svar i** och en länk till ditt ärende.
+
+**Flytta ett svar till rätt ärende.** I ärendet med svaret ser du vem som skrev, från vilken adress och vad det
+andra ärendet väntar på. Hör de ihop klickar du **Flytta svaret till ärende** med numret. Texten och fotona följer med,
+ärendet med svaret stängs och det andra ärendet öppnas. Där står svaret bland meddelandena med **Flyttat från
+ärende**, och med **Okänd adress** om adressen inte finns i matrikeln. Blev det fel klickar du **Ångra flytten**
+under svaret. Det går så länge inget foto i svaret är sparat eller avfärdat.
 
 **Köpt kanin.** Gäller intyget en kanin som redan står i Stamboken hos en annan besättning än
 ärendets, behöver avsändaren en försäljning. Välj då **Köpt kanin** under **Det intyget visar**,
@@ -1001,7 +1007,7 @@ framme, också över till nästa grupp och till ärenden som ligger under **Visa
 ärende** går till det äldsta ärendet i **Nya att ta** efter det öppna, och börjar om från det äldsta
 när inget finns efter. Syns det inte i listan lämnar du sökningen. Finns inget att gå till är knappen grå. Sedan fotona, mejlet, **Nämnda kaniner** (länkar till kaninerna som mejlet
 nämner) och **Om ärendet** med **Skickat av**, **Typ** och **Inkommet**, och när det finns
-**Gäller kanske** och **Kanske ett svar**. Under dem **Fler ärenden**, hopfälld. Länken **Visa
+**Kanske ett svar**. Under dem **Fler ärenden**, hopfälld. Länken **Visa
 registrering och historik** öppnar [Inkorg – ärende](#inkorg--ärende). En administratör
 kan klicka på kontonamnen och kommer då till kontot i adminpanelen.
 
@@ -1031,7 +1037,7 @@ spara finns inte. Har du inte ärendet står det vem som har det, med **Jag tar
 den** eller **Ta över**; du kan bara spara när ärendet är ditt och taget. Ett mejlat ärende visar
 avsändarens adress (med "Avsändaren är inte bekräftad" när den inte gick att bekräfta; inget
 mejl skickas då till adressen), **Vidarebefordrat av** när någon som arbetar i inkorgen skickade
-mejlet vidare, **Gäller kanske** när det kan höra till ett annat ärende, och
+mejlet vidare, **Det här kan vara ett svar i** när det kan höra till ett annat ärende, och
 **Sparades inte** med namnen på bilagor som inte är foton eller PDF, är större än 25 MB, har en sida under 200 pixlar
 eller kom efter de tio första bilderna. På ett klart intyg finns **Gör om maskningen** för dem som
 får. **Svara** och **Fråga någon annan** finns bland meddelandena när ärendet är ditt, se [Arbeta i inkorgen](#arbeta-i-inkorgen).

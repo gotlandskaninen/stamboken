@@ -298,7 +298,11 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 
 `maybe_replies` (#406) är de poster som kom in som ett möjligt svar på den här (`maybe_item`):
 `[{"id": 57, "state": "ny", "unverified": true}]`, också stängda och flyttade till den andra
-genbanken; `unverified` när Gmail inte godkände avsändaren.
+genbanken, men inte ett svar som har flyttats in i posten; `unverified` när Gmail inte godkände avsändaren.
+
+`answer_to` (#412) är posten som ett mejl kanske är ett svar på (`maybe_item`), i listform med `refusal`: skälet till att
+svaret inte kan flyttas dit, eller `null`. `null` i stället för posten när det inte finns någon, när mejlets post är stängd
+och för den som inte arbetar i båda posternas genbank.
 
 `other_cases` (#404, "Fler ärenden") är samma avsändares och besättnings andra poster, eller `null`
 när det inte finns några: `{"open": [rad], "open_total": 12, "closed": [rad], "closed_total": 1, "herd_open": 1}` med
@@ -523,6 +527,8 @@ dokument går inte att öppna igen.
 | `foralder_inlagd` | `{"individual": "G1-2431"}`; en kanin som posten väntade på är inlagd |
 | `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "herd": "G1", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` (`…/svara`), `innehavaren` (`…/fraga-besattning`) eller `genbanksansvarig` (`…/fraga-genbanksansvarig`), `herd` är besättningen vars innehavare fick frågan (bara med `innehavaren`), och de fyra sista finns bara med utsnitt. En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
 | `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40, "sender_user": 7, "uploader": true}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` bara när svarets In-Reply-To pekar på ett av våra mejl om posten: händelsen `fraga` som mejlet ställde, eller `null` när mejlet inte var en fråga. `sender_member` eller `sender_user` är den som svaret sparas under för radering, och `uploader` att det är uppladdarens svar på vårt mejl till hen eller på hens eget mejl som blev posten (se [Mina inskick](#mina-inskick)) |
+| `svar_flyttat` | `{"to_item": 12}`; mejlets text och foton flyttades till en annan post som ett svar (`…/flytta-svar`) |
+| `flytt_angrad` | `{"other_item": 12}`; flytten ångrades, på båda posterna (`…/angra-flytt`) |
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
 | `registrering_angrad`, `kanin_rattad` | `{"individual": 42}` anger kaninens id. Händelsen visas i registreringens ärende och på berörda fotoposter. En tidigare kontroll upphör att gälla. |
@@ -2214,7 +2220,31 @@ svar eller är `ofullstandig` fortsätter vänta.
 
 Ett mejl som ser ut som ett svar men inte får läggas på posten (avsändaren är inte godkänd, är
 någon annan, eller posten är stängd) blir en ny post med `maybe_item` i händelsen `inkommen`.
-Gränssnittet visar "Gäller kanske ärende 12". Handläggaren avgör.
+Gränssnittet visar "Det här kan vara ett svar i ärende 12". Handläggaren avgör.
+
+### `POST /api/v2/inkorg/{id}/flytta-svar` och `…/angra-flytt`
+
+**Vem:** den som arbetar i båda posternas genbank. Har någon annan mejlets post nekas flytten (409).
+
+**Begäran:** `flytta-svar` på mejlets post: `{"to": 12}`. `angra-flytt` på posten som svaret ligger i: `{"event": 40}`,
+händelsen `svar`.
+
+Mejlets text och foton flyttas till posten 12 som en händelse `svar`, och mejlets post stängs som `dubblett` av den (#412).
+Kopplingen kan bygga på bara ärendenumret i ämnesraden, så gränssnittet visar vem som skrev bredvid vem posten väntar på.
+
+- Bara till postens egen `maybe_item`, i samma genbank eller från en post utan genbank, och bara när båda är öppna.
+- 409 när ett foto i mejlet är sparat eller avfärdat, när mejlets post har fått egna svar och när posten 12 är en
+  könsändring eller en försäljningsbegäran hos genbanksansvarig.
+- Svaret räknas som vilket svar som helst: det avslutar väntan, och handläggaren får notisen `svar`.
+- `detail` har utöver det vanliga `moved_from`, `moved_by`, `received_at` (när mejlet kom), `before` (lägena före flytten),
+  `unknown_sender` när adressen inte finns i matrikeln och `unverified` när Gmail inte godkände den. Adressen står aldrig
+  där. `uploader` sätts aldrig, så svaret visas inte i Mina inskick för den andra postens avsändare.
+- Texten flyttas, den kopieras inte: den gallras med posten den ligger i. När avsändaren raderas försvinner texten och
+  fotona också där, även om avsändaren blev känd först efter flytten.
+- `angra-flytt` går så länge inget foto är sparat eller avfärdat, texten finns och mejlets post inte är gallrad. Väntan
+  kommer tillbaka om inget annat har hänt sedan dess. Mejlets post behåller sin adress i 30 dagar efter flytten.
+
+**Svar 200:** posten där svaret nu ligger, i listform.
 
 ### `GET /api/v2/inkorg/status`
 

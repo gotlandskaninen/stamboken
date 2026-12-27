@@ -106,6 +106,7 @@ import { RabbitCards } from "./RabbitCards";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
 import { WriteNote } from "../WriteNote";
+import { MoveAnswer } from "../MoveAnswer";
 import { OneMoreRabbit, SalePanel } from "./SalePanel";
 import { readsMatrikel } from "@/components/individual/BuyerFields";
 import styles from "../inkorg.module.css";
@@ -137,6 +138,8 @@ const EVENT_LABEL: Record<string, string> = {
   kon_avslagen: "Kön inte godkänt",
   besattning: "Besättning vald",
   flyttad: "Flyttat",
+  svar_flyttat: "Svaret flyttat", // #412
+  flytt_angrad: "Flytten av svaret ångrad",
   forsaljning: "Försäljningsbegäran skickad",
   forsaljning_slut: "Försäljningsbegäran avslutad",
   saljaren_svarade: "Säljaren svarade", // #542: a no, or a later event, sends it here
@@ -179,6 +182,10 @@ function eventText(e: InboxEvent): string {
     return d.letter // by the rabbit's number on the certificates, when it came (#506)
       ? `${label} till ${d.to}, eftersom kaninens nummer på intyget börjar med ${d.letter}`
       : `${label}${d.from ? ` från ${d.from}` : ""} till ${d.to}`;
+  if (e.kind === "svar_flyttat") return `${label} till ärende ${d.to_item}`;
+  if (e.kind === "flytt_angrad") return `${label} (ärende ${d.other_item})`;
+  if (e.kind === "svar" && d.moved_from)
+    return `${label}, flyttat från ärende ${d.moved_from}`;
   if (e.kind === "forsaljning")
     return d.direct // registered at once (#450, #734): nothing was sent
       ? `Försäljning registrerad direkt från ${d.seller}: ${d.number}${d.signed ? ". Handläggaren angav att säljaren har undertecknat försäljningen på intyget" : ""}${kept}`
@@ -933,8 +940,13 @@ export function WorkView({
           </div>
         )}
         <MailThread item={item} userId={user.id} t={t} lang={i18n.language}>
-          {(asks || item.note_choices) && (
+          {(asks || item.note_choices || item.answer_to) && (
             <>
+              <MoveAnswer
+                key={`move-${item.id}`}
+                item={item}
+                userId={user.id}
+              />
               {asks && (
                 <AskBreeder
                   // Another document closes the form: its herd was the other document's breeder.

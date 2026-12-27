@@ -1,0 +1,192 @@
+import "@/i18n";
+import i18n from "i18next";
+import "@testing-library/jest-dom/vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
+const actions = vi.hoisted(() => ({
+  moveAnswer: vi.fn(),
+  undoMovedAnswer: vi.fn(),
+}));
+vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => actions);
+
+import { MailThread } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/MailThread";
+import { MoveAnswer } from "@/app/(app)/stamboken/(dashboard)/inkorg/MoveAnswer";
+import type { InboxDetail } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const answer = (changes: object = {}, target: object = {}) =>
+  ({
+    id: 5,
+    kind: "mail",
+    state: "ny",
+    sender: null,
+    member_name: null,
+    sender_address: "greta@example.com",
+    sender_authenticated: true,
+    documents: [],
+    events: [],
+    answer_to: {
+      id: 1,
+      state: "vantar_uppfodare",
+      state_changed_at: "2026-12-03T10:00:00Z",
+      waiting_on: { to: "avsandaren", herd: null },
+      sender: { id: 9, name: "Greta Alm" },
+      assigned_to: { id: 7, name: "Stina Dahl" },
+      refusal: null,
+      ...target,
+    },
+    ...changes,
+  }) as unknown as InboxDetail;
+const show = (item: InboxDetail) =>
+  render(<MoveAnswer item={item} userId={7} />);
+
+describe("MoveAnswer (#412)", () => {
+  it("shows who wrote beside whom the other case waits for, then opens that case", async () => {
+    actions.moveAnswer.mockResolvedValue({ ok: true, data: { id: 1 } });
+    show(answer());
+    expect(screen.getByRole("link", { name: "ärende 1" })).toHaveAttribute(
+      "href",
+      "/stamboken/inkorg/1",
+    );
+    expect(screen.getByText(/greta@example\.com/)).toHaveTextContent(
+      /Okänd adress/,
+    );
+    expect(
+      screen.getByText(/^Väntar på svar från Greta Alm, sedan 3 december/),
+    ).toHaveAttribute("data-tyck-till", "dolj");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Flytta svaret till ärende 1" }),
+    );
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/stamboken/inkorg/1"),
+    );
+    expect(actions.moveAnswer).toHaveBeenCalledWith(5, 1, "prod");
+  });
+
+  it("says why it cannot move instead of a button, and nothing when there is no other case", () => {
+    show(answer({}, { refusal: "Båda ärendena måste vara öppna." }));
+    expect(screen.getByText("Båda ärendena måste vara öppna.")).toBeVisible();
+    expect(screen.queryByRole("button")).toBeNull();
+    cleanup();
+    const { container } = show(answer({ answer_to: null }));
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("shows the server's refusal and stays, also when the connection is lost", async () => {
+    show(answer({ member_name: "Greta Alm", sender_authenticated: false }));
+    expect(screen.queryByText("Okänd adress")).toBeNull();
+    expect(screen.getByText("Avsändaren är inte bekräftad")).toBeVisible();
+    const button = screen.getByRole("button", { name: /^Flytta svaret/ });
+    actions.moveAnswer.mockResolvedValue({
+      ok: false,
+      problem: { status: 409, title: "Konflikt", detail: "Per har ärendet." },
+    });
+    fireEvent.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Per har ärendet.",
+    );
+    await waitFor(() => expect(button).toBeEnabled());
+    actions.moveAnswer.mockRejectedValue(new Error("fetch failed"));
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /^Anslutningen bröts\./,
+      ),
+    );
+    expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe("a moved answer among the messages (#412)", () => {
+  const moved = (detail: object = {}, from: string | null = null) =>
+    ({
+      id: 1,
+      state: "tagen",
+      assigned_to: { id: 7, name: "Stina Dahl" },
+      sender: { id: 9, name: "Greta Alm" },
+      documents: [],
+      message: null,
+      note_choices: [{ about: "ingen" }],
+      events: [
+        {
+          id: 3,
+          kind: "fraga",
+          at: "2026-12-03T10:00:00Z",
+          user: { id: 7, name: "Stina Dahl" },
+          detail: { to: "avsandaren", text: "Färg?" },
+          mail: { name: null, herd: null, status: "sent", reached: "sent" },
+        },
+        {
+          id: 4,
+          kind: "svar",
+          at: "2026-12-05T10:00:00Z",
+          user: null,
+          from,
+          detail: {
+            text: "Svart.",
+            question: 3,
+            moved_from: 5,
+            received_at: "2026-12-04T10:00:00Z",
+            unknown_sender: true,
+            ...detail,
+          },
+        },
+      ],
+    }) as unknown as InboxDetail;
+  const thread = (item: InboxDetail) =>
+    render(<MailThread item={item} userId={7} t={i18n.t} lang="sv" />);
+
+  it("never says that the one asked wrote it, and can be undone", async () => {
+    actions.undoMovedAnswer.mockResolvedValue({ ok: true, data: { id: 5 } });
+    thread(moved());
+    const article = screen
+      .getByRole("heading", { name: "Ett svar kom" })
+      .closest("article")!;
+    expect(article).toHaveTextContent(
+      /Flyttat från ärende 5 · Okänd adress · Kom in 4 december/,
+    );
+    expect(article).not.toHaveTextContent("Greta");
+    expect(screen.getByText("Besvarat")).toBeVisible();
+    fireEvent.click(
+      within(article).getByRole("button", { name: "Ångra flytten" }),
+    );
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/stamboken/inkorg/5"),
+    );
+    expect(actions.undoMovedAnswer).toHaveBeenCalledWith(1, 4, "prod");
+  });
+
+  it("names a member, but not one whose mail was not confirmed", () => {
+    thread(moved({ unknown_sender: undefined }, "Bo Lind"));
+    expect(
+      screen.getByRole("heading", { name: "Bo Lind svarade dig" }),
+    ).toBeVisible();
+    cleanup();
+    thread(moved({ unknown_sender: undefined, unverified: true }, "Bo Lind"));
+    expect(screen.queryByText(/Bo Lind/)).toBeNull();
+    expect(screen.getByText(/Avsändaren är inte bekräftad/)).toBeVisible();
+  });
+
+  it("offers no undo once the text is erased, or to one who does not work the genebank", () => {
+    thread(moved({ text: undefined }));
+    expect(screen.queryByRole("button", { name: "Ångra flytten" })).toBeNull();
+    cleanup();
+    thread({ ...moved(), note_choices: null });
+    expect(screen.queryByRole("button", { name: "Ångra flytten" })).toBeNull();
+  });
+});

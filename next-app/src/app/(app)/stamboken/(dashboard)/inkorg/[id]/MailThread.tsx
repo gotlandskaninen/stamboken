@@ -5,6 +5,7 @@ import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 import { formatDay, formatDayTime } from "@/lib/inkorg";
 import { senderText, type InboxDetail, type InboxEvent } from "../lib";
+import { UndoMove } from "../MoveAnswer";
 import styles from "../inkorg.module.css";
 
 type Reader = { t: TFunction; lang: string };
@@ -120,6 +121,8 @@ type Message = {
   subject?: unknown;
   text?: unknown;
   badge?: { tone: "done" | "waits" | "lost"; text: string; why?: string };
+  /** An answer moved in from a case of its own (#412), whose text is still there to move back. */
+  moved?: boolean;
 };
 
 function messagesOf(
@@ -210,9 +213,12 @@ function messagesOf(
     }
     if (e.kind === "svar") {
       const asked = questions.find((q) => q.id === e.detail?.question);
+      // Moved in by a handler (#412): nobody has checked that the one asked wrote it.
+      const moved = e.detail?.moved_from !== undefined;
       const name =
-        e.from ??
-        (asked &&
+        (e.detail?.unverified ? null : e.from) ??
+        (!moved &&
+          asked &&
           (askedName(item, asked) ?? capital(askedRole(item, asked, t))));
       const to =
         asked?.user && (asked.user.id === userId ? say("me") : asked.user.name);
@@ -226,14 +232,23 @@ function messagesOf(
             : say("arrived", { name }),
         at: e.at,
         about: [
-          asked && (e.from || askedName(item, asked))
+          !moved && asked && (e.from || askedName(item, asked))
             ? capital(askedRole(item, asked, t))
             : null,
           // which question, when there is more than one to choose between
           asked && questions.length > 1
             ? say("toQuestion", { date: formatDay(asked.at, lang) })
             : null,
+          moved ? say("movedFrom", { id: e.detail?.moved_from }) : null,
+          moved && e.detail?.unknown_sender
+            ? t("queueDetail.move.unknown")
+            : null,
+          moved && e.detail?.unverified ? t("queueDetail.unverified") : null,
+          typeof e.detail?.received_at === "string"
+            ? say("cameIn", { date: formatDay(e.detail.received_at, lang) })
+            : null,
         ],
+        moved: moved && typeof e.detail?.text === "string",
         subject: e.detail?.subject,
         text: e.detail?.text,
       };
@@ -361,6 +376,11 @@ export function MailThread({
                   {m.badge.text}
                 </span>{" "}
                 {m.badge.why}
+              </p>
+            )}
+            {m.moved && item.note_choices && (
+              <p className={styles.messageState}>
+                <UndoMove itemId={item.id} eventId={m.id} />
               </p>
             )}
           </article>

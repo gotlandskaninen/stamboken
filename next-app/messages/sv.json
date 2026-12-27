@@ -395,7 +395,9 @@
       "partly": "Mejlet till en av dem kom inte fram.",
       "rest": "Om det som saknas",
       "wasSent": "Skickat",
-      "part": "Med en del av fotot"
+      "part": "Med en del av fotot",
+      "movedFrom": "Flyttat från ärende {{id}}",
+      "cameIn": "Kom in {{date}}"
     },
     "wait": {
       "since": "sedan {{since}}",
@@ -457,6 +459,17 @@
       "unsure": "Anslutningen bröts. Vi vet inte om mejlet gick iväg. Öppna ärendet i en ny flik och titta bland meddelandena innan du skickar igen.",
       "showPhoto": "Visa fotot",
       "backToForm": "Tillbaka till frågan"
+    },
+    "move": {
+      "label": "Kanske ett svar i ett annat ärende",
+      "maybe": "Det här kan vara ett svar i",
+      "case": "ärende {{id}}",
+      "from": "Svaret kom från",
+      "unknown": "Okänd adress",
+      "button": "Flytta svaret till ärende {{id}}",
+      "what": "Texten och fotona följer med, och det här ärendet stängs. Du kan ångra flytten i det andra ärendet.",
+      "undo": "Ångra flytten",
+      "unsure": "Anslutningen bröts. Ladda om sidan och se om svaret är flyttat."
     }
   },
   "common": {

@@ -37,6 +37,7 @@ import styles from "./inkorg.module.css";
 import { SexCase } from "./SexCase";
 import { CaseTask } from "./CaseTask";
 import { WriteNote } from "./WriteNote";
+import { MoveAnswer } from "./MoveAnswer";
 
 /** A way to another case, disabled when there is none. */
 function Step({ href, label }: { href: string | null; label: string }) {
@@ -194,8 +195,9 @@ export function CasePane({
       ))}
       <SexCase key={item.id} item={item} />
       <MailThread item={item} userId={user.id} t={t} lang={i18n.language} pane>
-        {(asks || item.note_choices) && (
+        {(asks || item.note_choices || item.answer_to) && (
           <>
+            <MoveAnswer key={`move-${item.id}`} item={item} userId={user.id} />
             {asks && (
               <AskBreeder
                 key={`ask-${item.id}`}

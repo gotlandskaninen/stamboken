@@ -395,7 +395,9 @@
       "partly": "The mail to one of them did not arrive.",
       "rest": "About what is missing",
       "wasSent": "Sent",
-      "part": "With a part of the photo"
+      "part": "With a part of the photo",
+      "movedFrom": "Moved from case {{id}}",
+      "cameIn": "Came in {{date}}"
     },
     "wait": {
       "since": "since {{since}}",
@@ -457,6 +459,17 @@
       "unsure": "The connection was lost. We do not know whether the mail was sent. Open the case in a new tab and look at the messages before you send again.",
       "showPhoto": "Show the photo",
       "backToForm": "Back to the question"
+    },
+    "move": {
+      "label": "Maybe an answer in another case",
+      "maybe": "This may be an answer in",
+      "case": "case {{id}}",
+      "from": "The answer came from",
+      "unknown": "Unknown address",
+      "button": "Move the answer to case {{id}}",
+      "what": "The text and the photos go along, and this case closes. You can undo the move in the other case.",
+      "undo": "Undo the move",
+      "unsure": "The connection was lost. Reload the page and see whether the answer was moved."
     }
   },
   "common": {

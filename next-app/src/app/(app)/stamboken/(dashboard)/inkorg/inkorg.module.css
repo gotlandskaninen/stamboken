@@ -378,6 +378,31 @@
 .messageActions form {
   flex: 1 1 100%;
 }
+/* #412: who wrote beside whom the other case waits for, before the button that moves the answer */
+.moveAnswer {
+  flex: 1 1 100%;
+  padding: 12px;
+  border: 1px solid var(--sb-line);
+  border-radius: var(--sb-r-3);
+}
+.moveAnswer > * {
+  margin: 0 0 8px;
+}
+.moveAnswer > :last-child {
+  margin-bottom: 0;
+}
+.moveAnswer dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+}
+.moveAnswer dt {
+  color: var(--sb-ink-2);
+}
+.moveAnswer dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .ask textarea {
   width: 100%;
 }
