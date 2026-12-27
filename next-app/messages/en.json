@@ -337,24 +337,9 @@
     "kind": "Type",
     "received": "Received",
     "registration": "View registration and history",
-    "mail": "Email",
-    "reply": "Reply · {{date}}",
-    "replyFrom": "Reply from {{name}} · {{date}}",
-    "question": "To {{to}} · {{date}}",
     "toSender": "the sender",
     "toHolder": "the holder",
     "toManagers": "the genebank managers",
-    "noAnswer": "no reply yet",
-    "mailStatus": {
-      "queued": "waiting in the mail queue",
-      "sending": "sending",
-      "sent": "sent",
-      "bounced": "bounced",
-      "failed": "could not be sent",
-      "cancelled": "stopped",
-      "logged": "logged, not sent",
-      "blocked": "blocked"
-    },
     "subject": "Subject",
     "unverified": "Unverified sender",
     "noEmail": "No email is sent to this address.",
@@ -377,7 +362,102 @@
     "messageToSender": "Message to sender",
     "requestEffect": "Sending marks the case as incomplete. The sender can attach the image in a reply.",
     "send": "Send",
-    "maybeReply": "Possibly a reply"
+    "maybeReply": "Possibly a reply",
+    "messages": "Messages",
+    "noMessages": "No messages yet.",
+    "toHolderOf": "the holder of {{herd}}",
+    "sellerOf": "the seller ({{herd}})",
+    "message": {
+      "you": "You",
+      "me": "you",
+      "someone": "Someone",
+      "arrived": "{{name}} wrote to your team",
+      "arrivedUnknown": "A message came in",
+      "sent": "{{name}} wrote to {{to}}",
+      "answer": "{{name}} answered {{to}}",
+      "answerUnknown": "An answer came in",
+      "note": "{{name}} wrote a note",
+      "private": "Only for those who work with the inbox",
+      "toQuestion": "Answer to the question of {{date}}",
+      "answered": "Answered",
+      "noAnswer": "Sent, no answer yet",
+      "noAnswerYet": "No answer yet",
+      "soon": "Will be sent soon",
+      "logged": "Logged, not sent",
+      "notSent": "Not sent",
+      "why": {
+        "bounced": "The mail did not reach the address.",
+        "failed": "The mail could not be sent.",
+        "cancelled": "The mail was stopped before it was sent.",
+        "blocked": "Mail to the address is blocked.",
+        "nobody": "No mail can go to the sender."
+      },
+      "partly": "The mail to one of them did not arrive.",
+      "rest": "About what is missing",
+      "wasSent": "Sent",
+      "part": "With a part of the photo"
+    },
+    "wait": {
+      "since": "since {{since}}",
+      "notAsked": "The case has no question that was sent.",
+      "lost": "The mail with the question did not arrive, so nobody has it.",
+      "notTold": "No mail about it has gone to the sender.",
+      "answer": {
+        "badge": "Waiting for an answer",
+        "full": "The case has waited for an answer from {{who}} since {{since}}.",
+        "bare": "The case has waited for an answer since {{since}}."
+      },
+      "sale": {
+        "badge": "Waiting for an answer about the sale",
+        "full": "The case has waited for {{who}} to answer the sale request since {{since}}.",
+        "bare": "The case has waited for an answer to the sale request since {{since}}."
+      },
+      "parent": {
+        "badge": "Waiting for a parent",
+        "bare": "The case has waited for a parent to be registered since {{since}}."
+      },
+      "rest": {
+        "badge": "Waiting for what is missing",
+        "full": "The case has waited for {{who}} to send what is missing since {{since}}.",
+        "bare": "The case has waited for what is missing since {{since}}."
+      },
+      "manager": {
+        "badge": "Waiting for the gene bank manager",
+        "full": "The case has waited for the gene bank manager, {{who}}, since {{since}}.",
+        "bare": "The case has waited for the gene bank manager since {{since}}."
+      },
+      "sinceFirst": "Since {{since}}"
+    },
+    "toBreederOf": "the breeder, {{herd}}",
+    "ask": {
+      "reply": "Reply to {{name}}",
+      "replyHelp": "What does Reply do?",
+      "replyTip": "A mail to the person who sent this in. The answer comes to the case.",
+      "other": "Ask someone else",
+      "someone": "Ask someone",
+      "otherHelp": "What does Ask someone else do?",
+      "otherTip": "A mail to a breeder or to the gene bank's other managers. You choose. The answer comes to the case.",
+      "formReply": "Reply to the sender",
+      "formOther": "Ask someone else",
+      "whom": "Whom do you want to ask?",
+      "to": {
+        "innehavaren": "The breeder or another herd",
+        "genbanksansvarig": "The gene bank's other managers"
+      },
+      "managers": "the gene bank's other managers",
+      "herd": "The herd that should get the question",
+      "goesTo": "This will be a mail to",
+      "comesBack": "The answer comes here, to the case.",
+      "attach": "Send part of the photo along",
+      "frame": "Drag the frame on the photo around what the question is about.",
+      "frameDiffers": "Drag the frame on the photo around the lines that differ. Leave out the seller and the buyer.",
+      "send": "Send the mail",
+      "cancel": "Cancel",
+      "question": "Your question",
+      "unsure": "The connection was lost. We do not know whether the mail was sent. Open the case in a new tab and look at the messages before you send again.",
+      "showPhoto": "Show the photo",
+      "backToForm": "Back to the question"
+    }
   },
   "common": {
     "save": "Save",
@@ -1514,7 +1594,6 @@
       "avsandaren": "About the sender",
       "innehavaren": "About the holder of {{herd}}"
     },
-    "heading": "Note · {{date}}",
     "save": "Save the note",
     "cancel": "Cancel"
   },
