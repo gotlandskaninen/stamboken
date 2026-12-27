@@ -559,23 +559,48 @@ def _asked_sex(items):
     return {item.id: {**item.ref_data, "number": numbers.get(item.ref_id)} for item in asked}
 
 
+def waited_for(item_ids):
+    """
+    {item id: the details of what an item in vantar_uppfodare waits for}, the first first: the question that began
+    the wait and those sent since (`further`, #758), or None for a sale request, which waits for the seller. A direct
+    sale waits for no one.
+    """
+    if not item_ids:
+        return {}
+    waits = {}
+    events = InboxEvent.select(InboxEvent.item, InboxEvent.kind, InboxEvent.detail, InboxEvent.user).where(
+        InboxEvent.item.in_(item_ids), InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT))
+    )
+    for event in events.order_by(InboxEvent.id):
+        detail = event.detail or {}
+        if event.kind != "fraga":
+            if not detail.get("direct"):
+                waits[event.item_id] = None
+        elif detail.get("further") and waits.get(event.item_id):
+            waits[event.item_id].append(event)
+        else:
+            waits[event.item_id] = [event]
+    return waits
+
+
+def waits_for_answer(item):
+    return item.state == "vantar_uppfodare" and bool(waited_for([item.id]).get(item.id))
+
+
 def state_context(items):
     """
-    {item id: what the state's label names} (#599): `waiting_on`, whom the latest question went to for an item that
-    waits for an answer (never an address), and the item's genebank's `genebank_name` and `genebank_managers` (names).
+    {item id: what the state's label names} (#599): `waiting_on`, whom the question went to that an item in
+    vantar_uppfodare has waited for the longest (never an address), and the item's genebank's `genebank_name` and
+    `genebank_managers` (names).
     """
     waiting = [i.id for i in items if i.state == "vantar_uppfodare"]
     asked = {}
-    if waiting:  # the latest question or sale request (as waits_for_sales); a question from before #377 has no "to"
-        events = InboxEvent.select(InboxEvent.item, InboxEvent.kind, InboxEvent.detail).where(
-            InboxEvent.item.in_(waiting), InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT))
-        )
-        for event in events.order_by(InboxEvent.id):
-            detail = event.detail or {}
-            if event.kind == "fraga":
-                asked[event.item_id] = {"to": detail.get("to", "innehavaren"), "herd": detail.get("herd")}
-            elif not detail.get("direct"):  # a sale registered at once waits for no one
-                asked[event.item_id] = "saljaren"
+    if waiting:
+        for item_id, questions in waited_for(waiting).items():
+            first = questions and (questions[0].detail or {})  # one from before #377 has no "to"
+            asked[item_id] = (
+                {"to": first.get("to", "innehavaren"), "herd": first.get("herd")} if questions else "saljaren"
+            )
         sales = [i for i, to in asked.items() if to == "saljaren"]
         # the latest request still waiting, at genbanksansvarig while it is escalated (Codex 2026-12-20)
         requests = (
@@ -704,17 +729,13 @@ def queue_groups(items, user, fresh=None):
     """
     fresh, at = news(items, user) if fresh is None else fresh, now()
     managed = {i.id for i in items if manages(user, i.genebank_id)}
-    asked = {}  # the latest question or sale request: a question to genbanksansvarig waits for the user
-    events = InboxEvent.select(InboxEvent.item, InboxEvent.kind, InboxEvent.detail, InboxEvent.user).where(
-        InboxEvent.item.in_([i.id for i in items if i.id in managed and i.state == "vantar_uppfodare"]),
-        InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT)),
-    )
-    for event in events.order_by(InboxEvent.id):
-        detail = event.detail or {}
-        if event.kind == "fraga" or not detail.get("direct"):  # an escalated request is an item of its own
-            asked[event.item_id] = (
-                event.kind == "fraga" and detail.get("to") == "genbanksansvarig" and event.user_id != user.id
-            )
+    # a question to genbanksansvarig waits for the user; an escalated sale request is an item of its own
+    asked = {
+        item_id: any((q.detail or {}).get("to") == "genbanksansvarig" and q.user_id != user.id for q in questions or ())
+        for item_id, questions in waited_for(
+            [i.id for i in items if i.id in managed and i.state == "vantar_uppfodare"]
+        ).items()
+    }
     asks_member = _unanswered_sex(items)
     handlers = {u.id: u for u in User.select().where(User.id.in_({i.assigned_to_id for i in items} - {None}))}
 
@@ -2714,17 +2735,10 @@ def _sender_exchange(items):
 
 def _waiting_for_sender(items):
     """
-    The items that wait for their sender: marked incomplete, or the last question went to the sender and no sale
-    request was made after it (that waits for the seller).
+    The items that wait for their sender: marked incomplete, or a question they wait for went to the sender.
     """
-    asking = [item.id for item in items if item.state == "vantar_uppfodare"]
-    last = (
-        InboxEvent.select(InboxEvent.item, InboxEvent.detail)
-        .where(InboxEvent.item.in_(asking) & InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT)))
-        .distinct(InboxEvent.item)
-        .order_by(InboxEvent.item, InboxEvent.at.desc(), InboxEvent.id.desc())
-    )
-    waiting = {event.item_id for event in last if (event.detail or {}).get("to") == "avsandaren"} if asking else set()
+    waits = waited_for([item.id for item in items if item.state == "vantar_uppfodare"])
+    waiting = {i for i, asked in waits.items() if any((q.detail or {}).get("to") == "avsandaren" for q in asked or ())}
     return waiting | {item.id for item in items if item.state == "ofullstandig"} | _unanswered_sex(items)
 
 

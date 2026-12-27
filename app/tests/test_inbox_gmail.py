@@ -1719,9 +1719,44 @@ class TestAskBreeder(GmailTest):
         self.assertEqual(self.ask(text="Fråga").status_code, 409)  # no holder to ask
         db.Herd.update(membership=self.asked.membership_id).where(db.Herd.id == self.herds[0].id).execute()
         self.assertEqual(self.ask(text="Fråga").status_code, 200)
-        self.assertEqual(self.ask(text="Fråga igen").status_code, 409)  # it already waits
         self.assertEqual(len(self.questions()), 1)
         self.assertEqual(db.InboxItem.get_by_id(self.item_id).state, "vantar_uppfodare")
+
+    def test_another_question_goes_while_the_item_waits_and_the_first_one_keeps_the_wait(self):
+        db.User.update(email="ansvarig@example.org").where(db.User.id == self.manager.id).execute()
+        self.assertEqual(self.ask(text="Vilken färg har kaninen?").status_code, 200)
+        began = inbox.now() - timedelta(days=8)
+        db.InboxItem.update(state_changed_at=began).where(db.InboxItem.id == self.item_id).execute()
+        purge.remind_waiting(inbox.now())
+        reminded = db.InboxItem.get_by_id(self.item_id).reminded_at
+        self.assertIsNotNone(reminded)
+        self.assertEqual(self.ask(text="Och vilket kön?").status_code, 200)  # to the same
+        managers = f"/api/v2/inkorg/{self.item_id}/fraga-genbanksansvarig"
+        self.assertEqual(self.client.post(managers, json={"text": "Godkänns färgen?"}).status_code, 200)
+        item = db.InboxItem.get_by_id(self.item_id)
+        self.assertEqual((item.state, item.state_changed_at, item.reminded_at), ("vantar_uppfodare", began, reminded))
+        self.assertEqual(len(self.questions()), 3)
+        waiting_on = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()["waiting_on"]
+        self.assertEqual(waiting_on, {"to": "innehavaren", "herd": "G1"})  # who has had it the longest
+        self.assertEqual(inbox.queue_groups([item], self.manager)[item.id], "beslut")  # the managers were asked too
+        inbox.add_answer(item, {"text": "Svart.", "question": self.questions()[0].params["event_id"]})
+        self.assertEqual(db.InboxItem.get_by_id(self.item_id).state, "tagen")
+        self.assertEqual(self.ask(text="Tack. Och åldern?").status_code, 200)  # begins a wait of its own
+        last = db.InboxEvent.select().where(db.InboxEvent.kind == "fraga").order_by(db.InboxEvent.id.desc()).first()
+        self.assertNotIn("further", last.detail)
+
+    def test_the_senders_own_text_answers_an_earlier_question_to_them(self):
+        inbox.log_event(self.item_id, self.helper, "fraga", text="När?", to="avsandaren")
+        inbox.log_event(self.item_id, self.helper, "fraga", text="Färg?", to="innehavaren", herd="G1", further=True)
+        db.InboxItem.update(state="vantar_uppfodare").where(db.InboxItem.id == self.item_id).execute()
+        inbox.add_answer(db.InboxItem.get_by_id(self.item_id), {"text": "I maj.", "uploader": True})
+        self.assertEqual(db.InboxItem.get_by_id(self.item_id).state, "tagen")
+
+    def test_no_question_goes_while_the_item_waits_for_a_sale(self):
+        self.assertEqual(self.ask(text="Fråga").status_code, 200)
+        inbox.log_event(self.item_id, self.helper, inbox.SALE_REQUEST_EVENT)
+        self.assertEqual(self.ask(text="Fråga igen").status_code, 409)
+        self.assertEqual(len(self.questions()), 1)
 
     def test_the_breeder_on_the_certificate_is_suggested_and_asked_never_the_holder_of_the_items_herd(self):
         # A buyer (the item's herd, G1) sends in the paper they got with a rabbit bred in G2.

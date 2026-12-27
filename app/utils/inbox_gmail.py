@@ -1053,11 +1053,15 @@ def ask_breeder(
     else:
         inbox.require_handler(item, user)
         inbox.not_a_sex_request(item)  # its answer would become a new item, leaving this one waiting
-        if item.state != "tagen":
+        # one more question may go while the item waits for an answer to one (#758), not while it waits for a sale
+        if item.state != "tagen" and not inbox.waits_for_answer(item):
             raise inbox.InboxError(409, "Posten väntar. Arbeta vidare med den för att skicka en fråga.")
     if not isinstance(text, str) or not text.strip() or len(text) > inbox.MAX_NOTE:
         raise inbox.InboxError(400, f"Skriv frågan, högst {inbox.MAX_NOTE} tecken.")
     detail = {"text": mask_tokens(text.strip()), "to": to}
+    further = not sex and item.state != "tagen"
+    if further:
+        detail["further"] = True  # the wait is still the first question's: its recipient, its days, its reminders
     if crop is not None:
         if isinstance(document_id, bool) or not isinstance(document_id, int):
             raise inbox.InboxError(400, "Ange dokumentet som utsnittet är ur.")
@@ -1108,7 +1112,7 @@ def ask_breeder(
             genebank=item.genebank_id,
             created_by=user.id,
         )
-    if not sex:  # a waiting state is a handler's, and a sex request has none
+    if not sex and not further:  # a waiting state is a handler's, and a sex request has none
         inbox._set_state(item, "vantar_uppfodare")  # pylint: disable=protected-access
         item.save()
 
