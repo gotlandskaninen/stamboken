@@ -75,7 +75,7 @@ from utils import number_assets  # isort:skip
 from utils.herd_contact import ContactConflict, ContactForbidden  # isort:skip
 from utils.individual_commands import purge_command_free_text  # isort:skip
 from utils.log_masking import TokenMaskFilter  # isort:skip
-from utils.mail import purge_old_mail, send_pending, trash_sent_copies  # isort:skip
+from utils.mail import purge_old_mail, register_address, send_pending, trash_sent_copies  # isort:skip
 from utils import login_code  # isort:skip
 from utils.matrikel import purge_matrikel_audit_values, purge_previous_addresses  # isort:skip
 from utils import inbox  # isort:skip
@@ -494,6 +494,16 @@ def _wake_waiting_items():
         genetics.ps._close_db_connection()  # pylint: disable=protected-access
 
 
+def _tell_of_register_address():
+    """Leader job at the start (#748), built as _send_mail: it closes its thread's connection."""
+    try:
+        APP.logger.info("Told %s accounts that their mail goes to the matrikel", inbox.tell_of_register_address())
+    except Exception:  # pylint: disable=broad-except
+        APP.logger.exception("Telling accounts that their mail goes to the matrikel failed")
+    finally:
+        genetics.ps._close_db_connection()  # pylint: disable=protected-access
+
+
 def _interpret_document():
     """Leader job every minute (docs/inkorg.md, "Tolkning"), built as _send_mail: it closes its thread's connection."""
     try:
@@ -609,7 +619,7 @@ LOGIN.login_view = "/api/login/google"
 # Register domain-based Blueprints (ADR-0007)
 from blueprints import register_blueprints  # noqa: E402
 from blueprints.common import check_genebank_manager_access, contact_problem, manager_required, problem  # noqa: E402
-from utils.database import GENEBANK_MIXED_CODE, GenebankMixed  # noqa: E402
+from utils.database import GENEBANK_MIXED_CODE, GenebankMixed, Member, Membership  # noqa: E402
 from utils.herd_tracking import HerdTrackingError  # noqa: E402
 from utils.individual_correction import CorrectionGrant  # noqa: E402
 from utils.individual_legacy import follows_origin  # noqa: E402
@@ -1137,7 +1147,15 @@ def get_user():
     if user is None:
         return jsonify({"status": "error", "message": "Authentication required"}), 401
     # How this session signed in: "google" or "losenord" (None for Basic auth).
-    return jsonify({**user.frontend_data(), "auth_method": session.get("auth_method")})
+    # register_email: where the association mails the account (utils.mail.user_address), None for its own `email`.
+    # can_change_email: Min profil takes a new address for that person (blueprints/members.py: not a friexemplar's).
+    person = Member.select().join(Membership).where(Member.user == user.id, Member.end_date.is_null(True))
+    extra = {
+        "auth_method": session.get("auth_method"),
+        "register_email": register_address(user),
+        "can_change_email": person.where(Membership.membership_status != "friexemplar").exists(),
+    }
+    return jsonify({**user.frontend_data(), **extra})
 
 
 @APP.route("/api/active_users", methods=["GET"])
@@ -3562,6 +3580,9 @@ def initialize_app():
 
         # Warm the shared genetics memo once at startup (workers only build their snapshots)
         scheduler.add_job(reload_genetics_caches, trigger="date", id="initial_warm", misfire_grace_time=None)
+
+        if not settings.service.demo_instance:  # testmiljön mails nobody there, and the address is not changed in it
+            scheduler.add_job(_tell_of_register_address, trigger="date", id="register_address", misfire_grace_time=None)
 
         scheduler.start()
         APP.logger.info("Scheduler leader — started debounce polling + genetics version poller + memo warm")
