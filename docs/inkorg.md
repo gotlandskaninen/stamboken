@@ -1159,8 +1159,8 @@ Far- och morföräldrarna har inga fält (#445): formuläret skickar det tolknin
 annars `read` skrivet som i registret och med genbankens bokstav när den saknas, utom när
 tolkningen är osäker). Det som inte lästes från pappret skickas inte. Nummerfälten visar genbankens
 bokstav när de är tomma; bara bokstaven skickas som tomt. **Börja numren med G** (eller M) slår av och
-på det (#759): på från början, saknas för en post utan genbank (då tas bokstaven ur numret på pappret),
-och ändrar aldrig ett ifyllt nummer. Far- och morföräldrarna påverkas inte av knappen.
+på det (#759): en kryssruta, ikryssad från början, saknas för en post utan genbank (då tas bokstaven ur numret på pappret),
+och ändrar aldrig ett ifyllt nummer. Far- och morföräldrarna påverkas inte av rutan.
 
 Kroppen har formulärets fält och far- och morföräldrarna, som strängar (antalen får vara tal). Alla
 är valfria:

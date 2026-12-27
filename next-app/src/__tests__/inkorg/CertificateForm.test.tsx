@@ -3115,18 +3115,18 @@ describe("CertificateForm: Samma som Stamboken and the genebank's letter (#706, 
       );
   });
 
-  const letterButton = () =>
-    screen.queryByRole("button", { name: /^Börja numren med/ });
+  const letterBox = () =>
+    screen.queryByRole("checkbox", { name: /^Börja numren med/ });
 
-  it("#759: an item without a genebank has no button, and takes the letter off the paper's number", async () => {
+  it("#759: an item without a genebank has no box, and takes the letter off the paper's number", async () => {
     await opened();
-    expect(letterButton()).toBeNull();
+    expect(letterBox()).toBeNull();
     expect(input("Mor")).toHaveValue("");
     type("Individnummer på pappret", "M1274-2512");
     expect(input("Mor")).toHaveValue("M");
   });
 
-  it("#759: with the button off the grandparents are still compared in the genebank", async () => {
+  it("#759: with the box unticked the grandparents are still compared in the genebank", async () => {
     vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
     render(
       <CertificateForm
@@ -3146,7 +3146,7 @@ describe("CertificateForm: Samma som Stamboken and the genebank's letter (#706, 
         onSkip={() => undefined}
       />,
     );
-    fireEvent.click(letterButton()!);
+    fireEvent.click(letterBox()!);
     await wait(250);
     expect(reconcileDocument).toHaveBeenLastCalledWith(
       12,
@@ -3233,19 +3233,19 @@ describe("CertificateForm: Samma som Stamboken and the genebank's letter (#706, 
     ["G", "M"],
     ["M", "G"],
   ])(
-    "#759: the button (%s) takes away and brings back only the lone letter",
+    "#759: the box (%s) takes away and brings back only the lone letter",
     async (letter, other) => {
       await opened({ genebankLetter: letter });
-      const button = letterButton()!;
-      expect(button).toHaveTextContent(`Börja numren med ${letter}`);
-      expect(button).toHaveAttribute("aria-pressed", "true");
+      const box = letterBox()!;
+      expect(box).toHaveAccessibleName(`Börja numren med ${letter}`);
+      expect(box).toBeChecked();
       expect(
         screen.queryByRole("button", { name: /(gotlands|melleruds)kanin$/ }),
       ).toBeNull();
       type("Mor", `${other}1274-2401`); // the other genebank's stays (#600)
       type("Individnummer på pappret", "1274-2512");
-      fireEvent.click(button);
-      expect(button).toHaveAttribute("aria-pressed", "false");
+      fireEvent.click(box);
+      expect(box).not.toBeChecked();
       expect(input("Far")).toHaveValue("");
       expect(input("Individnummer i Stamboken")).toHaveValue("");
       expect(input("Mor")).toHaveValue(`${other}1274-2401`);
@@ -3254,7 +3254,7 @@ describe("CertificateForm: Samma som Stamboken and the genebank's letter (#706, 
       );
       type("Far", "1274-2402"); // off: the whole number is the handler's
       expect(input("Far")).toHaveValue("1274-2402");
-      fireEvent.click(button);
+      fireEvent.click(box);
       expect(input("Far")).toHaveValue("1274-2402");
       expect(input("Individnummer i Stamboken")).toHaveValue(letter);
     },

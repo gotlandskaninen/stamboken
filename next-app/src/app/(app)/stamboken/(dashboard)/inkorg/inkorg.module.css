@@ -332,6 +332,18 @@
   width: 20px;
   height: 20px;
 }
+/* as "Förstärk blyerts" in the toolbar */
+.letter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  min-height: 44px;
+}
+.letter input {
+  width: 20px;
+  height: 20px;
+}
 .viewport {
   height: 60vh;
   min-height: 320px;

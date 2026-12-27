@@ -446,16 +446,14 @@ export function ReconcileTable({
             : null}
       </p>
       {genebankLetter && onLetter && (
-        <div className={styles.segment}>
-          <button
-            type="button"
-            className="sb-btn sb-btn-secondary sb-btn-sm"
-            aria-pressed={letter !== ""}
-            onClick={() => onLetter(letter === "")}
-          >
-            Börja numren med {genebankLetter}
-          </button>
-        </div>
+        <label className={styles.letter}>
+          <input
+            type="checkbox"
+            checked={letter !== ""}
+            onChange={(e) => onLetter(e.target.checked)}
+          />
+          Börja numren med {genebankLetter}
+        </label>
       )}
       <div className={styles.reconcileFrame}>
         <table>

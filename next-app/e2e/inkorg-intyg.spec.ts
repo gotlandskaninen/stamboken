@@ -94,10 +94,10 @@ for (const width of [375, 1280]) {
     ] as const) {
       await test.step(`bokstaven ${letter} följer genbanken, på och av (#759)`, async () => {
         await open(herd, who);
-        const toggle = page.getByRole("button", {
+        const toggle = page.getByRole("checkbox", {
           name: `Börja numren med ${letter}`,
         });
-        await expect(toggle).toHaveAttribute("aria-pressed", "true");
+        await expect(toggle).toBeChecked();
         await expect(field(page, "Mor")).toHaveValue(letter);
         await field(page, "Individnummer på pappret").fill("1274-2112");
         await toggle.click();
@@ -107,6 +107,9 @@ for (const width of [375, 1280]) {
         );
         await toggle.click();
         await expect(field(page, "Mor")).toHaveValue(letter);
+        const mode = page.getByRole("button", {
+          name: "Pappersintyg på en kanin som finns",
+        });
         // pressed and hovered stays dark, so its white text can be read
         const deep = await page.evaluate(() => {
           const probe = document.body.appendChild(document.createElement("i"));
@@ -117,8 +120,8 @@ for (const width of [375, 1280]) {
         });
         // hovered again until it takes: the page may still be moving under the pointer
         await expect(async () => {
-          await toggle.hover();
-          await expect(toggle).toHaveCSS("background-color", deep, {
+          await mode.hover();
+          await expect(mode).toHaveCSS("background-color", deep, {
             timeout: 1000,
           });
         }).toPass({ timeout: 10000 });
