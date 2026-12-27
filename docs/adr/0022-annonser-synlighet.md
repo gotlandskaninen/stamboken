@@ -30,17 +30,21 @@ Regler för dagligt arbete (`utils/annonser.py`, `utils/annonser_kontakt.py`):
    medlem, en genbanksansvarig och en administratör får dessutom individnumret,
    föräldrarnas nummer, intygsnumret och födelsedatumet, oavsett vem annonsen
    säljs till. Säljaren kan visa den annonserade kaninens individnummer för alla.
+   I filen till Koharen, med de annonser som har krysset för tidningen, står
+   individnumret, födelsedatumet och föräldrarnas nummer också. En bild är med
+   bara om föreningen får använda den.
 2. **Målgruppen** (`alla`, `medlem`, `besattning`) avgör vem som får kontakta
    säljaren, aldrig vem som får läsa. Genbanksansvarig för rasen och
    administratören får alltid kontakta.
 3. **Servern avgör.** Vyerna byggs nyckel för nyckel för den som frågar. Sidan
    döljer aldrig något den har fått.
-4. **Rätten att annonsera** kommer från medlemskapet och dess tillgång till
+4. **Rätten att annonsera en kanin** kommer från medlemskapet och dess tillgång till
    besättningen: huvudmedlemmen, eller en person med giltig behörighet till
    besättningen (familjemedlem eller skötare). Aldrig `privileges`. Bara den
    som gjorde annonsen ändrar den. Andra med rätt till besättningen får ta bort
    den. Genbanksansvarig och administratör får ta bort en publicerad annons med
-   en motivering, men inte skriva eller ändra åt någon annan.
+   en motivering, men inte skriva eller ändra åt någon annan. En sökes-annons
+   kräver bara ett aktivt medlemskap, och bara medlemmar kan svara på den.
 5. **Koden i kontaktformuläret** visar att en e-postadress är skrivarens, för
    ett enda meddelande. Den loggar inte in någon. Den sparas i `ad_message`,
    skilt från inloggningens koder. Den räknas fram på samma sätt, och giltighetstid,

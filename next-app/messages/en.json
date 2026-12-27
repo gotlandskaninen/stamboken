@@ -633,6 +633,7 @@
       "buyerReason_framgar_inte": "The document does not say",
       "acknowledge": "I have read the information and want to remove the rabbit from my herd.",
       "lockNote": "After the move you can no longer edit the rabbit or issue and update digital certificates for it.",
+      "adNote": "The rabbit is also removed from the ad.",
       "confirmButton": "Confirm move",
       "moved": "{{name}} has been moved to {{herd}}.",
       "movedOutside": "{{name}} is sold outside the genebank.",
@@ -1608,7 +1609,20 @@
       "signedOut": "You are signed out. What you have written is kept. Sign in again.",
       "chooseAudience": "Choose who you want to sell to.",
       "contactNoEmail": "We have no e-mail address for you. Buyers reach you by phone, so tick to show your number. You get no reminder before the ad expires.",
-      "taken": "Already in another ad"
+      "taken": "Already in another ad",
+      "wanted": "What are you looking for?",
+      "more_text": "Tell us more",
+      "breed": "Breed",
+      "breeds": {
+        "gotlandskanin": "Gotland rabbit",
+        "mellerudskanin": "Mellerud rabbit",
+        "bada": "Both breeds"
+      },
+      "contactWanted": "Members write to you through Stamboken",
+      "contactNoEmailWanted": "We have no e-mail address for you. Members reach you by phone, so tick to show your number. You will get no reminder before the ad ends.",
+      "koharen": "Include the ad in Koharen too",
+      "koharenSale": "The genebank manager fetches the ads when the next issue is made. Your name, herd number, town and the contact details you have ticked are then printed. So are the rabbit's number, birth date and parents. The photos, with the photographer's name, are included if the association may use them.",
+      "koharenWanted": "The genebank manager fetches the ads when the next issue is made. Your name, town and the contact details you have ticked are then printed."
     },
     "preview": {
       "title": "This is what the ad looks like",
@@ -1641,7 +1655,8 @@
         "annan_annons": "The rabbit is in a newer ad.",
         "utan_intyg": "The rabbit has no certificate. No one else sees the ad.",
         "sald": "The rabbit is sold.",
-        "borta": "The rabbit is no longer in the herd."
+        "borta": "The rabbit is no longer in the herd.",
+        "medlemskap": "Your membership is not active. You can only remove the ad."
       },
       "by": "In the name of {{name}}.",
       "see": "See",
@@ -1652,13 +1667,23 @@
       "failed": "It did not work. Check that you are online and try again.",
       "testHost": "The ads are real, also when you are in the test environment.",
       "earlier": "Earlier ads ({{n}})",
-      "start": "Start on the rabbit's page."
+      "start": "Start on the rabbit's page.",
+      "writeWanted": "Write a wanted ad",
+      "untitled": "Wanted ad without a title"
     },
     "gate": {
       "title": "Ads are written in the real stamboken.",
       "switch": "You are in the test environment. Switch to the real stamboken.",
       "noAccess": "You are in the test environment, and your account has no access to the real stamboken. Email stamboken@gotlandskaninen.se.",
       "back": "To My ads"
+    },
+    "koharen": {
+      "title": "Ads for Koharen",
+      "count_one": "{{count}} ad goes into Koharen.",
+      "count_other": "{{count}} ads go into Koharen.",
+      "none": "No ads are ticked for Koharen right now.",
+      "download": "Download the ads",
+      "testHost": "The file can only be fetched in the real Stamboken."
     }
   }
 }

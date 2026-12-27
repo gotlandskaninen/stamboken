@@ -37,6 +37,8 @@ export interface ListingRabbit {
 /** An ad in the list. The nulls and an empty `rabbits` also occur in the advertiser's own draft. */
 export interface Listing {
   id: number;
+  /** "sok" is a wanted ad: no rabbits or price, and `breed` may be "bada". */
+  kind: "salj" | "sok";
   breed: string;
   title: string;
   body: string;
@@ -177,18 +179,37 @@ export interface Underlag {
   email: string | null;
 }
 
-/** What POST and PATCH take, and GET /<id>/redigera gives back. */
-export interface ListingFields {
-  individuals: number[];
+export type WantedBreed = "gotlandskanin" | "mellerudskanin" | "bada";
+
+export const breedText = (breed: string) =>
+  breed === "bada" ? "gotlandskanin och mellerudskanin" : breed;
+
+/** What POST and PATCH take, and GET /<id>/redigera gives back. The server refuses the other kind's fields. */
+export type ListingFields = SharedFields & (SaleFields | WantedFields);
+
+interface SharedFields {
   body: string;
   town: string | null;
   region: string | null;
+  show_phone: boolean;
+  show_email: boolean;
+  koharen: boolean;
+}
+
+interface SaleFields {
+  kind?: "salj";
+  individuals: number[];
   /** A text that is not a number is sent as it is written, for the server to refuse. */
   price: number | string | null;
   audience: Listing["audience"];
-  show_phone: boolean;
-  show_email: boolean;
   show_number: boolean;
+}
+
+interface WantedFields {
+  kind: "sok";
+  title: string | null;
+  /** "" in a new form, for the server to ask for it. */
+  breed: WantedBreed | "";
 }
 
 export type ListingState =
@@ -218,7 +239,8 @@ export type Preview = Record<
 /** A row of "Mina annonser". */
 export interface OwnListing {
   id: number;
-  title: string;
+  kind: Listing["kind"];
+  title: string | null;
   ended_note: string | null;
   state: ListingState;
   reason:

@@ -4,8 +4,14 @@ import { notFound } from "next/navigation";
 import styles from "@/components/marknad/marknad.module.css";
 import { MyListings } from "@/components/marknad/MyListings.client";
 import { ApiError } from "@/lib/api";
-import { getAccount, getOwnListings } from "@/lib/marknad-server";
+import {
+  getAccount,
+  getKoharenCount,
+  getOwnListings,
+  mayWriteWanted,
+} from "@/lib/marknad-server";
 import { isTestHost } from "@/lib/mode";
+import { genebanksFor } from "@/components/shell/nav-items";
 
 export const dynamic = "force-dynamic";
 
@@ -23,12 +29,19 @@ export default async function MyListingsPage() {
     }),
   ]);
   if (!account || !listings) notFound();
+  // Koharen's editors are the genebank managers and admin
+  const [mayWrite, koharen] = await Promise.all([
+    mayWriteWanted(),
+    genebanksFor(account).length ? getKoharenCount() : null,
+  ]);
   return (
     <div className={styles.page}>
       <MyListings
         listings={listings}
         account={account.id}
         hasHerd={!!account.is_owner?.length}
+        mayWrite={mayWrite}
+        koharen={koharen}
         host={isTestHost(await headers()) ? "demo" : "prod"}
       />
     </div>

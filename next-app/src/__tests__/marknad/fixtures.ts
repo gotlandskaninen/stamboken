@@ -28,6 +28,7 @@ export const rabbit = (over: Partial<ListingRabbit> = {}): ListingRabbit => ({
 
 export const listing = (over: Partial<Listing> = {}): Listing => ({
   id: 7,
+  kind: "salj",
   breed: "gotlandskanin",
   title: "Testa",
   body: "Lugn hona.",
@@ -82,18 +83,23 @@ export const underlag = (over: Partial<Underlag> = {}): Underlag => ({
   ...over,
 });
 
-export const fields = (over: Partial<ListingFields> = {}): ListingFields => ({
-  individuals: [1],
-  body: "Lugn hona.",
-  town: "Testby",
-  region: "Testlän",
-  price: 300,
-  audience: "alla",
-  show_phone: false,
-  show_email: false,
-  show_number: false,
-  ...over,
-});
+type SaleFields = Extract<ListingFields, { individuals: number[] }>;
+type WantedFields = Extract<ListingFields, { kind: "sok" }>;
+
+export const fields = (over: Partial<SaleFields> = {}): ListingFields =>
+  ({
+    individuals: [1],
+    body: "Lugn hona.",
+    town: "Testby",
+    region: "Testlän",
+    price: 300,
+    audience: "alla",
+    show_phone: false,
+    show_email: false,
+    show_number: false,
+    koharen: false,
+    ...over,
+  }) as ListingFields;
 
 export const preview = (over: Partial<Listing> = {}): Preview => ({
   utan_konto: { ...listing(over), viewer: viewer() },
@@ -105,4 +111,32 @@ export const preview = (over: Partial<Listing> = {}): Preview => ({
     ...listing(over),
     viewer: viewer({ signed_in: true, is_member: true }),
   },
+});
+
+/** A wanted ad as the public views give it. */
+export const wanted = (over: Partial<Listing> = {}): Listing =>
+  listing({
+    kind: "sok",
+    breed: "bada",
+    title: "Hona till min besättning",
+    body: "Gärna viltgrå.",
+    price: null,
+    audience: "medlem",
+    rabbits: [],
+    ...over,
+  });
+
+export const wantedFields = (
+  over: Partial<WantedFields> = {},
+): ListingFields => ({
+  kind: "sok",
+  title: "Hona till min besättning",
+  breed: "bada",
+  body: "Gärna viltgrå.",
+  town: "Testby",
+  region: "Testlän",
+  show_phone: false,
+  show_email: true,
+  koharen: false,
+  ...over,
 });

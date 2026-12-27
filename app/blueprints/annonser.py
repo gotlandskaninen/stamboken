@@ -6,6 +6,8 @@ feature is off.
 """
 
 import hashlib
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import utils.annonser as annonser
 import utils.annonser_kontakt as kontakt
@@ -18,7 +20,14 @@ from flask_login import current_user
 from utils.database import Ad
 from utils.legacy_compat import refusal
 
-from .common import json_login_required, problem
+from .common import (
+    DEMO_EXPORT_REFUSED,
+    json_login_required,
+    log_export,
+    manager_required,
+    problem,
+    test_environment,
+)
 
 annonser_bp = Blueprint("marknad", __name__, url_prefix="/api/v2/marknad")
 
@@ -102,6 +111,28 @@ def towns():
     return send_file(orter.PATH, mimetype="application/json", max_age=86400)
 
 
+# Koharen (#60): admin or a manager of either genebank fetches the ticked ads for the next issue.
+@annonser_bp.route("/koharen", methods=["GET"])  # [Next.js]
+@json_login_required
+@manager_required
+def koharen_count():
+    return jsonify(count=len(annonser.koharen_ads()))
+
+
+@annonser_bp.route("/koharen/fil", methods=["GET"])  # [Next.js]
+@json_login_required
+@manager_required
+def koharen_file():
+    if test_environment():
+        return problem(403, "Inte i testmiljön", DEMO_EXPORT_REFUSED)
+    data, ids = annonser.koharen_file()
+    log_export(Ad, "koharen-annonser", ads=ids)
+    today = datetime.now(ZoneInfo("Europe/Stockholm")).date()
+    disposition = f'attachment; filename="koharen-annonser-{today.isoformat()}.zip"'
+    headers = {"Content-Disposition": disposition, "Cache-Control": "no-store"}  # a cached copy would skip the log
+    return Response(data, mimetype="application/zip", headers=headers)
+
+
 @annonser_bp.route("/mina", methods=["GET"])  # [Next.js]
 @json_login_required
 def mine():
@@ -114,6 +145,8 @@ def mine():
 @annonser_bp.route("/underlag", methods=["GET"])  # [Next.js]
 @json_login_required
 def basis():
+    if request.args.get("typ") == "sok":
+        return jsonify(annonser.wanted_basis(_user()))
     number, individual_id = request.args.get("kanin"), request.args.get("id", type=int)
     return jsonify(annonser.draft_basis(_user(), number, individual_id))
 

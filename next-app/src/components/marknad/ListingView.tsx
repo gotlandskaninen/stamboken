@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import {
   ageText,
+  breedText,
   priceText,
   SEX,
   type Listing,
@@ -83,6 +84,7 @@ export function ListingView({
   const unseen = preview
     ? "Bilden kunde inte visas här, men den kan synas i annonsen."
     : undefined;
+  const wanted = listing.kind === "sok";
   const several = listing.rabbits.length > 1;
   const Sub = several ? "h3" : "h2";
   const photos = listing.rabbits.flatMap((rabbit) =>
@@ -106,7 +108,7 @@ export function ListingView({
         />
         <div>
           <p className={styles.eyebrow}>
-            {listing.price === 0 ? "Skänks" : "Säljes"}
+            {wanted ? "Sökes" : listing.price === 0 ? "Skänks" : "Säljes"}
             {listing.town && ` i ${listing.town}`}
             {!!listing.price && (
               // "KR" is not how it is written
@@ -117,6 +119,11 @@ export function ListingView({
           </p>
           <h1 className={styles.name}>{listing.title || "Annons"}</h1>
         </div>
+        {wanted && (
+          <div className={styles.tags}>
+            <span className={styles.tag}>{breedText(listing.breed)}</span>
+          </div>
+        )}
         {listing.body && <p className={styles.text}>{listing.body}</p>}
         {listing.rabbits.map((rabbit, i) => {
           const sex = SEX[rabbit.sex ?? ""];

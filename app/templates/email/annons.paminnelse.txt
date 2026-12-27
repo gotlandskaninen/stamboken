@@ -12,8 +12,10 @@ Du behöver inte logga in. Inget händer förrän du trycker på en knapp på si
 
 Vill du att annonsen ska sluta då? Då behöver du inte göra något.
 
+{% if not wanted -%}
 Är kaninen såld? Registrera försäljningen på kaninens sida i Stamboken.
 
+{% endif -%}
 Hälsningar
 Stamboken
 {% endblock %}

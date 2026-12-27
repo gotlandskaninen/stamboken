@@ -6,9 +6,12 @@ writes nothing here. Lock order: the ads' rows by id, then the rabbits in one so
 membership and user, then the mail rows by id.
 """
 
+import io
 import logging
 import re
+import zipfile
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from peewee import JOIN, Case, OperationalError
 from psycopg2.errors import DeadlockDetected, LockNotAvailable
@@ -32,6 +35,7 @@ from utils.database import (  # isort: skip
     AdRabbit,
     AuditLog,
     Breeding,
+    Genebank,
     Herd,
     HerdAccessGrant,
     Individual,
@@ -60,6 +64,17 @@ OTHER_ACCOUNT = "Ett annat konto är inloggat nu."
 TOO_MANY = "Det har gjorts för många försök. Försök igen senare."
 NO_RIGHT = "Du har inte längre rätt till besättningen. Du kan bara ta bort annonsen."
 NO_RABBIT = "Annonsen har ingen kanin som kan säljas. Välj en kanin."
+NO_MEMBERSHIP = "Ditt medlemskap är inte aktivt. Du kan bara ta bort annonsen."
+MAX_TITLE = 80
+KOHAREN_CONTACT = "Koharens läsare behöver ditt telefonnummer eller din e-post. Kryssa för något av dem."
+_SOLD_IN_PRINT = {
+    "besattning": "Säljs till genbanksbesättningar.",
+    "medlem": "Säljs till medlemmar.",
+    "alla": "Säljs till alla.",
+}
+BOTH_BREEDS = "bada"  # a wanted ad's genebank is then NULL
+# a wanted ad has no rabbits, price or audience of its own; a sale ad's title and breed come from its rabbits
+_NOT_FOR = {"sok": ("individuals", "price", "audience", "show_number"), "salj": ("title", "breed")}
 AUDIENCES = ("besattning", "medlem", "alla")
 TICKS = ("show_phone", "show_email", "show_number")
 
@@ -111,6 +126,22 @@ def member_has_right(member, herd):
     return grant is not None and grant_is_active(grant)
 
 
+def has_right(ad):
+    """Whether the advertiser may still have the ad. A wanted ad needs only the membership."""
+    if ad.kind != "sok":
+        return member_has_right(ad.advertiser, ad.herd)
+    return (
+        Member.select()
+        .join(Membership)
+        .where(Member.id == ad.advertiser_id, Member.end_date.is_null(True), Membership.membership_status == "active")
+        .exists()
+    )
+
+
+def no_right(ad):
+    return NO_MEMBERSHIP if ad.kind == "sok" else NO_RIGHT
+
+
 def advertiser_for(user, herd):
     """The person row of `user` that gives the right to `herd`, or None."""
     member = active_member(user)
@@ -153,7 +184,9 @@ def _in_audience(audience, signed_in, member, breeder):
 
 
 def may_contact(user, ad):
-    """Whether `user` (None: not signed in) is among those the seller sells to."""
+    """Whether `user` (None: not signed in) is among those the seller sells to. A wanted ad is for members alone."""
+    if ad.kind == "sok":
+        return active_member(user) is not None
     return _in_audience(
         ad.audience,
         user is not None,
@@ -165,6 +198,12 @@ def may_contact(user, ad):
 def member_address(member, now):
     """Where mail to a seller or buyer goes: the matrikel's address the queue can send to, never User.email."""
     return next((a for a in mail_addresses(member, now) if mail.is_address(a)), None)
+
+
+def _printed_contact(member, show_phone, show_email, now):
+    """(phone, e-mail) as Koharen prints them; None for one that is not ticked or not there."""
+    phone = (member.phone or "").strip() if show_phone else None
+    return phone or None, member_address(member, now) if show_email else None
 
 
 def advertiser_address(params):
@@ -182,13 +221,20 @@ def check_text(text):
     return CONTACT_IN_TEXT if _NUMBER.search(text or "") else None
 
 
+def _manages(user, ad):
+    """An admin, or a manager of the ad's genebank; of any when the ad is for both breeds."""
+    if ad.genebank_id is None:
+        return bool(user.is_admin or user.is_manager)
+    return _is_manager(user, ad.genebank_id)
+
+
 def removes_as(user, ad):
     """ "egen" (the advertiser, also without the right, or another with it), "forening", or None."""
     if user is None or user.id is None:
         return None
-    if ad.advertiser.user_id == user.id or advertiser_for(user, ad.herd):
+    if ad.advertiser.user_id == user.id or (ad.kind != "sok" and advertiser_for(user, ad.herd)):
         return "egen"
-    return "forening" if _is_manager(user, ad.genebank_id) else None
+    return "forening" if _manages(user, ad) else None
 
 
 def _now():
@@ -196,9 +242,7 @@ def _now():
 
 
 def _published_with_right(ad, now):
-    return bool(
-        ad.published_at and not ad.ended_at and ad.expires_at > now and member_has_right(ad.advertiser, ad.herd)
-    )
+    return bool(ad.published_at and not ad.ended_at and ad.expires_at > now and has_right(ad))
 
 
 def _holds(rabbit, herd_id):
@@ -255,7 +299,7 @@ def applying(ad, now=None):
 
 def is_live(ad, now=None):
     now = now or _now()
-    return _published_with_right(ad, now) and bool(applying(ad, now))
+    return _published_with_right(ad, now) and (ad.kind == "sok" or bool(applying(ad, now)))
 
 
 def live_or_error(ad_id):
@@ -337,9 +381,40 @@ def _town(name, region):
     return {"town": town.name, "town_region": town.region, "town_lat": town.lat, "town_lon": town.lon}
 
 
+def _title_text(title):
+    if title is None:
+        return None
+    if not _storable(title) or len(title.strip().splitlines()) > 1 or len(title.strip()) > MAX_TITLE:
+        raise _bad("title", "Skriv en rubrik på en rad, högst 80 tecken.")
+    return title.strip() or None
+
+
+def _genebank_of(breed):
+    """The genebank of a wanted ad's breed, None for both."""
+    if breed == BOTH_BREEDS:
+        return None
+    genebank = next((g for g in Genebank.select() if breed_of(g) == breed), None)
+    if genebank is None:
+        raise _bad("breed", "Välj en ras.")
+    return genebank
+
+
 def _merge(ad, fields):
     """The column values and rabbit ids that `fields` would give `ad`. Writes nothing."""
     values, ids = _clean(fields)
+    if fields.get("kind", ad.kind) != ad.kind:
+        raise _bad("kind", "Det går inte att ändra vad för slags annons det är. Gör en ny annons.")
+    other = next((name for name in _NOT_FOR[ad.kind] if name in fields), None)
+    if other:
+        raise _bad(other, "Fältet hör inte till den här sortens annons.")
+    if "title" in fields:
+        values["title"] = _title_text(fields["title"])
+    if "breed" in fields:
+        values["genebank"] = _genebank_of(fields["breed"])
+    if "koharen" in fields:
+        if not isinstance(fields["koharen"], bool):
+            raise _bad("koharen", "Kryssa i rutan eller låt den vara tom.")
+        values["koharen_at"] = (ad.koharen_at or _now()) if fields["koharen"] else None
     if "town" in fields or "region" in fields:
         values.update(_town(fields.get("town", ad.town), fields.get("region", ad.town_region)))
     listed = _listed(ad) if ad.id else []
@@ -374,14 +449,14 @@ def validate(ad, fields):
     """What a published ad must hold, as `ad` would be with `fields`. Writes nothing."""
     values, ids = _merge(ad, fields)
     merged = {**ad.__data__, **values}
-    rabbits = [r for r in _rabbits(ids) if _holds(r, ad.herd_id)]
-    if not rabbits:
-        raise AdError(409, NO_RABBIT, "individuals")
-    lacking = next((r for r in rabbits if not _certificate(r)), None)
-    if lacking:
-        name = lacking.name or lacking.number
-        raise _bad("individuals", f"{name} saknar intyg. Bara kaniner med intyg får annonseras.")
-    _require_free(ad, [r.id for r in rabbits])
+    if ad.kind == "sok":
+        if not merged.get("title"):
+            raise _bad("title", "Skriv vad du söker.")
+        wrong = check_text(merged["title"])
+        if wrong:
+            raise _bad("title", wrong)
+    else:
+        _validate_rabbits(ad, ids)
     problem = check_text(merged["body"])
     if problem:
         raise _bad("body", problem)
@@ -396,6 +471,20 @@ def validate(ad, fields):
             "Vi har ingen e-postadress till dig. Kryssa i att telefonnumret ska visas. "
             "Numret måste finnas i dina medlemsuppgifter.",
         )
+    if merged.get("koharen_at"):  # who reads it on paper cannot use the form
+        if not any(_printed_contact(member, merged["show_phone"], merged["show_email"], _now())):
+            raise _bad("koharen", KOHAREN_CONTACT)
+
+
+def _validate_rabbits(ad, ids):
+    rabbits = [r for r in _rabbits(ids) if _holds(r, ad.herd_id)]
+    if not rabbits:
+        raise AdError(409, NO_RABBIT, "individuals")
+    lacking = next((r for r in rabbits if not _certificate(r)), None)
+    if lacking:
+        name = lacking.name or lacking.number
+        raise _bad("individuals", f"{name} saknar intyg. Bara kaniner med intyg får annonseras.")
+    _require_free(ad, [r.id for r in rabbits])
 
 
 def _store(ad, values, ids=None):
@@ -439,7 +528,7 @@ def _locked(ad_id, check, ids=()):
             raise AdError(404, "Annonsen finns inte längre.")
         check(ad)
         # of the caller's rabbits only the herd's: the others are refused anyway, and are not this caller's to lock
-        own = [r.id for r in _in_herd(ad.herd_id).where(Individual.id.in_(list(ids)))] if ids else []
+        own = [r.id for r in _in_herd(ad.herd_id).where(Individual.id.in_(list(ids)))] if ids and ad.herd_id else []
         lock_individuals([*_listed(ad), *own])
     except OperationalError as exc:
         if not isinstance(exc.__context__, (LockNotAvailable, DeadlockDetected)):
@@ -456,8 +545,8 @@ def _require_not_ended(ad):
 def require_advertiser(user, ad):
     if user is None or ad.advertiser.user_id != user.id:
         raise AdError(403, "Bara den som gjorde annonsen kan ändra den.")
-    if not member_has_right(ad.advertiser, ad.herd):
-        raise AdError(403, "Du har inte längre rätt till besättningen. Du kan bara ta bort annonsen.")
+    if not has_right(ad):
+        raise AdError(403, no_right(ad))
 
 
 def _require_seen(ad, seen):
@@ -499,8 +588,13 @@ def lock_account(user):
 
 
 def save_draft(user, fields):
-    """A new draft by `user`, for the herd of the first rabbit."""
+    """A new draft by `user`: a sale ad for the herd of the first rabbit, or a wanted ad."""
     _, ids = _clean(fields)
+    kind = fields.get("kind", "salj")
+    if kind == "sok":
+        return _save_wanted(user, fields)
+    if kind != "salj":
+        raise _bad("kind", "Välj om du säljer eller söker.")
     if not ids:
         raise _bad("individuals", "Välj minst en kanin.")
     with DB_PROXY.atomic():
@@ -511,6 +605,23 @@ def save_draft(user, fields):
         if member is None:
             raise _bad("individuals", "Du kan bara välja levande kaniner som finns i din besättning.")
         ad = Ad(genebank=herd.genebank_id, herd=herd, advertiser=member, created_by=user.id)
+        _store(ad, *_merge(ad, fields))
+    return ad
+
+
+def _require_member(user):
+    member = active_member(user)
+    if member is None:
+        raise AdError(403, "Bara medlemmar kan skriva en annons.")
+    return member
+
+
+def _save_wanted(user, fields):
+    if "breed" not in fields:  # no genebank means both breeds, so it has to be said
+        raise _bad("breed", "Välj en ras.")
+    with DB_PROXY.atomic():
+        lock_account(user)
+        ad = Ad(kind="sok", advertiser=_require_member(user), created_by=user.id, audience="medlem")
         _store(ad, *_merge(ad, fields))
     return ad
 
@@ -546,8 +657,8 @@ def publish(user, ad, seen_updated_at):
 
 def extension_refused(ad):
     """Why the ad cannot be extended, for the link's page; None when it can."""
-    if not member_has_right(ad.advertiser, ad.herd):
-        return NO_RIGHT
+    if not has_right(ad):
+        return no_right(ad)
     try:
         validate(ad, {})
     except AdError as exc:
@@ -588,7 +699,7 @@ def delete_messages(where):
     locked. Returns how many there were.
     """
     ids = [m.id for m in AdMessage.select(AdMessage.id).where(where).order_by(AdMessage.id)]
-    _forget_mails(("ad_message_code", "ad_message_seller", "ad_message_manager"), ids)
+    _forget_mails(("ad_message_code", "ad_message_seller", "ad_message_manager", "ad_message_manager_2"), ids)
     AdMessage.delete().where(AdMessage.id.in_(ids)).execute()
     return len(ids)
 
@@ -680,7 +791,8 @@ def _removed_mail(params):
     ad = Ad.get_or_none(Ad.id == params["ad_id"])
     if ad is None or ad.ended_reason != "nekad":
         return None
-    contact = settings.annonser.contacts.get(ad.genebank_id)
+    contacts = settings.annonser.contacts
+    contact = contacts.get(ad.genebank_id) if ad.genebank_id else ", ".join(contacts.values())
     return {"title": own_title_of(ad), "reason": ad.ended_note, "reply_to": contact}
 
 
@@ -827,20 +939,27 @@ def _named(ad):
 
 
 def title_of(ad):
-    return _title(_named(ad))
+    return (ad.title or "") if ad.kind == "sok" else _title(_named(ad))
 
 
 def own_title_of(ad):
     """For the seller's side only: with the numbers, as two rabbits without names are otherwise not told apart."""
+    if ad.kind == "sok":
+        return title_of(ad)
     return _joined([f"{r.number} {r.name}" if r.name else r.number for r in _named(ad)])
+
+
+def _breed(ad):
+    return breed_of(ad.genebank) if ad.genebank_id else BOTH_BREEDS
 
 
 def _view(ad, member):
     rabbits = applying(ad)
     return {
         "id": ad.id,
-        "breed": breed_of(ad.genebank),
-        "title": _title(rabbits),
+        "kind": ad.kind,
+        "breed": _breed(ad),
+        "title": title_of(ad) if ad.kind == "sok" else _title(rabbits),
         "body": ad.body,
         "town": ad.town,
         "region": ad.town_region,
@@ -900,7 +1019,7 @@ def views(ad, user):
 
 def _is_sellers(user, ad):
     """The advertiser, with the right left."""
-    return bool(user and ad.advertiser.user_id == user.id and member_has_right(ad.advertiser, ad.herd))
+    return bool(user and ad.advertiser.user_id == user.id and has_right(ad))
 
 
 def read(user, ad_id):
@@ -936,7 +1055,7 @@ def _ad_photo(user, ad_id, photo_id):
     """The photo, if `user` may have it as one of the ad's pictures, else None."""
     ad = Ad.get_or_none(Ad.id == ad_id)
     photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo_id)
-    if ad is None or photo is None or (settings.service.demo_instance and not photo.stored):
+    if ad is None or ad.kind == "sok" or photo is None or (settings.service.demo_instance and not photo.stored):
         return None  # the demo's public photos are production's, found by numbers that may differ
     sellers = _is_sellers(user, ad)
     # out early: the checks below cost queries per rabbit, on a route anyone may call
@@ -961,8 +1080,11 @@ def _ad_photo(user, ad_id, photo_id):
 def picture(user, ad_id, photo_id, size):
     """(rabbit_photo.source, stored) of one of the ad's pictures, or None."""
     photo = _ad_photo(user, ad_id, photo_id)
-    if photo is None:
-        return None
+    return None if photo is None else _photo_source(photo, size)
+
+
+def _photo_source(photo, size):
+    """(rabbit_photo.source, stored), or None without a readable file."""
     try:
         if photo.stored:
             return rabbit_photo.source(photo, size), True
@@ -970,10 +1092,10 @@ def picture(user, ad_id, photo_id, size):
         # rabbit's lock, and nothing more: the encoding is slow
         with DB_PROXY.atomic():
             lock_individuals([photo.individual_id])
-            photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo_id)
+            photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo.id)
             return (rabbit_photo.source(photo, size), photo.stored) if photo else None
     except OSError:  # no file, or one that cannot be read
-        logger.warning("Photo %s cannot be read", photo_id)
+        logger.warning("Photo %s cannot be read", photo.id)
         return None
 
 
@@ -1035,7 +1157,6 @@ def form_basis(user, herd, ad=None):
     member = advertiser_for(user, herd)
     if member is None:
         raise AdError(403, "Du har inte rätt till besättningen.")
-    town = orter.by_postal_code(member.membership.postal_code)
     rabbits = _herd_rabbits(herd)
     taken = {r.id for r in _taken(ad or Ad(herd=herd), [r.id for r in rabbits])}
     return {
@@ -1057,11 +1178,23 @@ def form_basis(user, herd, ad=None):
             }
             for r in rabbits
         ],
+        **_contact_basis(member),
+    }
+
+
+def _contact_basis(member):
+    town = orter.by_postal_code(member.membership.postal_code)
+    return {
         "town": town.name if town else None,
         "region": town.region if town else None,
         "phone": member.phone,
         "email": member_address(member, _now()),
     }
+
+
+def wanted_basis(user):
+    """The form of a new wanted ad: form_basis without rabbits."""
+    return {"rabbits": [], **_contact_basis(_require_member(user))}
 
 
 def state(ad):
@@ -1089,7 +1222,7 @@ def draft_basis(user, number, individual_id):
 
 def _rest_reason(ad):
     """Why a published ad does not apply: "ratt", "annan_annons", "utan_intyg", "sald" or "borta"."""
-    if not member_has_right(ad.advertiser, ad.herd):
+    if not has_right(ad):
         return "ratt"
     rabbits = _rabbits(_listed(ad))
     if any(_sellable(r, ad.herd_id) for r in rabbits):
@@ -1106,26 +1239,27 @@ def _rabbits_allow_extension(ad):
 
 def _summary(user, ad, closed):
     """A row of "mina"."""
-    current, seller = state(ad), ad.advertiser
+    current, seller, wanted = state(ad), ad.advertiser, ad.kind == "sok"
     reason = None
-    extendable = current in ("publik", "vilar", "utgangen") and _rabbits_allow_extension(ad)
+    extendable = current in ("publik", "vilar", "utgangen") and (wanted or _rabbits_allow_extension(ad))
     if ad.ended_at is None and closed:
         reason = "atkomst"
     elif current == "vilar":
         reason = _rest_reason(ad)
-    elif current in ("utkast", "utgangen") and not member_has_right(seller, ad.herd):
+    elif current in ("utkast", "utgangen") and not has_right(ad):
         reason = "ratt"
-    elif current == "utgangen" and not any(_sellable(r, ad.herd_id) for r in _rabbits(_listed(ad))):
+    elif current == "utgangen" and not wanted and not any(_sellable(r, ad.herd_id) for r in _rabbits(_listed(ad))):
         reason = _rest_reason(ad)
     return {
         "id": ad.id,
+        "kind": ad.kind,
         "title": own_title_of(ad),
         "ended_note": ad.ended_note,  # only the association's removal has one
         "state": current,
         "reason": reason,
         "extendable": extendable,  # as far as the rabbits go: the right is `reason`'s, the rest `extend` says
         "expires_at": _iso(ad.expires_at),
-        "advertiser_name": _name(seller),
+        "advertiser_name": seller.display_name,
         "mine": seller.user_id == user.id,
     }
 
@@ -1140,17 +1274,13 @@ def own_ads(user, closed=False):
         return [_summary(user, ad, closed) for ad in query.order_by(Ad.updated_at.desc(), Ad.id.desc())]
 
 
-def _name(member):
-    return f"{member.first_name} {member.last_name}".strip()
-
-
 def _rabbit_state(state_, user=None, ad=None):
     return {
         "state": state_,
         "id": ad.id if ad else None,
         "expires_at": _iso(ad.expires_at) if ad else None,
         "mine": bool(ad and ad.advertiser.user_id == user.id),
-        "advertiser_name": _name(ad.advertiser) if ad else None,
+        "advertiser_name": ad.advertiser.display_name if ad else None,
     }
 
 
@@ -1180,21 +1310,127 @@ def on_rabbit(user, rabbit):
 def edit_view(ad):
     """The advertiser's form. The caller has checked that it is the advertiser who asks."""
     current = state(ad)
+    place = {"body": ad.body, "town": ad.town, "region": ad.town_region}
+    ticks = {"show_phone": ad.show_phone, "show_email": ad.show_email, "koharen": ad.koharen_at is not None}
+    if ad.kind == "sok":
+        fields = {"kind": ad.kind, "title": ad.title, "breed": _breed(ad), **place, **ticks}
+        underlag = wanted_basis(ad.advertiser.user)
+    else:
+        fields = {
+            "individuals": [r.id for r in _rabbits(_listed(ad)) if _holds(r, ad.herd_id)],
+            **place,
+            "price": ad.price,
+            "audience": ad.audience,
+            **ticks,
+            "show_number": ad.show_number,
+        }
+        underlag = form_basis(ad.advertiser.user, ad.herd, ad)
     return {
+        "kind": ad.kind,
         "state": current,
         "reason": _rest_reason(ad) if current == "vilar" else None,
         "updated_at": ad.updated_at.isoformat(),  # Flask's own format drops the microseconds _require_seen compares
         "expires_at": _iso(ad.expires_at),
-        "fields": {
-            "individuals": [r.id for r in _rabbits(_listed(ad)) if _holds(r, ad.herd_id)],
-            "body": ad.body,
-            "town": ad.town,
-            "region": ad.town_region,
-            "price": ad.price,
-            "audience": ad.audience,
-            "show_phone": ad.show_phone,
-            "show_email": ad.show_email,
-            "show_number": ad.show_number,
-        },
-        "underlag": form_basis(ad.advertiser.user, ad.herd, ad),
+        "fields": fields,
+        "underlag": underlag,
     }
+
+
+# --- Koharen, the member magazine ---
+
+
+def koharen_ads(now=None):
+    """
+    The public ads ticked for Koharen: sales, then wanted, the breeds apart, the newest first. An ad whose contact
+    details are gone since the tick is left out: nobody could answer it.
+    """
+    now = now or _now()
+    where = [Ad.published_at.is_null(False), Ad.ended_at.is_null(True), Ad.expires_at > now]
+    newest = Ad.select().where(*where, Ad.koharen_at.is_null(False)).order_by(Ad.published_at.desc(), Ad.id.desc())
+    breeds = ("gotlandskanin", "mellerudskanin", BOTH_BREEDS)
+    live = [
+        ad
+        for ad in newest
+        if is_live(ad, now) and any(_printed_contact(ad.advertiser, ad.show_phone, ad.show_email, now))
+    ]
+    return sorted(live, key=lambda ad: (ad.kind == "sok", breeds.index(_breed(ad))))
+
+
+def _printed_rabbit(individual):
+    born = _birth_date(individual)
+    about = [SEX_LABEL.get(individual.sex), (_color(individual) or "").lower(), born and f"född {born.isoformat()}"]
+    who = ", ".join(filter(None, (_public_text(individual.name), individual.number)))
+    said = ", ".join(filter(None, about))
+    lines = [f"{who}. {said}." if said else f"{who}."]
+    litter = individual.breeding
+    parents = [("Mor", litter.mother), ("Far", litter.father)] if litter else []
+    named = [f"{label}: {' '.join(filter(None, (_public_text(p.name), p.number)))}." for label, p in parents if p]
+    return lines + ([" ".join(named)] if named else [])
+
+
+def _printed(ad):
+    """(id, the lines before the pictures, the photos, the last line) of an ad in the file."""
+    wanted, seller = ad.kind == "sok", ad.advertiser
+    breed = "gotlandskanin och mellerudskanin" if _breed(ad) == BOTH_BREEDS else _breed(ad)
+    lines = [f"{'SÖKES' if wanted else 'SÄLJES'}: {breed}"]
+    rabbits = applying(ad)
+    if wanted:
+        lines.append(ad.title)
+    for rabbit in rabbits:
+        lines += _printed_rabbit(rabbit)
+    if ad.body:
+        lines.append(ad.body.replace("\r\n", "\n"))
+    place = [f"Finns i {ad.town}, {ad.town_region}."]
+    if ad.price is not None:
+        place.append(f"Pris: {ad.price} kr.")
+    if not wanted:
+        place.append(_SOLD_IN_PRINT[ad.audience])
+    lines.append(" ".join(place))
+    contact = [f"Kontakt: {', '.join(filter(None, (seller.display_name, None if wanted else ad.herd.herd)))}."]
+    phone, email = _printed_contact(seller, ad.show_phone, ad.show_email, _now())
+    if phone:
+        contact.append(f"Telefon: {phone}.")
+    if email:
+        contact.append(f"E-post: {email.strip().lower()}.")
+    lines.append(" ".join(contact))
+    # the tick on the photo, "Föreningen får använda bilderna", is what allows it in Koharen
+    photos = [photo for rabbit in rabbits for photo in rabbit_photo.photos(rabbit) if photo.allowed_at]
+    ends = ad.expires_at.astimezone(ZoneInfo("Europe/Stockholm")).date()
+    return ad.id, lines, photos, f"Annonsen gäller till {ends.isoformat()}."
+
+
+def _print_picture(photo):
+    """The largest JPEG that is kept, without metadata; None without a readable file."""
+    found = _photo_source(photo, "original" if photo.large else "stor")
+    if found is None:
+        return None
+    data, stored = found
+    try:
+        return data if stored else rabbit_photo.jpeg(data, "stor")  # a public file may carry metadata
+    except OSError:  # not an image
+        return None
+
+
+def koharen_file():
+    """
+    (the zip, the ids of its ads). Ads and contacts are read in one snapshot, the picture files after it: an old photo
+    is read under its rabbit's lock, which a read-only transaction cannot take.
+    """
+    with snapshot_read():
+        entries = [_printed(ad) for ad in koharen_ads()]
+    buffer, blocks = io.BytesIO(), []
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for ad_id, lines, photos, last in entries:
+            names = []
+            for photo in photos:
+                data = _print_picture(photo)
+                if data is None:
+                    continue
+                name = f"annons-{ad_id}-{len(names) + 1}.jpg"
+                archive.writestr(name, data)
+                by = _public_text(photo.photographer)
+                names.append(f"{name} (foto: {by})" if by else name)
+            pictures = [f"Bilder: {', '.join(names)}"] if names else []
+            blocks.append("".join(f"{line}\n" for line in [*lines, *pictures, last]))
+        archive.writestr("annonser.txt", "\n".join(blocks).encode("utf-8-sig"))
+    return buffer.getvalue(), [entry[0] for entry in entries]

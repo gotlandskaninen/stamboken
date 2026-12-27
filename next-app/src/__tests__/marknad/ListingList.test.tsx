@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { ListingList } from "@/components/marknad/ListingList";
 import { listing, rabbit } from "./fixtures";
@@ -230,7 +231,10 @@ describe("ListingList", () => {
     expect(screen.queryByText(/^\d+ annons/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Mellerudskanin" }));
     expect(screen.getByText("1 annons").getAttribute("role")).toBe("status");
-    fireEvent.click(screen.getByRole("button", { name: "Alla" }));
+    const breeds = screen.getByRole("group", { name: "Ras" });
+    fireEvent.click(
+      within(breeds).getByRole("button", { name: "Båda raserna" }),
+    );
     expect(screen.getByText("3 annonser")).toBeTruthy();
   });
 
