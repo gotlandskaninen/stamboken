@@ -326,7 +326,8 @@ Listans rader och detaljsvaret har också de fält som lägets märke behöver (
 `vantar_uppfodare`, annars `null`; aldrig en adress). Den kommer från den senaste av försäljningsbegäran och frågan som började väntan;
 en fråga till under väntan (`further`) ändrar den inte.
 Efter en försäljningsbegäran gäller den senaste begäran som fortfarande väntar: säljarens besättning, eller
-`genbanksansvarig` medan den är eskalerad; ingen väntande begäran ger `null`. `genebank_name` är rasen med gemener
+`genbanksansvarig` medan den är eskalerad; ingen väntande begäran ger `null`. `waits_for_sales` är sant medan
+posten väntar på sina försäljningsbegäranden och inte på ett mejl. `genebank_name` är rasen med gemener
 (gotlandskanin, mellerudskanin; `null` utan genbank), `genebank_managers` namnen på genbankens genbanksansvariga och
 `member_name` medlemmen som en länk eller ett matchat mejl namnger. Märkena är "Pågår (namn)",
 "Väntar på svar från …" och "Hos namn · ras".
