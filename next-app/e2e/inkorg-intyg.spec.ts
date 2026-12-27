@@ -147,7 +147,9 @@ for (const width of [375, 1280]) {
           .click();
         await expect(
           page.getByRole("textbox", { name: /Frågan går per mejl/ }),
-        ).toHaveValue(/behöver rättas[\s\S]*Födelsedatum: på intyget 2019-06-10/);
+        ).toHaveValue(
+          /behöver rättas[\s\S]*Födelsedatum: på intyget 2019-06-10/,
+        );
         await noSideScroll(page);
         await page.getByRole("button", { name: "Avbryt" }).click();
         // only the certificate: the eye colour is left out, so that the next run starts the same
@@ -161,7 +163,9 @@ for (const width of [375, 1280]) {
         });
         await page.goto(`/stamboken/inkorg/${item}`);
         await expect(
-          page.getByText(/Intyget är fel: .*födelsedatum \(där står 2019-06-10\)/),
+          page.getByText(
+            /Intyget är fel: .*födelsedatum \(där står 2019-06-10\)/,
+          ),
         ).toBeAttached();
       });
     }
