@@ -2341,7 +2341,7 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Du har inte längre rätt till besättningen. Du kan bara ta bort annonsen. | Annons | Ta bort annonsen, eller be besättningens ägare om åtkomst. |
 | Numret gäller en annan kanin sedan sidan laddades. Ladda om sidan. | Annons | Ladda om sidan. |
 | Annonsen har ändrats sedan du öppnade den. Ladda om sidan och försök igen. | Annons | Ladda om sidan. |
-| Annonsen eller kaninen ändras av någon annan just nu. Försök igen om en stund. | Annons | Vänta en stund och försök igen. |
+| Annonsen ändras av någon annan just nu. Försök igen om en stund. | Annons | Vänta en stund och försök igen. |
 | Ett mejl om annonsen skickas just nu. Försök igen om en stund. | Ta bort annons | Vänta en stund och försök igen. |
 | Annonsen är borttagen. Gör en ny annons. | Annons | Börja om på kaninens sida. |
 | Koden stämmer inte. Läs i mejlet och försök igen. | Kontakta säljaren | Skriv de åtta siffrorna ur det senaste mejlet. |

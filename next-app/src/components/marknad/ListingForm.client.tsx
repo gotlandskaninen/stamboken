@@ -591,6 +591,14 @@ export function ListingForm({
                   <span>
                     <b>
                       {[
+                        t("litterRoster.kitName", { position: kit.position }),
+                        kit.label,
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </b>
+                    <span>
+                      {[
                         kit.sex
                           ? capitalized(SEX[kit.sex]?.[1] ?? kit.sex)
                           : t("ads.litter.sexUnknown"),
@@ -598,7 +606,7 @@ export function ListingForm({
                       ]
                         .filter(Boolean)
                         .join(", ")}
-                    </b>
+                    </span>
                     {kit.fate === "kept_unregistered" && (
                       <span>{t("ads.litter.keeping")}</span>
                     )}

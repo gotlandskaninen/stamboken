@@ -94,6 +94,17 @@ function Litter({
   ]
     .filter(Boolean)
     .join(" ");
+  // kits that say the same are one line with their number
+  const alike = new Map<string, { sex: string | null; count: number }>();
+  for (const { sex, color } of kits) {
+    const said = [
+      sex ? capitalized(SEX[sex]?.[1] ?? sex) : "Kön inte klart än",
+      color?.toLowerCase(),
+    ]
+      .filter(Boolean)
+      .join(", ");
+    alike.set(said, { sex, count: (alike.get(said)?.count ?? 0) + 1 });
+  }
   return (
     <section className={styles.stack}>
       {facts && <p>{facts}</p>}
@@ -106,17 +117,10 @@ function Litter({
           Ungar till salu
         </h2>
         <ul aria-labelledby="ungar" className={styles.kits}>
-          {kits.map((kit, i) => (
-            <li key={i}>
-              {kit.sex && <span aria-hidden="true">{SEX[kit.sex]?.[0]}</span>}
-              {[
-                kit.sex
-                  ? capitalized(SEX[kit.sex]?.[1] ?? kit.sex)
-                  : "Kön inte klart än",
-                kit.color?.toLowerCase(),
-              ]
-                .filter(Boolean)
-                .join(", ")}
+          {[...alike].map(([said, { sex, count }]) => (
+            <li key={said}>
+              {sex && <span aria-hidden="true">{SEX[sex]?.[0]}</span>}
+              {count > 1 ? `${said} (${count} ungar)` : said}
             </li>
           ))}
         </ul>

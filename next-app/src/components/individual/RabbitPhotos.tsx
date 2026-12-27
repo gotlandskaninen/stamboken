@@ -242,6 +242,15 @@ export function RabbitPhotos({
     return null;
   };
 
+  // a litter has no profile
+  const firstWords =
+    litterId === undefined
+      ? { first: t("photos.profile"), makeFirst: t("photos.makeFirst") }
+      : {
+          first: t("photos.litterFirst"),
+          makeFirst: t("photos.litterMakeFirst"),
+        };
+
   const small = (picture: Picture, label: string) => (
     <button
       key={picture.id}
@@ -263,7 +272,7 @@ export function RabbitPhotos({
       ) : (
         picture.photo.first &&
         photos.length > 1 && (
-          <span className={styles.label}>{t("photos.profile")}</span>
+          <span className={styles.label}>{firstWords.first}</span>
         )
       )}
     </button>
@@ -343,7 +352,7 @@ export function RabbitPhotos({
                     ? [
                         t("photos.showSmall", { n: i + 1 }),
                         p.photo.first && photos.length > 1
-                          ? t("photos.profile")
+                          ? firstWords.first
                           : "",
                       ]
                         .filter(Boolean)
@@ -371,11 +380,9 @@ export function RabbitPhotos({
                   setFirstError({ id: photo!.id, text });
                 }}
               >
-                {t(
-                  makingFirst.waiting && !makingFirst.slow
-                    ? "photos.saving"
-                    : "photos.makeFirst",
-                )}
+                {makingFirst.waiting && !makingFirst.slow
+                  ? t("photos.saving")
+                  : firstWords.makeFirst}
               </button>
               {makingFirst.slow && (
                 <p role="alert" className={styles.error}>
@@ -431,6 +438,7 @@ export function RabbitPhotos({
       />
       <PhotoViewer
         number={number}
+        firstWords={firstWords}
         pictures={viewable}
         current={viewing}
         mayEdit={edit}

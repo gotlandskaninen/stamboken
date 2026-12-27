@@ -1372,6 +1372,8 @@
     "litterAlt": "Bild {{n}} von {{total}} des Wurfs",
     "litterBelong": "Die Bilder gehören zum Wurf und bleiben beim Wurf. Hat der Wurf eine Anzeige, können alle sie sehen.",
     "litterFull": "Der Wurf hat acht Bilder. Entferne eines, wenn du ein neues hinzufügen möchtest.",
+    "litterFirst": "Wird zuerst angezeigt",
+    "litterMakeFirst": "Zuerst anzeigen",
     "litterMadeFirst": "Das Bild wird jetzt zuerst angezeigt."
   },
   "otherCases": {

@@ -61,7 +61,7 @@ MAX_BODY = 2000
 MAX_RABBITS = 20
 MAX_PRICE = 100000
 MAX_LISTED = 200
-BUSY = "Annonsen eller kaninen ändras av någon annan just nu. Försök igen om en stund."
+BUSY = "Annonsen ändras av någon annan just nu. Försök igen om en stund."
 MAIL_WAIT = "10s"  # how long `end` waits for a mail that is being handed over
 MAIL_BUSY = "Ett mejl om annonsen skickas just nu. Försök igen om en stund."
 OTHER_ACCOUNT = "Ett annat konto är inloggat nu."
@@ -1412,16 +1412,22 @@ def wanted_basis(user):
 
 
 def _litter_form(litter):
+    """The seller's own view. A kit has the place and the name it has in the roster, to be told from its siblings."""
+    from utils.registration import unlisted_individuals  # pylint: disable=import-outside-toplevel,cyclic-import
+
+    first = unlisted_individuals(litter).count() + 1
     kits = [
         {
             "id": b.id,
+            "position": position,
+            "label": b.label,
             "sex": b.observed_sex,
             "color": b.observed_color,
             "fate": b.fate,
             "selectable": _for_sale(b),
             "preselected": _for_sale(b) and b.fate == "undecided",
         }
-        for b in _litter_kits(litter.id)
+        for position, b in enumerate(_litter_kits(litter.id), first)
     ]
     parents = [p and (p.name or p.number) for p in (litter.mother, litter.father)]
     return {

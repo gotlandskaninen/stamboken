@@ -168,6 +168,8 @@ export const litterAd = (over: Partial<Listing> = {}): Listing =>
 
 export const formKit = (id: number, over: Partial<FormKit> = {}): FormKit => ({
   id,
+  position: id,
+  label: null,
   sex: "female",
   color: "viltgrå",
   fate: "undecided",

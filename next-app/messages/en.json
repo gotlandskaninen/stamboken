@@ -1526,6 +1526,8 @@
     "litterAlt": "Photo {{n}} of {{total}} of the litter",
     "litterBelong": "The photos belong to the litter and stay with the litter. When the litter has an ad, everyone can see them.",
     "litterFull": "The litter has eight photos. Remove one if you want to add a new one.",
+    "litterFirst": "Shown first",
+    "litterMakeFirst": "Show first",
     "litterMadeFirst": "The photo is now shown first."
   },
   "otherCases": {

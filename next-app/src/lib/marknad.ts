@@ -217,6 +217,9 @@ export interface Underlag {
 
 export interface FormKit extends ListingKit {
   id: number;
+  /** Its place and name in the roster, for the seller alone. */
+  position: number;
+  label: string | null;
   fate: string;
   /** False for a registered kit and for one that is sold or dead. */
   selectable: boolean;

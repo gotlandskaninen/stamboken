@@ -1668,6 +1668,8 @@
     "litterAlt": "Bild {{n}} av {{total}} på kullen",
     "litterBelong": "Bilderna hör till kullen och stannar på kullen. Har kullen en annons kan alla se dem.",
     "litterFull": "Kullen har åtta bilder. Ta bort en om du vill lägga till en ny.",
+    "litterFirst": "Visas först",
+    "litterMakeFirst": "Visa först",
     "litterMadeFirst": "Bilden visas nu först."
   },
   "otherCases": {

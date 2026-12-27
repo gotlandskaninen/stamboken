@@ -220,6 +220,8 @@ class TestPublishing(LitterTest):
             litter["kits"][0],
             {
                 "id": self.first.id,
+                "position": 1,
+                "label": "Lilla",
                 "sex": "female",
                 "color": "bleighe",
                 "fate": "undecided",
@@ -227,6 +229,7 @@ class TestPublishing(LitterTest):
                 "preselected": True,
             },
         )
+        self.assertEqual([k["position"] for k in litter["kits"]], [1, 2, 3, 4, 5, 6])
         flags = [(k["selectable"], k["preselected"]) for k in litter["kits"][1:]]
         self.assertEqual(flags, [(True, True), (True, False), (False, False), (False, False), (False, False)])
         ad = self.published()
@@ -238,6 +241,10 @@ class TestPublishing(LitterTest):
         self.change(ad, kits=[self.first.id])
         db.Bunny.update(fate="undecided").where(db.Bunny.id == self.second.id).execute()
         self.assertEqual(self.kits(ad), [self.first.id, self.second.id])  # a row the form never showed stays
+        # a rabbit registered beside the roster is listed before it there
+        (beside,) = self.rabbits(self.herd, 1)
+        db.Individual.update(breeding=self.litter).where(db.Individual.id == beside.id).execute()
+        self.assertEqual(annonser.litter_basis(self.owner, self.litter.id)["litter"]["kits"][0]["position"], 2)
 
 
 class TestOverTime(LitterTest):
