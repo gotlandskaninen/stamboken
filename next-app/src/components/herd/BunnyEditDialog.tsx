@@ -86,6 +86,8 @@ export function BunnyEditDialog({
     bunny.observed_color || "",
   );
   const [colorNote, setColorNote] = useState(bunny.color_note || "");
+  // Text in the colour field that is no colour on the list: Spara would drop it unsaid
+  const unmatched = useRef(false);
   const [notes, setNotes] = useState(bunny.notes || "");
   const [fate, setFate] = useState<string>(bunny.fate);
   // The id of the row to swap numbers with ("" none)
@@ -107,6 +109,7 @@ export function BunnyEditDialog({
     setObservedSex(bunny.observed_sex || "");
     setObservedColor(bunny.observed_color || "");
     setColorNote(bunny.color_note || "");
+    unmatched.current = false;
     setNotes(bunny.notes || "");
     setFate(bunny.fate);
     setSwapWith("");
@@ -142,6 +145,10 @@ export function BunnyEditDialog({
 
   const handleSave = () => {
     setError(null);
+    if (unmatched.current) {
+      setError(t("bunnyEdit.errorColor"));
+      return;
+    }
     startTransition(async () => {
       const result = await patchBunny(
         bunny.id,
@@ -258,6 +265,9 @@ export function BunnyEditDialog({
             }
             label={t("bunnyEdit.color")}
             clearable
+            onUnmatched={(value) => {
+              unmatched.current = value;
+            }}
             onDialogOpen={(close) => {
               colorOpen.current = close;
             }}

@@ -870,8 +870,8 @@ function NewRegistrationDialog({
     const fields = {
       color,
       name: name || undefined,
-      // "": the row's note was taken away here; left out, the server takes the row's
-      color_note: colorNote || (bunny?.color_note ? "" : undefined),
+      // from a row, "" too: left out, the server takes the row's, maybe one written since it was shown
+      color_note: bunny ? colorNote : colorNote || undefined,
       eye_color: eyeColor || undefined,
       claw_color: clawColor || undefined,
       belly_color: bellyColor || undefined,

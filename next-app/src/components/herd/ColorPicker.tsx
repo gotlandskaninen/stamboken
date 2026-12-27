@@ -29,6 +29,8 @@ interface ColorPickerProps {
   required?: boolean;
   /** The colour may be left out, and taken away again */
   clearable?: boolean;
+  /** Told while the field holds typed text that is no colour: it stays on screen, and nothing is chosen */
+  onUnmatched?: (unmatched: boolean) => void;
   /** Gets a function that closes the colour guide or card while one is open, null when none is: Back steps back
    *  to the form (useBackStep). */
   onDialogOpen?: (close: (() => void) | null) => void;
@@ -67,6 +69,7 @@ export function ColorPicker({
   label = "Färg",
   required,
   clearable,
+  onUnmatched,
   onDialogOpen,
 }: ColorPickerProps) {
   const [showColor, setShowColor] = useState(false);
@@ -126,6 +129,17 @@ export function ColorPicker({
         value={selected as ColorOption}
         disableClearable={!clearable}
         clearText="Ta bort färgen"
+        clearOnBlur={!onUnmatched}
+        onInputChange={(_, text, reason) => {
+          if (!onUnmatched) return;
+          const typed = reason === "input" ? text.trim().toLowerCase() : "";
+          // a whole name typed out is a choice, also without a tap in the list
+          const match = options.find((o) =>
+            [o.name, optionLabel(o)].some((s) => s.toLowerCase() === typed),
+          );
+          if (match) onChange(match.name);
+          onUnmatched(!!typed && !match);
+        }}
         loading={loading}
         filterOptions={filter}
         onChange={(_, v) => {

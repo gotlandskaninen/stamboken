@@ -6,6 +6,7 @@ isort:skip_file
 """
 
 import itertools
+import uuid
 
 import utils.data_access as da
 import utils.database as db
@@ -68,6 +69,13 @@ class RosterColourTest(DatabaseTest):
         self.assertEqual(db.Bunny.get_by_id(bunny.id).observed_color, "bleighe")
         self.assertEqual(db.Bunny.select().count(), 1)
 
+    def test_a_text_the_history_put_back_does_not_stop_the_other_fields(self):
+        self.login()
+        bunny = self.kit(observed_color="ljusbrun")
+        response = self.patch(bunny, observed_color="ljusbrun", label="Prov")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(self.patch(bunny, observed_color="mörkbrun").status_code, 422)
+
     def test_each_genebank_has_its_own_list(self):
         self.login("admin")
         mellerud = _make_litter(self.herds[2])  # M3
@@ -104,6 +112,19 @@ class RosterColourTest(DatabaseTest):
         self.litter = _old_litter(self.herds[0])
         rabbit = self.promote(self.kit(observed_color="bleighe", color_note="lite ljus"))
         self.assertEqual((rabbit.color.name, rabbit.color_note), ("bleighe", "lite ljus"))
+
+    def test_a_retry_that_leaves_the_note_out_gets_its_rabbit_back(self):
+        self.login()
+        self.litter = _old_litter(self.herds[0])
+        bunny = self.kit(observed_color="bleighe", color_note="lite ljus")
+        body = {
+            "certificate_type": "paper",
+            "paper_certificate": "KULL-RETRY",
+            "paper_number": paper_number_for(bunny.id),
+            "registration_key": str(uuid.uuid4()),
+        }
+        first, second = (self.client.post(f"/api/v2/bunny/{bunny.id}/promote", json=body) for _ in range(2))
+        self.assertEqual((first.status_code, second.status_code), (201, 200), second.get_json())
 
     def test_a_note_taken_away_in_the_dialog_stays_away(self):
         self.login()

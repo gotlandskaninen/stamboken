@@ -198,3 +198,32 @@ describe("BunnyEditDialog färg", () => {
     expect(await screen.findByText("Välj färgen ur listan.")).toBeTruthy();
   });
 });
+
+describe("BunnyEditDialog skriven färg", () => {
+  const type = (text: string) => {
+    const field = screen.getByRole("combobox", { name: "Färg" });
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: text } });
+    fireEvent.blur(field);
+    return field as HTMLInputElement;
+  };
+  const spara = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+
+  it("says so instead of dropping text that is no colour", async () => {
+    open();
+    const field = type("ljusbrun");
+    spara();
+    expect(await screen.findByText(/Välj en färg ur listan/)).toBeTruthy();
+    expect(field.value).toBe("ljusbrun");
+    expect(patchBunny).not.toHaveBeenCalled();
+  });
+
+  it("takes a whole name typed out as the choice", async () => {
+    open();
+    type("viltgrå");
+    spara();
+    await waitFor(() => expect(patchBunny).toHaveBeenCalled());
+    expect(patchBunny.mock.calls[0][1].observed_color).toBe("Viltgrå");
+  });
+});

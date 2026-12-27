@@ -86,13 +86,14 @@ UNKNOWN_ROSTER_COLOR = (
 )
 
 
-def _listed_colour(breeding, fields):
-    """A roster row's colour is one on the genebank's list, or none (#735)."""
+def _listed_colour(breeding, fields, stored=None):
+    """A roster row's colour is one on the genebank's list, or none (#735). `stored` may be sent back as it is: an
+    undone change in the history can put a text from before the list in the row, and the rest of it must still save."""
     if "observed_color" not in fields:
         return
     name = fields["observed_color"] or None
     genebank = breeding.breeding_herd_id.genebank_id
-    if name and not Color.select().where((Color.name == name) & (Color.genebank == genebank)).exists():
+    if name and name != stored and not Color.select().where((Color.name == name) & (Color.genebank == genebank)).exists():
         raise RosterActionError(422, "unknown_color", UNKNOWN_ROSTER_COLOR, field="observed_color")
     fields["observed_color"] = name
 
@@ -204,7 +205,7 @@ def patch_bunny(bunny, **fields) -> None:
             if k == "fate" and v not in _VALID_FATES:
                 raise ValueError(f"Invalid fate: {v!r}. Allowed: {sorted(_VALID_FATES)}")
             updates[k] = v
-        _listed_colour(breeding, updates)
+        _listed_colour(breeding, updates, bunny.observed_color)
         if updates:
             for k, v in updates.items():
                 setattr(bunny, k, v)

@@ -828,7 +828,12 @@ def _known_key(key, herd, in_litter, call, actor, may, bunny_id=None):
     same = same and (sex is None or found.sex == sex)
     same = same and (color is None or (found.color is not None and found.color.name == color))
     # every other particular the call sends: an empty one is empty on the rabbit too (None and "" alike)
-    same = same and all((getattr(found, field) or None) == (value or None) for field, value in traits.items())
+    # a note left out with a named row came from the row, as sex and colour do
+    same = same and all(
+        (getattr(found, field) or None) == (value or None)
+        for field, value in traits.items()
+        if not (field == "color_note" and value is None and bunny_id is not None)
+    )
     other_kit = False
     if same and bunny_id is not None:  # never another kit's rabbit as the answer for this row
         row = Bunny.get_or_none(Bunny.id == bunny_id)
