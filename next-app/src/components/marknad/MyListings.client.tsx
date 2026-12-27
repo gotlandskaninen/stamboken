@@ -189,7 +189,8 @@ function Row({
     >
       <div>
         <h2 id={`rad-${id}`} className={styles.h2}>
-          {listing.title}
+          {/* a wanted draft is saved before it has one */}
+          {listing.title || t("ads.mine.untitled")}
         </h2>
         <p>
           {t(`ads.mine.state.${state}`, {

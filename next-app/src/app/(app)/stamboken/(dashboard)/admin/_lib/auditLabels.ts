@@ -55,6 +55,7 @@ const EXPORT_TITLES: Record<string, string> = {
   forsaljningsbevis: "Uttag: förtryckt försäljningsbevis",
   "address-list": "Uttag: adresslistan till tryckeriet",
   koharen: "Uttag: Koharens lista över besättningar",
+  "koharen-annonser": "Uttag: annonser till Koharen",
   kopare_medlem_uppslag: "Uppslag: medlem som köpare",
   bild: "Uttag: en bild till föreningen",
 };
@@ -235,6 +236,7 @@ export const FIELD_LABELS: Record<string, string> = {
   action: "Händelse",
   actor_id: "Konto",
   photo_id: "Bild",
+  ads: "Annonser",
   individual: "Kanin",
   individuals: "Kaniner",
   numbers: "Individnummer",

@@ -207,7 +207,7 @@ interface SaleFields {
 
 interface WantedFields {
   kind: "sok";
-  title: string;
+  title: string | null;
   /** "" in a new form, for the server to ask for it. */
   breed: WantedBreed | "";
 }
@@ -240,7 +240,7 @@ export type Preview = Record<
 export interface OwnListing {
   id: number;
   kind: Listing["kind"];
-  title: string;
+  title: string | null;
   ended_note: string | null;
   state: ListingState;
   reason:

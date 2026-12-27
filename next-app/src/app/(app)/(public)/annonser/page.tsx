@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Annonser",
   description:
-    "Gotlandskaniner och mellerudskaniner från föreningens uppfödare.",
+    "Föreningens medlemmar säljer och söker gotlandskaniner och mellerudskaniner.",
 };
 
 export default async function ListingsPage() {
@@ -30,7 +30,10 @@ export default async function ListingsPage() {
   return (
     <div className={`${styles.page} ${styles.stack}`}>
       <h1 className={styles.title}>Annonser</h1>
-      <p>Gotlandskaniner och mellerudskaniner från föreningens uppfödare.</p>
+      <p>
+        Föreningens medlemmar säljer och söker gotlandskaniner och
+        mellerudskaniner.
+      </p>
       {mayWrite && (
         <Link
           href="/stamboken/annonser/ny?typ=sok"

@@ -620,7 +620,7 @@ test("skötaren med tillgång till besättningen erbjuds att annonsera, när kan
 async function endWanted(page: Page) {
   const { ads } = await (await page.request.get("/api/v2/marknad/mina")).json();
   for (const ad of ads)
-    if (ad.kind === "sok" && ad.state !== "borttagen") {
+    if (ad.kind === "sok" && !["borttagen", "nekad"].includes(ad.state)) {
       const ended = await page.request.post(
         `/api/v2/marknad/${ad.id}/avsluta`,
         { data: {} },

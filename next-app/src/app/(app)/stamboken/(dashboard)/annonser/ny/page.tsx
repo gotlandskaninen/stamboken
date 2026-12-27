@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { HostGate, Refused } from "@/components/marknad/HostGate.client";
 import { ListingForm } from "@/components/marknad/ListingForm.client";
 import styles from "@/components/marknad/marknad.module.css";
 import { ApiError } from "@/lib/api";
 import {
   getAccount,
+  getOwnListings,
   getUnderlag,
   getWantedBasis,
   listingsStatus,
@@ -30,6 +31,12 @@ export default async function NewListingPage({
     !(await listingsStatus())
   )
     notFound();
+  if (wanted) {
+    const draft = (await getOwnListings().catch(() => [])).find(
+      (ad) => ad.mine && ad.kind === "sok" && ad.state === "utkast",
+    );
+    if (draft) redirect(`/stamboken/annonser/${draft.id}`); // else every start leaves one more draft
+  }
   const host = isTestHost(await headers()) ? "demo" : "prod";
   const [account, basis] = await Promise.all([
     getAccount(),

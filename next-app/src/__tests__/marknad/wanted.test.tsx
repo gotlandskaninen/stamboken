@@ -61,6 +61,9 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NOT_FOUND");
   },
+  redirect: (path: string) => {
+    throw new Error(`REDIRECT ${path}`);
+  },
 }));
 
 const refuse = (status: number, detail: string) => {
@@ -180,6 +183,21 @@ describe("who may write a wanted ad", () => {
     );
   });
 
+  it("goes on with an unfinished draft instead of making another", async () => {
+    const open = () =>
+      NewPage({ searchParams: Promise.resolve({ typ: "sok" }) });
+    const draft = { id: 7, kind: "sok", state: "utkast", mine: true };
+    mine = [
+      { ...draft, id: 4, kind: "salj" },
+      { ...draft, id: 5, state: "publik" },
+      { ...draft, id: 6, mine: false },
+    ];
+    await show(open());
+    expect(screen.getByLabelText("Vad söker du?")).toBeTruthy();
+    mine.push(draft);
+    await expect(open()).rejects.toThrow("REDIRECT /stamboken/annonser/7");
+  });
+
   it("the advertiser edits with the saved values", async () => {
     await show(EditPage({ params: Promise.resolve({ id: "7" }) }));
     expect(screen.getByLabelText("Vad söker du?")).toHaveValue(
@@ -292,7 +310,7 @@ it("a sale ad's form has the Koharen tick, and sends it", async () => {
   );
   const tick = screen.getByRole("checkbox", { name: /Koharen/ });
   expect(tick).toHaveAccessibleName(
-    "Ta med annonsen i Koharen också Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten, bilderna och de kontaktuppgifter du har kryssat för.",
+    "Ta med annonsen i Koharen också Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Kaninens nummer, födelsedatum och föräldrar trycks också. Bilderna, med fotografens namn, är med om föreningen får använda dem.",
   );
   fireEvent.click(tick);
   fireEvent.click(screen.getByRole("button", { name: "Förhandsgranska" }));
@@ -392,6 +410,26 @@ describe("the list", () => {
 describe("Stamboken's Annonser page", () => {
   const download = () =>
     screen.queryByRole("link", { name: "Ladda ner annonserna" });
+
+  it("names a draft that has no title yet", async () => {
+    mine = [
+      {
+        id: 7,
+        kind: "sok",
+        title: null,
+        state: "utkast",
+        reason: null,
+        expires_at: null,
+        extendable: false,
+        advertiser_name: "Testa",
+        mine: true,
+      },
+    ];
+    await show(MinePage());
+    expect(
+      screen.getByRole("region", { name: "Sökes-annons utan rubrik" }),
+    ).toBeTruthy();
+  });
 
   it("says when the membership has lapsed", async () => {
     member = false;

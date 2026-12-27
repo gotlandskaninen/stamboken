@@ -1465,7 +1465,7 @@
       "contactWanted": "Mitglieder schreiben dir über Stamboken",
       "contactNoEmailWanted": "Wir haben keine E-Mail-Adresse von dir. Mitglieder erreichen dich telefonisch, also setze den Haken, um die Nummer zu zeigen. Du bekommst keine Erinnerung, bevor die Anzeige ausläuft.",
       "koharen": "Die Anzeige auch in Koharen aufnehmen",
-      "koharenSale": "Die Genbankverantwortlichen holen die Anzeigen, wenn die nächste Ausgabe entsteht. Dann werden dein Name, deine Bestandsnummer, der Ort, die Bilder und die angekreuzten Kontaktdaten gedruckt.",
+      "koharenSale": "Die Genbankverantwortlichen holen die Anzeigen, wenn die nächste Ausgabe entsteht. Dann werden dein Name, deine Bestandsnummer, der Ort und die angekreuzten Kontaktdaten gedruckt. Auch die Nummer, das Geburtsdatum und die Eltern des Kaninchens werden gedruckt. Die Bilder, mit dem Namen des Fotografen, sind dabei, wenn der Verein sie verwenden darf.",
       "koharenWanted": "Die Genbankverantwortlichen holen die Anzeigen, wenn die nächste Ausgabe entsteht. Dann werden dein Name, der Ort und die angekreuzten Kontaktdaten gedruckt."
     },
     "preview": {
@@ -1512,7 +1512,8 @@
       "testHost": "Die Anzeigen sind echt, auch wenn du in der Testumgebung bist.",
       "earlier": "Frühere Anzeigen ({{n}})",
       "start": "Beginne auf der Seite des Kaninchens.",
-      "writeWanted": "Gesuch schreiben"
+      "writeWanted": "Gesuch schreiben",
+      "untitled": "Gesuch ohne Titel"
     },
     "gate": {
       "title": "Anzeigen werden im echten Stamboken geschrieben.",
