@@ -191,6 +191,8 @@ export interface HeldElsewhere {
     escalated?: boolean;
     /** Made from this item: its handler may take it back (Jonas 2026-12-07). */
     from_item?: boolean;
+    /** #761: sent without a sale date, and the seller has given none. */
+    undated?: boolean;
     request?: EscalatedSale | null;
     item?: number | null;
   } | null;
@@ -286,6 +288,9 @@ export function enteredKeys(
     kon: "sex",
     namn: "name",
     farg: "color",
+    ogonfarg: "eye_color",
+    klofarg: "claw_color",
+    bukfarg: "belly_color",
     fodda_i_kullen: "litter_size",
     levande_efter_6_veckor: "litter_size6w",
     far: "father",
@@ -1335,6 +1340,26 @@ export function initialGrandparents(
     farmor: value("farmor"),
   };
 }
+
+/** #756: the sender's grandparents, in the shape initialGrandparents reads a proposal. */
+export const writtenGrandparents = (
+  raw: Record<string, unknown> | null | undefined,
+): Proposal => ({
+  fields: Object.fromEntries(
+    (["morfar", "mormor", "farfar", "farmor"] as const).map((key) => [
+      key,
+      {
+        value: null,
+        source: "läst",
+        read: ["genbanksnr", "ar_kull_individ"]
+          .map((part) => (raw?.[key] as Record<string, string>)?.[part])
+          .filter(Boolean)
+          .join(" "),
+      },
+    ]),
+  ),
+  checks: [],
+});
 
 // The reconciliation table (docs/inkorg.md, "Avstämning"): each row beside the
 // registry, recomputed from what the handler typed, and the checks in words.

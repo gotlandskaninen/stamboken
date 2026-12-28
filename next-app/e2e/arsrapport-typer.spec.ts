@@ -1034,7 +1034,7 @@ test("13. En väntande kull finns kvar efter omladdning och slutförs efter köp
   expect(await approval.json()).toMatchObject({ state: "godkand" });
 
   await loginInline(page, context, USERS.owner);
-  await page.reload();
+  await page.goto(`/stamboken/arsrapport/${herd}/2025`);
   await changeReport(page);
   await expect(litter.getByText("Kan slutföras")).toBeVisible();
   await litter

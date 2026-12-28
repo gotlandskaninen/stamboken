@@ -786,6 +786,12 @@ försäljningen underskriften ska gälla, inte en äldre försäljning på samma
 - **Nej eller osäkert, fråga säljaren först.** Fyll i **Säljdatum** och klicka **Skicka
   försäljningsbegäran**. Välj det när rutan på intyget är tom eller går dåligt att läsa.
 
+Står det inget datum på intyget eller i mejlet, bockar du i **Datumet är okänt** i stället för att
+gissa. Säljaren måste då skriva datumet för att kunna godkänna. Svarar köparen med datumet på mejlet medan begäran väntar på säljaren, klickar
+du **Dra tillbaka begäran** och skickar en ny med datumet. Ligger den hos genbanksansvarig säger du
+datumet till hen. Rutan finns bara när du skickar en begäran: en försäljning som registreras
+direkt behöver alltid ett datum.
+
 Frågan visas inte för ett digitalt intyg eller för det nya pappersintyget, som inte har någon ruta
 för säljarens underskrift, och inte för en kanin i GX1/MX1. Har säljaren redan svarat att kaninen
 fanns kvar efter säljdatumet går det inte att registrera direkt: skicka en försäljningsbegäran, så
@@ -832,12 +838,14 @@ adress som inte finns i matrikeln räknas det som ditt: se då själv efter att 
 fattas.
 
 **Försäljningsbegäran hos genbanksansvarig.** En begäran som säljaren inte har svarat på inom 14
-dagar, som säljaren inte kan få, som säljaren har avvisat, eller där säljaren har svarat att
-kaninen finns kvar på säljdatumet eller senare (till exempel **Finns kvar** den 31 december), blir
+dagar, som säljaren inte kan få, som säljaren har avvisat, där säljaren inte vet säljdatumet, eller
+där säljaren har svarat att kaninen finns kvar på säljdatumet eller senare (till exempel **Finns kvar** den 31 december), blir
 ett ärende **Försäljningsbegäran** med kaninens nummer i kön, med köparens
 besättning som avsändare. Det visar kaninen, köparen, säljaren,
 säljdatumet och varför begäran har kommit hit, och säljarens skäl när säljaren har avvisat den.
-Har säljaren angett ett annat säljdatum än köparen står det också.
+Har säljaren angett ett annat säljdatum än köparen står det också. Står det att säljdatumet är okänt
+frågar du köparen. Går det inte att få fram exakt, skriver du det datum som går att få fram. Utan datum
+kan försäljningen inte godkännas.
 Gäller det en händelse efter säljdatumet rättar du först historiken på kaninens sida. Ärendet tas
 inte som andra ärenden. Är du genbanksansvarig i köparens genbank klickar du **Svara i säljarens
 ställe**. Kontrollera **Säljdatum** och klicka **Godkänn försäljningen**, så registreras
@@ -1096,7 +1104,8 @@ på dess sida och svara medlemmen från ärendet.
 densamma som i listan, med ärendets nummer ovanför:
 
 - **Anmält köp** – en medlem har anmält ett köp i årsrapporten. Kortet visar **Kanin**,
-  **Säljare**, **Köpare** och **Datum**. **Registrera försäljningen** öppnar kaninens sida
+  **Säljare**, **Köpare** och **Datum**. Har medlemmen skrivit av intyget står det ovanför
+  fotot, under **Avskriften, som medlemmen skrev den**. **Registrera försäljningen** öppnar kaninens sida
   med säljdialogen ifylld. Väntar säljarens egen försäljning står det i stället att du
   godkänner den i årsrapportens statusvy, med länken **Öppna statusvyn**. En genbankshjälpare
   har varken knappen eller länken.
