@@ -513,6 +513,14 @@ export default function IntegritetspolicyPage() {
               har mejlat inläsningen. I papperskorgen ligger kopian i 30 dagar
               innan den raderas.
             </p>
+            <p>
+              De som arbetar i föreningens gemensamma inkorg kan skriva interna
+              anteckningar i ett ärende, till exempel om vad du eller någon
+              annan har berättat i telefon. Det gör de för att kunna sköta
+              ärendet och lämna över det till varandra (berättigat intresse).
+              Anteckningarna ses bara av dem som arbetar i inkorgen och av
+              systemansvarig, och de tas bort efter 12 månader.
+            </p>
           </Section>
 
           <Section title="När du tycker till om Stamboken">
@@ -634,7 +642,7 @@ export default function IntegritetspolicyPage() {
 
           <p>
             Styrelsen antog integritetspolicyn den 22 november 2026. Texten
-            ändrades senast den 27 december 2026.
+            ändrades senast den 28 december 2026.
           </p>
         </Box>
       </Box>
