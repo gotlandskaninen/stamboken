@@ -90,9 +90,10 @@ const asMatched = (payload: Record<string, unknown>) =>
 // Rows a fill leaves empty when the register cannot confirm them: what the sender wrote there is shown instead
 const UNFILLED = [
   ["paper_number", "Individnummer"],
+  ["birth_date", "Födelsedatum"],
+  ["color", "Färg"],
   ["father", "Far"],
   ["mother", "Mor"],
-  ["color", "Färg"],
 ] as const;
 
 function TranscriptionNote({
@@ -114,6 +115,8 @@ function TranscriptionNote({
     const field = proposal?.fields[key];
     return field && field.value == null && field.read;
   });
+  // Why: the server's own words, before the handler has typed anything (#790)
+  const wrong = (proposal?.checks ?? []).filter((c) => c.ok === false);
   const fill = (
     <button
       type="button"
@@ -140,10 +143,19 @@ function TranscriptionNote({
         </blockquote>
       )}
       {proposal && note && <p>{fill}</p>}
+      {wrong.length > 0 && (
+        <>
+          <p>Det här stämmer inte i avskriften:</p>
+          <ul aria-label="Det här stämmer inte i avskriften">
+            {wrong.map((c) => (
+              <li key={c.text}>{c.text}</li>
+            ))}
+          </ul>
+        </>
+      )}
       {unfilled.length > 0 && (
         <p>
-          Fylls inte i eftersom registret inte bekräftar det, men avsändaren
-          skrev:{" "}
+          Jämför med fotot och skriv in själv. Avsändaren skrev:{" "}
           {unfilled
             .map(
               ([key, label]) => `${label} ${proposal?.fields[key]?.read ?? ""}`,

@@ -597,7 +597,9 @@ sina egna kaniner blir du alltså avsändare.
    och "Intygsnumret är ledigt". De räknas också om medan du skriver. Skiljer en far- eller
    morförälder kan de föreslå varför, till exempel "troligen felskrivet eller felläst".
    Har den som skickade in intyget skrivit av det visas avskriften ovanför tabellen, och **Fyll i
-   avskriften** lägger in den i fälten. Jämför den med fotot.
+   avskriften** lägger in den i fälten. Jämför den med fotot. Stämmer något inte, till exempel att
+   individnumret inte passar kullen, står det där direkt, med det avsändaren skrev. Det fylls inte i:
+   titta på fotot och skriv in det själv.
    Rader med stjärna (*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
    själv, individnumret och intygsnumret på pappret, kön (**Hona** eller **Hane**),
    födelsedatum, färg ur genbankens lista, antal födda, antal levande efter 6 veckor (högst antal

@@ -3331,7 +3331,40 @@ it("shows a written number the register does not confirm, which the fill leaves 
       },
     }),
   );
-  expect(screen.getByText(/avsändaren skrev: Far G9001-2412\./)).toBeTruthy();
+  expect(screen.getByText(/Avsändaren skrev: Far G9001-2412\./)).toBeTruthy();
+});
+
+it("says why a written number is not filled in, before anything is typed (#790)", () => {
+  const unfit =
+    "Individnumret stämmer inte med kullen. Stamboken ger G9001-2514.";
+  show(
+    doc({
+      proposal: null,
+      interpretation_status: "vantar",
+      transcription: { genbanksnr: "G9001-2524", fodelsedatum: "20 maj -25" },
+      transcription_proposal: {
+        fields: {
+          paper_number: { value: null, source: "avviker", read: "G9001-2524" },
+          birth_date: { value: null, source: "osäker", read: "20 maj -25" },
+        },
+        checks: [
+          { ok: false, text: unfit },
+          { ok: true, text: "Intygsnumret är ledigt." },
+          { ok: null, text: "Kull i Stamboken: född 2025-05-20." },
+        ],
+      },
+    }),
+  );
+  const why = screen.getByRole("list", {
+    name: "Det här stämmer inte i avskriften",
+  });
+  expect(why).toHaveTextContent(unfit);
+  expect(why.children).toHaveLength(1); // only what is wrong
+  expect(
+    screen.getByText(
+      /Avsändaren skrev: Individnummer G9001-2524, Födelsedatum 20 maj -25\./,
+    ),
+  ).toBeTruthy();
 });
 
 it('a grandparent from the transcription says so, and offers "Intyget är fel" (#756 with #763)', async () => {
