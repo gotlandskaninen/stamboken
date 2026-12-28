@@ -597,7 +597,10 @@ sina egna kaniner blir du alltså avsändare.
    och "Intygsnumret är ledigt". De räknas också om medan du skriver. Skiljer en far- eller
    morförälder kan de föreslå varför, till exempel "troligen felskrivet eller felläst".
    Har den som skickade in intyget skrivit av det visas avskriften ovanför tabellen, och **Fyll i
-   avskriften** lägger in den i fälten. Jämför den med fotot.
+   avskriften** lägger in den i fälten. Jämför den med fotot. Under **Det här behöver du
+   kontrollera** står vad Stamboken inte kan bekräfta, och efter **Fylls inte i** vad avsändaren
+   skrev som inte läggs in: titta på fotot och skriv in det själv. Att något står där betyder inte
+   att avskriften är fel, den kan bara vara ofullständig.
    Rader med stjärna (*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
    själv, individnumret och intygsnumret på pappret, kön (**Hona** eller **Hane**),
    födelsedatum, färg ur genbankens lista, antal födda, antal levande efter 6 veckor (högst antal
@@ -677,7 +680,8 @@ sina egna kaniner blir du alltså avsändare.
    ärendet är öppet, genbanksansvarig för kaninens genbank och administratör när som helst.
    Kopian på kaninen ersätts. Är kaninen i en genbank där du inte är hjälpare lämnar du ärendet
    till genbanksansvarig. Har kaninen fått ett annat intygsnummer sedan fotot sparades kan du
-   inte kryssa i att intyget stämmer.
+   inte kryssa i att intyget stämmer. Har du sagt att intyget är fel och att Stamboken stämmer finns rutan inte alls, för ett sådant
+   intyg kan inte märkas som kontrollerat.
 5. Visar intyget en försäljning registrerar du den innan du bekräftar maskningen: öppna
    **Visar intyget en försäljning?** och fyll i **Individnummer**, **Köparens besättning**
    eller **Köparen har ingen besättning i genbanken** (sparas på GX1 eller MX1) och **Säljdatum**.
@@ -736,14 +740,17 @@ anteckningarna på gul bakgrund. Under en fråga står hur det gick: **Skickas s
 ännu**, **Besvarat** eller **Inte skickat** med skälet. Väntar ärendet står det överst vad det väntar på, vem som
 ska svara och sedan när.
 
-Under det senaste meddelandet finns tre knappar när ärendet är ditt. Den första heter **Svara** och avsändarens
+Under det senaste meddelandet finns fyra knappar när ärendet är ditt. Den första heter **Svara** och avsändarens
 namn, och mejlar den som skickade in ärendet, också när ärendet saknar besättning. **Fråga någon annan** mejlar en
 uppfödare eller genbankens andra genbanksansvariga. Du väljer vem i formuläret. Besättningen som kaninen på intyget
 kommer från är ifylld, och du kan skriva en annan: hela koden med bokstav, i en genbank där du arbetar. Går
 uppfödaren inte att läsa ut av intyget, eller är det avsändarens egen besättning, skriver du själv besättningen
-som ska få frågan. Den tredje knappen är **Skriv anteckning**, se längre ned.
+som ska få frågan. De andra två är **Be en kollega titta** och **Skriv anteckning**, se längre
+ned.
 
-Formuläret säger vem mejlet går till innan du skickar. Skriv frågan och klicka **Skicka mejlet**. Vill du skicka en
+Formuläret säger vem mejlet går till innan du skickar. Skriv frågan och klicka **Skicka mejlet**. Texten och vem
+den ska till ligger kvar om du går till ett annat ärende, tills du skickar, avbryter eller loggar ut. Om ärendet har
+flyttats till den andra genbanken, eller avsändaren inte längre kan få mejl, väljer du mottagare igen. Vill du skicka en
 del av fotot öppnar du ärendets egen sida med **Visa registrering och historik** och kryssar i **Skicka med en del
 av fotot** i formuläret. Då lägger sig en streckad ram på fotot. Klicka **Visa fotot** och dra ramen runt det
 frågan gäller, så följer den delen med mejlet.
@@ -752,7 +759,14 @@ frågan gäller, så följer den delen med mejlet.
 fortfarande från den första frågan. Väntar ärendet på en försäljning, en förälder eller en komplettering klickar
 du **Arbeta vidare** först. När svaret kommer blir ärendet ditt och taget igen, och du får en notis. Ett svar från
 någon annan, eller från en avsändare som inte gick att bekräfta, blir ett eget ärende med raden
-**Gäller kanske** och en länk till ditt ärende.
+**Det här kan vara ett svar i** och en länk till ditt ärende.
+
+**Flytta ett svar till rätt ärende.** I ärendet med svaret ser du vem som skrev, från vilken adress, och vad det
+andra ärendet väntar på: frågan och vem den gick till. Hör de ihop klickar du **Flytta svaret till ärende** med numret. Texten och fotona följer med,
+ärendet med svaret stängs och det andra ärendet öppnas. Där står svaret bland meddelandena med **Flyttat från
+ärende**, och med **Okänd adress** om adressen inte finns i matrikeln. Blev det fel klickar du **Ångra flytten**
+under svaret. Det går så länge inget foto i svaret är sparat, avfärdat eller väntar på en
+försäljning. Bara ett ärende som är nytt eller taget går att flytta.
 
 **Köpt kanin.** Gäller intyget en kanin som redan står i Stamboken hos en annan besättning än
 ärendets, behöver avsändaren en försäljning. Välj då **Köpt kanin** under **Det intyget visar**,
@@ -891,7 +905,7 @@ utan foton och text. Ett nytt svar börjar om tiden.
 annan i samma besättning, visar ärendet **Fler ärenden** med antalet öppna och stängda. Öppna
 raden för att se varje ärendes läge, vem som har det och om det gäller samma person, samma
 e-postadress (som flera kan dela) eller samma besättning. Har ett ärende fått ett svar som inte
-kunde läggas på det står **Kanske ett svar** med en länk. Länkarna öppnas i en ny flik. Ett mejl
+kunde läggas på det står **Kanske ett svar** med en länk överst bland meddelandena. Ett mejl
 vars avsändare inte är bekräftad kopplas inte ihop med andra ärenden. Gamla mejl gallras, så
 listan visar bara det som finns kvar. Är du genbanksansvarig leder **Tilldela alla öppna ärenden i
 besättningen** till inkorgen med besättningen ifylld; välj person under **Till** och klicka på
@@ -902,18 +916,40 @@ knappen.
 besättningens innehavare eller ingen särskild person) och klickar **Spara anteckningen**. Det går
 för alla som arbetar i ärendets genbank, utan att ta över ärendet, också när det är stängt.
 Går du till ett annat ärende innan du har sparat ligger texten kvar, och ärendets rad i listan säger **Du har
-en anteckning som inte är sparad**. Är gruppen hopfälld syns inte raden. Stänger du fliken i webbläsaren
-försvinner texten.
+skrivit något som inte är sparat eller skickat**. Är gruppen hopfälld syns inte raden. Stänger du fliken i webbläsaren
+eller loggar ut försvinner texten.
 Anteckningen står bland meddelandena med gul bakgrund, ditt namn och datumet. Den mejlas
 aldrig och syns inte under Mina inskick, och den som bara får läsa ärendet (den andra genbanken) ser den
 inte. Skriv bara det som behövs, så som du kan visa personen, aldrig hälsa, personnummer eller
 omdömen. Anteckningar och skälen i **Varför?** tas bort efter 12 månader. Begär någon att få se sina
 uppgifter ska anteckningar om personen med, men inte det som står om andra.
 
+**Be en kollega titta.** Vill du att en kollega tittar på ett ärende som är ditt klickar du **Be en kollega titta**.
+Välj vem, skriv frågan, välj vem den gäller och klicka **Fråga** och namnet. I listan står de andra som arbetar i
+ärendets genbank. Kollegan får en notis och ser ärendet under **Nytt till dig**, med din fråga överst. Ärendet ligger
+kvar hos dig. Väntar det inte på något annat säger raden i listan vem du har bett titta, tills kollegan har svarat.
+
+Är det du som har fått frågan klickar du **Svara** och kollegans namn, skriver och klickar **Spara svaret**. Har du
+inget att skriva räcker det med **Jag har tittat**. Den som frågade ser ärendet under **Nytt till dig**, med svaret
+överst. Inget av det mejlas till avsändaren. Frågan försvinner om ärendet stängs eller någon annan får det, men texten
+står kvar bland meddelandena. Hade du börjat skriva ett svar står det kvar överst i ärendet, och du kan spara det som en anteckning.
+
+**Påminn mig.** Vill du vänta med ett ärende som är ditt klickar du **Påminn mig** och väljer **Om en vecka**, **Om två
+veckor**, **Om en månad** eller en annan dag, högst 90 dagar fram. Till dess ligger ärendet under **Väntar**, och raden
+säger vilken dag. Kollegorna ser i ärendet vilken dag du följer upp det, tills den dagen kommer. Då står ärendet under
+**Behöver följas upp** och du får en notis. Välj en ny dag om du vill vänta längre, eller klicka **Ta bort påminnelsen**.
+
+Dagen gäller ärendet som det är nu. Den tas bort när ärendet får ett nytt läge, till exempel när svaret du väntade på
+kommer eller du klickar **Arbeta vidare**, när du skickar en fråga, och när ärendet läggs tillbaka, lämnas till
+genbanksansvarig eller stängs. Den följer med om någon annan får ärendet. Kommer det något nytt utan att läget ändras
+står ärendet under **Nytt till dig** tills du har läst det. Ett ärende som väntar på komplettering kan inte få en dag
+efter den då det tas bort.
+
 **Påminnelser.** Har ett ärende väntat i 7 dagar på svar, på komplettering eller hos
 genbanksansvarig får handläggaren notisen "Ett ärende har väntat i 7 dagar" med ärendets nummer. Har ärendet ingen
 handläggare går den till genbanksansvariga. Efter 14 dagar får genbanksansvariga en notis. Varje
-notis kommer en gång, och notiserna är med i morgonsammandraget.
+notis kommer en gång, och notiserna är med i morgonsammandraget. Har handläggaren valt en dag med **Påminn mig** kommer
+de tidigast en vecka efter den dagen.
 
 En genbankshjälpare sparar bara det en uppfödare får spara: en ny kanin, pappersintyget
 på en kanin som saknar intyg och en försäljning med datum efter kaninens senaste
@@ -966,8 +1002,9 @@ bara för administratör.
 
 <!-- route: /stamboken/inkorg -->
 
-Överst står hur många ärenden som behöver dig, och **Sök besättning**. Under det ligger de
-öppna ärendena i grupper efter vad de kräver av dig. När du öppnar ett ärende visas det till höger och
+Överst står hur många ärenden som behöver dig, och **Sök besättning**. Samma siffra står vid **Inkorg**
+i menyn. På telefon står den på menyknappen, och när inget ärende behöver dig står antalet olästa
+notiser där. Under sökrutan ligger de öppna ärendena i grupper efter vad de kräver av dig. När du öppnar ett ärende visas det till höger och
 listan ligger kvar till vänster. På en mindre skärm ser du listan eller ärendet, och **Tillbaka
 till listan** går tillbaka. Den som inte arbetar i kön får "sidan finns inte".
 
@@ -975,21 +1012,26 @@ till listan** går tillbaka. Den som inte arbetar i kön får "sidan finns inte"
 
 - **Nytt till dig**: i ett ärende du har har det kommit ett svar, en kollega har skrivit en
   anteckning, eller så kan ett mejl vara svaret du väntar på. När du har öppnat ärendet räknas det som läst.
-  Det står kvar i gruppen tills du går vidare.
+  Det står kvar i gruppen tills du går vidare. Här står också ärenden som en kollega vill att du tittar på.
+  De står kvar tills du har svarat, också när du har öppnat dem.
 - **Du ska besluta**: för genbanksansvarig och administratör. Ärenden som har lämnats till
   genbanksansvarig, frågor från en kollega, och det bara genbanksansvarig kan göra: ändra kön, godkänna
   en försäljning och registrera ett anmält köp. Har en genbanksansvarig tagit ärendet står det inte kvar hos
   de andra. En ändring av kön ligger under **Väntar** medan medlemmen har en fråga att svara på.
-- **Behöver följas upp**: ärenden du har som har väntat i 7 dagar eller stått still. En
-  genbanksansvarig ser också kollegors ärenden som har väntat i 14 dagar eller stått still, och
-  ärenden utan handläggare som har väntat i 7 dagar.
+- **Behöver följas upp**: ärenden du har som har väntat i 7 dagar eller stått still, och dem där den valda
+  dagen har kommit (**Påminn mig**). En
+  genbanksansvarig ser också ärenden utan handläggare som har väntat i 7 dagar.
+- **Har blivit liggande hos andra**: för genbanksansvarig och administratör. Kollegors ärenden som har
+  väntat i 14 dagar eller stått still. Har kollegan valt en dag med **Påminn mig** står ärendet här tidigast en vecka
+  efter den. Välj en person efter **Ge till** under raden och klicka **Tilldela**.
 - **Du arbetar med**: ärenden du har tagit och kan fortsätta med.
-- **Nya att ta**: ingen har tagit dem än.
-- **Väntar**: dina ärenden som väntar på svar. De kommer tillbaka när svaret har kommit.
+- **Nya att ta**: ingen har tagit dem än. Har en kollega öppnat ett ärende den senaste timmen står det vem och hur
+  dags, i raden och i ärendet. Du kan ta det ändå.
+- **Väntar**: dina ärenden som väntar på svar eller på den dag som är vald med **Påminn mig**. De kommer tillbaka då.
 - **Andra har hand om**: resten, så att du kan se vem som har vad.
 
-De tre första grupperna är de som behöver dig. I dem och i **Du arbetar med** säger varje rad vad som
-har hänt, och knappen vad du gör: **Läs**, **Jämför**, **Öppna**, **Följ upp** eller **Fortsätt**. Du kan
+De fyra första grupperna är de som behöver dig. I dem och i **Du arbetar med** säger varje rad vad som
+har hänt, och knappen vad du gör: **Läs**, **Jämför**, **Svara**, **Öppna**, **Följ upp** eller **Fortsätt**. Du kan
 klicka var som helst på raden. Under står ärendets nummer, vad det gäller och vem som skickade det, eller
 hos vem det ligger. I de andra grupperna står ämnet först, och till höger läget (till exempel **Pågår
 (namn)** eller **Väntar på svar från G9002**) och hur länge läget har varat. Ett foto utan rubrik heter
@@ -1003,13 +1045,16 @@ telefon, och när ett ärende är öppet, finns länkar överst till **Du arbeta
 Färgen säger vem som ska göra något härnäst: blå när ärendet är nytt eller pågår, gul när vi väntar
 på avsändaren, uppfödaren eller en förälder, lila för genbanksansvarig, grön för klart och grå streckad
 för dubblett och skräp. Märkena "kan vara oskarp", "bevis saknas", "står still", "bilden sparades inte"
-och "har väntat länge" (7 dagar eller mer) visar vad som behöver ses över.
+och "har väntat länge" (7 dagar eller mer) visar vad som behöver ses över. "Har väntat länge" visas
+inte förrän en vecka efter en dag som är vald med **Påminn mig**.
 
 **Under grupperna** finns **Klara**, med de stängda ärendena i en egen lista (**Äldst först** eller
 **Nyast först**, 50 i taget), och **Visa alla genbanker** eller **Visa bara mina genbanker**.
 Genbanksansvariga och hjälpare ser först bara ärenden i sina egna genbanker och ärenden utan genbank,
-och administratörer ser alla. Siffran överst räknar alltid alla ärenden som behöver dig.
-**Vad betyder lägena?** förklarar texterna och färgerna. **Ge en hel besättning till en person** finns för
+och administratörer ser alla. Siffran överst och i menyn räknar alltid alla ärenden som behöver dig.
+**Vad betyder lägena?** förklarar texterna och färgerna. **Är någon borta?** finns för genbanksansvarig och
+administratör: välj personen, så visar listan de öppna ärenden som ligger där. Välj sedan någon under **Ge alla
+till** och klicka **Tilldela**, eller öppna ett ärende i taget. I den listan finns bara de som kan få alla ärendena. **Tillbaka till hela inkorgen** visar allt igen. **Ge en hel besättning till en person** finns för
 genbanksansvarig och administratör. Valen ligger i adressen, så en lista går att länka.
 
 **Det valda ärendet** till höger: ämnet,
@@ -1029,9 +1074,8 @@ försäljning som är din), **Lägg tillbaka**, **Nästa
 ärende** och **Nästa lediga ärende**. **Nästa ärende** går till raden under i listan du har
 framme, också över till nästa grupp och till ärenden som ligger under **Visa alla**. **Nästa lediga
 ärende** går till det äldsta ärendet i **Nya att ta** efter det öppna, och börjar om från det äldsta
-när inget finns efter. Syns det inte i listan lämnar du sökningen. Finns inget att gå till är knappen grå. Sedan fotona, mejlet, **Nämnda kaniner** (länkar till kaninerna som mejlet
-nämner) och **Om ärendet** med **Skickat av**, **Typ** och **Inkommet**, och när det finns
-**Gäller kanske** och **Kanske ett svar**. Under dem **Fler ärenden**, hopfälld. Länken **Visa
+när inget finns efter. Syns det inte i listan lämnar du sökningen. Finns inget att gå till är knappen grå. Sedan fotona och mejlet (mejlet först när det kan vara ett svar i ett annat ärende), **Nämnda kaniner** (länkar till kaninerna som mejlet
+nämner) och **Om ärendet** med **Skickat av**, **Typ** och **Inkommet**. Under dem **Fler ärenden**, hopfälld. Länken **Visa
 registrering och historik** öppnar [Inkorg – ärende](#inkorg--ärende). En administratör
 kan klicka på kontonamnen och kommer då till kontot i adminpanelen.
 
@@ -1048,7 +1092,7 @@ Se [Arbeta i inkorgen](#arbeta-i-inkorgen).
 
 Tre kolumner på en dator, under varandra på en telefon. Till vänster dokumenten med sin
 status (Att lägga in, Väntar på förälder, Inlagt, maskning kvar, Klart eller Avfärdat),
-ärendets läge, handläggare, avsändare och meddelande, **Kanske ett svar** och de hopfällda
+ärendets läge, handläggare, avsändare och meddelande, de hopfällda
 **Fler ärenden** och **Kaniner i Stamboken**, knapparna som ärendets läge och din
 roll tillåter, och **Historik**, som är hopfälld tills du öppnar den. I mitten fotot med
 verktygen, varningar som "kan vara oskarp" och "samma bild i ärende 12", och **Typ**,
@@ -1061,7 +1105,7 @@ spara finns inte. Har du inte ärendet står det vem som har det, med **Jag tar
 den** eller **Ta över**; du kan bara spara när ärendet är ditt och taget. Ett mejlat ärende visar
 avsändarens adress (med "Avsändaren är inte bekräftad" när den inte gick att bekräfta; inget
 mejl skickas då till adressen), **Vidarebefordrat av** när någon som arbetar i inkorgen skickade
-mejlet vidare, **Gäller kanske** när det kan höra till ett annat ärende, och
+mejlet vidare, **Det här kan vara ett svar i** när det kan höra till ett annat ärende, och
 **Sparades inte** med namnen på bilagor som inte är foton eller PDF, är större än 25 MB, har en sida under 200 pixlar
 eller kom efter de tio första bilderna. På ett klart intyg finns **Gör om maskningen** för dem som
 får. **Svara** och **Fråga någon annan** finns bland meddelandena när ärendet är ditt, se [Arbeta i inkorgen](#arbeta-i-inkorgen).

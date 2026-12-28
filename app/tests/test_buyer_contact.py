@@ -1109,6 +1109,29 @@ class TestQueueDocuments(PurgeTest):
         ).fetchone()[0]
         self.assertEqual(found, 0)
 
+    def test_an_erasure_takes_the_address_off_the_item_the_proofs_mail_came_in_as(self):
+        db.BuyerContact.update(email="kopare@example.com", contact_consent_at=NOW).where(
+            db.BuyerContact.id == self.sale.holder_contact_id
+        ).execute()
+        moved, other = (
+            db.InboxItem.create(
+                kind="mail",
+                genebank=self.genebanks[0],
+                state="dubblett",
+                duplicate_of=self.item,
+                closed_at=NOW,
+                sender_address=address,
+                message_id_hash="a" * 64,
+            )
+            for address in ("Kopare@example.com", "annan@example.net")
+        )
+        for item in (moved, other):
+            db.InboxEvent.create(item=item, kind="svar_flyttat", detail={"to_item": self.item.id})
+        buyer_contact.erase_buyer_contact(self.sale.holder_contact_id, self.manager)
+        moved, other = db.InboxItem.get_by_id(moved.id), db.InboxItem.get_by_id(other.id)
+        self.assertEqual((moved.sender_address, moved.message_id_hash), (None, None))
+        self.assertEqual(other.sender_address, "annan@example.net")
+
     def test_a_void_clears_the_documents_linked_to_the_sale(self):
         void_herd_tracking(self.sale.id, self.manager, "Fel kanin")
         self.assertScrubbed([self.certificate, self.photo], [self.proof, self.other])

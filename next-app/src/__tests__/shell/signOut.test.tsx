@@ -77,6 +77,8 @@ describe("sign-out (#679)", () => {
   it.each(SURFACES)(
     "from %s: leaves when the server says so, else tells that the session may be open",
     async (_, ui, signOut) => {
+      sessionStorage.setItem("inkorg:3:prod:12:mejl", "{}"); // what is typed in the inbox goes (#773)
+      sessionStorage.setItem("marknad:3:prod:sok", "{}");
       render(ui, { wrapper: SnackbarProvider });
       post.mockResolvedValueOnce(new Response(null, { status: 502 }));
       signOut();
@@ -86,6 +88,7 @@ describe("sign-out (#679)", () => {
         "Det gick inte att logga ut. Du kan fortfarande vara inloggad.",
       );
       expect(window.location.href).toBe("/stamboken");
+      expect(sessionStorage).toHaveLength(2);
       expect(post).toHaveBeenCalledWith("/auth/logga-ut", {
         method: "POST",
         keepalive: true,
@@ -94,6 +97,7 @@ describe("sign-out (#679)", () => {
       post.mockResolvedValueOnce(new Response(null, { status: 204 }));
       signOut();
       await waitFor(() => expect(window.location.href).toBe("/"));
+      expect(Object.keys(sessionStorage)).toEqual(["marknad:3:prod:sok"]);
     },
   );
 

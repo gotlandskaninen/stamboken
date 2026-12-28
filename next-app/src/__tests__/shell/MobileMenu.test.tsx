@@ -148,11 +148,11 @@ describe("MobileMenu", () => {
     expect(within(nav).getByText("Alla kaniner")).toBeInTheDocument();
   });
 
-  it("puts the unread count on Inkorg for a queue worker and on Notiser", () => {
-    const nav = renderMenu({ worksInQueue: true, unread: 4 });
-    expect(within(nav).getByRole("link", { name: /Inkorg/ })).toHaveTextContent(
-      "4",
-    );
+  it("counts what needs a queue worker on Inkorg and the unread on Notiser", () => {
+    const nav = renderMenu({ worksInQueue: true, unread: 4, needsYou: 2 });
+    expect(
+      within(nav).getByRole("link", { name: "Inkorg 2 ärenden behöver dig" }),
+    ).toHaveTextContent("Inkorg2");
     expect(
       within(nav).getByRole("link", { name: /Notiser/ }),
     ).toHaveTextContent("4");

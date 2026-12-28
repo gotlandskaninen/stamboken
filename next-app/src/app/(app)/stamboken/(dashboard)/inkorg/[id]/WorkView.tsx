@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import { formatTime } from "@/lib/inkorg";
+import { formatDay, formatTime } from "@/lib/inkorg";
 import { SexCase } from "../SexCase";
 import { useMode } from "@/lib/mode-context";
 import type { GenebankHerd } from "@/utils/saleRules";
@@ -14,7 +14,6 @@ import {
   findPaper,
   reinterpretDocument,
   removeCopy,
-  resumeItem,
   takeItem,
   updateDocument,
   undoDocument,
@@ -34,6 +33,7 @@ import {
   UPPER_TWO_THIRDS,
 } from "../image";
 import {
+  askOf,
   ACTION_LABEL,
   canEditDocuments,
   canSave,
@@ -109,7 +109,10 @@ import { OtherCases } from "./OtherCases";
 import { RabbitCards } from "./RabbitCards";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
+import { AskedToLook } from "../AskedToLook";
+import { JustOpened } from "../JustOpened";
 import { WriteNote } from "../WriteNote";
+import { MoveAnswer } from "../MoveAnswer";
 import { OneMoreRabbit, SalePanel } from "./SalePanel";
 import { readsMatrikel } from "@/components/individual/BuyerFields";
 import styles from "../inkorg.module.css";
@@ -141,9 +144,12 @@ const EVENT_LABEL: Record<string, string> = {
   kon_avslagen: "Kön inte godkänt",
   besattning: "Besättning vald",
   flyttad: "Flyttat",
+  svar_flyttat: "Svaret flyttat", // #412
+  flytt_angrad: "Flytten av svaret ångrad",
   forsaljning: "Försäljningsbegäran skickad",
   forsaljning_slut: "Försäljningsbegäran avslutad",
   saljaren_svarade: "Säljaren svarade", // #542: a no, or a later event, sends it here
+  paminnelse: "Påminnelse", // "Påminn mig" (#743)
   anteckning: "Anteckning skriven", // its text shows in the thread above (#403)
 };
 
@@ -186,12 +192,18 @@ function eventText(e: InboxEvent): string {
     // attested (#463): the breeder ticked in the registration dialog that the data matches the paper; from the
     // rabbit's page (#532, "pappersintyg") the member ticked that the registry's rows match it
     return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}${renamed}${texts}`;
+  if (e.kind === "paminnelse")
+    return d.on ? `${label}: ${formatDay(d.on)}` : "Påminnelsen borttagen";
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
   if (e.kind === "besattning") return `${label}: ${d.herd}`;
   if (e.kind === "flyttad")
     return d.letter // by the rabbit's number on the certificates, when it came (#506)
       ? `${label} till ${d.to}, eftersom kaninens nummer på intyget börjar med ${d.letter}`
       : `${label}${d.from ? ` från ${d.from}` : ""} till ${d.to}`;
+  if (e.kind === "svar_flyttat") return `${label} till ärende ${d.to_item}`;
+  if (e.kind === "flytt_angrad") return `${label} (ärende ${d.other_item})`;
+  if (e.kind === "svar" && d.moved_from)
+    return `${label}, flyttat från ärende ${d.moved_from}`;
   if (e.kind === "forsaljning")
     return d.direct // registered at once (#450, #734): nothing was sent
       ? `Försäljning registrerad direkt från ${d.seller}: ${d.number}${d.signed ? ". Handläggaren angav att säljaren har undertecknat försäljningen på intyget" : ""}${kept}`
@@ -462,7 +474,7 @@ export function WorkView({
   // "Stämmer med registret": the handler's own tick, every time; the reading only proposes it.
   const [matchedCorrection, setMatchedCorrection] = useState<number | null>();
   const shownCorrection = doc?.seen_correction ?? null;
-  const matches = matchedCorrection === shownCorrection;
+  const matches = !doc?.paper_wrong && matchedCorrection === shownCorrection;
   // Nothing saved from it yet: its type can change and it can be dismissed.
   const fresh = doc?.status === "ny" || doc?.status === "vantar_foralder";
   // A purchase notice's photo is looked at and dismissed only: never read, so no type, format or Tolka igen.
@@ -697,14 +709,7 @@ export function WorkView({
       case "arbeta_vidare":
       case "ta_over":
         return run(
-          () =>
-            action === "arbeta_vidare"
-              ? resumeItem(id, mode, shownAssignment(item))
-              : takeItem(
-                  id,
-                  mode,
-                  action === "ta_over" ? shownAssignment(item) : undefined,
-                ),
+          () => takeItem(id, mode, shownAssignment(item), action === "ta_over"),
           ({ undo }) => {
             focusCaseHeading();
             offerUndo(
@@ -937,6 +942,8 @@ export function WorkView({
           {notice} <Link href="/stamboken/inkorg">Till kön</Link>
         </p>
       )}
+      <JustOpened item={item} className={styles.opened} />
+      <AskedToLook key={`asked-${item.id}`} item={item} userId={user.id} />
       {/* A purchase notice has no form: its photo takes the room of both. */}
       <div className={styles.work} data-documents={!!doc && !purchase}>
         {/* A sex request reads from its top: what is asked, then the questions and answers (#682). */}
@@ -946,18 +953,25 @@ export function WorkView({
           </div>
         )}
         <MailThread item={item} userId={user.id} t={t} lang={i18n.language}>
-          {(asks || item.note_choices) && (
+          {(asks || item.note_choices || item.answer_to) && (
             <>
+              <MoveAnswer
+                key={`move-${item.id}`}
+                item={item}
+                userId={user.id}
+              />
               {asks && (
                 <AskBreeder
-                  // Another document closes the form: its herd was the other document's breeder.
-                  key={doc?.id ?? 0}
+                  // the managers are another genebank's after a move: the form looks at its draft again
+                  key={`ask-${item.genebank_id}`}
                   itemId={item.id}
+                  userId={user.id}
                   replyTo={item.reply_to ?? null}
                   breederHerd={
                     doc?.breeder_herd ?? item.waiting_on?.herd ?? null
                   }
                   managers={item.can_ask_managers === true}
+                  genebank={item.genebank_id}
                   // A part of the photo at an unsaved angle would be cut at the saved one.
                   documentId={doc && !masking && !unsavedAngle ? doc.id : null}
                   crop={
@@ -978,6 +992,7 @@ export function WorkView({
                   itemId={item.id}
                   userId={user.id}
                   choices={item.note_choices}
+                  people={item.ask_choices}
                 />
               )}
             </>
@@ -1565,7 +1580,11 @@ export function WorkView({
                       <button
                         key={a}
                         type="button"
-                        className="sb-btn"
+                        className={
+                          askOf(item, user.id) // the answer is the step (#409)
+                            ? "sb-btn sb-btn-secondary"
+                            : "sb-btn"
+                        }
                         disabled={pending}
                         onClick={() => doAction(a)}
                       >
@@ -1935,23 +1954,36 @@ export function WorkView({
                               Fotot visar inga säljar- eller köparuppgifter
                             </label>
                           )}
-                        <label className={styles.row}>
-                          <input
-                            type="checkbox"
-                            checked={matches}
-                            onChange={(e) =>
-                              setMatchedCorrection(
-                                e.target.checked ? shownCorrection : undefined,
-                              )
-                            }
-                          />
-                          Jag har jämfört intyget med registret och de stämmer
-                        </label>
-                        {checksPass(doc) && (
+                        {doc.paper_wrong ? (
                           <p className={styles.muted}>
-                            Förslag: stämmer. Tolkningen hittade{" "}
-                            {doc.individual} och alla kontroller gick igenom.
+                            Intyget är markerat som fel, så det kan inte märkas
+                            som kontrollerat.
                           </p>
+                        ) : (
+                          <>
+                            <label className={styles.row}>
+                              <input
+                                type="checkbox"
+                                checked={matches}
+                                onChange={(e) =>
+                                  setMatchedCorrection(
+                                    e.target.checked
+                                      ? shownCorrection
+                                      : undefined,
+                                  )
+                                }
+                              />
+                              Jag har jämfört intyget med registret och de
+                              stämmer
+                            </label>
+                            {checksPass(doc) && (
+                              <p className={styles.muted}>
+                                Förslag: stämmer. Tolkningen hittade{" "}
+                                {doc.individual} och alla kontroller gick
+                                igenom.
+                              </p>
+                            )}
+                          </>
                         )}
                       </>
                     )}

@@ -12,6 +12,7 @@ import utils.database as db  # noqa: E402
 import utils.inbox as inbox  # noqa: E402
 import utils.inbox_purge as inbox_purge  # noqa: E402
 import utils.mail as mail  # noqa: E402
+import utils.sale_request as sale_request  # noqa: E402
 
 from tests.ht_helpers import ht_row  # noqa: E402
 from tests.inbox_fixtures import APP, InboxTest  # noqa: E402
@@ -459,6 +460,38 @@ class TestTakeAndAssign(InboxTest):
         self.assertEqual(self.post("/angra", undo=batch["undo"]).status_code, 409)
         self.assertEqual([self.reload(i).assigned_to_id for i in (first, second)], [self.manager.id, self.manager.id])
         self.assertEqual(self.reload(third).assigned_to_id, self.helper.id)
+
+    def test_a_manager_gives_away_what_someone_who_is_away_has_in_their_genebank(self):
+        mine, other, free = self.item(), self.item(2), self.item()
+        self.mellerud_helper.add_role("helper", self.genebanks[0].id)
+        away = db.User.get_by_id(self.mellerud_helper.id)
+        for item in (mine, other):
+            inbox.take(item, away, over=False)
+        path = f"/api/v2/inkorg/tilldela?from_user={away.id}"
+        self.login("hjalp")
+        self.assertEqual(self.client.get(path).status_code, 403)
+        refused = self.post("/tilldela", from_user=away.id, user_id=self.helper.id, revision="x")
+        self.assertEqual(refused.status_code, 403)
+        self.login("man")  # manager of Gotland
+        preview = self.client.get(path).get_json()
+        self.assertEqual(preview["total"], 1)
+        self.assertEqual(preview["items"], [mine.id])
+        self.assertIn(self.helper.id, preview["can_take"])
+        self.assertEqual(self.client.get(f"{path}&herd=G1").status_code, 400)
+        for body in ({}, {"from_user": "1"}, {"from_user": True}, {"herd": "G1", "from_user": away.id}):
+            sent = self.post("/tilldela", user_id=self.helper.id, revision=preview["revision"], **body)
+            self.assertEqual(sent.status_code, 400, body)
+        given = self.post("/tilldela", from_user=away.id, user_id=self.helper.id, revision=preview["revision"])
+        self.assertEqual(given.get_json()["assigned"], [mine.id])
+        holders = [self.reload(i).assigned_to_id for i in (mine, other, free)]
+        self.assertEqual(holders, [self.helper.id, away.id, None])
+        self.assertEqual(self.post("/angra", undo=given.get_json()["undo"]).status_code, 200)
+        self.assertEqual(self.reload(mine).assigned_to_id, away.id)
+        self.login("admin")
+        both = self.client.get(path).get_json()
+        self.assertEqual(both["total"], 2)
+        self.assertNotIn(self.helper.id, both["can_take"])  # works in the one genebank only
+        self.assertIn(away.id, both["can_take"])
 
     def test_take_and_take_over(self):
         item = self.item(0)
@@ -942,6 +975,9 @@ class TestStateContext(InboxTest):
             db.InboxItem.id == escalation.id
         ).execute()
         self.assertEqual(waiting_on(), {"to": "genbanksansvarig", "herd": None})
+        # still a sale and no mail (#773), as the case itself says
+        self.assertIs(inbox.state_context([self.reload(item)])[item.id]["waits_for_sales"], True)
+        self.assertIs(sale_request.waits_for_sales(self.reload(item)), True)
         db.SaleRequest.update(state="avvisad").where(db.SaleRequest.id == older.id).execute()
         self.assertIsNone(waiting_on())
 
@@ -1081,6 +1117,41 @@ class TestNews(InboxTest):
         self.assertIsNone(self.shown())
 
 
+class TestJustOpened(InboxTest):
+    """#410: two who read the same case that nobody has."""
+
+    def shown(self, item, user):
+        item = self.reload(item)
+        opened = inbox.queue_items_json([item], user)[0]["opened"]
+        self.assertEqual(inbox.item_detail(item, user)["opened"], opened)
+        return opened
+
+    def test_a_colleague_sees_who_opened_a_case_that_nobody_has(self):
+        item = self.item()
+        inbox.open_item(item, self.helper)
+        event = item.events.where(db.InboxEvent.kind == "oppnad").get()
+        name = inbox.person_names([self.helper.id])[self.helper.id]
+        self.assertEqual(self.shown(item, self.manager), {"name": name, "at": inbox._iso(event.at)})
+        self.assertIsNone(self.shown(item, self.helper))  # their own
+
+        inbox.take(self.reload(item), self.helper, over=False)
+        self.assertIsNone(self.shown(item, self.manager))  # the row says who has it
+        inbox.release(self.reload(item), self.helper)
+        self.assertIsNone(self.shown(item, self.manager))  # put back: done with it
+        for _ in range(2):
+            inbox.open_item(self.reload(item), self.helper)  # and reads it again, within the hour
+        self.assertEqual(self.shown(item, self.manager)["name"], name)
+        self.assertEqual(item.events.where(db.InboxEvent.kind == "oppnad").count(), 2)
+
+    def test_only_the_last_hour(self):
+        item = self.item()
+        inbox.open_item(item, self.helper)
+        long_ago = inbox.now() - timedelta(hours=1, minutes=1)
+        db.InboxItem.update(state_changed_at=long_ago - timedelta(days=1)).where(db.InboxItem.id == item.id).execute()
+        db.InboxEvent.update(at=long_ago).where(db.InboxEvent.kind == "oppnad").execute()
+        self.assertIsNone(self.shown(item, self.manager))
+
+
 class TestGroups(InboxTest):
     """#743 `grouped=1`: every open item in one group, by what it asks of the reader."""
 
@@ -1101,15 +1172,38 @@ class TestGroups(InboxTest):
     def groups(self, name="hjalp", **query):
         return {row["id"]: row["group"] for row in self.listed(name, show=",".join(inbox.GROUPS), **query)["items"]}
 
+    def test_a_waiting_item_given_to_another_has_not_been_left_lying(self):
+        item = self.put(self.helper, "ofullstandig", 15)
+        self.assertEqual(self.groups("man")[item.id], "liggande")
+        shown = {
+            "assigned_to": self.helper.id,
+            "assigned_at": inbox._iso(item.assigned_at),
+            "state": item.state,
+            "state_changed_at": inbox._iso(item.state_changed_at),
+        }
+        db.InboxItem.update(state="tagen", state_changed_at=inbox.now()).where(db.InboxItem.id == item.id).execute()
+        refused = self.post(f"/{item.id}/tilldela", user_id=self.manager.id, **shown)  # an answer has come meanwhile
+        self.assertEqual(refused.status_code, 409)
+        self.assertIn("Titta på det igen", refused.get_json()["detail"])
+        self.assertEqual(self.reload(item).assigned_to_id, self.helper.id)
+        db.InboxItem.update(state=item.state, state_changed_at=item.state_changed_at).where(
+            db.InboxItem.id == item.id
+        ).execute()
+        other = db.User.get_by_id(self.mellerud_helper.id)
+        other.add_role("helper", self.genebanks[0].id)
+        self.assertEqual(self.post(f"/{item.id}/tilldela", user_id=other.id, **shown).status_code, 200)
+        self.assertEqual(self.reload(item).state_changed_at, item.state_changed_at)  # it waits as before (#740)
+        self.assertEqual(self.groups("man")[item.id], "andra")
+
     def test_each_item_stands_where_it_asks_something_of_the_reader(self):
         helper, manager = self.helper, self.manager
         cases = [  # the item, the helper's group, the manager's of the same genebank
             (self.put(), "nya", "nya"),
             (self.put(helper, "tagen"), "mina", "andra"),
-            (self.put(helper, "tagen", 20, stalled=True), "folj", "folj"),
+            (self.put(helper, "tagen", 20, stalled=True), "folj", "liggande"),
             (self.put(helper, "vantar_uppfodare", 6), "vantar", "andra"),
             (self.put(helper, "vantar_uppfodare", 7), "folj", "andra"),
-            (self.put(helper, "ofullstandig", 14), "folj", "folj"),
+            (self.put(helper, "ofullstandig", 14), "folj", "liggande"),
             (self.put(helper, "vantar_foralder", 8), "folj", "andra"),
             (self.put(manager, "vantar_uppfodare", 8), "andra", "folj"),
             (self.put(None, "hos_genbanksansvarig", 1), "andra", "beslut"),
@@ -1122,6 +1216,7 @@ class TestGroups(InboxTest):
             (self.put(None, "vantar_uppfodare", 9), "nya", "folj"),  # as the reminder after 7 days
             (self.put(self.mellerud_helper, "tagen"), "nya", "nya"),  # one who has no role here any more
             (self.put(self.mellerud_helper, "vantar_uppfodare", 9), "nya", "folj"),
+            (self.put(self.mellerud_helper, "tagen", 20, stalled=True), "nya", "folj"),
             (self.put(helper, "vantar_uppfodare", 1, stalled=True), "vantar", "andra"),  # the flag goes at night
             (self.put(helper, "tagen", 2, stalled=True), "mina", "andra"),
             (self.put(herd=2), "andra", "andra"),  # the other genebank's
@@ -1225,6 +1320,27 @@ class TestGroups(InboxTest):
         self.assertIn(waits.id, [r["id"] for r in self.listed(after=waits.id)["items"]])
         found = self.listed(herd="G2")
         self.assertEqual((found["total"], found["needs_you"]), (0, 1))  # a search does not change what needs one
+
+    def test_the_menu_counts_what_needs_the_user_as_the_list_does(self):
+        read = self.put(self.helper, "tagen")
+        inbox.log_event(read, self.manager, "anteckning", anteckning="Ringde.")
+        self.put(self.helper, "vantar_uppfodare", 15)
+        self.put()  # a new one to take needs no one in particular
+        closed = self.put(self.helper, "vantar_uppfodare", 15)
+        db.InboxItem.update(state="klar").where(db.InboxItem.id == closed.id).execute()
+
+        def menu(name):
+            self.login(name)
+            return self.client.get("/api/v2/inkorg/behover-dig").get_json().get("needs_you")
+
+        self.assertEqual((menu("hjalp"), self.listed()["needs_you"]), (2, 2))
+        self.assertEqual((menu("man"), self.listed("man")["needs_you"]), (1, 1))  # what a helper has left lying
+        self.login("owner")
+        self.assertEqual(self.client.get("/api/v2/inkorg/behover-dig").status_code, 403)
+        self.login("hjalp")
+        self.client.get(f"/api/v2/inkorg/{read.id}")  # opened: read, also while it keeps its place in the list
+        body = self.listed(after=read.id, group="nytt")
+        self.assertEqual((menu("hjalp"), body["needs_you"], body["items"][0]["group"]), (1, 1, "nytt"))
 
     def test_the_open_item_keeps_its_place_and_the_next_one_follows_it(self):
         read, second, late = [self.put(self.helper, "tagen") for _ in range(3)]

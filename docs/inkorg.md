@@ -253,15 +253,26 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
   För matchad mejlavsändare finns medlemmens namn i `member_name`. Listan visar kontots eller medlemmens
   namn och annars ”okänd avsändare”. Avsändaradressen finns i detaljsvaret.
 - `news` (#743, i kölistans rader, också i svaren från `ta`, `ta-over`, `slapp` och `tilldela`): vad som har
-  kommit på läsarens eget öppna ärende sedan hen fick det eller senast öppnade det: `{"kind": "svar" | "anteckning" | "kanske_svar", "at": …}`,
-  annars `null`. Ett svar går före en anteckning, och den före ett mejl som kanske är ett svar (`maybe_item`).
+  kommit på läsarens eget öppna ärende sedan hen fick det eller senast öppnade det: `{"kind": "svar" | "kollega" | "anteckning" | "kanske_svar", "at": …}`,
+  annars `null`. Ett svar går före en kollegas svar på **Be en kollega titta** (`kollega`), det före en anteckning, och den före ett mejl som kanske är ett svar (`maybe_item`).
   Säljarens svar på en försäljningsbegäran (`forsaljning_slut`) räknas som `svar`. Egna texter räknas inte. Att läsa notiserna ändrar inget, bara att öppna ärendet: `oppnad` loggas högst en
   gång i timmen per konto och post, men alltid när det fanns något nytt.
+- `asked` (#409, i kölistans rader): `true` när postens handläggare har bett läsaren titta på posten och inte har fått
+  svar. Raden ligger då i gruppen `nytt`, också när läsaren har öppnat posten.
+- `has_asked` (#409, i kölistans rader): namnen på dem som läsaren, som handläggare, har bett titta och som inte har
+  svarat.
+- `opened` (#410, i kölistans rader och detaljsvaret): `{"name", "at"}`, kollegan som senast öppnade en öppen post utan
+  handläggare, om det var den senaste timmen och efter att posten kom till sitt läge, annars `null`. Läsarens egna
+  öppnanden räknas inte. `oppnad` loggas högst en gång i timmen per person, så `at` kan vara den första av flera gånger.
+- `follow_up_on` ("Påminn mig", #743): dagen (`"2027-01-04"`) då handläggaren vill ha tillbaka posten, annars `null`.
 - `missing_proof`: en försäljning har registrerats utan försäljningsbevis ("bevis saknas").
 - `stalled`: "står still". Nattjobbet sätter den på en post som varit `tagen` i 14 dagar utan någon
   händelse (att öppna posten eller visa originalet räknas inte), och tar bort den när något har hänt.
   Genbanksansvariga i postens genbank får notisen `star_still`, en gång för varje gång posten stannar.
   En anteckning räknas inte som en händelse här.
+- Har handläggaren valt en dag (`follow_up_on`) får hen notisen `folj_upp` den dagen. `stalled` sätts och påminnelserna
+  nedan går tidigast en vecka efter den. Får handläggaren inte längre arbeta med posten får postens
+  genbanksansvariga notisen direkt, och nattjobbet tar bort dagen (`remind_follow_up`).
 - Påminnelser (#407): en post i `vantar_uppfodare`, `ofullstandig` eller `hos_genbanksansvarig` i 7 dagar
   sedan den kom dit (`state_changed_at`) ger handläggaren notisen `vantat_7`; saknas handläggare, eller
   får hen inte längre arbeta med posten, får postens genbanksansvariga den. Efter 14 dagar får
@@ -298,7 +309,12 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 
 `maybe_replies` (#406) är de poster som kom in som ett möjligt svar på den här (`maybe_item`):
 `[{"id": 57, "state": "ny", "unverified": true}]`, också stängda och flyttade till den andra
-genbanken; `unverified` när Gmail inte godkände avsändaren.
+genbanken, men inte ett svar som har flyttats in i posten; `unverified` när Gmail inte godkände avsändaren.
+
+`answer_to` (#412) är posten som ett mejl kanske är ett svar på (`maybe_item`), i listform med `refusal`: skälet till att
+svaret inte kan flyttas dit, eller `null`, och `asked`: `{"text", "address"}`, frågan som posten väntar på svar på och
+adressen den gick till när det var postens avsändare, annars `null`. `null` i stället för posten när det inte finns någon, när mejlets post är stängd
+och för den som inte arbetar i båda posternas genbank.
 
 `other_cases` (#404, "Fler ärenden") är samma avsändares och besättnings andra poster, eller `null`
 när det inte finns några: `{"open": [rad], "open_total": 12, "closed": [rad], "closed_total": 1, "herd_open": 1}` med
@@ -319,9 +335,11 @@ skickas.
 Listans rader och detaljsvaret har också de fält som lägets märke behöver (#599): `waiting_on`
 (`{"to": "innehavaren" | "avsandaren" | "genbanksansvarig" | "saljaren", "herd": "G9002" | null}` för en post i
 `vantar_uppfodare`, annars `null`; aldrig en adress). Den kommer från den senaste av försäljningsbegäran och frågan som började väntan;
-en fråga till under väntan (`further`) ändrar den inte.
+en fråga till under väntan (`further`) ändrar den inte. `last_asked` är id för den senaste frågan eller
+försäljningsbegäran på en post i `vantar_uppfodare`, annars `null`, och ändras med varje ny.
 Efter en försäljningsbegäran gäller den senaste begäran som fortfarande väntar: säljarens besättning, eller
-`genbanksansvarig` medan den är eskalerad; ingen väntande begäran ger `null`. `genebank_name` är rasen med gemener
+`genbanksansvarig` medan den är eskalerad; ingen väntande begäran ger `null`. `waits_for_sales` är sant medan
+posten väntar på sina försäljningsbegäranden och inte på ett mejl. `genebank_name` är rasen med gemener
 (gotlandskanin, mellerudskanin; `null` utan genbank), `genebank_managers` namnen på genbankens genbanksansvariga och
 `member_name` medlemmen som en länk eller ett matchat mejl namnger. Märkena är "Pågår (namn)",
 "Väntar på svar från …" och "Hos namn · ras".
@@ -406,8 +424,8 @@ dokumentet. Andra poster har inte nyckeln.
   med samma ram för ett foto som aldrig maskerats, oavsett format.
 - `waiting_for`: `null` eller en lista med de föräldranummer dokumentet väntar på.
 - `transcription`, `transcription_proposal`: `null`, eller det avsändaren skrev av på intyget (#463) och förslaget
-  som `build_proposal` gör av det, med samma form som `proposal`. Förslaget byggs om när handläggaren väljer
-  besättning, och båda töms när originalet gallras. Arbetsvyn visar dem bredvid tolkningens förslag med knappen
+  som `build_proposal` gör av det, med samma form som `proposal`. Förslaget räknas om mot registret varje gång
+  ett öppet ärende visas (#790), tills dokumentet är sparat; båda töms när originalet gallras. Arbetsvyn visar dem bredvid tolkningens förslag med knappen
   "Fyll i avskriften"; skillnader visas, och är de lika står bara "Samma i avskriften och bildtolkningen":
   två lika läsningar är inget bevis, så handläggaren jämför med fotot ändå. `transcription_proposal` är `null` för den som arbetar i kön men inte i postens genbank, eftersom förslaget visar vilka kaniner som finns i registret. Avsändarens `anteckning` visas som hon skrev den, också när hon inte skrev av något (Lägg till kanin skickar den som `photo_note` med fotot och den visas i Intyget mot registreringen); den ingår aldrig i förslaget, och `transcription_proposal` är `null` när bara en anteckning finns. Visas inte i Registrera kanin (`take`).
 - `interpretation_status`: bildtolkningen av fotot, se [Tolkning](#tolkning). `av` (tolkningen är
@@ -472,6 +490,8 @@ dokumentet. Andra poster har inte nyckeln.
 - `has_original`: originalet finns. `false` när det är gallrat eller raderat på begäran (se
   [Gallring](#gallring)); `…/original` svarar då 404.
 - `has_copy`: kopian finns.
+- `paper_wrong`: den senaste sparningen sa att intyget är fel och Stamboken stämmer (#763).
+  En försäljning eller ett bevis från samma foto ändrar det inte (#775).
 - `verified_at`: när handläggaren bekräftade kopian med "stämmer med registret"
   (`matches_registry` i [Maskning](#maskning-och-kopian-på-kaninen)), annars `null`. Dokumentet
   sparar också intygsnumret och individnumret det sparades med (`saved_certificate`, `saved_number`,
@@ -507,15 +527,16 @@ dokument går inte att öppna igen.
 
 | `kind` | `detail` |
 |---|---|
-| `inkommen` | `{"documents": 2}`; för ett mejl också `not_saved` (namnen på bilagor som inte sparades) och `maybe_item` (posten ett svar som inte fick läggas på den kanske gäller), när de finns, och `forwarded: true` när händelsens `user` vidarebefordrade mejlet (#601) |
-| `oppnad` | `null`; någon i kön öppnade posten (högst en gång i timmen per person och post, men alltid när det fanns `news`) |
+| `inkommen` | `{"documents": 2}`; för ett mejl också `not_saved` (namnen på bilagor som inte sparades) och `maybe_item` (posten ett svar som inte fick läggas på den kanske gäller), `maybe_question` (frågan mejlet svarade på) och `maybe_moved` (posten mejlet svarade på, när dess eget mejl redan låg som svar i `maybe_item`), när de finns, och `forwarded: true` när händelsens `user` vidarebefordrade mejlet (#601) |
+| `oppnad` | `null`; någon i kön öppnade posten (högst en gång i timmen per person och post, men alltid när det fanns `news`, och igen när en post utan handläggare har bytt läge sedan dess) |
 | `tagen` | `null` |
 | `slappt` | `null` (Lades tillbaka) |
 | `angrad` | `{"event": 18}` (id för händelsen som ångrades) |
 | `overtagen` | `{"from_user": 7}` |
 | `tilldelad` | `{"to_user": 7, "from_user": null}` |
 | `lage` | `{"from": "tagen", "to": "ofullstandig", "note": "Pappersintyget saknas"}`; `note` bara när den gavs, `duplicate_of` vid `dubblett`. Till `hos_genbanksansvarig`, `dubblett` och `skrap` heter texten `varfor` ("Varför?", #402), som bara de som arbetar i postens genbank får |
-| `anteckning` | `{"anteckning": "Ringde och lovade en bild", "about": "avsandaren", "about_user": 7}` (#403); `about` är `avsandaren`, `innehavaren` (med `herd`) eller `ingen`, `about_member`/`about_user` den det gäller. Bara de som arbetar i postens genbank får händelsen. Den mejlas aldrig, hindrar inte Ångra och nollställer inte "står still" |
+| `paminnelse` | `{"on": "2027-01-04"}` ("Påminn mig", #743), tom när påminnelsen togs bort |
+| `anteckning` | `{"anteckning": "Ringde och lovade en bild", "about": "avsandaren", "about_user": 7}` (#403); `about` är `avsandaren`, `innehavaren` (med `herd`) eller `ingen`, `about_member`/`about_user` den det gäller. Bara de som arbetar i postens genbank får händelsen. Den mejlas aldrig, hindrar inte Ångra och nollställer inte "står still". `"ask": 9` är kollegan som handläggaren ber titta, och `"answers": 412` anteckningen som svaret gäller (#409) |
 | `dokument` | `{"document": 31, "fields": ["mask_rects", "rotation"]}`; med `dismissed` ändrat också dess värde, `"dismissed": true` eller `false` |
 | `sparad` | `{"document": 31, "action": "ny_kanin" \| "pappersintyg", "individual": "G1-2511"}` (`"attested": true` när medlemmen kryssade i registreringsdialogen att uppgifterna stämmer med pappersintyget), eller vid en försäljning `{"document": 31, "action": "overlatelse", "individual": "G1-2111", "herd": "G2", "missing_proof": true}`; `"action": "bevis"` när ett bevis kopplas till en försäljning som redan är registrerad |
 | `kopia` | `{"document": 31, "rects": 1, "frame": true, "rotation": 90, "straighten": 2.5, "stammer": true}`; varje anrop till `…/maskning`; `frame` är om kopian beskars till en ram, `stammer` är `matches_registry` |
@@ -523,6 +544,8 @@ dokument går inte att öppna igen.
 | `foralder_inlagd` | `{"individual": "G1-2431"}`; en kanin som posten väntade på är inlagd |
 | `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "herd": "G1", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` (`…/svara`), `innehavaren` (`…/fraga-besattning`) eller `genbanksansvarig` (`…/fraga-genbanksansvarig`), `herd` är besättningen vars innehavare fick frågan (bara med `innehavaren`), och de fyra sista finns bara med utsnitt. En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
 | `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40, "sender_user": 7, "uploader": true}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` bara när svarets In-Reply-To pekar på ett av våra mejl om posten: händelsen `fraga` som mejlet ställde, eller `null` när mejlet inte var en fråga. `sender_member` eller `sender_user` är den som svaret sparas under för radering, och `uploader` att det är uppladdarens svar på vårt mejl till hen eller på hens eget mejl som blev posten (se [Mina inskick](#mina-inskick)) |
+| `svar_flyttat` | `{"to_item": 12}`; mejlets text och foton flyttades till en annan post som ett svar (`…/flytta-svar`) |
+| `flytt_angrad` | `{"other_item": 12}`; flytten ångrades, på båda posterna (`…/angra-flytt`) |
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
 | `registrering_angrad`, `kanin_rattad` | `{"individual": 42}` anger kaninens id. Händelsen visas i registreringens ärende och på berörda fotoposter. En tidigare kontroll upphör att gälla. |
@@ -743,16 +766,18 @@ tolkningen inte är igång eller har slut på minne). Se [Tolkning](#tolkning).
 
 **Grupperad lista (#743):** med `grouped=1` får svaret de öppna posterna delade efter vad de kräver av anroparen.
 `mode`, `state`, `limit` och `offset` gäller då inte, och `counts` saknas. Varje post står i exakt en grupp, den
-första som passar (`queue_groups` i `app/utils/inbox.py`):
+första som passar (`queue_groups` i `app/utils/inbox.py`). Har anroparen själv valt en dag på sin post (`follow_up_on`)
+står den, när inget är nytt, i `vantar` till dess och sedan i `folj`, före de andra grupperna:
 
 | Grupp | Poster |
 |---|---|
 | `nytt` | anroparens, med `news` |
 | `beslut` | för genbanksansvarig och admin: i läget `hos_genbanksansvarig`, en fråga till genbanksansvarig som någon annan har ställt, och det bara de kan avgöra (byte av kön, försäljningsbegäran, försäljning i årsrapporten och anmält köp) tills någon av dem har tagit det |
-| `folj` | anroparens som väntat i 7 dagar eller står still. För genbanksansvarig och admin också andras som väntat i 14 dagar eller står still, och de utan handläggare som väntat i 7 dagar |
-| `mina` | anroparens i läget `tagen` |
+| `folj` | anroparens som väntat i 7 dagar eller står still, eller vars `follow_up_on` är i dag eller tidigare. För genbanksansvarig och admin också de utan handläggare som väntat i 7 dagar |
+| `liggande` | för genbanksansvarig och admin: andras som väntat i 14 dagar eller står still, räknat tidigast från att handläggaren fick posten, och tidigast en vecka efter `follow_up_on` |
+| `mina` | anroparens i läget `tagen`, utan `follow_up_on` |
 | `nya` | utan handläggare i en genbank där anroparen arbetar, utom det som står i `beslut` för genbanksansvarig |
-| `vantar` | anroparens övriga, och för genbanksansvarig och admin byte av kön medan medlemmen har en obesvarad fråga |
+| `vantar` | anroparens övriga, också en post i `tagen` med en kommande `follow_up_on`, och för genbanksansvarig och admin byte av kön medan medlemmen har en obesvarad fråga |
 | `andra` | resten |
 
 ```json
@@ -769,9 +794,9 @@ En handläggare som inte längre får arbeta i postens genbank räknas inte som 
 
 `mode_counts`, `interpretation`, `scope` och `my_genebanks` är som ovan, och `next_untaken` är de äldsta i `nya`. `groups` har bara grupper
 med poster, i listans ordning, och `items` följer den. En grupp visar sina fem första poster, `vantar` och `andra`
-ingen. `show=<grupp>[,<grupp>…]` visar hela grupper, och en sökning (`herd`, `herd_prefix`, `bought`) visar alla.
-Gruppen där `after` står visas hel om posten annars inte syns. `needs_you` räknar `nytt`, `beslut` och `folj` i hela
-kön, oberoende av `scope` och filter.
+ingen. `show=<grupp>[,<grupp>…]` visar hela grupper, och en sökning (`herd`, `herd_prefix`, `bought`, `assigned_to`) visar alla.
+Gruppen där `after` står visas hel om posten annars inte syns. `needs_you` räknar `nytt`, `beslut`, `folj` och
+`liggande` i hela kön, oberoende av `scope` och filter. Den öppna posten räknas som läst, fast den står kvar i `nytt`.
 
 `after` är den öppna posten och `group` gruppen den stod i när den öppnades. `next_in_list` går vidare därifrån, också
 när posten har stängts eller bytt grupp. En post som stod i `nytt` står kvar där medan den är öppen, fast den är läst.
@@ -805,9 +830,10 @@ läget `tagen` händer ingenting. **409** när någon annan har posten
 (`"<namn> har posten. Ta över den för att arbeta med den."`) eller posten är stängd.
 Med `{"paper_entry": true}` kontrolleras listans blankettfilter igen under postens lås. Om posten har lämnat urvalet blir svaret **409**.
 
-"Arbeta vidare" skickar `assigned_to` och `assigned_at` som sidan visade till `…/ta`. Har
-tilldelningen ändrats svarar Flask **409**, så att en gammal sida inte avslutar en nyare väntan. Utan
-fälten görs ingen kontroll.
+"Jag tar den" och "Arbeta vidare" skickar `assigned_to`, `assigned_at`, `state`, `state_changed_at`, `follow_up_on` och
+`last_asked` som sidan visade till `…/ta`, och "Ta över" till `PUT …/ta-over`. Har något av dem ändrats svarar Flask
+**409**, så att en gammal sida inte avslutar en nyare väntan. `follow_up_on` och `last_asked` jämförs bara i `…/ta`: "Ta
+över" behåller väntan och dagen. Ett fält som inte skickas kontrolleras inte.
 
 ### `POST /api/v2/inkorg/{id}/ta-over`
 
@@ -847,8 +873,8 @@ förklaring i `warning`.
 ```
 
 `assigned_to` och `assigned_at` är tilldelningen som sidan visade, båda `null` för ett ärende utan
-handläggare (#741). `state` och `state_changed_at` är det visade läget och sedan när, och jämförs bara för ett ärende utan
-handläggare, som annars ser likadant ut före ett övertagande och efter Lämna till. Har något av det ändrats svarar Flask **409** med vem som har ärendet nu. Utan fälten
+handläggare (#741). `state` och `state_changed_at` är det visade läget och sedan när. Har tilldelningen ändrats svarar Flask **409** med
+vem som har ärendet nu. Har bara läget ändrats, till exempel för att ett svar har kommit, ber 409 läsaren titta på ärendet igen. Utan fälten
 (en gammal öppen flik) görs ingen kontroll.
 
 **Vem:** genbanksansvarig för postens genbank, eller admin (en post utan genbank: alla
@@ -867,6 +893,9 @@ tilldelningen har ändrats.
 Ange besättningsnummer i `herd`. Förhandsvisningen innehåller antalet öppna ärenden i `total`,
 nuvarande handläggare i `assignees` (id, namn och antal) och en `revision` för tilldelningen.
 
+Med `from_user` i stället för `herd` gäller den i stället alla öppna ärenden som personen har i genbanker där anroparen
+är ansvarig ("Är någon borta?", #743), för en admin i alla. Båda ger 400. `can_take` är id för dem som kan få alla.
+
 ### `POST /api/v2/inkorg/tilldela`
 
 Alla öppna poster för en besättning till en person.
@@ -874,6 +903,8 @@ Alla öppna poster för en besättning till en person.
 ```json
 {"herd": "G1", "user_id": 7, "revision": "<revision från förhandsvisningen>"}
 ```
+
+Eller alla som en person har, med `{"from_user": 4, "user_id": 7, "revision": "…"}`.
 
 **Svar 200:** `{"assigned": [12, 15], "undo": "<token>"}`. En saknad revision ger **400**,
 en inaktuell revision ger **409**. Ett fel på någon post stoppar hela tilldelningen.
@@ -1011,7 +1042,7 @@ Stamboken (numren tas då bort, se [Dokument](#dokument)).
 ### `POST /api/v2/inkorg/{id}/anteckning`
 
 ```json
-{"text": "Ringde och lovade en bild på baksidan", "about": "avsandaren"}
+{"text": "Ringde och lovade en bild på baksidan", "about": "avsandaren", "ask": 9}
 ```
 
 En intern anteckning (#403), i alla lägen. Den får skrivas av den som arbetar i postens genbank, också
@@ -1020,6 +1051,30 @@ utan att ha posten. `about` är ett av värdena i detaljsvarets `note_choices`
 som bara får läsa posten); personens id hämtas från posten, aldrig från anropet. **Svar 200:** posten i
 listform. **Fel:** 400 för tom eller för lång text (2000 tecken) eller ett `about` som inte finns, 403 för
 en annan genbanks post.
+
+`ask` (#409, valfritt) är kollegan som handläggaren ber titta på posten, ett `id` ur detaljsvarets `ask_choices`
+(`[{"id": 9, "name": "Test Kollega"}]`: de andra som posten kan tilldelas och som inte redan har en obesvarad fråga; tom
+för den som inte är handläggare). Kollegan får notisen `titta`. **Fel:** 409 för den som inte är handläggare, när posten
+är stängd och för någon som inte finns i listan. Frågan är öppen tills kollegan svarar på den. Den slutar också gälla
+när posten stängs eller byter handläggare, när någon av dem inte längre arbetar i genbanken och när anteckningen
+gallras. Öppna frågor står i detaljsvarets `asks`: `[{"to": {"id": 9, "name": "Test Kollega"}, "event": 412}]`. Dagens
+sammandrag har en rad per öppen fråga, och ingen för en fråga som inte längre är öppen.
+
+Svaret skickas på samma väg med `{"text": "Ja, det är G1", "answers": 412}`: frågans id i stället för `about`, eftersom
+svaret gäller samma person som frågan. Handläggaren får notisen `svar`. **Fel:** 409 när frågan inte längre är öppen.
+
+### `PUT /api/v2/inkorg/{id}/paminnelse`
+
+"Påminn mig" (#743): `{"on": "2027-01-04"}`, eller `{"on": null}` för ingen påminnelse, tillsammans med det som sidan
+visade: `assigned_to`, `assigned_at`, `state`, `state_changed_at` och `follow_up_on`. **Vem:** handläggaren (posten i ett
+läge med handläggare). Dagen är från i morgon till 90 dagar fram, räknat i svensk tid, och för en `ofullstandig` post före
+dagen då den kan gallras, om den inte alltid behålls. **Svar 200:** posten i listform. **Fel:** 400 för en annan dag eller utan `on`,
+409 när något av det visade har ändrats.
+
+Händelsen `paminnelse` sparar dagen, och en ny dag tar bort postens olästa notiser om att den har väntat. Är posten
+fortfarande sen en vecka efter dagen går de igen. Dagen gäller posten i det läge den har: varje nytt läge tar bort den
+(`_set_state`), och det gör också en fråga till medan posten redan väntar på svar. Den följer med när någon annan får
+posten. När en tilldelning eller en flytt av ett svar ångras kommer dagen tillbaka.
 
 ## Dokument
 
@@ -1758,7 +1813,7 @@ maskas men inte märkas kontrollerat.
 | `no_personal_data` | `true` krävs när `mask_rects` är en tom lista och `copy_frame` saknas eller täcker hela fotot (minst 99 %), utom för det nya intyget (`intyg_b`): intyget visar ingen säljare eller köpare |
 | `cert_format` | valfritt: intygets format, som sparas tillsammans med kopian. Utelämnat: formatet som står på dokumentet. Det är formatet som avgör om kopian får vara hela fotot utan `no_personal_data`. Ett digitalt format (`digitalt_v2`, `v1_pdf`), angivet eller sparat, ger 409 och ingen kopia; en kopia som redan finns står kvar |
 | `seen_cert_format` | valfritt: formatet som vyn visade som sparat. Står ett annat format på dokumentet nu svarar anropet 409 och ingen kopia görs, så att en flik som laddades före en rättelse inte ersätter den rättade kopian |
-| `matches_registry` | `true` när handläggaren har jämfört intyget med registret och de stämmer. Ger kaninen märkningen "Intyget kontrollerat" (se nedan). Handläggaren kryssar i det själv varje gång, också när kopian görs om. Gränssnittet visar "Förslag: stämmer" när tolkningen läste kaninens eget nummer och intygsnumret (båda `läst`) och ingen kontroll gick emot, men handläggaren avgör (Jonas 2026-11-26). Utelämnat eller `false`: ingen märkning. Kaninen måste ha kvar det intygsnummer och individnummer som fotot sparades med (`saved_certificate`, `saved_number`), annars 409: kontrollen gäller det intyg handläggaren jämförde |
+| `matches_registry` | `true` när handläggaren har jämfört intyget med registret och de stämmer. Ger kaninen märkningen "Intyget kontrollerat" (se nedan). Handläggaren kryssar i det själv varje gång, också när kopian görs om. Gränssnittet visar "Förslag: stämmer" när tolkningen läste kaninens eget nummer och intygsnumret (båda `läst`) och ingen kontroll gick emot, men handläggaren avgör (Jonas 2026-11-26). Utelämnat eller `false`: ingen märkning. Kaninen måste ha kvar det intygsnummer och individnummer som fotot sparades med (`saved_certificate`, `saved_number`), annars 409: kontrollen gäller det intyg handläggaren jämförde. 409 också när dokumentets senaste `sparad` har `paper_wrong` (#775) |
 
 Vridningen, vinkeln, rektanglarna och ramen sparas på dokumentet i samma transaktion som kopian görs, också
 en ram som saknas: en kopia som görs om utan ram är hela fotot. Det som redan står på dokumentet
@@ -2244,7 +2299,42 @@ svar eller är `ofullstandig` fortsätter vänta.
 
 Ett mejl som ser ut som ett svar men inte får läggas på posten (avsändaren är inte godkänd, är
 någon annan, eller posten är stängd) blir en ny post med `maybe_item` i händelsen `inkommen`.
-Gränssnittet visar "Gäller kanske ärende 12". Handläggaren avgör.
+Gränssnittet visar "Det här kan vara ett svar i ärende 12". Handläggaren avgör.
+
+### `POST /api/v2/inkorg/{id}/flytta-svar` och `…/angra-flytt`
+
+**Vem:** den som arbetar i båda posternas genbank. Har någon annan mejlets post nekas flytten (409).
+
+**Begäran:** `flytta-svar` på mejlets post: `{"to": 12}`. `angra-flytt` på posten som svaret ligger i: `{"event": 40}`,
+händelsen `svar`.
+
+Mejlets text och foton flyttas till posten 12 som en händelse `svar`, och mejlets post stängs som `dubblett` av den (#412).
+Kopplingen kan bygga på bara ärendenumret i ämnesraden, så gränssnittet visar vem som skrev bredvid vem posten väntar på.
+
+- Bara till postens egen `maybe_item`, i samma genbank eller från en post utan genbank, och bara när båda är öppna.
+- 409 när ett foto i mejlet är sparat eller avfärdat eller väntar på en försäljning, när mejlets post har fått egna svar
+  eller själv väntar på något (bara `ny` och `tagen` går att flytta), och när posten 12 är en könsändring eller en
+  försäljningsbegäran hos genbanksansvarig. Ett mejl med foton går inte in i någon post med `ref_type`: där går de inte
+  att spara.
+- Svaret räknas som vilket svar som helst: det avslutar väntan, och handläggaren får notisen `svar`. Ett mejl som kom
+  före frågorna eller begäran som posten väntar på avslutar inte väntan, och inte heller ett svar på en äldre fråga.
+- `detail` har utöver det vanliga `moved_from`, `moved_by`, `received_at` (när mejlet kom), `before` (lägena före flytten),
+  `unknown_sender` när adressen inte finns i matrikeln och `unverified` när Gmail inte godkände den. Adressen står aldrig
+  där. `colleague`, `shared_address` och `forwarded` följer med från mejlets `inkommen`; med `shared_address` visas inget
+  namn.
+  `uploader` sätts aldrig, så svaret visas inte i Mina inskick för den andra postens avsändare.
+- Texten, ämnet och namnen på det som inte sparades flyttas, de kopieras inte: de gallras med posten de ligger i. När
+  avsändaren raderas försvinner texten och fotona också där, även om avsändaren blev känd först efter flytten. Raderas
+  köparen i en försäljning från ett flyttat foto försvinner adressen också från mejlets post. En flytt väntar på en
+  radering som pågår. Mejlets post gallras först när posten 12 inte har något original kvar, så att en radering hittar
+  vems fotot är.
+- Ett foto som tolkas medan det flyttas tolkas om i den nya posten.
+- `angra-flytt` går så länge inget foto är sparat, avfärdat eller väntar på en försäljning, texten finns och mejlets post
+  inte är gallrad. Väntan kommer tillbaka om inget annat än andra flyttar har hänt sedan dess, och inget av de svaren
+  också skulle ha avslutat den (`ends_wait`). Kan den tidigare
+  handläggaren inte längre få mejlets post blir den `ny`. Den behåller sin adress i 30 dagar efter flytten, och öppnas bara med `angra-flytt`.
+
+**Svar 200:** posten där svaret nu ligger, i listform.
 
 ### `GET /api/v2/inkorg/status`
 
@@ -2354,9 +2444,11 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `overtagen` | Någon har tagit över din post | den som hade posten |
 | `lamnad` | En post har lämnats till genbanksansvarig | genbanksansvariga i postens genbank |
 | `foralder_inlagd` | Föräldern är inlagd, och posten väntar inte längre | handläggaren |
-| `svar` | Ett svar har kommit in | handläggaren; genbanksansvariga i postens genbank när posten saknar handläggare |
+| `svar` | Ett svar har kommit in | handläggaren, också för en kollegas svar på **Be en kollega titta** (#409); genbanksansvariga i postens genbank när posten saknar handläggare |
+| `titta` | En kollega vill att du tittar på ett ärende | den som handläggaren har bett titta (#409) |
 | `klar` | Ditt inskick är klart, eller Ditt inskick är behandlat när något av uppladdarens dokument är avfärdat; då har notisen `lines`, samma rader som `dismissed` i [Mina inskick](#mina-inskick) ("Intyg 2: Avfärdat. …") | uppladdaren; länka till Mina inskick, inte till kön |
 | `star_still` | En post har stått still i 14 dagar | genbanksansvariga i postens genbank (alla genbanksansvariga och admin när genbanken är okänd) |
+| `folj_upp` | Det är dags att följa upp ett ärende | handläggaren, den dag som är vald med "Påminn mig" (#743); genbanksansvariga i postens genbank när handläggaren inte längre får arbeta med posten |
 | `vantat_7` | Ett ärende har väntat i 7 dagar | handläggaren; genbanksansvariga i postens genbank när posten saknar handläggare (#407) |
 | `vantat_14` | Ett ärende har väntat i 14 dagar | genbanksansvariga i postens genbank (#407) |
 | `omfordelad` | Ett ärende har flyttats från dig till någon annan | den som blir av med ärendet när någon annan tilldelar det (#741) |
@@ -2392,7 +2484,12 @@ Parametrar: `unread=1` bara olästa; `limit` (1–200, standard 50) och `offset`
 
 ### `GET /api/v2/inkorg/notiser/antal`
 
-För räknaren i menyn: `{"unread": 3, "works_in_queue": true}`.
+För räknaren vid Notiser i menyn: `{"unread": 3, "works_in_queue": true}`.
+
+### `GET /api/v2/inkorg/behover-dig`
+
+För siffran vid Inkorg i menyn (#743): `{"needs_you": 2}`, samma tal som i den grupperade listan. 403 som för kön.
+Menyn läser den för varje sida man går till, när en åtgärd har läst om sidan och när man trycker på Inkorg.
 
 ### `POST /api/v2/inkorg/notiser/las`
 
@@ -2645,7 +2742,7 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
 | Händelsen `anteckning`, och `varfor` ("Varför?") i en `lage` | 12 månader efter att den skrevs (`purge_notes`). Övrig textgallring efter ålder rör dem inte |
 | Händelsen `oppnad` | 13 månader efter händelsen |
 | Förklaringen (`message`) i ett avgjort byte av kön, och texten i dess frågor, svar och avslag | 12 månader efter stängningen (`purge_sex_reasons`) |
-| En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor, ett avgjort byte av kön (med allt som hör till) och en avslutad försäljningsbegäran hos genbanksansvarig | 13 månader efter stängningen |
+| En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor, ett avgjort byte av kön (med allt som hör till) och en avslutad försäljningsbegäran hos genbanksansvarig | 13 månader efter stängningen; en post vars mejl har flyttats till en annan post (#412) tidigast när den posten inte har något original kvar |
 | En post i läget `skrap` | 30 dagar efter stängningen |
 | Ett foto från årsrapporten som hålls för ett köp eller en kanin (`ref_data` `syfte`) och inte har skickats, blivit en anmälans eller bundits till en kanin | ett dygn efter att det kom in, med sin fil, om inget har sparats från det i kön |
 | En post i läget `ofullstandig` | 12 månader efter postens gallringsstart; mejl när den markeras och efter 11 månader (se [Mejl](#mejl)) |

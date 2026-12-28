@@ -452,7 +452,10 @@ def _number_against_litter(registry, paper, swapped, own_text, litter, parents, 
 def _litter_counts(raw, struck, litter, fields, checks):
     """Born and alive at six weeks: read, against the registry's litter when there is one."""
     counts = {}
-    for key, raw_key in (("litter_size", "fodda_i_kullen"), ("litter_size6w", "levande_efter_6_veckor")):
+    for key, raw_key, label in (
+        ("litter_size", "fodda_i_kullen", "Födda i kullen"),
+        ("litter_size6w", "levande_efter_6_veckor", "Levande efter 6 veckor"),
+    ):
         text = _text(raw.get(raw_key))
         count = None if raw_key in struck else _count(text)
         counts[key] = (text, count if count else None)  # a litter has at least one, as registration requires
@@ -466,7 +469,7 @@ def _litter_counts(raw, struck, litter, fields, checks):
                 fields[key] = _field(READ, theirs, read=text)
             else:
                 fields[key] = _field(DEVIATES, read=text, registry=theirs)
-                checks.append(_check(False, f"Kullen har {theirs} i Stamboken där intyget säger {text}."))
+                checks.append(_check(False, f"{label}: Stamboken har {theirs}, intyget säger {text}."))
         elif text:
             fields[key] = _field(READ, counts[key][1], read=text) if counts[key][1] else _field(UNSURE, read=text)
     born, alive = counts["litter_size"][1], counts["litter_size6w"][1]

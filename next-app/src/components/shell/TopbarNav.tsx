@@ -9,14 +9,15 @@ import styles from "./topbar.module.css";
 
 export function TopbarNav({
   worksInQueue = false,
-  unread = 0,
+  needsYou = 0,
   hasHerd = true,
   forms = hasHerd,
   genetics = false,
   listings = false,
 }: {
   worksInQueue?: boolean;
-  unread?: number;
+  /** The cases in the Inkorg that need the user. */
+  needsYou?: number;
   hasHerd?: boolean;
   forms?: boolean;
   genetics?: boolean;
@@ -28,7 +29,7 @@ export function TopbarNav({
     <nav className={styles.nav} aria-label="Huvudmeny">
       {navItemsFor(worksInQueue, hasHerd, genetics, listings).map((item) => {
         const active = pathname.startsWith(item.href);
-        const badge = item.key === "inkorg" ? badgeLabel(unread) : null;
+        const badge = item.key === "inkorg" ? badgeLabel(needsYou) : null;
         return (
           <Link
             key={item.key}
@@ -41,7 +42,7 @@ export function TopbarNav({
             {badge && (
               <span
                 className={styles.navBadge}
-                aria-label={`${badge} olästa notiser`}
+                aria-label={t("sidebar.needsYou", { count: needsYou })}
               >
                 {badge}
               </span>
