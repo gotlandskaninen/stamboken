@@ -63,7 +63,8 @@ som PDF. Reglerna finns i `app/utils/arsrapport.py` och endpointsen i
     flaggan; ett avvisningsinskick kopierar det senaste inskicket och lägger inte till kaninen.
   - `kop_anmalt` är antalet öppna köpanmälningar och skickade foton av en saknad kanin daterade under
     året, som inget väntande försäljningsförslag matchar och vars köp inte är registrerat (se nedan),
-    plus besättningens väntande försäljningsbegäranden som köpare.
+    plus besättningens väntande försäljningsbegäranden som köpare. En begäran utan säljdatum (#761) räknas inte
+    till något år förrän datumet finns; rapportvyn visar den i `kopbegaranden` med `date` `null` medan den väntar.
 - **Konto:** statusvyn har inga kontouppgifter. En blankettpost visar bara kontots två sista siffror
   (`item.account_end`) i rapportvyn.
 
@@ -270,6 +271,15 @@ med anmälan.
 - Rapportvyns `rabbits` har `kopt: {datum, fran} | null` från den senaste aktiva `TRANSFER` till
   besättningen daterad under året, och `kopanmalningar: [{id, number, from_herd, date, state}]` med
   besättningens anmälningar daterade under året.
+
+### Skriv av intyget (#756)
+
+Ett intygsfoto i `documents` (`…/kop/inskick`) och i `…/kull/vantande/<id>/unge` kan ha
+`transcription`, ett objekt med samma nycklar som uppladdningens fält `transcription`
+(docs/inkorg.md). Ett fält som inte går att spara tas bort utan att anropet avvisas. Ett
+försäljningsbevis får ingen avskrift. Den sparas, visas och gallras som uppladdningens.
+Också en köpanmälan (`…/kop`) tar `transcription` för ett intyg. Den har inget formulär att fylla i,
+så inkorgen visar det skrivna som en lista vid fotot.
 
 ### Köpt kanin som Stamboken saknar (S7)
 

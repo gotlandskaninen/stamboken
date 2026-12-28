@@ -480,14 +480,19 @@ describe("the draft in the browser", () => {
     upload.mockResolvedValue(uploaded(7));
     register.mockResolvedValue({
       ok: false,
-      status: 400,
-      detail: "Nej",
-    } as never);
+      problem: { status: 400, title: "Fel", detail: "Nej" },
+    });
     await opened();
     choosePhoto();
     await screen.findByText("Fotot är uppladdat.");
+    fireEvent.change(screen.getByLabelText("Ögonfärg"), {
+      target: { value: "Brun" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
-    await waitFor(() => expect(register).toHaveBeenCalled());
+    await screen.findByText(/Nej/);
+    expect(JSON.stringify(register.mock.calls[0])).toContain(
+      '"eye_color":"Brun"',
+    );
   });
 
   it("moves a matching older draft once and discards it under its own number", async () => {

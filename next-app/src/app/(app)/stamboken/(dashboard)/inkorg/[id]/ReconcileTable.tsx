@@ -80,6 +80,8 @@ export const labelOf = (key: RowKey) => ROWS.find(([k]) => k === key)![1];
 
 /** A row that differs from the registry, with what the paper and Stamboken say, as the table shows them. */
 export interface Differing {
+  /** #756: where the typed value was read, when not where the row's kind says. */
+  from?: string;
   key: RowKey;
   label: string;
   typed: string;
@@ -291,6 +293,7 @@ export function ReconcileTable({
   letter = "",
   genebankLetter,
   onLetter,
+  written,
 }: {
   mode: SaveMode;
   values: CertForm & Grandparents;
@@ -310,6 +313,8 @@ export function ReconcileTable({
   /** The item's genebank's: the button that puts it in front of the numbers (#759); none without a genebank. */
   genebankLetter?: string;
   onLetter?: (on: boolean) => void;
+  /** #756: the sender's grandparents, which the reading column does not have. */
+  written?: Partial<Grandparents> | null;
 }) {
   const id = useId();
 
@@ -536,7 +541,9 @@ export function ReconcileTable({
                         onChange(key, "");
                     }}
                   >
-                    {gp ? null : field(key, label)}
+                    {gp
+                      ? written?.[key as keyof Grandparents] || null
+                      : field(key, label)}
                     {(take !== null || same !== null || spelled !== null) && (
                       <div className={styles.rowButtons}>
                         {take !== null && (

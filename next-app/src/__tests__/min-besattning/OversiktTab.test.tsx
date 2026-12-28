@@ -344,6 +344,36 @@ describe("OversiktTab försäljning som köparen begär (#374)", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 
+  it("asks the seller for a date nobody has given (#761)", async () => {
+    sale.approveSaleRequest.mockClear();
+    const undated = { ...request, sale_date: null };
+    renderWith({
+      to_answer: [undated],
+      sent: [{ ...undated, id: 8, herd: "G2", holder_name: null }],
+    });
+    expect(
+      screen.getByText(
+        "G2-2501 Kanel från G2: väntar på svar från säljaren. Säljdatumet är okänt.",
+      ),
+    ).toBeInTheDocument();
+    const row = screen.getByRole("button", {
+      name: "G9001 (Anna Andersson) ber dig godkänna försäljningen av G2-2501 Kanel. Säljdatumet är okänt.",
+    });
+    fireEvent.click(row);
+    const date = screen.getByLabelText(/Säljdatum/, { selector: "input" });
+    expect(date).toHaveValue("");
+    const approve = screen.getByRole("button", {
+      name: "Godkänn försäljningen",
+    });
+    expect(approve).toBeDisabled();
+    // the seller knows it: no way to pass the question on (Jonas 2026-12-28)
+    expect(
+      screen.queryByRole("button", { name: "Jag vet inte datumet" }),
+    ).not.toBeInTheDocument();
+    fireEvent.change(date, { target: { value: "2026-05-20" } });
+    expect(approve).toBeEnabled();
+  });
+
   it("asks the seller for a reason before rejecting", async () => {
     sale.rejectSaleRequest.mockResolvedValue({
       success: false,

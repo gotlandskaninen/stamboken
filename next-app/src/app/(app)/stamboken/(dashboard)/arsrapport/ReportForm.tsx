@@ -3489,6 +3489,7 @@ function ReportFormBody({
         <KitDialog
           herd={herd.herd}
           year={year}
+          litter={pendingLitters.find((l) => l.id === kitLitter)}
           upload={(data, purpose) =>
             uploadPhoto(herd.herd, year, data, link ? undefined : env, purpose)
           }

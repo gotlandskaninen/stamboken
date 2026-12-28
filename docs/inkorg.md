@@ -563,7 +563,7 @@ nekade också, räknas i en andra gräns på 60 i timmen per användare.
 | `files` | krävs, upprepas | 1–10 filer: JPEG, PNG, WebP, HEIC eller PDF, högst 25 MB styck och 50 MB allt som allt (se nedan) |
 | `message` | valfritt | uppladdarens meddelande, högst 2000 tecken |
 | `accept_warnings` | valfritt | `1` eller `true`: spara också när någon bild har en varning |
-| `transcription` | valfritt | JSON `{"<filens index>": {fält}}`: det avsändaren själv har läst av på intyget (#463), nycklarna som tolkningens svar har (`genbanksnr`, `ar_kull_individ`, `intygsnummer`, `fodelsedatum`, `kon`, `namn`, `farg`, `fodda_i_kullen`, `levande_efter_6_veckor`, och `far` och `mor` med `genbanksnr`, `ar_kull_individ`, `namn`), högst 60 tecken per fält, och `anteckning`: vad avsändaren säger är fel och vad som är rätt, högst 500 tecken. Ett helt individnummer i `genbanksnr` ("G1274-2512") delas av förslaget. Sparas på filens första sida. Okända fält tas bort, 400 för text som inte är text, för långa fält, en fil som inte skickades, och tillsammans med `take` |
+| `transcription` | valfritt | JSON `{"<filens index>": {fält}}`: det avsändaren själv har läst av på intyget (#463), nycklarna som tolkningens svar har (`genbanksnr`, `ar_kull_individ`, `intygsnummer`, `fodelsedatum`, `kon`, `namn`, `farg`, `ogonfarg`, `klofarg`, `bukfarg`, `fodda_i_kullen`, `levande_efter_6_veckor`, och `far`, `mor`, `farfar`, `farmor`, `morfar` och `mormor` med `genbanksnr`, `ar_kull_individ`, `namn`), högst 60 tecken per fält, och `anteckning`: vad avsändaren säger är fel och vad som är rätt, högst 500 tecken. Ett helt individnummer i `genbanksnr` ("G1274-2512") delas av förslaget. Sparas på filens första sida. Okända fält tas bort, 400 för text som inte är text, för långa fält, en fil som inte skickades, och tillsammans med `take` |
 | `take` | valfritt | `1` eller `true`: posten blir avsändarens direkt, i läget `tagen`, och kön får ingen notis om den (Registrera kanin). Bara för den som arbetar i besättningens genbank |
 
 Filtypen avgörs av filens innehåll, inte av namnet. Varje bild avkodas, vrids efter telefonens
@@ -2019,8 +2019,8 @@ individnumret, också där tolkningen var osäker och med mellanslag i stället 
 sedan intygsnumret, pappersintygets eller det digitala. Båda slås upp i postens genbank. Har handläggaren
 skickat en begäran från dokumentet visar `held_elsewhere` den så länge den väntar. `herd` kan vara GX1 eller MX1, och då går begäran direkt till
 genbanksansvarig. `waiting` är begäran som redan väntar från den besättningen till postens
-(`{"id": 5, "herd": "G2", "escalated": false, "from_item": true, "request": null, "item": null}`). `escalated` säger
-att den ligger hos genbanksansvarig, och `from_item` att posten skickade den, så att handläggaren kan dra tillbaka den. För en genbanksansvarig är `request` begäran som i `sale_request` nedan när den skickades från
+(`{"id": 5, "herd": "G2", "escalated": false, "from_item": true, "undated": false, "request": null, "item": null}`).
+`undated` säger att begäran saknar säljdatum och att säljaren inte har angett något (#761), `escalated` att den ligger hos genbanksansvarig, och `from_item` att posten skickade den, så att handläggaren kan dra tillbaka den. För en genbanksansvarig är `request` begäran som i `sale_request` nedan när den skickades från
 posten, så att hen svarar i säljarens ställe direkt på posten (#450). En annan posts begäran, eller köparens egen
 från Min besättning, besvaras på sin egen post: `item` är id:t för dess öppna eskaleringspost. `decides` är sant när begäran skulle gå till genbanksansvarig och
 användaren är genbanksansvarig för postens besättning: då registreras försäljningen direkt (se nedan). En begäran till en
@@ -2079,6 +2079,17 @@ besättning bara då). Posten går till
 Svaret är 201 `{"id": 5, "escalated": false}`. Kan säljaren inte få frågan går begäran direkt till
 genbanksansvarig (`"escalated": true`, se nedan), och `forsaljning.skickad` säger det utan att säga varför:
 att säljaren inte kan få frågan, eller att kaninen är såld utanför genbanken.
+
+**Okänt säljdatum (#761).** Med `"date_unknown": true` i stället för `sale_date` skickas begäran utan datum, och
+`sale_date` är `null` tills säljaren eller genbanksansvarig skriver det. `forsaljning.begaran`, påminnelsen och texten
+på notisen `forsaljning_begard` säger att datumet saknas, och `forsaljning.skickad` ber avsändaren svara med datumet.
+`…/godkann` utan datum svarar 400 för fältet `sale_date`, också för genbanksansvarig. Reglerna om datumet (43 dagar,
+kull hos säljaren, Finns kvar) prövas när datumet kommer. När begäran skickas prövas de som om kaninen såldes i dag,
+så att bara en kanin som inget datum kan gälla för nekas. Har säljaren redan rapporterat försäljningen till
+besättningen i årsrapporten är svaret 409. `decide` och `signed` registrerar direkt och kräver datum, och köparens egen begäran
+och Anmäl köp i årsrapporten tar inte `date_unknown`. En vanlig försäljning till köparen ger begäran försäljningens
+datum. Påminnelsen och de 14 dagarna räknas från begärans dag. Årsrapporten räknar begäran till ett år först när datumet
+finns, men visar den under "Köp du har begärt" medan den väntar.
 
 Med `"decide": true` registrerar genbanksansvarig försäljningen direkt (#450). Det kräver att användaren är
 genbanksansvarig för postens besättning (annars 403) och att säljaren inte kan få frågan, vilket prövas igen

@@ -8,6 +8,7 @@ The files live under PRIVATE_UPLOAD_FOLDER, never under UPLOAD_FOLDER, which ngi
 import hashlib
 import io
 import json
+import logging
 import math
 import os
 import re
@@ -68,6 +69,8 @@ from utils.mail import (
     user_address,
 )
 from utils.registration_post import posts_of
+
+logger = logging.getLogger(__name__)
 
 OPEN_STATES = ("ny", "tagen", "vantar_uppfodare", "vantar_foralder", "hos_genbanksansvarig", "ofullstandig")
 CLOSED_STATES = ("klar", "dubblett", "skrap")
@@ -2456,6 +2459,9 @@ def registered_rabbit(item):
         "sex": rabbit.sex,
         "birth_date": _iso(litter.birth_date) if litter else None,
         "color": rabbit.color.name if rabbit.color_id else None,
+        "eye_color": rabbit.eye_color,
+        "claw_color": rabbit.claw_color,
+        "belly_color": rabbit.belly_color,
         "mother": mother.number if mother else None,
         "father": father.number if father else None,
         "litter_size": litter.litter_size if litter else None,
@@ -2965,6 +2971,19 @@ def _notice_text(notice, number):
         if address is None:  # unlinked from the person since
             return "Mejl från Stamboken går till adressen på ditt konto"
         return f"Mejl från Stamboken går nu till adressen i matrikeln: {address}"
+    if notice.kind == "forsaljning_begard":
+        asked = (  # the request _sale_request_herds links to
+            SaleRequest.select()
+            .where(
+                SaleRequest.individual == notice.individual_id,
+                SaleRequest.from_herd.in_(list(notice.user.effective_herd_ids())),
+                SaleRequest.created_at <= notice.created_at,
+            )
+            .order_by(SaleRequest.id.desc())
+            .first()
+        )
+        if asked is not None and asked.state == "vantar" and asked.sale_date is None:  # #761
+            return f"{NOTICE_TEXTS[notice.kind]}. Säljdatumet är okänt"
     return NOTICE_TEXTS.get(notice.kind, notice.kind)
 
 
@@ -3400,7 +3419,12 @@ def rebuild_proposals(item, documents=None):
         document.proposal = proposal
         document.save(only=[InboxDocument.proposal])
     # The sender's own readings were built against the same register: built again as well.
-    for document in item.documents.where(which, InboxDocument.transcription.is_null(False)):
+    _rebuild_transcriptions(item, which)
+
+
+def _rebuild_transcriptions(item, *which):
+    """Of all the item's documents, or of those that match `which`."""
+    for document in item.documents.where(*which, InboxDocument.transcription.is_null(False)):
         document.transcription_proposal = transcription.propose(document.transcription, item)
         document.save(only=[InboxDocument.transcription_proposal])
 
@@ -3876,9 +3900,22 @@ def kit_ready(pending):
     )
 
 
+def _rebuild_after_wait(item):
+    """
+    What the sender wrote, checked against the register again: the mother and litter it waited for are there now
+    (#756). A failure keeps the old proposal and never stops the transfer, the litter or the sweep that got here.
+    """
+    try:
+        with DB_PROXY.atomic():  # a savepoint: the caller's transaction survives
+            _rebuild_transcriptions(item)
+    except Exception:  # pylint: disable=broad-except
+        logger.exception("transcription proposal of item %s not rebuilt", item.id)
+
+
 def _wake_kit(item):
     _set_state(item, "ny")
     item.save()
+    _rebuild_after_wait(item)
     log_event(item, None, "lage", **{"from": WAITING_FOR_LITTER, "to": "ny"})
     _notify_workers(item, None)
 
@@ -3917,6 +3954,7 @@ def _move_kit_items(pending, *, breeding=None, replacement=None):
             _wake_kit(item)
         else:
             item.save(only=[InboxItem.ref_data])
+            _rebuild_after_wait(item)  # released earlier by the transfer: the litter is new to it
 
 
 def finish_pending_litter(pending, breeding):

@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import {
@@ -582,6 +589,20 @@ export function RegisterFromCertificate({
                   )}
                 />
               </Field>
+              {/* #756: the paper's other colours, in its order; the queue has them in its table */}
+              {(
+                [
+                  ["eye_color", "Ögonfärg"],
+                  ["claw_color", "Klofärg"],
+                  ["belly_color", "Färg på buken"],
+                ] as const
+              ).map(([key, label]) => (
+                <Fragment key={key}>
+                  {text(key, label, {
+                    slotProps: { htmlInput: { maxLength: 60 } },
+                  })}
+                </Fragment>
+              ))}
               {/* Side by side whatever is shown around them. The mother's litters stand under her, before Far, the
                   date and the counts, which the chosen one fills in. */}
               <div className={`${styles.fields} ${styles.wide}`}>

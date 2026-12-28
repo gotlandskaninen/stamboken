@@ -255,6 +255,27 @@ class TestMoveAnswer(GmailTest):
         self.assertEqual(built.call_args.args[1:3], (self.herds[0].genebank_id, self.herds[0].id))
         self.assertEqual(db.InboxDocument.get_by_id(document.id).interpretation_status, "klar")
 
+    def test_a_moved_photos_transcription_is_checked_against_the_herd_it_lies_in(self):
+        own = db.InboxDocument.create(
+            item=self.target, sha256="1" * 64, mime="image/jpeg", transcription={"namn": "Lotta"}
+        )
+        item = self.reply(photo())
+        document = item.documents.get()
+        db.InboxDocument.update(transcription={"namn": "Olle"}).where(db.InboxDocument.id == document.id).execute()
+
+        def lies_in(reading, where):
+            return {"built": [reading["namn"], where.id, where.herd_id]}
+
+        with mock.patch.object(inbox.transcription, "propose", side_effect=lies_in) as propose:
+            self.assertEqual(self.move(item).status_code, 200)
+            moved = db.InboxDocument.get_by_id(document.id).transcription_proposal
+            self.assertEqual(moved, {"built": ["Olle", self.target.id, self.herds[0].id]})
+            self.assertEqual(self.undo(self.moved()).status_code, 200)
+            back = db.InboxDocument.get_by_id(document.id).transcription_proposal
+            self.assertEqual(back, {"built": ["Olle", item.id, item.herd_id]})
+            self.assertEqual(propose.call_count, 2)
+        self.assertIsNone(db.InboxDocument.get_by_id(own.id).transcription_proposal)  # the target's own stays
+
     def test_a_mail_from_before_the_question_does_not_end_its_wait(self):
         for state in ("vantar_uppfodare", "ofullstandig"):
             with self.subTest(state=state):
