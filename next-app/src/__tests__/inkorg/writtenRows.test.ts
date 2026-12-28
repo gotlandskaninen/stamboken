@@ -49,3 +49,17 @@ it("lists what the sender was told that did not match (#786)", () => {
     "Stamboken har en annan far till G9001-2411.",
   ]);
 });
+
+it("compares a chosen date as understood, not as typed (#786)", () => {
+  const born = (read: string) => ({
+    fields: {
+      birth_date: { value: "2025-05-10", source: "läst" as const, read },
+    },
+    checks: [],
+  });
+  expect(
+    compareTranscription(born("2025-05-10"), born("10/5-25"), {
+      fodelsedatum: "2025-05-10",
+    })?.same,
+  ).toBe(true);
+});
