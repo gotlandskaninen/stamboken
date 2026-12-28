@@ -381,8 +381,10 @@ test("9. A kit and its mother from their certificates, then the report", async (
     bought.getByRole("group", { name: "Födelsedatum" }),
   ).toBeVisible();
   await bought.getByRole("combobox", { name: "Färg", exact: true }).click();
-  await expect(page.getByRole("option").first()).toBeVisible();
-  await page.getByRole("option").first().click();
+  // the list's options, not those of the Kön select
+  const listed = page.getByRole("listbox").getByRole("option").first();
+  await expect(listed).toBeVisible();
+  await listed.click();
   await expect(
     bought.getByRole("button", { name: /Visa färgen|Hjälp mig/ }),
   ).toHaveCount(0);
