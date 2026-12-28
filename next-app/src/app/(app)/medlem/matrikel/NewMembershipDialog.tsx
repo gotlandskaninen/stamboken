@@ -6,7 +6,6 @@ import { useMode } from "@/lib/mode-context";
 import { useRouter } from "next/navigation";
 import {
   Checkbox,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -32,6 +31,8 @@ import {
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../medlem.module.css";
 import type { PendingApplication } from "./types";
+import { BackDialog } from "@/components/BackDialog";
+import { afterBackStep } from "@/hooks/useBackStep";
 
 const comparable = (s: string) =>
   s.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("sv");
@@ -160,14 +161,15 @@ export function NewMembershipDialog({
         return;
       }
       setForm(EMPTY_CREATE_FORM);
-      onClose();
       showSnackbar("Medlemskap skapat", "success");
-      if (result.id) router.push(`/medlem/matrikel/${result.id}`);
+      const { id } = result;
+      if (id) afterBackStep(() => router.push(`/medlem/matrikel/${id}`));
+      onClose();
     });
   };
 
   return (
-    <Dialog
+    <BackDialog
       open={open}
       onClose={pending ? undefined : onClose}
       fullWidth
@@ -326,6 +328,6 @@ export function NewMembershipDialog({
           {pending ? "Skapar..." : checking ? "Kontrollerar..." : "Skapa"}
         </button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }

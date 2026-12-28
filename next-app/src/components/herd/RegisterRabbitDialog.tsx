@@ -56,7 +56,7 @@ import type { Mode } from "@/lib/mode";
 import { useMode } from "@/lib/mode-context";
 import { useFirstLitter } from "@/components/herd/useFirstLitter";
 import { useUser } from "@/lib/user-context";
-import { useBackStep } from "@/hooks/useBackStep";
+import { afterBackStep, useBackStep } from "@/hooks/useBackStep";
 import type { PaginatedIndividualItem } from "@/redux/api/apiSlice";
 import { IndividualAutocomplete } from "@/components/herd/IndividualAutocomplete";
 import {
@@ -94,6 +94,7 @@ import {
   uploadCertificatePhoto,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import { renumberView, type RenumberFlow } from "./renumberFlow";
+import { BackDialog } from "@/components/BackDialog";
 
 const LitterNumberConflictDialog = dynamic(
   () =>
@@ -2526,7 +2527,7 @@ function CorrectRegistrationDialog({
     !!user.fullname?.trim();
   const fullScreen = useMediaQuery(useTheme().breakpoints.down("sm"));
   return (
-    <Dialog
+    <BackDialog
       open
       fullWidth
       maxWidth="sm"
@@ -2547,15 +2548,17 @@ function CorrectRegistrationDialog({
             mode,
           );
           if (result.success) {
-            onSaved();
-            router.replace(
-              `/stamboken/individ/${encodeURIComponent(result.number)}`,
+            afterBackStep(() =>
+              router.replace(
+                `/stamboken/individ/${encodeURIComponent(result.number)}`,
+              ),
             );
+            onSaved();
           }
           return result;
         }}
       />
-    </Dialog>
+    </BackDialog>
   );
 }
 

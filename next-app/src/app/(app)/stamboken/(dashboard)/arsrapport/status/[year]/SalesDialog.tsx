@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   Alert,
   Button,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -21,6 +20,7 @@ import type { ActionResult } from "../../../inkorg/actions";
 import { approveSale, rejectSale, saleProposals } from "../../actions";
 import { fmtDate, fmtDayOrMonth, type SaleProposalRow } from "../../lib";
 import inkorg from "../../../inkorg/inkorg.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 type Then = "kvar" | "valj_igen";
 
@@ -90,7 +90,12 @@ export function SalesDialog({
   };
 
   return (
-    <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="sm">
+    <BackDialog
+      open
+      onClose={busy ? undefined : onClose}
+      fullWidth
+      maxWidth="sm"
+    >
       <DialogTitle>Försäljningar från {herd}</DialogTitle>
       <DialogContent>
         {error && (
@@ -235,6 +240,6 @@ export function SalesDialog({
           Stäng
         </Button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }

@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react";
 import { useMode } from "@/lib/mode-context";
 import {
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -38,6 +37,7 @@ import type { Grant, MembershipDetail, Person } from "../types";
 import { KopplaKontoDialog } from "./KopplaKontoDialog";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../../medlem.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 /**
  * Kontaktcellen. E-postadressen sätter annars tabellens min-bredd: dess enda
@@ -596,7 +596,11 @@ export function PersonsCard({
         )}
       </Menu>
 
-      <Dialog open={personOpen} onClose={() => setPersonOpen(false)} fullWidth>
+      <BackDialog
+        open={personOpen}
+        onClose={() => setPersonOpen(false)}
+        fullWidth
+      >
         <DialogTitle>
           {editPersonId === null
             ? "Lägg till person"
@@ -682,9 +686,9 @@ export function PersonsCard({
             Spara
           </button>
         </DialogActions>
-      </Dialog>
+      </BackDialog>
 
-      <Dialog
+      <BackDialog
         open={grantPerson !== null}
         onClose={() => setGrantPersonId(null)}
         fullWidth
@@ -758,7 +762,7 @@ export function PersonsCard({
             {changesGrant ? "Ändra åtkomst" : "Ge åtkomst"}
           </button>
         </DialogActions>
-      </Dialog>
+      </BackDialog>
 
       <KopplaKontoDialog
         open={linkPerson !== null}

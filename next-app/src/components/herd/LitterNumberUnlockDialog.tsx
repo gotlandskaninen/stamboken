@@ -6,7 +6,6 @@ import {
   Box,
   Button,
   CircularProgress,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -22,6 +21,7 @@ import {
   getLitterNumber,
   type LitterNumberInfo,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
+import { BackDialog } from "@/components/BackDialog";
 
 export interface LitterNumberUnlockHandle {
   /** The browser's Back: as Escape */
@@ -132,7 +132,7 @@ export function LitterNumberUnlockDialog({
   };
 
   return (
-    <Dialog
+    <BackDialog
       open
       onClose={saving ? undefined : onClose}
       aria-labelledby="unlock-litter-number-title"
@@ -225,6 +225,6 @@ export function LitterNumberUnlockDialog({
           </Button>
         )}
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }

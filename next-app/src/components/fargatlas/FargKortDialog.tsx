@@ -3,13 +3,13 @@
 import {
   Button,
   CircularProgress,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
 } from "@mui/material";
 import { FargKort } from "./FargKort";
 import { useFargatlas } from "./useFargatlas";
+import { BackDialog } from "@/components/BackDialog";
 
 /** "Visa färgen": the colour's card from the atlas, read when the dialog opens. */
 export function FargKortDialog({
@@ -25,7 +25,7 @@ export function FargKortDialog({
   const farg = data?.atlas.farger.find((f) => f.id === id);
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+    <BackDialog open={open} onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>Färgatlas</DialogTitle>
       <DialogContent>
         {data === undefined ? (
@@ -50,6 +50,6 @@ export function FargKortDialog({
         </Button>
         <Button onClick={onClose}>Stäng</Button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }

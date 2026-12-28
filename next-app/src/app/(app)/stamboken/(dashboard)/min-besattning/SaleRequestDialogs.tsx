@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   Alert,
   Button,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -24,6 +23,7 @@ import {
   type SaleRabbit,
   type SaleRequest,
 } from "./actions";
+import { BackDialog } from "@/components/BackDialog";
 
 const rabbitLabel = (r: { number: string; name: string | null }) =>
   r.name ? `${r.number} ${r.name}` : r.number;
@@ -87,7 +87,7 @@ export function RequestRabbitDialog({
     });
 
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+    <BackDialog open onClose={onClose} fullWidth maxWidth="xs">
       <DialogTitle>Begär en kanin du har köpt</DialogTitle>
       <DialogContent>
         {sent && found ? (
@@ -154,7 +154,7 @@ export function RequestRabbitDialog({
             </Button>
           ))}
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }
 
@@ -190,7 +190,7 @@ export function AnswerSaleDialog({
     });
 
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+    <BackDialog open onClose={onClose} fullWidth maxWidth="xs">
       <DialogTitle>Försäljning av {request.number}</DialogTitle>
       <DialogContent>
         {seller ? (
@@ -293,6 +293,6 @@ export function AnswerSaleDialog({
           </>
         )}
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }

@@ -12,7 +12,6 @@ import {
   Box,
   Button,
   CircularProgress,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -54,6 +53,7 @@ import {
 } from "@/components/herd/rosterRows";
 import { MbSex } from "@/app/(app)/stamboken/(dashboard)/min-besattning/min-besattning-ui";
 import styles from "@/app/(app)/stamboken/(dashboard)/min-besattning/min-besattning.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 const RegisterRabbitDialog = dynamic(
   () => import("./RegisterRabbitDialog").then((m) => m.RegisterRabbitDialog),
@@ -1037,7 +1037,7 @@ export function LitterRoster({ breeding, herdId, ads }: LitterRosterProps) {
 
       {/* Number change: asked before the rows move */}
       {ask && (
-        <Dialog open onClose={() => setAsk(null)} maxWidth="xs" fullWidth>
+        <BackDialog open onClose={() => setAsk(null)} maxWidth="xs" fullWidth>
           <DialogTitle>{ask.title}</DialogTitle>
           <DialogContent>
             {ask.intro && <DialogContentText>{ask.intro}</DialogContentText>}
@@ -1082,7 +1082,7 @@ export function LitterRoster({ breeding, herdId, ads }: LitterRosterProps) {
               {ask.yes}
             </Button>
           </DialogActions>
-        </Dialog>
+        </BackDialog>
       )}
 
       {/* Undo-delete toast */}

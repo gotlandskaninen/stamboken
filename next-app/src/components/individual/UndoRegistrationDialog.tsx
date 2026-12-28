@@ -2,15 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-} from "@mui/material";
+import { DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import { useMode } from "@/lib/mode-context";
 import { countPhotos } from "./photoText";
 import type { RegistrationStatus } from "./RegistrationBox";
+import { BackDialog } from "@/components/BackDialog";
 
 interface Props {
   open: boolean;
@@ -51,7 +47,7 @@ export function UndoRegistrationDialog({
   }, [open, number, individualId, env]);
 
   return (
-    <Dialog
+    <BackDialog
       open={open}
       onClose={busy ? undefined : onClose}
       fullWidth
@@ -140,6 +136,6 @@ export function UndoRegistrationDialog({
           {t("individual.registration.undo")}
         </button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }

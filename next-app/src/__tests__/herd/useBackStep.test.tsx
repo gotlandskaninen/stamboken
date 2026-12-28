@@ -7,7 +7,13 @@ import {
   fireEvent,
   act,
 } from "@testing-library/react";
-import { BackStep, leavePage, useBackStep } from "@/hooks/useBackStep";
+import {
+  afterBackStep,
+  BackStep,
+  leavePage,
+  useBackStep,
+} from "@/hooks/useBackStep";
+import { BackDialog } from "@/components/BackDialog";
 
 function Dialog({ onBack }: { onBack: () => boolean }) {
   const leave = useBackStep(onBack);
@@ -174,4 +180,144 @@ describe("BackStep", () => {
       expect(window.history.state?.page).toBe(true);
     },
   );
+});
+
+const browserBack = async () => {
+  act(() => window.history.back());
+  await landed();
+};
+
+describe("BackDialog (#689)", () => {
+  function Page({ busy = false }: { busy?: boolean }) {
+    const [open, setOpen] = React.useState(false);
+    const [inner, setInner] = React.useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Öppna
+        </button>
+        <BackDialog
+          open={open}
+          onClose={busy ? undefined : () => setOpen(false)}
+          transitionDuration={0}
+        >
+          <button type="button" onClick={() => setInner(true)}>
+            En till
+          </button>
+          <button type="button" onClick={() => setOpen(false)}>
+            Avbryt
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setInner(false);
+              setOpen(false);
+            }}
+          >
+            Stäng båda
+          </button>
+          <BackDialog
+            open={inner}
+            onClose={() => setInner(false)}
+            transitionDuration={0}
+          >
+            <p>Inre rutan</p>
+            <button type="button" onClick={() => setInner(false)}>
+              Stäng inre
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setInner(false);
+                setOpen(false);
+              }}
+            >
+              Spara båda
+            </button>
+          </BackDialog>
+        </BackDialog>
+      </>
+    );
+  }
+  const click = async (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    await landed();
+  };
+  const onPage = () => window.history.state?.page === true;
+  const start = async (busy?: boolean) => {
+    window.history.pushState({ page: true }, "");
+    render(<Page busy={busy} />);
+    await click("Öppna");
+    expect(onPage()).toBe(false);
+  };
+
+  it("Back closes the dialog and stays on the page, unseen by the router", async () => {
+    const router = vi.fn();
+    window.addEventListener("popstate", router);
+    await start();
+    await browserBack();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onPage()).toBe(true);
+    expect(router).not.toHaveBeenCalled();
+    window.removeEventListener("popstate", router);
+  });
+
+  it.each(["Avbryt", "Escape"])("%s leaves no extra step", async (how) => {
+    await start();
+    if (how === "Escape")
+      fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    else fireEvent.click(screen.getByRole("button", { name: how }));
+    await landed();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onPage()).toBe(true);
+  });
+
+  it("closes one dialog at a time", async () => {
+    await start();
+    await click("En till");
+    await browserBack();
+    expect(screen.queryByText("Inre rutan")).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    await browserBack();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onPage()).toBe(true);
+  });
+
+  it("closing the inner one keeps the outer one's step", async () => {
+    await start();
+    await click("En till");
+    await click("Stäng inre");
+    expect(onPage()).toBe(false);
+    await browserBack();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onPage()).toBe(true);
+  });
+
+  it("closing both at once leaves no extra step", async () => {
+    await start();
+    await click("En till");
+    await click("Spara båda");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onPage()).toBe(true);
+  });
+
+  it("stays open, and keeps the page, while it cannot close", async () => {
+    await start(true);
+    await browserBack();
+    await browserBack();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    await click("Avbryt");
+    expect(onPage()).toBe(true);
+  });
+
+  it("afterBackStep goes on when the dialog's step is gone", async () => {
+    await start();
+    const go = vi.fn(() => expect(onPage()).toBe(true));
+    act(() => afterBackStep(go));
+    expect(go).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    await landed();
+    expect(go).toHaveBeenCalledOnce();
+    expect(onPage()).toBe(true);
+  });
 });

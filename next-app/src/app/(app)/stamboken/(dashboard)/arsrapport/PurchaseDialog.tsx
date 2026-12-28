@@ -2,7 +2,6 @@
 
 import React from "react";
 import {
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -44,6 +43,7 @@ import {
 import { useLeaveWarning } from "./useLeaveWarning";
 import { reportError } from "./reportError";
 import styles from "./arsrapport.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 export type Photo = {
   status: "tom" | "skickar" | "klar" | "fel";
@@ -457,7 +457,7 @@ function Body({
   };
 
   return (
-    <Dialog
+    <BackDialog
       open
       onClose={busy ? undefined : close}
       fullScreen={mobile}
@@ -720,7 +720,7 @@ function Body({
           </>
         )}
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }
 

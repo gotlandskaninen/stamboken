@@ -18,6 +18,7 @@ import {
   shrink,
   zoomedPart,
 } from "./pointing";
+import { BackStep } from "@/hooks/useBackStep";
 import styles from "./tyck-till.module.css";
 
 const MAX_IMAGES = 4;
@@ -507,6 +508,16 @@ function Sheet({
 
   return (
     <>
+      {open && (
+        // Back closes it, also on top of another dialog; while pointing it goes back to the form
+        <BackStep
+          onBack={() => {
+            if (!pointingRef.current) dlgRef.current?.close();
+            else if (!capturing) stopPointing();
+            return true;
+          }}
+        />
+      )}
       {host &&
         createPortal(
           <>

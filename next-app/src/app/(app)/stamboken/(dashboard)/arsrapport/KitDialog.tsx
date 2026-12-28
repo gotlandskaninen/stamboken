@@ -1,12 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-} from "@mui/material";
+import { DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import type { ActionResult } from "../inkorg/actions";
 import {
   parseWeight,
@@ -23,6 +18,7 @@ import {
   type Reading,
 } from "../inskick/ny/TranscriptionFields";
 import styles from "./arsrapport.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 const WIDE = { width: "100%", boxSizing: "border-box" } as const;
 
@@ -99,7 +95,7 @@ export function KitDialog({
   }
 
   return (
-    <Dialog
+    <BackDialog
       open
       fullWidth
       maxWidth="xs"
@@ -215,6 +211,6 @@ export function KitDialog({
           Skicka intyget
         </button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }

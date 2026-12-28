@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   Button,
   Checkbox,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -28,6 +27,7 @@ import {
   type OldRabbit,
 } from "./gamlaKaninerActions";
 import styles from "./min-besattning.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 const thisYear = () => new Date().getFullYear();
 
@@ -71,7 +71,7 @@ function DeathDialog({
   const [butchered, setButchered] = useState(false);
   const badYear = year.trim() !== "" && parseYear(year) === null;
   return (
-    <Dialog
+    <BackDialog
       open
       onClose={onClose}
       fullWidth
@@ -123,7 +123,7 @@ function DeathDialog({
           Spara
         </Button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }
 
@@ -149,7 +149,7 @@ function SaleDialog({
   const ready =
     y !== null && month !== "" && !badDay && (!needsReason || reason !== "");
   return (
-    <Dialog
+    <BackDialog
       open
       onClose={onClose}
       fullWidth
@@ -252,7 +252,7 @@ function SaleDialog({
           Spara
         </Button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }
 

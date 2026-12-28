@@ -6,7 +6,6 @@ import {
   Box,
   Button,
   CircularProgress,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -47,6 +46,7 @@ import { LitterRoster } from "./LitterRoster";
 import { firstOpenKit, isUndecided } from "@/components/herd/rosterRows";
 import { renumberView, type RenumberFlow } from "./renumberFlow";
 import { RenumberBackLink } from "@/components/herd/RenumberBackLink";
+import { BackDialog } from "@/components/BackDialog";
 
 const RegisterRabbitDialog = dynamic(
   () => import("./RegisterRabbitDialog").then((m) => m.RegisterRabbitDialog),
@@ -1462,7 +1462,7 @@ export function BreedingList({
       ))}
 
       {deleteTarget?.birth_date && (
-        <Dialog
+        <BackDialog
           open
           onClose={() => setDeleteTarget(null)}
           aria-describedby="delete-litter-question"
@@ -1532,7 +1532,7 @@ export function BreedingList({
               {t("breeding.deleteLitterConfirm")}
             </Button>
           </DialogActions>
-        </Dialog>
+        </BackDialog>
       )}
 
       {/* Registration dialog */}

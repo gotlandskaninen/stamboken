@@ -7,7 +7,6 @@ import {
   Chip,
   Button,
   Collapse,
-  Dialog,
   DialogTitle,
   DialogContent,
   DialogActions,
@@ -35,6 +34,7 @@ import {
 } from "@/app/(app)/stamboken/(dashboard)/admin/_lib/auditLabels";
 import type { AuditRefs } from "@/app/(app)/stamboken/(dashboard)/admin/_lib/auditValues";
 import { AuditDiff } from "./AuditDiff";
+import { BackDialog } from "@/components/BackDialog";
 
 interface AuditTimelineProps {
   tableName: string;
@@ -251,7 +251,7 @@ export default function AuditTimeline({
         </Paper>
       )}
 
-      <Dialog open={!!confirmDialog} onClose={() => setConfirmDialog(null)}>
+      <BackDialog open={!!confirmDialog} onClose={() => setConfirmDialog(null)}>
         <DialogTitle>
           {confirmDialog?.type === "revert"
             ? "Ångra ändring?"
@@ -275,7 +275,7 @@ export default function AuditTimeline({
             {isPending ? "Bearbetar..." : "Bekräfta"}
           </Button>
         </DialogActions>
-      </Dialog>
+      </BackDialog>
     </Box>
   );
 }

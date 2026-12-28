@@ -2,7 +2,6 @@
 
 import {
   Button,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -10,6 +9,7 @@ import {
 } from "@mui/material";
 import { FargNyckel } from "./FargNyckel";
 import { useFargatlas } from "./useFargatlas";
+import { BackDialog } from "@/components/BackDialog";
 
 /**
  * "Hjälp mig välja" in the colour picker: the guide in a dialog, full screen on a phone and kept at the top so the
@@ -34,7 +34,7 @@ export function FargNyckelDialog({
   // MUI's breakpoints.down("sm"), as a plain query so the dialog works without a theme provider.
   const smal = useMediaQuery("(max-width:599.95px)");
   return (
-    <Dialog
+    <BackDialog
       open={open}
       onClose={(_, reason) => {
         if (reason !== "backdropClick") onClose();
@@ -52,6 +52,6 @@ export function FargNyckelDialog({
       <DialogActions>
         <Button onClick={onClose}>Stäng</Button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }

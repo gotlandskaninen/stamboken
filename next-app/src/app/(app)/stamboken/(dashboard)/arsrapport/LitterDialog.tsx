@@ -2,7 +2,6 @@
 
 import React from "react";
 import {
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -34,6 +33,7 @@ import { reportError } from "./reportError";
 import { MISSING_RABBIT } from "./AddRabbit";
 import styles from "./arsrapport.module.css";
 import herdStyles from "../min-besattning/min-besattning.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 type Saved = { id: number; litters: Litter[] };
 type Counts = {
@@ -498,7 +498,7 @@ function Body({
   const existing = same !== null ? litters.find((l) => l.id === same) : null;
 
   return (
-    <Dialog
+    <BackDialog
       open
       onClose={onClose}
       fullScreen={mobile}
@@ -752,7 +752,7 @@ function Body({
           </>
         )}
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }
 
@@ -817,7 +817,7 @@ function ConfirmBody({
   };
 
   return (
-    <Dialog
+    <BackDialog
       open
       onClose={onClose}
       fullWidth
@@ -895,7 +895,7 @@ function ConfirmBody({
           Bekräfta antalet
         </button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }
 

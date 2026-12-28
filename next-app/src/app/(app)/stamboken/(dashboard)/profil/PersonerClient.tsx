@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react";
 import {
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -32,6 +31,7 @@ import type { MembershipStatus } from "@/lib/membershipStatus";
 import { ROLE_LABELS } from "./types";
 import type { MyGrant, MyHerd, MyPerson } from "./types";
 import styles from "./profil.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 const EMPTY_FORM = {
   first_name: "",
@@ -336,7 +336,7 @@ export function PersonerClient({
         </p>
       )}
 
-      <Dialog open={addOpen} onClose={() => setAddOpen(false)} fullWidth>
+      <BackDialog open={addOpen} onClose={() => setAddOpen(false)} fullWidth>
         <DialogTitle>Lägg till person</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 2 }}>
@@ -399,9 +399,9 @@ export function PersonerClient({
             Lägg till
           </button>
         </DialogActions>
-      </Dialog>
+      </BackDialog>
 
-      <Dialog
+      <BackDialog
         open={grantPerson !== null}
         onClose={() => setGrantPersonId(null)}
         fullWidth
@@ -468,9 +468,9 @@ export function PersonerClient({
             {changesGrant ? "Ändra åtkomst" : "Ge åtkomst"}
           </button>
         </DialogActions>
-      </Dialog>
+      </BackDialog>
 
-      <Dialog
+      <BackDialog
         open={personToRemove !== null}
         onClose={() => setPersonToRemove(null)}
       >
@@ -499,7 +499,7 @@ export function PersonerClient({
             Ta bort
           </button>
         </DialogActions>
-      </Dialog>
+      </BackDialog>
     </section>
   );
 }

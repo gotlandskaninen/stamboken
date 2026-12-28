@@ -4,7 +4,6 @@ import { useLeaveWarning } from "./useLeaveWarning";
 import React from "react";
 import {
   Checkbox,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -41,6 +40,7 @@ import {
 } from "./lib";
 import { reportError } from "./reportError";
 import styles from "./arsrapport.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 interface Props {
   open: boolean;
@@ -343,7 +343,7 @@ function Body({
   const mailed = !!s.kopare && "email" in s.kopare && !!s.kopare.email;
 
   return (
-    <Dialog
+    <BackDialog
       open
       onClose={close}
       fullScreen={mobile}
@@ -605,7 +605,7 @@ function Body({
           {asking ? "Stäng" : "Spara försäljningen"}
         </button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }
 

@@ -4,7 +4,6 @@ import { useState, useTransition } from "react";
 import { useMode } from "@/lib/mode-context";
 import { useRouter } from "next/navigation";
 import {
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -16,6 +15,8 @@ import { useSnackbar } from "@/components/SnackbarProvider";
 import { useNotifications } from "@/contexts/NotificationContext";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../../medlem.module.css";
+import { BackDialog } from "@/components/BackDialog";
+import { afterBackStep } from "@/hooks/useBackStep";
 
 export function ApplicationDetailClient({
   applicationId,
@@ -87,7 +88,8 @@ export function ApplicationDetailClient({
           setApprovedWithDuplicate(true);
         } else {
           showSnackbar("Ansökan godkänd", "success");
-          router.push("/medlem/ansokningar");
+          afterBackStep(() => router.push("/medlem/ansokningar"));
+          setApproveOpen(false);
         }
       } else {
         notifyError(result.error, "Kunde inte godkänna ansökan");
@@ -105,7 +107,8 @@ export function ApplicationDetailClient({
       const result = await rejectApplication(applicationId, reason, env);
       if (result.ok) {
         showSnackbar("Ansökan avslagen", "success");
-        router.push("/medlem/ansokningar");
+        afterBackStep(() => router.push("/medlem/ansokningar"));
+        setRejectOpen(false);
       } else {
         notifyError(result.error, "Kunde inte avslå ansökan");
       }
@@ -133,7 +136,7 @@ export function ApplicationDetailClient({
         </button>
       </div>
 
-      <Dialog open={approveOpen} onClose={() => setApproveOpen(false)}>
+      <BackDialog open={approveOpen} onClose={() => setApproveOpen(false)}>
         <DialogTitle>Godkänna ansökan?</DialogTitle>
         <DialogContent>
           <DialogContentText sx={{ overflowWrap: "anywhere" }}>
@@ -158,9 +161,9 @@ export function ApplicationDetailClient({
             Godkänn
           </button>
         </DialogActions>
-      </Dialog>
+      </BackDialog>
 
-      <Dialog open={rejectOpen} onClose={() => setRejectOpen(false)}>
+      <BackDialog open={rejectOpen} onClose={() => setRejectOpen(false)}>
         <DialogTitle>Avslå ansökan</DialogTitle>
         <DialogContent>
           <TextField
@@ -191,7 +194,7 @@ export function ApplicationDetailClient({
             Avslå
           </button>
         </DialogActions>
-      </Dialog>
+      </BackDialog>
     </>
   );
 }
