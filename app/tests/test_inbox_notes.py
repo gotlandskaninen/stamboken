@@ -536,7 +536,7 @@ class TestFollowUp(NoteTest):
 
     def test_an_incomplete_item_at_its_deletion_takes_no_day(self):
         for left in (timedelta(hours=5), timedelta(days=-2)):  # later today, and already the next night's to delete
-            with self.subTest(left=left):
+            with self.subTest(left=str(left)):  # xdist sends the label between processes
                 item = self.taken("ofullstandig")
                 db.InboxItem.update(received_at=NOW - inbox.months(12) + left).where(
                     db.InboxItem.id == item.id
