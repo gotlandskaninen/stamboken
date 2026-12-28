@@ -1,7 +1,7 @@
 # Användarmanual – Stamboken Online
 
 > **Gäller:** nya Stamboken på föreningens webbplats.
-> **Senast kontrollerad mot gränssnittet:** 2026-12-22.
+> **Senast kontrollerad mot gränssnittet:** 2026-12-28.
 > Skärmbilderna är tagna i en testmiljö med påhittade kaniner och besättningar.
 
 Är du ny i Stamboken, börja med sidan [Kom igång](https://gotlandskaninen.se/stamboken-online/kom-igang).
@@ -846,7 +846,8 @@ texten i rutan och kopierar den själv.
 
 ### Lägg till bilder på en kanin
 
-En kanin kan ha högst åtta bilder.
+En kanin kan ha högst åtta bilder. Bilder går bara att lägga till och ändra i riktiga
+Stamboken, inte i testmiljön.
 
 1. Öppna kaninens sida (klicka kaninen under **Kaniner** eller i **Alla kaniner**).
 2. Klicka **Lägg till bilder** under **Bilder**. Välj en eller flera bilder i JPEG, PNG, WebP eller HEIC,
@@ -869,11 +870,13 @@ besättningen som hade kaninen när rutan infördes. Den som får ändra kaninen
 bilderna och klicka **Gör till profilbild**.
 
 **Ta bort en bild.** Tryck på den stora bilden, klicka **Ta bort bilden** och sedan **Ja, ta bort bilden**. Det går
-inte att ångra. Bilden försvinner också ur kaninens annons.
+inte att ångra. Har kaninen en annons försvinner
+bilden också ur den.
 
-**I en annons** kan alla se bilderna. Fotografens namn ser bara inloggade medlemmar. Intyget kommer aldrig med.
+**I en annons** (när annonserna har öppnat) kan alla se bilderna. Fotografens namn ser bara inloggade medlemmar. Intyget kommer aldrig med.
 
-**Bilder på en kull** kan du lägga till när annonserna har öppnat. Du gör på samma sätt. Öppna **Min besättning**, fliken **Kullar
+**Bilder på en kull** kan du lägga till när annonserna har öppnat. Du gör på samma sätt, men en kull har ingen
+profilbild. Knappen heter **Visa först**, och bilden som visas först är märkt **Först**. Öppna **Min besättning**, fliken **Kullar
 och parningar**, och fäll ut kullens kort. Rubriken är **Bilder på kullen**. En kull kan ha
 högst åtta bilder. Bilderna hör till kullen och stannar där, också när en unge registreras.
 Har kullen en annons kan alla se dem. Fotografens namn ser bara inloggade medlemmar.
@@ -1186,7 +1189,7 @@ Vill du svara, svara på mejlet. Då ser köparen din e-postadress.
 **När kaninen är såld** registrerar du försäljningen, se
 [Sälja eller flytta en kanin](#sälja-eller-flytta-en-kanin). Länken **Registrera
 försäljningen** finns också i din annons. Kaninen försvinner då ur annonsen. Fanns bara
-den kaninen visas annonsen inte längre, och din annons säger **Kaninen är såld. Ingen
+den kaninen visas annonsen inte längre, och din annons säger **Såld. Ingen
 annan ser annonsen.** Samma sak gäller en kanin som har dött eller inte längre har något
 intyg. Är du i testmiljön byter du
 först till den riktiga stamboken; annonsen har en knapp för det.
@@ -1230,7 +1233,7 @@ Du ändrar, förlänger och tar bort annonsen som en annons för en kanin. Knapp
 på kullens kort.
 
 Kryssar du **Ta med annonsen i Koharen också** trycks mor och far, när ungarna föddes, hur
-många de var och deras kön och färg, utöver det som trycks för en kanin du säljer.
+många de var och ungarnas namn/märkning, kön och färg, utöver det som trycks för en kanin du säljer.
 
 ### Skriv vad du söker
 
@@ -1251,6 +1254,8 @@ Har du ett utkast kvar öppnas det när du klickar **Skriv en sökes-annons**. D
 ditt medlemskap är aktivt.
 
 ### Ta med annonsen i Koharen
+
+Annonserna är inte öppna än. Föreningen säger till när de öppnar.
 
 Under kontaktuppgifterna finns **Ta med annonsen i Koharen också**. Kryssa i det om
 annonsen ska tryckas i tidningen Koharen. Du måste då visa ditt telefonnummer eller din
@@ -1298,8 +1303,8 @@ klickar du **Anmäl annonsen**. Genbanksansvarig läser anmälan.
 
 När en kanin byter besättning registrerar säljaren försäljningen. Kaninen försvinner
 från din besättning och dyker upp hos köparen. Efter försäljningen kan du inte längre
-ändra kaninens uppgifter eller utfärda intyg för den. Har kaninen en annons tas den bort
-ur annonsen. Samma väg används när kaninen flyttar utan att säljas.
+ändra kaninens uppgifter eller utfärda intyg för den. Har kaninen en annons (när annonserna har öppnat) tas
+den bort ur annonsen. Samma väg används när kaninen flyttar utan att säljas.
 
 1. Öppna kaninens sida, klicka **Sälj eller flytta**.
    Dialogen **Sälj Namn** öppnas.
@@ -1785,7 +1790,7 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
   dödsrapportering** eller **Ändra i årsrapporten**, och för genbanksansvarig och
   administratören **Rätta nummer, kull eller föräldrar**. Bara det som gäller kaninen och dig
   visas. Är det ett enda val står det som en egen knapp.
-- **Annons** – **Annonsera Namn** för den som får annonsera kaninen. Finns en annons står
+- **Annons** (när annonserna har öppnat) – **Annonsera Namn** för den som får annonsera kaninen. Finns en annons står
   det här, med **Se annonsen** och **Ta bort annonsen**. Se
   [Annonsera en kanin](#annonsera-en-kanin).
 - **Bilder** – en stor bild med de små under. Tryck på en liten bild för att byta, och på den stora
@@ -1799,7 +1804,7 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
     Dagen står på raden.
   - **Visa intyget** visar också ett digitalt intyg ovanpå sidan, för kaninens ägare, uppfödaren och
     genbanksansvarig. **Öppna som PDF** öppnar det i en ny flik. Har kaninen dessutom ett
-    pappersintyg öppnar **Visa pappersintyget** kopian i en ny flik. Andra ser vem som kan hämta intyget. **Kontrollera
+    pappersintyg öppnar **Visa pappersintyget** kopian i en ny flik. Andra ser vem som kan hämta intyget. I testmiljön visas inte det digitala intyget. **Kontrollera
     intyget** leder till [Verifiera intyg](#verifiera-intyg) för intyg som utfärdats i nya
     Stamboken.
   - **Utfärda digitalt intyg**, för en kanin utan intyg, om du får utfärda intyg för den. Saknar
@@ -1860,6 +1865,8 @@ inte hittas".
 
 <!-- route: /stamboken/annonser -->
 
+Annonserna är inte öppna än. Föreningen säger till när de öppnar.
+
 Du öppnar sidan med **Annonser** i menyn. Här står dina annonser och andras annonser för
 dina besättningar. Här finns också **Skriv en sökes-annons**. Vid varje annons står läget, till exempel **Publicerad till** och ett
 datum, **Utkast, inte publicerad** eller **Gick ut**. Har föreningen tagit bort annonsen
@@ -1872,6 +1879,8 @@ använda i testmiljön, men annonserna är riktiga också därifrån.
 
 <!-- route: /stamboken/annonser/ny -->
 <!-- route: /stamboken/annonser/[id] -->
+
+Annonserna är inte öppna än. Föreningen säger till när de öppnar.
 
 Formuläret för en ny annons, och **Ändra annonsen** för en som finns. Du kommer hit från
 kaninens sida eller från **Mina annonser**. Se [Annonsera en kanin](#annonsera-en-kanin).
@@ -2413,7 +2422,7 @@ bara för dem som behöver dem:
 
 Vad föreningen arbetar med i Stamboken syns på
 [projekttavlan för Stamboken](https://github.com/orgs/gotlandskaninen/projects/1/views/3) på GitHub, i kolumnerna
-**Att göra**, **Pågår** och **Klart**. Kort med ett hänglås hör till föreningens interna
+**Att göra**, **Pågår**, **Granskas** och **Klart**. Kort med ett hänglås hör till föreningens interna
 arbete och går inte att öppna.
 
 Fel och önskemål lämnar du med **Tyck till** i Stamboken, se [Tyck till](#tyck-till).

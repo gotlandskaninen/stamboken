@@ -395,8 +395,8 @@ vilken ras som helst, och administratören, hämtar dem när ett nummer görs.
 3. Klicka **Ladda ner annonserna**. Du får en zip-fil med texten i `annonser.txt` och
    bilderna som jpg.
 
-För en kull står mor och far, när ungarna föddes och hur många som är till salu, med kön
-och färg. Listan görs när du hämtar den. Sålda kaniner och annonser som har gått ut eller tagits bort
+För en kull står mor och far, när ungarna föddes, hur många de var och hur många som är till salu,
+med namn/märkning, kön och färg. Listan görs när du hämtar den. Sålda kaniner och annonser som har gått ut eller tagits bort
 är inte med. I testmiljön går filen inte att hämta.
 
 En medlem utan besättning kan skriva en **sökes-annons** om vad hen söker, för en ras eller
