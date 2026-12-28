@@ -129,7 +129,7 @@ export function navItemsFor(
   ];
 }
 
-export function badgeLabel(unread: number): string | null {
-  if (unread <= 0) return null;
-  return unread > 99 ? "99+" : String(unread);
+export function badgeLabel(count: number): string | null {
+  if (count <= 0) return null;
+  return count > 99 ? "99+" : String(count);
 }

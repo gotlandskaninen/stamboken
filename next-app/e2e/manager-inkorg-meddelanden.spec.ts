@@ -69,6 +69,30 @@ for (const width of [375, 1280])
           box.getByRole("article").filter({ hasText: text }),
         ).toBeVisible();
       };
+      // what is typed stays, with whom it is to, while one looks at another case (#773)
+      const herd = box.getByRole("textbox", { name: /^Besättningen/ });
+      const question = box.getByRole("textbox", { name: /Svaret hamnar här/ });
+      await expect(async () => {
+        if (!(await herd.isVisible()))
+          await box
+            .getByRole("button", { name: "Fråga någon annan", exact: true })
+            .click({ timeout: 2000 });
+        await expect(herd).toBeVisible({ timeout: 2000 });
+      }).toPass();
+      await herd.fill("G1");
+      await question.fill("Vilken färg?");
+      await page.goto("/stamboken/inkorg");
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await page.goto(`/stamboken/inkorg?arende=${item}`);
+      await expect(question).toHaveValue("Vilken färg?");
+      await expect(herd).toHaveValue("G1");
+      // a draft is recalled in the browser, so the page is ready to be clicked
+      await box.getByRole("button", { name: "Avbryt" }).click();
+      await expect(question).toHaveCount(0);
+      await page.reload();
+      await page.waitForLoadState("networkidle");
+      await expect(question).toHaveCount(0);
+
       await ask("Vem köpte du kaninen av?");
       const wait = box.getByText(/, sedan \d+ [a-z]+$/);
       await expect(wait).toBeVisible();

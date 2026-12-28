@@ -2,9 +2,17 @@ import CallReceivedOutlined from "@mui/icons-material/CallReceivedOutlined";
 import SendOutlined from "@mui/icons-material/SendOutlined";
 import StickyNote2Outlined from "@mui/icons-material/StickyNote2Outlined";
 import type { TFunction } from "i18next";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatDay, formatDayTime } from "@/lib/inkorg";
-import { senderText, type InboxDetail, type InboxEvent } from "../lib";
+import {
+  answerMovedTo,
+  stateLabel,
+  senderText,
+  type InboxDetail,
+  type InboxEvent,
+} from "../lib";
+import { UndoMove } from "../MoveAnswer";
 import styles from "../inkorg.module.css";
 
 type Reader = { t: TFunction; lang: string };
@@ -120,6 +128,9 @@ type Message = {
   subject?: unknown;
   text?: unknown;
   badge?: { tone: "done" | "waits" | "lost"; text: string; why?: string };
+  /** An answer moved in from a case of its own (#412), whose text is still there to move back. */
+  moved?: boolean;
+  movedFrom?: number;
 };
 
 function messagesOf(
@@ -197,9 +208,12 @@ function messagesOf(
       return {
         id: e.id,
         way: "note",
-        title: say("note", { name: by(e) }),
+        title: say(e.detail?.answers ? "colleagueAnswer" : "note", {
+          name: by(e),
+        }),
         at: e.at,
         about: [
+          e.to ? say("noteTo", { name: e.to }) : null,
           say("private"),
           about === "avsandaren" || about === "innehavaren"
             ? t(`inboxNote.concerns.${about}`, { herd: e.detail?.herd })
@@ -210,9 +224,12 @@ function messagesOf(
     }
     if (e.kind === "svar") {
       const asked = questions.find((q) => q.id === e.detail?.question);
+      // Moved in by a handler (#412): nobody has checked that the one asked wrote it.
+      const moved = e.detail?.moved_from !== undefined;
       const name =
-        e.from ??
-        (asked &&
+        (e.detail?.unverified ? null : e.from) ??
+        (!moved &&
+          asked &&
           (askedName(item, asked) ?? capital(askedRole(item, asked, t))));
       const to =
         asked?.user && (asked.user.id === userId ? say("me") : asked.user.name);
@@ -224,16 +241,27 @@ function messagesOf(
           : to
             ? say("answer", { name, to })
             : say("arrived", { name }),
-        at: e.at,
+        // moved in: when it was written, not when it was moved
+        at:
+          typeof e.detail?.received_at === "string"
+            ? e.detail.received_at
+            : e.at,
         about: [
-          asked && (e.from || askedName(item, asked))
+          !moved && asked && (e.from || askedName(item, asked))
             ? capital(askedRole(item, asked, t))
             : null,
           // which question, when there is more than one to choose between
           asked && questions.length > 1
             ? say("toQuestion", { date: formatDay(asked.at, lang) })
             : null,
+          moved && e.detail?.unknown_sender
+            ? t("queueDetail.move.unknown")
+            : null,
+          moved && e.detail?.unverified ? t("queueDetail.unverified") : null,
+          moved && e.detail?.forwarded ? t("queueDetail.forwarded") : null,
         ],
+        moved: moved && typeof e.detail?.text === "string",
+        movedFrom: e.detail?.moved_from as number | undefined,
         subject: e.detail?.subject,
         text: e.detail?.text,
       };
@@ -291,6 +319,24 @@ function messagesOf(
   ];
 }
 
+/** #406: the replies that could not be put on this case, beside what it waits for: read them before asking again. */
+function MaybeReplies({ item, t }: { item: InboxDetail; t: TFunction }) {
+  return item.maybe_replies?.map((r) => (
+    <p key={r.id}>
+      <strong>{t("queueDetail.maybeReply")}:</strong>{" "}
+      <Link
+        prefetch={false}
+        href={`/stamboken/inkorg/${r.id}`}
+        className="sb-link"
+      >
+        {t("queueDetail.move.case", { id: r.id })}
+      </Link>
+      {` · ${stateLabel(r.state, t)}`}
+      {r.unverified && ` · ${t("queueDetail.unverified")}`}
+    </p>
+  ));
+}
+
 /**
  * Who has written what to whom, and what the case waits for (#758); `children`, the buttons to write more, stand under
  * the last message.
@@ -311,7 +357,10 @@ export function MailThread({
 } & Reader) {
   const messages = messagesOf(item, userId, { t, lang });
   const wait = waitFacts(item, { t, lang });
-  if (!messages.length && !wait && !children) return null;
+  const movedTo = answerMovedTo(item);
+  const replies = item.maybe_replies?.length ? item.maybe_replies : null;
+  if (!messages.length && !wait && !children && !replies && movedTo === null)
+    return null;
   const Heading = pane ? "h3" : "h2";
   return (
     <section
@@ -334,6 +383,7 @@ export function MailThread({
           </span>
         </p>
       )}
+      <MaybeReplies item={item} t={t} />
       {messages.map((m) => {
         const Icon = ICON[m.way];
         return (
@@ -343,6 +393,19 @@ export function MailThread({
               {m.title}
             </Heading>
             <p className={styles.messageAbout}>
+              {m.movedFrom !== undefined && (
+                <>
+                  {t("queueDetail.move.movedFrom")}{" "}
+                  <Link
+                    prefetch={false}
+                    href={`/stamboken/inkorg/${m.movedFrom}`}
+                    className="sb-link"
+                  >
+                    {t("queueDetail.move.case", { id: m.movedFrom })}
+                  </Link>
+                  {" · "}
+                </>
+              )}
               {[...m.about, m.at && formatDayTime(m.at, lang)]
                 .filter(Boolean)
                 .join(" · ")}
@@ -363,10 +426,28 @@ export function MailThread({
                 {m.badge.why}
               </p>
             )}
+            {m.moved && item.note_choices && (
+              <p className={styles.messageState}>
+                <UndoMove itemId={item.id} eventId={m.id} />
+              </p>
+            )}
           </article>
         );
       })}
-      {!messages.length && (
+      {movedTo !== null && (
+        <p>
+          {t("queueDetail.move.moved")}{" "}
+          <Link
+            prefetch={false}
+            href={`/stamboken/inkorg/${movedTo}`}
+            className="sb-link"
+          >
+            {t("queueDetail.move.case", { id: movedTo })}
+          </Link>
+          . {t("queueDetail.move.undoThere")}
+        </p>
+      )}
+      {!messages.length && movedTo === null && (
         <p className={styles.muted}>{t("queueDetail.noMessages")}</p>
       )}
       {children && <div className={styles.messageActions}>{children}</div>}

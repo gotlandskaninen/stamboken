@@ -12,10 +12,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ModeProvider } from "@/lib/mode-context";
 import { OtherCases } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/OtherCases";
-import {
-  MaybeReplies,
-  RabbitLinks,
-} from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/MailFacts";
+import { RabbitLinks } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/MailFacts";
 import { RabbitCards } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/RabbitCards";
 import { ReconcileTable } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/ReconcileTable";
 import {
@@ -108,34 +105,6 @@ describe("in the queue pane, which translates", () => {
       screen.getByRole("link", { name: /43/, hidden: true }).closest("li"),
     ).toHaveTextContent("Pågår · ");
     expect(screen.queryByText(/\{\{/)).toBeNull();
-  });
-});
-
-describe("Kanske ett svar (#406)", () => {
-  it("links every reply and says when its sender is unconfirmed", () => {
-    render(
-      <dl>
-        <MaybeReplies
-          newTab
-          item={
-            {
-              maybe_replies: [
-                { id: 57, state: "ny", unverified: true },
-                { id: 58, state: "klar", unverified: false },
-              ],
-            } as InboxDetail
-          }
-        />
-      </dl>,
-    );
-    expect(screen.getByText("Kanske ett svar")).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Ärende 57" }).parentElement,
-    ).toHaveTextContent("Ärende 57 · Ny · Avsändaren är inte bekräftad");
-    expect(screen.getByRole("link", { name: "Ärende 58" })).toHaveAttribute(
-      "target",
-      "_blank",
-    );
   });
 });
 

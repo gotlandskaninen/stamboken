@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { formatTime } from "@/lib/inkorg";
 import { AccountRef } from "./AccountRef";
+import { AskedToLook } from "./AskedToLook";
+import { FollowUp } from "./FollowUp";
+import { JustOpened } from "./JustOpened";
 import { ItemControls } from "./ItemControls";
 import { AskForAttachment } from "./[id]/AskForAttachment";
 import {
   RabbitLinks,
-  MaybeReplies,
   RelatedCase,
   SenderUnconfirmed,
   ForwardedBy,
@@ -19,6 +21,7 @@ import { MailThread } from "./[id]/MailThread";
 import { OtherCases } from "./[id]/OtherCases";
 import { CasePhotos } from "./[id]/PhotoViewer";
 import {
+  CLOSED_STATES,
   handlerSent,
   itemActions,
   kindLabel,
@@ -26,6 +29,8 @@ import {
   mayAsk,
   namesSender,
   queueStatus,
+  askOf,
+  lastAnswer,
   caseSort,
   queueSubject,
   queueWait,
@@ -37,6 +42,7 @@ import styles from "./inkorg.module.css";
 import { SexCase } from "./SexCase";
 import { CaseTask } from "./CaseTask";
 import { WriteNote } from "./WriteNote";
+import { MoveAnswer } from "./MoveAnswer";
 
 /** A way to another case, disabled when there is none. */
 function Step({ href, label }: { href: string | null; label: string }) {
@@ -93,6 +99,7 @@ export function CasePane({
   const skipped = item.events
     .map((event) => ({ event, files: skippedFiles(event) }))
     .filter(({ files }) => files.length > 0);
+  const ask = askOf(item, user.id);
   const mentioned = item.mentioned_individuals ?? [];
   const noRole = lacksRole(user, item.genebank_id, myGenebanks);
   const asks = !noRole && mayAsk(item, user);
@@ -104,6 +111,45 @@ export function CasePane({
     !noRole &&
     itemActions(item, user, myGenebanks).includes("ofullstandig") &&
     Boolean(item.sender || (item.sender_address && item.sender_authenticated));
+
+  const thread = (
+    <MailThread item={item} userId={user.id} t={t} lang={i18n.language} pane>
+      {(asks || item.note_choices || item.answer_to) && (
+        <>
+          <MoveAnswer key={`move-${item.id}`} item={item} userId={user.id} />
+          {asks && (
+            <AskBreeder
+              key={`ask-${item.id}-${item.genebank_id}`}
+              itemId={item.id}
+              userId={user.id}
+              replyTo={item.reply_to ?? null}
+              breederHerd={
+                (breeders.length === 1 ? breeders[0] : null) ??
+                item.waiting_on?.herd ??
+                null
+              }
+              managers={item.can_ask_managers === true}
+              genebank={item.genebank_id}
+              // a part of the photo is framed where the photo is worked on
+              documentId={null}
+              crop={null}
+              turn={null}
+              onFrame={() => {}}
+            />
+          )}
+          {item.note_choices && (
+            <WriteNote
+              key={`note-${user.id}-${item.id}`}
+              itemId={item.id}
+              userId={user.id}
+              choices={item.note_choices}
+              people={item.ask_choices}
+            />
+          )}
+        </>
+      )}
+    </MailThread>
+  );
 
   return (
     <article
@@ -164,14 +210,33 @@ export function CasePane({
           })}
         </span>
       </div>
+      <JustOpened item={item} className={styles.opened} />
+      <AskedToLook key={`asked-${item.id}`} item={item} userId={user.id} />
       <CaseTask item={item} user={user} myGenebanks={myGenebanks} />
       <div className={styles.caseActions}>
-        <ItemControls item={item} user={user} myGenebanks={myGenebanks} />
+        <ItemControls
+          item={item}
+          user={user}
+          myGenebanks={myGenebanks}
+          // the answer is the step, and after it nothing is
+          plain={ask !== null || lastAnswer(item, user.id)?.by === null}
+        />
+        {!CLOSED_STATES.includes(item.state) && (
+          <FollowUp
+            key={`remind-${item.id}`}
+            item={item}
+            mine={
+              item.assigned_to?.id === user.id && Boolean(item.note_choices)
+            }
+          />
+        )}
         <div className={styles.caseSteps}>
           <Step href={nextHref} label={t("queueDetail.next")} />
           <Step href={freeHref} label={t("queueDetail.nextFree")} />
         </div>
       </div>
+      {/* maybe an answer to another case (#412): what it says and where it belongs come before its photos */}
+      {item.answer_to && thread}
       {item.documents.length > 0 && (
         <CasePhotos itemId={item.id} documents={item.documents} />
       )}
@@ -193,38 +258,7 @@ export function CasePane({
         </section>
       ))}
       <SexCase key={item.id} item={item} />
-      <MailThread item={item} userId={user.id} t={t} lang={i18n.language} pane>
-        {(asks || item.note_choices) && (
-          <>
-            {asks && (
-              <AskBreeder
-                key={`ask-${item.id}`}
-                itemId={item.id}
-                replyTo={item.reply_to ?? null}
-                breederHerd={
-                  (breeders.length === 1 ? breeders[0] : null) ??
-                  item.waiting_on?.herd ??
-                  null
-                }
-                managers={item.can_ask_managers === true}
-                // a part of the photo is framed where the photo is worked on
-                documentId={null}
-                crop={null}
-                turn={null}
-                onFrame={() => {}}
-              />
-            )}
-            {item.note_choices && (
-              <WriteNote
-                key={`note-${user.id}-${item.id}`}
-                itemId={item.id}
-                userId={user.id}
-                choices={item.note_choices}
-              />
-            )}
-          </>
-        )}
-      </MailThread>
+      {!item.answer_to && thread}
       {mentioned.length > 0 && (
         <section className={styles.caseSection}>
           <h3>{t("queueDetail.mentioned")}</h3>
@@ -258,7 +292,6 @@ export function CasePane({
           <dt>{t("queueDetail.received")}</dt>
           <dd>{formatTime(item.received_at)}</dd>
           <RelatedCase item={item} paneT={t} newTab />
-          <MaybeReplies item={item} paneT={t} newTab />
         </dl>
         <OtherCases item={item} user={user} paneT={t} />
         <Link href={`/stamboken/inkorg/${item.id}`} prefetch={false}>

@@ -94,15 +94,16 @@ export const formatDay = (iso: string, lang = "sv") => {
     ...(year(at) !== year(new Date()) && { year: "numeric" }),
   });
 };
-/** "21 december kl. 11:20" */
-export const formatDayTime = (iso: string, lang = "sv") =>
-  `${formatDay(iso, lang)}${lang === "sv" ? " kl. " : ", "}${new Date(
-    iso,
-  ).toLocaleTimeString(LOCALE[lang] ?? "sv-SE", {
+/** "11:20" */
+export const formatClock = (iso: string, lang = "sv") =>
+  new Date(iso).toLocaleTimeString(LOCALE[lang] ?? "sv-SE", {
     ...STHLM,
     hour: "2-digit",
     minute: "2-digit",
-  })}`;
+  });
+/** "21 december kl. 11:20" */
+export const formatDayTime = (iso: string, lang = "sv") =>
+  `${formatDay(iso, lang)}${lang === "sv" ? " kl. " : ", "}${formatClock(iso, lang)}`;
 
 export const NO_INBOX: InboxCount = { unread: 0, works_in_queue: false };
 

@@ -1739,7 +1739,9 @@ class TestAskBreeder(GmailTest):
         purge.remind_waiting(inbox.now())
         reminded = db.InboxItem.get_by_id(self.item_id).reminded_at
         self.assertIsNotNone(reminded)
+        db.InboxItem.update(follow_up_on=inbox.stockholm_day(began)).where(db.InboxItem.id == self.item_id).execute()
         self.assertEqual(self.ask(text="Och vilket kön?").status_code, 200)  # to the same
+        self.assertIsNone(db.InboxItem.get_by_id(self.item_id).follow_up_on)  # followed up (#743)
         managers = f"/api/v2/inkorg/{self.item_id}/fraga-genbanksansvarig"
         self.assertEqual(self.client.post(managers, json={"text": "Godkänns färgen?"}).status_code, 200)
         item = db.InboxItem.get_by_id(self.item_id)

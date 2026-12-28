@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTranslation } from "react-i18next";
 import {
   Avatar,
   Box,
@@ -20,6 +21,7 @@ import { AvatarMenu } from "./AvatarMenu";
 import { AdminMenu } from "./AdminMenu";
 import { useModeSwitch } from "./ModeSwitch.client";
 import { useAccount } from "./useAccount";
+import { useNeedsYou } from "./useNeedsYou";
 import { useStartTour } from "@/components/tour/Tour.client";
 import {
   adminRoleLine,
@@ -41,7 +43,10 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
   // The tour starts once the drawer has finished closing, so its focus return
   // does not pull focus out of the tour.
   const tourAfterClose = useRef(false);
-  const unreadLabel = badgeLabel(inbox.unread);
+  const { t } = useTranslation();
+  // on the phone: what needs the user in the Inkorg before what they have not read
+  const [needsYou, askAgain] = useNeedsYou(inbox);
+  const pip = badgeLabel(needsYou === null ? 0 : needsYou || inbox.unread);
   // From WIDE_NAV the top links show and the menu button hides; a drawer left open closes.
   const wide = useMediaQuery(WIDE_NAV);
   // Closed for good, not just hidden: narrowing again must not reopen it.
@@ -53,26 +58,40 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
   }, [pathname]);
 
   return (
-    <header className={styles.topbar}>
+    <header
+      className={styles.topbar}
+      // Inkorg pressed on the Inkorg itself reads the list again, with the same address
+      onClickCapture={(event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest('a[href="/stamboken/inkorg"]')
+        )
+          askAgain();
+      }}
+    >
       <div className={styles.inner}>
         <div className={styles.left}>
           <button
             type="button"
             className={styles.menuBtn}
             aria-label={
-              unreadLabel ? `Meny, ${unreadLabel} olästa notiser` : "Meny"
+              needsYou
+                ? `Meny, ${t("sidebar.needsYou", { count: needsYou })}`
+                : pip
+                  ? `Meny, ${pip} olästa notiser`
+                  : "Meny"
             }
             data-tour="menu"
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen((v) => !v)}
           >
             <SbIcon name="menu" size={22} />
-            {unreadLabel && (
+            {pip && (
               <span
                 className={`${styles.navBadge} ${styles.menuPip}`}
                 aria-hidden="true"
               >
-                {unreadLabel}
+                {pip}
               </span>
             )}
           </button>
@@ -88,7 +107,7 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
           </Link>
           <TopbarNav
             worksInQueue={inbox.works_in_queue}
-            unread={inbox.unread}
+            needsYou={needsYou ?? 0}
             hasHerd={!!user?.is_owner?.length}
             forms={mayFetchForms(user)}
             genetics={genebanksFor(user).length > 0}
@@ -200,6 +219,7 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
           }}
           worksInQueue={inbox.works_in_queue}
           unread={inbox.unread}
+          needsYou={needsYou ?? 0}
         />
       </Drawer>
       <TyckTillDialog

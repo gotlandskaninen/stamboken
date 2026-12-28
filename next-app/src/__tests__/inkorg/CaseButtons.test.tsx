@@ -10,14 +10,13 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ModeProvider } from "@/lib/mode-context";
 import { QueueUndoProvider } from "@/app/(app)/stamboken/(dashboard)/inkorg/QueueUndo";
-import { resumeItem } from "@/app/(app)/stamboken/(dashboard)/inkorg/actions";
+import { takeItem } from "@/app/(app)/stamboken/(dashboard)/inkorg/actions";
 import { ItemControls } from "@/app/(app)/stamboken/(dashboard)/inkorg/ItemControls";
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => ({
   takeItem: vi.fn(async () => ({ ok: true, data: { undo: "over" } })),
   releaseItem: vi.fn(),
-  resumeItem: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
@@ -39,6 +38,7 @@ const view = (changes: Record<string, unknown>) =>
             genebank_id: 1,
             assigned_to: null,
             assigned_at: null,
+            state_changed_at: "2026-11-14T07:00:00+00:00",
             rabbit_number: "G1274-2511",
             ...changes,
           }}
@@ -91,24 +91,33 @@ describe("the buttons of a case (#697)", () => {
   );
 
   it("Arbeta vidare sends the assignment on the page", async () => {
-    vi.mocked(resumeItem).mockResolvedValue({
+    vi.mocked(takeItem).mockResolvedValue({
       ok: true,
       data: { undo: "u" } as never,
     });
     const assigned_at = "2026-11-14T08:00:00+00:00";
+    const state_changed_at = "2026-11-14T09:00:00+00:00";
     view({
       ref_type: "kopanmalan",
       ...mine,
       state: "ofullstandig",
       assigned_at,
+      state_changed_at,
     });
     await act(async () => {
       fireEvent.click(button("Arbeta vidare"));
     });
-    expect(resumeItem).toHaveBeenCalledWith(12, "prod", {
-      assigned_to: 1,
-      assigned_at,
-    });
+    expect(takeItem).toHaveBeenCalledWith(
+      12,
+      "prod",
+      {
+        assigned_to: 1,
+        assigned_at,
+        state: "ofullstandig",
+        state_changed_at,
+      },
+      false,
+    );
   });
 
   it("Arbeta vidare is neither on a case in work nor on another's", () => {

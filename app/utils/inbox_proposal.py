@@ -254,6 +254,30 @@ class _Registry:
         return None if how == _SEVERAL else "differs"
 
 
+def _untried(raw, struck, parents, birth):
+    """Why a new rabbit's number is not tried against its litter: written and not confirmed is not missing."""
+    missing = {True: [], False: []}  # keyed by whether the sender wrote the parent's number
+    for role, (key, *_, label) in _PARENTS.items():
+        if not parents[role]:
+            missing[bool(_number_text(_entry(raw, key)))].append(label.lower())
+    why = []
+    for written, roles in missing.items():
+        if roles:
+            state = ("bekräftade" if len(roles) > 1 else "bekräftad") if written else (
+                "skrivna" if len(roles) > 1 else "skriven"
+            )
+            where = "i Stamboken" if written else ""
+            why.append(" ".join(filter(None, [" och ".join(roles), "är inte", state, where])))
+    if not birth:
+        if "fodelsedatum" in struck:
+            why.append("födelsedatumet är överstruket eller rättat på intyget")
+        elif _text(raw.get("fodelsedatum")):
+            why.append("födelsedatumet går inte att läsa")
+        else:
+            why.append("födelsedatumet är inte skrivet")
+    return f"Individnumret går inte att pröva mot kullen: {', och '.join(why)}."
+
+
 def _branch(registry, raw, struck, role, fields, checks):
     """
     A parent and its parents (rule 3). The parent is confirmed when its number is in the registry and the
@@ -452,7 +476,10 @@ def _number_against_litter(registry, paper, swapped, own_text, litter, parents, 
 def _litter_counts(raw, struck, litter, fields, checks):
     """Born and alive at six weeks: read, against the registry's litter when there is one."""
     counts = {}
-    for key, raw_key in (("litter_size", "fodda_i_kullen"), ("litter_size6w", "levande_efter_6_veckor")):
+    for key, raw_key, label in (
+        ("litter_size", "fodda_i_kullen", "Födda i kullen"),
+        ("litter_size6w", "levande_efter_6_veckor", "Levande efter 6 veckor"),
+    ):
         text = _text(raw.get(raw_key))
         count = None if raw_key in struck else _count(text)
         counts[key] = (text, count if count else None)  # a litter has at least one, as registration requires
@@ -466,7 +493,7 @@ def _litter_counts(raw, struck, litter, fields, checks):
                 fields[key] = _field(READ, theirs, read=text)
             else:
                 fields[key] = _field(DEVIATES, read=text, registry=theirs)
-                checks.append(_check(False, f"Kullen har {theirs} i Stamboken där intyget säger {text}."))
+                checks.append(_check(False, f"{label}: Stamboken har {theirs}, intyget säger {text}."))
         elif text:
             fields[key] = _field(READ, counts[key][1], read=text) if counts[key][1] else _field(UNSURE, read=text)
     born, alive = counts["litter_size"][1], counts["litter_size6w"][1]
@@ -831,7 +858,7 @@ def _proposal(registry, raw, struck, herd_id, registered):
             _number_against_litter(registry, paper, swapped, own_text, litter, parents, birth, fields, checks)
     if paper and "paper_number" not in fields:
         fields["paper_number"] = _field(UNSURE, read=own_text)
-        checks.append(_check(None, "Individnumret går inte att pröva mot kullen utan mor, far och födelsedatum."))
+        checks.append(_check(None, _untried(raw, struck, parents, birth)))
 
     _litter_counts(raw, struck, litter, fields, checks)
     _certificate(registry, raw, struck, None, fields, checks)

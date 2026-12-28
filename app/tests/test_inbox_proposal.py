@@ -417,7 +417,76 @@ class TestPreliminaryCount(ProposalTest):
         self.assertNotIn("litter_size6w", proposal["fields"])
         proposal = self.propose(reading())  # 4 read
         self.assertEqual(self.source(proposal, "litter_size6w"), ("läst", 4))
-        self.assertNotIn("Kullen har 5 i Stamboken där intyget säger 4.", self.texts(proposal))
+        self.assertNotIn("Födda i kullen: Stamboken har 5, intyget säger 4.", self.texts(proposal))
+
+
+class TestTranscriptionReasons(ProposalTest):
+    """#790: what the sender's own reading gets back, which the handler's note words are chosen from."""
+
+    NO_GRANDPARENTS = {key: ancestor() for key in ("morfar", "mormor", "farfar", "farmor")}
+    NOT_COMPARED = [
+        "Far: far- och morföräldrarna går inte att jämföra med registrets för G9003-2311.",
+        "Mor: far- och morföräldrarna går inte att jämföra med registrets för G9001-2211.",
+    ]
+
+    def test_right_but_without_grandparents(self):
+        proposal = self.propose(reading(**self.NO_GRANDPARENTS))
+        self.assertEqual(self.texts(proposal, False), self.NOT_COMPARED)
+        self.assertEqual(self.source(proposal, "mother"), ("osäker", None))
+        self.assertIn(
+            "Individnumret går inte att pröva mot kullen: mor och far är inte bekräftade i Stamboken.",
+            self.texts(proposal),
+        )
+
+    def test_the_reason_a_number_is_not_tried_names_only_what_is_missing(self):
+        start = "Individnumret går inte att pröva mot kullen: "
+        for changes, why in (
+            ({"fodelsedatum": "20 maj -25"}, "födelsedatumet går inte att läsa."),
+            ({"fodelsedatum": ""}, "födelsedatumet är inte skrivet."),
+            ({"mor": {}}, "mor är inte skriven."),
+            ({"mor": {}, "far": {}}, "mor och far är inte skrivna."),
+        ):
+            with self.subTest(changes):
+                self.assertIn(start + why, self.texts(self.propose(reading(**changes))))
+        proposal = self.propose(reading(fodelsedatum="20 maj -25", **self.NO_GRANDPARENTS))
+        self.assertIn(
+            start + "mor och far är inte bekräftade i Stamboken, och födelsedatumet går inte att läsa.",
+            self.texts(proposal),
+        )
+
+    def test_right_but_without_grandparents_and_the_litter_registered(self):
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)
+        proposal = self.propose(reading(levande_efter_6_veckor="5", **self.NO_GRANDPARENTS))
+        # the doubts stay among the checks, though the litter fills the very numbers written
+        self.assertEqual(self.texts(proposal, False), self.NOT_COMPARED)
+        self.assertEqual(self.source(proposal, "mother"), ("härlett", "G9001-2211"))
+        self.assertEqual(self.source(proposal, "father"), ("härlett", "G9003-2311"))
+
+    def test_a_date_that_cannot_be_read_and_a_colour_outside_the_list_have_no_check(self):
+        proposal = self.propose(reading(fodelsedatum="20 maj -25", farg="rosa"))
+        self.assertEqual(self.source(proposal, "birth_date"), ("osäker", None))
+        self.assertEqual(self.source(proposal, "color"), ("osäker", None))
+        self.assertEqual(self.texts(proposal, False), [])
+
+    def test_a_number_that_does_not_fit_the_litter(self):
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)
+        proposal = self.propose(reading(ar_kull_individ="2521", levande_efter_6_veckor="5"))
+        self.assertEqual(self.source(proposal, "paper_number"), ("avviker", None))
+        self.assertEqual(proposal["fields"]["paper_number"]["registry"], "G9001-2511")
+        self.assertEqual(
+            self.texts(proposal, False), ["Individnumret stämmer inte med kullen. Stamboken ger G9001-2511."]
+        )
+
+    def test_two_counts_alike_are_told_apart(self):
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)
+        proposal = self.propose(reading(fodda_i_kullen="6", levande_efter_6_veckor="6"))
+        self.assertEqual(
+            self.texts(proposal, False),
+            [
+                "Födda i kullen: Stamboken har 5, intyget säger 6.",
+                "Levande efter 6 veckor: Stamboken har 5, intyget säger 6.",
+            ],
+        )
 
 
 class TestStruckThrough(ProposalTest):
