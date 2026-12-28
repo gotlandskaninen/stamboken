@@ -9,6 +9,10 @@ test.setTimeout(180000);
 
 const RABBIT = "G1274-2112";
 
+// #778: the dev server may close a kept-alive connection just as a request goes out on it. A reset is retried,
+// nothing else; every call here may safely be made twice.
+const RESET = { maxRetries: 2 };
+
 /** A light page with dark text lines, drawn in the browser (no real form). */
 async function syntheticCertificate(page: Page): Promise<Buffer> {
   const base64 = await page.evaluate(() => {
@@ -72,11 +76,13 @@ for (const width of [375, 1280]) {
       const item = page.url().split("/").pop()!;
       items.push(item);
       await as(taker);
-      expect(
-        (await page.request.post(`/api/v2/inkorg/${item}/ta-over`)).ok(),
-      ).toBeTruthy();
-      await page.reload();
-      // retried: a click before the reloaded page has hydrated does nothing
+      const taken = await page.request.post(
+        `/api/v2/inkorg/${item}/ta-over`,
+        RESET,
+      );
+      expect(taken.ok()).toBeTruthy();
+      await page.goto(`/stamboken/inkorg/${item}`);
+      // retried: a click before the page has hydrated does nothing
       const existing = page.getByRole("button", {
         name: "Pappersintyg på en kanin som finns",
       });
@@ -132,7 +138,7 @@ for (const width of [375, 1280]) {
     for (const who of [TEST_USERS.manager, TEST_USERS.helper]) {
       await test.step(`${who.username}: tillägg, födelseår och fel intyg (#762, #763)`, async () => {
         const rabbit = await (
-          await page.request.get(`/api/v2/individual/${RABBIT}`)
+          await page.request.get(`/api/v2/individual/${RABBIT}`, RESET)
         ).json();
         expect(rabbit.certificate).toBeTruthy();
         await open("G1274", who);
@@ -200,12 +206,15 @@ for (const width of [375, 1280]) {
     await test.step("ärendena stängs och notiserna läses efter testet", async () => {
       await as(TEST_USERS.admin);
       for (const item of items) {
-        await page.request.post(`/api/v2/inkorg/${item}/ta-over`);
-        await page.request.post(`/api/v2/inkorg/${item}/lage`, {
+        await page.request.post(`/api/v2/inkorg/${item}/ta-over`, RESET);
+        const closed = await page.request.post(`/api/v2/inkorg/${item}/lage`, {
+          ...RESET,
           data: { state: "skrap" },
         });
+        expect(closed.ok(), await closed.text()).toBeTruthy();
       }
       const read = await page.request.post("/api/v2/inkorg/notiser/las", {
+        ...RESET,
         data: { all: true },
       });
       expect((await read.json()).unread).toBe(0);
