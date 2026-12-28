@@ -231,6 +231,72 @@ class RapportLinkTest(ArsrapportTest):
         self.assertEqual(other.get("/api/v2/rapport/mina").get_json(), [])
         self.assertNotIn("rapport", self.session(other))
 
+    def test_a_logout_while_the_link_opens_is_not_undone(self):
+        """#154: the exchange keeps the login under a new id, which the logout has never seen."""
+        self.login("owner")
+        name = APP.config["SESSION_COOKIE_NAME"]
+        old = self.client.get_cookie(name).value
+        tab = APP.test_client(use_cookies=True)
+        tab.set_cookie(name, old)
+        real = report_code.resolve
+
+        def resolve_after_logout(token):
+            self.assertEqual(tab.get("/api/logout").status_code, 200)
+            return real(token)
+
+        with mock.patch.object(report_code, "resolve", resolve_after_logout):
+            self.assertEqual(self.exchange().status_code, 409)
+        self.assertEqual(self.client.get("/api/user").status_code, 401)
+
+    def test_two_tabs_opening_links_keep_the_login(self):
+        """#154: the second exchange read the session before the first one rotated it. It must not answer with a
+        session of its own, which would replace the first one's cookie."""
+        self.login("owner")
+        name = APP.config["SESSION_COOKIE_NAME"]
+        tab = APP.test_client(use_cookies=True)
+        tab.set_cookie(name, self.client.get_cookie(name).value)
+        real = report_code.resolve
+        first = []
+
+        def resolve_after_the_other_tab(token):
+            if not first:
+                first.append(None)
+                first[0] = self.exchange(client=tab)
+            return real(token)
+
+        with mock.patch.object(report_code, "resolve", resolve_after_the_other_tab):
+            second = self.exchange()
+        self.assertEqual((first[0].status_code, second.status_code), (200, 409))
+        self.assertEqual(second.headers.getlist("Set-Cookie"), [])
+        self.assertEqual(tab.get("/api/user").status_code, 200)
+
+    def test_an_ended_session_that_was_saved_again_is_cleared_by_the_first_try(self):
+        """#154: the page says "Försök igen"; the next press must get in, not be refused for as long as the key lives."""
+        self.login("owner")
+        store = APP.config["SESSION_REDIS"]
+        name = APP.config["SESSION_COOKIE_NAME"]
+        old = self.client.get_cookie(name).value
+        stored = store.get("session:" + old)
+        tab = APP.test_client(use_cookies=True)
+        tab.set_cookie(name, old)
+        self.assertEqual(tab.get("/api/logout").status_code, 200)
+        store.set("session:" + old, stored, ex=60)
+        self.assertEqual(self.exchange().status_code, 409)
+        self.assertEqual(self.exchange().status_code, 200)
+
+    def test_the_old_id_of_an_exchange_is_ended(self):
+        """#154: a request in flight on it would else save the login again under the old id."""
+        self.login("owner")
+        store = APP.config["SESSION_REDIS"]
+        name = APP.config["SESSION_COOKIE_NAME"]
+        old = self.client.get_cookie(name).value
+        stored = store.get("session:" + old)
+        self.exchange()
+        store.set("session:" + old, stored, ex=60)
+        tab = APP.test_client(use_cookies=True)
+        tab.set_cookie(name, old)
+        self.assertEqual(tab.get("/api/user").status_code, 401)
+
     def test_failed_rotation_grants_nothing_under_the_old_id(self):
         with self.client.session_transaction() as session:
             session["planted"] = 1

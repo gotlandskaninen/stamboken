@@ -34,6 +34,7 @@ class RulesChanged(Exception):
 
 def start_pending(person, row, epoch):
     """Replace any previous login with a short-lived proof in a fresh server-side session."""
+    data_access.end_login(session)
     session.clear()
     session.update(
         pending_member_id=person.id,

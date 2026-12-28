@@ -17,6 +17,7 @@ import utils.settings as settings
 from extensions import limiter
 from flask import Blueprint, current_app, g, jsonify, make_response, request, session
 from utils.arsrapport import ArsrapportError
+from utils.data_access import end_login, login_ended
 from utils.database import Herd, ReportAccessCode
 
 from .common import problem
@@ -103,6 +104,12 @@ def open_link():
         return _answer(_invalid())
     # As login: a new session id, so a sid planted before the exchange gets nothing. user_id stays. The rotation comes
     # first: if it fails, the grant is never made, so it cannot be saved under the old id.
+    # Logged out, or rotated by another tab's exchange, while this request ran (#154): neither carry the login on
+    # nor send a cookie over the newer one. The page offers "Försök igen", which sends the browser's current one.
+    if login_ended(session):
+        session.clear()  # _drop_ended_session deletes a saved copy and sends no cookie, so the next try gets in
+        return _answer(problem(409, "Försök igen", "Det gick inte att öppna länken. Försök igen."))
+    old_sid = session.sid
     had_codes = "rapport" in session
     session.setdefault("rapport", [])  # regenerate() skips an empty session, e.g. one the revocation check just cleared
     try:
@@ -112,6 +119,7 @@ def open_link():
             session.pop("rapport", None)
         current_app.logger.error("Report link session rotation failed: %s", type(exc).__name__)
         return _answer(problem(500, "Serverfel", "Det gick inte att öppna länken. Försök igen."))
+    end_login(session, old_sid)  # after the rotation, so that a failed one ends nothing (#154)
     session_codes(now)  # E3: an idle session loses its codes before this one joins, so they are not revived
     others = [entry for entry in session.get("rapport") or [] if entry[0] != code.id]
     session["rapport"] = (others + [[code.id, _environment()]])[-MAX_CODES:]

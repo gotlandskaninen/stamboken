@@ -6,6 +6,7 @@ database.
 # pylint: disable=too-many-lines
 
 import csv
+import hashlib
 import io
 import json
 import logging
@@ -15,6 +16,7 @@ import re
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
+from flask import current_app
 from peewee import (
     JOIN,
     SQL,
@@ -5981,13 +5983,33 @@ def account_generation(user_uuid):
     return mark.decode() if mark else None
 
 
+def _ended_key(stamps, sid=None):
+    sid = sid or getattr(stamps, "sid", None)
+    return f"logged-out:{hashlib.sha256(sid.encode()).hexdigest()}" if sid else None
+
+
+def end_login(stamps, sid=None):
+    """
+    Marks the session id of a login that is about to be emptied or replaced (#154). Flask-Session writes back every
+    session when its request ends, so a request in flight would otherwise bring the login back, under the same id.
+    The mark outlives any session saved under that id. `sid`: the id it had before a rotation.
+    """
+    if stamps.get("user_id") and (key := _ended_key(stamps, sid)):
+        session_redis.set(key, 1, ex=current_app.config["PERMANENT_SESSION_LIFETIME"] + timedelta(days=1))
+
+
+def login_ended(stamps):
+    key = _ended_key(stamps)
+    return bool(key and session_redis.exists(key))
+
+
 def session_holds(stamps):
     """
     Whether a session with a user still holds, by its stamps (the session itself): the account's current mark and the
     latest logout epoch. herdbook._session_revoked asks it before every request; a change of credentials asks it again
     under the account's row lock, for a request that waited there while its session was revoked.
     """
-    if not stamps.get("user_id"):
+    if not stamps.get("user_id") or login_ended(stamps):
         return False
     generation = account_generation(stamps["user_id"])
     epoch = logout_epoch()
