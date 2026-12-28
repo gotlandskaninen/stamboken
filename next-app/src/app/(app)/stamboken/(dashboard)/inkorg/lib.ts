@@ -321,8 +321,14 @@ export function compareTranscription(
 } | null {
   if (!reading) return null;
   // The value, else what was read when the register could not confirm it: a field the sender wrote is never skipped.
+  // A date or a colour both sides understood is compared as understood: the form sends 2025-05-10 for "10/5-25".
+  const meant = (key: string) =>
+    (key === "birth_date" || key === "color") &&
+    transcription.fields[key]?.value != null &&
+    reading.fields[key]?.value != null;
   const text = (p: Proposal, key: string) => {
     const f = p.fields[key];
+    if (meant(key)) return String(f?.value);
     // What was written, before the register resolves it: two numbers of one rabbit are still two readings.
     // `paper`: her own words, where `read` is a sentence about them (#786)
     return String(f?.paper ?? f?.read ?? f?.value ?? "").trim();
@@ -450,7 +456,9 @@ export function transcriptionGaps(
       fields[key] &&
       (fields[key].paper
         ? "Intygets ord för färgen skiljer sig från listan, så ingen färg är vald."
-        : NO_CHECK[key]);
+        : key === "sex" && /^okänt$/i.test(field.read ?? "")
+          ? "Avsändaren har valt Okänt som kön."
+          : NO_CHECK[key]);
     if (field.source !== "osäker" || !text) continue;
     // the server has already said what is wrong with the date or the counts
     if (
@@ -480,10 +488,12 @@ export function transcriptionGaps(
     reasons,
     unfilled: empty.map(({ label, field, read }) => {
       const theirs =
-        field.registry === undefined
-          ? ""
+        field.registry === undefined || sameNumber(read, field.registry)
+          ? "" // the number is hers: saying Stamboken has it too reads as nonsense
           : ` (Stamboken har ${registryText(field.registry)})`;
-      return `${label} ${read}${theirs}`;
+      // the paper's words alone are a phrase of their own, not a colour's name
+      const written = read.startsWith("på intyget") ? `(${read})` : read;
+      return `${label} ${written}${theirs}`;
     }),
   };
 }
