@@ -1057,7 +1057,8 @@ Genbanksansvariga och hjälpare ser först bara ärenden i sina egna genbanker o
 och administratörer ser alla. Siffran överst och i menyn räknar alltid alla ärenden som behöver dig.
 **Vad betyder lägena?** förklarar texterna och färgerna. **Är någon borta?** finns för genbanksansvarig och
 administratör: välj personen, så visar listan de öppna ärenden som ligger där. Välj sedan någon under **Ge alla
-till** och klicka knappen med antalet, till exempel **Tilldela 3 ärenden**, eller öppna ett ärende i taget. I den listan finns bara de som kan få alla ärendena. **Tillbaka till hela inkorgen** visar allt igen. **Ge en hel besättning till en person** finns för
+till** och klicka knappen med antalet, till exempel **Tilldela 3 ärenden**, eller öppna ett ärende i taget. I den listan finns bara de som kan få alla ärendena. Ärenden i en
+genbank där du inte kan tilldela räknas inte med i knappen. **Tillbaka till hela inkorgen** visar allt igen. **Ge en hel besättning till en person** finns för
 genbanksansvarig och administratör. Valen ligger i adressen, så en lista går att länka.
 
 **Det valda ärendet** till höger: ämnet,
@@ -1200,7 +1201,7 @@ kullar som väntar i rundan. Till exempel visas **2 väntande kaniner** och
 **Köp anmält** öppnar inkorgen med bara besättningens anmälda köp: köpanmälningar, skickade foton
 av en kanin som saknas, försäljningsbegäranden hos genbanksansvarig och ärenden som en väntande
 begäran skickats från. En begäran som köparen själv har gjort och som väntar på säljarens svar har inget ärende än. **Visa alla ärenden** överst i listan tar bort
-urvalet.
+urvalet. Besättningen står kvar i sökrutan; töm den för att se alla.
 Flaggorna är **Ingen e-post**, **Preliminärt antal**, **Oskickad ändring**, till exempel **3 ej angivna** (med
 "(påverkar stödet)" när det gäller), **Försäljning väntar**, **Försäljning avvisad,
 medlemmen väljer igen**, **Köpt efter inskick**, **Köp anmält**, **Ändring väntar på bekräftelse**, **Kontobyte väntar
