@@ -782,7 +782,7 @@ En handläggare som inte längre får arbeta i postens genbank räknas inte som 
 med poster, i listans ordning, och `items` följer den. En grupp visar sina fem första poster, `vantar` och `andra`
 ingen. `show=<grupp>[,<grupp>…]` visar hela grupper, och en sökning (`herd`, `herd_prefix`, `bought`, `assigned_to`) visar alla.
 Gruppen där `after` står visas hel om posten annars inte syns. `needs_you` räknar `nytt`, `beslut`, `folj` och
-`liggande` i hela kön, oberoende av `scope` och filter.
+`liggande` i hela kön, oberoende av `scope` och filter. Den öppna posten räknas som läst, fast den står kvar i `nytt`.
 
 `after` är den öppna posten och `group` gruppen den stod i när den öppnades. `next_in_list` går vidare därifrån, också
 när posten har stängts eller bytt grupp. En post som stod i `nytt` står kvar där medan den är öppen, fast den är läst.
@@ -2442,7 +2442,12 @@ Parametrar: `unread=1` bara olästa; `limit` (1–200, standard 50) och `offset`
 
 ### `GET /api/v2/inkorg/notiser/antal`
 
-För räknaren i menyn: `{"unread": 3, "works_in_queue": true}`.
+För räknaren vid Notiser i menyn: `{"unread": 3, "works_in_queue": true}`.
+
+### `GET /api/v2/inkorg/behover-dig`
+
+För siffran vid Inkorg i menyn (#743): `{"needs_you": 2}`, samma tal som i den grupperade listan. 403 som för kön.
+Menyn läser den för varje sida man går till, när en åtgärd har läst om sidan och när man trycker på Inkorg.
 
 ### `POST /api/v2/inkorg/notiser/las`
 

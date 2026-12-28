@@ -23,7 +23,12 @@ db.InboxItem.update(state="${state}", state_changed_at=since).where(db.InboxItem
 `,
   });
 
-const away = (): { id: number; name: string; items: number[] } =>
+const away = (): {
+  id: number;
+  name: string;
+  items: number[];
+  colleague: string;
+} =>
   JSON.parse(
     execFileSync("docker", ["exec", "-i", container, "python3", "-"], {
       input: readFileSync(new URL("fixtures/liggande.py", import.meta.url)),
@@ -39,7 +44,7 @@ for (const width of [375, 1280]) {
     browser,
     baseURL,
   }) => {
-    const { id, name, items } = away();
+    const { id, name, items, colleague } = away();
     const context = await browser.newContext({
       baseURL,
       viewport: { width, height: 812 },
@@ -57,8 +62,32 @@ for (const width of [375, 1280]) {
       return (await res.json()).total;
     };
 
+    /** The menu says as many as the top of the page, without a reload; returns how many. */
+    const needsMe = async () => {
+      const menu = page
+        .getByRole("banner")
+        .getByRole(width < 1100 ? "button" : "link", {
+          name: width < 1100 ? /^Meny/ : /^Inkorg/,
+        });
+      let count = 0;
+      await expect(async () => {
+        const top = await page
+          .getByText(/(ärenden? behöver dig|Inget behöver dig just nu)\.$/)
+          .textContent();
+        count = Number(top!.match(/\d+/)?.[0] ?? 0);
+        const says = `${count} ${count === 1 ? "ärende" : "ärenden"} behöver dig`;
+        const name = (await menu.getAttribute("aria-label")) ?? "";
+        const badge = menu.getByLabel(says, { exact: true });
+        if (!count) await expect(menu).not.toHaveAccessibleName(/behöver dig/);
+        else if (width < 1100) expect(name).toBe(`Meny, ${says}`);
+        else await expect(badge).toBeVisible({ timeout: 500 });
+      }).toPass();
+      return count;
+    };
+
     await page.goto("/stamboken/inkorg");
     await page.waitForLoadState("networkidle"); // a click before the page is hydrated does nothing
+    const before = await needsMe();
     const person = page.getByRole("combobox", { name: "Är någon borta?" });
     await person.selectOption({ label: name });
     await expect(
@@ -119,17 +148,29 @@ for (const width of [375, 1280]) {
     // all of them
     await page
       .getByRole("combobox", { name: "Ge alla till" })
-      .selectOption({ index: 1 });
+      .selectOption({ label: colleague });
     await page.getByRole("button", { name: "Tilldela 3 ärenden" }).click();
     await expect(
       page.getByRole("heading", { name: `${name} har inga öppna ärenden` }),
     ).toBeVisible();
     expect(await holders()).toBe(0);
+    expect(await needsMe()).toBeLessThan(before);
     await status.getByRole("button", { name: "Ångra" }).click();
     await expect(
       page.getByRole("heading", { name: `${name} har 3 öppna ärenden` }),
     ).toBeVisible();
     expect(await holders()).toBe(3);
+
+    // something changes elsewhere: the page one goes to tells the menu
+    const now = await needsMe();
+    setState(items[0], "tagen");
+    await page
+      .getByRole("link", { name: "Tillbaka till hela inkorgen" })
+      .click();
+    await expect(
+      page.getByRole("link", { name: "Tillbaka till hela inkorgen" }),
+    ).toHaveCount(0);
+    expect(await needsMe()).toBeLessThan(now);
     await context.close();
   });
 

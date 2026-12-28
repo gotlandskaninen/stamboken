@@ -801,6 +801,16 @@ def queue_groups(items, user, fresh=None):
     return {item.id: group(item) for item in items}
 
 
+def open_items():
+    """What the queue's groups hold."""
+    return list(InboxItem.select().where(queued(), InboxItem.state.in_(OPEN_STATES)))
+
+
+def needs_you(group_of):
+    """How many "behöver dig", of queue_groups()."""
+    return sum(group in NEEDS_YOU for group in group_of.values())
+
+
 def queue_items_json(items, user, fresh=None):
     """The worker's list: mail metadata from the events that own and purge the text, and the reader's news."""
     listed = items_json(items)

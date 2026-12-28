@@ -1286,6 +1286,27 @@ class TestGroups(InboxTest):
         found = self.listed(herd="G2")
         self.assertEqual((found["total"], found["needs_you"]), (0, 1))  # a search does not change what needs one
 
+    def test_the_menu_counts_what_needs_the_user_as_the_list_does(self):
+        read = self.put(self.helper, "tagen")
+        inbox.log_event(read, self.manager, "anteckning", anteckning="Ringde.")
+        self.put(self.helper, "vantar_uppfodare", 15)
+        self.put()  # a new one to take needs no one in particular
+        closed = self.put(self.helper, "vantar_uppfodare", 15)
+        db.InboxItem.update(state="klar").where(db.InboxItem.id == closed.id).execute()
+
+        def menu(name):
+            self.login(name)
+            return self.client.get("/api/v2/inkorg/behover-dig").get_json().get("needs_you")
+
+        self.assertEqual((menu("hjalp"), self.listed()["needs_you"]), (2, 2))
+        self.assertEqual((menu("man"), self.listed("man")["needs_you"]), (1, 1))  # what a helper has left lying
+        self.login("owner")
+        self.assertEqual(self.client.get("/api/v2/inkorg/behover-dig").status_code, 403)
+        self.login("hjalp")
+        self.client.get(f"/api/v2/inkorg/{read.id}")  # opened: read, also while it keeps its place in the list
+        body = self.listed(after=read.id, group="nytt")
+        self.assertEqual((menu("hjalp"), body["needs_you"], body["items"][0]["group"]), (1, 1, "nytt"))
+
     def test_the_open_item_keeps_its_place_and_the_next_one_follows_it(self):
         read, second, late = [self.put(self.helper, "tagen") for _ in range(3)]
         for item in (read, second):

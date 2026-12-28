@@ -28,6 +28,7 @@ export function MobileMenu({
   onModeSwitch,
   worksInQueue = false,
   unread = 0,
+  needsYou = 0,
 }: {
   onNavigate: () => void;
   onTyckTill: () => void;
@@ -37,6 +38,8 @@ export function MobileMenu({
   onModeSwitch?: () => void;
   worksInQueue?: boolean;
   unread?: number;
+  /** The cases in the Inkorg that need the user. */
+  needsYou?: number;
 }) {
   const pathname = usePathname();
   const { t } = useTranslation();
@@ -46,12 +49,11 @@ export function MobileMenu({
   const hasHerd = !!user?.is_owner?.length;
   const panel = user ? hasAnyVisible(user) : false;
   const member = user ? isMemberAdmin(user) : false;
-  const bellBadge = badgeLabel(unread);
 
-  const badge = (label: string | null) =>
-    label && (
-      <span className={styles.navBadge} aria-label={`${label} olästa notiser`}>
-        {label}
+  const badge = (count: number, says: string) =>
+    count > 0 && (
+      <span className={styles.navBadge} aria-label={says}>
+        {badgeLabel(count)}
       </span>
     );
   const link = (
@@ -102,7 +104,8 @@ export function MobileMenu({
           item.href,
           item.icon,
           t(item.i18nKey),
-          item.key === "inkorg" && badge(bellBadge),
+          item.key === "inkorg" &&
+            badge(needsYou, t("sidebar.needsYou", { count: needsYou })),
         ),
       )}
       <h2 className={styles.mobileNavRubrik} id="mobil-resurser">
@@ -164,7 +167,7 @@ export function MobileMenu({
         "/stamboken/notiser",
         "bell",
         "Notiser",
-        badge(bellBadge),
+        badge(unread, `${badgeLabel(unread)} olästa notiser`),
       )}
       {link(
         "inskick",

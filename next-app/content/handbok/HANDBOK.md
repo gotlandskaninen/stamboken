@@ -976,8 +976,9 @@ bara för administratör.
 
 <!-- route: /stamboken/inkorg -->
 
-Överst står hur många ärenden som behöver dig, och **Sök besättning**. Under det ligger de
-öppna ärendena i grupper efter vad de kräver av dig. När du öppnar ett ärende visas det till höger och
+Överst står hur många ärenden som behöver dig, och **Sök besättning**. Samma siffra står vid **Inkorg**
+i menyn. På telefon står den på menyknappen, och när inget ärende behöver dig står antalet olästa
+notiser där. Under sökrutan ligger de öppna ärendena i grupper efter vad de kräver av dig. När du öppnar ett ärende visas det till höger och
 listan ligger kvar till vänster. På en mindre skärm ser du listan eller ärendet, och **Tillbaka
 till listan** går tillbaka. Den som inte arbetar i kön får "sidan finns inte".
 
@@ -1019,7 +1020,7 @@ och "har väntat länge" (7 dagar eller mer) visar vad som behöver ses över.
 **Under grupperna** finns **Klara**, med de stängda ärendena i en egen lista (**Äldst först** eller
 **Nyast först**, 50 i taget), och **Visa alla genbanker** eller **Visa bara mina genbanker**.
 Genbanksansvariga och hjälpare ser först bara ärenden i sina egna genbanker och ärenden utan genbank,
-och administratörer ser alla. Siffran överst räknar alltid alla ärenden som behöver dig.
+och administratörer ser alla. Siffran överst och i menyn räknar alltid alla ärenden som behöver dig.
 **Vad betyder lägena?** förklarar texterna och färgerna. **Är någon borta?** finns för genbanksansvarig och
 administratör: välj personen, så visar listan de öppna ärenden som ligger där. Välj sedan någon under **Ge alla
 till** och klicka **Tilldela**, eller öppna ett ärende i taget. I den listan finns bara de som kan få alla ärendena. **Tillbaka till hela inkorgen** visar allt igen. **Ge en hel besättning till en person** finns för

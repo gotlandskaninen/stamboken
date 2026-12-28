@@ -172,7 +172,8 @@ export default async function InkorgPage({
     selected ? getInboxCount() : null,
   ]);
   const listed = data.items.find((i) => i.id === selected);
-  const stale = listed && (listed.news || listed.state !== item?.state);
+  // one not in the list (a filter, closed by the opening) may have had news too
+  const stale = !listed || listed.news || listed.state !== item?.state;
   const pickable = people(
     { id: user.id, name: user.fullname || `Konto ${user.id}` },
     data.items,

@@ -61,7 +61,15 @@ def main():
         InboxEvent.create(
             item=fresh, kind="inkommen", at=inbox.now(), detail={"documents": 0, "subject": "Färsk fråga"}
         )
-        return {"id": user.id, "name": name, "items": items}
+        colleague = User.create(
+            uuid=uuid.uuid4(),
+            username=f"kollega-{run}",
+            email=f"kollega-{run}@example.com",
+            fullname=f"Kollega {run}",
+            validated=True,
+        )
+        colleague.add_role("helper", genebank.id)
+        return {"id": user.id, "name": name, "items": items, "colleague": colleague.fullname}
 
 
 print(json.dumps(main()))
