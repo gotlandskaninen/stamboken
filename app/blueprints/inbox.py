@@ -19,6 +19,7 @@ import pypdfium2
 import utils.data_access as da
 import utils.inbox as inbox
 import utils.inbox_interpreter as interpreter
+import utils.inbox_move_answer as inbox_move_answer
 import utils.inbox_paper as inbox_paper
 import utils.inbox_purge as inbox_purge
 import utils.inbox_reconcile as inbox_reconcile
@@ -480,16 +481,18 @@ def _grouped(query, scoped, args, newest, searched):
     that is `searched` hides none of what it found. `next_untaken` is the oldest in "nya" of the items in `scoped`.
     """
     after, stood = args.get("after", type=int), args.get("group")
-    every = list(InboxItem.select().where(inbox.queued(), InboxItem.state.in_(inbox.OPEN_STATES)))
+    every = inbox.open_items()
     fresh = inbox.news(every, current_user)
     group_of = inbox.queue_groups(every, current_user, fresh)
+    needs_you = inbox.needs_you(group_of)  # as the menu's: the open item's news are read
     listed = set(query.where(InboxItem.state.in_(inbox.OPEN_STATES)).select(InboxItem.id).scalars())
     if stood == "nytt" and any(
-        i.id == after and i.assigned_to_id == current_user.id and inbox.can_handle(current_user, i.genebank_id)
+        i.id == after
+        and inbox.can_handle(current_user, i.genebank_id)
+        and (i.assigned_to_id == current_user.id or inbox.has_answered(i, current_user))
         for i in every
     ):
         group_of[after] = "nytt"
-    needs_you = sum(g in inbox.NEEDS_YOU for g in group_of.values())
     if stood not in inbox.GROUPS:
         stood = group_of.get(after)
 
@@ -611,7 +614,7 @@ def queue():
         "my_genebanks": mine,
     }
     if args.get("grouped") == "1":
-        searched = bool(args.get("herd") or prefix or args.get("bought") == "1")
+        searched = bool(args.get("herd") or prefix or args.get("bought") == "1" or "assigned_to" in args)
         return jsonify({**common, **_grouped(query, scoped, args, order == "newest", searched)})
     counts = dict(query.select(InboxItem.state, fn.COUNT(InboxItem.id)).group_by(InboxItem.state).tuples())
     if mode:
@@ -771,6 +774,32 @@ def move_item(item_id):
     return _locked(item_id, _then_item(lambda item: inbox.move_item(item, current_user, genebank_id)))
 
 
+def _moved(move):
+    """move() in one transaction; answers with the list form of the item the answer now lies in."""
+    try:
+        with DB_PROXY.atomic():
+            return jsonify(inbox.items_json([move()])[0])
+    except inbox.InboxError as exc:
+        return problem(exc.status, exc.title, exc.detail)
+
+
+# [Next.js] #412 "Flytta svaret till ärende …": a mail that is an answer in another item, and its undo.
+@inbox_bp.route("/inkorg/<int:item_id>/flytta-svar", methods=["POST"])
+@json_login_required
+@_queue_worker
+def move_answer(item_id):
+    to = _body().get("to")
+    return _moved(lambda: inbox_move_answer.move(item_id, to, current_user))
+
+
+@inbox_bp.route("/inkorg/<int:item_id>/angra-flytt", methods=["POST"])
+@json_login_required
+@_queue_worker
+def undo_moved_answer(item_id):
+    event = _body().get("event")
+    return _moved(lambda: inbox_move_answer.undo(item_id, event, current_user))
+
+
 @inbox_bp.route("/inkorg/<int:item_id>/tilldela", methods=["POST"])
 @json_login_required
 @_queue_worker
@@ -789,37 +818,40 @@ def assign(item_id):
 def preview_assignment():
     if not inbox.manages(current_user, None):
         return problem(403, "Åtkomst nekad", "Bara genbanksansvarig och admin kan tilldela ärenden.")
-    number = request.args.get("herd", "").strip().upper()
-    if not number:
-        return problem(400, "Bad Request", "Ange besättningsnummer.")
-    herd = Herd.get_or_none(Herd.herd == number)
+    number, handler = request.args.get("herd", "").strip().upper(), request.args.get("from_user", type=int)
+    if (number and handler) or not (number or handler):
+        return problem(400, "Bad Request", "Ange antingen besättningsnummer eller from_user.")
+    herd = Herd.get_or_none(Herd.herd == number) if number else None
     try:
-        items = list(inbox.herd_items(herd, current_user)) if herd else []
+        if handler:
+            items = list(inbox.items_of(handler, current_user))
+        else:
+            items = list(inbox.herd_items(herd, current_user)) if herd else []
     except inbox.InboxError as exc:
         return problem(exc.status, exc.title, exc.detail)
-    return jsonify(inbox.assignment_preview(items))
+    return jsonify({**inbox.assignment_preview(items), "can_take": inbox.can_take(items)})
 
 
-# [Next.js] Every open item of a herd to one handler.
+# [Next.js] Every open item of a herd, or of a handler who is away (#743), to one handler.
 @inbox_bp.route("/inkorg/tilldela", methods=["POST"])
 @json_login_required
 @_queue_worker
 def assign_herd():
     body = _body()
-    number = body.get("herd")
+    number, handler = body.get("herd"), body.get("from_user")
     to = _user_in_body()
     herd = Herd.get_or_none(Herd.herd == number.strip().upper()) if isinstance(number, str) else None
-    if to is None or herd is None:
-        return problem(400, "Bad Request", "Ange herd (besättningsnummer) och user_id.")
+    if to is None or (herd is None if handler is None else number is not None or type(handler) is not int):
+        return problem(400, "Bad Request", "Ange antingen herd (besättningsnummer) eller from_user, och user_id.")
     try:
         with DB_PROXY.atomic():
-            query = inbox.herd_items(herd, current_user)
+            query = inbox.herd_items(herd, current_user) if herd else inbox.items_of(handler, current_user)
             revision = body.get("revision")
             if not isinstance(revision, str) or not revision.strip():
                 raise inbox.InboxError(400, "Ange revision från förhandsvisningen.")
             items = list(query.for_update())
             if revision != inbox.assignment_revision(items):
-                raise inbox.InboxError(409, "Ärendena har ändrats. Kontrollera förhandsvisningen och försök igen.")
+                raise inbox.InboxError(409, "Ärendena har ändrats. Titta på dem igen innan du tilldelar.")
             change = partial(inbox.assign, by=current_user, to=to)
             receipts = [inbox.record_assignment(item, change) for item in items]
     except inbox.InboxError as exc:
@@ -882,9 +914,27 @@ def add_note(item_id):
     body = _body()
 
     def change(item):
-        inbox.add_note(item, current_user, body.get("text"), body.get("about"))
+        inbox.add_note(
+            item,
+            current_user,
+            body.get("text"),
+            body.get("about"),
+            ask=body.get("ask"),
+            answers=body.get("answers"),
+        )
 
     return _locked(item_id, _then_item(change))
+
+
+# [Next.js] "Påminn mig" (#743): {"on": "YYYY-MM-DD"}, or null for no reminder, with what the page showed.
+@inbox_bp.route("/inkorg/<int:item_id>/paminnelse", methods=["PUT"])
+@json_login_required
+@_queue_worker
+def set_follow_up(item_id):
+    body = _body()
+    if "on" not in body:
+        return problem(400, "Bad Request", "Ange dagen i on, eller null för ingen påminnelse.")
+    return _locked(item_id, _then_item(lambda item: inbox.set_follow_up(item, current_user, body["on"], expected=body)))
 
 
 @inbox_bp.route("/inkorg/<int:item_id>/dokument/<int:document_id>", methods=["PATCH"])
@@ -1038,6 +1088,14 @@ def notices():
 @json_login_required
 def notice_count():
     return jsonify({"unread": inbox.unread_count(current_user), "works_in_queue": inbox.works_in_queue(current_user)})
+
+
+# [Next.js] The number at Inkorg in the menu (#743), as at the top of the list. Its own route: refused as the queue is.
+@inbox_bp.route("/inkorg/behover-dig", methods=["GET"])
+@json_login_required
+@_queue_worker
+def needs_you_count():
+    return jsonify({"needs_you": inbox.needs_you(inbox.queue_groups(inbox.open_items(), current_user))})
 
 
 @inbox_bp.route("/inkorg/notiser/las", methods=["POST"])

@@ -6,10 +6,17 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 
-const { fetchApi, replace, push, refresh } = vi.hoisted(() => ({
+const { fetchApi, replace, push, refresh, role, actions } = vi.hoisted(() => ({
+  role: { is_manager: [1] as number[] },
+  actions: {
+    assignItem: vi.fn(),
+    assignFrom: vi.fn(),
+    undoAssignment: vi.fn(),
+  },
   fetchApi: vi.fn(),
   replace: vi.fn(),
   push: vi.fn(),
@@ -23,20 +30,28 @@ vi.mock("@/lib/api", async (original) => ({
   fetchApi,
 }));
 vi.mock("@/lib/auth", () => ({
-  requireUser: async () => ({ id: 3, fullname: "Konto 3", is_manager: [1] }),
+  requireUser: async () => ({ id: 3, fullname: "Konto 3", ...role }),
 }));
 vi.mock("@/lib/inkorg-server", () => ({
   requireQueueWorker: async () => undefined,
-  fetchHandlers: async () => [],
+  fetchHandlers: async () => [
+    { id: 3, name: "Konto 3" },
+    { id: 90, name: "Stina Test" },
+  ],
   getInboxCount: async () => ({ unread: 0 }),
 }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/GmailAlarm", () => ({
   GmailAlarm: () => null,
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
-vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/QueueControls", () => ({
-  AssignHerd: () => null,
-}));
+vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => actions);
+vi.mock(
+  "@/app/(app)/stamboken/(dashboard)/inkorg/QueueControls",
+  async (original) => ({
+    ...(await original<object>()),
+    AssignHerd: () => null,
+  }),
+);
 
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/ItemControls", () => ({
   ItemControls: () => null,
@@ -44,6 +59,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/ItemControls", () => ({
 
 import { ApiError } from "@/lib/api";
 import InkorgPage from "@/app/(app)/stamboken/(dashboard)/inkorg/page";
+import { QueueUndoProvider } from "@/app/(app)/stamboken/(dashboard)/inkorg/QueueUndo";
 
 const row = {
   id: 14,
@@ -72,6 +88,7 @@ const queue = {
 let wideScreen = false;
 beforeEach(() => {
   wideScreen = false;
+  role.is_manager = [1];
   vi.clearAllMocks();
   vi.stubGlobal(
     "matchMedia",
@@ -90,7 +107,9 @@ afterEach(() => {
 });
 
 const show = async (sp: Record<string, string> = {}) =>
-  render(await InkorgPage({ searchParams: Promise.resolve(sp) }));
+  render(await InkorgPage({ searchParams: Promise.resolve(sp) }), {
+    wrapper: QueueUndoProvider,
+  });
 
 describe("Inkorg", () => {
   it("shows the base API's list, scope and detail with only supported controls", async () => {
@@ -276,7 +295,8 @@ describe("Inkorg", () => {
     await show({ arende: "15" });
     expect(refresh).not.toHaveBeenCalled();
     cleanup();
-    for (const [n, arende] of ["14", "16"].entries()) {
+    // 99 is not in the list: a filter hides it, or the opening closed it
+    for (const [n, arende] of ["14", "16", "99"].entries()) {
       await show({ arende });
       expect(refresh).toHaveBeenCalledTimes(n + 1);
       cleanup();
@@ -722,6 +742,226 @@ describe("Inkorg", () => {
       expect(link(34)).not.toHaveTextContent("ligger hos");
     });
 
+    it("says when a colleague just opened a case that nobody has (#410)", async () => {
+      const opened = { name: "Stina Test", at: "2026-12-28T09:42:00+00:00" };
+      fetchApi.mockResolvedValue(
+        grouped([
+          item(41, "nya", { opened }),
+          item(42, "folj", { opened }), // the other kind of row
+          item(43, "nya", { opened: null }),
+        ]),
+      );
+      await show();
+      for (const id of [41, 42]) {
+        const said = within(link(id)).getByText(
+          "Stina Test öppnade ärendet kl. 10:42",
+        );
+        expect(said.closest('[data-tyck-till="dolj"]')).not.toBeNull();
+      }
+      expect(link(43)).not.toHaveTextContent("öppnade");
+    });
+
+    it("says which day the reader is reminded, and which day that was (#743)", async () => {
+      const day = (days: number) =>
+        new Date(Date.now() + days * 86_400_000).toLocaleDateString("sv-SE", {
+          timeZone: "Europe/Stockholm",
+        });
+      const mine = {
+        state: "ofullstandig",
+        assigned_to: { id: 3, name: "Konto 3" },
+      };
+      const hers = { ...mine, assigned_to: { id: 90, name: "Stina Test" } };
+      const old = { state_changed_at: "2026-01-02T08:00:00+00:00" };
+      fetchApi.mockResolvedValue(
+        grouped([
+          item(51, "vantar", { ...mine, ...old, follow_up_on: day(5) }),
+          item(52, "folj", { ...mine, ...old, follow_up_on: day(0) }),
+          item(53, "folj", { ...mine, ...old, follow_up_on: day(-2) }),
+          item(54, "folj", { ...mine, ...old }),
+          item(55, "andra", { ...hers, ...old, follow_up_on: day(-6) }),
+          item(56, "andra", { ...hers, ...old, follow_up_on: day(-7) }),
+        ]),
+      );
+      await show();
+      expect(link(51)).toHaveTextContent(/Du blir påmind den \d+ \p{L}+/u);
+      expect(link(51)).not.toHaveTextContent("har väntat länge"); // it is planned
+      expect(link(52)).toHaveTextContent("Ärendet skulle följas upp i dag");
+      expect(link(53)).toHaveTextContent(
+        /Ärendet skulle följas upp den \d+ \p{L}+/u,
+      );
+      expect(link(54)).not.toHaveTextContent("skulle följas upp");
+      expect(link(55)).not.toHaveTextContent("har väntat länge"); // the week after the day
+      expect(link(56)).toHaveTextContent("har väntat länge");
+    });
+
+    it("gives a case that is stuck with a colleague to someone else, from its row", async () => {
+      const late = {
+        state: "vantar_uppfodare",
+        state_changed_at: ago(15),
+        assigned_to: stina,
+        assigned_at: ago(15),
+      };
+      const list = grouped([item(32, "liggande", late)], {}, { needs_you: 1 });
+      fetchApi.mockImplementation(async (path: string) =>
+        /inkorg\/\d+$/.test(path)
+          ? { ...row, id: 32, documents: [], events: [] }
+          : list,
+      );
+      actions.assignItem.mockResolvedValue({ ok: true, data: { undo: "t" } });
+      await show();
+      const rows = within(group("Har blivit liggande hos andra"));
+      expect(link(32)).toHaveTextContent("ligger hos Stina Test");
+      expect(link(32)).toHaveTextContent("15 dagar");
+      const to = rows.getByRole("combobox", {
+        name: "Tilldela ärende 32 till",
+      });
+      expect(within(to).queryByText("Stina Test")).toBeNull(); // has it already
+      fireEvent.change(to, { target: { value: "3" } });
+      fireEvent.click(rows.getByRole("button", { name: "Tilldela" }));
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "Ärende 32 tilldelades Konto 3.",
+      );
+      expect(actions.assignItem).toHaveBeenCalledWith(32, 3, "prod", {
+        assigned_to: 90,
+        assigned_at: late.assigned_at,
+        state: late.state,
+        state_changed_at: late.state_changed_at,
+      });
+      // refused as an answer has come: said outside the row, which leaves the group
+      actions.assignItem.mockResolvedValue({
+        ok: false,
+        problem: { status: 409, title: "", detail: "Titta på det igen." },
+      });
+      fireEvent.change(to, { target: { value: "3" } });
+      fireEvent.click(rows.getByRole("button", { name: "Tilldela" }));
+      await waitFor(() =>
+        expect(screen.getByRole("status")).toHaveTextContent(
+          "Ärende 32 är inte tilldelat. Titta på det igen.",
+        ),
+      );
+      cleanup();
+      await show({ arende: "32", grupp: "liggande" }); // beside an open case there is no room
+      expect(screen.queryByRole("button", { name: "Tilldela" })).toBeNull();
+    });
+
+    it("shows what someone who is away has, and gives it all to another", async () => {
+      const theirs = { state: "tagen", assigned_to: stina };
+      let theirIds = [31, 32];
+      const list = grouped(
+        [item(31, "andra", theirs), item(32, "andra", theirs)],
+        {},
+        { total: 3 },
+      );
+      fetchApi.mockImplementation(async (path: string) =>
+        path.includes("/tilldela")
+          ? {
+              total: 2,
+              assignees: [],
+              revision: "r1",
+              items: theirIds,
+              can_take: [3, 90],
+            }
+          : list,
+      );
+      actions.assignFrom.mockResolvedValue({
+        ok: false,
+        problem: { status: 409, title: "", detail: "Ärendena har ändrats." },
+      });
+      await show({ ansvarig: "90" });
+      expect(fetchApi.mock.calls.map(([path]) => path)).toEqual([
+        "/v2/inkorg/tilldela?from_user=90", // first: what changes after it is refused
+        "/v2/inkorg?assigned_to=90&scope=alla&grouped=1",
+      ]);
+      expect(
+        screen.getByRole("heading", { name: "Stina Test har 3 öppna ärenden" }),
+      ).toBeVisible();
+      expect(screen.getByText(/^1 av dem hör till en genbank/)).toBeVisible();
+      expect(link(31)).toBeVisible();
+      const all = screen.getByRole("button", { name: "Tilldela 2 ärenden" });
+      expect(all).toBeDisabled();
+      const to = screen.getByRole("combobox", { name: "Ge alla till" });
+      expect(within(to).queryByText("Stina Test")).toBeNull();
+      // one who cannot have them all is not offered
+      expect(
+        within(to)
+          .getAllByRole("option")
+          .map((o) => o.getAttribute("value")),
+      ).toEqual(["", "3"]);
+      fireEvent.change(to, { target: { value: "3" } });
+      fireEvent.click(all);
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Ärendena har ändrats.",
+      );
+      expect(actions.assignFrom).toHaveBeenCalledWith(90, 3, "r1", "prod");
+      actions.assignFrom.mockResolvedValue({
+        ok: true,
+        data: { assigned: [31, 32], undo: "t" },
+      });
+      await waitFor(() => expect(all).toBeEnabled());
+      fireEvent.click(all);
+      expect(
+        await screen.findByText("2 ärenden gick till Konto 3."),
+      ).toBeVisible();
+      expect(
+        screen.getByRole("link", { name: "Tillbaka till hela inkorgen" }),
+      ).toHaveAttribute("href", "/stamboken/inkorg");
+      expect(screen.queryByText(/genbanker$/)).toBeNull(); // this list is of every genebank
+      cleanup();
+      theirIds = [31, 40]; // 40 is not in the list: never given away unseen
+      await show({ ansvarig: "90" });
+      fireEvent.change(screen.getByRole("combobox", { name: "Ge alla till" }), {
+        target: { value: "3" },
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Tilldela 2 ärenden" }),
+      );
+      await waitFor(() =>
+        expect(actions.assignFrom).toHaveBeenLastCalledWith(
+          90,
+          3,
+          "changed",
+          "prod",
+        ),
+      );
+    });
+
+    it("asks who is away only of one who may assign", async () => {
+      fetchApi.mockResolvedValue(grouped([item(31, "nya")]));
+      await show({ scope: "alla", herd: "G12" });
+      const who = screen.getByRole("combobox", { name: "Är någon borta?" });
+      expect(within(who).queryByText("Konto 3")).toBeNull(); // the reader
+      fireEvent.change(who, { target: { value: "90" } });
+      expect(push).toHaveBeenCalledWith(
+        "/stamboken/inkorg?scope=alla&ansvarig=90",
+      );
+      cleanup();
+      // from the closed cases to that person's open ones
+      fetchApi.mockResolvedValue(queue);
+      await show({ mode: "klara", order: "newest", offset: "50" });
+      fireEvent.change(
+        screen.getByRole("combobox", { name: "Är någon borta?" }),
+        { target: { value: "90" } },
+      );
+      expect(push).toHaveBeenLastCalledWith("/stamboken/inkorg?ansvarig=90");
+      cleanup();
+      // a search shows only some of theirs: "Ge alla till" would give away more than one sees
+      fetchApi.mockClear();
+      fetchApi.mockResolvedValue(grouped([item(31, "nya")]));
+      await show({ ansvarig: "90", herd: "G12" });
+      expect(fetchApi.mock.calls).toEqual([
+        ["/v2/inkorg?herd_prefix=G12&grouped=1"],
+      ]);
+      expect(
+        screen.queryByRole("combobox", { name: "Ge alla till" }),
+      ).toBeNull();
+      cleanup();
+      role.is_manager = [];
+      fetchApi.mockClear();
+      await show({ ansvarig: "90" });
+      expect(fetchApi.mock.calls).toEqual([["/v2/inkorg?grouped=1"]]);
+      expect(screen.queryByRole("combobox")).toBeNull();
+    });
+
     it("names an upload by its photos, once", async () => {
       fetchApi.mockResolvedValue(
         grouped([
@@ -818,13 +1058,25 @@ describe("Inkorg", () => {
       expect(screen.queryByText("Inget väntar på dig")).toBeNull();
     });
 
-    it("says which case has a note that is not saved, but not of the open one", async () => {
-      for (const id of [31, 32])
-        sessionStorage.setItem(`inkorg:3:prod:${id}`, '{"text":"Ringde"}');
+    it("says which case has a note or a mail that is not saved or sent, but not of the open one", async () => {
+      // 34: written while it was one's own; there is no form to go back to
+      for (const key of ["31", "32:mejl", "34:mejl", "35:mejl"])
+        sessionStorage.setItem(`inkorg:3:prod:${key}`, '{"text":"Ringde"}');
       const list = grouped([
         item(31, "folj"),
-        item(32, "nya"),
+        item(32, "nya", {
+          state: "tagen",
+          assigned_to: { id: 3, name: "Jag" },
+        }),
         item(33, "nya"),
+        item(34, "nya"),
+        // waits for a sale request that has gone on to genbanksansvarig
+        item(35, "vantar", {
+          state: "vantar_uppfodare",
+          assigned_to: { id: 3, name: "Jag" },
+          waiting_on: { to: "genbanksansvarig", herd: null },
+          waits_for_sales: true,
+        }),
       ]);
       fetchApi.mockImplementation(async (path: string) =>
         path === "/v2/inkorg/31"
@@ -832,8 +1084,10 @@ describe("Inkorg", () => {
           : list,
       );
       const unsaved = () =>
-        [31, 32, 33].filter((id) =>
-          link(id).textContent?.includes("en anteckning som inte är sparad"),
+        [31, 32, 33, 34, 35].filter((id) =>
+          link(id).textContent?.includes(
+            "skrivit något som inte är sparat eller skickat",
+          ),
         );
       await show();
       expect(unsaved()).toEqual([31, 32]);
@@ -873,7 +1127,9 @@ describe("Inkorg", () => {
         grouped([item(31, "folj", sent), item(32, "andra", sent)]),
       );
       await show({ visa: "andra" });
-      for (const name of screen.getAllByText(/Stina Test/))
+      for (const name of screen.getAllByText(/Stina Test/, {
+        ignore: "option",
+      }))
         expect(name.closest('[data-tyck-till="dolj"]')).not.toBeNull();
     });
 

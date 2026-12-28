@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { releaseItem, resumeItem, takeItem } from "./actions";
+import { releaseItem, takeItem } from "./actions";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "./QueueUndo";
 import {
   caseSort,
@@ -22,14 +22,22 @@ export function ItemControls({
   item,
   user,
   myGenebanks,
+  plain = false,
 }: {
   item: Pick<
     InboxItem,
-    "id" | "assigned_to" | "assigned_at" | "genebank_id" | "state"
+    | "id"
+    | "assigned_to"
+    | "assigned_at"
+    | "genebank_id"
+    | "state"
+    | "state_changed_at"
   > &
     Partial<Pick<InboxItem, "ref_type" | "rabbit_number">>;
   user: QueueUser;
   myGenebanks: number[] | null;
+  /** The filled button is another's. */
+  plain?: boolean;
 }) {
   const { t } = useTranslation();
   const env = useMode();
@@ -44,7 +52,8 @@ export function ItemControls({
   // CaseTask's, and these are plain.
   const sort = caseSort(item);
   const compare = sort === "individual" && Boolean(item.rabbit_number);
-  const style = !sort || compare ? "sb-btn" : "sb-btn sb-btn-secondary";
+  const style =
+    !plain && (!sort || compare) ? "sb-btn" : "sb-btn sb-btn-secondary";
   const label = compare
     ? t("queue.steps.compare")
     : t("queueAssignment.register");
@@ -60,13 +69,12 @@ export function ItemControls({
       const res =
         action === "release"
           ? await releaseItem(item.id, env)
-          : action === "resume"
-            ? await resumeItem(item.id, env, shownAssignment(item))
-            : await takeItem(
-                item.id,
-                env,
-                action === "over" ? shownAssignment(item) : undefined,
-              );
+          : await takeItem(
+              item.id,
+              env,
+              shownAssignment(item),
+              action === "over",
+            );
       if (!res.ok) return setError(res.problem.detail);
       const message = {
         take: "taken",

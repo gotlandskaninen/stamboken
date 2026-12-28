@@ -53,8 +53,11 @@ for (const width of [375, 1280])
       };
       const before = await assigned();
 
+      // A click before the page is hydrated does nothing. On a slow machine the network is idle before that too, so
+      // wait for what the page itself asks for: the number in the menu.
+      const hydrated = page.waitForResponse(/\/inkorg\/behover-dig/);
       await page.goto(`/stamboken/inkorg?arende=${item}`);
-      await page.waitForLoadState("networkidle"); // a click before the page is hydrated does nothing
+      await hydrated;
       await page.getByRole("button", { name: /^Ta över från / }).click();
       await expect(page).toHaveURL(new RegExp(`/stamboken/inkorg/${item}$`));
       const undo = page.getByRole("button", { name: "Ångra", exact: true });
