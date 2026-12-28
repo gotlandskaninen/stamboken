@@ -3406,6 +3406,7 @@ it("says nothing of grandparents when the litter fills the very parents written 
       NOT_COMPARED.map((text) => ({ ok: false, text })),
     ),
   );
+  expect(screen.queryByText(/går inte att jämföra/)).toBeNull();
   expect(toCheck()).toEqual([]);
   expect(notFilled()).toBeUndefined();
 });
