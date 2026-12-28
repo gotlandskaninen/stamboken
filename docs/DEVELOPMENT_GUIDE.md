@@ -13,8 +13,9 @@ blueprints, Server Components, tester och branching finns i
 ### 1. **Användarfokus - Svenska Först**
 
 **REGEL:** Svenska är standardspråk. UI-text läggs som i18next-nycklar i
-`next-app/messages/sv.json` (engelska och tyska översätts i motsvarande
-filer), inte som hårdkodade strängar.
+`next-app/messages/sv.json`, inte som hårdkodade strängar. Översätt dem till
+engelska i `en.json`, men inte till tyska. Språkknappen är avstängd tills
+engelskan är klar (#768).
 
 ```typescript
 // RÄTT
