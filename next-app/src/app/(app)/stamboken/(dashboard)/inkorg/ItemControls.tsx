@@ -22,6 +22,7 @@ export function ItemControls({
   item,
   user,
   myGenebanks,
+  plain = false,
 }: {
   item: Pick<
     InboxItem,
@@ -30,6 +31,8 @@ export function ItemControls({
     Partial<Pick<InboxItem, "ref_type" | "rabbit_number">>;
   user: QueueUser;
   myGenebanks: number[] | null;
+  /** The filled button is another's. */
+  plain?: boolean;
 }) {
   const { t } = useTranslation();
   const env = useMode();
@@ -44,7 +47,8 @@ export function ItemControls({
   // CaseTask's, and these are plain.
   const sort = caseSort(item);
   const compare = sort === "individual" && Boolean(item.rabbit_number);
-  const style = !sort || compare ? "sb-btn" : "sb-btn sb-btn-secondary";
+  const style =
+    !plain && (!sort || compare) ? "sb-btn" : "sb-btn sb-btn-secondary";
   const label = compare
     ? t("queue.steps.compare")
     : t("queueAssignment.register");

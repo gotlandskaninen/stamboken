@@ -242,14 +242,23 @@ export async function changeState(
 export async function addNote(
   id: number,
   text: string,
-  about: string,
+  /** Null in the answer to a colleague (#409): it concerns whom the question did. */
+  about: string | null,
   env: Mode,
+  /** The colleague asked to look at the case (#409). */
+  ask: number | null = null,
 ) {
-  if (!isId(id) || typeof text !== "string" || typeof about !== "string")
+  if (
+    !isId(id) ||
+    typeof text !== "string" ||
+    (about !== null && typeof about !== "string") ||
+    (ask !== null && !isId(ask))
+  )
     return refused("Ogiltig anteckning.");
   return call<InboxItem>(id, `/${id}/anteckning`, "POST", env, {
     text,
     about,
+    ask,
   });
 }
 

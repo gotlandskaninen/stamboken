@@ -1657,6 +1657,9 @@
 .caseTask {
   margin: 20px 0 var(--sb-s-4);
 }
+.caseTask .muted {
+  margin-bottom: var(--sb-s-3);
+}
 .listFilter {
   grid-column: 1 / -1;
   margin: 0;

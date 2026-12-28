@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { formatTime } from "@/lib/inkorg";
 import { AccountRef } from "./AccountRef";
+import { AskedToLook } from "./AskedToLook";
 import { ItemControls } from "./ItemControls";
 import { AskForAttachment } from "./[id]/AskForAttachment";
 import {
@@ -25,6 +26,7 @@ import {
   mayAsk,
   namesSender,
   queueStatus,
+  askOf,
   caseSort,
   queueSubject,
   queueWait,
@@ -93,6 +95,7 @@ export function CasePane({
   const skipped = item.events
     .map((event) => ({ event, files: skippedFiles(event) }))
     .filter(({ files }) => files.length > 0);
+  const ask = askOf(item, user.id);
   const mentioned = item.mentioned_individuals ?? [];
   const noRole = lacksRole(user, item.genebank_id, myGenebanks);
   const asks = !noRole && mayAsk(item, user);
@@ -130,12 +133,13 @@ export function CasePane({
               onFrame={() => {}}
             />
           )}
-          {item.note_choices && (
+          {item.note_choices && !ask && (
             <WriteNote
               key={`note-${user.id}-${item.id}`}
               itemId={item.id}
               userId={user.id}
               choices={item.note_choices}
+              people={item.ask_choices}
             />
           )}
         </>
@@ -202,9 +206,15 @@ export function CasePane({
           })}
         </span>
       </div>
+      <AskedToLook item={item} userId={user.id} />
       <CaseTask item={item} user={user} myGenebanks={myGenebanks} />
       <div className={styles.caseActions}>
-        <ItemControls item={item} user={user} myGenebanks={myGenebanks} />
+        <ItemControls
+          item={item}
+          user={user}
+          myGenebanks={myGenebanks}
+          plain={ask !== null} // the answer is the step
+        />
         <div className={styles.caseSteps}>
           <Step href={nextHref} label={t("queueDetail.next")} />
           <Step href={freeHref} label={t("queueDetail.nextFree")} />

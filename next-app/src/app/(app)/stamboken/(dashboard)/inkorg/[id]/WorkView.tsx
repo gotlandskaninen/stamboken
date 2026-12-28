@@ -34,6 +34,7 @@ import {
   UPPER_TWO_THIRDS,
 } from "../image";
 import {
+  askOf,
   ACTION_LABEL,
   canEditDocuments,
   canSave,
@@ -105,6 +106,7 @@ import { OtherCases } from "./OtherCases";
 import { RabbitCards } from "./RabbitCards";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
+import { AskedToLook } from "../AskedToLook";
 import { WriteNote } from "../WriteNote";
 import { MoveAnswer } from "../MoveAnswer";
 import { OneMoreRabbit, SalePanel } from "./SalePanel";
@@ -948,6 +950,7 @@ export function WorkView({
             <SexCase key={item.id} item={item} />
           </div>
         )}
+        <AskedToLook item={item} userId={user.id} />
         <MailThread item={item} userId={user.id} t={t} lang={i18n.language}>
           {(asks || item.note_choices || item.answer_to) && (
             <>
@@ -982,12 +985,13 @@ export function WorkView({
                   onShowPhoto={() => backRef.current?.focus()}
                 />
               )}
-              {item.note_choices && (
+              {item.note_choices && !askOf(item, user.id) && (
                 <WriteNote
                   key={`note-${user.id}-${item.id}`}
                   itemId={item.id}
                   userId={user.id}
                   choices={item.note_choices}
+                  people={item.ask_choices}
                 />
               )}
             </>

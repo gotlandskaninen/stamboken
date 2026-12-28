@@ -208,9 +208,12 @@ function messagesOf(
       return {
         id: e.id,
         way: "note",
-        title: say("note", { name: by(e) }),
+        title: say(e.detail?.answers ? "colleagueAnswer" : "note", {
+          name: by(e),
+        }),
         at: e.at,
         about: [
+          e.to ? say("noteTo", { name: e.to }) : null,
           say("private"),
           about === "avsandaren" || about === "innehavaren"
             ? t(`inboxNote.concerns.${about}`, { herd: e.detail?.herd })

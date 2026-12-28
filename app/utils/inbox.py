@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from functools import reduce
 from operator import or_
 
-from peewee import JOIN, Value, fn
+from peewee import JOIN, SQL, Case, Value, fn
 from PIL import Image, ImageDraw, ImageFilter, ImageStat
 
 import utils.inbox_interpreter as interpreter
@@ -117,6 +117,7 @@ NOTICE_TEXTS = {
     "klar": "Ditt inskick är klart",
     "svar": "Ett svar har kommit in",
     "star_still": "En post har stått still i 14 dagar",
+    "titta": "En kollega vill att du tittar på ett ärende",  # #409
     "vantat_7": "Ett ärende har väntat i 7 dagar",  # #407; the list and the digest add its number
     "vantat_14": "Ett ärende har väntat i 14 dagar",
     "kopare_borttagen": "En köpare har tagit bort sina uppgifter",
@@ -681,11 +682,50 @@ def state_context(items):
     }
 
 
+def open_asks(items):
+    """
+    {item id: {user id: the note}} (#409): whom the item's handler has asked to look at it, in a note, and who has not
+    answered. An ask lasts as long as the handler who made it, and only for one who still works the item's genebank.
+    """
+    held = {i.id: i for i in items if i.assigned_to_id and i.state in OPEN_STATES}
+    if not held:
+        return {}
+    notes = InboxEvent.select().where(
+        InboxEvent.item.in_(list(held)),
+        InboxEvent.kind == NOTE_EVENT,
+        SQL("detail ?| %s::text[]", [["ask", "answers"]]),
+    )
+    found = {}
+    for note in notes.order_by(InboxEvent.id):
+        item, asks = held[note.item_id], found.setdefault(note.item_id, {})
+        if "answers" in note.detail:
+            asks.pop(note.user_id, None)
+        elif note.user_id == item.assigned_to_id and (item.assigned_at is None or note.at >= item.assigned_at):
+            asks[note.detail["ask"]] = note
+    asked = {u.id: u for u in User.select().where(User.id.in_({u for asks in found.values() for u in asks}))}
+    return {
+        item_id: {u: n for u, n in asks.items() if u in asked and can_handle(asked[u], held[item_id].genebank_id)}
+        for item_id, asks in found.items()
+    }
+
+
+def asked_to_look(items, user):
+    """The ids of the items a colleague waits for the user to look at (#409)."""
+    return {item_id for item_id, asks in open_asks(items).items() if user.id in asks}
+
+
+def has_answered(item, user):
+    """Whether the user has answered a colleague who asked them to look at the item (#409)."""
+    answers = item.events.where(InboxEvent.kind == NOTE_EVENT, InboxEvent.user == user.id)
+    return answers.where(SQL("detail ? 'answers'")).exists()
+
+
 def news(items, user):
     """
     {item id: {"kind", "at"}} (#743): what came on the user's own open items since they got the item or last opened
-    it: an answer (`svar`; a seller's to a sale request too), a colleague's note (`anteckning`) or a mail that may be
-    an answer (`kanske_svar`), in that order. Only for items they may still work, as item_detail's notes.
+    it: an answer (`svar`; a seller's to a sale request too), a colleague's answer to what the user asked (`kollega`,
+    #409) or note (`anteckning`), or a mail that may be an answer (`kanske_svar`), in that order. Only for items they
+    may still work, as item_detail's notes.
     """
     own = [
         i.id
@@ -715,12 +755,13 @@ def news(items, user):
         # the seller's yes or no; nothing was asked when `direct`, nor answered when taken back
         | ((InboxEvent.kind == SALE_REQUEST_ENDED) & (said("direct") != "true") & (said("state") != "atertagen"))
     )
+    kind = Case(None, [((InboxEvent.kind == NOTE_EVENT) & (said("answers") != ""), "kollega")], InboxEvent.kind)
     came = (
-        InboxEvent.select(Mine.id, InboxEvent.kind, fn.MAX(InboxEvent.at))
+        InboxEvent.select(Mine.id, kind, fn.MAX(InboxEvent.at))
         .join(Mine, on=InboxEvent.item == Mine.id)
         .join(opened, JOIN.LEFT_OUTER, on=opened.c.item_id == Mine.id)
         .where(unseen, told, others, said("sender_user") != str(user.id))  # their own text, as add_answer
-        .group_by(Mine.id, InboxEvent.kind)
+        .group_by(Mine.id, kind)
     )
     maybe = (
         InboxEvent.select(Mine.id, Value("kanske_svar"), fn.MAX(InboxEvent.at))
@@ -736,7 +777,7 @@ def news(items, user):
         )
         .group_by(Mine.id)
     )
-    kinds = {"svar": 0, SALE_REQUEST_ENDED: 0, NOTE_EVENT: 1, "kanske_svar": 2}
+    kinds = {"svar": 0, SALE_REQUEST_ENDED: 0, "kollega": 1, NOTE_EVENT: 2, "kanske_svar": 3}
     found = {}
     for item_id, kind, at in sorted([*came.tuples(), *maybe.tuples()], key=lambda e: (-kinds[e[1]], e[2])):
         found[item_id] = {"kind": "svar" if kind == SALE_REQUEST_ENDED else kind, "at": _iso(at)}  # the last one wins
@@ -754,6 +795,7 @@ def queue_groups(items, user, fresh=None):
     stands in one place. The list and every count of what "behöver dig" read it here. `fresh` is news(items, user).
     """
     fresh, at = news(items, user) if fresh is None else fresh, now()
+    to_look_at = asked_to_look(items, user)  # stays until it is answered, not only read
     managed = {i.id for i in items if manages(user, i.genebank_id)}
     # a question to genbanksansvarig waits for the user; an escalated sale request is an item of its own
     asked = {
@@ -766,7 +808,7 @@ def queue_groups(items, user, fresh=None):
     handlers = {u.id: u for u in User.select().where(User.id.in_({i.assigned_to_id for i in items} - {None}))}
 
     def group(item):
-        if item.id in fresh:
+        if item.id in fresh or item.id in to_look_at:
             return "nytt"
         # one who has lost the role or the account cannot work the item (as remind_waiting)
         handler = handlers.get(item.assigned_to_id)
@@ -813,9 +855,11 @@ def queue_items_json(items, user, fresh=None):
     listed = items_json(items)
     context = state_context(items)
     fresh = news(items, user) if fresh is None else fresh
+    to_look_at = asked_to_look(items, user)
     by_id = {row["id"]: row for row in listed}
     for row, item in zip(listed, items, strict=True):
         row.update(subject=None, has_skipped=False, news=fresh.get(item.id), **context[item.id])
+        row["asked"] = item.id in to_look_at
     if by_id:
         detail = InboxEvent.detail
         skipped = fn.jsonb_extract_path_text(detail, "not_saved", "0").is_null(False) | fn.jsonb_extract_path_text(
@@ -1301,10 +1345,21 @@ def note_choices(item):
     return [*choices, {"about": "ingen"}]
 
 
-def add_note(item, user, text, about):
+def ask_choices(item, user):
+    """Whom the item's handler may ask to look at it (#409): the others who work its genebank, by name."""
+    if item.assigned_to_id != user.id or item.state not in OPEN_STATES or not can_handle(user, item.genebank_id):
+        return []
+    workers = [w.id for w in queue_workers(item.genebank_id) if w.id != user.id]
+    names = person_names(workers)
+    return sorted((_person(w, names) for w in workers), key=lambda p: p["name"].casefold())
+
+
+def add_note(item, user, text, about, ask=None):
     """
     An internal note (#403) by anyone who works the item's genebank, whatever its state, under the item's lock. The
     person it concerns is stored by id, so that an erasure finds it; the ids come from the item, never the request.
+    `ask`: the colleague the handler wants to look at it (#409). A note by one who is asked is the answer, and concerns
+    whom the question did.
     """
     require_worker_of(item, user)
     text = text.strip() if isinstance(text, str) else ""
@@ -1312,6 +1367,18 @@ def add_note(item, user, text, about):
         raise InboxError(400, "Skriv anteckningen.")
     if len(text) > MAX_NOTE:
         raise InboxError(400, f"Anteckningen får vara högst {MAX_NOTE} tecken.")
+    question = open_asks([item]).get(item.id, {}).get(user.id)
+    if question is not None:
+        same = {key: value for key, value in question.detail.items() if key.startswith("about") or key == "herd"}
+        notify(item.assigned_to, "svar", item)
+        return log_event(item, user, NOTE_EVENT, anteckning=mask_tokens(text), answers=question.id, **same)
+    asked = None
+    if ask is not None:
+        if item.assigned_to_id != user.id or item.state not in OPEN_STATES:
+            raise InboxError(409, "Bara den som har ärendet kan be någon titta på det.")
+        asked = next((p["id"] for p in ask_choices(item, user) if type(ask) is int and p["id"] == ask), None)
+        if asked is None:
+            raise InboxError(400, "Den du valde arbetar inte i ärendets genbank. Välj någon annan.")
     chosen = next((c for c in note_choices(item) if c["about"] == about), None)
     if chosen is None:
         raise InboxError(400, "Välj vem anteckningen gäller.")
@@ -1321,6 +1388,9 @@ def add_note(item, user, text, about):
     elif about == "innehavaren":
         ids = {"about_member": herd_holder(item.herd_id).id}
     who = {key: value for key, value in ids.items() if value}
+    if asked is not None:
+        who["ask"] = asked
+        notify(asked, "titta", item)
     return log_event(item, user, NOTE_EVENT, anteckning=mask_tokens(text), **chosen, **who)
 
 
@@ -2525,7 +2595,8 @@ def item_detail(item, user):
     """
     documents = list(item.documents.order_by(InboxDocument.id))
     events = list(item.events.order_by(InboxEvent.at, InboxEvent.id))
-    names = person_names([e.user_id for e in events])
+    asked = [(e.detail or {}).get("ask") for e in events if e.kind == NOTE_EVENT]
+    names = person_names([e.user_id for e in events] + asked)
     answered_by = reply_names(events)
     handles = can_handle(user, item.genebank_id)
     if not handles:  # notes and reasons are for those who work the item's genebank
@@ -2561,6 +2632,11 @@ def item_detail(item, user):
         "move_to": move_targets(item, user),
         "can_ask_managers": handles and bool(other_managers(item, user)),
         "note_choices": note_choices(item) if handles else None,
+        "ask_choices": ask_choices(item, user),
+        "asks": [
+            {"to": _person(asked_id, names), "event": note.id}
+            for asked_id, note in (open_asks([item]).get(item.id, {}) if handles else {}).items()
+        ],
         "documents": [
             # The suggestion may come from the register, which only those who work the genebank see (_proposal_shown).
             {
@@ -2582,6 +2658,7 @@ def item_detail(item, user):
                 "detail": e.detail,
                 **({"mail": sent.get(e.id)} if e.kind == "fraga" else {}),
                 **({"from": answered_by.get(e.id)} if e.kind == "svar" else {}),
+                **({"to": names.get(e.detail["ask"])} if e.kind == NOTE_EVENT and "ask" in (e.detail or {}) else {}),
             }
             for e in events
         ],

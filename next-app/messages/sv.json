@@ -275,12 +275,16 @@
       "bought": "Ett köp har anmälts",
       "sold": "En försäljning ska godkännas",
       "managerSilent": "Genbanksansvarig har inte svarat än",
-      "noAnswer": "Inget svar på {{time}}"
+      "noAnswer": "Inget svar på {{time}}",
+      "toLookAt": "{{who}} vill att du tittar",
+      "answered": "Du har svarat {{who}}",
+      "kollega": "En kollega har svarat dig",
+      "answer": "Svara"
     },
     "groups": {
       "nytt": {
         "name": "Nytt till dig",
-        "why": "Olästa svar och anteckningar i dina ärenden"
+        "why": "Olästa svar och anteckningar i dina ärenden, och det en kollega vill att du tittar på"
       },
       "beslut": {
         "name": "Du ska besluta",
@@ -400,7 +404,9 @@
       "partly": "Mejlet till en av dem kom inte fram.",
       "rest": "Om det som saknas",
       "wasSent": "Skickat",
-      "part": "Med en del av fotot"
+      "part": "Med en del av fotot",
+      "noteTo": "Till {{name}}",
+      "colleagueAnswer": "{{name}} svarade"
     },
     "wait": {
       "since": "sedan {{since}}",
@@ -1771,7 +1777,19 @@
       "innehavaren": "Gäller innehavaren av {{herd}}"
     },
     "save": "Spara anteckningen",
-    "cancel": "Avbryt"
+    "cancel": "Avbryt",
+    "ask": "Be någon titta",
+    "nobody": "Ingen särskild",
+    "asks": "{{name}} ser ärendet under Nytt till dig tills frågan är besvarad. Ärendet ligger kvar hos dig.",
+    "wants": "{{name}} vill att du tittar",
+    "stays": "Ärendet ligger kvar hos {{name}}.",
+    "answer": "Svara {{name}}",
+    "answerTo": "Svar till {{name}}",
+    "noAnswer": "Inget svar behövs",
+    "nothing": "Har tittat. Inget svar behövs.",
+    "saveAnswer": "Spara svaret",
+    "waiting": "Du har bett {{who}} titta. Inget svar än.",
+    "othersWaiting": "{{name}} har bett {{who}} titta. Inget svar än."
   },
   "photos": {
     "title": "Bilder",
