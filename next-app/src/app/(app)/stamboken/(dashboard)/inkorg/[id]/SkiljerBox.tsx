@@ -83,9 +83,10 @@ export function SkiljerBox({
             {locked.map((r) => (
               <li key={r.key}>
                 {r.label} skiljer:{" "}
-                {GRANDPARENTS.has(r.key)
-                  ? "tolkningen av fotot läste"
-                  : "intyget visar"}{" "}
+                {r.from ??
+                  (GRANDPARENTS.has(r.key)
+                    ? "tolkningen av fotot läste"
+                    : "intyget visar")}{" "}
                 {r.typed}, Stamboken har {r.registry}.
               </li>
             ))}
