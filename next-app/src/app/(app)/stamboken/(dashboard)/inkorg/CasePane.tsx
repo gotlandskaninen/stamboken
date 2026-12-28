@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { formatTime } from "@/lib/inkorg";
 import { AccountRef } from "./AccountRef";
 import { AskedToLook } from "./AskedToLook";
+import { JustOpened } from "./JustOpened";
 import { ItemControls } from "./ItemControls";
 import { AskForAttachment } from "./[id]/AskForAttachment";
 import {
@@ -207,6 +208,7 @@ export function CasePane({
           })}
         </span>
       </div>
+      <JustOpened item={item} className={styles.opened} />
       <AskedToLook key={`asked-${item.id}`} item={item} userId={user.id} />
       <CaseTask item={item} user={user} myGenebanks={myGenebanks} />
       <div className={styles.caseActions}>

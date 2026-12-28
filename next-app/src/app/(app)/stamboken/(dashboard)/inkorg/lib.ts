@@ -67,6 +67,8 @@ export interface InboxItem {
   asked?: boolean;
   /** #409: whom the reader, its handler, has asked to look at it and who has not answered; in the list only. */
   has_asked?: string[];
+  /** #410: the colleague who last opened a case that nobody has, within the hour. */
+  opened?: { name: string; at: string } | null;
   /** #743: where the grouped list puts the item for the reader. */
   group?: QueueGroup;
 }

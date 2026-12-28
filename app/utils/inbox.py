@@ -862,6 +862,31 @@ def needs_you(group_of):
     return sum(group in NEEDS_YOU for group in group_of.values())
 
 
+def just_opened(items, user):
+    """
+    {item id: {"name", "at"}} (#410): the colleague who last opened an open item that nobody has, within the hour and
+    since it came to its state (one who opened it, took it and put it back is done with it).
+    """
+    free = [i.id for i in items if i.assigned_to_id is None and i.state in OPEN_STATES]
+    if not free:
+        return {}
+    opened = (
+        InboxEvent.select(InboxEvent.item, InboxEvent.user, InboxEvent.at)
+        .join(InboxItem)
+        .where(
+            InboxEvent.item.in_(free),
+            InboxEvent.kind == "oppnad",
+            InboxEvent.user != user.id,
+            InboxEvent.at > now() - OPENED_EVERY,
+            InboxEvent.at > InboxItem.state_changed_at,
+        )
+        .order_by(InboxEvent.id)
+    )
+    last = {item_id: (user_id, at) for item_id, user_id, at in opened.tuples()}
+    names = person_names({user_id for user_id, _ in last.values()})
+    return {item_id: {"name": names[user_id], "at": _iso(at)} for item_id, (user_id, at) in last.items()}
+
+
 def queue_items_json(items, user, fresh=None):
     """The worker's list: mail metadata from the events that own and purge the text, and the reader's news."""
     listed = items_json(items)
@@ -869,11 +894,13 @@ def queue_items_json(items, user, fresh=None):
     fresh = news(items, user) if fresh is None else fresh
     asks = open_asks(items)
     names = person_names({i for asked in asks.values() for i in asked})
+    opened = just_opened(items, user)
     by_id = {row["id"]: row for row in listed}
     for row, item in zip(listed, items, strict=True):
         row.update(subject=None, has_skipped=False, news=fresh.get(item.id), **context[item.id])
         asked = asks.get(item.id, {})
         row["asked"] = user.id in asked
+        row["opened"] = opened.get(item.id)
         row["has_asked"] = [names[i] for i in asked] if item.assigned_to_id == user.id else []
     if by_id:
         detail = InboxEvent.detail
@@ -2662,6 +2689,7 @@ def item_detail(item, user):
         "can_ask_managers": handles and bool(other_managers(item, user)),
         "note_choices": note_choices(item) if handles else None,
         "ask_choices": ask_choices(item, user),
+        "opened": just_opened([item], user).get(item.id),
         "asks": [
             {"to": _person(asked_id, names), "event": note.id}
             for asked_id, note in (open_asks([item]).get(item.id, {}) if handles else {}).items()

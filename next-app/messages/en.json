@@ -331,7 +331,8 @@
     "photosFrom_one": "1 photo from {{herd}}",
     "photosFrom_other": "{{count}} photos from {{herd}}",
     "noneFound": "Nothing that was found needs you",
-    "elsewhere": "What needs you belongs to another gene bank"
+    "elsewhere": "What needs you belongs to another gene bank",
+    "opened": "{{name}} opened the case at {{time}}"
   },
   "queueDetail": {
     "back": "Back to list",

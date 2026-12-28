@@ -261,6 +261,9 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
   svar. Raden ligger då i gruppen `nytt`, också när läsaren har öppnat posten.
 - `has_asked` (#409, i kölistans rader): namnen på dem som läsaren, som handläggare, har bett titta och som inte har
   svarat.
+- `opened` (#410, i kölistans rader och detaljsvaret): `{"name", "at"}`, kollegan som senast öppnade en öppen post utan
+  handläggare, om det var den senaste timmen och efter att posten kom till sitt läge, annars `null`. Läsarens egna
+  öppnanden räknas inte. `oppnad` loggas högst en gång i timmen per person, så `at` kan vara den första av flera gånger.
 - `missing_proof`: en försäljning har registrerats utan försäljningsbevis ("bevis saknas").
 - `stalled`: "står still". Nattjobbet sätter den på en post som varit `tagen` i 14 dagar utan någon
   händelse (att öppna posten eller visa originalet räknas inte), och tar bort den när något har hänt.

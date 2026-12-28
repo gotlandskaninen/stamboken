@@ -742,6 +742,25 @@ describe("Inkorg", () => {
       expect(link(34)).not.toHaveTextContent("ligger hos");
     });
 
+    it("says when a colleague just opened a case that nobody has (#410)", async () => {
+      const opened = { name: "Stina Test", at: "2026-12-28T09:42:00+00:00" };
+      fetchApi.mockResolvedValue(
+        grouped([
+          item(41, "nya", { opened }),
+          item(42, "folj", { opened }), // the other kind of row
+          item(43, "nya", { opened: null }),
+        ]),
+      );
+      await show();
+      for (const id of [41, 42]) {
+        const said = within(link(id)).getByText(
+          "Stina Test öppnade ärendet kl. 10:42",
+        );
+        expect(said.closest('[data-tyck-till="dolj"]')).not.toBeNull();
+      }
+      expect(link(43)).not.toHaveTextContent("öppnade");
+    });
+
     it("gives a case that is stuck with a colleague to someone else, from its row", async () => {
       const late = {
         state: "vantar_uppfodare",
