@@ -6473,8 +6473,8 @@ def migrate_82_to_83():
             note = None if name or not text.strip() else text
             if name != text:
                 DATABASE.execute_sql(
-                    "UPDATE bunny SET observed_color = %s, color_note = NULLIF(concat_ws(' ', color_note, %s::text), '') "
-                    "WHERE bunny_id = %s",
+                    "UPDATE bunny SET observed_color = %s, "
+                    "color_note = NULLIF(concat_ws(' ', color_note, %s::text), '') WHERE bunny_id = %s",
                     (name, note, bunny_id),
                 )
         SchemaHistory.insert(  # pylint: disable=E1120
