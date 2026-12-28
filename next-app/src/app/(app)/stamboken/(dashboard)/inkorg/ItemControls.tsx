@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { releaseItem, resumeItem, takeItem } from "./actions";
+import { releaseItem, takeItem } from "./actions";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "./QueueUndo";
 import {
   caseSort,
@@ -69,13 +69,12 @@ export function ItemControls({
       const res =
         action === "release"
           ? await releaseItem(item.id, env)
-          : action === "resume"
-            ? await resumeItem(item.id, env, shownAssignment(item))
-            : await takeItem(
-                item.id,
-                env,
-                action === "over" ? shownAssignment(item) : undefined,
-              );
+          : await takeItem(
+              item.id,
+              env,
+              shownAssignment(item),
+              action === "over",
+            );
       if (!res.ok) return setError(res.problem.detail);
       const message = {
         take: "taken",

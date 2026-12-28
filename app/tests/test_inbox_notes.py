@@ -270,11 +270,14 @@ class TestAsk(NoteTest):
             "assigned_to": self.helper.id,
             **{key: shown[key] for key in ("assigned_at", "state", "state_changed_at")},
         }
-        self.assertEqual(self.post(f"/{item.id}/ta", **page).status_code, 200)
+        for _ in range(2):  # again, as when the reply was lost: done already
+            self.assertEqual(self.post(f"/{item.id}/ta", **page).status_code, 200)
         db.InboxItem.update(state="ofullstandig", state_changed_at=inbox.now() + MINUTE).where(
             db.InboxItem.id == item.id
         ).execute()  # incomplete again
-        self.assertEqual(self.post(f"/{item.id}/ta", **page).status_code, 409)
+        free = {"assigned_to": None, "assigned_at": None, "state": "ny", "state_changed_at": page["state_changed_at"]}
+        for old in (page, free):  # "Arbeta vidare", and "Jag tar den" from before they had it
+            self.assertEqual(self.post(f"/{item.id}/ta", **old).status_code, 409)
         self.login("man")
         self.assertEqual(self.client.put(f"/api/v2/inkorg/{item.id}/ta-over", json=page).status_code, 409)
         self.assertEqual(self.reload(item).state, "ofullstandig")
@@ -287,7 +290,15 @@ class TestAsk(NoteTest):
         inbox.add_note(self.reload(item), both, SECRET, "ingen", ask=admin.id)
         with db.DATABASE.atomic():
             inbox._move(self.reload(item), self.genebanks[1].id, both)
-        self.assertEqual(db.Notice.select().where(db.Notice.user == admin, db.Notice.kind == "titta").count(), 1)
+        told = db.Notice.select().where(db.Notice.user == admin, db.Notice.kind == "titta")
+        self.assertEqual(told.count(), 1)
+
+        item = self.taken()  # its handler works in Gotland only: the move takes the case and the question
+        db.Notice.delete().execute()
+        inbox.add_note(self.reload(item), self.helper, SECRET, "ingen", ask=admin.id)
+        with db.DATABASE.atomic():
+            inbox._move(self.reload(item), self.genebanks[1].id, admin)
+        self.assertEqual(told.count(), 0)
 
     def test_the_digest_leaves_out_a_question_that_is_over(self):
         item = self.taken()

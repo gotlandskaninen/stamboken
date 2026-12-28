@@ -15,7 +15,6 @@ const actions = vi.hoisted(() => ({
   assignItem: vi.fn(),
   takeItem: vi.fn(),
   releaseItem: vi.fn(),
-  resumeItem: vi.fn(),
   undoAssignment: vi.fn(),
 }));
 const push = vi.hoisted(() => vi.fn());
@@ -86,7 +85,17 @@ describe("handläggning och ångra", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Börja registrera" }));
     });
-    expect(actions.takeItem).toHaveBeenCalledWith(12, "prod", undefined);
+    expect(actions.takeItem).toHaveBeenCalledWith(
+      12,
+      "prod",
+      {
+        assigned_to: null,
+        assigned_at: null,
+        state: "ny",
+        state_changed_at: "2026-11-14T07:00:00+00:00",
+      },
+      false,
+    );
     expect(push).toHaveBeenCalledWith("/stamboken/inkorg/12");
     expect(screen.getByRole("heading")).toHaveFocus();
     view.rerender(
@@ -183,12 +192,17 @@ describe("handläggning och ångra", () => {
         screen.getByRole("button", { name: "Ta över från Handläggare" }),
       );
     });
-    expect(actions.takeItem).toHaveBeenCalledWith(12, "prod", {
-      assigned_to: other.id,
-      assigned_at: "2026-11-14T08:00:00+00:00",
-      state: "tagen",
-      state_changed_at: "2026-11-14T07:00:00+00:00",
-    });
+    expect(actions.takeItem).toHaveBeenCalledWith(
+      12,
+      "prod",
+      {
+        assigned_to: other.id,
+        assigned_at: "2026-11-14T08:00:00+00:00",
+        state: "tagen",
+        state_changed_at: "2026-11-14T07:00:00+00:00",
+      },
+      true,
+    );
     expect(push).toHaveBeenCalledWith("/stamboken/inkorg/12"); // #738
     expect(screen.getByRole("heading")).toHaveFocus();
     await advance(19_999);

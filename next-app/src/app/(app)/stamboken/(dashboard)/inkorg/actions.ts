@@ -119,25 +119,20 @@ async function call<T>(
   }
 }
 
+/**
+ * "Jag tar den" and "Arbeta vidare", or with `over` "Ta över", with what the page shows of the case, so that an old
+ * page ends no newer wait (#740).
+ */
 export async function takeItem(
   id: number,
   env: Mode,
-  expected?: ReturnType<typeof shownAssignment>,
-) {
-  if (!isId(id)) return refused("Ogiltigt ärende.");
-  return expected
-    ? call<AssignmentResult>(id, `/${id}/ta-over`, "PUT", env, expected)
-    : call<AssignmentResult>(id, `/${id}/ta`, "POST", env);
-}
-
-/** "Arbeta vidare": …/ta with the assignment the page shows, so an old page ends no newer wait (#740). */
-export async function resumeItem(
-  id: number,
-  env: Mode,
   expected: ReturnType<typeof shownAssignment>,
+  over = false,
 ) {
   if (!isId(id)) return refused("Ogiltigt ärende.");
-  return call<AssignmentResult>(id, `/${id}/ta`, "POST", env, expected);
+  return over
+    ? call<AssignmentResult>(id, `/${id}/ta-over`, "PUT", env, expected)
+    : call<AssignmentResult>(id, `/${id}/ta`, "POST", env, expected);
 }
 
 export async function releaseItem(id: number, env: Mode) {

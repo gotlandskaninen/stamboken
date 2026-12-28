@@ -823,7 +823,7 @@ läget `tagen` händer ingenting. **409** när någon annan har posten
 (`"<namn> har posten. Ta över den för att arbeta med den."`) eller posten är stängd.
 Med `{"paper_entry": true}` kontrolleras listans blankettfilter igen under postens lås. Om posten har lämnat urvalet blir svaret **409**.
 
-"Arbeta vidare" skickar `assigned_to`, `assigned_at`, `state` och `state_changed_at` som sidan visade till `…/ta`,
+"Jag tar den" och "Arbeta vidare" skickar `assigned_to`, `assigned_at`, `state` och `state_changed_at` som sidan visade till `…/ta`,
 och "Ta över" till `PUT …/ta-over`. Har tilldelningen eller läget ändrats svarar Flask **409**, så att en gammal sida inte avslutar en nyare väntan. Utan
 fälten görs ingen kontroll.
 
