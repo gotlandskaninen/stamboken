@@ -1858,6 +1858,14 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
     expect(
       screen.queryByRole("button", { name: "Fyll i avskriften" }),
     ).not.toBeInTheDocument();
+    // everything she wrote, to read
+    const written = screen.getByLabelText("Avskriften");
+    for (const [key, value] of Object.entries(RAW))
+      if (typeof value === "string") expect(written).toHaveTextContent(value);
+      else
+        expect(written).toHaveTextContent(
+          (value as { genbanksnr?: string }).genbanksnr ?? "",
+        );
   });
 
   it("says the two are the same, and never that they are confirmed", () => {

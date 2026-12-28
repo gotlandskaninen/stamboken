@@ -57,6 +57,7 @@ import {
 } from "../lib";
 import {
   answeredRows,
+  writtenRows,
   type Reading,
 } from "../../inskick/ny/TranscriptionFields";
 import {
@@ -87,6 +88,25 @@ const asMatched = (payload: Record<string, unknown>) =>
         : value,
     ]),
   );
+
+/** What the sender wrote off the certificate, read-only: where no form compares it (#756, Köpt kanin). */
+export function WrittenList({ reading }: { reading: Reading }) {
+  return (
+    <dl
+      aria-label="Avskriften"
+      className={styles.written}
+      data-tyck-till="dolj"
+    >
+      <dt>Avskriften, som medlemmen skrev den</dt>
+      {writtenRows(reading).map(([label, value]) => (
+        <div key={label}>
+          <dt className="sb-label">{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 /**
  * What the sender wrote off the certificate (#463) beside the image reading: a button fills the form with it, and
@@ -901,6 +921,12 @@ function NewCertificateForm({
       <section className={styles.card} aria-label="Det intyget visar">
         {header}
         {senderWrote()}
+        {doc.transcription && (
+          // the answers are in the note above
+          <WrittenList
+            reading={{ ...(doc.transcription as Reading), svar: undefined }}
+          />
+        )}
         {/* what the paper does not share with the registry: another rabbit's certificate, or misread */}
         {latest && (
           <ProposalChecks
