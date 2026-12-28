@@ -580,6 +580,16 @@ class TestCertificateLookup(InboxTest):
         self.upload(transcription=json.dumps({"0": {"far": {"genbanksnr": "G1-2401"}}}))
         self.assertEqual(db.InboxDocument.get().transcription["svar"], {"far": "saknas"})
 
+    def test_the_answer_is_shown_only_to_who_works_the_genebank(self):
+        self.login("owner")
+        item_id = self.upload(transcription=json.dumps({"0": {"far": {"genbanksnr": "G1-2102"}}})).get_json()["item"]
+        path = f"/api/v2/inkorg/{item_id['id']}"
+        for username, expected in (("hjalp", {"far": "hona"}), ("mhjalp", None)):
+            self.login(username)
+            (document,) = self.client.get(path).get_json()["documents"]
+            self.assertEqual(document["transcription"].get("svar"), expected, username)
+            self.assertEqual(document["transcription"]["far"], {"genbanksnr": "G1-2102"})
+
     def test_a_number_in_two_parts_is_one_number(self):
         self.login("owner")
         reading = {"far": {"genbanksnr": "G1", "ar_kull_individ": "2101"}}
