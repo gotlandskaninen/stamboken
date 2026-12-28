@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { ColorPicker } from "@/components/herd/ColorPicker";
+import { ColorPicker, optionLabel } from "@/components/herd/ColorPicker";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 import type { ColorOption } from "../../min-besattning/actions";
 import styles from "../inskick.module.css";
@@ -222,8 +222,13 @@ export function TranscriptionFields({
           // Typed and never picked is sent as typed, not lost or swapped for the last pick.
           typed={typedColour ?? (text && !listed ? text : null)}
           onTyped={(t) => {
-            setTypedColour(t.slice(0, 60));
-            set(key, t.slice(0, 60));
+            const typed = t.slice(0, 60);
+            setTypedColour(typed);
+            // "2 Viltgrå" typed as the list shows it is that colour
+            const own = colors.find(
+              (c) => optionLabel(c).toLowerCase() === typed.toLowerCase(),
+            );
+            set(key, own?.name ?? typed);
           }}
           onChange={(name) => {
             setTypedColour(null);

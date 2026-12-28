@@ -375,6 +375,8 @@ class TestTranscription(InboxTest):
         self.assertEqual(same["value"], "Viltgrå")
         labelled = transcription.propose({"farg": "Viltgrå", "farg_pa_intyget": f"{grey.id} Viltgrå"}, item)
         self.assertEqual(labelled["fields"]["color"]["value"], "Viltgrå")
+        lower = transcription.propose({"farg": "viltgrå", "farg_pa_intyget": f"{grey.id} Viltgrå"}, item)
+        self.assertEqual(lower["fields"]["color"]["value"], "Viltgrå")
         wrong = transcription.propose({"farg": "Viltgrå", "farg_pa_intyget": f"{grey.id + 1} Viltgrå"}, item)
         self.assertIsNone(wrong["fields"]["color"]["value"])
         self.assertEqual(wrong["fields"]["color"]["paper"], f"{grey.id + 1} Viltgrå")

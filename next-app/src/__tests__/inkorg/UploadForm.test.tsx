@@ -483,6 +483,14 @@ describe("UploadForm", () => {
       expect(await sent()).toEqual({ farg: "x".repeat(60) });
     });
 
+    it("takes the list's own label typed out as that colour", async () => {
+      open();
+      const box = screen.getByRole("combobox", { name: "Färg" });
+      fireEvent.change(box, { target: { value: "2 viltgrå" } });
+      fireEvent.blur(box);
+      expect(await sent()).toEqual({ farg: "Viltgrå" });
+    });
+
     it("shows what it sends after the list has been gone and come back", async () => {
       open(["G9001", "M9001"]);
       const herd = (value: string) =>

@@ -104,7 +104,9 @@ def propose(reading, item):
             proposal["fields"][field] = {"value": text, "source": "läst", "read": text}
     # The paper says something else than the list: nothing is chosen for the handler, who sees both.
     picked, wording = fields.get("farg"), fields.get(WORDING)
-    if wording and wording.casefold() not in _labels(picked, item.genebank_id):
+    # the list's spelling of the colour, when the typed one was found in it
+    listed = proposal["fields"].get("color", {}).get("value") or picked
+    if wording and wording.casefold() not in _labels(listed, item.genebank_id):
         read = f"{picked} (på intyget står: {wording})" if picked else f"på intyget står: {wording}"
         # What the register has of an existing rabbit, and that it differs, stays beside it.
         old = proposal["fields"].get("color", {})
