@@ -1046,16 +1046,18 @@ def take(item, user, *, over, expected=None, paper_entry=False):
     if item.state in CLOSED_STATES:
         raise InboxError(409, "Posten är stängd.")
     previous = item.assigned_to_id
+    if previous == user.id and not over and item.state == "tagen":  # done already
+        return
+    if previous not in (None, user.id) and not over:
+        name = person_names([previous])[previous]
+        raise InboxError(409, f"{name} har posten. Ta över den för att arbeta med den.")
     if expected is not None:
         step = "du tar över" if over else "du arbetar vidare"
         _require_shown(item, expected, f"Tilldelningen har ändrats. Kontrollera vem som har ärendet innan {step}.")
         if not _state_as_shown(item, expected):  # an old page does not end a newer wait
             raise InboxError(409, "Ärendet har ändrats sedan sidan visades. Titta på det igen.")
-    if previous == user.id and (over or item.state == "tagen"):  # a repeated "Ta över" is no "Arbeta vidare"
+    if previous == user.id and over:  # a repeated "Ta över" is no "Arbeta vidare"
         return
-    if previous not in (None, user.id) and not over:
-        name = person_names([previous])[previous]
-        raise InboxError(409, f"{name} har posten. Ta över den för att arbeta med den.")
     if previous != user.id:  # still theirs: whom they have asked to look at it is still asked (#409)
         item.assigned_to, item.assigned_at = user, now()
     if previous in (None, user.id):
@@ -3608,8 +3610,9 @@ def _move(item, genebank_id, user, **detail):
     unread = Notice.item == item.id, Notice.read_at.is_null()
     # by user, as the digest (queue_digests) marks them: never the other's order, which could deadlock
     for notice in Notice.select().where(*unread, Notice.kind.in_(QUEUE_NOTICES)).order_by(Notice.user, Notice.id):
-        # an admin without a role there may still be the one asked (#409)
-        if notice.user_id not in workers and not (notice.kind == "titta" and can_handle(notice.user, genebank_id)):
+        # a colleague's question (#409) may stand for an admin without a role there, and ends if the handler goes
+        asked = notice.kind == "titta"
+        if not (asked_to_look([item], notice.user) if asked else notice.user_id in workers):
             notice.delete_instance()
     told = {n.user_id for n in Notice.select(Notice.user).where(*unread, Notice.kind == "ny_post")}
     for worker in workers.values():

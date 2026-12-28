@@ -262,12 +262,17 @@ describe("WorkView: mail", () => {
     ).toBeVisible();
     await waitFor(() => expect(heading).toHaveFocus());
     fireEvent.click(await screen.findByRole("button", { name: "Ångra" }));
-    expect(actions.takeItem).toHaveBeenCalledWith(12, "prod", {
-      assigned_to: other.id,
-      assigned_at,
-      state: item({}).state,
-      state_changed_at: item({}).state_changed_at,
-    });
+    expect(actions.takeItem).toHaveBeenCalledWith(
+      12,
+      "prod",
+      {
+        assigned_to: other.id,
+        assigned_at,
+        state: item({}).state,
+        state_changed_at: item({}).state_changed_at,
+      },
+      true,
+    );
     expect(actions.undoAssignment).toHaveBeenCalledWith("takeover", "prod");
     await screen.findByText("Ändringen har ångrats.");
   });

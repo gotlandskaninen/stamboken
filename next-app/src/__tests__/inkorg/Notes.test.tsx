@@ -303,6 +303,25 @@ describe("AskedToLook (#409)", () => {
     expect(Object.keys(sessionStorage)).toEqual([noteKey(vera.id, "prod", 7)]);
   });
 
+  it("keeps what was written on while the answer was being saved", async () => {
+    let saved!: (res: object) => void;
+    actions.answerColleague.mockReturnValue(
+      new Promise((resolve) => (saved = resolve)),
+    );
+    show(vera.id, [asked(21)], 21);
+    type("Ja.");
+    save();
+    cleanup(); // to another case and back
+    show(vera.id, [asked(21)], 21);
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "Ja. Se foto 2." },
+    });
+    await act(async () => saved({ ok: true, data: {} }));
+    cleanup();
+    show(vera.id, [asked(21), answered(21)], null);
+    expect(screen.getByRole("textbox")).toHaveValue("Ja. Se foto 2.");
+  });
+
   it("shows no answer again that was saved", () => {
     sessionStorage.setItem(
       answerKey(vera.id, "prod", 7, 21),
@@ -310,6 +329,7 @@ describe("AskedToLook (#409)", () => {
     );
     show(vera.id, [asked(21), answered(21)], null);
     expect(screen.queryByRole("textbox")).toBeNull();
+    expect(sessionStorage).toHaveLength(0); // nor does the list say that something is unsaved
   });
 
   it("keeps what was typed when the connection is lost", async () => {
@@ -334,6 +354,8 @@ describe("AskedToLook (#409)", () => {
     const { rerender } = show(vera.id, [asked(21)], 21);
     fireEvent.click(screen.getByRole("button", { name: "Jag har tittat" }));
     await screen.findByRole("alert");
+    rerender(box(vera.id, [asked(21), asked(31)], 31)); // another question, which does apply
+    expect(screen.queryByText("Frågan gäller inte längre.")).toBeNull();
     rerender(box(vera.id, [asked(21)], null));
     expect(screen.getByRole("status")).toHaveTextContent(
       "Frågan gäller inte längre.",

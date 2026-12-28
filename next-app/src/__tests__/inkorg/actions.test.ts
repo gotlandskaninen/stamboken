@@ -35,18 +35,22 @@ beforeEach(() => {
   api.mockResolvedValue({});
 });
 
+const expected = {
+  assigned_to: 7,
+  assigned_at: "2026-11-14T08:00:00.123456+00:00",
+  state: "ofullstandig" as const,
+  state_changed_at: "2026-11-14T09:00:00.123456+00:00",
+};
+
 describe("the queue's server actions", () => {
   it("sends the displayed assignment with the conditional takeover request", async () => {
-    const expected = {
-      assigned_to: 7,
-      assigned_at: "2026-11-14T08:00:00.123456+00:00",
-      state: "ofullstandig" as const,
-      state_changed_at: "2026-11-14T09:00:00.123456+00:00",
-    };
-    await takeItem(12, "prod", expected);
+    await takeItem(12, "prod", expected, true);
     expect(api.mock.calls[0][0]).toBe("/v2/inkorg/12/ta-over");
     expect(api.mock.calls[0][1]?.method).toBe("PUT");
     expect(body(0)).toEqual(expected);
+    await takeItem(12, "prod", expected);
+    expect(api.mock.calls[1][0]).toBe("/v2/inkorg/12/ta");
+    expect(body(1)).toEqual(expected);
   });
 
   it("previews a herd without refreshing the queue and submits the reviewed revision", async () => {
@@ -73,7 +77,7 @@ describe("the queue's server actions", () => {
   });
   it("never put an id that is not a whole number into the URL", async () => {
     for (const bad of [0, -1, 1.5, NaN, "12/../x" as unknown as number]) {
-      expect((await takeItem(bad, "prod")).ok).toBe(false);
+      expect((await takeItem(bad, "prod", expected)).ok).toBe(false);
       expect((await updateDocument(1, bad, { rotation: 90 }, "prod")).ok).toBe(
         false,
       );
@@ -337,7 +341,7 @@ describe("the queue's server actions", () => {
         extensions: { stamboken_number: "G9001-2513" },
       }),
     );
-    expect(await takeItem(12, "prod")).toEqual({
+    expect(await takeItem(12, "prod", expected)).toEqual({
       ok: false,
       problem: {
         status: 409,
@@ -352,7 +356,7 @@ describe("the queue's server actions", () => {
     api.mockRejectedValueOnce(
       new ApiError({ status: 409, title: "Conflict", detail: "Taget." }),
     );
-    expect((await takeItem(12, "prod")).ok).toBe(false);
+    expect((await takeItem(12, "prod", expected)).ok).toBe(false);
     expect(revalidated).toHaveBeenCalledWith("/stamboken/inkorg/12");
   });
 
@@ -360,7 +364,7 @@ describe("the queue's server actions", () => {
     api.mockRejectedValueOnce(
       new ApiError({ status: 400, title: "x", detail: "Nej." }),
     );
-    await takeItem(12, "prod");
+    await takeItem(12, "prod", expected);
     expect(revalidated).not.toHaveBeenCalled();
   });
 

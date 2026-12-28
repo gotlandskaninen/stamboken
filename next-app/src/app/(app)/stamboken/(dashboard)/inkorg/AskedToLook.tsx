@@ -32,7 +32,7 @@ export function AskedToLook({ item, userId }: Props) {
   const [over, setOver] = useState(false);
   const [left, setLeft] = useState<number[]>([]);
   useEffect(() => {
-    // the answer that was just saved is still in the tab for a moment
+    // still in the tab: just saved, or saved when the connection was lost before the reply
     const saved = (question: number) =>
       item.events.some(
         (e) =>
@@ -43,11 +43,12 @@ export function AskedToLook({ item, userId }: Props) {
               answerKey(userId, mode, item.id, question),
             )?.text?.trim(),
       );
+    for (const question of answerDrafts(userId, mode, item.id).filter(saved))
+      forgetDraft(answerKey(userId, mode, item.id, question));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the drafts exist only in the browser
     setLeft(
       answerDrafts(userId, mode, item.id).filter(
-        (question) =>
-          question !== askOf(item, userId)?.event && !saved(question),
+        (question) => question !== askOf(item, userId)?.event,
       ),
     );
   }, [item, userId, mode]);
@@ -56,7 +57,8 @@ export function AskedToLook({ item, userId }: Props) {
   if (!ask && !answer && !others.length && !over && !unsent.length) return null;
   return (
     <div className={styles.caseTask}>
-      {over && <p role="status">{t("inboxNote.ended")}</p>}
+      {/* not above a question that does apply */}
+      {over && !ask && !answer && <p role="status">{t("inboxNote.ended")}</p>}
       {choices &&
         unsent.map((question) => (
           <WriteNote
@@ -154,7 +156,9 @@ function Answer({
       );
       // the question and its buttons are gone, and with them the draft: until then it is kept
       if (res?.ok) {
-        forgetDraft(key);
+        // one who left and came back meanwhile may have written on
+        if (recallDraft<{ text: string }>(key)?.text === answer)
+          forgetDraft(key);
         return focusCaseHeading();
       }
       // this form goes with the question that is over; AskedToLook says so, and keeps what was typed
