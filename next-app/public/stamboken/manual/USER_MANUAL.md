@@ -137,7 +137,7 @@ Under formuläret leder länken **Kom igång** till introduktionen för nya anv�
 
 | Text | Betyder |
 | --- | --- |
-| Koden kunde inte godkännas. … | Fel siffror, koden är äldre än tio minuter, eller du använder en annan webbläsare än den där du bad om koden. |
+| Koden kunde inte godkännas. … | Fel siffror, koden är äldre än tio minuter, eller du använder en annan webbläsare än den där du bad om koden. Efter tre fel slutar koden att gälla. Klicka då **Begär en ny kod**. Bara den senaste koden gäller. |
 | Länken fungerar bara i webbläsaren där du bad om koden. … | Skriv koden på inloggningssidan i stället, eller be om en ny. |
 | Ett annat konto är inloggat i den här webbläsaren. Vill du byta konto? | Klicka **Byt konto och logga in**. Annars klickar du **Begär en ny kod**, eller **Till inloggningen** på sidan för länken. |
 | Tiden för att skapa kontot har gått ut. … | Mer än 15 minuter har gått sedan koden. Be om en ny kod. |
@@ -1958,7 +1958,7 @@ att välja **Rex** vid **Päls**.
 <!-- route: /stamboken/blanketter -->
 
 Du hittar sidan under **Resurser** i menyn, om du har en besättning, eller är
-genbanksansvarig eller systemansvarig. Där laddar du ner **Datormallen för
+genbanksansvarig eller administratör. Där laddar du ner **Datormallen för
 genbanksintyg** och **Tomt försäljningsbevis** som PDF. Varje nedladdning av datormallen
 antecknas i Stambokens aktivitetslogg: vem, vilken blankett och när. I testmiljön på dess egen
 adress går blanketterna inte att hämta.
@@ -2031,6 +2031,12 @@ finns leder länken **Se filmen: så gör du årsrapporten** till avsnittet neda
 [Film: Så gör du årsrapporten](https://gotlandskaninen.se/stamboken-online/manual#film-sa-gor-du-arsrapporten)
 
 [Film: Köpt kanin och kull på papper](https://gotlandskaninen.se/stamboken-online/manual#film-kopt-kanin-och-kull)
+
+Rundan öppnar normalt den 31 december. Sista dag för stödet är normalt den 31 januari, och
+rundan stänger den 30 mars. Datumen som gäller står i rapporten. När rundan öppnar får
+huvudmedlemmen ett mejl med en personlig länk, som fungerar utan inloggning. Du kan också logga
+in och öppna **Årsrapport** i menyn, eller fylla i pappersblanketten som kom med Koharen och
+skicka den med posten till genbanksansvarig. Rapportera på ett av sätten, inte båda.
 
 Rapporten för ett avelsår. Dina kaniner står redan i listan; för varje kanin väljer du
 **Finns kvar** (med vikt, eller **Ej vägd** och en orsak, till exempel **Har ingen våg**, och om du
