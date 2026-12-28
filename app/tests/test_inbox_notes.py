@@ -528,6 +528,11 @@ class TestFollowUp(NoteTest):
         self.assertEqual(refused.status_code, 400)
         self.assertIn("Ärendet tas bort den 24 november 2027.", refused.get_json()["detail"])
         self.assertEqual(self.choose(item, 9).status_code, 200)
+        with mock.patch.object(inbox, "saved_items", lambda: db.InboxDocument.select()):  # kept by inbox_purge
+            db.InboxDocument.get_or_create(
+                item=item.id, defaults={"sha256": "0" * 64, "mime": "image/jpeg", "doc_type": "intyg"}
+            )
+            self.assertEqual(self.choose(item, 30).status_code, 200)
 
     def test_a_new_day_takes_back_the_unread_notices_that_it_is_late(self):
         item = self.taken()
@@ -536,6 +541,18 @@ class TestFollowUp(NoteTest):
             inbox.notify(self.manager, kind, item)
         self.choose(item, 7)
         self.assertEqual([n.kind for n in db.Notice.select()], ["svar"])
+
+    def test_the_managers_are_told_again_of_an_item_still_late_a_week_after_the_new_day(self):
+        item = self.planned(-7, state="ofullstandig", age=30)
+        self.assertEqual(purge.remind_waiting(NOW), 1)
+        self.assertIn((self.manager.id, item.id), self.told("vantat_14"))
+        self.choose(item, None)  # still late: the notice stays
+        self.assertIn((self.manager.id, item.id), self.told("vantat_14"))
+        self.choose(item, 7)
+        self.assertEqual(self.told("vantat_14"), [])
+        self.assertEqual(purge.remind_waiting(NOW + timedelta(days=13)), 0)
+        self.assertEqual(purge.remind_waiting(NOW + timedelta(days=14)), 1)
+        self.assertIn((self.manager.id, item.id), self.told("vantat_14"))
 
     def test_only_the_handler_chooses(self):
         item = self.taken()

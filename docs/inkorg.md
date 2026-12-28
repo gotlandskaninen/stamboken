@@ -765,7 +765,8 @@ tolkningen inte är igång eller har slut på minne). Se [Tolkning](#tolkning).
 
 **Grupperad lista (#743):** med `grouped=1` får svaret de öppna posterna delade efter vad de kräver av anroparen.
 `mode`, `state`, `limit` och `offset` gäller då inte, och `counts` saknas. Varje post står i exakt en grupp, den
-första som passar (`queue_groups` i `app/utils/inbox.py`):
+första som passar (`queue_groups` i `app/utils/inbox.py`). Har anroparen själv valt en dag på sin post (`follow_up_on`)
+står den, när inget är nytt, i `vantar` till dess och sedan i `folj`, före de andra grupperna:
 
 | Grupp | Poster |
 |---|---|
@@ -1065,12 +1066,13 @@ svaret gäller samma person som frågan. Handläggaren får notisen `svar`. **Fe
 "Påminn mig" (#743): `{"on": "2027-01-04"}`, eller `{"on": null}` för ingen påminnelse, tillsammans med det som sidan
 visade: `assigned_to`, `assigned_at`, `state`, `state_changed_at` och `follow_up_on`. **Vem:** handläggaren (posten i ett
 läge med handläggare). Dagen är från i morgon till 90 dagar fram, räknat i svensk tid, och för en `ofullstandig` post före
-dagen då den gallras. **Svar 200:** posten i listform. **Fel:** 400 för en annan dag eller utan `on`, 409 när något av det
-visade har ändrats.
+dagen då den gallras, om den gallras. **Svar 200:** posten i listform. **Fel:** 400 för en annan dag eller utan `on`,
+409 när något av det visade har ändrats.
 
-Händelsen `paminnelse` sparar dagen, och postens olästa notiser om att den har väntat tas bort. Dagen gäller posten i det
-läge den har: varje nytt läge tar bort den (`_set_state`). Den följer med när någon annan får posten. När en tilldelning
-eller en flytt av ett svar ångras kommer dagen tillbaka.
+Händelsen `paminnelse` sparar dagen, och en ny dag tar bort postens olästa notiser om att den har väntat. Är posten
+fortfarande sen en vecka efter dagen går de igen. Dagen gäller posten i det läge den har: varje nytt läge tar bort den
+(`_set_state`), och det gör också en fråga till medan posten redan väntar på svar. Den följer med när någon annan får
+posten. När en tilldelning eller en flytt av ett svar ångras kommer dagen tillbaka.
 
 ## Dokument
 

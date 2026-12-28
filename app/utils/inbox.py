@@ -831,9 +831,9 @@ def set_follow_up(item, user, day, *, expected):
         today = stockholm_day(now())
         if not today < day <= today + timedelta(days=FOLLOW_UP_DAYS):
             raise InboxError(400, f"Välj en dag från i morgon och högst {FOLLOW_UP_DAYS} dagar fram.")
-        if item.state == "ofullstandig":  # inbox_purge.purge_incomplete
-            gone = stockholm_day(retention_start(item) + months(INCOMPLETE_MONTHS))
-            if day >= gone:
+        if item.state == "ofullstandig" and not saved_items().where(InboxDocument.item == item.id).exists():
+            gone = stockholm_day(retention_start(item) + months(INCOMPLETE_MONTHS))  # inbox_purge.purge_incomplete
+            if today < gone <= day:  # one still here after its deadline is kept
                 raise InboxError(400, f"Ärendet tas bort den {sv_date(gone)}. Välj en dag före den.")
     if day == item.follow_up_on:
         return
@@ -841,9 +841,16 @@ def set_follow_up(item, user, day, *, expected):
     _require_shown(item, expected, "Ärendet har ändrats sedan sidan visades. Titta på det igen.")
     if not _state_as_shown(item, expected) or expected.get("follow_up_on") != shown_day:
         raise InboxError(409, "Ärendet har ändrats sedan sidan visades. Titta på det igen.")
-    item.follow_up_on, item.stalled = day, False
-    item.save(only=[InboxItem.follow_up_on, InboxItem.stalled])
-    Notice.delete().where(Notice.item == item.id, Notice.kind.in_(LATE_NOTICES), Notice.read_at.is_null()).execute()
+    if day is None:  # what is late is late still
+        untrue = ("folj_upp",)
+    else:
+        untrue, item.stalled, item.reminded_at = LATE_NOTICES, False, None  # told again if it is late after the day
+    item.follow_up_on = day
+    item.save(only=[InboxItem.follow_up_on, InboxItem.stalled, InboxItem.reminded_at])
+    unread = Notice.item == item.id, Notice.kind.in_(untrue), Notice.read_at.is_null()
+    # locked by user, as in _move: never the digest's other order, which could deadlock
+    ids = [n.id for n in Notice.select(Notice.id).where(*unread).order_by(Notice.user, Notice.id).for_update()]
+    Notice.delete().where(Notice.id.in_(ids)).execute()
     log_event(item, user, "paminnelse", **({"on": day.isoformat()} if day else {}))
 
 

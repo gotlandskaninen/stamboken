@@ -215,15 +215,15 @@ def undo(target_id, event_id, user):
         later.detail or {}
     ):  # an answer moved in after it now has the wait to restore
         before = later.detail["before"]
-        before = {**before, "target": [state, since], "days": [before.get("days", [None])[0], days[1]]}
-        later.detail = {**later.detail, "before": before}
-        later.save(only=[InboxEvent.detail])
+        if before["target"] != [state, since]:  # this one ended the wait; else a day chosen between them stays
+            before = {**before, "target": [state, since], "days": [before.get("days", [None])[0], days[1]]}
+            later.detail = {**later.detail, "before": before}
+            later.save(only=[InboxEvent.detail])
     elif later is None and target.state != state:  # it ended the wait, and nothing else has happened since
         if state == "ofullstandig":
             inbox._restore_attachment_request(target)  # pylint: disable=protected-access
         target.state, target.state_changed_at = state, datetime.fromisoformat(since)
-        if target.follow_up_on is None and days[1]:  # one chosen since the move stays
-            target.follow_up_on = date.fromisoformat(days[1])
+        target.follow_up_on = date.fromisoformat(days[1]) if days[1] else None  # one chosen since was for "tagen"
         target.save(only=[InboxItem.state, InboxItem.state_changed_at, InboxItem.follow_up_on])
     _give(detail["documents"], item)
     if (item.genebank_id, item.herd_id) != (target.genebank_id, target.herd_id):

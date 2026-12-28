@@ -925,14 +925,14 @@ står kvar bland meddelandena. Hade du börjat skriva ett svar står det kvar ö
 
 **Påminn mig.** Vill du vänta med ett ärende som är ditt klickar du **Påminn mig** och väljer **Om en vecka**, **Om två
 veckor**, **Om en månad** eller en annan dag, högst 90 dagar fram. Till dess ligger ärendet under **Väntar**, och raden
-säger vilken dag. Kollegorna ser dagen i ärendet. Den dagen står det under **Behöver följas upp** och du får en notis.
-Det står kvar där tills du väljer en annan dag, klickar **Ta bort påminnelsen** eller gör något av det som står här
-nedanför.
+säger vilken dag. Kollegorna ser i ärendet vilken dag du följer upp det, tills den dagen kommer. Då står ärendet under
+**Behöver följas upp** och du får en notis. Välj en ny dag om du vill vänta längre, eller klicka **Ta bort påminnelsen**.
 
 Dagen gäller ärendet som det är nu. Den tas bort när ärendet får ett nytt läge, till exempel när svaret du väntade på
-kommer, när du ställer en fråga eller klickar **Arbeta vidare**, och när ärendet läggs tillbaka, lämnas till
-genbanksansvarig eller stängs. Den följer med om någon annan får ärendet. Kommer det något nytt utan att läget ändras står ärendet under **Nytt till
-dig** tills du har läst det.
+kommer eller du klickar **Arbeta vidare**, när du skickar en fråga, och när ärendet läggs tillbaka, lämnas till
+genbanksansvarig eller stängs. Den följer med om någon annan får ärendet. Kommer det något nytt utan att läget ändras
+står ärendet under **Nytt till dig** tills du har läst det. Ett ärende som väntar på komplettering kan inte få en dag
+efter den då det tas bort.
 
 **Påminnelser.** Har ett ärende väntat i 7 dagar på svar, på komplettering eller hos
 genbanksansvarig får handläggaren notisen "Ett ärende har väntat i 7 dagar" med ärendets nummer. Har ärendet ingen
