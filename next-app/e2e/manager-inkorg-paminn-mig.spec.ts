@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { execFileSync } from "node:child_process";
-import { test, expect, type Browser } from "@playwright/test";
+import { test, expect, type Browser } from "../e2e-shared/test";
 import { TEST_USERS } from "../e2e-shared/auth";
 
 // "Påminn mig" (#743): the handler chooses the day a case comes back.

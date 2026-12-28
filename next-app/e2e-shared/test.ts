@@ -8,11 +8,12 @@ import { test as base, type BrowserContext } from "@playwright/test";
 
 export * from "@playwright/test";
 
-// One line per exception, with its reason. Matched against the whole line that would have failed the test.
+// One line per exception, with its reason. Matched against the line that would have failed the test. None of them
+// excuses a 500 from our own address: only the test's own tillatnaFel does.
 const ALLTID_TILLATNA: RegExp[] = [
   // Google's sign-in button: a third party, and it has no client ID in the test stacks
-  /accounts\.google\.com|\[GSI_LOGGER\]|gis is not defined/,
-  /net::ERR_ABORTED/, // the test left the page before the answer came
+  /https:\/\/accounts\.google\.com\/|\[GSI_LOGGER\]|gis is not defined/,
+  /^inget svar: net::ERR_ABORTED /, // the test left the page before the answer came
   /\[HMR\]|_next\/webpack-hmr/, // the dev server's own hot reloading
   // React in the dev server, when a page answers 404: the root layout is drawn in the browser too, with the
   // inline script of app/(app)/layout.tsx, which has already run or has nothing to do there.
@@ -24,7 +25,7 @@ const ALLTID_TILLATNA: RegExp[] = [
   /unique "key" prop[\s\S]*render method of `QueueBrowser`[\s\S]*passed a child from InkorgPage/,
 ];
 
-type Fel = { rad: string; var: string };
+type Fel = { rad: string; var: string; femhundra?: boolean };
 
 export const test = base.extend<
   { tillatnaFel: RegExp | null; faller: void },
@@ -32,7 +33,8 @@ export const test = base.extend<
 >({
   tillatnaFel: [null, { option: true }],
   fel: [
-    async ({ browser }, use) => {
+    async ({ browser }, use, workerInfo) => {
+      const baseURLs = workerInfo.project.use.baseURL;
       const fel: Fel[] = [];
       const newContext = browser.newContext.bind(browser);
       browser.newContext = async (options) => {
@@ -42,19 +44,18 @@ export const test = base.extend<
       };
       await use(fel);
       browser.newContext = newContext;
-      // Only from an afterAll: every test has taken its own before it ended.
-      kasta(fel.splice(0), null);
+      // What arrived after the last test ended.
+      kasta(egna(fel.splice(0), baseURLs), null);
     },
     { scope: "worker", auto: true },
   ],
   faller: [
     async ({ fel, tillatnaFel, baseURL }, use) => {
+      // From a beforeAll, or late from the test before: this test's tillatnaFel says nothing about them.
+      const fore = fel.splice(0);
       await use();
-      const egen = baseURL ? new URL(baseURL).host : "";
-      kasta(
-        fel.splice(0).filter((f) => !f.var || new URL(f.var).host === egen),
-        tillatnaFel,
-      );
+      kasta(egna(fore, baseURL), null);
+      kasta(egna(fel.splice(0), baseURL), tillatnaFel);
     },
     { auto: true },
   ],
@@ -77,7 +78,8 @@ function lyssna(context: BrowserContext, fel: Fel[]) {
   );
   context.on("response", (r) => {
     if (r.status() >= 500) {
-      fel.push({ rad: `svar ${r.status()}: ${r.url()}`, var: r.url() });
+      const rad = `svar ${r.status()}: ${r.url()}`;
+      fel.push({ rad, var: r.url(), femhundra: true });
     }
   });
   context.on("requestfailed", (r) =>
@@ -88,11 +90,20 @@ function lyssna(context: BrowserContext, fel: Fel[]) {
   );
 }
 
+/** Leaves out the failed requests to addresses that are not ours. */
+function egna(fel: Fel[], baseURL: string | undefined) {
+  const egen = baseURL ? new URL(baseURL).host : "";
+  return fel.filter((f) => !f.var || new URL(f.var).host === egen);
+}
+
 function kasta(fel: Fel[], tillatna: RegExp | null) {
-  const undantag = tillatna ? [...ALLTID_TILLATNA, tillatna] : ALLTID_TILLATNA;
   const otillatna = fel
-    .map((f) => f.rad)
-    .filter((rad) => !undantag.some((t) => t.test(rad)));
+    .filter(
+      (f) =>
+        !tillatna?.test(f.rad) &&
+        (f.femhundra || !ALLTID_TILLATNA.some((t) => t.test(f.rad))),
+    )
+    .map((f) => f.rad);
   if (otillatna.length) {
     throw new Error(`Fel i webbläsaren (#772):\n${otillatna.join("\n")}`);
   }
